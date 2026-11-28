@@ -1,6 +1,8 @@
 /**
- * Automated accessibility checks (axe, WCAG 2.2 A and AA) on every page of the portal's route
- * table and its key dialogs, in light and dark. Fails on serious or critical problems only.
+ * Automated accessibility checks (axe: WCAG 2.2 A and AA and the landmark rules; every open
+ * dialog has an accessible name) on every page of the portal's route table and its key dialogs,
+ * in light and dark. Fails on every violation at any impact, unless tests/a11y-allowlist.json
+ * lists it (expectAccessible).
  * This guards what the pages already do; it does not replace a pass with a real screen reader.
  * Data is set up through the API: one image, one app, one playlist, one schedule, one layout,
  * one screen. The people on Users are the seeded members.
@@ -163,7 +165,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
     for (const entry of PAGE_ROUTES) {
       const { name, heading } = SCANS[entry.path];
-      test(`${name} has no serious accessibility problem`, async () => {
+      test(`${name} has no accessibility problem`, async () => {
         await open(addressOf(entry), heading);
         await expectAccessible(operator.page, `${name} (${scheme})`);
       });
@@ -180,14 +182,18 @@ for (const scheme of ['light', 'dark'] as const) {
       await open('/schedules', 'Schedules');
       await page.getByTestId('schedules-create').first().click();
       await expect(page.getByTestId('schedule-create-dialog')).toBeVisible();
-      await expectAccessible(page, `create schedule dialog (${scheme})`);
+      await expectAccessible(page, `create schedule dialog (${scheme})`, {
+        dialogOpen: true,
+      });
       await page.keyboard.press('Escape');
 
       await page.getByTestId('push-button').click();
       const push = page.getByTestId('push-dialog-body');
       await expect(push).toBeVisible();
       await expect(push.getByTestId('push-loading')).toHaveCount(0);
-      await expectAccessible(page, `push dialog (${scheme})`);
+      await expectAccessible(page, `push dialog (${scheme})`, {
+        dialogOpen: true,
+      });
       await page.keyboard.press('Escape');
     });
 
@@ -211,7 +217,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(page.getByTestId('settings-alerts-add-dialog')).toBeVisible();
       await page.getByTestId('settings-alerts-add-submit').click();
       await expect(page.getByText('Enter an e-mail address.')).toBeVisible();
-      await expectAccessible(page, `add alert address dialog with an error (${scheme})`);
+      await expectAccessible(page, `add alert address dialog with an error (${scheme})`, {
+        dialogOpen: true,
+      });
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('settings-alerts-add-dialog')).toBeHidden();
 
@@ -236,7 +244,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByTestId('users-invite').click();
       await expect(page.getByTestId('users-invite-dialog')).toBeVisible();
       await expect(page.getByTestId('users-invite-role-admin')).toBeVisible();
-      await expectAccessible(page, `invite dialog (${scheme})`);
+      await expectAccessible(page, `invite dialog (${scheme})`, {
+        dialogOpen: true,
+      });
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('users-invite-dialog')).toBeHidden();
     });

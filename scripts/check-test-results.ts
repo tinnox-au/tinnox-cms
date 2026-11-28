@@ -2,13 +2,21 @@
 // Playwright run, fails when a test was skipped at run time, did not run, passed only on a retry
 // or failed, when Playwright reported an error outside any test, or when the tests of a spec
 // file are not the number tests/test-counts.json expects. tests/skip-allowlist.json may excuse a
-// test that did not run or was flaky, never a skip. Run it on the report of a full run.
+// test that did not run or was flaky, never a skip. On the full suite it also fails an entry of
+// tests/a11y-allowlist.json that names an accessibility scan the run did not make. Run it on the
+// report of a full run.
 //   npm run check:test-results                       the full suite: tests/.run/e2e-results.json
 //   npm run check:test-results -- --counts layout    the stackless layout checks (CHK-2):
 //                                                    tests/.run/layout-results.json
 //   npm run check:test-results -- [--counts <suite>] <report.json>
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import {
+  ALLOWLIST_FILE as A11Y_ALLOWLIST_FILE,
+  parseAllowlist as parseA11yAllowlist,
+  scannedIn,
+  unscannedEntries,
+} from './lib/a11y-allowlist.ts';
 import { repoRoot } from './lib/env.ts';
 import {
   e2eVerdict,
@@ -35,13 +43,25 @@ if (!existsSync(reportPath)) {
   process.exit(1);
 }
 
+const reportJson = readJson(reportPath);
 const verdict = e2eVerdict(
-  readJson(reportPath),
+  reportJson,
   parseCounts(readJson(join(repoRoot, 'tests', 'test-counts.json')), suite.section),
   parseAllowlist(readJson(join(repoRoot, 'tests', 'skip-allowlist.json'))),
   new Date().toISOString().slice(0, 10),
   suite,
 );
+
+// Only the full suite makes every accessibility scan (e2e/11-accessibility.spec.ts); a subset
+// such as the layout checks makes none.
+if (!suite.subset) {
+  verdict.blocking.push(
+    ...unscannedEntries(
+      parseA11yAllowlist(readJson(join(repoRoot, A11Y_ALLOWLIST_FILE))),
+      scannedIn(reportJson),
+    ),
+  );
+}
 
 console.log(`${suite.section} results: ${verdict.summary}`);
 for (const line of verdict.allowed) console.log(`allowed by tests/skip-allowlist.json: ${line}`);

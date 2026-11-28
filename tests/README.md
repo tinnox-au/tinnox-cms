@@ -44,11 +44,20 @@ of the diagnostics panel; no CSP violation). The crossing of an event edge is un
 only (`apps/player-web/src/core/playback.test.ts`): the player corrects its clock from
 the server, so a faked browser clock would not move it. Both files pass in the full suite.
 
-`e2e/11-accessibility.spec.ts` runs axe (`@axe-core/playwright`, WCAG 2.2 A and AA) on
-every page of the portal's route table and on the schedule editor with errors, the
+`e2e/11-accessibility.spec.ts` runs axe (`@axe-core/playwright`, WCAG 2.2 A and AA, plus
+the best-practice rules `region`, `landmark-one-main` and `aria-dialog-name`, enabled by id)
+on every page of the portal's route table and on the schedule editor with errors, the
 create-schedule and push dialogs, the screen page's tabs and its Change menu, in light and
-in dark. It fails
-on serious and critical findings only (`e2e/support/a11y.ts`, which first waits for short
+in dark. It fails on every violation, at any impact, unless `a11y-allowlist.json` lists that
+rule for that scan with a reason and the day it was added; an entry older than
+`MAX_AGE_DAYS` (`scripts/lib/a11y-allowlist.ts`) fails `npm test`, and one for a scan that
+no longer breaks its rule fails that scan; `npm run check:test-results` fails an entry that
+names a scan the full run did not make. axe's `aria-dialog-name` matches only an ARIA dialog
+role, not the native `<dialog>` the portal uses, so the helper also requires every open dialog
+to have an accessible name (Playwright's role query and name computation), and a scan passed
+`{ dialogOpen: true }` fails when it finds no open dialog to check. Results axe cannot
+decide (`incomplete`, mostly contrast over a background it cannot read) do not fail; each scan prints their count and records it as an
+`axe-incomplete` annotation in the report (`e2e/support/a11y.ts`, which first waits for short
 entrance animations so a dialog is not measured while it fades in). An automated check
 finds a share of what a screen-reader user meets; a listening pass with a real screen
 reader is still a manual step. Its page scans are keyed by `PagePath`, the pages of
