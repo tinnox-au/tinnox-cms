@@ -3,9 +3,10 @@
 // rule for that scan: a closed list of entries, each with a reason, the day it was added and
 // the scans it covers. An entry lives at most MAX_AGE_DAYS: past that it is a finding nobody
 // is fixing, and the unit test of this file fails until it is fixed or re-justified.
-// Used by tests/e2e/support/a11y.ts (expectAccessible) and scripts/lib/a11y-allowlist.test.ts.
-// axe-core's own types are not imported: tests/ keeps axe-core as a pin only (ALLOWED_UNUSED in
-// scripts/lib/workspace-deps.test.ts), so the shapes below are the few fields read here.
+// Used through scripts/lib/a11y-rules.ts (judgeScan) by every scan: tests/e2e/support/a11y.ts
+// (expectAccessible) and tests/support/component-axe.ts (the component project's axeScan).
+// axe-core's own types are not imported: the root unit, which holds scripts/, does not declare
+// axe-core, so the shapes below are the few fields read here.
 
 export const ALLOWLIST_FILE = 'tests/a11y-allowlist.json';
 
@@ -26,7 +27,10 @@ export const SCAN_ANNOTATION = 'axe-scan';
 export interface AllowEntry {
   /** An axe rule id, such as "color-contrast". */
   rule: string;
-  /** The scans it covers, each exactly as the spec names it to expectAccessible ("push dialog (dark)"). */
+  /**
+   * The scans it covers, each exactly as the spec names it to expectAccessible ("push dialog
+   * (dark)"); a component scan with its prefix ("component: sign-in (dark)").
+   */
   where: string[];
   /** Why it cannot be fixed yet, and who decides. */
   reason: string;
@@ -174,20 +178,35 @@ export function scannedIn(report: unknown): Set<string> {
 }
 
 /**
+ * How the name of every scan of the Vitest component project begins (the shell screens,
+ * apps/portal/src/shellScreens.a11y.test.tsx). The e2e run never makes those scans and the
+ * component project never makes the others, so each checks only the entries of its own.
+ */
+export const COMPONENT_SCAN_PREFIX = 'component: ';
+
+/**
  * The entries that name a scan the run did not make, a typo or a renamed scan: such an entry
- * excuses nothing, but it would stay silent until it is MAX_AGE_DAYS old. Checked on the report
- * of a full run (npm run check:test-results), where every scan has run.
+ * excuses nothing, but it would stay silent until it is MAX_AGE_DAYS old. With `scope` 'e2e',
+ * checked on the report of a full run (npm run check:test-results), where every e2e scan has
+ * run; with 'component', by the component project's shell-screen test against its scan table.
  */
 export function unscannedEntries(
   entries: readonly AllowEntry[],
   scanned: ReadonlySet<string>,
+  scope: 'e2e' | 'component' = 'e2e',
 ): string[] {
+  const inScope = (where: string): boolean =>
+    where.startsWith(COMPONENT_SCAN_PREFIX) === (scope === 'component');
+  const scanner =
+    scope === 'component'
+      ? 'the component test passes to expectAccessible (apps/portal/src/a11y.test-support.ts)'
+      : 'the spec passes to expectAccessible';
   return entries.flatMap((entry) =>
     entry.where
-      .filter((where) => !scanned.has(where))
+      .filter((where) => inScope(where) && !scanned.has(where))
       .map(
         (where) =>
-          `${ALLOWLIST_FILE} entry "${entry.rule}" lists "${where}", which no accessibility scan of this run is named: use the name the spec passes to expectAccessible, or remove it`,
+          `${ALLOWLIST_FILE} entry "${entry.rule}" lists "${where}", which no accessibility scan of this run is named: use the name ${scanner}, or remove it`,
       ),
   );
 }

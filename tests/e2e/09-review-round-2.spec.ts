@@ -11,7 +11,10 @@ import { join } from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type * as AppRenderModule from '@tinnox/app-render';
 import { buildSync } from 'esbuild';
+import { expectAccessible } from './support/a11y.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
+import type * as PlayerScreensModule from './support/player-screens.ts';
+import { SCREEN_NAMES, Screens } from './support/player-screens.ts';
 import { createAppInPortal, openScreenPage } from './support/portal.ts';
 import { API_URL, PORTAL_URL, repoRoot } from './support/stack.ts';
 
@@ -364,5 +367,68 @@ test.describe('player and app renderer', () => {
       }
     }
     await page.close();
+  });
+
+  // Adoption plan section 4.5, item 4: each information screen, drawn by the player's own code
+  // in the player's own index.html and stylesheet, passes the axe scan of the portal's pages
+  // with the player profile (scripts/lib/a11y-rules.ts: the landmark rules are off there, with
+  // the reason). No service runs: the page is served from its files by request interception.
+  test.describe('information screens pass the axe scan, player profile', () => {
+    const origin = 'http://player.test';
+    const files = (): Record<string, { body: string; contentType: string }> => ({
+      '/': {
+        body: readFileSync(join(repoRoot, 'apps', 'player-web', 'index.html'), 'utf8'),
+        contentType: 'text/html',
+      },
+      '/src/styles.css': {
+        body: readFileSync(join(repoRoot, 'apps', 'player-web', 'src', 'styles.css'), 'utf8'),
+        contentType: 'text/css',
+      },
+      // index.html's module script: here the player's Screens and the calls of SHOW_SCREEN.
+      '/src/index.ts': {
+        body:
+          buildSync({
+            entryPoints: [join(repoRoot, 'tests', 'e2e', 'support', 'player-screens.ts')],
+            bundle: true,
+            format: 'iife',
+            globalName: 'PlayerScreens',
+            // A module script's top-level names are not global; the test reaches it here.
+            footer: { js: 'globalThis.PlayerScreens = PlayerScreens;' },
+            write: false,
+            logLevel: 'silent',
+          }).outputFiles[0]?.text ?? '',
+        contentType: 'text/javascript',
+      },
+    });
+
+    test('scans every screen of the player: each public method of Screens but hide()', () => {
+      const methods = Object.getOwnPropertyNames(Screens.prototype).filter(
+        (name) => name !== 'constructor' && name !== 'hide',
+      );
+      expect([...SCREEN_NAMES].sort()).toEqual(methods.sort());
+    });
+
+    for (const name of SCREEN_NAMES) {
+      // The page fixture: @axe-core/playwright refuses a page of browser.newPage().
+      test(`the ${name} screen`, async ({ page }) => {
+        const served = files();
+        await page.setViewportSize({ width: 1920, height: 1080 });
+        await page.route(`${origin}/**`, (route) => {
+          const file = served[new URL(route.request().url()).pathname];
+          return file === undefined ? route.abort() : route.fulfill(file);
+        });
+        await page.goto(`${origin}/`);
+        await page.evaluate((screen) => {
+          const { Screens: PlayerScreens, SHOW_SCREEN } = (
+            globalThis as unknown as { PlayerScreens: typeof PlayerScreensModule }
+          ).PlayerScreens;
+          const root = document.getElementById('screen');
+          if (root === null) throw new Error('index.html has no #screen');
+          SHOW_SCREEN[screen](new PlayerScreens(root));
+        }, name);
+        await expect(page.locator('#screen .card')).toBeVisible();
+        await expectAccessible(page, `player ${name} screen`, { profile: 'player' });
+      });
+    }
   });
 });

@@ -15,6 +15,7 @@
     "@tinnox/contracts": "*",
     "@tinnox/db": "*",
     "@tinnox/domain": "*",
+    "@tinnox/player-web": "*",
     "@tinnox/portal": "*",
     "@types/pg": "8.23.1",
     "axe-core": "4.14.0",

@@ -57,7 +57,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:component
       # The browser checks that need no running service (tests/playwright.layout.config.ts: the
-      # player's information screens and the app renderer, FCU-01 and FCU-02), in the Chromium
+      # player's information screens, their layout and their axe scans, and the app renderer,
+      # FCU-01 and FCU-02; adoption plan 4.5 item 4), in the Chromium
       # installed above and before the build, which they do not need. The full e2e suite also
       # runs them, but only in the manual job below. scripts/lib/playwright-configs.test.ts fails
       # when no workflow step runs a Playwright config (the manual e2e job counts until step 36).

@@ -64,6 +64,24 @@ reader is still a manual step. Its page scans are keyed by `PagePath`, the pages
 `apps/portal/src/routes.manifest.ts` (imported as `@tinnox/portal/routes-manifest`), so a
 page added there without a scan fails `npm run typecheck` (a redirect needs none).
 
+Two more scans use the same rule set, allow-list and verdict (`scripts/lib/a11y-rules.ts`), and
+both run on every push in CI's quality job. The component project scans the screens outside the
+route table (`apps/portal/src/shellScreens.a11y.test.tsx`: each export of
+`apps/portal/src/shell/Screens.tsx`, the page `RequirePermission` shows to a role a route does not
+open, and each state of the alert confirmation page) in light and dark, through the browser
+commands of `support/component-axe.ts` that `vitest.config.ts` gives the project; their scans are
+named `component: <name> (<scheme>)` in the allow-list, and that test, not the e2e gate, fails an
+entry naming a component scan it does not make. Component scans are made in that one file only
+(`expectAccessible` in `apps/portal/src/a11y.test-support.ts` says so): a scan in another file
+adds its names to that check first. Its scan table is keyed by the exports of
+`Screens.tsx` and by the screens `OUTSIDE_ROUTE_TABLE` of `routes.manifest.ts` lists, so a new
+screen in either without a scan fails typecheck. The stackless layout run
+(`playwright.layout.config.ts`) scans each of the player's information screens, drawn by the
+player's own `Screens` class (`@tinnox/player-web/screens`) in its own `index.html` and stylesheet,
+with the player profile, which leaves out `region` and `landmark-one-main` for the reason written
+in `PROFILES`; `e2e/support/player-screens.ts` is keyed by the player's `ScreenName`, so a new
+screen without a scan fails typecheck.
+
 `integration/` gained the schedule routes in `session-csrf.test.ts` and the schedule
 probes in `cross-org.test.ts`; the API's own schedule tests are
 `apps/api/test/schedules.integration.test.ts`, and the database's are

@@ -21,10 +21,7 @@ import {
  * Declared packages that nothing shows as used but that stay on purpose, keyed
  * "<unit dir> <package>", each with its reason. A stale entry fails the test.
  */
-const ALLOWED_UNUSED: Readonly<Record<string, string>> = {
-  'tests axe-core':
-    'Pins the axe rule engine that @axe-core/playwright loads (it asks for ~4.14.0), so a lockfile refresh cannot change which accessibility rules the e2e scan applies.',
-};
+const ALLOWED_UNUSED: Readonly<Record<string, string>> = {};
 
 /**
  * Declared packages that a file loads by name instead of importing, keyed "<unit dir> <package>".

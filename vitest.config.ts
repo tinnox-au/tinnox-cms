@@ -1,5 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig } from 'vitest/config';
+import { componentAxeCommands } from './tests/support/component-axe.ts';
 
 /**
  * Three projects:
@@ -41,6 +42,9 @@ export default defineConfig({
             provider: playwright(),
             headless: true,
             instances: [{ browser: 'chromium' }],
+            // The accessibility scan of the shell screens (axeScan, emulateColorScheme): it runs
+            // in Node with the e2e scans' rule set and allow-list (adoption plan section 4.5).
+            commands: componentAxeCommands,
           },
         },
       },

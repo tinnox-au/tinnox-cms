@@ -2,7 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * The checks of tests/e2e that need no running service: the player's information screens and
- * the app renderer, drawn from their sources. The full suite (playwright.config.ts) runs them
+ * the app renderer, drawn from their sources, and the accessibility scan of each information
+ * screen (adoption plan section 4.5, item 4). The full suite (playwright.config.ts) runs them
  * too; this config runs only them, without starting the API, the portal or the player.
  */
 export default defineConfig({
