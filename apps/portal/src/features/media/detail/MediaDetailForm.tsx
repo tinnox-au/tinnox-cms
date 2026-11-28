@@ -194,10 +194,15 @@ export function MediaDetailForm({
             label="Name"
             error={errors.name}
             hint={
-              <>
-                Shown in the library and in playlists. Leave it empty to use the file name,{' '}
-                <span className="tx-break">“{media.originalName}”</span>.
-              </>
+              // Read-only, the fact without the instruction the role cannot follow (SCR-18).
+              readOnly ? (
+                'Shown in the library and in playlists.'
+              ) : (
+                <>
+                  Shown in the library and in playlists. Leave it empty to use the file name,{' '}
+                  <span className="tx-break">“{media.originalName}”</span>.
+                </>
+              )
             }
           >
             {(control) => (
@@ -295,7 +300,11 @@ export function MediaDetailForm({
             label="Available from"
             optional
             error={errors.availableFrom}
-            hint="Leave empty for no limit. Times are local to each screen's site."
+            hint={
+              readOnly
+                ? "Empty means no limit. Times are local to each screen's site."
+                : "Leave empty for no limit. Times are local to each screen's site."
+            }
           >
             {(control) => (
               <TextInput
@@ -355,6 +364,7 @@ export function MediaDetailForm({
                 value={draft.tagIds}
                 collapsible
                 disabled={locked}
+                readOnly={readOnly}
                 allowCreate={!readOnly}
                 testId="media-detail-tags"
                 onChange={(tagIds) => {

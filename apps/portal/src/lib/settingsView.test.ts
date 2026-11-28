@@ -174,9 +174,9 @@ describe('planned settings', () => {
     expect(new Set(PLANNED_SETTINGS.map((row) => row.id)).size).toBe(PLANNED_SETTINGS.length);
   });
 
-  it('points working hours to the tab of each screen', () => {
+  it('points working hours to the tab of each screen, as a fact any role can read (SCR-18)', () => {
     expect(PLANNED_SETTINGS.find((row) => row.id === 'working-hours')?.description).toBe(
-      'Default hours for new screens. Set hours per screen on its Working hours tab.',
+      'Default hours for new screens. Each screen has its own on its Working hours tab.',
     );
   });
 

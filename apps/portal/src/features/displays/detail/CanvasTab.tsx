@@ -278,7 +278,12 @@ export function CanvasTab({
             checked={values.useContentRect}
             disabled={readOnly}
             label="Limit content to a rectangle inside the canvas"
-            hint="Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Leave it off to use the whole canvas."
+            hint={
+              // Read-only, the fact without the instruction the role cannot follow (SCR-18).
+              readOnly
+                ? 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Off, the whole canvas is used.'
+                : 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Leave it off to use the whole canvas.'
+            }
             data-testid="screen-detail-canvas-use-rect"
             onChange={(checked) => {
               set('useContentRect', checked);

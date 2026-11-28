@@ -18,6 +18,11 @@ export interface TagPickerProps {
   /** Accessible name of the group. Default "Tags". */
   readonly label?: string;
   readonly disabled?: boolean;
+  /**
+   * The role may not change the tags: the chosen chips only, with no remove buttons and no
+   * "Add or remove tags" toggle, which would offer what the role cannot do (SCR-18). Default false.
+   */
+  readonly readOnly?: boolean;
   /** False when the role may not create tags in this scope: the list searches only. Default true. */
   readonly allowCreate?: boolean;
   /**
@@ -47,6 +52,7 @@ export function TagPicker({
   onChange,
   label = 'Tags',
   disabled = false,
+  readOnly = false,
   allowCreate = true,
   collapsible = false,
   testId = 'shared-tag-picker',
@@ -59,7 +65,8 @@ export function TagPicker({
   const chosenIds = new Set(value);
   const chosen = resolveTags(value, tags.byId);
   const atLimit = value.length >= MAX_TAGS_PER_ITEM;
-  const showList = !collapsible || open;
+  // A read-only role never gets the list, collapsible or not: its ticks would offer a change.
+  const showList = !readOnly && (!collapsible || open);
 
   const toggle = (tag: TagDto) => {
     onChange(
@@ -91,10 +98,14 @@ export function TagPicker({
                 <Chip
                   colour={tag.colour}
                   disabled={disabled}
-                  onRemove={() => {
-                    onChange(value.filter((other) => other !== tag.id));
-                  }}
-                  removeLabel={`Remove tag ${tag.name}`}
+                  {...(readOnly
+                    ? {}
+                    : {
+                        onRemove: () => {
+                          onChange(value.filter((other) => other !== tag.id));
+                        },
+                        removeLabel: `Remove tag ${tag.name}`,
+                      })}
                 >
                   {tag.name}
                 </Chip>
@@ -102,7 +113,7 @@ export function TagPicker({
             ))}
           </ChipList>
         )}
-        {collapsible && (
+        {collapsible && !readOnly && (
           <Button
             size="sm"
             variant="ghost"

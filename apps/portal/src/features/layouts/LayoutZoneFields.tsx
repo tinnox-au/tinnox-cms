@@ -15,8 +15,10 @@ export interface LayoutZoneFieldsProps {
   readonly error: string | undefined;
   readonly playlists: readonly PlaylistSummaryDto[];
   readonly knownNames: ReadonlyMap<string, string>;
-  /** A save is running: nothing can be changed. */
+  /** A save is running, or the role cannot change the layout: nothing can be changed. */
   readonly disabled: boolean;
+  /** The role cannot change the layout: the band's hint states the fact only (SCR-18). */
+  readonly readOnly: boolean;
   readonly onChange: (playlistId: string) => void;
 }
 
@@ -33,6 +35,7 @@ export function LayoutZoneFields({
   playlists,
   knownNames,
   disabled,
+  readOnly,
   onChange,
 }: LayoutZoneFieldsProps) {
   const testId = `layout-zone-${String(index)}`;
@@ -44,9 +47,11 @@ export function LayoutZoneFields({
           label="Playlist"
           error={error}
           hint={
-            band
-              ? 'Put a Ticker or Text app in the band; its text is sized to the band.'
-              : undefined
+            !band
+              ? undefined
+              : readOnly
+                ? 'A Ticker or Text app in the band has its text sized to the band.'
+                : 'Put a Ticker or Text app in the band; its text is sized to the band.'
           }
           required
         >
