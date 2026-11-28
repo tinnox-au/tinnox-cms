@@ -230,8 +230,8 @@ failure, an error outside any test (such as a global teardown that could not sig
 out), and a spec file whose number of tests is not the one in `test-counts.json`: change that
 count in the same change that adds or deletes a test. `skip-allowlist.json` may excuse a test
 that did not run or was flaky until its review date, with an owner and a reason; a skip has no
-entry. The CI e2e job runs the check whether the suite passed or failed, and keeps the result
-file. Run the check on a full run: a run of some spec files fails the counts. `npm run test:e2e`
+entry. Each job of `.github/workflows/e2e.yml` runs the check whether the suite passed or failed,
+keeps the result file, and writes the counts and the suite's duration to its job summary. Run the check on a full run: a run of some spec files fails the counts. `npm run test:e2e`
 first removes the last run's result file, so a run that never wrote one is "no report", not the
 previous verdict. The quality job runs the stackless checks (`playwright.layout.config.ts`) and
 then `npm run check:test-results -- --counts layout`, which reads `tests/.run/layout-results.json`
@@ -239,7 +239,26 @@ against the `"layout"` counts.
 
 ## What CI runs
 
-`.github/workflows/ci.yml` has four jobs. The quality job runs lint, `npm run format:check`, `check:docs`, `check:migrations`, typecheck, the unit tests, the component tests, the stackless browser checks and their results gate, the build and the audit. The integration job starts PostgreSQL, Keycloak and the worker, runs `npm run verify:oidc` against the real Keycloak, then `npm run test:integration`. The secret scan is its own job. The end-to-end job (the full browser suite, then `npm run check:test-results`) runs only when started by hand or when the repository variable `RUN_E2E` is "true". The steps added on 2026-11-23 (the stackless browser checks and their gate, `verify:oidc`) had not run in GitHub Actions on 2026-11-23.
+`.github/workflows/ci.yml` has three jobs, on every push and pull request. The quality job runs lint, `npm run format:check`, `check:docs`, `check:migrations`, typecheck, the unit tests, the component tests, the stackless browser checks and their results gate, the build and the audit. The integration job starts PostgreSQL, Keycloak and the worker, runs `npm run verify:oidc` against the real Keycloak, then `npm run test:integration`. The secret scan is its own job. The full browser suite has its own workflow, below. The steps added on 2026-11-23 (the stackless browser checks and their gate, `verify:oidc`) had not run in GitHub Actions on 2026-11-23.
+
+`scripts/lib/playwright-configs.test.ts` fails when a Playwright config is run by no step that runs on every pull request: a step or job under an `if:`, a workflow dispatched by hand or only scheduled, and a `--list` run do not count (CHK-8).
+
+## End-to-end in CI
+
+`.github/workflows/e2e.yml` starts the whole stack as a developer machine does (`npm run setup`, `npm run infra:up`, `db:migrate`, `db:seed -- --second-org`), then runs `npm run test:e2e` and the results gate. Every pull request runs its End-to-end job once, with no path filter and no condition. Nightly on `main` (17:17 UTC) the e2e-nightly job also runs three copies of the same job on separate runners, so one night gives three samples of flakiness. Actions > End-to-end > Run workflow runs it by hand on any branch. Run times and results are on [the workflow's runs](https://github.com/tinnox-au/tinnox-cms/actions/workflows/e2e.yml); no document states them by hand (DEC-38). `npm run check:docs` fails a change to the workflow that breaks the conditions below (`scripts/lib/e2e-workflow-check.ts`, D14).
+
+**Not a required check yet.** A red End-to-end run shows on the pull request but does not block a merge. Step 37 of `docs/coding_guide/poteto_pyramid/adoption-plan.md` (D14) adds it, not strict, to the ruleset on `main` once all of these hold: the 20 latest scheduled runs on `main` all succeeded, each with its three copies (any failure or cancellation restarts the count); the slowest job among them took at most 30 minutes; and the End-to-end job still has its one fixed name, no path filter and no `if:`. The ruleset is a repository setting, so Michael creates it; no change in this repository makes the check required.
+
+Readiness: the first command must list 20 runs, each `"conclusion": "success"`; the loop prints each job's start and end, for the 30-minute condition.
+
+```sh
+gh run list --workflow e2e.yml --event schedule --branch main --limit 20 --json conclusion
+for id in $(gh run list --workflow e2e.yml --event schedule --branch main --limit 20 --json databaseId --jq '.[].databaseId'); do
+  gh run view "$id" --json jobs --jq '.jobs[] | [.name, .conclusion, .startedAt, .completedAt] | @tsv'
+done
+```
+
+Demotion: once required, two failures on `main` within 14 days that each pass when re-run on the same commit take the End-to-end check off the required list the same day (Michael edits the ruleset), and the count of 20 starts again once the cause is fixed. The workflow keeps each job's result file for 14 days, so both failures can be read.
 
 ## Adding a test
 

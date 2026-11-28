@@ -4,7 +4,8 @@
 // with a whole spec file missing; the lint of eslint.config.js (NO_SKIPPED_TESTS) sees only the
 // declared forms. Used by:
 //   - scripts/check-test-results.ts, over the JSON report of a Playwright run: the full suite
-//     (the e2e job) or the stackless layout checks (the quality job), PLAYWRIGHT_SUITES below;
+//     (the jobs of .github/workflows/e2e.yml) or the stackless layout checks (the quality
+//     job of ci.yml), PLAYWRIGHT_SUITES below; in GitHub Actions also the job summary (jobSummary);
 //   - scripts/vitest-results-reporter.ts, over the unit, component and integration runs.
 // A skip, declared or at run time, has no allow-list. tests/skip-allowlist.json covers a test
 // that did not run or passed only on a retry, each entry with an owner, a reason and a review
@@ -353,6 +354,42 @@ export function e2eVerdict(
     allowed,
     summary: `${tests.length} test(s) in ${files} file(s)${outcomes ? `: ${outcomes}` : ''}`,
   };
+}
+
+/**
+ * The gate's result as Markdown for the job summary of GitHub Actions: the counts, the suite's
+ * own duration from the report, and the verdict. Step 37 reads job durations (D14); the job's
+ * time, set-up included, is on the run page, and this adds the suite's share of it.
+ * @param verdict null when there was no report
+ * @param reportPath the report the gate read, when not the suite's own
+ */
+export function jobSummary(
+  suite: PlaywrightSuite,
+  report: unknown,
+  verdict: Verdict | null,
+  reportPath: string = suite.report,
+): string {
+  const lines = [`### Results of \`${suite.command}\``, ''];
+  if (verdict === null) {
+    lines.push(`- No report at \`${reportPath}\`: the suite never started, so nothing ran.`);
+    return `${lines.join('\n')}\n`;
+  }
+  lines.push(`- ${verdict.summary}`);
+  const stats = isObject(report) && isObject(report['stats']) ? report['stats'] : {};
+  const duration = stats['duration'];
+  if (typeof duration === 'number' && Number.isFinite(duration) && duration >= 0) {
+    const seconds = Math.round(duration / 1000);
+    lines.push(`- Suite duration: ${Math.floor(seconds / 60)} min ${seconds % 60} s`);
+  }
+  if (verdict.allowed.length > 0) {
+    lines.push(`- Allowed by \`${ALLOW_FILE}\`: ${verdict.allowed.length}`);
+  }
+  lines.push(
+    verdict.blocking.length === 0
+      ? '- Gate: passed, every expected test ran once and passed'
+      : `- Gate: failed, ${verdict.blocking.length} finding(s) in the log of this step`,
+  );
+  return `${lines.join('\n')}\n`;
 }
 
 /** One test of a Vitest run, read from the reporter API (TestCase in vitest/node, 5.1). */
