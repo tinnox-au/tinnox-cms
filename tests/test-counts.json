@@ -12,7 +12,7 @@
     "09-review-round-2.spec.ts": 17,
     "09-schedules-portal.spec.ts": 9,
     "10-schedules-player.spec.ts": 4,
-    "11-accessibility.spec.ts": 58,
+    "11-accessibility.spec.ts": 90,
     "12-layouts-portal.spec.ts": 10,
     "13-layouts-player.spec.ts": 8,
     "14-roles.spec.ts": 7,
@@ -23,8 +23,8 @@
     "09-review-round-2.spec.ts": 10
   },
   "vitest": {
-    "unit": 5219,
-    "component (chromium)": 181,
+    "unit": 5237,
+    "component (chromium)": 185,
     "integration": 1238,
     "api-integration": 544
   }

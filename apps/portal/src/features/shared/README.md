@@ -131,6 +131,7 @@ interface TagPickerProps {
   onChange: (tagIds: readonly string[]) => void; // the complete new list; nothing is saved
   label?: string; // accessible name of the group; default "Tags"
   disabled?: boolean;
+  readOnly?: boolean; // the role cannot change the tags: the chosen chips only, no remove buttons, no list, no toggle; default false
   allowCreate?: boolean; // offer "Create tag"; default true. Pass useCan('content.write') for media tags, useCan('screen.setup') for screen tags
   collapsible?: boolean; // chips plus an "Add or remove tags" button that opens the list; default false
   testId?: string; // default 'shared-tag-picker'

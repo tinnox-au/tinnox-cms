@@ -64,6 +64,22 @@ reader is still a manual step. Its page scans are keyed by `PagePath`, the pages
 `apps/portal/src/routes.manifest.ts` (imported as `@tinnox/portal/routes-manifest`), so a
 page added there without a scan fails `npm run typecheck` (a redirect needs none).
 
+The same spec then walks the route table once more as the seeded Viewer, in light mode, with
+one sign-in (the Viewer walk, adoption plan section 4.5 item 6). `VIEWER_WALK` says for each
+`PagePath` whether the Viewer meets the page or the Forbidden page, so a new page fails
+typecheck until it says, and each test checks that against the manifest's guard. A page the
+Viewer opens is scanned with the same rules, and must give no instruction the Viewer cannot
+follow and no control they may not use (SCR-18 to SCR-20; `judgeViewerStep` in
+`scripts/lib/viewer-wording.ts`): no sentence of the visible text may open with a word of
+`INSTRUCTION_WORDS` unless `VIEWER_WORDING_ALLOWED` in the spec accepts that sentence on that
+page with a reason, no enabled button, link or menu item may open with one of `CONTROL_WORDS`
+(those words and "New"), and no field may be open to typing or choosing unless
+`VIEWER_PAGE_CONTROLS` in the spec names it for that page (searches and filters).
+The walk also opens the screen page's tabs, a refused file and an app whose colours fail the
+contrast check. A page the Viewer does not open must show the Forbidden page, which is scanned.
+Its tests are counted with the spec's in `test-counts.json`; run alone on 2026-11-29 they took
+about 36 seconds, one sign-in and the set-up included.
+
 Two more scans use the same rule set, allow-list and verdict (`scripts/lib/a11y-rules.ts`), and
 both run on every push in CI's quality job. The component project scans the screens outside the
 route table (`apps/portal/src/shellScreens.a11y.test.tsx`: each export of

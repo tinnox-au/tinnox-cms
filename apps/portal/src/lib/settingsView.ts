@@ -176,7 +176,8 @@ export const PLANNED_SETTINGS: readonly PlannedSetting[] = [
   {
     id: 'working-hours',
     title: 'Working hours',
-    description: 'Default hours for new screens. Set hours per screen on its Working hours tab.',
+    // Worded as a fact for every role: a Viewer sees this card too and changes no hours (SCR-18).
+    description: 'Default hours for new screens. Each screen has its own on its Working hours tab.',
     stage: 'B',
   },
   {

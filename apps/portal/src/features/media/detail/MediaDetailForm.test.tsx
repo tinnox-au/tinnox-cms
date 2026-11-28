@@ -78,6 +78,25 @@ describe('MediaDetailForm: read-only', () => {
     await expect.element(screen.getByTestId('media-detail-delete')).not.toBeInTheDocument();
   });
 
+  it('states the facts of each field without what to do, and offers no tag list (SCR-18)', async () => {
+    const screen = await renderForm(true, () => undefined);
+    await expect.element(screen.getByText('Shown in the library and in playlists.')).toBeVisible();
+    await expect
+      .element(screen.getByText("Empty means no limit. Times are local to each screen's site."))
+      .toBeVisible();
+    await expect.element(screen.getByText(/Leave/)).not.toBeInTheDocument();
+    await expect.element(screen.getByTestId('media-detail-tags-toggle')).not.toBeInTheDocument();
+  });
+
+  it('tells an editor what an empty field means for the save, and opens the tag list', async () => {
+    const screen = await renderForm(false, () => undefined);
+    await expect.element(screen.getByText(/Leave it empty to use the file name/)).toBeVisible();
+    await expect
+      .element(screen.getByText("Leave empty for no limit. Times are local to each screen's site."))
+      .toBeVisible();
+    await expect.element(screen.getByTestId('media-detail-tags-toggle')).toBeVisible();
+  });
+
   it('saves on Enter in the name field when it is not read-only', async () => {
     const onSubmit = vi.fn();
     const screen = await renderForm(false, onSubmit);

@@ -396,6 +396,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                     playlists={options}
                     knownNames={knownNames}
                     disabled={locked}
+                    readOnly={readOnly}
                     onChange={(playlistId) => {
                       changeZone(index, playlistId);
                     }}

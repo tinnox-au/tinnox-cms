@@ -3,6 +3,7 @@ import { useCallback, useId } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { folderCountLabel, folderItemsLabel, folderPath } from '../../lib/settingsView.ts';
 import { ArrowRight, Folder } from '../../ui/icons.ts';
 import {
@@ -23,6 +24,8 @@ import './settings.css';
  */
 export function FoldersOverview() {
   const titleId = useId();
+  // A role that cannot create folders is told who does, not what to do (SCR-18).
+  const canCreate = useCan('content.write');
   const load = useCallback((signal: AbortSignal) => api.listFolders(signal), []);
   const { state, reload } = useLoad<FolderDto[]>(load);
 
@@ -44,7 +47,8 @@ export function FoldersOverview() {
   } else if (state.data.length === 0) {
     body = (
       <EmptyState variant="inline" icon={Folder} title="No folders yet" level={3}>
-        Folders group files in the media library. Create one there with New folder.
+        Folders group files in the media library.{' '}
+        {canCreate ? 'Create one there with New folder.' : 'An editor creates them there.'}
       </EmptyState>
     );
   } else {
