@@ -6,6 +6,15 @@ function countdown(secondsLeft: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
+/**
+ * The information screens, each named by the method that shows it: every public method of
+ * Screens but hide(). The stackless accessibility scan (tests/e2e/support/player-screens.ts,
+ * run by tests/playwright.layout.config.ts) shows each one and is keyed by this type, so a new
+ * screen without a scan fails typecheck there. A public method that shows no screen is added to
+ * the exclusion here.
+ */
+export type ScreenName = Exclude<keyof Screens, 'hide'>;
+
 /** Full-window information screens. Hidden whenever content is playing. */
 // shortcut: pairing and slate screens are not rotated (rotation arrives with a publication).
 export class Screens {

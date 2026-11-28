@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWLIST_FILE,
+  COMPONENT_SCAN_PREFIX,
   type AllowEntry,
   type AxeViolation,
   MAX_AGE_DAYS,
@@ -168,6 +169,22 @@ describe('scannedIn and unscannedEntries', () => {
       unscannedEntries([entry({ where: ['push dialog (dark)', 'push dailog (dark)'] })], scanned),
     ).toEqual([
       `${ALLOWLIST_FILE} entry "color-contrast" lists "push dailog (dark)", which no accessibility scan of this run is named: use the name the spec passes to expectAccessible, or remove it`,
+    ]);
+  });
+
+  it('leaves the component scans to the component project, and the e2e scans to the e2e run', () => {
+    const both = entry({
+      where: ['push dialog (dark)', `${COMPONENT_SCAN_PREFIX}sign-in (dark)`],
+    });
+    // The e2e run makes no component scan, and the component project no e2e scan.
+    expect(unscannedEntries([both], scannedIn(report))).toEqual([]);
+    expect(
+      unscannedEntries([both], new Set([`${COMPONENT_SCAN_PREFIX}sign-in (dark)`]), 'component'),
+    ).toEqual([]);
+    expect(
+      unscannedEntries([both], new Set([`${COMPONENT_SCAN_PREFIX}sign-in (light)`]), 'component'),
+    ).toEqual([
+      `${ALLOWLIST_FILE} entry "color-contrast" lists "${COMPONENT_SCAN_PREFIX}sign-in (dark)", which no accessibility scan of this run is named: use the name the component test passes to expectAccessible (apps/portal/src/a11y.test-support.ts), or remove it`,
     ]);
   });
 });

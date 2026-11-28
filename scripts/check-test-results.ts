@@ -52,8 +52,10 @@ const verdict = e2eVerdict(
   suite,
 );
 
-// Only the full suite makes every accessibility scan (e2e/11-accessibility.spec.ts); a subset
-// such as the layout checks makes none.
+// Only the full suite makes every accessibility scan (e2e/11-accessibility.spec.ts and the
+// rest); a subset makes only some (the layout checks scan the player's screens alone), so the
+// allow-list's entries are held against the full run only. Component scans are held by their
+// own test (apps/portal/src/shellScreens.a11y.test.tsx).
 if (!suite.subset) {
   verdict.blocking.push(
     ...unscannedEntries(

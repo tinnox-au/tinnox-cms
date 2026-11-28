@@ -272,6 +272,9 @@ const ROWS: readonly {
       // The portal's one entry for tests is its route manifest (step 35); the rest stays closed.
       ['@tinnox/portal', APP],
       ['@tinnox/portal/src/App.tsx', APP],
+      // The player's one entry for tests is its information screens (step 35).
+      ['@tinnox/player-web', APP],
+      ['@tinnox/player-web/src/app.ts', APP],
       ['@tinnox/delivery', /tests may import only @tinnox\/contracts, @tinnox\/db/],
       ['../../apps/api/src/auth/oidc.ts', RELATIVE],
       ['../../apps/api/test/support.ts', RELATIVE],
@@ -283,6 +286,8 @@ const ROWS: readonly {
       '@tinnox/api/test-support/runtime-env',
       // The portal's JSX-free route table, which the accessibility spec keys its scans by.
       '@tinnox/portal/routes-manifest',
+      // The player's information screens, which the stackless accessibility scan shows.
+      '@tinnox/player-web/screens',
       '@tinnox/db',
       '@tinnox/app-render',
       'pg',

@@ -1,0 +1,110 @@
+// The accessibility scan of the Vitest component project (adoption plan section 4.5, item 3):
+// browser commands that vitest.config.ts gives the component project. They run in Node, beside
+// the Playwright page the project's Chromium runs in, so the scan in a component test uses the
+// same rule set, allow-list and verdict as the e2e scans (scripts/lib/a11y-rules.ts) without
+// the portal importing anything from scripts/ or tests/. The portal side is
+// apps/portal/src/a11y.test-support.ts.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type {} from '@vitest/browser-playwright';
+import axeCore from 'axe-core';
+import type { BrowserCommand } from 'vitest/node';
+import {
+  ALLOWLIST_FILE,
+  COMPONENT_SCAN_PREFIX,
+  allowlistProblems,
+  parseAllowlist,
+  unscannedEntries,
+} from '../../scripts/lib/a11y-allowlist.ts';
+import {
+  axeRunOptions,
+  judgeScan,
+  reportMessage,
+  type AxeRun,
+  type ScanVerdict,
+} from '../../scripts/lib/a11y-rules.ts';
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+function readEntries() {
+  // Read per scan, so a list edited during a watch run is the list applied.
+  return parseAllowlist(
+    JSON.parse(readFileSync(join(repoRoot, ALLOWLIST_FILE), 'utf8')) as unknown,
+  );
+}
+
+/** What axeScan returns to the test: the scan's full name, the allow-list's problems, the verdict. */
+export interface ComponentScanVerdict extends ScanVerdict {
+  where: string;
+  allowlistProblems: string[];
+  reportMessage: string;
+}
+
+/** A component scan's full name: COMPONENT_SCAN_PREFIX keeps its allow-list entries out of e2e's. */
+const scanName = (name: string): string => `${COMPONENT_SCAN_PREFIX}${name}`;
+
+/**
+ * Scans the test's frame as it is now with the portal profile and judges the result. The scan is
+ * named `component: <name>`, the name its allow-list entries use. axe runs in the frame: its
+ * source is added there once, as @axe-core/playwright adds it to a page.
+ */
+const axeScan: BrowserCommand<[name: string]> = async (context, name) => {
+  const where = scanName(name);
+  const entries = readEntries();
+  const frame = await context.frame();
+  // Measure the settled page, as the e2e helper does: only short entrance animations are waited
+  // for, not endless ones (a busy spinner). The frame is typed without the DOM library here
+  // (the root tsconfig compiles this file), hence the casts.
+  await frame.waitForFunction(() => {
+    const doc = (globalThis as unknown as { document: { getAnimations(): FrameAnimation[] } })
+      .document;
+    return doc.getAnimations().every((animation) => {
+      const end = animation.effect?.getComputedTiming().endTime;
+      return animation.playState !== 'running' || typeof end !== 'number' || end > 2_000;
+    });
+  });
+  if (!(await frame.evaluate(() => 'axe' in globalThis))) {
+    await frame.addScriptTag({ content: axeCore.source });
+  }
+  const result = await frame.evaluate(
+    async (options) =>
+      (globalThis as unknown as { axe: { run(context: string, o: unknown): Promise<AxeRun> } }).axe
+        // The whole document: the landmark rules judge the page, not one container.
+        .run('html', options),
+    axeRunOptions('portal'),
+  );
+  // Only the verdict goes back to the test, not axe's whole result.
+  return {
+    where,
+    allowlistProblems: allowlistProblems(entries, new Date().toISOString().slice(0, 10)),
+    reportMessage: reportMessage(where),
+    ...judgeScan(result, where, entries, 'portal'),
+  } satisfies ComponentScanVerdict;
+};
+
+/**
+ * The entries for a component scan whose name is not one of `names`, the test's table of scans
+ * (given without the prefix): a typo or a renamed scan, which would excuse nothing.
+ */
+const axeUnscannedEntries: BrowserCommand<[names: string[]]> = (_context, names) =>
+  unscannedEntries(readEntries(), new Set(names.map(scanName)), 'component');
+
+/**
+ * Shows the frame in a light or dark colour scheme, as the e2e scans emulate it; null returns
+ * to the browser's own. The setting belongs to the page all test files share, so a test that
+ * sets it puts it back.
+ */
+const emulateColorScheme: BrowserCommand<[scheme: 'light' | 'dark' | null]> = async (
+  context,
+  scheme,
+) => {
+  await context.page.emulateMedia({ colorScheme: scheme });
+};
+
+interface FrameAnimation {
+  playState: string;
+  effect: { getComputedTiming(): { endTime?: number | string } } | null;
+}
+
+export const componentAxeCommands = { axeScan, axeUnscannedEntries, emulateColorScheme };

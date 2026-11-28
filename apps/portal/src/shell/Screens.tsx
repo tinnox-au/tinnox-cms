@@ -11,6 +11,10 @@ import { PROTOTYPE_NOTE, Wordmark } from './Wordmark.tsx';
  * The screens shown without the application shell: sign-in, the session check and its
  * failure, and the route error page. Each is one centred white card on the page grey. They need no router except `RouteError`, which the
  * router itself renders.
+ *
+ * Every export of this module is scanned for accessibility in light and dark by
+ * src/shellScreens.a11y.test.tsx, whose scan table is keyed by this module's exports: a new
+ * screen here fails typecheck until it has a scan there (adoption plan section 4.5).
  */
 
 export interface SignInScreenProps {
