@@ -133,6 +133,8 @@ export function useNewTag(
       // Someone else may have taken the name: show the list as the server has it.
       if (isApiRequestError(error) && error.code === 'conflict') tags.reload();
     },
+    // The tag may or may not exist now: the list says (TagChecklist shows the notice).
+    reread: tags.reload,
   });
   return form;
 }

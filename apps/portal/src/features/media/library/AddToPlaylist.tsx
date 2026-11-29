@@ -9,7 +9,7 @@ import { mediaDisplayName } from '../../../lib/mediaName.ts';
 import { useSession } from '../../../session/SessionContext.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
-import { PlaylistPickerDialog } from '../../shared/index.ts';
+import { ADD_TO_PLAYLIST_WORDS, PlaylistPickerDialog } from '../../shared/index.ts';
 
 export interface AddToPlaylistProps {
   /** The file to add; null keeps the dialog closed. */
@@ -75,6 +75,8 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
         },
       });
     },
+    // The library reads where each file is used again (`onAdded` reads the list).
+    reread: onAdded,
   });
 
   return (
@@ -92,8 +94,8 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
       }
       confirmLabel="Add to playlist"
       drafts={[form]}
-      error={form.failure?.error ?? null}
-      errorTitle="The file was not added"
+      failure={form.failure}
+      failureWords={ADD_TO_PLAYLIST_WORDS}
       disabledReason={(playlist) => playlistFullReason(playlist, limits)}
       testId="media-library-playlist-picker"
       onConfirm={(playlist) => {

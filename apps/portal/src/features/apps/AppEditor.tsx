@@ -14,6 +14,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { laterOf, useReread } from '../../hooks/useReread.ts';
 import {
   APP_FIELD_LABELS,
   APP_TYPE_LABELS,
@@ -36,6 +37,7 @@ import {
 import { formatTimestamp } from '../../lib/format.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
+import { savedWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
@@ -44,7 +46,7 @@ import {
   Button,
   Card,
   cx,
-  ErrorNotice,
+  WriteErrorNotice,
   Fact,
   Facts,
   Field,
@@ -103,6 +105,12 @@ export function AppEditor({ initial }: AppEditorProps) {
 
   const [saved, setSaved] = useState(initial);
   const [errors, setErrors] = useState<AppErrors>(NO_APP_ERRORS);
+  const reread = useReread(
+    useCallback((signal: AbortSignal) => api.getApp(initial.id, signal), [initial.id]),
+    useCallback((fresh: AppDto) => {
+      setSaved((held) => laterOf(held, fresh));
+    }, []),
+  );
   // The draft, its save and the leave protection: while the save is on its way nothing changes
   // the draft, and leaving asks until it has answered (FCX-03, FCX-04).
   const form = useDraftSave({
@@ -124,6 +132,7 @@ export function AppEditor({ initial }: AppEditorProps) {
         setErrors(appErrorsFromApi(error.details));
       }
     },
+    reread,
   });
   const { draft, dirty, locked } = form;
   const saving = form.pending;
@@ -629,13 +638,11 @@ export function AppEditor({ initial }: AppEditorProps) {
               aria-busy={saving || undefined}
               data-testid="app-editor-form"
             >
-              {form.failure !== null && (
-                <ErrorNotice
-                  error={form.failure.error}
-                  title="The changes were not saved"
-                  onDismiss={form.dismissFailure}
-                />
-              )}
+              <WriteErrorNotice
+                failure={form.failure}
+                {...savedWords('The changes were not saved', 'The app')}
+                onDismiss={form.dismissFailure}
+              />
               {invalid.length > 0 && (
                 <div
                   ref={summaryRef}
@@ -726,6 +733,7 @@ export function AppEditor({ initial }: AppEditorProps) {
           toast.success(`${app.name} deleted`);
         }}
         rowFocus="opener"
+        onReread={reread}
       />
     </EditorPage>
   );

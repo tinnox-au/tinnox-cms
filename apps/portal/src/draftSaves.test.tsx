@@ -6,6 +6,9 @@
  *   - the form takes no input while its save is pending, also after its tab or step came back;
  *   - the answer settles the draft that was sent, and leaving no longer asks;
  *   - a failed save keeps the draft, says so, and leaving still asks;
+ *   - a save whose answer was lost (a network error, 500 `commit_outcome_unknown`) says it could
+ *     not be confirmed, never that it failed, reads the page again, and sends nothing again
+ *     (SCR-11, step 41a);
  *   - leaving while the save is pending asks first (a page with an EditorPage);
  *   - while the save is pending a reload asks first, and a dialog it is saved from is not
  *     dismissed by Escape or its close button (`Dialog`'s `drafts`);
@@ -22,7 +25,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { cleanup, render, type RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
-import { DRAFT_SAVE_CASES, type DraftSaveCase } from './draftSaves.test-support.tsx';
+import { DRAFT_SAVE_CASES, hostReread, type DraftSaveCase } from './draftSaves.test-support.tsx';
+import { api } from './api/index.ts';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
 import {
   heldReads,
@@ -262,6 +266,15 @@ const leaveDialog = (screen: RenderResult) => screen.getByTestId('leave-dialog')
 const toasts = (screen: RenderResult) =>
   screen.container.querySelector('[aria-label="Notifications"]')?.textContent;
 
+/** How often the row's page has read again what a lost answer may have changed (`rereads`). */
+function rereadCount(row: DraftSaveCase): number {
+  const what = row.rereads;
+  if (what === null) return 0;
+  if (what === 'host') return hostReread.mock.calls.length;
+  if (what === 'push') return refreshPush.mock.calls.length;
+  return vi.mocked(api[what.endpoint]).mock.calls.length;
+}
+
 const ROWS = Object.entries(DRAFT_SAVE_CASES).flatMap(([file, rows]) =>
   rows.map((row) => ({ file, row })),
 );
@@ -316,6 +329,14 @@ describe('every form that saves through useDraftSave has a row (step 41)', () =>
         ({ row }) => row.name,
       ),
     ).toEqual([]);
+  });
+
+  it('SCR-11: every row says what its page reads again after a lost answer', () => {
+    // Only the Add screen wizard before the screen exists has nothing to read (it says to look
+    // under Screens): a new form names what its `reread` reads.
+    expect(ROWS.filter(({ row }) => row.rereads === null).map(({ row }) => row.name)).toEqual([
+      'Add screen: Details, creating the screen',
+    ]);
   });
 
   it('names every row once', () => {
@@ -411,6 +432,53 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     expect(router.state.location.pathname).not.toBe('/elsewhere');
     expect(row.read(screen)).toBe(submitted);
   });
+
+  it.each([
+    [
+      'a network error',
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'The server could not be reached.',
+        fromApi: false,
+      }),
+    ],
+    [
+      '500 commit_outcome_unknown',
+      new ApiRequestError({
+        status: 500,
+        code: 'commit_outcome_unknown',
+        message:
+          'The change may have been saved, but the server could not confirm it. Reload to check before you try again.',
+        fromApi: true,
+      }),
+    ],
+  ])(
+    'SCR-11: after %s it says the save could not be confirmed, never that it failed, and reads the page again',
+    async (_lost, error) => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const reads = rereadCount(row);
+
+      sent().fail(error);
+      await expect.element(screen.getByText(/could not be confirmed/).first(), {}).toBeVisible();
+      expect(
+        screen.getByText(row.failureTitle).query(),
+        `${row.name}: a save whose answer was lost may have been carried out, so it is never shown as refused ("${row.failureTitle}"). Give \`form.failure\` to <WriteErrorNotice> (apps/portal/src/ui/WriteErrorNotice.tsx)`,
+      ).toBeNull();
+      if (row.rereads !== null) {
+        await expect
+          .poll(() => rereadCount(row), {
+            message: `${row.name}: after a lost answer the page must read again what the server holds: give useDraftSave a \`reread\` that does`,
+          })
+          .toBeGreaterThan(reads);
+      }
+      await settle();
+      // Nothing was sent again by itself: a write without an Idempotency-Key could run twice.
+      expect(held.all()).toHaveLength(1);
+      await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
+    },
+  );
 
   // A dialog on a page with no EditorPage holds no navigation of the router (one blocker per
   // router, scripts/lib/draft-save-map.ts, Dialogs a): the next case is what holds its save.

@@ -198,6 +198,7 @@ export function SchedulesPage() {
     <>
       <CreateScheduleDialog
         open={creating}
+        onReread={reload}
         onClose={() => {
           setCreating(false);
         }}
@@ -211,6 +212,7 @@ export function SchedulesPage() {
           reload();
           toast.success(`${schedule.name} deleted`);
         }}
+        onReread={reload}
         rowFocus={{
           mode: 'row',
           order: rows.map((schedule) => schedule.id),

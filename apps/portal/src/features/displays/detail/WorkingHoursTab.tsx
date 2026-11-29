@@ -7,11 +7,12 @@ import {
   type WorkingDayDraft,
   type WorkingHoursDraft,
 } from '../../../lib/screenDetail.ts';
+import { savedWords } from '../../../lib/writeFailure.ts';
 import { CircleExclamationPoint } from '../../../ui/icons.ts';
 import {
   Button,
   Checkbox,
-  ErrorNotice,
+  WriteErrorNotice,
   FieldGroup,
   Icon,
   Switch,
@@ -74,13 +75,11 @@ export function WorkingHoursTab({ site, form }: WorkingHoursTabProps) {
   return (
     <div ref={rootRef} className="tx-screen-detail-hours" data-testid="screen-detail-working-hours">
       {readOnly && <ReadOnlyNote>Editors change working hours.</ReadOnlyNote>}
-      {form.failure !== null && (
-        <ErrorNotice
-          error={form.failure.error}
-          title="The working hours were not saved"
-          onDismiss={form.dismissFailure}
-        />
-      )}
+      <WriteErrorNotice
+        failure={form.failure}
+        {...savedWords('The working hours were not saved', 'The screen')}
+        onDismiss={form.dismissFailure}
+      />
       <Switch
         label="Always on"
         checked={value.alwaysOn}

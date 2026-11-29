@@ -2762,6 +2762,19 @@ export default tseslint.config(
     },
   },
   {
+    // SCR-11, UTX-04 (adoption plan step 41a): a portal file shows the error of a write through
+    // WriteErrorNotice (apps/portal/src/ui/WriteErrorNotice.tsx), which tells a lost answer from
+    // a refusal, never by hand (scripts/eslint-rules/write-error-notice.ts). Portal source with no
+    // file excepted; tests render what they like. A rule of its own, so no other block replaces
+    // its options.
+    files: ['apps/portal/src/**/*.{ts,tsx}'],
+    ignores: TEST_FILES,
+    plugins: { tinnox },
+    rules: {
+      'tinnox/write-error-notice': 'error',
+    },
+  },
+  {
     // A marker of unfinished work is a decision nobody recorded. ESLint's message for this rule is
     // fixed; the shortcut ledger of adoption plan step 48 (not yet written) is where an accepted
     // shortcut goes instead. Only a marker that opens a comment is reported, after any spaces,

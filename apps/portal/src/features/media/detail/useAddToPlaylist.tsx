@@ -9,7 +9,7 @@ import { appendToPlaylistBody, STANDARD_IMAGE_DURATION_MS } from '../../../lib/m
 import { addedToPlaylistMessage } from '../../../lib/mediaDetailState.ts';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
-import { PlaylistPickerDialog } from '../../shared/index.ts';
+import { ADD_TO_PLAYLIST_WORDS, PlaylistPickerDialog } from '../../shared/index.ts';
 
 export interface AddToPlaylist {
   /** Opens the playlist picker. */
@@ -35,6 +35,8 @@ export interface UseAddToPlaylistOptions {
   readonly unsaved: boolean;
   /** After an addition, for example to read again where the file is used. */
   readonly onAdded?: (playlist: PlaylistSummaryDto) => void;
+  /** Reads again where the file is used, after an addition whose answer was lost (SCR-11). */
+  readonly onReread: () => void;
 }
 
 /** What the picker says about the time an image gets in the playlist. */
@@ -54,6 +56,7 @@ export function useAddToPlaylist({
   limits,
   unsaved,
   onAdded,
+  onReread,
 }: UseAddToPlaylistOptions): AddToPlaylist {
   const [opened, setOpened] = useState(false);
   const toast = useToast();
@@ -92,6 +95,7 @@ export function useAddToPlaylist({
       });
       onAdded?.(value);
     },
+    reread: onReread,
   });
 
   const dialog = (
@@ -110,8 +114,8 @@ export function useAddToPlaylist({
       }
       confirmLabel="Add to playlist"
       drafts={[form]}
-      error={form.failure?.error ?? null}
-      errorTitle="The file was not added"
+      failure={form.failure}
+      failureWords={ADD_TO_PLAYLIST_WORDS}
       disabledReason={(playlist) =>
         playlist.itemCount >= limits.maxPlaylistItems
           ? `Full: a playlist holds at most ${limits.maxPlaylistItems} items`

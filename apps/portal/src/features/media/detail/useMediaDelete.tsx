@@ -4,16 +4,20 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { deleteConsequence } from '../../../lib/mediaDetailFacts.ts';
 import { deletedMessage } from '../../../lib/mediaDetailState.ts';
-import { ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
+import { deletedWords, writeFailureOf, type SaveFailure } from '../../../lib/writeFailure.ts';
+import { ConfirmDialog, useToast, WriteErrorNotice } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 
 interface DeleteState {
   readonly open: boolean;
   readonly busy: boolean;
-  readonly error: unknown;
+  readonly failure: SaveFailure | null;
 }
 
-const CLOSED: DeleteState = { open: false, busy: false, error: null };
+const CLOSED: DeleteState = { open: false, busy: false, failure: null };
+
+// After a lost answer where the file is used is read again; deleting again is harmless.
+const DELETE_WORDS = deletedWords('The file was not deleted', 'file', 'Where the file is used');
 
 export interface MediaDelete {
   /** Opens the confirmation. */
@@ -30,7 +34,10 @@ export interface UseMediaDeleteOptions {
   readonly usage: MediaUsageResponse | null;
   /** Runs before the page leaves, so a guard against unsaved changes lets it go. */
   readonly onDeleted?: () => void;
-  /** After a refusal, for example to read again where the file is used. */
+  /**
+   * After a refusal or a delete whose answer was lost (SCR-11), for example to read again where
+   * the file is used.
+   */
   readonly onRefused?: () => void;
 }
 
@@ -53,7 +60,7 @@ export function useMediaDelete({
 
   const confirm = () => {
     if (state.busy) return;
-    setState({ open: true, busy: true, error: null });
+    setState({ open: true, busy: true, failure: null });
     api.deleteMedia(media.id).then(
       () => {
         setDeleted(true);
@@ -64,7 +71,8 @@ export function useMediaDelete({
         void navigate('/media', { replace: true });
       },
       (error: unknown) => {
-        setState({ open: true, busy: false, error });
+        // Refused or unconfirmed, where the file is used is read again (`onRefused`).
+        setState({ open: true, busy: false, failure: writeFailureOf(error) });
         onRefused?.();
       },
     );
@@ -84,9 +92,7 @@ export function useMediaDelete({
       }}
     >
       <div className="tx-media-detail-confirm" data-testid="media-detail-delete-dialog">
-        {state.error !== null && (
-          <ErrorNotice error={state.error} title="The file was not deleted" />
-        )}
+        <WriteErrorNotice failure={state.failure} {...DELETE_WORDS} />
         <p>
           <strong className="tx-break">“{media.name}”</strong> will be removed from the library.{' '}
           {media.status === 'ready' ? deleteConsequence(usage) : null}
@@ -100,7 +106,7 @@ export function useMediaDelete({
 
   return {
     ask: () => {
-      setState({ open: true, busy: false, error: null });
+      setState({ open: true, busy: false, failure: null });
     },
     deleted,
     dialog,

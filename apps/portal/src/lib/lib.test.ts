@@ -564,6 +564,13 @@ describe('upload queue', () => {
     entries = patchEntry(entries, 'c', { status: 'done' });
     expect(nextToStart(entries)).toBeNull();
   });
+
+  it('UTX-04, D21: never sends again an entry that ended, whatever its end', () => {
+    for (const ended of ['done', 'failed', 'unconfirmed', 'cancelled', 'rejected'] as const) {
+      const entries = [{ ...newEntry('a', { name: 'a', size: 10 }, limits), status: ended }];
+      expect(nextToStart(entries), ended).toBeNull();
+    }
+  });
 });
 
 describe('formatting', () => {

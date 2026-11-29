@@ -47,6 +47,8 @@ export interface MediaEditorProps {
   readonly media: MediaDto;
   /** Replaces the page's copy of the item with the answer of a save. */
   readonly onSaved: (media: MediaDto) => void;
+  /** Reads the item again, after a save whose answer was lost (SCR-11). */
+  readonly onReread: () => void;
   /** A notice about the last refresh, from the page. */
   readonly notice?: ReactNode;
 }
@@ -63,7 +65,7 @@ export interface MediaEditorProps {
  * page opens) it is read-only: no header actions, every field locked, nothing submits; Delete
  * stays for a role that holds `media.delete`.
  */
-export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
+export function MediaEditor({ media, onSaved, onReread, notice }: MediaEditorProps) {
   const { limits } = useSession();
   const toast = useToast();
   const push = usePush();
@@ -120,6 +122,7 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
         folders.reload();
       }
     },
+    reread: onReread,
   });
   const { draft, dirty } = form;
   const saving = form.pending;
@@ -152,6 +155,7 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
     limits,
     unsaved: dirty,
     onAdded: usage.reload,
+    onReread: usage.reload,
   });
 
   const change = (field: MediaDetailField, next: MediaDetailDraft) => {
@@ -270,7 +274,7 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
             limits={limits}
             saving={saving}
             readOnly={readOnly}
-            saveError={form.failure?.error ?? null}
+            saveFailure={form.failure}
             onDismissSaveError={form.dismissFailure}
             summaryRef={summaryRef}
             onDelete={canDelete ? remove.ask : undefined}

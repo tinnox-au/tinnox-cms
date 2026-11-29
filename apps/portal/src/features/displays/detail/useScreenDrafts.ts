@@ -84,6 +84,11 @@ export interface ScreenDraftsOptions {
   readonly onTagsStale: () => void;
   /** The server accepted a pairing code for the screen. */
   readonly onPaired: (claim: PairingClaimResponse) => void;
+  /**
+   * Reads the screen and its status again, after a save whose answer was lost (SCR-11): the page
+   * then shows what the server holds, and the form keeps its draft.
+   */
+  readonly onReread: () => void;
   /** What the role may not change, decided per section when the page opened. */
   readonly readOnly: {
     readonly details: boolean;
@@ -152,6 +157,7 @@ export function useScreenDrafts({
   onChanged,
   onTagsStale,
   onPaired,
+  onReread,
   readOnly,
 }: ScreenDraftsOptions): ScreenDrafts {
   const toast = useToast();
@@ -170,6 +176,7 @@ export function useScreenDrafts({
       onChanged(saved);
       toast.success('Details saved');
     },
+    reread: onReread,
   });
 
   const canvas = useDraftSave({
@@ -187,6 +194,7 @@ export function useScreenDrafts({
         detail: 'Push to this screen to deliver content for the new canvas.',
       });
     },
+    reread: onReread,
   });
 
   const tags = useDraftSave({
@@ -203,6 +211,7 @@ export function useScreenDrafts({
       toast.success(tagsSavedText(saved.tagIds.length));
     },
     onFailed: onTagsStale,
+    reread: onReread,
   });
 
   const workingHours = useDraftSave({
@@ -218,6 +227,7 @@ export function useScreenDrafts({
       onChanged(saved);
       toast.success('Working hours saved');
     },
+    reread: onReread,
   });
 
   // Alerts change nothing on the player, so a save does not refresh the push state.
@@ -243,6 +253,7 @@ export function useScreenDrafts({
       onChanged(saved);
       toast.success('Alerts saved');
     },
+    reread: onReread,
   });
 
   // The content card sends what was picked at once. A picked row costs nothing to pick again,
@@ -263,6 +274,7 @@ export function useScreenDrafts({
         detail: assignedDetail(draft?.name ?? null, 1),
       });
     },
+    reread: onReread,
   });
 
   // A claim, not a change of the screen: the answer says which registration it replaced, and
@@ -277,6 +289,7 @@ export function useScreenDrafts({
     guard: 'pending',
     save: ({ value }: Submitted<string, string, string>) => api.claimPairing(display.id, value),
     onSaved: onPaired,
+    reread: onReread,
   });
 
   return {

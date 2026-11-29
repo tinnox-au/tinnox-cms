@@ -18,7 +18,9 @@ import {
 } from '../../../lib/screenWizard.ts';
 import { useCan, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { ArrowLeft, ArrowRight, ExternalLink, KeyRound } from '../../../ui/icons.ts';
-import { Banner, Button, ErrorNotice, Field, Icon, TextInput } from '../../../ui/index.ts';
+import { PAIRING_WORDS } from '../../../lib/screenDetail.ts';
+import { refusalOf } from '../../../lib/writeFailure.ts';
+import { Banner, Button, Field, Icon, TextInput, WriteErrorNotice } from '../../../ui/index.ts';
 import { ScreenStatusPill } from '../../shared/index.ts';
 import { StepFooter, StepPanel } from './StepPanel.tsx';
 import type { PairingForm } from './useWizardDrafts.ts';
@@ -98,7 +100,7 @@ export function PairStep({
   const canPair = useCan('screen.pair');
   const code = form.draft;
   const busy = form.pending;
-  const error = form.failure?.error ?? null;
+  const refusal = refusalOf(form.failure);
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [accepted, setAccepted] = useState<{ readonly replaced: boolean } | null>(null);
   /** After a code was accepted the form folds away until the operator asks for it. */
@@ -144,7 +146,7 @@ export function PairStep({
     form.submit(normalised);
   };
 
-  const advice = isApiRequestError(error) ? pairingRefusalAdvice(error.code, minutes) : null;
+  const advice = isApiRequestError(refusal) ? pairingRefusalAdvice(refusal.code, minutes) : null;
 
   return (
     <>
@@ -268,9 +270,9 @@ export function PairStep({
                 Pair player
               </Button>
             </div>
-            {error !== null && (
+            {form.failure !== null && (
               <div className="tx-stack tx-stack--tight">
-                <ErrorNotice error={error} title="The player was not paired" />
+                <WriteErrorNotice failure={form.failure} {...PAIRING_WORDS} />
                 {advice !== null && (
                   <p className="tx-small" data-testid="screen-wizard-pair-advice">
                     {advice}

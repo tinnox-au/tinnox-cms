@@ -240,7 +240,7 @@ const SCANS = {
     {
       name: 'alert confirmation, failed',
       element: () => alertConfirm(() => Promise.reject(networkError)),
-      ready: (screen) => screen.getByText('The address could not be confirmed'),
+      ready: (screen) => screen.getByText('Turning on alerts could not be confirmed'),
     },
   ],
 } satisfies { readonly [K in ScannedScreen]: readonly [Scan, ...Scan[]] };

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, renderHook } from 'vitest-browser-react';
+import { ApiRequestError } from '../api/client.ts';
 import { heldReads, settle, type HeldRead, type HeldReads } from './heldReads.test-support.ts';
 import {
   InsideEditorPage,
@@ -27,6 +28,7 @@ const isDirty = (draft: Draft, screen: Screen) => draft.name !== screen.name;
 let held: HeldReads<Screen>;
 const onSaved = vi.fn<(answer: Screen, sent: Sent) => void>();
 const onFailed = vi.fn<(error: unknown, sent: Sent) => void>();
+const reread = vi.fn<() => void>();
 
 /** A page that keeps `saved` as an editor does: the answer of a save becomes the next base. */
 async function mount(overrides: Partial<Options> = {}, initial: Screen = LOBBY) {
@@ -43,6 +45,7 @@ async function mount(overrides: Partial<Options> = {}, initial: Screen = LOBBY) 
       onSaved(answer, sent);
     },
     onFailed,
+    reread,
     ...overrides,
     ...more,
   });
@@ -284,10 +287,86 @@ describe('useDraftSave: a failed save keeps the draft and the leave protection (
     });
     expect(hook.result.current.draft).toEqual({ name: 'Foyer' });
     expect(hook.result.current).toMatchObject({ dirty: true, pending: false, locked: false });
-    expect(hook.result.current.failure).toEqual({ kind: 'failed', error: refused });
+    // An error of the portal's own, before any request: nothing reached the server.
+    expect(hook.result.current.failure).toEqual({ kind: 'refused', error: refused });
     expect(leaveStateOf(hook.result.current)).toMatchObject({ blocks: true, pending: false });
     expect(onFailed).toHaveBeenCalledWith(refused, out().sent);
     expect(onSaved).not.toHaveBeenCalled();
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a network error',
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'Offline.',
+        fromApi: false,
+      }),
+    ],
+    [
+      '500 commit_outcome_unknown',
+      new ApiRequestError({
+        status: 500,
+        code: 'commit_outcome_unknown',
+        message: 'The change may have been saved.',
+        fromApi: true,
+      }),
+    ],
+    [
+      'a proxy 502',
+      new ApiRequestError({
+        status: 502,
+        code: 'invalid_response',
+        message: 'Bad gateway.',
+        fromApi: false,
+      }),
+    ],
+  ])(
+    'SCR-11: after %s the failure is unconfirmed, the page reads again, and nothing is sent again',
+    async (_name, lost) => {
+      const hook = await mount();
+      await hook.act(() => {
+        hook.result.current.edit({ name: 'Foyer' });
+      });
+      await hook.act(() => {
+        hook.result.current.submit('Foyer');
+      });
+      await hook.act(async () => {
+        out().fail(lost);
+        await settle();
+      });
+      expect(hook.result.current.failure).toEqual({ kind: 'unconfirmed', error: lost });
+      // The draft stays: if the change was made, the page's re-read makes it equal what is stored.
+      expect(hook.result.current.draft).toEqual({ name: 'Foyer' });
+      expect(reread).toHaveBeenCalledTimes(1);
+      expect(held.all()).toHaveLength(1);
+    },
+  );
+
+  it('SCR-11: a refusal the API answered is refused, its 429 and lock timeout included', async () => {
+    for (const [status, code] of [
+      [409, 'conflict'],
+      [429, 'rate_limited'],
+      [503, 'service_unavailable'],
+    ] as const) {
+      const hook = await mount();
+      await hook.act(() => {
+        hook.result.current.edit({ name: 'Foyer' });
+      });
+      await hook.act(() => {
+        hook.result.current.submit('Foyer');
+      });
+      const refusal = new ApiRequestError({ status, code, message: 'No.', fromApi: true });
+      await hook.act(async () => {
+        out().fail(refusal);
+        await settle();
+      });
+      expect(hook.result.current.failure).toEqual({ kind: 'refused', error: refusal });
+      await cleanup();
+    }
+    expect(reread).not.toHaveBeenCalled();
   });
 
   it('asks while a save is pending even when the form no longer differs from what is stored', async () => {
@@ -490,6 +569,7 @@ describe('useDraftSave: called by the page, not inside it (FCX-03)', () => {
         draftOf,
         isDirty,
         save: () => Promise.resolve(LOBBY),
+        reread: () => undefined,
         onSaved: () => undefined,
       });
       return null;

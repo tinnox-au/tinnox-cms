@@ -49,7 +49,7 @@ function renderForm(readOnly: boolean, onSubmit: () => void) {
         limits={{ minImageItemDurationMs: 1_000, maxImageItemDurationMs: 3_600_000 }}
         saving={false}
         readOnly={readOnly}
-        saveError={null}
+        saveFailure={null}
         onDismissSaveError={() => undefined}
         summaryRef={{ current: null }}
       />

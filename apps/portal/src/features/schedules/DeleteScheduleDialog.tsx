@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { refusalNames, screenWording } from '../../lib/playlistsListActions.ts';
-import { Banner, ConfirmDialog, ErrorNotice } from '../../ui/index.ts';
+import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
+import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { InUseList, useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
 
 /** What the dialog needs of a schedule: a list row and the editor's schedule both fit. */
@@ -22,6 +23,11 @@ export interface DeleteScheduleDialogProps {
    * list shows it (the editor, which leaves the page after a delete). Read when it opens.
    */
   readonly rowFocus: RowFocusSource | 'opener';
+  /**
+   * Reads the list (or the schedule, where `rowFocus` is `'opener'`) again, after a delete whose
+   * answer was lost (SCR-11); the dialog stays open and says so.
+   */
+  readonly onReread: () => void;
 }
 
 /**
@@ -34,6 +40,7 @@ export function DeleteScheduleDialog({
   onClose,
   onDeleted,
   rowFocus,
+  onReread,
 }: DeleteScheduleDialogProps) {
   const returnFocus = useRowFocusReturn(
     schedule !== null,
@@ -44,25 +51,22 @@ export function DeleteScheduleDialog({
   const [shown, setShown] = useState<ScheduleToDelete | null>(schedule);
   // The prop as last seen, null included, so reopening for the same schedule starts afresh.
   const [previous, setPrevious] = useState<ScheduleToDelete | null>(schedule);
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
   if (schedule !== previous) {
     setPrevious(schedule);
     if (schedule !== null) {
       setShown(schedule);
-      setError(null);
+      setFailure(null);
       setBusy(false);
     }
   }
-
-  const refusal = isApiRequestError(error) && error.code === 'schedule_in_use' ? error : null;
-  const screens = refusal === null ? [] : refusalNames(refusal.details, 'display');
 
   const confirm = () => {
     if (busy || shown === null) return;
     const target = shown;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     api.deleteSchedule(target.id).then(
       () => {
         setBusy(false);
@@ -71,7 +75,10 @@ export function DeleteScheduleDialog({
       },
       (reason: unknown) => {
         setBusy(false);
-        setError(reason);
+        const next = writeFailureOf(reason);
+        setFailure(next);
+        // It may be gone already: the page reads it again, and deleting again is harmless.
+        if (next.kind === 'unconfirmed') onReread();
       },
     );
   };
@@ -92,16 +99,28 @@ export function DeleteScheduleDialog({
         The schedule is removed for good. Screens that already show it keep it until their next
         push.
       </p>
-      {refusal !== null ? (
-        <Banner tone="danger" live="assertive" title="This schedule is assigned to a screen">
-          <p>
-            {screenWording(refusal.message)} <span className="tx-code">{refusal.code}</span>
-          </p>
-          <InUseList names={screens} testId="schedules-delete-screens" />
-        </Banner>
-      ) : (
-        error !== null && <ErrorNotice error={error} title="The schedule was not deleted" />
-      )}
+      <WriteErrorNotice
+        failure={failure}
+        {...deletedWords(
+          'The schedule was not deleted',
+          'schedule',
+          rowFocus === 'opener' ? 'The schedule' : 'The list',
+        )}
+        renderRefusal={inUseRefusal}
+      />
     </ConfirmDialog>
+  );
+}
+
+/** The server refused because a screen has the schedule assigned: it names the screens. */
+function inUseRefusal(error: unknown) {
+  if (!isApiRequestError(error) || error.code !== 'schedule_in_use') return null;
+  return (
+    <Banner tone="danger" live="assertive" title="This schedule is assigned to a screen">
+      <p>
+        {screenWording(error.message)} <span className="tx-code">{error.code}</span>
+      </p>
+      <InUseList names={refusalNames(error.details, 'display')} testId="schedules-delete-screens" />
+    </Banner>
   );
 }

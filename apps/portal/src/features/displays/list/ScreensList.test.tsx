@@ -375,10 +375,9 @@ describe('ScreensList: deleting a screen', () => {
     await expect.element(dialog.getByText('The delete could not be confirmed')).toBeVisible();
     await expect
       .element(
-        dialog.getByText(
-          'The server may or may not have deleted Lobby. The list is being read again; check it before you try again.',
-          { exact: false },
-        ),
+        dialog.getByText('The list is being read again; check it before you try again.', {
+          exact: false,
+        }),
       )
       .toBeVisible();
     await expect.element(dialog.getByText('network_error', { exact: true })).toBeVisible();

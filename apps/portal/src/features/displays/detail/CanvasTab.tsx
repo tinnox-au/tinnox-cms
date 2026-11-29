@@ -20,12 +20,13 @@ import {
   toCanvasPatch,
 } from '../../../lib/screenDetailCanvas.ts';
 import { useSession } from '../../../session/AuthenticatedSession.tsx';
+import { savedWords } from '../../../lib/writeFailure.ts';
 import { Check } from '../../../ui/icons.ts';
 import {
   Banner,
   Button,
   Checkbox,
-  ErrorNotice,
+  WriteErrorNotice,
   Field,
   FieldGroup,
   Select,
@@ -182,13 +183,11 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
             </ul>
           </Banner>
         )}
-        {form.failure !== null && (
-          <ErrorNotice
-            error={form.failure.error}
-            title="The canvas was not saved"
-            onDismiss={form.dismissFailure}
-          />
-        )}
+        <WriteErrorNotice
+          failure={form.failure}
+          {...savedWords('The canvas was not saved', 'The screen')}
+          onDismiss={form.dismissFailure}
+        />
 
         <FieldGroup
           legend="Canvas"

@@ -28,6 +28,7 @@ import {
   playlistSortValue,
 } from '../../lib/playlistsList.ts';
 import { duplicatedToast } from '../../lib/playlistsListActions.ts';
+import { writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import type { RowDeleteMode } from '../../lib/rowFocus.ts';
 import { pruneSelection, selectedRows, setMany } from '../../lib/selection.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
@@ -38,6 +39,7 @@ import {
   DataTable,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   IconButton,
   NameCell,
   Pagination,
@@ -92,8 +94,9 @@ async function loadPlaylists(signal: AbortSignal): Promise<PlaylistsData> {
 }
 
 interface ActionError {
-  readonly title: string;
-  readonly error: unknown;
+  /** The playlist the action was about. */
+  readonly name: string;
+  readonly failure: SaveFailure;
 }
 
 const NO_PLAYLISTS: readonly PlaylistSummaryDto[] = [];
@@ -186,7 +189,10 @@ export function PlaylistsPage() {
           });
         },
         (error: unknown) => {
-          setActionError({ title: `“${playlist.name}” was not duplicated`, error });
+          const failure = writeFailureOf(error);
+          setActionError({ name: playlist.name, failure });
+          // A copy may have been made: the list shows it (SCR-11).
+          if (failure.kind === 'unconfirmed') reload();
         },
       )
       .finally(() => {
@@ -366,6 +372,7 @@ export function PlaylistsPage() {
     <>
       <NewPlaylistDialog
         open={creating}
+        onReread={reload}
         onClose={() => {
           setCreating(false);
         }}
@@ -453,9 +460,11 @@ export function PlaylistsPage() {
         </div>
 
         {actionError !== null && (
-          <ErrorNotice
-            error={actionError.error}
-            title={actionError.title}
+          <WriteErrorNotice
+            failure={actionError.failure}
+            refused={`“${actionError.name}” was not duplicated`}
+            unconfirmed={`Duplicating “${actionError.name}” could not be confirmed`}
+            reread="The list is read again: look for the copy there before you duplicate it again, or there will be two."
             onDismiss={() => {
               setActionError(null);
             }}

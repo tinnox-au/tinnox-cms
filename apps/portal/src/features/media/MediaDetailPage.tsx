@@ -104,5 +104,7 @@ export function MediaDetailPage() {
   if (isPending(media)) {
     return <MediaPendingView key={media.id} media={media} notice={notice} />;
   }
-  return <MediaEditor key={media.id} media={media} onSaved={setData} notice={notice} />;
+  return (
+    <MediaEditor key={media.id} media={media} onSaved={setData} onReread={reload} notice={notice} />
+  );
 }

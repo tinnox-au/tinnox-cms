@@ -4,13 +4,19 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useOpening } from '../../../hooks/useOpening.ts';
+import { createdWords } from '../../../lib/writeFailure.ts';
 import { checkPlaylistName } from '../../../lib/playlistsList.ts';
-import { Button, Dialog, ErrorNotice, Field, TextInput } from '../../../ui/index.ts';
+import { Button, Dialog, Field, TextInput, WriteErrorNotice } from '../../../ui/index.ts';
 
 export interface NewPlaylistDialogProps {
   readonly open: boolean;
   /** Cancel, Escape and the close button. After a successful create the editor opens instead. */
   readonly onClose: () => void;
+  /**
+   * Reads the list again, after a create whose answer was lost (SCR-11): the dialog cannot know
+   * whether the playlist exists, so it says to look there before creating it again.
+   */
+  readonly onReread: () => void;
 }
 
 /** The name as typed, with what the form's own check said about it. */
@@ -24,12 +30,18 @@ const EMPTY: NewPlaylistDraft = { name: '', problem: undefined };
 const emptyDraft = (): NewPlaylistDraft => EMPTY;
 const typed = (draft: NewPlaylistDraft) => draft.name.trim() !== '';
 
+const CREATE_WORDS = createdWords(
+  'The playlist was not created',
+  'playlist',
+  'The list of playlists',
+);
+
 /**
  * Asks for the name of a new playlist, creates it and opens its editor. The name is checked
  * against the shared schema first; the API stays the authority, and a refusal is shown in
  * the dialog with its error code.
  */
-export function NewPlaylistDialog({ open, onClose }: NewPlaylistDialogProps) {
+export function NewPlaylistDialog({ open, onClose, onReread }: NewPlaylistDialogProps) {
   const navigate = useNavigate();
   const formId = useId();
   const subject = useOpening(open);
@@ -45,6 +57,7 @@ export function NewPlaylistDialog({ open, onClose }: NewPlaylistDialogProps) {
     onSaved: (created) => {
       void navigate(`/playlists/${created.id}`);
     },
+    reread: onReread,
   });
   const { draft } = form;
 
@@ -91,9 +104,7 @@ export function NewPlaylistDialog({ open, onClose }: NewPlaylistDialogProps) {
         onSubmit={submit}
         data-testid="playlists-new-dialog"
       >
-        {form.failure !== null && (
-          <ErrorNotice error={form.failure.error} title="The playlist was not created" />
-        )}
+        <WriteErrorNotice failure={form.failure} {...CREATE_WORDS} />
         <Field label="Name" error={draft.problem} required>
           {(control) => (
             <TextInput

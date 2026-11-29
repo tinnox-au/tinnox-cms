@@ -55,6 +55,7 @@ describe('a dialog draft with `subject: useOpening(open)` (step 41, decision b)'
         subject,
         save: ({ value }: Submitted<string, string, string>) => held.read(value),
         onSaved,
+        reread: () => undefined,
       });
     });
     return { hook, held, onSaved };

@@ -1,7 +1,16 @@
-import { ABSOLUTE, type TagColour, type TagDto, type TagScope } from '@tinnox/contracts';
-import { useRef, useState, type FormEvent } from 'react';
+import {
+  ABSOLUTE,
+  type TagColour,
+  type TagCreate,
+  type TagDto,
+  type TagPatch,
+  type TagScope,
+} from '@tinnox/contracts';
+import { useRef, type FormEvent } from 'react';
 import { api } from '../../api/index.ts';
 import { isApiRequestError } from '../../api/client.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import {
   tagFormNameProblem,
   tagPatchFor,
@@ -10,7 +19,16 @@ import {
   tagScopeWords,
 } from '../../lib/settingsView.ts';
 import { suggestTagColour } from '../../lib/tagColours.ts';
-import { Button, Chip, Dialog, ErrorNotice, Field, TextInput, useToast } from '../../ui/index.ts';
+import { createdWords, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import {
+  Button,
+  Chip,
+  Dialog,
+  Field,
+  TextInput,
+  useToast,
+  WriteErrorNotice,
+} from '../../ui/index.ts';
 import { ColourSwatches } from './ColourSwatches.tsx';
 import './settings.css';
 
@@ -27,106 +45,138 @@ export interface TagFormDialogProps {
   readonly onClose: () => void;
   /** After the server stored the tag; the page reloads its list. */
   readonly onSaved: (tag: TagDto) => void;
+  /** Reads the list again, after a save whose answer was lost (SCR-11). */
+  readonly onReread: () => void;
+}
+
+/** What the dialog works on, read once when it opens. */
+interface Opening {
+  readonly target: TagFormTarget | null;
+  readonly tags: readonly TagDto[];
 }
 
 interface Draft {
   readonly name: string;
   readonly colour: TagColour;
+  /** The name field was left, or Save pressed: its own check is shown from then on. */
+  readonly touched: boolean;
+  /** The server refused the name (taken in the scope). */
+  readonly serverNameProblem: string | null;
 }
 
-function draftFor(target: TagFormTarget | null, tags: readonly TagDto[]): Draft {
-  if (target === null) return { name: '', colour: 'teal' };
-  if (target.mode === 'edit') return { name: target.tag.name, colour: target.tag.colour };
+/** What one press of Save sends: a new tag, or the fields of a tag that changed. */
+type TagSave =
+  | { readonly mode: 'create'; readonly body: TagCreate }
+  | { readonly mode: 'edit'; readonly id: string; readonly patch: TagPatch };
+
+function draftFor({ target, tags }: Opening): Draft {
+  const blank = { touched: false, serverNameProblem: null };
+  if (target === null) return { name: '', colour: 'teal', ...blank };
+  if (target.mode === 'edit') return { name: target.tag.name, colour: target.tag.colour, ...blank };
   return {
     name: '',
     colour: suggestTagColour(tags.filter((tag) => tag.scope === target.scope)),
+    ...blank,
   };
 }
+const changed = (draft: Draft, opening: Opening) => {
+  const start = draftFor(opening);
+  return draft.name !== start.name || draft.colour !== start.colour;
+};
+
+// After a lost answer the page reads the list of tags again.
+const CREATE_WORDS = createdWords('The tag was not created', 'tag', 'The list of tags');
+const EDIT_WORDS: WriteErrorWords = {
+  refused: 'The tag was not saved',
+  unconfirmed: 'The change could not be confirmed',
+  reread: 'The list of tags is read again: check the tag there before you save it again.',
+};
 
 /**
  * Creates a tag, or renames and recolours one: a name field, the eight colours as a radio
  * group, and a preview of the chip. A name already used in the scope is refused at the field,
  * before sending when the list shows it and from the server's 409 `conflict` otherwise. Any
  * other refusal is shown in the dialog with the server's message and error code. Nothing is
- * reported before the server has answered.
+ * reported before the server has answered. The tag saves through useDraftSave (adoption plan
+ * step 41a): the dialog is held while it is on its way.
  */
-export function TagFormDialog({ target, tags, onClose, onSaved }: TagFormDialogProps) {
+export function TagFormDialog({ target, tags, onClose, onSaved, onReread }: TagFormDialogProps) {
   const toast = useToast();
   const nameRef = useRef<HTMLInputElement>(null);
   const open = target !== null;
+  const subject = useOpening(open);
   // The target as it was when the dialog opened; it stays while the dialog fades out.
-  const [current, setCurrent] = useState<TagFormTarget | null>(target);
-  const [draft, setDraft] = useState<Draft>(() => draftFor(target, tags));
-  const [touched, setTouched] = useState(false);
-  const [serverNameProblem, setServerNameProblem] = useState<string | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (target !== null) {
-      setCurrent(target);
-      setDraft(draftFor(target, tags));
-      setTouched(false);
-      setServerNameProblem(null);
-      setError(null);
-      setBusy(false);
-    }
-  }
+  const opening = useAtOpening(subject, { target, tags });
+  const current = opening.target;
 
   const scope: TagScope =
     current === null ? 'media' : current.mode === 'edit' ? current.tag.scope : current.scope;
   const words = tagScopeWords(scope);
+  const form = useDraftSave({
+    name: null,
+    saved: opening,
+    draftOf: draftFor,
+    isDirty: changed,
+    // A name and a colour cost little to choose again: leaving asks only while saving.
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<Opening, Draft, TagSave>): Promise<TagDto> =>
+      value.mode === 'create' ? api.createTag(value.body) : api.patchTag(value.id, value.patch),
+    // The dialog closes on the answer: while it fades out it shows what was sent, not what it
+    // opened with.
+    draftAfterSave: (_answer, { draft }) => draft,
+    onSaved: (saved, { value }) => {
+      onSaved(saved);
+      onClose();
+      toast.success(
+        value.mode === 'create'
+          ? `${words.tag.charAt(0).toUpperCase()}${words.tag.slice(1)} “${saved.name}” created`
+          : tagSavedMessage(value.patch),
+      );
+    },
+    onFailed: (caught, { draft }) => {
+      const problem = isApiRequestError(caught)
+        ? tagRefusalNameProblem(scope, caught, tags.length)
+        : null;
+      if (problem === null) return;
+      form.dismissFailure();
+      form.edit({ ...draft, serverNameProblem: problem });
+      nameRef.current?.focus();
+    },
+    // The tag may or may not be stored, or changed: the page reads its list again.
+    reread: onReread,
+  });
+  const { draft } = form;
+  const busy = form.pending;
   const selfId = current?.mode === 'edit' ? current.tag.id : null;
   const scopeTags = tags.filter((tag) => tag.scope === scope);
   const localProblem = tagFormNameProblem(draft.name, scope, scopeTags, selfId);
-  const nameError = serverNameProblem ?? (touched ? (localProblem ?? undefined) : undefined);
+  const nameError =
+    draft.serverNameProblem ?? (draft.touched ? (localProblem ?? undefined) : undefined);
   const editing = current?.mode === 'edit' ? current : null;
   const unchanged = editing !== null && tagPatchFor(editing.tag, draft) === null;
 
-  const submit = async (event?: FormEvent) => {
+  const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (busy || current === null) return;
-    setTouched(true);
+    if (form.locked || current === null) return;
+    form.edit({ ...draft, touched: true, serverNameProblem: null });
     if (localProblem !== null) {
       nameRef.current?.focus();
       return;
     }
-    setError(null);
-    setServerNameProblem(null);
-    setBusy(true);
-    try {
-      let saved: TagDto;
-      let message: string;
-      if (current.mode === 'create') {
-        saved = await api.createTag({ scope, name: draft.name.trim(), colour: draft.colour });
-        message = `${words.tag.charAt(0).toUpperCase()}${words.tag.slice(1)} “${saved.name}” created`;
-      } else {
-        const patch = tagPatchFor(current.tag, draft);
-        if (patch === null) {
-          setBusy(false);
-          onClose();
-          return;
-        }
-        saved = await api.patchTag(current.tag.id, patch);
-        message = tagSavedMessage(patch);
-      }
-      setBusy(false);
-      onSaved(saved);
-      onClose();
-      toast.success(message);
-    } catch (caught) {
-      setBusy(false);
-      const problem = isApiRequestError(caught)
-        ? tagRefusalNameProblem(scope, caught, tags.length)
-        : null;
-      if (problem !== null) {
-        setServerNameProblem(problem);
-        nameRef.current?.focus();
-      } else {
-        setError(caught);
-      }
+    if (current.mode === 'create') {
+      form.submit({
+        mode: 'create',
+        body: { scope, name: draft.name.trim(), colour: draft.colour },
+      });
+      return;
     }
+    const patch = tagPatchFor(current.tag, draft);
+    if (patch === null) {
+      onClose();
+      return;
+    }
+    form.submit({ mode: 'edit', id: current.tag.id, patch });
   };
 
   const title = current?.mode === 'edit' ? 'Edit tag' : `New ${words.tag}`;
@@ -147,7 +197,7 @@ export function TagFormDialog({ target, tags, onClose, onSaved }: TagFormDialogP
       title={title}
       description={description}
       size="sm"
-      busy={busy}
+      drafts={[form]}
       className="tx-settings-tag-dialog"
       footer={
         <>
@@ -160,7 +210,7 @@ export function TagFormDialog({ target, tags, onClose, onSaved }: TagFormDialogP
             aria-disabled={unchanged || undefined}
             onClick={() => {
               if (unchanged) return;
-              void submit();
+              submit();
             }}
             data-testid="settings-tag-form-save"
           >
@@ -177,7 +227,7 @@ export function TagFormDialog({ target, tags, onClose, onSaved }: TagFormDialogP
             event.preventDefault();
             return;
           }
-          void submit(event);
+          submit(event);
         }}
         onKeyDown={(event) => {
           // Enter on a colour swatch saves too, as it does in the name field.
@@ -187,20 +237,16 @@ export function TagFormDialog({ target, tags, onClose, onSaved }: TagFormDialogP
             event.target.type === 'radio'
           ) {
             event.preventDefault();
-            if (!unchanged) void submit();
+            if (!unchanged) submit();
           }
         }}
         data-testid="settings-tag-form"
       >
-        {error !== null && (
-          <ErrorNotice
-            error={error}
-            title={current?.mode === 'edit' ? 'The tag was not saved' : 'The tag was not created'}
-            onDismiss={() => {
-              setError(null);
-            }}
-          />
-        )}
+        <WriteErrorNotice
+          failure={form.failure}
+          {...(editing === null ? CREATE_WORDS : EDIT_WORDS)}
+          onDismiss={form.dismissFailure}
+        />
         <Field
           label="Name"
           required
@@ -218,13 +264,12 @@ export function TagFormDialog({ target, tags, onClose, onSaved }: TagFormDialogP
               autoComplete="off"
               spellCheck={false}
               data-autofocus={editing === null || editing.focus === 'name' ? '' : undefined}
-              disabled={busy}
+              disabled={form.locked}
               onChange={(event) => {
-                setDraft({ ...draft, name: event.target.value });
-                setServerNameProblem(null);
+                form.edit({ ...draft, name: event.target.value, serverNameProblem: null });
               }}
               onBlur={() => {
-                if (draft.name !== '') setTouched(true);
+                if (draft.name !== '' && !draft.touched) form.edit({ ...draft, touched: true });
               }}
               data-testid="settings-tag-form-name"
             />
@@ -232,10 +277,10 @@ export function TagFormDialog({ target, tags, onClose, onSaved }: TagFormDialogP
         </Field>
         <ColourSwatches
           value={draft.colour}
-          disabled={busy}
+          disabled={form.locked}
           autoFocus={editing?.focus === 'colour'}
           onChange={(colour) => {
-            setDraft({ ...draft, colour });
+            form.edit({ ...draft, colour });
           }}
         />
         <div className="tx-settings-preview" aria-hidden="true">

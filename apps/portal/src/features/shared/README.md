@@ -16,7 +16,7 @@ Styles are in `shared.css` in this folder (class prefix `tx-shared-`); every com
 ## Rules
 
 - **One list per page.** Call `useTags(scope)` and `useFolders()` once in the page component and pass the result (`tags`, `folders`) to every shared component on that page. Each call is its own request and its own copy of the list.
-- **Who saves.** `TagPicker` and `FolderSelect` are form controls: they change a draft and the page saves it. `TagsDialog` and `MoveToFolderDialog` save by themselves (one `PATCH` per changed item, through `useDraftSave`), report with a toast, and tell the page through `onSaved` / `onMoved`. `PlaylistPickerDialog`, `SchedulePickerDialog` and `ScreenPickerDialog` only return a choice: the page does the work, passes its `useDraftSave` result as `drafts` (or `busy`) while it runs and `error` if it fails, and closes the dialog.
+- **Who saves.** `TagPicker` and `FolderSelect` are form controls: they change a draft and the page saves it. `TagsDialog` and `MoveToFolderDialog` save by themselves (one `PATCH` per changed item, through `useDraftSave`), report with a toast, and tell the page through `onSaved` / `onMoved`. `PlaylistPickerDialog`, `SchedulePickerDialog` and `ScreenPickerDialog` only return a choice: the page does the work, passes its `useDraftSave` result as `drafts` (or `busy`) while it runs and its `failure` (shown by `WriteErrorNotice`, which says "could not be confirmed" after a lost answer) if it fails, and closes the dialog.
 - **Creating a tag or a folder inside a choice.** `useNewTag(tags, { onCreated })` and `useNewFolder(folders, { onCreated })` hold the create and its save (`useDraftSave`, adoption plan step 41): the picker takes no input while it is on its way, and leaving asks until it has answered. Call them where the created object goes: a dialog calls them itself (with `subject: useOpening(open)`); on an editor page the page calls them above its `EditorPage`, adds the results to `drafts` and hands them to `TagPicker` / `FolderSelect` as `create`. `onCreated` puts the new tag or folder into the page's draft.
 - **Dialogs stay mounted.** Render a dialog always and toggle `open` (the kit's rule). Each opening starts fresh (`useOpening`). `items` are read when the dialog opens (`useAtOpening`).
 - The two saving dialogs call `useToast()`, so they need the `ToastProvider` of `AppShell` above them (every page has it).
@@ -191,7 +191,7 @@ const [tagTarget, setTagTarget] = useState<readonly MediaDto[] | null>(null);
   items={tagTarget ?? []} tags={tags} onSaved={() => reload()} />
 ```
 
-The same searchable list as `TagPicker`, with tag creation. One item: its tags are ticked. Several items: a tag on all of them is ticked, a tag on some shows a dash and "Some" and is left as each item has it unless it is pressed (first press: on all; second: off all). "Save tags" sends one `PATCH` per item whose tags actually change, one after another, with "Saving 2 of 5" in the footer; the dialog cannot be dismissed meanwhile. All saved: it calls `onSaved`, closes, and raises the toast "Tags saved for 3 files" (or "… screens", or the item's name). Some failed: it stays open and lists each failed item with the server's message and error code, says what was saved, and offers "Try again" for the failed ones only. After a refusal by role (`isRoleRefusal`: 403 "Your role doesn't allow this.") there is no "Try again", because every retry would be refused the same way; only Close is left. It reloads `tags` after every attempt.
+The same searchable list as `TagPicker`, with tag creation. One item: its tags are ticked. Several items: a tag on all of them is ticked, a tag on some shows a dash and "Some" and is left as each item has it unless it is pressed (first press: on all; second: off all). "Save tags" sends one `PATCH` per item whose tags actually change, one after another, with "Saving 2 of 5" in the footer; the dialog cannot be dismissed meanwhile. All saved: it calls `onSaved`, closes, and raises the toast "Tags saved for 3 files" (or "… screens", or the item's name). Some failed: it stays open and lists each failed item with the server's message and error code (an item whose answer was lost says it "could not be confirmed", under the title "Some changes could not be confirmed", and the page's list is read again), says what was saved, and offers "Try again" for the failed ones only. After a refusal by role (`isRoleRefusal`: 403 "Your role doesn't allow this.") there is no "Try again", because every retry would be refused the same way; only Close is left. It reloads `tags` after every attempt.
 
 Test ids: `shared-tags-dialog`, `-save`, `-retry`, `-checklist…` (as in `TagPicker`).
 
@@ -302,8 +302,8 @@ interface PlaylistPickerDialogProps {
   noneHint?: string; // second line of "No playlist"
   drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result: busy while its save is pending, and a reload asks first
   busy?: boolean; // the caller is saving by hand: not dismissable, button shows it
-  error?: unknown; // what the caller's save threw; shown in the dialog with the API error code
-  errorTitle?: string; // default "The change was not saved"
+  failure?: SaveFailure | null; // the caller's form.failure, shown in the dialog by WriteErrorNotice
+  failureWords?: WriteErrorWords; // its words; default PICKER_WORDS ("The change was not saved")
   disabledReason?: (playlist: PlaylistSummaryDto) => string | null; // row shown but not choosable, with the reason
   testId?: string; // default 'shared-playlist-picker'
 }
@@ -326,7 +326,7 @@ const assign = useDraftSave({
   title="Assign content"
   description={`Nothing changes on the screen until you push.${anyHasOtherContent([display]) ? ` ${CONTENT_REPLACED_NOTE}` : ''}`}
   confirmLabel="Assign playlist" currentId={display.assignedPlaylist?.id ?? null}
-  drafts={[assign]} error={assign.failure?.error ?? null} errorTitle="The playlist was not assigned"
+  drafts={[assign]} failure={assign.failure} failureWords={ASSIGN_WORDS}
   onConfirm={(playlist) => { if (playlist !== null) assign.submit(playlist); }} />
 ```
 
@@ -352,8 +352,8 @@ interface SchedulePickerDialogProps {
   confirmLabel?: string; // default "Choose schedule"; say what happens: "Assign schedule"
   currentId?: string | null; // chosen when the dialog opens
   busy?: boolean; // the caller is saving: not dismissable, button shows it
-  error?: unknown; // what the caller's save threw; shown in the dialog with the API error code
-  errorTitle?: string; // default "The change was not saved"
+  failure?: SaveFailure | null; // the caller's form.failure, shown in the dialog by WriteErrorNotice
+  failureWords?: WriteErrorWords; // its words; default PICKER_WORDS ("The change was not saved")
   testId?: string; // default 'shared-schedule-picker'
 }
 ```
@@ -363,7 +363,7 @@ interface SchedulePickerDialogProps {
   title="Assign content" confirmLabel="Assign schedule"
   description={`Choose the schedule for ${display.name}. Nothing changes on the screen until you push. Screens need player 0.4.0 or later to play a schedule's events.`}
   currentId={display.assignedSchedule?.id ?? null}
-  busy={busy} error={error} errorTitle="The schedule was not assigned"
+  busy={busy} failure={failure} failureWords={ASSIGN_WORDS}
   onConfirm={(schedule) => { void api.patchDisplay(display.id, { assignedScheduleId: schedule.id }); }} />
 ```
 
@@ -386,8 +386,8 @@ interface ScreenPickerDialogProps {
   disabledReason?: (display: DisplayDto) => string | null;
   drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result, as on PlaylistPickerDialog
   busy?: boolean;
-  error?: unknown;
-  errorTitle?: string; // default "The change was not saved"
+  failure?: SaveFailure | null;
+  failureWords?: WriteErrorWords; // default PICKER_WORDS
   testId?: string; // default 'shared-screen-picker'
 }
 ```
@@ -396,7 +396,7 @@ interface ScreenPickerDialogProps {
 <ScreenPickerDialog open={open} onClose={close} multiple title="Assign to screens"
   confirmLabel={(count) => (count === 1 ? 'Assign to 1 screen' : `Assign to ${count} screens`)}
   disabledReason={(display) => (display.assignedPlaylist?.id === playlist.id ? 'Already has this playlist' : null)}
-  drafts={[assign]} error={assign.failure?.error ?? null} errorTitle="The playlist was not assigned"
+  drafts={[assign]} failure={assign.failure} failureWords={ASSIGN_WORDS}
   onConfirm={(displays) => assign.submit(displays)} />
 ```
 

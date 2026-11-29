@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { useBlocker, type BlockerFunction } from 'react-router-dom';
-import { LeaveDialog } from '../features/shared/useLeaveGuard.tsx';
 import { leaveStateOf, type AnyDraftSave } from '../hooks/useDraftSave.ts';
+import { LeaveDialog } from './LeaveDialog.tsx';
 
 /**
  * Asks before leaving while a draft of the page has unsaved changes or a save that has not

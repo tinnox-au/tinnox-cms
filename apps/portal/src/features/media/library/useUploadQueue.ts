@@ -1,6 +1,6 @@
 import type { Limits, MediaDto } from '@tinnox/contracts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isAbort, isRoleRefusal } from '../../../api/client.ts';
+import { isRoleRefusal } from '../../../api/client.ts';
 import { apiClient } from '../../../api/index.ts';
 import { uploadMedia, type UploadHandle } from '../../../api/upload.ts';
 import {
@@ -20,7 +20,10 @@ export interface UploadQueue {
   readonly addFiles: (files: readonly File[]) => void;
   /** Stops the upload in flight, or takes a waiting file out of the queue. */
   readonly cancel: (id: string) => void;
-  /** Queues a failed or cancelled file again. */
+  /**
+   * Queues a refused, unconfirmed or cancelled file again, when the person asks: the queue never
+   * sends one again by itself (D21).
+   */
   readonly retry: (id: string) => void;
   /** Removes every entry that is neither waiting nor in flight. */
   readonly clearFinished: () => void;
@@ -49,7 +52,9 @@ function patch(
  *
  * `onSettled` runs after every upload that ended, however it ended: the outcome on the server
  * may be unknown, so the caller reloads the list. An upload in flight is aborted when the
- * component that holds the queue goes away.
+ * component that holds the queue goes away. An upload whose answer was lost ends `unconfirmed`
+ * (UTX-04, D21), counted apart from the refused ones, and stays where it is until the person
+ * looks: uploads carry no Idempotency-Key yet, so a second send could store a second copy.
  */
 export function useUploadQueue(
   limits: Pick<Limits, 'maxUploadBytes'>,
@@ -76,35 +81,46 @@ export function useUploadQueue(
     });
     active.current = { id, handle };
     setState((previous) => patch(previous, id, { status: 'uploading', loaded: 0 }));
-    handle.done
-      .then((media) => {
-        files.current.delete(id);
-        setState((previous) => ({
-          entries: patchEntry(previous.entries, id, { status: 'done', loaded: file.size }),
-          uploaded: new Map(previous.uploaded).set(id, media),
-        }));
-        onSettled();
-      })
-      .catch((error: unknown) => {
-        setState((previous) => {
-          // A refusal by role refuses every file after it too: fail the waiting ones with the
-          // same message instead of sending them one by one.
-          if (isRoleRefusal(error)) {
-            return {
-              ...previous,
-              entries: previous.entries.map((entry) =>
-                entry.id === id || entry.status === 'queued'
-                  ? { ...entry, status: 'failed', error }
-                  : entry,
-              ),
-            };
+    void handle.done
+      .then((outcome) => {
+        switch (outcome.kind) {
+          case 'uploaded': {
+            files.current.delete(id);
+            const { media } = outcome;
+            setState((previous) => ({
+              entries: patchEntry(previous.entries, id, { status: 'done', loaded: file.size }),
+              uploaded: new Map(previous.uploaded).set(id, media),
+            }));
+            break;
           }
-          return patch(
-            previous,
-            id,
-            isAbort(error) ? { status: 'cancelled' } : { status: 'failed', error },
-          );
-        });
+          case 'refused': {
+            const { error } = outcome;
+            setState((previous) => {
+              // A refusal by role refuses every file after it too: fail the waiting ones with
+              // the same message instead of sending them one by one.
+              if (isRoleRefusal(error)) {
+                return {
+                  ...previous,
+                  entries: previous.entries.map((entry) =>
+                    entry.id === id || entry.status === 'queued'
+                      ? { ...entry, status: 'failed', error }
+                      : entry,
+                  ),
+                };
+              }
+              return patch(previous, id, { status: 'failed', error });
+            });
+            break;
+          }
+          case 'unknown':
+            setState((previous) =>
+              patch(previous, id, { status: 'unconfirmed', error: outcome.error }),
+            );
+            break;
+          case 'cancelled':
+            setState((previous) => patch(previous, id, { status: 'cancelled' }));
+            break;
+        }
         // The outcome on the server may be unknown; show its current list.
         onSettled();
       })

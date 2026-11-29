@@ -7,7 +7,9 @@ import {
   entryVerdict,
   summariseUploads,
   uploadFooterText,
+  uploadFailure,
   uploadPercent,
+  UPLOAD_WORDS,
   uploadProgressText,
 } from '../../../lib/mediaLibraryUploads.ts';
 import { isFinished, type UploadEntry } from '../../../lib/uploadQueue.ts';
@@ -16,7 +18,7 @@ import {
   Button,
   cx,
   Dialog,
-  ErrorNotice,
+  WriteErrorNotice,
   Icon,
   Spinner,
   StatusPill,
@@ -268,6 +270,7 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
           {entry.status === 'cancelled' && <StatusPill tone="neutral">Cancelled</StatusPill>}
           {entry.status === 'rejected' && <StatusPill tone="danger">Not sent</StatusPill>}
           {entry.status === 'failed' && <StatusPill tone="danger">Upload failed</StatusPill>}
+          {entry.status === 'unconfirmed' && <StatusPill tone="warn">Not confirmed</StatusPill>}
           {verdict?.kind === 'checking' && (
             <Spinner label="Uploaded, being checked" className="tx-media-library__checking" />
           )}
@@ -302,6 +305,20 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
               Try again<VisuallyHidden> for {entry.name}</VisuallyHidden>
             </Button>
           )}
+          {entry.status === 'unconfirmed' && (
+            // Not a blind "Try again": the file may be stored already (D21).
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={RotateCcw}
+              data-testid="media-library-upload-retry"
+              onClick={() => {
+                onRetry(entry.id);
+              }}
+            >
+              Upload again<VisuallyHidden> {entry.name}</VisuallyHidden>
+            </Button>
+          )}
           {verdict !== null && verdict.kind !== 'checking' && (
             <Link
               className="tx-media-library__upload-open"
@@ -327,7 +344,7 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
           Not sent. {entry.localMessage}
         </p>
       )}
-      {entry.status === 'failed' && <ErrorNotice error={entry.error} title="Upload failed" />}
+      <WriteErrorNotice failure={uploadFailure(entry)} {...UPLOAD_WORDS} />
       {verdict?.kind === 'failed' && (
         <p className="tx-media-library__upload-note">
           <MediaFailureNote media={verdict.media} />

@@ -17,9 +17,13 @@ import {
 } from '../../../lib/mediaLibraryActions.ts';
 import { mediaDisplayName } from '../../../lib/mediaName.ts';
 import { ListVideo } from '../../../ui/icons.ts';
-import { Banner, Button, Dialog, ErrorNotice, useToast } from '../../../ui/index.ts';
+import { deletedWords, isWriteUnconfirmed, writeFailureOf } from '../../../lib/writeFailure.ts';
+import { Banner, Button, Dialog, useToast, WriteErrorNotice } from '../../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../../shared/index.ts';
 import './mediaLibrary.css';
+
+// After a lost answer the library is read again; deleting again is harmless.
+const DELETE_WORDS = deletedWords('The file was not deleted', 'file', 'The library');
 
 type DeleteOutcome = BulkOutcome<MediaDto, null>;
 
@@ -111,7 +115,9 @@ export function DeleteMediaDialog({
     );
     const merged = outcome === null ? attempt : mergeBulkOutcomes(outcome, attempt);
     setProgress(null);
-    if (attempt.done.length > 0) onDeleted(attempt.done.map((entry) => entry.item.id));
+    // A file whose answer was lost may be gone too: the page reads its list again (SCR-11).
+    const unsure = attempt.failed.some((failure) => isWriteUnconfirmed(failure.error));
+    if (attempt.done.length > 0 || unsure) onDeleted(attempt.done.map((entry) => entry.item.id));
     if (merged.failed.length === 0) {
       onClose();
       toast.success(deletedToast(merged.done.map((entry) => mediaDisplayName(entry.item))));
@@ -195,20 +201,29 @@ export function DeleteMediaDialog({
           </Banner>
         )}
 
-        {singleFailure !== undefined && (
-          <ErrorNotice error={singleFailure.error} title="The file was not deleted" />
-        )}
+        <WriteErrorNotice
+          failure={singleFailure === undefined ? null : writeFailureOf(singleFailure.error)}
+          {...DELETE_WORDS}
+        />
 
         {attempted && single === undefined && failed.length > 0 && (
           <Banner
             tone="danger"
             live="assertive"
-            title={bulkFailureTitle(failed.length, total, 'file', 'deleted')}
+            title={
+              failed.some((failure) => isWriteUnconfirmed(failure.error))
+                ? 'Some deletes could not be confirmed'
+                : bulkFailureTitle(failed.length, total, 'file', 'deleted')
+            }
           >
             {note !== null && <p>{note}</p>}
             <ul className="tx-media-library__failures" data-testid="media-library-delete-failures">
               {failed.map(({ item, error }) => {
-                const { message, code } = failureMessage(error);
+                const described = failureMessage(error);
+                const { code } = described;
+                const message = isWriteUnconfirmed(error)
+                  ? 'could not be confirmed; the server may or may not have deleted it. The list is read again.'
+                  : described.message;
                 const playlists = playlistsNamed(error);
                 return (
                   <li key={item.id}>

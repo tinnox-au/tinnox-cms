@@ -1,22 +1,26 @@
 import {
   ABSOLUTE,
   inviteReference,
+  type InviteCreate,
   type InviteDto,
   type InviteRole,
   type MemberDto,
   type Role,
 } from '@tinnox/contracts';
 import { grantableRoles } from '@tinnox/domain';
-import { useId, useRef, useState, type FormEvent } from 'react';
-import { isApiRequestError, isOutcomeUnknown } from '../../api/client.ts';
+import { useId, useRef, type FormEvent } from 'react';
+import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
 import {
   inviteEmailProblem,
   inviteNameProblem,
   inviteRoleChoices,
   memberRefusal,
 } from '../../lib/users.ts';
-import { Button, Dialog, ErrorNotice, Field, TextInput, useToast } from '../../ui/index.ts';
+import type { WriteErrorWords } from '../../lib/writeFailure.ts';
+import { Button, Dialog, Field, TextInput, useToast, WriteErrorNotice } from '../../ui/index.ts';
 import { RoleChoices } from './RoleChoices.tsx';
 import './users.css';
 
@@ -34,11 +38,45 @@ export interface InviteDialogProps {
 
 type FieldName = 'name' | 'email';
 
+/** The invite as typed, with what the form's own check and the server said about it. */
+interface InviteDraft {
+  readonly name: string;
+  readonly email: string;
+  readonly role: InviteRole;
+  /** Request was pressed: the form's own checks are shown from then on. */
+  readonly submitted: boolean;
+  /** A field the server refused, with its words. */
+  readonly serverProblem: { readonly field: FieldName; readonly message: string } | null;
+}
+
+// Nothing is stored before the invite is saved: every opening starts empty, as a Viewer.
+const START: InviteDraft = {
+  name: '',
+  email: '',
+  role: 'viewer',
+  submitted: false,
+  serverProblem: null,
+};
+const startDraft = (): InviteDraft => START;
+const typed = (draft: InviteDraft) => draft.name.trim() !== '' || draft.email.trim() !== '';
+
+/**
+ * After a lost answer the lists are read again, so the page shows the invite if it was stored,
+ * and a second try meets the name check here instead of a clash with itself.
+ */
+const INVITE_WORDS: WriteErrorWords = {
+  refused: 'The invite was not saved',
+  unconfirmed: 'The invite could not be confirmed',
+  reread:
+    'The lists are read again: look for the invite under Pending invites before you request it again.',
+};
+
 /**
  * "Invite person": the name, the work e-mail address and the role of someone TINNOX is to set
  * up. TINNOX CMS sends no e-mail; the request waits for TINNOX, who sets the person up and
  * sends their sign-in details. Problems the page can see are shown at the field before
- * anything is sent; the server's field refusals land on the same fields.
+ * anything is sent; the server's field refusals land on the same fields. The invite saves
+ * through useDraftSave (adoption plan step 41a): the dialog is held while it is on its way.
  */
 export function InviteDialog({
   open,
@@ -52,31 +90,45 @@ export function InviteDialog({
   const formId = useId();
   const nameRef = useRef<HTMLInputElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<InviteRole>('viewer');
-  const [submitted, setSubmitted] = useState(false);
-  const [serverProblem, setServerProblem] = useState<{
-    readonly field: FieldName;
-    readonly message: string;
-  } | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-
-  // Every opening starts afresh.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setName('');
-      setEmail('');
-      setRole('viewer');
-      setSubmitted(false);
-      setServerProblem(null);
-      setError(null);
-      setBusy(false);
-    }
-  }
+  const focus = (field: FieldName) => {
+    (field === 'name' ? nameRef : emailRef).current?.focus();
+  };
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: startDraft,
+    isDirty: typed,
+    // Typed words cost little to type again: leaving asks only while the invite is being saved.
+    guard: 'pending',
+    subject: useOpening(open),
+    save: ({ value }: Submitted<null, InviteDraft, InviteCreate>) => api.createInvite(value),
+    // The dialog closes on the answer: while it fades out it shows what was sent, not what it
+    // opened with.
+    draftAfterSave: (_answer, { draft }) => draft,
+    onSaved: (created) => {
+      onSaved();
+      onClose();
+      toast.success(`Invite for ${created.name} saved`, {
+        detail: `Waiting for TINNOX. Reference ${inviteReference(created.id)}.`,
+      });
+    },
+    onFailed: (reason, { draft }) => {
+      const refusal =
+        isApiRequestError(reason) &&
+        (reason.code === 'conflict' || reason.code === 'validation_failed')
+          ? memberRefusal(reason)
+          : null;
+      if (refusal !== null && (refusal.field === 'name' || refusal.field === 'email')) {
+        form.dismissFailure();
+        form.edit({ ...draft, serverProblem: { field: refusal.field, message: refusal.message } });
+        focus(refusal.field);
+      }
+    },
+    // The server may have stored it: the page reads its lists again.
+    reread: onSaved,
+  });
+  const { name, email, role, submitted, serverProblem } = form.draft;
+  const busy = form.pending;
 
   const nameProblem = inviteNameProblem(name, members, invites);
   const emailProblem = inviteEmailProblem(email);
@@ -84,8 +136,13 @@ export function InviteDialog({
     if (serverProblem?.field === field) return serverProblem.message;
     return submitted ? (local ?? undefined) : undefined;
   };
-  const focus = (field: FieldName) => {
-    (field === 'name' ? nameRef : emailRef).current?.focus();
+  const change = (next: Partial<InviteDraft>, field?: FieldName) => {
+    const current = form.draft;
+    form.edit({
+      ...current,
+      ...next,
+      serverProblem: current.serverProblem?.field === field ? null : current.serverProblem,
+    });
   };
 
   const choices = inviteRoleChoices(actorRole).map((option) => ({
@@ -97,9 +154,8 @@ export function InviteDialog({
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
-    setSubmitted(true);
-    setServerProblem(null);
+    if (form.locked) return;
+    form.edit({ ...form.draft, submitted: true, serverProblem: null });
     if (nameProblem !== null) {
       focus('name');
       return;
@@ -108,35 +164,7 @@ export function InviteDialog({
       focus('email');
       return;
     }
-    setError(null);
-    setBusy(true);
-    api.createInvite({ name: name.trim(), email: email.trim(), role }).then(
-      (created) => {
-        setBusy(false);
-        onSaved();
-        onClose();
-        toast.success(`Invite for ${created.name} saved`, {
-          detail: `Waiting for TINNOX. Reference ${inviteReference(created.id)}.`,
-        });
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        const refusal =
-          isApiRequestError(reason) &&
-          (reason.code === 'conflict' || reason.code === 'validation_failed')
-            ? memberRefusal(reason)
-            : null;
-        if (refusal !== null && (refusal.field === 'name' || refusal.field === 'email')) {
-          setServerProblem({ field: refusal.field, message: refusal.message });
-          focus(refusal.field);
-          return;
-        }
-        // The server may have stored it: read the lists again, so the page shows the invite and
-        // a second try meets the name check here instead of a clash with itself.
-        if (isOutcomeUnknown(reason)) onSaved();
-        setError(reason);
-      },
-    );
+    form.submit({ name: name.trim(), email: email.trim(), role });
   };
 
   return (
@@ -146,7 +174,7 @@ export function InviteDialog({
       size="md"
       title="Invite person"
       description="TINNOX sets the person up and sends them their sign-in details. TINNOX CMS sends no e-mail."
-      busy={busy}
+      drafts={[form]}
       testId="users-invite-dialog"
       footer={
         <>
@@ -166,19 +194,11 @@ export function InviteDialog({
       }
     >
       <form id={formId} className="tx-users-form" noValidate onSubmit={submit}>
-        {error !== null && (
-          <ErrorNotice
-            error={error}
-            title={
-              isOutcomeUnknown(error)
-                ? 'The invite could not be confirmed'
-                : 'The invite was not saved'
-            }
-            onDismiss={() => {
-              setError(null);
-            }}
-          />
-        )}
+        <WriteErrorNotice
+          failure={form.failure}
+          {...INVITE_WORDS}
+          onDismiss={form.dismissFailure}
+        />
         <Field
           label="Name"
           required
@@ -194,10 +214,9 @@ export function InviteDialog({
               maxLength={ABSOLUTE.maxNameLength + 20}
               autoComplete="off"
               data-autofocus
-              readOnly={busy}
+              readOnly={form.locked}
               onChange={(event) => {
-                setName(event.target.value);
-                if (serverProblem?.field === 'name') setServerProblem(null);
+                change({ name: event.target.value }, 'name');
               }}
               data-testid="users-invite-name"
             />
@@ -220,10 +239,9 @@ export function InviteDialog({
               value={email}
               width="full"
               maxLength={274}
-              readOnly={busy}
+              readOnly={form.locked}
               onChange={(event) => {
-                setEmail(event.target.value);
-                if (serverProblem?.field === 'email') setServerProblem(null);
+                change({ email: event.target.value }, 'email');
               }}
               data-testid="users-invite-email"
             />
@@ -234,9 +252,9 @@ export function InviteDialog({
           value={role}
           onChange={(next) => {
             // The choices are invite roles only.
-            if (next !== 'owner') setRole(next);
+            if (next !== 'owner') change({ role: next });
           }}
-          disabled={busy}
+          disabled={form.locked}
           testIdPrefix="users-invite-role-"
           note={
             ownerNote

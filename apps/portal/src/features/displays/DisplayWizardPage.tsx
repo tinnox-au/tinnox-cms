@@ -98,6 +98,10 @@ export function DisplayWizardPage() {
       setClaim(answer);
       screen.reload();
     },
+    // Before the screen exists there is nothing to read again (DetailsStep says where to look).
+    onReread: () => {
+      if (displayId !== null) screen.reload();
+    },
   });
   // The form differs from the created screen; before the screen exists, anything typed into
   // the details is unsaved too.

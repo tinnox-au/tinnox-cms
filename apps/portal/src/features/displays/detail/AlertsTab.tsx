@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import type { DraftSave } from '../../../hooks/useDraftSave.ts';
 import { ALERT_DELAY_PRESETS, type AlertsDraft } from '../../../lib/screenDetail.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
-import { Button, Checkbox, ErrorNotice, Field, Select } from '../../../ui/index.ts';
+import { savedWords } from '../../../lib/writeFailure.ts';
+import { Button, Checkbox, WriteErrorNotice, Field, Select } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 
 export interface AlertsTabProps {
@@ -55,13 +56,11 @@ export function AlertsTab({ display, form }: AlertsTabProps) {
           'An Admin or Owner chooses who receives them.'
         )}
       </p>
-      {form.failure !== null && (
-        <ErrorNotice
-          error={form.failure.error}
-          title="The alerts were not saved"
-          onDismiss={form.dismissFailure}
-        />
-      )}
+      <WriteErrorNotice
+        failure={form.failure}
+        {...savedWords('The alerts were not saved', 'The screen')}
+        onDismiss={form.dismissFailure}
+      />
       <Field
         label="E-mail when this screen stops reporting"
         hint="The delay counts only time inside the screen’s working hours; closed hours pause it."

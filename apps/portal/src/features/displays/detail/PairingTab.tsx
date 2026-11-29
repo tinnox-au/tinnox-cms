@@ -9,15 +9,25 @@ import { formatTimestamp } from '../../../lib/format.ts';
 import {
   endPairingWords,
   PAIRING_CODE_PROBLEM,
+  PAIRING_WORDS,
   pairingAcceptedText,
   pairingHelp,
   pairingHint,
   pairingStateText,
   pairingTtlMinutes,
+  revokeWords,
 } from '../../../lib/screenDetail.ts';
 import { useSession } from '../../../session/AuthenticatedSession.tsx';
 import { KeyRound, Unlink } from '../../../ui/icons.ts';
-import { Banner, Button, ErrorNotice, Field, StatusPill, TextInput } from '../../../ui/index.ts';
+import { refusalOf } from '../../../lib/writeFailure.ts';
+import {
+  Banner,
+  Button,
+  Field,
+  StatusPill,
+  TextInput,
+  WriteErrorNotice,
+} from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { apiErrorCode } from './errors.ts';
 import type { RevokeState } from './types.ts';
@@ -58,7 +68,6 @@ export function PairingTab({
   const ttlMinutes = pairingTtlMinutes(limits.pairingCodeTtlSeconds);
   const code = form.draft;
   const busy = form.pending;
-  const error = form.failure?.error ?? null;
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
   const [claimed, setClaimed] = useState<{ replaced: boolean } | null>(null);
   const paired = display.player !== null;
@@ -92,7 +101,7 @@ export function PairingTab({
   };
 
   const preview = normalisePairingCode(code);
-  const help = pairingHelp(apiErrorCode(error), ttlMinutes);
+  const help = pairingHelp(apiErrorCode(refusalOf(form.failure)), ttlMinutes);
 
   return (
     <div className="tx-screen-detail-pairing" data-testid="screen-detail-pairing">
@@ -174,12 +183,8 @@ export function PairingTab({
               {pairingAcceptedText(claimed.replaced)}
             </Banner>
           )}
-          {error !== null && (
-            <>
-              <ErrorNotice error={error} title="The player was not paired" />
-              {help !== null && <p data-testid="screen-detail-pairing-help">{help}</p>}
-            </>
-          )}
+          <WriteErrorNotice failure={form.failure} {...PAIRING_WORDS} />
+          {help !== null && <p data-testid="screen-detail-pairing-help">{help}</p>}
         </section>
       )}
 
@@ -210,10 +215,10 @@ export function PairingTab({
               {revoke.result}
             </Banner>
           )}
-          {revoke !== null && revoke.error !== null && (
-            <ErrorNotice
-              error={revoke.error}
-              title={endPairing.errorTitle}
+          {revoke !== null && (
+            <WriteErrorNotice
+              failure={revoke.failure}
+              {...revokeWords(paired)}
               onDismiss={onDismissRevoke}
             />
           )}

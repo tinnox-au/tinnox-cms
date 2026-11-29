@@ -1,7 +1,6 @@
 import { FIT_MODES, type DisplayDto, type SiteDto } from '@tinnox/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { isOutcomeUnknown } from '../../../api/client.ts';
 import {
   parsePixels,
   previewShape,
@@ -25,7 +24,7 @@ import {
   Button,
   ButtonLink,
   Checkbox,
-  ErrorNotice,
+  WriteErrorNotice,
   Field,
   FieldGroup,
   FormSection,
@@ -34,6 +33,7 @@ import {
   TextInput,
 } from '../../../ui/index.ts';
 import { DEFAULT_FIT_OPTION_LABELS, defaultFitHint } from '../../../lib/screenDetailCanvas.ts';
+import { savedWords, type WriteErrorWords } from '../../../lib/writeFailure.ts';
 import { CanvasShapePreview } from './CanvasShapePreview.tsx';
 import { StepFooter, StepPanel } from './StepPanel.tsx';
 import type { DetailsForm } from './useWizardDrafts.ts';
@@ -75,6 +75,21 @@ export interface DetailsStepProps {
 }
 
 /**
+ * What step 1 says of a create that did not go through. The page has no list to read again, and
+ * cannot know whether the screen exists, so it says where to look first; the form stays as it was.
+ */
+const CREATE_WORDS: WriteErrorWords = {
+  refused: 'The screen was not created',
+  unconfirmed: 'The new screen could not be confirmed',
+  reread: (
+    <>
+      The screen may exist already. Look for it under <Link to="/screens">Screens</Link> first:
+      creating it again would make a second one.
+    </>
+  ),
+};
+
+/**
  * Step 1: name, site, canvas, optional content rectangle and default fit, with a live
  * drawing of the canvas shape. The M0 validation rules and messages apply
  * (lib/displayForm.ts). "Create screen" creates the screen once; coming back to this step
@@ -86,7 +101,6 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
   // The form differs from the created screen. Always false before the screen exists.
   const dirty = created !== null && form.dirty;
   const busy = form.pending;
-  const submitError = form.failure?.error ?? null;
   const [errors, setErrors] = useState<DisplayFormErrors>({});
   /** Counts refused attempts, so focus moves to the summary each time. */
   const [refusals, setRefusals] = useState(0);
@@ -238,20 +252,11 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
             </ul>
           </Banner>
         )}
-        {submitError !== null && (
-          <div className="tx-stack tx-screen-wizard__summary">
-            <ErrorNotice
-              error={submitError}
-              title={editing ? 'The screen was not saved' : 'The screen was not created'}
-            />
-            {!editing && isOutcomeUnknown(submitError) && (
-              <Banner tone="warn" title="Check before you try again">
-                The answer did not arrive, so the screen may exist already. Look for it under{' '}
-                <Link to="/screens">Screens</Link> first: creating it again would make a second one.
-              </Banner>
-            )}
-          </div>
-        )}
+        <WriteErrorNotice
+          className="tx-screen-wizard__summary"
+          failure={form.failure}
+          {...(editing ? savedWords('The screen was not saved', 'The screen') : CREATE_WORDS)}
+        />
 
         <FormSection title="Screen">
           <Field label="Name" error={errors.name} required>

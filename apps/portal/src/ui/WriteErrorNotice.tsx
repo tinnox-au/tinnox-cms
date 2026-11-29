@@ -1,0 +1,98 @@
+import type { ReactNode } from 'react';
+import { isApiRequestError, isRoleRefusal } from '../api/client.ts';
+import { rereadOf, type SaveFailure, type WriteErrorWords } from '../lib/writeFailure.ts';
+import { Banner } from './Banner.tsx';
+import { Button } from './Button.tsx';
+import { ErrorNotice } from './ErrorNotice.tsx';
+import { RefreshCw } from './icons.ts';
+
+export type { WriteErrorWords };
+
+export interface WriteErrorNoticeProps extends WriteErrorWords {
+  /** The failure of the write: `form.failure` of useDraftSave, or `writeFailureOf(error)`. */
+  readonly failure: SaveFailure | null;
+  /**
+   * Adds "Try again" to a refusal, except a refusal by role (trying again changes nothing). After
+   * a lost answer only with `repeatable`.
+   */
+  readonly onRetry?: () => void;
+  /**
+   * The write may be sent again after a lost answer without changing anything twice (a used
+   * confirmation link answers that it is not valid any more). Without it a lost answer offers no
+   * "Try again": the change may already be on the server.
+   */
+  readonly repeatable?: boolean;
+  /**
+   * Shows a refusal in a form of its own (an in-use refusal with the list of what uses the
+   * object); null falls back to the standard notice. Only a refusal: a lost answer is always said
+   * the one way.
+   */
+  readonly renderRefusal?: (error: unknown) => ReactNode;
+  /** Adds a close button. */
+  readonly onDismiss?: () => void;
+  readonly className?: string;
+}
+
+/**
+ * The notice of a write that did not go through (SCR-11, UTX-04; adoption plan step 41a). A
+ * refusal is shown as `ErrorNotice` shows it, under `refused`: the message, the code, the field
+ * details and the request reference. A lost answer (a network error, a 5xx, 500
+ * `commit_outcome_unknown`) is not a refusal: the server may have made the change, so the notice
+ * says it could not be confirmed, says what the page read again, and offers no blind "Try again".
+ * Every portal write shows its failure here (lint: tinnox/write-error-notice).
+ */
+export function WriteErrorNotice({
+  failure,
+  refused,
+  unconfirmed,
+  reread,
+  onRetry,
+  repeatable = false,
+  renderRefusal,
+  onDismiss,
+  className,
+}: WriteErrorNoticeProps) {
+  if (failure === null) return null;
+  const { error } = failure;
+  if (failure.kind === 'refused') {
+    const own = renderRefusal?.(error) ?? null;
+    if (own !== null) return own;
+    return (
+      <ErrorNotice
+        error={error}
+        title={refused}
+        onRetry={onRetry}
+        onDismiss={onDismiss}
+        className={className}
+      />
+    );
+  }
+  const api = isApiRequestError(error) ? error : null;
+  return (
+    <Banner
+      tone="danger"
+      live="assertive"
+      title={unconfirmed}
+      className={className}
+      onDismiss={onDismiss}
+      actions={
+        !repeatable || onRetry === undefined || isRoleRefusal(error) ? undefined : (
+          <Button size="sm" icon={RefreshCw} onClick={onRetry}>
+            Try again
+          </Button>
+        )
+      }
+    >
+      <p>
+        The server did not confirm it, so the change may or may not have been made.{' '}
+        {rereadOf({ refused, unconfirmed, reread }, error)}{' '}
+        {api !== null && <span className="tx-code">{api.code}</span>}
+      </p>
+      {api !== null && api.requestId !== null && (
+        <p className="tx-small tx-muted">
+          Request reference <span className="tx-mono">{api.requestId}</span>
+        </p>
+      )}
+    </Banner>
+  );
+}

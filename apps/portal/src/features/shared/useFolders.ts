@@ -121,6 +121,8 @@ export function useNewFolder(
     onFailed: (error) => {
       if (isApiRequestError(error) && error.code === 'conflict') folders.reload();
     },
+    // The folder may or may not exist now: the list says (NewFolderForm shows the notice).
+    reread: folders.reload,
   });
   return form;
 }

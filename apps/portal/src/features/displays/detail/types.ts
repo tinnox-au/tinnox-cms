@@ -1,4 +1,5 @@
 import type { DisplayDto, SiteDto } from '@tinnox/contracts';
+import type { SaveFailure } from '../../../lib/writeFailure.ts';
 
 export interface ScreenDetailData {
   readonly display: DisplayDto;
@@ -14,7 +15,8 @@ export interface RevokeState {
   /** The confirmation dialog is open. */
   readonly confirming: boolean;
   readonly busy: boolean;
-  readonly error: unknown;
+  /** Why the last revocation did not go through: refused, or unconfirmed (SCR-11). */
+  readonly failure: SaveFailure | null;
   /** What the API answered, in words, once the revocation is done. */
   readonly result: string | null;
 }

@@ -12,13 +12,14 @@ import {
   type MediaDetailField,
 } from '../../../lib/mediaDetailDraft.ts';
 import { videoLengthFact } from '../../../lib/mediaDetailFacts.ts';
+import { savedWords, type SaveFailure } from '../../../lib/writeFailure.ts';
 import { ABSOLUTE } from '@tinnox/contracts';
 import { Trash } from '../../../ui/icons.ts';
 import {
   Banner,
   Button,
   Card,
-  ErrorNotice,
+  WriteErrorNotice,
   Field,
   FormSection,
   Textarea,
@@ -64,8 +65,8 @@ export interface MediaDetailFormProps {
    * nothing submits, not even Enter in the name field.
    */
   readonly readOnly: boolean;
-  /** What the last save threw, shown above the fields with the API error code. */
-  readonly saveError: unknown;
+  /** The failure of the last save, shown above the fields (WriteErrorNotice). */
+  readonly saveFailure: SaveFailure | null;
   readonly onDismissSaveError: () => void;
   /** The error summary; focused after a refused save. */
   readonly summaryRef: Ref<HTMLDivElement>;
@@ -91,7 +92,7 @@ export function MediaDetailForm({
   limits,
   saving,
   readOnly,
-  saveError,
+  saveFailure,
   onDismissSaveError,
   summaryRef,
   onDelete,
@@ -153,14 +154,12 @@ export function MediaDetailForm({
         data-testid="media-detail-form"
         aria-busy={saving || undefined}
       >
-        {saveError !== null && (
-          <ErrorNotice
-            className="tx-media-detail-form__notice"
-            error={saveError}
-            title="The changes were not saved"
-            onDismiss={onDismissSaveError}
-          />
-        )}
+        <WriteErrorNotice
+          className="tx-media-detail-form__notice"
+          failure={saveFailure}
+          {...savedWords('The changes were not saved', 'The file')}
+          onDismiss={onDismissSaveError}
+        />
         {(invalid.length > 0 || errors.form !== undefined) && (
           <div
             ref={summaryRef}

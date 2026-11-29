@@ -1,6 +1,7 @@
 import { TAG_COLOURS, type TagColour, type TagDto } from '@tinnox/contracts';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { moveIndex } from '../../lib/keyboardNav.ts';
+import { createdWords } from '../../lib/writeFailure.ts';
 import {
   findTagByName,
   searchTags,
@@ -14,6 +15,7 @@ import {
   Button,
   cx,
   ErrorNotice,
+  WriteErrorNotice,
   Icon,
   SearchField,
   Skeleton,
@@ -23,6 +25,9 @@ import {
 } from '../../ui/index.ts';
 import './shared.css';
 import type { NewTagForm, TagsResource } from './useTags.ts';
+
+// The tag may or may not exist after a lost answer: useNewTag reads the tags again.
+const CREATE_WORDS = createdWords('The tag was not created', 'tag', 'The list of tags');
 
 /** The padding of the list box: an option scrolled to its edge keeps this much air. */
 const LIST_EDGE = 6;
@@ -76,7 +81,6 @@ export function TagChecklist({
   // While a tag is being created nothing here takes input: its answer turns the tag on and
   // clears the search (FCX-03).
   const creating = create?.pending === true;
-  const createError = create?.failure?.error ?? null;
 
   // The create sent from here has answered. Once it went through the owner has turned the tag
   // on, and the search starts again; a failure keeps the name, with its notice.
@@ -338,13 +342,11 @@ export function TagChecklist({
         </fieldset>
       )}
 
-      {createError !== null && (
-        <ErrorNotice
-          error={createError}
-          title="The tag was not created"
-          onDismiss={create?.dismissFailure}
-        />
-      )}
+      <WriteErrorNotice
+        failure={create?.failure ?? null}
+        {...CREATE_WORDS}
+        onDismiss={create?.dismissFailure}
+      />
       <span className="tx-visually-hidden" role="status">
         {announcement}
       </span>

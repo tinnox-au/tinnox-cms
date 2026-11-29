@@ -4,9 +4,18 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
+import { createdWords } from '../../lib/writeFailure.ts';
 import { APP_TYPE_DESCRIPTIONS, APP_TYPE_LABELS, defaultContent } from '../../lib/apps.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
-import { Button, Dialog, ErrorNotice, Field, Icon, TextInput, useToast } from '../../ui/index.ts';
+import {
+  Button,
+  Dialog,
+  Field,
+  Icon,
+  TextInput,
+  useToast,
+  WriteErrorNotice,
+} from '../../ui/index.ts';
 import { APP_TYPE_ICONS } from './appIcons.ts';
 import './apps.css';
 
@@ -14,6 +23,11 @@ export interface CreateAppDialogProps {
   readonly open: boolean;
   /** Cancel, Escape and the close button. After a successful create the editor opens instead. */
   readonly onClose: () => void;
+  /**
+   * Reads the list again, after a create whose answer was lost (SCR-11): the dialog cannot know
+   * whether the app exists, so it says to look there before creating it again.
+   */
+  readonly onReread: () => void;
 }
 
 /** The type and the name as chosen, with what the form's own check said about the name. */
@@ -35,13 +49,15 @@ const START: NewAppDraft = {
 const startDraft = (): NewAppDraft => START;
 const changed = (draft: NewAppDraft) => draft.type !== START.type || draft.name !== START.name;
 
+const CREATE_WORDS = createdWords('The app was not created', 'app', 'The list of apps');
+
 /**
  * Asks for the type and the name of a new app, creates it with the type's starting content
  * and opens its editor. The type is a group of native radio buttons drawn as cards: one tab
  * stop, the arrow keys move the choice, Space or Enter picks the focused card. The name
  * follows the type until the operator types one.
  */
-export function CreateAppDialog({ open, onClose }: CreateAppDialogProps) {
+export function CreateAppDialog({ open, onClose, onReread }: CreateAppDialogProps) {
   const navigate = useNavigate();
   const toast = useToast();
   const formId = useId();
@@ -59,6 +75,7 @@ export function CreateAppDialog({ open, onClose }: CreateAppDialogProps) {
       void navigate(`/apps/${created.id}`);
       toast.success('App created');
     },
+    reread: onReread,
   });
   const { draft } = form;
   const { type, name } = draft;
@@ -106,9 +123,7 @@ export function CreateAppDialog({ open, onClose }: CreateAppDialogProps) {
       }
     >
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-        {form.failure !== null && (
-          <ErrorNotice error={form.failure.error} title="The app was not created" />
-        )}
+        <WriteErrorNotice failure={form.failure} {...CREATE_WORDS} />
         <fieldset className="tx-app-types">
           <legend className="tx-field__label">Type</legend>
           <div className="tx-app-types__grid">

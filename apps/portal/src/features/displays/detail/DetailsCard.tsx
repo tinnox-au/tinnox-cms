@@ -8,12 +8,13 @@ import {
   type ScreenDetailsValues,
 } from '../../../lib/screenDetail.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
+import { savedWords } from '../../../lib/writeFailure.ts';
 import { Copy } from '../../../ui/icons.ts';
 import {
   Button,
   Card,
   CardHeader,
-  ErrorNotice,
+  WriteErrorNotice,
   Fact,
   Facts,
   Field,
@@ -92,13 +93,11 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
         data-testid="screen-detail-details-form"
       >
         {readOnly && <ReadOnlyNote>Editors change the screen’s name and description.</ReadOnlyNote>}
-        {form.failure !== null && (
-          <ErrorNotice
-            error={form.failure.error}
-            title="The details were not saved"
-            onDismiss={form.dismissFailure}
-          />
-        )}
+        <WriteErrorNotice
+          failure={form.failure}
+          {...savedWords('The details were not saved', 'The screen')}
+          onDismiss={form.dismissFailure}
+        />
         <div className="tx-screen-detail-fields">
           <Field label="Name" error={errors.name} required>
             {(control) => (

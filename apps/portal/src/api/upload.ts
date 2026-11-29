@@ -7,35 +7,93 @@ import {
 } from '@tinnox/contracts';
 import { ApiRequestError, errorFromResponse, isRoleRefusal, type ApiClient } from './client.ts';
 
+/**
+ * How one upload ended (UTX-04; adoption plan step 41a, D21). Never a rejected promise: the
+ * queue switches on `kind`.
+ * - `uploaded`: the server stored the file and said so.
+ * - `refused`: the server answered 4xx, or the upload was never sent (no session): nothing was
+ *   stored.
+ * - `unknown`: no answer (status 0), any 5xx (500 `commit_outcome_unknown` among them), a 2xx
+ *   the portal could not read, or a cancel after the whole body was sent. The server may have
+ *   stored the file: the queue counts it "unconfirmed", never "not uploaded", and does not send
+ *   it again by itself. An upload has no Idempotency-Key yet, so a second send after a lost
+ *   answer may store a second copy; the key waits until an automatic or resumable retry is
+ *   wanted (D21).
+ * - `cancelled`: cancelled before the whole body was sent, so the server stored nothing.
+ */
+export type UploadOutcome =
+  | { readonly kind: 'uploaded'; readonly media: MediaDto }
+  | { readonly kind: 'refused'; readonly error: ApiRequestError }
+  | { readonly kind: 'unknown'; readonly error: ApiRequestError }
+  | { readonly kind: 'cancelled' };
+
+/** What the request reported when it ended. */
+export type UploadEnd =
+  | {
+      readonly kind: 'load';
+      readonly status: number;
+      readonly body: string;
+      readonly requestId: string | null;
+    }
+  | { readonly kind: 'error' }
+  | { readonly kind: 'abort'; readonly bodySent: boolean };
+
 export interface UploadHandle {
-  readonly done: Promise<MediaDto>;
+  readonly done: Promise<UploadOutcome>;
   cancel(): void;
 }
 
-/** Interprets the final state of an upload request. Exported for tests. */
-export function mediaFromUploadResponse(
-  status: number,
-  bodyText: string,
-  requestId: string | null,
-): MediaDto {
-  if (status < 200 || status >= 300) throw errorFromResponse(status, bodyText, requestId);
-  let json: unknown;
-  try {
-    json = JSON.parse(bodyText);
-  } catch {
-    json = null;
+const LOST = new ApiRequestError({
+  status: 0,
+  code: 'network_error',
+  message:
+    'The connection was lost during the upload. The server may have stored the file: refresh the list before you upload it again.',
+  fromApi: false,
+});
+
+/** The outcome of an upload that ended as `end` (D21). Pure; exported for tests. */
+export function settleUpload(end: UploadEnd): UploadOutcome {
+  if (end.kind === 'error') return { kind: 'unknown', error: LOST };
+  if (end.kind === 'abort') {
+    if (!end.bodySent) return { kind: 'cancelled' };
+    return {
+      kind: 'unknown',
+      error: new ApiRequestError({
+        status: 0,
+        code: 'aborted',
+        message:
+          'The upload was cancelled after the whole file was sent. The server may have stored it: refresh the list before you upload it again.',
+        fromApi: false,
+      }),
+    };
   }
-  const parsed = MediaUploadResponseSchema.safeParse(json);
-  if (!parsed.success) {
-    throw new ApiRequestError({
-      status,
-      code: 'invalid_response',
-      message:
-        'The upload finished but the server answer could not be read. Refresh the list to see whether the file arrived.',
-      fromApi: false,
-    });
+  const { status, body, requestId } = end;
+  if (status >= 400 && status < 500) {
+    return { kind: 'refused', error: errorFromResponse(status, body, requestId) };
   }
-  return parsed.data.media;
+  if (status >= 200 && status < 300) {
+    let json: unknown;
+    try {
+      json = JSON.parse(body);
+    } catch {
+      json = null;
+    }
+    const parsed = MediaUploadResponseSchema.safeParse(json);
+    if (parsed.success) return { kind: 'uploaded', media: parsed.data.media };
+    return {
+      kind: 'unknown',
+      error: new ApiRequestError({
+        status,
+        code: 'invalid_response',
+        message:
+          'The upload finished but the server answer could not be read. Refresh the list to see whether the file arrived.',
+        fromApi: false,
+      }),
+    };
+  }
+  // No status (0), a 5xx, or anything else a proxy may answer: the file may be stored.
+  if (status === 0) return { kind: 'unknown', error: LOST };
+  return { kind: 'unknown', error: errorFromResponse(status, body, requestId) };
 }
 
 /**
@@ -48,19 +106,22 @@ export function uploadMedia(
   onProgress: (loadedBytes: number, totalBytes: number) => void,
 ): UploadHandle {
   const xhr = new XMLHttpRequest();
-  const done = new Promise<MediaDto>((resolve, reject) => {
+  const done = new Promise<UploadOutcome>((resolve) => {
     const csrfToken = client.getCsrfToken();
     if (csrfToken === null) {
-      reject(
-        new ApiRequestError({
+      resolve({
+        kind: 'refused',
+        error: new ApiRequestError({
           status: 0,
           code: 'no_session',
           message: 'There is no active session. Sign in again.',
           fromApi: false,
         }),
-      );
+      });
       return;
     }
+    // The whole body reached the network: a cancel from now on may come after the server stored it.
+    let bodySent = false;
     xhr.open('POST', ROUTES.media);
     xhr.responseType = 'text';
     xhr.setRequestHeader('accept', 'application/json');
@@ -68,45 +129,29 @@ export function uploadMedia(
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress(event.loaded, event.total);
     };
+    xhr.upload.onload = () => {
+      bodySent = true;
+    };
     xhr.onload = () => {
-      try {
-        resolve(
-          mediaFromUploadResponse(
-            xhr.status,
-            xhr.responseText,
-            xhr.getResponseHeader(HEADERS.requestId),
-          ),
-        );
-      } catch (error) {
-        if (error instanceof ApiRequestError && error.status === 401) {
-          client.notifyUnauthenticated();
-        } else if (isRoleRefusal(error)) {
-          // The queue item shows the API's message ("Your role doesn't allow this.").
-          client.notifyForbidden();
-        }
-        reject(error instanceof Error ? error : new Error('Upload failed'));
+      const outcome = settleUpload({
+        kind: 'load',
+        status: xhr.status,
+        body: xhr.responseText,
+        requestId: xhr.getResponseHeader(HEADERS.requestId),
+      });
+      if (outcome.kind === 'refused' && outcome.error.status === 401) {
+        client.notifyUnauthenticated();
+      } else if (outcome.kind === 'refused' && isRoleRefusal(outcome.error)) {
+        // The queue item shows the API's message ("Your role doesn't allow this.").
+        client.notifyForbidden();
       }
+      resolve(outcome);
     };
     xhr.onerror = () => {
-      reject(
-        new ApiRequestError({
-          status: 0,
-          code: 'network_error',
-          message:
-            'The connection was lost during the upload. Refresh the list before trying again.',
-          fromApi: false,
-        }),
-      );
+      resolve(settleUpload({ kind: 'error' }));
     };
     xhr.onabort = () => {
-      reject(
-        new ApiRequestError({
-          status: 0,
-          code: 'aborted',
-          message: 'The upload was cancelled.',
-          fromApi: false,
-        }),
-      );
+      resolve(settleUpload({ kind: 'abort', bodySent }));
     };
     const form = new FormData();
     // The name is a display label only; the server generates its own storage key.

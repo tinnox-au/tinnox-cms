@@ -89,3 +89,8 @@ export {
 } from './Toast.tsx';
 export { Tooltip, type TooltipProps } from './Tooltip.tsx';
 export { VisuallyHidden } from './VisuallyHidden.tsx';
+export {
+  WriteErrorNotice,
+  type WriteErrorNoticeProps,
+  type WriteErrorWords,
+} from './WriteErrorNotice.tsx';

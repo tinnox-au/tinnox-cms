@@ -5,8 +5,9 @@
  * outcome is unknown (SDC-02) never says "not deleted": the server may have deleted it.
  */
 
-import { isApiRequestError, isOutcomeUnknown } from '../api/client.ts';
+import { isApiRequestError } from '../api/client.ts';
 import { bulkFailureTitle, countOf } from './bulkOutcome.ts';
+import { isWriteUnconfirmed } from './writeFailure.ts';
 
 /** How one delete ended: deleted now, or already gone (404). */
 export type ScreenDeleteResult = 'deleted' | 'gone';
@@ -23,14 +24,10 @@ export function isScreenGone(error: unknown): boolean {
 
 /**
  * The delete may or may not have been carried out: an unknown outcome, except the API's own 429,
- * which its rate limiter answers before the route runs (R2-02).
+ * which its rate limiter answers before the route runs (R2-02). The rule of every write
+ * (lib/writeFailure.ts).
  */
-export function isDeleteUnconfirmed(error: unknown): boolean {
-  return (
-    isOutcomeUnknown(error) &&
-    !(isApiRequestError(error) && error.fromApi && error.code === 'rate_limited')
-  );
-}
+export const isDeleteUnconfirmed: (error: unknown) => boolean = isWriteUnconfirmed;
 
 /**
  * Runs one delete; the API's 404 is the end the operator asked for, so it resolves as `gone`.
@@ -66,12 +63,12 @@ export const SCREEN_DELETE_UNCONFIRMED_LINE = 'The server may or may not have de
 export const SCREENS_READ_AGAIN = 'The list is being read again; check it before you try again.';
 
 /**
- * The single delete's notice when its answer was lost: "The server may or may not have deleted
- * Lobby. The list is being read again; check it before you try again." `where` is what is read
- * again: the Screens list, or the screen's own page.
+ * What the single delete's notice says after its answer was lost, beside WriteErrorNotice's own
+ * "the change may or may not have been made": what is read again, and that deleting again
+ * settles it (a screen already gone is answered as gone).
  */
-export function screenDeleteUnconfirmed(name: string, where: 'list' | 'page'): string {
-  return `The server may or may not have deleted ${name}. The ${where} is being read again; check it before you try again.`;
+export function screenDeleteReread(where: 'list' | 'page'): string {
+  return `The ${where} is being read again; check it before you try again. Deleting again is safe: a screen that is gone already counts as deleted.`;
 }
 
 /**

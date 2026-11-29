@@ -40,6 +40,11 @@ export interface WizardDraftsOptions {
   readonly onAssigned: (display: DisplayDto) => void;
   /** The server accepted a pairing code for the screen. */
   readonly onClaimed: (claim: PairingClaimResponse) => void;
+  /**
+   * Reads the screen again, after a save whose answer was lost (SCR-11). Before the screen
+   * exists there is nothing to read: the details step says to look for it under Screens.
+   */
+  readonly onReread: () => void;
 }
 
 /** Before the screen exists, anything typed into the details is unsaved too. */
@@ -76,6 +81,7 @@ export function useWizardDrafts({
   onSaved,
   onAssigned,
   onClaimed,
+  onReread,
 }: WizardDraftsOptions): WizardDrafts {
   const toast = useToast();
   const push = usePush();
@@ -111,6 +117,7 @@ export function useWizardDrafts({
         onSaved(saved);
       }
     },
+    reread: onReread,
   });
 
   const content = useDraftSave({
@@ -127,6 +134,7 @@ export function useWizardDrafts({
         : api.patchDisplay(base.id, { assignedPlaylistId: draft }),
     onSavedAnywhere: push.refresh,
     onSaved: onAssigned,
+    reread: onReread,
   });
 
   // A claim, not a change of the screen. A typed code costs nothing to type again, so leaving
@@ -143,6 +151,7 @@ export function useWizardDrafts({
         ? Promise.reject(new Error('There is no screen to pair a player with.'))
         : api.claimPairing(display.id, value),
     onSaved: onClaimed,
+    reread: onReread,
   });
 
   return { details, pairing, content };

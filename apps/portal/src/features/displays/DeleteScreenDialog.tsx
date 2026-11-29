@@ -1,13 +1,8 @@
 import { useState } from 'react';
-import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import {
-  DELETE_UNCONFIRMED,
-  deleteScreen,
-  isDeleteUnconfirmed,
-  screenDeleteUnconfirmed,
-} from '../../lib/screensDelete.ts';
-import { Banner, ConfirmDialog, ErrorNotice } from '../../ui/index.ts';
+import { DELETE_UNCONFIRMED, deleteScreen, screenDeleteReread } from '../../lib/screensDelete.ts';
+import { writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
+import { ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
 
 /** What the delete dialogs need of a screen. */
@@ -64,15 +59,16 @@ export function DeleteScreenDialog({
   const [shown, setShown] = useState<ScreenToDelete | null>(screen);
   // The prop as last seen, null included, so reopening for the same screen starts afresh.
   const [previous, setPrevious] = useState<ScreenToDelete | null>(screen);
-  const [error, setError] = useState<unknown>(null);
-  // The answer was lost (SDC-02), with its error code when there is one.
-  const [unsure, setUnsure] = useState<{ readonly code: string | null } | null>(null);
+  // A refusal of the last attempt.
+  const [refused, setRefused] = useState<SaveFailure | null>(null);
+  // An answer that was lost (SDC-02): it stays until a later attempt settles it (R2-01).
+  const [unsure, setUnsure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
   if (screen !== previous) {
     setPrevious(screen);
     if (screen !== null) {
       setShown(screen);
-      setError(null);
+      setRefused(null);
       setUnsure(null);
       setBusy(false);
     }
@@ -83,7 +79,7 @@ export function DeleteScreenDialog({
     const target = shown;
     setBusy(true);
     // An earlier unconfirmed answer stays until this one settles it (R2-01).
-    setError(null);
+    setRefused(null);
     // Already deleted (the API's 404) resolves as gone: what the operator asked for is true.
     deleteScreen(
       () => api.deleteDisplay(target.id),
@@ -97,13 +93,14 @@ export function DeleteScreenDialog({
       (reason: unknown) => {
         setBusy(false);
         // The server may have deleted it: never say it was not.
-        if (isDeleteUnconfirmed(reason)) {
-          setUnsure({ code: isApiRequestError(reason) ? reason.code : null });
+        const failure = writeFailureOf(reason);
+        if (failure.kind === 'unconfirmed') {
+          setUnsure(failure);
           onUnsure?.();
           return;
         }
         if (unsure !== null) onUnsure?.();
-        setError(reason);
+        setRefused(failure);
       },
     );
   };
@@ -135,20 +132,18 @@ export function DeleteScreenDialog({
       ) : (
         <p>Any pairing code accepted for it that no player has collected yet stops working.</p>
       )}
-      {unsure !== null && (
-        <Banner tone="danger" live="assertive" title={DELETE_UNCONFIRMED}>
-          <p>
-            {screenDeleteUnconfirmed(shown?.name ?? 'this screen', readAgain)}{' '}
-            {unsure.code !== null && <span className="tx-code">{unsure.code}</span>}
-          </p>
-        </Banner>
-      )}
-      {error !== null && (
-        <ErrorNotice
-          error={error}
-          title={unsure === null ? 'The screen was not deleted' : 'Deleting it again was refused'}
-        />
-      )}
+      <WriteErrorNotice
+        failure={unsure}
+        refused="The screen was not deleted"
+        unconfirmed={DELETE_UNCONFIRMED}
+        reread={screenDeleteReread(readAgain)}
+      />
+      <WriteErrorNotice
+        failure={refused}
+        refused={unsure === null ? 'The screen was not deleted' : 'Deleting it again was refused'}
+        unconfirmed={DELETE_UNCONFIRMED}
+        reread={screenDeleteReread(readAgain)}
+      />
     </ConfirmDialog>
   );
 }

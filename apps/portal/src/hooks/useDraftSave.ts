@@ -9,6 +9,9 @@ import {
   useState,
 } from 'react';
 import { createDraftStore, type DraftStore } from '../lib/draftSave.ts';
+import { writeFailureOf, type SaveFailure } from '../lib/writeFailure.ts';
+
+export type { SaveFailure };
 
 /** What one save sent: handed to `save`, and back with its answer. */
 export interface Submitted<S, D, V> {
@@ -18,15 +21,6 @@ export interface Submitted<S, D, V> {
   readonly base: S;
   /** What `submit` was given: the draft as the form's checks passed it. */
   readonly value: V;
-}
-
-/**
- * Why the last save did not go through. One kind today; a component that shows it switches on
- * `kind`, so the kinds of steps 41a and 41c (see `useDraftSave`) reach every editor.
- */
-export interface SaveFailure {
-  readonly kind: 'failed';
-  readonly error: unknown;
 }
 
 export interface DraftSaveOptions<S, D, A, V = void> {
@@ -74,6 +68,16 @@ export interface DraftSaveOptions<S, D, A, V = void> {
   readonly draftAfterSave?: (answer: A, submitted: Submitted<S, D, V>) => D;
   /** The save failed. The hook keeps the failure; this is for field messages and lists to read again. */
   readonly onFailed?: (error: unknown, submitted: Submitted<S, D, V>) => void;
+  /**
+   * The answer of a save was lost (SCR-11): the server may or may not have made the change, so
+   * the hook keeps the draft, sets a failure of kind 'unconfirmed' and calls this to read again
+   * what the server holds. An editor reads its object again (`saved` follows; if the change was
+   * made, the draft equals what is stored and is no longer unsaved, and if not it is still there
+   * to send). A dialog on a list page reads the list again; a create dialog the list it creates
+   * into, since it cannot know whether the object exists (WriteErrorNotice says to look there
+   * first). Never sends the save again: a write without an Idempotency-Key could run twice.
+   */
+  readonly reread: () => void;
   /** The role may not change this: nothing is taken, nothing is sent, leaving never asks. */
   readonly readOnly?: boolean;
   /**
@@ -126,7 +130,11 @@ export interface DraftSave<D, V = void> extends AnyDraftSave {
   readonly locked: boolean;
   /** The role may not change this (the page's `readOnly`), for what a form leaves out then. */
   readonly readOnly: boolean;
-  /** The failure of the last save, until the next one is sent, the draft is discarded, or it is dismissed. */
+  /**
+   * The failure of the last save, until the next one is sent, the draft is discarded, or it is
+   * dismissed: refused, or unconfirmed when its answer was lost. Shown by WriteErrorNotice
+   * (ui/WriteErrorNotice.tsx), which tells the two apart (lint: tinnox/write-error-notice).
+   */
   readonly failure: SaveFailure | null;
   /** Replaces the draft. False, and nothing changes, while `locked`. */
   readonly edit: (next: D) => boolean;
@@ -142,20 +150,10 @@ export interface DraftSave<D, V = void> extends AnyDraftSave {
 /** For `EditorPage`: a frame that edits nothing (loading, not found, a failed read). */
 export const NOTHING_TO_SAVE: unique symbol = Symbol('nothing to save');
 
-/**
- * For `EditorPage`, until the editor moves to `useDraftSave` (adoption plan step 41): the editor
- * still keeps its own busy flag and `useLeaveGuard`. Only the files of DRAFT_SAVE_BATCHES
- * (scripts/lib/draft-save-map.ts) may use it; it goes when that list is empty.
- */
-export const OWN_LEAVE_GUARD_UNTIL_MOVED: unique symbol = Symbol('own leave guard until moved');
+/** What `EditorPage` requires: the drafts the page holds, or the marker of a frame with none. */
+export type EditorDrafts = readonly [AnyDraftSave, ...AnyDraftSave[]] | typeof NOTHING_TO_SAVE;
 
-/** What `EditorPage` requires: the drafts the page holds, or one of the two markers. */
-export type EditorDrafts =
-  | readonly [AnyDraftSave, ...AnyDraftSave[]]
-  | typeof NOTHING_TO_SAVE
-  | typeof OWN_LEAVE_GUARD_UNTIL_MOVED;
-
-/** The drafts of `drafts`; none for either marker. */
+/** The drafts of `drafts`; none for the marker. */
 export function draftsOf(drafts: EditorDrafts): readonly AnyDraftSave[] {
   return typeof drafts === 'symbol' ? [] : drafts;
 }
@@ -182,7 +180,7 @@ export const InsideEditorPage = createContext(false);
 
 interface Held<D> {
   readonly subject: string;
-  readonly store: DraftStore<{ readonly value: D }>;
+  readonly store: DraftStore<{ readonly value: D }, SaveFailure>;
 }
 
 /**
@@ -205,9 +203,9 @@ interface Held<D> {
  *   changes or a save that has not answered, so protection cannot end before the answer.
  *
  * Where the next steps land:
- * - 41a (`WriteErrorNotice`): it takes `failure`. A save whose outcome is unknown
- *   (`isOutcomeUnknown`) becomes its own kind of `SaveFailure`, "unconfirmed", set where this hook
- *   calls `store.fail`; the notice then says so and the page re-reads `saved`.
+ * - 41a (built): `failure` is refused or unconfirmed (`writeFailureOf`, lib/writeFailure.ts), set
+ *   where this hook calls `store.fail`; after an unconfirmed one the hook calls `reread`, and
+ *   WriteErrorNotice (ui/WriteErrorNotice.tsx) says the change could not be confirmed.
  * - 41b (`patchOf`): `save` gets `{ draft, base, value }`, the draft that was sent and the base
  *   it was edited from, so the changed fields are worked out there, in one place per form.
  * - 41c (409 `stale` on a whole-document PUT): `base` is the last answer, because `onSaved`
@@ -229,10 +227,13 @@ export function useDraftSave<S, D, A, V = void>(
 
   // One store for each subject: another subject starts from what is stored, and the store of the
   // one before, with any save still on its way, is left behind.
-  const [held, setHeld] = useState<Held<D>>(() => ({ subject, store: createDraftStore() }));
+  const [held, setHeld] = useState<Held<D>>(() => ({
+    subject,
+    store: createDraftStore<{ readonly value: D }, SaveFailure>(),
+  }));
   let active = held;
   if (held.subject !== subject) {
-    active = { subject, store: createDraftStore() };
+    active = { subject, store: createDraftStore<{ readonly value: D }, SaveFailure>() };
     setHeld(active);
   }
   const { store } = active;
@@ -319,8 +320,12 @@ export function useDraftSave<S, D, A, V = void>(
       },
       (error: unknown) => {
         if (!awaited()) return;
-        store.fail(ticket, error);
-        latest.current.options.onFailed?.(error, submitted);
+        // The one place a failure is recorded: a lost answer is unconfirmed, never refused.
+        const failure = writeFailureOf(error);
+        store.fail(ticket, failure);
+        const now = latest.current.options;
+        now.onFailed?.(error, submitted);
+        if (failure.kind === 'unconfirmed') now.reread();
       },
     );
     return true;
@@ -332,7 +337,7 @@ export function useDraftSave<S, D, A, V = void>(
     pending,
     locked: pending || readOnly,
     readOnly,
-    failure: snapshot.error === undefined ? null : { kind: 'failed', error: snapshot.error },
+    failure: snapshot.error ?? null,
     edit,
     discard,
     submit,

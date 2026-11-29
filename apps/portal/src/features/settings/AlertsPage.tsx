@@ -4,10 +4,11 @@ import {
   type AlertRecipientStatus,
 } from '@tinnox/contracts';
 import { useCallback, useState } from 'react';
-import { isApiRequestError, isOutcomeUnknown } from '../../api/client.ts';
+import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { formatDate } from '../../lib/users.ts';
+import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Page } from '../../shell/Page.tsx';
 import { Bell, Plus } from '../../ui/icons.ts';
 import {
@@ -18,6 +19,7 @@ import {
   DataTable,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   StatusPill,
   useToast,
   VisuallyHidden,
@@ -183,6 +185,18 @@ export function AlertsPage() {
   );
 }
 
+/**
+ * What the remove dialog says when it did not go through. After a lost answer the list is read
+ * again; removing again is harmless, since an address already gone is answered "not found" and
+ * the dialog then says it was already removed.
+ */
+const REMOVE_WORDS: WriteErrorWords = {
+  refused: 'The address was not removed',
+  unconfirmed: 'The removal could not be confirmed',
+  reread:
+    'The list is read again. Removing it again is safe: an address already removed is said to be so.',
+};
+
 export function RemoveAddressDialog({
   recipient,
   order,
@@ -213,14 +227,14 @@ export function RemoveAddressDialog({
   // The address as it was when the dialog opened; it stays while the dialog fades out.
   const [shown, setShown] = useState(recipient);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [previous, setPrevious] = useState(recipient);
   if (recipient !== previous) {
     setPrevious(recipient);
     if (recipient !== null) {
       setShown(recipient);
       setBusy(false);
-      setError(null);
+      setFailure(null);
     }
   }
 
@@ -228,7 +242,7 @@ export function RemoveAddressDialog({
     if (busy || shown === null) return;
     const target = shown;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     api.removeAlertRecipient(target.id).then(
       () => {
         setBusy(false);
@@ -246,9 +260,10 @@ export function RemoveAddressDialog({
           toast.info(`${target.email} was already removed`);
           return;
         }
+        const next = writeFailureOf(reason);
+        setFailure(next);
         // Perhaps removed by this request: read the list again.
-        if (isOutcomeUnknown(reason)) onRemoved();
-        setError(reason);
+        if (next.kind === 'unconfirmed') onRemoved();
       },
     );
   };
@@ -269,16 +284,7 @@ export function RemoveAddressDialog({
         <strong translate="no">{shown?.email}</strong> will receive no more screen alerts. To add it
         again, its owner must confirm it again.
       </p>
-      {error !== null && (
-        <ErrorNotice
-          error={error}
-          title={
-            isOutcomeUnknown(error)
-              ? 'The removal could not be confirmed'
-              : 'The address was not removed'
-          }
-        />
-      )}
+      <WriteErrorNotice failure={failure} {...REMOVE_WORDS} />
     </ConfirmDialog>
   );
 }

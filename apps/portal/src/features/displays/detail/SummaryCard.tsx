@@ -1,13 +1,13 @@
 import type { DeliveryStatusView, DisplayDto } from '@tinnox/contracts';
 import type { LoadState } from '../../../hooks/useLoad.ts';
-import { STATUS_DISCLAIMER } from '../../../lib/screenDetail.ts';
+import { revokeWords, STATUS_DISCLAIMER } from '../../../lib/screenDetail.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import { Ellipsis, KeyRound, RefreshCw, Send, Trash, Unlink } from '../../../ui/icons.ts';
 import {
   Banner,
   Button,
   Card,
-  ErrorNotice,
+  WriteErrorNotice,
   IconButton,
   Menu,
   MenuItem,
@@ -135,10 +135,10 @@ export function SummaryCard({
               {revoke.result}
             </Banner>
           )}
-          {revoke !== null && revoke.error !== null && (
-            <ErrorNotice
-              error={revoke.error}
-              title="The player was not revoked"
+          {revoke !== null && (
+            <WriteErrorNotice
+              failure={revoke.failure}
+              {...revokeWords(true)}
               onDismiss={onDismissRevoke}
             />
           )}

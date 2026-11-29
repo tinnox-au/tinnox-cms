@@ -11,13 +11,17 @@
  * the server answers. The cases come with the row.
  */
 import type {
+  AlertRecipientDto,
   AppDto,
   DeliveryStatusView,
   DisplayDto,
   FolderDto,
+  InviteDto,
   LayoutDto,
   MediaDto,
   MediaUsageResponse,
+  MemberChangeResponse,
+  MemberDto,
   PairingClaimResponse,
   PlaylistDto,
   PlaylistSummaryDto,
@@ -40,16 +44,22 @@ import { ScreensList } from './features/displays/list/ScreensList.tsx';
 import { CreateLayoutDialog } from './features/layouts/CreateLayoutDialog.tsx';
 import { LayoutEditor } from './features/layouts/LayoutEditor.tsx';
 import { AddToPlaylist } from './features/media/library/AddToPlaylist.tsx';
+import { FolderNameDialog } from './features/media/library/FolderDialogs.tsx';
 import { MediaDetailPage } from './features/media/MediaDetailPage.tsx';
 import { PlaylistEditor } from './features/playlists/editor/PlaylistEditor.tsx';
 import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
 import { NewPlaylistDialog } from './features/playlists/list/NewPlaylistDialog.tsx';
 import { CreateScheduleDialog } from './features/schedules/CreateScheduleDialog.tsx';
 import { ScheduleEditor } from './features/schedules/ScheduleEditor.tsx';
+import { AddAlertAddressDialog } from './features/settings/AddAlertAddressDialog.tsx';
+import { TagFormDialog } from './features/settings/TagFormDialog.tsx';
 import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
 import { TagsDialog } from './features/shared/TagsDialog.tsx';
 import { useFolders } from './features/shared/useFolders.ts';
 import { useTags } from './features/shared/useTags.ts';
+import { InviteDialog } from './features/users/InviteDialog.tsx';
+import { NameDialog } from './features/users/NameDialog.tsx';
+import { RoleDialog } from './features/users/RoleDialog.tsx';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
 import { APP_TYPE_LABELS } from './lib/apps.ts';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
@@ -104,6 +114,13 @@ export interface DraftSaveCase {
   readonly unsaved: (screen: RenderResult) => boolean;
   /** The title of the notice of a failed save. */
   readonly failureTitle: string;
+  /**
+   * What the page reads again after a save whose answer was lost (SCR-11, step 41a): an endpoint
+   * of `api` that is called again, 'host' for the reread a host gives the form (`hostReread`),
+   * 'push' for the push plan, or null where the page has nothing to read (the Add screen wizard
+   * before the screen exists, which says to look under Screens).
+   */
+  readonly rereads: { readonly endpoint: keyof typeof api } | 'host' | 'push' | null;
   /**
    * Whether a save that went through refreshes the push plan (`onSavedAnywhere: push.refresh`):
    * it must, also when the answer arrives after the page was left.
@@ -457,6 +474,9 @@ const WINTER = (args: readonly unknown[]): FolderDto => ({
   itemCount: 0,
 });
 
+/** The reread a host gives a form: its page's `reload`, which the unknown-outcome cases count. */
+export const hostReread = vi.fn<() => void>();
+
 /** A dialog open as its page opens it, closed by its own `onClose` (Cancel, Escape, close button). */
 function Opened({
   dialog,
@@ -528,7 +548,7 @@ function AssignHost() {
       onClose={() => {
         setPlaylist(null);
       }}
-      onAssigned={noop}
+      onAssigned={hostReread}
     />
   );
 }
@@ -542,7 +562,7 @@ function AddToPlaylistHost() {
       onClose={() => {
         setFile(null);
       }}
-      onAdded={noop}
+      onAdded={hostReread}
     />
   );
 }
@@ -571,6 +591,59 @@ function serveScreenPicker(held: HeldReads<unknown>) {
   );
 }
 
+/** A member of the people page, as the name and role dialogs get one. */
+const EDDIE: MemberDto = {
+  id: ID(60),
+  displayName: 'Eddie Editor',
+  role: 'editor',
+  firstSignedInAt: T,
+  removedAt: null,
+};
+/** The answer of `PATCH /api/members/:id`: the member with the change applied. */
+const memberChanged = (args: readonly unknown[]): MemberChangeResponse => ({
+  member: { ...EDDIE, ...bodyOf(args, 1) },
+  sessionsEnded: 0,
+  invitesCancelled: 0,
+});
+/** Which role card of a dialog is chosen: its role, or '' while none is. */
+const chosenRole = (screen: RenderResult, prefix: string): string =>
+  ['viewer', 'editor', 'admin', 'owner'].find((role) => {
+    const radio = screen.getByTestId(`${prefix}${role}`).query()?.querySelector('input');
+    return radio?.checked === true;
+  }) ?? '';
+/**
+ * Whether a dialog's field is on screen and differs from what the dialog opened with: once the
+ * dialog has closed on its answer, nothing is unsaved.
+ */
+const differs = (field: Locator, opened: string) => {
+  const input = field.query();
+  return input instanceof HTMLInputElement && input.value !== opened;
+};
+const MEDIA_TAG: TagDto = {
+  id: ID(7),
+  scope: 'media',
+  name: 'Seasonal',
+  colour: 'amber',
+  usageCount: 0,
+};
+
+/** The media library's "Rename folder", with the folders it checks the name against. */
+function RenameFolderHost() {
+  const folders = useFolders();
+  return (
+    <Opened
+      dialog={(open, onClose) => (
+        <FolderNameDialog
+          target={open ? { mode: 'rename', folder: MENUS } : null}
+          folders={folders}
+          onClose={onClose}
+          onDone={noop}
+        />
+      )}
+    />
+  );
+}
+
 /**
  * One entry for each source file of apps/portal/src that calls `useDraftSave`, with a row for
  * each form the file calls it for.
@@ -584,6 +657,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       at: `/playlists/${PLAYLIST.id}`,
       element: () => <PlaylistEditor initial={PLAYLIST} />,
       serve: (held) => {
+        vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
         vi.mocked(api.listMedia).mockResolvedValue({
           items: [IMAGE],
           storage: { usedBytes: 0, limitBytes: 1_000_000 },
@@ -614,6 +688,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         screen.getByTestId('playlist-editor-save-state').element().getAttribute('data-state') ===
         'unsaved',
       failureTitle: 'The draft was not saved',
+      rereads: { endpoint: 'getPlaylist' },
       refreshesPush: true,
       guard: 'unsaved',
     },
@@ -627,6 +702,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       element: () => <AppEditor initial={APP} />,
       serve: (held) => {
         vi.mocked(api.listDisplays).mockResolvedValue([]);
+        // What the editor reads again after a lost answer.
+        vi.mocked(api.getApp).mockResolvedValue(APP);
         vi.mocked(api.patchApp).mockImplementation(
           (...args) => held.read(...args) as Promise<AppDto>,
         );
@@ -643,6 +720,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...APP, ...bodyOf(args, 1) }),
       unsaved: (screen) => saysUnsaved(screen.getByTestId('app-editor-save-state')),
       failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getApp' },
       // Playlists holding the app now differ from what their screens were pushed.
       refreshesPush: true,
       guard: 'unsaved',
@@ -675,6 +753,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...IMAGE, ...bodyOf(args, 1) }),
       unsaved: (screen) => saysUnsaved(screen.getByTestId('media-detail-save-state')),
       failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getMedia' },
       // Only a new availability window changes what a push would send; the name does not.
       refreshesPush: false,
       guard: 'unsaved',
@@ -715,6 +794,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...IMAGE, ...bodyOf(args, 1) }),
       unsaved: (screen) => saysUnsaved(screen.getByTestId('media-detail-save-state')),
       failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getMedia' },
       refreshesPush: false,
       guard: 'unsaved',
     },
@@ -727,6 +807,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       at: `/schedules/${SCHEDULE.id}`,
       element: () => <ScheduleEditor initial={SCHEDULE} playlists={PLAYLISTS} />,
       serve: (held) => {
+        vi.mocked(api.getSchedule).mockResolvedValue(SCHEDULE);
         vi.mocked(api.replaceSchedule).mockImplementation(
           (...args) => held.read(...args) as Promise<ScheduleDto>,
         );
@@ -742,6 +823,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...SCHEDULE, name: bodyOf(args, 1)['name'], updatedAt: T }),
       unsaved: (screen) => saysUnsaved(screen.getByTestId('schedule-save-state')),
       failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getSchedule' },
       refreshesPush: true,
       guard: 'unsaved',
     },
@@ -754,6 +836,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       at: `/layouts/${LAYOUT.id}`,
       element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
       serve: (held) => {
+        vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
         vi.mocked(api.listDisplays).mockResolvedValue([]);
         vi.mocked(api.replaceLayout).mockImplementation(
           (...args) => held.read(...args) as Promise<LayoutDto>,
@@ -775,6 +858,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...LAYOUT, name: bodyOf(args, 1)['name'], updatedAt: T }),
       unsaved: (screen) => saysUnsaved(screen.getByTestId('layout-save-state')),
       failureTitle: 'The changes were not saved',
+      rereads: { endpoint: 'getLayout' },
       refreshesPush: true,
       guard: 'unsaved',
     },
@@ -791,6 +875,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       read: (screen) => valueOf(screen.getByTestId('screen-detail-name')),
       saveButton: (screen) => screen.getByTestId('screen-detail-details-save'),
       failureTitle: 'The details were not saved',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: false,
     },
     {
@@ -805,6 +890,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       read: (screen) => valueOf(screen.getByTestId('screen-detail-canvas-width')),
       saveButton: (screen) => screen.getByTestId('screen-detail-canvas-save'),
       failureTitle: 'The canvas was not saved',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: true,
       awayAndBack: tabAwayAndBack('Canvas'),
     },
@@ -819,6 +905,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       read: (screen) => valueOf(screen.getByTestId('screen-detail-tag-picker-chosen')),
       saveButton: (screen) => screen.getByTestId('screen-detail-tags-save'),
       failureTitle: 'The tags were not saved',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: false,
       awayAndBack: tabAwayAndBack('Tags'),
     },
@@ -834,6 +921,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       read: (screen) => valueOf(screen.getByTestId('screen-detail-always-on')),
       saveButton: (screen) => screen.getByTestId('screen-detail-working-hours-save'),
       failureTitle: 'The working hours were not saved',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: true,
       awayAndBack: tabAwayAndBack('Working hours'),
     },
@@ -848,6 +936,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       read: (screen) => valueOf(screen.getByTestId('screen-detail-alert-delay')),
       saveButton: (screen) => screen.getByTestId('screen-detail-alerts-save'),
       failureTitle: 'The alerts were not saved',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: false,
       awayAndBack: tabAwayAndBack('Alerts'),
     },
@@ -886,6 +975,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         );
       },
       failureTitle: 'The playlist was not assigned',
+      rereads: { endpoint: 'getDisplay' },
       // What is waiting to be pushed changes with the assignment.
       refreshesPush: true,
       // A picked row costs nothing to pick again: leaving asks only while its save is pending.
@@ -941,6 +1031,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         );
       },
       failureTitle: 'The schedule was not assigned',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: true,
       guard: 'pending',
       leave: async (_screen, router) => {
@@ -984,6 +1075,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // A removal that did not go through is held, with its notice, until the notice is dismissed.
       unsaved: (screen) => screen.getByText('The content was not removed').query() !== null,
       failureTitle: 'The content was not removed',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: true,
       guard: 'pending',
       // The menu gave way to the three Assign buttons, and focus went to the first of them.
@@ -1012,6 +1104,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: claimed,
       unsaved: (screen) => codeTyped(screen.getByTestId('screen-detail-pairing-code')),
       failureTitle: 'The player was not paired',
+      rereads: { endpoint: 'getDisplay' },
       refreshesPush: false,
       // A typed code costs nothing to type again: leaving asks only while it is being sent.
       guard: 'pending',
@@ -1038,6 +1131,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...DISPLAY, id: ID(2), name: bodyOf(args, 0)['name'] }),
       unsaved: (screen) => screen.getByTestId('screen-wizard-unsaved').query() !== null,
       failureTitle: 'The screen was not created',
+      rereads: null,
       guard: 'unsaved',
       // The wizard goes on to pairing, and says the screen exists.
       settled: async (screen) => {
@@ -1057,6 +1151,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
       unsaved: (screen) => screen.getByTestId('screen-wizard-unsaved').query() !== null,
       failureTitle: 'The screen was not saved',
+      rereads: { endpoint: 'getDisplay' },
       guard: 'unsaved',
       // The browser's Back and Forward change the step: the address, not the page.
       awayAndBack: async (screen, router) => {
@@ -1089,6 +1184,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: claimed,
       unsaved: (screen) => codeTyped(screen.getByTestId('screen-wizard-code')),
       failureTitle: 'The player was not paired',
+      rereads: { endpoint: 'getDisplay' },
       // Pairing changes nothing that waits to be pushed.
       refreshesPush: false,
       guard: 'pending',
@@ -1129,6 +1225,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         return assign !== null && assign.getAttribute('aria-disabled') !== 'true';
       },
       failureTitle: 'The playlist was not assigned',
+      rereads: { endpoint: 'getDisplay' },
       // A picked row costs nothing to pick again: leaving asks only while its save is pending.
       guard: 'pending',
       awayAndBack: async (screen) => {
@@ -1144,7 +1241,11 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       path: '/apps',
       at: '/apps',
       element: () => (
-        <Opened dialog={(open, onClose) => <CreateAppDialog open={open} onClose={onClose} />} />
+        <Opened
+          dialog={(open, onClose) => (
+            <CreateAppDialog open={open} onClose={onClose} onReread={hostReread} />
+          )}
+        />
       ),
       serve: (held) => {
         vi.mocked(api.createApp).mockImplementation(
@@ -1164,6 +1265,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         return name instanceof HTMLInputElement && name.value !== APP_TYPE_LABELS.clock;
       },
       failureTitle: 'The app was not created',
+      rereads: 'host',
       refreshesPush: false,
       guard: 'pending',
       pageGuard: false,
@@ -1182,7 +1284,9 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       at: '/schedules',
       element: () => (
         <Opened
-          dialog={(open, onClose) => <CreateScheduleDialog open={open} onClose={onClose} />}
+          dialog={(open, onClose) => (
+            <CreateScheduleDialog open={open} onClose={onClose} onReread={hostReread} />
+          )}
         />
       ),
       serve: (held) => {
@@ -1203,6 +1307,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...SCHEDULE, id: ID(31), name: bodyOf(args, 0)['name'] }),
       unsaved: (screen) => typedIn(screen.getByTestId('schedules-create-name')) !== '',
       failureTitle: 'The schedule was not created',
+      rereads: 'host',
       refreshesPush: false,
       guard: 'pending',
       pageGuard: false,
@@ -1219,7 +1324,11 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       path: '/layouts',
       at: '/layouts',
       element: () => (
-        <Opened dialog={(open, onClose) => <CreateLayoutDialog open={open} onClose={onClose} />} />
+        <Opened
+          dialog={(open, onClose) => (
+            <CreateLayoutDialog open={open} onClose={onClose} onReread={hostReread} />
+          )}
+        />
       ),
       serve: (held) => {
         vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
@@ -1240,6 +1349,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: (args) => ({ ...LAYOUT, id: ID(32), name: bodyOf(args, 0)['name'] }),
       unsaved: (screen) => typedIn(screen.getByTestId('layouts-create-name')) !== '',
       failureTitle: 'The layout was not created',
+      rereads: 'host',
       refreshesPush: false,
       guard: 'pending',
       pageGuard: false,
@@ -1256,7 +1366,11 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       path: '/playlists',
       at: '/playlists',
       element: () => (
-        <Opened dialog={(open, onClose) => <NewPlaylistDialog open={open} onClose={onClose} />} />
+        <Opened
+          dialog={(open, onClose) => (
+            <NewPlaylistDialog open={open} onClose={onClose} onReread={hostReread} />
+          )}
+        />
       ),
       serve: (held) => {
         vi.mocked(api.createPlaylist).mockImplementation(
@@ -1272,6 +1386,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: () => ({ id: ID(33) }),
       unsaved: (screen) => typedIn(screen.getByTestId('playlists-new-name')) !== '',
       failureTitle: 'The playlist was not created',
+      rereads: 'host',
       refreshesPush: false,
       guard: 'pending',
       pageGuard: false,
@@ -1300,6 +1415,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // The typed name is not a tag yet: "Create tag" is offered.
       unsaved: (screen) => screen.getByTestId('screens-tags-checklist-create').query() !== null,
       failureTitle: 'The tag was not created',
+      rereads: { endpoint: 'listTags' },
       refreshesPush: false,
       guard: 'pending',
       pageGuard: false,
@@ -1335,6 +1451,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       unsaved: (screen) =>
         screen.getByTestId('screen-detail-tag-picker-checklist-create').query() !== null,
       failureTitle: 'The tag was not created',
+      rereads: { endpoint: 'listTags' },
       refreshesPush: false,
       guard: 'pending',
       // The new tag joins the screen's tags, which are then unsaved.
@@ -1374,6 +1491,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       unsaved: (screen) =>
         typedIn(screen.getByTestId('media-library-move-dialog-new-form-name')) !== '',
       failureTitle: 'The folder was not created',
+      rereads: { endpoint: 'listFolders' },
       refreshesPush: false,
       guard: 'pending',
       pageGuard: false,
@@ -1411,6 +1529,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: WINTER,
       unsaved: (screen) => typedIn(screen.getByTestId('media-detail-folder-form-name')) !== '',
       failureTitle: 'The folder was not created',
+      rereads: { endpoint: 'listFolders' },
       refreshesPush: false,
       guard: 'pending',
       // The new folder becomes the file's folder in the draft, which is then unsaved.
@@ -1444,6 +1563,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         offered(screen.getByTestId('screens-tags-save')) ||
         screen.getByTestId('screens-tags-retry').query() !== null,
       failureTitle: 'The screen was not updated',
+      rereads: { endpoint: 'listTags' },
       afterFailure: () => DISPLAY.name,
       refreshesPush: false,
       guard: 'pending',
@@ -1477,6 +1597,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         offered(screen.getByTestId('media-library-move-dialog-confirm')) ||
         screen.getByTestId('media-library-move-dialog-retry').query() !== null,
       failureTitle: 'The file was not moved',
+      rereads: { endpoint: 'listFolders' },
       afterFailure: () => IMAGE.name,
       refreshesPush: false,
       guard: 'pending',
@@ -1521,6 +1642,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         offered(screen.getByTestId('media-library-move-dialog-confirm')) ||
         screen.getByTestId('media-library-move-dialog-retry').query() !== null,
       failureTitle: 'The file was not moved',
+      rereads: { endpoint: 'listFolders' },
       afterFailure: () => IMAGE.name,
       refreshesPush: false,
       guard: 'pending',
@@ -1559,6 +1681,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         offered(screen.getByTestId('playlists-assign-picker-confirm')) ||
         screen.getByTestId('playlists-assign-retry').query() !== null,
       failureTitle: 'No screen was changed. The reason is next to each screen below.',
+      rereads: 'host',
       afterFailure: () => DISPLAY.name,
       refreshesPush: true,
       guard: 'pending',
@@ -1580,6 +1703,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       at: `/playlists/${PLAYLIST.id}`,
       element: () => <PlaylistEditor initial={PLAYLIST} />,
       serve: (held) => {
+        vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
         vi.mocked(api.listMedia).mockResolvedValue({
           items: [IMAGE],
           storage: { usedBytes: 0, limitBytes: 1_000_000 },
@@ -1617,6 +1741,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         offered(screen.getByTestId('playlist-editor-assign-picker-confirm')) ||
         failedNames(screen) !== null,
       failureTitle: 'The screen was not assigned',
+      rereads: 'push',
       afterFailure: () => DISPLAY.name,
       refreshesPush: true,
       guard: 'pending',
@@ -1668,6 +1793,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       }),
       unsaved: (screen) => offered(screen.getByTestId('screens-assign-confirm')),
       failureTitle: 'The playlist was not assigned',
+      rereads: { endpoint: 'listDisplays' },
       refreshesPush: true,
       guard: 'pending',
       pageGuard: false,
@@ -1708,6 +1834,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: () => PLAYLIST,
       unsaved: (screen) => offered(screen.getByTestId('media-library-playlist-picker-confirm')),
       failureTitle: 'The file was not added',
+      rereads: 'host',
       refreshesPush: true,
       guard: 'pending',
       pageGuard: false,
@@ -1740,6 +1867,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       answer: () => PLAYLIST,
       unsaved: (screen) => offered(screen.getByTestId('media-detail-playlist-picker-confirm')),
       failureTitle: 'The file was not added',
+      rereads: { endpoint: 'getMediaUsage' },
       refreshesPush: true,
       guard: 'pending',
       // The picker closes once the save went through.
@@ -1750,6 +1878,279 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       shownAfterSave: () => '',
       leave: leaveByRouter,
+    },
+  ],
+  'features/users/NameDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the people page: correcting a name',
+      path: '/users',
+      at: '/users',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <NameDialog
+              member={open ? EDDIE : null}
+              members={[EDDIE]}
+              invites={[]}
+              onClose={onClose}
+              onChanged={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.patchMember).mockImplementation(
+          (...args) => held.read(...args) as Promise<MemberChangeResponse>,
+        );
+      },
+      field: (screen) => screen.getByTestId('users-name-input'),
+      formRoot: (screen) => screen.getByTestId('users-name-dialog'),
+      change: (screen) => screen.getByTestId('users-name-input').fill('Edward Editor'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('users-name-input'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('users-name-input')),
+      saveButton: (screen) => screen.getByTestId('users-name-save'),
+      answer: memberChanged,
+      unsaved: (screen) => differs(screen.getByTestId('users-name-input'), 'Eddie Editor'),
+      failureTitle: 'The name was not changed',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The dialog closes once the name was changed.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('users-name-input')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/users/RoleDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the people page: changing a role',
+      path: '/users',
+      at: '/users',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <RoleDialog
+              member={open ? EDDIE : null}
+              actorRole="owner"
+              invites={[]}
+              onClose={onClose}
+              onChanged={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.patchMember).mockImplementation(
+          (...args) => held.read(...args) as Promise<MemberChangeResponse>,
+        );
+      },
+      field: (screen) => screen.getByRole('radio', { name: 'Admin', exact: true }),
+      formRoot: (screen) => screen.getByTestId('users-role-dialog'),
+      change: (screen) => screen.getByTestId('users-role-admin').click(),
+      changeAgain: (screen) => screen.getByTestId('users-role-viewer').click(),
+      read: (screen) => chosenRole(screen, 'users-role-'),
+      saveButton: (screen) => screen.getByTestId('users-role-save'),
+      answer: memberChanged,
+      unsaved: (screen) => !['', 'editor'].includes(chosenRole(screen, 'users-role-')),
+      failureTitle: 'The role was not changed',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('users-role-save')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/users/InviteDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the people page: inviting a person',
+      path: '/users',
+      at: '/users',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <InviteDialog
+              open={open}
+              actorRole="owner"
+              members={[EDDIE]}
+              invites={[]}
+              onClose={onClose}
+              onSaved={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createInvite).mockImplementation(
+          (...args) => held.read(...args) as Promise<InviteDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('users-invite-name'),
+      formRoot: (screen) => screen.getByTestId('users-invite-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('users-invite-name').fill('Ivy Invited');
+        await screen.getByTestId('users-invite-email').fill('ivy@example.com');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('users-invite-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('users-invite-name')),
+      saveButton: (screen) => screen.getByTestId('users-invite-submit'),
+      // The answer of `POST /api/invites`: the invite as it was sent.
+      answer: (args): InviteDto => ({
+        id: ID(61),
+        name: String(bodyOf(args, 0)['name']),
+        email: String(bodyOf(args, 0)['email']),
+        role: 'viewer',
+        invitedBy: ID(1),
+        createdAt: T,
+        expiresAt: T,
+      }),
+      unsaved: (screen) => differs(screen.getByTestId('users-invite-name'), ''),
+      failureTitle: 'The invite was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('users-invite-name')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/settings/TagFormDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the tags page: creating a tag',
+      path: '/settings/tags',
+      at: '/settings/tags',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <TagFormDialog
+              target={open ? { mode: 'create', scope: 'media' } : null}
+              tags={[MEDIA_TAG]}
+              onClose={onClose}
+              onSaved={noop}
+              onReread={hostReread}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createTag).mockImplementation(
+          (...args) => held.read(...args) as Promise<TagDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('settings-tag-form-name'),
+      formRoot: (screen) => screen.getByTestId('settings-tag-form'),
+      change: (screen) => screen.getByTestId('settings-tag-form-name').fill('Winter'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('settings-tag-form-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('settings-tag-form-name')),
+      saveButton: (screen) => screen.getByTestId('settings-tag-form-save'),
+      // The answer of `POST /api/tags`: a new media tag with the name that was sent.
+      answer: (args): TagDto => ({
+        ...MEDIA_TAG,
+        id: ID(62),
+        name: String(bodyOf(args, 0)['name']),
+      }),
+      unsaved: (screen) => differs(screen.getByTestId('settings-tag-form-name'), ''),
+      // A 409 `conflict` is a name taken in the scope: it is said at the field.
+      failureTitle: 'Another media tag already has this name. Choose a different name.',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('settings-tag-form')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/settings/AddAlertAddressDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the alerts page: adding an address',
+      path: '/settings/alerts',
+      at: '/settings/alerts',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <AddAlertAddressDialog open={open} onClose={onClose} onSaved={hostReread} />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.addAlertRecipient).mockImplementation(
+          (...args) => held.read(...args) as Promise<AlertRecipientDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('settings-alerts-add-email'),
+      formRoot: (screen) => screen.getByTestId('settings-alerts-add-dialog'),
+      change: (screen) => screen.getByTestId('settings-alerts-add-email').fill('desk@example.com'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('settings-alerts-add-email'), 'x'),
+      read: (screen) => typedIn(screen.getByTestId('settings-alerts-add-email')),
+      saveButton: (screen) => screen.getByTestId('settings-alerts-add-submit'),
+      // The answer of `POST /api/alert-recipients`: the address, waiting for its owner.
+      answer: (args): AlertRecipientDto => ({
+        id: ID(63),
+        email: String(args[0]),
+        status: 'waiting',
+        createdAt: T,
+      }),
+      unsaved: (screen) => differs(screen.getByTestId('settings-alerts-add-email'), ''),
+      failureTitle: 'The address was not added',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('settings-alerts-add-email'))
+          .not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/media/library/FolderDialogs.tsx': [
+    {
+      form: 'form',
+      name: 'the media library: renaming a folder',
+      path: '/media',
+      at: '/media',
+      element: () => <RenameFolderHost />,
+      serve: (held) => {
+        vi.mocked(api.listFolders).mockResolvedValue([MENUS]);
+        vi.mocked(api.renameFolder).mockImplementation(
+          (...args) => held.read(...args) as Promise<FolderDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('media-library-folder-name'),
+      formRoot: (screen) => screen.getByRole('dialog', { name: 'Rename folder' }),
+      change: (screen) => screen.getByTestId('media-library-folder-name').fill('Menus 2027'),
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-library-folder-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('media-library-folder-name')),
+      saveButton: (screen) => screen.getByTestId('media-library-folder-save'),
+      // The answer of `PATCH /api/folders/:id`: the folder with the name that was sent.
+      answer: (args): FolderDto => ({ ...MENUS, name: String(args[1]) }),
+      unsaved: (screen) => differs(screen.getByTestId('media-library-folder-name'), 'Menus'),
+      failureTitle: 'The folder was not renamed',
+      rereads: { endpoint: 'listFolders' },
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('media-library-folder-name'))
+          .not.toBeInTheDocument();
+      },
     },
   ],
 };

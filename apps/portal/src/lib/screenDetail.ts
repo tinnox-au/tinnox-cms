@@ -16,6 +16,7 @@ import {
   type WorkingHours,
 } from '@tinnox/contracts';
 import { playlistSummaryLabel } from './mediaName.ts';
+import type { WriteErrorWords } from './writeFailure.ts';
 
 /**
  * Pure logic of the screen details page (docs/portal-v2/stage-a.md, section 3.8): its tabs,
@@ -396,6 +397,36 @@ export function endPairingWords(paired: boolean): EndPairingWords {
         cancelLabel: 'Keep it',
         errorTitle: 'The pending pairing was not cancelled',
       };
+}
+
+/**
+ * The notice of a pairing claim that did not go through. After a lost answer the page reads the
+ * screen again, which shows whether the code was accepted; sending the same code again is
+ * harmless, since a code that was used is refused.
+ */
+export const PAIRING_WORDS: WriteErrorWords = {
+  refused: 'The player was not paired',
+  unconfirmed: 'The pairing could not be confirmed',
+  reread:
+    'The screen is read again and shows whether the code was accepted. Sending the same code again is harmless: a code that was used is refused.',
+};
+
+/**
+ * The notice of a revocation, or of the cancellation of a pending pairing, that did not go
+ * through. After a lost answer the page reads the screen again, which says whether a player is
+ * still paired; revoking again is harmless, but there is nothing to do if it went through.
+ */
+export function revokeWords(paired: boolean): WriteErrorWords {
+  const words = endPairingWords(paired);
+  return {
+    refused: words.errorTitle,
+    unconfirmed: paired
+      ? 'The revocation could not be confirmed'
+      : 'The cancellation could not be confirmed',
+    reread: paired
+      ? 'The screen is read again: check whether a player is still paired before you revoke it again.'
+      : 'The screen is read again: check whether a pairing is still pending before you cancel it again.',
+  };
 }
 
 /** The sentence about who holds a credential now. `since` is an already formatted time. */

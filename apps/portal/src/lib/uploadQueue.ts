@@ -1,7 +1,13 @@
 import type { Limits } from '@tinnox/contracts';
 import { formatBytes } from './format.ts';
 
-export type UploadStatus = 'queued' | 'uploading' | 'done' | 'failed' | 'cancelled' | 'rejected';
+/**
+ * Where one file of the queue stands. `failed`: the server refused it, nothing was stored.
+ * `unconfirmed`: its answer was lost (UTX-04, D21), so the server may have stored it; it is never
+ * counted as not uploaded, and the queue does not send it again by itself.
+ */
+export type UploadStatus =
+  'queued' | 'uploading' | 'done' | 'failed' | 'unconfirmed' | 'cancelled' | 'rejected';
 
 export interface UploadEntry {
   readonly id: string;
@@ -11,7 +17,7 @@ export interface UploadEntry {
   readonly loaded: number;
   /** For `rejected`: why the portal did not send the file. */
   readonly localMessage: string | null;
-  /** For `failed`: the error from the API or the network. */
+  /** For `failed` and `unconfirmed`: the error from the API or the network. */
   readonly error: unknown;
 }
 
@@ -47,7 +53,11 @@ export function newEntry(
   };
 }
 
-/** The next entry to send: the first queued one, and only when nothing is in flight. */
+/**
+ * The next entry to send: the first queued one, and only when nothing is in flight. Only a
+ * queued entry is ever sent, so an entry that ended (refused, unconfirmed, cancelled) goes again
+ * only when the person queues it again (`retry`): the queue never re-sends one by itself (D21).
+ */
 export function nextToStart(entries: readonly UploadEntry[]): UploadEntry | null {
   if (entries.some((entry) => entry.status === 'uploading')) return null;
   return entries.find((entry) => entry.status === 'queued') ?? null;
