@@ -54,7 +54,6 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-32 | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | Michael 25 Nov | - | 25 Nov |
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-33 | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | Michael 29 Nov | - | 29 Nov |
 
@@ -67,6 +66,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-43 | 29 Nov | Yodeck gap analysis: read-only walkthrough of the Unlimited trial vs TINNOX CMS, gaps by area and proposed work packages | #55 |
+| CMS-32 | 29 Nov | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | #62 |
 | CMS-41 | 28 Nov | Delete a screen from the Screens list (today a created screen can only be renamed or have its player revoked; Yodeck allows delete) | #54 |
 | CMS-4 | 28 Nov | Real-hardware check on Raspberry Pi 5 (8GB) under Linux: the browser player in Chromium kiosk mode on a monitor | - |
 | CMS-31 | 25 Nov | Poteto pyramid refactor, group C: errors and outcomes (steps 23 to 28 of the adoption plan); Michael starts it | #40 |
@@ -296,6 +296,9 @@ from: CMS-30
 **Notes**
 - 24 Nov: Steps: 29 fast-check and the LYX-03 planner fix; 30 property tests; 31 twins test with a new migration; 32 model-based tests; 33 fault harness; 34 migrate-forward chain; 35 axe rules; 36 e2e workflow; 37 e2e as a required check.
 - 24 Nov: Waits on Michael: step 37 needs the ruleset on main (CMS-26) and nightly runs; step 30 needs a decision on how to treat an unknown time zone.
+
+**Evidence**
+Steps 29 to 36 merged in ten pull requests; full local run and End-to-end in CI green on the final tree; step 37 is card CMS-45
 
 ### CMS-33
 from: CMS-30
