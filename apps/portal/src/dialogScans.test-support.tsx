@@ -1,0 +1,1228 @@
+/**
+ * The modals of the portal as the accessibility scan opens them (adoption plan step 40, FE-7 of
+ * the review of 2026-11-29): one entry per source file that renders a modal, `Dialog`,
+ * `ConfirmDialog` or `ModalSurface`, with the scans of the dialogs it holds. dialogs.a11y.test.tsx
+ * makes the scans and fails a file that renders a modal and has no entry here, or renders more
+ * dialogs than its entry scans. The e2e sweep
+ * opens four of these dialogs in the full app (tests/e2e/11-accessibility.spec.ts); this table
+ * opens each with fixture props, in its first state, so a screen reader's view of every dialog
+ * is checked on every push.
+ */
+import type {
+  AlertRecipientDto,
+  AppDto,
+  AuditEventDto,
+  DisplayDto,
+  FolderDto,
+  InviteDto,
+  LayoutDto,
+  MediaDto,
+  MemberDto,
+  PlaylistSummaryDto,
+  PushPlanResponse,
+  ScheduleSummaryDto,
+  TagDto,
+} from '@tinnox/contracts';
+import type { ReactElement, ReactNode } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { vi } from 'vitest';
+import type { Locator } from 'vitest/browser';
+import { api } from './api/index.ts';
+import { AuditDetailDialog } from './features/audit/AuditDetailDialog.tsx';
+import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
+import { DeleteAppDialog } from './features/apps/DeleteAppDialog.tsx';
+import { EndPairingDialog } from './features/displays/detail/ScreenDetail.tsx';
+import { DeleteScreenDialog } from './features/displays/DeleteScreenDialog.tsx';
+import { DeleteScreensDialog } from './features/displays/list/DeleteScreensDialog.tsx';
+import { RevokePlayerDialog } from './features/displays/list/ScreensList.tsx';
+import { CreateLayoutDialog } from './features/layouts/CreateLayoutDialog.tsx';
+import { DeleteLayoutDialog } from './features/layouts/DeleteLayoutDialog.tsx';
+import { useMediaDelete } from './features/media/detail/useMediaDelete.tsx';
+import { AddMediaDialog } from './features/media/library/AddMediaDialog.tsx';
+import { DeleteMediaDialog } from './features/media/library/DeleteMediaDialog.tsx';
+import { DeleteFolderDialog, FolderNameDialog } from './features/media/library/FolderDialogs.tsx';
+import { LeaveWhileUploadingDialog } from './features/media/library/MediaLibrary.tsx';
+import { DiscardChangesDialog } from './features/playlists/editor/PlaylistEditor.tsx';
+import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
+import { DeletePlaylistsDialog } from './features/playlists/list/DeletePlaylistsDialog.tsx';
+import { NewPlaylistDialog } from './features/playlists/list/NewPlaylistDialog.tsx';
+import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
+import { PushDialog } from './features/push/PushDialog.tsx';
+import { CreateScheduleDialog } from './features/schedules/CreateScheduleDialog.tsx';
+import { DeleteScheduleDialog } from './features/schedules/DeleteScheduleDialog.tsx';
+import { AddAlertAddressDialog } from './features/settings/AddAlertAddressDialog.tsx';
+import { RemoveAddressDialog } from './features/settings/AlertsPage.tsx';
+import { DialogSection } from './features/styleguide/ActionSections.tsx';
+import { DeleteTagDialog } from './features/settings/DeleteTagDialog.tsx';
+import { TagFormDialog } from './features/settings/TagFormDialog.tsx';
+import { LayoutPickerDialog } from './features/shared/LayoutPickerDialog.tsx';
+import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
+import { PlaylistPickerDialog } from './features/shared/PlaylistPickerDialog.tsx';
+import { SchedulePickerDialog } from './features/shared/SchedulePickerDialog.tsx';
+import { ScreenPickerDialog } from './features/shared/ScreenPickerDialog.tsx';
+import { TagsDialog } from './features/shared/TagsDialog.tsx';
+import { LeaveDialog } from './features/shared/useLeaveGuard.tsx';
+import type { FoldersResource } from './features/shared/useFolders.ts';
+import type { TagsResource } from './features/shared/useTags.ts';
+import { InviteDialog } from './features/users/InviteDialog.tsx';
+import { NameDialog } from './features/users/NameDialog.tsx';
+import { RoleDialog } from './features/users/RoleDialog.tsx';
+import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/users/UsersPage.tsx';
+import type { AuditNames } from './lib/auditView.ts';
+import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
+import { WithSession } from './session/session.test-support.tsx';
+import { Sidebar } from './shell/Sidebar.tsx';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  Dialog,
+  Field,
+  TextInput,
+  ToastProvider,
+} from './ui/index.ts';
+
+/** One dialog to scan, in its first state. */
+export interface DialogScan {
+  /**
+   * Which dialog of the file this is, as the file writes it: the component that renders it, or
+   * its test id. dialogs.a11y.test.tsx counts the modals each file renders and wants as many
+   * different `dialog` values among its scans, each found in the file's text, so a second dialog
+   * added to a file needs a scan of its own. Two scans of one dialog (new and edit) share it.
+   */
+  readonly dialog: string;
+  /** The scan's name in tests/a11y-allowlist.json, as `component: <name> (light)` or `(dark)`. */
+  readonly name: string;
+  /** The dialog, open. */
+  readonly element: () => ReactElement;
+  /** Waits for what the scan should judge; the dialog itself when omitted. */
+  readonly ready?: (screen: ScreenLocators) => Locator;
+  /** Sets what the dialog reads from the API, before it renders. */
+  readonly serve?: () => void;
+  /**
+   * Opens the dialog after the render, for one that a page or a hook opens and that cannot be
+   * rendered open: what the person does to get there (press a button, choose a screen).
+   */
+  readonly act?: (screen: ScreenLocators) => Promise<void>;
+}
+
+/** What a scan's `ready` can query: the page the dialog is rendered in. */
+export interface ScreenLocators {
+  getByRole: (
+    role: 'dialog' | 'button' | 'heading' | 'textbox' | 'list' | 'checkbox',
+    options?: { name?: string | RegExp },
+  ) => Locator;
+  getByText: (text: string | RegExp) => Locator;
+}
+
+/**
+ * The scans of one source file's dialogs: at least one for each dialog it renders. A dialog that
+ * a page or a hook holds is rendered through the component it is written as (exported for this),
+ * or opened by `act`; no dialog stands in for another.
+ */
+export interface DialogEntry {
+  readonly scans: readonly [DialogScan, ...DialogScan[]];
+}
+
+const T = '2026-11-14T03:00:00.000Z';
+const noop = () => undefined;
+
+/** What a dialog that reads the push plan sees: no plan yet, and controls that do nothing. */
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: noop,
+  openDialog: noop,
+  openPush: noop,
+  refreshPending: noop,
+};
+
+/** The signed-in frame every dialog may need: a session, toasts, the push plan and a router. */
+function Host({ children }: { readonly children: ReactNode }) {
+  return (
+    <WithSession role="owner">
+      <ToastProvider>
+        <PushContext value={PUSH}>
+          <MemoryRouter>{children}</MemoryRouter>
+        </PushContext>
+      </ToastProvider>
+    </WithSession>
+  );
+}
+
+/** The details page's delete, as the page holds it: a button that opens the hook's dialog. */
+function MediaDeleteOpener() {
+  const remove = useMediaDelete({ media: media(1, 'image'), usage: null });
+  return (
+    <>
+      <Button onClick={remove.ask}>Delete</Button>
+      {remove.dialog}
+    </>
+  );
+}
+
+function display(n: number, change: Partial<DisplayDto> = {}): DisplayDto {
+  return {
+    id: ID(n),
+    siteId: ID(9),
+    name: `Screen ${String(n)}`,
+    description: null,
+    canvas: { width: 1920, height: 1080 },
+    contentRect: null,
+    defaultFit: 'contain',
+    rotation: 0,
+    workingHours: null,
+    alertOfflineMinutes: 30,
+    alertBackOnline: true,
+    route: 'browser',
+    player: null,
+    tagIds: [],
+    assignedPlaylist: null,
+    assignedSchedule: null,
+    assignedLayout: null,
+    createdAt: T,
+    updatedAt: T,
+    ...change,
+  };
+}
+
+function playlist(n: number): PlaylistSummaryDto {
+  return {
+    id: ID(n),
+    name: `Playlist ${String(n)}`,
+    description: null,
+    itemCount: 2,
+    totalDurationMs: 20_000,
+    kinds: ['image'],
+    previewMediaIds: [],
+    assignedDisplayCount: 0,
+    createdAt: T,
+    updatedAt: T,
+  };
+}
+
+function schedule(n: number): ScheduleSummaryDto {
+  return {
+    id: ID(n),
+    name: `Schedule ${String(n)}`,
+    description: null,
+    defaultPlaylist: { id: ID(8), name: 'Lobby loop' },
+    eventCount: 0,
+    assignedDisplayCount: 0,
+    createdAt: T,
+    updatedAt: T,
+  };
+}
+
+function layout(n: number): LayoutDto {
+  return {
+    id: ID(n),
+    name: `Layout ${String(n)}`,
+    description: null,
+    zones: [
+      { playlist: { id: ID(8), name: 'Menu' }, x: 0, y: 0, width: 10_000, height: 8500 },
+      { playlist: { id: ID(9), name: 'Ticker' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+    ],
+    assignedDisplayCount: 0,
+    createdAt: T,
+    updatedAt: T,
+  };
+}
+
+function tag(n: number, name: string, usageCount = 0): TagDto {
+  return { id: ID(n), scope: 'media', name, colour: 'teal', usageCount };
+}
+
+const MEMBER = (n: number, displayName: string, role: MemberDto['role']): MemberDto => ({
+  id: ID(n),
+  displayName,
+  role,
+  firstSignedInAt: T,
+  removedAt: null,
+});
+
+const INVITE: InviteDto = {
+  id: ID(30),
+  name: 'Ivy Invited',
+  email: 'ivy@example.com',
+  role: 'editor',
+  invitedBy: ID(1),
+  createdAt: T,
+  expiresAt: '2099-01-01T00:00:00.000Z',
+};
+
+const FOLDERS: FoldersResource = {
+  status: 'ready',
+  folders: [{ id: ID(40), name: 'Menus', itemCount: 3 } satisfies FolderDto],
+  byId: new Map([[ID(40), { id: ID(40), name: 'Menus', itemCount: 3 }]]),
+  error: null,
+  refreshError: null,
+  reload: noop,
+  createFolder: () => Promise.reject(new Error('not used by a scan')),
+};
+
+const MEDIA_TAGS: TagsResource = {
+  scope: 'media',
+  status: 'ready',
+  tags: [tag(50, 'Breakfast', 2), tag(51, 'Lunch')],
+  byId: new Map([
+    [ID(50), tag(50, 'Breakfast', 2)],
+    [ID(51), tag(51, 'Lunch')],
+  ]),
+  error: null,
+  refreshError: null,
+  reload: noop,
+  createTag: () => Promise.reject(new Error('not used by a scan')),
+};
+
+const PUSH_PLAN: PushPlanResponse = {
+  items: [
+    {
+      display: { id: ID(1), name: 'Lobby' },
+      playlist: { id: ID(8), name: 'Lobby loop' },
+      schedule: null,
+      layout: null,
+      state: 'never_pushed',
+      issues: [],
+      lastPushedAt: null,
+    },
+    {
+      display: { id: ID(2), name: 'Reception' },
+      playlist: { id: ID(8), name: 'Lobby loop' },
+      schedule: null,
+      layout: null,
+      state: 'up_to_date',
+      issues: [],
+      lastPushedAt: T,
+    },
+    {
+      display: { id: ID(3), name: 'Foyer' },
+      playlist: null,
+      schedule: null,
+      layout: null,
+      state: 'nothing_assigned',
+      issues: [],
+      lastPushedAt: null,
+    },
+  ],
+  pendingCount: 1,
+};
+
+const ALERT_RECIPIENT: AlertRecipientDto = {
+  id: ID(70),
+  email: 'ops@example.com',
+  status: 'confirmed',
+  createdAt: T,
+};
+
+const AUDIT_EVENT: AuditEventDto = {
+  id: '1001',
+  occurredAt: T,
+  actorType: 'operator',
+  actorId: ID(1),
+  action: 'display.update',
+  objectType: 'display',
+  objectId: ID(1),
+  result: 'success',
+  detail: { fields: ['name'] },
+};
+
+const NO_NAMES: AuditNames = {
+  display: new Map([[ID(1), 'Lobby']]),
+  media: null,
+  playlist: null,
+  tag: null,
+  folder: null,
+  app: null,
+  schedule: null,
+  layout: null,
+  tagScopes: null,
+  member: new Map([
+    [ID(1), { id: ID(1), displayName: 'Olive Owner', removed: false, renamedAt: null }],
+  ]),
+};
+
+/** Fetches the lists a picker reads, for the screens a scan shows. */
+function serveLists(): void {
+  vi.mocked(api.listDisplays).mockResolvedValue([
+    display(1, { name: 'Lobby', assignedPlaylist: { id: ID(8), name: 'Lobby loop' } }),
+    display(2, { name: 'Reception' }),
+  ]);
+  vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+  vi.mocked(api.listPlaylists).mockResolvedValue([playlist(8), playlist(9)]);
+  vi.mocked(api.listSchedules).mockResolvedValue([schedule(1), schedule(2)]);
+  vi.mocked(api.listLayouts).mockResolvedValue([layout(1), layout(2)]);
+}
+
+const dialog = (screen: ScreenLocators, name: string | RegExp) =>
+  screen.getByRole('dialog', { name });
+
+/**
+ * One entry per source file that renders `<Dialog>`, `<ConfirmDialog>` or `<ModalSurface>`,
+ * keyed by its path from apps/portal/src, with a scan of each dialog it renders. A file missing
+ * here, or with fewer dialogs scanned than it renders, fails dialogs.a11y.test.tsx; a dialog that
+ * a page holds is exported as a component of its own, or opened by `act`.
+ */
+export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
+  // ---- the kit ----
+  'ui/Dialog.tsx': {
+    scans: [
+      {
+        dialog: 'Dialog',
+        name: 'form dialog',
+        element: () => (
+          <Host>
+            <Dialog
+              open
+              onClose={noop}
+              title="Rename the screen"
+              description="The name shows in lists and on the dashboard."
+              footer={
+                <>
+                  <Button onClick={noop}>Cancel</Button>
+                  <Button variant="primary" onClick={noop}>
+                    Save name
+                  </Button>
+                </>
+              }
+            >
+              <Field label="Name">
+                {(control) => <TextInput {...control} value="Lobby" onChange={noop} />}
+              </Field>
+            </Dialog>
+          </Host>
+        ),
+      },
+    ],
+  },
+  'ui/ConfirmDialog.tsx': {
+    scans: [
+      {
+        dialog: 'ConfirmDialog',
+        name: 'confirm dialog',
+        element: () => (
+          <Host>
+            <ConfirmDialog
+              open
+              returnFocus="opener"
+              title="Revoke this player?"
+              confirmLabel="Revoke player"
+              tone="danger"
+              onConfirm={noop}
+              onCancel={noop}
+            >
+              <p>
+                The player paired with “Lobby” will lose access immediately. To use it again it must
+                be paired with a new code.
+              </p>
+              <Banner tone="danger" title="The player was not revoked">
+                <p>The server did not answer. Try again.</p>
+              </Banner>
+            </ConfirmDialog>
+          </Host>
+        ),
+      },
+    ],
+  },
+  'shell/Sidebar.tsx': {
+    scans: [
+      {
+        dialog: 'tx-drawer',
+        name: 'navigation drawer',
+        element: () => (
+          <MemoryRouter>
+            <Sidebar
+              drawer
+              open
+              onClose={noop}
+              collapsed={false}
+              onToggleCollapsed={noop}
+              onNavigate={noop}
+            />
+          </MemoryRouter>
+        ),
+        ready: (screen) => dialog(screen, 'Navigation'),
+      },
+    ],
+  },
+
+  // ---- settings ----
+  'features/settings/AddAlertAddressDialog.tsx': {
+    scans: [
+      {
+        dialog: 'AddAlertAddressDialog',
+        name: 'add alert address dialog',
+        element: () => (
+          <Host>
+            <AddAlertAddressDialog open onClose={noop} onSaved={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/settings/DeleteTagDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteTagDialog',
+        name: 'delete tag dialog',
+        element: () => (
+          <Host>
+            <DeleteTagDialog tag={tag(50, 'Breakfast', 2)} onClose={noop} onDeleted={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/settings/TagFormDialog.tsx': {
+    scans: [
+      {
+        dialog: 'TagFormDialog',
+        name: 'new tag dialog',
+        element: () => (
+          <Host>
+            <TagFormDialog
+              target={{ mode: 'create', scope: 'media' }}
+              tags={[tag(50, 'Breakfast', 2)]}
+              onClose={noop}
+              onSaved={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'TagFormDialog',
+        name: 'edit tag dialog',
+        element: () => (
+          <Host>
+            <TagFormDialog
+              target={{ mode: 'edit', tag: tag(50, 'Breakfast', 2), focus: 'name' }}
+              tags={[tag(50, 'Breakfast', 2)]}
+              onClose={noop}
+              onSaved={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/settings/AlertsPage.tsx': {
+    scans: [
+      {
+        dialog: 'RemoveAddressDialog',
+        name: 'remove alert address dialog',
+        element: () => (
+          <Host>
+            <RemoveAddressDialog
+              recipient={ALERT_RECIPIENT}
+              order={[ALERT_RECIPIENT.id]}
+              onClose={noop}
+              onRemoved={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- playlists ----
+  'features/playlists/list/NewPlaylistDialog.tsx': {
+    scans: [
+      {
+        dialog: 'NewPlaylistDialog',
+        name: 'new playlist dialog',
+        element: () => (
+          <Host>
+            <NewPlaylistDialog open onClose={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/playlists/list/DeletePlaylistsDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeletePlaylistsDialog',
+        name: 'delete playlists dialog',
+        element: () => (
+          <Host>
+            <DeletePlaylistsDialog
+              targets={[playlist(8), playlist(9)]}
+              onClose={noop}
+              onDeleted={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/playlists/list/AssignToScreens.tsx': {
+    scans: [
+      {
+        // The picker is ScreenPickerDialog's; this file's own dialog is the result after it.
+        dialog: 'playlists-assign-result',
+        name: 'assign result dialog',
+        serve: () => {
+          serveLists();
+          vi.mocked(api.patchDisplay).mockResolvedValue(display(2, { name: 'Reception' }));
+        },
+        element: () => (
+          <Host>
+            <AssignToScreens playlist={playlist(8)} onClose={noop} onAssigned={noop} />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('checkbox', { name: /Reception/ }).click();
+          await screen.getByRole('button', { name: 'Assign to 1 screen' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Playlist assigned'),
+      },
+    ],
+  },
+  'features/playlists/editor/PlaylistEditor.tsx': {
+    scans: [
+      {
+        dialog: 'DiscardChangesDialog',
+        name: 'discard playlist changes dialog',
+        element: () => (
+          <Host>
+            <DiscardChangesDialog open savedName="Lobby loop" onConfirm={noop} onCancel={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- screens ----
+  'features/displays/DeleteScreenDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteScreenDialog',
+        name: 'delete screen dialog',
+        element: () => (
+          <Host>
+            <DeleteScreenDialog
+              screen={{ id: ID(1), name: 'Lobby', paired: true }}
+              onClose={noop}
+              onDeleted={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/displays/list/DeleteScreensDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteScreensDialog',
+        name: 'delete screens dialog',
+        element: () => (
+          <Host>
+            <DeleteScreensDialog
+              targets={[
+                { id: ID(1), name: 'Lobby', paired: true },
+                { id: ID(2), name: 'Reception', paired: false },
+              ]}
+              onClose={noop}
+              onDeleted={noop}
+              rowFocus={{
+                mode: 'bulk',
+                order: [ID(1), ID(2)],
+                row: () => null,
+                primary: () => null,
+              }}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/displays/list/ScreensList.tsx': {
+    scans: [
+      {
+        dialog: 'RevokePlayerDialog',
+        name: 'revoke player dialog',
+        element: () => (
+          <Host>
+            <RevokePlayerDialog
+              open
+              screenName="Lobby"
+              busy={false}
+              onConfirm={noop}
+              onCancel={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/displays/detail/ScreenDetail.tsx': {
+    scans: [
+      {
+        dialog: 'EndPairingDialog',
+        name: 'end pairing dialog (paired)',
+        element: () => (
+          <Host>
+            <EndPairingDialog
+              open
+              paired
+              screenName="Lobby"
+              busy={false}
+              onConfirm={noop}
+              onCancel={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'EndPairingDialog',
+        name: 'end pairing dialog (codes only)',
+        element: () => (
+          <Host>
+            <EndPairingDialog
+              open
+              paired={false}
+              screenName="Lobby"
+              busy={false}
+              onConfirm={noop}
+              onCancel={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- shared pickers ----
+  'features/shared/ScreenPickerDialog.tsx': {
+    scans: [
+      {
+        dialog: 'ScreenPickerDialog',
+        name: 'screen picker dialog',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <ScreenPickerDialog open multiple onClose={noop} onConfirm={noop} />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Reception'),
+      },
+    ],
+  },
+  'features/shared/PlaylistPickerDialog.tsx': {
+    scans: [
+      {
+        dialog: 'PlaylistPickerDialog',
+        name: 'playlist picker dialog',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <PlaylistPickerDialog open onClose={noop} onConfirm={noop} allowNone />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Playlist 9'),
+      },
+    ],
+  },
+  'features/shared/LibraryPickerDialog.tsx': {
+    scans: [
+      {
+        dialog: 'LibraryPickerDialog',
+        name: 'schedule picker dialog',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <SchedulePickerDialog open onClose={noop} onConfirm={noop} />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Schedule 2'),
+      },
+      {
+        dialog: 'LibraryPickerDialog',
+        name: 'layout picker dialog',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <LayoutPickerDialog open onClose={noop} onConfirm={noop} />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Layout 2'),
+      },
+    ],
+  },
+  'features/shared/TagsDialog.tsx': {
+    scans: [
+      {
+        dialog: 'TagsDialog',
+        name: 'tags dialog',
+        element: () => (
+          <Host>
+            <TagsDialog
+              open
+              onClose={noop}
+              items={[{ id: ID(60), name: 'file-1.png', tagIds: [ID(50)] }]}
+              tags={MEDIA_TAGS}
+              allowCreate
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Breakfast'),
+      },
+    ],
+  },
+  'features/shared/MoveToFolderDialog.tsx': {
+    scans: [
+      {
+        dialog: 'MoveToFolderDialog',
+        name: 'move to folder dialog',
+        element: () => (
+          <Host>
+            <MoveToFolderDialog
+              open
+              onClose={noop}
+              items={[{ id: ID(60), name: 'file-1.png', folderId: null }]}
+              folders={FOLDERS}
+              allowCreate
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Menus'),
+      },
+    ],
+  },
+  'features/shared/useLeaveGuard.tsx': {
+    scans: [
+      {
+        dialog: 'LeaveDialog',
+        name: 'leave without saving dialog',
+        element: () => (
+          <Host>
+            <LeaveDialog
+              open
+              objectName="Lobby loop"
+              saving={false}
+              onConfirm={noop}
+              onCancel={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- schedules, layouts, apps ----
+  'features/schedules/CreateScheduleDialog.tsx': {
+    scans: [
+      {
+        dialog: 'CreateScheduleDialog',
+        name: 'create schedule dialog',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <CreateScheduleDialog open onClose={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/schedules/DeleteScheduleDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteScheduleDialog',
+        name: 'delete schedule dialog',
+        element: () => (
+          <Host>
+            <DeleteScheduleDialog
+              schedule={{ id: ID(1), name: 'Schedule 1' }}
+              onClose={noop}
+              onDeleted={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/layouts/CreateLayoutDialog.tsx': {
+    scans: [
+      {
+        dialog: 'CreateLayoutDialog',
+        name: 'create layout dialog',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <CreateLayoutDialog open onClose={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/layouts/DeleteLayoutDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteLayoutDialog',
+        name: 'delete layout dialog',
+        element: () => (
+          <Host>
+            <DeleteLayoutDialog
+              layout={{ id: ID(1), name: 'Layout 1' }}
+              onClose={noop}
+              onDeleted={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/apps/CreateAppDialog.tsx': {
+    scans: [
+      {
+        dialog: 'CreateAppDialog',
+        name: 'create app dialog',
+        element: () => (
+          <Host>
+            <CreateAppDialog open onClose={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/apps/DeleteAppDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteAppDialog',
+        name: 'delete app dialog',
+        element: () => (
+          <Host>
+            <DeleteAppDialog
+              app={app(1) satisfies AppDto}
+              onClose={noop}
+              onDeleted={noop}
+              rowFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- push and activity ----
+  'features/push/PushDialog.tsx': {
+    scans: [
+      {
+        dialog: 'PushDialog',
+        name: 'push dialog (plan)',
+        element: () => (
+          <Host>
+            <PushDialog
+              open
+              onClose={noop}
+              plan={PUSH_PLAN}
+              planLoadedAt={Date.parse(T)}
+              planError={null}
+              reload={() => Promise.resolve()}
+            />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText('Lobby'),
+      },
+    ],
+  },
+  'features/audit/AuditDetailDialog.tsx': {
+    scans: [
+      {
+        dialog: 'AuditDetailDialog',
+        name: 'audit event dialog',
+        element: () => (
+          <Host>
+            <AuditDetailDialog event={AUDIT_EVENT} names={NO_NAMES} onClose={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- people ----
+  'features/users/InviteDialog.tsx': {
+    scans: [
+      {
+        dialog: 'InviteDialog',
+        name: 'invite dialog',
+        element: () => (
+          <Host>
+            <InviteDialog
+              open
+              actorRole="owner"
+              members={[MEMBER(1, 'Olive Owner', 'owner')]}
+              invites={[INVITE]}
+              onClose={noop}
+              onSaved={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/users/RoleDialog.tsx': {
+    scans: [
+      {
+        dialog: 'RoleDialog',
+        name: 'change role dialog',
+        element: () => (
+          <Host>
+            <RoleDialog
+              member={MEMBER(3, 'Eddie Editor', 'editor')}
+              actorRole="owner"
+              invites={[]}
+              onClose={noop}
+              onChanged={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/users/NameDialog.tsx': {
+    scans: [
+      {
+        dialog: 'NameDialog',
+        name: 'change name dialog',
+        element: () => (
+          <Host>
+            <NameDialog
+              member={MEMBER(3, 'Eddie Editor', 'editor')}
+              members={[MEMBER(1, 'Olive Owner', 'owner'), MEMBER(3, 'Eddie Editor', 'editor')]}
+              invites={[]}
+              onClose={noop}
+              onChanged={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/users/UsersPage.tsx': {
+    scans: [
+      {
+        dialog: 'SignOutDialog',
+        name: 'sign out everywhere dialog',
+        element: () => (
+          <Host>
+            <SignOutDialog
+              member={MEMBER(3, 'Eddie Editor', 'editor')}
+              onClose={noop}
+              onChanged={noop}
+              onDone={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'RemoveDialog',
+        name: 'remove person dialog',
+        element: () => (
+          <Host>
+            <RemoveDialog
+              member={MEMBER(3, 'Eddie Editor', 'editor')}
+              organisation="Example Cafe"
+              invites={[]}
+              rowFocus={{ mode: 'row', order: [ID(3)], row: () => null, primary: () => null }}
+              onClose={noop}
+              onChanged={noop}
+              onDone={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'CancelInviteDialog',
+        name: 'cancel invite dialog',
+        element: () => (
+          <Host>
+            <CancelInviteDialog
+              invite={INVITE}
+              order={[INVITE.id]}
+              onClose={noop}
+              onChanged={noop}
+              onDone={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+
+  // ---- media ----
+  'features/media/library/DeleteMediaDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DeleteMediaDialog',
+        name: 'delete media dialog',
+        element: () => (
+          <Host>
+            <DeleteMediaDialog
+              targets={[media(1, 'image') satisfies MediaDto, media(2, 'video')]}
+              onClose={noop}
+              onDeleted={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/media/library/FolderDialogs.tsx': {
+    scans: [
+      {
+        dialog: 'FolderNameDialog',
+        name: 'new folder dialog',
+        element: () => (
+          <Host>
+            <FolderNameDialog
+              target={{ mode: 'create' }}
+              folders={FOLDERS}
+              onClose={noop}
+              onDone={noop}
+            />
+          </Host>
+        ),
+      },
+      {
+        dialog: 'DeleteFolderDialog',
+        name: 'delete folder dialog',
+        element: () => (
+          <Host>
+            <DeleteFolderDialog
+              folder={{ id: ID(40), name: 'Menus', itemCount: 3 }}
+              folders={FOLDERS}
+              onClose={noop}
+              onDeleted={noop}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/media/library/AddMediaDialog.tsx': {
+    scans: [
+      {
+        dialog: 'AddMediaDialog',
+        name: 'add media dialog',
+        element: () => (
+          <Host>
+            <AddMediaDialog
+              open
+              onClose={noop}
+              queue={{
+                entries: [],
+                uploaded: new Map(),
+                addFiles: noop,
+                cancel: noop,
+                retry: noop,
+                clearFinished: noop,
+              }}
+              listed={new Map()}
+              maxUploadBytes={100_000_000}
+              dragging={false}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/media/library/MediaLibrary.tsx': {
+    scans: [
+      {
+        dialog: 'LeaveWhileUploadingDialog',
+        name: 'leave while uploading dialog',
+        element: () => (
+          <Host>
+            <LeaveWhileUploadingDialog open active={2} onConfirm={noop} onCancel={noop} />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/media/detail/useMediaDelete.tsx': {
+    scans: [
+      {
+        dialog: 'media-detail-delete-dialog',
+        name: 'delete file dialog (details page)',
+        element: () => (
+          <Host>
+            <MediaDeleteOpener />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Delete' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Delete this file?'),
+      },
+    ],
+  },
+
+  // ---- development only ----
+  'features/styleguide/ActionSections.tsx': {
+    // Absent from production builds, but its dialogs are the kit's as a developer sees them.
+    scans: [
+      {
+        dialog: 'New playlist',
+        name: 'style guide: new playlist dialog',
+        element: () => (
+          <Host>
+            <DialogSection />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'New playlist (480)' }).click();
+        },
+        ready: (screen) => dialog(screen, 'New playlist'),
+      },
+      {
+        dialog: 'Push to screens',
+        name: 'style guide: push to screens dialog',
+        element: () => (
+          <Host>
+            <DialogSection />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Push to screens (640)' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Push to screens'),
+      },
+      {
+        dialog: 'Add media',
+        name: 'style guide: add media dialog',
+        element: () => (
+          <Host>
+            <DialogSection />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Add media (880)' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Add media'),
+      },
+      {
+        dialog: 'Delete this file?',
+        name: 'style guide: delete this file dialog',
+        element: () => (
+          <Host>
+            <DialogSection />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Delete file' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Delete this file?'),
+      },
+    ],
+  },
+};
+
+/** The names of every scan in the table, as the allow-list names them (without the prefix). */
+export const DIALOG_SCAN_NAMES: readonly string[] = Object.values(DIALOG_SCANS).flatMap((entry) =>
+  entry.scans.flatMap((scan) => [`${scan.name} (light)`, `${scan.name} (dark)`]),
+);

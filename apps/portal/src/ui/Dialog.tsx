@@ -1,18 +1,10 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type MouseEvent,
-  type PointerEvent,
-  type ReactNode,
-  type SyntheticEvent,
-} from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { cx } from './cx.ts';
-import { guardReturnedFocus } from './focusReturn.ts';
-import { keepTabInside } from './focusWrap.ts';
 import { IconButton } from './IconButton.tsx';
 import { X } from './icons.ts';
+import { ModalSurface, type ReturnFocus } from './ModalSurface.tsx';
+
+export type { ReturnFocus };
 
 export interface DialogProps {
   readonly open: boolean;
@@ -46,18 +38,6 @@ export interface DialogProps {
   readonly returnFocus?: ReturnFocus;
 }
 
-/**
- * Where focus goes on close when the control that opened the dialog has gone, at once or a
- * moment later (the deleted row's "Actions" button, an emptied selection bar).
- *
- * - A function: called when it is needed, so it can look for the element that is there by
- *   then, such as the next row (`useRowFocusReturn`). Returning null falls back to the page's
- *   `main` landmark.
- * - `'opener'`: the dialog removes nothing the opener sits in, so focus goes back to it; if it
- *   has gone all the same (the page navigated away), to the `main` landmark.
- */
-export type ReturnFocus = 'opener' | (() => HTMLElement | null);
-
 /** Matches `--t` in tokens.css: how long the content stays mounted while the dialog fades out. */
 const EXIT_MS = 200;
 
@@ -68,27 +48,10 @@ function firstFocusable(root: Element | null): HTMLElement | null {
   return root === null ? null : root.querySelector<HTMLElement>(FOCUSABLE);
 }
 
-/** True when a press on the dialog element landed outside its box, that is, on the backdrop. */
-function isOnBackdrop(event: {
-  readonly target: EventTarget;
-  readonly currentTarget: HTMLDialogElement;
-  readonly clientX: number;
-  readonly clientY: number;
-}): boolean {
-  if (event.target !== event.currentTarget) return false;
-  const box = event.currentTarget.getBoundingClientRect();
-  return (
-    event.clientX < box.left ||
-    event.clientX > box.right ||
-    event.clientY < box.top ||
-    event.clientY > box.bottom
-  );
-}
-
 /**
- * A modal dialog on the native `<dialog>` element, opened with `showModal()`: the browser
- * makes the rest of the page inert, closes on Escape and gives the element the dialog role.
- * Tab is kept inside by the component, not the browser (see focusWrap.ts).
+ * A modal dialog with a title, a scrolling body and a footer, on the portal's modal surface
+ * (`ModalSurface`: the native `<dialog>` opened with `showModal()`, with Tab kept inside,
+ * Escape, the backdrop and the return of focus written there once).
  *
  * Focus on open goes to the first element marked `data-autofocus`, else the first control
  * in the body, else the first footer button, else the dialog itself. On close it returns
@@ -110,13 +73,8 @@ export function Dialog({
   testId,
   returnFocus,
 }: DialogProps) {
-  const ref = useRef<HTMLDialogElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
-  const opener = useRef<Element | null>(null);
-  const pressedBackdrop = useRef(false);
-  const closedByCode = useRef(false);
-  const returnFocusRef = useRef(returnFocus);
   const titleId = useId();
   const descriptionId = useId();
   // The content outlives `open` by the exit transition, so it does not vanish mid-fade.
@@ -124,42 +82,7 @@ export function Dialog({
   if (open && !mounted) setMounted(true);
 
   useEffect(() => {
-    returnFocusRef.current = returnFocus;
-  }, [returnFocus]);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog === null) return;
-    if (open) {
-      if (dialog.open) return;
-      opener.current = document.activeElement;
-      dialog.showModal();
-      const target =
-        dialog.querySelector<HTMLElement>('[data-autofocus]') ??
-        firstFocusable(bodyRef.current) ??
-        firstFocusable(footerRef.current) ??
-        dialog;
-      target.focus();
-      return;
-    }
-    if (!dialog.open) return;
-    closedByCode.current = true;
-    dialog.close();
-    const previous = opener.current;
-    opener.current = null;
-    // The browser restores focus itself; this covers an opener it lost track of.
-    if (
-      previous instanceof HTMLElement &&
-      previous.isConnected &&
-      (document.activeElement === null || document.activeElement === document.body)
-    ) {
-      previous.focus();
-    }
-    // The opener may be gone now or once the page has read its list again.
-    guardReturnedFocus(() => {
-      const target = returnFocusRef.current;
-      return target === undefined || target === 'opener' ? null : target();
-    });
+    if (open) return;
     const timer = window.setTimeout(() => {
       setMounted(false);
     }, EXIT_MS);
@@ -168,62 +91,31 @@ export function Dialog({
     };
   }, [open]);
 
-  // Leaving the page with the dialog open must not leave a modal behind.
-  useEffect(() => {
-    const dialog = ref.current;
-    return () => {
-      if (dialog?.open === true) {
-        closedByCode.current = true;
-        dialog.close();
-      }
-    };
-  }, []);
-
   const requestClose = () => {
     if (!busy) onClose();
   };
 
-  const onCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
-    // Escape. The parent owns `open`, so the element is not allowed to close itself.
-    event.preventDefault();
-    requestClose();
-  };
-
-  const onNativeClose = () => {
-    // The close event arrives after the fact. One caused by this component is expected;
-    // any other means the browser closed the element itself (a second Escape in Chromium),
-    // and the parent has to hear about it.
-    if (closedByCode.current) {
-      closedByCode.current = false;
-      return;
-    }
-    if (open) onClose();
-  };
-
-  const onPointerDown = (event: PointerEvent<HTMLDialogElement>) => {
-    pressedBackdrop.current = isOnBackdrop(event);
-  };
-
-  const onClick = (event: MouseEvent<HTMLDialogElement>) => {
-    if (pressedBackdrop.current && isOnBackdrop(event)) requestClose();
-    pressedBackdrop.current = false;
-  };
-
   return (
-    <dialog
-      ref={ref}
+    <ModalSurface
+      open={open}
+      onClose={onClose}
+      busy={busy}
+      returnFocus={returnFocus}
+      initialFocus={(dialog) =>
+        dialog.querySelector<HTMLElement>('[data-autofocus]') ??
+        firstFocusable(bodyRef.current) ??
+        firstFocusable(footerRef.current) ??
+        dialog
+      }
       className={cx('tx-dialog', size !== 'sm' && `tx-dialog--${size}`, className)}
       data-testid={testId}
-      // The title and description exist only while the content is mounted.
-      aria-labelledby={mounted ? titleId : undefined}
+      // The title is in the page whenever the dialog is open or fading out; once the content has
+      // unmounted the element is closed and hidden, so the name it points to is not read. The
+      // description is optional, so it is left off while it is gone.
+      aria-labelledby={titleId}
       aria-describedby={mounted && description !== undefined ? descriptionId : undefined}
       aria-busy={busy || undefined}
       tabIndex={-1}
-      onCancel={onCancel}
-      onClose={onNativeClose}
-      onKeyDown={keepTabInside}
-      onPointerDown={onPointerDown}
-      onClick={onClick}
     >
       {mounted && (
         <>
@@ -259,6 +151,6 @@ export function Dialog({
           )}
         </>
       )}
-    </dialog>
+    </ModalSurface>
   );
 }

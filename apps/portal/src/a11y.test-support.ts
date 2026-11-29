@@ -14,6 +14,7 @@ interface ScanVerdict {
   /** The scan's full name, `component: <name>`, as an allow-list entry names it. */
   readonly where: string;
   readonly allowlistProblems: readonly string[];
+  readonly dialogProblems: readonly string[];
   readonly ruleProblems: readonly string[];
   readonly incomplete: readonly string[];
   readonly allowed: readonly string[];
@@ -23,7 +24,7 @@ interface ScanVerdict {
 
 declare module 'vitest/browser' {
   interface BrowserCommands {
-    axeScan: (name: string) => Promise<ScanVerdict>;
+    axeScan: (name: string, options?: { dialogOpen?: boolean }) => Promise<ScanVerdict>;
     axeUnscannedEntries: (names: string[]) => Promise<string[]>;
     emulateColorScheme: (scheme: 'light' | 'dark' | null) => Promise<void>;
   }
@@ -45,13 +46,23 @@ export function usePortalDocument(): void {
 /**
  * Scans the test frame as it is now, as the scan `component: <name>`, and fails on every
  * violation at any impact unless tests/a11y-allowlist.json lists that rule for that scan.
- * Results axe could not decide are printed, not failed, as in e2e.
- * Component scans are made in shellScreens.a11y.test.tsx only: its check that every
- * `component:` entry of the allow-list names a scan reads that file's scan table alone. A scan
- * in another file adds its names to that check (or moves its screens into that table) first.
+ * Results axe could not decide are printed, not failed, as in e2e. Every open dialog must also
+ * have an accessible name (no entry excuses that), and `{ dialogOpen: true }` fails the scan
+ * when none is open, as in e2e.
+ * Component scans are made in shellScreens.a11y.test.tsx and dialogs.a11y.test.tsx: the check in
+ * the first that every `component:` entry of the allow-list names a scan reads both tables
+ * (SCANS there, DIALOG_SCANS in dialogScans.test-support.tsx). A scan in another file adds its
+ * names to that check first.
  */
-export async function expectAccessible(name: string): Promise<void> {
-  const verdict = await commands.axeScan(name);
+export async function expectAccessible(
+  name: string,
+  options: { readonly dialogOpen?: boolean } = {},
+): Promise<void> {
+  const verdict = await commands.axeScan(
+    name,
+    options.dialogOpen === true ? { dialogOpen: true } : {},
+  );
+  expect(verdict.dialogProblems, `the dialogs of ${verdict.where}`).toEqual([]);
   expect(verdict.allowlistProblems, 'tests/a11y-allowlist.json is not valid').toEqual([]);
   expect(verdict.ruleProblems, `the rules of ${verdict.where} were not applied as set`).toEqual([]);
   if (verdict.incomplete.length > 0) {

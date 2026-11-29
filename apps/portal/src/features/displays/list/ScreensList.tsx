@@ -1088,26 +1088,52 @@ export function ScreensList() {
           testId="screens-tags"
         />
 
-        <ConfirmDialog
+        <RevokePlayerDialog
           open={revoke.open}
-          returnFocus="opener"
-          title="Revoke this player?"
-          confirmLabel="Revoke player"
-          tone="danger"
+          screenName={revoke.target?.name ?? null}
           busy={revoke.busy}
           onConfirm={confirmRevoke}
           onCancel={() => {
             setRevoke((state) => ({ ...state, open: false }));
           }}
-        >
-          <p>
-            The player paired with “{revoke.target?.name ?? 'this screen'}” will lose access
-            immediately. To use it again it must be paired with a new code.
-          </p>
-        </ConfirmDialog>
+        />
       </div>
       {deleteDialog}
       {bulkDeleteDialog}
     </Page>
+  );
+}
+
+/** "Revoke this player?" from a row of the list: the screen's player loses its credential. */
+export function RevokePlayerDialog({
+  open,
+  screenName,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  readonly open: boolean;
+  /** The screen whose player is revoked; null when it is not known. */
+  readonly screenName: string | null;
+  readonly busy: boolean;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      returnFocus="opener"
+      title="Revoke this player?"
+      confirmLabel="Revoke player"
+      tone="danger"
+      busy={busy}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <p>
+        The player paired with “{screenName ?? 'this screen'}” will lose access immediately. To use
+        it again it must be paired with a new code.
+      </p>
+    </ConfirmDialog>
   );
 }

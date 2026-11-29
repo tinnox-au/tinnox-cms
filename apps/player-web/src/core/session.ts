@@ -1,0 +1,153 @@
+import type { Manifest } from '@tinnox/contracts';
+import {
+  DEFAULT_PLAYBACK_TIMINGS,
+  PlaybackLoop,
+  type PlaybackEvent,
+  type PlaybackTimings,
+  type Presenter,
+} from './playback.ts';
+import type { Clock, Sleep } from './types.ts';
+import { ZoneSet, type ZonePresenter } from './zones.ts';
+
+export interface PlaybackSessionDeps {
+  /** The active version from durable state; the main zone reads it at every item boundary. */
+  loadActive(): Promise<Manifest | null>;
+  /** The main zone's presenter. */
+  readonly presenter: Presenter & { inUse(): ReadonlySet<string> };
+  /** Builds the presenter (and the box) of zone `zone`, 1 or more. */
+  createPresenter(zone: number): ZonePresenter;
+  readonly clock: Clock;
+  readonly sleep: Sleep;
+  readonly random: () => number;
+  /** The session's signal: every loop stops with it. */
+  readonly signal: AbortSignal;
+  /** What the main zone plays; it speaks for the screen. */
+  onEvent(event: PlaybackEvent): void;
+  /** What zone `zone` (1 or more) plays. */
+  onZoneEvent(zone: number, event: PlaybackEvent): void;
+  readonly timings?: PlaybackTimings;
+}
+
+/**
+ * The playback of one registered session: the main loop (zone 0) and the zone set of zones 1 and
+ * up, all built here and nowhere else, so that `wake()` reaches every loop that plays (LYX-02).
+ * Lint holds the "nowhere else": a PlaybackLoop or ZoneSet built outside this file is refused
+ * (`NO_LOOSE_PLAYBACK`, eslint.config.js).
+ */
+export class PlaybackSession {
+  readonly #main: PlaybackLoop;
+  readonly #zones: ZoneSet;
+  readonly #presenter: Presenter & { inUse(): ReadonlySet<string> };
+  readonly #loadActive: () => Promise<Manifest | null>;
+  /** A wake has come that the zones have not had yet: they get it at the main loop's next read. */
+  #zonesDue = false;
+
+  constructor(deps: PlaybackSessionDeps) {
+    const { clock, sleep, random, signal } = deps;
+    const timings = deps.timings ?? DEFAULT_PLAYBACK_TIMINGS;
+    this.#presenter = deps.presenter;
+    this.#loadActive = () => deps.loadActive();
+    this.#zones = new ZoneSet({
+      createPresenter: (zone) => deps.createPresenter(zone),
+      createLoop: (zone, presenter, loadActive, zoneSignal) =>
+        new PlaybackLoop(
+          {
+            loadActive,
+            presenter,
+            clock,
+            sleep,
+            random,
+            signal: zoneSignal,
+            onEvent: (event) => {
+              deps.onZoneEvent(zone, event);
+            },
+          },
+          timings,
+        ),
+      signal,
+    });
+    const zones = this.#zones;
+    this.#main = new PlaybackLoop(
+      {
+        loadActive: async () => {
+          // Taken before the read: a wake during it is for the next read, which sees its version.
+          const due = this.#zonesDue;
+          this.#zonesDue = false;
+          let manifest: Manifest | null;
+          try {
+            manifest = await deps.loadActive();
+          } catch (err) {
+            // The main loop plays on with what it last read; the zones keep the wake for its next
+            // read, or a band waiting out a round that failed whole would miss a repair.
+            if (due) this.#zonesDue = true;
+            throw err;
+          }
+          // Before adopt, which runs before any woken zone reads: so a zone reads the views of
+          // the version just read, and a zone that adopt creates is not woken before its first item.
+          if (due) zones.wake();
+          return zones.adopt(manifest);
+        },
+        presenter: deps.presenter,
+        clock,
+        sleep,
+        random,
+        signal,
+        onEvent: (event) => {
+          deps.onEvent(event);
+        },
+      },
+      timings,
+    );
+  }
+
+  /** Starts the main loop; it starts the zones of each publication it adopts. */
+  start(): void {
+    this.#main.start();
+  }
+
+  /**
+   * A version was activated: the main loop and every zone end an idle wait (nothing to show, or
+   * a round that failed whole) or a still's or an app's hold, and read the active version again;
+   * a video is never cut. Also for a repair of the publication already playing, which the zone
+   * set's own adopt does not see: a band whose media had gone tries again now, not after
+   * `allFailedRetryMs` (LYX-02).
+   *
+   * The zones are woken just after the main loop has read the active version and before it hands
+   * it to the zone set: woken first, a band would read the views of the publication being
+   * replaced and show its item once more. While the main zone plays a video it reads nothing
+   * until the video ends: the session then reads the active version itself, and wakes the zones
+   * at once when it is the publication they play (a repair). A new publication reaches them when
+   * the main zone adopts it after its video, as before.
+   */
+  wake(): void {
+    if (this.#main.wake()) this.#zonesDue = true;
+    else void this.#wakeZonesForRepair();
+  }
+
+  async #wakeZonesForRepair(): Promise<void> {
+    const before = this.#zones.publicationId;
+    let active: Manifest | null;
+    try {
+      active = await this.#loadActive();
+    } catch {
+      // The main loop reads again when its video ends, and reports a failed read then.
+      return;
+    }
+    // Unchanged across the read: had the main zone adopted meanwhile, adopt has woken them.
+    const playing = this.#zones.publicationId;
+    if (playing !== null && playing === before && active?.publicationId === playing) {
+      this.#zones.wake();
+    }
+  }
+
+  /** Hashes on screen or still to be picked, in every zone: these must not be collected. */
+  inUse(): ReadonlySet<string> {
+    return new Set([...this.#presenter.inUse(), ...this.#zones.inUse()]);
+  }
+
+  /** Clears the main zone and stops every other zone (revocation, reset). */
+  clear(): void {
+    this.#presenter.clear();
+    this.#zones.stopAll();
+  }
+}

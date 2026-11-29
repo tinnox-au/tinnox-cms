@@ -3,13 +3,17 @@
  * and 8; PL-04 at docs/acceptance-tests.md:77): a layout with a main zone (one image) and a band
  * along the bottom (one Ticker app), pushed as manifest v5 to one paired player. The screen's
  * canvas is changed between tests and pushed again, so every shape is checked on the same page,
- * which must never report a CSP violation.
+ * which must never report a CSP violation. Two tests then put a video in the band: a change of
+ * canvas while the band is inside it (LYX-01), and a repair of the same publication after the
+ * browser evicted it (LYX-02).
  *
  * Geometry is computed here and not with the player's code: the zone rectangles are worked out
  * by hand, then scaled and turned as the page lays the canvas out. Layouts are made through the
  * API here; the portal journey (12) makes them through the UI.
  */
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { encodePng } from '../support/png.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
@@ -23,6 +27,7 @@ import {
   zoneBox,
 } from './support/player.ts';
 import { cspViolations, watchCspViolations } from './support/portal.ts';
+import { fixturesDir } from './support/stack.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -368,6 +373,143 @@ test('a new band height moves the band, and the page never holds two canvases', 
   expect(
     await player.evaluate(() => (window as unknown as { __maxCanvases?: number }).__maxCanvases),
   ).toBe(1);
+});
+
+/** The band's video layer, revealed and playing. */
+function bandVideo(): Promise<boolean> {
+  return player.evaluate(() => {
+    const video = document.querySelector(
+      '[data-testid="zone-1-active-layer"][data-kind="video"]',
+    )?.firstElementChild;
+    return video instanceof HTMLVideoElement && !video.paused && video.currentTime > 0;
+  });
+}
+
+interface FrameSample {
+  readonly label: string;
+  readonly canvas: Rect;
+  readonly band: Rect | null;
+}
+
+/**
+ * From now on, on every animation frame: the canvas's `data-canvas` and box, and the band's box
+ * while it shows (null while it is hidden or has no size). Read with `stopFrames`.
+ */
+async function recordFrames(): Promise<void> {
+  await player.evaluate(() => {
+    const store = window as unknown as { __frames?: unknown[]; __recording?: boolean };
+    store.__frames = [];
+    store.__recording = true;
+    const box = (el: Element): Rect => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    };
+    const sample = (): void => {
+      const canvas = document.querySelector<HTMLElement>('[data-testid="canvas"]');
+      const band = document.querySelector<HTMLElement>('[data-testid="zone-1"]');
+      if (canvas !== null) {
+        const shown = band !== null && !band.hidden && band.getBoundingClientRect().width > 0;
+        store.__frames?.push({
+          label: canvas.dataset['canvas'] ?? '',
+          canvas: box(canvas),
+          band: shown ? box(band) : null,
+        });
+      }
+      if (store.__recording === true) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
+}
+
+async function stopFrames(): Promise<FrameSample[]> {
+  return player.evaluate(() => {
+    const store = window as unknown as { __frames?: FrameSample[]; __recording?: boolean };
+    store.__recording = false;
+    return store.__frames ?? [];
+  });
+}
+
+test('LYX-01: with a video in the band, a change of canvas never lays the band out off its canvas', async () => {
+  // The band plays a two-second video, which a new publication never cuts: it keeps the
+  // previous publication's rectangle until the video ends, while the main zone has already
+  // turned the canvas to the new size (docs/reviews/2026-11-18-layouts-round-4, LYX-01).
+  const clip = await operator.api.uploadReady(
+    `ZZ layout clip ${runId}.mp4`,
+    'video/mp4',
+    readFileSync(join(fixturesDir, 'h264.mp4')),
+  );
+  await operator.api.savePlaylist(bandPlaylist, `ZZ layout band ${runId}`, [
+    { mediaId: clip.id, durationMs: null, fit: null },
+  ]);
+  const landscape: Shape = { canvas: LANDSCAPE, contentRect: null, rotation: 0 };
+  await setShape(landscape);
+  await pushAndAdopt();
+  // The 20 % band of the test above, on the landscape canvas: 1080 × 0.8 = 864.
+  await expectZone(1, onScreen(landscape, { x: 0, y: 864, width: 1920, height: 216 }), 'the band');
+  await expect.poll(bandVideo, { message: 'the band plays its video', timeout: 30_000 }).toBe(true);
+
+  await recordFrames();
+  await setShape(PORTRAIT);
+  await pushAndAdopt();
+  await expectZone(1, onScreen(PORTRAIT, { x: 0, y: 1536, width: 1080, height: 384 }), 'the band');
+  const frames = await stopFrames();
+
+  expect(frames.some((frame) => frame.label === '1080x1920')).toBe(true);
+  const off = frames.filter(
+    ({ canvas, band }) =>
+      band !== null &&
+      (band.x < canvas.x - 1 ||
+        band.y < canvas.y - 1 ||
+        band.x + band.width > canvas.x + canvas.width + 1 ||
+        band.y + band.height > canvas.y + canvas.height + 1),
+  );
+  expect(off, `frames with the band off its canvas, of ${frames.length}`).toEqual([]);
+  // How long the band was hidden on the new canvas, inside its old video: recorded, not asserted,
+  // since the video may end just as the main zone turns the canvas.
+  test.info().annotations.push({
+    type: 'band hidden on the new canvas (frames)',
+    description: String(frames.filter((f) => f.label === '1080x1920' && f.band === null).length),
+  });
+});
+
+test('LYX-02: a repair of the same publication brings back a band whose video was evicted, without waiting out its retry', async () => {
+  const stored = await readRecord<{
+    manifest: { publicationId: string; assets: readonly { kind: string; sha256?: string }[] };
+  }>(player, 'activeVersion');
+  const sha = stored?.manifest.assets.find((item) => item.kind === 'video')?.sha256;
+  if (stored === null || sha === undefined) throw new Error('the band has no video');
+  const publicationId = stored.manifest.publicationId;
+  await expect.poll(bandVideo, { message: 'the band plays its video', timeout: 30_000 }).toBe(true);
+
+  // The browser evicts the band's video. At its next item the band finds it gone, clears, and
+  // waits 30 s before it tries again (allFailedRetryMs). The player's own poll can repair the
+  // cache before that happens; then the eviction is made again.
+  const band = player.locator('[data-testid="zone-1-active-layer"]');
+  let cleared = false;
+  for (let attempt = 0; attempt < 3 && !cleared; attempt += 1) {
+    await player.evaluate(async (hash) => {
+      for (const name of await caches.keys()) {
+        if (name.startsWith('tinnox-media')) {
+          await (await caches.open(name)).delete(`${location.origin}/__asset/${hash}`);
+        }
+      }
+    }, sha);
+    const deadline = Date.now() + 8_000;
+    while (Date.now() < deadline && (await band.count()) > 0) await player.waitForTimeout(100);
+    cleared = (await band.count()) === 0;
+  }
+  expect(cleared, 'the band cleared after its video was evicted').toBe(true);
+
+  // The network comes back: the player polls at once, finds the active publication incomplete,
+  // downloads the video again and activates the same publication. The band is woken with the
+  // main zone and plays again well inside its 30 s retry.
+  await player.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect
+    .poll(bandVideo, { message: 'the band plays its video again', timeout: 15_000 })
+    .toBe(true);
+  expect((await readRecord<StoredManifest>(player, 'activeVersion'))?.manifest.publicationId).toBe(
+    publicationId,
+  );
 });
 
 test("assigning the image's playlist instead gives version 1 and takes the band away", async () => {

@@ -558,7 +558,7 @@ interface MemberConfirmProps {
 }
 
 /** "Sign out everywhere": ends every session the person has open. Their role stays. */
-function SignOutDialog({ member, onClose, onChanged, onDone }: MemberConfirmProps) {
+export function SignOutDialog({ member, onClose, onChanged, onDone }: MemberConfirmProps) {
   const state = useConfirmState(member);
   const name = state.shown === null ? '' : memberLabel(state.shown);
 
@@ -621,7 +621,7 @@ function SignOutDialog({ member, onClose, onChanged, onDone }: MemberConfirmProp
 }
 
 /** "Remove": the person is signed out and can no longer use TINNOX CMS here. */
-function RemoveDialog({
+export function RemoveDialog({
   member,
   organisation,
   invites,
@@ -708,7 +708,7 @@ function RemoveDialog({
 }
 
 /** "Cancel invite": TINNOX will not set the person up; their details are deleted now. */
-function CancelInviteDialog({
+export function CancelInviteDialog({
   invite,
   order,
   onClose,

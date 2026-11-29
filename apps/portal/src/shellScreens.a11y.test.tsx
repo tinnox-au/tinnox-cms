@@ -19,6 +19,7 @@ import {
   usePortalDocument,
 } from './a11y.test-support.ts';
 import { ApiRequestError } from './api/client.ts';
+import { DIALOG_SCAN_NAMES } from './dialogScans.test-support.tsx';
 import { AlertConfirmPage } from './features/alerts/AlertConfirmPage.tsx';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
 import { WithSession } from './session/session.test-support.tsx';
@@ -271,13 +272,18 @@ afterAll(async () => {
 describe('screens outside the route table pass the axe scan (adoption plan 4.5, item 3)', () => {
   it('scans no screen twice under one name', () => {
     expect(SCAN_NAMES.length).toBe(new Set(SCAN_NAMES).size);
+    // The dialogs' names (dialogs.a11y.test.tsx) share the allow-list's namespace.
+    expect([...SCAN_NAMES, ...DIALOG_SCAN_NAMES].length).toBe(
+      new Set([...SCAN_NAMES, ...DIALOG_SCAN_NAMES]).size,
+    );
   });
 
-  // This file makes every component scan (expectAccessible's doc), so its table is the list.
-  it('every allow-list entry for a component scan names a scan of this file', async () => {
+  // The two files make every component scan (expectAccessible's doc): the screens here, the
+  // dialogs in DIALOG_SCANS.
+  it('every allow-list entry for a component scan names a scan of this file or of the dialogs', async () => {
     expect(
-      await unscannedComponentEntries(SCAN_NAMES),
-      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here, as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
+      await unscannedComponentEntries([...SCAN_NAMES, ...DIALOG_SCAN_NAMES]),
+      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here or of DIALOG_SCANS (apps/portal/src/dialogScans.test-support.tsx), as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
     ).toEqual([]);
   });
 

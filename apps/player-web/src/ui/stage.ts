@@ -1,5 +1,5 @@
-import { manifestV2Facts, type Manifest } from '@tinnox/contracts';
-import { canvasToViewport, effectiveContentRect, stageTransform } from '@tinnox/domain';
+import type { Manifest } from '@tinnox/contracts';
+import { canvasZone, layoutBoxes } from '../core/layout-boxes.ts';
 import { el } from './dom.ts';
 
 /**
@@ -43,9 +43,9 @@ export class DomStage {
   }
 
   /**
-   * Lays out the zone's box from `effectiveContentRect(view.canvas, view.contentRect)`, marks the
-   * zone as showing and shows the canvas. The canvas itself (size, scale, rotation, `data-canvas`)
-   * follows the view zone 0 last placed; a zone 1 or higher sets it only while zone 0 shows nothing.
+   * Lays out the zone's box from its view (`layoutBoxes`), marks the zone as showing and shows the
+   * canvas. The canvas itself (size, scale, rotation, `data-canvas`) follows the view zone 0 last
+   * placed; a zone 1 or higher sets it only while zone 0 shows nothing.
    */
   place(zone: number, view: Manifest): void {
     // A zone that was removed while its item was being prepared stays off the canvas.
@@ -56,10 +56,21 @@ export class DomStage {
     this.#canvasEl.hidden = false;
   }
 
-  /** The zone shows nothing; the canvas is hidden when no zone shows anything. */
+  /**
+   * The zone shows nothing; the canvas is hidden when no zone shows anything. When the zone the
+   * canvas followed lets go, the canvas follows another zone still showing (`canvasZone`).
+   */
   release(zone: number): void {
     this.#views.delete(zone);
-    if (this.#views.size === 0) this.#canvasEl.hidden = true;
+    const next = canvasZone(this.#frame?.zone ?? null, this.#views.keys());
+    if (next === null) {
+      this.#canvasEl.hidden = true;
+      return;
+    }
+    const view = this.#views.get(next);
+    if (next === this.#frame?.zone || view === undefined) return;
+    this.#frame = { zone: next, view };
+    this.#layout();
   }
 
   /** Takes a zone's box off the canvas (zones 1 and up). */
@@ -76,40 +87,44 @@ export class DomStage {
   }
 
   /**
-   * One pass over the canvas and every showing box, each from its own last view. A secondary
-   * zone never changes the canvas while zone 0 shows something, so it moves only its own box.
+   * One pass over the canvas and every showing box, each from its own last view, as
+   * `layoutBoxes` lays them out. A secondary zone never changes the canvas while zone 0 shows
+   * something, so it moves only its own box. A showing zone that `layoutBoxes` gives no box (its
+   * view was planned for another canvas or rotation, LYX-01) is hidden until it is placed again.
    */
   #layout(): void {
     const frame = this.#frame?.view;
     if (frame === undefined) return;
-    const stage = { width: this.#root.clientWidth, height: this.#root.clientHeight };
-    if (stage.width <= 0 || stage.height <= 0) return;
-    const { rotation } = manifestV2Facts(frame);
-    // A screen mounted on its side: lay the canvas out in the turned frame, then turn it.
-    const { viewport, prefix } = stageTransform(rotation, stage);
-    const { scale, offsetX, offsetY } = canvasToViewport(frame.canvas, viewport);
-    const px = (value: number): string => `${Math.round(value * 1000) / 1000}px`;
+    const layout = layoutBoxes(frame, this.#views, {
+      width: this.#root.clientWidth,
+      height: this.#root.clientHeight,
+    });
+    if (layout === null) return;
+    const px = (value: number): string => `${value}px`;
+    const { canvas } = layout;
     const canvasStyle = this.#canvasEl.style;
-    if (rotation === 0) {
-      canvasStyle.left = px(offsetX);
-      canvasStyle.top = px(offsetY);
+    if (layout.rotation === 0) {
+      canvasStyle.left = px(canvas.x);
+      canvasStyle.top = px(canvas.y);
       canvasStyle.transform = '';
     } else {
       canvasStyle.left = '0px';
       canvasStyle.top = '0px';
-      canvasStyle.transform = `${prefix} translate(${px(offsetX)},${px(offsetY)})`;
+      canvasStyle.transform = `${layout.prefix} translate(${px(canvas.x)},${px(canvas.y)})`;
     }
-    canvasStyle.width = px(frame.canvas.width * scale);
-    canvasStyle.height = px(frame.canvas.height * scale);
-    for (const [zone, view] of this.#views) {
-      const style = this.#boxes.get(zone)?.style;
-      if (style === undefined) continue;
-      const rect = effectiveContentRect(view.canvas, view.contentRect);
-      style.left = px(rect.x * scale);
-      style.top = px(rect.y * scale);
-      style.width = px(rect.width * scale);
-      style.height = px(rect.height * scale);
+    canvasStyle.width = px(canvas.width);
+    canvasStyle.height = px(canvas.height);
+    for (const zone of this.#views.keys()) {
+      const box = this.#boxes.get(zone);
+      if (box === undefined) continue;
+      const rect = layout.boxes.get(zone);
+      box.hidden = rect === undefined;
+      if (rect === undefined) continue;
+      box.style.left = px(rect.x);
+      box.style.top = px(rect.y);
+      box.style.width = px(rect.width);
+      box.style.height = px(rect.height);
     }
-    this.#canvasEl.dataset.canvas = `${frame.canvas.width}x${frame.canvas.height}`;
+    this.#canvasEl.dataset.canvas = layout.label;
   }
 }

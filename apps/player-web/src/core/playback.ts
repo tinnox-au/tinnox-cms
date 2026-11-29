@@ -232,6 +232,15 @@ export class PlaybackLoop {
   // shortcut: a retry restarts the playlist that was on air at its first item; keep its position when resume (spec section 11 rule 11) is built.
   #failed: { publicationId: string; retryAt: Map<number, number> } | null = null;
   #wake: AbortController | null = null;
+  /**
+   * Set by wake() and cleared at each read of the active version. A wake that comes while an
+   * item is being prepared or revealed, when there is no wait to end yet, ends the hold that
+   * follows: without it the wake would be lost, and the zone would hold an item of the previous
+   * publication for its whole time.
+   */
+  #woken = false;
+  /** True from the moment a video is chosen until the next read: a wake cannot end its hold. */
+  #inVideo = false;
   #running = false;
 
   constructor(deps: PlaybackDeps, timings: PlaybackTimings = DEFAULT_PLAYBACK_TIMINGS) {
@@ -251,9 +260,16 @@ export class PlaybackLoop {
     });
   }
 
-  /** Ends an idle wait or a still image's hold early (a version was just activated). Never cuts a video. */
-  wake(): void {
+  /**
+   * Ends an idle wait or a still image's hold early (a version was just activated), also one
+   * that has not begun yet because the item is still being revealed. Never cuts a video. Returns
+   * whether the loop now reads the active version without first playing a video to its end.
+   * Call it through PlaybackSession.wake(), which wakes every zone (LYX-02).
+   */
+  wake(): boolean {
+    this.#woken = true;
     this.#wake?.abort();
+    return !this.#inVideo;
   }
 
   async run(): Promise<void> {
@@ -262,6 +278,9 @@ export class PlaybackLoop {
     let lastKnown: Manifest | null = null;
 
     while (!signal.aborted) {
+      // A wake from here on is for the read below or the hold after it.
+      this.#woken = false;
+      this.#inVideo = false;
       let active: Manifest | null;
       try {
         active = await this.#deps.loadActive();
@@ -312,6 +331,7 @@ export class PlaybackLoop {
       };
       const asset = step.manifest.assets[step.index];
       const publicationId = step.manifest.publicationId;
+      this.#inVideo = asset?.kind === 'video';
 
       try {
         if (asset === undefined)
@@ -322,6 +342,8 @@ export class PlaybackLoop {
         consecutiveFailures = 0;
       } catch (err) {
         if (err instanceof AbortedError || signal.aborted) return;
+        // The video is off screen: the pause or idle wait below is one a wake ends.
+        this.#inVideo = false;
         consecutiveFailures += 1;
         this.#deps.onEvent({
           type: 'item_failed',
@@ -400,6 +422,8 @@ export class PlaybackLoop {
       // may end its hold early (wake). A video is always allowed to finish.
       const wake = new AbortController();
       this.#wake = wake;
+      // Woken while the item was being revealed: the reveal has finished, and the hold ends now.
+      if (this.#woken) wake.abort();
       try {
         // With a schedule (v4) the hold sleeps in parts to the next wall-clock minute and ends
         // early when the item may no longer be shown: rules have minute granularity, so a
@@ -455,6 +479,8 @@ export class PlaybackLoop {
     const { signal, sleep } = this.#deps;
     const wake = new AbortController();
     this.#wake = wake;
+    // Woken since the last read (while an item failed, say): look again at once.
+    if (this.#woken) wake.abort();
     try {
       await sleep(ms, AbortSignal.any([signal, wake.signal]));
     } catch {

@@ -1,6 +1,15 @@
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Icon, IconButton, Menu, MenuItem, MenuLabel, Tooltip, cx } from '../ui/index.ts';
+import {
+  Icon,
+  IconButton,
+  Menu,
+  MenuItem,
+  MenuLabel,
+  ModalSurface,
+  Tooltip,
+  cx,
+} from '../ui/index.ts';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from '../ui/icons.ts';
 import {
   FOOTER_NAV,
@@ -13,7 +22,6 @@ import {
   type NavLinkItem,
 } from './nav.ts';
 import { Wordmark } from './Wordmark.tsx';
-import { keepTabInside } from '../ui/focusWrap.ts';
 
 export interface SidebarProps {
   /** Under 900 px: the sidebar is an overlay drawer instead of a column. */
@@ -149,81 +157,6 @@ function NavGroupMenu({
   );
 }
 
-/** True when a press on the dialog element landed outside its box, that is, on the backdrop. */
-function isOnBackdrop(event: MouseEvent<HTMLDialogElement>): boolean {
-  if (event.target !== event.currentTarget) return false;
-  const box = event.currentTarget.getBoundingClientRect();
-  return (
-    event.clientX < box.left ||
-    event.clientX > box.right ||
-    event.clientY < box.top ||
-    event.clientY > box.bottom
-  );
-}
-
-/**
- * The drawer is a native modal `<dialog>`: the browser makes the page behind it inert, closes
- * on Escape, and returns focus to the menu button that opened it. Tab is kept inside by
- * `keepTabInside`, because the browser lets it leave from the last control (FCU-06).
- */
-function NavDrawer({
-  open,
-  onClose,
-  children,
-}: {
-  readonly open: boolean;
-  readonly onClose: () => void;
-  readonly children: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const closedByCode = useRef(false);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog === null) return;
-    if (open && !dialog.open) dialog.showModal();
-    if (!open && dialog.open) {
-      closedByCode.current = true;
-      dialog.close();
-    }
-  }, [open]);
-
-  // Leaving drawer mode (the window grew) must not leave a modal behind.
-  useEffect(() => {
-    const dialog = ref.current;
-    return () => {
-      if (dialog?.open === true) dialog.close();
-    };
-  }, []);
-
-  return (
-    <dialog
-      ref={ref}
-      className="tx-drawer"
-      aria-label="Navigation"
-      onKeyDown={keepTabInside}
-      onCancel={(event) => {
-        // Escape. The shell owns `open`, so the element does not close itself.
-        event.preventDefault();
-        onClose();
-      }}
-      onClose={() => {
-        if (closedByCode.current) {
-          closedByCode.current = false;
-          return;
-        }
-        // The browser closed it on its own (a second Escape in Chromium).
-        if (open) onClose();
-      }}
-      onClick={(event) => {
-        if (isOnBackdrop(event)) onClose();
-      }}
-    >
-      {children}
-    </dialog>
-  );
-}
-
 /**
  * The navigation sidebar (design-system.md, section 4): the wordmark with its "Prototype"
  * capsule, the sections from `nav.ts` with the Media disclosure group, Settings at the
@@ -232,7 +165,9 @@ function NavDrawer({
  * - The Media group opens on every navigation to a media route; it can be closed by hand.
  * - Collapsed, it shows icons with tooltips and Media opens as a menu. The choice is held
  *   in memory by `AppShell` for the page session (the portal uses no web storage).
- * - In drawer mode it is a modal dialog opened from the header's menu button.
+ * - In drawer mode it is a modal (`ModalSurface`) opened from the header's menu button: Tab stays
+ *   inside it, Escape, the backdrop and the close button close it, and focus returns to the menu
+ *   button (FCU-06).
  */
 export function Sidebar({
   drawer,
@@ -341,11 +276,11 @@ export function Sidebar({
 
   if (drawer) {
     return (
-      <NavDrawer open={open} onClose={onClose}>
+      <ModalSurface open={open} onClose={onClose} className="tx-drawer" aria-label="Navigation">
         <aside className="tx-sidebar tx-sidebar--drawer" aria-label="Sidebar">
           {body}
         </aside>
-      </NavDrawer>
+      </ModalSurface>
     );
   }
   // A landmark, so the wordmark at its head is inside one too (FCU-05 in

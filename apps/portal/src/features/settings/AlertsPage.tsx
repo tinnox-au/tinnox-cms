@@ -183,7 +183,7 @@ export function AlertsPage() {
   );
 }
 
-function RemoveAddressDialog({
+export function RemoveAddressDialog({
   recipient,
   order,
   onClose,

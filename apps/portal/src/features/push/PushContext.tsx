@@ -3,14 +3,13 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
-import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { usePoll } from '../../hooks/usePoll.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { PushDialog } from './PushDialog.tsx';
 
@@ -80,19 +79,6 @@ export function usePush(): PushContextValue {
 /** How often the plan is read again while the tab is visible and the dialog is closed. */
 const REFRESH_MS = 30_000;
 
-interface PlanState {
-  readonly plan: PushPlanResponse | null;
-  /** The number of the request that produced `plan`; 0 before the first answer. */
-  readonly planSeq: number;
-  /** `Date.now()` when `plan` arrived. */
-  readonly loadedAt: number;
-  /** The failure of the latest finished request, or null when it succeeded. */
-  readonly error: unknown;
-  readonly errorSeq: number;
-}
-
-const NO_PLAN: PlanState = { plan: null, planSeq: 0, loadedAt: 0, error: null, errorSeq: 0 };
-
 interface Opening {
   /** Changes at every opening, so the dialog starts each one with fresh state and a new key. */
   readonly id: number;
@@ -102,8 +88,13 @@ interface Opening {
 }
 
 /** The same answer as before keeps its identity, so readers of `plan` do not re-render. */
-function samePlan(a: PushPlanResponse | null, b: PushPlanResponse): boolean {
-  return a !== null && JSON.stringify(a) === JSON.stringify(b);
+function samePlan(a: PushPlanResponse, b: PushPlanResponse): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The plan read; a module function, so the poll keeps one loader for the provider's life. */
+function loadPlan(signal: AbortSignal): Promise<PushPlanResponse> {
+  return api.getPushPlan(signal);
 }
 
 /**
@@ -116,58 +107,22 @@ function samePlan(a: PushPlanResponse | null, b: PushPlanResponse): boolean {
  * so the list never changes under the operator's hands.
  */
 export function PushProvider({ children }: { readonly children: ReactNode }) {
-  const [planState, setPlanState] = useState<PlanState>(NO_PLAN);
   const [opening, setOpening] = useState<Opening>({ id: 0, minSeq: 0, request: {} });
   const [open, setOpen] = useState(false);
 
-  const seq = useRef(0);
-  const inFlight = useRef<AbortController | null>(null);
-  const startedAt = useRef(0);
   const dialogOpen = useRef(false);
   const canPush = useCan('push.publish');
-
-  /** Reads the plan. The latest request wins; the promise settles when this one is over. */
-  const load = useCallback((): Promise<void> => {
-    inFlight.current?.abort();
-    const controller = new AbortController();
-    inFlight.current = controller;
-    seq.current += 1;
-    const mine = seq.current;
-    startedAt.current = Date.now();
-    return api.getPushPlan(controller.signal).then(
-      (plan) => {
-        if (seq.current !== mine) return;
-        setPlanState((previous) => ({
-          plan: samePlan(previous.plan, plan) ? previous.plan : plan,
-          planSeq: mine,
-          loadedAt: Date.now(),
-          error: null,
-          errorSeq: previous.errorSeq,
-        }));
-      },
-      (error: unknown) => {
-        if (seq.current !== mine || isAbort(error)) return;
-        setPlanState((previous) => ({ ...previous, error, errorSeq: mine }));
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    void load();
-    const refreshIfDue = () => {
-      if (document.visibilityState !== 'visible' || dialogOpen.current) return;
-      if (Date.now() - startedAt.current >= REFRESH_MS) void load();
-    };
-    // Checked a little more often than the interval, so a tick never slips a whole period.
-    const timer = window.setInterval(refreshIfDue, REFRESH_MS / 6);
-    document.addEventListener('visibilitychange', refreshIfDue);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshIfDue);
-      inFlight.current?.abort();
-      inFlight.current = null;
-    };
-  }, [load]);
+  const resting = useCallback(() => dialogOpen.current, []);
+  // The poll reads, keeps the latest answer and drops a late one (hooks/usePoll.ts, UTX-03).
+  const {
+    state: planState,
+    read: load,
+    latest,
+  } = usePoll(loadPlan, {
+    everyMs: REFRESH_MS,
+    resting,
+    same: samePlan,
+  });
 
   const refresh = useCallback(() => {
     if (dialogOpen.current) return;
@@ -182,10 +137,11 @@ export function PushProvider({ children }: { readonly children: ReactNode }) {
       dialogOpen.current = true;
       // The dialog waits for a plan read at or after this moment.
       void load();
-      setOpening((previous) => ({ id: previous.id + 1, minSeq: seq.current, request }));
+      const minSeq = latest();
+      setOpening((previous) => ({ id: previous.id + 1, minSeq, request }));
       setOpen(true);
     },
-    [canPush, load],
+    [canPush, load, latest],
   );
 
   const close = useCallback(() => {
@@ -195,18 +151,18 @@ export function PushProvider({ children }: { readonly children: ReactNode }) {
 
   const value = useMemo<PushContextValue>(
     () => ({
-      plan: planState.plan,
+      plan: planState.data,
       planError: planState.error,
-      pendingCount: planState.plan?.pendingCount ?? null,
+      pendingCount: planState.data?.pendingCount ?? null,
       refresh,
       openDialog,
       openPush: openDialog,
       refreshPending: refresh,
     }),
-    [planState.plan, planState.error, refresh, openDialog],
+    [planState.data, planState.error, refresh, openDialog],
   );
 
-  const fresh = planState.planSeq >= opening.minSeq;
+  const fresh = planState.dataSeq >= opening.minSeq;
   const failed = planState.error !== null && planState.errorSeq >= opening.minSeq;
 
   return (
@@ -218,7 +174,7 @@ export function PushProvider({ children }: { readonly children: ReactNode }) {
         onClose={close}
         only={opening.request.only}
         preselect={opening.request.preselect ?? opening.request.displayIds}
-        plan={fresh ? planState.plan : null}
+        plan={fresh ? planState.data : null}
         planLoadedAt={planState.loadedAt}
         planError={failed ? planState.error : null}
         reload={load}
