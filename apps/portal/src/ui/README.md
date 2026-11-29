@@ -178,7 +178,8 @@ interface DialogProps {
   children: ReactNode; // scrolling body, mounted only while open
   footer?: ReactNode; // buttons, secondary first, primary last
   footerStart?: ReactNode; // a note at the far left of the footer
-  busy?: boolean; // cannot be dismissed while true
+  busy?: boolean; // cannot be dismissed while true (a confirmation's one press)
+  drafts?: readonly AnyDraftSave[]; // the useDraftSave results it saves: held while one is pending
   flush?: boolean; // no body padding
   className?: string;
   returnFocus?: ReturnFocus; // where focus goes when the opener has gone (see below); default 'opener'
@@ -187,14 +188,28 @@ type ReturnFocus = 'opener' | (() => HTMLElement | null);
 ```
 
 ```tsx
-<Dialog open={open} onClose={close} title="New playlist" description="Give it a name."
+const subject = useOpening(open); // a new draft at each opening
+const form = useDraftSave({ name: null, saved: null, draftOf: () => '', isDirty: (name) => name !== '',
+  guard: 'pending', subject, save: ({ value }) => api.createPlaylist(value), onSaved: openEditor });
+
+<Dialog open={open} onClose={close} title="New playlist" description="Give it a name." drafts={[form]}
   footer={<>
-    <Button onClick={close}>Cancel</Button>
-    <Button variant="primary" busy={creating} onClick={create}>Create playlist</Button>
+    <Button onClick={close} aria-disabled={form.pending || undefined}>Cancel</Button>
+    <Button variant="primary" busy={form.pending} onClick={() => form.submit(form.draft.trim())}>Create playlist</Button>
   </>}>
-  <Field label="Name">{(control) => <TextInput {...control} value={name} onChange={onName} />}</Field>
+  <Field label="Name">{(control) => <TextInput {...control} value={form.draft} readOnly={form.locked}
+    onChange={(event) => form.edit(event.target.value)} />}</Field>
 </Dialog>
 ```
+
+A dialog that saves gives its `useDraftSave` results to `drafts` (adoption plan step 41; the recipe is in `scripts/lib/draft-save-map.ts`, "Dialogs"). Decided there, with the reasons:
+
+- **Held while pending.** While a save of one of `drafts` has not answered, the close button, Escape and a press on the backdrop are refused and the browser asks before a reload or a closed tab (FCX-04). That is what a hand-set `busy` gave, and more, and the dialog cannot forget it: the held-save table (`draftSaves.test.tsx`) presses Escape three times (Chromium closes a `<dialog>` itself on a repeated Escape, which `ModalSurface` refuses at the key and undoes if it happens), tries the close button and fires `beforeunload` on every form saved from a dialog, so a dialog that kept `busy` alone fails there. `busy` stays for a confirmation that sends no draft (`ConfirmDialog`).
+- **No router blocker.** The dialog does not hold a navigation inside the portal: a router takes one blocker, which an `EditorPage` or a page's own guard (the media library's uploads) already holds, and the modal leaves only the browser's Back. After Back the hook drops the answer (its `onSavedAnywhere` still tells the app the server changed).
+- **A fresh draft per opening.** `subject: useOpening(open)` (`hooks/useOpening.ts`) starts each opening from what is stored, with no failure, and drops the answer of a save sent in an earlier opening; `saved: useAtOpening(subject, items)` reads what the dialog works on once per opening. The form's own check messages live in the draft, so they start fresh with it.
+- **Inside an editor page the page calls the hook.** `useDraftSave` throws below an `EditorPage`, so a dialog or a card rendered there (the playlist editor's push card, the media editor's "Add to playlist", the "Create tag" and "New folder" of the pickers) gets its form from the page, which adds it to the `EditorPage`'s `drafts` too.
+- **A bulk save is one draft.** One `save` runs the requests one after another and resolves with the `BulkOutcome`: an item that failed is part of the answer, not a throw. The failed run is kept in the draft (`draftAfterSave`), with the selection and the chosen value, for "Try again".
+- **Read, then replace, is one save.** The read and the `PUT` of "Add to playlist" are one `save`, so the picker takes no input from the press to the answer; a change made to the playlist in between is still overwritten, until step 41c adds the version check.
 
 Accessibility: a native `<dialog>` opened with `showModal()` (through `ModalSurface`, below), so it has the dialog role, the page behind is inert and Tab stays inside. It is labelled by its title. Focus on open goes to the element marked `data-autofocus`, else the first control in the body, else the first footer button; on close it returns to the element that opened it. When that element has gone, at once or when the list is read again a moment later (a deleted row's "Actions" button, a selection bar that empties), focus goes to `returnFocus()` if it is a function, else to the page's `main` landmark, never to `<body>`, and goes there again for a few seconds if the control it went to is itself replaced when the list is read again (the last rows deleted, so the empty state replaces the table) (`focusReturn.ts`; it never takes focus from a control the person chose, and stops at the first pointer press). A list that deletes rows passes `returnFocus` that finds the next row's "Actions" button, else the previous row's, else the page's primary action (`useRowFocusReturn` in `features/shared`); `ConfirmDialog` requires the prop, so each confirmation decides (EAX-14). Keep the component mounted and toggle `open`; do not render it conditionally, or the exit transition and the focus return are lost.
 
@@ -207,7 +222,7 @@ interface ModalSurfaceProps {   // plus any <dialog> attribute (className, data-
   open: boolean;
   onClose: () => void;          // Escape, a press on the backdrop, or the browser closing the element
   'aria-label': string;         // or 'aria-labelledby': string; one of the two is required, so a modal always has a name
-  busy?: boolean;               // while true Escape and the backdrop do not dismiss it (the browser closing it still calls onClose)
+  busy?: boolean;               // while true Escape (however often) and the backdrop do not dismiss it, and a close the browser makes itself is undone
   returnFocus?: ReturnFocus;    // as Dialog's
   initialFocus?: (dialog: HTMLDialogElement) => HTMLElement | null;   // default: the browser's choice
   children?: ReactNode;

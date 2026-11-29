@@ -16,8 +16,9 @@ Styles are in `shared.css` in this folder (class prefix `tx-shared-`); every com
 ## Rules
 
 - **One list per page.** Call `useTags(scope)` and `useFolders()` once in the page component and pass the result (`tags`, `folders`) to every shared component on that page. Each call is its own request and its own copy of the list.
-- **Who saves.** `TagPicker` and `FolderSelect` are form controls: they change a draft and the page saves it. `TagsDialog` and `MoveToFolderDialog` save by themselves (one `PATCH` per changed item), report with a toast, and tell the page through `onSaved` / `onMoved`. `PlaylistPickerDialog`, `SchedulePickerDialog` and `ScreenPickerDialog` only return a choice: the page does the work, passes `busy` while it runs and `error` if it fails, and closes the dialog.
-- **Dialogs stay mounted.** Render a dialog always and toggle `open` (the kit's rule). Each opening starts fresh. `items` are read when the dialog opens.
+- **Who saves.** `TagPicker` and `FolderSelect` are form controls: they change a draft and the page saves it. `TagsDialog` and `MoveToFolderDialog` save by themselves (one `PATCH` per changed item, through `useDraftSave`), report with a toast, and tell the page through `onSaved` / `onMoved`. `PlaylistPickerDialog`, `SchedulePickerDialog` and `ScreenPickerDialog` only return a choice: the page does the work, passes its `useDraftSave` result as `drafts` (or `busy`) while it runs and `error` if it fails, and closes the dialog.
+- **Creating a tag or a folder inside a choice.** `useNewTag(tags, { onCreated })` and `useNewFolder(folders, { onCreated })` hold the create and its save (`useDraftSave`, adoption plan step 41): the picker takes no input while it is on its way, and leaving asks until it has answered. Call them where the created object goes: a dialog calls them itself (with `subject: useOpening(open)`); on an editor page the page calls them above its `EditorPage`, adds the results to `drafts` and hands them to `TagPicker` / `FolderSelect` as `create`. `onCreated` puts the new tag or folder into the page's draft.
+- **Dialogs stay mounted.** Render a dialog always and toggle `open` (the kit's rule). Each opening starts fresh (`useOpening`). `items` are read when the dialog opens (`useAtOpening`).
 - The two saving dialogs call `useToast()`, so they need the `ToastProvider` of `AppShell` above them (every page has it).
 - Nothing here is a `<form>`, and Enter inside these parts never submits a form around them, so they are safe inside a page's own form.
 - Wording: an operator sees "screen", never "display"; a screen's status uses only In sync, Standing by, Updating, Not reporting, Error, Waiting for player, Nothing pushed, Not paired, with the time of the last report.
@@ -37,8 +38,14 @@ interface TagsResource {
   error: unknown; // what the first load threw, while status is 'error'; else null
   refreshError: unknown; // what a later reload threw; `tags` is then the last good list
   reload: () => void; // fetch again, keeping the current list on screen
-  createTag: (name: string, colour: TagColour) => Promise<TagDto>;
+  added: (tag: TagDto) => void; // a tag useNewTag just created: in `tags` from the next render, then read again
 }
+
+function useNewTag(tags: TagsResource, options: {
+  onCreated: (tag: TagDto) => void; // put it where the person was choosing
+  readOnly?: boolean; // the role may not create tags here
+  subject?: string; // in a dialog: useOpening(open)
+}): NewTagForm; // DraftSave<null, { name, colour }>: give it to TagChecklist/TagPicker as `create`
 ```
 
 ```tsx
@@ -47,7 +54,7 @@ const tags = useTags('media');
 tags.reload();
 ```
 
-`createTag` resolves with the tag as the API stored it; it is in `tags` from the next render. It rejects with what the API answered (a name already in use is 409 `conflict`) and then reloads the list. Nothing is shown before the server has answered. `TagsDialog` reloads the list itself after a save.
+`useNewTag` creates the tag in the scope of `tags`; the answer is merged into `tags` and given to `onCreated`. A refusal (a name already in use is 409 `conflict`, which also reloads the list) is the form's `failure`, shown in the list with its code. Nothing is shown before the server has answered. `TagsDialog` reloads the list itself after a save.
 
 ## useFolders()
 
@@ -61,8 +68,14 @@ interface FoldersResource {
   error: unknown;
   refreshError: unknown;
   reload: () => void; // item counts change when media moves
-  createFolder: (name: string) => Promise<FolderDto>;
+  added: (folder: FolderDto) => void; // a folder useNewFolder just created
 }
+
+function useNewFolder(folders: FoldersResource, options: {
+  onCreated: (folder: FolderDto) => void; // make it the choice
+  readOnly?: boolean;
+  subject?: string; // in a dialog: useOpening(open)
+}): NewFolderForm; // DraftSave<string, string>: the typed name; give it to FolderSelect as `create`
 ```
 
 ```tsx
@@ -132,7 +145,7 @@ interface TagPickerProps {
   label?: string; // accessible name of the group; default "Tags"
   disabled?: boolean;
   readOnly?: boolean; // the role cannot change the tags: the chosen chips only, no remove buttons, no list, no toggle; default false
-  allowCreate?: boolean; // offer "Create tag"; default true. Pass useCan('content.write') for media tags, useCan('screen.setup') for screen tags
+  create?: NewTagForm; // offer "Create tag": useNewTag, called by the page above its EditorPage; leave it out for a role that may not create tags (content.write for media tags, screen.setup for screen tags)
   collapsible?: boolean; // chips plus an "Add or remove tags" button that opens the list; default false
   testId?: string; // default 'shared-tag-picker'
   className?: string;
@@ -148,7 +161,7 @@ interface TagPickerProps {
 // then: api.patchMedia(id, { tagIds: [...draft.tagIds] })  or  api.patchDisplay(id, { tagIds: [...] })
 ```
 
-The chosen tags as removable chips, then a search field over a list with ticks. Keyboard: type to search, Arrow Up and Down move through the list, Enter turns the tag on or off, Escape clears the search (the ARIA combobox pattern; focus stays in the field). When the typed name is not a tag yet, the list offers "Create tag “name”" and a row of eight colour swatches appears (radio buttons named Teal, Sky, Slate, Green, Amber, Red, Violet, Pink; the least used colour is proposed). Enter, the list row or the "Create tag" button creates it and adds it to `value`. A refusal by the server is shown under the list with its message and error code (for example `conflict` when someone took the name a moment ago) and the list is reloaded. A name over 40 characters or with control characters is refused before sending. One item carries at most 50 tags; at the limit the other tags are disabled. With `allowCreate={false}` (a role that may tag but not create tags) there is no "Create tag" row, button or Enter path, and the field reads "Search tags".
+The chosen tags as removable chips, then a search field over a list with ticks. Keyboard: type to search, Arrow Up and Down move through the list, Enter turns the tag on or off, Escape clears the search (the ARIA combobox pattern; focus stays in the field). When the typed name is not a tag yet, the list offers "Create tag “name”" and a row of eight colour swatches appears (radio buttons named Teal, Sky, Slate, Green, Amber, Red, Violet, Pink; the least used colour is proposed). Enter, the list row or the "Create tag" button creates it, and the page's `onCreated` adds it to `value`; nothing in the list takes input until the create has answered. A refusal by the server is shown under the list with its message and error code (for example `conflict` when someone took the name a moment ago) and the list is reloaded. A name over 40 characters or with control characters is refused before sending. One item carries at most 50 tags; at the limit the other tags are disabled. Without `create` (a role that may tag but not create tags) there is no "Create tag" row, button or Enter path, and the field reads "Search tags".
 
 Test ids (with the default `testId`): `shared-tag-picker`, `-chosen`, `-toggle` (collapsible), `-checklist`, `-checklist-search`, `-checklist-list`, `-checklist-create` (the list row), `-checklist-colours`, `-checklist-create-button`. Each option carries `data-tag-id` and `data-state` (`all`, `some`, `none`).
 
@@ -163,7 +176,7 @@ interface TagsDialogProps {
   items: readonly TagsDialogItem[]; // one or many; read when the dialog opens
   tags: TagsResource; // its scope decides what is saved: 'media' → patchMedia, 'display' → patchDisplay
   onSaved?: (updatedIds: readonly string[]) => void; // per attempt that changed at least one item
-  allowCreate?: boolean; // as on TagPicker; default true
+  allowCreate?: boolean; // "Create tag" in the list; default true
   testId?: string; // default 'shared-tags-dialog'
 }
 ```
@@ -190,7 +203,7 @@ interface FolderSelectProps {
   value: string | null; // folder id, or null for the root of the library
   onChange: (folderId: string | null) => void; // nothing is saved
   disabled?: boolean;
-  allowCreate?: boolean; // the "New folder" button; default true
+  create?: NewFolderForm; // the "New folder" button: useNewFolder, called by the page above its EditorPage
   testId?: string; // default 'shared-folder-select'
   className?: string;
   // plus the control props of a kit Field, and aria-label for use outside a Field
@@ -205,7 +218,7 @@ interface FolderSelectProps {
 // then: api.patchMedia(id, { folderId: draft.folderId })
 ```
 
-The kit's native `Select` with "Library root (no folder)" first, and a "New folder" button that opens a small name field under it. Enter or "Create folder" creates the folder and chooses it; Escape or Cancel closes the field; focus returns to the select. An empty, over-long (80) or already used name is refused at the field; a refusal by the server is shown with its error code. Loading: the select is disabled and reads "Loading folders". Load error: an alert with the code and "Try again".
+The kit's native `Select` with "Library root (no folder)" first, and a "New folder" button that opens a small name field under it. Enter or "Create folder" creates the folder, and the page's `onCreated` chooses it; nothing in the small form, nor the select, takes input until it has answered. While `disabled` (the page's own save is on its way) the small form takes nothing either, since a folder made then could not become the choice. Escape or Cancel closes the field; focus returns to the select. An empty, over-long (80) or already used name is refused at the field; a refusal by the server is shown with its error code. Loading: the select is disabled and reads "Loading folders". Load error: an alert with the code and "Try again".
 
 Test ids: `shared-folder-select`, `-control` (the select), `-new`, `-form`, `-form-name`, `-form-create`.
 
@@ -230,7 +243,7 @@ interface MoveToFolderDialogProps {
   items={moveTarget ?? []} folders={folders} onMoved={() => reload()} />
 ```
 
-A radio list: "Library root" and every folder with its file count, a search field from nine folders up, and "New folder" (the new folder becomes the choice). When all items are in one place the dialog starts on it. "Move here" sends `patchMedia(id, { folderId })` for each item that is not there already, one after another; it is soft-disabled, with a note, when nothing would move. All moved: `onMoved`, close, toast "3 files moved to Promotions". Some failed: the same failure list and "Try again" as `TagsDialog`, and the same rule: no "Try again" after a refusal by role. It reloads `folders` after every attempt. Enter on a chosen radio confirms. `AssignToScreens` (`features/playlists/list/`) hides "Try again" after a refusal by role in the same way.
+A radio list: "Library root" and every folder with its file count, a search field from nine folders up, and "New folder" (the new folder becomes the choice; while a move is on its way its small form takes nothing). When all items are in one place the dialog starts on it. "Move here" sends `patchMedia(id, { folderId })` for each item that is not there already, one after another; it is soft-disabled, with a note, when nothing would move. All moved: `onMoved`, close, toast "3 files moved to Promotions". Some failed: the same failure list and "Try again" as `TagsDialog`, and the same rule: no "Try again" after a refusal by role. It reloads `folders` after every attempt. Enter on a chosen radio confirms. `AssignToScreens` (`features/playlists/list/`) hides "Try again" after a refusal by role in the same way.
 
 Test ids: `shared-move-dialog`, `-root`, `-folder` (each folder radio), `-search`, `-new`, `-new-form…`, `-confirm`, `-retry`.
 
@@ -287,7 +300,8 @@ interface PlaylistPickerDialogProps {
   currentId?: string | null; // chosen when the dialog opens; with allowNone, null starts on "No playlist"
   allowNone?: boolean; // offers "No playlist" first; default false
   noneHint?: string; // second line of "No playlist"
-  busy?: boolean; // the caller is saving: not dismissable, button shows it
+  drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result: busy while its save is pending, and a reload asks first
+  busy?: boolean; // the caller is saving by hand: not dismissable, button shows it
   error?: unknown; // what the caller's save threw; shown in the dialog with the API error code
   errorTitle?: string; // default "The change was not saved"
   disabledReason?: (playlist: PlaylistSummaryDto) => string | null; // row shown but not choosable, with the reason
@@ -296,28 +310,24 @@ interface PlaylistPickerDialogProps {
 ```
 
 ```tsx
-const [assign, setAssign] = useState<{ busy: boolean; error: unknown } | null>(null);
+const [open, setOpen] = useState(false);
+// In a page with an EditorPage the page calls this above it and adds `assign` to its drafts.
+const assign = useDraftSave({
+  name: null, saved: display, draftOf: () => null, isDirty: () => false, guard: 'pending',
+  subject: useOpening(open),
+  // A playlist id also takes a schedule off the screen.
+  save: ({ value }: Submitted<DisplayDto, null, PlaylistSummaryDto>) =>
+    api.patchDisplay(display.id, { assignedPlaylistId: value.id }),
+  onSavedAnywhere: refreshPending,
+  onSaved: () => { setOpen(false); toast.success('Playlist assigned'); },
+});
 
-const assignPlaylist = async (playlist: PlaylistSummaryDto | null) => {
-  if (playlist === null) return; // null comes only with allowNone, which this dialog does not offer
-  setAssign({ busy: true, error: null });
-  try {
-    // A playlist id also takes a schedule off the screen.
-    await api.patchDisplay(display.id, { assignedPlaylistId: playlist.id });
-    setAssign(null);
-    toast.success('Playlist assigned');
-    refreshPending();
-  } catch (error) {
-    setAssign({ busy: false, error });
-  }
-};
-
-<PlaylistPickerDialog open={assign !== null} onClose={() => setAssign(null)}
+<PlaylistPickerDialog open={open} onClose={() => setOpen(false)}
   title="Assign content"
   description={`Nothing changes on the screen until you push.${anyHasOtherContent([display]) ? ` ${CONTENT_REPLACED_NOTE}` : ''}`}
   confirmLabel="Assign playlist" currentId={display.assignedPlaylist?.id ?? null}
-  busy={assign?.busy} error={assign?.error} errorTitle="The playlist was not assigned"
-  onConfirm={(playlist) => { void assignPlaylist(playlist); }} />
+  drafts={[assign]} error={assign.failure?.error ?? null} errorTitle="The playlist was not assigned"
+  onConfirm={(playlist) => { if (playlist !== null) assign.submit(playlist); }} />
 ```
 
 Loads `api.listPlaylists()` afresh each time it opens. A search field (name and description) over a radio list; each row shows the mosaic, the name and "3 items · 0:45". Focus starts in the search field; Tab reaches the list, arrows move the choice, Enter confirms. The current choice is scrolled into view. States: skeleton rows, load error with "Try again", "No playlists yet" with a link to Playlists, "No playlist matches" with "Clear search". The footer shows the count ("4 of 34 playlists" while searching).
@@ -374,6 +384,7 @@ interface ScreenPickerDialogProps {
   confirmLabel?: string | ((count: number) => string); // default "Choose screen" / "Choose 3 screens"
   initialSelectedIds?: readonly string[]; // display ids ticked when the dialog opens
   disabledReason?: (display: DisplayDto) => string | null;
+  drafts?: readonly AnyDraftSave[]; // the caller's useDraftSave result, as on PlaylistPickerDialog
   busy?: boolean;
   error?: unknown;
   errorTitle?: string; // default "The change was not saved"
@@ -385,8 +396,8 @@ interface ScreenPickerDialogProps {
 <ScreenPickerDialog open={open} onClose={close} multiple title="Assign to screens"
   confirmLabel={(count) => (count === 1 ? 'Assign to 1 screen' : `Assign to ${count} screens`)}
   disabledReason={(display) => (display.assignedPlaylist?.id === playlist.id ? 'Already has this playlist' : null)}
-  busy={busy} error={error} errorTitle="The playlist was not assigned"
-  onConfirm={(displays) => assignTo(displays)} />
+  drafts={[assign]} error={assign.failure?.error ?? null} errorTitle="The playlist was not assigned"
+  onConfirm={(displays) => assign.submit(displays)} />
 ```
 
 Loads `api.listDisplays()` and `api.listDisplayStatuses()` afresh each time it opens. Each row: the screen's name, "Assigned: Reception loop", "Assigned: schedule Weekdays" (a screen with a schedule), "Assigned: layout Lobby split" (a screen with a layout) or "Nothing assigned", and its `ScreenStatusPill` with the time of the last report. Search matches the name, the description and the assigned playlist, schedule or layout. `description` may be a function of the chosen screens, because the picker loads the screens itself and the caller cannot otherwise know what they hold: the two playlist pages use it to add `CONTENT_REPLACED_NOTE` once a ticked screen has a schedule or a layout. With `multiple`: an "All screens" box (or "All screens found" while searching) with the mixed state, and "2 of 33 screens chosen" in the footer; Space toggles a row and Enter does not confirm. Single: Enter on a chosen radio confirms. If only the statuses cannot be read, the screens are still listed and a warning says so with the error code. Other states as in `PlaylistPickerDialog` ("No screens yet" links to Add screen).
@@ -525,4 +536,4 @@ One info `Banner`, first in the body of an editor (or a section of the screen pa
 
 ## Internal parts (not exported from index.ts)
 
-`TagChecklist` (the list behind `TagPicker` and `TagsDialog`; both pass it their `allowCreate`), `NewFolderForm`, `PickRow` and `PickRowSkeletons` (the rows of the picker lists), `BulkFailures` (the failure list), `PreviewThumb` (in `MediaThumb.tsx`), `useLoadWhileOpen` (loads for a dialog, afresh per opening), `useNearViewport`, `useSettledFocus`. Import them by file path only if a page needs the same behaviour; prefer the exported parts.
+`TagChecklist` (the list behind `TagPicker` and `TagsDialog`; both pass it their `create`), `NewFolderForm`, `PickRow` and `PickRowSkeletons` (the rows of the picker lists), `BulkFailures` (the failure list), `PreviewThumb` (in `MediaThumb.tsx`), `useLoadWhileOpen` (loads for a dialog, afresh per opening), `useNearViewport`, `useSettledFocus`. Import them by file path only if a page needs the same behaviour; prefer the exported parts.

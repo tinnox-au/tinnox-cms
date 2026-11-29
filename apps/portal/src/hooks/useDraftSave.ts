@@ -53,8 +53,11 @@ export interface DraftSaveOptions<S, D, A, V = void> {
    * The save answered: store the answer where `saved` comes from, then say what the page says
    * (a toast, the next step). Not called once the page has gone or turned to another subject:
    * whatever it does belongs to the page. What the rest of the app must learn goes in
-   * `onSavedAnywhere`. It runs before the render that ends `pending`, so a navigation to another
-   * page from here would meet the page's own leave question: call `form.release()` before it.
+   * `onSavedAnywhere`. It runs after the answer has settled the draft and before the render that
+   * shows it; the leave guard reads the draft when a navigation starts, so a navigation to
+   * another page from here goes through without a question, unless another draft of the page
+   * still holds unsaved changes. `form.release()` is not needed for it: that is for leaving with
+   * changes that will not be saved (the object was deleted).
    */
   readonly onSaved: (answer: A, submitted: Submitted<S, D, V>) => void;
   /**
@@ -95,8 +98,18 @@ const LEAVE: unique symbol = Symbol('draft save: leave state');
 
 /** What `EditorPage` reads to decide whether leaving asks first. */
 export interface LeaveState {
-  /** Leaving must ask: unsaved changes (see `guard`), or a save that has not answered. */
+  /**
+   * Leaving must ask: unsaved changes (see `guard`), or a save that has not answered. As of the
+   * render that made this state: for what the page shows (the leave question, the reload
+   * listener), never to decide on a navigation, which may come before the next render.
+   */
   readonly blocks: boolean;
+  /**
+   * `blocks`, as the draft is now: read when a navigation starts. It reads the draft's store, so
+   * it is true from the moment of the first edit or of `submit`, and false from the moment the
+   * answer settled the draft, before React has rendered either.
+   */
+  readonly blocksNow: () => boolean;
   readonly pending: boolean;
   readonly name: string | null;
   /** True once the page let the next navigation through (`release`). Read when leaving. */
@@ -164,6 +177,11 @@ export function leaveStateOf(draft: AnyDraftSave): LeaveState {
   return draft[LEAVE];
 }
 
+/** Whether a save of one of `drafts` has not answered yet: what a `Dialog` holds back for. */
+export function savesPending(drafts: readonly AnyDraftSave[] | undefined): boolean {
+  return drafts?.some((draft) => draft[LEAVE].pending) === true;
+}
+
 /** `release()` on every draft of a page, after the object they edit was deleted. */
 export function releaseAll(drafts: readonly { readonly release: () => void }[]): void {
   for (const draft of drafts) draft.release();
@@ -197,7 +215,9 @@ interface Held<D> {
  *   has turned to another `subject`, is dropped: no change and no callback of the page, only
  *   `onSavedAnywhere`, which tells the rest of the app (the push plan) that the server changed.
  * - Leave protection. `EditorPage` asks before leaving while any of its drafts has unsaved
- *   changes or a save that has not answered, so protection cannot end before the answer.
+ *   changes or a save that has not answered, so protection cannot end before the answer. It
+ *   decides when the navigation starts, from the store (`blocksNow`), so it begins with the
+ *   first edit or the submit and ends with the answer, in the same task, not a render later.
  *
  * Where the next steps land:
  * - 41a (`WriteErrorNotice`): it takes `failure`. A save whose outcome is unknown
@@ -251,6 +271,25 @@ export function useDraftSave<S, D, A, V = void>(
     };
   }, []);
   const released = useRef(false);
+  // The draft the last answer settled, while nothing has replaced it: what the server now holds,
+  // whatever `saved` says until the page renders the answer it stored in `onSaved`.
+  const settled = useRef<object | null>(null);
+
+  /**
+   * Whether leaving must ask, as the draft is at this moment, for the leave guard to read when a
+   * navigation starts. The store changes in the call that changes it (`edit`, `submit`, the
+   * answer), not in a render: nothing here waits for React. `latest` is the options and store of
+   * the last commit, written in a layout effect, before the browser can deliver another event;
+   * of them only `saved` and `isDirty` are read, for a draft the store holds.
+   */
+  const blocksNow = (): boolean => {
+    const { options: now, store: current } = latest.current;
+    if (now.readOnly === true) return false;
+    const state = current.snapshot();
+    if (state.pending) return true;
+    if ((now.guard ?? 'unsaved') !== 'unsaved' || state.draft === null) return false;
+    return state.draft !== settled.current && now.isDirty(state.draft.value, now.saved);
+  };
 
   const stored = useMemo(() => draftOf(saved), [draftOf, saved]);
   const draft = snapshot.draft === null ? stored : snapshot.draft.value;
@@ -302,12 +341,13 @@ export function useDraftSave<S, D, A, V = void>(
             const now = latest.current.options;
             // The draft and, in onSaved, the page's data change in one render, so the form never
             // shows the stored values of before the save.
-            store.succeed(
+            const settlement = store.succeed(
               ticket,
               now.draftAfterSave === undefined
                 ? null
                 : { value: now.draftAfterSave(answer, submitted) },
             );
+            if (settlement === 'settled') settled.current = store.snapshot().draft;
             now.onSaved(answer, submitted);
           }
         }
@@ -337,6 +377,7 @@ export function useDraftSave<S, D, A, V = void>(
     },
     [LEAVE]: {
       blocks: !readOnly && (pending || (guard === 'unsaved' && dirty)),
+      blocksNow,
       pending,
       name: typeof name === 'function' ? name(draft) : name,
       released: () => released.current,

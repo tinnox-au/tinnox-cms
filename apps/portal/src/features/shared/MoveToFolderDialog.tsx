@@ -1,6 +1,8 @@
 import { useId, useState } from 'react';
 import { isRoleRefusal } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import {
   bulkFailureTitle,
   countOf,
@@ -29,7 +31,7 @@ import { BulkFailures } from './BulkFailures.tsx';
 import { NewFolderForm } from './NewFolderForm.tsx';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import './shared.css';
-import type { FoldersResource } from './useFolders.ts';
+import { useNewFolder, type FoldersResource } from './useFolders.ts';
 
 /** One media item to move (a `MediaDto` fits). */
 export interface MoveToFolderItem {
@@ -57,40 +59,61 @@ export interface MoveToFolderDialogProps {
   readonly testId?: string;
 }
 
-type Phase =
-  | { readonly kind: 'choosing' }
-  | { readonly kind: 'moving'; readonly finished: number; readonly total: number }
-  | {
-      readonly kind: 'failed';
-      readonly outcome: BulkOutcome<MoveToFolderItem, unknown>;
-      readonly total: number;
-    };
+type MoveOutcome = BulkOutcome<MoveToFolderItem, unknown>;
 
-interface Session {
+/** A run in which some items did not move: they are listed, with "Try again" for them. */
+interface FailedRun {
+  readonly outcome: MoveOutcome;
+  readonly total: number;
+}
+
+/** One opening of the dialog: what is moved, where to, and how the last run went. */
+interface MoveDraft {
+  /** The items as they were when the dialog opened (or last read, before anything was chosen). */
   readonly items: readonly MoveToFolderItem[];
   /** `undefined` until a place is chosen; null is the root. */
   readonly target: string | null | undefined;
-  readonly phase: Phase;
   readonly query: string;
+  /** The small "New folder" form is open. */
   readonly creating: boolean;
+  readonly failed: FailedRun | null;
+}
+
+/** What one press of "Move here" or "Try again" sends. */
+interface MoveRun {
+  readonly jobs: readonly MoveToFolderItem[];
+  readonly folderId: string | null;
+  /** The run whose failed items are tried again; null for a first run. */
+  readonly earlier: MoveOutcome | null;
+}
+
+/** What a run answers: every item succeeded or failed by itself, so it never rejects. */
+interface MoveAnswer {
+  readonly attempt: MoveOutcome;
+  /** With the items that had already moved in the run tried again. */
+  readonly outcome: MoveOutcome;
+  readonly total: number;
+  readonly folderId: string | null;
 }
 
 /** More folders than this and the dialog offers a search field. */
 const SEARCH_FROM = 8;
 const ROOT_VALUE = 'root';
 
-function startSession(items: readonly MoveToFolderItem[]): Session {
+function startDraft(items: readonly MoveToFolderItem[]): MoveDraft {
   // Everything in one place: start on it, so the dialog shows where the items are now.
   const first = items[0];
   const samePlace = first !== undefined && items.every((item) => item.folderId === first.folderId);
   return {
     items,
     target: samePlace ? first.folderId : undefined,
-    phase: { kind: 'choosing' },
     query: '',
     creating: false,
+    failed: null,
   };
 }
+
+const placeChosen = (draft: MoveDraft) => draft.target !== startDraft(draft.items).target;
 
 /**
  * Moves one or many media items to a folder or to the root of the library: one request per
@@ -111,88 +134,108 @@ export function MoveToFolderDialog({
 }: MoveToFolderDialogProps) {
   const toast = useToast();
   const groupName = useId();
-  const [session, setSession] = useState<Session>(() => startSession(items));
-  // Each opening starts from the items as they are then.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setSession(startSession(items));
-  }
+  const subject = useOpening(open);
+  /** How far the run on its way has got, for the footer. */
+  const [progress, setProgress] = useState({ finished: 0, total: 0 });
+  // One draft per opening: the items, the place chosen, and the run that partly failed. The
+  // run is one save, its requests one after another; an item that failed is part of the answer,
+  // not a rejection (adoption plan step 41).
+  const form = useDraftSave({
+    name: null,
+    saved: useAtOpening(subject, items),
+    draftOf: startDraft,
+    isDirty: placeChosen,
+    guard: 'pending',
+    subject,
+    save: async ({ value }: Submitted<readonly MoveToFolderItem[], MoveDraft, MoveRun>) => {
+      const already = value.earlier === null ? 0 : value.earlier.done.length;
+      const total = already + value.jobs.length;
+      setProgress({ finished: already, total });
+      const attempt = await runInSequence(
+        value.jobs,
+        (item) => api.patchMedia(item.id, { folderId: value.folderId }),
+        (finished) => {
+          setProgress({ finished: already + finished, total });
+        },
+      );
+      const outcome = value.earlier === null ? attempt : mergeBulkOutcomes(value.earlier, attempt);
+      return { attempt, outcome, total, folderId: value.folderId } satisfies MoveAnswer;
+    },
+    // What failed stays on screen with "Try again"; the place stays chosen.
+    draftAfterSave: ({ outcome, total }, { draft }) => ({
+      ...draft,
+      failed: outcome.failed.length === 0 ? null : { outcome, total },
+    }),
+    onSaved: ({ attempt, outcome, total, folderId }, { draft }) => {
+      // Item counts changed, and a refusal may mean the folder is gone.
+      folders.reload();
+      if (attempt.done.length > 0) {
+        onMoved?.(
+          attempt.done.map((done) => done.item.id),
+          folderId,
+        );
+      }
+      if (outcome.failed.length > 0) return;
+      const place = folderId === null ? 'the library root' : folderLabel(folderId, folders.byId);
+      const only = draft.items.length === 1 ? draft.items[0] : undefined;
+      onClose();
+      toast.success(
+        total === 1 && only !== undefined
+          ? `${only.name} moved to ${place}`
+          : `${countOf(total, 'file')} moved to ${place}`,
+      );
+    },
+  });
+  const { draft } = form;
+  // A new folder made here becomes the place chosen when it answers.
+  const newFolder = useNewFolder(folders, {
+    subject,
+    readOnly: !allowCreate,
+    onCreated: (folder) => {
+      form.edit({ ...form.draft, target: folder.id, query: '' });
+    },
+  });
 
-  const { target, phase, query, creating } = session;
-  const moved = session.items;
+  const { target, query, creating, failed } = draft;
+  const moved = draft.items;
   const single = moved.length === 1 ? moved[0] : undefined;
-  const moving = phase.kind === 'moving';
+  const moving = form.pending;
+  // Nothing is chosen while a run or a new folder is on its way: either answer sets the place.
+  const locked = form.locked || newFolder.pending;
   const toMove = target === undefined ? [] : itemsToMove(moved, target);
   const nothingToDo = target !== undefined && toMove.length === 0;
   const shown = searchFolders(folders.folders, query);
-  const patch = (change: Partial<Session>) => {
-    setSession((current) => ({ ...current, ...change }));
-  };
-
-  const run = async (
-    jobs: readonly MoveToFolderItem[],
-    folderId: string | null,
-    earlier: BulkOutcome<MoveToFolderItem, unknown> | null,
-  ) => {
-    const already = earlier === null ? 0 : earlier.done.length;
-    const total = already + jobs.length;
-    patch({ phase: { kind: 'moving', finished: already, total } });
-    const attempt = await runInSequence(
-      jobs,
-      (item) => api.patchMedia(item.id, { folderId }),
-      (finished) => {
-        patch({ phase: { kind: 'moving', finished: already + finished, total } });
-      },
-    );
-    const outcome = earlier === null ? attempt : mergeBulkOutcomes(earlier, attempt);
-    // Item counts changed, and a refusal may mean the folder is gone.
-    folders.reload();
-    if (attempt.done.length > 0) {
-      onMoved?.(
-        attempt.done.map((done) => done.item.id),
-        folderId,
-      );
-    }
-    if (outcome.failed.length === 0) {
-      const place = folderId === null ? 'the library root' : folderLabel(folderId, folders.byId);
-      onClose();
-      toast.success(
-        total === 1 && single !== undefined
-          ? `${single.name} moved to ${place}`
-          : `${countOf(total, 'file')} moved to ${place}`,
-      );
-      return;
-    }
-    patch({ phase: { kind: 'failed', outcome, total } });
+  const patch = (change: Partial<MoveDraft>) => {
+    form.edit({ ...form.draft, ...change });
   };
 
   const confirm = () => {
-    if (target === undefined || moving) return;
+    if (target === undefined || locked) return;
     if (toMove.length === 0) {
       onClose();
       return;
     }
-    void run(toMove, target, null);
+    form.submit({ jobs: toMove, folderId: target, earlier: null });
   };
 
   // A refusal by role is the same for every item and every retry: only Close is left.
   const roleRefused =
-    phase.kind === 'failed' && phase.outcome.failed.some((failure) => isRoleRefusal(failure.error));
+    failed !== null && failed.outcome.failed.some((failure) => isRoleRefusal(failure.error));
 
   const retry = () => {
-    if (phase.kind !== 'failed' || roleRefused || target === undefined) return;
-    void run(
-      phase.outcome.failed.map((failure) => failure.item),
-      target,
-      phase.outcome,
-    );
+    if (failed === null || roleRefused || target === undefined || locked) return;
+    form.submit({
+      jobs: failed.outcome.failed.map((failure) => failure.item),
+      folderId: target,
+      earlier: failed.outcome,
+    });
   };
+  const showFailed = failed !== null && !moving;
 
   let note: string | undefined;
-  if (phase.kind === 'choosing' && nothingToDo) {
+  if (!moving && !showFailed && nothingToDo) {
     note = single !== undefined ? 'Already in this place.' : 'All of them are already here.';
-  } else if (phase.kind === 'choosing' && target !== undefined && toMove.length < moved.length) {
+  } else if (!moving && !showFailed && target !== undefined && toMove.length < moved.length) {
     note = `${countOf(toMove.length, 'file')} will move; the rest are already here.`;
   }
 
@@ -205,18 +248,18 @@ export function MoveToFolderDialog({
       description={
         single !== undefined ? single.name : 'Choose a folder, or the library root for no folder.'
       }
-      busy={moving}
+      drafts={[form, newFolder]}
       footerStart={
         moving ? (
           <Spinner
-            label={`Moving ${Math.min(phase.finished + 1, phase.total)} of ${phase.total}`}
+            label={`Moving ${Math.min(progress.finished + 1, progress.total)} of ${progress.total}`}
           />
         ) : (
           note
         )
       }
       footer={
-        phase.kind === 'failed' ? (
+        showFailed ? (
           <>
             <Button onClick={onClose}>Close</Button>
             {!roleRefused && (
@@ -227,13 +270,13 @@ export function MoveToFolderDialog({
           </>
         ) : (
           <>
-            <Button onClick={onClose} aria-disabled={moving || undefined}>
+            <Button onClick={onClose} aria-disabled={locked || undefined}>
               Cancel
             </Button>
             <Button
               variant="primary"
               busy={moving}
-              aria-disabled={target === undefined || nothingToDo || undefined}
+              aria-disabled={target === undefined || nothingToDo || locked || undefined}
               onClick={confirm}
               data-testid={`${testId}-confirm`}
             >
@@ -244,41 +287,42 @@ export function MoveToFolderDialog({
       }
     >
       <div className="tx-stack">
-        {phase.kind === 'failed' && (
+        {showFailed && (
           <BulkFailures
-            title={bulkFailureTitle(phase.outcome.failed.length, phase.total, 'file', 'moved')}
-            failures={phase.outcome.failed.map((failure) => ({
+            title={bulkFailureTitle(failed.outcome.failed.length, failed.total, 'file', 'moved')}
+            failures={failed.outcome.failed.map((failure) => ({
               item: { name: failure.item.name },
               error: failure.error,
             }))}
-            {...(phase.outcome.done.length > 0
+            {...(failed.outcome.done.length > 0
               ? {
-                  note: `${countOf(phase.outcome.done.length, 'file')} ${
-                    phase.outcome.done.length === 1 ? 'was' : 'were'
+                  note: `${countOf(failed.outcome.done.length, 'file')} ${
+                    failed.outcome.done.length === 1 ? 'was' : 'were'
                   } moved.`,
                 }
               : {})}
           />
         )}
-        {phase.kind !== 'failed' && folders.status === 'loading' && (
+        {!showFailed && folders.status === 'loading' && (
           <SkeletonGroup label="Loading folders" className="tx-shared-picklist">
             <PickRowSkeletons rows={3} />
           </SkeletonGroup>
         )}
-        {phase.kind !== 'failed' && folders.status === 'error' && (
+        {!showFailed && folders.status === 'error' && (
           <ErrorNotice
             error={folders.error}
             title="The folders could not be loaded"
             onRetry={folders.reload}
           />
         )}
-        {phase.kind !== 'failed' && folders.status === 'ready' && (
+        {!showFailed && folders.status === 'ready' && (
           <>
             {folders.folders.length > SEARCH_FROM && (
               <SearchField
                 className="tx-shared-picker-search"
                 label="Search folders"
                 value={query}
+                readOnly={locked}
                 onChange={(next) => {
                   patch({ query: next });
                 }}
@@ -305,7 +349,7 @@ export function MoveToFolderDialog({
                   name={groupName}
                   value={ROOT_VALUE}
                   checked={target === null}
-                  disabled={moving}
+                  disabled={locked}
                   media={<Icon icon={FolderOpen} />}
                   title={LIBRARY_ROOT_LABEL}
                   meta="No folder"
@@ -322,7 +366,7 @@ export function MoveToFolderDialog({
                   name={groupName}
                   value={folder.id}
                   checked={target === folder.id}
-                  disabled={moving}
+                  disabled={locked}
                   media={<Icon icon={Folder} />}
                   title={folder.name}
                   meta={countOf(folder.itemCount, 'file')}
@@ -339,12 +383,12 @@ export function MoveToFolderDialog({
             {!allowCreate ? null : creating ? (
               <NewFolderForm
                 folders={folders}
+                form={newFolder}
+                // A folder created during a move could not become the place chosen.
+                heldBy={form.locked}
                 testId={`${testId}-new-form`}
-                onCancel={() => {
+                onClose={() => {
                   patch({ creating: false });
-                }}
-                onCreated={(folder) => {
-                  patch({ creating: false, target: folder.id, query: '' });
                 }}
               />
             ) : (
@@ -352,7 +396,7 @@ export function MoveToFolderDialog({
                 <Button
                   variant="ghost"
                   icon={FolderPlus}
-                  aria-disabled={moving || undefined}
+                  aria-disabled={locked || undefined}
                   data-testid={`${testId}-new`}
                   onClick={() => {
                     patch({ creating: true });

@@ -259,7 +259,7 @@ const FOLDERS: FoldersResource = {
   error: null,
   refreshError: null,
   reload: noop,
-  createFolder: () => Promise.reject(new Error('not used by a scan')),
+  added: () => undefined,
 };
 
 const MEDIA_TAGS: TagsResource = {
@@ -273,7 +273,7 @@ const MEDIA_TAGS: TagsResource = {
   error: null,
   refreshError: null,
   reload: noop,
-  createTag: () => Promise.reject(new Error('not used by a scan')),
+  added: () => undefined,
 };
 
 const PUSH_PLAN: PushPlanResponse = {

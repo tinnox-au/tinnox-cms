@@ -22,7 +22,7 @@ import {
   VisuallyHidden,
 } from '../../ui/index.ts';
 import './shared.css';
-import type { TagsResource } from './useTags.ts';
+import type { NewTagForm, TagsResource } from './useTags.ts';
 
 /** The padding of the list box: an option scrolled to its edge keeps this much air. */
 const LIST_EDGE = 6;
@@ -32,10 +32,12 @@ export interface TagChecklistProps {
   /** `all` draws a tick, `some` a dash (several items, not all of them carry the tag). */
   readonly stateOf: (tagId: string) => TagCoverage;
   readonly onToggle: (tag: TagDto) => void;
-  /** A tag was just created here; the owner turns it on. */
-  readonly onCreated: (tag: TagDto) => void;
-  /** False when the role may not create tags in this scope: search only, no "Create tag". */
-  readonly allowCreate?: boolean;
+  /**
+   * Offers "Create tag" for a typed name that is not a tag yet: the create and its save, from
+   * `useNewTag`, called where the created tag goes (its `onCreated` turns the tag on). Leave it
+   * out when the role may not create tags in this scope: search only.
+   */
+  readonly create?: NewTagForm;
   readonly disabled?: boolean;
   /** No further tag can be turned on: the limit of tags on one item is reached. */
   readonly atLimit?: boolean;
@@ -55,8 +57,7 @@ export function TagChecklist({
   tags,
   stateOf,
   onToggle,
-  onCreated,
-  allowCreate = true,
+  create,
   disabled = false,
   atLimit = false,
   someHint = 'on some of the selected items',
@@ -68,9 +69,26 @@ export function TagChecklist({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [colourChoice, setColourChoice] = useState<TagColour | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<unknown>(null);
+  /** The name of the tag a create was sent for from here, until it answers. */
+  const [sending, setSending] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const allowCreate = create !== undefined && !create.readOnly;
+  // While a tag is being created nothing here takes input: its answer turns the tag on and
+  // clears the search (FCX-03).
+  const creating = create?.pending === true;
+  const createError = create?.failure?.error ?? null;
+
+  // The create sent from here has answered. Once it went through the owner has turned the tag
+  // on, and the search starts again; a failure keeps the name, with its notice.
+  if (sending !== null && !creating) {
+    setSending(null);
+    if (create?.failure === null) {
+      setQuery('');
+      setActive(0);
+      setColourChoice(null);
+      setAnnouncement(`Tag ${sending} created and added.`);
+    }
+  }
 
   const ready = tags.status === 'ready';
   const matches = ready ? searchTags(tags.tags, query) : [];
@@ -99,28 +117,15 @@ export function TagChecklist({
     }
   }, [activeId]);
 
-  const isLocked = (tag: TagDto) => disabled || (atLimit && stateOf(tag.id) !== 'all');
+  const isLocked = (tag: TagDto) => disabled || creating || (atLimit && stateOf(tag.id) !== 'all');
 
   const toggle = (tag: TagDto) => {
     if (!isLocked(tag)) onToggle(tag);
   };
 
-  const create = async () => {
-    if (creating || !offerCreate || createBlocked) return;
-    setCreating(true);
-    setCreateError(null);
-    try {
-      const created = await tags.createTag(newName, colour);
-      onCreated(created);
-      setQuery('');
-      setActive(0);
-      setColourChoice(null);
-      setAnnouncement(`Tag ${created.name} created and added.`);
-    } catch (error) {
-      setCreateError(error);
-    } finally {
-      setCreating(false);
-    }
+  const createTag = () => {
+    if (create === undefined || creating || !offerCreate || createBlocked) return;
+    if (create.submit({ name: newName, colour })) setSending(newName);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -136,7 +141,7 @@ export function TagChecklist({
     event.preventDefault();
     const tag = matches[activeIndex];
     if (tag !== undefined) toggle(tag);
-    else if (offerCreate && activeIndex === matches.length) void create();
+    else if (offerCreate && activeIndex === matches.length) createTag();
   };
 
   return (
@@ -154,9 +159,10 @@ export function TagChecklist({
         placeholder={allowCreate ? 'Search or create a tag' : 'Search tags'}
         value={query}
         onChange={(next) => {
+          if (creating) return;
           setQuery(next);
           setActive(0);
-          setCreateError(null);
+          create?.dismissFailure();
         }}
         role="combobox"
         aria-expanded={optionCount > 0}
@@ -164,6 +170,7 @@ export function TagChecklist({
         aria-autocomplete="list"
         aria-activedescendant={activeId}
         disabled={disabled || !ready}
+        readOnly={creating}
         onKeyDown={onKeyDown}
         data-testid={`${testId}-search`}
       />
@@ -255,9 +262,7 @@ export function TagChecklist({
               onPointerMove={() => {
                 if (activeIndex !== matches.length) setActive(matches.length);
               }}
-              onClick={() => {
-                void create();
-              }}
+              onClick={createTag}
             >
               <span
                 className="tx-shared-option__box tx-shared-option__box--plain"
@@ -325,9 +330,7 @@ export function TagChecklist({
               busy={creating}
               className="tx-shared-swatches__create"
               data-testid={`${testId}-create-button`}
-              onClick={() => {
-                void create();
-              }}
+              onClick={createTag}
             >
               Create tag
             </Button>
@@ -339,9 +342,7 @@ export function TagChecklist({
         <ErrorNotice
           error={createError}
           title="The tag was not created"
-          onDismiss={() => {
-            setCreateError(null);
-          }}
+          onDismiss={create?.dismissFailure}
         />
       )}
       <span className="tx-visually-hidden" role="status">

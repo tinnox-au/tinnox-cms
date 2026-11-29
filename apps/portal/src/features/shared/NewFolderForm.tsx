@@ -1,46 +1,75 @@
-import type { FolderDto } from '@tinnox/contracts';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { folderNameProblem } from '../../lib/folderChoice.ts';
 import { CircleExclamationPoint } from '../../ui/icons.ts';
 import { Button, ErrorNotice, Icon, TextInput } from '../../ui/index.ts';
 import './shared.css';
-import type { FoldersResource } from './useFolders.ts';
+import type { FoldersResource, NewFolderForm as NewFolder } from './useFolders.ts';
 
 export interface NewFolderFormProps {
   readonly folders: FoldersResource;
-  /** The folder as the API stored it. */
-  readonly onCreated: (folder: FolderDto) => void;
-  readonly onCancel: () => void;
+  /**
+   * The name and its save, from `useNewFolder`, called where the created folder goes: the
+   * owner makes it the choice in `onCreated`.
+   */
+  readonly form: NewFolder;
+  /** Cancel, Escape in the field, and once the folder was created. */
+  readonly onClose: () => void;
+  /**
+   * A save of the owner is on its way (the move dialog's move, the media page's own save):
+   * nothing here takes input until it answers, since a folder made now could not become the
+   * choice.
+   */
+  readonly heldBy?: boolean;
   readonly testId: string;
 }
 
 /**
  * A name field with Create and Cancel, for making a folder without leaving the place where
  * one is being chosen. Not a `<form>`: it is used inside pages' own forms and inside dialogs,
- * so Enter in the field creates the folder and never submits anything around it.
+ * so Enter in the field creates the folder and never submits anything around it. While the
+ * folder is being created, or the owner's own save is on its way (`heldBy`), nothing here takes
+ * input (FCX-03).
  */
-export function NewFolderForm({ folders, onCreated, onCancel, testId }: NewFolderFormProps) {
+export function NewFolderForm({
+  folders,
+  form,
+  onClose,
+  heldBy = false,
+  testId,
+}: NewFolderFormProps) {
   const inputId = useId();
   const problemId = `${inputId}-problem`;
-  const [name, setName] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  /** A create was sent from here and has not answered yet. */
+  const [sending, setSending] = useState(false);
+  /** It went through: the small form closes once this render is committed. */
+  const [created, setCreated] = useState(false);
+  const busy = form.pending;
+  const locked = form.locked || heldBy;
 
-  const create = async () => {
-    if (busy) return;
-    const found = folderNameProblem(name, folders.folders);
+  // The create sent from here has answered: once it went through the small form closes (the
+  // owner has made the folder the choice in `onCreated`); a failure stays, with its notice.
+  if (sending && !busy) {
+    setSending(false);
+    if (form.failure === null) setCreated(true);
+  }
+  useEffect(() => {
+    if (!created) return;
+    setCreated(false);
+    onClose();
+  }, [created, onClose]);
+
+  const create = () => {
+    if (locked) return;
+    const found = folderNameProblem(form.draft, folders.folders);
     setProblem(found);
     if (found !== null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      onCreated(await folders.createFolder(name.trim()));
-    } catch (thrown) {
-      setError(thrown);
-    } finally {
-      setBusy(false);
-    }
+    if (form.submit(form.draft.trim())) setSending(true);
+  };
+
+  const cancel = () => {
+    // Refused while the create is on its way, its answer still to come, or the owner's save is.
+    if (!heldBy && form.discard()) onClose();
   };
 
   return (
@@ -51,40 +80,39 @@ export function NewFolderForm({ folders, onCreated, onCancel, testId }: NewFolde
       <div className="tx-shared-newfolder__row">
         <TextInput
           id={inputId}
-          value={name}
+          value={form.draft}
           maxLength={200}
+          readOnly={locked}
           autoComplete="off"
           autoFocus
           aria-invalid={problem !== null ? true : undefined}
           aria-describedby={problem !== null ? problemId : undefined}
           data-testid={`${testId}-name`}
           onChange={(event) => {
-            setName(event.target.value);
-            if (problem !== null) setProblem(null);
+            if (form.edit(event.target.value) && problem !== null) setProblem(null);
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault();
-              void create();
+              create();
             } else if (event.key === 'Escape') {
               // Close the small form only; a dialog around it stays open.
               event.preventDefault();
               event.stopPropagation();
-              onCancel();
+              cancel();
             }
           }}
         />
         <Button
           variant="secondary"
           busy={busy}
+          aria-disabled={heldBy || undefined}
           data-testid={`${testId}-create`}
-          onClick={() => {
-            void create();
-          }}
+          onClick={create}
         >
           Create folder
         </Button>
-        <Button variant="ghost" aria-disabled={busy || undefined} onClick={onCancel}>
+        <Button variant="ghost" aria-disabled={busy || heldBy || undefined} onClick={cancel}>
           Cancel
         </Button>
       </div>
@@ -94,13 +122,11 @@ export function NewFolderForm({ folders, onCreated, onCancel, testId }: NewFolde
           <span>{problem}</span>
         </p>
       )}
-      {error !== null && (
+      {form.failure !== null && (
         <ErrorNotice
-          error={error}
+          error={form.failure.error}
           title="The folder was not created"
-          onDismiss={() => {
-            setError(null);
-          }}
+          onDismiss={form.dismissFailure}
         />
       )}
     </div>

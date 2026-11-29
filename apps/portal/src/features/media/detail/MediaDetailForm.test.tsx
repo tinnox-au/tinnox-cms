@@ -21,7 +21,7 @@ const TAGS: TagsResource = {
   error: null,
   refreshError: null,
   reload: () => undefined,
-  createTag: () => Promise.reject(new Error('not in this test')),
+  added: () => undefined,
 };
 
 const FOLDERS: FoldersResource = {
@@ -31,7 +31,7 @@ const FOLDERS: FoldersResource = {
   error: null,
   refreshError: null,
   reload: () => undefined,
-  createFolder: () => Promise.reject(new Error('not in this test')),
+  added: () => undefined,
 };
 
 function renderForm(readOnly: boolean, onSubmit: () => void) {

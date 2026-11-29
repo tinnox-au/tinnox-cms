@@ -1,7 +1,9 @@
-import { ABSOLUTE } from '@tinnox/contracts';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { ABSOLUTE, type ScheduleInput } from '@tinnox/contracts';
+import { useEffect, useId, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import { ListVideo } from '../../ui/icons.ts';
@@ -29,6 +31,24 @@ export interface CreateScheduleDialogProps {
 
 const loadPlaylists = (signal: AbortSignal) => api.listPlaylists(signal);
 
+/** The name and the default playlist as chosen, with what the form's own checks said. */
+interface NewScheduleDraft {
+  readonly name: string;
+  readonly playlistId: string;
+  readonly nameError: string | undefined;
+  readonly playlistError: string | undefined;
+}
+
+// Nothing is stored before the schedule is created: every opening starts empty.
+const EMPTY: NewScheduleDraft = {
+  name: '',
+  playlistId: '',
+  nameError: undefined,
+  playlistError: undefined,
+};
+const emptyDraft = (): NewScheduleDraft => EMPTY;
+const filledIn = (draft: NewScheduleDraft) => draft.name.trim() !== '' || draft.playlistId !== '';
+
 /**
  * Asks for the name and the default playlist of a new schedule, creates it without events
  * and opens its editor, where the events are added. A schedule needs a default playlist, so
@@ -39,26 +59,24 @@ export function CreateScheduleDialog({ open, onClose }: CreateScheduleDialogProp
   const toast = useToast();
   const formId = useId();
   const { state, reload } = useLoadWhileOpen(open, loadPlaylists);
-  const [name, setName] = useState('');
-  const [playlistId, setPlaylistId] = useState('');
-  const [nameError, setNameError] = useState<string | undefined>(undefined);
-  const [playlistError, setPlaylistError] = useState<string | undefined>(undefined);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-
-  // Every opening starts afresh.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setName('');
-      setPlaylistId('');
-      setNameError(undefined);
-      setPlaylistError(undefined);
-      setError(null);
-      setBusy(false);
-    }
-  }
+  const subject = useOpening(open);
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: emptyDraft,
+    isDirty: filledIn,
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<null, NewScheduleDraft, ScheduleInput>) =>
+      api.createSchedule(value),
+    // The page, and this dialog with it, is left for the editor.
+    onSaved: (created) => {
+      void navigate(`/schedules/${created.id}`);
+      toast.success('Schedule created');
+    },
+  });
+  const { draft } = form;
+  const busy = form.pending;
 
   const playlists = state.status === 'ready' ? playlistsByName(state.data) : [];
   const canCreate = state.status === 'ready' && playlists.length > 0;
@@ -72,11 +90,14 @@ export function CreateScheduleDialog({ open, onClose }: CreateScheduleDialogProp
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !canCreate) return;
-    const invalidName = nameProblem(name);
-    const invalidPlaylist = playlistId === '' ? 'Choose a default playlist.' : null;
-    setNameError(invalidName ?? undefined);
-    setPlaylistError(invalidPlaylist ?? undefined);
+    if (form.locked || !canCreate) return;
+    const invalidName = nameProblem(draft.name);
+    const invalidPlaylist = draft.playlistId === '' ? 'Choose a default playlist.' : null;
+    form.edit({
+      ...draft,
+      nameError: invalidName ?? undefined,
+      playlistError: invalidPlaylist ?? undefined,
+    });
     if (invalidName !== null || invalidPlaylist !== null) {
       // The first field that needs a change takes the focus; its message is tied to it.
       bodyRef.current
@@ -86,19 +107,7 @@ export function CreateScheduleDialog({ open, onClose }: CreateScheduleDialogProp
         ?.focus();
       return;
     }
-    setError(null);
-    setBusy(true);
-    api.createSchedule({ name: name.trim(), defaultPlaylistId: playlistId, events: [] }).then(
-      (created) => {
-        // The page, and this dialog with it, is left for the editor.
-        void navigate(`/schedules/${created.id}`);
-        toast.success('Schedule created');
-      },
-      (reason: unknown) => {
-        setError(reason);
-        setBusy(false);
-      },
-    );
+    form.submit({ name: draft.name.trim(), defaultPlaylistId: draft.playlistId, events: [] });
   };
 
   return (
@@ -108,7 +117,7 @@ export function CreateScheduleDialog({ open, onClose }: CreateScheduleDialogProp
       size="md"
       title="Create schedule"
       description="Name the schedule and choose its default playlist. You add the events in the editor, which opens next."
-      busy={busy}
+      drafts={[form]}
       testId="schedule-create-dialog"
       footer={
         <>
@@ -160,21 +169,22 @@ export function CreateScheduleDialog({ open, onClose }: CreateScheduleDialogProp
         )}
         {canCreate && (
           <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-            {error !== null && <ErrorNotice error={error} title="The schedule was not created" />}
-            <Field label="Name" error={nameError} required>
+            {form.failure !== null && (
+              <ErrorNotice error={form.failure.error} title="The schedule was not created" />
+            )}
+            <Field label="Name" error={draft.nameError} required>
               {(control) => (
                 <TextInput
                   {...control}
-                  value={name}
+                  value={draft.name}
                   width="full"
                   maxLength={ABSOLUTE.maxNameLength}
                   autoComplete="off"
-                  readOnly={busy}
+                  readOnly={form.locked}
                   data-autofocus
                   data-testid="schedules-create-name"
                   onChange={(event) => {
-                    setName(event.target.value);
-                    if (nameError !== undefined) setNameError(undefined);
+                    form.edit({ ...draft, name: event.target.value, nameError: undefined });
                   }}
                 />
               )}
@@ -182,18 +192,21 @@ export function CreateScheduleDialog({ open, onClose }: CreateScheduleDialogProp
             <Field
               label="Default playlist"
               hint="Plays whenever no event applies."
-              error={playlistError}
+              error={draft.playlistError}
               required
             >
               {(control) => (
                 <Select
                   {...control}
-                  value={playlistId}
-                  disabled={busy}
+                  value={draft.playlistId}
+                  disabled={form.locked}
                   data-testid="schedules-create-playlist"
                   onChange={(event) => {
-                    setPlaylistId(event.target.value);
-                    if (playlistError !== undefined) setPlaylistError(undefined);
+                    form.edit({
+                      ...draft,
+                      playlistId: event.target.value,
+                      playlistError: undefined,
+                    });
                   }}
                 >
                   <option value="">Choose a playlist</option>

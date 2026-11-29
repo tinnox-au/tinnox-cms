@@ -11,16 +11,18 @@
 // listed file reported more often than then. A new file is never added: write it on useDraftSave.
 //
 // How to move a file (the playlist editor, the screen page and the Add screen wizard are the
-// worked examples):
+// worked examples of an editor; CreateAppDialog, TagsDialog, AddToPlaylist and useTags.ts
+// (useNewTag) those of a dialog, a bulk dialog, a read-then-replace and an inline create):
 //   1. The component that renders <EditorPage> calls useDraftSave once for each form it holds
-//      (a custom hook it calls is fine: useScreenDrafts, useWizardDrafts). A dialog on a page
-//      with no EditorPage calls it itself. Never a tab, a step or a card inside an EditorPage:
-//      the hook throws there.
+//      (a custom hook it calls is fine: useScreenDrafts, useWizardDrafts, usePushCardAssign,
+//      useAddToPlaylist). A dialog on a page with no EditorPage calls it itself. Never a tab, a
+//      step or a card inside an EditorPage: the hook throws there.
 //   2. The API write goes into the `save` option, and nothing else of the call writes (lint).
 //      What the whole app must learn of a save that went through (`push.refresh`) goes into
 //      `onSavedAnywhere`, which runs even after the page was left; what the page does with the
 //      answer (store it, toast, next step) into `onSaved`, which does not; server field messages
-//      into `onFailed`. A navigation away in `onSaved` comes after `form.release()`.
+//      into `onFailed`. A navigation away in `onSaved` comes after `form.release()` on a page
+//      with an EditorPage (a dialog on a list page has no leave guard to release).
 //   3. The form takes the result: `form.draft`, `form.edit(next)`, `form.submit(value)`,
 //      `form.discard()`, `form.pending` for the Save button, `form.locked` for EVERY other
 //      control that changes the draft (fields, buttons that add, move or remove, menus, drag
@@ -31,6 +33,45 @@
 //      that changes no draft (a search, a filter, a push) is named in `freeWhilePending`.
 //   4. <EditorPage drafts={[form]}> replaces OWN_LEAVE_GUARD_UNTIL_MOVED; `form.release()`
 //      replaces `guard.release()` after a deletion.
+// Dialogs (decided with batches 4, 6, 7 and 8; the held-save table checks each point):
+//   a. A dialog gives its forms to <Dialog drafts={[form]}> (and the pickers'
+//      `drafts`), never a hand-set `busy`: while a save is pending the close button, Escape and a
+//      backdrop press are refused and the browser asks before a reload, so the replacement is no
+//      weaker than `busy` was. Dialog holds no navigation inside the portal: a router takes one
+//      blocker, which EditorPage or a page's own guard (the media library's uploads) already
+//      holds, and the modal leaves only the browser's Back, after which the hook drops the
+//      answer. A dialog cannot forget it: the held-save table presses Escape three times
+//      (Chromium closes a <dialog> itself on a repeated Escape; ModalSurface refuses it), tries
+//      the close button and fires `beforeunload` on every row whose save button sits in a
+//      <dialog>, and a dialog that kept `busy` alone fails there. `pageGuard: false` is only for
+//      such a row: one whose save is not in a <dialog> fails if it says so. A control of the
+//      dialog that belongs to a second form (the move dialog's "New folder") is held by the
+//      first form's lock too, and a row opens it before saving.
+//   b. Each opening starts fresh: `subject: useOpening(open)` (hooks/useOpening.ts). A new
+//      subject starts from what is stored with no failure, and drops the answer of a save sent in
+//      an earlier opening; what the dialog works on is read once per opening with
+//      `saved: useAtOpening(subject, items)`, so a list read again or emptied as the dialog
+//      closes does not change it. The form's own check messages live in the draft
+//      (`{ name, problem }`), so they start fresh with it; no reset-on-open code stays.
+//   c. A dialog or a card that renders inside an EditorPage (PushCard, the media editor's "Add
+//      to playlist", the pickers' "Create tag" and "New folder" on the screen page and the media
+//      editor) cannot call the hook: the page calls it (through a hook of the piece's file:
+//      usePushCardAssign, useAddToPlaylist, useNewTag, useNewFolder), adds the result to its
+//      EditorPage `drafts` and hands it down, as batch 3 did for the content card.
+//   d. A bulk save is one draft and N requests: `save` runs them one after another
+//      (runInSequence) and resolves with the BulkOutcome, so an item that failed is an answer,
+//      not a throw, and `failure` stays for a save that could not run at all. `draftAfterSave`
+//      keeps what the form shows after a partial failure in the draft (the failed run, with the
+//      selection and the chosen value unchanged, as before), and "Try again" submits the failed
+//      items with the earlier outcome. A picker that keeps its own selection (ScreenPickerDialog,
+//      PlaylistPickerDialog) sends it with `form.submit(chosen)`, as the content card does.
+//   e. Read-then-replace: the read and the replace are one `save`, so the picker is locked from
+//      the press until the replace answers. A change made to the playlist between the read and
+//      the PUT is overwritten by what was read, as before; step 41c adds the version check to
+//      the replace.
+//   An inline create inside a picker (useNewTag, useNewFolder) stores nothing (`guard:
+//   'pending'`): the owner's `onCreated` puts the answer into its own draft, and the picker
+//   tidies its own UI (clears the search, closes the small form) once it sees its save answer.
 // When the last entry goes, OWN_LEAVE_GUARD_UNTIL_MOVED, `useLeaveGuard` and the two messages
 // about them go too (`LeaveDialog` moves beside apps/portal/src/shell/DraftLeaveGuard.tsx).
 
@@ -44,48 +85,9 @@ export interface DraftSaveBatch {
 
 export const DRAFT_SAVE_BATCHES: readonly DraftSaveBatch[] = [
   {
-    name: '1. Editors that PATCH one object',
-    particular:
-      'One form on an EditorPage that already locks while saving, so the move is mechanical. The server\'s field messages (error.details) go into onFailed. The app editor is the one the browser test of FCX-04 drives (tests/e2e/09-review-round-2.spec.ts). The media editor takes its object from the page (`saved` is the prop, as on the screen page) and its "Save and add to playlist" continues in onSaved instead of awaiting save().',
-    files: [
-      'apps/portal/src/features/apps/AppEditor.tsx',
-      'apps/portal/src/features/media/detail/MediaEditor.tsx',
-    ],
-  },
-  {
-    name: '2. Editors that PUT a whole document',
-    particular:
-      'As the playlist editor: `saved` is the editor\'s own state, set in onSaved, and step 41c sends base.updatedAt. The schedule editor keeps its row keys with draftAfterSave; both map validation_failed details to rows in onFailed, from submitted.draft. The schedule editor does not pass `saving` to its leave guard today, so its question changes to "still being saved" while a save is pending.',
-    files: [
-      'apps/portal/src/features/schedules/ScheduleEditor.tsx',
-      'apps/portal/src/features/layouts/LayoutEditor.tsx',
-    ],
-  },
-  {
-    name: '3. The rest of the screen page and of the Add screen wizard',
-    particular:
-      "These sit inside an EditorPage, so their drafts join useScreenDrafts and useWizardDrafts with `guard: 'pending'`. The content card's draft is the picked playlist, schedule or layout. The pairing forms' draft is the typed code, their save is a claim, not a patch of the screen (`saved` is a constant and the answer is not the screen), and today a Pairing tab that comes back during a claim offers the form again.",
-    files: [
-      'apps/portal/src/features/displays/detail/ContentCard.tsx',
-      'apps/portal/src/features/displays/detail/PairingTab.tsx',
-      'apps/portal/src/features/displays/wizard/PairStep.tsx',
-    ],
-  },
-  {
-    name: '4. Dialogs that create an object and open its editor',
-    particular:
-      'No EditorPage: the dialog calls the hook, with nothing stored yet (`saved` is null or a constant) and a `subject` that changes each time the dialog opens, which replaces the reset-on-open code. onSaved navigates away. `Dialog busy={form.pending}` keeps the dialog open until the answer.',
-    files: [
-      'apps/portal/src/features/apps/CreateAppDialog.tsx',
-      'apps/portal/src/features/schedules/CreateScheduleDialog.tsx',
-      'apps/portal/src/features/layouts/CreateLayoutDialog.tsx',
-      'apps/portal/src/features/playlists/list/NewPlaylistDialog.tsx',
-    ],
-  },
-  {
     name: '5. Dialogs that change or add one object on a list page',
     particular:
-      "As batch 4, but the dialog stays on its page and reports back. Three of them already tell a lost answer from a refusal by hand (isOutcomeUnknown, then a notice and a re-read), which is what step 41a's WriteErrorNotice takes over: move them with 41a or after it. Name clashes and other field refusals go into onFailed.",
+      "As the create dialogs of step 41 (the recipe above, Dialogs), but the dialog stays on its page and reports back. FolderDialogs.tsx already creates a folder through useNewFolder (batch 6); its rename is what is left. Three of them already tell a lost answer from a refusal by hand (isOutcomeUnknown, then a notice and a re-read), which is what step 41a's WriteErrorNotice takes over: move them with 41a or after it. Name clashes and other field refusals go into onFailed.",
     files: [
       'apps/portal/src/features/users/NameDialog.tsx',
       'apps/portal/src/features/users/RoleDialog.tsx',
@@ -93,36 +95,6 @@ export const DRAFT_SAVE_BATCHES: readonly DraftSaveBatch[] = [
       'apps/portal/src/features/settings/TagFormDialog.tsx',
       'apps/portal/src/features/settings/AddAlertAddressDialog.tsx',
       'apps/portal/src/features/media/library/FolderDialogs.tsx',
-    ],
-  },
-  {
-    name: '6. A new folder or tag made inside a picker',
-    particular:
-      'The write is in a shared resource hook and the busy flag in the forms that call it (shared/NewFolderForm.tsx, shared/TagChecklist.tsx, and FolderDialogs.tsx of batch 5). The draft is the typed name; the resource keeps merging the created object into its list. These forms open inside dialogs and inside editor pages, so decide first who calls the hook.',
-    files: [
-      'apps/portal/src/features/shared/useFolders.ts',
-      'apps/portal/src/features/shared/useTags.ts',
-    ],
-  },
-  {
-    name: '7. Bulk dialogs: one request for each item',
-    particular:
-      '`save` runs the requests one after another and resolves with a BulkOutcome (lib/bulkOutcome.ts): a part that failed is an answer, not a rejection, and "Try again" submits the failed items. Two of them count progress while saving. PushCard sits inside the playlist editor\'s EditorPage, so its draft joins PlaylistEditor.',
-    files: [
-      'apps/portal/src/features/shared/TagsDialog.tsx',
-      'apps/portal/src/features/shared/MoveToFolderDialog.tsx',
-      'apps/portal/src/features/playlists/list/AssignToScreens.tsx',
-      'apps/portal/src/features/playlists/editor/PushCard.tsx',
-      'apps/portal/src/features/displays/list/ScreensList.tsx',
-    ],
-  },
-  {
-    name: '8. Read a playlist, then replace it',
-    particular:
-      'One press reads the playlist, appends the media item and PUTs the whole list: the two requests are one `save`, and with step 41c the version to send is the one just read. useAddToPlaylist is called by the media editor, above its EditorPage.',
-    files: [
-      'apps/portal/src/features/media/library/AddToPlaylist.tsx',
-      'apps/portal/src/features/media/detail/useAddToPlaylist.tsx',
     ],
   },
 ];

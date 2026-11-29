@@ -11,23 +11,47 @@
  * the server answers. The cases come with the row.
  */
 import type {
+  AppDto,
   DeliveryStatusView,
   DisplayDto,
+  FolderDto,
+  LayoutDto,
+  MediaDto,
+  MediaUsageResponse,
+  PairingClaimResponse,
   PlaylistDto,
   PlaylistSummaryDto,
+  ScheduleDto,
+  ScheduleSummaryDto,
   SiteDto,
   TagDto,
 } from '@tinnox/contracts';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import type { createMemoryRouter } from 'react-router-dom';
 import { expect, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
 import type { RenderResult } from 'vitest-browser-react';
 import { api } from './api/index.ts';
+import { AppEditor } from './features/apps/AppEditor.tsx';
+import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { DisplayDetailPage } from './features/displays/DisplayDetailPage.tsx';
 import { DisplayWizardPage } from './features/displays/DisplayWizardPage.tsx';
+import { ScreensList } from './features/displays/list/ScreensList.tsx';
+import { CreateLayoutDialog } from './features/layouts/CreateLayoutDialog.tsx';
+import { LayoutEditor } from './features/layouts/LayoutEditor.tsx';
+import { AddToPlaylist } from './features/media/library/AddToPlaylist.tsx';
+import { MediaDetailPage } from './features/media/MediaDetailPage.tsx';
 import { PlaylistEditor } from './features/playlists/editor/PlaylistEditor.tsx';
+import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
+import { NewPlaylistDialog } from './features/playlists/list/NewPlaylistDialog.tsx';
+import { CreateScheduleDialog } from './features/schedules/CreateScheduleDialog.tsx';
+import { ScheduleEditor } from './features/schedules/ScheduleEditor.tsx';
+import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
+import { TagsDialog } from './features/shared/TagsDialog.tsx';
+import { useFolders } from './features/shared/useFolders.ts';
+import { useTags } from './features/shared/useTags.ts';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
+import { APP_TYPE_LABELS } from './lib/apps.ts';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
@@ -61,6 +85,12 @@ export interface DraftSaveCase {
   /** Changes the form once, as a person would, so that it can be saved. */
   readonly change: (screen: RenderResult) => Promise<void>;
   /**
+   * The form is changed and sent in one press (a menu item that saves at once, as "Remove
+   * content" does): `change` sends the save, there is no moment between the two when the page
+   * shows unsaved changes, and `saveButton` is the control that shows the save is pending.
+   */
+  readonly sentByChange?: true;
+  /**
    * Tries to change it again, as a person would. Not called while the control is disabled: the
    * browser then takes no input at all.
    */
@@ -89,8 +119,37 @@ export interface DraftSaveCase {
    * component unmounts then (FCX-03).
    */
   readonly awayAndBack?: (screen: RenderResult, router: Router) => Promise<void>;
+  /**
+   * Leaves the page while the form is shown. Without it, the sidebar's link is followed. A form
+   * that is saved from a modal dialog leaves by a navigation of the router, as the browser's
+   * Back does: the dialog makes the rest of the page, the link included, take no input.
+   */
+  readonly leave?: (screen: RenderResult, router: Router) => Promise<void>;
+  /**
+   * The form is saved from a dialog on a page with no EditorPage (a list page): nothing asks
+   * before a navigation of the router (scripts/lib/draft-save-map.ts, Dialogs a), so `guard` is
+   * 'pending', and the dialog is what holds the save: Escape, its close button and a reload.
+   */
+  readonly pageGuard?: false;
+  /**
+   * The answer goes into another form of the page (a created tag joins the screen's tags), so
+   * leaving once it has answered asks about that form's unsaved changes.
+   */
+  readonly leavesUnsaved?: true;
+  /**
+   * What the form shows once its save failed, from what `read` gave when it was sent. Without
+   * it, what was sent: the draft is kept. A bulk dialog lists what failed in place of the
+   * choices (which it keeps, for "Try again"), so its `read` gives the names listed then.
+   */
+  readonly afterFailure?: (sent: string) => string;
   /** What a person sees once the save went through, beyond "no unsaved changes". */
   readonly settled?: (screen: RenderResult) => Promise<void>;
+  /**
+   * What the form shows once its save went through, from what `read` gave when it was sent.
+   * Without it, what was sent: the form shows what is now stored. A form whose draft is not
+   * stored (a pairing code, which a claim uses up) shows it empty again.
+   */
+  readonly shownAfterSave?: (sent: string) => string;
 }
 
 const T = '2026-11-14T03:00:00.000Z';
@@ -158,6 +217,66 @@ const summary = (id: string, name: string): PlaylistSummaryDto => ({
   updatedAt: T,
 });
 const PLAYLISTS = [summary(ID(7), 'Foyer loop'), summary(ID(8), 'Menu board')];
+
+const APP: AppDto = {
+  id: ID(20),
+  name: 'Lobby clock',
+  description: null,
+  content: {
+    type: 'clock',
+    settings: {
+      hourCycle: '24',
+      showSeconds: false,
+      textColour: '#ffffff',
+      backgroundColour: '#000000',
+    },
+  },
+  usageCount: 0,
+  createdAt: T,
+  updatedAt: T,
+};
+const SCHEDULE: ScheduleDto = {
+  id: ID(21),
+  name: 'Shop week',
+  description: null,
+  defaultPlaylist: { id: ID(8), name: 'Menu board' },
+  events: [
+    {
+      playlist: { id: ID(7), name: 'Foyer loop' },
+      days: [true, true, true, true, true, false, false],
+      start: '09:00',
+      end: '17:00',
+    },
+  ],
+  assignedDisplayCount: 0,
+  createdAt: T,
+  updatedAt: T,
+};
+/** The schedules the screen page's schedule picker lists. */
+const scheduleSummary = (id: string, name: string): ScheduleSummaryDto => ({
+  id,
+  name,
+  description: null,
+  defaultPlaylist: { id: ID(8), name: 'Menu board' },
+  assignedDisplayCount: 0,
+  createdAt: T,
+  updatedAt: T,
+  eventCount: 1,
+});
+const SCHEDULES = [scheduleSummary(ID(21), 'Shop week'), scheduleSummary(ID(23), 'Weekend')];
+const LAYOUT: LayoutDto = {
+  id: ID(22),
+  name: 'Foyer band',
+  description: null,
+  zones: [
+    { playlist: { id: ID(7), name: 'Foyer loop' }, x: 0, y: 0, width: 10_000, height: 8500 },
+    { playlist: { id: ID(8), name: 'Menu board' }, x: 0, y: 8500, width: 10_000, height: 1500 },
+  ],
+  assignedDisplayCount: 0,
+  createdAt: T,
+  updatedAt: T,
+};
+const NO_USAGE: MediaUsageResponse = { playlists: [], displays: [] };
 
 const never = <T,>() => new Promise<T>(() => undefined);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -233,6 +352,218 @@ const wizard = (search: string) => ({
 const firstPlaylist = (screen: RenderResult) =>
   screen.getByTestId('screen-wizard-playlist-option').first();
 
+/** The answer of `POST /api/displays/:id/pairing`: the code was accepted, nothing replaced. */
+const claimed = (): PairingClaimResponse => ({
+  displayId: DISPLAY.id,
+  pairingId: ID(50),
+  replacedRegistrationId: null,
+});
+/** Whether a code is typed into the field and not yet accepted. */
+const codeTyped = (field: Locator) => {
+  const input = field.query();
+  return input instanceof HTMLInputElement && input.value !== '';
+};
+/** The screen page's playlist picker, which the content card saves from. */
+const pickerOption = (screen: RenderResult) =>
+  screen.getByTestId('screen-detail-playlist-picker-option');
+/** The screen page's schedule picker, which the content card saves from. */
+const scheduleOption = (screen: RenderResult) =>
+  screen.getByTestId('screen-detail-schedule-picker-option');
+/** The screen with a playlist assigned, which "Remove content" clears. */
+const ASSIGNED: DisplayDto = { ...DISPLAY, assignedPlaylist: { id: ID(7), name: 'Foyer loop' } };
+/** What the content card names as the screen's content: its name, or "Nothing assigned". */
+const contentName = (screen: RenderResult) =>
+  screen
+    .getByTestId('screen-detail-playlist')
+    .element()
+    .querySelector('.tx-screen-detail-playlist__name')?.textContent ?? '';
+/** Which rows of a list of radio buttons are chosen, as a person sees them: `x` chosen, `-` not. */
+const chosenRows = (rows: Locator) =>
+  rows
+    .elements()
+    .map((option) => (option instanceof HTMLInputElement && option.checked ? 'x' : '-'))
+    .join('');
+/** A header status that says "Unsaved changes" through `data-dirty`. */
+const saysUnsaved = (status: Locator) => status.element().getAttribute('data-dirty') === 'true';
+
+const noop = () => undefined;
+/**
+ * Leaves by a navigation of the router, as the browser's Back does, for a form saved from a modal
+ * dialog: the dialog makes the sidebar's link take no input. Sent at once, with no wait for a
+ * paint: the leave guard decides from the drafts as they are when the navigation starts.
+ */
+const leaveByRouter = async (_screen: RenderResult, router: Router) => {
+  await router.navigate('/elsewhere');
+};
+/** `primary` while it is on screen, else `fallback`: a control that a step replaces. */
+const either = (primary: Locator, fallback: Locator): Locator =>
+  primary.query() === null ? fallback : primary;
+/** The value of a text field, or '' while it is not on screen. */
+const typedIn = (locator: Locator): string => {
+  const input = locator.query();
+  return input instanceof HTMLInputElement ? input.value : '';
+};
+/** Whether a button is on screen, visible and offered (not `aria-disabled`). */
+const offered = (locator: Locator): boolean => {
+  const button = locator.query();
+  return (
+    button !== null && button.checkVisibility() && button.getAttribute('aria-disabled') !== 'true'
+  );
+};
+/** Which options of a list box are on, as a person sees them: `x` on, `-` off. */
+const selectedOptions = (options: Locator) =>
+  options
+    .elements()
+    .map((option) => (option.getAttribute('aria-selected') === 'true' ? 'x' : '-'))
+    .join('');
+/** The names of the items a failure list (`BulkFailures`) shows, or null when none is shown. */
+const failedNames = (screen: RenderResult): string | null => {
+  const list = screen.container.querySelector('.tx-shared-failures');
+  if (list === null) return null;
+  return [...list.querySelectorAll('.tx-strong')].map((name) => name.textContent).join(', ');
+};
+/** What the server answers `POST` of a tag or a folder, kept for the list read after it. */
+function createdKept<T>(base: readonly T[]) {
+  const created: T[] = [];
+  return {
+    list: () => Promise.resolve([...base, ...created]),
+    keep:
+      (held: HeldReads<unknown>) =>
+      async (...args: readonly unknown[]) => {
+        const answer = (await held.read(...args)) as T;
+        created.push(answer);
+        return answer;
+      },
+  };
+}
+const ATRIUM_TAG = (args: readonly unknown[]): TagDto => ({
+  id: ID(6),
+  scope: 'display',
+  name: String(bodyOf(args, 0)['name']),
+  colour: 'teal',
+  usageCount: 0,
+});
+const MENUS: FolderDto = { id: ID(40), name: 'Menus', itemCount: 3 };
+const WINTER = (args: readonly unknown[]): FolderDto => ({
+  id: ID(41),
+  name: String(args[0]),
+  itemCount: 0,
+});
+
+/** A dialog open as its page opens it, closed by its own `onClose` (Cancel, Escape, close button). */
+function Opened({
+  dialog,
+}: {
+  readonly dialog: (open: boolean, onClose: () => void) => ReactElement;
+}) {
+  const [open, setOpen] = useState(true);
+  return dialog(open, () => {
+    setOpen(false);
+  });
+}
+
+/** The screens list's "Edit tags", for the tags dialog's two forms. */
+function TagsDialogHost() {
+  const tags = useTags('display');
+  const [open, setOpen] = useState(true);
+  return (
+    <TagsDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+      }}
+      items={[DISPLAY]}
+      tags={tags}
+      testId="screens-tags"
+    />
+  );
+}
+function serveTagsDialog(held: HeldReads<unknown>) {
+  const tags = createdKept([LOBBY_TAG, FOYER_TAG]);
+  vi.mocked(api.listTags).mockImplementation(tags.list);
+  vi.mocked(api.createTag).mockImplementation(tags.keep(held));
+  vi.mocked(api.patchDisplay).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
+}
+
+/** The media library's "Move to folder", for the move dialog's two forms. */
+function MoveHost() {
+  const folders = useFolders();
+  const [open, setOpen] = useState(true);
+  return (
+    <MoveToFolderDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+      }}
+      items={[{ id: IMAGE.id, name: IMAGE.name, folderId: null }]}
+      folders={folders}
+      testId="media-library-move-dialog"
+    />
+  );
+}
+function serveMoveDialog(held: HeldReads<unknown>) {
+  const folders = createdKept([MENUS]);
+  vi.mocked(api.listFolders).mockImplementation(folders.list);
+  vi.mocked(api.createFolder).mockImplementation(folders.keep(held));
+  vi.mocked(api.patchMedia).mockImplementation(
+    (...args) => held.read(...args) as Promise<MediaDto>,
+  );
+}
+
+/** The playlists list's "Assign to screens", opened on the first playlist. */
+function AssignHost() {
+  const [playlist, setPlaylist] = useState<PlaylistSummaryDto | null>(PLAYLISTS[0] ?? null);
+  return (
+    <AssignToScreens
+      playlist={playlist}
+      onClose={() => {
+        setPlaylist(null);
+      }}
+      onAssigned={noop}
+    />
+  );
+}
+
+/** The media library's "Add to playlist", opened on one image. */
+function AddToPlaylistHost() {
+  const [file, setFile] = useState<MediaDto | null>(IMAGE);
+  return (
+    <AddToPlaylist
+      media={file}
+      onClose={() => {
+        setFile(null);
+      }}
+      onAdded={noop}
+    />
+  );
+}
+
+/** The media details page, with the folders and tags the inline creates add to. */
+function serveMediaPage(held: HeldReads<unknown>) {
+  vi.mocked(api.getMedia).mockResolvedValue(IMAGE);
+  vi.mocked(api.getMediaUsage).mockResolvedValue(NO_USAGE);
+  vi.mocked(api.listTags).mockResolvedValue([]);
+  const folders = createdKept([MENUS]);
+  vi.mocked(api.listFolders).mockImplementation(folders.list);
+  vi.mocked(api.createFolder).mockImplementation(folders.keep(held));
+  vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+  vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
+  vi.mocked(api.replacePlaylist).mockImplementation(
+    (...args) => held.read(...args) as Promise<PlaylistDto>,
+  );
+}
+
+/** A screen picker of "Assign to screens": the screens and their statuses. */
+function serveScreenPicker(held: HeldReads<unknown>) {
+  vi.mocked(api.listDisplays).mockResolvedValue([DISPLAY]);
+  vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+  vi.mocked(api.patchDisplay).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
+}
+
 /**
  * One entry for each source file of apps/portal/src that calls `useDraftSave`, with a row for
  * each form the file calls it for.
@@ -276,6 +607,167 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         screen.getByTestId('playlist-editor-save-state').element().getAttribute('data-state') ===
         'unsaved',
       failureTitle: 'The draft was not saved',
+      refreshesPush: true,
+      guard: 'unsaved',
+    },
+  ],
+  'features/apps/AppEditor.tsx': [
+    {
+      form: 'form',
+      name: 'the app editor',
+      path: '/apps/:id',
+      at: `/apps/${APP.id}`,
+      element: () => <AppEditor initial={APP} />,
+      serve: (held) => {
+        vi.mocked(api.listDisplays).mockResolvedValue([]);
+        vi.mocked(api.patchApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<AppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('app-editor-name'),
+      formRoot: (screen) => screen.getByTestId('app-editor-form'),
+      // Cancel leaves (and asks first); Delete sends no draft.
+      freeWhilePending: ['[data-testid="app-editor-cancel"]', '[data-testid="app-editor-menu"]'],
+      change: (screen) => screen.getByTestId('app-editor-name').fill('Foyer clock'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('app-editor-name'), ' 2'),
+      read: (screen) => valueOf(screen.getByTestId('app-editor-name')),
+      saveButton: (screen) => screen.getByTestId('app-editor-save'),
+      // The answer of `PATCH /api/apps/:id`: the app with the patch applied.
+      answer: (args) => ({ ...APP, ...bodyOf(args, 1) }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('app-editor-save-state')),
+      failureTitle: 'The changes were not saved',
+      // Playlists holding the app now differ from what their screens were pushed.
+      refreshesPush: true,
+      guard: 'unsaved',
+    },
+  ],
+  'features/media/detail/MediaEditor.tsx': [
+    {
+      form: 'form',
+      name: 'the media details page',
+      path: '/media/:id',
+      at: `/media/${IMAGE.id}`,
+      // Through the page, which keeps the item the editor saves against.
+      element: () => <MediaDetailPage />,
+      serve: (held) => {
+        vi.mocked(api.getMedia).mockResolvedValue(IMAGE);
+        vi.mocked(api.getMediaUsage).mockResolvedValue(NO_USAGE);
+        vi.mocked(api.listTags).mockResolvedValue([]);
+        vi.mocked(api.listFolders).mockResolvedValue([]);
+        vi.mocked(api.patchMedia).mockImplementation(
+          (...args) => held.read(...args) as Promise<MediaDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('media-detail-name'),
+      formRoot: (screen) => screen.getByTestId('media-detail-form'),
+      freeWhilePending: ['[data-testid="media-detail-cancel"]'],
+      change: (screen) => screen.getByTestId('media-detail-name').fill('Winter poster'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('media-detail-name'), ' 2'),
+      read: (screen) => valueOf(screen.getByTestId('media-detail-name')),
+      saveButton: (screen) => screen.getByTestId('media-detail-save'),
+      answer: (args) => ({ ...IMAGE, ...bodyOf(args, 1) }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('media-detail-save-state')),
+      failureTitle: 'The changes were not saved',
+      // Only a new availability window changes what a push would send; the name does not.
+      refreshesPush: false,
+      guard: 'unsaved',
+    },
+    {
+      // The small "New folder" form left open: a folder made during the save could not become
+      // the file's folder, so it takes nothing until the save answers.
+      form: 'form',
+      name: 'the media details page with "New folder" open',
+      path: '/media/:id',
+      at: `/media/${IMAGE.id}`,
+      element: () => <MediaDetailPage />,
+      serve: (held) => {
+        vi.mocked(api.getMedia).mockResolvedValue(IMAGE);
+        vi.mocked(api.getMediaUsage).mockResolvedValue(NO_USAGE);
+        vi.mocked(api.listTags).mockResolvedValue([]);
+        vi.mocked(api.listFolders).mockResolvedValue([]);
+        vi.mocked(api.patchMedia).mockImplementation(
+          (...args) => held.read(...args) as Promise<MediaDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('media-detail-name'),
+      formRoot: (screen) => screen.getByTestId('media-detail-form'),
+      freeWhilePending: ['[data-testid="media-detail-cancel"]'],
+      change: async (screen) => {
+        await screen.getByTestId('media-detail-folder-new').click();
+        await screen.getByTestId('media-detail-folder-form-name').fill('Winter');
+        await screen.getByTestId('media-detail-name').fill('Winter poster');
+      },
+      // Another folder name, and Enter, which creates the folder.
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-detail-folder-form-name'), ' 2{Enter}'),
+      read: (screen) =>
+        `${valueOf(screen.getByTestId('media-detail-name'))} ${typedIn(
+          screen.getByTestId('media-detail-folder-form-name'),
+        )}`,
+      saveButton: (screen) => screen.getByTestId('media-detail-save'),
+      answer: (args) => ({ ...IMAGE, ...bodyOf(args, 1) }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('media-detail-save-state')),
+      failureTitle: 'The changes were not saved',
+      refreshesPush: false,
+      guard: 'unsaved',
+    },
+  ],
+  'features/schedules/ScheduleEditor.tsx': [
+    {
+      form: 'form',
+      name: 'the schedule editor',
+      path: '/schedules/:id',
+      at: `/schedules/${SCHEDULE.id}`,
+      element: () => <ScheduleEditor initial={SCHEDULE} playlists={PLAYLISTS} />,
+      serve: (held) => {
+        vi.mocked(api.replaceSchedule).mockImplementation(
+          (...args) => held.read(...args) as Promise<ScheduleDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('schedule-name'),
+      formRoot: (screen) => screen.getByTestId('schedule-editor'),
+      freeWhilePending: ['[data-testid="schedule-cancel"]', '[data-testid="schedule-menu"]'],
+      change: (screen) => screen.getByTestId('schedule-name').fill('Shop weekend'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('schedule-name'), ' 2'),
+      read: (screen) => valueOf(screen.getByTestId('schedule-name')),
+      saveButton: (screen) => screen.getByTestId('schedule-save'),
+      // The answer of `PUT /api/schedules/:id`: the schedule under the name that was sent.
+      answer: (args) => ({ ...SCHEDULE, name: bodyOf(args, 1)['name'], updatedAt: T }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('schedule-save-state')),
+      failureTitle: 'The changes were not saved',
+      refreshesPush: true,
+      guard: 'unsaved',
+    },
+  ],
+  'features/layouts/LayoutEditor.tsx': [
+    {
+      form: 'form',
+      name: 'the layout editor',
+      path: '/layouts/:id',
+      at: `/layouts/${LAYOUT.id}`,
+      element: () => <LayoutEditor initial={LAYOUT} playlists={PLAYLISTS} />,
+      serve: (held) => {
+        vi.mocked(api.listDisplays).mockResolvedValue([]);
+        vi.mocked(api.replaceLayout).mockImplementation(
+          (...args) => held.read(...args) as Promise<LayoutDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('layout-name'),
+      formRoot: (screen) => screen.getByTestId('layout-editor'),
+      // "Preview on" chooses the screen shape the zones are drawn on: nothing that is saved.
+      freeWhilePending: [
+        '[data-testid="layout-cancel"]',
+        '[data-testid="layout-menu"]',
+        '[data-testid="layout-preview-shape"]',
+      ],
+      change: (screen) => screen.getByTestId('layout-name').fill('Foyer strip'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('layout-name'), ' 2'),
+      read: (screen) => valueOf(screen.getByTestId('layout-name')),
+      saveButton: (screen) => screen.getByTestId('layout-save'),
+      // The answer of `PUT /api/layouts/:id`: the layout under the name that was sent.
+      answer: (args) => ({ ...LAYOUT, name: bodyOf(args, 1)['name'], updatedAt: T }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('layout-save-state')),
+      failureTitle: 'The changes were not saved',
       refreshesPush: true,
       guard: 'unsaved',
     },
@@ -352,6 +844,170 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       refreshesPush: false,
       awayAndBack: tabAwayAndBack('Alerts'),
     },
+    {
+      ...screenPage(null),
+      form: 'content',
+      name: 'the screen page: Content card, assigning a playlist',
+      serve: (held) => {
+        serveScreenPage(held);
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        vi.mocked(api.getPlaylist).mockReturnValue(never<PlaylistDto>());
+      },
+      field: (screen) => screen.getByTestId('screen-detail-choose-playlist'),
+      // The card, with the picker the playlist is chosen and saved in.
+      formRoot: (screen) => screen.getByRole('region', { name: 'Content' }),
+      // The search chooses what the picker lists.
+      freeWhilePending: ['[data-testid="screen-detail-playlist-picker-search"]'],
+      change: async (screen) => {
+        await screen.getByTestId('screen-detail-choose-playlist').click();
+        await pickerOption(screen).first().click();
+      },
+      changeAgain: (screen) => pickerOption(screen).nth(1).click(),
+      read: (screen) => chosenRows(pickerOption(screen)),
+      saveButton: (screen) => screen.getByTestId('screen-detail-playlist-picker-confirm'),
+      answer: (args) => ({
+        ...DISPLAY,
+        assignedPlaylist: { id: bodyOf(args, 1)['assignedPlaylistId'], name: 'Foyer loop' },
+      }),
+      // A playlist is chosen in the open picker that differs from what the screen has.
+      unsaved: (screen) => {
+        const confirm = screen.getByTestId('screen-detail-playlist-picker-confirm').query();
+        return (
+          confirm !== null &&
+          confirm.checkVisibility() &&
+          confirm.getAttribute('aria-disabled') !== 'true'
+        );
+      },
+      failureTitle: 'The playlist was not assigned',
+      // What is waiting to be pushed changes with the assignment.
+      refreshesPush: true,
+      // A picked row costs nothing to pick again: leaving asks only while its save is pending.
+      guard: 'pending',
+      leave: leaveByRouter,
+    },
+    {
+      ...screenPage(null),
+      form: 'content',
+      name: 'the screen page: Content card, assigning a schedule',
+      serve: (held) => {
+        serveScreenPage(held);
+        vi.mocked(api.listSchedules).mockResolvedValue(SCHEDULES);
+        vi.mocked(api.getPlaylist).mockReturnValue(never<PlaylistDto>());
+      },
+      field: (screen) => screen.getByTestId('screen-detail-choose-schedule'),
+      // The card, with the picker the schedule is chosen and saved in. The layout picker is the
+      // same dialog (LibraryPickerDialog), sent the same way.
+      formRoot: (screen) => screen.getByRole('region', { name: 'Content' }),
+      // The search chooses what the picker lists.
+      freeWhilePending: ['[data-testid="screen-detail-schedule-picker-search"]'],
+      change: async (screen) => {
+        await screen.getByTestId('screen-detail-choose-schedule').click();
+        await scheduleOption(screen).first().click();
+      },
+      changeAgain: (screen) => scheduleOption(screen).nth(1).click(),
+      read: (screen) => chosenRows(scheduleOption(screen)),
+      saveButton: (screen) => screen.getByTestId('screen-detail-schedule-picker-confirm'),
+      answer: (args) => {
+        const id = bodyOf(args, 1)['assignedScheduleId'];
+        const chosen = SCHEDULES.find((schedule) => schedule.id === id);
+        if (chosen === undefined) throw new Error('an unknown schedule was assigned');
+        return {
+          ...DISPLAY,
+          assignedSchedule: {
+            id: chosen.id,
+            name: chosen.name,
+            defaultPlaylist: chosen.defaultPlaylist,
+          },
+        };
+      },
+      // A schedule is chosen in the open picker that differs from what the screen has.
+      unsaved: (screen) => {
+        const confirm = screen.getByTestId('screen-detail-schedule-picker-confirm').query();
+        return (
+          confirm !== null &&
+          confirm.checkVisibility() &&
+          confirm.getAttribute('aria-disabled') !== 'true'
+        );
+      },
+      failureTitle: 'The schedule was not assigned',
+      refreshesPush: true,
+      guard: 'pending',
+      leave: leaveByRouter,
+    },
+    {
+      ...screenPage(null),
+      form: 'content',
+      name: 'the screen page: Content card, removing the content',
+      serve: (held) => {
+        serveScreenPage(held);
+        vi.mocked(api.getDisplay).mockResolvedValue(ASSIGNED);
+        vi.mocked(api.getPlaylist).mockReturnValue(never<PlaylistDto>());
+      },
+      field: (screen) => screen.getByTestId('screen-detail-change-content'),
+      formRoot: (screen) => screen.getByRole('region', { name: 'Content' }),
+      // "Remove content" in the Change menu saves at once.
+      sentByChange: true,
+      change: async (screen) => {
+        await screen.getByTestId('screen-detail-change-content').click();
+        await screen.getByRole('menuitem', { name: 'Remove content' }).click();
+      },
+      changeAgain: async (screen) => {
+        await screen.getByTestId('screen-detail-change-content').click();
+        await screen.getByRole('menuitem', { name: 'Remove content' }).click();
+      },
+      read: contentName,
+      // The Change button shows the removal is being saved.
+      saveButton: (screen) => screen.getByTestId('screen-detail-change-content'),
+      // Removing sends null for all three kinds; the screen comes back with none.
+      answer: (args) => {
+        expect(bodyOf(args, 1)).toEqual({
+          assignedPlaylistId: null,
+          assignedScheduleId: null,
+          assignedLayoutId: null,
+        });
+        return { ...ASSIGNED, assignedPlaylist: null };
+      },
+      // A removal that did not go through is held, with its notice, until the notice is dismissed.
+      unsaved: (screen) => screen.getByText('The content was not removed').query() !== null,
+      failureTitle: 'The content was not removed',
+      refreshesPush: true,
+      guard: 'pending',
+      // The menu gave way to the three Assign buttons, and focus went to the first of them.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('screen-detail-choose-playlist')).toHaveFocus();
+      },
+      shownAfterSave: () => 'Nothing assigned',
+    },
+    {
+      ...screenPage('pairing'),
+      form: 'pairing',
+      name: 'the screen page: Pairing tab',
+      serve: (held) => {
+        serveScreenPage(held);
+        vi.mocked(api.claimPairing).mockImplementation(
+          (...args) => held.read(...args) as Promise<PairingClaimResponse>,
+        );
+      },
+      field: (screen) => screen.getByTestId('screen-detail-pairing-code'),
+      formRoot: (screen) => screen.getByTestId('screen-detail-pairing'),
+      change: (screen) => screen.getByTestId('screen-detail-pairing-code').fill('ABCD2345'),
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('screen-detail-pairing-code'), 'X'),
+      read: (screen) => valueOf(screen.getByTestId('screen-detail-pairing-code')),
+      saveButton: (screen) => screen.getByTestId('screen-detail-pair'),
+      answer: claimed,
+      unsaved: (screen) => codeTyped(screen.getByTestId('screen-detail-pairing-code')),
+      failureTitle: 'The player was not paired',
+      refreshesPush: false,
+      // A typed code costs nothing to type again: leaving asks only while it is being sent.
+      guard: 'pending',
+      awayAndBack: tabAwayAndBack('Pairing'),
+      settled: async (screen) => {
+        await expect.element(screen.getByText('Code accepted')).toBeVisible();
+      },
+      // The code is used up: the field is empty for the next one.
+      shownAfterSave: () => '',
+    },
   ],
   'features/displays/wizard/useWizardDrafts.ts': [
     {
@@ -399,6 +1055,41 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
     },
     {
+      ...wizard(`?screen=${DISPLAY.id}&step=pair`),
+      form: 'pairing',
+      name: 'Add screen: Pair, claiming a code',
+      serve: (held) => {
+        serveWizard(held);
+        // Read once a player is paired; never answered here.
+        vi.mocked(api.getDisplayStatus).mockReturnValue(never<DeliveryStatusView>());
+        vi.mocked(api.claimPairing).mockImplementation(
+          (...args) => held.read(...args) as Promise<PairingClaimResponse>,
+        );
+      },
+      field: (screen) => screen.getByTestId('screen-wizard-code'),
+      formRoot: (screen) => screen.getByTestId('screen-wizard-pair-form'),
+      change: (screen) => screen.getByTestId('screen-wizard-code').fill('ABCD2345'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('screen-wizard-code'), 'X'),
+      read: (screen) => valueOf(screen.getByTestId('screen-wizard-code')),
+      saveButton: (screen) => screen.getByTestId('screen-wizard-pair-submit'),
+      answer: claimed,
+      unsaved: (screen) => codeTyped(screen.getByTestId('screen-wizard-code')),
+      failureTitle: 'The player was not paired',
+      // Pairing changes nothing that waits to be pushed.
+      refreshesPush: false,
+      guard: 'pending',
+      // Back to Details, and on to Pair again from the progress header.
+      awayAndBack: async (screen) => {
+        await screen.getByTestId('screen-wizard-pair-back').click();
+        await expect.element(screen.getByTestId('screen-wizard-code')).not.toBeInTheDocument();
+        await screen.getByTestId('screen-wizard-step-pair').getByRole('button').click();
+      },
+      // The form folds away and says the code was accepted.
+      settled: async (screen) => {
+        await expect.element(screen.getByText('Code accepted')).toBeVisible();
+      },
+    },
+    {
       ...wizard(`?screen=${DISPLAY.id}&step=content`),
       form: 'content',
       name: 'Add screen: Content, assigning a playlist',
@@ -412,12 +1103,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ],
       change: (screen) => firstPlaylist(screen).click(),
       changeAgain: (screen) => screen.getByTestId('screen-wizard-playlist-option').nth(1).click(),
-      read: (screen) =>
-        screen
-          .getByTestId('screen-wizard-playlist-option')
-          .elements()
-          .map((option) => (option instanceof HTMLInputElement && option.checked ? 'x' : '-'))
-          .join(''),
+      read: (screen) => chosenRows(screen.getByTestId('screen-wizard-playlist-option')),
       saveButton: (screen) => screen.getByTestId('screen-wizard-assign'),
       answer: (args) => ({
         ...DISPLAY,
@@ -435,6 +1121,621 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         await screen.getByTestId('screen-wizard-content-back').click();
         await screen.getByTestId('screen-wizard-step-content').getByRole('button').click();
       },
+    },
+  ],
+  'features/apps/CreateAppDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Create app',
+      path: '/apps',
+      at: '/apps',
+      element: () => (
+        <Opened dialog={(open, onClose) => <CreateAppDialog open={open} onClose={onClose} />} />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<AppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('apps-create-name'),
+      formRoot: (screen) => screen.getByTestId('apps-create-dialog'),
+      change: (screen) => screen.getByTestId('apps-create-name').fill('Foyer clock'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('apps-create-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('apps-create-name')),
+      saveButton: (screen) => screen.getByTestId('apps-create-submit'),
+      // The answer of `POST /api/apps`: a new app with the name that was sent.
+      answer: (args) => ({ ...APP, id: ID(30), name: bodyOf(args, 0)['name'] }),
+      unsaved: (screen) => {
+        const name = screen.getByTestId('apps-create-name').query();
+        return name instanceof HTMLInputElement && name.value !== APP_TYPE_LABELS.clock;
+      },
+      failureTitle: 'The app was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The editor of the new app opens.
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /apps/${ID(30)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/schedules/CreateScheduleDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Create schedule',
+      path: '/schedules',
+      at: '/schedules',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => <CreateScheduleDialog open={open} onClose={onClose} />}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        vi.mocked(api.createSchedule).mockImplementation(
+          (...args) => held.read(...args) as Promise<ScheduleDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('schedules-create-name'),
+      formRoot: (screen) => screen.getByTestId('schedule-create-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('schedules-create-name').fill('Shop weekend');
+        await screen.getByTestId('schedules-create-playlist').selectOptions('Foyer loop');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('schedules-create-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('schedules-create-name')),
+      saveButton: (screen) => screen.getByTestId('schedules-create-submit'),
+      answer: (args) => ({ ...SCHEDULE, id: ID(31), name: bodyOf(args, 0)['name'] }),
+      unsaved: (screen) => typedIn(screen.getByTestId('schedules-create-name')) !== '',
+      failureTitle: 'The schedule was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /schedules/${ID(31)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/layouts/CreateLayoutDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Create layout',
+      path: '/layouts',
+      at: '/layouts',
+      element: () => (
+        <Opened dialog={(open, onClose) => <CreateLayoutDialog open={open} onClose={onClose} />} />
+      ),
+      serve: (held) => {
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        vi.mocked(api.createLayout).mockImplementation(
+          (...args) => held.read(...args) as Promise<LayoutDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('layouts-create-name'),
+      formRoot: (screen) => screen.getByTestId('layout-create-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('layouts-create-name').fill('Foyer strip');
+        await screen.getByTestId('layouts-create-main').selectOptions('Foyer loop');
+        await screen.getByTestId('layouts-create-band').selectOptions('Menu board');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('layouts-create-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('layouts-create-name')),
+      saveButton: (screen) => screen.getByTestId('layouts-create-submit'),
+      answer: (args) => ({ ...LAYOUT, id: ID(32), name: bodyOf(args, 0)['name'] }),
+      unsaved: (screen) => typedIn(screen.getByTestId('layouts-create-name')) !== '',
+      failureTitle: 'The layout was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /layouts/${ID(32)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/playlists/list/NewPlaylistDialog.tsx': [
+    {
+      form: 'form',
+      name: 'New playlist',
+      path: '/playlists',
+      at: '/playlists',
+      element: () => (
+        <Opened dialog={(open, onClose) => <NewPlaylistDialog open={open} onClose={onClose} />} />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createPlaylist).mockImplementation(
+          (...args) => held.read(...args) as Promise<{ id: string }>,
+        );
+      },
+      field: (screen) => screen.getByTestId('playlists-new-name'),
+      formRoot: (screen) => screen.getByRole('dialog', { name: 'New playlist' }),
+      change: (screen) => screen.getByTestId('playlists-new-name').fill('Winter loop'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('playlists-new-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('playlists-new-name')),
+      saveButton: (screen) => screen.getByTestId('playlists-new-submit'),
+      answer: () => ({ id: ID(33) }),
+      unsaved: (screen) => typedIn(screen.getByTestId('playlists-new-name')) !== '',
+      failureTitle: 'The playlist was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /playlists/${ID(33)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/shared/useTags.ts': [
+    {
+      form: 'form',
+      name: 'the tags dialog: creating a tag',
+      path: '/screens',
+      at: '/screens',
+      element: () => <TagsDialogHost />,
+      serve: serveTagsDialog,
+      field: (screen) => screen.getByTestId('screens-tags-checklist-search'),
+      formRoot: (screen) => screen.getByTestId('screens-tags'),
+      change: (screen) => screen.getByTestId('screens-tags-checklist-search').fill('Atrium'),
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('screens-tags-checklist-search'), 'X'),
+      read: (screen) => typedIn(screen.getByTestId('screens-tags-checklist-search')),
+      saveButton: (screen) => screen.getByTestId('screens-tags-checklist-create-button'),
+      answer: ATRIUM_TAG,
+      // The typed name is not a tag yet: "Create tag" is offered.
+      unsaved: (screen) => screen.getByTestId('screens-tags-checklist-create').query() !== null,
+      failureTitle: 'The tag was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The new tag is turned on for the screen, and the search starts again.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByRole('option', { name: /Atrium/ }))
+          .toHaveAttribute('aria-selected', 'true');
+      },
+      shownAfterSave: () => '',
+    },
+    {
+      ...screenPage('tags'),
+      form: 'form',
+      name: 'the screen page: Tags tab, creating a tag',
+      serve: (held) => {
+        serveScreenPage(held);
+        const tags = createdKept([LOBBY_TAG, FOYER_TAG]);
+        vi.mocked(api.listTags).mockImplementation(tags.list);
+        vi.mocked(api.createTag).mockImplementation(tags.keep(held));
+      },
+      field: (screen) => screen.getByTestId('screen-detail-tag-picker-checklist-search'),
+      formRoot: (screen) => screen.getByTestId('screen-detail-tag-picker-checklist'),
+      change: (screen) =>
+        screen.getByTestId('screen-detail-tag-picker-checklist-search').fill('Atrium'),
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('screen-detail-tag-picker-checklist-search'), 'X'),
+      read: (screen) => typedIn(screen.getByTestId('screen-detail-tag-picker-checklist-search')),
+      saveButton: (screen) =>
+        screen.getByTestId('screen-detail-tag-picker-checklist-create-button'),
+      answer: ATRIUM_TAG,
+      unsaved: (screen) =>
+        screen.getByTestId('screen-detail-tag-picker-checklist-create').query() !== null,
+      failureTitle: 'The tag was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      // The new tag joins the screen's tags, which are then unsaved.
+      leavesUnsaved: true,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('screen-detail-tag-picker-chosen').getByText('Atrium'))
+          .toBeVisible();
+      },
+      shownAfterSave: () => '',
+    },
+  ],
+  'features/shared/useFolders.ts': [
+    {
+      form: 'form',
+      name: 'the move dialog: creating a folder',
+      path: '/media',
+      at: '/media',
+      element: () => <MoveHost />,
+      serve: serveMoveDialog,
+      // "New folder" opens the small form, whose name field takes its place.
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-new-form-name'),
+          screen.getByTestId('media-library-move-dialog-new'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-library-move-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('media-library-move-dialog-new').click();
+        await screen.getByTestId('media-library-move-dialog-new-form-name').fill('Winter');
+      },
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-library-move-dialog-new-form-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('media-library-move-dialog-new-form-name')),
+      saveButton: (screen) => screen.getByTestId('media-library-move-dialog-new-form-create'),
+      answer: WINTER,
+      unsaved: (screen) =>
+        typedIn(screen.getByTestId('media-library-move-dialog-new-form-name')) !== '',
+      failureTitle: 'The folder was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The small form closes and the new folder is where the file goes.
+      settled: async (screen) => {
+        await expect.element(screen.getByRole('radio', { name: /Winter/ })).toBeChecked();
+      },
+      shownAfterSave: () => '',
+    },
+    {
+      form: 'form',
+      name: 'the media details page: creating a folder',
+      path: '/media/:id',
+      at: `/media/${IMAGE.id}`,
+      element: () => <MediaDetailPage />,
+      serve: (held) => {
+        serveMediaPage(held);
+      },
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-detail-folder-form-name'),
+          screen.getByTestId('media-detail-folder-new'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-detail-folder-form'),
+      freeWhilePending: ['[data-testid="media-detail-cancel"]'],
+      change: async (screen) => {
+        await screen.getByTestId('media-detail-folder-new').click();
+        await screen.getByTestId('media-detail-folder-form-name').fill('Winter');
+      },
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-detail-folder-form-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('media-detail-folder-form-name')),
+      saveButton: (screen) => screen.getByTestId('media-detail-folder-form-create'),
+      answer: WINTER,
+      unsaved: (screen) => typedIn(screen.getByTestId('media-detail-folder-form-name')) !== '',
+      failureTitle: 'The folder was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      // The new folder becomes the file's folder in the draft, which is then unsaved.
+      leavesUnsaved: true,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('media-detail-folder-control')).toHaveValue(ID(41));
+      },
+      shownAfterSave: () => '',
+    },
+  ],
+  'features/shared/TagsDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the tags dialog: saving the tags',
+      path: '/screens',
+      at: '/screens',
+      element: () => <TagsDialogHost />,
+      serve: serveTagsDialog,
+      field: (screen) => screen.getByRole('option', { name: 'First floor' }),
+      formRoot: (screen) => screen.getByTestId('screens-tags'),
+      change: (screen) => screen.getByRole('option', { name: 'First floor' }).click(),
+      changeAgain: (screen) => screen.getByRole('option', { name: 'Ground floor' }).click(),
+      // The ticks while the list is shown; the screens that failed once it lists them.
+      read: (screen) => failedNames(screen) ?? selectedOptions(screen.getByRole('option')),
+      // "Save tags", until the failure list replaces it with "Try again".
+      saveButton: (screen) =>
+        either(screen.getByTestId('screens-tags-save'), screen.getByTestId('screens-tags-retry')),
+      answer: (args) => ({ ...DISPLAY, tagIds: bodyOf(args, 1)['tagIds'] }),
+      // A change to save, or a failed screen to try again.
+      unsaved: (screen) =>
+        offered(screen.getByTestId('screens-tags-save')) ||
+        screen.getByTestId('screens-tags-retry').query() !== null,
+      failureTitle: 'The screen was not updated',
+      afterFailure: () => DISPLAY.name,
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+  ],
+  'features/shared/MoveToFolderDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the move dialog: moving a file',
+      path: '/media',
+      at: '/media',
+      element: () => <MoveHost />,
+      serve: serveMoveDialog,
+      field: (screen) => screen.getByTestId('media-library-move-dialog-folder').first(),
+      formRoot: (screen) => screen.getByTestId('media-library-move-dialog'),
+      change: (screen) => screen.getByTestId('media-library-move-dialog-folder').first().click(),
+      changeAgain: (screen) => screen.getByTestId('media-library-move-dialog-root').click(),
+      read: (screen) =>
+        failedNames(screen) ??
+        chosenRows(screen.getByTestId(/^media-library-move-dialog-(root|folder)$/)),
+      // "Move here", until the failure list replaces it with "Try again".
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-confirm'),
+          screen.getByTestId('media-library-move-dialog-retry'),
+        ),
+      answer: (args) => ({ ...IMAGE, folderId: bodyOf(args, 1)['folderId'] }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('media-library-move-dialog-confirm')) ||
+        screen.getByTestId('media-library-move-dialog-retry').query() !== null,
+      failureTitle: 'The file was not moved',
+      afterFailure: () => IMAGE.name,
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+    {
+      // The small "New folder" form left open: a folder made during the move could not become
+      // the place chosen, so it takes nothing until the move answers.
+      form: 'form',
+      name: 'the move dialog: moving a file with "New folder" open',
+      path: '/media',
+      at: '/media',
+      element: () => <MoveHost />,
+      serve: serveMoveDialog,
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-new-form-name'),
+          screen.getByTestId('media-library-move-dialog-new'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-library-move-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('media-library-move-dialog-new').click();
+        await screen.getByTestId('media-library-move-dialog-new-form-name').fill('Winter');
+        await screen.getByTestId('media-library-move-dialog-folder').first().click();
+      },
+      // Another name, and Enter, which creates the folder.
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-library-move-dialog-new-form-name'), ' 2{Enter}'),
+      read: (screen) =>
+        failedNames(screen) ??
+        `${chosenRows(screen.getByTestId(/^media-library-move-dialog-(root|folder)$/))} ${typedIn(
+          screen.getByTestId('media-library-move-dialog-new-form-name'),
+        )}`,
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-confirm'),
+          screen.getByTestId('media-library-move-dialog-retry'),
+        ),
+      answer: (args) => ({ ...IMAGE, folderId: bodyOf(args, 1)['folderId'] }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('media-library-move-dialog-confirm')) ||
+        screen.getByTestId('media-library-move-dialog-retry').query() !== null,
+      failureTitle: 'The file was not moved',
+      afterFailure: () => IMAGE.name,
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+  ],
+  'features/playlists/list/AssignToScreens.tsx': [
+    {
+      form: 'form',
+      name: 'the playlists list: assigning to screens',
+      path: '/playlists',
+      at: '/playlists',
+      element: () => <AssignHost />,
+      serve: serveScreenPicker,
+      field: (screen) => screen.getByTestId('playlists-assign-picker-option').first(),
+      formRoot: (screen) => screen.getByTestId('playlists-assign-picker'),
+      // The search chooses what the picker lists.
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: (screen) => screen.getByTestId('playlists-assign-picker-option').first().click(),
+      changeAgain: (screen) => screen.getByTestId('playlists-assign-picker-option').first().click(),
+      // The ticks while the picker is shown; the screens that failed once the result lists them.
+      read: (screen) => {
+        const failed = screen.container.querySelectorAll('[data-outcome="failed"] .tx-strong');
+        if (failed.length > 0) return [...failed].map((name) => name.textContent).join(', ');
+        return chosenRows(screen.getByTestId('playlists-assign-picker-option'));
+      },
+      // The picker's button, until the result replaces the picker with its "Try again".
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('playlists-assign-picker-confirm'),
+          screen.getByTestId('playlists-assign-retry'),
+        ),
+      answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('playlists-assign-picker-confirm')) ||
+        screen.getByTestId('playlists-assign-retry').query() !== null,
+      failureTitle: 'No screen was changed. The reason is next to each screen below.',
+      afterFailure: () => DISPLAY.name,
+      refreshesPush: true,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The result lists the screen as assigned.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId(`playlists-assign-row-${DISPLAY.id}`))
+          .toHaveAttribute('data-outcome', 'assigned');
+      },
+    },
+  ],
+  'features/playlists/editor/PushCard.tsx': [
+    {
+      form: 'assign',
+      name: 'the playlist editor: assigning to screens',
+      path: '/playlists/:id',
+      at: `/playlists/${PLAYLIST.id}`,
+      element: () => <PlaylistEditor initial={PLAYLIST} />,
+      serve: (held) => {
+        vi.mocked(api.listMedia).mockResolvedValue({
+          items: [IMAGE],
+          storage: { usedBytes: 0, limitBytes: 1_000_000 },
+        });
+        vi.mocked(api.listApps).mockResolvedValue([]);
+        vi.mocked(api.listTags).mockResolvedValue([]);
+        vi.mocked(api.listFolders).mockResolvedValue([]);
+        serveScreenPicker(held);
+      },
+      field: (screen) =>
+        either(
+          screen.getByTestId('playlist-editor-assign-picker-option').first(),
+          screen.getByTestId('playlist-editor-assign'),
+        ),
+      formRoot: (screen) => screen.getByTestId('playlist-editor-assign-picker'),
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: async (screen) => {
+        await screen.getByTestId('playlist-editor-assign').click();
+        await screen.getByTestId('playlist-editor-assign-picker-option').first().click();
+      },
+      changeAgain: (screen) =>
+        screen.getByTestId('playlist-editor-assign-picker-option').first().click(),
+      // The ticks while the picker is open; the screens that failed once the card lists them.
+      read: (screen) =>
+        failedNames(screen) ??
+        chosenRows(screen.getByTestId('playlist-editor-assign-picker-option')),
+      // The picker's button, and "Assign to screens" once the picker has closed.
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('playlist-editor-assign-picker-confirm'),
+          screen.getByTestId('playlist-editor-assign'),
+        ),
+      answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('playlist-editor-assign-picker-confirm')) ||
+        failedNames(screen) !== null,
+      failureTitle: 'The screen was not assigned',
+      afterFailure: () => DISPLAY.name,
+      refreshesPush: true,
+      guard: 'pending',
+      // The picker closes once the save went through.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('playlist-editor-assign-picker-option').first())
+          .not.toBeInTheDocument();
+      },
+      shownAfterSave: () => '',
+      leave: leaveByRouter,
+    },
+  ],
+  'features/displays/list/ScreensList.tsx': [
+    {
+      form: 'assignment',
+      name: 'the screens list: assigning a playlist',
+      path: '/screens',
+      at: '/screens',
+      element: () => <ScreensList />,
+      serve: (held) => {
+        vi.mocked(api.listDisplays).mockResolvedValue([DISPLAY]);
+        vi.mocked(api.listSites).mockResolvedValue([SITE]);
+        vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+        vi.mocked(api.listTags).mockResolvedValue([LOBBY_TAG, FOYER_TAG]);
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        vi.mocked(api.patchDisplay).mockImplementation(
+          (...args) => held.read(...args) as Promise<DisplayDto>,
+        );
+      },
+      field: (screen) =>
+        either(
+          screen.getByTestId('screens-assign-option').first(),
+          screen.getByRole('button', { name: 'Actions for Lobby' }),
+        ),
+      formRoot: (screen) => screen.getByTestId('screens-assign'),
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: async (screen) => {
+        await screen.getByRole('button', { name: 'Actions for Lobby' }).click();
+        await screen.getByRole('menuitem', { name: 'Assign content' }).click();
+        await screen.getByTestId('screens-assign-option').first().click();
+      },
+      changeAgain: (screen) => screen.getByTestId('screens-assign-option').nth(1).click(),
+      read: (screen) => chosenRows(screen.getByTestId('screens-assign-option')),
+      saveButton: (screen) => screen.getByTestId('screens-assign-confirm'),
+      answer: (args) => ({
+        ...DISPLAY,
+        assignedPlaylist: { id: bodyOf(args, 1)['assignedPlaylistId'], name: 'Foyer loop' },
+      }),
+      unsaved: (screen) => offered(screen.getByTestId('screens-assign-confirm')),
+      failureTitle: 'The playlist was not assigned',
+      refreshesPush: true,
+      guard: 'pending',
+      pageGuard: false,
+      // The picker closes once the save went through.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('screens-assign-option').first())
+          .not.toBeInTheDocument();
+      },
+      shownAfterSave: () => '',
+      leave: leaveByRouter,
+    },
+  ],
+  'features/media/library/AddToPlaylist.tsx': [
+    {
+      form: 'form',
+      name: 'the media library: adding a file to a playlist',
+      path: '/media',
+      at: '/media',
+      element: () => <AddToPlaylistHost />,
+      serve: (held) => {
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        // The playlist is read afresh, then saved whole with the file at the end.
+        vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
+        vi.mocked(api.replacePlaylist).mockImplementation(
+          (...args) => held.read(...args) as Promise<PlaylistDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('media-library-playlist-picker-option').first(),
+      formRoot: (screen) => screen.getByTestId('media-library-playlist-picker'),
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: (screen) =>
+        screen.getByTestId('media-library-playlist-picker-option').first().click(),
+      changeAgain: (screen) =>
+        screen.getByTestId('media-library-playlist-picker-option').nth(1).click(),
+      read: (screen) => chosenRows(screen.getByTestId('media-library-playlist-picker-option')),
+      saveButton: (screen) => screen.getByTestId('media-library-playlist-picker-confirm'),
+      answer: () => PLAYLIST,
+      unsaved: (screen) => offered(screen.getByTestId('media-library-playlist-picker-confirm')),
+      failureTitle: 'The file was not added',
+      refreshesPush: true,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+  ],
+  'features/media/detail/useAddToPlaylist.tsx': [
+    {
+      form: 'form',
+      name: 'the media details page: adding the file to a playlist',
+      path: '/media/:id',
+      at: `/media/${IMAGE.id}`,
+      element: () => <MediaDetailPage />,
+      serve: serveMediaPage,
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-detail-playlist-picker-option').first(),
+          screen.getByTestId('media-detail-add-to-playlist'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-detail-playlist-picker'),
+      freeWhilePending: ['.tx-shared-picker-search', '[data-testid="media-detail-cancel"]'],
+      change: async (screen) => {
+        await screen.getByTestId('media-detail-add-to-playlist').click();
+        await screen.getByTestId('media-detail-playlist-picker-option').first().click();
+      },
+      changeAgain: (screen) =>
+        screen.getByTestId('media-detail-playlist-picker-option').nth(1).click(),
+      read: (screen) => chosenRows(screen.getByTestId('media-detail-playlist-picker-option')),
+      saveButton: (screen) => screen.getByTestId('media-detail-playlist-picker-confirm'),
+      answer: () => PLAYLIST,
+      unsaved: (screen) => offered(screen.getByTestId('media-detail-playlist-picker-confirm')),
+      failureTitle: 'The file was not added',
+      refreshesPush: true,
+      guard: 'pending',
+      // The picker closes once the save went through.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('media-detail-playlist-picker-option').first())
+          .not.toBeInTheDocument();
+      },
+      shownAfterSave: () => '',
+      leave: leaveByRouter,
     },
   ],
 };

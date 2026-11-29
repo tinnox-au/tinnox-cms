@@ -4,7 +4,7 @@ import { FolderPlus } from '../../ui/icons.ts';
 import { Button, cx, ErrorNotice, Select } from '../../ui/index.ts';
 import { NewFolderForm } from './NewFolderForm.tsx';
 import './shared.css';
-import type { FoldersResource } from './useFolders.ts';
+import type { FoldersResource, NewFolderForm as NewFolder } from './useFolders.ts';
 
 export interface FolderSelectProps {
   /** The page's folders, from `useFolders()`. */
@@ -14,8 +14,12 @@ export interface FolderSelectProps {
   /** Nothing is saved: the page sends the choice with its own Save. */
   readonly onChange: (folderId: string | null) => void;
   readonly disabled?: boolean;
-  /** Offers "New folder" beside the list. Default true. */
-  readonly allowCreate?: boolean;
+  /**
+   * Offers "New folder" beside the list: the name and its save, from `useNewFolder`, called by
+   * the page above its `EditorPage`; its `onCreated` makes the new folder the choice. Leave it
+   * out for a role that may not create folders.
+   */
+  readonly create?: NewFolder;
   /** Default `shared-folder-select`. */
   readonly testId?: string;
   /** From a `Field`: `{(control) => <FolderSelect {...control} … />}`. */
@@ -33,7 +37,7 @@ const MISSING_LABEL = 'Folder not found';
 
 /**
  * Chooses a folder, or the root of the library, from the native select, and can make a new
- * folder on the spot: the new folder becomes the choice. If the folders cannot be loaded it
+ * folder on the spot: the new folder becomes the choice (the page does that in `create`). If the folders cannot be loaded it
  * says so with the API error code and a way to try again; the current choice is kept.
  */
 export function FolderSelect({
@@ -41,7 +45,7 @@ export function FolderSelect({
   value,
   onChange,
   disabled = false,
-  allowCreate = true,
+  create,
   testId = 'shared-folder-select',
   className,
   ...control
@@ -73,7 +77,8 @@ export function FolderSelect({
           ref={selectRef}
           width="md"
           value={value ?? ROOT_VALUE}
-          disabled={disabled || loading || folders.status === 'error'}
+          // The folder being created becomes the choice when it answers: no other choice meanwhile.
+          disabled={disabled || loading || folders.status === 'error' || create?.pending === true}
           data-testid={`${testId}-control`}
           onChange={(event) => {
             onChange(event.target.value === ROOT_VALUE ? null : event.target.value);
@@ -93,7 +98,7 @@ export function FolderSelect({
             </>
           )}
         </Select>
-        {allowCreate && !creating && (
+        {create !== undefined && !creating && (
           <Button
             variant="ghost"
             icon={FolderPlus}
@@ -114,15 +119,14 @@ export function FolderSelect({
           onRetry={folders.reload}
         />
       )}
-      {creating && (
+      {create !== undefined && creating && (
         <NewFolderForm
           folders={folders}
+          form={create}
+          // The page's own save is on its way: a folder made now could not become the choice.
+          heldBy={disabled}
           testId={`${testId}-form`}
-          onCancel={closeForm}
-          onCreated={(folder) => {
-            onChange(folder.id);
-            closeForm();
-          }}
+          onClose={closeForm}
         />
       )}
     </div>

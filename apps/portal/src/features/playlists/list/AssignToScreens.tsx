@@ -2,6 +2,8 @@ import type { DisplayDto, PlaylistSummaryDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { isRoleRefusal } from '../../../api/client.ts';
 import { api } from '../../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { useOpening } from '../../../hooks/useOpening.ts';
 import { anyHasOtherContent, CONTENT_REPLACED_NOTE } from '../../../lib/assignedContent.ts';
 import { mergeBulkOutcomes, runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import {
@@ -29,6 +31,26 @@ import './playlistsList.css';
 
 type AssignOutcome = BulkOutcome<DisplayDto, DisplayDto>;
 
+/** What one press of the picker's button or "Try again" sends. */
+interface AssignRun {
+  readonly playlist: PlaylistSummaryDto;
+  readonly displays: readonly DisplayDto[];
+  /** The run whose failed screens are tried again; null for a first run. */
+  readonly earlier: AssignOutcome | null;
+}
+
+/** What a run answers: each screen succeeded or failed by itself, so it never rejects. */
+interface AssignAnswer {
+  readonly attempt: AssignOutcome;
+  readonly outcome: AssignOutcome;
+}
+
+/** The result shown after the picker: null while the screens are being chosen. */
+type AssignResult = AssignOutcome | null;
+const NO_RESULT: AssignResult = null;
+const resultOf = (stored: AssignResult) => stored;
+const nothingUnsaved = () => false;
+
 export interface AssignToScreensProps {
   /** The playlist to assign; null keeps both dialogs closed. */
   readonly playlist: PlaylistSummaryDto | null;
@@ -52,31 +74,40 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
   const open = playlist !== null;
   // The playlist of this opening; it stays while a dialog fades out.
   const [shown, setShown] = useState<PlaylistSummaryDto | null>(playlist);
-  const [outcome, setOutcome] = useState<AssignOutcome | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (playlist !== null) {
-      setShown(playlist);
-      setOutcome(null);
-      setBusy(false);
-    }
-  }
+  if (playlist !== null && playlist !== shown) setShown(playlist);
+  // One draft per opening: the result of the last run. The run is one save, a PATCH per screen
+  // one after another; a screen that failed is part of the answer, not a rejection (adoption
+  // plan step 41).
+  const form = useDraftSave({
+    name: null,
+    saved: NO_RESULT,
+    draftOf: resultOf,
+    isDirty: nothingUnsaved,
+    guard: 'pending',
+    subject: useOpening(open),
+    save: async ({ value }: Submitted<AssignResult, AssignResult, AssignRun>) => {
+      const attempt = await runInSequence(value.displays, (display) =>
+        api.patchDisplay(display.id, { assignedPlaylistId: value.playlist.id }),
+      );
+      const outcome = value.earlier === null ? attempt : mergeBulkOutcomes(value.earlier, attempt);
+      return { attempt, outcome } satisfies AssignAnswer;
+    },
+    draftAfterSave: ({ outcome }) => outcome,
+    // What is waiting to be pushed has changed, also when the page was left.
+    onSavedAnywhere: ({ attempt }) => {
+      if (attempt.done.length > 0) push.refresh();
+    },
+    // The list's "Screens" count has changed.
+    onSaved: ({ attempt }) => {
+      if (attempt.done.length > 0) onAssigned();
+    },
+  });
+  const outcome = form.draft;
+  const busy = form.pending;
 
-  const assign = async (displays: readonly DisplayDto[], earlier: AssignOutcome | null) => {
-    if (shown === null || busy || displays.length === 0) return;
-    setBusy(true);
-    const attempt = await runInSequence(displays, (display) =>
-      api.patchDisplay(display.id, { assignedPlaylistId: shown.id }),
-    );
-    setBusy(false);
-    setOutcome(earlier === null ? attempt : mergeBulkOutcomes(earlier, attempt));
-    if (attempt.done.length > 0) {
-      // What is waiting to be pushed has changed, and so has the list's "Screens" count.
-      push.refresh();
-      onAssigned();
-    }
+  const assign = (displays: readonly DisplayDto[], earlier: AssignOutcome | null) => {
+    if (shown === null || displays.length === 0) return;
+    form.submit({ playlist: shown, displays, earlier });
   };
 
   const done = outcome?.done ?? [];
@@ -120,9 +151,9 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
             ? 'Already has this playlist'
             : null
         }
-        busy={busy}
+        drafts={[form]}
         onConfirm={(displays) => {
-          void assign(displays, null);
+          assign(displays, null);
         }}
         testId="playlists-assign-picker"
       />
@@ -132,7 +163,7 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
         onClose={onClose}
         title={assignResultTitle(done.length, failed.length)}
         size="md"
-        busy={busy}
+        drafts={[form]}
         footer={
           <>
             <Button
@@ -147,7 +178,7 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
                 variant={done.length === 0 ? 'primary' : 'secondary'}
                 busy={busy}
                 onClick={() => {
-                  void assign(
+                  assign(
                     failed.map((failure) => failure.item),
                     outcome,
                   );

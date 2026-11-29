@@ -1,8 +1,14 @@
-import { ABSOLUTE, type LayoutDto, type PlaylistSummaryDto } from '@tinnox/contracts';
+import {
+  ABSOLUTE,
+  type LayoutDto,
+  type LayoutInput,
+  type PlaylistSummaryDto,
+} from '@tinnox/contracts';
 import { useId, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   BAND_PERCENT,
@@ -22,7 +28,6 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
-import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
 import {
@@ -45,7 +50,6 @@ import {
 } from '../../ui/index.ts';
 import { usePush } from '../push/PushContext.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
-import { useLeaveGuard } from '../shared/useLeaveGuard.tsx';
 import { DeleteLayoutDialog } from './DeleteLayoutDialog.tsx';
 import { LayoutPreview } from './LayoutPreview.tsx';
 import { LayoutZoneFields } from './LayoutZoneFields.tsx';
@@ -63,6 +67,12 @@ export interface LayoutEditorProps {
 function usedPlaylistNames(layout: LayoutDto): ReadonlyMap<string, string> {
   return new Map(layout.zones.map((zone) => [zone.playlist.id, zone.playlist.name]));
 }
+
+/** One save of the editor: the draft as typed, the layout it was edited from, the body sent. */
+type SentLayout = Submitted<LayoutDto, LayoutDraft, LayoutInput>;
+
+const layoutChanged = (draft: LayoutDraft, layout: LayoutDto): boolean =>
+  layoutIsDirty(layout, draft);
 
 /**
  * The editor of one layout (docs/portal-v2/stage-b.md, slice 4, section 7): the name and the
@@ -83,31 +93,10 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState<LayoutDraft>(() => layoutDraftFromDto(initial));
   const [errors, setErrors] = useState<LayoutErrors>(NO_LAYOUT_ERRORS);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState<LayoutDto | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
-
-  const options = useMemo(() => playlistsByName(playlists), [playlists]);
-  const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
-  const playlistNames = useMemo(
-    () => new Map([...knownNames, ...options.map((p) => [p.id, p.name] as const)]),
-    [knownNames, options],
-  );
-
-  const dirty = layoutIsDirty(saved, draft);
-  // Until the save answers, the changes are not safe: it can still fail (FCX-04).
-  const guard = useLeaveGuard(dirty && !readOnly, saved.name, saving);
-  const locked = saving || readOnly;
-  const entries = layoutErrorEntries(errors, draft);
-  const preset = draft.bandPercent !== null;
-
-  const focusControl = (testId: string) => {
-    formRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
-  };
 
   const focusSummary = () => {
     // After the summary has rendered.
@@ -116,9 +105,54 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     });
   };
 
+  // The draft, its save and the leave protection: while the save is on its way nothing changes
+  // the draft, and leaving asks until it has answered (FCX-03, FCX-04).
+  const form = useDraftSave({
+    name: saved.name,
+    saved,
+    draftOf: layoutDraftFromDto,
+    isDirty: layoutChanged,
+    readOnly,
+    save: ({ base, value }: SentLayout) => api.replaceLayout(base.id, value),
+    // Screens that use it now differ from what they were pushed, also when the page was left.
+    onSavedAnywhere: push.refresh,
+    onSaved: (layout) => {
+      setSaved(layout);
+      toast.success('Layout saved', {
+        detail: 'Screens that use it show Changes waiting until you push.',
+      });
+    },
+    onFailed: (error, sent) => {
+      if (
+        isApiRequestError(error) &&
+        error.code === 'validation_failed' &&
+        error.details.length > 0
+      ) {
+        setErrors(layoutErrorsFromApi(error.details, sent.draft));
+        focusSummary();
+      }
+    },
+  });
+  const { draft, dirty, locked } = form;
+  const saving = form.pending;
+
+  const options = useMemo(() => playlistsByName(playlists), [playlists]);
+  const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
+  const playlistNames = useMemo(
+    () => new Map([...knownNames, ...options.map((p) => [p.id, p.name] as const)]),
+    [knownNames, options],
+  );
+
+  const entries = layoutErrorEntries(errors, draft);
+  const preset = draft.bandPercent !== null;
+
+  const focusControl = (testId: string) => {
+    formRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`)?.focus();
+  };
+
   const change = (slot: 'name' | 'description' | 'bandPercent' | number, next: LayoutDraft) => {
-    if (locked) return;
-    setDraft(next);
+    // Refused while the save is on its way, and for a role that may not change the layout.
+    if (!form.edit(next)) return;
     setErrors(withoutLayoutError(errors, slot));
   };
 
@@ -134,37 +168,12 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     const result = validateLayoutDraft(draft);
     if (!result.ok) {
       setErrors(result.errors);
-      setSaveError(null);
+      form.dismissFailure();
       focusSummary();
       return;
     }
     setErrors(NO_LAYOUT_ERRORS);
-    setSaving(true);
-    setSaveError(null);
-    const sentFrom = draft;
-    api.replaceLayout(saved.id, result.value).then(
-      (layout) => {
-        setSaved(layout);
-        setDraft(layoutDraftFromDto(layout));
-        setSaving(false);
-        toast.success('Layout saved', {
-          detail: 'Screens that use it show Changes waiting until you push.',
-        });
-        push.refresh();
-      },
-      (error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-        if (
-          isApiRequestError(error) &&
-          error.code === 'validation_failed' &&
-          error.details.length > 0
-        ) {
-          setErrors(layoutErrorsFromApi(error.details, sentFrom));
-          focusSummary();
-        }
-      },
-    );
+    form.submit(result.value);
   };
 
   const submit = (event: SyntheticEvent) => {
@@ -175,7 +184,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   return (
     <EditorPage
-      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
+      drafts={[form]}
       title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
       back={LAYOUTS_BACK}
       status={
@@ -249,13 +258,11 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         data-testid="layout-editor"
       >
         {readOnly && <ReadOnlyNote>You can view this layout. Editors make changes.</ReadOnlyNote>}
-        {saveError !== null && (
+        {form.failure !== null && (
           <ErrorNotice
-            error={saveError}
+            error={form.failure.error}
             title="The changes were not saved"
-            onDismiss={() => {
-              setSaveError(null);
-            }}
+            onDismiss={form.dismissFailure}
           />
         )}
         {entries.length > 0 && (
@@ -411,14 +418,13 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           <LayoutPreview zones={draftZones(draft)} preset={preset} playlistNames={playlistNames} />
         </div>
       </form>
-      {guard.dialog}
       <DeleteLayoutDialog
         layout={deleting}
         onClose={() => {
           setDeleting(null);
         }}
         onDeleted={(layout) => {
-          guard.release();
+          form.release();
           void navigate('/layouts');
           toast.success(`${layout.name} deleted`);
         }}

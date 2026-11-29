@@ -1,6 +1,7 @@
 import type { DeliveryStatusView, DisplayDto } from '@tinnox/contracts';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../api/index.ts';
+import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { isAbort, isApiRequestError } from '../../api/client.ts';
 import { assignedContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
@@ -56,6 +57,11 @@ export interface ScreenPickerDialogProps {
   readonly disabledReason?: (display: DisplayDto) => string | null;
   /** The caller is saving: the dialog cannot be dismissed and the button shows it. */
   readonly busy?: boolean;
+  /**
+   * The caller's draft, from `useDraftSave`: while its save is pending the dialog is `busy`, and
+   * the browser asks before a reload (`Dialog`'s `drafts`). Give it instead of `busy`.
+   */
+  readonly drafts?: readonly AnyDraftSave[];
   /** What the caller's save threw. Shown in the dialog with the API error code. */
   readonly error?: unknown;
   /** Title of that error: "The playlist was not assigned". */
@@ -114,11 +120,13 @@ export function ScreenPickerDialog({
   confirmLabel,
   initialSelectedIds,
   disabledReason,
-  busy = false,
+  busy: busyGiven = false,
+  drafts,
   error = null,
   errorTitle = 'The change was not saved',
   testId = 'shared-screen-picker',
 }: ScreenPickerDialogProps) {
+  const busy = busyGiven || savesPending(drafts);
   const groupName = useId();
   const canAddScreen = useCan('screen.setup');
   const { state, reload } = useLoadWhileOpen(open, loadScreens);
@@ -182,6 +190,7 @@ export function ScreenPickerDialog({
       description={typeof description === 'function' ? description(chosen) : description}
       size="md"
       busy={busy}
+      drafts={drafts}
       footerStart={
         multiple && state.status === 'ready' && displays.length > 0 ? (
           <span aria-live="polite" data-testid={`${testId}-count`}>

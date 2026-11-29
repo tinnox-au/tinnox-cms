@@ -23,7 +23,7 @@ const TAGS: TagsResource = {
   error: null,
   refreshError: null,
   reload: () => undefined,
-  createTag: () => Promise.reject(new Error('not in this test')),
+  added: () => undefined,
 };
 
 describe('TagPicker: read-only', () => {

@@ -6,7 +6,7 @@ import { ChevronDown, ChevronUp, Tags } from '../../ui/icons.ts';
 import { Button, Chip, ChipList, cx, Skeleton } from '../../ui/index.ts';
 import './shared.css';
 import { TagChecklist } from './TagChecklist.tsx';
-import type { TagsResource } from './useTags.ts';
+import type { NewTagForm, TagsResource } from './useTags.ts';
 
 export interface TagPickerProps {
   /** The page's tags, from `useTags(scope)`. Tags created in the picker are created in its scope. */
@@ -23,8 +23,12 @@ export interface TagPickerProps {
    * "Add or remove tags" toggle, which would offer what the role cannot do (SCR-18). Default false.
    */
   readonly readOnly?: boolean;
-  /** False when the role may not create tags in this scope: the list searches only. Default true. */
-  readonly allowCreate?: boolean;
+  /**
+   * Offers "Create tag" in the list: the create and its save, from `useNewTag`, called by the
+   * page above its `EditorPage`; its `onCreated` adds the new tag to the draft. Leave it out for
+   * a role that may not create tags in this scope: the list searches only.
+   */
+  readonly create?: NewTagForm;
   /**
    * Starts as the chosen chips and an "Add or remove tags" button that opens the list, for a
    * form where the list should not take room until it is wanted. Default false: the list is
@@ -44,7 +48,7 @@ export interface TagPickerProps {
 /**
  * Chooses the tags of one item: the chosen tags as removable chips, and a searchable list
  * with ticks. A name that is not a tag yet can be created on the spot, in a chosen colour;
- * the new tag is added to the item's draft. One item carries at most 50 tags.
+ * the page adds the new tag to the item's draft (`create`). One item carries at most 50 tags.
  */
 export function TagPicker({
   tags,
@@ -53,7 +57,7 @@ export function TagPicker({
   label = 'Tags',
   disabled = false,
   readOnly = false,
-  allowCreate = true,
+  create,
   collapsible = false,
   testId = 'shared-tag-picker',
   id,
@@ -137,10 +141,7 @@ export function TagPicker({
             tags={tags}
             stateOf={(tagId) => (chosenIds.has(tagId) ? 'all' : 'none')}
             onToggle={toggle}
-            onCreated={(tag) => {
-              if (!chosenIds.has(tag.id)) onChange([...value, tag.id]);
-            }}
-            allowCreate={allowCreate}
+            create={create}
             disabled={disabled}
             atLimit={atLimit}
             testId={`${testId}-checklist`}

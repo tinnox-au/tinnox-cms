@@ -3,6 +3,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../../api/client.ts';
 import { api } from '../../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
 import {
   draftFromMedia,
@@ -21,20 +22,25 @@ import {
   staleListsAfterSave,
 } from '../../../lib/mediaDetailState.ts';
 import { useCan, useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
-import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, ListPlus } from '../../../ui/icons.ts';
 import { Button, Icon, MenuItem, useToast } from '../../../ui/index.ts';
-import { useFolders, useTags } from '../../shared/index.ts';
+import { useFolders, useNewFolder, useNewTag, useTags } from '../../shared/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { MediaDetailForm } from './MediaDetailForm.tsx';
 import { MediaDetailsCard } from './MediaDetailsCard.tsx';
 import { SaveSplit } from './SaveSplit.tsx';
 import { useAddToPlaylist } from './useAddToPlaylist.tsx';
-import { useLeaveGuard } from '../../shared/useLeaveGuard.tsx';
 import { usePush } from '../../push/PushContext.tsx';
 import { useMediaDelete } from './useMediaDelete.tsx';
 import './media-detail.css';
+
+/** What one save sends: the changed fields, and whether "Save and add to playlist" pressed it. */
+interface MediaSave {
+  readonly patch: MediaPatch;
+  /** Open "Add to playlist" once the save has gone through. */
+  readonly thenAdd: boolean;
+}
 
 export interface MediaEditorProps {
   /** The item as last read or saved; ready. */
@@ -67,21 +73,12 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
   const readOnly = !useCanAtMount('content.write');
   const canDelete = useCan('media.delete');
 
-  const [draft, setDraft] = useState<MediaDetailDraft>(() => draftFromMedia(media));
-  const [base, setBase] = useState(media);
   const [errors, setErrors] = useState<MediaDetailErrors>(NO_MEDIA_DETAIL_ERRORS);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<unknown>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
-
-  // A newer copy of the item (from the page) replaces an untouched draft; a draft with
-  // changes is kept, and compared with the newer copy from now on.
-  if (media !== base) {
-    setBase(media);
-    if (!isDraftDirty(draft, base, limits)) setDraft(draftFromMedia(media));
-  }
-
-  const dirty = isDraftDirty(draft, media, limits);
+  const isDirty = useCallback(
+    (draft: MediaDetailDraft, stored: MediaDto) => isDraftDirty(draft, stored, limits),
+    [limits],
+  );
 
   const loadUsage = useCallback(
     (signal: AbortSignal) => api.getMediaUsage(media.id, signal),
@@ -90,12 +87,64 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
   const usage = useLoad(loadUsage);
   const usageData = usage.state.status === 'ready' ? usage.state.data : null;
 
-  // Until the save answers, the changes are not safe: it can still fail (FCX-04).
-  const guard = useLeaveGuard(dirty && !readOnly, media.name, saving);
+  // The draft, its save and the leave protection. The item is the page's: a newer copy from
+  // the page shows through an untouched draft, and a draft with changes is compared with it.
+  // While the save is on its way nothing changes the draft, and leaving asks until it has
+  // answered (FCX-03, FCX-04).
+  const form = useDraftSave({
+    name: media.name,
+    saved: media,
+    draftOf: draftFromMedia,
+    isDirty,
+    readOnly,
+    save: ({ base, value }: Submitted<MediaDto, MediaDetailDraft, MediaSave>) =>
+      api.patchMedia(base.id, value.patch),
+    // A new availability window changes what a push would send, also when the page was left.
+    onSavedAnywhere: (_saved, { value }) => {
+      if (value.patch.availableFrom !== undefined) push.refresh();
+    },
+    onSaved: (saved, { value }) => {
+      onSaved(saved);
+      const stale = staleListsAfterSave(value.patch);
+      if (stale.tags) tags.reload();
+      if (stale.folders) folders.reload();
+      toast.success('Changes saved');
+      if (value.thenAdd) addition.open();
+    },
+    onFailed: (error, { value }) => {
+      if (!isApiRequestError(error)) return;
+      const fieldErrors = fieldErrorsFromApi(error.details);
+      if (Object.keys(fieldErrors).length > 0) setErrors(fieldErrors);
+      if (saveRefusalNeedsReload(error, value.patch)) {
+        tags.reload();
+        folders.reload();
+      }
+    },
+  });
+  const { draft, dirty } = form;
+  const saving = form.pending;
+  // A tag or a folder created in the pickers joins the draft when it answers. Kept here with
+  // the draft, so leaving asks while one is on its way (FCX-04).
+  const newTag = useNewTag(tags, {
+    readOnly,
+    onCreated: (created) => {
+      const current = form.draft;
+      if (!current.tagIds.includes(created.id)) {
+        form.edit({ ...current, tagIds: [...current.tagIds, created.id] });
+      }
+    },
+  });
+  const newFolder = useNewFolder(folders, {
+    readOnly,
+    onCreated: (created) => {
+      form.edit({ ...form.draft, folderId: created.id });
+    },
+  });
+
   const remove = useMediaDelete({
     media,
     usage: usageData,
-    onDeleted: guard.release,
+    onDeleted: form.release,
     onRefused: usage.reload,
   });
   const addition = useAddToPlaylist({
@@ -106,8 +155,8 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
   });
 
   const change = (field: MediaDetailField, next: MediaDetailDraft) => {
-    if (readOnly) return;
-    setDraft(next);
+    // Refused while the save is on its way, and for a role that may not change media.
+    if (!form.edit(next)) return;
     // The order message sits on Available until but is fixed from either side.
     setErrors((current) =>
       withoutError(
@@ -124,56 +173,30 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
     });
   };
 
-  /** Saves the draft. Resolves true when the item as saved matches the draft. */
-  const save = async (): Promise<boolean> => {
-    if (readOnly || saving) return false;
+  /**
+   * Saves the draft. With `thenAdd` ("Save and add to playlist"), "Add to playlist" opens once
+   * the item as saved matches the draft: at once when there is nothing to send.
+   */
+  const save = (thenAdd: boolean) => {
+    if (readOnly || saving) return;
     const result = validateMediaDraft(draft, media, limits);
     if (!result.ok) {
       setErrors(result.errors);
-      setSaveError(null);
+      form.dismissFailure();
       focusSummary();
-      return false;
+      return;
     }
     setErrors(NO_MEDIA_DETAIL_ERRORS);
-    if (result.patch === null) return true;
-    const patch: MediaPatch = result.patch;
-    setSaving(true);
-    setSaveError(null);
-    try {
-      const saved = await api.patchMedia(media.id, patch);
-      setDraft(draftFromMedia(saved));
-      setBase(saved);
-      onSaved(saved);
-      const stale = staleListsAfterSave(patch);
-      if (stale.tags) tags.reload();
-      if (stale.folders) folders.reload();
-      toast.success('Changes saved');
-      // A new availability window changes what a push would send.
-      if (patch.availableFrom !== undefined) push.refresh();
-      return true;
-    } catch (error) {
-      setSaveError(error);
-      if (isApiRequestError(error)) {
-        const fieldErrors = fieldErrorsFromApi(error.details);
-        if (Object.keys(fieldErrors).length > 0) setErrors(fieldErrors);
-        if (saveRefusalNeedsReload(error, patch)) {
-          tags.reload();
-          folders.reload();
-        }
-      }
-      return false;
-    } finally {
-      setSaving(false);
+    if (result.patch === null) {
+      if (thenAdd) addition.open();
+      return;
     }
-  };
-
-  const saveAndAdd = async () => {
-    if (await save()) addition.open();
+    form.submit({ patch: result.patch, thenAdd });
   };
 
   return (
     <EditorPage
-      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
+      drafts={[form, newTag, newFolder, addition.form]}
       title={media.name}
       back={{ to: '/media', label: 'All media' }}
       status={
@@ -202,13 +225,13 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
               busy={saving}
               unavailableReason={dirty ? null : 'There are no changes to save'}
               onSave={() => {
-                void save();
+                save(false);
               }}
               menu={
                 <MenuItem
                   icon={ListPlus}
                   onSelect={() => {
-                    void saveAndAdd();
+                    save(true);
                   }}
                 >
                   Save and add to playlist
@@ -238,23 +261,22 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
             errors={errors}
             onChange={change}
             onSubmit={() => {
-              void save();
+              save(false);
             }}
             tags={tags}
             folders={folders}
+            newTag={newTag}
+            newFolder={newFolder}
             limits={limits}
             saving={saving}
             readOnly={readOnly}
-            saveError={saveError}
-            onDismissSaveError={() => {
-              setSaveError(null);
-            }}
+            saveError={form.failure?.error ?? null}
+            onDismissSaveError={form.dismissFailure}
             summaryRef={summaryRef}
             onDelete={canDelete ? remove.ask : undefined}
           />
         </div>
       </div>
-      {guard.dialog}
       {remove.dialog}
       {addition.dialog}
     </EditorPage>

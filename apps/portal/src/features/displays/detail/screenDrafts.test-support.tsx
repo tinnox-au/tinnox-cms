@@ -24,9 +24,11 @@ export function WithScreenDrafts({
     display,
     onChanged,
     onTagsStale: () => undefined,
+    onPaired: () => undefined,
     readOnly: {
       details: readOnly,
       canvas: readOnly,
+      pairing: readOnly,
       tags: readOnly,
       workingHours: readOnly,
       alerts: readOnly,

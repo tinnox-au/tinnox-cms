@@ -1,4 +1,4 @@
-import type { DisplayCreate, DisplayDto } from '@tinnox/contracts';
+import type { DisplayCreate, DisplayDto, PairingClaimResponse } from '@tinnox/contracts';
 import { useCallback } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -16,9 +16,12 @@ import { usePush } from '../../push/PushContext.tsx';
 export type DetailsForm = DraftSave<DisplayFormValues, DisplayCreate>;
 /** The content step: the id of the chosen playlist, or null while none is chosen. */
 export type ContentForm = DraftSave<string | null>;
+/** The pair step: the code as typed, sent as the normalised code. */
+export type PairingForm = DraftSave<string, string>;
 
 export interface WizardDrafts {
   readonly details: DetailsForm;
+  readonly pairing: PairingForm;
   readonly content: ContentForm;
 }
 
@@ -35,6 +38,8 @@ export interface WizardDraftsOptions {
   readonly onSaved: (display: DisplayDto) => void;
   /** The screen as `PATCH /api/displays/:id` answered after an assignment. */
   readonly onAssigned: (display: DisplayDto) => void;
+  /** The server accepted a pairing code for the screen. */
+  readonly onClaimed: (claim: PairingClaimResponse) => void;
 }
 
 /** Before the screen exists, anything typed into the details is unsaved too. */
@@ -46,16 +51,22 @@ const detailsDirty = (values: DisplayFormValues, display: DisplayDto | null) =>
 const typedName = (values: DisplayFormValues) =>
   values.name.trim() === '' ? null : values.name.trim();
 
+// A pairing code is not part of the screen: nothing is stored, and a claim that went through
+// leaves the field empty again.
+const NO_CODE = '';
+const codeOf = (stored: string) => stored;
+const codeTyped = (code: string) => code.trim() !== '';
+
 const assignedIdOf = (display: DisplayDto | null) => display?.assignedPlaylist?.id ?? null;
 const choiceDiffers = (chosen: string | null, display: DisplayDto | null) =>
   contentStepAction(chosen, assignedIdOf(display)) === 'assign';
 
 /**
- * The two drafts of the Add screen wizard and their saves, kept by the page so they outlive the
- * steps: a step that comes back while its save is on its way is still read-only, and the answer
- * settles only what was sent (FCX-03 in docs/reviews/2026-11-17-frontend-round-2). The address
+ * The three drafts of the Add screen wizard and their saves, kept by the page so they outlive
+ * the steps: a step that comes back while its save is on its way is still read-only, and the
+ * answer settles only what was sent (FCX-03 in docs/reviews/2026-11-17-frontend-round-2). The address
  * names the screen, so it is the `subject`: on another screen, or on the bare address again,
- * both drafts start from what is stored and an answer for the screen before is dropped.
+ * every draft starts from what is stored and an answer for the screen before is dropped.
  */
 export function useWizardDrafts({
   displayId,
@@ -64,6 +75,7 @@ export function useWizardDrafts({
   onCreated,
   onSaved,
   onAssigned,
+  onClaimed,
 }: WizardDraftsOptions): WizardDrafts {
   const toast = useToast();
   const push = usePush();
@@ -117,5 +129,21 @@ export function useWizardDrafts({
     onSaved: onAssigned,
   });
 
-  return { details, content };
+  // A claim, not a change of the screen. A typed code costs nothing to type again, so leaving
+  // asks only while it is being sent.
+  const pairing = useDraftSave({
+    name: display?.name ?? null,
+    subject,
+    saved: NO_CODE,
+    draftOf: codeOf,
+    isDirty: codeTyped,
+    guard: 'pending',
+    save: ({ value }: Submitted<string, string, string>) =>
+      display === null
+        ? Promise.reject(new Error('There is no screen to pair a player with.'))
+        : api.claimPairing(display.id, value),
+    onSaved: onClaimed,
+  });
+
+  return { details, pairing, content };
 }

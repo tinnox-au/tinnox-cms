@@ -1,4 +1,4 @@
-import type { DeliveryStatusView, DisplayDto } from '@tinnox/contracts';
+import type { DeliveryStatusView, DisplayDto, PairingClaimResponse } from '@tinnox/contracts';
 import { useCallback, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
@@ -16,7 +16,7 @@ import { useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
-import { useTags } from '../../shared/index.ts';
+import { useNewTag, useTags } from '../../shared/index.ts';
 import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.tsx';
 import { ContentCard } from './ContentCard.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
@@ -85,20 +85,37 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     onChanged({ display: next, site });
   };
 
-  // ---- Drafts and their saves, kept here so switching tabs keeps both (FCX-03) ----
-  const drafts = useScreenDrafts({
-    display,
-    onChanged: changed,
-    onTagsStale: tags.reload,
-    readOnly,
-  });
-  const dirty = drafts.all.some((draft) => draft.dirty);
-
   // ---- Pairing and revoking change the player, so the status is read at once ----
   const afterPlayerChange = useCallback(() => {
     onReload();
     setStatusKey((value) => value + 1);
   }, [onReload]);
+  /** The answer of the last pairing claim that went through, for the Pairing tab to show. */
+  const [claim, setClaim] = useState<PairingClaimResponse | null>(null);
+
+  // ---- Drafts and their saves, kept here so switching tabs keeps both (FCX-03) ----
+  const drafts = useScreenDrafts({
+    display,
+    onChanged: changed,
+    onTagsStale: tags.reload,
+    onPaired: (answer) => {
+      setClaim(answer);
+      afterPlayerChange();
+    },
+    readOnly,
+  });
+  const dirty = drafts.forms.some((draft) => draft.dirty);
+  // A tag created in the Tags tab's picker joins the tags draft. Kept here with the other drafts:
+  // the tab unmounts when another opens, and the create's answer must still land (FCX-03).
+  const newTag = useNewTag(tags, {
+    readOnly: !useCanAtMount('screen.setup'),
+    onCreated: (created) => {
+      if (!drafts.tags.draft.includes(created.id)) {
+        drafts.tags.edit([...drafts.tags.draft, created.id]);
+      }
+    },
+  });
+  const allDrafts = [...drafts.all, newTag] as const;
 
   // With no player paired, the same request cancels a pairing code accepted but not yet collected.
   const paired = display.player !== null;
@@ -136,7 +153,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     <EditorPage
       title={display.name}
       back={back}
-      drafts={drafts.all}
+      drafts={allDrafts}
       status={
         dirty ? (
           <span role="status" data-testid="screen-detail-unsaved">
@@ -182,7 +199,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               display={display}
               assigned={assigned.state}
               onReloadAssigned={assigned.reload}
-              onAssigned={changed}
+              form={drafts.content}
             />
           </div>
           <div className="tx-screen-detail__tabs">
@@ -195,7 +212,8 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               onReloadStatus={reloadStatus}
               tags={tags}
               drafts={drafts}
-              onPaired={afterPlayerChange}
+              newTag={newTag}
+              claim={claim}
               onRevoke={() => {
                 askRevoke('pairing');
               }}
@@ -222,7 +240,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
           setDeleting(null);
         }}
         onDeleted={(screen, alreadyGone) => {
-          releaseAll(drafts.all);
+          releaseAll(allDrafts);
           push.refresh();
           void navigate('/screens');
           if (alreadyGone) toast.info(`${screen.name} was already deleted`);

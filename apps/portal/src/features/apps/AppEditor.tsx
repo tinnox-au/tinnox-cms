@@ -6,11 +6,13 @@ import {
   TICKER_SPEEDS,
   type AppContent,
   type AppDto,
+  type AppPatch,
 } from '@tinnox/contracts';
 import { useCallback, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import {
   APP_FIELD_LABELS,
@@ -35,7 +37,6 @@ import { formatTimestamp } from '../../lib/format.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
-import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
 import {
@@ -62,7 +63,6 @@ import {
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import { usePush } from '../push/PushContext.tsx';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
-import { useLeaveGuard } from '../shared/useLeaveGuard.tsx';
 import { AppPreview } from './AppPreview.tsx';
 import { DeleteAppDialog } from './DeleteAppDialog.tsx';
 import './apps.css';
@@ -102,10 +102,31 @@ export function AppEditor({ initial }: AppEditorProps) {
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState<AppDraft>(() => appDraftFromDto(initial));
   const [errors, setErrors] = useState<AppErrors>(NO_APP_ERRORS);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<unknown>(null);
+  // The draft, its save and the leave protection: while the save is on its way nothing changes
+  // the draft, and leaving asks until it has answered (FCX-03, FCX-04).
+  const form = useDraftSave({
+    name: saved.name,
+    saved,
+    draftOf: appDraftFromDto,
+    isDirty: appIsDirty,
+    readOnly,
+    save: ({ base, value }: Submitted<AppDto, AppDraft, AppPatch>) => api.patchApp(base.id, value),
+    // Playlists holding the app now differ from what their screens were pushed, also when the
+    // page was left meanwhile.
+    onSavedAnywhere: push.refresh,
+    onSaved: (app) => {
+      setSaved(app);
+      toast.success('App saved');
+    },
+    onFailed: (error) => {
+      if (isApiRequestError(error) && error.details.length > 0) {
+        setErrors(appErrorsFromApi(error.details));
+      }
+    },
+  });
+  const { draft, dirty, locked } = form;
+  const saving = form.pending;
   const [overflow, setOverflow] = useState(false);
   const [shapeValue, setShapeValue] = useState('landscape');
   const [deleting, setDeleting] = useState<AppDto | null>(null);
@@ -123,10 +144,6 @@ export function AppEditor({ initial }: AppEditorProps) {
   const shapes = previewShapes(displays.state.status === 'ready' ? displays.state.data : []);
   const shape = shapes.find((option) => option.value === shapeValue) ?? shapes[0];
 
-  const dirty = appIsDirty(draft, saved);
-  // Until the save answers, the changes are not safe: it can still fail (FCX-04).
-  const guard = useLeaveGuard(dirty && !readOnly, saved.name, saving);
-  const locked = saving || readOnly;
   const invalid = appErrorFields(errors);
   const { content } = draft;
   const nowMs = Date.now();
@@ -138,8 +155,8 @@ export function AppEditor({ initial }: AppEditorProps) {
 
   /** A field changed: its message goes (a Text message also clears the heading's). */
   const change = (field: string, next: AppDraft) => {
-    if (readOnly) return;
-    setDraft(next);
+    // Refused while the save is on its way, and for a role that may not change the app.
+    if (!form.edit(next)) return;
     const fixed = field === 'body' ? [field, 'heading'] : [field];
     if (fixed.some((key) => errors[key] !== undefined)) {
       const rest: Record<string, string> = { ...errors };
@@ -162,7 +179,7 @@ export function AppEditor({ initial }: AppEditorProps) {
     const result = validateAppDraft(draft, saved);
     if (!result.ok) {
       setErrors(result.errors);
-      setSaveError(null);
+      form.dismissFailure();
       // After the summary has rendered.
       window.requestAnimationFrame(() => {
         summaryRef.current?.focus();
@@ -171,25 +188,7 @@ export function AppEditor({ initial }: AppEditorProps) {
     }
     setErrors(NO_APP_ERRORS);
     if (result.value === null) return;
-    setSaving(true);
-    setSaveError(null);
-    api.patchApp(saved.id, result.value).then(
-      (app) => {
-        setSaved(app);
-        setDraft(appDraftFromDto(app));
-        setSaving(false);
-        toast.success('App saved');
-        // Playlists holding the app now differ from what their screens were pushed.
-        push.refresh();
-      },
-      (error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-        if (isApiRequestError(error) && error.details.length > 0) {
-          setErrors(appErrorsFromApi(error.details));
-        }
-      },
-    );
+    form.submit(result.value);
   };
 
   const submit = (event: SyntheticEvent) => {
@@ -486,7 +485,7 @@ export function AppEditor({ initial }: AppEditorProps) {
 
   return (
     <EditorPage
-      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
+      drafts={[form]}
       title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
       back={APPS_BACK}
       status={
@@ -630,13 +629,11 @@ export function AppEditor({ initial }: AppEditorProps) {
               aria-busy={saving || undefined}
               data-testid="app-editor-form"
             >
-              {saveError !== null && (
+              {form.failure !== null && (
                 <ErrorNotice
-                  error={saveError}
+                  error={form.failure.error}
                   title="The changes were not saved"
-                  onDismiss={() => {
-                    setSaveError(null);
-                  }}
+                  onDismiss={form.dismissFailure}
                 />
               )}
               {invalid.length > 0 && (
@@ -718,14 +715,13 @@ export function AppEditor({ initial }: AppEditorProps) {
           </Card>
         </div>
       </div>
-      {guard.dialog}
       <DeleteAppDialog
         app={deleting}
         onClose={() => {
           setDeleting(null);
         }}
         onDeleted={(app) => {
-          guard.release();
+          form.release();
           void navigate('/apps');
           toast.success(`${app.name} deleted`);
         }}

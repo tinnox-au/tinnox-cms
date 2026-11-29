@@ -1,6 +1,13 @@
-import type { DisplayDto, DisplayPatch, Rotation, WorkingHours } from '@tinnox/contracts';
+import type {
+  DisplayDto,
+  DisplayPatch,
+  PairingClaimResponse,
+  Rotation,
+  WorkingHours,
+} from '@tinnox/contracts';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { assignedContent, type ContentRef } from '../../../lib/assignedContent.ts';
 import { displayFormFromDto, type DisplayFormValues } from '../../../lib/displayForm.ts';
 import {
   alertsDirty,
@@ -15,6 +22,7 @@ import {
   type WorkingHoursDraft,
 } from '../../../lib/screenDetail.ts';
 import { canvasFormDirty } from '../../../lib/screenDetailCanvas.ts';
+import { assignedDetail } from '../../../lib/screensList.ts';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 
@@ -27,20 +35,44 @@ export interface CanvasDraft {
 /** A form of the screen page that sends the patch its own checks built. */
 export type PatchForm<D> = DraftSave<D, DisplayPatch>;
 
-/** The five forms of the screen page, each with its own Save. */
+/**
+ * The content card: what is to be assigned, a playlist, a schedule or a layout, or null for
+ * "Remove content". It is set and sent in one press, from a picker or the Change menu.
+ */
+export type ContentForm = DraftSave<ContentRef | null>;
+
+/** The Pairing tab: the code as typed, sent as the normalised code. */
+export type PairingForm = DraftSave<string, string>;
+
+/** The drafts of the screen page. */
 export interface ScreenDrafts {
   readonly details: PatchForm<ScreenDetailsValues>;
   readonly canvas: PatchForm<CanvasDraft>;
   readonly tags: DraftSave<readonly string[]>;
   readonly workingHours: DraftSave<WorkingHoursDraft, WorkingHours | null>;
   readonly alerts: DraftSave<AlertsDraft>;
-  /** All of them, for `EditorPage` and `releaseAll`. */
+  readonly content: ContentForm;
+  readonly pairing: PairingForm;
+  /**
+   * The five forms with a Save of their own: the ones the header calls "Unsaved changes". A
+   * picked content or a typed code is not, as before: leaving asks only while it is being sent.
+   */
+  readonly forms: readonly [
+    PatchForm<ScreenDetailsValues>,
+    PatchForm<CanvasDraft>,
+    DraftSave<readonly string[]>,
+    DraftSave<WorkingHoursDraft, WorkingHours | null>,
+    DraftSave<AlertsDraft>,
+  ];
+  /** Every draft of the page, for `EditorPage` and `releaseAll`. */
   readonly all: readonly [
     PatchForm<ScreenDetailsValues>,
     PatchForm<CanvasDraft>,
     DraftSave<readonly string[]>,
     DraftSave<WorkingHoursDraft, WorkingHours | null>,
     DraftSave<AlertsDraft>,
+    ContentForm,
+    PairingForm,
   ];
 }
 
@@ -50,10 +82,13 @@ export interface ScreenDraftsOptions {
   readonly onChanged: (display: DisplayDto) => void;
   /** Reads the organisation's screen tags again: a save may have met a deleted tag. */
   readonly onTagsStale: () => void;
+  /** The server accepted a pairing code for the screen. */
+  readonly onPaired: (claim: PairingClaimResponse) => void;
   /** What the role may not change, decided per section when the page opened. */
   readonly readOnly: {
     readonly details: boolean;
     readonly canvas: boolean;
+    readonly pairing: boolean;
     readonly tags: boolean;
     readonly workingHours: boolean;
     readonly alerts: boolean;
@@ -80,6 +115,31 @@ const alertsOf = (display: DisplayDto): AlertsDraft => ({
   alertBackOnline: display.alertBackOnline,
 });
 
+const contentDiffers = (draft: ContentRef | null, display: DisplayDto) => {
+  const now = assignedContent(display);
+  return draft?.kind !== now?.kind || draft?.id !== now?.id;
+};
+/** The patch that assigns `draft`. An id of one kind also clears the other two (the contract). */
+const assignment = (draft: ContentRef | null): DisplayPatch => {
+  if (draft === null) {
+    return { assignedPlaylistId: null, assignedScheduleId: null, assignedLayoutId: null };
+  }
+  switch (draft.kind) {
+    case 'playlist':
+      return { assignedPlaylistId: draft.id };
+    case 'schedule':
+      return { assignedScheduleId: draft.id };
+    case 'layout':
+      return { assignedLayoutId: draft.id };
+  }
+};
+
+// A pairing code is not part of the screen: nothing is stored, and a claim that went through
+// leaves the field empty again.
+const NO_CODE = '';
+const codeOf = (stored: string) => stored;
+const codeTyped = (code: string) => code.trim() !== '';
+
 /**
  * The drafts of the screen page and their saves, kept by the page: switching tabs unmounts a
  * tab, and a save still running when its tab comes back must still hold the form read-only, so
@@ -91,6 +151,7 @@ export function useScreenDrafts({
   display,
   onChanged,
   onTagsStale,
+  onPaired,
   readOnly,
 }: ScreenDraftsOptions): ScreenDrafts {
   const toast = useToast();
@@ -184,12 +245,49 @@ export function useScreenDrafts({
     },
   });
 
+  // The content card sends what was picked at once. A picked row costs nothing to pick again,
+  // so leaving asks only while it is being sent.
+  const content = useDraftSave({
+    name,
+    saved: display,
+    draftOf: assignedContent,
+    isDirty: contentDiffers,
+    guard: 'pending',
+    save: ({ base, draft }: Submitted<DisplayDto, ContentRef | null, void>) =>
+      api.patchDisplay(base.id, assignment(draft)),
+    // What is waiting to be pushed changes with the assignment, also when the page was left.
+    onSavedAnywhere: push.refresh,
+    onSaved: (saved, { draft }) => {
+      onChanged(saved);
+      toast.success(draft === null ? 'Content removed' : `${draft.name} assigned`, {
+        detail: assignedDetail(draft?.name ?? null, 1),
+      });
+    },
+  });
+
+  // A claim, not a change of the screen: the answer says which registration it replaced, and
+  // the page reads the screen and its status again. A typed code costs nothing to type again,
+  // so leaving asks only while it is being sent.
+  const pairing = useDraftSave({
+    name,
+    saved: NO_CODE,
+    draftOf: codeOf,
+    isDirty: codeTyped,
+    readOnly: readOnly.pairing,
+    guard: 'pending',
+    save: ({ value }: Submitted<string, string, string>) => api.claimPairing(display.id, value),
+    onSaved: onPaired,
+  });
+
   return {
     details,
     canvas,
     tags,
     workingHours,
     alerts,
-    all: [details, canvas, tags, workingHours, alerts],
+    content,
+    pairing,
+    forms: [details, canvas, tags, workingHours, alerts],
+    all: [details, canvas, tags, workingHours, alerts, content, pairing],
   };
 }

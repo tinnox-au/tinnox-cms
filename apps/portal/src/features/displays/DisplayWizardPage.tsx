@@ -1,4 +1,4 @@
-import type { SiteDto } from '@tinnox/contracts';
+import type { PairingClaimResponse, SiteDto } from '@tinnox/contracts';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
@@ -60,6 +60,8 @@ export function DisplayWizardPage() {
 
   /** Screens for which a pairing code was accepted during this visit. */
   const [claimedFor, setClaimedFor] = useState<string | null>(null);
+  /** The answer of the last pairing claim that went through, for the pair step to show. */
+  const [claim, setClaim] = useState<PairingClaimResponse | null>(null);
   /** The address the page opened on: a step reached later takes keyboard focus. */
   const [firstKey] = useState(location.key);
 
@@ -73,10 +75,10 @@ export function DisplayWizardPage() {
   // forms start again by themselves: the address is their subject.)
   if (displayId === null && display === null && claimedFor !== null) setClaimedFor(null);
 
-  // The details form and the chosen playlist, with their saves, kept here so that a step that
-  // comes back while its save is on its way is still the one that is saving (FCX-03). A form
-  // shows the screen as stored until it is edited, so a loaded screen fills it.
-  const { details, content } = useWizardDrafts({
+  // The details form, the pairing code and the chosen playlist, with their saves, kept here so
+  // that a step that comes back while its save is on its way is still the one that is saving
+  // (FCX-03). A form shows the screen as stored until it is edited, so a loaded screen fills it.
+  const { details, pairing, content } = useWizardDrafts({
     displayId,
     display,
     onlySiteId: onlySite?.id ?? null,
@@ -91,6 +93,11 @@ export function DisplayWizardPage() {
       void navigate(wizardPath(saved.id, 'pair'));
     },
     onAssigned: screen.set,
+    onClaimed: (answer) => {
+      setClaimedFor(answer.displayId);
+      setClaim(answer);
+      screen.reload();
+    },
   });
   // The form differs from the created screen; before the screen exists, anything typed into
   // the details is unsaved too.
@@ -182,12 +189,10 @@ export function DisplayWizardPage() {
       <PairStep
         key={display.id}
         display={display}
+        form={pairing}
         claimed={claimedFor === display.id}
+        claim={claim}
         focusHeading={focusHeading}
-        onClaimed={() => {
-          setClaimedFor(display.id);
-          screen.reload();
-        }}
         onBack={() => {
           goTo('details');
         }}
@@ -215,7 +220,7 @@ export function DisplayWizardPage() {
     <EditorPage
       title="Add screen"
       back={BACK}
-      drafts={[details, content]}
+      drafts={[details, pairing, content]}
       status={
         unsaved ? (
           <span role="status" data-testid="screen-wizard-unsaved">
