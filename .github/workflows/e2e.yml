@@ -5,8 +5,8 @@
 #
 # - Every pull request runs the End-to-end job once. It is not a required check yet: step 37 of
 #   docs/coding_guide/poteto_pyramid/adoption-plan.md adds it to the ruleset on main, not
-#   strict, once D14's conditions hold, and the ruleset is Michael's to create. Until then a red
-#   run reports but does not block a merge. The readiness command and the demotion rule are in
+#   strict, once D14's conditions hold; the ruleset exists since 2026-11-25 and only Michael
+#   changes it. Until then a red run reports but does not block a merge. The readiness command and the demotion rule are in
 #   tests/README.md ("End-to-end in CI").
 # - Nightly on main, the e2e-nightly job runs three copies of the same job, so one night gives
 #   three samples of flakiness; the End-to-end job runs that night too, as every job without an
