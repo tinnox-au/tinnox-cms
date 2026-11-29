@@ -1,8 +1,14 @@
-import { ABSOLUTE, type PlaylistSummaryDto, type ScheduleDto } from '@tinnox/contracts';
+import {
+  ABSOLUTE,
+  type PlaylistSummaryDto,
+  type ScheduleDto,
+  type ScheduleInput,
+} from '@tinnox/contracts';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
@@ -25,7 +31,6 @@ import {
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
-import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Plus, Trash } from '../../ui/icons.ts';
 import {
@@ -48,7 +53,6 @@ import {
 import { usePush } from '../push/PushContext.tsx';
 import { PlaylistSelect } from '../shared/index.ts';
 import { ReadOnlyNote } from '../shared/ReadOnlyNote.tsx';
-import { useLeaveGuard } from '../shared/useLeaveGuard.tsx';
 import { DeleteScheduleDialog } from './DeleteScheduleDialog.tsx';
 import { ScheduleEventRow } from './ScheduleEventRow.tsx';
 import './schedules.css';
@@ -70,6 +74,13 @@ function usedPlaylistNames(schedule: ScheduleDto): ReadonlyMap<string, string> {
   );
 }
 
+/** One save of the editor: the draft as typed, the schedule it was edited from, the body sent. */
+type SentSchedule = Submitted<ScheduleDto, ScheduleDraft, ScheduleInput>;
+
+const draftOfSchedule = (schedule: ScheduleDto): ScheduleDraft => scheduleDraftFromDto(schedule);
+const scheduleChanged = (draft: ScheduleDraft, schedule: ScheduleDto): boolean =>
+  scheduleIsDirty(schedule, draft);
+
 /**
  * The editor of one schedule (docs/portal-v2/stage-b.md, slice 3, section 7): the name, the
  * description and the default playlist beside an ordered list of weekly events; Cancel and
@@ -90,22 +101,60 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState<ScheduleDraft>(() => scheduleDraftFromDto(initial));
   const [errors, setErrors] = useState<ScheduleErrors>(NO_SCHEDULE_ERRORS);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<unknown>(null);
   const [deleting, setDeleting] = useState<ScheduleDto | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   /** The test id of the control that takes the focus once the list has been drawn again. */
   const focusRequest = useRef<string | null>(null);
 
+  const focusSummary = () => {
+    // After the summary has rendered.
+    window.requestAnimationFrame(() => {
+      summaryRef.current?.focus();
+    });
+  };
+
+  // The draft, its save and the leave protection: while the save is on its way nothing changes
+  // the draft, and leaving asks until it has answered (FCX-03, FCX-04).
+  const form = useDraftSave({
+    name: saved.name,
+    saved,
+    draftOf: draftOfSchedule,
+    isDirty: scheduleChanged,
+    readOnly,
+    save: ({ base, value }: SentSchedule) => api.replaceSchedule(base.id, value),
+    // The rows keep their keys, so the list is not built again.
+    draftAfterSave: (schedule, sent) =>
+      scheduleDraftFromDto(
+        schedule,
+        sent.draft.events.map((event) => event.key),
+      ),
+    // Screens that use it now differ from what they were pushed, also when the page was left.
+    onSavedAnywhere: push.refresh,
+    onSaved: (schedule) => {
+      setSaved(schedule);
+      toast.success('Schedule saved', {
+        detail: 'Screens that use it show Changes waiting until you push.',
+      });
+    },
+    onFailed: (error, sent) => {
+      if (
+        isApiRequestError(error) &&
+        error.code === 'validation_failed' &&
+        error.details.length > 0
+      ) {
+        setErrors(scheduleErrorsFromApi(error.details, sent.draft));
+        focusSummary();
+      }
+    },
+  });
+  const { draft, dirty, locked } = form;
+  const saving = form.pending;
+
   const options = useMemo(() => playlistsByName(playlists), [playlists]);
   const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
 
-  const dirty = scheduleIsDirty(saved, draft);
-  const guard = useLeaveGuard(dirty && !readOnly, saved.name);
-  const locked = saving || readOnly;
   const entries = scheduleErrorEntries(errors, draft);
   const full = draft.events.length >= MAX_SCHEDULE_EVENTS;
   const limitHintId = `${baseId}-limit`;
@@ -123,19 +172,11 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     focusControl(testId);
   });
 
-  const focusSummary = () => {
-    // After the summary has rendered.
-    window.requestAnimationFrame(() => {
-      summaryRef.current?.focus();
-    });
-  };
-
   const changeField = (
     field: 'name' | 'description' | 'defaultPlaylistId',
     change: Partial<ScheduleDraft>,
   ) => {
-    if (locked) return;
-    setDraft({ ...draft, ...change });
+    if (!form.edit({ ...draft, ...change })) return;
     setErrors(withoutScheduleError(errors, field));
   };
 
@@ -144,18 +185,17 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     change: Partial<ScheduleEventDraft>,
     slot: keyof ScheduleEventErrors,
   ) => {
-    if (locked) return;
-    setDraft({
-      ...draft,
-      events: draft.events.map((event) => (event.key === key ? { ...event, ...change } : event)),
-    });
+    const events = draft.events.map((event) =>
+      event.key === key ? { ...event, ...change } : event,
+    );
+    if (!form.edit({ ...draft, events })) return;
     setErrors(withoutEventError(errors, key, slot));
   };
 
   const addEvent = () => {
     if (full || locked) return;
     focusRequest.current = `schedule-event-${String(draft.events.length)}-playlist`;
-    setDraft({ ...draft, events: [...draft.events, newEventDraft(crypto.randomUUID())] });
+    form.edit({ ...draft, events: [...draft.events, newEventDraft(crypto.randomUUID())] });
   };
 
   const moveEventBy = (index: number, delta: -1 | 1) => {
@@ -163,7 +203,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     if (events === draft.events || locked) return;
     // The same button of the same event, at its new place.
     focusRequest.current = `schedule-event-${String(index + delta)}-${delta < 0 ? 'up' : 'down'}`;
-    setDraft({ ...draft, events });
+    form.edit({ ...draft, events });
   };
 
   const removeEvent = (index: number) => {
@@ -174,7 +214,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
       left === 0
         ? 'schedule-add-event'
         : `schedule-event-${String(Math.min(index, left - 1))}-remove`;
-    setDraft({ ...draft, events: draft.events.filter((_, at) => at !== index) });
+    form.edit({ ...draft, events: draft.events.filter((_, at) => at !== index) });
   };
 
   const save = () => {
@@ -182,43 +222,12 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     const result = validateScheduleDraft(draft);
     if (!result.ok) {
       setErrors(result.errors);
-      setSaveError(null);
+      form.dismissFailure();
       focusSummary();
       return;
     }
     setErrors(NO_SCHEDULE_ERRORS);
-    setSaving(true);
-    setSaveError(null);
-    const sentFrom = draft;
-    api.replaceSchedule(saved.id, result.value).then(
-      (schedule) => {
-        setSaved(schedule);
-        // The rows keep their keys, so the list is not built again.
-        setDraft(
-          scheduleDraftFromDto(
-            schedule,
-            sentFrom.events.map((event) => event.key),
-          ),
-        );
-        setSaving(false);
-        toast.success('Schedule saved', {
-          detail: 'Screens that use it show Changes waiting until you push.',
-        });
-        push.refresh();
-      },
-      (error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-        if (
-          isApiRequestError(error) &&
-          error.code === 'validation_failed' &&
-          error.details.length > 0
-        ) {
-          setErrors(scheduleErrorsFromApi(error.details, sentFrom));
-          focusSummary();
-        }
-      },
-    );
+    form.submit(result.value);
   };
 
   const submit = (event: SyntheticEvent) => {
@@ -229,7 +238,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
 
   return (
     <EditorPage
-      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
+      drafts={[form]}
       title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
       back={SCHEDULES_BACK}
       status={
@@ -303,13 +312,11 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
         data-testid="schedule-editor"
       >
         {readOnly && <ReadOnlyNote>You can view this schedule. Editors make changes.</ReadOnlyNote>}
-        {saveError !== null && (
+        {form.failure !== null && (
           <ErrorNotice
-            error={saveError}
+            error={form.failure.error}
             title="The changes were not saved"
-            onDismiss={() => {
-              setSaveError(null);
-            }}
+            onDismiss={form.dismissFailure}
           />
         )}
         {entries.length > 0 && (
@@ -504,14 +511,13 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
           </Card>
         </div>
       </form>
-      {guard.dialog}
       <DeleteScheduleDialog
         schedule={deleting}
         onClose={() => {
           setDeleting(null);
         }}
         onDeleted={(schedule) => {
-          guard.release();
+          form.release();
           void navigate('/schedules');
           toast.success(`${schedule.name} deleted`);
         }}

@@ -1,4 +1,4 @@
-import type { DeliveryStatusView, DisplayDto } from '@tinnox/contracts';
+import type { DeliveryStatusView, DisplayDto, PairingClaimResponse } from '@tinnox/contracts';
 import { useCallback, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
@@ -85,20 +85,26 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     onChanged({ display: next, site });
   };
 
-  // ---- Drafts and their saves, kept here so switching tabs keeps both (FCX-03) ----
-  const drafts = useScreenDrafts({
-    display,
-    onChanged: changed,
-    onTagsStale: tags.reload,
-    readOnly,
-  });
-  const dirty = drafts.all.some((draft) => draft.dirty);
-
   // ---- Pairing and revoking change the player, so the status is read at once ----
   const afterPlayerChange = useCallback(() => {
     onReload();
     setStatusKey((value) => value + 1);
   }, [onReload]);
+  /** The answer of the last pairing claim that went through, for the Pairing tab to show. */
+  const [claim, setClaim] = useState<PairingClaimResponse | null>(null);
+
+  // ---- Drafts and their saves, kept here so switching tabs keeps both (FCX-03) ----
+  const drafts = useScreenDrafts({
+    display,
+    onChanged: changed,
+    onTagsStale: tags.reload,
+    onPaired: (answer) => {
+      setClaim(answer);
+      afterPlayerChange();
+    },
+    readOnly,
+  });
+  const dirty = drafts.forms.some((draft) => draft.dirty);
 
   // With no player paired, the same request cancels a pairing code accepted but not yet collected.
   const paired = display.player !== null;
@@ -182,7 +188,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               display={display}
               assigned={assigned.state}
               onReloadAssigned={assigned.reload}
-              onAssigned={changed}
+              form={drafts.content}
             />
           </div>
           <div className="tx-screen-detail__tabs">
@@ -195,7 +201,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               onReloadStatus={reloadStatus}
               tags={tags}
               drafts={drafts}
-              onPaired={afterPlayerChange}
+              claim={claim}
               onRevoke={() => {
                 askRevoke('pairing');
               }}

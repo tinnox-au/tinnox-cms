@@ -113,7 +113,8 @@ src/lib         pure logic with unit tests beside it (node, no DOM): list view, 
   `form.draft`, changes it with `form.edit`, sends it with `form.submit`, and never calls an API
   write itself (lint: `tinnox/no-write-outside-draft-save`). Editors show "Saved" or "Unsaved
   changes", report a save with a toast, and summarise validation errors in a banner with links
-  to the fields. The editors still to move are listed in scripts/lib/draft-save-map.ts.
+  to the fields. The editors' own forms have all moved; the dialogs, pickers and bulk actions
+  that still save by hand are listed in scripts/lib/draft-save-map.ts.
 - Every state is drawn: skeletons while loading, `ErrorNotice` (message and API error code as
   text) with "Try again", partial failures per item, success toasts after the server answered.
 - Styles: tokens only, class prefix `tx-<feature>-`, no `style` attributes (React's `style`

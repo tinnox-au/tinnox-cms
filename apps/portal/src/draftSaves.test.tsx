@@ -51,6 +51,8 @@ vi.mock('./api/index.ts', () => {
   };
 });
 
+type Router = ReturnType<typeof createMemoryRouter>;
+
 const SOURCES = import.meta.glob<string>('./**/*.{ts,tsx}', {
   eager: true,
   query: '?raw',
@@ -159,9 +161,11 @@ async function changeAndSave(row: DraftSaveCase, screen: RenderResult): Promise<
   const stored = row.read(screen);
   expect(row.unsaved(screen)).toBe(false);
   await row.change(screen);
-  await expect.poll(() => row.read(screen)).not.toBe(stored);
-  await expect.poll(() => row.unsaved(screen)).toBe(true);
-  await row.saveButton(screen).click();
+  if (row.sentByChange !== true) {
+    await expect.poll(() => row.read(screen)).not.toBe(stored);
+    await expect.poll(() => row.unsaved(screen)).toBe(true);
+    await row.saveButton(screen).click();
+  }
   await expect.poll(() => held.all().length).toBe(1);
   await expect.element(row.saveButton(screen)).toHaveAttribute('aria-busy', 'true');
   return row.read(screen);
@@ -239,6 +243,11 @@ function openControls(row: DraftSaveCase, screen: RenderResult): string[] {
 }
 
 const leaveLink = (screen: RenderResult) => screen.getByRole('link', { name: 'Leave this page' });
+/** Leaves the page as a person would while the row's form is shown (the row's `leave`). */
+async function leavePage(row: DraftSaveCase, screen: RenderResult, router: Router): Promise<void> {
+  if (row.leave === undefined) await leaveLink(screen).click();
+  else await row.leave(screen, router);
+}
 const leaveDialog = (screen: RenderResult) => screen.getByTestId('leave-dialog');
 /** The text of the toasts on screen. Empty, the region is a closed popover no role query finds. */
 const toasts = (screen: RenderResult) =>
@@ -331,7 +340,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
   });
 
   it('FCX-03: the answer settles the draft that was sent, and leaving no longer asks', async () => {
-    const { screen } = await open(row);
+    const { screen, router } = await open(row);
     const submitted = await changeAndSave(row, screen);
 
     const save = sent();
@@ -340,11 +349,11 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     if (row.settled !== undefined) await row.settled(screen);
     // Where the form is still shown, it shows what was saved, and is no longer busy.
     if (row.field(screen).query() !== null) {
-      expect(row.read(screen)).toBe(submitted);
+      expect(row.read(screen)).toBe(row.shownAfterSave?.(submitted) ?? submitted);
     }
     expect(held.all()).toHaveLength(1);
 
-    await leaveLink(screen).click();
+    await leavePage(row, screen, router);
     await expect.element(screen.getByText('Somewhere else')).toBeVisible();
     await expect.element(leaveDialog(screen)).not.toBeInTheDocument();
   });
@@ -366,7 +375,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     expect(row.unsaved(screen)).toBe(true);
     await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
 
-    await leaveLink(screen).click();
+    await leavePage(row, screen, router);
     if (row.guard === 'pending') {
       // A choice that costs nothing to make again: once its save has answered, leaving is free.
       await expect.element(screen.getByText('Somewhere else')).toBeVisible();
@@ -384,7 +393,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     const { screen, router } = await open(row);
     const submitted = await changeAndSave(row, screen);
 
-    await leaveLink(screen).click();
+    await leavePage(row, screen, router);
     await expect.element(leaveDialog(screen)).toBeVisible();
     await expect.element(leaveDialog(screen).getByText(/still being saved/)).toBeVisible();
     await leaveDialog(screen).getByRole('button', { name: 'Stay on this page' }).click();
@@ -395,10 +404,10 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
   });
 
   it('an answer that arrives after the page was left changes nothing on it, and still refreshes the push plan', async () => {
-    const { screen } = await open(row);
+    const { screen, router } = await open(row);
     await changeAndSave(row, screen);
 
-    await leaveLink(screen).click();
+    await leavePage(row, screen, router);
     await leaveDialog(screen).getByRole('button', { name: 'Leave and discard changes' }).click();
     await expect.element(screen.getByText('Somewhere else')).toBeVisible();
     refreshPush.mockClear();

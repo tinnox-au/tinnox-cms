@@ -10,6 +10,8 @@ export interface DurationStepperProps extends Partial<FieldControlProps> {
   readonly max: number;
   /** The seconds that apply while the field is empty, shown as the placeholder. */
   readonly standardSeconds: number;
+  /** The field and both buttons take no input: a save is on its way. */
+  readonly disabled?: boolean;
   readonly className?: string;
 }
 
@@ -25,6 +27,7 @@ export function DurationStepper({
   min,
   max,
   standardSeconds,
+  disabled = false,
   className,
   ...control
 }: DurationStepperProps) {
@@ -69,6 +72,7 @@ export function DurationStepper({
       <Stepper
         {...control}
         className={className}
+        disabled={disabled}
         value={value}
         onChange={onChange}
         onKeyDown={onKeyDown}

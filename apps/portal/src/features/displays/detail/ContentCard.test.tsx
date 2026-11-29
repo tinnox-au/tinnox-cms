@@ -7,6 +7,7 @@ import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { ContentCard } from './ContentCard.tsx';
+import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
 
 const { patchDisplay } = vi.hoisted(() => ({
   patchDisplay: vi.fn<(id: string, patch: unknown) => Promise<DisplayDto>>(),
@@ -53,21 +54,30 @@ const PUSH: PushContextValue = {
 };
 
 function renderCard(display: DisplayDto = DISPLAY, role: Role = 'owner') {
-  return render(
+  return render(card(display, role));
+}
+
+function card(display: DisplayDto, role: Role = 'owner') {
+  return (
     <MemoryRouter>
       <WithSession role={role}>
         <ToastProvider>
           <PushContext value={PUSH}>
-            <ContentCard
-              display={display}
-              assigned={{ status: 'loading' }}
-              onReloadAssigned={() => undefined}
-              onAssigned={() => undefined}
-            />
+            {/* The page keeps the card's draft and its save (FCX-03). */}
+            <WithScreenDrafts display={display} readOnly={role === 'viewer'}>
+              {(drafts) => (
+                <ContentCard
+                  display={display}
+                  assigned={{ status: 'loading' }}
+                  onReloadAssigned={() => undefined}
+                  form={drafts.content}
+                />
+              )}
+            </WithScreenDrafts>
           </PushContext>
         </ToastProvider>
       </WithSession>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
@@ -112,6 +122,24 @@ describe('ContentCard: the Change menu while "Remove content" is saved', () => {
     await change.click({ force: true });
     expect(screen.getByRole('menuitem').elements()).toHaveLength(0);
     expect(patchDisplay).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ContentCard: focus after a save', () => {
+  it('stays where it is after a failed removal, also when the content changes later', async () => {
+    patchDisplay.mockRejectedValue(new Error('Refused for the test.'));
+    const screen = await renderCard();
+    await screen.getByTestId('screen-detail-change-content').click();
+    await screen.getByRole('menuitem', { name: 'Remove content' }).click();
+    await expect.element(screen.getByText('The content was not removed')).toBeVisible();
+
+    // A read after another form's save finds the content gone, removed elsewhere: the person
+    // pressed nothing, so focus is not moved to the buttons that took the menu's place.
+    await screen.rerender(card({ ...DISPLAY, assignedSchedule: null }));
+    const assign = screen.getByTestId('screen-detail-choose-playlist');
+    await expect.element(assign).toBeVisible();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).not.toBe(assign.element());
   });
 });
 

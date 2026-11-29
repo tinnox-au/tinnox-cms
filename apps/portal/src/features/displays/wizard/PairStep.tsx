@@ -1,4 +1,8 @@
-import { normalisePairingCode, type DisplayDto } from '@tinnox/contracts';
+import {
+  normalisePairingCode,
+  type DisplayDto,
+  type PairingClaimResponse,
+} from '@tinnox/contracts';
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isApiRequestError } from '../../../api/client.ts';
 import { api } from '../../../api/index.ts';
@@ -17,6 +21,7 @@ import { ArrowLeft, ArrowRight, ExternalLink, KeyRound } from '../../../ui/icons
 import { Banner, Button, ErrorNotice, Field, Icon, TextInput } from '../../../ui/index.ts';
 import { ScreenStatusPill } from '../../shared/index.ts';
 import { StepFooter, StepPanel } from './StepPanel.tsx';
+import type { PairingForm } from './useWizardDrafts.ts';
 import './wizard.css';
 
 /** How often the screen's status is read while the wizard waits for the player's report. */
@@ -24,11 +29,16 @@ const STATUS_POLL_MS = 3000;
 
 export interface PairStepProps {
   readonly display: DisplayDto;
+  /**
+   * The code as typed and its claim. Both live in the wizard, so a claim still on its way when
+   * this step comes back keeps the form read-only (FCX-03).
+   */
+  readonly form: PairingForm;
   /** A code was accepted for this screen during this visit to the wizard. */
   readonly claimed: boolean;
+  /** The answer of the last claim that went through, kept by the wizard. */
+  readonly claim: PairingClaimResponse | null;
   readonly focusHeading: boolean;
-  /** The server accepted a code. */
-  readonly onClaimed: () => void;
   readonly onBack: () => void;
   readonly onNext: () => void;
 }
@@ -77,21 +87,32 @@ function PlayerStatus({ displayId }: { readonly displayId: string }) {
  */
 export function PairStep({
   display,
+  form,
   claimed,
+  claim,
   focusHeading,
-  onClaimed,
   onBack,
   onNext,
 }: PairStepProps) {
   const { limits } = useSession();
   const canPair = useCan('screen.pair');
-  const [code, setCode] = useState('');
+  const code = form.draft;
+  const busy = form.pending;
+  const error = form.failure?.error ?? null;
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
   const [accepted, setAccepted] = useState<{ readonly replaced: boolean } | null>(null);
   /** After a code was accepted the form folds away until the operator asks for it. */
   const [showForm, setShowForm] = useState(!claimed);
+
+  // A claim that went through while the step is shown says so here, and the form folds away.
+  const [shownClaim, setShownClaim] = useState(claim);
+  if (claim !== shownClaim) {
+    setShownClaim(claim);
+    if (claim !== null) {
+      setAccepted({ replaced: claim.replacedRegistrationId !== null });
+      setShowForm(false);
+    }
+  }
 
   const inputRef = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
@@ -111,7 +132,7 @@ export function PairStep({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!canPair || busy) return;
-    setError(null);
+    form.dismissFailure();
     setAccepted(null);
     const normalised = normalisePairingCode(code);
     if (normalised === null) {
@@ -120,21 +141,7 @@ export function PairStep({
       return;
     }
     setFieldError(undefined);
-    setBusy(true);
-    api
-      .claimPairing(display.id, normalised)
-      .then((result) => {
-        setAccepted({ replaced: result.replacedRegistrationId !== null });
-        setCode('');
-        setShowForm(false);
-        onClaimed();
-      })
-      .catch((reason: unknown) => {
-        setError(reason);
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    form.submit(normalised);
   };
 
   const advice = isApiRequestError(error) ? pairingRefusalAdvice(error.code, minutes) : null;
@@ -228,6 +235,7 @@ export function PairStep({
                     mono
                     className="tx-screen-wizard__code"
                     value={code}
+                    readOnly={form.locked}
                     placeholder="ABCD-2345"
                     maxLength={32}
                     autoComplete="off"
@@ -241,8 +249,9 @@ export function PairStep({
                         event.target.value,
                         event.target.selectionStart ?? event.target.value.length,
                       );
+                      // Refused while the claim is on its way.
+                      if (!form.edit(edit.text)) return;
                       caret.current = edit.caret;
-                      setCode(edit.text);
                       setFieldError(undefined);
                     }}
                   />

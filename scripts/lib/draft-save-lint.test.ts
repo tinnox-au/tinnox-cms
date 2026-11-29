@@ -123,13 +123,6 @@ const fromRoot = (path: string) => relative(repoRoot, path).split(sep).join('/')
  * new site on useDraftSave instead. An entry may be deleted once its file has left the list.
  */
 const LEFT_AT_STEP_41: Readonly<Record<string, number>> = {
-  'apps/portal/src/features/apps/AppEditor.tsx': 3,
-  'apps/portal/src/features/media/detail/MediaEditor.tsx': 3,
-  'apps/portal/src/features/schedules/ScheduleEditor.tsx': 3,
-  'apps/portal/src/features/layouts/LayoutEditor.tsx': 3,
-  'apps/portal/src/features/displays/detail/ContentCard.tsx': 1,
-  'apps/portal/src/features/displays/detail/PairingTab.tsx': 1,
-  'apps/portal/src/features/displays/wizard/PairStep.tsx': 1,
   'apps/portal/src/features/apps/CreateAppDialog.tsx': 1,
   'apps/portal/src/features/schedules/CreateScheduleDialog.tsx': 1,
   'apps/portal/src/features/layouts/CreateLayoutDialog.tsx': 1,
@@ -168,6 +161,14 @@ describe('a draft saved by hand in the portal (FCX-03, FCX-04)', { timeout: 60_0
     'apps/portal/src/features/displays/detail/CanvasTab.tsx',
     'apps/portal/src/features/displays/wizard/DetailsStep.tsx',
     'apps/portal/src/features/displays/wizard/ContentStep.tsx',
+    // The editors and the rest of the screen page and the wizard, which moved after them.
+    'apps/portal/src/features/apps/AppEditor.tsx',
+    'apps/portal/src/features/media/detail/MediaEditor.tsx',
+    'apps/portal/src/features/schedules/ScheduleEditor.tsx',
+    'apps/portal/src/features/layouts/LayoutEditor.tsx',
+    'apps/portal/src/features/displays/detail/ContentCard.tsx',
+    'apps/portal/src/features/displays/detail/PairingTab.tsx',
+    'apps/portal/src/features/displays/wizard/PairStep.tsx',
     // A new feature, and the folders that hold no editor today.
     'apps/portal/src/features/reports/ReportEditor.tsx',
     'apps/portal/src/features/shared/fixture.tsx',
@@ -186,7 +187,7 @@ describe('a draft saved by hand in the portal (FCX-03, FCX-04)', { timeout: 60_0
 
   it.each([
     // Not moved yet: on the list.
-    'apps/portal/src/features/apps/AppEditor.tsx',
+    'apps/portal/src/features/apps/CreateAppDialog.tsx',
     'apps/portal/src/features/users/NameDialog.tsx',
     // Tests call the mocked endpoints themselves.
     'apps/portal/src/features/apps/AppEditor.test.tsx',

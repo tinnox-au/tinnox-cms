@@ -1,6 +1,10 @@
-import { formatPairingCode, normalisePairingCode, type DisplayDto } from '@tinnox/contracts';
+import {
+  formatPairingCode,
+  normalisePairingCode,
+  type DisplayDto,
+  type PairingClaimResponse,
+} from '@tinnox/contracts';
 import { useState, type FormEvent } from 'react';
-import { api } from '../../../api/index.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import {
   endPairingWords,
@@ -17,11 +21,17 @@ import { Banner, Button, ErrorNotice, Field, StatusPill, TextInput } from '../..
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { apiErrorCode } from './errors.ts';
 import type { RevokeState } from './types.ts';
+import type { PairingForm } from './useScreenDrafts.ts';
 
 export interface PairingTabProps {
   readonly display: DisplayDto;
-  /** After a code was accepted: read the screen and its status again. */
-  readonly onPaired: () => void;
+  /**
+   * The code as typed and its claim, kept by the page: a claim still on its way when the tab
+   * comes back keeps the form read-only (FCX-03).
+   */
+  readonly form: PairingForm;
+  /** The answer of the last claim that went through, kept by the page (it reads the screen again). */
+  readonly claim: PairingClaimResponse | null;
   /** Opens the confirmation to revoke the player or, with none paired, cancel a pending pairing. */
   readonly onRevoke: () => void;
   /** The revocation started from this tab, while its outcome is shown. */
@@ -37,7 +47,8 @@ export interface PairingTabProps {
  */
 export function PairingTab({
   display,
-  onPaired,
+  form,
+  claim,
   onRevoke,
   revoke,
   onDismissRevoke,
@@ -45,13 +56,20 @@ export function PairingTab({
 }: PairingTabProps) {
   const { limits } = useSession();
   const ttlMinutes = pairingTtlMinutes(limits.pairingCodeTtlSeconds);
-  const [code, setCode] = useState('');
+  const code = form.draft;
+  const busy = form.pending;
+  const error = form.failure?.error ?? null;
   const [fieldError, setFieldError] = useState<string | undefined>(undefined);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
   const [claimed, setClaimed] = useState<{ replaced: boolean } | null>(null);
   const paired = display.player !== null;
   const endPairing = endPairingWords(paired);
+
+  // A claim that went through while the tab is shown says so here; the banner is the tab's.
+  const [shownClaim, setShownClaim] = useState(claim);
+  if (claim !== shownClaim) {
+    setShownClaim(claim);
+    if (claim !== null) setClaimed({ replaced: claim.replacedRegistrationId !== null });
+  }
 
   // A revocation that went through also cancelled the code accepted here, so the banner
   // that says its player is about to collect a credential no longer holds.
@@ -62,7 +80,7 @@ export function PairingTab({
     // One request about the player at a time: not while a revocation is on its way either.
     if (readOnly || busy || revoke?.busy === true) return;
     setClaimed(null);
-    setError(null);
+    form.dismissFailure();
     onDismissRevoke();
     const normalised = normalisePairingCode(code);
     if (normalised === null) {
@@ -70,19 +88,7 @@ export function PairingTab({
       return;
     }
     setFieldError(undefined);
-    setBusy(true);
-    api
-      .claimPairing(display.id, normalised)
-      .then((result) => {
-        setBusy(false);
-        setClaimed({ replaced: result.replacedRegistrationId !== null });
-        setCode('');
-        onPaired();
-      })
-      .catch((reason: unknown) => {
-        setBusy(false);
-        setError(reason);
-      });
+    form.submit(normalised);
   };
 
   const preview = normalisePairingCode(code);
@@ -127,13 +133,14 @@ export function PairingTab({
                   mono
                   width="sm"
                   value={code}
+                  readOnly={form.locked}
                   maxLength={32}
                   autoComplete="off"
                   autoCapitalize="characters"
                   spellCheck={false}
                   data-testid="screen-detail-pairing-code"
                   onChange={(event) => {
-                    setCode(event.target.value);
+                    form.edit(event.target.value);
                   }}
                 />
               )}

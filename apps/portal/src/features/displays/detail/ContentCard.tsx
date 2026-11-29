@@ -5,7 +5,6 @@ import type {
   ScheduleSummaryDto,
 } from '@tinnox/contracts';
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../../../api/index.ts';
 import {
   anyHasOtherContent,
   assignedContent,
@@ -13,10 +12,10 @@ import {
   CONTENT_REPLACED_NOTE,
   contentHref,
   type ContentKind,
+  type ContentRef,
 } from '../../../lib/assignedContent.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { pushRowFor } from '../../../lib/screenDetail.ts';
-import { assignedDetail } from '../../../lib/screensList.ts';
 import { presentPushState } from '../../../lib/screenStatusPush.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import {
@@ -40,7 +39,6 @@ import {
   MenuSeparator,
   Skeleton,
   SkeletonGroup,
-  useToast,
 } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 import {
@@ -52,19 +50,17 @@ import {
 } from '../../shared/index.ts';
 import { apiErrorCode, apiErrorMessage } from './errors.ts';
 import type { AssignedPlaylistState } from './useAssignedPlaylist.ts';
+import type { ContentForm } from './useScreenDrafts.ts';
 
 export interface ContentCardProps {
   readonly display: DisplayDto;
   readonly assigned: AssignedPlaylistState;
   readonly onReloadAssigned: () => void;
-  readonly onAssigned: (display: DisplayDto) => void;
-}
-
-/** What is being changed: a picker is open, or "Remove content" is being saved. */
-interface AssignState {
-  readonly kind: ContentKind | 'remove';
-  readonly busy: boolean;
-  readonly error: unknown;
+  /**
+   * What is being assigned and its save, kept by the page: the answer settles only what was
+   * sent, and leaving asks while it is on its way (FCX-03, FCX-04).
+   */
+  readonly form: ContentForm;
 }
 
 /**
@@ -73,11 +69,16 @@ interface AssignState {
  * playlist, a schedule or a layout: assigning one takes the place of the others. Changing it
  * needs `screen.assign`; without it the card shows what is assigned and links to it.
  */
-export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }: ContentCardProps) {
-  const toast = useToast();
-  const push = usePush();
+export function ContentCard({ display, assigned, onReloadAssigned, form }: ContentCardProps) {
   const canAssign = useCan('screen.assign');
-  const [assign, setAssign] = useState<AssignState | null>(null);
+  /** The picker that is open. */
+  const [picking, setPicking] = useState<ContentKind | null>(null);
+  /**
+   * A save was sent from this card and has not answered yet, with whether the screen had
+   * content when it was sent.
+   */
+  const [sending, setSending] = useState<{ readonly hadContent: boolean } | null>(null);
+  const busy = form.pending;
   const playlist = display.assignedPlaylist;
   const schedule = display.assignedSchedule;
   const layout = display.assignedLayout;
@@ -95,91 +96,68 @@ export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }:
     actionsRef.current?.querySelector('button')?.focus();
   }, [hasContent]);
 
-  const save = (
-    kind: AssignState['kind'],
-    patch: {
-      readonly assignedPlaylistId?: string | null;
-      readonly assignedScheduleId?: string | null;
-      readonly assignedLayoutId?: string | null;
-    },
-    done: string,
-    detail: string,
-  ) => {
-    if (assign?.busy === true) return;
-    setAssign({ kind, busy: true, error: null });
-    api
-      .patchDisplay(display.id, patch)
-      .then((saved) => {
-        const savedHasContent = assignedContent(saved) !== null;
-        focusActions.current = savedHasContent !== hasContent;
-        setAssign(null);
-        onAssigned(saved);
-        push.refresh();
-        toast.success(done, { detail });
-      })
-      .catch((error: unknown) => {
-        setAssign({ kind, busy: false, error });
-      });
+  // The save sent from here has answered: a picker closes once it went through, and stays open
+  // with the failure when it did not. The answer reaches the page in the same render, so a save
+  // that swapped the buttons for the menu or back has already changed `hasContent`. Only that
+  // swap moves focus: a failed save, or content that changes later for another reason, does not.
+  if (sending !== null && !busy) {
+    setSending(null);
+    if (form.failure === null) {
+      setPicking(null);
+      focusActions.current = sending.hadContent !== hasContent;
+    }
+  }
+
+  /** Sends `chosen`: assigned in place of what the screen has, or null to remove it. */
+  const send = (chosen: ContentRef | null) => {
+    if (!form.edit(chosen) || !form.submit()) return;
+    setSending({ hadContent: hasContent });
   };
 
   const assignPlaylist = (chosen: PlaylistSummaryDto | null) => {
     if (chosen === null || chosen.id === playlist?.id) {
-      setAssign(null);
+      closePicker();
       return;
     }
     // A playlist id alone also clears a schedule or a layout (the display patch contract).
-    save(
-      'playlist',
-      { assignedPlaylistId: chosen.id },
-      `${chosen.name} assigned`,
-      assignedDetail(chosen.name, 1),
-    );
+    send({ kind: 'playlist', id: chosen.id, name: chosen.name });
   };
 
   const assignSchedule = (chosen: ScheduleSummaryDto) => {
     if (chosen.id === schedule?.id) {
-      setAssign(null);
+      closePicker();
       return;
     }
-    save(
-      'schedule',
-      { assignedScheduleId: chosen.id },
-      `${chosen.name} assigned`,
-      assignedDetail(chosen.name, 1),
-    );
+    send({ kind: 'schedule', id: chosen.id, name: chosen.name });
   };
 
   const assignLayout = (chosen: LayoutDto) => {
     if (chosen.id === layout?.id) {
-      setAssign(null);
+      closePicker();
       return;
     }
-    save(
-      'layout',
-      { assignedLayoutId: chosen.id },
-      `${chosen.name} assigned`,
-      assignedDetail(chosen.name, 1),
-    );
+    send({ kind: 'layout', id: chosen.id, name: chosen.name });
   };
 
   // Removing clears the assignment only: the screen keeps what it was last given.
   const removeContent = () => {
-    save(
-      'remove',
-      { assignedPlaylistId: null, assignedScheduleId: null, assignedLayoutId: null },
-      'Content removed',
-      assignedDetail(null, 1),
-    );
+    if (!form.discard()) return;
+    send(null);
   };
 
   const openPicker = (kind: ContentKind) => {
-    if (assign?.busy === true) return;
-    setAssign({ kind, busy: false, error: null });
+    // A failure shown from before goes with the draft it was about.
+    if (!form.discard()) return;
+    focusActions.current = false;
+    setPicking(kind);
   };
-  const clearAssign = () => {
-    setAssign(null);
+  const closePicker = () => {
+    if (!form.discard()) return;
+    focusActions.current = false;
+    setPicking(null);
   };
-  const removing = assign?.kind === 'remove' ? assign : null;
+  // A picker shows the failure of its own save; a failed removal is shown on the card.
+  const removeError = picking === null ? (form.failure?.error ?? null) : null;
 
   return (
     <Card as="section" aria-labelledby="screen-detail-content-title">
@@ -235,9 +213,10 @@ export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }:
                       {...props}
                       size="sm"
                       trailingIcon={ChevronDown}
-                      busy={removing?.busy}
+                      busy={busy && picking === null}
+                      aria-disabled={form.locked || undefined}
                       // A busy button ignores clicks; Arrow keys must not open the menu either.
-                      onKeyDown={removing?.busy === true ? undefined : props.onKeyDown}
+                      onKeyDown={form.locked ? undefined : props.onKeyDown}
                       data-testid="screen-detail-change-content"
                     >
                       Change
@@ -280,6 +259,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }:
                     size="sm"
                     variant="primary"
                     icon={ListVideo}
+                    aria-disabled={form.locked || undefined}
                     onClick={() => {
                       openPicker('playlist');
                     }}
@@ -290,6 +270,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }:
                   <Button
                     size="sm"
                     icon={CalendarDays}
+                    aria-disabled={form.locked || undefined}
                     onClick={() => {
                       openPicker('schedule');
                     }}
@@ -300,6 +281,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }:
                   <Button
                     size="sm"
                     icon={LayoutTemplate}
+                    aria-disabled={form.locked || undefined}
                     onClick={() => {
                       openPicker('layout');
                     }}
@@ -324,11 +306,11 @@ export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }:
           )}
         </div>
 
-        {removing !== null && removing.error !== null && (
+        {removeError !== null && (
           <ErrorNotice
-            error={removing.error}
+            error={removeError}
             title="The content was not removed"
-            onDismiss={clearAssign}
+            onDismiss={closePicker}
           />
         )}
 
@@ -336,44 +318,44 @@ export function ContentCard({ display, assigned, onReloadAssigned, onAssigned }:
       </div>
 
       <PlaylistPickerDialog
-        open={assign?.kind === 'playlist'}
-        onClose={clearAssign}
+        open={picking === 'playlist'}
+        onClose={closePicker}
         title="Assign content"
         description={`Choose the playlist for ${display.name}. Nothing changes on the screen until you push.${
           anyHasOtherContent([display]) ? ` ${CONTENT_REPLACED_NOTE}` : ''
         }`}
         confirmLabel="Assign playlist"
         currentId={playlist?.id ?? null}
-        busy={assign?.kind === 'playlist' && assign.busy}
-        error={assign?.kind === 'playlist' ? assign.error : null}
+        busy={busy}
+        error={form.failure?.error ?? null}
         errorTitle="The playlist was not assigned"
         onConfirm={assignPlaylist}
         testId="screen-detail-playlist-picker"
       />
 
       <SchedulePickerDialog
-        open={assign?.kind === 'schedule'}
-        onClose={clearAssign}
+        open={picking === 'schedule'}
+        onClose={closePicker}
         title="Assign content"
         description={`Choose the schedule for ${display.name}. Nothing changes on the screen until you push. Screens need player 0.4.0 or later to play a schedule's events.`}
         confirmLabel="Assign schedule"
         currentId={schedule?.id ?? null}
-        busy={assign?.kind === 'schedule' && assign.busy}
-        error={assign?.kind === 'schedule' ? assign.error : null}
+        busy={busy}
+        error={form.failure?.error ?? null}
         errorTitle="The schedule was not assigned"
         onConfirm={assignSchedule}
         testId="screen-detail-schedule-picker"
       />
 
       <LayoutPickerDialog
-        open={assign?.kind === 'layout'}
-        onClose={clearAssign}
+        open={picking === 'layout'}
+        onClose={closePicker}
         title="Assign content"
         description={`Choose the layout for ${display.name}. Nothing changes on the screen until you push. Screens need player 0.5.0 or later to show a layout.`}
         confirmLabel="Assign layout"
         currentId={layout?.id ?? null}
-        busy={assign?.kind === 'layout' && assign.busy}
-        error={assign?.kind === 'layout' ? assign.error : null}
+        busy={busy}
+        error={form.failure?.error ?? null}
         errorTitle="The layout was not assigned"
         onConfirm={assignLayout}
         testId="screen-detail-layout-picker"

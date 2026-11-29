@@ -273,6 +273,7 @@ export function MediaDetailForm({
                   min={bounds.min}
                   max={bounds.max}
                   standardSeconds={standardSeconds}
+                  disabled={locked}
                   onChange={(durationText) => {
                     if (locked) return;
                     onChange('defaultDurationMs', { ...draft, durationText });

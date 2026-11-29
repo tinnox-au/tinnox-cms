@@ -44,34 +44,6 @@ export interface DraftSaveBatch {
 
 export const DRAFT_SAVE_BATCHES: readonly DraftSaveBatch[] = [
   {
-    name: '1. Editors that PATCH one object',
-    particular:
-      'One form on an EditorPage that already locks while saving, so the move is mechanical. The server\'s field messages (error.details) go into onFailed. The app editor is the one the browser test of FCX-04 drives (tests/e2e/09-review-round-2.spec.ts). The media editor takes its object from the page (`saved` is the prop, as on the screen page) and its "Save and add to playlist" continues in onSaved instead of awaiting save().',
-    files: [
-      'apps/portal/src/features/apps/AppEditor.tsx',
-      'apps/portal/src/features/media/detail/MediaEditor.tsx',
-    ],
-  },
-  {
-    name: '2. Editors that PUT a whole document',
-    particular:
-      'As the playlist editor: `saved` is the editor\'s own state, set in onSaved, and step 41c sends base.updatedAt. The schedule editor keeps its row keys with draftAfterSave; both map validation_failed details to rows in onFailed, from submitted.draft. The schedule editor does not pass `saving` to its leave guard today, so its question changes to "still being saved" while a save is pending.',
-    files: [
-      'apps/portal/src/features/schedules/ScheduleEditor.tsx',
-      'apps/portal/src/features/layouts/LayoutEditor.tsx',
-    ],
-  },
-  {
-    name: '3. The rest of the screen page and of the Add screen wizard',
-    particular:
-      "These sit inside an EditorPage, so their drafts join useScreenDrafts and useWizardDrafts with `guard: 'pending'`. The content card's draft is the picked playlist, schedule or layout. The pairing forms' draft is the typed code, their save is a claim, not a patch of the screen (`saved` is a constant and the answer is not the screen), and today a Pairing tab that comes back during a claim offers the form again.",
-    files: [
-      'apps/portal/src/features/displays/detail/ContentCard.tsx',
-      'apps/portal/src/features/displays/detail/PairingTab.tsx',
-      'apps/portal/src/features/displays/wizard/PairStep.tsx',
-    ],
-  },
-  {
     name: '4. Dialogs that create an object and open its editor',
     particular:
       'No EditorPage: the dialog calls the hook, with nothing stored yet (`saved` is null or a constant) and a `subject` that changes each time the dialog opens, which replaces the reset-on-open code. onSaved navigates away. `Dialog busy={form.pending}` keeps the dialog open until the answer.',

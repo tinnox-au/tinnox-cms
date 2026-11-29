@@ -1,4 +1,9 @@
-import type { DeliveryStatusView, DisplayDto, SiteDto } from '@tinnox/contracts';
+import type {
+  DeliveryStatusView,
+  DisplayDto,
+  PairingClaimResponse,
+  SiteDto,
+} from '@tinnox/contracts';
 import type { LoadState } from '../../../hooks/useLoad.ts';
 import { assignedContent } from '../../../lib/assignedContent.ts';
 import {
@@ -39,11 +44,12 @@ export interface ScreenTabsProps {
   readonly onReloadStatus: () => void;
   readonly tags: TagsResource;
   /**
-   * The drafts of the Canvas, Tags, Working hours and Alerts tabs with their saves, kept by the
-   * page (FCX-03). Each is read-only for a role that may not change it.
+   * The drafts of the Canvas, Pairing, Tags, Working hours and Alerts tabs with their saves,
+   * kept by the page (FCX-03). Each is read-only for a role that may not change it.
    */
-  readonly drafts: Pick<ScreenDrafts, 'canvas' | 'tags' | 'workingHours' | 'alerts'>;
-  readonly onPaired: () => void;
+  readonly drafts: Pick<ScreenDrafts, 'canvas' | 'pairing' | 'tags' | 'workingHours' | 'alerts'>;
+  /** The answer of the last pairing claim that went through, kept by the page. */
+  readonly claim: PairingClaimResponse | null;
   readonly onRevoke: () => void;
   readonly revoke: RevokeState | null;
   readonly onDismissRevoke: () => void;
@@ -101,7 +107,8 @@ function TabContent(props: ScreenTabsProps) {
       return (
         <PairingTab
           display={props.display}
-          onPaired={props.onPaired}
+          form={props.drafts.pairing}
+          claim={props.claim}
           onRevoke={props.onRevoke}
           revoke={props.revoke}
           onDismissRevoke={props.onDismissRevoke}
