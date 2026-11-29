@@ -11,6 +11,7 @@ import {
 } from '../../../scripts/lib/a11y-allowlist.ts';
 import {
   axeRunOptions,
+  dialogNameProblems,
   judgeScan,
   reportMessage,
   type ProfileName,
@@ -58,7 +59,6 @@ export async function expectAccessible(
   const result = await new AxeBuilder({ page }).options(axeRunOptions(profile)).analyze();
   const verdict = judgeScan(result, where, entries, profile);
 
-  // Dialog names are proved separately (expectDialogNames).
   expect(verdict.ruleProblems, `the rules of ${where} were not applied as set`).toEqual([]);
 
   if (verdict.incomplete.length > 0) {
@@ -93,22 +93,10 @@ export interface ScanOptions {
 }
 
 /**
- * Every open dialog has an accessible name (FCU-05). Playwright's role query finds a native
- * `<dialog>` as well as an element with an ARIA dialog role, and its name computation follows
- * `aria-labelledby`, so this covers what axe's `aria-dialog-name` cannot see.
+ * Every open dialog has an accessible name (FCU-05). The check is `dialogNameProblems`
+ * (scripts/lib/a11y-rules.ts), the one the component scans run too (apps/portal/src/
+ * a11y.test-support.ts), so a dialog is judged the same in both.
  */
 async function expectDialogNames(page: Page, where: string, dialogOpen: boolean): Promise<void> {
-  const dialogs = await page.getByRole('dialog').or(page.getByRole('alertdialog')).all();
-  for (const dialog of dialogs) {
-    await expect(
-      dialog,
-      `${where}: an open dialog has no accessible name: give Dialog (apps/portal/src/ui/Dialog.tsx) its title, which it wires through aria-labelledby, or give any other dialog an aria-label or aria-labelledby`,
-    ).toHaveAccessibleName(/\S/);
-  }
-  if (dialogOpen) {
-    expect(
-      dialogs.length,
-      `${where} says a dialog is open, but no element with the dialog role is: open it before the scan, or drop { dialogOpen: true } if the scan has none`,
-    ).toBeGreaterThan(0);
-  }
+  expect(await dialogNameProblems(page, where, dialogOpen), 'a dialog scan').toEqual([]);
 }

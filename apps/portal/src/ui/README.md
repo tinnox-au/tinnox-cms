@@ -196,9 +196,25 @@ type ReturnFocus = 'opener' | (() => HTMLElement | null);
 </Dialog>
 ```
 
-Accessibility: a native `<dialog>` opened with `showModal()`, so it has the dialog role, the page behind is inert and Tab stays inside. It is labelled by its title. Focus on open goes to the element marked `data-autofocus`, else the first control in the body, else the first footer button; on close it returns to the element that opened it. When that element has gone, at once or when the list is read again a moment later (a deleted row's "Actions" button, a selection bar that empties), focus goes to `returnFocus()` if it is a function, else to the page's `main` landmark, never to `<body>`, and goes there again for a few seconds if the control it went to is itself replaced when the list is read again (the last rows deleted, so the empty state replaces the table) (`focusReturn.ts`; it never takes focus from a control the person chose, and stops at the first pointer press). A list that deletes rows passes `returnFocus` that finds the next row's "Actions" button, else the previous row's, else the page's primary action (`useRowFocusReturn` in `features/shared`); `ConfirmDialog` requires the prop, so each confirmation decides (EAX-14). Keep the component mounted and toggle `open`; do not render it conditionally, or the exit transition and the focus return are lost.
+Accessibility: a native `<dialog>` opened with `showModal()` (through `ModalSurface`, below), so it has the dialog role, the page behind is inert and Tab stays inside. It is labelled by its title. Focus on open goes to the element marked `data-autofocus`, else the first control in the body, else the first footer button; on close it returns to the element that opened it. When that element has gone, at once or when the list is read again a moment later (a deleted row's "Actions" button, a selection bar that empties), focus goes to `returnFocus()` if it is a function, else to the page's `main` landmark, never to `<body>`, and goes there again for a few seconds if the control it went to is itself replaced when the list is read again (the last rows deleted, so the empty state replaces the table) (`focusReturn.ts`; it never takes focus from a control the person chose, and stops at the first pointer press). A list that deletes rows passes `returnFocus` that finds the next row's "Actions" button, else the previous row's, else the page's primary action (`useRowFocusReturn` in `features/shared`); `ConfirmDialog` requires the prop, so each confirmation decides (EAX-14). Keep the component mounted and toggle `open`; do not render it conditionally, or the exit transition and the focus return are lost.
 
 Look (restyle 2026-11): a borderless `--surface` card with a 24 px radius and `--shadow-3` over the `--scrim` backdrop; the title is the card title (21 px / 600). The footer has no rule while the body fits; when the body scrolls, a `--line` hairline appears above the footer (scroll-driven, so browsers without scroll timelines show none). Footer buttons are the standard pills. Under 560 px the dialog is a sheet on the bottom edge with only its top corners rounded, and its footer buttons share the width.
+
+## ModalSurface
+
+```ts
+interface ModalSurfaceProps {   // plus any <dialog> attribute (className, data-testid, aria-describedby, ...)
+  open: boolean;
+  onClose: () => void;          // Escape, a press on the backdrop, or the browser closing the element
+  'aria-label': string;         // or 'aria-labelledby': string; one of the two is required, so a modal always has a name
+  busy?: boolean;               // while true Escape and the backdrop do not dismiss it (the browser closing it still calls onClose)
+  returnFocus?: ReturnFocus;    // as Dialog's
+  initialFocus?: (dialog: HTMLDialogElement) => HTMLElement | null;   // default: the browser's choice
+  children?: ReactNode;
+}
+```
+
+The one `<dialog>` of the portal (FCU-06). `Dialog` and `ConfirmDialog` put a title, body and footer on it; the navigation drawer in `shell/Sidebar.tsx` puts the sidebar on it (class `tx-drawer`, label "Navigation"). It opens with `showModal()` and writes once what the browser leaves out: Tab and Shift+Tab wrap at the ends (`focusWrap.ts`), Escape and a press that starts and ends on the backdrop ask `onClose` and leave `open` to the parent, focus returns to the opener on close or, when that has gone, goes where `returnFocus` says or to `main` (`focusReturn.ts`), and the element is closed again if the component unmounts while open. The element stays mounted and `open` toggles it, so a stylesheet's exit transition runs. Use it for a panel that is not a titled dialog; never write a `<dialog>`, or call `showModal()`, anywhere else: `tinnox/no-raw-dialog` refuses both in every other file of the portal, the rest of `ui/` included. `shell/modalFocus.test.tsx` presses the keys for real on a dialog and on the drawer, and `dialogs.a11y.test.tsx` scans every modal with axe.
 
 ## ConfirmDialog
 
@@ -992,7 +1008,7 @@ push.refresh();
 | File | What it is |
 |---|---|
 | `AppShell.tsx` | The frame above. Owns sign-out (the M0 behaviour: one attempt at a time, a failure is shown by the page frame as an alert titled "Sign-out did not complete"), the drawer, the collapsed state, scroll-to-top on navigation, and a hidden live region that names the page after a navigation |
-| `Sidebar.tsx` | The navigation. The Media group opens on every navigation to a media route. Collapsed, entries are icons with tooltips and Media opens as a menu. Under 900 px it is a modal `<dialog>` drawer: Escape, the backdrop and its close button return focus to the header's menu button; choosing a link moves focus to `main` |
+| `Sidebar.tsx` | The navigation. The Media group opens on every navigation to a media route. Collapsed, entries are icons with tooltips and Media opens as a menu. Under 900 px it is a `ModalSurface` drawer: Tab stays inside it, Escape, the backdrop and its close button return focus to the header's menu button; choosing a link moves focus to `main` |
 | `AccountMenu.tsx` | The avatar button and its menu: name and role (the role alone for a member TINNOX has not named yet), Settings, Users (only with `member.read`), Audit log (for everyone, filtered without `audit.read`), Sign out |
 | `PushButton.tsx` | The primary "Push to screens" pill with the pending count; without `push.publish`, a chip "N screens waiting" that links to the dashboard (on a phone, only the clock and the number show) |
 | `PageHeader.tsx` | The header and `main` shared by the two frames. Pages do not use it directly |

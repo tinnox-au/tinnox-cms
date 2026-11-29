@@ -5,7 +5,8 @@
 // Vitest component project (the axeScan browser command, tests/support/component-axe.ts). Each
 // names a profile below; the tags, the extra rules and the allow-list are the same for all.
 // No axe-core import: the root unit does not declare axe-core, so the shapes read here are the
-// few fields judgeScan needs.
+// few fields judgeScan needs. Nor a Playwright import: dialogNameProblems reads the two methods
+// it calls of a Playwright `Page` (the e2e scans) or `Frame` (the component scans).
 import {
   type AllowEntry,
   type AxeViolation,
@@ -153,4 +154,48 @@ export function judgeScan(
 /** The failure message over a scan's report: what to do about each line. */
 export function reportMessage(where: string): string {
   return `accessibility problems on ${where}: fix each one, or, when a fix needs the owner's decision, list its rule and this scan in ${ALLOWLIST_FILE} with a reason and today's date`;
+}
+
+/** The part of a Playwright locator the dialog-name check calls. */
+export interface DialogLocator {
+  or(other: DialogLocator): DialogLocator;
+  count(): Promise<number>;
+}
+
+/** The part of a Playwright `Page` or `Frame` the dialog-name check calls. */
+export interface DialogScope {
+  getByRole(role: 'dialog' | 'alertdialog', options?: { name?: RegExp }): DialogLocator;
+}
+
+/**
+ * Every open dialog has an accessible name (FCU-05), and a scan that says a dialog is open has
+ * one to check. axe's `aria-dialog-name` matches only `role="dialog"` and `role="alertdialog"`
+ * elements, never a native `<dialog>`, which is what the portal's dialogs are (see EXTRA_RULES),
+ * so this asks Playwright, whose role query finds a native `<dialog>` as well as an ARIA dialog
+ * and whose name computation follows `aria-labelledby`. The e2e scans (a page) and the
+ * component scans (the test frame) both run it, so a dialog is judged the same in either.
+ * Returns the problems, empty when the scan is fine; no allow-list entry excuses one.
+ */
+export async function dialogNameProblems(
+  scope: DialogScope,
+  where: string,
+  dialogOpen: boolean,
+): Promise<string[]> {
+  const anyDialog = scope.getByRole('dialog').or(scope.getByRole('alertdialog'));
+  const named = scope
+    .getByRole('dialog', { name: /\S/ })
+    .or(scope.getByRole('alertdialog', { name: /\S/ }));
+  const [open, withName] = [await anyDialog.count(), await named.count()];
+  const problems: string[] = [];
+  if (withName < open) {
+    problems.push(
+      `${where}: ${String(open - withName)} open dialog(s) have no accessible name: give Dialog (apps/portal/src/ui/Dialog.tsx) its title, which it wires through aria-labelledby, or give any other dialog an aria-label or aria-labelledby (ModalSurface requires one)`,
+    );
+  }
+  if (dialogOpen && open === 0) {
+    problems.push(
+      `${where} says a dialog is open, but no element with the dialog role is: open it before the scan, or drop { dialogOpen: true } if the scan has none`,
+    );
+  }
+  return problems;
 }

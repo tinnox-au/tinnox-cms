@@ -48,20 +48,52 @@ export function useLeaveGuard(
   }, [dirty]);
 
   const dialog = (
-    <ConfirmDialog
+    <LeaveDialog
       open={blocker.state === 'blocked'}
-      returnFocus="opener"
-      title="Leave without saving?"
-      confirmLabel="Leave and discard changes"
-      cancelLabel="Stay on this page"
-      tone="danger"
-      testId="leave-dialog"
+      objectName={objectName}
+      saving={saving}
       onConfirm={() => {
         blocker.proceed?.();
       }}
       onCancel={() => {
         blocker.reset?.();
       }}
+    />
+  );
+
+  return {
+    release: () => {
+      released.current = true;
+    },
+    dialog,
+  };
+}
+
+/** "Leave without saving?", the question of `useLeaveGuard`. */
+export function LeaveDialog({
+  open,
+  objectName,
+  saving,
+  onConfirm,
+  onCancel,
+}: {
+  readonly open: boolean;
+  readonly objectName: string | null;
+  readonly saving: boolean;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      returnFocus="opener"
+      title="Leave without saving?"
+      confirmLabel="Leave and discard changes"
+      cancelLabel="Stay on this page"
+      tone="danger"
+      testId="leave-dialog"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
     >
       {saving ? (
         <p>
@@ -85,11 +117,4 @@ export function useLeaveGuard(
       )}
     </ConfirmDialog>
   );
-
-  return {
-    release: () => {
-      released.current = true;
-    },
-    dialog,
-  };
 }

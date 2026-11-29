@@ -354,24 +354,47 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
         )}
       </div>
 
-      <ConfirmDialog
+      <DiscardChangesDialog
         open={confirmDiscard}
-        returnFocus="opener"
-        title="Discard your changes?"
-        confirmLabel="Discard changes"
-        tone="danger"
+        savedName={saved.name}
         onConfirm={discard}
         onCancel={() => {
           setConfirmDiscard(false);
         }}
-      >
-        <p>
-          The name, description, playback settings and sequence go back to how{' '}
-          <strong>{saved.name}</strong> was last saved. This cannot be undone.
-        </p>
-      </ConfirmDialog>
+      />
 
       {leaveGuard.dialog}
     </EditorPage>
+  );
+}
+
+/** "Discard your changes?": the editor goes back to the playlist as last saved. */
+export function DiscardChangesDialog({
+  open,
+  savedName,
+  onConfirm,
+  onCancel,
+}: {
+  readonly open: boolean;
+  /** The playlist's name as last saved. */
+  readonly savedName: string;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      returnFocus="opener"
+      title="Discard your changes?"
+      confirmLabel="Discard changes"
+      tone="danger"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <p>
+        The name, description, playback settings and sequence go back to how{' '}
+        <strong>{savedName}</strong> was last saved. This cannot be undone.
+      </p>
+    </ConfirmDialog>
   );
 }

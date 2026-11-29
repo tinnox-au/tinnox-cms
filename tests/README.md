@@ -54,8 +54,9 @@ rule for that scan with a reason and the day it was added; an entry older than
 no longer breaks its rule fails that scan; `npm run check:test-results` fails an entry that
 names a scan the full run did not make. axe's `aria-dialog-name` matches only an ARIA dialog
 role, not the native `<dialog>` the portal uses, so the helper also requires every open dialog
-to have an accessible name (Playwright's role query and name computation), and a scan passed
-`{ dialogOpen: true }` fails when it finds no open dialog to check. Results axe cannot
+to have an accessible name (Playwright's role query and name computation,
+`dialogNameProblems` in `scripts/lib/a11y-rules.ts`, which the component scans run too), and a
+scan passed `{ dialogOpen: true }` fails when it finds no open dialog to check. Results axe cannot
 decide (`incomplete`, mostly contrast over a background it cannot read) do not fail; each scan prints their count and records it as an
 `axe-incomplete` annotation in the report (`e2e/support/a11y.ts`, which first waits for short
 entrance animations so a dialog is not measured while it fades in). An automated check
@@ -93,11 +94,21 @@ route table (`apps/portal/src/shellScreens.a11y.test.tsx`: each export of
 open, and each state of the alert confirmation page) in light and dark, through the browser
 commands of `support/component-axe.ts` that `vitest.config.ts` gives the project; their scans are
 named `component: <name> (<scheme>)` in the allow-list, and that test, not the e2e gate, fails an
-entry naming a component scan it does not make. Component scans are made in that one file only
-(`expectAccessible` in `apps/portal/src/a11y.test-support.ts` says so): a scan in another file
-adds its names to that check first. Its scan table is keyed by the exports of
-`Screens.tsx` and by the screens `OUTSIDE_ROUTE_TABLE` of `routes.manifest.ts` lists, so a new
-screen in either without a scan fails typecheck. The stackless layout run
+entry naming a component scan it does not make. Component scans are made in that file and in
+`apps/portal/src/dialogs.a11y.test.tsx` (`expectAccessible` in `apps/portal/src/a11y.test-support.ts`
+says so): a scan in another file adds its names to that check first. The screens table is keyed
+by the exports of `Screens.tsx` and by the screens `OUTSIDE_ROUTE_TABLE` of `routes.manifest.ts`
+lists, so a new screen in either without a scan fails typecheck. The second file opens every
+modal of the portal in its first state, at the frame's phone width, in light and dark, and runs
+the dialog-name check on it (step 40): the phone-width navigation drawer, the kit's `Dialog` and
+`ConfirmDialog`, and each dialog of a feature, from the table `DIALOG_SCANS` in
+`apps/portal/src/dialogScans.test-support.tsx`. That table is keyed by source file, and a test
+reads the files of `apps/portal/src` itself and counts the modals each renders: a file that
+renders `<Dialog>`, `<ConfirmDialog>` or `<ModalSurface>` without an entry, or more of them than
+its entry scans, fails with the path to add. Each scan names the dialog it shows, as the file
+writes it; a dialog a page holds is exported as a component of its own or opened by the scan's
+`act`, so no dialog's scan stands in for another's. `shell/modalFocus.test.tsx` presses Tab, Shift+Tab and Escape in Chromium
+on the dialog and the drawer. The stackless layout run
 (`playwright.layout.config.ts`) scans each of the player's information screens, drawn by the
 player's own `Screens` class (`@tinnox/player-web/screens`) in its own `index.html` and stylesheet,
 with the player profile, which leaves out `region` and `landmark-one-main` for the reason written

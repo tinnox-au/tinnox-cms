@@ -2730,6 +2730,20 @@ export default tseslint.config(
     },
   },
   {
+    // FCU-06 (adoption plan step 40): a modal in the portal goes through ModalSurface, which
+    // `Dialog`, `ConfirmDialog` and the navigation drawer stand on, so that trapping Tab, the
+    // name, Escape and the return of focus are written once (scripts/eslint-rules/no-raw-dialog.ts).
+    // Portal source and tests, the rest of the kit too, but not ModalSurface.tsx, which holds the
+    // one `<dialog>`: a second hand-written modal in ui/ would be the same gap. A rule of its own,
+    // so no other block replaces its options.
+    files: ['apps/portal/src/**/*.{ts,tsx}'],
+    ignores: ['apps/portal/src/ui/ModalSurface.tsx'],
+    plugins: { tinnox },
+    rules: {
+      'tinnox/no-raw-dialog': 'error',
+    },
+  },
+  {
     // A marker of unfinished work is a decision nobody recorded. ESLint's message for this rule is
     // fixed; the shortcut ledger of adoption plan step 48 (not yet written) is where an accepted
     // shortcut goes instead. Only a marker that opens a comment is reported, after any spaces,

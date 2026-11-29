@@ -178,8 +178,9 @@ export function scannedIn(report: unknown): Set<string> {
 }
 
 /**
- * How the name of every scan of the Vitest component project begins (the shell screens,
- * apps/portal/src/shellScreens.a11y.test.tsx). The e2e run never makes those scans and the
+ * How the name of every scan of the Vitest component project begins (the shell screens of
+ * apps/portal/src/shellScreens.a11y.test.tsx and the dialogs in DIALOG_SCANS of
+ * apps/portal/src/dialogScans.test-support.tsx). The e2e run never makes those scans and the
  * component project never makes the others, so each checks only the entries of its own.
  */
 export const COMPONENT_SCAN_PREFIX = 'component: ';

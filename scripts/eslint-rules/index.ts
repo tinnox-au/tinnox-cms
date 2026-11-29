@@ -10,6 +10,7 @@ import noNestedTransaction from './no-nested-transaction.ts';
 import noQueryOffTransaction from './no-query-off-transaction.ts';
 import noReadInEffect from './no-read-in-effect.ts';
 import noRawAuditInsert from './no-raw-audit-insert.ts';
+import noRawDialog from './no-raw-dialog.ts';
 import sqlFragments from './sql-fragments.ts';
 
 // Each rule under its file's name; eslint.config.js enables it as tinnox/<name>.
@@ -20,6 +21,7 @@ const rules: Record<string, Rule.RuleModule> = {
   'no-query-off-transaction': noQueryOffTransaction,
   'no-read-in-effect': noReadInEffect,
   'no-raw-audit-insert': noRawAuditInsert,
+  'no-raw-dialog': noRawDialog,
   'sql-fragments': sqlFragments,
 };
 

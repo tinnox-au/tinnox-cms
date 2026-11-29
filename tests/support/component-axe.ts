@@ -19,6 +19,7 @@ import {
 } from '../../scripts/lib/a11y-allowlist.ts';
 import {
   axeRunOptions,
+  dialogNameProblems,
   judgeScan,
   reportMessage,
   type AxeRun,
@@ -38,7 +39,15 @@ function readEntries() {
 export interface ComponentScanVerdict extends ScanVerdict {
   where: string;
   allowlistProblems: string[];
+  /** The dialog-name check (dialogNameProblems): no allow-list entry excuses a line of it. */
+  dialogProblems: string[];
   reportMessage: string;
+}
+
+/** What a component scan may say about the screen it scans (ScanOptions of the e2e helper). */
+export interface ComponentScanOptions {
+  /** A dialog is open: the scan fails when the dialog-name check finds none. */
+  dialogOpen?: boolean;
 }
 
 /** A component scan's full name: COMPONENT_SCAN_PREFIX keeps its allow-list entries out of e2e's. */
@@ -49,7 +58,11 @@ const scanName = (name: string): string => `${COMPONENT_SCAN_PREFIX}${name}`;
  * named `component: <name>`, the name its allow-list entries use. axe runs in the frame: its
  * source is added there once, as @axe-core/playwright adds it to a page.
  */
-const axeScan: BrowserCommand<[name: string]> = async (context, name) => {
+const axeScan: BrowserCommand<[name: string, options?: ComponentScanOptions]> = async (
+  context,
+  name,
+  options,
+) => {
   const where = scanName(name);
   const entries = readEntries();
   const frame = await context.frame();
@@ -78,6 +91,8 @@ const axeScan: BrowserCommand<[name: string]> = async (context, name) => {
   return {
     where,
     allowlistProblems: allowlistProblems(entries, new Date().toISOString().slice(0, 10)),
+    // The same check the e2e scans make: axe cannot see a native <dialog>'s name (EXTRA_RULES).
+    dialogProblems: await dialogNameProblems(frame, where, options?.dialogOpen === true),
     reportMessage: reportMessage(where),
     ...judgeScan(result, where, entries, 'portal'),
   } satisfies ComponentScanVerdict;

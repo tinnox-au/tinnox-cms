@@ -7,9 +7,12 @@ import {
   PROFILES,
   WCAG_TAGS,
   axeRunOptions,
+  dialogNameProblems,
   judgeScan,
   requiredRules,
   type AxeRun,
+  type DialogLocator,
+  type DialogScope,
   type ProfileName,
 } from './a11y-rules.ts';
 
@@ -142,5 +145,45 @@ describe('judgeScan', () => {
     );
     expect(verdict.incomplete).toEqual(['color-contrast ×2 (.tx-glass)']);
     expect(verdict.report).toEqual([]);
+  });
+});
+
+/** A page with `named` dialogs that have a name and `unnamed` that have none. */
+function pageWith(named: number, unnamed: number): DialogScope {
+  const locator = (count: number): DialogLocator => ({
+    or: (other) => locator(count + countOf.get(other)!),
+    count: () => Promise.resolve(count),
+  });
+  const countOf = new WeakMap<DialogLocator, number>();
+  const make = (count: number): DialogLocator => {
+    const made = locator(count);
+    countOf.set(made, count);
+    return made;
+  };
+  // getByRole('dialog') is every dialog, with a name option only the named ones; alertdialog has none.
+  return {
+    getByRole: (role, options) =>
+      make(role === 'alertdialog' ? 0 : options?.name === undefined ? named + unnamed : named),
+  };
+}
+
+describe('dialogNameProblems (FCU-05, step 40): one check for the e2e and the component scans', () => {
+  it('passes when every open dialog has a name, or none is open and none is expected', async () => {
+    expect(await dialogNameProblems(pageWith(2, 0), 'push dialog (dark)', true)).toEqual([]);
+    expect(await dialogNameProblems(pageWith(0, 0), 'dashboard', false)).toEqual([]);
+  });
+
+  it('fails a dialog with no name, naming the scan and what gives a dialog one', async () => {
+    const problems = await dialogNameProblems(pageWith(1, 2), 'invite dialog (light)', true);
+    expect(problems).toEqual([
+      'invite dialog (light): 2 open dialog(s) have no accessible name: give Dialog (apps/portal/src/ui/Dialog.tsx) its title, which it wires through aria-labelledby, or give any other dialog an aria-label or aria-labelledby (ModalSurface requires one)',
+    ]);
+  });
+
+  it('fails a scan that says a dialog is open when none is', async () => {
+    const problems = await dialogNameProblems(pageWith(0, 0), 'push dialog (dark)', true);
+    expect(problems).toEqual([
+      'push dialog (dark) says a dialog is open, but no element with the dialog role is: open it before the scan, or drop { dialogOpen: true } if the scan has none',
+    ]);
   });
 });

@@ -901,27 +901,16 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
           reload();
         }}
       />
-      <ConfirmDialog
+      <LeaveWhileUploadingDialog
         open={blocker.state === 'blocked'}
-        returnFocus="opener"
-        title="Leave while files are uploading?"
-        confirmLabel="Leave and cancel uploads"
-        cancelLabel="Stay"
-        tone="danger"
+        active={uploads.active}
         onConfirm={() => {
           blocker.proceed?.();
         }}
         onCancel={() => {
           blocker.reset?.();
         }}
-      >
-        <p>
-          {uploads.active === 1
-            ? 'A file is still being uploaded. Leaving the media library cancels it.'
-            : `${uploads.active} files are still waiting or being uploaded. Leaving the media library cancels them.`}{' '}
-          Files that have finished stay in the library.
-        </p>
-      </ConfirmDialog>
+      />
     </Page>
   );
 }
@@ -933,5 +922,39 @@ function None() {
       <span aria-hidden="true">–</span>
       <VisuallyHidden>Not known yet</VisuallyHidden>
     </span>
+  );
+}
+
+/** Asks before leaving the library while uploads run: leaving cancels them. */
+export function LeaveWhileUploadingDialog({
+  open,
+  active,
+  onConfirm,
+  onCancel,
+}: {
+  readonly open: boolean;
+  /** How many files are still waiting or being uploaded. */
+  readonly active: number;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      open={open}
+      returnFocus="opener"
+      title="Leave while files are uploading?"
+      confirmLabel="Leave and cancel uploads"
+      cancelLabel="Stay"
+      tone="danger"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      <p>
+        {active === 1
+          ? 'A file is still being uploaded. Leaving the media library cancels it.'
+          : `${active} files are still waiting or being uploaded. Leaving the media library cancels them.`}{' '}
+        Files that have finished stay in the library.
+      </p>
+    </ConfirmDialog>
   );
 }

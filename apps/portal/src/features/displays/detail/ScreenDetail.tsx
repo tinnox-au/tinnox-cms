@@ -137,7 +137,6 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
 
   // With no player paired, the same request cancels a pairing code accepted but not yet collected.
   const paired = display.player !== null;
-  const endPairing = endPairingWords(paired);
   const [revoke, setRevoke] = useState<RevokeState | null>(null);
   const askRevoke = (origin: RevokeOrigin) => {
     setRevoke({ origin, confirming: true, busy: false, error: null, result: null });
@@ -268,33 +267,14 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
         </div>
       </div>
 
-      <ConfirmDialog
+      <EndPairingDialog
         open={revoke?.confirming === true}
-        returnFocus="opener"
-        title={endPairing.dialogTitle}
-        confirmLabel={endPairing.confirmLabel}
-        cancelLabel={endPairing.cancelLabel}
-        tone={paired ? 'danger' : 'default'}
+        paired={paired}
+        screenName={display.name}
         busy={revoke?.busy === true}
         onConfirm={runRevoke}
         onCancel={dismissRevoke}
-      >
-        {paired ? (
-          <p>
-            The player paired with <strong>{display.name}</strong> will lose access immediately. To
-            use it again it must be paired with a new code. Content it already cached stays on the
-            device until it is reset there. Every pairing code accepted for this screen that no
-            player has collected yet is cancelled too.
-          </p>
-        ) : (
-          <p>
-            This applies to the whole screen: every pairing code accepted for{' '}
-            <strong>{display.name}</strong> that no player has collected yet will stop working. If a
-            player has collected its credential in the meantime, that credential is revoked. To pair
-            a player afterwards, enter the code it shows then.
-          </p>
-        )}
-      </ConfirmDialog>
+      />
 
       <DeleteScreenDialog
         screen={deleting}
@@ -318,5 +298,57 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
 
       {leaveGuard.dialog}
     </EditorPage>
+  );
+}
+
+/**
+ * The confirmation of ending a screen's pairing: revoking its player when one is paired, else
+ * cancelling the pairing codes no player has collected yet.
+ */
+export function EndPairingDialog({
+  open,
+  paired,
+  screenName,
+  busy,
+  onConfirm,
+  onCancel,
+}: {
+  readonly open: boolean;
+  /** A player is paired with the screen. */
+  readonly paired: boolean;
+  readonly screenName: string;
+  readonly busy: boolean;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  const endPairing = endPairingWords(paired);
+  return (
+    <ConfirmDialog
+      open={open}
+      returnFocus="opener"
+      title={endPairing.dialogTitle}
+      confirmLabel={endPairing.confirmLabel}
+      cancelLabel={endPairing.cancelLabel}
+      tone={paired ? 'danger' : 'default'}
+      busy={busy}
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    >
+      {paired ? (
+        <p>
+          The player paired with <strong>{screenName}</strong> will lose access immediately. To use
+          it again it must be paired with a new code. Content it already cached stays on the device
+          until it is reset there. Every pairing code accepted for this screen that no player has
+          collected yet is cancelled too.
+        </p>
+      ) : (
+        <p>
+          This applies to the whole screen: every pairing code accepted for{' '}
+          <strong>{screenName}</strong> that no player has collected yet will stop working. If a
+          player has collected its credential in the meantime, that credential is revoked. To pair a
+          player afterwards, enter the code it shows then.
+        </p>
+      )}
+    </ConfirmDialog>
   );
 }
