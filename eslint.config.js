@@ -2718,6 +2718,18 @@ export default tseslint.config(
     },
   })),
   {
+    // FCX-05, UTX-03 (adoption plan step 39): the portal does not start an API read from an
+    // effect; reads go through useLoad, which aborts on unmount and drops a late answer
+    // (scripts/eslint-rules/no-read-in-effect.ts). Portal source with no file excepted; tests
+    // drive the hooks. A rule of its own, so no other block replaces its options.
+    files: ['apps/portal/src/**/*.{ts,tsx}'],
+    ignores: TEST_FILES,
+    plugins: { tinnox },
+    rules: {
+      'tinnox/no-read-in-effect': 'error',
+    },
+  },
+  {
     // A marker of unfinished work is a decision nobody recorded. ESLint's message for this rule is
     // fixed; the shortcut ledger of adoption plan step 48 (not yet written) is where an accepted
     // shortcut goes instead. Only a marker that opens a comment is reported, after any spaces,

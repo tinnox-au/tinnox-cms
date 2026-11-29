@@ -1,7 +1,7 @@
 import type { MemberNameDto, TagScope } from '@tinnox/contracts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
-import { isAbort } from '../../api/client.ts';
+import { useLoad } from '../../hooks/useLoad.ts';
 import type { AuditNames, AuditTargetKind } from '../../lib/auditView.ts';
 import { mediaDisplayName } from '../../lib/mediaName.ts';
 import { memberName } from '../../lib/users.ts';
@@ -64,79 +64,82 @@ async function loadKind(kind: AuditTargetKind, signal: AbortSignal): Promise<Loa
   }
 }
 
+/** The kinds asked for in a generation; each is read once per generation. */
+interface Requested {
+  readonly generation: number;
+  readonly kinds: ReadonlySet<AuditTargetKind>;
+}
+
+/**
+ * One kind's list, read through useLoad for the generation `ask` names, or not at all while it
+ * is null. A list that could not be read is unknown (null), never the names of an earlier
+ * generation; those stay only while the new read is out.
+ */
+function useKind(kind: AuditTargetKind, ask: number | null): Loaded | null {
+  const load = useCallback(
+    (signal: AbortSignal) => (ask === null ? Promise.resolve(null) : loadKind(kind, signal)),
+    [kind, ask],
+  );
+  const { state } = useLoad(load);
+  return state.status === 'ready' && state.refreshError === null ? state.data : null;
+}
+
 /**
  * The names of the objects the audit events point at. An event names its object by id only,
  * so each kind's list is read once, and only for the kinds the events on the page need. The
  * members are always read (once per page load and per Refresh): they name every actor. A
  * list that cannot be read stays unknown (null): the page then shows the id, never a guess.
  * `generation` reads the lists again (the page's Refresh), as objects may have been renamed
- * or deleted since.
+ * or deleted since; a list that failed is asked for again then.
+ *
+ * Every list is read through useLoad (FCX-05): a read from before a Refresh, or one still out
+ * when the page went away, never changes the names.
  */
 export function useAuditNames(kinds: readonly AuditTargetKind[], generation: number): AuditNames {
-  const [loaded, setLoaded] = useState<{
-    readonly generation: number;
-    readonly byKind: ReadonlyMap<AuditTargetKind, Loaded>;
-  }>({ generation, byKind: new Map() });
-  const requested = useRef<{ generation: number; kinds: Set<AuditTargetKind> }>({
-    generation,
-    kinds: new Set(),
-  });
-  const controllers = useRef<AbortController[]>([]);
+  const [requested, setRequested] = useState<Requested>({ generation, kinds: new Set() });
 
-  useEffect(() => {
-    if (requested.current.generation !== generation) {
-      requested.current = { generation, kinds: new Set() };
-    }
-    for (const kind of [...ALWAYS, ...kinds]) {
-      if (requested.current.kinds.has(kind)) continue;
-      requested.current.kinds.add(kind);
-      const controller = new AbortController();
-      controllers.current.push(controller);
-      loadKind(kind, controller.signal)
-        .then((result) => {
-          setLoaded((previous) => {
-            // A late answer from before a Refresh must not replace the newer names.
-            if (previous.generation > generation) return previous;
-            const byKind = new Map(previous.generation === generation ? previous.byKind : []);
-            byKind.set(kind, result);
-            return { generation, byKind };
-          });
-        })
-        .catch((error: unknown) => {
-          // Unknown stays unknown; a later Refresh asks again. A failure from before a Refresh
-          // leaves the newer generation's requests alone.
-          if (!isAbort(error) && requested.current.generation === generation) {
-            requested.current.kinds.delete(kind);
-          }
-        });
-    }
-  }, [kinds, generation]);
+  // The kinds to read, decided while rendering (React's pattern for state derived from props).
+  const next = requestFor([...ALWAYS, ...kinds], requested, generation);
+  if (next !== requested) setRequested(next);
+  const ask = (kind: AuditTargetKind) =>
+    next.generation === generation && next.kinds.has(kind) ? generation : null;
 
-  useEffect(
-    () => () => {
-      for (const controller of controllers.current) controller.abort();
-      controllers.current = [];
-      // Mounted again (React's development double run): ask afresh.
-      requested.current = { generation: Number.NaN, kinds: new Set() };
-    },
-    [],
+  const display = useKind('display', ask('display'));
+  const media = useKind('media', ask('media'));
+  const playlist = useKind('playlist', ask('playlist'));
+  const tag = useKind('tag', ask('tag'));
+  const folder = useKind('folder', ask('folder'));
+  const app = useKind('app', ask('app'));
+  const schedule = useKind('schedule', ask('schedule'));
+  const layout = useKind('layout', ask('layout'));
+  const membership = useKind('membership', ask('membership'));
+
+  return useMemo(
+    () => ({
+      display: display?.names ?? null,
+      media: media?.names ?? null,
+      playlist: playlist?.names ?? null,
+      tag: tag?.names ?? null,
+      folder: folder?.names ?? null,
+      app: app?.names ?? null,
+      schedule: schedule?.names ?? null,
+      layout: layout?.names ?? null,
+      tagScopes: tag?.tagScopes ?? null,
+      member: membership?.members ?? null,
+    }),
+    [display, media, playlist, tag, folder, app, schedule, layout, membership],
   );
+}
 
-  return useMemo(() => {
-    // Names of an earlier generation stay on screen until the new lists arrive.
-    const byKind = loaded.byKind;
-    const names = (kind: AuditTargetKind) => byKind.get(kind)?.names ?? null;
-    return {
-      display: names('display'),
-      media: names('media'),
-      playlist: names('playlist'),
-      tag: names('tag'),
-      folder: names('folder'),
-      app: names('app'),
-      schedule: names('schedule'),
-      layout: names('layout'),
-      tagScopes: byKind.get('tag')?.tagScopes ?? null,
-      member: byKind.get('membership')?.members ?? null,
-    };
-  }, [loaded]);
+/** `requested` with the kinds of `wanted` it lacks for `generation`; `requested` if none. */
+function requestFor(
+  wanted: readonly AuditTargetKind[],
+  requested: Requested,
+  generation: number,
+): Requested {
+  const before = requested.generation === generation ? requested.kinds : new Set<AuditTargetKind>();
+  if (requested.generation === generation && wanted.every((kind) => before.has(kind))) {
+    return requested;
+  }
+  return { generation, kinds: new Set([...before, ...wanted]) };
 }

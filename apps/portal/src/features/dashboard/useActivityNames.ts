@@ -1,10 +1,12 @@
 import type { AuditEventDto, DisplayDto, MemberNameDto } from '@tinnox/contracts';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
+import { useLoad } from '../../hooks/useLoad.ts';
 import {
   activityKindsToLoad,
   activityRefs,
   type ActivityNames,
+  type ActivityRef,
   type ActivityObjectKind,
 } from '../../lib/activity.ts';
 
@@ -35,6 +37,35 @@ async function loadNames(kind: LoadedKind, signal: AbortSignal): Promise<Names> 
   }
 }
 
+/** The ids each kind's list was last read for; a new set starts a new read of that list. */
+type Asked = { readonly [K in LoadedKind]?: ReadonlySet<string> };
+
+/** The people's names, with the `generation` they were read for. */
+interface MemberList {
+  readonly generation: number;
+  readonly map: Members;
+}
+
+/** The actor ids the member list was read for in a generation. */
+interface AskedMembers {
+  readonly generation: number;
+  readonly ids: ReadonlySet<string>;
+}
+
+/**
+ * One kind's names, read through useLoad once `ask` names ids to read it for, and again for
+ * each new `ask`. The names read before stay while the next read is out, and when it fails.
+ */
+function useKindNames(kind: LoadedKind, ask: ReadonlySet<string> | undefined): Names | undefined {
+  const load = useCallback(
+    (signal: AbortSignal) =>
+      ask === undefined ? Promise.resolve(undefined) : loadNames(kind, signal),
+    [kind, ask],
+  );
+  const { state } = useLoad(load);
+  return state.status === 'ready' ? state.data : undefined;
+}
+
 /**
  * The names of the objects that the recent events are about. An audit event names its
  * object by id only, so a list is read for each kind of object the events mention, and only
@@ -48,39 +79,43 @@ async function loadNames(kind: LoadedKind, signal: AbortSignal): Promise<Names> 
  * only when an event's actor is a person the list does not know yet. No person acted, no read.
  * The names on screen stay until the new list arrives. Until it is read, or when it could not
  * be read, a person is shown as "Person".
+ *
+ * Every list is read through useLoad (FCX-05): a read that a newer one replaced, or that was
+ * still out when the page went away, never changes the names.
  */
 export function useActivityNames(
   events: readonly AuditEventDto[] | null,
   displays: readonly DisplayDto[] | null,
   generation = 0,
 ): ActivityNames {
-  const [loaded, setLoaded] = useState<{ readonly [K in LoadedKind]?: Names }>({});
-  // Ids each kind was last read for, so an object that is gone is not asked for again.
-  const asked = useRef<{ [K in LoadedKind]?: ReadonlySet<string> }>({});
+  const [asked, setAsked] = useState<Asked>({});
+  const [askedMembers, setAskedMembers] = useState<AskedMembers | undefined>(undefined);
 
-  const [members, setMembers] = useState<
-    { readonly generation: number; readonly map: Members } | undefined
-  >(undefined);
-  // Actor ids the member list was read for in a generation, so a list that failed is not asked
-  // again until someone new acts or the page is refreshed.
-  const askedMembers = useRef<
-    { readonly generation: number; readonly ids: ReadonlySet<string> } | undefined
-  >(undefined);
+  const loaded: { readonly [K in LoadedKind]?: Names } = {
+    playlist: useKindNames('playlist', asked.playlist),
+    media: useKindNames('media', asked.media),
+    tag: useKindNames('tag', asked.tag),
+    folder: useKindNames('folder', asked.folder),
+    schedule: useKindNames('schedule', asked.schedule),
+    layout: useKindNames('layout', asked.layout),
+  };
 
-  const displayNames = useMemo(() => (displays === null ? undefined : byId(displays)), [displays]);
-
-  const memberMap = members?.map;
-  const names = useMemo<ActivityNames>(
-    () => ({
-      ...loaded,
-      ...(displayNames === undefined ? {} : { display: displayNames }),
-      ...(memberMap === undefined ? {} : { member: memberMap }),
-    }),
-    [loaded, displayNames, memberMap],
+  const loadMembers = useCallback(
+    async (signal: AbortSignal): Promise<MemberList | undefined> => {
+      if (askedMembers === undefined) return undefined;
+      const list = await api.listMemberNames(signal);
+      return {
+        generation: askedMembers.generation,
+        map: new Map(list.map((item) => [item.id.toLowerCase(), item])),
+      };
+    },
+    [askedMembers],
   );
+  const memberState = useLoad(loadMembers).state;
+  // Unknown stays unknown: people read "Person" (or the names read before the Refresh).
+  const members = memberState.status === 'ready' ? memberState.data : undefined;
 
   const refs = useMemo(() => (events === null ? [] : activityRefs(events)), [events]);
-
   const actorIds = useMemo(() => {
     const ids = new Set<string>();
     for (const event of events ?? []) {
@@ -91,73 +126,66 @@ export function useActivityNames(
     return [...ids];
   }, [events]);
 
-  useEffect(() => {
-    if (members?.generation === generation && actorIds.every((id) => members.map.has(id))) {
-      return;
-    }
-    const before = askedMembers.current;
-    const askedNow = before?.generation === generation ? before.ids : undefined;
-    if (
-      actorIds.length === 0 ||
-      (askedNow !== undefined && actorIds.every((id) => askedNow.has(id)))
-    ) {
-      return;
-    }
-    askedMembers.current = { generation, ids: new Set([...(askedNow ?? []), ...actorIds]) };
-    const controller = new AbortController();
-    let answered = false;
-    api.listMemberNames(controller.signal).then(
-      (list) => {
-        answered = true;
-        setMembers({
-          generation,
-          map: new Map(list.map((item) => [item.id.toLowerCase(), item])),
-        });
-      },
-      () => {
-        // Unknown stays unknown: people read "Person" (or the names read before the Refresh).
-        // A new actor or the next Refresh asks again.
-        answered = true;
-      },
-    );
-    return () => {
-      controller.abort();
-      // A read cut short never answered: the next run asks for it again.
-      if (!answered) askedMembers.current = before;
-    };
-  }, [actorIds, members, generation]);
+  // What to read next, decided while rendering (React's pattern for state derived from props):
+  // a kind is read again only for an id that is unknown and was not asked for before.
+  const nextAsked = askFor(refs, loaded, asked);
+  if (nextAsked !== asked) setAsked(nextAsked);
+  const nextMembers = askMembersFor(actorIds, members, askedMembers, generation);
+  if (nextMembers !== askedMembers) setAskedMembers(nextMembers);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    // The same object for the life of the component; read once, so the cleanup uses it too.
-    const askedFor = asked.current;
-    // Kinds being read by this run, with what had been asked before it.
-    const pending = new Map<LoadedKind, ReadonlySet<string> | undefined>();
-    for (const kind of activityKindsToLoad(refs, names)) {
-      if (kind === 'display') continue;
-      const wanted = refs.filter((ref) => ref.kind === kind).map((ref) => ref.id);
-      const before = askedFor[kind];
-      if (before !== undefined && wanted.every((id) => before.has(id))) continue;
-      askedFor[kind] = new Set([...(before ?? []), ...wanted]);
-      pending.set(kind, before);
-      loadNames(kind, controller.signal).then(
-        (map) => {
-          pending.delete(kind);
-          setLoaded((previous) => ({ ...previous, [kind]: map }));
-        },
-        () => {
-          // A list that could not be read stays unknown: its objects are shown without a
-          // name, and nothing is called deleted. It is asked for again with a new id.
-          pending.delete(kind);
-        },
-      );
-    }
-    return () => {
-      controller.abort();
-      // A read cut short never answered: the next run asks for it again.
-      for (const [kind, before] of pending) askedFor[kind] = before;
-    };
-  }, [refs, names]);
+  const displayNames = useMemo(() => (displays === null ? undefined : byId(displays)), [displays]);
+  const { playlist, media, tag, folder, schedule, layout } = loaded;
+  const memberMap = members?.map;
+  return useMemo<ActivityNames>(
+    () => ({
+      ...(playlist === undefined ? {} : { playlist }),
+      ...(media === undefined ? {} : { media }),
+      ...(tag === undefined ? {} : { tag }),
+      ...(folder === undefined ? {} : { folder }),
+      ...(schedule === undefined ? {} : { schedule }),
+      ...(layout === undefined ? {} : { layout }),
+      ...(displayNames === undefined ? {} : { display: displayNames }),
+      ...(memberMap === undefined ? {} : { member: memberMap }),
+    }),
+    [playlist, media, tag, folder, schedule, layout, displayNames, memberMap],
+  );
+}
 
-  return names;
+/** `asked` with each kind that has an unknown id not asked for yet; `asked` itself if none. */
+function askFor(
+  refs: readonly ActivityRef[],
+  loaded: { readonly [K in LoadedKind]?: Names },
+  asked: Asked,
+): Asked {
+  let next = asked;
+  for (const kind of activityKindsToLoad(refs, loaded)) {
+    // Screens come from the dashboard's own list.
+    if (kind === 'display') continue;
+    const wanted = refs.filter((ref) => ref.kind === kind).map((ref) => ref.id);
+    const before = asked[kind];
+    const unknown = wanted.filter((id) => loaded[kind]?.has(id) !== true);
+    if (unknown.every((id) => before?.has(id) === true)) continue;
+    next = { ...next, [kind]: new Set([...(before ?? []), ...wanted]) };
+  }
+  return next;
+}
+
+/** The actors to read the member list for, or `asked` itself when no read is due. */
+function askMembersFor(
+  actorIds: readonly string[],
+  members: MemberList | undefined,
+  asked: AskedMembers | undefined,
+  generation: number,
+): AskedMembers | undefined {
+  if (members?.generation === generation && actorIds.every((id) => members.map.has(id))) {
+    return asked;
+  }
+  const askedNow = asked?.generation === generation ? asked.ids : undefined;
+  if (
+    actorIds.length === 0 ||
+    (askedNow !== undefined && actorIds.every((id) => askedNow.has(id)))
+  ) {
+    return asked;
+  }
+  return { generation, ids: new Set([...(askedNow ?? []), ...actorIds]) };
 }
