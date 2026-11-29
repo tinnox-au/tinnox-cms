@@ -59,9 +59,9 @@ jobs:
       # The browser checks that need no running service (tests/playwright.layout.config.ts: the
       # player's information screens, their layout and their axe scans, and the app renderer,
       # FCU-01 and FCU-02; adoption plan 4.5 item 4), in the Chromium
-      # installed above and before the build, which they do not need. The full e2e suite also
-      # runs them, but only in the manual job below. scripts/lib/playwright-configs.test.ts fails
-      # when no workflow step runs a Playwright config (the manual e2e job counts until step 36).
+      # installed above and before the build, which they do not need. The full suite, which also
+      # runs them, is in .github/workflows/e2e.yml. scripts/lib/playwright-configs.test.ts fails
+      # when no step that runs on every pull request runs a Playwright config (CHK-8).
       - id: layout
         run: npx playwright test -c tests/playwright.layout.config.ts
       # Playwright exits 0 with a test skipped at run time: the gate reads the step's report
@@ -118,45 +118,3 @@ jobs:
           node-version-file: .nvmrc
       # Uses the pinned gitleaks container image directly (no marketplace action, no licence key).
       - run: npm run scan:secrets
-
-  # End-to-end browser tests need the whole stack: PostgreSQL, Keycloak with the imported
-  # development realm, the media worker container, the API, the portal and the player.
-  # Starting Keycloak and building the worker image on every push is slow and the suite takes
-  # about seven minutes, so this job only runs when started by hand
-  # (Actions > CI > Run workflow) or when the repository variable RUN_E2E is "true".
-  # Enable it on every push once it is stable. Until then, E2E results come from local runs
-  # recorded in docs/prototype-validation.md; this job passing must not be claimed otherwise.
-  e2e:
-    name: End-to-end (manual)
-    if: ${{ github.event_name == 'workflow_dispatch' || vars.RUN_E2E == 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run setup -- --quiet
-      - run: npm run infra:up
-      - run: npm run db:migrate
-      - run: npm run db:seed -- --second-org
-      # Playwright builds the portal and the player and starts them and the API itself.
-      - run: npm run test:e2e
-      # Playwright exits 0 with a test skipped at run time or a spec file missing. The gate reads
-      # its result file whether the suite passed or failed, so it also names the tests that did
-      # not run behind a failure (U-15, scripts/check-test-results.ts, tests/test-counts.json).
-      - name: Every expected test ran once and passed
-        if: ${{ !cancelled() }}
-        run: npm run check:test-results
-      - name: Keep the result file (test names and outcomes only; traces and videos are off)
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: e2e-results
-          path: tests/.run/e2e-results.json
-          retention-days: 7

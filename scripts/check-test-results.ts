@@ -4,12 +4,13 @@
 // file are not the number tests/test-counts.json expects. tests/skip-allowlist.json may excuse a
 // test that did not run or was flaky, never a skip. On the full suite it also fails an entry of
 // tests/a11y-allowlist.json that names an accessibility scan the run did not make. Run it on the
-// report of a full run.
+// report of a full run. In GitHub Actions it also writes the counts and the suite's duration to
+// the job summary (GITHUB_STEP_SUMMARY), for the e2e workflow's runs (D14).
 //   npm run check:test-results                       the full suite: tests/.run/e2e-results.json
 //   npm run check:test-results -- --counts layout    the stackless layout checks (CHK-2):
 //                                                    tests/.run/layout-results.json
 //   npm run check:test-results -- [--counts <suite>] <report.json>
-import { existsSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   ALLOWLIST_FILE as A11Y_ALLOWLIST_FILE,
@@ -20,6 +21,7 @@ import {
 import { repoRoot } from './lib/env.ts';
 import {
   e2eVerdict,
+  jobSummary,
   parseAllowlist,
   parseCounts,
   parseGateArguments,
@@ -35,8 +37,13 @@ try {
   process.exit(1);
 }
 const { suite, report } = parsed;
+const summaryFile = process.env['GITHUB_STEP_SUMMARY'];
+const writeSummary = (text: string): void => {
+  if (summaryFile !== undefined && summaryFile !== '') appendFileSync(summaryFile, text);
+};
 const reportPath = report === undefined ? join(repoRoot, suite.report) : resolve(report);
 if (!existsSync(reportPath)) {
+  writeSummary(jobSummary(suite, undefined, null, report));
   console.error(
     `check:test-results: no report at ${reportPath}. Run the suite first (${suite.command}); its json reporter writes the report even when tests fail. No report means the run never started.`,
   );
@@ -65,6 +72,7 @@ if (!suite.subset) {
   );
 }
 
+writeSummary(jobSummary(suite, reportJson, verdict));
 console.log(`${suite.section} results: ${verdict.summary}`);
 for (const line of verdict.allowed) console.log(`allowed by tests/skip-allowlist.json: ${line}`);
 for (const line of verdict.blocking) console.error(`BLOCKING: ${line}`);

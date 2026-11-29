@@ -91,24 +91,92 @@ const patternOf = (route: string): string => route.slice(route.indexOf(' ') + 1)
 const pathOf = (route: string, id: string): string => patternOf(route).replace(/:\w+/g, id);
 
 /**
- * A refusal as the client sees it: the status and the error, with no request id. An answer that
- * is not an error (a 204 with no body, when a check let the request through) keeps its body as
- * text, so the probe's message names the route and the requirement that let it pass.
+ * The headers a refusal could differ in for a row that exists (SEC-3): what is cached, set,
+ * retried, challenged, redirected to or shared across origins, and the body's type. The date and
+ * the request id differ on every answer and say nothing about the row.
  */
-async function refusalOf(
-  response: Response,
-): Promise<{ readonly status: number; readonly error: Readonly<Record<string, unknown>> }> {
+const COMPARED_HEADERS = [
+  'access-control-allow-credentials',
+  'access-control-allow-origin',
+  'cache-control',
+  'content-type',
+  'location',
+  'retry-after',
+  'set-cookie',
+  'vary',
+  'www-authenticate',
+] as const;
+
+/**
+ * A refusal as the client sees it: the status, the headers above and the whole body, with the
+ * error's request id set to null. A body that is not JSON (a 204 with none, when a check let the
+ * request through) is kept as text, so the probe's message names the route and the requirement
+ * that let it pass.
+ */
+async function answerOf(response: Response): Promise<{
+  readonly status: number;
+  readonly headers: Readonly<Record<string, string | null>>;
+  readonly body: unknown;
+  readonly code: unknown;
+}> {
+  const headers = Object.fromEntries(
+    COMPARED_HEADERS.map((name) => [name, response.headers.get(name)]),
+  );
   const text = await response.text();
   let body: unknown;
   try {
     body = JSON.parse(text);
   } catch {
-    return { status: response.status, error: { body: text } };
+    return { status: response.status, headers, body: text, code: undefined };
   }
   const error = (body as { error?: unknown } | null)?.error;
-  return typeof error === 'object' && error !== null
-    ? { status: response.status, error: { ...(error as Record<string, unknown>), requestId: null } }
-    : { status: response.status, error: { body: text } };
+  if (typeof error !== 'object' || error === null) {
+    return { status: response.status, headers, body, code: undefined };
+  }
+  const named = error as Record<string, unknown>;
+  return {
+    status: response.status,
+    headers,
+    body: { ...(body as object), error: { ...named, requestId: null } },
+    code: named['code'],
+  };
+}
+
+/** One row of each kind of /api/<kind>/:id route, made in `org` by its Owner. */
+async function rowOfEachKind(
+  t: TestApp,
+  org: TestOrg,
+  owner: Operator,
+  prefix: string,
+): Promise<Readonly<Record<string, string>>> {
+  const created = async (path: string, json: unknown): Promise<string> => {
+    const response = await owner.fetch(path, { method: 'POST', json });
+    if (response.status !== 201) throw new Error(`arranging ${path}: ${response.status}`);
+    return ((await response.json()) as { id: string }).id;
+  };
+  const [main, band] = [
+    await createPlaylist(owner, `${prefix} main loop`),
+    await createPlaylist(owner, `${prefix} band loop`),
+  ];
+  return {
+    displays: (await createDisplay(owner, org)).id,
+    media: (await readyImage(t, owner)).id,
+    apps: (await createApp(owner, CLOCK, `${prefix} clock`)).id,
+    schedules: (await createSchedule(owner, `${prefix} hours`, main)).id,
+    layouts: (await createLayout(owner, `${prefix} layout`, layoutZones(main, band))).id,
+    tags: await created('/api/tags', { scope: 'media', name: `${prefix}-tag` }),
+    folders: await created('/api/folders', { name: `${prefix} folder` }),
+    playlists: main,
+    members: (await addMember(org, 'viewer', `${prefix} Member`)).membershipId,
+    invites: await created('/api/invites', {
+      name: `${prefix} Invitee`,
+      email: `${prefix.toLowerCase()}-invitee@example.com`,
+      role: 'viewer',
+    }),
+    'alert-recipients': await created('/api/alert-recipients', {
+      email: `${prefix.toLowerCase()}-alerts@example.com`,
+    }),
+  };
 }
 
 describe('operator session, CSRF and origin checks', () => {
@@ -118,40 +186,19 @@ describe('operator session, CSRF and origin checks', () => {
   let displayId: string;
   /** An id of this organisation's own row for each kind of /api/<kind>/:id route. */
   let ownIds: Readonly<Record<string, string>>;
+  /** The same kinds of row in another organisation (SEC-3), and that organisation's Owner. */
+  let otherOrgIds: Readonly<Record<string, string>>;
+  let otherOrgOwner: Operator;
 
   beforeAll(async () => {
     t = await startTestApp();
     org = await createOrg('Session checks');
     operator = await signIn(t, org);
-    displayId = (await createDisplay(operator, org)).id;
-    const created = async (path: string, json: unknown): Promise<string> => {
-      const response = await operator.fetch(path, { method: 'POST', json });
-      if (response.status !== 201) throw new Error(`arranging ${path}: ${response.status}`);
-      return ((await response.json()) as { id: string }).id;
-    };
-    const [main, band] = [
-      await createPlaylist(operator, 'Main loop'),
-      await createPlaylist(operator, 'Band loop'),
-    ];
-    ownIds = {
-      displays: displayId,
-      media: (await readyImage(t, operator)).id,
-      apps: (await createApp(operator, CLOCK, 'Own clock')).id,
-      schedules: (await createSchedule(operator, 'Own hours', main)).id,
-      layouts: (await createLayout(operator, 'Own layout', layoutZones(main, band))).id,
-      tags: await created('/api/tags', { scope: 'media', name: 'own-tag' }),
-      folders: await created('/api/folders', { name: 'Own folder' }),
-      playlists: main,
-      members: (await addMember(org, 'viewer', 'Own Member')).membershipId,
-      invites: await created('/api/invites', {
-        name: 'Own Invitee',
-        email: 'own-invitee@example.com',
-        role: 'viewer',
-      }),
-      'alert-recipients': await created('/api/alert-recipients', {
-        email: 'own-alerts@example.com',
-      }),
-    };
+    ownIds = await rowOfEachKind(t, org, operator, 'Own');
+    displayId = ownIds['displays'] ?? '';
+    const elsewhere = await createOrg('Session checks, another organisation');
+    otherOrgOwner = await signIn(t, elsewhere);
+    otherOrgIds = await rowOfEachKind(t, elsewhere, otherOrgOwner, 'Other');
   });
   afterAll(async () => {
     await t.close();
@@ -188,7 +235,7 @@ describe('operator session, CSRF and origin checks', () => {
     ).toEqual(OPERATOR_ROUTE_PATTERNS.map(([method, pattern]) => `${method} ${pattern}`).sort());
   });
 
-  it('refuses every operator route without a session, its token or the portal Origin, whatever the id (OTH-14, DEC-35)', async () => {
+  it("refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)", async () => {
     const other = await signIn(t, org);
     const unknown = randomUUID();
     const routes = operatorRoutes();
@@ -201,15 +248,19 @@ describe('operator session, CSRF and origin checks', () => {
       const kind = patternOf(route).split('/')[2] ?? '';
       const takesId = /\/:\w+/.test(patternOf(route));
       const own = Object.hasOwn(ownIds, kind) ? ownIds[kind] : undefined;
-      if (takesId && own === undefined) {
-        wrong.push(`${route}: no own row to probe with: add one for "${kind}" to ownIds`);
+      const foreign = Object.hasOwn(otherOrgIds, kind) ? otherOrgIds[kind] : undefined;
+      if (takesId && (own === undefined || foreign === undefined)) {
+        wrong.push(`${route}: no own row to probe with: add one for "${kind}" to rowOfEachKind`);
         continue;
       }
       const send = (id: string, headers: Record<string, string>): Promise<Response> =>
         fetch(`${t.url}${pathOf(route, id)}`, { method, headers });
 
       // Each refusal, with a never-issued id and, for a route that takes one, the id of an own
-      // row: decided before any lookup, so the two answers are the same (AGENTS.md section 2).
+      // row and of another organisation's: decided before any lookup, so the three answers are
+      // the same, status, headers and body (AGENTS.md section 2). Under row-level security
+      // another organisation's id reads as a never-issued one; it is sent too, so a refusal that
+      // read the id through a sec.* function, which sees every organisation, would show.
       const probes: [string, Record<string, string>, number, string][] = [
         ...[
           undefined,
@@ -255,18 +306,24 @@ describe('operator session, CSRF and origin checks', () => {
           : []),
       ];
       for (const [what, headers, status, code] of probes) {
-        const answer = await refusalOf(await send(unknown, headers));
-        if (answer.status !== status || answer.error['code'] !== code) {
+        const answer = await answerOf(await send(unknown, headers));
+        if (answer.status !== status || answer.code !== code) {
           wrong.push(
             `${route} ${what}: answered ${JSON.stringify(answer)}, not ${String(status)} ${code}`,
           );
         }
-        if (own !== undefined && takesId) {
-          const ownAnswer = await refusalOf(await send(own, headers));
-          if (JSON.stringify(ownAnswer) !== JSON.stringify(answer)) {
-            wrong.push(
-              `${route} ${what}: an own id answered ${JSON.stringify(ownAnswer)}, a never-issued one ${JSON.stringify(answer)}; the refusal must be decided before the id is looked up`,
-            );
+        if (takesId) {
+          for (const [whose, id] of [
+            ['an own id', own],
+            ["another organisation's id", foreign],
+          ] as const) {
+            if (id === undefined) continue;
+            const compared = await answerOf(await send(id, headers));
+            if (JSON.stringify(compared) !== JSON.stringify(answer)) {
+              wrong.push(
+                `${route} ${what}: ${whose} answered ${JSON.stringify(compared)}, a never-issued one ${JSON.stringify(answer)}; the refusal must be decided before the id is looked up`,
+              );
+            }
           }
         }
       }
@@ -294,9 +351,14 @@ describe('operator session, CSRF and origin checks', () => {
     }
     expect(wrong).toEqual([]);
 
-    // Nothing a refused request named was changed: every own row is still there.
+    // Nothing a refused request named was changed: every row of both organisations is still there.
     for (const [kind, id] of Object.entries(ownIds)) {
       expect(await (await operator.fetch(`/api/${kind}`)).text(), `${kind} ${id}`).toContain(id);
+    }
+    for (const [kind, id] of Object.entries(otherOrgIds)) {
+      expect(await (await otherOrgOwner.fetch(`/api/${kind}`)).text(), `${kind} ${id}`).toContain(
+        id,
+      );
     }
     // The session survived every refused request, the refused sign-outs included.
     expect((await operator.fetch('/api/displays')).status).toBe(200);

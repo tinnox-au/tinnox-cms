@@ -52,7 +52,10 @@ import { COMMIT_OUTCOME_UNKNOWN_MESSAGE } from '../src/errors.ts';
 import { declaredRouteAudit } from '../src/route-audit.ts';
 import {
   addMember,
+  appItem,
+  assignLayout,
   assignPlaylist,
+  assignSchedule,
   backendPid,
   capturedLogs,
   CLOCK,
@@ -1316,6 +1319,8 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
       live,
       idHash: sha256(session.cookie.slice(session.cookie.indexOf('=') + 1)),
       signOut: () => send(session, 'POST', '/api/auth/logout'),
+      /** Who each sign-out line must name (SEC-2): the member and organisation, nothing else. */
+      whose: { membershipId: member.membershipId, orgId: member.orgId },
     };
   }
 
@@ -1325,6 +1330,33 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
       .slice(from)
       .filter((line) => line.msg.startsWith('sign-out'))
       .map((line) => `${String(line.level)} ${line.msg}`);
+
+  /**
+   * SEC-2: every sign-out line since `from` names the session's member and organisation, so a
+   * sign-out with no audit row can be attributed from the log, and none carries the cookie's
+   * hash, the ID token or the cookie itself.
+   */
+  function expectLinesName(
+    from: number,
+    leaving: {
+      readonly whose: { membershipId: string; orgId: string };
+      readonly idHash: Buffer;
+      readonly session: { readonly cookie: string };
+    },
+  ): void {
+    const lines = logs.lines.slice(from).filter((line) => line.msg.startsWith('sign-out'));
+    expect(lines.length).toBeGreaterThan(0);
+    const cookieValue = leaving.session.cookie.slice(leaving.session.cookie.indexOf('=') + 1);
+    for (const line of lines) {
+      expect({ membershipId: line.membershipId, orgId: line.orgId }, line.msg).toEqual(
+        leaving.whose,
+      );
+      const text = JSON.stringify(line);
+      for (const secret of [leaving.idHash.toString('hex'), cookieValue, ID_TOKEN]) {
+        expect(text, line.msg).not.toContain(secret);
+      }
+    }
+  }
 
   /**
    * Holds the session row as a transaction that has ended the session and not committed, so
@@ -1387,6 +1419,7 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
     expect(await leaving.live()).toBe(0);
     expect(await auditRowsAfter(mark)).toEqual(['auth.logout:success']);
     expect(signOutLines(from)).toEqual([`50 ${COMMITTED_OR_ENDED_ELSEWHERE}`]);
+    expectLinesName(from, leaving);
   });
 
   it('a known rollback: 500 internal_error; the fallback ends the session with no audit row, and the log line says so', async () => {
@@ -1403,6 +1436,7 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
     expect(await leaving.live()).toBe(0);
     expect(await auditRowsAfter(mark)).toEqual([]);
     expect(signOutLines(from)).toEqual([`50 ${NOT_AUDITED}`]);
+    expectLinesName(from, leaving);
   });
 
   it('a lock timeout, and the fallback ends the session: the sign-out answers 200 with the cookie cleared, not 503, with the provider URL of any sign-out, and the log line says it was not audited', async () => {
@@ -1432,13 +1466,18 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
     expect(await leaving.live()).toBe(0);
     expect(await auditRowsAfter(mark)).toEqual([]);
     expect(signOutLines(from)).toEqual([`50 ${NOT_AUDITED}`]);
+    expectLinesName(from, leaving);
     // The session is gone for the browser too.
     await expectError(await leaving.session.fetch('/api/displays'), 'unauthenticated');
   });
 
-  // The two cases below take the session row for real. The guard's own session lookup records
-  // activity on that row, so the row is taken once the request is past it: the sign-out is held
-  // before its sec.session_revoke, the other revocation takes the row, and the hold is released.
+  // The two cases below take the session row for real, for the fallback: it runs outside the
+  // wrapped pool (sessionRevokeUnaudited through poolAsTx), so only a real lock makes it wait.
+  // The guard's own session lookup records activity on that row, so the row is taken once the
+  // request is past it: the sign-out is held before its sec.session_revoke, the other
+  // revocation takes the row, and the hold is released. The audited transaction's own lock
+  // timeout comes from the harness, at the same statement, in 50 ms rather than lock_timeout's
+  // 5 s (TST-1): the route sees the same 55P03 in the same transaction.
   const AT_REVOKE = (text: string): boolean => text.includes('sec.session_revoke(');
 
   it('a lock timeout behind a revocation that then commits: the fallback waits for it too and finds nothing to end, so the answer is the 401 of a session that is not live, and no row is missing', async () => {
@@ -1446,21 +1485,14 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
     const mark = await newestAuditRow();
     const from = logs.lines.length;
     const held = faults.hold(AT_REVOKE);
+    const fault = faults.arm({ mode: 'lock-timeout', at: AT_REVOKE });
     const signingOut = leaving.signOut();
-    const route = await held.reached;
+    await reachedBefore(held, signingOut, 'the sign-out');
     await whileSessionRowIsHeld(leaving.idHash, async (holder) => {
       held.release();
-      // The audited transaction waits for the session row, for all of lock_timeout (5 s).
-      expect(
-        await waitForLockWaiters(
-          sql,
-          backendPid(holder),
-          1,
-          'the sign-out never waited for the session row',
-          { waiter: signingOut },
-        ),
-      ).toEqual([route]);
-      // It timed out, and the fallback now waits for the same row on another connection.
+      expect((await fault.delivered).sqlstate).toBe('55P03');
+      // The audited transaction timed out, and the fallback now waits for the session row the
+      // other revocation holds.
       await fallbackWaitsBehind(backendPid(holder), signingOut);
       await holder.query('COMMIT');
     });
@@ -1472,19 +1504,24 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
     // The sign-out wrote nothing: the other revocation ended the session (the test's own SQL).
     expect(await auditRowsAfter(mark)).toEqual([]);
     expect(signOutLines(from)).toEqual([`50 ${ENDED_ELSEWHERE}`]);
+    expectLinesName(from, leaving);
   });
 
+  // The one real wait of lock_timeout kept among these cases: the fallback's, which the harness
+  // cannot reach (above). The guard's lookup below waits for real too, for the same reason.
   it('a lock timeout, and the fallback times out too: 503 service_unavailable with retry-after 2, as every other write answers a lock timeout; the session is still live and the log line says it may be', async () => {
     const leaving = await signedIn('Stella Still-Active');
     const mark = await newestAuditRow();
     const from = logs.lines.length;
     const held = faults.hold(AT_REVOKE);
+    const fault = faults.arm({ mode: 'lock-timeout', at: AT_REVOKE });
     const signingOut = leaving.signOut();
-    await held.reached;
+    await reachedBefore(held, signingOut, 'the sign-out');
     let response: Response | undefined;
     await whileSessionRowIsHeld(leaving.idHash, async () => {
       held.release();
-      // The row is not let go while the route runs: both of its statements wait out lock_timeout.
+      expect((await fault.delivered).sqlstate).toBe('55P03');
+      // The row is not let go while the route runs: the fallback waits out lock_timeout (5 s).
       response = await signingOut;
     });
     if (response === undefined) throw new Error('no answer');
@@ -1496,6 +1533,7 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
       '50 sign-out could not end the session either',
       `50 ${STILL_ACTIVE}`,
     ]);
+    expectLinesName(from, leaving);
     // PINNED, a finding (Low): the browser's cookie is cleared before the transaction, in every
     // case, so this browser cannot "try again", although the session is still live on the
     // server until it expires or is ended some other way.
@@ -1537,11 +1575,13 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
 /**
  * The pairing poll runs two transactions: the read of the session (sec.pairing_poll, which locks
  * the session row) and, for a claimed session, the collection. The table above strikes the
- * collection, at its audit row. This holds the read to the same answer (Michael, 25 Nov 2026):
- * the session row is really held, by a claim that has not committed, for all of lock_timeout.
+ * collection, at its audit row. This holds the read to the same answer (Michael, 25 Nov 2026).
+ * The lock timeout is the harness's, raised in the read's own transaction just before
+ * sec.pairing_poll, in 50 ms (TST-1): what a claim still holding the session row would cause
+ * after lock_timeout's 5 s, and the route cannot tell the two apart.
  */
 describe('the pairing poll answers a lock timeout in its read as it does in its collection', () => {
-  it('a poll that waits past lock_timeout for the session row a claim holds answers 503 service_unavailable with retry-after 2 and stores nothing; the next poll collects', async () => {
+  it('a poll whose read waits past lock_timeout answers 503 service_unavailable with retry-after 2 and stores nothing; the next poll collects', async () => {
     const display = await createDisplay(owner, org, 'Slowly claimed screen');
     const pairing = await newPairing();
     const poll = (): Promise<Response> =>
@@ -1549,40 +1589,18 @@ describe('the pairing poll answers a lock timeout in its read as it does in its 
         headers: { authorization: `Bearer ${pairing.pollingToken}` },
       });
     const mark = await newestAuditRow();
-
-    // The operator's claim, stopped before its audit row: sec.pairing_claim has written the
-    // session row and holds it until the claim commits.
-    const held = faults.hold((text) => /^\s*INSERT INTO audit_event \(org_id/.test(text));
-    const claiming = send(owner, 'POST', `/api/displays/${display.id}/claim`, {
+    const claimed = await send(owner, 'POST', `/api/displays/${display.id}/claim`, {
       code: pairing.code,
     });
-    const claimer = await reachedBefore(held, claiming, 'the claim');
-    let timedOut: Response;
-    try {
-      const polling = poll();
-      await waitForLockWaiters(
-        sql,
-        claimer,
-        1,
-        'the poll never waited for the pairing session row the claim holds',
-        { waiter: polling },
-      );
-      // The claim is not let go: the poll waits out tinnox_app's 5 s lock_timeout.
-      timedOut = await polling;
-    } finally {
-      held.release();
-    }
+    expect(claimed.status).toBe(200);
+
+    const fault = faults.arm({ mode: 'lock-timeout', at: /sec\.pairing_poll\(/ });
+    const timedOut = await poll();
+    expect((await fault.delivered).sqlstate).toBe('55P03');
     expect(timedOut.headers.get('retry-after')).toBe('2');
     await expectError(timedOut, 'service_unavailable');
-    // PostgreSQL raised it, in the poll's read and nowhere else.
-    expect(
-      faults
-        .databaseErrors()
-        .map((seen) => [seen.sqlstate, /sec\.pairing_\w+/.exec(seen.statement)?.[0]]),
-    ).toEqual([['55P03', 'sec.pairing_poll']]);
 
-    // The poll stored nothing, and the claim it waited for committed.
-    expect((await claiming).status).toBe(200);
+    // The poll stored nothing: no credential, no wrong attempt, no audit row.
     expect(await countOf('player_registration', 'display_id', display.id)).toBe(0);
     expect(await auditRowsAfter(mark)).toEqual(['pairing.claim:success']);
     // "Try again" was true: the next poll collects the credential.
@@ -1737,6 +1755,26 @@ describe('the desired pointer moves only to a publication the request inserted f
   const actsOnOneScreen = (route: string): boolean =>
     route.includes(' /api/displays/:id') ||
     (route.includes(` ${PLAYER_PREFIX}/`) && route !== `POST ${PLAYER_PREFIX}/pairing`);
+  /**
+   * The edits and deletes of what a screen shows (TST-4): each is sent while a published screen
+   * shows that object, so a write that moved or cleared that screen's pointer would show.
+   */
+  const changesPublishedContent = (route: string): boolean =>
+    /^(PUT|PATCH|DELETE) \/api\/(playlists|media|apps|schedules|layouts)\/:id$/.test(route);
+
+  /**
+   * A display with a paired player whose content `assign` sets, pushed, its pointer set: a
+   * screen that shows an app, a schedule or a layout, for the content cases below.
+   */
+  async function pushedDisplay(name: string, assign: (displayId: string) => Promise<void>) {
+    const display = await pairedDisplay(name);
+    await assign(display.id);
+    const pushed = await push(owner, [display.id]);
+    expect(pushed.status, await pushed.clone().text()).toBe(200);
+    const pointer = (await snapshot()).pointers.get(display.id);
+    expect(pointer, `${name} has a publication`).toEqual(expect.any(String));
+    return display;
+  }
 
   /** A published screen that a new pairing has been claimed for, and that pairing. */
   async function publishedAndClaimed(name: string) {
@@ -1753,8 +1791,9 @@ describe('the desired pointer moves only to a publication the request inserted f
    * The routes the table above does not send, each with a request: the player routes that only
    * read, and edits of what a published screen shows, which must not reach it before a push
    * (P2-05). Then the routes of the table that act on one screen, sent once more to a published
-   * one: the table's own rows arrange screens that were never published, whose pointer is null
-   * and stays null whatever a write does to it.
+   * one, and the edits and deletes of a playlist, a file, an app, a schedule and a layout that a
+   * published screen shows (TST-4): the table's own rows arrange screens and content that were
+   * never published, whose pointers are null and stay null whatever a write does to them.
    */
   const MORE: readonly Case[] = [
     [
@@ -1806,6 +1845,153 @@ describe('the desired pointer moves only to a publication the request inserted f
             name: 'Edited loop',
             items: [imageItem(display.imageId), imageItem(image.id)],
           });
+      },
+      'published',
+    ],
+    [
+      'DELETE /api/playlists/:id',
+      'the playlist a published screen shows, taken off it and deleted (TST-4)',
+      async () => {
+        const display = await publishedDisplay('Screen of a deleted loop');
+        await assignPlaylist(owner, display.id, null);
+        return () => send(owner, 'DELETE', `/api/playlists/${display.playlistId}`);
+      },
+      'published',
+    ],
+    [
+      'PATCH /api/media/:id',
+      'a file a published screen shows, renamed (TST-4)',
+      async () => {
+        const display = await publishedDisplay('Screen of a renamed file');
+        return () =>
+          send(owner, 'PATCH', `/api/media/${display.imageId}`, { name: 'Renamed published' });
+      },
+      'published',
+    ],
+    [
+      'DELETE /api/media/:id',
+      'a file a published screen still shows, deleted once it has left the playlist: kept for the publication (TST-4)',
+      async () => {
+        const display = await publishedDisplay('Screen of a deleted file');
+        const other = await readyImage(t, owner);
+        const saved = await send(owner, 'PUT', `/api/playlists/${display.playlistId}`, {
+          name: 'Without the file',
+          items: [imageItem(other.id)],
+        });
+        expect(saved.status).toBe(200);
+        return () => send(owner, 'DELETE', `/api/media/${display.imageId}`);
+      },
+      'published',
+    ],
+    [
+      'PATCH /api/apps/:id',
+      'an app a published screen shows, edited (TST-4)',
+      async () => {
+        const app = await createApp(owner, CLOCK, 'Published clock');
+        await pushedDisplay('Screen of an edited app', async (id) => {
+          await assignPlaylist(
+            owner,
+            id,
+            await createPlaylist(owner, 'App loop', [appItem(app.id)]),
+          );
+        });
+        return () =>
+          send(owner, 'PATCH', `/api/apps/${app.id}`, { name: 'Published clock, renamed' });
+      },
+      'published',
+    ],
+    [
+      'DELETE /api/apps/:id',
+      'an app a published screen shows, deleted once it has left the playlist (TST-4)',
+      async () => {
+        const app = await createApp(owner, CLOCK, 'Deleted published clock');
+        const loop = await createPlaylist(owner, 'Deleted app loop', [appItem(app.id)]);
+        await pushedDisplay('Screen of a deleted app', (id) => assignPlaylist(owner, id, loop));
+        const saved = await send(owner, 'PUT', `/api/playlists/${loop}`, {
+          name: 'Deleted app loop',
+          items: [imageItem((await readyImage(t, owner)).id)],
+        });
+        expect(saved.status).toBe(200);
+        return () => send(owner, 'DELETE', `/api/apps/${app.id}`);
+      },
+      'published',
+    ],
+    [
+      'PUT /api/schedules/:id',
+      'the schedule a published screen follows, edited (TST-4)',
+      async () => {
+        const loop = await createPlaylist(owner, 'Scheduled loop', [
+          imageItem((await readyImage(t, owner)).id),
+        ]);
+        const schedule = await createSchedule(owner, 'Published hours', loop);
+        await pushedDisplay('Screen of edited hours', (id) =>
+          assignSchedule(owner, id, schedule.id),
+        );
+        return () =>
+          send(owner, 'PUT', `/api/schedules/${schedule.id}`, {
+            name: 'Published hours, edited',
+            defaultPlaylistId: loop,
+            events: [],
+          });
+      },
+      'published',
+    ],
+    [
+      'DELETE /api/schedules/:id',
+      'the schedule a published screen follows, taken off it and deleted (TST-4)',
+      async () => {
+        const loop = await createPlaylist(owner, 'Deleted hours loop', [
+          imageItem((await readyImage(t, owner)).id),
+        ]);
+        const schedule = await createSchedule(owner, 'Deleted published hours', loop);
+        const display = await pushedDisplay('Screen of deleted hours', (id) =>
+          assignSchedule(owner, id, schedule.id),
+        );
+        await assignSchedule(owner, display.id, null);
+        return () => send(owner, 'DELETE', `/api/schedules/${schedule.id}`);
+      },
+      'published',
+    ],
+    [
+      'PUT /api/layouts/:id',
+      'the layout a published screen shows, edited (TST-4)',
+      async () => {
+        const image = imageItem((await readyImage(t, owner)).id);
+        const [main, band] = [
+          await createPlaylist(owner, 'Layout main', [image]),
+          await createPlaylist(owner, 'Layout band', [image]),
+        ];
+        const layout = await createLayout(owner, 'Published layout', layoutZones(main, band));
+        await pushedDisplay('Screen of an edited layout', (id) =>
+          assignLayout(owner, id, layout.id),
+        );
+        return () =>
+          send(owner, 'PUT', `/api/layouts/${layout.id}`, {
+            name: 'Published layout, edited',
+            zones: layoutZones(main, band, 20),
+          });
+      },
+      'published',
+    ],
+    [
+      'DELETE /api/layouts/:id',
+      'the layout a published screen shows, taken off it and deleted (TST-4)',
+      async () => {
+        const image = imageItem((await readyImage(t, owner)).id);
+        const [main, band] = [
+          await createPlaylist(owner, 'Deleted layout main', [image]),
+          await createPlaylist(owner, 'Deleted layout band', [image]),
+        ];
+        const layout = await createLayout(
+          owner,
+          'Deleted published layout',
+          layoutZones(main, band),
+        );
+        const display = await pushedDisplay('Screen of a deleted layout', (id) =>
+          assignLayout(owner, id, layout.id),
+        );
+        await assignLayout(owner, display.id, null);
+        return () => send(owner, 'DELETE', `/api/layouts/${layout.id}`);
       },
       'published',
     ],
@@ -1896,17 +2082,21 @@ describe('the desired pointer moves only to a publication the request inserted f
     expect(gaps).toEqual([]);
   });
 
-  it('sends every route that acts on one screen to a published one, whose pointer a write could clear', () => {
+  it('sends every route that acts on one screen, or edits or deletes what a screen shows, with a published screen in place (TST-4)', () => {
     const published = new Set([
       ...PUBLISHED_IN_TABLE,
       ...MORE.filter(([, , , on]) => on === 'published').map(([route]) => route),
     ]);
     const gaps = registeredRoutes(t.app)
-      .filter((route) => actsOnOneScreen(route) && !published.has(route))
-      .filter((route) => changesState(route) || route.includes(` ${PLAYER_PREFIX}/`))
-      .map(
+      .filter(
         (route) =>
-          `${route} acts on one screen but is never sent to a published one, so a write that clears or moves its pointer would not show: add a request in MORE of ${PLACE} that sends it to a publishedDisplay(...), marked 'published'`,
+          (actsOnOneScreen(route) || changesPublishedContent(route)) && !published.has(route),
+      )
+      .filter((route) => changesState(route) || route.includes(` ${PLAYER_PREFIX}/`))
+      .map((route) =>
+        actsOnOneScreen(route)
+          ? `${route} acts on one screen but is never sent to a published one, so a write that clears or moves its pointer would not show: add a request in MORE of ${PLACE} that sends it to a publishedDisplay(...), marked 'published'`
+          : `${route} changes content a screen can show but is never sent while a published screen shows it, so a write that moved or cleared that screen's pointer would not show: add a request in MORE of ${PLACE} that edits the content of a publishedDisplay(...) or pushedDisplay(...), marked 'published'`,
       );
     expect(gaps).toEqual([]);
   });

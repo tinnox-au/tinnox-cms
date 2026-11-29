@@ -15,6 +15,7 @@ import {
   classify,
   e2eVerdict,
   filteredRun,
+  jobSummary,
   PLAYWRIGHT_SUITES,
   parseAllowlist,
   parseCounts,
@@ -833,5 +834,55 @@ describe('every Vitest config of the repository', { timeout: 30_000 }, () => {
           typeof reporter === 'string' && reporter.endsWith('scripts/vitest-results-reporter.ts'),
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe('jobSummary (step 36)', () => {
+  const e2e = PLAYWRIGHT_SUITES['e2e'];
+  if (e2e === undefined) throw new Error('no e2e suite');
+
+  it('writes the counts, the suite duration and the verdict for the job summary', () => {
+    expect(
+      jobSummary(
+        e2e,
+        { stats: { duration: 1_102_960.8 } },
+        { summary: '206 test(s) in 17 file(s): 206 passed', allowed: [], blocking: [] },
+      ),
+    ).toBe(
+      [
+        '### Results of `npm run test:e2e`',
+        '',
+        '- 206 test(s) in 17 file(s): 206 passed',
+        '- Suite duration: 18 min 23 s',
+        '- Gate: passed, every expected test ran once and passed',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('names the findings, the allowed tests and a missing report, and leaves out a duration it cannot read', () => {
+    expect(
+      jobSummary(
+        e2e,
+        { stats: { duration: 'soon' } },
+        {
+          summary: '2 test(s) in 1 file(s): 1 passed, 1 flaky',
+          allowed: ['a'],
+          blocking: ['b', 'c'],
+        },
+      ),
+    ).toBe(
+      [
+        '### Results of `npm run test:e2e`',
+        '',
+        '- 2 test(s) in 1 file(s): 1 passed, 1 flaky',
+        '- Allowed by `tests/skip-allowlist.json`: 1',
+        '- Gate: failed, 2 finding(s) in the log of this step',
+        '',
+      ].join('\n'),
+    );
+    expect(jobSummary(e2e, undefined, null)).toBe(
+      '### Results of `npm run test:e2e`\n\n- No report at `tests/.run/e2e-results.json`: the suite never started, so nothing ran.\n',
+    );
   });
 });

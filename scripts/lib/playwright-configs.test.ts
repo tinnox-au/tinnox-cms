@@ -7,11 +7,13 @@ import { repoRoot } from './env.ts';
 import {
   type NpmPackage,
   PLAYWRIGHT_CONFIG,
+  type RunStep,
   configsRunBy,
   recordingProblems,
   unrunConfigProblems,
-  workflowCommands,
+  workflowRunSteps,
 } from './playwright-configs.ts';
+import { parseWorkflowYaml } from './workflow-yaml.ts';
 
 const OFF = { trace: 'off', video: 'off', screenshot: 'off' };
 
@@ -62,11 +64,22 @@ describe('recordingProblems (OTH-05)', () => {
   });
 });
 
-describe('workflowCommands', () => {
-  it('reads one-line, quoted and block run steps', () => {
+const stepsOf = (workflow: string[]): RunStep[] =>
+  workflowRunSteps('w.yml', parseWorkflowYaml(workflow.join('\n')));
+
+describe('workflowRunSteps (step 36, CHK-8)', () => {
+  it('reads one-line, quoted and block run steps with their working directory', () => {
     const workflow = [
+      'on:',
+      '  pull_request:',
+      'defaults:',
+      '  run:',
+      '    working-directory: apps',
       'jobs:',
       '  quality:',
+      '    defaults:',
+      '      run:',
+      '        working-directory: ./tests/',
       '    steps:',
       '      - run: npm ci',
       "      - run: 'npx playwright test -c a.config.ts' # quoted",
@@ -74,23 +87,86 @@ describe('workflowCommands', () => {
       '        run: |',
       '          npm run build',
       '          npm test',
-      '        env:',
-      '          CI: true',
+      '        working-directory: .',
       '      - run: >-',
       '          npx playwright test',
       '          --config b.config.ts',
       '      - uses: actions/checkout@0000000000000000000000000000000000000000',
-    ].join('\n');
-    expect(workflowCommands(workflow)).toEqual([
-      'npm ci',
-      'npx playwright test -c a.config.ts',
-      'npm run build\nnpm test',
-      'npx playwright test --config b.config.ts',
+      '  other:',
+      '    steps:',
+      '      - run: npm test',
+    ];
+    expect(stepsOf(workflow).map(({ command, cwd, gate }) => ({ command, cwd, gate }))).toEqual([
+      { command: 'npm ci', cwd: 'tests', gate: null },
+      { command: 'npx playwright test -c a.config.ts', cwd: 'tests', gate: null },
+      { command: 'npm run build\nnpm test\n', cwd: '', gate: null },
+      { command: 'npx playwright test --config b.config.ts', cwd: 'tests', gate: null },
+      { command: 'npm test', cwd: 'apps', gate: null },
     ]);
+    expect(stepsOf(workflow)[4]?.where).toBe('w.yml job other, step 1');
+  });
+
+  it('counts a step on every pull request only with no gate on its workflow, job or step', () => {
+    const job = (lines: string[]): string[] => [
+      'on: [push, pull_request]',
+      'jobs:',
+      '  a:',
+      ...lines,
+      '    steps:',
+      '      - run: npx playwright test',
+    ];
+    const gates = (workflow: string[]): (string | null)[] =>
+      stepsOf(workflow).map((step) => step.gate);
+    expect(gates(job([]))).toEqual([null]);
+    expect(gates(job(["    if: ${{ github.event_name == 'workflow_dispatch' }}"]))).toEqual([
+      'job a has `if:`',
+    ]);
+    expect(gates(job(['    continue-on-error: true']))).toEqual(['job a may fail quietly']);
+    expect(gates(job(['    continue-on-error: false']))).toEqual([null]);
+    expect(
+      gates([
+        'on: pull_request',
+        'jobs:',
+        '  b:',
+        "    if: github.ref == 'refs/heads/main'",
+        '    steps: []',
+        '  a:',
+        '    needs: [b]',
+        '    steps:',
+        '      - run: npx playwright test',
+        '  c:',
+        '    steps:',
+        '      - run: npx playwright test',
+        '        if: ${{ always() }}',
+        '      - run: npx playwright test',
+        '        continue-on-error: true',
+      ]),
+    ).toEqual([
+      'job a needs job b, which can be skipped',
+      'the step has `if:`',
+      'the step may fail quietly',
+    ]);
+  });
+
+  it('gates every step of a workflow that is dispatched by hand, scheduled or filtered', () => {
+    const gates = (on: string[]): (string | null)[] =>
+      stepsOf([...on, 'jobs:', '  a:', '    steps:', '      - run: npm test']).map(
+        (step) => step.gate,
+      );
+    expect(gates(['on:', '  workflow_dispatch:'])).toEqual([
+      'the workflow does not run on pull_request',
+    ]);
+    expect(gates(['on:', '  schedule:', "    - cron: '0 3 * * *'", '  push:'])).toEqual([
+      'the workflow does not run on pull_request',
+    ]);
+    expect(gates(['on:', '  pull_request:', "    paths: ['apps/**']"])).toEqual([
+      'its pull_request trigger has a filter',
+    ]);
+    expect(gates(['on:', '  pull_request: {}', '  workflow_dispatch:'])).toEqual([null]);
   });
 });
 
-describe('configsRunBy (step 4)', () => {
+describe('configsRunBy (steps 4 and 36)', () => {
   const configs = [
     'tests/playwright.config.ts',
     'tests/playwright.layout.config.ts',
@@ -110,7 +186,13 @@ describe('configsRunBy (step 4)', () => {
     { dir: 'tests', name: '@tinnox/tests', scripts: { e2e: 'playwright test' } },
   ];
   const runBy = (...commands: string[]): string[] =>
-    [...configsRunBy(commands, packages, configs)].sort();
+    [
+      ...configsRunBy(
+        commands.map((command) => ({ command, cwd: '' })),
+        packages,
+        configs,
+      ),
+    ].sort();
 
   it('reads -c, --config and --config= relative to the working directory', () => {
     expect(runBy('npx playwright test -c tests/playwright.layout.config.ts')).toEqual([
@@ -148,18 +230,92 @@ describe('configsRunBy (step 4)', () => {
       ),
     ).toEqual([]);
   });
+
+  it('follows cd, npm exec and the working directory of the step (CHK-8)', () => {
+    expect(runBy('cd tests && npx playwright test')).toEqual(['tests/playwright.config.ts']);
+    expect(
+      runBy('cd tests; cd ..; npx playwright test -c tests/playwright.layout.config.ts'),
+    ).toEqual(['tests/playwright.layout.config.ts']);
+    expect(runBy('cd tests && npm run e2e')).toEqual(['tests/playwright.config.ts']);
+    // npm takes an option forwarded before the inner script's own `--` for itself.
+    expect(runBy('npm run test:e2e -- --list')).toEqual(['tests/playwright.config.ts']);
+    expect(runBy('npm exec -- playwright test -c tests/playwright.layout.config.ts')).toEqual([
+      'tests/playwright.layout.config.ts',
+    ]);
+    expect(runBy('npm exec -w @tinnox/tests playwright test')).toEqual([
+      'tests/playwright.config.ts',
+    ]);
+    expect(runBy('npx -p @playwright/test playwright test --config=tests')).toEqual([
+      'tests/playwright.config.ts',
+    ]);
+    expect([
+      ...configsRunBy([{ command: 'npx playwright test', cwd: 'tests' }], packages, configs),
+    ]).toEqual(['tests/playwright.config.ts']);
+  });
+
+  it('runs nothing for a listing, a help page, or after cd to a place it cannot name (CHK-8)', () => {
+    expect(
+      runBy(
+        'npx playwright test --list',
+        'npm run e2e -w tests -- --list',
+        'npm exec playwright test -- --help',
+        'npx playwright test -h -c tests',
+        'cd "$RUNNER_TEMP" && npx playwright test -c tests',
+        'cd .. && npx playwright test',
+        'cd && npx playwright test',
+        'npm exec -w tests -- playwright install',
+      ),
+    ).toEqual([]);
+  });
 });
 
-describe('unrunConfigProblems (step 4)', () => {
+describe('unrunConfigProblems (steps 4 and 36)', () => {
+  const configs = ['tests/playwright.config.ts', 'tests/playwright.layout.config.ts'];
+  const step = (command: string, gate: string | null): RunStep => ({
+    command,
+    cwd: '',
+    where: 'e2e.yml job e2e, step 9',
+    gate,
+  });
+
   it('names each config no CI step runs, and how to run it', () => {
+    expect(unrunConfigProblems(configs, [step('npx playwright test -c tests', null)], [])).toEqual([
+      'tests/playwright.layout.config.ts is run by no CI step: add one (`npx playwright test -c tests/playwright.layout.config.ts`, or an npm script that runs it) to the job that has what it needs, the quality job of .github/workflows/ci.yml for a config that needs no service or the End-to-end job of .github/workflows/e2e.yml for one that needs the stack, or delete the config if nothing needs it',
+    ]);
+  });
+
+  it('fails the full suite when only a job dispatched by hand runs it (D14, CHK-8)', () => {
+    const dispatched = stepsOf([
+      'on:',
+      '  workflow_dispatch:',
+      'jobs:',
+      '  e2e:',
+      '    steps:',
+      '      - run: npx playwright test -c tests',
+    ]);
     expect(
       unrunConfigProblems(
-        ['tests/playwright.layout.config.ts', 'tests/playwright.config.ts'],
-        new Set(['tests/playwright.config.ts']),
+        configs,
+        [...dispatched, step('npx playwright test -c tests/playwright.layout.config.ts', null)],
+        [],
       ),
     ).toEqual([
-      'tests/playwright.layout.config.ts is run by no CI job: add a step to the job of .github/workflows/ci.yml that has what it needs (`npx playwright test -c tests/playwright.layout.config.ts`, or an npm script that runs it), or delete the config if nothing needs it',
+      'tests/playwright.config.ts is run only by steps that can be skipped on a pull request (w.yml job e2e, step 1: the workflow does not run on pull_request): run it in a step and job with no `if:`, `continue-on-error` or `needs` on such a job, of a workflow whose pull_request trigger has no filter, as the End-to-end job of .github/workflows/e2e.yml runs the full suite (D14, CHK-8)',
     ]);
+  });
+
+  it('passes a config that one ungated step runs, whatever gated steps also run it', () => {
+    expect(
+      unrunConfigProblems(
+        configs,
+        [
+          step('npx playwright test -c tests', 'job e2e-nightly has `if:`'),
+          step('npx playwright test -c tests', null),
+          step('npx playwright test -c tests/playwright.layout.config.ts', null),
+        ],
+        [],
+      ),
+    ).toEqual([]);
   });
 });
 
@@ -182,7 +338,7 @@ describe('the repository', () => {
     expect(recordingProblems(path, config)).toEqual([]);
   });
 
-  it('runs every Playwright config in a CI job (step 4, CHK-11)', () => {
+  it('runs every Playwright config in a CI step that runs on every pull request (steps 4 and 36, CHK-8, CHK-11)', () => {
     const read = (path: string): string => readFileSync(join(repoRoot, path), 'utf8');
     const workflows = files.filter((path) => /^\.github\/workflows\/[^/]+\.ya?ml$/.test(path));
     // The root package and every workspace (package.json "workspaces", one folder level).
@@ -201,9 +357,13 @@ describe('the repository', () => {
       const pkg = JSON.parse(read(path)) as { name: string; scripts?: Record<string, string> };
       packages.push({ dir, name: pkg.name, scripts: pkg.scripts ?? {} });
     }
-    expect(workflows).toContain('.github/workflows/ci.yml');
-    const run = configsRunBy(workflows.map(read).flatMap(workflowCommands), packages, configs);
-    expect(unrunConfigProblems(configs, run)).toEqual([]);
+    expect(workflows).toEqual(
+      expect.arrayContaining(['.github/workflows/ci.yml', '.github/workflows/e2e.yml']),
+    );
+    const steps = workflows.flatMap((path) =>
+      workflowRunSteps(path, parseWorkflowYaml(read(path))),
+    );
+    expect(unrunConfigProblems(configs, steps, packages)).toEqual([]);
   });
 });
 

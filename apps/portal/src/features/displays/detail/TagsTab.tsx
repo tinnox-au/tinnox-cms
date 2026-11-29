@@ -82,7 +82,8 @@ export function TagsTab({
             {...control}
             tags={tags}
             value={value}
-            disabled={saving || readOnly}
+            disabled={saving}
+            readOnly={readOnly}
             allowCreate={canCreate}
             label="Tags of this screen"
             testId="screen-detail-tag-picker"

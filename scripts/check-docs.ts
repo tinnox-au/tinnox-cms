@@ -1,8 +1,10 @@
 // Keeps the rule files and the documents' references true (rules in scripts/lib/docs-check.ts):
 // .cursor/BUGBOT.md generated from AGENTS.md, no nested or override rule files, size limits,
 // backticked paths that exist, decision ranges that match the register, pinned actions and
-// images, no undated hand-typed counts in live text, and the state chart of the player protocol
-// generated from the player's transition table (rules in scripts/lib/player-chart.ts).
+// images, no undated hand-typed counts in live text, the state chart of the player protocol
+// generated from the player's transition table (rules in scripts/lib/player-chart.ts), and the
+// shape of .github/workflows/e2e.yml that a required check depends on (D14, rules in
+// scripts/lib/e2e-workflow-check.ts).
 //   npm run check:docs              check
 //   npm run check:docs -- --write   regenerate .cursor/BUGBOT.md from AGENTS.md and the state
 //                                   chart of docs/player-protocol-v1.md, then check
@@ -31,6 +33,7 @@ import {
   referencedPaths,
   splitAtLinks,
 } from './lib/docs-check.ts';
+import { E2E_WORKFLOW, checkE2eWorkflow } from './lib/e2e-workflow-check.ts';
 import { repoRoot } from './lib/env.ts';
 import {
   PROTOCOL_PATH,
@@ -125,6 +128,7 @@ const findings = [
   ...checkPins(docs(pinSources(files))),
   ...checkCounts(docs(COUNT_DOCS)),
   ...checkPlayerChart(read(PROTOCOL_PATH), read(TABLE_PATH)),
+  ...checkE2eWorkflow(read(E2E_WORKFLOW)),
 ];
 
 for (const finding of findings) console.error(finding);
@@ -133,5 +137,5 @@ if (findings.length > 0) {
   process.exit(1);
 }
 console.log(
-  `check:docs passed: ${BUGBOT_PATH} matches ${AGENTS_PATH}, ${candidates.length} path candidates, decision ranges, pins, live counts and the player state chart`,
+  `check:docs passed: ${BUGBOT_PATH} matches ${AGENTS_PATH}, ${candidates.length} path candidates, decision ranges, pins, live counts, the player state chart and the e2e workflow's shape (D14)`,
 );

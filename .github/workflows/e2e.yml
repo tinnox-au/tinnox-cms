@@ -1,0 +1,135 @@
+# The browser suite (tests/playwright.config.ts) against the whole stack: PostgreSQL, Keycloak
+# with the development realm, Mailpit, the media worker container, the API, and production
+# builds of the portal and the player (D14, adoption plan step 36). Runs and their times:
+# https://github.com/tinnox-au/tinnox-cms/actions/workflows/e2e.yml
+#
+# - Every pull request runs the End-to-end job once. It is not a required check yet: step 37 of
+#   docs/coding_guide/poteto_pyramid/adoption-plan.md adds it to the ruleset on main, not
+#   strict, once D14's conditions hold; the ruleset exists since 2026-11-25 and only Michael
+#   changes it. Until then a red run reports but does not block a merge. The readiness command and the demotion rule are in
+#   tests/README.md ("End-to-end in CI").
+# - Nightly on main, the e2e-nightly job runs three copies of the same job, so one night gives
+#   three samples of flakiness; the End-to-end job runs that night too, as every job without an
+#   `if:` does.
+# - Actions > End-to-end > Run workflow runs the End-to-end job by hand on any branch.
+# No secret is used, nor the workflow's own token beyond reading the repository: `npm run setup`
+# generates every credential per run, so a pull request from a fork runs the same way and
+# reaches nothing. scripts/lib/e2e-workflow-check.ts (run by `npm run check:docs`) holds this
+# shape, which a required check depends on, the permissions and the uploaded path included.
+name: End-to-end
+
+on:
+  pull_request:
+  # 17:17 UTC is 03:17 or 04:17 in Melbourne, away from midnight there (the seeded site's zone,
+  # in which the working-hours and schedule specs compute "today") and in UTC (allow-list review
+  # dates), and off the top of the hour, when GitHub delays scheduled runs the most.
+  schedule:
+    - cron: '17 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run. A nightly or hand-dispatched run has a
+# group of its own, so nothing cancels it and it cancels nothing.
+concurrency:
+  group: e2e-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  # No telemetry or update checks from build tooling.
+  CI: 'true'
+  NPM_CONFIG_FUND: 'false'
+  NPM_CONFIG_UPDATE_NOTIFIER: 'false'
+
+jobs:
+  # The check step 37's ruleset will require. One plain job with a fixed name, because GitHub adds
+  # the matrix values to a matrix job's check name; no `if:`, because a required check whose job
+  # is skipped reports as passed; and no path filter on the trigger, because a pull request the
+  # filter leaves out would wait for the check for ever.
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-24.04
+    # The suite took about 18 minutes locally at 206 tests (2026-11-28) and about 20 minutes in
+    # CI with set-up at 150 (2026-11-21); D14 asks for a slowest job of at most 30 minutes before
+    # step 37. The limit sits above that, so a slow run shows its real time instead of a timeout.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Random per-run development secrets, Keycloak users and one-time-code secrets in a
+      # gitignored .env and infra/.generated, then PostgreSQL, Keycloak, Mailpit and the worker
+      # image from compose, each pinned by digest and waited healthy.
+      - run: npm run setup -- --quiet
+      - run: npm run infra:up
+      - run: npm run db:migrate
+      - run: npm run db:seed -- --second-org
+      # Playwright builds the portal and the player and starts them and the API itself.
+      - run: npm run test:e2e
+      # Playwright exits 0 with a test skipped at run time or a spec file missing. The gate reads
+      # the result file whether the suite passed or failed, so it also names the tests that did
+      # not run behind a failure (U-15, scripts/check-test-results.ts, tests/test-counts.json),
+      # and writes the counts and the suite's duration to the job summary.
+      - name: Every expected test ran once and passed
+        if: ${{ !cancelled() }}
+        run: npm run check:test-results
+      # One artifact per job, copy and attempt, kept 14 days: the demotion rule of D14 looks back
+      # 14 days at failures that pass on re-run, and an artifact belongs to the run, so without
+      # the attempt in its name a re-run would clash with or replace the failed attempt's report.
+      # The file holds test titles, outcomes, times, annotations and what the tests print; on a
+      # failing run also each error's message, call log and source snippet, which can quote page
+      # text and, for a `fill` that failed, the value typed: the sign-in types this run's
+      # generated password and one-time code, which work only against this run's Keycloak on the
+      # runner. Traces, videos and screenshots are off; the job log shows the same errors.
+      - name: Keep the result file (titles, outcomes and failure messages; traces and videos are off)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: tests/.run/e2e-results.json
+          retention-days: 14
+
+  # Three copies of the job above on separate runners. Everything but the name, the condition
+  # and the matrix must stay the same as job e2e, so the nightly samples are of the job the
+  # ruleset will require (scripts/lib/e2e-workflow-check.ts).
+  e2e-nightly:
+    name: End-to-end, nightly copy ${{ matrix.copy }}
+    if: ${{ github.event_name == 'schedule' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run setup -- --quiet
+      - run: npm run infra:up
+      - run: npm run db:migrate
+      - run: npm run db:seed -- --second-org
+      - run: npm run test:e2e
+      - name: Every expected test ran once and passed
+        if: ${{ !cancelled() }}
+        run: npm run check:test-results
+      - name: Keep the result file (titles, outcomes and failure messages; traces and videos are off)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-results-${{ github.job }}-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: tests/.run/e2e-results.json
+          retention-days: 14
