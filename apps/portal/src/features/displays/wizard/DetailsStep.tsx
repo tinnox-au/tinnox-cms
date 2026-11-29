@@ -2,11 +2,9 @@ import { FIT_MODES, type DisplayDto, type SiteDto } from '@tinnox/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { isOutcomeUnknown } from '../../../api/client.ts';
-import { api } from '../../../api/index.ts';
 import {
   parsePixels,
   previewShape,
-  toDisplayPatch,
   validateDisplayForm,
   type DisplayFormErrors,
   type DisplayFormField,
@@ -34,12 +32,11 @@ import {
   Icon,
   Select,
   TextInput,
-  useToast,
 } from '../../../ui/index.ts';
-import { usePush } from '../../push/PushContext.tsx';
 import { DEFAULT_FIT_OPTION_LABELS, defaultFitHint } from '../../../lib/screenDetailCanvas.ts';
 import { CanvasShapePreview } from './CanvasShapePreview.tsx';
 import { StepFooter, StepPanel } from './StepPanel.tsx';
+import type { DetailsForm } from './useWizardDrafts.ts';
 import './wizard.css';
 
 /** The side of the square a preset's shape is drawn in. */
@@ -66,18 +63,13 @@ export interface DetailsStepProps {
   readonly sites: readonly SiteDto[];
   /** The screen this wizard has created, or null on the first pass through the step. */
   readonly created: DisplayDto | null;
-  /** The form as typed. It lives in the wizard so it survives a visit to another step. */
-  readonly values: DisplayFormValues;
-  readonly onChange: (values: DisplayFormValues) => void;
-  /** The form differs from the created screen. Always false before the screen exists. */
-  readonly dirty: boolean;
-  /** Puts the saved values of the created screen back. */
-  readonly onDiscard: () => void;
+  /**
+   * The form as typed and its save. Both live in the wizard, so they survive a visit to
+   * another step: a save still on its way when this step comes back keeps the form read-only,
+   * and its answer settles only what was sent (FCX-03).
+   */
+  readonly form: DetailsForm;
   readonly focusHeading: boolean;
-  /** The screen was created by `POST /api/displays`. */
-  readonly onCreated: (display: DisplayDto) => void;
-  /** The created screen was changed by `PATCH /api/displays/:id`. */
-  readonly onSaved: (display: DisplayDto) => void;
   /** Nothing to save: go on to pairing. */
   readonly onContinue: () => void;
 }
@@ -88,24 +80,14 @@ export interface DetailsStepProps {
  * (lib/displayForm.ts). "Create screen" creates the screen once; coming back to this step
  * edits that screen, it never creates a second one.
  */
-export function DetailsStep({
-  sites,
-  created,
-  values,
-  onChange,
-  dirty,
-  onDiscard,
-  focusHeading,
-  onCreated,
-  onSaved,
-  onContinue,
-}: DetailsStepProps) {
+export function DetailsStep({ sites, created, form, focusHeading, onContinue }: DetailsStepProps) {
   const { limits } = useSession();
-  const toast = useToast();
-  const push = usePush();
+  const values = form.draft;
+  // The form differs from the created screen. Always false before the screen exists.
+  const dirty = created !== null && form.dirty;
+  const busy = form.pending;
+  const submitError = form.failure?.error ?? null;
   const [errors, setErrors] = useState<DisplayFormErrors>({});
-  const [submitError, setSubmitError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
   /** Counts refused attempts, so focus moves to the summary each time. */
   const [refusals, setRefusals] = useState(0);
 
@@ -121,7 +103,8 @@ export function DetailsStep({
     value: DisplayFormValues[K],
     ...clear: readonly DisplayFormField[]
   ) => {
-    onChange({ ...values, [key]: value });
+    // While a save is on its way the form takes no changes.
+    if (!form.edit({ ...values, [key]: value })) return;
     // A problem is shown until the field it names is edited; the server has the last word.
     setErrors((previous) => {
       const next = { ...previous };
@@ -144,41 +127,13 @@ export function DetailsStep({
     const result = validateDisplayForm(values, limits);
     if (!result.ok) {
       setErrors(result.errors);
-      setSubmitError(null);
+      form.dismissFailure();
       setRefusals((count) => count + 1);
       return;
     }
     setErrors({});
-    setSubmitError(null);
-    setBusy(true);
-    if (created === null) {
-      api
-        .createDisplay(result.value)
-        .then((display) => {
-          toast.success('Screen created', { detail: display.name });
-          // A screen without a playlist changes nothing that is waiting; the list of the
-          // push dialog still gains a row.
-          push.refresh();
-          onCreated(display);
-        })
-        .catch((error: unknown) => {
-          setSubmitError(error);
-          setBusy(false);
-        });
-      return;
-    }
-    api
-      .patchDisplay(created.id, toDisplayPatch(result.value))
-      .then((display) => {
-        toast.success('Screen saved', { detail: display.name });
-        // A new canvas or content rectangle can change what is waiting to be pushed.
-        push.refresh();
-        onSaved(display);
-      })
-      .catch((error: unknown) => {
-        setSubmitError(error);
-        setBusy(false);
-      });
+    // Creates the screen on the first pass, changes it from then on (useWizardDrafts.ts).
+    form.submit(result.value);
   };
 
   const enableContentRect = (on: boolean) => {
@@ -191,11 +146,12 @@ export function DetailsStep({
       values.rectHeight.trim() === '' &&
       width !== null &&
       height !== null;
-    onChange({
+    const taken = form.edit({
       ...values,
       useContentRect: on,
       ...(prefill ? { rectWidth: String(width), rectHeight: String(height) } : {}),
     });
+    if (!taken) return;
     setErrors((previous) => {
       const next = { ...previous };
       for (const field of ['rectX', 'rectY', 'rectWidth', 'rectHeight', 'contentRect'] as const) {
@@ -227,6 +183,7 @@ export function DetailsStep({
           autoComplete="off"
           maxLength={8}
           value={values[field]}
+          readOnly={form.locked}
           data-testid={`screen-wizard-${field}`}
           onChange={(event) => {
             set(field, event.target.value, field, ...alsoClears);
@@ -306,6 +263,7 @@ export function DetailsStep({
                 maxLength={120}
                 autoComplete="off"
                 value={values.name}
+                readOnly={form.locked}
                 data-testid="screen-wizard-name"
                 onChange={(event) => {
                   set('name', event.target.value, 'name');
@@ -325,7 +283,7 @@ export function DetailsStep({
                 ref={setRef('siteId')}
                 width="lg"
                 value={values.siteId}
-                disabled={editing}
+                disabled={editing || form.locked}
                 data-testid="screen-wizard-site"
                 onChange={(event) => {
                   set('siteId', event.target.value, 'siteId');
@@ -363,12 +321,14 @@ export function DetailsStep({
                       className="tx-screen-wizard__preset"
                       aria-pressed={selected}
                       data-testid={`screen-wizard-preset-${option.id}`}
+                      aria-disabled={form.locked || undefined}
                       onClick={() => {
-                        onChange({
+                        const taken = form.edit({
                           ...values,
                           width: String(option.width),
                           height: String(option.height),
                         });
+                        if (!taken) return;
                         setErrors((previous) => {
                           const next = { ...previous };
                           delete next.width;
@@ -419,6 +379,7 @@ export function DetailsStep({
 
               <Checkbox
                 checked={values.useContentRect}
+                disabled={form.locked}
                 onChange={enableContentRect}
                 label="Limit content to a rectangle inside the canvas"
                 hint="Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Leave it off to use the whole canvas."
@@ -447,6 +408,7 @@ export function DetailsStep({
                     {...control}
                     ref={setRef('defaultFit')}
                     value={values.defaultFit}
+                    disabled={form.locked}
                     data-testid="screen-wizard-fit"
                     onChange={(event) => {
                       const fit = FIT_MODES.find((mode) => mode === event.target.value);
@@ -485,10 +447,8 @@ export function DetailsStep({
                 variant="ghost"
                 aria-disabled={busy || undefined}
                 onClick={() => {
-                  if (busy) return;
-                  setErrors({});
-                  setSubmitError(null);
-                  onDiscard();
+                  // Puts the saved values of the created screen back.
+                  if (form.discard()) setErrors({});
                 }}
                 data-testid="screen-wizard-discard"
               >

@@ -5,7 +5,6 @@ import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../../api/client.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
-import type { EditorPageProps } from '../../../shell/EditorPage.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { ScreenDetail } from './ScreenDetail.tsx';
@@ -19,16 +18,12 @@ const { getDisplayStatus, listTags, deleteDisplay, getDisplay } = vi.hoisted(() 
 vi.mock('../../../api/index.ts', () => ({
   api: { getDisplayStatus, listTags, deleteDisplay, getDisplay },
 }));
-// The page frame needs the whole shell; the test reads what the page hands it.
-vi.mock('../../../shell/EditorPage.tsx', () => ({
-  EditorPage: ({ title, status, children }: EditorPageProps) => (
-    <>
-      <h1>{title}</h1>
-      {status}
-      <main>{children}</main>
-    </>
-  ),
-}));
+// The page frame needs the whole shell; the test reads what the page hands it, and the frame
+// keeps the leave protection of the real one.
+vi.mock('../../../shell/EditorPage.tsx', async () => {
+  const { EditorPageFrame } = await import('../../../shell/EditorPage.test-support.tsx');
+  return { EditorPage: EditorPageFrame };
+});
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const T = '2026-11-14T03:00:00.000Z';

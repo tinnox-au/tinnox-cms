@@ -1,30 +1,22 @@
-import type { DeliveryStatusView, DisplayDto, Rotation } from '@tinnox/contracts';
+import type { DeliveryStatusView, DisplayDto } from '@tinnox/contracts';
 import { useCallback, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
+import { releaseAll } from '../../../hooks/useDraftSave.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
-import { displayFormFromDto, type DisplayFormValues } from '../../../lib/displayForm.ts';
 import {
-  alertsDirty,
   endPairingWords,
   revokeOutcomeText,
-  sameTagIds,
   SCREEN_STATUS_POLL_MS,
   screenDetailSearch,
-  screenDetailsDirty,
   screenDetailTabOf,
-  workingHoursDirty,
-  type AlertsDraft,
   type ScreenDetailOpenTabId,
-  type ScreenDetailsValues,
-  type WorkingHoursDraft,
 } from '../../../lib/screenDetail.ts';
-import { canvasFormDirty } from '../../../lib/screenDetailCanvas.ts';
 import { useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
-import { useLeaveGuard, useTags } from '../../shared/index.ts';
+import { useTags } from '../../shared/index.ts';
 import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.tsx';
 import { ContentCard } from './ContentCard.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
@@ -32,7 +24,7 @@ import { ScreenTabs } from './ScreenTabs.tsx';
 import { SummaryCard } from './SummaryCard.tsx';
 import type { RevokeOrigin, RevokeState, ScreenDetailData } from './types.ts';
 import { useAssignedPlaylist } from './useAssignedPlaylist.ts';
-import { useSectionSave } from './useSectionSave.ts';
+import { useScreenDrafts } from './useScreenDrafts.ts';
 import './screenDetail.css';
 
 export type { ScreenDetailData } from './types.ts';
@@ -69,13 +61,6 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     workingHours: !useCanAtMount('screen.hours'),
     alerts: !useCanAtMount('screen.alerts'),
   };
-  const allReadOnly =
-    readOnly.details &&
-    readOnly.canvas &&
-    readOnly.tags &&
-    readOnly.workingHours &&
-    readOnly.alerts;
-
   const selectTab = (next: ScreenDetailOpenTabId) => {
     setParams(new URLSearchParams(screenDetailSearch(window.location.search.slice(1), next)), {
       replace: true,
@@ -96,38 +81,18 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   const status = useLoad(loadStatus, SCREEN_STATUS_POLL_MS);
   const reloadStatus = status.reload;
 
-  // ---- Drafts, kept here so switching tabs keeps them; null means "as stored" ----
-  const [detailsDraft, setDetailsDraft] = useState<ScreenDetailsValues | null>(null);
-  const [canvasDraft, setCanvasDraft] = useState<DisplayFormValues | null>(null);
-  const [rotationDraft, setRotationDraft] = useState<Rotation | null>(null);
-  const [tagsDraft, setTagsDraft] = useState<readonly string[] | null>(null);
-  const [workingHoursDraft, setWorkingHoursDraft] = useState<WorkingHoursDraft | null>(null);
-  const [alertsDraft, setAlertsDraft] = useState<AlertsDraft | null>(null);
-  // Save state too: a save outlives its tab, so its answer cannot clear newer input (FCX-03).
-  const canvasSave = useSectionSave();
-  const tagsSave = useSectionSave();
-  const workingHoursSave = useSectionSave();
-  const alertsSave = useSectionSave();
-  const saving =
-    canvasSave.saving || tagsSave.saving || workingHoursSave.saving || alertsSave.saving;
-
-  const dirty =
-    (detailsDraft !== null && screenDetailsDirty(detailsDraft, display)) ||
-    ((canvasDraft !== null || rotationDraft !== null) &&
-      canvasFormDirty(
-        canvasDraft ?? displayFormFromDto(display),
-        display,
-        rotationDraft ?? display.rotation,
-      )) ||
-    (tagsDraft !== null && !sameTagIds(tagsDraft, display.tagIds)) ||
-    (workingHoursDraft !== null && workingHoursDirty(workingHoursDraft, display.workingHours)) ||
-    (alertsDraft !== null && alertsDirty(alertsDraft, display));
-
-  const leaveGuard = useLeaveGuard(dirty && !allReadOnly, display.name, saving);
-
   const changed = (next: DisplayDto) => {
     onChanged({ display: next, site });
   };
+
+  // ---- Drafts and their saves, kept here so switching tabs keeps both (FCX-03) ----
+  const drafts = useScreenDrafts({
+    display,
+    onChanged: changed,
+    onTagsStale: tags.reload,
+    readOnly,
+  });
+  const dirty = drafts.all.some((draft) => draft.dirty);
 
   // ---- Pairing and revoking change the player, so the status is read at once ----
   const afterPlayerChange = useCallback(() => {
@@ -171,6 +136,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
     <EditorPage
       title={display.name}
       back={back}
+      drafts={drafts.all}
       status={
         dirty ? (
           <span role="status" data-testid="screen-detail-unsaved">
@@ -211,17 +177,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
             />
           </div>
           <div className="tx-screen-detail__column">
-            <DetailsCard
-              display={display}
-              site={site}
-              readOnly={readOnly.details}
-              draft={detailsDraft}
-              onDraft={setDetailsDraft}
-              onSaved={(next) => {
-                setDetailsDraft(null);
-                changed(next);
-              }}
-            />
+            <DetailsCard display={display} site={site} form={drafts.details} />
             <ContentCard
               display={display}
               assigned={assigned.state}
@@ -237,31 +193,15 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               site={site}
               status={status.state}
               onReloadStatus={reloadStatus}
-              canvasDraft={canvasDraft}
-              onCanvasDraft={setCanvasDraft}
-              rotationDraft={rotationDraft}
-              onRotationDraft={setRotationDraft}
               tags={tags}
-              tagsDraft={tagsDraft}
-              onTagsDraft={setTagsDraft}
-              workingHoursDraft={workingHoursDraft}
-              onWorkingHoursDraft={setWorkingHoursDraft}
-              alertsDraft={alertsDraft}
-              onAlertsDraft={setAlertsDraft}
-              onSaved={changed}
-              saves={{
-                canvas: canvasSave,
-                tags: tagsSave,
-                workingHours: workingHoursSave,
-                alerts: alertsSave,
-              }}
+              drafts={drafts}
               onPaired={afterPlayerChange}
               onRevoke={() => {
                 askRevoke('pairing');
               }}
               revoke={revoke?.origin === 'pairing' ? revoke : null}
               onDismissRevoke={dismissRevoke}
-              readOnly={readOnly}
+              pairingReadOnly={readOnly.pairing}
             />
           </div>
         </div>
@@ -282,7 +222,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
           setDeleting(null);
         }}
         onDeleted={(screen, alreadyGone) => {
-          leaveGuard.release();
+          releaseAll(drafts.all);
           push.refresh();
           void navigate('/screens');
           if (alreadyGone) toast.info(`${screen.name} was already deleted`);
@@ -295,8 +235,6 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
         }}
         rowFocus="opener"
       />
-
-      {leaveGuard.dialog}
     </EditorPage>
   );
 }

@@ -4,7 +4,9 @@ import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
+import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
 
 const { patchDisplay } = vi.hoisted(() => ({
   patchDisplay: vi.fn<(id: string, patch: unknown) => Promise<DisplayDto>>(),
@@ -36,6 +38,16 @@ const DISPLAY: DisplayDto = {
   updatedAt: T,
 };
 
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
 afterEach(() => {
   patchDisplay.mockReset();
 });
@@ -45,15 +57,13 @@ describe('DetailsCard: as a Viewer', () => {
     const screen = await render(
       <WithSession role="viewer">
         <ToastProvider>
-          <DetailsCard
-            display={DISPLAY}
-            site={null}
-            readOnly
-            // A changed draft: without the read-only guard, Enter would send it.
-            draft={{ name: 'Foyer', description: '' }}
-            onDraft={() => undefined}
-            onSaved={() => undefined}
-          />
+          <PushContext value={PUSH}>
+            {/* A form that differs from the screen: without the read-only guard, Enter would
+                send it. */}
+            <WithScreenDrafts display={{ ...DISPLAY, name: 'Foyer' }} readOnly>
+              {(drafts) => <DetailsCard display={DISPLAY} site={null} form={drafts.details} />}
+            </WithScreenDrafts>
+          </PushContext>
         </ToastProvider>
       </WithSession>,
     );

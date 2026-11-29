@@ -105,9 +105,15 @@ src/lib         pure logic with unit tests beside it (node, no DOM): list view, 
   chips, create button at the end), toolbar (count, view toggle, refresh), `DataTable` or
   `TileGrid`, `SelectionBar`, `Pagination`, and an empty state and a no-results state with
   "Clear filters". Filters, sort, page and view live in the query string.
-- Editors use `useLeaveGuard` (features/shared) for unsaved changes, show "Saved" or
-  "Unsaved changes", report a save with a toast, and summarise validation errors in a banner
-  with links to the fields.
+- An editor keeps each form it holds with `useDraftSave` (hooks/useDraftSave.ts), called by the
+  component that renders the `EditorPage`, and gives the results to the frame's required
+  `drafts`. The hook holds the draft, the pending state and the failure of the last save; it
+  takes no input while a save is pending and settles only the draft that was sent; the frame
+  asks before leaving while a draft is unsaved or its save has not answered. A form shows
+  `form.draft`, changes it with `form.edit`, sends it with `form.submit`, and never calls an API
+  write itself (lint: `tinnox/no-write-outside-draft-save`). Editors show "Saved" or "Unsaved
+  changes", report a save with a toast, and summarise validation errors in a banner with links
+  to the fields. The editors still to move are listed in scripts/lib/draft-save-map.ts.
 - Every state is drawn: skeletons while loading, `ErrorNotice` (message and API error code as
   text) with "Try again", partial failures per item, success toasts after the server answered.
 - Styles: tokens only, class prefix `tx-<feature>-`, no `style` attributes (React's `style`

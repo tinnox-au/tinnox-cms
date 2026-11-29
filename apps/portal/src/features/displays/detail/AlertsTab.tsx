@@ -1,45 +1,29 @@
 import { alertDelayText, type DisplayDto } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
-import { api } from '../../../api/index.ts';
-import { ALERT_DELAY_PRESETS, alertsDirty, type AlertsDraft } from '../../../lib/screenDetail.ts';
+import type { DraftSave } from '../../../hooks/useDraftSave.ts';
+import { ALERT_DELAY_PRESETS, type AlertsDraft } from '../../../lib/screenDetail.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
-import { Button, Checkbox, ErrorNotice, Field, Select, useToast } from '../../../ui/index.ts';
+import { Button, Checkbox, ErrorNotice, Field, Select } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
-import type { SectionSave } from './types.ts';
 
 export interface AlertsTabProps {
   readonly display: DisplayDto;
-  /** The settings as edited; null while they are as stored. Kept by the page across tabs. */
-  readonly draft: AlertsDraft | null;
-  readonly onDraft: (draft: AlertsDraft | null) => void;
-  readonly onSaved: (display: DisplayDto) => void;
-  /** Kept by the page so a save outlives the tab (FCX-03). */
-  readonly save: SectionSave;
-  /** The role may not change alerts (`screen.alerts`): the settings are shown and nothing is sent. */
-  readonly readOnly: boolean;
+  /**
+   * The settings as edited and their save, kept by the page so both outlive the tab (FCX-03).
+   * Read-only for a role that may not change alerts (`screen.alerts`): the settings are shown
+   * and nothing is sent. The save sends only the setting that changed (useScreenDrafts.ts).
+   */
+  readonly form: DraftSave<AlertsDraft>;
 }
 
 /**
  * When to e-mail the organisation's alert addresses about this screen. Alerts change nothing on
  * the player, so a save does not refresh the push state.
  */
-export function AlertsTab({
-  display,
-  draft,
-  onDraft,
-  onSaved,
-  save: saveState,
-  readOnly,
-}: AlertsTabProps) {
-  const toast = useToast();
+export function AlertsTab({ display, form }: AlertsTabProps) {
   const canManageAddresses = useCan('alerts.manage');
-  const value = draft ?? {
-    alertOfflineMinutes: display.alertOfflineMinutes,
-    alertBackOnline: display.alertBackOnline,
-  };
-  const dirty = draft !== null && alertsDirty(draft, display);
-  const { saving, error: saveError, setSaving, setError: setSaveError } = saveState;
-  const locked = saving || readOnly;
+  const { draft: value, dirty, locked, readOnly } = form;
+  const saving = form.pending;
   const minutes = value.alertOfflineMinutes;
   // A delay set through the API that is not a preset still shows as it is, and stays a choice
   // after another one is picked.
@@ -51,34 +35,11 @@ export function AlertsTab({
   ].sort((a, b) => a - b);
 
   const change = (next: AlertsDraft) => {
-    if (!locked) onDraft(next);
+    form.edit(next);
   };
 
   const save = () => {
-    if (readOnly || saving || !dirty) return;
-    // Only what this editor changed, so a stale tab does not write back another editor's
-    // change to the other setting (the API keeps an omitted key).
-    const patch: Partial<AlertsDraft> = {};
-    if (value.alertOfflineMinutes !== display.alertOfflineMinutes) {
-      patch.alertOfflineMinutes = value.alertOfflineMinutes;
-    }
-    if (value.alertBackOnline !== display.alertBackOnline) {
-      patch.alertBackOnline = value.alertBackOnline;
-    }
-    setSaving(true);
-    setSaveError(null);
-    api
-      .patchDisplay(display.id, patch)
-      .then((saved) => {
-        setSaving(false);
-        onDraft(null);
-        onSaved(saved);
-        toast.success('Alerts saved');
-      })
-      .catch((error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-      });
+    if (dirty) form.submit();
   };
 
   return (
@@ -94,13 +55,11 @@ export function AlertsTab({
           'An Admin or Owner chooses who receives them.'
         )}
       </p>
-      {saveError !== null && (
+      {form.failure !== null && (
         <ErrorNotice
-          error={saveError}
+          error={form.failure.error}
           title="The alerts were not saved"
-          onDismiss={() => {
-            setSaveError(null);
-          }}
+          onDismiss={form.dismissFailure}
         />
       )}
       <Field
@@ -151,13 +110,7 @@ export function AlertsTab({
             Save alerts
           </Button>
           {dirty && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                onDraft(null);
-                setSaveError(null);
-              }}
-            >
+            <Button variant="ghost" aria-disabled={saving || undefined} onClick={form.discard}>
               Discard changes
             </Button>
           )}

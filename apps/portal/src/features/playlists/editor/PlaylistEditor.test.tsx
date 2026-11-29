@@ -1,12 +1,10 @@
 import type { AppDto, MediaListResponse, PlaylistDto } from '@tinnox/contracts';
-import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
 import { ID, media } from '../../../lib/mediaLibrary.test-support.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
-import type { EditorPageProps } from '../../../shell/EditorPage.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { PlaylistEditor } from './PlaylistEditor.tsx';
@@ -16,22 +14,11 @@ const { listMedia, listApps } = vi.hoisted(() => ({
   listApps: vi.fn<() => Promise<AppDto[]>>(),
 }));
 vi.mock('../../../api/index.ts', () => ({ api: { listMedia, listApps } }));
-// The page frame needs the whole shell; the test reads what the editor hands it.
+// The page frame needs the whole shell; the test reads what the editor hands it, and the frame
+// keeps the leave protection of the real one.
 vi.mock('../../../shell/EditorPage.tsx', async () => {
-  const { Link } = await import('react-router-dom');
-  return {
-    EditorPage: ({ title, back, status, actions, children }: EditorPageProps) => (
-      <>
-        <Link to={back.to}>{back.label}</Link>
-        <h1>{title}</h1>
-        {status !== undefined && <div data-testid="editor-page-status">{status as ReactNode}</div>}
-        {actions !== undefined && (
-          <div data-testid="editor-page-actions">{actions as ReactNode}</div>
-        )}
-        <main>{children}</main>
-      </>
-    ),
-  };
+  const { EditorPageFrame } = await import('../../../shell/EditorPage.test-support.tsx');
+  return { EditorPage: EditorPageFrame };
 });
 
 const T = '2026-11-14T03:00:00.000Z';

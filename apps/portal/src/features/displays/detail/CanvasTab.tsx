@@ -1,8 +1,6 @@
-import { FIT_MODES, ROTATIONS, type DisplayDto, type Rotation } from '@tinnox/contracts';
+import { FIT_MODES, ROTATIONS, type DisplayDto } from '@tinnox/contracts';
 import { useRef, useState, type FormEvent } from 'react';
-import { api } from '../../../api/index.ts';
 import {
-  displayFormFromDto,
   previewShape,
   validateDisplayForm,
   type DisplayFormErrors,
@@ -13,7 +11,6 @@ import {
   attentionTitle,
   CANVAS_PRESETS,
   canvasErrorItems,
-  canvasFormDirty,
   canvasFormForValidation,
   canvasShapeCaption,
   CONTENT_RECT_OUT_OF_BOUNDS,
@@ -33,12 +30,10 @@ import {
   FieldGroup,
   Select,
   TextInput,
-  useToast,
 } from '../../../ui/index.ts';
-import { usePush } from '../../push/PushContext.tsx';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { CanvasFrame } from './CanvasFrame.tsx';
-import type { SectionSave } from './types.ts';
+import type { CanvasDraft, PatchForm } from './useScreenDrafts.ts';
 
 type PixelField = 'width' | 'height' | 'rectX' | 'rectY' | 'rectWidth' | 'rectHeight';
 
@@ -63,20 +58,11 @@ const FOCUS_TARGET: Partial<Record<DisplayFormField, DisplayFormField>> = {
 
 export interface CanvasTabProps {
   readonly display: DisplayDto;
-  /** The form as typed; null while it shows what is stored. Kept by the page across tabs. */
-  readonly draft: DisplayFormValues | null;
-  readonly onDraft: (draft: DisplayFormValues | null) => void;
   /**
-   * The rotation as chosen; null while it is as stored. Kept by the page beside `draft`,
-   * because the form values are shared with the Add screen wizard, which has no rotation.
+   * The form and its save, kept by the page so both outlive the tab (FCX-03). Read-only for a
+   * role that may not set the screen up: the form shows the canvas and sends nothing.
    */
-  readonly rotationDraft: Rotation | null;
-  readonly onRotationDraft: (rotation: Rotation | null) => void;
-  readonly onSaved: (display: DisplayDto) => void;
-  /** Kept by the page so a save outlives the tab (FCX-03). */
-  readonly save: SectionSave;
-  /** The role may not set the screen up: the form shows the canvas and sends nothing. */
-  readonly readOnly: boolean;
+  readonly form: PatchForm<CanvasDraft>;
 }
 
 /**
@@ -84,34 +70,19 @@ export interface CanvasTabProps {
  * default fit, with the M0 validation rules and messages (`lib/displayForm.ts`). The name and
  * the site are not part of it: the name is edited above and the site cannot change.
  */
-export function CanvasTab({
-  display,
-  draft,
-  onDraft,
-  rotationDraft,
-  onRotationDraft,
-  onSaved,
-  save: saveState,
-  readOnly,
-}: CanvasTabProps) {
+export function CanvasTab({ display, form }: CanvasTabProps) {
   const { limits } = useSession();
-  const toast = useToast();
-  const push = usePush();
-  const values = draft ?? displayFormFromDto(display);
-  const rotation = rotationDraft ?? display.rotation;
-  const dirty =
-    (draft !== null || rotationDraft !== null) && canvasFormDirty(values, display, rotation);
+  const { values, rotation } = form.draft;
+  const { dirty, locked, readOnly } = form;
+  const saving = form.pending;
   const [errors, setErrors] = useState<DisplayFormErrors>({});
-  const { saving, error: saveError, setSaving, setError: setSaveError } = saveState;
-  const locked = saving || readOnly;
   const summaryRef = useRef<HTMLDivElement>(null);
   const controls = useRef<Partial<Record<DisplayFormField, HTMLElement | null>>>({});
 
-  // While a save runs the form takes no changes: its answer replaces the draft, so anything
-  // changed meanwhile would be lost without a word (as the media details form does).
+  // While a save runs the form takes no changes (`form.edit` refuses): its answer replaces the
+  // draft, so anything changed meanwhile would be lost without a word.
   const change = (next: DisplayFormValues) => {
-    if (locked) return;
-    onDraft(next);
+    form.edit({ values: next, rotation });
   };
   const set = <K extends keyof DisplayFormValues>(key: K, value: DisplayFormValues[K]) => {
     change({ ...values, [key]: value });
@@ -128,7 +99,7 @@ export function CanvasTab({
     const result = validateDisplayForm(canvasFormForValidation(values, display), limits);
     if (!result.ok) {
       setErrors(result.errors);
-      setSaveError(null);
+      form.dismissFailure();
       // Let the summary render, then take focus to it so it is read first.
       window.requestAnimationFrame(() => {
         summaryRef.current?.focus();
@@ -136,31 +107,11 @@ export function CanvasTab({
       return;
     }
     setErrors({});
-    setSaveError(null);
-    setSaving(true);
-    api
-      .patchDisplay(display.id, toCanvasPatch(result.value, rotation))
-      .then((saved) => {
-        setSaving(false);
-        onDraft(null);
-        onRotationDraft(null);
-        onSaved(saved);
-        push.refresh();
-        toast.success('Canvas saved', {
-          detail: 'Push to this screen to deliver content for the new canvas.',
-        });
-      })
-      .catch((error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-      });
+    form.submit(toCanvasPatch(result.value, rotation));
   };
 
   const discard = () => {
-    onDraft(null);
-    onRotationDraft(null);
-    setErrors({});
-    setSaveError(null);
+    if (form.discard()) setErrors({});
   };
 
   const items = canvasErrorItems(errors);
@@ -231,13 +182,11 @@ export function CanvasTab({
             </ul>
           </Banner>
         )}
-        {saveError !== null && (
+        {form.failure !== null && (
           <ErrorNotice
-            error={saveError}
+            error={form.failure.error}
             title="The canvas was not saved"
-            onDismiss={() => {
-              setSaveError(null);
-            }}
+            onDismiss={form.dismissFailure}
           />
         )}
 
@@ -261,6 +210,7 @@ export function CanvasTab({
                     variant="secondary"
                     icon={current ? Check : undefined}
                     aria-pressed={current}
+                    aria-disabled={locked || undefined}
                     onClick={() => {
                       change({ ...values, width: preset.width, height: preset.height });
                     }}
@@ -276,7 +226,7 @@ export function CanvasTab({
         <div className="tx-screen-detail-section">
           <Checkbox
             checked={values.useContentRect}
-            disabled={readOnly}
+            disabled={locked}
             label="Limit content to a rectangle inside the canvas"
             hint={
               // Read-only, the fact without the instruction the role cannot follow (SCR-18).
@@ -309,7 +259,7 @@ export function CanvasTab({
               ref={bind('defaultFit')}
               width="lg"
               value={values.defaultFit}
-              disabled={readOnly}
+              disabled={locked}
               data-testid="screen-detail-canvas-fit"
               onChange={(event) => {
                 const fit = FIT_MODES.find((mode) => mode === event.target.value);
@@ -334,11 +284,11 @@ export function CanvasTab({
               {...control}
               width="lg"
               value={String(rotation)}
-              disabled={readOnly}
+              disabled={locked}
               data-testid="screen-detail-canvas-rotation"
               onChange={(event) => {
                 const next = ROTATIONS.find((value) => String(value) === event.target.value);
-                if (next !== undefined && !locked) onRotationDraft(next);
+                if (next !== undefined) form.edit({ values, rotation: next });
               }}
             >
               {ROTATIONS.map((value) => (
@@ -370,6 +320,7 @@ export function CanvasTab({
               {dirty && (
                 <Button
                   variant="ghost"
+                  aria-disabled={saving || undefined}
                   onClick={discard}
                   data-testid="screen-detail-canvas-discard"
                 >

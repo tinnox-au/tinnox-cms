@@ -2,12 +2,11 @@ import type { DisplayDto } from '@tinnox/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { render } from 'vitest-browser-react';
-import { displayFormFromDto } from '../../../lib/displayForm.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
 import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { CanvasTab } from './CanvasTab.tsx';
-import type { SectionSave } from './types.ts';
+import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
 
 const { patchDisplay } = vi.hoisted(() => ({
   patchDisplay: vi.fn<(id: string, patch: unknown) => Promise<DisplayDto>>(),
@@ -49,13 +48,6 @@ const PUSH: PushContextValue = {
   refreshPending: () => undefined,
 };
 
-const SAVE: SectionSave = {
-  saving: false,
-  error: null,
-  setSaving: () => undefined,
-  setError: () => undefined,
-};
-
 afterEach(() => {
   patchDisplay.mockReset();
 });
@@ -66,17 +58,14 @@ describe('CanvasTab: as a Viewer', () => {
       <WithSession role="viewer">
         <ToastProvider>
           <PushContext value={PUSH}>
-            <CanvasTab
-              display={DISPLAY}
-              // A changed draft: the form has no dirty check, so only the read-only guard stops it.
-              draft={{ ...displayFormFromDto(DISPLAY), width: '1280', height: '720' }}
-              onDraft={() => undefined}
-              rotationDraft={null}
-              onRotationDraft={() => undefined}
-              onSaved={() => undefined}
-              save={SAVE}
+            {/* A form that differs from the screen: the form has no dirty check, so only the
+                read-only guard stops it. */}
+            <WithScreenDrafts
+              display={{ ...DISPLAY, canvas: { width: 1280, height: 720 } }}
               readOnly
-            />
+            >
+              {(drafts) => <CanvasTab display={DISPLAY} form={drafts.canvas} />}
+            </WithScreenDrafts>
           </PushContext>
         </ToastProvider>
       </WithSession>,

@@ -1,17 +1,11 @@
-import type { DisplayDto, SiteDto } from '@tinnox/contracts';
+import type { SiteDto } from '@tinnox/contracts';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import {
-  displayFormFromDto,
-  EMPTY_DISPLAY_FORM,
-  type DisplayFormValues,
-} from '../../lib/displayForm.ts';
-import {
   parseWizardLocation,
   safeToLeaveNote,
-  sameDisplayForm,
   wizardPath,
   wizardStepViews,
   type WizardStepId,
@@ -27,10 +21,10 @@ import {
   Skeleton,
   SkeletonGroup,
 } from '../../ui/index.ts';
-import { useLeaveGuard } from '../shared/useLeaveGuard.tsx';
 import { ContentStep } from './wizard/ContentStep.tsx';
 import { DetailsStep } from './wizard/DetailsStep.tsx';
 import { PairStep } from './wizard/PairStep.tsx';
+import { useWizardDrafts } from './wizard/useWizardDrafts.ts';
 import { useWizardScreen } from './wizard/useWizardScreen.ts';
 import { WizardSteps } from './wizard/WizardSteps.tsx';
 import './wizard/wizard.css';
@@ -64,10 +58,6 @@ export function DisplayWizardPage() {
   const loadSites = useCallback((signal: AbortSignal) => api.listSites(signal), []);
   const sites = useLoad<SiteDto[]>(loadSites);
 
-  const [values, setValues] = useState<DisplayFormValues>(EMPTY_DISPLAY_FORM);
-  /** The screen the form was last filled from, so a loaded screen fills it once. */
-  const [formFor, setFormFor] = useState<string | null>(null);
-  const [siteDefaulted, setSiteDefaulted] = useState(false);
   /** Screens for which a pairing code was accepted during this visit. */
   const [claimedFor, setClaimedFor] = useState<string | null>(null);
   /** The address the page opened on: a step reached later takes keyboard focus. */
@@ -75,48 +65,42 @@ export function DisplayWizardPage() {
 
   const display = screen.state.status === 'ready' ? screen.state.display : null;
 
-  // Fill the form from a screen that was loaded by its address (render-time state update).
-  if (display !== null && formFor !== display.id) {
-    setFormFor(display.id);
-    setValues(displayFormFromDto(display));
-  }
   const onlySite =
     sites.state.status === 'ready' && sites.state.data.length === 1
       ? sites.state.data[0]
       : undefined;
-  // A new screen in an organisation with one site starts on that site, as in M0.
-  if (!siteDefaulted && sites.state.status === 'ready') {
-    setSiteDefaulted(true);
-    if (displayId === null && onlySite !== undefined && values.siteId === '') {
-      setValues({ ...values, siteId: onlySite.id });
-    }
-  }
-  // Back on the bare address after a screen was made: start a new, empty form.
-  if (displayId === null && display === null && formFor !== null) {
-    setFormFor(null);
-    setClaimedFor(null);
-    setValues({ ...EMPTY_DISPLAY_FORM, siteId: onlySite?.id ?? '' });
-  }
+  // Back on the bare address after a screen was made: a new screen, nothing claimed yet. (The
+  // forms start again by themselves: the address is their subject.)
+  if (displayId === null && display === null && claimedFor !== null) setClaimedFor(null);
 
-  const dirty = display !== null && !sameDisplayForm(values, displayFormFromDto(display));
-  // Before the screen exists, anything typed into the details is unsaved too.
-  const unsaved =
-    dirty ||
-    (display === null &&
-      screen.state.status !== 'error' &&
-      !sameDisplayForm({ ...values, siteId: '' }, EMPTY_DISPLAY_FORM));
-  const leaveGuard = useLeaveGuard(unsaved, values.name.trim() === '' ? null : values.name.trim());
+  // The details form and the chosen playlist, with their saves, kept here so that a step that
+  // comes back while its save is on its way is still the one that is saving (FCX-03). A form
+  // shows the screen as stored until it is edited, so a loaded screen fills it.
+  const { details, content } = useWizardDrafts({
+    displayId,
+    display,
+    onlySiteId: onlySite?.id ?? null,
+    onCreated: (created) => {
+      screen.set(created);
+      // Replace the empty form in the history: going back must not offer to create the same
+      // screen a second time.
+      void navigate(wizardPath(created.id, 'pair'), { replace: true });
+    },
+    onSaved: (saved) => {
+      screen.set(saved);
+      void navigate(wizardPath(saved.id, 'pair'));
+    },
+    onAssigned: screen.set,
+  });
+  // The form differs from the created screen; before the screen exists, anything typed into
+  // the details is unsaved too.
+  const dirty = display !== null && details.dirty;
+  const unsaved = details.dirty;
   const focusHeading = location.key !== firstKey;
 
   const goTo = (target: WizardStepId) => {
     if (display === null) return;
     void navigate(wizardPath(display.id, target));
-  };
-
-  const accept = (updated: DisplayDto) => {
-    screen.set(updated);
-    setFormFor(updated.id);
-    setValues(displayFormFromDto(updated));
   };
 
   const finish = () => {
@@ -185,23 +169,8 @@ export function DisplayWizardPage() {
         <DetailsStep
           sites={sites.state.data}
           created={display}
-          values={values}
-          onChange={setValues}
-          dirty={dirty}
-          onDiscard={() => {
-            if (display !== null) setValues(displayFormFromDto(display));
-          }}
+          form={details}
           focusHeading={focusHeading}
-          onCreated={(created) => {
-            accept(created);
-            // Replace the empty form in the history: going back must not offer to create
-            // the same screen a second time.
-            void navigate(wizardPath(created.id, 'pair'), { replace: true });
-          }}
-          onSaved={(saved) => {
-            accept(saved);
-            void navigate(wizardPath(saved.id, 'pair'));
-          }}
           onContinue={() => {
             goTo('pair');
           }}
@@ -232,8 +201,8 @@ export function DisplayWizardPage() {
       <ContentStep
         key={display.id}
         display={display}
+        form={content}
         focusHeading={focusHeading}
-        onAssigned={accept}
         onBack={() => {
           goTo('pair');
         }}
@@ -246,6 +215,7 @@ export function DisplayWizardPage() {
     <EditorPage
       title="Add screen"
       back={BACK}
+      drafts={[details, content]}
       status={
         unsaved ? (
           <span role="status" data-testid="screen-wizard-unsaved">
@@ -271,7 +241,6 @@ export function DisplayWizardPage() {
           </p>
         )}
       </div>
-      {leaveGuard.dialog}
     </EditorPage>
   );
 }

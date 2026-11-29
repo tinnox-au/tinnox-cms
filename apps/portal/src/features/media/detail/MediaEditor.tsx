@@ -21,6 +21,7 @@ import {
   staleListsAfterSave,
 } from '../../../lib/mediaDetailState.ts';
 import { useCan, useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
+import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, ListPlus } from '../../../ui/icons.ts';
 import { Button, Icon, MenuItem, useToast } from '../../../ui/index.ts';
@@ -172,6 +173,7 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
 
   return (
     <EditorPage
+      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
       title={media.name}
       back={{ to: '/media', label: 'All media' }}
       status={

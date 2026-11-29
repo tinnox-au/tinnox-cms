@@ -5,6 +5,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { mediaLoadProblem, mediaPollInterval } from '../../lib/mediaDetailState.ts';
+import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { ArrowLeft, ImageOff } from '../../ui/icons.ts';
 import { ButtonLink, Card, EmptyState, ErrorNotice } from '../../ui/index.ts';
@@ -33,7 +34,7 @@ export function MediaDetailPage() {
 
   if (state.status === 'loading') {
     return (
-      <EditorPage title="Media" back={BACK}>
+      <EditorPage title="Media" back={BACK} drafts={NOTHING_TO_SAVE}>
         <MediaDetailSkeleton />
       </EditorPage>
     );
@@ -43,7 +44,7 @@ export function MediaDetailPage() {
     const refusal = isApiRequestError(state.error) ? state.error : null;
     if (mediaLoadProblem(refusal) === 'missing') {
       return (
-        <EditorPage title="File not found" back={BACK}>
+        <EditorPage title="File not found" back={BACK} drafts={NOTHING_TO_SAVE}>
           <Card className="tx-media-detail-missing" data-testid="media-detail-missing">
             <EmptyState
               variant="inline"
@@ -78,7 +79,7 @@ export function MediaDetailPage() {
       );
     }
     return (
-      <EditorPage title="Media" back={BACK}>
+      <EditorPage title="Media" back={BACK} drafts={NOTHING_TO_SAVE}>
         <div className="tx-media-detail" data-testid="media-detail-error">
           <ErrorNotice error={state.error} title="The file could not be loaded" onRetry={reload} />
         </div>

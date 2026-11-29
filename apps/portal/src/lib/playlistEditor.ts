@@ -104,32 +104,6 @@ export function carryItemKeys(next: EditorDraft, previous: PlaylistDraft): Edito
   return { ...next, items };
 }
 
-export interface SavedDraft {
-  /** The draft to show once the save has been answered. */
-  readonly draft: EditorDraft;
-  /**
-   * True when the draft is the stored playlist again (the errors shown since the attempt can
-   * go); false when it was edited while the save was in flight and those edits are kept.
-   */
-  readonly settled: boolean;
-}
-
-/**
- * The draft after `PUT /api/playlists/:id` answered with `playlist`. The editor stays open
- * while a save is in flight, so `current` may have moved on from `sentFrom`, the draft that
- * was sent: every edit makes a new draft object, so reference equality tells. Edits made in
- * the meantime are kept (the page then reads "Unsaved changes"); otherwise the draft becomes
- * the server's answer, with the rendering keys carried over.
- */
-export function draftAfterSave(
-  current: EditorDraft,
-  sentFrom: EditorDraft,
-  playlist: PlaylistDto,
-): SavedDraft {
-  if (current !== sentFrom) return { draft: current, settled: false };
-  return { draft: carryItemKeys(editorDraftFromPlaylist(playlist), sentFrom), settled: true };
-}
-
 /**
  * True when saving would change the stored playlist: name, description, playback options,
  * order, durations or fit.

@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react';
 import { mediaFailureText } from '../../../lib/mediaDetailFacts.ts';
 import { pendingStateText } from '../../../lib/mediaDetailState.ts';
 import { useCan, useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
+import { NOTHING_TO_SAVE } from '../../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { Trash } from '../../../ui/icons.ts';
 import { Banner, Button, Card } from '../../../ui/index.ts';
@@ -41,7 +42,11 @@ export function MediaPendingView({ media, notice }: MediaPendingViewProps) {
   const titleId = useId();
 
   return (
-    <EditorPage title={media.name} back={{ to: '/media', label: 'All media' }}>
+    <EditorPage
+      title={media.name}
+      back={{ to: '/media', label: 'All media' }}
+      drafts={NOTHING_TO_SAVE}
+    >
       <div className="tx-media-detail" data-testid="media-detail" data-status={media.status}>
         {readOnly && <ReadOnlyNote>You can view this file. Editors make changes.</ReadOnlyNote>}
         {notice}

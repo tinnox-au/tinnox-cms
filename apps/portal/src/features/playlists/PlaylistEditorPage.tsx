@@ -4,6 +4,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { mediaLoadProblem as detailLoadProblem } from '../../lib/mediaDetailState.ts';
+import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { ArrowLeft, ListX } from '../../ui/icons.ts';
 import { ButtonLink, Card, EmptyState, ErrorNotice } from '../../ui/index.ts';
@@ -36,7 +37,7 @@ export function PlaylistEditorPage() {
       // A definite 404, or an address without a valid id: trying again cannot help, so the
       // page says so and leads back to the list, as the media and screen details pages do.
       return (
-        <EditorPage title="Playlist not found" back={PLAYLIST_EDITOR_BACK}>
+        <EditorPage title="Playlist not found" back={PLAYLIST_EDITOR_BACK} drafts={NOTHING_TO_SAVE}>
           <Card className="tx-playlist-editor-missing" data-testid="playlist-editor-missing">
             <EmptyState
               variant="inline"
@@ -72,7 +73,7 @@ export function PlaylistEditorPage() {
     }
   }
   return (
-    <EditorPage title="Playlist" back={PLAYLIST_EDITOR_BACK}>
+    <EditorPage title="Playlist" back={PLAYLIST_EDITOR_BACK} drafts={NOTHING_TO_SAVE}>
       {state.status === 'loading' ? (
         <EditorSkeleton />
       ) : (

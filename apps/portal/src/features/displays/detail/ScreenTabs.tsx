@@ -1,14 +1,11 @@
-import type { DeliveryStatusView, DisplayDto, Rotation, SiteDto } from '@tinnox/contracts';
+import type { DeliveryStatusView, DisplayDto, SiteDto } from '@tinnox/contracts';
 import type { LoadState } from '../../../hooks/useLoad.ts';
 import { assignedContent } from '../../../lib/assignedContent.ts';
-import type { DisplayFormValues } from '../../../lib/displayForm.ts';
 import {
   plannedTabReason,
-  type AlertsDraft,
   SCREEN_DETAIL_TABS,
   type ScreenDetailOpenTabId,
   type ScreenDetailTabId,
-  type WorkingHoursDraft,
 } from '../../../lib/screenDetail.ts';
 import { Card, TabPanel, Tabs, type TabItem } from '../../../ui/index.ts';
 import type { TagsResource } from '../../shared/index.ts';
@@ -16,8 +13,9 @@ import { AlertsTab } from './AlertsTab.tsx';
 import { CanvasTab } from './CanvasTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
 import { PairingTab } from './PairingTab.tsx';
-import type { RevokeState, SectionSave } from './types.ts';
+import type { RevokeState } from './types.ts';
 import { TagsTab } from './TagsTab.tsx';
+import type { ScreenDrafts } from './useScreenDrafts.ts';
 import { WorkingHoursTab } from './WorkingHoursTab.tsx';
 
 const TAB_ITEMS: readonly TabItem<ScreenDetailTabId>[] = SCREEN_DETAIL_TABS.map((tab) =>
@@ -39,37 +37,18 @@ export interface ScreenTabsProps {
   readonly site: SiteDto | null;
   readonly status: LoadState<DeliveryStatusView>;
   readonly onReloadStatus: () => void;
-  readonly canvasDraft: DisplayFormValues | null;
-  readonly onCanvasDraft: (draft: DisplayFormValues | null) => void;
-  readonly rotationDraft: Rotation | null;
-  readonly onRotationDraft: (rotation: Rotation | null) => void;
   readonly tags: TagsResource;
-  readonly tagsDraft: readonly string[] | null;
-  readonly onTagsDraft: (draft: readonly string[] | null) => void;
-  readonly workingHoursDraft: WorkingHoursDraft | null;
-  readonly onWorkingHoursDraft: (draft: WorkingHoursDraft | null) => void;
-  readonly alertsDraft: AlertsDraft | null;
-  readonly onAlertsDraft: (draft: AlertsDraft | null) => void;
-  readonly onSaved: (display: DisplayDto) => void;
-  /** Save state of the Canvas, Tags, Working hours and Alerts tabs, kept by the page (FCX-03). */
-  readonly saves: {
-    readonly canvas: SectionSave;
-    readonly tags: SectionSave;
-    readonly workingHours: SectionSave;
-    readonly alerts: SectionSave;
-  };
+  /**
+   * The drafts of the Canvas, Tags, Working hours and Alerts tabs with their saves, kept by the
+   * page (FCX-03). Each is read-only for a role that may not change it.
+   */
+  readonly drafts: Pick<ScreenDrafts, 'canvas' | 'tags' | 'workingHours' | 'alerts'>;
   readonly onPaired: () => void;
   readonly onRevoke: () => void;
   readonly revoke: RevokeState | null;
   readonly onDismissRevoke: () => void;
-  /** Tabs the role may only look at, each decided by its own key when the page opened. */
-  readonly readOnly: {
-    readonly canvas: boolean;
-    readonly pairing: boolean;
-    readonly tags: boolean;
-    readonly workingHours: boolean;
-    readonly alerts: boolean;
-  };
+  /** The role may only look at the Pairing tab (`screen.pair`, decided when the page opened). */
+  readonly pairingReadOnly: boolean;
 }
 
 function isOpenTab(id: ScreenDetailTabId): id is ScreenDetailOpenTabId {
@@ -117,18 +96,7 @@ function TabContent(props: ScreenTabsProps) {
         />
       );
     case 'canvas':
-      return (
-        <CanvasTab
-          display={props.display}
-          draft={props.canvasDraft}
-          onDraft={props.onCanvasDraft}
-          rotationDraft={props.rotationDraft}
-          onRotationDraft={props.onRotationDraft}
-          onSaved={props.onSaved}
-          save={props.saves.canvas}
-          readOnly={props.readOnly.canvas}
-        />
-      );
+      return <CanvasTab display={props.display} form={props.drafts.canvas} />;
     case 'pairing':
       return (
         <PairingTab
@@ -137,43 +105,14 @@ function TabContent(props: ScreenTabsProps) {
           onRevoke={props.onRevoke}
           revoke={props.revoke}
           onDismissRevoke={props.onDismissRevoke}
-          readOnly={props.readOnly.pairing}
+          readOnly={props.pairingReadOnly}
         />
       );
     case 'tags':
-      return (
-        <TagsTab
-          display={props.display}
-          tags={props.tags}
-          draft={props.tagsDraft}
-          onDraft={props.onTagsDraft}
-          onSaved={props.onSaved}
-          save={props.saves.tags}
-          readOnly={props.readOnly.tags}
-        />
-      );
+      return <TagsTab tags={props.tags} form={props.drafts.tags} />;
     case 'working-hours':
-      return (
-        <WorkingHoursTab
-          display={props.display}
-          site={props.site}
-          draft={props.workingHoursDraft}
-          onDraft={props.onWorkingHoursDraft}
-          onSaved={props.onSaved}
-          save={props.saves.workingHours}
-          readOnly={props.readOnly.workingHours}
-        />
-      );
+      return <WorkingHoursTab site={props.site} form={props.drafts.workingHours} />;
     case 'alerts':
-      return (
-        <AlertsTab
-          display={props.display}
-          draft={props.alertsDraft}
-          onDraft={props.onAlertsDraft}
-          onSaved={props.onSaved}
-          save={props.saves.alerts}
-          readOnly={props.readOnly.alerts}
-        />
-      );
+      return <AlertsTab display={props.display} form={props.drafts.alerts} />;
   }
 }

@@ -45,6 +45,11 @@ export interface SequenceTileProps {
   readonly dragging: boolean;
   /** The role may not change playlists: no drag, move or remove; the fit shown as text. */
   readonly readOnly: boolean;
+  /**
+   * The tile takes no input now (`locked` of the editor's useDraftSave: a save is pending, or
+   * `readOnly`): every control stays where it is but shows it and does nothing.
+   */
+  readonly locked: boolean;
   readonly onMove: (delta: -1 | 1) => void;
   readonly onRemove: () => void;
   readonly onChange: (change: ItemChange) => void;
@@ -67,6 +72,7 @@ export function SequenceTile({
   dropAfter,
   dragging,
   readOnly,
+  locked,
   onMove,
   onRemove,
   onChange,
@@ -98,9 +104,9 @@ export function SequenceTile({
     >
       <div
         className="tx-playlist-editor-tile__handle"
-        draggable={!readOnly}
-        onDragStart={readOnly ? undefined : onDragStart}
-        onDragEnd={readOnly ? undefined : onDragEnd}
+        draggable={!locked}
+        onDragStart={locked ? undefined : onDragStart}
+        onDragEnd={locked ? undefined : onDragEnd}
       >
         {item.source === 'app' ? (
           <span className="tx-playlist-editor-app-thumb">
@@ -153,10 +159,10 @@ export function SequenceTile({
                 max={bounds.max}
                 unit="s"
                 stepLabel={`time on screen of ${name}`}
-                disabled={readOnly}
+                disabled={locked}
                 data-testid="playlist-editor-item-duration"
                 onChange={(durationText) => {
-                  if (!readOnly) onChange({ durationText });
+                  if (!locked) onChange({ durationText });
                 }}
               />
             )}
@@ -192,6 +198,7 @@ export function SequenceTile({
                   size="sm"
                   variant="secondary"
                   trailingIcon={ChevronDown}
+                  aria-disabled={locked || undefined}
                   aria-label={`Fit for ${name}: ${fitLabel(item.fit)}`}
                   className="tx-playlist-editor-tile__fit-button"
                   data-testid="playlist-editor-item-fit"
@@ -206,6 +213,7 @@ export function SequenceTile({
                   type="radio"
                   checked={choice.value === item.fit}
                   hint={choice.hint}
+                  disabled={locked}
                   onSelect={() => {
                     const fit: FitMode | null = choice.value;
                     onChange({ fit });
@@ -225,7 +233,7 @@ export function SequenceTile({
             icon={ArrowLeft}
             size="sm"
             label={`Move ${name} earlier`}
-            aria-disabled={index === 0 || undefined}
+            aria-disabled={index === 0 || locked || undefined}
             data-action="earlier"
             data-testid="playlist-editor-item-earlier"
             onClick={() => {
@@ -236,7 +244,7 @@ export function SequenceTile({
             icon={ArrowRight}
             size="sm"
             label={`Move ${name} later`}
-            aria-disabled={index === count - 1 || undefined}
+            aria-disabled={index === count - 1 || locked || undefined}
             data-action="later"
             data-testid="playlist-editor-item-later"
             onClick={() => {
@@ -249,6 +257,7 @@ export function SequenceTile({
             size="sm"
             variant="danger"
             label={`Remove ${name} from position ${position}`}
+            aria-disabled={locked || undefined}
             data-action="remove"
             data-testid="playlist-editor-item-remove"
             onClick={onRemove}
