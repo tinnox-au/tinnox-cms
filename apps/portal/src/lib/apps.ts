@@ -10,11 +10,11 @@ import {
   type ApiErrorDetail,
   type AppContent,
   type AppDto,
-  type AppPatch,
   type AppType,
   type DisplayDto,
 } from '@tinnox/contracts';
 import { contrastRatio, parseColour } from './contrast.ts';
+import { patchOf, type ChangedFields } from './patchOf.ts';
 import type { CanvasPreviewShape } from './displayForm.ts';
 import { shapeOfDisplay } from './screenDetailCanvas.ts';
 import { matchesSearch, type SortAccessors, type SortState } from './listView.ts';
@@ -173,18 +173,31 @@ export function appErrorFields(errors: AppErrors): readonly string[] {
   return FIELD_ORDER.filter((field) => errors[field] !== undefined);
 }
 
-function changes(draft: AppDraft, saved: AppDto): Record<string, unknown> {
-  const patch: Record<string, unknown> = {};
-  if (draft.name.trim() !== saved.name) patch['name'] = draft.name;
-  if (descriptionToSave(draft.description) !== saved.description) {
-    patch['description'] = draft.description;
-  }
-  if (!sameContent(draft.content, saved.content)) patch['content'] = draft.content;
-  return patch;
+/** The fields of an app that `PATCH /api/apps/:id` takes. */
+export type AppFields = Pick<AppDto, 'name' | 'description' | 'content'>;
+
+function storedFields(saved: AppFields): AppFields {
+  return { name: saved.name, description: saved.description, content: saved.content };
+}
+
+/**
+ * The draft as the fields `patchOf` compares with what is stored: a field that would be stored as
+ * it is now (a name typed back with a space, a colour in capitals) takes the stored value, so it
+ * is no change; any other is sent as typed, and the schema tidies it as the server will.
+ */
+function draftFields(draft: AppDraft, saved: AppFields): AppFields {
+  return {
+    name: draft.name.trim() === saved.name ? saved.name : draft.name,
+    description:
+      descriptionToSave(draft.description) === saved.description
+        ? saved.description
+        : draft.description,
+    content: sameContent(draft.content, saved.content) ? saved.content : draft.content,
+  };
 }
 
 export function appIsDirty(draft: AppDraft, saved: AppDto): boolean {
-  return Object.keys(changes(draft, saved)).length > 0;
+  return patchOf(storedFields(saved), draftFields(draft, saved)) !== null;
 }
 
 const REQUIRED: Readonly<Record<string, string>> = {
@@ -204,18 +217,21 @@ function fieldOf(path: readonly PropertyKey[]): string {
 }
 
 export type AppDraftResult =
-  | { readonly ok: true; readonly value: AppPatch | null }
+  | { readonly ok: true; readonly value: ChangedFields<AppFields> | null }
   | { readonly ok: false; readonly errors: AppErrors };
 
 /**
- * Checks the draft and builds the body for `PATCH /api/apps/:id` from the fields that changed
- * (null when nothing did). Messages are the plain words of the spec, not the schema's.
+ * Checks the fields that changed and gives the body for `PATCH /api/apps/:id`, those fields as
+ * the schema tidied them (`patchOf`, D24; null when nothing changed). A field left as it was is
+ * neither sent nor checked. Messages are the plain words of the spec, not the schema's.
  */
 export function validateAppDraft(draft: AppDraft, saved: AppDto): AppDraftResult {
-  const patch = changes(draft, saved);
-  if (Object.keys(patch).length === 0) return { ok: true, value: null };
+  const stored = storedFields(saved);
+  const fields = draftFields(draft, saved);
+  const patch = patchOf(stored, fields);
+  if (patch === null) return { ok: true, value: null };
   const parsed = AppPatchSchema.safeParse(patch);
-  if (parsed.success) return { ok: true, value: parsed.data };
+  if (parsed.success) return { ok: true, value: patchOf(stored, { ...fields, ...parsed.data }) };
   const errors: Record<string, string> = {};
   for (const issue of parsed.error.issues) {
     const field = fieldOf(issue.path);

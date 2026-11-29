@@ -2,7 +2,12 @@ import type { DisplayDto, PlaylistDto } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
-import { anyHasOtherContent, CONTENT_REPLACED_NOTE } from '../../../lib/assignedContent.ts';
+import {
+  anyHasOtherContent,
+  CONTENT_REPLACED_NOTE,
+  playlistAssignmentPatch,
+} from '../../../lib/assignedContent.ts';
+import { sendChanges } from '../../../lib/patchOf.ts';
 import {
   bulkFailureTitle,
   runInSequence,
@@ -76,7 +81,11 @@ export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
     guard: 'pending',
     save: ({ value }: Submitted<AssignDraft, AssignDraft, readonly DisplayDto[]>) =>
       runInSequence(value, (display) =>
-        api.patchDisplay(display.id, { assignedPlaylistId: playlist.id }),
+        sendChanges(
+          playlistAssignmentPatch(display, playlist.id),
+          (patch) => api.patchDisplay(display.id, patch),
+          display,
+        ),
       ),
     // The picker closes; screens that were not assigned are listed on the card.
     draftAfterSave: (outcome: AssignAnswer, { value }) => ({

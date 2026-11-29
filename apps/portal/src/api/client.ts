@@ -8,6 +8,7 @@ import {
   type SessionResponse,
 } from '@tinnox/contracts';
 import type { z } from 'zod';
+import type { ChangedFields } from '../lib/patchOf.ts';
 
 /** Codes produced by the API, plus codes for failures the portal detects itself. */
 export type ClientErrorCode =
@@ -154,14 +155,31 @@ export interface ApiClientDeps {
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
-export interface RequestOptions {
-  readonly method?: HttpMethod;
+interface RequestCommon {
   readonly path: string;
-  /** Sent as JSON. */
-  readonly body?: unknown;
   readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
 }
+
+/** Any request but a PATCH. */
+interface OtherRequest extends RequestCommon {
+  readonly method?: Exclude<HttpMethod, 'PATCH'>;
+  /** Sent as JSON. */
+  readonly body?: unknown;
+}
+
+/**
+ * A PATCH sends only the fields that changed (EAX-07, D24): its body is a ChangedFields, which
+ * only patchOf makes (lib/patchOf.ts), so an endpoint added later cannot send an object written
+ * by hand either. Its method takes the ChangedFields of its route's patch type from the caller.
+ */
+interface PatchRequest extends RequestCommon {
+  readonly method: 'PATCH';
+  /** Sent as JSON. */
+  readonly body: ChangedFields<Readonly<Record<PropertyKey, unknown>>>;
+}
+
+export type RequestOptions = OtherRequest | PatchRequest;
 
 export interface ApiClient {
   /** Calls the API and validates the JSON answer with `schema`. */

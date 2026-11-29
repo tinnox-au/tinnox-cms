@@ -4,6 +4,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
+import { patchOf, type ChangedFields } from '../../lib/patchOf.ts';
 import { memberLabel, memberNameProblem, memberRefusal } from '../../lib/users.ts';
 import {
   Banner,
@@ -43,6 +44,8 @@ interface NameDraft {
 interface Rename {
   readonly id: string;
   readonly name: string;
+  /** The name, compared with the one the dialog opened with (D24). */
+  readonly patch: ChangedFields<{ readonly displayName: string }>;
 }
 
 const draftOf = (member: MemberDto | null): NameDraft => ({
@@ -88,7 +91,7 @@ export function NameDialog({ member, members, invites, onClose, onChanged }: Nam
     guard: 'pending',
     subject,
     save: ({ value }: Submitted<MemberDto | null, NameDraft, Rename>) =>
-      api.patchMember(value.id, { displayName: value.name }),
+      api.patchMember(value.id, value.patch),
     // The dialog closes on the answer: while it fades out it shows what was sent, not what it
     // opened with.
     draftAfterSave: (_answer, { draft }) => draft,
@@ -129,7 +132,10 @@ export function NameDialog({ member, members, invites, onClose, onChanged }: Nam
       inputRef.current?.focus();
       return;
     }
-    form.submit({ id: current.id, name: name.trim() });
+    // An unnamed member compares as an empty name, which the check above never lets through.
+    const patch = patchOf({ displayName: current.displayName ?? '' }, { displayName: name.trim() });
+    if (patch === null) return;
+    form.submit({ id: current.id, name: name.trim(), patch });
   };
 
   return (

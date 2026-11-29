@@ -4,6 +4,7 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { bulkWords, isWriteUnconfirmed } from '../../lib/writeFailure.ts';
+import { patchOf, sendChanges } from '../../lib/patchOf.ts';
 import {
   bulkFailureTitle,
   countOf,
@@ -154,7 +155,12 @@ export function MoveToFolderDialog({
       setProgress({ finished: already, total });
       const attempt = await runInSequence(
         value.jobs,
-        (item) => api.patchMedia(item.id, { folderId: value.folderId }),
+        (item) =>
+          sendChanges(
+            patchOf({ folderId: item.folderId }, { folderId: value.folderId }),
+            (patch) => api.patchMedia(item.id, patch),
+            item,
+          ),
         (finished) => {
           setProgress({ finished: already + finished, total });
         },

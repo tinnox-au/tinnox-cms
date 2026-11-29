@@ -1,4 +1,4 @@
-import type { MediaDto, MediaPatch } from '@tinnox/contracts';
+import type { MediaDto } from '@tinnox/contracts';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../../api/client.ts';
@@ -15,7 +15,9 @@ import {
   type MediaDetailDraft,
   type MediaDetailErrors,
   type MediaDetailField,
+  type MediaFields,
 } from '../../../lib/mediaDetailDraft.ts';
+import type { ChangedFields } from '../../../lib/patchOf.ts';
 import {
   headerStatusLabel,
   saveRefusalNeedsReload,
@@ -37,7 +39,8 @@ import './media-detail.css';
 
 /** What one save sends: the changed fields, and whether "Save and add to playlist" pressed it. */
 interface MediaSave {
-  readonly patch: MediaPatch;
+  /** The fields that changed only (validateMediaDraft, through patchOf: EAX-07, D24). */
+  readonly patch: ChangedFields<MediaFields>;
   /** Open "Add to playlist" once the save has gone through. */
   readonly thenAdd: boolean;
 }

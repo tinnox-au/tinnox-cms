@@ -5,6 +5,7 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import { bulkWords, isWriteUnconfirmed } from '../../lib/writeFailure.ts';
+import { patchOf, sendChanges } from '../../lib/patchOf.ts';
 import {
   bulkFailureTitle,
   countOf,
@@ -151,12 +152,15 @@ export function TagsDialog({
       setProgress({ finished: already, total });
       const attempt = await runInSequence(
         value.jobs,
-        (job): Promise<unknown> => {
-          const tagIds = [...job.tagIds];
-          return scope === 'media'
-            ? api.patchMedia(job.item.id, { tagIds })
-            : api.patchDisplay(job.item.id, { tagIds });
-        },
+        (job): Promise<unknown> =>
+          sendChanges(
+            patchOf({ tagIds: [...job.item.tagIds] }, { tagIds: [...job.tagIds] }),
+            (patch) =>
+              scope === 'media'
+                ? api.patchMedia(job.item.id, patch)
+                : api.patchDisplay(job.item.id, patch),
+            job.item,
+          ),
         (finished) => {
           setProgress({ finished: already + finished, total });
         },

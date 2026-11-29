@@ -5,7 +5,12 @@ import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useOpening } from '../../../hooks/useOpening.ts';
 import { isWriteUnconfirmed } from '../../../lib/writeFailure.ts';
-import { anyHasOtherContent, CONTENT_REPLACED_NOTE } from '../../../lib/assignedContent.ts';
+import {
+  anyHasOtherContent,
+  CONTENT_REPLACED_NOTE,
+  playlistAssignmentPatch,
+} from '../../../lib/assignedContent.ts';
+import { sendChanges } from '../../../lib/patchOf.ts';
 import { mergeBulkOutcomes, runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import {
   assignConfirmLabel,
@@ -88,7 +93,11 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
     subject: useOpening(open),
     save: async ({ value }: Submitted<AssignResult, AssignResult, AssignRun>) => {
       const attempt = await runInSequence(value.displays, (display) =>
-        api.patchDisplay(display.id, { assignedPlaylistId: value.playlist.id }),
+        sendChanges(
+          playlistAssignmentPatch(display, value.playlist.id),
+          (patch) => api.patchDisplay(display.id, patch),
+          display,
+        ),
       );
       const outcome = value.earlier === null ? attempt : mergeBulkOutcomes(value.earlier, attempt);
       return { attempt, outcome } satisfies AssignAnswer;

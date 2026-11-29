@@ -6,12 +6,12 @@ import {
   type ApiErrorDetail,
   type Limits,
   type MediaDto,
-  type MediaPatch,
   type PlaylistDto,
   type PlaylistItemInput,
   type PlaylistReplace,
 } from '@tinnox/contracts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
+import { patchOf, type ChangedFields } from './patchOf.ts';
 import { DEFAULT_IMAGE_SECONDS } from './playlistDraft.ts';
 
 /**
@@ -194,11 +194,37 @@ export function isDraftDirty(
   return changedFields(draft, media, limits).length > 0;
 }
 
+/**
+ * The fields of an item that `PATCH /api/media/:id` takes, as they would be stored: a name of
+ * null goes back to the file name.
+ */
+export interface MediaFields {
+  readonly name: string | null;
+  readonly description: string | null;
+  readonly defaultDurationMs: number | null;
+  readonly folderId: string | null;
+  readonly tagIds: string[];
+  readonly availableFrom: string | null;
+  readonly availableUntil: string | null;
+}
+
+function storedFields(media: MediaDto): MediaFields {
+  return {
+    name: media.name,
+    description: media.description,
+    defaultDurationMs: media.defaultDurationMs,
+    folderId: media.folderId,
+    tagIds: media.tagIds,
+    availableFrom: media.availableFrom,
+    availableUntil: media.availableUntil,
+  };
+}
+
 export type MediaDetailResult =
   | {
       readonly ok: true;
-      /** The body to send, holding only what changed; null when nothing changed. */
-      readonly patch: MediaPatch | null;
+      /** The body to send, holding only what changed (`patchOf`); null when nothing changed. */
+      readonly patch: ChangedFields<MediaFields> | null;
       readonly changed: readonly MediaDetailField[];
     }
   | { readonly ok: false; readonly errors: MediaDetailErrors };
@@ -223,7 +249,7 @@ const BAD_CHARACTERS: { readonly [K in 'name' | 'description']: string } = {
 function schemaMessage(
   field: MediaDetailField,
   issue: { readonly code?: string; readonly message: string },
-  patch: Record<string, unknown>,
+  patch: { readonly [K in MediaDetailField]?: unknown },
 ): string {
   if (field === 'name' || field === 'description') {
     const value = patch[field];
@@ -243,9 +269,10 @@ function schemaMessage(
 }
 
 /**
- * Checks the draft and builds the body for `PATCH /api/media/:id` from the fields that
- * changed. A field the operator did not touch is neither sent nor checked, so an old value
- * the form merely shows (a long file name standing in for the name) cannot block a save.
+ * Checks the draft and gives the body for `PATCH /api/media/:id`: the fields that changed, as
+ * `patchOf` finds them (D24), the two sides of the availability window together
+ * (SENT_TOGETHER). A field the operator did not touch is neither sent nor checked, so an old
+ * value the form merely shows (a long file name standing in for the name) cannot block a save.
  */
 export function validateMediaDraft(
   draft: MediaDetailDraft,
@@ -253,47 +280,44 @@ export function validateMediaDraft(
   limits: DurationLimits,
 ): MediaDetailResult {
   const errors: { -readonly [K in keyof MediaDetailErrors]: string } = {};
-  const patch: Record<string, unknown> = {};
+  const stored = storedFields(media);
 
   const name = nameChange(draft, media);
-  if (name.changed) patch['name'] = name.value;
-
   const description = descriptionChange(draft, media);
-  if (description.changed) patch['description'] = description.value;
-
   const duration = durationChange(draft, media, limits);
-  if (duration.changed) {
-    if ('problem' in duration) errors.defaultDurationMs = duration.problem;
-    else patch['defaultDurationMs'] = duration.value;
-  }
-
-  // The API takes the two sides of the window together only.
-  if (windowChanged(draft, media)) {
-    const from = windowValue(draft.availableFrom);
-    const until = windowValue(draft.availableUntil);
-    patch['availableFrom'] = from;
-    patch['availableUntil'] = until;
-    // An incomplete side gets the format message from the schema, not the order message.
-    if (
-      from !== null &&
-      until !== null &&
-      from !== INCOMPLETE_DATE_TIME &&
-      until !== INCOMPLETE_DATE_TIME &&
-      from >= until
-    ) {
-      errors.availableUntil = WINDOW_ORDER_MESSAGE;
-    }
-  }
-
-  if (draft.folderId !== media.folderId) patch['folderId'] = draft.folderId;
-
+  if (duration.changed && 'problem' in duration) errors.defaultDurationMs = duration.problem;
   const tags = tagsChange(draft, media);
-  if (tags.changed) patch['tagIds'] = tags.value;
+  const from = windowValue(draft.availableFrom);
+  const until = windowValue(draft.availableUntil);
+  // Each field as it would be stored: what did not change keeps the stored value exactly.
+  const fields: MediaFields = {
+    name: name.changed ? name.value : stored.name,
+    description: description.changed ? description.value : stored.description,
+    defaultDurationMs:
+      duration.changed && 'value' in duration ? duration.value : stored.defaultDurationMs,
+    folderId: draft.folderId,
+    tagIds: tags.changed ? tags.value : stored.tagIds,
+    availableFrom: from,
+    availableUntil: until,
+  };
+
+  // An incomplete side gets the format message from the schema, not the order message.
+  if (
+    windowChanged(draft, media) &&
+    from !== null &&
+    until !== null &&
+    from !== INCOMPLETE_DATE_TIME &&
+    until !== INCOMPLETE_DATE_TIME &&
+    from >= until
+  ) {
+    errors.availableUntil = WINDOW_ORDER_MESSAGE;
+  }
 
   const changed = changedFields(draft, media, limits);
   if (changed.length === 0) return { ok: true, patch: null, changed };
 
-  if (Object.keys(patch).length > 0) {
+  const patch = patchOf(stored, fields);
+  if (patch !== null) {
     const parsed = MediaPatchSchema.safeParse(patch);
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -310,7 +334,8 @@ export function validateMediaDraft(
         else errors.form ??= issue.message;
       }
     } else if (Object.keys(errors).length === 0) {
-      return { ok: true, patch: parsed.data, changed };
+      // As the schema tidied them, which is what the server stores.
+      return { ok: true, patch: patchOf(stored, { ...fields, ...parsed.data }), changed };
     }
   }
   return { ok: false, errors };

@@ -51,6 +51,7 @@ import {
   type DisplayDto,
   type DisplayPatch,
   type FolderDto,
+  type FolderPatch,
   type InviteCreate,
   type InviteDto,
   type LayoutDto,
@@ -84,6 +85,7 @@ import {
   type TagScope,
 } from '@tinnox/contracts';
 import { z } from 'zod';
+import type { ChangedFields } from '../lib/patchOf.ts';
 import type { ApiClient } from './client.ts';
 
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
@@ -113,7 +115,7 @@ export interface Endpoints {
    * schedule or layout: a display has at most one, so assigning one clears the others.
    * Assigning changes nothing on the display until a push.
    */
-  patchDisplay(id: string, patch: DisplayPatch): Promise<DisplayDto>;
+  patchDisplay(id: string, patch: ChangedFields<DisplayPatch>): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -125,7 +127,7 @@ export interface Endpoints {
   listMedia(signal?: AbortSignal): Promise<MediaListResponse>;
   getMedia(id: string, signal?: AbortSignal): Promise<MediaDto>;
   /** Name, description, default duration (images only), folder and tags (the complete new set). */
-  patchMedia(id: string, patch: MediaPatch): Promise<MediaDto>;
+  patchMedia(id: string, patch: ChangedFields<MediaPatch>): Promise<MediaDto>;
   /** The playlists that contain a media item and the displays currently given it. */
   getMediaUsage(id: string, signal?: AbortSignal): Promise<MediaUsageResponse>;
   deleteMedia(id: string): Promise<void>;
@@ -133,12 +135,12 @@ export interface Endpoints {
   /** Without `scope`, the tags of both scopes. */
   listTags(scope?: TagScope, signal?: AbortSignal): Promise<TagDto[]>;
   createTag(input: TagCreateInput): Promise<TagDto>;
-  patchTag(id: string, patch: TagPatch): Promise<TagDto>;
+  patchTag(id: string, patch: ChangedFields<TagPatch>): Promise<TagDto>;
   deleteTag(id: string): Promise<void>;
 
   listFolders(signal?: AbortSignal): Promise<FolderDto[]>;
   createFolder(name: string): Promise<FolderDto>;
-  renameFolder(id: string, name: string): Promise<FolderDto>;
+  renameFolder(id: string, patch: ChangedFields<FolderPatch>): Promise<FolderDto>;
   /** The media in the folder moves to the root of the library. */
   deleteFolder(id: string): Promise<void>;
 
@@ -146,7 +148,7 @@ export interface Endpoints {
   getApp(id: string, signal?: AbortSignal): Promise<AppDto>;
   createApp(input: AppCreate): Promise<AppDto>;
   /** `content.type` must be the app's own type. */
-  patchApp(id: string, patch: AppPatch): Promise<AppDto>;
+  patchApp(id: string, patch: ChangedFields<AppPatch>): Promise<AppDto>;
   /** 409 `app_in_use` while a live playlist contains the app. */
   deleteApp(id: string): Promise<void>;
 
@@ -210,7 +212,7 @@ export interface Endpoints {
    * the invites they sent that their new role could not send. 409 `last_owner` when it would
    * leave no active Owner.
    */
-  patchMember(id: string, patch: MemberPatch): Promise<MemberChangeResponse>;
+  patchMember(id: string, patch: ChangedFields<MemberPatch>): Promise<MemberChangeResponse>;
   /** Ends the person's sessions and cancels their pending invites. Final: invite them again. */
   removeMember(id: string): Promise<MemberChangeResponse>;
   /** Ends every session the person has open; their next sign-in asks for the one-time code. */
@@ -324,9 +326,9 @@ export function createEndpoints(client: ApiClient): Endpoints {
         FolderDtoSchema,
       );
     },
-    renameFolder(id, name) {
+    renameFolder(id, patch) {
       return client.request(
-        { method: 'PATCH', path: ROUTES.folder(id), body: { name } },
+        { method: 'PATCH', path: ROUTES.folder(id), body: patch },
         FolderDtoSchema,
       );
     },

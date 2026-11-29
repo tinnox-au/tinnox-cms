@@ -21,11 +21,17 @@
  * `useDraftSave` are read, and a call with no row fails the coverage tests below.
  */
 import { Link, Outlet, createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { cleanup, render, type RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
-import { DRAFT_SAVE_CASES, hostReread, type DraftSaveCase } from './draftSaves.test-support.tsx';
+import type { Endpoints } from './api/endpoints.ts';
+import {
+  bodyOf,
+  DRAFT_SAVE_CASES,
+  hostReread,
+  type DraftSaveCase,
+} from './draftSaves.test-support.tsx';
 import { api } from './api/index.ts';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
 import {
@@ -37,6 +43,7 @@ import {
 import { WithSession } from './session/session.test-support.tsx';
 import { ShellContext, type ShellContextValue } from './shell/ShellContext.ts';
 import { ToastProvider } from './ui/index.ts';
+import type { ChangedFields } from './lib/patchOf.ts';
 
 // Every endpoint is a mock that answers nothing until a row's `serve` says what the page reads.
 vi.mock('./api/index.ts', () => {
@@ -129,9 +136,23 @@ function Around() {
 
 let held: HeldReads<unknown>;
 
-async function open(row: DraftSaveCase) {
-  held = heldReads<unknown>();
-  row.serve(held);
+/** The tabs a two-tab case opened, each its own part of the document, removed after the test. */
+const tabs: HTMLElement[] = [];
+
+/**
+ * Opens the row's page. For a two-tab case each `tab` gets its own part of the document, where
+ * its queries look, and the second one shares the server of the first: its reads and its save.
+ */
+async function open(row: DraftSaveCase, tab?: 'first' | 'second') {
+  if (tab !== 'second') {
+    held = heldReads<unknown>();
+    row.serve(held);
+  }
+  let baseElement: HTMLElement | undefined;
+  if (tab !== undefined) {
+    baseElement = document.body.appendChild(document.createElement('div'));
+    tabs.push(baseElement);
+  }
   const router = createMemoryRouter(
     [
       {
@@ -155,6 +176,7 @@ async function open(row: DraftSaveCase) {
         </PushContext>
       </ToastProvider>
     </WithSession>,
+    baseElement === undefined ? {} : { baseElement },
   );
   await expect.element(row.field(screen)).toBeVisible();
   return { screen, router };
@@ -282,10 +304,50 @@ const ROWS = Object.entries(DRAFT_SAVE_CASES).flatMap(([file, rows]) =>
 afterEach(async () => {
   // Nothing of one page stays for the next: a toast, a dialog or a save still on its way.
   await cleanup();
+  for (const tab of tabs.splice(0)) tab.remove();
   vi.resetAllMocks();
 });
 
+/**
+ * The methods of Endpoints that take a ChangedFields: every PATCH method, since a PATCH request
+ * takes no other body (RequestOptions, apps/portal/src/api/client.ts), and only those.
+ */
+type PatchMethod = {
+  [K in keyof Endpoints]: [
+    Extract<
+      Parameters<Endpoints[K]>[number],
+      ChangedFields<Readonly<Record<PropertyKey, unknown>>>
+    >,
+  ] extends [never]
+    ? never
+    : K;
+}[keyof Endpoints];
+
+/**
+ * The PATCH methods of apps/portal/src/api, which take only what patchOf made (D24). The first
+ * test below holds the list to PatchMethod, so a PATCH method added later is checked here too.
+ */
+const PATCH_METHODS = [
+  'patchDisplay',
+  'patchMedia',
+  'patchTag',
+  'patchApp',
+  'patchMember',
+  'renameFolder',
+] as const;
+const sentByPatch = () =>
+  PATCH_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
+/** The keys of a PATCH body, as the server reads them from the JSON. */
+const keysOf = (args: readonly unknown[]) => Object.keys(bodyOf(args, 1)).sort();
+
 describe('every form that saves through useDraftSave has a row (step 41)', () => {
+  it('EAX-07, D24: PATCH_METHODS names every method of the API client that sends a PATCH', () => {
+    // Checked by `npm run typecheck`: a PATCH method left out of the list would let its form's
+    // one-key case pass as a form that saves without a PATCH.
+    expectTypeOf<(typeof PATCH_METHODS)[number]>().toEqualTypeOf<PatchMethod>();
+    expect(new Set(PATCH_METHODS).size).toBe(PATCH_METHODS.length);
+  });
+
   it('every source file that calls useDraftSave has an entry in DRAFT_SAVE_CASES', () => {
     const files = [...hookFiles().keys()];
     // The glob found the portal, and the files it should: a changed glob cannot pass by finding none.
@@ -346,6 +408,58 @@ describe('every form that saves through useDraftSave has a row (step 41)', () =>
 });
 
 describe.each(ROWS)('$row.name ($file)', ({ row }) => {
+  it('EAX-07, D24: a save by PATCH sends only what its one change touched', async () => {
+    const { screen } = await open(row);
+    await changeAndSave(row, screen);
+    const save = sent();
+    if (!sentByPatch()) {
+      expect(row.patch, `${row.name} saves without a PATCH: drop its \`patch\``).toBeUndefined();
+      return;
+    }
+    expect(
+      row.patch,
+      `${row.name} saves with a PATCH: give its row \`patch: { sends }\`, the keys its one change sends (apps/portal/src/draftSaves.test-support.tsx)`,
+    ).toBeDefined();
+    expect(keysOf(save.args)).toEqual([...(row.patch?.sends ?? [])].sort());
+  });
+
+  const patch = row.patch;
+  const other = patch?.other;
+  if (patch !== undefined && other !== undefined) {
+    it('EAX-07, D24: two tabs on one object each save another field, and both changes stay', async () => {
+      // The first tab saves its change, and the server answers.
+      const first = await open(row, 'first');
+      await changeAndSave(row, first.screen);
+      const [one] = held.all();
+      if (one === undefined) throw new Error('the first tab sent no save');
+      one.answer(row.answer(one.args));
+      await expect.poll(() => row.unsaved(first.screen)).toBe(false);
+
+      // The second tab shows the object as it was before that save: the server's reads still
+      // answer the old object, as a tab opened earlier would hold it. (Opened only now, since
+      // two modal dialogs cannot both take input.) It saves another field.
+      const second = await open(row, 'second');
+      await other.change(second.screen);
+      await expect.poll(() => row.unsaved(second.screen)).toBe(true);
+      await row.saveButton(second.screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      const two = held.all()[1];
+      if (two === undefined) throw new Error('the second tab sent no save');
+
+      // The server keeps a key it is not sent: after both saves, each change is still there. A
+      // tab that sent its whole object would have put back the first change's old value.
+      const stored = { ...bodyOf(one.args, 1), ...bodyOf(two.args, 1) };
+      for (const key of patch.sends) {
+        expect(stored[key], `${key}, saved by the first tab`).toEqual(bodyOf(one.args, 1)[key]);
+      }
+      for (const key of other.sends) {
+        expect(stored[key], `${key}, saved by the second tab`).toEqual(bodyOf(two.args, 1)[key]);
+      }
+      expect(keysOf(one.args)).toEqual([...patch.sends].sort());
+      expect(keysOf(two.args)).toEqual([...other.sends].sort());
+    });
+  }
+
   it('FCX-03: takes no input while its save is pending, also once it has come back', async () => {
     const { screen, router } = await open(row);
     const submitted = await changeAndSave(row, screen);

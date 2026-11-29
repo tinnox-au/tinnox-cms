@@ -5,6 +5,7 @@ import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../../hooks/useOpening.ts';
 import { countOf } from '../../../lib/bulkOutcome.ts';
 import { folderNameProblem } from '../../../lib/folderChoice.ts';
+import { patchOf, sendChanges } from '../../../lib/patchOf.ts';
 import {
   createdWords,
   deletedWords,
@@ -44,9 +45,9 @@ interface NameDraft {
   readonly problem: string | null;
 }
 
-/** What one press of "Rename folder" sends. */
+/** What one press of "Rename folder" sends: the folder as the dialog opened on it, and its new name. */
 interface Rename {
-  readonly id: string;
+  readonly folder: FolderDto;
   readonly name: string;
 }
 
@@ -87,8 +88,14 @@ export function FolderNameDialog({ target, folders, onClose, onDone }: FolderNam
     // A name costs nothing to type again: leaving asks only while it is being saved.
     guard: 'pending',
     subject,
+    // The name is the folder's one field, so the patch is the name; patchOf makes it, as for
+    // every PATCH (EAX-07, D24). An unchanged name never gets here: the dialog just closes.
     save: ({ value }: Submitted<FolderNameTarget | null, NameDraft, Rename>) =>
-      api.renameFolder(value.id, value.name),
+      sendChanges(
+        patchOf({ name: value.folder.name }, { name: value.name }),
+        (patch) => api.renameFolder(value.folder.id, patch),
+        value.folder,
+      ),
     // The dialog closes on the answer: while it fades out it shows what was sent, not what it
     // opened with.
     draftAfterSave: (_answer, { draft }) => draft,
@@ -134,7 +141,7 @@ export function FolderNameDialog({ target, folders, onClose, onDone }: FolderNam
       newFolder.submit(trimmed);
       return;
     }
-    form.submit({ id: renaming.id, name: trimmed });
+    form.submit({ folder: renaming, name: trimmed });
   };
 
   const formId = 'tx-media-library-folder-form';

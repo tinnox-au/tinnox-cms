@@ -11,13 +11,13 @@ import {
   attentionTitle,
   CANVAS_PRESETS,
   canvasErrorItems,
+  canvasFieldsOf,
   canvasFormForValidation,
   canvasShapeCaption,
   CONTENT_RECT_OUT_OF_BOUNDS,
   DEFAULT_FIT_OPTION_LABELS,
   defaultFitHint,
   ROTATION_LABELS,
-  toCanvasPatch,
 } from '../../../lib/screenDetailCanvas.ts';
 import { useSession } from '../../../session/AuthenticatedSession.tsx';
 import { savedWords } from '../../../lib/writeFailure.ts';
@@ -34,7 +34,7 @@ import {
 } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { CanvasFrame } from './CanvasFrame.tsx';
-import type { CanvasDraft, PatchForm } from './useScreenDrafts.ts';
+import type { CanvasForm } from './useScreenDrafts.ts';
 
 type PixelField = 'width' | 'height' | 'rectX' | 'rectY' | 'rectWidth' | 'rectHeight';
 
@@ -63,7 +63,7 @@ export interface CanvasTabProps {
    * The form and its save, kept by the page so both outlive the tab (FCX-03). Read-only for a
    * role that may not set the screen up: the form shows the canvas and sends nothing.
    */
-  readonly form: PatchForm<CanvasDraft>;
+  readonly form: CanvasForm;
 }
 
 /**
@@ -108,7 +108,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
       return;
     }
     setErrors({});
-    form.submit(toCanvasPatch(result.value, rotation));
+    form.submit(canvasFieldsOf(result.value, rotation));
   };
 
   const discard = () => {

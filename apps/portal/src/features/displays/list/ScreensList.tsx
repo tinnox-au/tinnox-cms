@@ -9,8 +9,10 @@ import {
   CONTENT_KIND_LABEL,
   CONTENT_REPLACED_NOTE,
   contentHref,
+  playlistAssignmentPatch,
 } from '../../../lib/assignedContent.ts';
 import { runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
+import { sendChanges } from '../../../lib/patchOf.ts';
 import {
   applyListView,
   countLabel,
@@ -251,7 +253,11 @@ export function ScreensList() {
     guard: 'pending',
     save: ({ value }: Submitted<AssignDraft, AssignDraft, AssignRun>) =>
       runInSequence(value.todo, (display) =>
-        api.patchDisplay(display.id, { assignedPlaylistId: value.playlist?.id ?? null }),
+        sendChanges(
+          playlistAssignmentPatch(display, value.playlist?.id ?? null),
+          (patch) => api.patchDisplay(display.id, patch),
+          display,
+        ),
       ),
     draftAfterSave: (outcome, { value }) => afterAssign(outcome, value),
     // What is waiting to be pushed has changed, also when the page was left.

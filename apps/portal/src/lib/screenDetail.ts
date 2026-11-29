@@ -5,7 +5,6 @@ import {
   PLAYLIST_PREVIEW_COUNT,
   type AppDto,
   type DisplayDto,
-  type DisplayPatch,
   type FitMode,
   type MediaDto,
   type MediaKind,
@@ -16,6 +15,7 @@ import {
   type WorkingHours,
 } from '@tinnox/contracts';
 import { playlistSummaryLabel } from './mediaName.ts';
+import { patchOf } from './patchOf.ts';
 import type { WriteErrorWords } from './writeFailure.ts';
 
 /**
@@ -110,12 +110,20 @@ export interface ScreenDetailsValues {
 export type ScreenDetailsField = 'name' | 'description';
 export type ScreenDetailsErrors = Partial<Record<ScreenDetailsField, string>>;
 
+/** The name and description as `PATCH /api/displays/:id` takes them; null is no description. */
+export type ScreenDetailsFields = Pick<DisplayDto, 'name' | 'description'>;
+
 export type ScreenDetailsResult =
-  /** `patch` is null when nothing differs from what is stored once the text is tidied. */
-  | { readonly ok: true; readonly patch: DisplayPatch | null }
+  /** `value` is null when nothing differs from what is stored once the text is tidied. */
+  | { readonly ok: true; readonly value: ScreenDetailsFields | null }
   | { readonly ok: false; readonly errors: ScreenDetailsErrors };
 
 type DetailsSource = Pick<DisplayDto, 'name' | 'description'>;
+
+/** The stored name and description, the base `patchOf` compares the form with. */
+export function screenDetailsFieldsOf(display: DetailsSource): ScreenDetailsFields {
+  return { name: display.name, description: display.description };
+}
 
 export const SCREEN_NAME_MAX = ABSOLUTE.maxNameLength;
 export const SCREEN_DESCRIPTION_MAX = ABSOLUTE.maxDescriptionLength;
@@ -136,8 +144,8 @@ function normaliseLineEndings(text: string): string {
 }
 
 /**
- * Checks the name and description as the API will (the shared schemas are the last word)
- * and builds the body of `PATCH /api/displays/:id` from the fields that changed.
+ * Checks the name and description as the API will (the shared schemas are the last word) and
+ * gives them tidied, as they would be stored; `patchOf` sends the one that changed (D24).
  */
 export function validateScreenDetails(
   values: ScreenDetailsValues,
@@ -173,10 +181,11 @@ export function validateScreenDetails(
 
   if (Object.keys(errors).length > 0 || name === null) return { ok: false, errors };
 
-  const patch: { name?: string; description?: string | null } = {};
-  if (name !== display.name) patch.name = name;
-  if (description !== display.description) patch.description = description;
-  return { ok: true, patch: Object.keys(patch).length === 0 ? null : patch };
+  const value: ScreenDetailsFields = { name, description };
+  return {
+    ok: true,
+    value: patchOf(screenDetailsFieldsOf(display), value) === null ? null : value,
+  };
 }
 
 /** "12 of 500 characters", for the hint under the description. */

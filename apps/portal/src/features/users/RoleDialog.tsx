@@ -3,6 +3,7 @@ import { isDemotion, ROLE_LABELS } from '@tinnox/domain';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { patchOf, type ChangedFields } from '../../lib/patchOf.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import {
   invitesCancelledBy,
@@ -35,6 +36,8 @@ export interface RoleDialogProps {
 interface RoleChange {
   readonly id: string;
   readonly role: Role;
+  /** The role, compared with the one the dialog opened with (D24). */
+  readonly patch: ChangedFields<{ readonly role: Role }>;
 }
 
 const roleOf = (member: MemberDto | null): Role => member?.role ?? 'viewer';
@@ -78,7 +81,7 @@ export function RoleDialog({ member, actorRole, invites, onClose, onChanged }: R
     guard: 'pending',
     subject,
     save: ({ value }: Submitted<MemberDto | null, Role, RoleChange>) =>
-      api.patchMember(value.id, { role: value.role }),
+      api.patchMember(value.id, value.patch),
     // The dialog closes on the answer: while it fades out it shows what was sent, not what it
     // opened with.
     draftAfterSave: (_answer, { draft }) => draft,
@@ -113,8 +116,10 @@ export function RoleDialog({ member, actorRole, invites, onClose, onChanged }: R
   const choices = current === null ? [] : roleChoices(actorRole, current);
 
   const save = () => {
-    if (form.locked || current === null || unchanged) return;
-    form.submit({ id: current.id, role });
+    if (form.locked || current === null) return;
+    const patch = patchOf({ role: current.role }, { role });
+    if (patch === null) return;
+    form.submit({ id: current.id, role, patch });
   };
 
   return (

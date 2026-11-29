@@ -2,12 +2,14 @@ import type { DisplayCreate, DisplayDto, PairingClaimResponse } from '@tinnox/co
 import { useCallback } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { playlistAssignmentPatch } from '../../../lib/assignedContent.ts';
 import {
+  displayFormFields,
   displayFormFromDto,
   EMPTY_DISPLAY_FORM,
-  toDisplayPatch,
   type DisplayFormValues,
 } from '../../../lib/displayForm.ts';
+import { patchOf, sendChanges } from '../../../lib/patchOf.ts';
 import { contentStepAction, sameDisplayForm } from '../../../lib/screenWizard.ts';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
@@ -102,9 +104,16 @@ export function useWizardDrafts({
     saved: display,
     draftOf: detailsOf,
     isDirty: detailsDirty,
-    // The first pass creates the screen; from then on the same screen is changed.
+    // The first pass creates the screen; from then on the same screen is changed, by what
+    // differs from it only (EAX-07, D24).
     save: ({ base, value }: Submitted<DisplayDto | null, DisplayFormValues, DisplayCreate>) =>
-      base === null ? api.createDisplay(value) : api.patchDisplay(base.id, toDisplayPatch(value)),
+      base === null
+        ? api.createDisplay(value)
+        : sendChanges(
+            patchOf(displayFormFields(base), displayFormFields(value)),
+            (patch) => api.patchDisplay(base.id, patch),
+            base,
+          ),
     // A screen without a playlist changes nothing that is waiting, but the list of the push
     // dialog gains a row; a new canvas or content rectangle can change what is waiting.
     onSavedAnywhere: push.refresh,
@@ -131,7 +140,11 @@ export function useWizardDrafts({
     save: ({ base, draft }: Submitted<DisplayDto | null, string | null, void>) =>
       base === null || draft === null
         ? Promise.reject(new Error('There is no screen or no playlist to assign.'))
-        : api.patchDisplay(base.id, { assignedPlaylistId: draft }),
+        : sendChanges(
+            playlistAssignmentPatch(base, draft),
+            (patch) => api.patchDisplay(base.id, patch),
+            base,
+          ),
     onSavedAnywhere: push.refresh,
     onSaved: onAssigned,
     reread: onReread,

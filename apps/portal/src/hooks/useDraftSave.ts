@@ -206,8 +206,11 @@ interface Held<D> {
  * - 41a (built): `failure` is refused or unconfirmed (`writeFailureOf`, lib/writeFailure.ts), set
  *   where this hook calls `store.fail`; after an unconfirmed one the hook calls `reread`, and
  *   WriteErrorNotice (ui/WriteErrorNotice.tsx) says the change could not be confirmed.
- * - 41b (`patchOf`): `save` gets `{ draft, base, value }`, the draft that was sent and the base
- *   it was edited from, so the changed fields are worked out there, in one place per form.
+ * - 41b (built): a PATCH sends only the fields that changed (EAX-07, D24). `patchOf(base, draft)`
+ *   (lib/patchOf.ts) makes the only body the PATCH methods of the API client take, from the
+ *   `base` handed to `save`, or, where a form must know before it sends that nothing changed
+ *   (to discard or close instead), from the stored object it checks the draft against, which is
+ *   that same `base`. `sendChanges` sends nothing when nothing changed.
  * - 41c (409 `stale` on a whole-document PUT): `base` is the last answer, because `onSaved`
  *   stores it where `saved` comes from, so `base.updatedAt` is the version to send. A `stale`
  *   answer becomes its own kind of `SaveFailure`, beside "unconfirmed".

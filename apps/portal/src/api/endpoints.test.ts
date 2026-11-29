@@ -24,9 +24,11 @@ import {
 } from '@tinnox/contracts';
 import { permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
-import { ApiRequestError, createApiClient, type FetchLike } from './client.ts';
+import { z } from 'zod';
+import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
 import { app } from '../lib/mediaLibrary.test-support.ts';
+import { changed } from '../lib/patchOf.test-support.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const DISPLAY = '22222222-2222-4222-8222-222222222222';
@@ -481,11 +483,14 @@ describe('endpoints: changes', () => {
         { description: 'By the door', tagIds: [TAG], assignedPlaylistId: PLAYLIST },
         display,
         (api) =>
-          api.patchDisplay(DISPLAY, {
-            description: 'By the door',
-            tagIds: [TAG],
-            assignedPlaylistId: PLAYLIST,
-          }),
+          api.patchDisplay(
+            DISPLAY,
+            changed({
+              description: 'By the door',
+              tagIds: [TAG],
+              assignedPlaylistId: PLAYLIST,
+            }),
+          ),
         display,
       ],
       [
@@ -493,7 +498,7 @@ describe('endpoints: changes', () => {
         ROUTES.display(DISPLAY),
         { assignedPlaylistId: null },
         { ...display, assignedPlaylist: null },
-        (api) => api.patchDisplay(DISPLAY, { assignedPlaylistId: null }),
+        (api) => api.patchDisplay(DISPLAY, changed({ assignedPlaylistId: null })),
         { ...display, assignedPlaylist: null },
       ],
       [
@@ -505,7 +510,7 @@ describe('endpoints: changes', () => {
           assignedPlaylist: null,
           assignedSchedule: { id: SCHEDULE, name: 'Opening hours', defaultPlaylist: summaryRef },
         },
-        (api) => api.patchDisplay(DISPLAY, { assignedScheduleId: SCHEDULE }),
+        (api) => api.patchDisplay(DISPLAY, changed({ assignedScheduleId: SCHEDULE })),
         {
           ...display,
           assignedPlaylist: null,
@@ -521,7 +526,7 @@ describe('endpoints: changes', () => {
           assignedPlaylist: null,
           assignedLayout: { id: LAYOUT, name: 'Menu with band', mainPlaylist: summaryRef },
         },
-        (api) => api.patchDisplay(DISPLAY, { assignedLayoutId: LAYOUT }),
+        (api) => api.patchDisplay(DISPLAY, changed({ assignedLayoutId: LAYOUT })),
         {
           ...display,
           assignedPlaylist: null,
@@ -534,12 +539,15 @@ describe('endpoints: changes', () => {
         { name: 'Spring poster', defaultDurationMs: 8000, folderId: null, tagIds: [] },
         media,
         (api) =>
-          api.patchMedia(MEDIA, {
-            name: 'Spring poster',
-            defaultDurationMs: 8000,
-            folderId: null,
-            tagIds: [],
-          }),
+          api.patchMedia(
+            MEDIA,
+            changed({
+              name: 'Spring poster',
+              defaultDurationMs: 8000,
+              folderId: null,
+              tagIds: [],
+            }),
+          ),
         media,
       ],
       [
@@ -555,7 +563,7 @@ describe('endpoints: changes', () => {
         ROUTES.tag(TAG),
         { colour: 'amber' },
         { ...tag, colour: 'amber' },
-        (api) => api.patchTag(TAG, { colour: 'amber' }),
+        (api) => api.patchTag(TAG, changed({ colour: 'amber' as const })),
         { ...tag, colour: 'amber' },
       ],
       [
@@ -571,7 +579,7 @@ describe('endpoints: changes', () => {
         ROUTES.folder(FOLDER),
         { name: 'Menus' },
         { ...folder, name: 'Menus' },
-        (api) => api.renameFolder(FOLDER, 'Menus'),
+        (api) => api.renameFolder(FOLDER, changed({ name: 'Menus' })),
         { ...folder, name: 'Menus' },
       ],
       [
@@ -587,7 +595,7 @@ describe('endpoints: changes', () => {
         ROUTES.app(clock.id),
         { name: 'Lobby clock' },
         { ...clock, name: 'Lobby clock' },
-        (api) => api.patchApp(clock.id, { name: 'Lobby clock' }),
+        (api) => api.patchApp(clock.id, changed({ name: 'Lobby clock' })),
         { ...clock, name: 'Lobby clock' },
       ],
       [
@@ -654,7 +662,7 @@ describe('endpoints: changes', () => {
         ROUTES.member(MEMBER),
         { role: 'viewer' },
         { member: { ...memberDto, role: 'viewer' }, sessionsEnded: 2, invitesCancelled: 1 },
-        (api) => api.patchMember(MEMBER, { role: 'viewer' }),
+        (api) => api.patchMember(MEMBER, changed({ role: 'viewer' as const })),
         { member: { ...memberDto, role: 'viewer' }, sessionsEnded: 2, invitesCancelled: 1 },
       ],
       [
@@ -662,7 +670,7 @@ describe('endpoints: changes', () => {
         ROUTES.member(MEMBER),
         { displayName: 'Dana Li' },
         { member: { ...memberDto, displayName: 'Dana Li' }, sessionsEnded: 0, invitesCancelled: 0 },
-        (api) => api.patchMember(MEMBER, { displayName: 'Dana Li' }),
+        (api) => api.patchMember(MEMBER, changed({ displayName: 'Dana Li' })),
         { member: { ...memberDto, displayName: 'Dana Li' }, sessionsEnded: 0, invitesCancelled: 0 },
       ],
       [
@@ -700,6 +708,45 @@ describe('endpoints: changes', () => {
       expect(calls[0]?.body, what).toEqual(sent);
       expect(calls[0]?.headers[HEADERS.csrf], what).toBe(CSRF);
     }
+  });
+
+  it('takes as the body of a PATCH only what patchOf made (EAX-07, D24)', () => {
+    // Never called: the directives are the test, checked by `npm run typecheck`.
+    const handWritten = (api: Endpoints) => [
+      // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
+      api.patchDisplay(DISPLAY, { name: 'Foyer' }),
+      // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
+      api.patchMedia(MEDIA, { folderId: null }),
+      // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
+      api.patchTag(TAG, { colour: 'red' }),
+      // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
+      api.patchApp(DISPLAY, { name: 'Lobby clock' }),
+      // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
+      api.patchMember(MEMBER, { role: 'viewer' }),
+      // @ts-expect-error A body written by hand is not a ChangedFields: build it with patchOf.
+      api.renameFolder(FOLDER, { name: 'Menus' }),
+      // @ts-expect-error A patch of a field the route does not take is refused too.
+      api.patchTag(TAG, changed({ tagIds: [TAG] })),
+    ];
+    expect(handWritten).toBeTypeOf('function');
+  });
+
+  it('takes as the body of any PATCH request only what patchOf made, so a PATCH endpoint added later does too (EAX-07, D24)', () => {
+    const path = ROUTES.folder(FOLDER);
+    const handBody = { method: 'PATCH', path, body: { name: 'x' } } as const;
+    // Never called: the directives are the test, checked by `npm run typecheck`.
+    const handWritten = (client: ApiClient) => [
+      // @ts-expect-error A PATCH body written by hand is not a ChangedFields: take one from the caller.
+      client.request(handBody, z.unknown()),
+      // @ts-expect-error A PATCH body written by hand is not a ChangedFields: take one from the caller.
+      client.requestNoContent(handBody),
+      // @ts-expect-error A PATCH has a body: what patchOf found to have changed.
+      client.requestNoContent({ method: 'PATCH', path }),
+      // Another method takes any body, as before; a PATCH takes what patchOf made.
+      client.requestNoContent({ method: 'PUT', path, body: { name: 'x' } }),
+      client.requestNoContent({ method: 'PATCH', path, body: changed({ name: 'x' }) }),
+    ];
+    expect(handWritten).toBeTypeOf('function');
   });
 
   it('sends each delete with DELETE and the CSRF token, and accepts an empty 204', async () => {
@@ -754,7 +801,7 @@ describe('endpoints: changes', () => {
       },
       409,
     );
-    const error = await rejection(api.patchMember(MEMBER, { role: 'viewer' }));
+    const error = await rejection(api.patchMember(MEMBER, changed({ role: 'viewer' as const })));
     expect(error.status).toBe(409);
     expect(error.code).toBe('last_owner');
   });
@@ -840,7 +887,7 @@ describe('endpoints: answers the portal must not trust', () => {
       [
         'media with an empty name',
         { ...media, name: '' },
-        (api) => api.patchMedia(MEDIA, { name: null }),
+        (api) => api.patchMedia(MEDIA, changed({ name: null })),
       ],
       [
         'a display with an extra field',
@@ -850,7 +897,7 @@ describe('endpoints: answers the portal must not trust', () => {
       [
         'a display without assignedPlaylist',
         { ...display, assignedPlaylist: undefined },
-        (api) => api.patchDisplay(DISPLAY, { assignedPlaylistId: null }),
+        (api) => api.patchDisplay(DISPLAY, changed({ assignedPlaylistId: null })),
       ],
       [
         'a display without assignedSchedule',
@@ -922,7 +969,7 @@ describe('endpoints: answers the portal must not trust', () => {
       [
         'a tag with an unknown colour',
         { ...tag, colour: 'magenta' },
-        (api) => api.patchTag(TAG, { colour: 'red' }),
+        (api) => api.patchTag(TAG, changed({ colour: 'red' as const })),
       ],
       [
         'a tag list with an extra field',

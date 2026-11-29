@@ -619,3 +619,57 @@ describe(
     });
   },
 );
+
+describe('casts to ChangedFields (EAX-07, D24)', { timeout: 30_000 }, () => {
+  const CHANGED_CAST =
+    /^Do not cast to ChangedFields: .*Call patchOf\(base, draft\) from apps\/portal\/src\/lib\/patchOf\.ts .*sendChanges\(patch, send, unchanged\).*changed\(fields\) from apps\/portal\/src\/lib\/patchOf\.test-support\.ts\.$/;
+
+  it.each([
+    ['a plain cast', 'export const p = body as ChangedFields<DisplayPatch>;'],
+    ['a double cast', 'export const p = draft as unknown as ChangedFields<AlertsDraft>;'],
+    ['an angle-bracket assertion', 'export const p = <ChangedFields<TagPatch>>body;'],
+    ['a union', 'export const p = body as ChangedFields<MediaPatch> | null;'],
+    ['a promise of one', 'export const p = body as Promise<ChangedFields<AppPatch>>;'],
+    ['a qualified name', 'export const p = body as patches.ChangedFields<MemberPatch>;'],
+  ])('flags %s', async (_name, code) => {
+    // A .ts file: an angle-bracket assertion is JSX in a .tsx one.
+    const messages = await flagged('apps/portal/src/features/fixture.ts', code, [SYNTAX]);
+    expect(messages).toEqual([expect.stringMatching(CHANGED_CAST)]);
+  });
+
+  it.each([
+    'apps/portal/src/features/displays/detail/useScreenDrafts.ts',
+    'apps/portal/src/lib/screenDetail.ts',
+    'apps/portal/src/api/endpoints.ts',
+    'apps/portal/src/lib/fixture.ts',
+    // Tests too: a test makes one with changed(fields), which goes through patchOf.
+    'apps/portal/src/lib/patchOf.test-support.ts',
+    'apps/portal/src/lib/patchOf.test.ts',
+    'apps/portal/src/fixture.test.tsx',
+    'apps/api/src/fixture.ts',
+    'scripts/lib/fixture.ts',
+  ])('flags it in %s', async (path) => {
+    const code = 'export const p = body as ChangedFields<DisplayPatch>;';
+    expect(await flagged(path, code, [SYNTAX])).toEqual([expect.stringMatching(CHANGED_CAST)]);
+  });
+
+  it('leaves the type in annotations alone', async () => {
+    const code =
+      'export function send(id: string, patch: ChangedFields<DisplayPatch>): ChangedFields<DisplayPatch> { return patch; }';
+    expect(await flagged('apps/portal/src/api/fixture.ts', code, [SYNTAX])).toEqual([]);
+  });
+
+  it('lets apps/portal/src/lib/patchOf.ts make it, and keeps that file the rest of its list', async () => {
+    const path = 'apps/portal/src/lib/patchOf.ts';
+    expect(await flagged(path, 'export const p = patch as ChangedFields<T>;', [SYNTAX])).toEqual(
+      [],
+    );
+    const rest =
+      'export const v = a!; export const c = (e as { a: 1 }).a; export const d = draft as PlannedPublication;';
+    expect(await flagged(path, rest, [SYNTAX])).toEqual([
+      expect.stringMatching(/^Do not assert a value is not null/),
+      expect.stringMatching(/^Do not cast to an inline object type/),
+      expect.stringMatching(/^Do not cast to PlannedPublication: /),
+    ]);
+  });
+});

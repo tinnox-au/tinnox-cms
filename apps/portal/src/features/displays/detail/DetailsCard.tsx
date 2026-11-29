@@ -24,7 +24,7 @@ import {
   useToast,
 } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
-import type { PatchForm } from './useScreenDrafts.ts';
+import type { DetailsForm } from './useScreenDrafts.ts';
 
 export interface DetailsCardProps {
   readonly display: DisplayDto;
@@ -33,7 +33,7 @@ export interface DetailsCardProps {
    * The form as typed and its save, kept by the page. Read-only for a role that may not change
    * the name and description: the form shows them and sends nothing.
    */
-  readonly form: PatchForm<ScreenDetailsValues>;
+  readonly form: DetailsForm;
 }
 
 /** Name and description (an inline form with its own Save), and the facts that do not change. */
@@ -59,12 +59,12 @@ export function DetailsCard({ display, site, form }: DetailsCardProps) {
       return;
     }
     setErrors({});
-    if (result.patch === null) {
+    if (result.value === null) {
       // Only spaces or line endings differ from what is stored.
       form.discard();
       return;
     }
-    form.submit(result.patch);
+    form.submit(result.value);
   };
 
   const discard = () => {

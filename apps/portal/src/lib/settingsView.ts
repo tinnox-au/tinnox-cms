@@ -6,6 +6,7 @@ import {
   type TagPatch,
   type TagScope,
 } from '@tinnox/contracts';
+import { patchOf, type ChangedFields } from './patchOf.ts';
 import { findTagByName, tagNameProblem } from './tagColours.ts';
 
 /**
@@ -124,18 +125,17 @@ export interface TagFormValues {
 }
 
 /**
- * What to send for an edited tag: only the fields that differ from the stored tag, with the
- * name trimmed. Null when nothing changed, so no request is made.
+ * What to send for an edited tag: the fields that differ from the stored tag (`patchOf`, D24),
+ * with the name trimmed. Null when nothing changed, so no request is made.
  */
 export function tagPatchFor(
   original: Pick<TagDto, 'name' | 'colour'>,
   values: TagFormValues,
-): TagPatch | null {
-  const name = values.name.trim();
-  const patch: { name?: string; colour?: TagColour } = {};
-  if (name !== original.name) patch.name = name;
-  if (values.colour !== original.colour) patch.colour = values.colour;
-  return Object.keys(patch).length === 0 ? null : patch;
+): ChangedFields<TagFormValues> | null {
+  return patchOf(
+    { name: original.name, colour: original.colour },
+    { name: values.name.trim(), colour: values.colour },
+  );
 }
 
 /** What the toast says after an edit: which of the two things changed. */

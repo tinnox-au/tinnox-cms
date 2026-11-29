@@ -3,7 +3,6 @@ import {
   type TagColour,
   type TagCreate,
   type TagDto,
-  type TagPatch,
   type TagScope,
 } from '@tinnox/contracts';
 import { useRef, type FormEvent } from 'react';
@@ -11,12 +10,14 @@ import { api } from '../../api/index.ts';
 import { isApiRequestError } from '../../api/client.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
+import type { ChangedFields } from '../../lib/patchOf.ts';
 import {
   tagFormNameProblem,
   tagPatchFor,
   tagRefusalNameProblem,
   tagSavedMessage,
   tagScopeWords,
+  type TagFormValues,
 } from '../../lib/settingsView.ts';
 import { suggestTagColour } from '../../lib/tagColours.ts';
 import { createdWords, type WriteErrorWords } from '../../lib/writeFailure.ts';
@@ -67,7 +68,7 @@ interface Draft {
 /** What one press of Save sends: a new tag, or the fields of a tag that changed. */
 type TagSave =
   | { readonly mode: 'create'; readonly body: TagCreate }
-  | { readonly mode: 'edit'; readonly id: string; readonly patch: TagPatch };
+  | { readonly mode: 'edit'; readonly id: string; readonly patch: ChangedFields<TagFormValues> };
 
 function draftFor({ target, tags }: Opening): Draft {
   const blank = { touched: false, serverNameProblem: null };

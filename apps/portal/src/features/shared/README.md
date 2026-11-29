@@ -158,7 +158,8 @@ interface TagPickerProps {
   {(control) => <TagPicker {...control} tags={tags} value={draft.tagIds} collapsible
     onChange={(tagIds) => setDraft({ ...draft, tagIds })} />}
 </Field>
-// then: api.patchMedia(id, { tagIds: [...draft.tagIds] })  or  api.patchDisplay(id, { tagIds: [...] })
+// then, in the save (lib/patchOf.ts, D24: only what changed):
+// sendChanges(patchOf({ tagIds: base.tagIds }, { tagIds: [...draft.tagIds] }), (patch) => api.patchMedia(id, patch), base)
 ```
 
 The chosen tags as removable chips, then a search field over a list with ticks. Keyboard: type to search, Arrow Up and Down move through the list, Enter turns the tag on or off, Escape clears the search (the ARIA combobox pattern; focus stays in the field). When the typed name is not a tag yet, the list offers "Create tag “name”" and a row of eight colour swatches appears (radio buttons named Teal, Sky, Slate, Green, Amber, Red, Violet, Pink; the least used colour is proposed). Enter, the list row or the "Create tag" button creates it, and the page's `onCreated` adds it to `value`; nothing in the list takes input until the create has answered. A refusal by the server is shown under the list with its message and error code (for example `conflict` when someone took the name a moment ago) and the list is reloaded. A name over 40 characters or with control characters is refused before sending. One item carries at most 50 tags; at the limit the other tags are disabled. Without `create` (a role that may tag but not create tags) there is no "Create tag" row, button or Enter path, and the field reads "Search tags".
@@ -215,7 +216,7 @@ interface FolderSelectProps {
   {(control) => <FolderSelect {...control} folders={folders} value={draft.folderId}
     onChange={(folderId) => setDraft({ ...draft, folderId })} />}
 </Field>
-// then: api.patchMedia(id, { folderId: draft.folderId })
+// then, in the save: sendChanges(patchOf({ folderId: base.folderId }, { folderId: draft.folderId }), (patch) => api.patchMedia(id, patch), base)
 ```
 
 The kit's native `Select` with "Library root (no folder)" first, and a "New folder" button that opens a small name field under it. Enter or "Create folder" creates the folder, and the page's `onCreated` chooses it; nothing in the small form, nor the select, takes input until it has answered. While `disabled` (the page's own save is on its way) the small form takes nothing either, since a folder made then could not become the choice. Escape or Cancel closes the field; focus returns to the select. An empty, over-long (80) or already used name is refused at the field; a refusal by the server is shown with its error code. Loading: the select is disabled and reads "Loading folders". Load error: an alert with the code and "Try again".
@@ -316,8 +317,8 @@ const assign = useDraftSave({
   name: null, saved: display, draftOf: () => null, isDirty: () => false, guard: 'pending',
   subject: useOpening(open),
   // A playlist id also takes a schedule off the screen.
-  save: ({ value }: Submitted<DisplayDto, null, PlaylistSummaryDto>) =>
-    api.patchDisplay(display.id, { assignedPlaylistId: value.id }),
+  save: ({ base, value }: Submitted<DisplayDto, null, PlaylistSummaryDto>) =>
+    sendChanges(playlistAssignmentPatch(base, value.id), (patch) => api.patchDisplay(base.id, patch), base),
   onSavedAnywhere: refreshPending,
   onSaved: () => { setOpen(false); toast.success('Playlist assigned'); },
 });
@@ -364,7 +365,7 @@ interface SchedulePickerDialogProps {
   description={`Choose the schedule for ${display.name}. Nothing changes on the screen until you push. Screens need player 0.4.0 or later to play a schedule's events.`}
   currentId={display.assignedSchedule?.id ?? null}
   busy={busy} failure={failure} failureWords={ASSIGN_WORDS}
-  onConfirm={(schedule) => { void api.patchDisplay(display.id, { assignedScheduleId: schedule.id }); }} />
+  onConfirm={(schedule) => { assign.submit(schedule); /* its save: assignmentPatch(base, { kind: 'schedule', id: schedule.id }) */ }} />
 ```
 
 A clone of `PlaylistPickerDialog` without the mosaic and without "none": content is removed from a screen on the screen's page. Loads `api.listSchedules()` afresh each time it opens. A search field (name, description and the default playlist's name) over a radio list; each row shows a calendar icon, the name and "Default: Reception loop · 2 events" (`scheduleSummaryLabel` in `lib/schedules.ts`). Keyboard, states and footer as in `PlaylistPickerDialog`: "No schedules yet" links to Schedules, "No schedule matches" offers "Clear search". Assigning a schedule takes a playlist off the screen (the API clears the other side).

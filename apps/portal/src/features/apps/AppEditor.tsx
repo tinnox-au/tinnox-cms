@@ -6,7 +6,6 @@ import {
   TICKER_SPEEDS,
   type AppContent,
   type AppDto,
-  type AppPatch,
 } from '@tinnox/contracts';
 import { useCallback, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -32,11 +31,13 @@ import {
   usedInLabel,
   validateAppDraft,
   type AppDraft,
+  type AppFields,
   type AppErrors,
 } from '../../lib/apps.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
+import type { ChangedFields } from '../../lib/patchOf.ts';
 import { savedWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
@@ -119,7 +120,9 @@ export function AppEditor({ initial }: AppEditorProps) {
     draftOf: appDraftFromDto,
     isDirty: appIsDirty,
     readOnly,
-    save: ({ base, value }: Submitted<AppDto, AppDraft, AppPatch>) => api.patchApp(base.id, value),
+    // The fields that changed only (validateAppDraft, through patchOf: EAX-07, D24).
+    save: ({ base, value }: Submitted<AppDto, AppDraft, ChangedFields<AppFields>>) =>
+      api.patchApp(base.id, value),
     // Playlists holding the app now differ from what their screens were pushed, also when the
     // page was left meanwhile.
     onSavedAnywhere: push.refresh,

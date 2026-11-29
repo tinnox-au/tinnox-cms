@@ -15,8 +15,10 @@ import {
   defaultFitHint,
   frameGeometry,
   shapeOfDisplay,
-  toCanvasPatch,
+  canvasFieldsOf,
+  storedCanvasFields,
 } from './screenDetailCanvas.ts';
+import { patchOf } from './patchOf.ts';
 
 const display: DisplayDto = {
   id: '17b118a7-b491-405b-bff2-b26f55cf9f61',
@@ -65,12 +67,34 @@ describe('canvas form', () => {
     const result = validateDisplayForm(canvasFormForValidation(values, display), limits);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(toCanvasPatch(result.value, 90)).toEqual({
+    expect(canvasFieldsOf(result.value, 90)).toEqual({
       canvas: { width: 3840, height: 480 },
       contentRect: null,
       defaultFit: 'contain',
       rotation: 90,
     });
+    // EAX-07, D24: of the four, only what differs from the stored screen is sent.
+    expect(patchOf(storedCanvasFields(display), canvasFieldsOf(result.value, 90))).toEqual({
+      canvas: { width: 3840, height: 480 },
+      rotation: 90,
+    });
+  });
+
+  it('a one-field edit of the canvas sends one key (EAX-07, D24)', () => {
+    const fit = { ...displayFormFromDto(display), defaultFit: 'cover' as const };
+    const result = validateDisplayForm(canvasFormForValidation(fit, display), limits);
+    if (!result.ok) throw new Error('the form was refused');
+    expect(patchOf(storedCanvasFields(display), canvasFieldsOf(result.value, 0))).toEqual({
+      defaultFit: 'cover',
+    });
+    const unchanged = validateDisplayForm(
+      canvasFormForValidation(displayFormFromDto(display), display),
+      limits,
+    );
+    if (!unchanged.ok) throw new Error('the form was refused');
+    expect(
+      patchOf(storedCanvasFields(display), canvasFieldsOf(unchanged.value, display.rotation)),
+    ).toBeNull();
   });
 
   it('keeps the M0 messages and lists them in reading order', () => {
