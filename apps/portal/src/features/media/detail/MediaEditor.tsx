@@ -25,7 +25,7 @@ import { useCan, useCanAtMount, useSession } from '../../../session/Authenticate
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, ListPlus } from '../../../ui/icons.ts';
 import { Button, Icon, MenuItem, useToast } from '../../../ui/index.ts';
-import { useFolders, useTags } from '../../shared/index.ts';
+import { useFolders, useNewFolder, useNewTag, useTags } from '../../shared/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { MediaDetailForm } from './MediaDetailForm.tsx';
 import { MediaDetailsCard } from './MediaDetailsCard.tsx';
@@ -123,6 +123,23 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
   });
   const { draft, dirty } = form;
   const saving = form.pending;
+  // A tag or a folder created in the pickers joins the draft when it answers. Kept here with
+  // the draft, so leaving asks while one is on its way (FCX-04).
+  const newTag = useNewTag(tags, {
+    readOnly,
+    onCreated: (created) => {
+      const current = form.draft;
+      if (!current.tagIds.includes(created.id)) {
+        form.edit({ ...current, tagIds: [...current.tagIds, created.id] });
+      }
+    },
+  });
+  const newFolder = useNewFolder(folders, {
+    readOnly,
+    onCreated: (created) => {
+      form.edit({ ...form.draft, folderId: created.id });
+    },
+  });
 
   const remove = useMediaDelete({
     media,
@@ -179,7 +196,7 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
 
   return (
     <EditorPage
-      drafts={[form]}
+      drafts={[form, newTag, newFolder, addition.form]}
       title={media.name}
       back={{ to: '/media', label: 'All media' }}
       status={
@@ -248,6 +265,8 @@ export function MediaEditor({ media, onSaved, notice }: MediaEditorProps) {
             }}
             tags={tags}
             folders={folders}
+            newTag={newTag}
+            newFolder={newFolder}
             limits={limits}
             saving={saving}
             readOnly={readOnly}

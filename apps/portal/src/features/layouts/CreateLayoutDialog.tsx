@@ -1,7 +1,9 @@
-import { ABSOLUTE } from '@tinnox/contracts';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { ABSOLUTE, type LayoutInput } from '@tinnox/contracts';
+import { useEffect, useId, useRef, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useOpening } from '../../hooks/useOpening.ts';
 import { BAND_PERCENT, bandZones } from '../../lib/layouts.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
@@ -32,6 +34,25 @@ const loadPlaylists = (signal: AbortSignal) => api.listPlaylists(signal);
 
 type ZoneField = 'main' | 'band';
 
+/** The name and the two playlists as chosen, with what the form's own checks said. */
+interface NewLayoutDraft {
+  readonly name: string;
+  readonly chosen: Readonly<Record<ZoneField, string>>;
+  readonly nameError: string | undefined;
+  readonly zoneErrors: Partial<Record<ZoneField, string>>;
+}
+
+// Nothing is stored before the layout is created: every opening starts empty.
+const EMPTY: NewLayoutDraft = {
+  name: '',
+  chosen: { main: '', band: '' },
+  nameError: undefined,
+  zoneErrors: {},
+};
+const emptyDraft = (): NewLayoutDraft => EMPTY;
+const filledIn = (draft: NewLayoutDraft) =>
+  draft.name.trim() !== '' || draft.chosen.main !== '' || draft.chosen.band !== '';
+
 /**
  * Asks for the name of a new layout and the playlists of its main zone and its band, creates
  * it with the preset band height and opens its editor, where the height is set. Every zone
@@ -43,26 +64,24 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
   const toast = useToast();
   const formId = useId();
   const { state, reload } = useLoadWhileOpen(open, loadPlaylists);
-  const [name, setName] = useState('');
-  const [chosen, setChosen] = useState<Record<ZoneField, string>>({ main: '', band: '' });
-  const [nameError, setNameError] = useState<string | undefined>(undefined);
-  const [zoneErrors, setZoneErrors] = useState<Partial<Record<ZoneField, string>>>({});
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-
-  // Every opening starts afresh.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setName('');
-      setChosen({ main: '', band: '' });
-      setNameError(undefined);
-      setZoneErrors({});
-      setError(null);
-      setBusy(false);
-    }
-  }
+  const subject = useOpening(open);
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: emptyDraft,
+    isDirty: filledIn,
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<null, NewLayoutDraft, LayoutInput>) => api.createLayout(value),
+    // The page, and this dialog with it, is left for the editor.
+    onSaved: (created) => {
+      void navigate(`/layouts/${created.id}`);
+      toast.success('Layout created');
+    },
+  });
+  const { draft } = form;
+  const { chosen, zoneErrors } = draft;
+  const busy = form.pending;
 
   const playlists = state.status === 'ready' ? playlistsByName(state.data) : [];
   const canCreate = state.status === 'ready' && playlists.length > 0;
@@ -76,13 +95,12 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy || !canCreate) return;
-    const invalidName = nameProblem(name);
+    if (form.locked || !canCreate) return;
+    const invalidName = nameProblem(draft.name);
     const invalidZones: Partial<Record<ZoneField, string>> = {};
     if (chosen.main === '') invalidZones.main = 'Choose a playlist for the main zone.';
     if (chosen.band === '') invalidZones.band = 'Choose a playlist for the band.';
-    setNameError(invalidName ?? undefined);
-    setZoneErrors(invalidZones);
+    form.edit({ ...draft, nameError: invalidName ?? undefined, zoneErrors: invalidZones });
     const firstInvalid =
       invalidName !== null
         ? 'layouts-create-name'
@@ -96,24 +114,10 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
       bodyRef.current?.querySelector<HTMLElement>(`[data-testid="${firstInvalid}"]`)?.focus();
       return;
     }
-    setError(null);
-    setBusy(true);
-    api
-      .createLayout({
-        name: name.trim(),
-        zones: bandZones(BAND_PERCENT.initial, chosen.main, chosen.band),
-      })
-      .then(
-        (created) => {
-          // The page, and this dialog with it, is left for the editor.
-          void navigate(`/layouts/${created.id}`);
-          toast.success('Layout created');
-        },
-        (reason: unknown) => {
-          setError(reason);
-          setBusy(false);
-        },
-      );
+    form.submit({
+      name: draft.name.trim(),
+      zones: bandZones(BAND_PERCENT.initial, chosen.main, chosen.band),
+    });
   };
 
   const zoneSelect = (field: ZoneField, label: string, hint?: string) => (
@@ -122,12 +126,14 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
         <Select
           {...control}
           value={chosen[field]}
-          disabled={busy}
+          disabled={form.locked}
           data-testid={`layouts-create-${field}`}
           onChange={(event) => {
-            setChosen({ ...chosen, [field]: event.target.value });
-            if (zoneErrors[field] !== undefined)
-              setZoneErrors({ ...zoneErrors, [field]: undefined });
+            form.edit({
+              ...draft,
+              chosen: { ...chosen, [field]: event.target.value },
+              zoneErrors: { ...zoneErrors, [field]: undefined },
+            });
           }}
         >
           <option value="">Choose a playlist</option>
@@ -148,7 +154,7 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
       size="md"
       title="Create layout"
       description="Name the layout and choose a playlist for the main zone and for the band along the bottom. You set the band height in the editor, which opens next."
-      busy={busy}
+      drafts={[form]}
       testId="layout-create-dialog"
       footer={
         <>
@@ -201,21 +207,22 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
         )}
         {canCreate && (
           <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-            {error !== null && <ErrorNotice error={error} title="The layout was not created" />}
-            <Field label="Name" error={nameError} required>
+            {form.failure !== null && (
+              <ErrorNotice error={form.failure.error} title="The layout was not created" />
+            )}
+            <Field label="Name" error={draft.nameError} required>
               {(control) => (
                 <TextInput
                   {...control}
-                  value={name}
+                  value={draft.name}
                   width="full"
                   maxLength={ABSOLUTE.maxNameLength}
                   autoComplete="off"
-                  readOnly={busy}
+                  readOnly={form.locked}
                   data-autofocus
                   data-testid="layouts-create-name"
                   onChange={(event) => {
-                    setName(event.target.value);
-                    if (nameError !== undefined) setNameError(undefined);
+                    form.edit({ ...draft, name: event.target.value, nameError: undefined });
                   }}
                 />
               )}

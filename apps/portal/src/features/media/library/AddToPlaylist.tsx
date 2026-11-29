@@ -1,7 +1,9 @@
-import type { MediaDto, PlaylistSummaryDto } from '@tinnox/contracts';
+import type { MediaDto, PlaylistDto, PlaylistSummaryDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { useOpening } from '../../../hooks/useOpening.ts';
 import { playlistFullReason, playlistWithMediaAppended } from '../../../lib/mediaLibraryActions.ts';
 import { mediaDisplayName } from '../../../lib/mediaName.ts';
 import { useSession } from '../../../session/SessionContext.tsx';
@@ -17,6 +19,16 @@ export interface AddToPlaylistProps {
   readonly onAdded: () => void;
 }
 
+// The picker keeps the playlist chosen; nothing of it is stored here.
+const noDraft = (): null => null;
+const nothingUnsaved = () => false;
+
+/** What one press of "Add to playlist" sends: the file as it is now, and where it goes. */
+interface Addition {
+  readonly media: MediaDto;
+  readonly playlist: PlaylistSummaryDto;
+}
+
 /**
  * "Add to playlist": choose a playlist, then the file is appended at the end of it. The
  * playlist is read afresh and saved whole (`PUT`), with every item it had, in play order, and
@@ -28,31 +40,32 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
   const toast = useToast();
   const navigate = useNavigate();
   const push = usePush();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
   const [held, setHeld] = useState<MediaDto | null>(media);
-  if (media !== null && media !== held) {
-    setHeld(media);
-    setBusy(false);
-    setError(null);
-  }
+  if (media !== null && media !== held) setHeld(media);
   const shown = media ?? held;
-
-  const add = async (playlist: PlaylistSummaryDto) => {
-    if (busy || media === null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const current = await api.getPlaylist(playlist.id);
-      const saved = await api.replacePlaylist(
-        playlist.id,
-        playlistWithMediaAppended(current, media, limits),
+  // The read and the replace are one save (adoption plan step 41): the picker takes no input
+  // from the press until the playlist has been saved or refused. A change made to the playlist
+  // between the read and the PUT is replaced by what was read (step 41c adds the version check).
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: noDraft,
+    isDirty: nothingUnsaved,
+    guard: 'pending',
+    subject: useOpening(media !== null),
+    save: async ({ value }: Submitted<null, null, Addition>): Promise<PlaylistDto> => {
+      const current = await api.getPlaylist(value.playlist.id);
+      return api.replacePlaylist(
+        value.playlist.id,
+        playlistWithMediaAppended(current, value.media, limits),
       );
-      setBusy(false);
+    },
+    // Screens with this playlist have something new to push, also when the page was left.
+    onSavedAnywhere: push.refresh,
+    onSaved: (saved, { value }) => {
       onClose();
       onAdded();
-      push.refresh();
-      toast.success(`${mediaDisplayName(media)} added to ${saved.name}`, {
+      toast.success(`${mediaDisplayName(value.media)} added to ${saved.name}`, {
         detail: 'Screens with this playlist show it after the next push.',
         action: {
           label: 'Open playlist',
@@ -61,11 +74,8 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
           },
         },
       });
-    } catch (thrown) {
-      setBusy(false);
-      setError(thrown);
-    }
-  };
+    },
+  });
 
   return (
     <PlaylistPickerDialog
@@ -81,13 +91,13 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
         )
       }
       confirmLabel="Add to playlist"
-      busy={busy}
-      error={error}
+      drafts={[form]}
+      error={form.failure?.error ?? null}
       errorTitle="The file was not added"
       disabledReason={(playlist) => playlistFullReason(playlist, limits)}
       testId="media-library-playlist-picker"
       onConfirm={(playlist) => {
-        if (playlist !== null) void add(playlist);
+        if (playlist !== null && media !== null) form.submit({ media, playlist });
       }}
     />
   );

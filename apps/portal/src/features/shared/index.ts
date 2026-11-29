@@ -28,7 +28,13 @@ export { TagChips, type TagChipsProps } from './TagChips.tsx';
 export { TagFilter, type TagFilterProps } from './TagFilter.tsx';
 export { TagPicker, type TagPickerProps } from './TagPicker.tsx';
 export { TagsDialog, type TagsDialogItem, type TagsDialogProps } from './TagsDialog.tsx';
-export { useFolders, type FoldersResource } from './useFolders.ts';
+export {
+  useFolders,
+  useNewFolder,
+  type FoldersResource,
+  type NewFolderForm,
+  type NewFolderOptions,
+} from './useFolders.ts';
 export { useNow } from './useNow.ts';
 export {
   elementByTestId,
@@ -36,4 +42,11 @@ export {
   useRowFocusReturn,
   type RowFocusSource,
 } from './useRowFocusReturn.ts';
-export { useTags, type TagsResource } from './useTags.ts';
+export {
+  useNewTag,
+  useTags,
+  type NewTag,
+  type NewTagForm,
+  type NewTagOptions,
+  type TagsResource,
+} from './useTags.ts';

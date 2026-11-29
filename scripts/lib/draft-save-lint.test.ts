@@ -169,6 +169,11 @@ describe('a draft saved by hand in the portal (FCX-03, FCX-04)', { timeout: 60_0
     'apps/portal/src/features/displays/detail/ContentCard.tsx',
     'apps/portal/src/features/displays/detail/PairingTab.tsx',
     'apps/portal/src/features/displays/wizard/PairStep.tsx',
+    // The dialogs, inline creates, bulk dialogs and read-then-replace saves that moved last.
+    'apps/portal/src/features/apps/CreateAppDialog.tsx',
+    'apps/portal/src/features/shared/NewFolderForm.tsx',
+    'apps/portal/src/features/shared/TagsDialog.tsx',
+    'apps/portal/src/features/media/library/AddToPlaylist.tsx',
     // A new feature, and the folders that hold no editor today.
     'apps/portal/src/features/reports/ReportEditor.tsx',
     'apps/portal/src/features/shared/fixture.tsx',
@@ -187,7 +192,7 @@ describe('a draft saved by hand in the portal (FCX-03, FCX-04)', { timeout: 60_0
 
   it.each([
     // Not moved yet: on the list.
-    'apps/portal/src/features/apps/CreateAppDialog.tsx',
+    'apps/portal/src/features/settings/TagFormDialog.tsx',
     'apps/portal/src/features/users/NameDialog.tsx',
     // Tests call the mocked endpoints themselves.
     'apps/portal/src/features/apps/AppEditor.test.tsx',

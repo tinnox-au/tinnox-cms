@@ -2,6 +2,7 @@ import type { DisplayDto, PlaylistSummaryDto } from '@tinnox/contracts';
 import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import {
   anyHasOtherContent,
   assignedContent,
@@ -9,7 +10,7 @@ import {
   CONTENT_REPLACED_NOTE,
   contentHref,
 } from '../../../lib/assignedContent.ts';
-import { mergeBulkOutcomes, runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
+import { runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import {
   applyListView,
   countLabel,
@@ -111,8 +112,55 @@ interface AssignState {
   readonly open: boolean;
   /** Kept after closing, so the dialog's words do not change while it leaves. */
   readonly targets: readonly DisplayDto[];
-  readonly busy: boolean;
-  readonly error: unknown;
+}
+
+/** What the last assignment left to show: a refusal in the dialog, or the failure notice. */
+interface AssignDraft {
+  /** One screen was refused: shown in the dialog, which stays open. */
+  readonly dialogError: unknown;
+  /** Several screens, some refused: the notice above the list, with "Try again". */
+  readonly failure: AssignFailure | null;
+}
+
+/** What one press of "Assign" in the dialog, or "Try again" in the notice, sends. */
+interface AssignRun {
+  readonly todo: readonly DisplayDto[];
+  /** Null removes the playlist ("No playlist"). */
+  readonly playlist: { readonly id: string; readonly name: string } | null;
+  /** One screen was chosen: a refusal is shown in the dialog. */
+  readonly single: boolean;
+  /** The notice whose screens are tried again; null for a press in the dialog. */
+  readonly retryOf: AssignFailure | null;
+}
+
+type AssignOutcome = BulkOutcome<DisplayDto, DisplayDto>;
+
+const NO_ASSIGN_RESULT: AssignDraft = { dialogError: null, failure: null };
+const assignResultOf = (stored: AssignDraft) => stored;
+const nothingUnsaved = () => false;
+
+/** What the dialog and the notice show once a run has answered. */
+function afterAssign(outcome: AssignOutcome, run: AssignRun): AssignDraft {
+  if (run.retryOf !== null) {
+    const doneCount = run.retryOf.doneCount + outcome.done.length;
+    return {
+      dialogError: null,
+      failure:
+        outcome.failed.length === 0 ? null : { ...run.retryOf, failed: outcome.failed, doneCount },
+    };
+  }
+  const first = outcome.failed[0];
+  if (first === undefined) return NO_ASSIGN_RESULT;
+  if (run.single) return { dialogError: first.error, failure: null };
+  return {
+    dialogError: null,
+    failure: {
+      playlist: run.playlist,
+      failed: outcome.failed,
+      doneCount: outcome.done.length,
+      total: run.todo.length,
+    },
+  };
 }
 
 interface TagsState {
@@ -177,14 +225,68 @@ export function ScreensList() {
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [selectedRaw, setSelected] = useState<ReadonlySet<string>>(new Set());
 
-  const [assign, setAssign] = useState<AssignState>({
-    open: false,
-    targets: [],
-    busy: false,
-    error: null,
+  const [assign, setAssign] = useState<AssignState>({ open: false, targets: [] });
+  // Assigning a playlist to the chosen screens: one save, a PATCH per screen one after another;
+  // a screen that was refused is part of the answer, not a rejection (adoption plan step 41).
+  const assignment = useDraftSave({
+    name: null,
+    saved: NO_ASSIGN_RESULT,
+    draftOf: assignResultOf,
+    isDirty: nothingUnsaved,
+    guard: 'pending',
+    save: ({ value }: Submitted<AssignDraft, AssignDraft, AssignRun>) =>
+      runInSequence(value.todo, (display) =>
+        api.patchDisplay(display.id, { assignedPlaylistId: value.playlist?.id ?? null }),
+      ),
+    draftAfterSave: (outcome, { value }) => afterAssign(outcome, value),
+    // What is waiting to be pushed has changed, also when the page was left.
+    onSavedAnywhere: (outcome) => {
+      if (outcome.done.length > 0) refreshPush();
+    },
+    onSaved: (outcome, { value }) => {
+      if (outcome.done.length > 0) mergeDisplays(outcome.done.map((entry) => entry.result));
+      const { playlist } = value;
+      if (value.retryOf !== null) {
+        if (outcome.failed.length > 0) return;
+        const doneCount = value.retryOf.doneCount + outcome.done.length;
+        toast.success(assignedMessage(doneCount, playlist?.name ?? null), {
+          detail: assignedDetail(playlist?.name ?? null, doneCount),
+        });
+        return;
+      }
+      if (outcome.failed.length > 0) {
+        // One screen: the refusal is shown in the dialog, which stays open.
+        if (!value.single) setAssign((state) => ({ ...state, open: false }));
+        return;
+      }
+      setAssign((state) => ({ ...state, open: false }));
+      // "No playlist" leaves a schedule or a layout in place (the API clears only the kind it
+      // is sent). The list's copy may predate one assigned elsewhere: then nothing was removed.
+      const kept =
+        playlist === null
+          ? outcome.done
+              .map((entry) => ({
+                name: entry.result.name,
+                kind: assignedContent(entry.result)?.kind,
+              }))
+              .find((entry) => entry.kind !== undefined)
+          : undefined;
+      if (kept?.kind !== undefined) {
+        toast.info(`${kept.name} now has a ${kept.kind}`, {
+          detail: `Its ${kept.kind} stays assigned. To remove it, use "Remove content" on the screen's page.`,
+        });
+        return;
+      }
+      toast.success(
+        assignedMessage(
+          outcome.done.map((entry) => entry.item),
+          playlist?.name ?? null,
+        ),
+        { detail: assignedDetail(playlist?.name ?? null, outcome.done.length) },
+      );
+    },
   });
-  const [assignFailure, setAssignFailure] = useState<AssignFailure | null>(null);
-  const [assignRetrying, setAssignRetrying] = useState(false);
+  const assignFailure = assignment.draft.failure;
   const [tagsDialog, setTagsDialog] = useState<TagsState>({ open: false, targets: [] });
   const [revoke, setRevoke] = useState<RevokeState>({ open: false, target: null, busy: false });
   const [revokeOutcome, setRevokeOutcome] = useState<RevokeOutcome | null>(null);
@@ -290,25 +392,10 @@ export function ScreensList() {
 
   const openAssign = (targets: readonly DisplayDto[]) => {
     if (targets.length === 0) return;
-    setAssign({ open: true, targets, busy: false, error: null });
+    setAssign({ open: true, targets });
+    // A refusal shown in the dialog before goes with the opening it was about.
+    assignment.edit({ ...assignment.draft, dialogError: null });
   };
-
-  const applyAssignment = useCallback(
-    async (
-      todo: readonly DisplayDto[],
-      playlistId: string | null,
-    ): Promise<BulkOutcome<DisplayDto, DisplayDto>> => {
-      const outcome = await runInSequence(todo, (display) =>
-        api.patchDisplay(display.id, { assignedPlaylistId: playlistId }),
-      );
-      if (outcome.done.length > 0) {
-        mergeDisplays(outcome.done.map((entry) => entry.result));
-        refreshPush();
-      }
-      return outcome;
-    },
-    [mergeDisplays, refreshPush],
-  );
 
   const confirmAssign = (playlist: PlaylistSummaryDto | null) => {
     const targets = assign.targets;
@@ -318,72 +405,24 @@ export function ScreensList() {
       setAssign((state) => ({ ...state, open: false }));
       return;
     }
-    setAssign((state) => ({ ...state, busy: true, error: null }));
-    setAssignFailure(null);
-    void applyAssignment(todo, playlist?.id ?? null).then((outcome) => {
-      const first = outcome.failed[0];
-      if (first === undefined) {
-        setAssign((state) => ({ ...state, open: false, busy: false }));
-        // "No playlist" leaves a schedule or a layout in place (the API clears only the kind it
-        // is sent). The list's copy may predate one assigned elsewhere: then nothing was removed.
-        const kept =
-          playlist === null
-            ? outcome.done
-                .map((entry) => ({
-                  name: entry.result.name,
-                  kind: assignedContent(entry.result)?.kind,
-                }))
-                .find((entry) => entry.kind !== undefined)
-            : undefined;
-        if (kept?.kind !== undefined) {
-          toast.info(`${kept.name} now has a ${kept.kind}`, {
-            detail: `Its ${kept.kind} stays assigned. To remove it, use "Remove content" on the screen's page.`,
-          });
-          return;
-        }
-        toast.success(
-          assignedMessage(
-            outcome.done.map((entry) => entry.item),
-            playlist?.name ?? null,
-          ),
-          { detail: assignedDetail(playlist?.name ?? null, outcome.done.length) },
-        );
-        return;
-      }
-      if (targets.length === 1) {
-        // One screen: the refusal is shown in the dialog, which stays open.
-        setAssign((state) => ({ ...state, busy: false, error: first.error }));
-        return;
-      }
-      setAssign((state) => ({ ...state, open: false, busy: false }));
-      setAssignFailure({
-        playlist: playlist === null ? null : { id: playlist.id, name: playlist.name },
-        failed: outcome.failed,
-        doneCount: outcome.done.length,
-        total: todo.length,
-      });
+    // A new run replaces what the last one left, the failure notice included.
+    if (!assignment.edit(NO_ASSIGN_RESULT)) return;
+    assignment.submit({
+      todo,
+      playlist: playlist === null ? null : { id: playlist.id, name: playlist.name },
+      single: targets.length === 1,
+      retryOf: null,
     });
   };
 
   const retryAssign = () => {
     const failure = assignFailure;
-    if (failure === null || assignRetrying) return;
-    setAssignRetrying(true);
-    void applyAssignment(
-      failure.failed.map((entry) => entry.item),
-      failure.playlist?.id ?? null,
-    ).then((retry) => {
-      setAssignRetrying(false);
-      const merged = mergeBulkOutcomes({ done: [], failed: failure.failed }, retry);
-      const doneCount = failure.doneCount + merged.done.length;
-      if (merged.failed.length === 0) {
-        setAssignFailure(null);
-        toast.success(assignedMessage(doneCount, failure.playlist?.name ?? null), {
-          detail: assignedDetail(failure.playlist?.name ?? null, doneCount),
-        });
-        return;
-      }
-      setAssignFailure({ ...failure, failed: merged.failed, doneCount });
+    if (failure === null) return;
+    assignment.submit({
+      todo: failure.failed.map((entry) => entry.item),
+      playlist: failure.playlist,
+      single: false,
+      retryOf: failure,
     });
   };
 
@@ -782,11 +821,9 @@ export function ScreensList() {
         {assignFailure !== null && (
           <AssignFailureNotice
             failure={assignFailure}
-            retrying={assignRetrying}
+            retrying={assignment.pending}
             onRetry={retryAssign}
-            onDismiss={() => {
-              setAssignFailure(null);
-            }}
+            onDismiss={assignment.discard}
           />
         )}
         {revokeError !== null && (
@@ -1069,8 +1106,8 @@ export function ScreensList() {
                 ? 'Assigned to this screen now'
                 : 'Every chosen screen has this playlist'
           }
-          busy={assign.busy}
-          error={assign.error}
+          drafts={[assignment]}
+          error={assignment.draft.dialogError}
           errorTitle="The playlist was not assigned"
           onConfirm={confirmAssign}
           testId="screens-assign"

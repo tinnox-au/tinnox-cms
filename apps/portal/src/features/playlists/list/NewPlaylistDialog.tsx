@@ -1,7 +1,9 @@
 import { ABSOLUTE } from '@tinnox/contracts';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { useOpening } from '../../../hooks/useOpening.ts';
 import { checkPlaylistName } from '../../../lib/playlistsList.ts';
 import { Button, Dialog, ErrorNotice, Field, TextInput } from '../../../ui/index.ts';
 
@@ -11,6 +13,17 @@ export interface NewPlaylistDialogProps {
   readonly onClose: () => void;
 }
 
+/** The name as typed, with what the form's own check said about it. */
+interface NewPlaylistDraft {
+  readonly name: string;
+  readonly problem: string | undefined;
+}
+
+// Nothing is stored before the playlist is created: every opening starts from an empty field.
+const EMPTY: NewPlaylistDraft = { name: '', problem: undefined };
+const emptyDraft = (): NewPlaylistDraft => EMPTY;
+const typed = (draft: NewPlaylistDraft) => draft.name.trim() !== '';
+
 /**
  * Asks for the name of a new playlist, creates it and opens its editor. The name is checked
  * against the shared schema first; the API stays the authority, and a refusal is shown in
@@ -19,44 +32,32 @@ export interface NewPlaylistDialogProps {
 export function NewPlaylistDialog({ open, onClose }: NewPlaylistDialogProps) {
   const navigate = useNavigate();
   const formId = useId();
-  const [name, setName] = useState('');
-  const [problem, setProblem] = useState<string | undefined>(undefined);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-
-  // Every opening starts with an empty field.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setName('');
-      setProblem(undefined);
-      setError(null);
-      setBusy(false);
-    }
-  }
+  const subject = useOpening(open);
+  const form = useDraftSave({
+    name: null,
+    saved: null,
+    draftOf: emptyDraft,
+    isDirty: typed,
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<null, NewPlaylistDraft, string>) => api.createPlaylist(value),
+    // The page, and this dialog with it, is left for the editor.
+    onSaved: (created) => {
+      void navigate(`/playlists/${created.id}`);
+    },
+  });
+  const { draft } = form;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (busy) return;
-    const checked = checkPlaylistName(name);
+    if (form.locked) return;
+    const checked = checkPlaylistName(draft.name);
     if (!checked.ok) {
-      setProblem(checked.problem);
+      form.edit({ ...draft, problem: checked.problem });
       return;
     }
-    setProblem(undefined);
-    setError(null);
-    setBusy(true);
-    api.createPlaylist(checked.name).then(
-      (created) => {
-        // The page, and this dialog with it, is left for the editor.
-        void navigate(`/playlists/${created.id}`);
-      },
-      (reason: unknown) => {
-        setError(reason);
-        setBusy(false);
-      },
-    );
+    form.edit({ ...draft, problem: undefined });
+    form.submit(checked.name);
   };
 
   return (
@@ -65,17 +66,17 @@ export function NewPlaylistDialog({ open, onClose }: NewPlaylistDialogProps) {
       onClose={onClose}
       title="New playlist"
       description="Name it now. You add media to it in the editor, which opens next."
-      busy={busy}
+      drafts={[form]}
       footer={
         <>
-          <Button onClick={onClose} aria-disabled={busy || undefined}>
+          <Button onClick={onClose} aria-disabled={form.pending || undefined}>
             Cancel
           </Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
-            busy={busy}
+            busy={form.pending}
             data-testid="playlists-new-submit"
           >
             Create playlist
@@ -90,21 +91,22 @@ export function NewPlaylistDialog({ open, onClose }: NewPlaylistDialogProps) {
         onSubmit={submit}
         data-testid="playlists-new-dialog"
       >
-        {error !== null && <ErrorNotice error={error} title="The playlist was not created" />}
-        <Field label="Name" error={problem} required>
+        {form.failure !== null && (
+          <ErrorNotice error={form.failure.error} title="The playlist was not created" />
+        )}
+        <Field label="Name" error={draft.problem} required>
           {(control) => (
             <TextInput
               {...control}
-              value={name}
+              value={draft.name}
               width="full"
               maxLength={ABSOLUTE.maxNameLength}
               autoComplete="off"
-              readOnly={busy}
+              readOnly={form.locked}
               data-autofocus
               data-testid="playlists-new-name"
               onChange={(event) => {
-                setName(event.target.value);
-                if (problem !== undefined) setProblem(undefined);
+                form.edit({ name: event.target.value, problem: undefined });
               }}
             />
           )}

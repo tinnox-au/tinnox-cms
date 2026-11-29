@@ -27,6 +27,8 @@ export function SearchField({
   ...rest
 }: SearchFieldProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  // A field that takes no input now (a save is on its way) cannot be cleared either.
+  const locked = rest.disabled === true || rest.readOnly === true;
   const clear = () => {
     onChange('');
     inputRef.current?.focus();
@@ -49,7 +51,7 @@ export function SearchField({
         }}
         onKeyDown={(event) => {
           rest.onKeyDown?.(event);
-          if (event.key === 'Escape' && value !== '') {
+          if (event.key === 'Escape' && value !== '' && !locked) {
             // Escape first clears the query; only an empty field lets it reach a dialog.
             event.preventDefault();
             event.stopPropagation();
@@ -62,6 +64,7 @@ export function SearchField({
           type="button"
           className="tx-search__clear"
           aria-label="Clear search"
+          disabled={locked}
           onClick={clear}
         >
           <Icon icon={X} size={14} />

@@ -1,7 +1,7 @@
 import type { DraftSave } from '../../../hooks/useDraftSave.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import { Button, ErrorNotice, Field } from '../../../ui/index.ts';
-import { TagPicker, type TagsResource } from '../../shared/index.ts';
+import { TagPicker, type NewTagForm, type TagsResource } from '../../shared/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 
 export interface TagsTabProps {
@@ -13,19 +13,26 @@ export interface TagsTabProps {
    * shows them only.
    */
   readonly form: DraftSave<readonly string[]>;
+  /**
+   * A tag being created in the picker, kept by the page (`useNewTag`): it joins `form`'s draft
+   * when it answers. Offered only to a role that may create screen tags.
+   */
+  readonly create?: NewTagForm;
 }
 
 /**
  * The screen's tags: choose or create them, then save. Tags group screens in the list. New
  * screen tags need `screen.setup`.
  */
-export function TagsTab({ tags, form }: TagsTabProps) {
+export function TagsTab({ tags, form, create }: TagsTabProps) {
   const canCreate = useCan('screen.setup');
   const { draft: value, dirty, readOnly } = form;
   const saving = form.pending;
+  // The tag being created joins the draft when it answers: the draft is not saved meanwhile.
+  const held = saving || create?.pending === true;
 
   const save = () => {
-    if (dirty) form.submit();
+    if (dirty && !held) form.submit();
   };
 
   return (
@@ -50,7 +57,7 @@ export function TagsTab({ tags, form }: TagsTabProps) {
             value={value}
             disabled={saving}
             readOnly={readOnly}
-            allowCreate={canCreate}
+            create={canCreate ? create : undefined}
             label="Tags of this screen"
             testId="screen-detail-tag-picker"
             onChange={(tagIds) => {
@@ -64,7 +71,7 @@ export function TagsTab({ tags, form }: TagsTabProps) {
           <Button
             variant="primary"
             busy={saving}
-            aria-disabled={!dirty || undefined}
+            aria-disabled={!dirty || held || undefined}
             onClick={save}
             data-testid="screen-detail-tags-save"
           >
@@ -73,8 +80,10 @@ export function TagsTab({ tags, form }: TagsTabProps) {
           {dirty && (
             <Button
               variant="ghost"
-              aria-disabled={saving || undefined}
-              onClick={form.discard}
+              aria-disabled={held || undefined}
+              onClick={() => {
+                if (!held) form.discard();
+              }}
               data-testid="screen-detail-tags-discard"
             >
               Discard changes

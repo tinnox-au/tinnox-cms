@@ -2,6 +2,8 @@ import type { TagDto, TagScope } from '@tinnox/contracts';
 import { useState } from 'react';
 import { isRoleRefusal } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
 import {
   bulkFailureTitle,
   countOf,
@@ -21,7 +23,7 @@ import { Button, Dialog, Spinner, useToast } from '../../ui/index.ts';
 import { BulkFailures } from './BulkFailures.tsx';
 import './shared.css';
 import { TagChecklist } from './TagChecklist.tsx';
-import type { TagsResource } from './useTags.ts';
+import { useNewTag, type TagsResource } from './useTags.ts';
 
 /** One thing whose tags are edited: a media item or a screen (a `MediaDto` or `DisplayDto` fits). */
 export interface TagsDialogItem {
@@ -59,20 +61,41 @@ interface Job {
   readonly name: string;
 }
 
-type Phase =
-  | { readonly kind: 'editing' }
-  | { readonly kind: 'saving'; readonly finished: number; readonly total: number }
-  | {
-      readonly kind: 'failed';
-      readonly outcome: BulkOutcome<Job, unknown>;
-      readonly total: number;
-    };
+type TagsOutcome = BulkOutcome<Job, unknown>;
 
-interface Session {
+/** A run in which some items were not saved: they are listed, with "Try again" for them. */
+interface FailedRun {
+  readonly outcome: TagsOutcome;
+  readonly total: number;
+}
+
+/** One opening of the dialog: what is edited, the tags turned on or off, and the last run. */
+interface TagsDraft {
   readonly items: readonly TagsDialogItem[];
   readonly changes: TagChanges;
-  readonly phase: Phase;
+  readonly failed: FailedRun | null;
 }
+
+/** What one press of "Save tags" or "Try again" sends. */
+interface TagsRun {
+  readonly jobs: readonly Job[];
+  /** The run whose failed items are tried again; null for a first run. */
+  readonly earlier: TagsOutcome | null;
+}
+
+/** What a run answers: every item succeeded or failed by itself, so it never rejects. */
+interface TagsAnswer {
+  readonly attempt: TagsOutcome;
+  readonly outcome: TagsOutcome;
+  readonly total: number;
+}
+
+const startDraft = (items: readonly TagsDialogItem[]): TagsDraft => ({
+  items,
+  changes: NO_TAG_CHANGES,
+  failed: null,
+});
+const hasChanges = (draft: TagsDraft) => draft.changes.add.size + draft.changes.remove.size > 0;
 
 const NOUNS: { readonly [K in TagScope]: string } = { media: 'file', display: 'screen' };
 
@@ -85,13 +108,6 @@ function failureNote(doneCount: number, untouchedCount: number, noun: string): s
     parts.push(`${countOf(untouchedCount, noun)} needed no change`);
   }
   return parts.length === 0 ? 'Nothing was changed.' : `${parts.join('; ')}.`;
-}
-
-function saveTags(scope: TagScope, job: Job): Promise<unknown> {
-  const tagIds = [...job.tagIds];
-  return scope === 'media'
-    ? api.patchMedia(job.item.id, { tagIds })
-    : api.patchDisplay(job.item.id, { tagIds });
 }
 
 /**
@@ -113,64 +129,85 @@ export function TagsDialog({
   testId = 'shared-tags-dialog',
 }: TagsDialogProps) {
   const toast = useToast();
-  const [session, setSession] = useState<Session>({
-    items,
-    changes: NO_TAG_CHANGES,
-    phase: { kind: 'editing' },
-  });
-  // Each opening starts from the items as they are then, with nothing decided.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) setSession({ items, changes: NO_TAG_CHANGES, phase: { kind: 'editing' } });
-  }
-
-  const noun = NOUNS[tags.scope];
-  const { changes, phase } = session;
-  const edited = session.items;
-  const single = edited.length === 1 ? edited[0] : undefined;
-  const tagLists = edited.map((item) => item.tagIds);
-  const dirty = changes.add.size + changes.remove.size > 0;
-  const saving = phase.kind === 'saving';
-
-  const setChanges = (next: TagChanges) => {
-    setSession((current) => ({ ...current, changes: next }));
-  };
-
-  const run = async (jobs: readonly Job[], earlier: BulkOutcome<Job, unknown> | null) => {
-    const total = earlier === null ? jobs.length : earlier.done.length + jobs.length;
-    const already = earlier === null ? 0 : earlier.done.length;
-    setSession((current) => ({
-      ...current,
-      phase: { kind: 'saving', finished: already, total },
-    }));
-    const attempt = await runInSequence(
-      jobs,
-      (job) => saveTags(tags.scope, job),
-      (finished) => {
-        setSession((current) => ({
-          ...current,
-          phase: { kind: 'saving', finished: already + finished, total },
-        }));
-      },
-    );
-    const outcome = earlier === null ? attempt : mergeBulkOutcomes(earlier, attempt);
-    // Usage counts changed, and a refusal may mean a tag is gone.
-    tags.reload();
-    if (attempt.done.length > 0) onSaved?.(attempt.done.map((done) => done.item.item.id));
-    if (outcome.failed.length === 0) {
+  const subject = useOpening(open);
+  /** How far the run on its way has got, for the footer. */
+  const [progress, setProgress] = useState({ finished: 0, total: 0 });
+  const scope = tags.scope;
+  const noun = NOUNS[scope];
+  // One draft per opening: the items as they were when it opened, the tags turned on or off,
+  // and the run that partly failed. The run is one save, its requests one after another; an
+  // item that failed is part of the answer, not a rejection (adoption plan step 41).
+  const form = useDraftSave({
+    name: null,
+    saved: useAtOpening(subject, items),
+    draftOf: startDraft,
+    isDirty: hasChanges,
+    guard: 'pending',
+    subject,
+    save: async ({ value }: Submitted<readonly TagsDialogItem[], TagsDraft, TagsRun>) => {
+      const already = value.earlier === null ? 0 : value.earlier.done.length;
+      const total = already + value.jobs.length;
+      setProgress({ finished: already, total });
+      const attempt = await runInSequence(
+        value.jobs,
+        (job): Promise<unknown> => {
+          const tagIds = [...job.tagIds];
+          return scope === 'media'
+            ? api.patchMedia(job.item.id, { tagIds })
+            : api.patchDisplay(job.item.id, { tagIds });
+        },
+        (finished) => {
+          setProgress({ finished: already + finished, total });
+        },
+      );
+      const outcome = value.earlier === null ? attempt : mergeBulkOutcomes(value.earlier, attempt);
+      return { attempt, outcome, total } satisfies TagsAnswer;
+    },
+    // What failed stays on screen with "Try again"; the choices stay as they were.
+    draftAfterSave: ({ outcome, total }, { draft }) => ({
+      ...draft,
+      failed: outcome.failed.length === 0 ? null : { outcome, total },
+    }),
+    onSaved: ({ attempt, outcome, total }, { draft }) => {
+      // Usage counts changed, and a refusal may mean a tag is gone.
+      tags.reload();
+      if (attempt.done.length > 0) onSaved?.(attempt.done.map((done) => done.item.item.id));
+      if (outcome.failed.length > 0) return;
+      const only = draft.items.length === 1 ? draft.items[0] : undefined;
       onClose();
       toast.success(
-        total === 1 && single !== undefined
-          ? `Tags saved for ${single.name}`
+        total === 1 && only !== undefined
+          ? `Tags saved for ${only.name}`
           : `Tags saved for ${countOf(total, noun)}`,
       );
-      return;
-    }
-    setSession((current) => ({ ...current, phase: { kind: 'failed', outcome, total } }));
-  };
+    },
+  });
+  const { draft } = form;
+  // A tag created in the list is turned on for every item when it answers.
+  const newTag = useNewTag(tags, {
+    subject,
+    readOnly: !allowCreate,
+    onCreated: (tag: TagDto) => {
+      const now = form.draft;
+      form.edit({
+        ...now,
+        changes: { add: new Set([...now.changes.add, tag.id]), remove: now.changes.remove },
+      });
+    },
+  });
+
+  const { changes, failed } = draft;
+  const edited = draft.items;
+  const single = edited.length === 1 ? edited[0] : undefined;
+  const tagLists = edited.map((item) => item.tagIds);
+  const dirty = form.dirty;
+  const saving = form.pending;
+  // Nothing is chosen while a run or a new tag is on its way: the new tag joins the changes.
+  const locked = form.locked || newTag.pending;
+  const showFailed = failed !== null && !saving;
 
   const save = () => {
+    if (locked) return;
     const jobs: Job[] = [];
     for (const item of edited) {
       const tagIds = applyTagChanges(item.tagIds, changes);
@@ -180,28 +217,27 @@ export function TagsDialog({
       onClose();
       return;
     }
-    void run(jobs, null);
+    form.submit({ jobs, earlier: null });
   };
 
   // A refusal by role is the same for every item and every retry: only Close is left.
   const roleRefused =
-    phase.kind === 'failed' && phase.outcome.failed.some((failure) => isRoleRefusal(failure.error));
+    failed !== null && failed.outcome.failed.some((failure) => isRoleRefusal(failure.error));
 
   const retry = () => {
-    if (phase.kind !== 'failed' || roleRefused) return;
-    void run(
-      phase.outcome.failed.map((failure) => failure.item),
-      phase.outcome,
-    );
+    if (failed === null || roleRefused || locked) return;
+    form.submit({
+      jobs: failed.outcome.failed.map((failure) => failure.item),
+      earlier: failed.outcome,
+    });
   };
 
   const title = single !== undefined ? 'Edit tags' : `Edit tags of ${countOf(edited.length, noun)}`;
-  const description =
-    phase.kind === 'failed'
-      ? undefined
-      : single !== undefined
-        ? single.name
-        : `A tick puts the tag on all ${edited.length}. A dash means only some have it; it stays that way unless you press it.`;
+  const description = showFailed
+    ? undefined
+    : single !== undefined
+      ? single.name
+      : `A tick puts the tag on all ${edited.length}. A dash means only some have it; it stays that way unless you press it.`;
 
   return (
     <Dialog
@@ -210,16 +246,16 @@ export function TagsDialog({
       onClose={onClose}
       title={title}
       description={description}
-      busy={saving}
+      drafts={[form, newTag]}
       footerStart={
         saving ? (
           <Spinner
-            label={`Saving ${Math.min(phase.finished + 1, phase.total)} of ${phase.total}`}
+            label={`Saving ${Math.min(progress.finished + 1, progress.total)} of ${progress.total}`}
           />
         ) : undefined
       }
       footer={
-        phase.kind === 'failed' ? (
+        showFailed ? (
           <>
             <Button onClick={onClose}>Close</Button>
             {!roleRefused && (
@@ -230,13 +266,13 @@ export function TagsDialog({
           </>
         ) : (
           <>
-            <Button onClick={onClose} aria-disabled={saving || undefined}>
+            <Button onClick={onClose} aria-disabled={locked || undefined}>
               Cancel
             </Button>
             <Button
               variant="primary"
               busy={saving}
-              aria-disabled={!dirty || undefined}
+              aria-disabled={!dirty || locked || undefined}
               onClick={save}
               data-testid={`${testId}-save`}
             >
@@ -247,33 +283,27 @@ export function TagsDialog({
       }
     >
       <div className="tx-stack">
-        {phase.kind === 'failed' ? (
+        {showFailed ? (
           <BulkFailures
-            title={bulkFailureTitle(phase.outcome.failed.length, phase.total, noun, 'updated')}
-            failures={phase.outcome.failed.map((failure) => ({
+            title={bulkFailureTitle(failed.outcome.failed.length, failed.total, noun, 'updated')}
+            failures={failed.outcome.failed.map((failure) => ({
               item: { name: failure.item.name },
               error: failure.error,
             }))}
-            note={failureNote(phase.outcome.done.length, edited.length - phase.total, noun)}
+            note={failureNote(failed.outcome.done.length, edited.length - failed.total, noun)}
           />
         ) : (
           <TagChecklist
             tags={tags}
             stateOf={(tagId) => tagStateWithChanges(tagCoverage(tagLists, tagId), changes, tagId)}
             onToggle={(tag: TagDto) => {
-              setChanges(toggleTagChange(tagCoverage(tagLists, tag.id), changes, tag.id));
+              form.edit({
+                ...draft,
+                changes: toggleTagChange(tagCoverage(tagLists, tag.id), changes, tag.id),
+              });
             }}
-            onCreated={(tag: TagDto) => {
-              setSession((current) => ({
-                ...current,
-                changes: {
-                  add: new Set([...current.changes.add, tag.id]),
-                  remove: current.changes.remove,
-                },
-              }));
-            }}
-            allowCreate={allowCreate}
-            disabled={saving}
+            create={allowCreate ? newTag : undefined}
+            disabled={form.locked}
             someHint={`on some of the selected ${noun}s`}
             testId={`${testId}-checklist`}
           />

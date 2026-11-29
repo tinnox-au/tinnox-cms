@@ -40,7 +40,7 @@ import { DetailsCard } from './DetailsCard.tsx';
 import type { DragSource } from './dragSource.ts';
 import { LibraryCard } from './LibraryCard.tsx';
 import { ProblemSummary } from './ProblemSummary.tsx';
-import { PushCard } from './PushCard.tsx';
+import { PushCard, usePushCardAssign } from './PushCard.tsx';
 import { SequenceCard } from './SequenceCard.tsx';
 import './playlistEditor.css';
 
@@ -99,6 +99,8 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   });
   const { draft, dirty } = form;
   const saving = form.pending;
+  // The push card's "Assign to screens", kept here: the card is inside the page (FCX-03).
+  const assign = usePushCardAssign(saved);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });
   const dragSource = useRef<DragSource | null>(null);
@@ -228,7 +230,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     <EditorPage
       title={title}
       back={PLAYLIST_EDITOR_BACK}
-      drafts={[form]}
+      drafts={[form, assign]}
       status={
         readOnly ? undefined : (
           <span
@@ -335,7 +337,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
               readOnly={readOnly}
               locked={form.locked}
             />
-            <PushCard playlist={saved} dirty={dirty} />
+            <PushCard playlist={saved} dirty={dirty} assign={assign} />
           </div>
         </div>
 

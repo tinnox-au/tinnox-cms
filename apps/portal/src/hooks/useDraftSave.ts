@@ -164,6 +164,11 @@ export function leaveStateOf(draft: AnyDraftSave): LeaveState {
   return draft[LEAVE];
 }
 
+/** Whether a save of one of `drafts` has not answered yet: what a `Dialog` holds back for. */
+export function savesPending(drafts: readonly AnyDraftSave[] | undefined): boolean {
+  return drafts?.some((draft) => draft[LEAVE].pending) === true;
+}
+
 /** `release()` on every draft of a page, after the object they edit was deleted. */
 export function releaseAll(drafts: readonly { readonly release: () => void }[]): void {
   for (const draft of drafts) draft.release();

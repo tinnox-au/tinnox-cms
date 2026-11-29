@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { savesPending, type AnyDraftSave } from '../hooks/useDraftSave.ts';
 import { cx } from './cx.ts';
 import { IconButton } from './IconButton.tsx';
 import { X } from './icons.ts';
@@ -26,9 +27,19 @@ export interface DialogProps {
   readonly footerStart?: ReactNode;
   /**
    * While true the dialog cannot be dismissed (no close button action, Escape or backdrop),
-   * for the seconds a save is in flight.
+   * for the seconds a save is in flight. A dialog that saves through `useDraftSave` gives
+   * `drafts` instead.
    */
   readonly busy?: boolean;
+  /**
+   * The drafts this dialog saves, the results of `useDraftSave` (hooks/useDraftSave.ts). While a
+   * save of one of them has not answered, the dialog cannot be dismissed (close button, Escape,
+   * backdrop) and the browser asks before a reload or a closed tab (FCX-04). It never holds a
+   * navigation inside the portal: a router takes one blocker, which an `EditorPage` or a page's
+   * own guard (the media library's uploads) already holds, and the modal leaves only the
+   * browser's Back as a way out; an answer after the page has gone is dropped by the hook.
+   */
+  readonly drafts?: readonly AnyDraftSave[];
   /** Drops the body padding, for a body that brings its own edge-to-edge layout. */
   readonly flush?: boolean;
   readonly className?: string;
@@ -68,6 +79,7 @@ export function Dialog({
   footer,
   footerStart,
   busy = false,
+  drafts,
   flush = false,
   className,
   testId,
@@ -91,15 +103,29 @@ export function Dialog({
     };
   }, [open]);
 
+  const saving = savesPending(drafts);
+  const held = busy || saving;
   const requestClose = () => {
-    if (!busy) onClose();
+    if (!held) onClose();
   };
+
+  // A reload or a closed tab would lose the answer of the save on its way: the browser asks.
+  useEffect(() => {
+    if (!saving) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [saving]);
 
   return (
     <ModalSurface
       open={open}
       onClose={onClose}
-      busy={busy}
+      busy={held}
       returnFocus={returnFocus}
       initialFocus={(dialog) =>
         dialog.querySelector<HTMLElement>('[data-autofocus]') ??
@@ -114,7 +140,7 @@ export function Dialog({
       // description is optional, so it is left off while it is gone.
       aria-labelledby={titleId}
       aria-describedby={mounted && description !== undefined ? descriptionId : undefined}
-      aria-busy={busy || undefined}
+      aria-busy={held || undefined}
       tabIndex={-1}
     >
       {mounted && (
@@ -135,7 +161,7 @@ export function Dialog({
               label="Close"
               tooltip={false}
               onClick={requestClose}
-              disabled={busy}
+              disabled={held}
             />
           </div>
           <div ref={bodyRef} className={cx('tx-dialog__body', flush && 'tx-dialog__body--flush')}>

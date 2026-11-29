@@ -2,6 +2,7 @@ import {
   useEffect,
   useRef,
   type DialogHTMLAttributes,
+  type KeyboardEvent,
   type MouseEvent,
   type PointerEvent,
   type ReactNode,
@@ -53,7 +54,10 @@ export type ModalSurfaceProps = ModalName &
      * closing the element itself. The parent decides, by setting `open`.
      */
     readonly onClose: () => void;
-    /** While true the modal cannot be dismissed (Escape or backdrop), for a save in flight. */
+    /**
+     * While true the modal cannot be dismissed (Escape, however often, or backdrop), for a save in
+     * flight; a close the browser makes itself is undone.
+     */
     readonly busy?: boolean;
     /** Where focus goes on close when the opener has gone (see `ReturnFocus`). Default `'opener'`. */
     readonly returnFocus?: ReturnFocus;
@@ -168,6 +172,16 @@ export function ModalSurface({
     requestClose();
   };
 
+  const onKeyDown = (event: KeyboardEvent<HTMLDialogElement>) => {
+    // While busy, Escape is refused before the browser sees it: Chromium skips the cancel
+    // event on a second Escape with no user activation between, and closes the element itself.
+    if (busy && event.key === 'Escape') {
+      event.preventDefault();
+      return;
+    }
+    keepTabInside(event);
+  };
+
   const onNativeClose = () => {
     // The close event arrives after the fact. One caused by this component is expected;
     // any other means the browser closed the element itself (a second Escape in Chromium),
@@ -176,7 +190,13 @@ export function ModalSurface({
       closedByCode.current = false;
       return;
     }
-    if (open) onClose();
+    if (!open) return;
+    // A save is still on its way: the modal is not dismissed, so put it back.
+    if (busy) {
+      ref.current?.showModal();
+      return;
+    }
+    onClose();
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDialogElement>) => {
@@ -195,7 +215,7 @@ export function ModalSurface({
       ref={ref}
       onCancel={onCancel}
       onClose={onNativeClose}
-      onKeyDown={keepTabInside}
+      onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       onClick={onClick}
     >

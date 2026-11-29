@@ -1,6 +1,7 @@
 import type { FolderDto } from '@tinnox/contracts';
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../api/index.ts';
+import { useOpening } from '../../../hooks/useOpening.ts';
 import { countOf } from '../../../lib/bulkOutcome.ts';
 import { folderNameProblem } from '../../../lib/folderChoice.ts';
 import {
@@ -12,7 +13,7 @@ import {
   TextInput,
   useToast,
 } from '../../../ui/index.ts';
-import { useRowFocusReturn, type FoldersResource } from '../../shared/index.ts';
+import { useNewFolder, useRowFocusReturn, type FoldersResource } from '../../shared/index.ts';
 import { folderChipFocus } from './FolderChips.tsx';
 import './mediaLibrary.css';
 
@@ -51,10 +52,22 @@ export function FolderNameDialog({ target, folders, onClose, onDone }: FolderNam
   }
   const current = target ?? held;
   const renaming = current?.mode === 'rename' ? current.folder : null;
+  // A new folder is created through the shared create (`useNewFolder`, adoption plan step 41);
+  // the rename still keeps its own busy flag until this dialog moves with step 41a.
+  const newFolder = useNewFolder(folders, {
+    subject: useOpening(open),
+    onCreated: (folder) => {
+      onClose();
+      onDone(folder, 'create');
+      toast.success(`Folder ${folder.name} created`);
+    },
+  });
+  const working = busy || newFolder.pending;
+  const shownError = error ?? newFolder.failure?.error ?? null;
 
   const submit = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (busy || current === null) return;
+    if (working || current === null) return;
     const others = folders.folders.filter((folder) => folder.id !== renaming?.id);
     const found = folderNameProblem(name, others);
     setProblem(found);
@@ -64,20 +77,19 @@ export function FolderNameDialog({ target, folders, onClose, onDone }: FolderNam
       onClose();
       return;
     }
-    setBusy(true);
     setError(null);
+    if (renaming === null) {
+      newFolder.submit(trimmed);
+      return;
+    }
+    setBusy(true);
     try {
-      const folder =
-        renaming === null
-          ? await folders.createFolder(trimmed)
-          : await api.renameFolder(renaming.id, trimmed);
-      if (renaming !== null) folders.reload();
+      const folder = await api.renameFolder(renaming.id, trimmed);
+      folders.reload();
       setBusy(false);
       onClose();
       onDone(folder, current.mode);
-      toast.success(
-        renaming === null ? `Folder ${folder.name} created` : `Folder renamed to ${folder.name}`,
-      );
+      toast.success(`Folder renamed to ${folder.name}`);
     } catch (thrown) {
       setBusy(false);
       setError(thrown);
@@ -91,6 +103,7 @@ export function FolderNameDialog({ target, folders, onClose, onDone }: FolderNam
       onClose={onClose}
       size="sm"
       busy={busy}
+      drafts={[newFolder]}
       title={renaming === null ? 'New folder' : 'Rename folder'}
       description={
         renaming === null
@@ -99,14 +112,14 @@ export function FolderNameDialog({ target, folders, onClose, onDone }: FolderNam
       }
       footer={
         <>
-          <Button onClick={onClose} aria-disabled={busy || undefined}>
+          <Button onClick={onClose} aria-disabled={working || undefined}>
             Cancel
           </Button>
           <Button
             variant="primary"
             type="submit"
             form={formId}
-            busy={busy}
+            busy={working}
             data-testid="media-library-folder-save"
           >
             {renaming === null ? 'Create folder' : 'Rename folder'}
@@ -131,9 +144,9 @@ export function FolderNameDialog({ target, folders, onClose, onDone }: FolderNam
             />
           )}
         </Field>
-        {error !== null && (
+        {shownError !== null && (
           <ErrorNotice
-            error={error}
+            error={shownError}
             title={renaming === null ? 'The folder was not created' : 'The folder was not renamed'}
           />
         )}

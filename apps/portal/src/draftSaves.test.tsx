@@ -6,7 +6,9 @@
  *   - the form takes no input while its save is pending, also after its tab or step came back;
  *   - the answer settles the draft that was sent, and leaving no longer asks;
  *   - a failed save keeps the draft, says so, and leaving still asks;
- *   - leaving while the save is pending asks first;
+ *   - leaving while the save is pending asks first (a page with an EditorPage);
+ *   - while the save is pending a reload asks first, and a dialog it is saved from is not
+ *     dismissed by Escape or its close button (`Dialog`'s `drafts`);
  *   - an answer that arrives after the page was left changes nothing on the page, and still
  *     refreshes what the whole app holds (the push plan).
  * What a person cannot do, changing the draft while its save is pending, is tested on the hook
@@ -15,8 +17,9 @@
  * Which forms exist is not written down here: the files of apps/portal/src that call
  * `useDraftSave` are read, and a call with no row fails the coverage tests below.
  */
-import { Link, Outlet, createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { Link, Outlet, createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { userEvent } from 'vitest/browser';
 import { cleanup, render, type RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
 import { DRAFT_SAVE_CASES, type DraftSaveCase } from './draftSaves.test-support.tsx';
@@ -105,6 +108,11 @@ const SHELL: ShellContextValue = {
   announcePage: () => undefined,
 };
 
+/** Where a save led that opens another page (a created object's editor). */
+function Landed() {
+  return <p>Landed on {useLocation().pathname}</p>;
+}
+
 /** A link out of the page, as the sidebar has, and somewhere for it to lead. */
 function Around() {
   return (
@@ -127,6 +135,7 @@ async function open(row: DraftSaveCase) {
         children: [
           { path: row.path, element: row.element() },
           { path: '/elsewhere', element: <p>Somewhere else</p> },
+          { path: '*', element: <Landed /> },
         ],
       },
     ],
@@ -300,6 +309,15 @@ describe('every form that saves through useDraftSave has a row (step 41)', () =>
     }
   });
 
+  it('a form with no EditorPage around it asks before leaving only while it is being saved', () => {
+    // Nothing holds a navigation there once the save has answered (draft-save-map.ts, Dialogs a).
+    expect(
+      ROWS.filter(({ row }) => row.pageGuard === false && row.guard !== 'pending').map(
+        ({ row }) => row.name,
+      ),
+    ).toEqual([]);
+  });
+
   it('names every row once', () => {
     const names = ROWS.map(({ row }) => row.name);
     expect(names.length).toBe(new Set(names).size);
@@ -354,6 +372,11 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     expect(held.all()).toHaveLength(1);
 
     await leavePage(row, screen, router);
+    if (row.leavesUnsaved === true) {
+      // The answer went into another form of the page: leaving asks about that one, not this.
+      await expect.element(leaveDialog(screen).getByText(/are not saved/)).toBeVisible();
+      await leaveDialog(screen).getByRole('button', { name: 'Leave and discard changes' }).click();
+    }
     await expect.element(screen.getByText('Somewhere else')).toBeVisible();
     await expect.element(leaveDialog(screen)).not.toBeInTheDocument();
   });
@@ -371,7 +394,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       }),
     );
     await expect.element(screen.getByText(row.failureTitle)).toBeVisible();
-    expect(row.read(screen)).toBe(submitted);
+    expect(row.read(screen)).toBe(row.afterFailure?.(submitted) ?? submitted);
     expect(row.unsaved(screen)).toBe(true);
     await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
 
@@ -389,18 +412,56 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     expect(row.read(screen)).toBe(submitted);
   });
 
-  it('FCX-04: leaving while its save is pending asks first', async () => {
-    const { screen, router } = await open(row);
+  // A dialog on a page with no EditorPage holds no navigation of the router (one blocker per
+  // router, scripts/lib/draft-save-map.ts, Dialogs a): the next case is what holds its save.
+  if (row.pageGuard !== false) {
+    it('FCX-04: leaving while its save is pending asks first', async () => {
+      const { screen, router } = await open(row);
+      const submitted = await changeAndSave(row, screen);
+
+      await leavePage(row, screen, router);
+      await expect.element(leaveDialog(screen)).toBeVisible();
+      await expect.element(leaveDialog(screen).getByText(/still being saved/)).toBeVisible();
+      await leaveDialog(screen).getByRole('button', { name: 'Stay on this page' }).click();
+      await expect.element(leaveDialog(screen)).not.toBeVisible();
+      expect(router.state.location.pathname).not.toBe('/elsewhere');
+      expect(row.read(screen)).toBe(submitted);
+      await expect.element(row.saveButton(screen)).toHaveAttribute('aria-busy', 'true');
+    });
+  }
+
+  it('FCX-04: while its save is pending a reload asks first, and a dialog it is saved from stays open', async () => {
+    const { screen } = await open(row);
     const submitted = await changeAndSave(row, screen);
 
-    await leavePage(row, screen, router);
-    await expect.element(leaveDialog(screen)).toBeVisible();
-    await expect.element(leaveDialog(screen).getByText(/still being saved/)).toBeVisible();
-    await leaveDialog(screen).getByRole('button', { name: 'Stay on this page' }).click();
-    await expect.element(leaveDialog(screen)).not.toBeVisible();
-    expect(router.state.location.pathname).not.toBe('/elsewhere');
-    expect(row.read(screen)).toBe(submitted);
+    const reload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(reload);
+    expect(
+      reload.defaultPrevented,
+      `${row.name}: a reload while the save is pending must ask first: give the form to <EditorPage drafts> or <Dialog drafts>`,
+    ).toBe(true);
+
+    const dialog = row.saveButton(screen).element().closest('dialog');
+    if (dialog === null) {
+      // Only a dialog's own `drafts` hold its save, so a form on a page must have its EditorPage.
+      expect(
+        row.pageGuard,
+        `${row.name}: \`pageGuard: false\` is only for a form saved from a <Dialog drafts>; this one is saved on the page, so give its form to <EditorPage drafts={[form]}> and drop \`pageGuard\``,
+      ).not.toBe(false);
+      return;
+    }
+    const message = `${row.name}: the dialog it is saved from must not be dismissed while the save is pending: give the form to <Dialog drafts={[form]}> (or the picker's \`drafts\`) instead of a hand-set \`busy\``;
+    const close = dialog.querySelector('.tx-dialog__header button');
+    expect(close?.matches(':disabled'), message).toBe(true);
+    dialog.focus();
+    // More than once: Chromium closes the element itself on a second Escape (ModalSurface).
+    for (let press = 0; press < 3; press += 1) {
+      await userEvent.type(dialog, '{Escape}', { skipClick: true });
+      await settle();
+      expect(dialog.open, message).toBe(true);
+    }
     await expect.element(row.saveButton(screen)).toHaveAttribute('aria-busy', 'true');
+    expect(row.read(screen)).toBe(submitted);
   });
 
   it('an answer that arrives after the page was left changes nothing on it, and still refreshes the push plan', async () => {
@@ -408,7 +469,9 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     await changeAndSave(row, screen);
 
     await leavePage(row, screen, router);
-    await leaveDialog(screen).getByRole('button', { name: 'Leave and discard changes' }).click();
+    if (row.pageGuard !== false) {
+      await leaveDialog(screen).getByRole('button', { name: 'Leave and discard changes' }).click();
+    }
     await expect.element(screen.getByText('Somewhere else')).toBeVisible();
     refreshPush.mockClear();
 

@@ -28,6 +28,8 @@ import {
   FolderSelect,
   TagPicker,
   type FoldersResource,
+  type NewFolderForm,
+  type NewTagForm,
   type TagsResource,
 } from '../../shared/index.ts';
 import { DurationStepper } from './DurationStepper.tsx';
@@ -48,6 +50,12 @@ export interface MediaDetailFormProps {
   readonly onSubmit: () => void;
   readonly tags: TagsResource;
   readonly folders: FoldersResource;
+  /**
+   * A tag and a folder being created in the pickers, kept by the page (`useNewTag`,
+   * `useNewFolder`): each joins the draft when it answers. Left out, nothing can be created.
+   */
+  readonly newTag?: NewTagForm;
+  readonly newFolder?: NewFolderForm;
   readonly limits: Pick<Limits, 'minImageItemDurationMs' | 'maxImageItemDurationMs'>;
   /** While a save runs the fields stay as they are but cannot be changed. */
   readonly saving: boolean;
@@ -78,6 +86,8 @@ export function MediaDetailForm({
   onSubmit,
   tags,
   folders,
+  newTag,
+  newFolder,
   limits,
   saving,
   readOnly,
@@ -349,7 +359,7 @@ export function MediaDetailForm({
                 folders={folders}
                 value={draft.folderId}
                 disabled={locked}
-                allowCreate={!readOnly}
+                create={readOnly ? undefined : newFolder}
                 testId="media-detail-folder"
                 onChange={(folderId) => {
                   onChange('folderId', { ...draft, folderId });
@@ -366,7 +376,7 @@ export function MediaDetailForm({
                 collapsible
                 disabled={locked}
                 readOnly={readOnly}
-                allowCreate={!readOnly}
+                create={readOnly ? undefined : newTag}
                 testId="media-detail-tags"
                 onChange={(tagIds) => {
                   onChange('tagIds', { ...draft, tagIds });

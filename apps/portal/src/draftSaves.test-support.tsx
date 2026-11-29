@@ -14,6 +14,7 @@ import type {
   AppDto,
   DeliveryStatusView,
   DisplayDto,
+  FolderDto,
   LayoutDto,
   MediaDto,
   MediaUsageResponse,
@@ -25,20 +26,32 @@ import type {
   SiteDto,
   TagDto,
 } from '@tinnox/contracts';
-import type { ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import type { createMemoryRouter } from 'react-router-dom';
 import { expect, vi } from 'vitest';
 import { userEvent, type Locator } from 'vitest/browser';
 import type { RenderResult } from 'vitest-browser-react';
 import { api } from './api/index.ts';
 import { AppEditor } from './features/apps/AppEditor.tsx';
+import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { DisplayDetailPage } from './features/displays/DisplayDetailPage.tsx';
 import { DisplayWizardPage } from './features/displays/DisplayWizardPage.tsx';
+import { ScreensList } from './features/displays/list/ScreensList.tsx';
+import { CreateLayoutDialog } from './features/layouts/CreateLayoutDialog.tsx';
 import { LayoutEditor } from './features/layouts/LayoutEditor.tsx';
+import { AddToPlaylist } from './features/media/library/AddToPlaylist.tsx';
 import { MediaDetailPage } from './features/media/MediaDetailPage.tsx';
 import { PlaylistEditor } from './features/playlists/editor/PlaylistEditor.tsx';
+import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
+import { NewPlaylistDialog } from './features/playlists/list/NewPlaylistDialog.tsx';
+import { CreateScheduleDialog } from './features/schedules/CreateScheduleDialog.tsx';
 import { ScheduleEditor } from './features/schedules/ScheduleEditor.tsx';
+import { MoveToFolderDialog } from './features/shared/MoveToFolderDialog.tsx';
+import { TagsDialog } from './features/shared/TagsDialog.tsx';
+import { useFolders } from './features/shared/useFolders.ts';
+import { useTags } from './features/shared/useTags.ts';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
+import { APP_TYPE_LABELS } from './lib/apps.ts';
 import { ID, media } from './lib/mediaLibrary.test-support.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
@@ -112,6 +125,23 @@ export interface DraftSaveCase {
    * Back does: the dialog makes the rest of the page, the link included, take no input.
    */
   readonly leave?: (screen: RenderResult, router: Router) => Promise<void>;
+  /**
+   * The form is saved from a dialog on a page with no EditorPage (a list page): nothing asks
+   * before a navigation of the router (scripts/lib/draft-save-map.ts, Dialogs a), so `guard` is
+   * 'pending', and the dialog is what holds the save: Escape, its close button and a reload.
+   */
+  readonly pageGuard?: false;
+  /**
+   * The answer goes into another form of the page (a created tag joins the screen's tags), so
+   * leaving once it has answered asks about that form's unsaved changes.
+   */
+  readonly leavesUnsaved?: true;
+  /**
+   * What the form shows once its save failed, from what `read` gave when it was sent. Without
+   * it, what was sent: the draft is kept. A bulk dialog lists what failed in place of the
+   * choices (which it keeps, for "Try again"), so its `read` gives the names listed then.
+   */
+  readonly afterFailure?: (sent: string) => string;
   /** What a person sees once the save went through, beyond "no unsaved changes". */
   readonly settled?: (screen: RenderResult) => Promise<void>;
   /**
@@ -367,6 +397,180 @@ const chosenRows = (rows: Locator) =>
 /** A header status that says "Unsaved changes" through `data-dirty`. */
 const saysUnsaved = (status: Locator) => status.element().getAttribute('data-dirty') === 'true';
 
+const noop = () => undefined;
+const leaveByRouter = async (_screen: RenderResult, router: Router) => {
+  await afterPaint();
+  await router.navigate('/elsewhere');
+};
+/** `primary` while it is on screen, else `fallback`: a control that a step replaces. */
+const either = (primary: Locator, fallback: Locator): Locator =>
+  primary.query() === null ? fallback : primary;
+/** The value of a text field, or '' while it is not on screen. */
+const typedIn = (locator: Locator): string => {
+  const input = locator.query();
+  return input instanceof HTMLInputElement ? input.value : '';
+};
+/** Whether a button is on screen, visible and offered (not `aria-disabled`). */
+const offered = (locator: Locator): boolean => {
+  const button = locator.query();
+  return (
+    button !== null && button.checkVisibility() && button.getAttribute('aria-disabled') !== 'true'
+  );
+};
+/** Which options of a list box are on, as a person sees them: `x` on, `-` off. */
+const selectedOptions = (options: Locator) =>
+  options
+    .elements()
+    .map((option) => (option.getAttribute('aria-selected') === 'true' ? 'x' : '-'))
+    .join('');
+/** The names of the items a failure list (`BulkFailures`) shows, or null when none is shown. */
+const failedNames = (screen: RenderResult): string | null => {
+  const list = screen.container.querySelector('.tx-shared-failures');
+  if (list === null) return null;
+  return [...list.querySelectorAll('.tx-strong')].map((name) => name.textContent).join(', ');
+};
+/** What the server answers `POST` of a tag or a folder, kept for the list read after it. */
+function createdKept<T>(base: readonly T[]) {
+  const created: T[] = [];
+  return {
+    list: () => Promise.resolve([...base, ...created]),
+    keep:
+      (held: HeldReads<unknown>) =>
+      async (...args: readonly unknown[]) => {
+        const answer = (await held.read(...args)) as T;
+        created.push(answer);
+        return answer;
+      },
+  };
+}
+const ATRIUM_TAG = (args: readonly unknown[]): TagDto => ({
+  id: ID(6),
+  scope: 'display',
+  name: String(bodyOf(args, 0)['name']),
+  colour: 'teal',
+  usageCount: 0,
+});
+const MENUS: FolderDto = { id: ID(40), name: 'Menus', itemCount: 3 };
+const WINTER = (args: readonly unknown[]): FolderDto => ({
+  id: ID(41),
+  name: String(args[0]),
+  itemCount: 0,
+});
+
+/** A dialog open as its page opens it, closed by its own `onClose` (Cancel, Escape, close button). */
+function Opened({
+  dialog,
+}: {
+  readonly dialog: (open: boolean, onClose: () => void) => ReactElement;
+}) {
+  const [open, setOpen] = useState(true);
+  return dialog(open, () => {
+    setOpen(false);
+  });
+}
+
+/** The screens list's "Edit tags", for the tags dialog's two forms. */
+function TagsDialogHost() {
+  const tags = useTags('display');
+  const [open, setOpen] = useState(true);
+  return (
+    <TagsDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+      }}
+      items={[DISPLAY]}
+      tags={tags}
+      testId="screens-tags"
+    />
+  );
+}
+function serveTagsDialog(held: HeldReads<unknown>) {
+  const tags = createdKept([LOBBY_TAG, FOYER_TAG]);
+  vi.mocked(api.listTags).mockImplementation(tags.list);
+  vi.mocked(api.createTag).mockImplementation(tags.keep(held));
+  vi.mocked(api.patchDisplay).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
+}
+
+/** The media library's "Move to folder", for the move dialog's two forms. */
+function MoveHost() {
+  const folders = useFolders();
+  const [open, setOpen] = useState(true);
+  return (
+    <MoveToFolderDialog
+      open={open}
+      onClose={() => {
+        setOpen(false);
+      }}
+      items={[{ id: IMAGE.id, name: IMAGE.name, folderId: null }]}
+      folders={folders}
+      testId="media-library-move-dialog"
+    />
+  );
+}
+function serveMoveDialog(held: HeldReads<unknown>) {
+  const folders = createdKept([MENUS]);
+  vi.mocked(api.listFolders).mockImplementation(folders.list);
+  vi.mocked(api.createFolder).mockImplementation(folders.keep(held));
+  vi.mocked(api.patchMedia).mockImplementation(
+    (...args) => held.read(...args) as Promise<MediaDto>,
+  );
+}
+
+/** The playlists list's "Assign to screens", opened on the first playlist. */
+function AssignHost() {
+  const [playlist, setPlaylist] = useState<PlaylistSummaryDto | null>(PLAYLISTS[0] ?? null);
+  return (
+    <AssignToScreens
+      playlist={playlist}
+      onClose={() => {
+        setPlaylist(null);
+      }}
+      onAssigned={noop}
+    />
+  );
+}
+
+/** The media library's "Add to playlist", opened on one image. */
+function AddToPlaylistHost() {
+  const [file, setFile] = useState<MediaDto | null>(IMAGE);
+  return (
+    <AddToPlaylist
+      media={file}
+      onClose={() => {
+        setFile(null);
+      }}
+      onAdded={noop}
+    />
+  );
+}
+
+/** The media details page, with the folders and tags the inline creates add to. */
+function serveMediaPage(held: HeldReads<unknown>) {
+  vi.mocked(api.getMedia).mockResolvedValue(IMAGE);
+  vi.mocked(api.getMediaUsage).mockResolvedValue(NO_USAGE);
+  vi.mocked(api.listTags).mockResolvedValue([]);
+  const folders = createdKept([MENUS]);
+  vi.mocked(api.listFolders).mockImplementation(folders.list);
+  vi.mocked(api.createFolder).mockImplementation(folders.keep(held));
+  vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+  vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
+  vi.mocked(api.replacePlaylist).mockImplementation(
+    (...args) => held.read(...args) as Promise<PlaylistDto>,
+  );
+}
+
+/** A screen picker of "Assign to screens": the screens and their statuses. */
+function serveScreenPicker(held: HeldReads<unknown>) {
+  vi.mocked(api.listDisplays).mockResolvedValue([DISPLAY]);
+  vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+  vi.mocked(api.patchDisplay).mockImplementation(
+    (...args) => held.read(...args) as Promise<DisplayDto>,
+  );
+}
+
 /**
  * One entry for each source file of apps/portal/src that calls `useDraftSave`, with a row for
  * each form the file calls it for.
@@ -472,6 +676,45 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       unsaved: (screen) => saysUnsaved(screen.getByTestId('media-detail-save-state')),
       failureTitle: 'The changes were not saved',
       // Only a new availability window changes what a push would send; the name does not.
+      refreshesPush: false,
+      guard: 'unsaved',
+    },
+    {
+      // The small "New folder" form left open: a folder made during the save could not become
+      // the file's folder, so it takes nothing until the save answers.
+      form: 'form',
+      name: 'the media details page with "New folder" open',
+      path: '/media/:id',
+      at: `/media/${IMAGE.id}`,
+      element: () => <MediaDetailPage />,
+      serve: (held) => {
+        vi.mocked(api.getMedia).mockResolvedValue(IMAGE);
+        vi.mocked(api.getMediaUsage).mockResolvedValue(NO_USAGE);
+        vi.mocked(api.listTags).mockResolvedValue([]);
+        vi.mocked(api.listFolders).mockResolvedValue([]);
+        vi.mocked(api.patchMedia).mockImplementation(
+          (...args) => held.read(...args) as Promise<MediaDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('media-detail-name'),
+      formRoot: (screen) => screen.getByTestId('media-detail-form'),
+      freeWhilePending: ['[data-testid="media-detail-cancel"]'],
+      change: async (screen) => {
+        await screen.getByTestId('media-detail-folder-new').click();
+        await screen.getByTestId('media-detail-folder-form-name').fill('Winter');
+        await screen.getByTestId('media-detail-name').fill('Winter poster');
+      },
+      // Another folder name, and Enter, which creates the folder.
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-detail-folder-form-name'), ' 2{Enter}'),
+      read: (screen) =>
+        `${valueOf(screen.getByTestId('media-detail-name'))} ${typedIn(
+          screen.getByTestId('media-detail-folder-form-name'),
+        )}`,
+      saveButton: (screen) => screen.getByTestId('media-detail-save'),
+      answer: (args) => ({ ...IMAGE, ...bodyOf(args, 1) }),
+      unsaved: (screen) => saysUnsaved(screen.getByTestId('media-detail-save-state')),
+      failureTitle: 'The changes were not saved',
       refreshesPush: false,
       guard: 'unsaved',
     },
@@ -892,6 +1135,621 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         await screen.getByTestId('screen-wizard-content-back').click();
         await screen.getByTestId('screen-wizard-step-content').getByRole('button').click();
       },
+    },
+  ],
+  'features/apps/CreateAppDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Create app',
+      path: '/apps',
+      at: '/apps',
+      element: () => (
+        <Opened dialog={(open, onClose) => <CreateAppDialog open={open} onClose={onClose} />} />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createApp).mockImplementation(
+          (...args) => held.read(...args) as Promise<AppDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('apps-create-name'),
+      formRoot: (screen) => screen.getByTestId('apps-create-dialog'),
+      change: (screen) => screen.getByTestId('apps-create-name').fill('Foyer clock'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('apps-create-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('apps-create-name')),
+      saveButton: (screen) => screen.getByTestId('apps-create-submit'),
+      // The answer of `POST /api/apps`: a new app with the name that was sent.
+      answer: (args) => ({ ...APP, id: ID(30), name: bodyOf(args, 0)['name'] }),
+      unsaved: (screen) => {
+        const name = screen.getByTestId('apps-create-name').query();
+        return name instanceof HTMLInputElement && name.value !== APP_TYPE_LABELS.clock;
+      },
+      failureTitle: 'The app was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The editor of the new app opens.
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /apps/${ID(30)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/schedules/CreateScheduleDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Create schedule',
+      path: '/schedules',
+      at: '/schedules',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => <CreateScheduleDialog open={open} onClose={onClose} />}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        vi.mocked(api.createSchedule).mockImplementation(
+          (...args) => held.read(...args) as Promise<ScheduleDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('schedules-create-name'),
+      formRoot: (screen) => screen.getByTestId('schedule-create-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('schedules-create-name').fill('Shop weekend');
+        await screen.getByTestId('schedules-create-playlist').selectOptions('Foyer loop');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('schedules-create-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('schedules-create-name')),
+      saveButton: (screen) => screen.getByTestId('schedules-create-submit'),
+      answer: (args) => ({ ...SCHEDULE, id: ID(31), name: bodyOf(args, 0)['name'] }),
+      unsaved: (screen) => typedIn(screen.getByTestId('schedules-create-name')) !== '',
+      failureTitle: 'The schedule was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /schedules/${ID(31)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/layouts/CreateLayoutDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Create layout',
+      path: '/layouts',
+      at: '/layouts',
+      element: () => (
+        <Opened dialog={(open, onClose) => <CreateLayoutDialog open={open} onClose={onClose} />} />
+      ),
+      serve: (held) => {
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        vi.mocked(api.createLayout).mockImplementation(
+          (...args) => held.read(...args) as Promise<LayoutDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('layouts-create-name'),
+      formRoot: (screen) => screen.getByTestId('layout-create-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('layouts-create-name').fill('Foyer strip');
+        await screen.getByTestId('layouts-create-main').selectOptions('Foyer loop');
+        await screen.getByTestId('layouts-create-band').selectOptions('Menu board');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('layouts-create-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('layouts-create-name')),
+      saveButton: (screen) => screen.getByTestId('layouts-create-submit'),
+      answer: (args) => ({ ...LAYOUT, id: ID(32), name: bodyOf(args, 0)['name'] }),
+      unsaved: (screen) => typedIn(screen.getByTestId('layouts-create-name')) !== '',
+      failureTitle: 'The layout was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /layouts/${ID(32)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/playlists/list/NewPlaylistDialog.tsx': [
+    {
+      form: 'form',
+      name: 'New playlist',
+      path: '/playlists',
+      at: '/playlists',
+      element: () => (
+        <Opened dialog={(open, onClose) => <NewPlaylistDialog open={open} onClose={onClose} />} />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createPlaylist).mockImplementation(
+          (...args) => held.read(...args) as Promise<{ id: string }>,
+        );
+      },
+      field: (screen) => screen.getByTestId('playlists-new-name'),
+      formRoot: (screen) => screen.getByRole('dialog', { name: 'New playlist' }),
+      change: (screen) => screen.getByTestId('playlists-new-name').fill('Winter loop'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('playlists-new-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('playlists-new-name')),
+      saveButton: (screen) => screen.getByTestId('playlists-new-submit'),
+      answer: () => ({ id: ID(33) }),
+      unsaved: (screen) => typedIn(screen.getByTestId('playlists-new-name')) !== '',
+      failureTitle: 'The playlist was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      settled: async (screen) => {
+        await expect.element(screen.getByText(`Landed on /playlists/${ID(33)}`)).toBeVisible();
+      },
+    },
+  ],
+  'features/shared/useTags.ts': [
+    {
+      form: 'form',
+      name: 'the tags dialog: creating a tag',
+      path: '/screens',
+      at: '/screens',
+      element: () => <TagsDialogHost />,
+      serve: serveTagsDialog,
+      field: (screen) => screen.getByTestId('screens-tags-checklist-search'),
+      formRoot: (screen) => screen.getByTestId('screens-tags'),
+      change: (screen) => screen.getByTestId('screens-tags-checklist-search').fill('Atrium'),
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('screens-tags-checklist-search'), 'X'),
+      read: (screen) => typedIn(screen.getByTestId('screens-tags-checklist-search')),
+      saveButton: (screen) => screen.getByTestId('screens-tags-checklist-create-button'),
+      answer: ATRIUM_TAG,
+      // The typed name is not a tag yet: "Create tag" is offered.
+      unsaved: (screen) => screen.getByTestId('screens-tags-checklist-create').query() !== null,
+      failureTitle: 'The tag was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The new tag is turned on for the screen, and the search starts again.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByRole('option', { name: /Atrium/ }))
+          .toHaveAttribute('aria-selected', 'true');
+      },
+      shownAfterSave: () => '',
+    },
+    {
+      ...screenPage('tags'),
+      form: 'form',
+      name: 'the screen page: Tags tab, creating a tag',
+      serve: (held) => {
+        serveScreenPage(held);
+        const tags = createdKept([LOBBY_TAG, FOYER_TAG]);
+        vi.mocked(api.listTags).mockImplementation(tags.list);
+        vi.mocked(api.createTag).mockImplementation(tags.keep(held));
+      },
+      field: (screen) => screen.getByTestId('screen-detail-tag-picker-checklist-search'),
+      formRoot: (screen) => screen.getByTestId('screen-detail-tag-picker-checklist'),
+      change: (screen) =>
+        screen.getByTestId('screen-detail-tag-picker-checklist-search').fill('Atrium'),
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('screen-detail-tag-picker-checklist-search'), 'X'),
+      read: (screen) => typedIn(screen.getByTestId('screen-detail-tag-picker-checklist-search')),
+      saveButton: (screen) =>
+        screen.getByTestId('screen-detail-tag-picker-checklist-create-button'),
+      answer: ATRIUM_TAG,
+      unsaved: (screen) =>
+        screen.getByTestId('screen-detail-tag-picker-checklist-create').query() !== null,
+      failureTitle: 'The tag was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      // The new tag joins the screen's tags, which are then unsaved.
+      leavesUnsaved: true,
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('screen-detail-tag-picker-chosen').getByText('Atrium'))
+          .toBeVisible();
+      },
+      shownAfterSave: () => '',
+    },
+  ],
+  'features/shared/useFolders.ts': [
+    {
+      form: 'form',
+      name: 'the move dialog: creating a folder',
+      path: '/media',
+      at: '/media',
+      element: () => <MoveHost />,
+      serve: serveMoveDialog,
+      // "New folder" opens the small form, whose name field takes its place.
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-new-form-name'),
+          screen.getByTestId('media-library-move-dialog-new'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-library-move-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('media-library-move-dialog-new').click();
+        await screen.getByTestId('media-library-move-dialog-new-form-name').fill('Winter');
+      },
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-library-move-dialog-new-form-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('media-library-move-dialog-new-form-name')),
+      saveButton: (screen) => screen.getByTestId('media-library-move-dialog-new-form-create'),
+      answer: WINTER,
+      unsaved: (screen) =>
+        typedIn(screen.getByTestId('media-library-move-dialog-new-form-name')) !== '',
+      failureTitle: 'The folder was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The small form closes and the new folder is where the file goes.
+      settled: async (screen) => {
+        await expect.element(screen.getByRole('radio', { name: /Winter/ })).toBeChecked();
+      },
+      shownAfterSave: () => '',
+    },
+    {
+      form: 'form',
+      name: 'the media details page: creating a folder',
+      path: '/media/:id',
+      at: `/media/${IMAGE.id}`,
+      element: () => <MediaDetailPage />,
+      serve: (held) => {
+        serveMediaPage(held);
+      },
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-detail-folder-form-name'),
+          screen.getByTestId('media-detail-folder-new'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-detail-folder-form'),
+      freeWhilePending: ['[data-testid="media-detail-cancel"]'],
+      change: async (screen) => {
+        await screen.getByTestId('media-detail-folder-new').click();
+        await screen.getByTestId('media-detail-folder-form-name').fill('Winter');
+      },
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-detail-folder-form-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('media-detail-folder-form-name')),
+      saveButton: (screen) => screen.getByTestId('media-detail-folder-form-create'),
+      answer: WINTER,
+      unsaved: (screen) => typedIn(screen.getByTestId('media-detail-folder-form-name')) !== '',
+      failureTitle: 'The folder was not created',
+      refreshesPush: false,
+      guard: 'pending',
+      // The new folder becomes the file's folder in the draft, which is then unsaved.
+      leavesUnsaved: true,
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('media-detail-folder-control')).toHaveValue(ID(41));
+      },
+      shownAfterSave: () => '',
+    },
+  ],
+  'features/shared/TagsDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the tags dialog: saving the tags',
+      path: '/screens',
+      at: '/screens',
+      element: () => <TagsDialogHost />,
+      serve: serveTagsDialog,
+      field: (screen) => screen.getByRole('option', { name: 'First floor' }),
+      formRoot: (screen) => screen.getByTestId('screens-tags'),
+      change: (screen) => screen.getByRole('option', { name: 'First floor' }).click(),
+      changeAgain: (screen) => screen.getByRole('option', { name: 'Ground floor' }).click(),
+      // The ticks while the list is shown; the screens that failed once it lists them.
+      read: (screen) => failedNames(screen) ?? selectedOptions(screen.getByRole('option')),
+      // "Save tags", until the failure list replaces it with "Try again".
+      saveButton: (screen) =>
+        either(screen.getByTestId('screens-tags-save'), screen.getByTestId('screens-tags-retry')),
+      answer: (args) => ({ ...DISPLAY, tagIds: bodyOf(args, 1)['tagIds'] }),
+      // A change to save, or a failed screen to try again.
+      unsaved: (screen) =>
+        offered(screen.getByTestId('screens-tags-save')) ||
+        screen.getByTestId('screens-tags-retry').query() !== null,
+      failureTitle: 'The screen was not updated',
+      afterFailure: () => DISPLAY.name,
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+  ],
+  'features/shared/MoveToFolderDialog.tsx': [
+    {
+      form: 'form',
+      name: 'the move dialog: moving a file',
+      path: '/media',
+      at: '/media',
+      element: () => <MoveHost />,
+      serve: serveMoveDialog,
+      field: (screen) => screen.getByTestId('media-library-move-dialog-folder').first(),
+      formRoot: (screen) => screen.getByTestId('media-library-move-dialog'),
+      change: (screen) => screen.getByTestId('media-library-move-dialog-folder').first().click(),
+      changeAgain: (screen) => screen.getByTestId('media-library-move-dialog-root').click(),
+      read: (screen) =>
+        failedNames(screen) ??
+        chosenRows(screen.getByTestId(/^media-library-move-dialog-(root|folder)$/)),
+      // "Move here", until the failure list replaces it with "Try again".
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-confirm'),
+          screen.getByTestId('media-library-move-dialog-retry'),
+        ),
+      answer: (args) => ({ ...IMAGE, folderId: bodyOf(args, 1)['folderId'] }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('media-library-move-dialog-confirm')) ||
+        screen.getByTestId('media-library-move-dialog-retry').query() !== null,
+      failureTitle: 'The file was not moved',
+      afterFailure: () => IMAGE.name,
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+    {
+      // The small "New folder" form left open: a folder made during the move could not become
+      // the place chosen, so it takes nothing until the move answers.
+      form: 'form',
+      name: 'the move dialog: moving a file with "New folder" open',
+      path: '/media',
+      at: '/media',
+      element: () => <MoveHost />,
+      serve: serveMoveDialog,
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-new-form-name'),
+          screen.getByTestId('media-library-move-dialog-new'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-library-move-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('media-library-move-dialog-new').click();
+        await screen.getByTestId('media-library-move-dialog-new-form-name').fill('Winter');
+        await screen.getByTestId('media-library-move-dialog-folder').first().click();
+      },
+      // Another name, and Enter, which creates the folder.
+      changeAgain: (screen) =>
+        userEvent.type(screen.getByTestId('media-library-move-dialog-new-form-name'), ' 2{Enter}'),
+      read: (screen) =>
+        failedNames(screen) ??
+        `${chosenRows(screen.getByTestId(/^media-library-move-dialog-(root|folder)$/))} ${typedIn(
+          screen.getByTestId('media-library-move-dialog-new-form-name'),
+        )}`,
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('media-library-move-dialog-confirm'),
+          screen.getByTestId('media-library-move-dialog-retry'),
+        ),
+      answer: (args) => ({ ...IMAGE, folderId: bodyOf(args, 1)['folderId'] }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('media-library-move-dialog-confirm')) ||
+        screen.getByTestId('media-library-move-dialog-retry').query() !== null,
+      failureTitle: 'The file was not moved',
+      afterFailure: () => IMAGE.name,
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+  ],
+  'features/playlists/list/AssignToScreens.tsx': [
+    {
+      form: 'form',
+      name: 'the playlists list: assigning to screens',
+      path: '/playlists',
+      at: '/playlists',
+      element: () => <AssignHost />,
+      serve: serveScreenPicker,
+      field: (screen) => screen.getByTestId('playlists-assign-picker-option').first(),
+      formRoot: (screen) => screen.getByTestId('playlists-assign-picker'),
+      // The search chooses what the picker lists.
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: (screen) => screen.getByTestId('playlists-assign-picker-option').first().click(),
+      changeAgain: (screen) => screen.getByTestId('playlists-assign-picker-option').first().click(),
+      // The ticks while the picker is shown; the screens that failed once the result lists them.
+      read: (screen) => {
+        const failed = screen.container.querySelectorAll('[data-outcome="failed"] .tx-strong');
+        if (failed.length > 0) return [...failed].map((name) => name.textContent).join(', ');
+        return chosenRows(screen.getByTestId('playlists-assign-picker-option'));
+      },
+      // The picker's button, until the result replaces the picker with its "Try again".
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('playlists-assign-picker-confirm'),
+          screen.getByTestId('playlists-assign-retry'),
+        ),
+      answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('playlists-assign-picker-confirm')) ||
+        screen.getByTestId('playlists-assign-retry').query() !== null,
+      failureTitle: 'No screen was changed. The reason is next to each screen below.',
+      afterFailure: () => DISPLAY.name,
+      refreshesPush: true,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The result lists the screen as assigned.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId(`playlists-assign-row-${DISPLAY.id}`))
+          .toHaveAttribute('data-outcome', 'assigned');
+      },
+    },
+  ],
+  'features/playlists/editor/PushCard.tsx': [
+    {
+      form: 'assign',
+      name: 'the playlist editor: assigning to screens',
+      path: '/playlists/:id',
+      at: `/playlists/${PLAYLIST.id}`,
+      element: () => <PlaylistEditor initial={PLAYLIST} />,
+      serve: (held) => {
+        vi.mocked(api.listMedia).mockResolvedValue({
+          items: [IMAGE],
+          storage: { usedBytes: 0, limitBytes: 1_000_000 },
+        });
+        vi.mocked(api.listApps).mockResolvedValue([]);
+        vi.mocked(api.listTags).mockResolvedValue([]);
+        vi.mocked(api.listFolders).mockResolvedValue([]);
+        serveScreenPicker(held);
+      },
+      field: (screen) =>
+        either(
+          screen.getByTestId('playlist-editor-assign-picker-option').first(),
+          screen.getByTestId('playlist-editor-assign'),
+        ),
+      formRoot: (screen) => screen.getByTestId('playlist-editor-assign-picker'),
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: async (screen) => {
+        await screen.getByTestId('playlist-editor-assign').click();
+        await screen.getByTestId('playlist-editor-assign-picker-option').first().click();
+      },
+      changeAgain: (screen) =>
+        screen.getByTestId('playlist-editor-assign-picker-option').first().click(),
+      // The ticks while the picker is open; the screens that failed once the card lists them.
+      read: (screen) =>
+        failedNames(screen) ??
+        chosenRows(screen.getByTestId('playlist-editor-assign-picker-option')),
+      // The picker's button, and "Assign to screens" once the picker has closed.
+      saveButton: (screen) =>
+        either(
+          screen.getByTestId('playlist-editor-assign-picker-confirm'),
+          screen.getByTestId('playlist-editor-assign'),
+        ),
+      answer: (args) => ({ ...DISPLAY, ...bodyOf(args, 1) }),
+      unsaved: (screen) =>
+        offered(screen.getByTestId('playlist-editor-assign-picker-confirm')) ||
+        failedNames(screen) !== null,
+      failureTitle: 'The screen was not assigned',
+      afterFailure: () => DISPLAY.name,
+      refreshesPush: true,
+      guard: 'pending',
+      // The picker closes once the save went through.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('playlist-editor-assign-picker-option').first())
+          .not.toBeInTheDocument();
+      },
+      shownAfterSave: () => '',
+      leave: leaveByRouter,
+    },
+  ],
+  'features/displays/list/ScreensList.tsx': [
+    {
+      form: 'assignment',
+      name: 'the screens list: assigning a playlist',
+      path: '/screens',
+      at: '/screens',
+      element: () => <ScreensList />,
+      serve: (held) => {
+        vi.mocked(api.listDisplays).mockResolvedValue([DISPLAY]);
+        vi.mocked(api.listSites).mockResolvedValue([SITE]);
+        vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+        vi.mocked(api.listTags).mockResolvedValue([LOBBY_TAG, FOYER_TAG]);
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        vi.mocked(api.patchDisplay).mockImplementation(
+          (...args) => held.read(...args) as Promise<DisplayDto>,
+        );
+      },
+      field: (screen) =>
+        either(
+          screen.getByTestId('screens-assign-option').first(),
+          screen.getByRole('button', { name: 'Actions for Lobby' }),
+        ),
+      formRoot: (screen) => screen.getByTestId('screens-assign'),
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: async (screen) => {
+        await screen.getByRole('button', { name: 'Actions for Lobby' }).click();
+        await screen.getByRole('menuitem', { name: 'Assign content' }).click();
+        await screen.getByTestId('screens-assign-option').first().click();
+      },
+      changeAgain: (screen) => screen.getByTestId('screens-assign-option').nth(1).click(),
+      read: (screen) => chosenRows(screen.getByTestId('screens-assign-option')),
+      saveButton: (screen) => screen.getByTestId('screens-assign-confirm'),
+      answer: (args) => ({
+        ...DISPLAY,
+        assignedPlaylist: { id: bodyOf(args, 1)['assignedPlaylistId'], name: 'Foyer loop' },
+      }),
+      unsaved: (screen) => offered(screen.getByTestId('screens-assign-confirm')),
+      failureTitle: 'The playlist was not assigned',
+      refreshesPush: true,
+      guard: 'pending',
+      pageGuard: false,
+      // The picker closes once the save went through.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('screens-assign-option').first())
+          .not.toBeInTheDocument();
+      },
+      shownAfterSave: () => '',
+      leave: leaveByRouter,
+    },
+  ],
+  'features/media/library/AddToPlaylist.tsx': [
+    {
+      form: 'form',
+      name: 'the media library: adding a file to a playlist',
+      path: '/media',
+      at: '/media',
+      element: () => <AddToPlaylistHost />,
+      serve: (held) => {
+        vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
+        // The playlist is read afresh, then saved whole with the file at the end.
+        vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
+        vi.mocked(api.replacePlaylist).mockImplementation(
+          (...args) => held.read(...args) as Promise<PlaylistDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('media-library-playlist-picker-option').first(),
+      formRoot: (screen) => screen.getByTestId('media-library-playlist-picker'),
+      freeWhilePending: ['.tx-shared-picker-search'],
+      change: (screen) =>
+        screen.getByTestId('media-library-playlist-picker-option').first().click(),
+      changeAgain: (screen) =>
+        screen.getByTestId('media-library-playlist-picker-option').nth(1).click(),
+      read: (screen) => chosenRows(screen.getByTestId('media-library-playlist-picker-option')),
+      saveButton: (screen) => screen.getByTestId('media-library-playlist-picker-confirm'),
+      answer: () => PLAYLIST,
+      unsaved: (screen) => offered(screen.getByTestId('media-library-playlist-picker-confirm')),
+      failureTitle: 'The file was not added',
+      refreshesPush: true,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+    },
+  ],
+  'features/media/detail/useAddToPlaylist.tsx': [
+    {
+      form: 'form',
+      name: 'the media details page: adding the file to a playlist',
+      path: '/media/:id',
+      at: `/media/${IMAGE.id}`,
+      element: () => <MediaDetailPage />,
+      serve: serveMediaPage,
+      field: (screen) =>
+        either(
+          screen.getByTestId('media-detail-playlist-picker-option').first(),
+          screen.getByTestId('media-detail-add-to-playlist'),
+        ),
+      formRoot: (screen) => screen.getByTestId('media-detail-playlist-picker'),
+      freeWhilePending: ['.tx-shared-picker-search', '[data-testid="media-detail-cancel"]'],
+      change: async (screen) => {
+        await screen.getByTestId('media-detail-add-to-playlist').click();
+        await screen.getByTestId('media-detail-playlist-picker-option').first().click();
+      },
+      changeAgain: (screen) =>
+        screen.getByTestId('media-detail-playlist-picker-option').nth(1).click(),
+      read: (screen) => chosenRows(screen.getByTestId('media-detail-playlist-picker-option')),
+      saveButton: (screen) => screen.getByTestId('media-detail-playlist-picker-confirm'),
+      answer: () => PLAYLIST,
+      unsaved: (screen) => offered(screen.getByTestId('media-detail-playlist-picker-confirm')),
+      failureTitle: 'The file was not added',
+      refreshesPush: true,
+      guard: 'pending',
+      // The picker closes once the save went through.
+      settled: async (screen) => {
+        await expect
+          .element(screen.getByTestId('media-detail-playlist-picker-option').first())
+          .not.toBeInTheDocument();
+      },
+      shownAfterSave: () => '',
+      leave: leaveByRouter,
     },
   ],
 };

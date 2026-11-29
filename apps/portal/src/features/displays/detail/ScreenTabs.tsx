@@ -13,7 +13,7 @@ import {
   type ScreenDetailTabId,
 } from '../../../lib/screenDetail.ts';
 import { Card, TabPanel, Tabs, type TabItem } from '../../../ui/index.ts';
-import type { TagsResource } from '../../shared/index.ts';
+import type { NewTagForm, TagsResource } from '../../shared/index.ts';
 import { AlertsTab } from './AlertsTab.tsx';
 import { CanvasTab } from './CanvasTab.tsx';
 import { OverviewTab } from './OverviewTab.tsx';
@@ -48,6 +48,8 @@ export interface ScreenTabsProps {
    * kept by the page (FCX-03). Each is read-only for a role that may not change it.
    */
   readonly drafts: Pick<ScreenDrafts, 'canvas' | 'pairing' | 'tags' | 'workingHours' | 'alerts'>;
+  /** A tag being created in the Tags tab's picker, kept by the page with the drafts. */
+  readonly newTag: NewTagForm;
   /** The answer of the last pairing claim that went through, kept by the page. */
   readonly claim: PairingClaimResponse | null;
   readonly onRevoke: () => void;
@@ -116,7 +118,7 @@ function TabContent(props: ScreenTabsProps) {
         />
       );
     case 'tags':
-      return <TagsTab tags={props.tags} form={props.drafts.tags} />;
+      return <TagsTab tags={props.tags} form={props.drafts.tags} create={props.newTag} />;
     case 'working-hours':
       return <WorkingHoursTab site={props.site} form={props.drafts.workingHours} />;
     case 'alerts':

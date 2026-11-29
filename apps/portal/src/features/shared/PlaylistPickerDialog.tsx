@@ -1,6 +1,7 @@
 import type { PlaylistSummaryDto } from '@tinnox/contracts';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../api/index.ts';
+import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { countLabel, matchesSearch } from '../../lib/listView.ts';
 import { playlistSummaryLabel } from '../../lib/mediaName.ts';
 import { CircleDashed, ListVideo, SearchX } from '../../ui/icons.ts';
@@ -46,6 +47,11 @@ export interface PlaylistPickerDialogProps {
   readonly noneHint?: string;
   /** The caller is saving: the dialog cannot be dismissed and the button shows it. */
   readonly busy?: boolean;
+  /**
+   * The caller's draft, from `useDraftSave`: while its save is pending the dialog is `busy`, and
+   * the browser asks before a reload (`Dialog`'s `drafts`). Give it instead of `busy`.
+   */
+  readonly drafts?: readonly AnyDraftSave[];
   /** What the caller's save threw. Shown in the dialog with the API error code. */
   readonly error?: unknown;
   /** Title of that error: "The playlist was not assigned". */
@@ -78,12 +84,14 @@ export function PlaylistPickerDialog({
   currentId = null,
   allowNone = false,
   noneHint,
-  busy = false,
+  busy: busyGiven = false,
+  drafts,
   error = null,
   errorTitle = 'The change was not saved',
   disabledReason,
   testId = 'shared-playlist-picker',
 }: PlaylistPickerDialogProps) {
+  const busy = busyGiven || savesPending(drafts);
   const groupName = useId();
   const { state, reload } = useLoadWhileOpen(open, loadPlaylists);
   const [choice, setChoice] = useState<Choice>(currentId ?? (allowNone ? null : undefined));
@@ -126,6 +134,7 @@ export function PlaylistPickerDialog({
       description={description}
       size="md"
       busy={busy}
+      drafts={drafts}
       footerStart={
         state.status === 'ready' && playlists.length > 0 ? (
           <span aria-live="polite">

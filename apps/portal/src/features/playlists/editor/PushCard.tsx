@@ -1,9 +1,14 @@
 import type { DisplayDto, PlaylistDto } from '@tinnox/contracts';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
+import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { anyHasOtherContent, CONTENT_REPLACED_NOTE } from '../../../lib/assignedContent.ts';
-import { bulkFailureTitle, runInSequence, type BulkFailure } from '../../../lib/bulkOutcome.ts';
+import {
+  bulkFailureTitle,
+  runInSequence,
+  type BulkFailure,
+  type BulkOutcome,
+} from '../../../lib/bulkOutcome.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import {
   assignConfirmLabel,
@@ -29,10 +34,84 @@ import { BulkFailures } from '../../shared/BulkFailures.tsx';
 import { PushStatePill, ScreenPickerDialog } from '../../shared/index.ts';
 import './playlistEditor.css';
 
+/** The screens of one run that were not assigned, as the card lists them. */
+interface AssignFailures {
+  readonly title: string;
+  readonly note: string | undefined;
+  readonly failed: readonly BulkFailure<DisplayDto>[];
+}
+
+/** The card's "Assign to screens": whether the picker is open, and what the last run left. */
+export interface AssignDraft {
+  readonly picking: boolean;
+  readonly failures: AssignFailures | null;
+}
+
+/** "Assign to screens" of the push card and its save, from `usePushCardAssign`. */
+export type AssignForm = DraftSave<AssignDraft, readonly DisplayDto[]>;
+
+/** What a run answers: each screen succeeded or failed by itself, so it never rejects. */
+type AssignAnswer = BulkOutcome<DisplayDto, DisplayDto>;
+
+const CLOSED: AssignDraft = { picking: false, failures: null };
+const closed = (): AssignDraft => CLOSED;
+const nothingUnsaved = () => false;
+
+/**
+ * "Assign to screens" of the push card, kept by the playlist editor, which calls this above
+ * its `EditorPage` and gives the result to `drafts` (adoption plan step 41): the card sits
+ * inside the page, so it cannot keep a save of its own. A run is one save, a PATCH per chosen
+ * screen one after another; a screen that failed is part of the answer, not a rejection.
+ */
+export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
+  const push = usePush();
+  const toast = useToast();
+  const assign = useDraftSave({
+    name: null,
+    saved: CLOSED,
+    draftOf: closed,
+    isDirty: nothingUnsaved,
+    // Choosing screens again costs nothing: leaving asks only while they are being assigned.
+    guard: 'pending',
+    save: ({ value }: Submitted<AssignDraft, AssignDraft, readonly DisplayDto[]>) =>
+      runInSequence(value, (display) =>
+        api.patchDisplay(display.id, { assignedPlaylistId: playlist.id }),
+      ),
+    // The picker closes; screens that were not assigned are listed on the card.
+    draftAfterSave: (outcome: AssignAnswer, { value }) => ({
+      picking: false,
+      failures:
+        outcome.failed.length === 0
+          ? null
+          : {
+              title: bulkFailureTitle(outcome.failed.length, value.length, 'screen', 'assigned'),
+              note:
+                outcome.done.length > 0
+                  ? `${assignedMessage(outcome.done.map(({ item }) => item.name))}.`
+                  : undefined,
+              failed: outcome.failed,
+            },
+    }),
+    // What is waiting to be pushed has changed, also when the page was left.
+    onSavedAnywhere: (outcome) => {
+      if (outcome.done.length > 0) push.refresh();
+    },
+    onSaved: (outcome) => {
+      if (outcome.done.length === 0) return;
+      toast.success(assignedMessage(outcome.done.map(({ item }) => item.name)), {
+        detail: 'Nothing changes on a screen until you push.',
+      });
+    },
+  });
+  return assign;
+}
+
 export interface PushCardProps {
   /** The playlist as last saved: assigning and pushing act on it, not on the draft. */
   readonly playlist: PlaylistDto;
   readonly dirty: boolean;
+  /** "Assign to screens" and its save, kept by the page (`usePushCardAssign`). */
+  readonly assign: AssignForm;
 }
 
 /**
@@ -43,49 +122,16 @@ export interface PushCardProps {
  * pushed. Each button shows only for a role that holds its key (`screen.assign`,
  * `push.publish`); without both, the card is the list alone.
  */
-export function PushCard({ playlist, dirty }: PushCardProps) {
+export function PushCard({ playlist, dirty, assign }: PushCardProps) {
   const push = usePush();
-  const toast = useToast();
   const canAssign = useCan('screen.assign');
   const canPush = useCan('push.publish');
-  const [picking, setPicking] = useState(false);
-  const [assigning, setAssigning] = useState(false);
-  const [failures, setFailures] = useState<{
-    readonly title: string;
-    readonly note: string | undefined;
-    readonly failed: readonly BulkFailure<DisplayDto>[];
-  } | null>(null);
+  const { picking, failures } = assign.draft;
+  const assigning = assign.pending;
 
   const rows = rowsForPlaylist(push.plan, playlist.id);
   const hold = pushHoldReason(dirty, rows);
   const planKnown = push.plan !== null;
-
-  const assign = async (displays: readonly DisplayDto[]) => {
-    if (assigning || displays.length === 0) return;
-    setAssigning(true);
-    setFailures(null);
-    const outcome = await runInSequence(displays, (display) =>
-      api.patchDisplay(display.id, { assignedPlaylistId: playlist.id }),
-    );
-    setAssigning(false);
-    setPicking(false);
-    if (outcome.done.length > 0) {
-      push.refresh();
-      toast.success(assignedMessage(outcome.done.map(({ item }) => item.name)), {
-        detail: 'Nothing changes on a screen until you push.',
-      });
-    }
-    if (outcome.failed.length > 0) {
-      setFailures({
-        title: bulkFailureTitle(outcome.failed.length, displays.length, 'screen', 'assigned'),
-        note:
-          outcome.done.length > 0
-            ? `${assignedMessage(outcome.done.map(({ item }) => item.name))}.`
-            : undefined,
-        failed: outcome.failed,
-      });
-    }
-  };
 
   const openPush = () => {
     if (hold !== null) return;
@@ -192,9 +238,9 @@ export function PushCard({ playlist, dirty }: PushCardProps) {
               <Button
                 variant="secondary"
                 icon={Plus}
+                aria-disabled={assigning || undefined}
                 onClick={() => {
-                  setFailures(null);
-                  setPicking(true);
+                  assign.edit({ picking: true, failures: null });
                 }}
                 data-testid="playlist-editor-assign"
               >
@@ -221,7 +267,7 @@ export function PushCard({ playlist, dirty }: PushCardProps) {
       <ScreenPickerDialog
         open={picking}
         onClose={() => {
-          if (!assigning) setPicking(false);
+          assign.edit({ ...assign.draft, picking: false });
         }}
         multiple
         title="Assign to screens"
@@ -236,10 +282,10 @@ export function PushCard({ playlist, dirty }: PushCardProps) {
         disabledReason={(display) =>
           display.assignedPlaylist?.id === playlist.id ? 'Already has this playlist' : null
         }
-        busy={assigning}
+        drafts={[assign]}
         errorTitle="The playlist was not assigned"
         onConfirm={(displays) => {
-          void assign(displays);
+          if (displays.length > 0) assign.submit(displays);
         }}
         testId="playlist-editor-assign-picker"
       />
