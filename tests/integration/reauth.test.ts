@@ -401,10 +401,27 @@ describe('signing in again after the sessions were ended', () => {
 
   /** The whole second the database's clock shows now: what a provider's auth_time would be. */
   async function databaseSecond(): Promise<number> {
+    return Math.floor((await databaseMillis()) / 1000);
+  }
+
+  async function databaseMillis(): Promise<number> {
     const { rows } = await sql.query<{ at: Date }>('SELECT clock_timestamp() AS at');
     const at = rows[0]?.at;
     if (at === undefined) throw new Error('no clock');
-    return Math.floor(at.getTime() / 1000);
+    return at.getTime();
+  }
+
+  /**
+   * Waits, on the database's clock, until late in a whole second (TST-2): a transaction begun
+   * now has the next whole second soon after, so a test that must wait for it inside a lock
+   * wait spends milliseconds there, not up to a second of lock_timeout's 5 s.
+   */
+  async function lateInASecond(): Promise<void> {
+    const deadline = Date.now() + 5_000;
+    while ((await databaseMillis()) % 1000 < 800) {
+      if (Date.now() > deadline) throw new Error('the database clock did not move for 5 s');
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
   }
 
   it('locks the member row before the old session, so a revocation meanwhile cannot deadlock', async () => {
@@ -549,8 +566,11 @@ describe('signing in again after the sessions were ended', () => {
           const first = callback(await startLogin());
           const signIn1 = await reachedBefore(held, first, 'the first sign-in');
 
-          // The people route waits for the member row, in lockTarget: sent, not held before it.
+          // The people route waits for the member row, in lockTarget: sent, not held before it,
+          // late in a second, so the next whole second (below) comes within its 5 s wait soon.
+          await lateInASecond();
           const changing = change(target.membershipId);
+          const sentAt = Date.now();
           const [route] = await waitForLockWaiters(
             sql,
             signIn1,
@@ -591,6 +611,7 @@ describe('signing in again after the sessions were ended', () => {
           );
 
           held.release();
+          const inWindow = Date.now() - sentAt;
           // The first sign-in committed its session before the change.
           const signedIn = await first;
           expect(signedIn.headers.get('location')).toBe(`${PORTAL_ORIGIN}/`);
@@ -598,7 +619,10 @@ describe('signing in again after the sessions were ended', () => {
           expect(cookie).toMatch(/^[A-Za-z0-9_-]{43}$/);
           // The route got the row next and ended that session.
           const changed = await changing;
-          expect(changed.status).toBe(200);
+          expect(
+            changed.status,
+            `the route waited ${String(inWindow)} ms of its 5 s lock_timeout before the row was let go`,
+          ).toBe(200);
           ended(await changed.json());
           // The second sign-in got the row after the change: refused, though it was
           // authenticated after the route's transaction began.

@@ -72,13 +72,19 @@ Viewer opens is scanned with the same rules, and must give no instruction the Vi
 follow and no control they may not use (SCR-18 to SCR-20; `judgeViewerStep` in
 `scripts/lib/viewer-wording.ts`): no sentence of the visible text may open with a word of
 `INSTRUCTION_WORDS` unless `VIEWER_WORDING_ALLOWED` in the spec accepts that sentence on that
-page with a reason, no enabled button, link or menu item may open with one of `CONTROL_WORDS`
-(those words and "New"), and no field may be open to typing or choosing unless
-`VIEWER_PAGE_CONTROLS` in the spec names it for that page (searches and filters).
-The walk also opens the screen page's tabs, a refused file and an app whose colours fail the
-contrast check. A page the Viewer does not open must show the Forbidden page, which is scanned.
-Its tests are counted with the spec's in `test-counts.json`; run alone on 2026-11-29 they took
-about 36 seconds, one sign-in and the set-up included.
+page with a reason, no enabled button, link or menu item it shows may open with one of
+`CONTROL_WORDS` (those words and "New"), and no field may be open to typing or choosing unless
+`VIEWER_PAGE_CONTROLS` in the spec names it for that page (searches, sorts and filters). It
+judges what is drawn, and a closed menu's items are not: of the menus a Viewer can open, it
+opens the row menu of Settings, Tags (other menus are not opened yet). The walk also opens the
+screen page's tabs, the grid view of each list that has one, a refused file and an app whose
+colours fail the contrast check. It arranges its own folder, media tag and screen tag, and
+fails, naming the part, when a page does not show them, so what it sees does not depend on the
+spec files run before it. A page the Viewer does not open must show the Forbidden page, which
+is scanned. The spec is not serial: a failure leaves the tests after it to run and report.
+Its tests are counted with the spec's in `test-counts.json`; in the spec run alone on
+2026-11-29, with the grid views and the row menu, they took about 33 seconds as Playwright times
+them.
 
 Two more scans use the same rule set, allow-list and verdict (`scripts/lib/a11y-rules.ts`), and
 both run on every push in CI's quality job. The component project scans the screens outside the
@@ -247,18 +253,24 @@ against the `"layout"` counts.
 
 `.github/workflows/e2e.yml` starts the whole stack as a developer machine does (`npm run setup`, `npm run infra:up`, `db:migrate`, `db:seed -- --second-org`), then runs `npm run test:e2e` and the results gate. Every pull request runs its End-to-end job once, with no path filter and no condition. Nightly on `main` (17:17 UTC) the e2e-nightly job also runs three copies of the same job on separate runners, so one night gives three samples of flakiness. Actions > End-to-end > Run workflow runs it by hand on any branch. Run times and results are on [the workflow's runs](https://github.com/tinnox-au/tinnox-cms/actions/workflows/e2e.yml); no document states them by hand (DEC-38). `npm run check:docs` fails a change to the workflow that breaks the conditions below (`scripts/lib/e2e-workflow-check.ts`, D14).
 
-**Not a required check yet.** A red End-to-end run shows on the pull request but does not block a merge. Step 37 of `docs/coding_guide/poteto_pyramid/adoption-plan.md` (D14) adds it, not strict, to the ruleset on `main` once all of these hold: the 20 latest scheduled runs on `main` all succeeded, each with its three copies (any failure or cancellation restarts the count); the slowest job among them took at most 30 minutes; and the End-to-end job still has its one fixed name, no path filter and no `if:`. The ruleset is a repository setting, so Michael creates it; no change in this repository makes the check required.
+**Not a required check yet.** A red End-to-end run shows on the pull request but does not block a merge. Step 37 of `docs/coding_guide/poteto_pyramid/adoption-plan.md` (D14) adds it, not strict, to the ruleset on `main` once all of these hold: the 20 latest scheduled runs on `main` all succeeded at their first attempt, each with all its jobs (the End-to-end job and the three nightly copies; any failure or cancellation restarts the count, and so does a run re-run to green); the slowest job among them took at most 30 minutes; and the End-to-end job still has its one fixed name, no path filter and no `if:`. The ruleset is a repository setting, so Michael creates it; no change in this repository makes the check required.
 
-Readiness: the first command must list 20 runs, each `"conclusion": "success"`; the loop prints each job's start and end, for the 30-minute condition.
+Readiness: the first command must list 20 runs, every one with `"conclusion": "success"` and `"attempt": 1`. GitHub reports a run's conclusion from its latest attempt, so a run that failed and was re-run to green shows `success` with an attempt above 1: it failed once and restarts the count. `createdAt` and `headSha` show how recent the runs are and which commits they tested. The loop prints each job's start and end, for the 30-minute condition.
 
 ```sh
-gh run list --workflow e2e.yml --event schedule --branch main --limit 20 --json conclusion
+gh run list --workflow e2e.yml --event schedule --branch main --limit 20 --json conclusion,attempt,createdAt,headSha
 for id in $(gh run list --workflow e2e.yml --event schedule --branch main --limit 20 --json databaseId --jq '.[].databaseId'); do
   gh run view "$id" --json jobs --jq '.jobs[] | [.name, .conclusion, .startedAt, .completedAt] | @tsv'
 done
 ```
 
-Demotion: once required, two failures on `main` within 14 days that each pass when re-run on the same commit take the End-to-end check off the required list the same day (Michael edits the ruleset), and the count of 20 starts again once the cause is fixed. The workflow keeps each job's result file for 14 days, so both failures can be read.
+Demotion: once required, two failures on `main` within 14 days that each pass when re-run on the same commit take the End-to-end check off the required list the same day (Michael edits the ruleset), and the count of 20 starts again once the cause is fixed. The workflow keeps each job's result file for 14 days, so both failures can be read. A run that was re-run has an attempt above 1; this lists those of the last 14 days on `main`:
+
+```sh
+gh run list --workflow e2e.yml --branch main --limit 200 \
+  --created ">=$(date -u -d '14 days ago' +%F 2>/dev/null || date -u -v-14d +%F)" \
+  --json databaseId,attempt,conclusion,createdAt,headSha,event --jq '.[] | select(.attempt > 1)'
+```
 
 ## Adding a test
 

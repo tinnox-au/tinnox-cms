@@ -6,8 +6,12 @@
 // block mappings and sequences, plain and quoted one-line scalars, `|` and `>` blocks, and one-
 // line flow sequences and mappings of scalars. Anchors, aliases, tags, multi-line plain or
 // quoted scalars and nested flow collections are refused, so a workflow this cannot read fails
-// the check instead of being read wrongly. Every scalar stays a string ('false', '3'), and an
-// empty value, `~` or `null` is null: the checks compare text, as GitHub's expressions do not.
+// the check instead of being read wrongly; so are the forms it would otherwise misread (CI-6 of
+// the group D review): a double-quoted escape other than \n, \t, \0, \\ and \", an indentation
+// digit on a block (`|2`), a more-indented line in a folded block, and ` #` inside quotes that
+// open within a plain value, where YAML starts a comment. Every scalar stays a string ('false',
+// '3'), and an empty value, `~` or `null` is null: the checks compare text, as GitHub's
+// expressions do not.
 
 /** A node of a workflow: a scalar, null, a sequence or a mapping. */
 export type Yaml = string | null | Yaml[] | YamlMap;
@@ -105,9 +109,9 @@ export function parseWorkflowYaml(text: string): Yaml {
       if (Object.hasOwn(map, entry.key)) fail(row, `the key "${entry.key}" twice`);
       at += 1;
       let value: Yaml;
-      const block = /^([|>])([+-]?)\d?([+-]?)\s*(?:#.*)?$/.exec(entry.rest);
+      const block = blockHeader(entry.rest, row);
       if (block !== null) {
-        value = blockScalar(indent, block[1] === '|', `${block[2]}${block[3]}`);
+        value = blockScalar(indent, block.literal, block.chomp);
       } else if (entry.rest !== '') {
         value = inlineScalar(entry.rest, row);
       } else {
@@ -131,8 +135,8 @@ export function parseWorkflowYaml(text: string): Yaml {
   const scalarLine = (body: string, indent: number): Yaml => {
     const row = at;
     at += 1;
-    const block = /^([|>])([+-]?)\d?([+-]?)\s*(?:#.*)?$/.exec(body);
-    if (block !== null) return blockScalar(indent - 1, block[1] === '|', `${block[2]}${block[3]}`);
+    const block = blockHeader(body, row);
+    if (block !== null) return blockScalar(indent - 1, block.literal, block.chomp);
     const value = inlineScalar(body, row);
     const next = peek();
     if (next !== undefined && next.indent > indent) {
@@ -152,6 +156,11 @@ export function parseWorkflowYaml(text: string): Yaml {
         if (line.indent <= parent) break;
         if (content === -1) content = line.indent;
         if (line.indent < content) fail(at, 'a block line indented less than the first one');
+        // YAML keeps the line breaks around a more-indented line of a folded block; read flat,
+        // its text would differ from what GitHub runs.
+        if (!literal && line.indent > content) {
+          fail(at, 'a more-indented line in a folded (>) block; use a literal (|) block');
+        }
       }
       body.push(line.body === '' ? '' : ' '.repeat(line.indent - content) + line.body);
       at += 1;
@@ -161,14 +170,16 @@ export function parseWorkflowYaml(text: string): Yaml {
       body.pop();
       trailing += 1;
     }
+    // Folding: a break between two lines of text reads as a space; a run of k blank lines reads
+    // as k breaks, the break before them dropped ("a", "", "b" is "a\nb").
     const text = literal
       ? body.join('\n')
       : body.reduce(
           (folded, line, index) =>
-            index === 0
-              ? line
-              : line === '' || body[index - 1] === ''
-                ? `${folded}\n${line}`
+            line === ''
+              ? `${folded}\n`
+              : index === 0 || body[index - 1] === ''
+                ? `${folded}${line}`
                 : `${folded} ${line}`,
           '',
         );
@@ -185,6 +196,18 @@ export function parseWorkflowYaml(text: string): Yaml {
   return root;
 }
 
+// The header of a `|` or `>` block ("|", ">-", "|+", with a comment), or null when the text is
+// not one. An indentation digit ("|2") is refused: the block is read by its first line's
+// indentation, so the digit would be ignored.
+function blockHeader(text: string, row: number): { literal: boolean; chomp: string } | null {
+  const block = /^([|>])([+-]?)(\d?)([+-]?)\s*(?:#.*)?$/.exec(text);
+  if (block === null) return null;
+  if (block[3] !== '') {
+    fail(row, `the indentation digit of "${text}"; write the block without it`);
+  }
+  return { literal: block[1] === '|', chomp: `${block[2] ?? ''}${block[4] ?? ''}` };
+}
+
 // "key: rest" with the key plain or quoted, or null when the line is not a mapping entry.
 function keyOf(body: string, row: number): { key: string; rest: string } | null {
   const quoted = /^(['"])(.*?)\1:(?:\s+|$)(.*)$/.exec(body);
@@ -194,12 +217,21 @@ function keyOf(body: string, row: number): { key: string; rest: string } | null 
   return { key: (plain[1] ?? '').trim(), rest: stripComment(plain[2] ?? '', row) };
 }
 
-// The value without its comment: a `#` after a space, outside quotes.
+// The value without its comment: a `#` after a space, outside quotes. In a plain value (one that
+// does not open with a quote or a bracket) quotes mean nothing to YAML and ` #` ends the value
+// even between them, so ` #` there is refused rather than read as GitHub would not.
 function stripComment(text: string, row: number): string {
+  const plain = !/^['"[{]/.test(text);
   let quote = '';
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index] ?? '';
     if (quote !== '') {
+      if (plain && char === '#' && /\s/.test(text[index - 1] ?? '')) {
+        fail(
+          row,
+          `" #" inside quotes in the plain value "${text}", where YAML starts a comment; quote the whole value or write it as a | block`,
+        );
+      }
       if (char === quote && quote === "'" && text[index + 1] === "'") index += 1;
       else if (char === '\\' && quote === '"') index += 1;
       else if (char === quote) quote = '';
@@ -273,11 +305,21 @@ function quotedOrPlain(text: string, row: number): Yaml {
   if (text.startsWith('"')) {
     if (!/^"(?:[^"\\]|\\.)*"$/.test(text))
       return fail(row, `cannot read ${text} as one quoted value`);
-    return text
-      .slice(1, -1)
-      .replace(/\\(.)/g, (_, char: string) =>
-        char === 'n' ? '\n' : char === 't' ? '\t' : char === '0' ? '\0' : char,
-      );
+    const escapes: Readonly<Record<string, string>> = {
+      n: '\n',
+      t: '\t',
+      '0': '\0',
+      '\\': '\\',
+      '"': '"',
+    };
+    return text.slice(1, -1).replace(/\\(.)/g, (_, char: string) => {
+      const meant = escapes[char];
+      // YAML has more escapes (\u, \x, \e…); read as the bare letter they would be wrong.
+      if (meant === undefined) {
+        return fail(row, `the escape \\${char} in ${text}; write the character itself`);
+      }
+      return meant;
+    });
   }
   return text;
 }

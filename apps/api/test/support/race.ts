@@ -64,26 +64,43 @@ export async function waitForLockWait(
 /**
  * The backend of the request stopped at `held` (a hold of ./faults.ts). Fails at once, with what
  * the request answered, when it ends without reaching the held statement, instead of waiting
- * for a hold nobody comes to.
+ * for a hold nobody comes to; and after `timeoutMs` when it does neither, naming `who`, rather
+ * than at the test's own timeout with no word of what was awaited (TST-7).
  */
 export async function reachedBefore(
   held: { readonly reached: Promise<number> },
   request: Promise<Response>,
   who: string,
+  timeoutMs = 15_000,
 ): Promise<number> {
   let reached = false;
-  return Promise.race([
-    held.reached.then((pid) => {
-      reached = true;
-      return pid;
-    }),
-    request.then(async (response) => {
-      if (reached) return 0;
-      throw new Error(
-        `${who} answered ${String(response.status)} before it reached the statement it was to be held at: ${await response.clone().text()}`,
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(
+        new Error(
+          `${who} neither reached the statement it was to be held at nor answered within ${String(timeoutMs / 1000)} s`,
+        ),
       );
-    }),
-  ]);
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      held.reached.then((pid) => {
+        reached = true;
+        return pid;
+      }),
+      request.then(async (response) => {
+        if (reached) return 0;
+        throw new Error(
+          `${who} answered ${String(response.status)} before it reached the statement it was to be held at: ${await response.clone().text()}`,
+        );
+      }),
+      deadline,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** How many backends of this database wait for a lock that backend `holder` holds, now. */

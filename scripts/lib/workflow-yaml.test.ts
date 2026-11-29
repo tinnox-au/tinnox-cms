@@ -114,10 +114,36 @@ describe('parseWorkflowYaml (step 36)', () => {
     ).toEqual({
       keep: 'one\n  indented # kept\n\ntwo\n',
       strip: 'one',
-      fold: 'a b\n\nc\n',
+      fold: 'a b\nc\n',
       all: 'x\n\n',
       list: ['in a list\n', 'folded too'],
     });
+  });
+
+  it('folds blank lines in a > block as YAML does: k blank lines are k breaks', () => {
+    // Each expected value is what PyYAML 6 reads from the same text.
+    expect(
+      parse(
+        'one: >',
+        '  a',
+        '',
+        '  b',
+        'two: >',
+        '  a',
+        '',
+        '',
+        '  b',
+        'lead: >',
+        '',
+        '  x',
+        '  y',
+        'strip: >-',
+        '  x',
+        '',
+        '  y',
+        '',
+      ),
+    ).toEqual({ one: 'a\nb\n', two: 'a\n\nb\n', lead: '\nx y\n', strip: 'x\ny' });
   });
 
   it('refuses what it cannot read, naming the line and the form to use instead', () => {
@@ -145,6 +171,40 @@ describe('parseWorkflowYaml (step 36)', () => {
     expect(refusal('a: x')).toBe('read');
     expect(refusal('a: x', 'b')).toContain(
       'scripts/lib/workflow-yaml.ts reads block mappings and sequences',
+    );
+  });
+
+  it('refuses the four forms it would otherwise misread silently (CI-6)', () => {
+    const refusal = (...lines: string[]): string => {
+      try {
+        return `read ${JSON.stringify(parse(...lines))}`;
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+    };
+    // (1) A double-quoted escape YAML reads otherwise: \u0041 is "A", not "u0041".
+    expect(refusal('a: "\\u0041"')).toMatch(/^line 1: the escape \\u in "\\u0041"/);
+    expect(refusal('a: "\\x41"')).toMatch(/the escape \\x/);
+    expect(refusal('a: "\\e"')).toMatch(/the escape \\e/);
+    // The escapes it reads as YAML does stay read.
+    expect(refusal('a: "\\n\\t\\\\\\""')).toBe(`read ${JSON.stringify({ a: '\n\t\\"' })}`);
+    // (2) A more-indented line in a folded block, whose line breaks YAML keeps.
+    expect(refusal('a: >', '  one', '    two', '  three')).toMatch(
+      /^line 3: a more-indented line in a folded \(>\) block; use a literal \(\|\) block/,
+    );
+    expect(refusal('a: |', '  one', '    two')).toBe(
+      `read ${JSON.stringify({ a: 'one\n  two\n' })}`,
+    );
+    // (3) An indentation digit, which the reader would ignore.
+    expect(refusal('a: |2', '    one')).toMatch(/^line 1: the indentation digit of "\|2"/);
+    expect(refusal('list:', '  - >-1', '    x')).toMatch(/the indentation digit of ">-1"/);
+    // (4) " #" between quotes that open inside a plain value: YAML ends the value there.
+    expect(refusal("run: echo 'a #b'")).toMatch(
+      /^line 1: " #" inside quotes in the plain value "echo 'a #b'", where YAML starts a comment/,
+    );
+    expect(refusal("run: 'echo a #b'")).toBe(`read ${JSON.stringify({ run: 'echo a #b' })}`);
+    expect(refusal("run: echo 'a b' # a comment")).toBe(
+      `read ${JSON.stringify({ run: "echo 'a b'" })}`,
     );
   });
 

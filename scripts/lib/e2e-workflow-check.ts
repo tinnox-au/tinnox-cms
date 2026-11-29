@@ -11,8 +11,12 @@
 //   - a nightly job on `schedule` runs three copies of that same job, so one night gives three
 //     samples of flakiness towards the 20 green nightly runs step 37 counts, and one failing copy
 //     does not cancel the others (`fail-fast: false`);
-//   - `workflow_dispatch` stays, and the workflow uses no secret: every credential is generated
-//     per run by `npm run setup`, and a pull request from a fork gets none.
+//   - `workflow_dispatch` stays, and the workflow uses no secret and not the workflow's own token
+//     (`github.token`, or the whole `github` context that carries it): every credential is generated per run by `npm run setup`, and a pull
+//     request from a fork gets none;
+//   - the token may only read the repository (`permissions: contents: read`, and no job widens
+//     it), and the upload keeps the result file and nothing else of tests/.run, which also holds
+//     the API's log, the sign-in states and the one-time-code steps (SEC-4 of the group D review).
 // GitHub's own behaviour (how a skipped or filtered required check reports, how a matrix job is
 // named) is unverified pending runtime (D14); these rules keep the workflow away from both.
 import {
@@ -34,6 +38,75 @@ const NIGHTLY_COPIES = ['1', '2', '3'];
 const NIGHTLY_IF = "github.event_name == 'schedule'";
 // The keys in which the nightly job may differ from the pull-request job.
 const NIGHTLY_OWN = new Set(['name', 'if', 'strategy']);
+/** The one file the artifact may hold: the report the gate reads. */
+export const RESULT_FILE = 'tests/.run/e2e-results.json';
+
+/**
+ * An expression that reads a secret or the workflow's token: `secrets` in any form
+ * (`secrets.X`, `secrets['X']`, `toJSON(secrets)`), or the `github` context in any form but
+ * `github.<name>` with a name other than `token`: `github.token` is the same token as
+ * `secrets.GITHUB_TOKEN`, and `toJSON(github)`, `github[…]` or `github.*` hand it on too.
+ * GitHub reads context and property names in any case, so this does as well.
+ */
+const SECRET_READ = /\bsecrets\b|(?<![\w.-])github\b(?!\s*\.\s*(?!token\b)[a-z_])/i;
+
+/**
+ * The code of the expressions in a value: each `${{ … }}`, or with `whole` the value itself as
+ * one bare expression (an `if:`). An expression ends at the first `}}` outside its single-quoted
+ * strings (`format('}}', …)`), and each string is blanked, since a word inside one reads nothing.
+ * An expression or a string that does not end runs to the end of the value, which fails closed.
+ */
+function expressionCode(value: string, whole: boolean): string[] {
+  const found: string[] = [];
+  let from = whole ? 0 : value.indexOf('${{');
+  while (from !== -1) {
+    let code = '';
+    let index = whole ? 0 : from + 3;
+    for (; index < value.length; index += 1) {
+      const char = value[index] ?? '';
+      if (char === "'") {
+        const opened = index;
+        index += 1;
+        // A quote inside a string is written twice ('it''s').
+        while (index < value.length && !(value[index] === "'" && value[index + 1] !== "'")) {
+          index += value[index] === "'" ? 2 : 1;
+        }
+        code += index < value.length ? "''" : value.slice(opened);
+      } else if (!whole && char === '}' && value[index + 1] === '}') {
+        break;
+      } else {
+        code += char;
+      }
+    }
+    found.push(code);
+    from = whole ? -1 : value.indexOf('${{', index + 2);
+  }
+  return found;
+}
+
+/**
+ * Where the parsed workflow reads a secret or the token: a key named `secrets` (a reusable
+ * workflow's `secrets: inherit`, or its mapping), or an expression that reads one, in a `${{ … }}`
+ * anywhere or as the bare expression of an `if:`. Only the code of an expression counts, so
+ * neither a comment (the parsed tree has none) nor the text of a command beside an expression
+ * (`echo ${{ github.sha }} # no secrets here`) is a finding.
+ */
+function secretReads(node: Yaml | undefined, path: string): string[] {
+  if (Array.isArray(node))
+    return node.flatMap((item, index) => secretReads(item, `${path}[${index}]`));
+  if (isMap(node)) {
+    return Object.entries(node).flatMap(([key, value]) => [
+      ...(key === 'secrets' ? [`${path}.secrets`] : []),
+      ...(key === 'if' && typeof value === 'string' && !value.includes('${{')
+        ? expressionCode(value, true).some((code) => SECRET_READ.test(code))
+          ? [`${path}.if`]
+          : []
+        : secretReads(value, `${path}.${key}`)),
+    ]);
+  }
+  if (typeof node !== 'string') return [];
+  return expressionCode(node, false).some((code) => SECRET_READ.test(code)) ? [path] : [];
+}
 
 function bareExpression(value: Yaml | undefined): string | undefined {
   if (typeof value !== 'string') return undefined;
@@ -104,15 +177,36 @@ export function checkE2eWorkflow(text: string | undefined): string[] {
       ),
     );
   }
-  if (/\$\{\{[^}]*\bsecrets\b/.test(text) || 'pull_request_target' in triggers) {
+  const reads = secretReads(workflow, 'workflow');
+  if (reads.length > 0 || 'pull_request_target' in triggers) {
+    const where = [
+      ...reads,
+      ...('pull_request_target' in triggers ? ['on.pull_request_target'] : []),
+    ];
     findings.push(
       at(
-        'uses a secret or the pull_request_target trigger: the browser suite needs none, because `npm run setup` generates every credential per run, and a pull request from a fork must not reach one (D14). Remove it.',
+        `uses a secret or the pull_request_target trigger (${where.join(', ')}): the browser suite needs none, because \`npm run setup\` generates every credential per run, and a pull request from a fork must not reach one; \`github.token\` is the same token as \`secrets.GITHUB_TOKEN\`, the whole \`github\` context (\`toJSON(github)\`, \`github[…]\`) carries it, and \`secrets: inherit\` hands every secret on (D14). Read only named fields such as \`github.sha\`, or remove it.`,
+      ),
+    );
+  }
+  if (!sameTree(workflow['permissions'], { contents: 'read' })) {
+    findings.push(
+      at(
+        "must grant the token `permissions: contents: read` and nothing more, at the top: the suite only reads the repository, and every step, the pull request's own code included, holds the token (D14). Set `permissions:` with `contents: read` only.",
       ),
     );
   }
 
   const jobs = mapOf(workflow['jobs']);
+  for (const [id, job] of Object.entries(jobs)) {
+    if (isMap(job) && job['permissions'] !== undefined) {
+      findings.push(
+        at(
+          `job ${id}: has \`permissions\`: a job's own block replaces the workflow's \`contents: read\` for that job (D14). Remove it; the workflow's grant is all the suite needs.`,
+        ),
+      );
+    }
+  }
   const prJob = jobs[PR_JOB];
   if (!isMap(prJob)) {
     findings.push(
@@ -180,6 +274,15 @@ export function checkE2eWorkflow(text: string | undefined): string[] {
         'needs a step that uploads the result file with actions/upload-artifact, `if: ${{ always() }}` and no `continue-on-error`, so a failed or cut-off run keeps its report and a lost one fails the job (adoption plan step 3).',
       ),
     );
+  } else {
+    const uploaded = mapOf(upload['with']);
+    if (uploaded['path'] !== RESULT_FILE || 'include-hidden-files' in uploaded) {
+      findings.push(
+        pr(
+          `its upload must have \`path: ${RESULT_FILE}\` exactly and no \`include-hidden-files\`: anyone who can read the repository's runs can download the artifact for 14 days, and the rest of tests/.run holds the API's log, the saved sign-in states and the one-time-code steps (SEC-4). Upload the result file only.`,
+        ),
+      );
+    }
   }
 
   const nightlyJob = jobs[NIGHTLY_JOB];

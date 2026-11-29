@@ -12,9 +12,10 @@
 #   three samples of flakiness; the End-to-end job runs that night too, as every job without an
 #   `if:` does.
 # - Actions > End-to-end > Run workflow runs the End-to-end job by hand on any branch.
-# No secret is used: `npm run setup` generates every credential per run, so a pull request from
-# a fork runs the same way and reaches nothing. scripts/lib/e2e-workflow-check.ts (run by
-# `npm run check:docs`) holds this shape, which a required check depends on.
+# No secret is used, nor the workflow's own token beyond reading the repository: `npm run setup`
+# generates every credential per run, so a pull request from a fork runs the same way and
+# reaches nothing. scripts/lib/e2e-workflow-check.ts (run by `npm run check:docs`) holds this
+# shape, which a required check depends on, the permissions and the uploaded path included.
 name: End-to-end
 
 on:
@@ -82,7 +83,12 @@ jobs:
       # One artifact per job, copy and attempt, kept 14 days: the demotion rule of D14 looks back
       # 14 days at failures that pass on re-run, and an artifact belongs to the run, so without
       # the attempt in its name a re-run would clash with or replace the failed attempt's report.
-      - name: Keep the result file (test names and outcomes only; traces and videos are off)
+      # The file holds test titles, outcomes, times, annotations and what the tests print; on a
+      # failing run also each error's message, call log and source snippet, which can quote page
+      # text and, for a `fill` that failed, the value typed: the sign-in types this run's
+      # generated password and one-time code, which work only against this run's Keycloak on the
+      # runner. Traces, videos and screenshots are off; the job log shows the same errors.
+      - name: Keep the result file (titles, outcomes and failure messages; traces and videos are off)
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -120,7 +126,7 @@ jobs:
       - name: Every expected test ran once and passed
         if: ${{ !cancelled() }}
         run: npm run check:test-results
-      - name: Keep the result file (test names and outcomes only; traces and videos are off)
+      - name: Keep the result file (titles, outcomes and failure messages; traces and videos are off)
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -53,6 +53,7 @@ import {
   readSession,
   requireOperator,
   sessionCookieOptions,
+  type OperatorSession,
 } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { HttpError, parseInput } from '../errors.ts';
@@ -446,6 +447,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
    *    COMMIT was not confirmed), or another request ended the session meanwhile; either way
    *    nothing was ended without an audit row;
    *  - it failed too: the session may still be active.
+   * Each line names the session's member and organisation, never its hash or ID token, so a
+   * sign-out with no audit row can be told apart from the log alone (control ISM-2067).
    *
    * A wait past lock_timeout (55P03) is answered by what the fallback found, because "try
    * again" is true only while the session may still be there: 503 with Retry-After when the
@@ -457,28 +460,35 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
    */
   async function afterFailedSignOut(
     request: FastifyRequest,
-    idHash: Buffer,
+    session: Pick<OperatorSession, 'idHash' | 'membershipId' | 'orgId'>,
     error: unknown,
     failed: { readonly unconfirmed: boolean; readonly lockTimeout: boolean },
   ): Promise<{ readonly answer: LogoutResponse } | { readonly error: unknown }> {
-    const fallback = await sessionRevokeUnaudited(ctx.db, idHash).then(
+    const whose = { membershipId: session.membershipId, orgId: session.orgId };
+    const fallback = await sessionRevokeUnaudited(ctx.db, session.idHash).then(
       (ended) =>
         ended === null
           ? { found: 'nothing_to_end' as const }
           : { found: 'ended' as const, idToken: ended.idToken },
       (revokeError: unknown) => {
-        request.log.error({ err: revokeError }, 'sign-out could not end the session either');
+        request.log.error(
+          { ...whose, err: revokeError },
+          'sign-out could not end the session either',
+        );
         return { found: 'failed' as const };
       },
     );
     switch (fallback.found) {
       case 'ended':
-        request.log.error({ err: error }, 'sign-out was not audited; the session was ended anyway');
+        request.log.error(
+          { ...whose, err: error },
+          'sign-out was not audited; the session was ended anyway',
+        );
         if (!failed.lockTimeout) return { error };
         return { answer: { redirectTo: await ctx.idp.endSessionUrl(fallback.idToken) } };
       case 'nothing_to_end':
         request.log.error(
-          { err: error },
+          { ...whose, err: error },
           failed.unconfirmed
             ? 'sign-out did not confirm its COMMIT and no live session was left to end: it committed, with its audit row, or another request ended the session; nothing was ended without an audit row'
             : 'sign-out failed and no live session was left to end: another request ended the session; nothing was ended without an audit row',
@@ -486,7 +496,10 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         if (!failed.lockTimeout) return { error };
         return { error: new HttpError('unauthenticated', 'Sign in to continue.') };
       case 'failed':
-        request.log.error({ err: error }, 'sign-out failed and the session may still be active');
+        request.log.error(
+          { ...whose, err: error },
+          'sign-out failed and the session may still be active',
+        );
         return { error: lockTimeoutAsUnavailable(request, error) };
     }
   }
@@ -526,7 +539,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
           revoked = first.value;
           break;
         case 'rolled_back': {
-          const after = await afterFailedSignOut(request, session.idHash, first.error, {
+          const after = await afterFailedSignOut(request, session, first.error, {
             unconfirmed: false,
             lockTimeout: isLockTimeout(first.failure),
           });
@@ -534,7 +547,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
           throw after.error;
         }
         case 'unknown': {
-          const after = await afterFailedSignOut(request, session.idHash, first.unconfirmed, {
+          const after = await afterFailedSignOut(request, session, first.unconfirmed, {
             unconfirmed: true,
             lockTimeout: false,
           });

@@ -12,6 +12,9 @@ const STEPS = [
   '        run: npm run check:test-results',
   '      - if: ${{ always() }}',
   '        uses: actions/upload-artifact@0000000000000000000000000000000000000000',
+  '        with:',
+  '          name: e2e-results-${{ github.job }}',
+  '          path: tests/.run/e2e-results.json',
 ];
 const GOOD = [
   'on:',
@@ -19,6 +22,8 @@ const GOOD = [
   '  schedule:',
   "    - cron: '17 17 * * *'",
   '  workflow_dispatch:',
+  'permissions:',
+  '  contents: read',
   'jobs:',
   '  e2e:',
   '    name: End-to-end',
@@ -166,6 +171,118 @@ describe('checkE2eWorkflow (D14, step 36)', () => {
     expect(
       check(replace('  workflow_dispatch:', ['  workflow_dispatch:', '  pull_request_target:'])),
     ).toEqual([expect.stringMatching(/uses a secret or the pull_request_target trigger/)]);
+  });
+
+  it('SEC-4, SECR-1: fails the workflow token or the github context, `secrets: inherit` and a secret read past a brace, comments and command text aside', () => {
+    // In both jobs, so the nightly-differs rule stays quiet and only the secret rule can flag it.
+    const inBoth = (line: string, extra: string[]): string[] =>
+      GOOD.flatMap((each) => (each === line ? [each, ...extra] : [each]));
+    const secretFinding = (where: string): unknown[] => [
+      expect.stringMatching(
+        new RegExp(
+          `^\\.github/workflows/e2e\\.yml: uses a secret or the pull_request_target trigger \\(${where}\\): .*\\(D14\\)\\. Read only named fields such as \`github\\.sha\`, or remove it\\.$`,
+        ),
+      ),
+    ];
+    const env = (value: string): string[] =>
+      inBoth('    runs-on: ubuntu-24.04', ['    env:', `      X: ${value}`]);
+    expect(check(env('${{ github.token }}'))).toEqual(
+      secretFinding('workflow\\.jobs\\.e2e\\.env\\.X, workflow\\.jobs\\.e2e-nightly\\.env\\.X'),
+    );
+    expect(check(env("${{ format('{0}', secrets.X) }}"))).toHaveLength(1);
+    expect(check(env("${{ format('{{0}}', secrets.X) }}"))).toHaveLength(1);
+    expect(check(env('${{ toJSON(secrets) }}'))).toHaveLength(1);
+    expect(check(env("${{ github['token'] }}"))).toHaveLength(1);
+    expect(check(env("${{ format('}}', secrets.X) }}"))).toHaveLength(1);
+    // The whole github context carries the token, and GitHub reads names in any case.
+    expect(check(env('${{ toJSON(github) }}'))).toEqual(
+      secretFinding('workflow\\.jobs\\.e2e\\.env\\.X, workflow\\.jobs\\.e2e-nightly\\.env\\.X'),
+    );
+    expect(check(env("${{ github[format('{0}', 'token')] }}"))).toHaveLength(1);
+    expect(check(env('${{ github.* }}'))).toHaveLength(1);
+    expect(check(env('${{ GitHub.Token }}'))).toHaveLength(1);
+    expect(check(env('${{ toJSON(Secrets) }}'))).toHaveLength(1);
+    expect(check(env("${{ 'it''s' }}${{ github .token }}"))).toHaveLength(1);
+    // A string that does not end is read to the end of the value.
+    expect(check(env("${{ format('}} ${{ secrets.X }}"))).toHaveLength(1);
+    // Named fields of github, and the word inside a string, read no token.
+    expect(
+      check(env("${{ github.sha }}-${{ github . run_id }}-${{ contains(github.ref, 'github') }}")),
+    ).toEqual([]);
+    expect(check(inBoth('    runs-on: ubuntu-24.04', ['    secrets: inherit']))).toEqual(
+      secretFinding('workflow\\.jobs\\.e2e\\.secrets, workflow\\.jobs\\.e2e-nightly\\.secrets'),
+    );
+    expect(
+      check(inBoth('      - run: npm run test:e2e', ["        if: secrets.X != ''"])),
+    ).toHaveLength(1);
+    // A comment, and a plain word in a command, are not a read, also after an expression in the
+    // same value; an expression later in that value still is.
+    expect(
+      check(
+        inBoth('    runs-on: ubuntu-24.04', [
+          '    # no secrets.X and no github.token here',
+          '    env:',
+          "      NOTE: 'no secrets used'",
+        ]),
+      ),
+    ).toEqual([]);
+    const runBlock = (...lines: string[]): string[] =>
+      GOOD.flatMap((each) =>
+        each === '      - run: npm run test:e2e'
+          ? ['      - run: |', ...lines.map((line) => `          ${line}`)]
+          : [each],
+      );
+    expect(
+      check(
+        runBlock('echo ${{ github.sha }}', 'npm run test:e2e # no secrets here, no github.token'),
+      ),
+    ).toEqual([]);
+    expect(check(runBlock('echo ${{ github.sha }}', 'echo ${{ secrets.X }}'))).toEqual(
+      secretFinding(
+        'workflow\\.jobs\\.e2e\\.steps\\[0\\]\\.run, workflow\\.jobs\\.e2e-nightly\\.steps\\[0\\]\\.run',
+      ),
+    );
+  });
+
+  it('SEC-4: fails a wider token or a job of its own, and an upload of more than the result file', () => {
+    expect(
+      check(GOOD.filter((line) => line !== 'permissions:' && line !== '  contents: read')),
+    ).toEqual([
+      expect.stringMatching(/must grant the token `permissions: contents: read` and nothing more/),
+    ]);
+    expect(check(replace('  contents: read', ['  contents: write']))).toEqual([
+      expect.stringMatching(/must grant the token `permissions: contents: read`/),
+    ]);
+    expect(
+      check(replace('  contents: read', ['  contents: read', '  pull-requests: write'])),
+    ).toEqual([expect.stringMatching(/must grant the token `permissions: contents: read`/)]);
+    const inBoth = (line: string, extra: string[]): string[] =>
+      GOOD.flatMap((each) => (each === line ? [each, ...extra] : [each]));
+    expect(
+      check(inBoth('    runs-on: ubuntu-24.04', ['    permissions:', '      contents: read'])),
+    ).toEqual([
+      expect.stringMatching(
+        /^\.github\/workflows\/e2e\.yml: job e2e: has `permissions`: a job's own block replaces/,
+      ),
+      expect.stringMatching(/job e2e-nightly: has `permissions`/),
+    ]);
+    const swapped = (from: string, to: string[]): string[] =>
+      GOOD.flatMap((each) => (each === from ? to : [each]));
+    expect(
+      check(swapped('          path: tests/.run/e2e-results.json', ['          path: tests/.run'])),
+    ).toEqual([
+      expect.stringMatching(
+        /job e2e: its upload must have `path: tests\/\.run\/e2e-results\.json` exactly and no `include-hidden-files`.*\(SEC-4\)/,
+      ),
+    ]);
+    expect(
+      check(
+        swapped('          path: tests/.run/e2e-results.json', [
+          '          path: tests/.run/e2e-results.json',
+          '          include-hidden-files: true',
+        ]),
+      ),
+    ).toEqual([expect.stringMatching(/job e2e: its upload must have `path: /)]);
   });
 
   it('fails a results gate or an upload under `continue-on-error`, in both jobs alike', () => {

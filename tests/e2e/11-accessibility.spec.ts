@@ -9,7 +9,13 @@
  * Then the same route table once more as the seeded Viewer, in light mode (the Viewer walk,
  * adoption plan section 4.5 item 6): each page the role opens is scanned and must give no
  * instruction and no control the role cannot use (SCR-18 to SCR-20); each page it does not open
- * shows the Forbidden page, which is scanned too.
+ * shows the Forbidden page, which is scanned too. The walk arranges its own folder and tags, and
+ * opens the grid view of each list that has one, so what it sees does not depend on the spec
+ * files that ran before it or on how wide the browser draws the text.
+ *
+ * Not serial: every test opens its own page from the fixture and none builds on another, so a
+ * failure restarts the worker (which builds the fixture again) and the tests after it still run
+ * and report, instead of not running behind it (U-15).
  */
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -29,8 +35,6 @@ import { bandLayout } from './support/operator.ts';
 import { pageHeading } from './support/portal.ts';
 import { fixturesDir, PORTAL_URL } from './support/stack.ts';
 import { expectViewerWording } from './support/viewer-walk.ts';
-
-test.describe.configure({ mode: 'serial' });
 
 const runId = randomUUID().slice(0, 8);
 let operator: OperatorSession;
@@ -354,8 +358,34 @@ const MEDIA_LISTS = [
 ] as const satisfies readonly PagePath[];
 
 /**
+ * The list pages with a View switch. The walk checks their grid view too: it draws other markup
+ * (tiles), and the "Sort by" select, which list view shows only once the table has dropped a
+ * column for want of room (mediaLibrary.css). At 1280 px wide the media table sits within about
+ * a pixel of its scroller, so whether it drops one depends on the font and on the text of its
+ * rows: in the first run in CI (Linux, which draws Inter, not San Francisco) the videos table
+ * dropped one and showed the select, which the walk had never met locally.
+ */
+const GRID_LISTS = [
+  ...MEDIA_LISTS,
+  '/playlists',
+  '/screens',
+] as const satisfies readonly PagePath[];
+
+/** The "Sort by" select of the grid views that have one, by its test id. */
+const GRID_SORT: Partial<Record<(typeof GRID_LISTS)[number], string>> = {
+  '/media': 'media-library-sort',
+  '/media/images': 'media-library-sort',
+  '/media/videos': 'media-library-sort',
+  '/playlists': 'playlists-sort',
+};
+
+/**
  * Fields the Viewer may change, each on the steps where it is met: they change only what the
  * page shows, never what is stored. Any other field the Viewer could change fails its step.
+ * Every field of the list toolbars is here (search, sort, view, page size and the filters of
+ * apps/portal/src/features), also where the run's data or the width hides it, so a different
+ * run cannot meet one the list leaves out; filter chips, folder chips and tag chips are buttons,
+ * judged by their names.
  */
 const VIEWER_PAGE_CONTROLS: readonly AllowedControl<WalkStep>[] = [
   {
@@ -382,6 +412,12 @@ const VIEWER_PAGE_CONTROLS: readonly AllowedControl<WalkStep>[] = [
     name: /^View$/,
     reason: 'Shows a list as a grid or as rows.',
   },
+  {
+    at: [...MEDIA_LISTS, '/playlists'],
+    name: /^Sort by$/,
+    reason:
+      'Orders the rows shown; nothing is stored. Shown in grid view, and in list view once the table has dropped a column.',
+  },
   { at: ['/apps'], name: /^Type$/, reason: 'The Apps page filter by app type.' },
   { at: ['/audit'], name: /^Category$/, reason: 'The audit log filter by category.' },
   { at: ['/audit'], name: /^Result$/, reason: 'The audit log filter by result.' },
@@ -405,6 +441,22 @@ test.describe('as the seeded Viewer', () => {
   let viewer: OperatorSession;
   let failedMediaId = '';
   let lowContrastAppId = '';
+  const folderName = `ZZ a11y folder ${runId}`;
+  const mediaTag = `ZZ a11y media tag ${runId}`;
+  const screenTag = `ZZ a11y screen tag ${runId}`;
+
+  /** Creates through the API as the Owner and returns the new id. */
+  async function created(path: string, body: unknown): Promise<string> {
+    const response = await operator.api.post(path, body);
+    expect(response.status(), `POST ${path}: ${await response.text()}`).toBe(201);
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Changes through the API as the Owner. */
+  async function patched(path: string, body: unknown): Promise<void> {
+    const response = await operator.api.patch(path, body);
+    expect(response.status(), `PATCH ${path}: ${await response.text()}`).toBe(200);
+  }
 
   test.beforeAll(async ({ browser }) => {
     // One sign-in for the whole walk (a saved session of this run is reused when still live).
@@ -432,10 +484,99 @@ test.describe('as the seeded Viewer', () => {
         },
       })
     ).id;
+    // What only data draws, whichever spec files ran before (TST-3): a folder holding the
+    // fixture's image, a media tag on the image and a screen tag on the screen. The walk then
+    // meets the folder chips and tag filters of the lists, the read-only tag chips of the media
+    // page and the screen's Tags tab, and on Settings, Tags a tag's row with its menu and the
+    // folder list; expectArranged fails when one of them is not shown.
+    const folderId = await created('/api/folders', { name: folderName });
+    const mediaTagId = await created('/api/tags', { scope: 'media', name: mediaTag });
+    const screenTagId = await created('/api/tags', { scope: 'display', name: screenTag });
+    await patched(`/api/media/${mediaId}`, { folderId, tagIds: [mediaTagId] });
+    await patched(`/api/displays/${displayId}`, { tagIds: [screenTagId] });
   });
   test.afterAll(async () => {
     await viewer.context.close();
   });
+
+  /** The message of a part the arranged data should draw on a step and does not. */
+  function missing(at: WalkStep, part: string): string {
+    return `${at}: ${part} is not shown, so the Viewer walk does not check it; the Viewer describe's beforeAll arranges the data for it (tests/e2e/11-accessibility.spec.ts)`;
+  }
+
+  /** Fails, naming the part, when a step does not show what beforeAll arranged for it. */
+  async function expectArranged(at: PagePath): Promise<void> {
+    const page = viewer.page;
+    if ((MEDIA_LISTS as readonly PagePath[]).includes(at)) {
+      await expect(
+        page.getByTestId('media-library-tag-filter').getByText(mediaTag),
+        missing(at, `the media tag "${mediaTag}" in the tag filter`),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId('media-library-folder').filter({ hasText: folderName }),
+        missing(at, `the folder "${folderName}" among the folder chips`),
+      ).toBeVisible();
+    }
+    if (at === '/screens') {
+      await expect(
+        page.getByTestId('screens-tag-filter').getByText(screenTag),
+        missing(at, `the screen tag "${screenTag}" in the tag filter`),
+      ).toBeVisible();
+    }
+    if (at === '/media/:id') {
+      await expect(
+        page.getByRole('list', { name: 'Chosen tags' }).getByText(mediaTag),
+        missing(at, `the image's tag "${mediaTag}" as a read-only chip`),
+      ).toBeVisible();
+    }
+    if (at === '/settings/tags') {
+      await expect(
+        page.getByRole('button', { name: `Actions for tag ${mediaTag}` }),
+        missing(at, `the row of the media tag "${mediaTag}" with its menu`),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId('settings-folders').getByText(folderName),
+        missing(at, `the folder "${folderName}" in the folder list`),
+      ).toBeVisible();
+    }
+  }
+
+  /**
+   * The states of a page the walk opens after the page as it loads: the grid view of a list,
+   * and the open row menu of Settings, Tags (the Viewer's menu holds "Show files" only).
+   */
+  async function walkFurther(at: PagePath, name: string): Promise<void> {
+    const page = viewer.page;
+    if ((GRID_LISTS as readonly PagePath[]).includes(at)) {
+      // Clicked, not checked: the screens list keeps its view in the address, so the radio
+      // turns on only once the router has applied it.
+      const grid = page
+        .getByRole('radiogroup', { name: 'View' })
+        .getByRole('radio', { name: 'Grid' });
+      await grid.click();
+      await expect(grid).toBeChecked();
+      await page.waitForLoadState('networkidle');
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+      const sort = GRID_SORT[at as (typeof GRID_LISTS)[number]];
+      if (sort !== undefined) {
+        await expect(
+          page.getByTestId(sort),
+          missing(at, 'the grid view\'s "Sort by"'),
+        ).toBeVisible();
+      }
+      await expectAccessible(page, `${name}, grid view (viewer)`);
+      await expectFactsOnly(at);
+    }
+    if (at === '/settings/tags') {
+      await page.getByRole('button', { name: `Actions for tag ${mediaTag}` }).click();
+      const menu = page.getByRole('menu');
+      await expect(menu.getByRole('menuitem', { name: 'Show files' })).toBeVisible();
+      await expectAccessible(page, `${name}, row menu (viewer)`);
+      await expectFactsOnly(at, menu);
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+    }
+  }
 
   /** Checks the step's wording and controls on the Viewer's page as it is now. */
   async function expectFactsOnly(at: WalkStep, within?: Locator) {
@@ -462,6 +603,10 @@ test.describe('as the seeded Viewer', () => {
         await expectAccessible(viewer.page, `${name}, forbidden page (viewer)`);
       }
       await expectFactsOnly(entry.path);
+      if (meets === 'the page') {
+        await expectArranged(entry.path);
+        await walkFurther(entry.path, name);
+      }
     });
   }
 
@@ -476,6 +621,12 @@ test.describe('as the seeded Viewer', () => {
       await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
       await expectAccessible(page, `screen page, ${tab} tab (viewer)`);
       await expectFactsOnly(`screen page, ${tab} tab`, panel);
+      if (tab === 'Tags') {
+        await expect(
+          panel.getByRole('list', { name: 'Chosen tags' }).getByText(screenTag),
+          missing(`screen page, ${tab} tab`, `the screen's tag "${screenTag}" as a read-only chip`),
+        ).toBeVisible();
+      }
     });
   }
 
