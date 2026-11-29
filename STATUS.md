@@ -151,6 +151,9 @@ PR #19 merged after CI passed (quality, integration, secret scan); CX-01 logout 
 ### CMS-6
 from: CMS-1
 
+**Notes**
+- 29 Nov: From the poteto group D review (29 Nov): small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice. axe also cannot decide contrast on some scans; see plan section 6.5.
+
 ### CMS-7
 from: CMS-5
 
