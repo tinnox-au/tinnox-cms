@@ -31,9 +31,10 @@ interface Zone {
 /**
  * Zones 1 and up of the active publication, each with its own presenter and loop; zone 0 is the
  * session's main loop, which calls `adopt` from its `loadActive`. Every zone plays a version 3
- * view of its own run (`manifestZones`), so the playback code has no zone branches.
+ * view of its own run (`manifestZones`), so the playback code has no zone branches. Built only by
+ * PlaybackSession (session.ts), whose `wake()` wakes the main loop and every zone here.
  */
-// shortcut: zones adopt a new publication at their own next item; for up to one video old and new geometry share the screen (a later zone draws on top). Hand over atomically if operators notice.
+// shortcut: zones adopt a new publication at their own next item; for up to one video old and new geometry share the screen (a later zone draws on top), or, on another canvas or rotation, the old zone is hidden (LYX-01, layout-boxes.ts). Hand over atomically if operators notice.
 // shortcut: removing a zone cuts a video playing in it.
 export class ZoneSet {
   readonly #deps: ZoneSetDeps;
@@ -81,6 +82,16 @@ export class ZoneSet {
       loop.start();
     }
     return this.#views[0] ?? null;
+  }
+
+  /** The adopted publication's id; null before the first and after `stopAll`. */
+  get publicationId(): string | null {
+    return this.#publicationId;
+  }
+
+  /** Wakes every zone's loop. Only the session calls this, from its own `wake()` (LYX-02). */
+  wake(): void {
+    for (const zone of this.#zones.values()) zone.loop.wake();
   }
 
   /**

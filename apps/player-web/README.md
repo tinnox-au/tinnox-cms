@@ -218,12 +218,18 @@ its rotation and scale, the one resize listener and one box per zone (test ids `
 `zone-1` …; layers `active-layer`, then `zone-1-active-layer` …). Each zone has its own
 `DomPresenter` and `PlaybackLoop`; `core/zones.ts` (`ZoneSet`) starts, keeps and stops zones 1
 and up when the main loop adopts a new publication, and hands every zone a version 3 view of its
-own run (`manifestZones`), so the playback and time-rule code has no zone branches. The main zone
+own run (`manifestZones`), so the playback and time-rule code has no zone branches.
+`core/session.ts` (`PlaybackSession`) is the only place the main loop and the zone set are built
+(lint, `NO_LOOSE_PLAYBACK`), and its `wake()` is the only wake: an activation, also a repair of
+the publication already playing, wakes the main loop and every zone (LYX-02). The stage lays its
+boxes out with the pure `layoutBoxes` of `core/layout-boxes.ts`, each zone in the scale of the
+canvas its own view was planned for (LYX-01). The main zone
 speaks for the screen (phase, slates, heartbeat `activeItemIndex`, garbage collection on a change
 of publication); a band whose items all fail goes black and is tried again after 30 s. Known
 limits (`// shortcut:`): zones adopt a new publication at their own next item, so for up to one
-video old and new geometry can share the screen, and removing a zone cuts its video; heartbeat
-v1 reports the main zone only.
+video old and new geometry can share the screen, or, when the canvas or rotation changed, a zone
+still on the old one is hidden until it adopts the new publication; removing a zone cuts its
+video; heartbeat v1 reports the main zone only.
 
 Since `player-web/0.4.0` the player accepts manifest v1 to v4 (`docs/player-protocol-v1.md`
 §5, "Manifest v4"). A v4 manifest holds the items of several playlists in the one flat

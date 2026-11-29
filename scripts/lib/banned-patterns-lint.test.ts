@@ -863,6 +863,74 @@ describe('list keys taken from display text in the portal (LYX-04)', () => {
   });
 });
 
+describe("the player's loops built outside PlaybackSession (LYX-02)", () => {
+  const PLAYBACK_SESSION_PATH = 'apps/player-web/src/core/session.ts';
+  const LOOSE =
+    /^Build the player's playback with PlaybackSession \(apps\/player-web\/src\/core\/session\.ts\) and wake it with its wake\(\), which wakes the main loop and every zone \(LYX-02\)\./;
+
+  it.each([
+    ['a PlaybackLoop', 'const loop = new PlaybackLoop(deps);'],
+    ['a ZoneSet', 'const zones = new ZoneSet(deps);'],
+    ['the class imported', "import { PlaybackLoop } from './core/playback.ts';"],
+    ['the class under another name', "import { ZoneSet as Zones } from './core/zones.ts';"],
+    ['the module as a namespace', "import * as playback from './playback.ts';"],
+    ['the class re-exported', "export { ZoneSet } from './core/zones.ts';"],
+    ['the class re-exported under another name', "export { PlaybackLoop as Loop } from './p.ts';"],
+    ['the module re-exported whole', "export * from './core/zones.ts';"],
+    ['the module re-exported as a namespace', "export * as playback from './core/playback.ts';"],
+  ])('flags %s in player source', async (_what, code) => {
+    await expectOne('apps/player-web/src/app.ts', code, LOOSE);
+  });
+
+  it.each(['apps/player-web/src/core/zones.ts', 'apps/player-web/src/ui/stage.ts'])(
+    'holds in %s',
+    async (path) => {
+      await expectOne(path, 'const loop = new PlaybackLoop(deps);', LOOSE);
+    },
+  );
+
+  it('allows type imports, the session and the other loops', async () => {
+    const code = [
+      "import type { PlaybackEvent } from './core/playback.ts';",
+      "import { type ZonePresenter } from './core/zones.ts';",
+      "import { holdTimeMs } from './core/playback.ts';",
+      "import { PlaybackSession } from './core/session.ts';",
+      "export type { PlaybackEvent } from './core/playback.ts';",
+      "export { type ZonePresenter } from './core/zones.ts';",
+      "export * from './core/sync.ts';",
+      'const playback = new PlaybackSession(deps);',
+      'const sync = new SyncLoop(deps, hooks);',
+      'playback.wake();',
+      'sync.wake();',
+    ].join('\n');
+    expect(await flagged('apps/player-web/src/app.ts', code)).toEqual([]);
+  });
+
+  it('leaves the session itself and the player tests to build loops', async () => {
+    const code = [
+      "import { PlaybackLoop } from './playback.ts';",
+      "import { ZoneSet } from './zones.ts';",
+      'const main = new PlaybackLoop(deps);',
+      'const zones = new ZoneSet(deps);',
+    ].join('\n');
+    expect(await flagged('apps/player-web/src/core/session.ts', code)).toEqual([]);
+    expect(await flagged('apps/player-web/src/core/playback.test.ts', code)).toEqual([]);
+    expect(await flagged('apps/player-web/src/core/fakes.test-support.ts', code)).toEqual([]);
+  });
+
+  it('keeps the product selectors next to it, also in the session', async () => {
+    const code = 'const loop = new PlaybackLoop(deps); const n = value!;';
+    const messages = await flagged('apps/player-web/src/app.ts', code);
+    expect(messages).toEqual([
+      expect.stringMatching(LOOSE),
+      expect.stringMatching(/^Do not assert a value is not null/),
+    ]);
+    expect(await flagged(PLAYBACK_SESSION_PATH, code)).toEqual([
+      expect.stringMatching(/^Do not assert a value is not null/),
+    ]);
+  });
+});
+
 describe('the organisation id from the request (AG-2.3)', () => {
   const ORG = /^The organisation comes from operatorOf\(request\)\.orgId or the device credential/;
 

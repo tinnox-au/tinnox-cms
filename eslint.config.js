@@ -1188,6 +1188,30 @@ const NO_TEXT_KEYS = [
   },
 ];
 
+// LYX-02: the player's loops are built in one place, PlaybackSession, so that its wake() reaches
+// the main loop and every zone. A PlaybackLoop or ZoneSet built anywhere else is a loop a wake can
+// miss, as the main loop alone was woken for a repair of the same publication. Refused: building
+// one, importing either class as a value, a namespace import of their modules (which would carry
+// the class past the name check), and re-exporting either class or their modules (which would let
+// a third file reach it through a namespace import of the re-exporting one). A type import or
+// re-export stays open (PlaybackEvent, ZonePresenter).
+const PLAYBACK_CLASS = '/^(PlaybackLoop|ZoneSet)$/';
+const PLAYBACK_MODULE = '/(^|\\/)(playback|zones)\\.ts$/';
+const NO_LOOSE_PLAYBACK = [
+  {
+    selector: [
+      `NewExpression[callee.name=${PLAYBACK_CLASS}]`,
+      `ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=${PLAYBACK_CLASS}]`,
+      `ImportDeclaration[importKind!='type'][source.value=${PLAYBACK_MODULE}] > ImportNamespaceSpecifier`,
+      `ExportNamedDeclaration[exportKind!='type'] > ExportSpecifier[exportKind!='type'][local.name=${PLAYBACK_CLASS}]`,
+      `ExportAllDeclaration[exportKind!='type'][source.value=${PLAYBACK_MODULE}]`,
+    ].join(', '),
+    message:
+      "Build the player's playback with PlaybackSession (apps/player-web/src/core/session.ts) and wake it with its wake(), which wakes the main loop and every zone (LYX-02). A PlaybackLoop or ZoneSet made anywhere else is a loop that wake() can miss. Import the types of playback.ts and zones.ts with `import type`, and do not re-export either class or module.",
+  },
+];
+const PLAYBACK_SESSION = 'apps/player-web/src/core/session.ts';
+
 // SCR-16: a bare userEvent.keyboard() first looks the test frame up by name, which can still be
 // the previous file's frame as it goes away ("Frame was detached").
 const NO_BARE_KEYBOARD = [
@@ -2092,6 +2116,9 @@ const PRODUCT_SYNTAX = [
   ...NO_ROLE_SWITCH,
   ...NO_SESSION_LOCK,
 ];
+// The player's source list: the product list and the playback rule (LYX-02). core/session.ts,
+// which builds the loops, keeps the product list alone.
+const PLAYER_SYNTAX = [...PRODUCT_SYNTAX, ...NO_LOOSE_PLAYBACK];
 const API_SYNTAX = [
   ...NO_NON_NULL,
   ...NO_INLINE_CAST,
@@ -2378,6 +2405,14 @@ export default tseslint.config(
       ],
     },
   })),
+  {
+    // LYX-02: the player's source but the one file that builds its loops (PLAYBACK_SESSION).
+    files: ['apps/player-web/src/**/*.ts'],
+    ignores: [...TEST_FILES, PLAYBACK_SESSION],
+    rules: {
+      'no-restricted-syntax': ['error', ...PLAYER_SYNTAX],
+    },
+  },
   {
     // DEC-23: markPlanned makes the PlannedPublication here. The rest of the product list is
     // unchanged for it.

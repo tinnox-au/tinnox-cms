@@ -18,12 +18,12 @@ import {
   pairingSecondsLeft,
 } from './core/pairing-clock.ts';
 import { heartbeatStateFor, PlayerMachine, type PlayerPhase } from './core/machine.ts';
-import { PlaybackLoop, type PlaybackEvent } from './core/playback.ts';
+import type { PlaybackEvent } from './core/playback.ts';
+import { PlaybackSession } from './core/session.ts';
 import { SyncLoop } from './core/sync.ts';
 import { coveringSlices } from './core/time-rules.ts';
 import { sleep, systemClock } from './core/timing.ts';
 import type { PairingRecord, RegistrationRecord, StagingRecord } from './core/types.ts';
-import { ZoneSet } from './core/zones.ts';
 import { PlayerHttpApi } from './platform/api.ts';
 import {
   CacheAssetStore,
@@ -61,11 +61,9 @@ interface Session {
   readonly abort: AbortController;
   readonly sync: SyncLoop;
   readonly heartbeat: HeartbeatLoop;
-  readonly playback: PlaybackLoop;
+  /** The main zone and zones 1 and up; its `wake()` wakes them all. */
+  readonly playback: PlaybackSession;
   readonly stage: DomStage;
-  /** The main zone's presenter; zones 1 and up live in `zones`. */
-  readonly presenter: DomPresenter;
-  readonly zones: ZoneSet;
   /** Tells the server this player gives up its credential. Best effort. */
   readonly release: () => Promise<boolean>;
   staging: StagingRecord | null;
@@ -421,36 +419,23 @@ export class PlayerApp {
     const clock = { now: () => Date.now() + this.#clockOffsetMs };
     const getBlob = (sha256: string): Promise<Blob | null> => assets.getBlob(sha256);
     const stage = new DomStage(this.#stage);
-    const presenter = new DomPresenter(stage, 0, getBlob, clock.now);
-    // Zones 1 and up only play and report failures; zone 0 speaks for the screen.
-    const zones = new ZoneSet({
-      createPresenter: (zone) => new DomPresenter(stage, zone, getBlob, clock.now),
-      createLoop: (zone, zonePresenter, loadActive, zoneSignal) =>
-        new PlaybackLoop({
-          loadActive,
-          presenter: zonePresenter,
-          clock,
-          sleep,
-          random: Math.random,
-          signal: zoneSignal,
-          onEvent: (event) => {
-            if (event.type === 'item_failed') this.#report(event.error);
-          },
-        }),
-      signal,
-    });
     const displayName = registration.display.name;
     const onRevoked = (): void => void this.#handleRevoked();
 
-    const playback = new PlaybackLoop({
-      loadActive: async () => zones.adopt((await store.getActive())?.manifest ?? null),
-      presenter,
+    const playback = new PlaybackSession({
+      loadActive: async () => (await store.getActive())?.manifest ?? null,
+      presenter: new DomPresenter(stage, 0, getBlob, clock.now),
+      createPresenter: (zone) => new DomPresenter(stage, zone, getBlob, clock.now),
       clock,
       sleep,
       random: Math.random,
       signal,
       onEvent: (event) => {
         this.#onPlaybackEvent(event, displayName);
+      },
+      // Zones 1 and up only play and report failures; zone 0 speaks for the screen.
+      onZoneEvent: (_zone, event) => {
+        if (event.type === 'item_failed') this.#report(event.error);
       },
     });
 
@@ -464,7 +449,7 @@ export class PlayerApp {
         api: deviceApi,
         digest: sha256Hex,
         probe: (asset, blob) => probeAsset(asset, blob),
-        inUse: () => new Set([...presenter.inUse(), ...zones.inUse()]),
+        inUse: () => playback.inUse(),
         clock: systemClock,
         sleep,
         random: Math.random,
@@ -489,6 +474,7 @@ export class PlayerApp {
       {
         onRevoked,
         onActivated: () => {
+          // The main zone and every band, also for a repair of the same publication (LYX-02).
           playback.wake();
           heartbeat.notifyChange();
         },
@@ -534,8 +520,6 @@ export class PlayerApp {
       heartbeat,
       playback,
       stage,
-      presenter,
-      zones,
       release: () => deviceApi.releaseRegistration(RELEASE_TIMEOUT_MS),
       staging: null,
       rendering: null,
@@ -627,8 +611,7 @@ export class PlayerApp {
     if (!this.#machine.dispatch({ type: 'REVOKED' })) return;
     this.#session = null;
     session.abort.abort();
-    session.presenter.clear();
-    session.zones.stopAll();
+    session.playback.clear();
     session.stage.dispose();
     this.#revokedDisplayName = session.registration.display.name;
     this.#screens.revoked(this.#revokedDisplayName, () => void this.reset());
@@ -653,8 +636,7 @@ export class PlayerApp {
     const session = this.#session;
     this.#session = null;
     session?.abort.abort();
-    session?.presenter.clear();
-    session?.zones.stopAll();
+    session?.playback.clear();
     session?.stage.dispose();
     this.#screens.starting('Removing registration and cached content…');
     // Ask the server to revoke the credential that is about to be deleted. If the server

@@ -1,0 +1,319 @@
+import { isMediaItem, type Manifest, type ManifestItem } from '@tinnox/contracts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PlayerFault } from './errors.ts';
+import { makeAppItem, makeAsset, makeManifestV5 } from './fakes.test-support.ts';
+import type { PlaybackEvent, ShownItem } from './playback.ts';
+import { PlaybackSession } from './session.ts';
+import { sleep } from './timing.ts';
+import type { ZonePresenter } from './zones.ts';
+
+// LYX-02 (docs/reviews/2026-11-18-layouts-round-4): activating a publication wakes every zone
+// loop, also for a repair of the same publication. Real loops and the real sleep under fake
+// timers; only the presenters are fakes.
+
+const HOUR = 3_600_000;
+const MAIN = { x: 0, y: 0, width: 1920, height: 918 };
+const BAND = { x: 0, y: 918, width: 1920, height: 162 };
+const THREE = [
+  { x: 0, y: 0, width: 1920, height: 756 },
+  { x: 0, y: 756, width: 1920, height: 162 },
+  BAND,
+];
+
+/** A still that holds for an hour: only a wake moves a zone on before then. */
+const still = (): ManifestItem => makeAppItem(HOUR);
+
+function publication(rects: readonly (typeof MAIN)[], id?: string): Manifest {
+  return makeManifestV5(
+    rects.map((rect) => ({ rect, items: [still()] })),
+    id === undefined ? {} : { publicationId: id },
+  );
+}
+
+const itemId = (item: ManifestItem): string => (isMediaItem(item) ? item.assetId : item.appId);
+
+/** A fake presenter per zone, writing what each zone showed; items in `failing` cannot be shown. */
+function world() {
+  const shown = new Map<number, string[]>();
+  const failing = new Set<string>();
+  /** Zones whose next show takes `revealMs` before the item is on screen (a prepare and a fade). */
+  const slow = new Map<number, number>();
+  const removed: number[] = [];
+  const events: { zone: number; event: PlaybackEvent }[] = [];
+  const abort = new AbortController();
+  let active: Manifest | null = null;
+  /** Reads of the active version still to fail (an IndexedDB error). */
+  let failReads = 0;
+
+  const presenterOf = (zone: number): ZonePresenter => ({
+    show: async (item, _manifest, signal): Promise<ShownItem> => {
+      // Whether the item can be shown is settled when its prepare starts (the cache read).
+      const fails = failing.has(itemId(item));
+      const revealMs = slow.get(zone);
+      if (revealMs !== undefined) await sleep(revealMs, signal);
+      if (fails) throw new PlayerFault('storage_error', 'injected: evicted');
+      shown.set(zone, [...(shown.get(zone) ?? []), itemId(item)]);
+      // A video plays for its manifest duration and ends.
+      return { finished: item.kind === 'video' ? sleep(item.durationMs) : null };
+    },
+    clear: () => undefined,
+    inUse: () => new Set(),
+    remove: () => {
+      removed.push(zone);
+    },
+  });
+
+  const session = new PlaybackSession({
+    loadActive: async () => {
+      if (failReads > 0) {
+        failReads -= 1;
+        throw new PlayerFault('storage_error', 'injected: read failed');
+      }
+      return active;
+    },
+    presenter: presenterOf(0),
+    createPresenter: presenterOf,
+    clock: { now: () => Date.now() },
+    sleep,
+    random: () => 0,
+    signal: abort.signal,
+    onEvent: (event) => events.push({ zone: 0, event }),
+    onZoneEvent: (zone, event) => events.push({ zone, event }),
+  });
+  return {
+    session,
+    shown,
+    failing,
+    slow,
+    removed,
+    events,
+    abort,
+    activate(manifest: Manifest | null) {
+      active = manifest;
+    },
+    failNextRead() {
+      failReads += 1;
+    },
+    /** What zone `zone` has shown, by item id. */
+    of: (zone: number): string[] => shown.get(zone) ?? [],
+  };
+}
+
+describe('PlaybackSession.wake (LYX-02)', () => {
+  let w: ReturnType<typeof world>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    w = world();
+  });
+  afterEach(() => {
+    w.abort.abort();
+    vi.useRealTimers();
+  });
+
+  it('LYX-02: activating a new publication moves the main zone and every band on at once', async () => {
+    const first = publication([MAIN, BAND]);
+    w.activate(first);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.of(0)).toEqual([itemId(first.assets[0]!)]);
+    expect(w.of(1)).toEqual([itemId(first.assets[1]!)]);
+
+    const second = publication([MAIN, BAND]);
+    w.activate(second);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.of(0)).toEqual([itemId(first.assets[0]!), itemId(second.assets[0]!)]);
+    expect(w.of(1)).toEqual([itemId(first.assets[1]!), itemId(second.assets[1]!)]);
+  });
+
+  it('LYX-02: a repair of the same publication wakes a band waiting out a round that failed whole', async () => {
+    const manifest = publication([MAIN, BAND]);
+    const band = itemId(manifest.assets[1]!);
+    // The browser evicted the band's media: its one item fails, and it waits allFailedRetryMs.
+    w.failing.add(band);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.of(1)).toEqual([]);
+    expect(w.events).toContainEqual({
+      zone: 1,
+      event: { type: 'all_failed', publicationId: manifest.publicationId },
+    });
+
+    // Sync repaired the cache and activated the same publication (a fresh copy from storage).
+    w.failing.delete(band);
+    w.activate(structuredClone(manifest));
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.of(1)).toEqual([band]);
+  });
+
+  it('LYX-02: a repair while the main zone plays a video wakes the band at once, and the video plays on', async () => {
+    const { asset: video } = await makeAsset(1, { kind: 'video', durationMs: 60_000 });
+    const manifest = makeManifestV5([
+      { rect: MAIN, items: [video] },
+      { rect: BAND, items: [still()] },
+    ]);
+    const band = itemId(manifest.assets[1]!);
+    w.failing.add(band);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.of(1)).toEqual([]);
+
+    // The main zone reads nothing until its video ends, a minute in; the band need not wait.
+    w.failing.delete(band);
+    w.activate(structuredClone(manifest));
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.of(1)).toEqual([band]);
+    expect(w.of(0)).toEqual([video.assetId]);
+    await vi.advanceTimersByTimeAsync(58_999);
+    expect(w.of(0)).toEqual([video.assetId]);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.of(0)).toEqual([video.assetId, video.assetId]);
+  });
+
+  it('LYX-02: a new publication while the main zone plays a video reaches the band when the video ends, and the band does not show its old item again', async () => {
+    const { asset: video } = await makeAsset(1, { kind: 'video', durationMs: 60_000 });
+    const first = makeManifestV5([
+      { rect: MAIN, items: [video] },
+      { rect: BAND, items: [still()] },
+    ]);
+    w.activate(first);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const old = itemId(first.assets[1]!);
+    expect(w.of(1)).toEqual([old]);
+
+    // The band could only read the outgoing publication now: it holds its item instead.
+    const second = publication([MAIN, BAND]);
+    w.activate(second);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.of(1)).toEqual([old]);
+    expect(w.of(0)).toEqual([video.assetId]);
+
+    // The video ends a minute in; the main zone adopts the new publication and so does the band.
+    await vi.advanceTimersByTimeAsync(58_000);
+    expect(w.of(0)).toEqual([video.assetId, itemId(second.assets[0]!)]);
+    expect(w.of(1)).toEqual([old, itemId(second.assets[1]!)]);
+  });
+
+  it('LYX-02: a zone added by the next publication is woken too, and a removed one is not', async () => {
+    w.activate(publication([MAIN, BAND]));
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    // Three zones: zone 2 is new, and its one item cannot be shown yet.
+    const three = publication(THREE);
+    const added = itemId(three.assets[2]!);
+    w.failing.add(added);
+    w.activate(three);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.of(2)).toEqual([]);
+
+    // Repaired: the wake reaches zone 2, which the session did not have when it started.
+    w.failing.delete(added);
+    w.activate(structuredClone(three));
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.of(2)).toEqual([added]);
+
+    // Back to two zones: zone 2 goes, and a wake after that shows nothing more in it.
+    const two = publication([MAIN, BAND]);
+    w.activate(two);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.removed).toEqual([2]);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(HOUR);
+    expect(w.of(2)).toEqual([added]);
+    expect(w.of(1).at(-1)).toBe(itemId(two.assets[1]!));
+  });
+
+  it('LYX-02: a wake while a band is revealing its next item is kept: the reveal finishes, then the band moves on', async () => {
+    const manifest = publication([MAIN, BAND]);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const band = itemId(manifest.assets[1]!);
+    expect(w.of(1)).toEqual([band]);
+
+    // From now on the band takes 500 ms to reveal an item (a prepare and a fade). A repair
+    // activation ends its hold, and it starts revealing its item again.
+    w.slow.set(1, 500);
+    w.activate(structuredClone(manifest));
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(w.of(1)).toEqual([band]);
+
+    // Mid-reveal, the next publication is activated. The reveal is not cut: the item appears at
+    // 500 ms, as it would have.
+    const next = publication([MAIN, BAND]);
+    w.activate(next);
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(w.of(1)).toEqual([band, band]);
+    // And the wake was not lost: the band reads the new publication at once, not in an hour.
+    await vi.advanceTimersByTimeAsync(500);
+    expect(w.of(1)).toEqual([band, band, itemId(next.assets[1]!)]);
+  });
+  it("LYX-02: a wake whose read fails is kept for the zones: they get it at the main loop's next read, not after the retry wait", async () => {
+    const manifest = makeManifestV5([
+      { rect: MAIN, items: [makeAppItem(10_000)] },
+      { rect: BAND, items: [still()] },
+    ]);
+    const band = itemId(manifest.assets[1]!);
+    w.failing.add(band);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.of(1)).toEqual([]);
+
+    // Repaired, but the read the wake starts fails: the main zone plays on with what it had.
+    w.failing.delete(band);
+    w.activate(structuredClone(manifest));
+    w.failNextRead();
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    const failedReads = w.events.filter(
+      ({ zone, event }) =>
+        zone === 0 && event.type === 'item_failed' && event.error.code === 'storage_error',
+    );
+    expect(failedReads).toHaveLength(1);
+    expect(w.of(1)).toEqual([]);
+
+    // The main item's ten seconds end, its read succeeds, and the band tries again then: at
+    // 11 s, not at the 30 s of allFailedRetryMs.
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(w.of(1)).toEqual([band]);
+  });
+
+  it("LYX-02: a wake while a band's item is failing ends the retry wait that follows: the band reads again at once", async () => {
+    const manifest = publication([MAIN, BAND]);
+    const band = itemId(manifest.assets[1]!);
+    // The band takes 500 ms to try an item, and its one item cannot be shown.
+    w.slow.set(1, 500);
+    w.failing.add(band);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(200);
+
+    // Mid-try, sync repairs the cache. The try in flight still fails at 500 ms; the wake it got
+    // ends the all-failed wait at once, and the next try shows the item.
+    w.failing.delete(band);
+    w.activate(structuredClone(manifest));
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(w.events).toContainEqual({
+      zone: 1,
+      event: { type: 'all_failed', publicationId: manifest.publicationId },
+    });
+    expect(w.of(1)).toEqual([]);
+    await vi.advanceTimersByTimeAsync(600);
+    expect(w.of(1)).toEqual([band]);
+  });
+});

@@ -188,6 +188,24 @@ describe('ZoneSet', () => {
     expect(w.log).toEqual(['remove 1', 'remove 2']);
   });
 
+  it('LYX-02: wake() wakes every secondary zone, the same publication or not, and none that is gone', () => {
+    const w = world();
+    w.zones.adopt(threeZones());
+    w.log.length = 0;
+    w.zones.wake();
+    expect(w.log).toEqual(['wake 1', 'wake 2']);
+
+    w.zones.adopt(twoZones());
+    w.log.length = 0;
+    w.zones.wake();
+    expect(w.log).toEqual(['wake 1']);
+
+    w.zones.stopAll();
+    w.log.length = 0;
+    w.zones.wake();
+    expect(w.log).toEqual([]);
+  });
+
   it('reports the hashes in use by every secondary zone', () => {
     const w = world();
     w.zones.adopt(threeZones());
