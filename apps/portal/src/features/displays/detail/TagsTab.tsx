@@ -1,63 +1,31 @@
-import type { DisplayDto } from '@tinnox/contracts';
-import { api } from '../../../api/index.ts';
-import { sameTagIds, tagsSavedText } from '../../../lib/screenDetail.ts';
+import type { DraftSave } from '../../../hooks/useDraftSave.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
-import { Button, ErrorNotice, Field, useToast } from '../../../ui/index.ts';
+import { Button, ErrorNotice, Field } from '../../../ui/index.ts';
 import { TagPicker, type TagsResource } from '../../shared/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
-import type { SectionSave } from './types.ts';
 
 export interface TagsTabProps {
-  readonly display: DisplayDto;
   /** The screen tags of the organisation (`useTags('display')`, once for the page). */
   readonly tags: TagsResource;
-  /** The chosen tag ids; null while they are as stored. Kept by the page across tabs. */
-  readonly draft: readonly string[] | null;
-  readonly onDraft: (draft: readonly string[] | null) => void;
-  readonly onSaved: (display: DisplayDto) => void;
-  /** Kept by the page so a save outlives the tab (FCX-03). */
-  readonly save: SectionSave;
-  /** The role may not change the screen's tags (`screen.details`): the picker shows them only. */
-  readonly readOnly: boolean;
+  /**
+   * The chosen tag ids and their save, kept by the page so both outlive the tab (FCX-03).
+   * Read-only for a role that may not change the screen's tags (`screen.details`): the picker
+   * shows them only.
+   */
+  readonly form: DraftSave<readonly string[]>;
 }
 
 /**
  * The screen's tags: choose or create them, then save. Tags group screens in the list. New
  * screen tags need `screen.setup`.
  */
-export function TagsTab({
-  display,
-  tags,
-  draft,
-  onDraft,
-  onSaved,
-  save: saveState,
-  readOnly,
-}: TagsTabProps) {
-  const toast = useToast();
+export function TagsTab({ tags, form }: TagsTabProps) {
   const canCreate = useCan('screen.setup');
-  const value = draft ?? display.tagIds;
-  const dirty = draft !== null && !sameTagIds(draft, display.tagIds);
-  const { saving, error: saveError, setSaving, setError: setSaveError } = saveState;
+  const { draft: value, dirty, readOnly } = form;
+  const saving = form.pending;
 
   const save = () => {
-    if (readOnly || saving || !dirty) return;
-    setSaving(true);
-    setSaveError(null);
-    api
-      .patchDisplay(display.id, { tagIds: [...value] })
-      .then((saved) => {
-        setSaving(false);
-        onDraft(null);
-        onSaved(saved);
-        tags.reload();
-        toast.success(tagsSavedText(saved.tagIds.length));
-      })
-      .catch((error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-        tags.reload();
-      });
+    if (dirty) form.submit();
   };
 
   return (
@@ -67,13 +35,11 @@ export function TagsTab({
         Tags group screens, so the screens list can be filtered by them. They change nothing on the
         screen.
       </p>
-      {saveError !== null && (
+      {form.failure !== null && (
         <ErrorNotice
-          error={saveError}
+          error={form.failure.error}
           title="The tags were not saved"
-          onDismiss={() => {
-            setSaveError(null);
-          }}
+          onDismiss={form.dismissFailure}
         />
       )}
       <Field label="Tags of this screen">
@@ -88,7 +54,7 @@ export function TagsTab({
             label="Tags of this screen"
             testId="screen-detail-tag-picker"
             onChange={(tagIds) => {
-              if (!readOnly) onDraft(tagIds);
+              form.edit(tagIds);
             }}
           />
         )}
@@ -107,10 +73,8 @@ export function TagsTab({
           {dirty && (
             <Button
               variant="ghost"
-              onClick={() => {
-                onDraft(null);
-                setSaveError(null);
-              }}
+              aria-disabled={saving || undefined}
+              onClick={form.discard}
               data-testid="screen-detail-tags-discard"
             >
               Discard changes

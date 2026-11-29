@@ -1,11 +1,8 @@
 import type { DisplayDto, SiteDto } from '@tinnox/contracts';
 import { useState, type FormEvent } from 'react';
-import { api } from '../../../api/index.ts';
 import {
   descriptionCountLabel,
   SCREEN_NAME_MAX,
-  screenDetailsDirty,
-  screenDetailsOf,
   validateScreenDetails,
   type ScreenDetailsErrors,
   type ScreenDetailsValues,
@@ -26,40 +23,29 @@ import {
   useToast,
 } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
+import type { PatchForm } from './useScreenDrafts.ts';
 
 export interface DetailsCardProps {
   readonly display: DisplayDto;
   readonly site: SiteDto | null;
-  /** The form as typed; null while it shows what is stored. */
-  readonly draft: ScreenDetailsValues | null;
-  readonly onDraft: (draft: ScreenDetailsValues | null) => void;
-  readonly onSaved: (display: DisplayDto) => void;
-  /** The role may not change the name and description: the form shows them and sends nothing. */
-  readonly readOnly: boolean;
+  /**
+   * The form as typed and its save, kept by the page. Read-only for a role that may not change
+   * the name and description: the form shows them and sends nothing.
+   */
+  readonly form: PatchForm<ScreenDetailsValues>;
 }
 
 /** Name and description (an inline form with its own Save), and the facts that do not change. */
-export function DetailsCard({
-  display,
-  site,
-  draft,
-  onDraft,
-  onSaved,
-  readOnly,
-}: DetailsCardProps) {
+export function DetailsCard({ display, site, form }: DetailsCardProps) {
   const toast = useToast();
-  const values = draft ?? screenDetailsOf(display);
-  const dirty = draft !== null && screenDetailsDirty(draft, display);
+  const { draft: values, dirty, locked, readOnly } = form;
+  const saving = form.pending;
   const [errors, setErrors] = useState<ScreenDetailsErrors>({});
-  const [saveError, setSaveError] = useState<unknown>(null);
-  const [saving, setSaving] = useState(false);
-  const locked = saving || readOnly;
 
-  // While a save runs the form is read-only: its answer replaces the draft, so anything typed
-  // meanwhile would be lost without a word (as the media details form does).
+  // While a save runs the form is read-only (`form.edit` refuses): its answer replaces the
+  // draft, so anything typed meanwhile would be lost without a word.
   const set = (patch: Partial<ScreenDetailsValues>) => {
-    if (locked) return;
-    onDraft({ ...values, ...patch });
+    form.edit({ ...values, ...patch });
   };
 
   const submit = (event: FormEvent) => {
@@ -72,30 +58,16 @@ export function DetailsCard({
       return;
     }
     setErrors({});
-    setSaveError(null);
     if (result.patch === null) {
       // Only spaces or line endings differ from what is stored.
-      onDraft(null);
+      form.discard();
       return;
     }
-    setSaving(true);
-    api
-      .patchDisplay(display.id, result.patch)
-      .then((saved) => {
-        setSaving(false);
-        onSaved(saved);
-        toast.success('Details saved');
-      })
-      .catch((error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-      });
+    form.submit(result.patch);
   };
 
   const discard = () => {
-    onDraft(null);
-    setErrors({});
-    setSaveError(null);
+    if (form.discard()) setErrors({});
   };
 
   const copyId = () => {
@@ -120,13 +92,11 @@ export function DetailsCard({
         data-testid="screen-detail-details-form"
       >
         {readOnly && <ReadOnlyNote>Editors change the screen’s name and description.</ReadOnlyNote>}
-        {saveError !== null && (
+        {form.failure !== null && (
           <ErrorNotice
-            error={saveError}
+            error={form.failure.error}
             title="The details were not saved"
-            onDismiss={() => {
-              setSaveError(null);
-            }}
+            onDismiss={form.dismissFailure}
           />
         )}
         <div className="tx-screen-detail-fields">
@@ -177,7 +147,12 @@ export function DetailsCard({
               Save
             </Button>
             {dirty && (
-              <Button variant="ghost" onClick={discard} data-testid="screen-detail-details-discard">
+              <Button
+                variant="ghost"
+                aria-disabled={saving || undefined}
+                onClick={discard}
+                data-testid="screen-detail-details-discard"
+              >
                 Discard
               </Button>
             )}

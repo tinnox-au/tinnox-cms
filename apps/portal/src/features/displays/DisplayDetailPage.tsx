@@ -5,6 +5,7 @@ import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { mediaLoadProblem as detailLoadProblem } from '../../lib/mediaDetailState.ts';
 import { isScreenGone } from '../../lib/screensDelete.ts';
+import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { ArrowLeft, MonitorOff } from '../../ui/icons.ts';
 import { ButtonLink, Card, EmptyState, ErrorNotice } from '../../ui/index.ts';
@@ -36,7 +37,7 @@ export function DisplayDetailPage() {
 
   if (state.status === 'loading') {
     return (
-      <EditorPage title="Screen" back={BACK}>
+      <EditorPage title="Screen" back={BACK} drafts={NOTHING_TO_SAVE}>
         <ScreenDetailSkeleton />
       </EditorPage>
     );
@@ -51,7 +52,7 @@ export function DisplayDetailPage() {
       // A definite 404, or an address without a valid id: trying again cannot help, so the
       // page says so and leads back to the list, as the media details page does.
       return (
-        <EditorPage title="Screen not found" back={BACK}>
+        <EditorPage title="Screen not found" back={BACK} drafts={NOTHING_TO_SAVE}>
           <Card className="tx-screen-detail-missing" data-testid="screen-detail-missing">
             <EmptyState
               variant="inline"
@@ -86,7 +87,7 @@ export function DisplayDetailPage() {
       );
     }
     return (
-      <EditorPage title="Screen" back={BACK}>
+      <EditorPage title="Screen" back={BACK} drafts={NOTHING_TO_SAVE}>
         <div className="tx-screen-detail-failed" data-testid="screen-detail-load-error">
           <ErrorNotice error={failure} title="The screen could not be loaded" onRetry={reload} />
         </div>

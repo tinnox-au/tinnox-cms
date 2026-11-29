@@ -1,11 +1,9 @@
-import type { DisplayDto, SiteDto } from '@tinnox/contracts';
+import type { SiteDto, WorkingHours } from '@tinnox/contracts';
 import { useRef, useState } from 'react';
-import { api } from '../../../api/index.ts';
+import type { DraftSave } from '../../../hooks/useDraftSave.ts';
 import {
   validateWorkingHours,
   WEEKDAYS,
-  workingHoursDirty,
-  workingHoursDraftOf,
   type WorkingDayDraft,
   type WorkingHoursDraft,
 } from '../../../lib/screenDetail.ts';
@@ -18,52 +16,36 @@ import {
   Icon,
   Switch,
   TextInput,
-  useToast,
 } from '../../../ui/index.ts';
-import { usePush } from '../../push/PushContext.tsx';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
-import type { SectionSave } from './types.ts';
 
 const FORM_ERROR_ID = 'screen-detail-hours-form-error';
 
 export interface WorkingHoursTabProps {
-  readonly display: DisplayDto;
   /** Null when the screen's site is not among the organisation's sites. */
   readonly site: SiteDto | null;
-  /** The hours as edited; null while they are as stored. Kept by the page across tabs. */
-  readonly draft: WorkingHoursDraft | null;
-  readonly onDraft: (draft: WorkingHoursDraft | null) => void;
-  readonly onSaved: (display: DisplayDto) => void;
-  /** Kept by the page so a save outlives the tab (FCX-03). */
-  readonly save: SectionSave;
-  /** The role may not change working hours: the hours are shown and nothing is sent. */
-  readonly readOnly: boolean;
+  /**
+   * The hours as edited and their save, kept by the page so both outlive the tab (FCX-03).
+   * Read-only for a role that may not change working hours: they are shown and nothing is sent.
+   */
+  readonly form: DraftSave<WorkingHoursDraft, WorkingHours | null>;
 }
 
 /** When the screen shows content: always, or on chosen days between two times. */
-export function WorkingHoursTab({
-  display,
-  site,
-  draft,
-  onDraft,
-  onSaved,
-  save: saveState,
-  readOnly,
-}: WorkingHoursTabProps) {
-  const toast = useToast();
-  const push = usePush();
-  const value = draft ?? workingHoursDraftOf(display.workingHours);
-  const dirty = draft !== null && workingHoursDirty(draft, display.workingHours);
+export function WorkingHoursTab({ site, form }: WorkingHoursTabProps) {
+  const { draft: value, dirty, locked, readOnly } = form;
+  const saving = form.pending;
+  // Messages are shown from the first attempt to save, until the hours are as stored again (a
+  // save that went through, or a discard).
   const [attempted, setAttempted] = useState(false);
-  const { saving, error: saveError, setSaving, setError: setSaveError } = saveState;
-  const locked = saving || readOnly;
+  if (attempted && !dirty) setAttempted(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const result = validateWorkingHours(value);
   const errors = attempted && !result.ok ? result.errors : null;
   const formError = errors?.form ?? null;
 
   const change = (next: WorkingHoursDraft) => {
-    if (!locked) onDraft(next);
+    form.edit(next);
   };
   const changeDay = (index: number, day: Partial<WorkingDayDraft>) => {
     change({
@@ -86,40 +68,23 @@ export function WorkingHoursTab({
       });
       return;
     }
-    setSaving(true);
-    setSaveError(null);
-    api
-      .patchDisplay(display.id, { workingHours: result.value })
-      .then((saved) => {
-        setSaving(false);
-        setAttempted(false);
-        onDraft(null);
-        onSaved(saved);
-        toast.success('Working hours saved');
-        push.refresh();
-      })
-      .catch((error: unknown) => {
-        setSaving(false);
-        setSaveError(error);
-      });
+    form.submit(result.value);
   };
 
   return (
     <div ref={rootRef} className="tx-screen-detail-hours" data-testid="screen-detail-working-hours">
       {readOnly && <ReadOnlyNote>Editors change working hours.</ReadOnlyNote>}
-      {saveError !== null && (
+      {form.failure !== null && (
         <ErrorNotice
-          error={saveError}
+          error={form.failure.error}
           title="The working hours were not saved"
-          onDismiss={() => {
-            setSaveError(null);
-          }}
+          onDismiss={form.dismissFailure}
         />
       )}
       <Switch
         label="Always on"
         checked={value.alwaysOn}
-        disabled={readOnly}
+        disabled={locked}
         data-testid="screen-detail-always-on"
         onChange={(alwaysOn) => {
           change({ ...value, alwaysOn });
@@ -140,7 +105,7 @@ export function WorkingHoursTab({
                 <Checkbox
                   label={name}
                   checked={day.open}
-                  disabled={readOnly}
+                  disabled={locked}
                   // Save focuses Monday when no day is chosen; this makes the message read.
                   aria-describedby={index === 0 && formError !== null ? FORM_ERROR_ID : undefined}
                   onChange={(open) => {
@@ -204,14 +169,7 @@ export function WorkingHoursTab({
             Save working hours
           </Button>
           {dirty && (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                onDraft(null);
-                setAttempted(false);
-                setSaveError(null);
-              }}
-            >
+            <Button variant="ghost" aria-disabled={saving || undefined} onClick={form.discard}>
               Discard changes
             </Button>
           )}

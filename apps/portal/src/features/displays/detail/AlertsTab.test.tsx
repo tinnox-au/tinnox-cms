@@ -1,13 +1,12 @@
 import type { DisplayDto, Role } from '@tinnox/contracts';
-import { useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import type { AlertsDraft } from '../../../lib/screenDetail.ts';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import { AlertsTab } from './AlertsTab.tsx';
-import { useSectionSave } from './useSectionSave.ts';
+import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
 
 const { patchDisplay } = vi.hoisted(() => ({
   patchDisplay: vi.fn<(id: string, patch: unknown) => Promise<DisplayDto>>(),
@@ -38,37 +37,28 @@ const DISPLAY: DisplayDto = {
   updatedAt: T,
 };
 
-/** The page's part: it keeps the draft and the save state. */
-function Harness({
-  display,
-  readOnly,
-  onSaved,
-}: {
-  readonly display: DisplayDto;
-  readonly readOnly: boolean;
-  readonly onSaved: (display: DisplayDto) => void;
-}) {
-  const [draft, setDraft] = useState<AlertsDraft | null>(null);
-  const save = useSectionSave();
-  return (
-    <AlertsTab
-      display={display}
-      draft={draft}
-      onDraft={setDraft}
-      onSaved={onSaved}
-      save={save}
-      readOnly={readOnly}
-    />
-  );
-}
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
 
+// The page's part (the draft, its save and what the save sends) is WithScreenDrafts.
 function renderTab(role: Role, display = DISPLAY, onSaved = vi.fn()) {
   return render(
     <WithSession role={role}>
       <ToastProvider>
-        <MemoryRouter>
-          <Harness display={display} readOnly={role === 'viewer'} onSaved={onSaved} />
-        </MemoryRouter>
+        <PushContext value={PUSH}>
+          <MemoryRouter>
+            <WithScreenDrafts display={display} readOnly={role === 'viewer'} onChanged={onSaved}>
+              {(drafts) => <AlertsTab display={display} form={drafts.alerts} />}
+            </WithScreenDrafts>
+          </MemoryRouter>
+        </PushContext>
       </ToastProvider>
     </WithSession>,
   );

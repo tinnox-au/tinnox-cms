@@ -16,6 +16,9 @@ if (!process.features.typescript) {
   );
 }
 const { default: tinnox } = await import('./scripts/eslint-rules/index.ts');
+// The portal files that have not moved to useDraftSave yet (adoption plan step 41): a TypeScript
+// module, so the unit test of the list reads the same array, loaded like the plugin.
+const { DRAFT_SAVE_NOT_YET_MOVED } = await import('./scripts/lib/draft-save-map.ts');
 
 // A later config block replaces an earlier block's options for the same rule, so a file group
 // that needs selectors from two lists composes one array from the named lists below.
@@ -2741,6 +2744,21 @@ export default tseslint.config(
     plugins: { tinnox },
     rules: {
       'tinnox/no-raw-dialog': 'error',
+    },
+  },
+  {
+    // FCX-03, FCX-04 (adoption plan step 41): a portal file saves a draft through useDraftSave,
+    // which keeps the pending state, the lock while a save is on its way and the rule that an
+    // answer settles only what was sent, and EditorPage keeps leave protection from its result
+    // (scripts/eslint-rules/no-write-outside-draft-save.ts). The files that have not moved yet
+    // are DRAFT_SAVE_NOT_YET_MOVED (scripts/lib/draft-save-map.ts), a list that only shrinks.
+    // Tests call the mocked endpoints themselves. A rule of its own, so no other block replaces
+    // its options.
+    files: ['apps/portal/src/**/*.{ts,tsx}'],
+    ignores: [...TEST_FILES, ...DRAFT_SAVE_NOT_YET_MOVED],
+    plugins: { tinnox },
+    rules: {
+      'tinnox/no-write-outside-draft-save': 'error',
     },
   },
   {

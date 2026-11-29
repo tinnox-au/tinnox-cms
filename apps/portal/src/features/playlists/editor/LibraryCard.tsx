@@ -74,6 +74,11 @@ export interface LibraryCardProps {
   readonly dragSource: RefObject<DragSource | null>;
   /** Appends the item to the sequence; returns where it went, or null when refused. */
   readonly onAdd: (entry: LibraryEntry) => number | null;
+  /**
+   * Nothing can be added now (`locked` of the editor's useDraftSave: a save is pending): the
+   * cards neither add nor drag. Search, filters and "Show more" still work; they change no draft.
+   */
+  readonly locked: boolean;
 }
 
 /**
@@ -83,7 +88,15 @@ export interface LibraryCardProps {
  * is dropped. Only ready media is listed; the files that are not ready are counted. Apps have
  * no folder or tag, so "All" lists them after the media only while neither filter is on.
  */
-export function LibraryCard({ media, apps, draft, limits, dragSource, onAdd }: LibraryCardProps) {
+export function LibraryCard({
+  media,
+  apps,
+  draft,
+  limits,
+  dragSource,
+  onAdd,
+  locked,
+}: LibraryCardProps) {
   const tags = useTags('media');
   const folders = useFolders();
   const [filters, setFilters] = useState<LibraryFilters>(NO_LIBRARY_FILTERS);
@@ -119,6 +132,8 @@ export function LibraryCard({ media, apps, draft, limits, dragSource, onAdd }: L
   const usage = useMemo(() => usageInDraft(draft), [draft]);
   const filtered = libraryFiltersActive(effective);
   const full = remainingCapacity(draft, limits) === 0;
+  // A card adds nothing while the playlist is full or the editor takes no input.
+  const closed = full || locked;
   const notReady = all === null ? null : notReadyNote(all.length - ready.length);
 
   const setFilter = (change: Partial<LibraryFilters>) => {
@@ -339,13 +354,13 @@ export function LibraryCard({ media, apps, draft, limits, dragSource, onAdd }: L
                         <button
                           type="button"
                           className="tx-playlist-editor-media"
-                          draggable={!full}
-                          aria-disabled={full || undefined}
+                          draggable={!closed}
+                          aria-disabled={closed || undefined}
                           aria-describedby={hintId}
                           data-app-id={app.id}
                           data-testid="playlist-editor-library-app"
                           onClick={() => {
-                            if (!full) onAdd(entry);
+                            if (!closed) onAdd(entry);
                           }}
                           onDragStart={(event) => {
                             dragSource.current = entry;
@@ -398,13 +413,13 @@ export function LibraryCard({ media, apps, draft, limits, dragSource, onAdd }: L
                       <button
                         type="button"
                         className="tx-playlist-editor-media"
-                        draggable={!full}
-                        aria-disabled={full || undefined}
+                        draggable={!closed}
+                        aria-disabled={closed || undefined}
                         aria-describedby={hintId}
                         data-media-id={item.id}
                         data-testid="playlist-editor-library-item"
                         onClick={() => {
-                          if (!full) onAdd(entry);
+                          if (!closed) onAdd(entry);
                         }}
                         onDragStart={(event) => {
                           dragSource.current = entry;

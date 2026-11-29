@@ -4,6 +4,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { mediaLoadProblem as detailLoadProblem } from '../../lib/mediaDetailState.ts';
+import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { ArrowLeft, Blocks } from '../../ui/icons.ts';
 import {
@@ -32,7 +33,7 @@ export function AppEditorPage() {
     const refusal = isApiRequestError(state.error) ? state.error : null;
     if (detailLoadProblem(refusal) === 'missing') {
       return (
-        <EditorPage title="App not found" back={APPS_BACK}>
+        <EditorPage title="App not found" back={APPS_BACK} drafts={NOTHING_TO_SAVE}>
           <Card data-testid="app-editor-missing">
             <EmptyState
               variant="inline"
@@ -53,14 +54,14 @@ export function AppEditorPage() {
       );
     }
     return (
-      <EditorPage title="App" back={APPS_BACK}>
+      <EditorPage title="App" back={APPS_BACK} drafts={NOTHING_TO_SAVE}>
         <ErrorNotice error={state.error} title="The app could not be loaded" onRetry={reload} />
       </EditorPage>
     );
   }
 
   return (
-    <EditorPage title="App" back={APPS_BACK}>
+    <EditorPage title="App" back={APPS_BACK} drafts={NOTHING_TO_SAVE}>
       <SkeletonGroup label="Loading app" className="tx-editor">
         <Skeleton variant="block" height="420px" />
         <Skeleton variant="block" height="560px" />

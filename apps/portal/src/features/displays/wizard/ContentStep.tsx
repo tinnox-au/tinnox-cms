@@ -28,13 +28,17 @@ import { usePush } from '../../push/PushContext.tsx';
 import { PickRow, PickRowSkeletons } from '../../shared/PickRow.tsx';
 import { PlaylistMosaic, PushStatePill } from '../../shared/index.ts';
 import { StepFooter, StepPanel } from './StepPanel.tsx';
+import type { ContentForm } from './useWizardDrafts.ts';
 import './wizard.css';
 
 export interface ContentStepProps {
   readonly display: DisplayDto;
+  /**
+   * The chosen playlist and its save. Both live in the wizard, so a save still on its way when
+   * this step comes back keeps the choice locked (FCX-03).
+   */
+  readonly form: ContentForm;
   readonly focusHeading: boolean;
-  /** The screen as `PATCH /api/displays/:id` answered after an assignment. */
-  readonly onAssigned: (display: DisplayDto) => void;
   readonly onBack: () => void;
   /** Leave the wizard for the screen's page. */
   readonly onFinish: () => void;
@@ -46,13 +50,7 @@ export interface ContentStepProps {
  * screen's page. Assigning needs `screen.assign` and "Push now" `push.publish`; the page
  * itself needs `screen.setup`, which goes with both today, so this is only a safeguard.
  */
-export function ContentStep({
-  display,
-  focusHeading,
-  onAssigned,
-  onBack,
-  onFinish,
-}: ContentStepProps) {
+export function ContentStep({ display, form, focusHeading, onBack, onFinish }: ContentStepProps) {
   const push = usePush();
   const canAssign = useCan('screen.assign');
   const canPush = useCan('push.publish');
@@ -61,10 +59,10 @@ export function ContentStep({
   const assignedId = display.assignedPlaylist?.id ?? null;
   // A schedule or a layout that the playlist assigned here would replace.
   const replaced = assignedContent(display)?.kind;
-  const [chosen, setChosen] = useState<string | null>(assignedId);
+  const chosen = form.draft;
+  const busy = form.pending;
+  const error = form.failure?.error ?? null;
   const [query, setQuery] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
   const groupName = useId();
 
   // Empty playlists can be assigned but not pushed: they come last and say so on their row.
@@ -87,20 +85,7 @@ export function ContentStep({
   const assign = () => {
     // Enter on a playlist row comes here too, so the role is checked here, not only by hiding.
     if (!canAssign || busy || chosen === null || action !== 'assign') return;
-    setBusy(true);
-    setError(null);
-    api
-      .patchDisplay(display.id, { assignedPlaylistId: chosen })
-      .then((updated) => {
-        push.refresh();
-        onAssigned(updated);
-      })
-      .catch((reason: unknown) => {
-        setError(reason);
-      })
-      .finally(() => {
-        setBusy(false);
-      });
+    form.submit();
   };
 
   return (
@@ -248,8 +233,7 @@ export function ContentStep({
                   )}
                   testId="screen-wizard-playlist-option"
                   onChange={() => {
-                    setChosen(playlist.id);
-                    setError(null);
+                    if (form.edit(playlist.id)) form.dismissFailure();
                   }}
                 />
               ))}

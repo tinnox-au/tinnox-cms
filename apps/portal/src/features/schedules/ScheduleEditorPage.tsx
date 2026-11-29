@@ -4,6 +4,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { mediaLoadProblem as detailLoadProblem } from '../../lib/mediaDetailState.ts';
+import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { ArrowLeft, CalendarDays } from '../../ui/icons.ts';
 import {
@@ -50,7 +51,7 @@ export function ScheduleEditorPage() {
     const refusal = isApiRequestError(state.error) ? state.error : null;
     if (detailLoadProblem(refusal) === 'missing') {
       return (
-        <EditorPage title="Schedule not found" back={SCHEDULES_BACK}>
+        <EditorPage title="Schedule not found" back={SCHEDULES_BACK} drafts={NOTHING_TO_SAVE}>
           <Card data-testid="schedule-editor-missing">
             <EmptyState
               variant="inline"
@@ -71,7 +72,7 @@ export function ScheduleEditorPage() {
       );
     }
     return (
-      <EditorPage title="Schedule" back={SCHEDULES_BACK}>
+      <EditorPage title="Schedule" back={SCHEDULES_BACK} drafts={NOTHING_TO_SAVE}>
         <ErrorNotice
           error={state.error}
           title="The schedule could not be loaded"
@@ -82,7 +83,7 @@ export function ScheduleEditorPage() {
   }
 
   return (
-    <EditorPage title="Schedule" back={SCHEDULES_BACK}>
+    <EditorPage title="Schedule" back={SCHEDULES_BACK} drafts={NOTHING_TO_SAVE}>
       <SkeletonGroup label="Loading schedule" className="tx-editor">
         <Skeleton variant="block" height="420px" />
         <Skeleton variant="block" height="560px" />

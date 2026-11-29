@@ -50,6 +50,7 @@ function renderCard() {
         }}
         dragSource={{ current: null }}
         onAdd={() => null}
+        locked={false}
       />
     </MemoryRouter>,
   );

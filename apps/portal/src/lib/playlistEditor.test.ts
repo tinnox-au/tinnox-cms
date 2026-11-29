@@ -8,6 +8,7 @@ import {
   type PushState,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
+import { createDraftStore } from './draftSave.ts';
 import { app } from './mediaLibrary.test-support.ts';
 import { itemRefId, removeItem, updateItem } from './playlistDraft.ts';
 import {
@@ -20,7 +21,6 @@ import {
   capacityMessage,
   carryItemKeys,
   descriptionProblem,
-  draftAfterSave,
   dropSlotAt,
   durationRuleText,
   durationStepperBounds,
@@ -282,6 +282,25 @@ describe('playlist editor draft', () => {
 });
 
 describe('the draft after a save is answered', () => {
+  /**
+   * What the editor does with the answer of a save: the store of useDraftSave settles the draft
+   * that was sent (lib/draftSave.ts), with the editor's `draftAfterSave`.
+   */
+  function draftAfterSave(current: EditorDraft, sentFrom: EditorDraft, answer: PlaylistDto) {
+    const store = createDraftStore<EditorDraft>();
+    store.set(sentFrom);
+    const ticket = store.begin();
+    if (ticket === null) throw new Error('a save is already pending');
+    if (current !== sentFrom) store.set(current);
+    const settlement = store.succeed(
+      ticket,
+      carryItemKeys(editorDraftFromPlaylist(answer), sentFrom),
+    );
+    const draft = store.snapshot().draft;
+    if (draft === null) throw new Error('the editor keeps a draft after a save');
+    return { draft, settled: settlement === 'settled' };
+  }
+
   it('becomes the server answer, keeping the keys, when nothing was edited meanwhile', () => {
     const sent: EditorDraft = { ...draft(), name: 'Lobby loop 2' };
     const answer = playlist({ name: 'Lobby loop 2', updatedAt: '2026-11-14T04:00:00.000Z' });

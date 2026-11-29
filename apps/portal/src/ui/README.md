@@ -934,21 +934,37 @@ interface EditorPageProps {
   back: { to: string; label: string }; // the link above the title: { to: '/playlists', label: 'All playlists' }
   status?: ReactNode; // a quiet label before the actions: "Saved", "Unsaved changes"
   actions?: ReactNode; // quiet Cancel first, primary Save last (a SplitButton where there are more save actions)
+  drafts: EditorDrafts; // required: the results of the page's useDraftSave calls, or NOTHING_TO_SAVE
   children: ReactNode; // the content, inside main#main; lay it out with `tx-editor`
 }
 ```
 
 ```tsx
+import { useDraftSave } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 
+// In the component that renders the frame, never in a tab, a step or a card inside it.
+const form = useDraftSave({
+  name: saved.name,
+  saved, // what the server holds: the base of the next save
+  draftOf: draftFromPlaylist, // a function declared once
+  isDirty,
+  save: ({ base, value }) => api.replacePlaylist(base.id, value), // the only place the write is called
+  onSaved: (playlist) => {
+    setSaved(playlist);
+    toast.success('Playlist saved');
+  },
+});
+
 <EditorPage
-  title={playlist.name}
+  title={saved.name}
   back={{ to: '/playlists', label: 'All playlists' }}
-  status={dirty ? <span role="status">Unsaved changes</span> : 'Saved'}
+  drafts={[form]}
+  status={form.dirty ? <span role="status">Unsaved changes</span> : 'Saved'}
   actions={
     <>
-      <Button variant="ghost" onClick={discard}>Discard</Button>
-      <Button variant="primary" busy={saving} aria-disabled={!dirty} onClick={save}>Save</Button>
+      <Button variant="ghost" aria-disabled={!form.dirty || form.pending || undefined} onClick={form.discard}>Discard</Button>
+      <Button variant="primary" busy={form.pending} aria-disabled={!form.dirty} onClick={save}>Save</Button>
     </>
   }
 >
@@ -957,6 +973,8 @@ import { EditorPage } from '../../shell/EditorPage.tsx';
 ```
 
 The editor frame: the back link, the object's name as `h1`, the status label and the actions. The global controls are reduced to the account menu, whose heading then also names the organisation. There is no push button in this frame; a page that pushes calls `usePush()` itself.
+
+The frame also keeps the page's leave protection, from `drafts`: while one of the drafts has unsaved changes or a save that has not answered, a link inside the portal opens "Leave without saving?" and the browser asks before a reload (FCX-04). A page with several forms gives all of them (`drafts={[details, canvas, tags]}`); a frame that edits nothing (loading, not found) gives `NOTHING_TO_SAVE`. After the object was deleted, `form.release()` (or `releaseAll(drafts)`) lets the navigation through. The fields of a form take the hook's result: `form.draft` is what they show, `form.edit(next)` changes it and is refused while a save is pending, and `form.locked` is the `readOnly`, `disabled` or `aria-disabled` of every control that changes the draft (and `draggable={!form.locked}`), not only of the text fields: the held-save table (`draftSaves.test.tsx`) fails a form with a control that still looks usable while its save is pending. What the whole app must learn of a save that went through, such as `push.refresh`, goes in `onSavedAnywhere`, which runs even after the page was left; `onSaved` is for the page.
 
 ### PushContext (features/push/PushContext.tsx)
 

@@ -1,6 +1,7 @@
-import type { MediaDto, PlaylistDto } from '@tinnox/contracts';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MediaDto, PlaylistDto, PlaylistReplace } from '@tinnox/contracts';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
 import {
   itemName,
@@ -15,7 +16,6 @@ import {
   addEntry,
   capacityMessage,
   carryItemKeys,
-  draftAfterSave,
   editorDraftFromPlaylist,
   entryName,
   withCurrentMedia,
@@ -35,7 +35,6 @@ import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, Save } from '../../../ui/icons.ts';
 import { Button, ConfirmDialog, ErrorNotice, Icon, useToast } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
-import { useLeaveGuard } from '../../shared/useLeaveGuard.tsx';
 import { usePush } from '../../push/PushContext.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
 import type { DragSource } from './dragSource.ts';
@@ -52,6 +51,9 @@ interface Announcement {
   /** Changes with every message, so the same words twice are read twice. */
   readonly seq: number;
 }
+
+/** One save of the editor: the draft as typed, the playlist it was edited from, the body sent. */
+type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistReplace>;
 
 export interface PlaylistEditorProps {
   readonly initial: PlaylistDto;
@@ -70,22 +72,39 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const readOnly = !useCanAtMount('content.write');
 
   const [saved, setSaved] = useState(initial);
-  const [draft, setDraft] = useState<EditorDraft>(() => editorDraftFromPlaylist(initial));
   // Errors are shown from the first attempt to save, and follow the draft from then on.
   const [attempted, setAttempted] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState<unknown>(null);
+  // The draft, its save and the leave protection (the M0 safeguards: leaving the page inside
+  // the portal asks first, and so does the browser). While a save is on its way nothing changes
+  // the draft, so its answer settles exactly what was sent.
+  const form = useDraftSave({
+    name: saved.name,
+    saved,
+    draftOf: editorDraftFromPlaylist,
+    isDirty: editorIsDirty,
+    readOnly,
+    save: ({ base, value }: SentPlaylist) => api.replacePlaylist(base.id, value),
+    // The tiles keep their keys, so the filmstrip is not built again.
+    draftAfterSave: (playlist, sent) =>
+      carryItemKeys(editorDraftFromPlaylist(playlist), sent.draft),
+    // What is waiting to be pushed may have changed, also when the page was left meanwhile.
+    onSavedAnywhere: push.refresh,
+    onSaved: (playlist) => {
+      setSaved(playlist);
+      setAttempted(false);
+      toast.success('Playlist saved', {
+        detail: 'Nothing changes on a screen until you push.',
+      });
+    },
+  });
+  const { draft, dirty } = form;
+  const saving = form.pending;
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [announcement, setAnnouncement] = useState<Announcement>({ text: '', seq: 0 });
   const dragSource = useRef<DragSource | null>(null);
   const summaryRef = useRef<HTMLDivElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
-  // The draft as last committed, read when a save is answered (its closure holds an older one).
-  const draftRef = useRef(draft);
-  useLayoutEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
 
   const loadMedia = useCallback((signal: AbortSignal) => api.listMedia(signal), []);
   const media = useLoad(loadMedia);
@@ -99,21 +118,20 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const loadApps = useCallback((signal: AbortSignal) => api.listApps(signal), []);
   const apps = useLoad(loadApps);
 
-  const dirty = editorIsDirty(draft, saved);
   const validation = useMemo(() => validateEditorDraft(draft, limits), [draft, limits]);
   const errors = attempted && !validation.ok ? validation.errors : NO_EDITOR_ERRORS;
   const problems = useMemo(() => listProblems(draft, errors), [draft, errors]);
-
-  // The M0 safeguards: leaving the page inside the portal asks first, and so does the browser.
-  const leaveGuard = useLeaveGuard(dirty && !readOnly, saved.name);
 
   const announce = useCallback((text: string) => {
     setAnnouncement((previous) => ({ text, seq: previous.seq + 1 }));
   }, []);
 
-  const change = (next: EditorDraft) => {
-    if (readOnly) return;
-    setDraft(next);
+  /** Takes a change of the draft. False while a save is on its way, or for a role that may not. */
+  const change = (next: EditorDraft): boolean => {
+    if (form.edit(next)) return true;
+    if (form.pending)
+      announce('The draft is being saved. Make this change once it has been saved.');
+    return false;
   };
 
   const nameOf = (item: DraftItem) => itemName(withCurrentMedia(item, mediaById));
@@ -127,7 +145,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
       );
       return null;
     }
-    change(result.draft);
+    if (!change(result.draft)) return null;
     announce(addedAnnouncement(entryName(entry), result.index + 1));
     return result.index;
   };
@@ -136,7 +154,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     const item = draft.items[index];
     const next = moveItem(draft, index, delta);
     if (item === undefined || next === draft) return;
-    change({ ...draft, ...next });
+    if (!change({ ...draft, ...next })) return;
     announce(movedAnnouncement(nameOf(item), index + delta + 1, draft.items.length));
   };
 
@@ -144,7 +162,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     const item = draft.items[fromIndex];
     const next = moveItemToSlot(draft, fromIndex, slot);
     if (item === undefined || next === draft) return;
-    change(next);
+    if (!change(next)) return;
     const position = next.items.findIndex((candidate) => candidate.key === item.key) + 1;
     announce(movedAnnouncement(nameOf(item), position, next.items.length));
   };
@@ -153,7 +171,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     const index = draft.items.findIndex((item) => item.key === key);
     const item = draft.items[index];
     if (item === undefined) return;
-    change({ ...draft, ...removeItem(draft, key) });
+    if (!change({ ...draft, ...removeItem(draft, key) })) return;
     announce(removedAnnouncement(nameOf(item), index + 1));
   };
 
@@ -171,38 +189,16 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
       });
       return;
     }
-    setSaving(true);
-    setSaveError(null);
-    const sentFrom = draft;
-    api
-      .replacePlaylist(saved.id, validation.value)
-      .then((playlist) => {
-        // The editor stays open during the save; what was typed meanwhile is kept, unsaved.
-        const after = draftAfterSave(draftRef.current, sentFrom, playlist);
-        setSaved(playlist);
-        if (after.settled) {
-          setDraft(after.draft);
-          setAttempted(false);
-        }
-        toast.success('Playlist saved', {
-          detail: 'Nothing changes on a screen until you push.',
-        });
-        // What is waiting to be pushed may have changed.
-        push.refresh();
-      })
-      .catch((error: unknown) => {
-        setSaveError(error);
-      })
-      .finally(() => {
-        setSaving(false);
-      });
+    form.submit(validation.value);
   };
 
   const discard = () => {
-    setDraft(carryItemKeys(editorDraftFromPlaylist(saved), draft));
-    setAttempted(false);
-    setSaveError(null);
     setConfirmDiscard(false);
+    // The tiles that stay keep their keys.
+    const asSaved = carryItemKeys(editorDraftFromPlaylist(saved), draft);
+    if (!form.discard()) return;
+    form.edit(asSaved);
+    setAttempted(false);
     announce('Changes discarded. The playlist is as it was last saved.');
   };
 
@@ -232,6 +228,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     <EditorPage
       title={title}
       back={PLAYLIST_EDITOR_BACK}
+      drafts={[form]}
       status={
         readOnly ? undefined : (
           <span
@@ -299,14 +296,12 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             onGoTo={goTo}
           />
         )}
-        {saveError !== null && (
+        {form.failure !== null && (
           <ErrorNotice
-            error={saveError}
+            error={form.failure.error}
             title="The draft was not saved"
             onRetry={save}
-            onDismiss={() => {
-              setSaveError(null);
-            }}
+            onDismiss={form.dismissFailure}
           />
         )}
 
@@ -327,6 +322,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             onChangeItem={changeItem}
             onAnnounce={announce}
             readOnly={readOnly}
+            locked={form.locked}
           />
           <div className="tx-playlist-editor__side">
             <DetailsCard
@@ -337,6 +333,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
               descriptionRef={descriptionRef}
               onChange={change}
               readOnly={readOnly}
+              locked={form.locked}
             />
             <PushCard playlist={saved} dirty={dirty} />
           </div>
@@ -350,6 +347,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             limits={limits}
             dragSource={dragSource}
             onAdd={add}
+            locked={form.locked}
           />
         )}
       </div>
@@ -362,8 +360,6 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
           setConfirmDiscard(false);
         }}
       />
-
-      {leaveGuard.dialog}
     </EditorPage>
   );
 }

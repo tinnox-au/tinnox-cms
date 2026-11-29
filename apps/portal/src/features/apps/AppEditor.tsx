@@ -35,6 +35,7 @@ import { formatTimestamp } from '../../lib/format.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
+import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
 import {
@@ -485,6 +486,7 @@ export function AppEditor({ initial }: AppEditorProps) {
 
   return (
     <EditorPage
+      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
       title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
       back={APPS_BACK}
       status={

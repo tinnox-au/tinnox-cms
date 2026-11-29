@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import { draftsOf, InsideEditorPage, type EditorDrafts } from '../hooks/useDraftSave.ts';
 import { AccountMenu } from './AccountMenu.tsx';
+import { DraftLeaveGuard } from './DraftLeaveGuard.tsx';
 import { PageHeader, PageMain, usePageFrame, type PageBackLink } from './PageHeader.tsx';
 
 export interface EditorPageProps {
@@ -16,6 +18,12 @@ export interface EditorPageProps {
   readonly status?: ReactNode;
   /** The header actions, quiet Cancel first and primary Save last. */
   readonly actions?: ReactNode;
+  /**
+   * Every draft the page holds: the results of its `useDraftSave` calls (hooks/useDraftSave.ts).
+   * Leaving asks first while one of them has unsaved changes or a save that has not answered
+   * (FCX-04). A frame that edits nothing (loading, not found) says so with `NOTHING_TO_SAVE`.
+   */
+  readonly drafts: EditorDrafts;
   /** The editor content, inside the `main` landmark. */
   readonly children: ReactNode;
 }
@@ -23,7 +31,8 @@ export interface EditorPageProps {
 /**
  * The editor page frame (design-system.md, sections 4 and 8): a back link, the object's name
  * as `h1`, a status label and the Cancel and Save actions. The global controls are reduced to
- * the account menu, whose heading then carries the organisation name.
+ * the account menu, whose heading then carries the organisation name. It also keeps the page's
+ * leave protection, from `drafts`.
  *
  * It must be below `AppShell`. Lay the content out with the `tx-editor` class.
  */
@@ -33,9 +42,11 @@ export function EditorPage({
   back,
   status,
   actions,
+  drafts,
   children,
 }: EditorPageProps) {
   usePageFrame(documentTitle ?? title);
+  const guarded = draftsOf(drafts);
   const hasStatus = status !== undefined && status !== null && status !== false;
   const hasActions = actions !== undefined && actions !== null && actions !== false;
   return (
@@ -53,7 +64,11 @@ export function EditorPage({
         }
         global={<AccountMenu showOrganisation />}
       />
-      <PageMain>{children}</PageMain>
+      {/* Below here a draft would be kept by something that unmounts: useDraftSave refuses. */}
+      <InsideEditorPage value>
+        <PageMain>{children}</PageMain>
+      </InsideEditorPage>
+      {guarded.length > 0 && <DraftLeaveGuard drafts={guarded} />}
     </>
   );
 }

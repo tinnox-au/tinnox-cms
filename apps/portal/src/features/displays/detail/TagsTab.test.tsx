@@ -3,7 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { WithSession } from '../../../session/session.test-support.tsx';
 import { ToastProvider } from '../../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
 import type { TagsResource } from '../../shared/index.ts';
+import { WithScreenDrafts } from './screenDrafts.test-support.tsx';
 import { TagsTab } from './TagsTab.tsx';
 
 // Nothing here may reach the API: the tab saves through it and the checklist imports it.
@@ -52,24 +54,25 @@ const DISPLAY: DisplayDto = {
   updatedAt: T,
 };
 
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
 async function renderTab(role: Role, readOnly: boolean, tagIds: readonly string[] = [LOBBY.id]) {
   return render(
     <WithSession role={role}>
       <ToastProvider>
-        <TagsTab
-          display={{ ...DISPLAY, tagIds: [...tagIds] }}
-          tags={TAGS}
-          draft={null}
-          onDraft={() => undefined}
-          onSaved={() => undefined}
-          save={{
-            saving: false,
-            error: null,
-            setSaving: () => undefined,
-            setError: () => undefined,
-          }}
-          readOnly={readOnly}
-        />
+        <PushContext value={PUSH}>
+          <WithScreenDrafts display={{ ...DISPLAY, tagIds: [...tagIds] }} readOnly={readOnly}>
+            {(drafts) => <TagsTab tags={TAGS} form={drafts.tags} />}
+          </WithScreenDrafts>
+        </PushContext>
       </ToastProvider>
     </WithSession>,
   );

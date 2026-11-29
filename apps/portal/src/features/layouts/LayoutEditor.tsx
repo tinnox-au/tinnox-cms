@@ -22,6 +22,7 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
+import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
 import {
@@ -174,6 +175,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
 
   return (
     <EditorPage
+      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
       title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
       back={LAYOUTS_BACK}
       status={

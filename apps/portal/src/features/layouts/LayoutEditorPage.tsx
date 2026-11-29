@@ -4,6 +4,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { mediaLoadProblem as detailLoadProblem } from '../../lib/mediaDetailState.ts';
+import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { ArrowLeft, LayoutTemplate } from '../../ui/icons.ts';
 import {
@@ -51,7 +52,7 @@ export function LayoutEditorPage() {
     const refusal = isApiRequestError(state.error) ? state.error : null;
     if (detailLoadProblem(refusal) === 'missing') {
       return (
-        <EditorPage title="Layout not found" back={LAYOUTS_BACK}>
+        <EditorPage title="Layout not found" back={LAYOUTS_BACK} drafts={NOTHING_TO_SAVE}>
           <Card data-testid="layout-editor-missing">
             <EmptyState
               variant="inline"
@@ -72,14 +73,14 @@ export function LayoutEditorPage() {
       );
     }
     return (
-      <EditorPage title="Layout" back={LAYOUTS_BACK}>
+      <EditorPage title="Layout" back={LAYOUTS_BACK} drafts={NOTHING_TO_SAVE}>
         <ErrorNotice error={state.error} title="The layout could not be loaded" onRetry={reload} />
       </EditorPage>
     );
   }
 
   return (
-    <EditorPage title="Layout" back={LAYOUTS_BACK}>
+    <EditorPage title="Layout" back={LAYOUTS_BACK} drafts={NOTHING_TO_SAVE}>
       <SkeletonGroup label="Loading layout" className="tx-editor">
         <Skeleton variant="block" height="560px" />
         <Skeleton variant="block" height="480px" />

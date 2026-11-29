@@ -25,6 +25,7 @@ import {
   type ScheduleEventErrors,
 } from '../../lib/schedules.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
+import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../hooks/useDraftSave.ts';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Plus, Trash } from '../../ui/icons.ts';
 import {
@@ -228,6 +229,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
 
   return (
     <EditorPage
+      drafts={OWN_LEAVE_GUARD_UNTIL_MOVED}
       title={draft.name.trim() === '' ? saved.name : draft.name.trim()}
       back={SCHEDULES_BACK}
       status={

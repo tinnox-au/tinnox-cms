@@ -49,6 +49,11 @@ export interface SequenceCardProps {
   readonly onAnnounce: (text: string) => void;
   /** The role may not change playlists: no drop target, no drag, move or remove, no hint. */
   readonly readOnly: boolean;
+  /**
+   * The sequence takes no input now (`locked` of the editor's useDraftSave: a save is pending,
+   * or `readOnly`): nothing can be dropped, dragged, moved, removed or changed.
+   */
+  readonly locked: boolean;
 }
 
 type FocusRequest =
@@ -79,6 +84,7 @@ export function SequenceCard({
   onChangeItem,
   onAnnounce,
   readOnly,
+  locked,
 }: SequenceCardProps) {
   const [dropSlot, setDropSlot] = useState<number | null>(null);
   const [draggingKey, setDraggingKey] = useState<string | null>(null);
@@ -328,15 +334,15 @@ export function SequenceCard({
           dropSlot !== null && 'tx-playlist-editor-strip--target',
         )}
         onDragEnter={
-          readOnly
+          locked
             ? undefined
             : (event) => {
                 acceptDrag(event);
               }
         }
-        onDragOver={readOnly ? undefined : onDragOver}
-        onDragLeave={readOnly ? undefined : onDragLeave}
-        onDrop={readOnly ? undefined : onDrop}
+        onDragOver={locked ? undefined : onDragOver}
+        onDragLeave={locked ? undefined : onDragLeave}
+        onDrop={locked ? undefined : onDrop}
         data-testid="playlist-editor-strip"
       >
         {items.length === 0 ? (
@@ -376,6 +382,7 @@ export function SequenceCard({
                   dropAfter={shownSlot === items.length && index === items.length - 1}
                   dragging={draggingKey === item.key}
                   readOnly={readOnly}
+                  locked={locked}
                   onMove={(delta) => {
                     moveBy(index, delta);
                   }}

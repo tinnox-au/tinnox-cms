@@ -30,6 +30,11 @@ export interface DetailsCardProps {
   readonly onChange: (draft: EditorDraft) => void;
   /** The role may not change playlists: the fields show the playlist and take no input. */
   readonly readOnly: boolean;
+  /**
+   * The editor takes no changes now (`locked` of its useDraftSave: a save is pending, or
+   * `readOnly`): every field shows it.
+   */
+  readonly locked: boolean;
 }
 
 /** Name, description and playback options of the playlist. All are part of the draft and saved with it. */
@@ -41,6 +46,7 @@ export function DetailsCard({
   descriptionRef,
   onChange,
   readOnly,
+  locked,
 }: DetailsCardProps) {
   return (
     <Card
@@ -70,7 +76,7 @@ export function DetailsCard({
               maxLength={ABSOLUTE.maxNameLength}
               autoComplete="off"
               spellCheck={false}
-              readOnly={readOnly}
+              readOnly={locked}
               data-testid="playlist-editor-name"
               onChange={(event) => {
                 onChange({ ...draft, name: event.target.value });
@@ -91,7 +97,7 @@ export function DetailsCard({
               rows={3}
               value={draft.description}
               maxLength={ABSOLUTE.maxDescriptionLength}
-              readOnly={readOnly}
+              readOnly={locked}
               data-testid="playlist-editor-description"
               onChange={(event) => {
                 onChange({ ...draft, description: event.target.value });
@@ -109,7 +115,7 @@ export function DetailsCard({
             label="Transition"
             options={TRANSITION_OPTIONS}
             value={draft.transition}
-            disabled={readOnly}
+            disabled={locked}
             onChange={(transition) => {
               onChange({ ...draft, transition });
             }}
@@ -119,7 +125,7 @@ export function DetailsCard({
           label="Shuffle"
           hint="Plays every item once per round, in a new order each round."
           checked={draft.shuffle}
-          disabled={readOnly}
+          disabled={locked}
           data-testid="playlist-editor-shuffle"
           onChange={(shuffle) => {
             onChange({ ...draft, shuffle });
