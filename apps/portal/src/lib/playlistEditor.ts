@@ -398,6 +398,8 @@ export function edgeScrollSpeed(
 // Words of the sequence
 
 export interface FitChoice {
+  /** What the menu keys the choice by; `value` is null for the first, so it cannot be the key. */
+  readonly id: 'default' | FitMode;
   /** Null is "use the screen's own default fit when pushing". */
   readonly value: FitMode | null;
   readonly label: string;
@@ -406,9 +408,9 @@ export interface FitChoice {
 }
 
 export const FIT_CHOICES: readonly FitChoice[] = [
-  { value: null, label: 'Screen default', hint: 'Each screen uses its own setting' },
-  { value: 'contain', label: 'Contain', hint: 'Whole picture, bars where needed' },
-  { value: 'cover', label: 'Cover', hint: 'Fills the frame, edges may be cut' },
+  { id: 'default', value: null, label: 'Screen default', hint: 'Each screen uses its own setting' },
+  { id: 'contain', value: 'contain', label: 'Contain', hint: 'Whole picture, bars where needed' },
+  { id: 'cover', value: 'cover', label: 'Cover', hint: 'Fills the frame, edges may be cut' },
 ];
 
 export function fitLabel(fit: FitMode | null): string {

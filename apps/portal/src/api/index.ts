@@ -5,6 +5,7 @@ type Listener = () => void;
 const unauthenticatedListeners = new Set<Listener>();
 const forbiddenListeners = new Set<Listener>();
 const sessionChangedListeners = new Set<Listener>();
+const unreadableListeners = new Set<Listener>();
 
 /** The session provider subscribes here so that any 401 returns the operator to sign-in. */
 export function onUnauthenticated(listener: Listener): () => void {
@@ -33,6 +34,18 @@ export function onSessionChanged(listener: Listener): () => void {
   };
 }
 
+/**
+ * The notice of a newer portal subscribes here: an answer this build cannot read, or a 400 on a
+ * whole-document PUT (a tab opened before step 41c), is the moment to look at the served build
+ * (EAX-10).
+ */
+export function onUnreadableResponse(listener: Listener): () => void {
+  unreadableListeners.add(listener);
+  return () => {
+    unreadableListeners.delete(listener);
+  };
+}
+
 export const apiClient = createApiClient({
   fetch: browserFetch,
   onUnauthenticated: () => {
@@ -43,6 +56,9 @@ export const apiClient = createApiClient({
   },
   onSessionChanged: () => {
     for (const listener of sessionChangedListeners) listener();
+  },
+  onUnreadableResponse: () => {
+    for (const listener of unreadableListeners) listener();
   },
 });
 

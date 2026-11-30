@@ -2,6 +2,7 @@ import { APP_TYPES, type AppDto, type AppType } from '@tinnox/contracts';
 import { useMemo, useState } from 'react';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
+import { APPS_EMPTY, guidanceText } from '../../lib/guidance.ts';
 import {
   APP_SORT_ACCESSORS,
   APP_TYPE_LABELS,
@@ -226,9 +227,7 @@ export function AppsPage() {
             title="No apps yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {canCreate
-              ? 'Apps show a clock, the date, a countdown, scrolling text, a QR code or a message, drawn by the screen itself.'
-              : 'An editor creates apps.'}
+            {guidanceText(APPS_EMPTY, canCreate)}
           </EmptyState>
         </div>
         {dialogs}

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
+import { guidanceText, SCHEDULES_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
@@ -252,9 +253,7 @@ export function SchedulesPage() {
             title="No schedules yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {canCreate
-              ? 'A schedule shows different playlists at different days and times, and a default playlist the rest of the time.'
-              : 'An editor creates schedules.'}
+            {guidanceText(SCHEDULES_EMPTY, canCreate)}
           </EmptyState>
         </div>
         {dialogs}

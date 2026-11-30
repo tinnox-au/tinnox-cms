@@ -18,6 +18,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
+import { guidanceText, SCHEDULE_DEFAULT_HINT } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
@@ -431,11 +432,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
                 label="Default playlist"
                 error={errors.defaultPlaylistId}
                 // The advice is for whoever changes the playlist; read-only, only the fact stays.
-                hint={
-                  readOnly
-                    ? 'Plays whenever no event applies.'
-                    : 'Plays whenever no event applies. Keep at least one item in it that has no availability window, so the screen is never empty.'
-                }
+                hint={guidanceText(SCHEDULE_DEFAULT_HINT, !readOnly)}
                 required
               >
                 {(control) => (

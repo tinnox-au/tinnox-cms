@@ -6,6 +6,7 @@ import {
   appDraftFromDto,
   appErrorsFromApi,
   appIsDirty,
+  contrastGuidance,
   contrastWarning,
   countdownPassed,
   dateFormatLabel,
@@ -192,6 +193,15 @@ describe('style and preview', () => {
       'The text and background colours are hard to tell apart (4.4:1). 4.5:1 or more reads well from a distance.',
     );
     expect(contrastWarning('#ffffff', '#000000', true)).toBeNull();
+  });
+
+  it('says the contrast warning as a fact, an action and what reads well (SCR-18)', () => {
+    expect(contrastGuidance('#ffffff', '#000000')).toBeNull();
+    expect(contrastGuidance('#777777', '#ffffff')).toEqual({
+      fact: 'The text and background colours are hard to tell apart (4.4:1).',
+      action: 'Choose colours with more contrast; 4.5:1 or more reads well from a distance.',
+      otherwise: '4.5:1 or more reads well from a distance.',
+    });
   });
 
   it('offers landscape, portrait and each screen with its content rectangle', () => {

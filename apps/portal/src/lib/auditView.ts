@@ -18,7 +18,7 @@ import {
   activityActorMember,
   describeActivity,
 } from './activity.ts';
-import { memberName } from './users.ts';
+import { memberLabel } from './users.ts';
 
 /**
  * The audit log as the portal shows it: the plain words for an action, the filters, the
@@ -274,7 +274,7 @@ export function auditActorLabel(actorType: AuditActorType): string {
 }
 
 export interface AuditActor {
-  /** The member's name, "Unnamed person", or the kind of actor when no name is known. */
+  /** The member's name, "Unnamed person" and their reference, or the kind of actor when no name is known. */
   readonly name: string;
   /** The member was removed since; their name stays readable. */
   readonly removed: boolean;
@@ -559,7 +559,7 @@ export function resolveAuditTarget(
     const member = names.member?.get(target.id);
     return member === undefined
       ? { state: 'unknown', path: null }
-      : { state: 'found', name: memberName(member), path: null };
+      : { state: 'found', name: memberLabel(member), path: null };
   }
   const list = names[target.kind];
   const scope = target.kind === 'tag' ? (names.tagScopes?.get(target.id) ?? scopeHint) : null;

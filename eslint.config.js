@@ -1244,14 +1244,132 @@ const STATUS_WORDING = [
 
 // LYX-04: a list key taken from display text. Screen and playlist names are not unique; React
 // warns about siblings with equal keys and, when the list updates, can show a row twice or drop
-// one. Matched when the key is one of these names written bare (`key={name}`), as section 3.2 of
-// the adoption plan specifies; a member such as `key={row.name}` is not seen.
+// one. Matched when the key is one of these names written bare (`key={name}`) or as a member of
+// anything (`key={member.name}`, `key={choice.label}`); step 44a widened it from the bare form
+// (SCR-12: a person list is keyed by the id, as an unnamed person has no name to tell them
+// apart). `displayName` joins the list for the same reason. Not seen: a template literal
+// (`key={`${a}-${b.label}`}`) and a computed member (`key={row['name']}`).
+const TEXT_KEY_NAMES = '/^(name|line|label|title|message|text|displayName)$/';
 const NO_TEXT_KEYS = [
   {
-    selector:
-      "JSXAttribute[name.name='key'] > JSXExpressionContainer > Identifier[name=/^(name|line|label|title|message|text)$/]",
+    selector: [
+      `JSXAttribute[name.name='key'] > JSXExpressionContainer > Identifier[name=${TEXT_KEY_NAMES}]`,
+      `JSXAttribute[name.name='key'] > JSXExpressionContainer > MemberExpression[computed=false][property.name=${TEXT_KEY_NAMES}]`,
+    ].join(', '),
     message:
       'Key a list by the row id, or by index for plain strings from the API. Screen and playlist names are not unique and React drops rows with equal keys (LYX-04).',
+  },
+];
+
+// SCR-12 (adoption plan step 44a): `memberLabel` (apps/portal/src/lib/users.ts) is the one function
+// that turns a person into a name. It takes the id, so two members TINNOX has not named yet are
+// told apart by their reference ("Unnamed person 3F9A12C4"). Three holds. The first two do not
+// need a return type to be written, which the repository does not require; the third does:
+// - the fall-back written inline, `member.displayName ?? role` or `displayName || role` (an empty
+//   string is the form field's own default, not a name, and stays allowed), a test on the
+//   displayName that picks between two values (`displayName === null ? a : b`), and
+//   `member.name ?? member.email`;
+// - the label itself: a string or template that begins "Unnamed person" outside users.ts, where
+//   it stays private (UNNAMED_PERSON is not exported), so no second function can build it;
+// - a second exported function that takes one member (a MemberDto, a MemberNameDto, a Pick of
+//   either, or an object type with a displayName) and is written to answer `: string`. One with
+//   no return type is held by the first two, since it can only name a person by choosing between
+//   the displayName and something else, or by writing the label.
+// An `if` on the displayName is held like the conditional expression. Not seen: a function that is
+// not exported, one that takes the member's fields one by one, and an unannotated function that
+// picks a fall-back by some test other than the displayName's ("Someone", chosen on `name === ''`). In users.ts the first two apply to everything but
+// memberLabel's own body (NO_PERSON_FALLBACK_BESIDE_MEMBER_LABEL).
+const MEMBER_TYPE = '/^(MemberDto|MemberNameDto)$/';
+const MEMBER_PARAM = [
+  "Identifier.params > TSTypeAnnotation > TSTypeLiteral > TSPropertySignature[key.name='displayName']",
+  `Identifier.params > TSTypeAnnotation > TSTypeReference > Identifier[name=${MEMBER_TYPE}]`,
+  `Identifier.params > TSTypeAnnotation > TSTypeReference[typeName.name='Pick'] > TSTypeParameterInstantiation > TSTypeReference > Identifier[name=${MEMBER_TYPE}]`,
+];
+const PERSON_NAME_MESSAGE =
+  'Name a person with memberLabel(member) from apps/portal/src/lib/users.ts: it takes the id and adds the reference that tells two unnamed people apart (SCR-12). Do not write another fall-back or name function.';
+const UNNAMED_LABEL = '/^Unnamed person/';
+const PERSON_FALLBACKS = [
+  "LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/][left.property.name='displayName']:not([right.value=''])",
+  "LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/][left.expression.property.name='displayName']:not([right.value=''])",
+  "LogicalExpression[operator=/^(\\?\\?|\\|\\|)$/][left.property.name=/^(name|displayName)$/][right.property.name='email']",
+  "ConditionalExpression[test.left.property.name='displayName']",
+  "ConditionalExpression[test.right.property.name='displayName']",
+  "ConditionalExpression[test.property.name='displayName']",
+  "ConditionalExpression[test.argument.property.name='displayName']",
+  "IfStatement[test.left.property.name='displayName']",
+  "IfStatement[test.right.property.name='displayName']",
+  "IfStatement[test.property.name='displayName']",
+  "IfStatement[test.argument.property.name='displayName']",
+  `Literal[value=${UNNAMED_LABEL}]`,
+  `TemplateElement[value.cooked=${UNNAMED_LABEL}]`,
+];
+const NO_PERSON_FALLBACK = [
+  { selector: PERSON_FALLBACKS.join(', '), message: PERSON_NAME_MESSAGE },
+];
+// users.ts is not exempt as a whole: the same holds apply to everything in it except memberLabel's
+// own body and the constant it reads, so a second function there is caught as it is elsewhere.
+const NOT_MEMBER_LABEL =
+  ":matches(FunctionDeclaration[id.name!='memberLabel'], ArrowFunctionExpression, FunctionExpression)";
+const OTHER_TOP_LEVEL =
+  "Program > :not(:matches(FunctionDeclaration, ExportNamedDeclaration:has(> FunctionDeclaration), VariableDeclaration:has(> VariableDeclarator[id.name='UNNAMED_PERSON'])))";
+const NO_PERSON_FALLBACK_BESIDE_MEMBER_LABEL = [
+  {
+    selector: [
+      ...PERSON_FALLBACKS.map((selector) => `${NOT_MEMBER_LABEL} ${selector}`),
+      // The label held in a top-level constant of its own: only UNNAMED_PERSON may be one.
+      `${OTHER_TOP_LEVEL} Literal[value=${UNNAMED_LABEL}]`,
+      `${OTHER_TOP_LEVEL} TemplateElement[value.cooked=${UNNAMED_LABEL}]`,
+    ].join(', '),
+    message: PERSON_NAME_MESSAGE,
+  },
+];
+const NO_PERSON_NAME_EXPORT = [
+  {
+    selector: MEMBER_PARAM.flatMap((param) => [
+      `ExportNamedDeclaration > FunctionDeclaration[id.name!='memberLabel'][returnType.typeAnnotation.type='TSStringKeyword'] > ${param}`,
+      `ExportNamedDeclaration > VariableDeclaration > VariableDeclarator[id.name!='memberLabel'] > :matches(ArrowFunctionExpression, FunctionExpression)[returnType.typeAnnotation.type='TSStringKeyword'] > ${param}`,
+    ]).join(', '),
+    message: PERSON_NAME_MESSAGE,
+  },
+];
+const PERSON_NAME_FILE = 'apps/portal/src/lib/users.ts';
+
+// SCR-18 to SCR-20 (adoption plan step 44a): words that depend on what the reader can do are an
+// entry of a table of `Guided` in apps/portal/src/lib/guidance.ts, shown with `<Guidance>` or
+// `guidanceText`, so a role that cannot act gets the fact and no instruction. Refused in portal
+// source: a sentence written as one branch of a test on a role. The test is one that is about the
+// role and nothing else: `readOnly` (a form's own flag), `mayAct` (the name `guidanceText` takes),
+// `can.push` of the dashboard's permissions, or a `useCan(...)` call, with a `!` on any of them.
+// The branch is a string that ends a sentence (a full stop, `?` or `!`), as the other side of `?:`
+// or the right of `&&`, or, on either side of `?:`, a JSX element or fragment whose own text ends
+// one (`readOnly ? <>Empty means no limit.</> : <>Leave empty.</>`). A flag that merely begins
+// with `can` (`canRetry`, `canSubmit`, `canUndo`) is not a role and is left alone.
+// Not seen: a permission copied to a local under another name (`const canPush = can.push`; test
+// `can.push` itself, or use Guided), a branch that is a template literal, text
+// nested deeper in JSX, `&&` with JSX (`readOnly && <ReadOnlyNote>text</ReadOnlyNote>` is the one
+// shape of a read-only line and is read by the Viewer walk; an editor-only paragraph behind
+// `!readOnly &&` is not shown to a Viewer at all), a sentence with no full stop, a sentence
+// behind a name that does not say so, and one chosen by a function that is passed the flag.
+// Button and menu labels and styling words do not end a sentence and pass.
+const ROLE_NAME = '/^(readOnly|mayAct)$/';
+const SENTENCE = '/[.!?]$/';
+const JSX_SENTENCE = '/[.!?]\\s*$/';
+const roleTest = (path) =>
+  [path, `${path}.argument`].flatMap((at) => [
+    `[${at}.name=${ROLE_NAME}]`,
+    `[${at}.property.name=${ROLE_NAME}]`,
+    `[${at}.object.name='can']`,
+    `[${at}.callee.name='useCan']`,
+  ]);
+const NO_ROLE_TEXT = [
+  {
+    selector: [
+      `ConditionalExpression:matches(${roleTest('test').join(', ')}):matches([consequent.value=${SENTENCE}], [alternate.value=${SENTENCE}])`,
+      `ConditionalExpression:matches(${roleTest('test').join(', ')}) > :matches(JSXElement, JSXFragment) > JSXText[value=${JSX_SENTENCE}]`,
+      `LogicalExpression[operator='&&']:matches(${roleTest('left').join(', ')})[right.value=${SENTENCE}]`,
+    ].join(', '),
+    message:
+      'Words that depend on the role belong in a table of Guided in apps/portal/src/lib/guidance.ts, not at the place that shows them (SCR-18 to SCR-20): write the fact and the action there, and show it with <Guidance permission=...> (features/shared/Guidance.tsx) or guidanceText(entry, mayAct). A role that cannot act then gets the fact and no instruction it cannot follow.',
   },
 ];
 
@@ -2192,6 +2310,9 @@ const PORTAL_SOURCE_SYNTAX = [
   ...NO_CREDENTIAL_NAMES,
   ...STATUS_WORDING,
   ...NO_TEXT_KEYS,
+  ...NO_PERSON_FALLBACK,
+  ...NO_PERSON_NAME_EXPORT,
+  ...NO_ROLE_TEXT,
   ...NO_HTML_SINK_CALLS,
   ...NO_GLOBAL_PROCESS_ENV,
 ];
@@ -2637,6 +2758,19 @@ export default tseslint.config(
       'no-restricted-syntax': [
         'error',
         ...PORTAL_SOURCE_SYNTAX.filter((entry) => !NO_CHANGED_FIELDS_CAST.includes(entry)),
+      ],
+    },
+  },
+  {
+    // SCR-12: memberLabel is written here, with the one fall-back the rest of the portal may not
+    // write; everything else in the file is held as elsewhere. The rest of the portal list is
+    // unchanged for it.
+    files: [PERSON_NAME_FILE],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        ...PORTAL_SOURCE_SYNTAX.filter((entry) => !NO_PERSON_FALLBACK.includes(entry)),
+        ...NO_PERSON_FALLBACK_BESIDE_MEMBER_LABEL,
       ],
     },
   },

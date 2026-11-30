@@ -55,6 +55,19 @@ listens on 127.0.0.1 only and proxies `/api` to the API, so the session cookie i
   paired) with the
   time of the last report (`src/lib/screenStatus.ts`). The portal never derives "healthy" on its
   own; a unit test bans the words "online" and "offline".
+- A release can change what the API sends, and every response is strict, so a tab opened before
+  it cannot read the new answers (EAX-10, adoption plan step 44a). The build writes an id into
+  `index.html` (`<meta name="tinnox-build">`, `vite.config.ts`; made from the names of the build's
+  files in `src/lib/buildId.ts`). A signed-in tab with an id reads the page the server serves
+  again when it opens, every 5 minutes while visible, when it comes back after a pause and at
+  once when the client meets an answer it cannot read or a 400 on one of the three
+  whole-document PUTs (`onUnreadableResponse` in `src/api/client.ts`;
+  `src/hooks/useNewerBuild.ts`), and when the id differs shows "A newer version of the portal is
+  available" with a "Reload page" button (`src/shell/NewBuildNotice.tsx`). It never reloads by
+  itself, and with a draft open the notice says the reload would lose it (the leave guard's
+  browser prompt asks first). The development server writes no id, so a development tab asks
+  nothing. Only a tab that already carries this code can show the notice. The server must send
+  `index.html` without caching it (the edge does: `Cache-Control: no-cache`).
 - Everything an operator reads says "screen"; code, API paths and contracts say `display`
   (decision P2-03).
 

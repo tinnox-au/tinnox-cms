@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
+import { guidanceText, LAYOUTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   bandLabel,
@@ -243,9 +244,7 @@ export function LayoutsPage() {
             title="No layouts yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {canCreate
-              ? 'A layout splits a screen into a main zone and a band along the bottom, each with its own playlist.'
-              : 'An editor creates layouts.'}
+            {guidanceText(LAYOUTS_EMPTY, canCreate)}
           </EmptyState>
         </div>
         {dialogs}

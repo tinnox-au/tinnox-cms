@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { guidanceText, SCREENS_EMPTY } from '../../../lib/guidance.ts';
 import {
   anyHasOtherContent,
   assignedContent,
@@ -728,9 +729,7 @@ export function ScreensList() {
               ) : undefined
             }
           >
-            {canSetup
-              ? 'Add a screen to set its canvas, pair its player, and assign a playlist to it.'
-              : 'An editor adds screens.'}
+            {guidanceText(SCREENS_EMPTY, canSetup)}
           </EmptyState>
         </div>
         {deleteDialog}

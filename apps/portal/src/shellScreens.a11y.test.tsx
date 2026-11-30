@@ -28,6 +28,7 @@ import { PushContext, type PushContextValue } from './features/push/PushContext.
 import { PAGE_SCAN_NAMES } from './pageScans.test-support.tsx';
 import { WithSession } from './session/session.test-support.tsx';
 import type { OUTSIDE_ROUTE_TABLE } from './routes.manifest.ts';
+import { NEW_BUILD_WORDS, NewBuildNotice } from './shell/NewBuildNotice.tsx';
 import { RequirePermission } from './shell/RequirePermission.tsx';
 import { ShellContext, type ShellContextValue } from './shell/ShellContext.ts';
 import * as ShellScreens from './shell/Screens.tsx';
@@ -251,10 +252,20 @@ const SCANS = {
 
 const SCHEMES = ['light', 'dark'] as const;
 
+/**
+ * The notice of a newer portal (EAX-10) is not a screen: the shell shows it above the page when a
+ * served build differs from the running one. It mounts already filled, as a polite live region,
+ * outside the page's own `<main>`, so it is scanned shown, beside a page with a landmark.
+ */
+const NEW_BUILD_SCAN = 'new build notice';
+
 /** Every scan's name, in both schemes, as the allow-list names it (without the prefix). */
-const SCAN_NAMES = Object.values(SCANS).flatMap((scans) =>
-  scans.flatMap((scan: Scan) => SCHEMES.map((scheme) => `${scan.name} (${scheme})`)),
-);
+const SCAN_NAMES = [
+  ...Object.values(SCANS).flatMap((scans) =>
+    scans.flatMap((scan: Scan) => SCHEMES.map((scheme) => `${scan.name} (${scheme})`)),
+  ),
+  ...SCHEMES.map((scheme) => `${NEW_BUILD_SCAN} (${scheme})`),
+];
 
 let before = '';
 
@@ -312,5 +323,24 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
         });
       }
     }
+  }
+
+  for (const scheme of SCHEMES) {
+    it(`NewBuildNotice: shown for a different build (${scheme})`, async () => {
+      await emulateColorScheme(scheme);
+      const screen = await render(
+        <div className="tx-shell__column">
+          <NewBuildNotice
+            source={{ own: '0123456789ab', load: () => Promise.resolve('ba9876543210') }}
+            onReload={() => undefined}
+          />
+          <main id="main">
+            <h1>Screens</h1>
+          </main>
+        </div>,
+      );
+      await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
+      await expectAccessible(`${NEW_BUILD_SCAN} (${scheme})`);
+    });
   }
 });

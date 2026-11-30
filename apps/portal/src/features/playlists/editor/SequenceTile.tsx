@@ -208,7 +208,7 @@ export function SequenceTile({
             >
               {FIT_CHOICES.map((choice) => (
                 <MenuItem
-                  key={choice.label}
+                  key={choice.id}
                   type="radio"
                   checked={choice.value === item.fit}
                   hint={choice.hint}

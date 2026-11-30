@@ -65,8 +65,12 @@ export function FormSectionDemo() {
       ? 'Enter a whole number of seconds from 1 to 3600.'
       : undefined;
   const problems = [
-    widthError === undefined ? null : { label: 'Width', message: widthError, ref: widthRef },
-    heightError === undefined ? null : { label: 'Height', message: heightError, ref: heightRef },
+    widthError === undefined
+      ? null
+      : { id: 'width', label: 'Width', message: widthError, ref: widthRef },
+    heightError === undefined
+      ? null
+      : { id: 'height', label: 'Height', message: heightError, ref: heightRef },
   ].filter((problem) => problem !== null);
 
   return (
@@ -91,7 +95,7 @@ export function FormSectionDemo() {
               <Banner tone="danger" title="Check these fields before saving">
                 <ul>
                   {problems.map((problem) => (
-                    <li key={problem.label}>
+                    <li key={problem.id}>
                       <a
                         href="#forms"
                         onClick={(event) => {

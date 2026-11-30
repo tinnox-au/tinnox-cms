@@ -11,6 +11,7 @@ import {
   type MediaDetailErrors,
   type MediaDetailField,
 } from '../../../lib/mediaDetailDraft.ts';
+import { guidanceText, MEDIA_AVAILABLE_FROM_HINT, mediaNameHint } from '../../../lib/guidance.ts';
 import { videoLengthFact } from '../../../lib/mediaDetailFacts.ts';
 import { savedWords, type SaveFailure } from '../../../lib/writeFailure.ts';
 import { ABSOLUTE } from '@tinnox/contracts';
@@ -204,14 +205,9 @@ export function MediaDetailForm({
             error={errors.name}
             hint={
               // Read-only, the fact without the instruction the role cannot follow (SCR-18).
-              readOnly ? (
-                'Shown in the library and in playlists.'
-              ) : (
-                <>
-                  Shown in the library and in playlists. Leave it empty to use the file name,{' '}
-                  <span className="tx-break">“{media.originalName}”</span>.
-                </>
-              )
+              <span className="tx-break">
+                {guidanceText(mediaNameHint(media.originalName), !readOnly)}
+              </span>
             }
           >
             {(control) => (
@@ -310,11 +306,7 @@ export function MediaDetailForm({
             label="Available from"
             optional
             error={errors.availableFrom}
-            hint={
-              readOnly
-                ? "Empty means no limit. Times are local to each screen's site."
-                : "Leave empty for no limit. Times are local to each screen's site."
-            }
+            hint={guidanceText(MEDIA_AVAILABLE_FROM_HINT, !readOnly)}
           >
             {(control) => (
               <TextInput

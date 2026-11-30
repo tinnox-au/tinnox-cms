@@ -1,10 +1,11 @@
 import { alertDelayText, type DisplayDto } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
 import type { DraftSave } from '../../../hooks/useDraftSave.ts';
+import { SCREEN_ALERT_ADDRESSES } from '../../../lib/guidance.ts';
 import { ALERT_DELAY_PRESETS, type AlertsDraft } from '../../../lib/screenDetail.ts';
-import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import { savedWords } from '../../../lib/writeFailure.ts';
 import { Button, Checkbox, WriteErrorNotice, Field, Select } from '../../../ui/index.ts';
+import { Guidance } from '../../shared/Guidance.tsx';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 
 export interface AlertsTabProps {
@@ -22,7 +23,6 @@ export interface AlertsTabProps {
  * the player, so a save does not refresh the push state.
  */
 export function AlertsTab({ display, form }: AlertsTabProps) {
-  const canManageAddresses = useCan('alerts.manage');
   const { draft: value, dirty, locked, readOnly } = form;
   const saving = form.pending;
   const minutes = value.alertOfflineMinutes;
@@ -47,14 +47,15 @@ export function AlertsTab({ display, form }: AlertsTabProps) {
     <div className="tx-screen-detail-alerts" data-testid="screen-detail-alerts">
       {readOnly && <ReadOnlyNote>Editors change this screen’s alerts.</ReadOnlyNote>}
       <p className="tx-screen-detail-note">
-        Alerts go to every confirmed address on the organisation’s alert list.{' '}
-        {canManageAddresses ? (
-          <Link to="/settings/alerts" data-testid="screen-detail-alerts-addresses">
-            Alert addresses
-          </Link>
-        ) : (
-          'An Admin or Owner chooses who receives them.'
-        )}
+        <Guidance
+          text={SCREEN_ALERT_ADDRESSES}
+          permission="alerts.manage"
+          action={
+            <Link to="/settings/alerts" data-testid="screen-detail-alerts-addresses">
+              Alert addresses
+            </Link>
+          }
+        />
       </p>
       <WriteErrorNotice
         failure={form.failure}

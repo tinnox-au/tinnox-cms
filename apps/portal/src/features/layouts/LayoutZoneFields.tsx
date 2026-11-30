@@ -1,4 +1,5 @@
 import type { PlaylistSummaryDto } from '@tinnox/contracts';
+import { guidanceText, LAYOUT_BAND_HINT } from '../../lib/guidance.ts';
 import { Field } from '../../ui/index.ts';
 import { PlaylistSelect } from '../shared/index.ts';
 import './layouts.css';
@@ -46,13 +47,7 @@ export function LayoutZoneFields({
         <Field
           label="Playlist"
           error={error}
-          hint={
-            !band
-              ? undefined
-              : readOnly
-                ? 'A Ticker or Text app in the band has its text sized to the band.'
-                : 'Put a Ticker or Text app in the band; its text is sized to the band.'
-          }
+          hint={band ? guidanceText(LAYOUT_BAND_HINT, !readOnly) : undefined}
           required
         >
           {(control) => (

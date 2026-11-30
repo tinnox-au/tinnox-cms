@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
+import { guidanceText, PLAYLISTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   applyListView,
@@ -429,9 +430,7 @@ export function PlaylistsPage() {
             title="No playlists yet"
             action={canCreate ? newButton('lg') : undefined}
           >
-            {canCreate
-              ? 'A playlist is an ordered set of images and videos. Create one, add media to it, then assign it to a screen and push.'
-              : 'An editor creates playlists.'}
+            {guidanceText(PLAYLISTS_EMPTY, canCreate)}
           </EmptyState>
         </div>
         {dialogs}

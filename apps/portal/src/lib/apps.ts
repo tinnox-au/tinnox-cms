@@ -14,6 +14,7 @@ import {
   type DisplayDto,
 } from '@tinnox/contracts';
 import { contrastRatio, parseColour } from './contrast.ts';
+import { guidanceText, type Guided } from './guidance.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
 import type { CanvasPreviewShape } from './displayForm.ts';
 import { shapeOfDisplay } from './screenDetailCanvas.ts';
@@ -277,10 +278,11 @@ export function appErrorsFromApi(details: readonly ApiErrorDetail[]): AppErrors 
 export const CONTRAST_THRESHOLD = 4.5;
 
 /**
- * The warning under the colours, or null when they contrast enough. `readOnly` (a role that
- * cannot change the app) keeps the fact and drops the instruction to choose other colours.
+ * The warning under the colours as `{ fact, action }` (SCR-18), or null when they contrast
+ * enough: the fact for everyone, the instruction to choose other colours for a role that can
+ * change the app, and for one that cannot, only what reads well.
  */
-export function contrastWarning(text: string, background: string, readOnly = false): string | null {
+export function contrastGuidance(text: string, background: string): Guided | null {
   const a = parseColour(text);
   const b = parseColour(background);
   if (a === null || b === null) return null;
@@ -288,10 +290,17 @@ export function contrastWarning(text: string, background: string, readOnly = fal
   if (ratio >= CONTRAST_THRESHOLD) return null;
   // Rounded down, so a ratio just under the threshold never reads as 4.5.
   const shown = (Math.floor(ratio * 10) / 10).toFixed(1);
-  const fact = `The text and background colours are hard to tell apart (${shown}:1).`;
-  return readOnly
-    ? `${fact} 4.5:1 or more reads well from a distance.`
-    : `${fact} Choose colours with more contrast; 4.5:1 or more reads well from a distance.`;
+  return {
+    fact: `The text and background colours are hard to tell apart (${shown}:1).`,
+    action: 'Choose colours with more contrast; 4.5:1 or more reads well from a distance.',
+    otherwise: '4.5:1 or more reads well from a distance.',
+  };
+}
+
+/** The warning in words for a reader who `readOnly` or not; null when the colours contrast enough. */
+export function contrastWarning(text: string, background: string, readOnly = false): string | null {
+  const guided = contrastGuidance(text, background);
+  return guided === null ? null : guidanceText(guided, !readOnly);
 }
 
 export interface PreviewShapeOption {

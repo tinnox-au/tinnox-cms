@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { guidanceText, PUSH_NO_SCREENS } from '../../lib/guidance.ts';
 import {
   CONTENT_KIND_LABEL,
   contentHref,
@@ -356,9 +357,7 @@ export function PushDialog({
                     ) : undefined
                   }
                 >
-                  {canAddScreen
-                    ? 'Add a screen and assign a playlist, a schedule or a layout to it, then push from here.'
-                    : 'An editor adds screens.'}
+                  {guidanceText(PUSH_NO_SCREENS, canAddScreen)}
                 </EmptyState>
               </div>
             ) : (

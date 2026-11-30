@@ -679,7 +679,7 @@ describe('audit actor names', () => {
       removed: false,
       renamed: false,
     });
-    expect(auditActor(event({ actorId: ID(903) }), names).name).toBe('Unnamed person');
+    expect(auditActor(event({ actorId: ID(903) }), names).name).toBe('Unnamed person 00000000');
     expect(auditActor(event({ actorId: ID(904) }), names).name).toBe('Person');
     expect(auditActor(event({}), NO_AUDIT_NAMES).name).toBe('Person');
     expect(auditActor(event({ actorType: 'system', actorId: null }), names).name).toBe('System');
@@ -713,7 +713,7 @@ describe('audit actor names', () => {
     expect(auditTargetPath({ kind: 'membership', id: ID(903) })).toBeNull();
     expect(resolveAuditTarget({ kind: 'membership', id: ID(903) }, names)).toEqual({
       state: 'found',
-      name: 'Unnamed person',
+      name: 'Unnamed person 00000000',
       path: null,
     });
     expect(resolveAuditTarget({ kind: 'membership', id: DANA }, names)).toEqual({

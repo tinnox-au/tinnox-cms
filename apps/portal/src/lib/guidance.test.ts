@@ -1,0 +1,102 @@
+import { instructionsIn } from '@tinnox/domain';
+import { describe, expect, it } from 'vitest';
+import { contrastGuidance } from './apps.ts';
+import * as tables from './guidance.ts';
+import { guidanceLine, guidanceText, mediaNameHint, type Guided } from './guidance.ts';
+import { MEDIA_ERROR_GUIDANCE } from './mediaDetailFacts.ts';
+
+/** Every entry the module exports, by the name it is exported under (a table of entries too). */
+function entries(): { readonly name: string; readonly guided: Guided }[] {
+  const found: { name: string; guided: Guided }[] = [];
+  const isGuided = (value: unknown): value is Guided =>
+    typeof value === 'object' &&
+    value !== null &&
+    'fact' in value &&
+    typeof value.fact === 'string';
+  for (const [name, value] of Object.entries(tables)) {
+    if (typeof value === 'function') continue;
+    if (isGuided(value)) found.push({ name, guided: value });
+    else if (typeof value === 'object' && value !== null) {
+      for (const [key, inner] of Object.entries(value)) {
+        if (isGuided(inner)) found.push({ name: `${name}.${key}`, guided: inner });
+      }
+    }
+  }
+  return found;
+}
+
+describe('guidanceText (SCR-18 to SCR-20)', () => {
+  const both: Guided = { fact: 'It is so.', action: 'Do this.', otherwise: 'An editor does this.' };
+
+  it('gives the fact and the action to a role that can act', () => {
+    expect(guidanceText(both, true)).toBe('It is so. Do this.');
+  });
+
+  it('gives the fact and who acts, never the action, to a role that cannot', () => {
+    expect(guidanceText(both, false)).toBe('It is so. An editor does this.');
+    expect(guidanceText({ fact: 'It is so.', action: 'Do this.' }, false)).toBe('It is so.');
+  });
+
+  it('has nothing to say when there is no fact and nothing for that reader', () => {
+    expect(guidanceText({ fact: '', action: 'Do this.' }, false)).toBeNull();
+    expect(guidanceText({ fact: '', action: 'Do this.' }, true)).toBe('Do this.');
+    expect(guidanceLine({ fact: '', action: 'Do this.' }, false)).toBe('');
+  });
+
+  it('adds the file name to the media name hint for the role that can leave the name empty', () => {
+    expect(guidanceText(mediaNameHint('menu.png'), true)).toBe(
+      'Shown in the library and in playlists. Leave it empty to use the file name, “menu.png”.',
+    );
+    expect(guidanceText(mediaNameHint('menu.png'), false)).toBe(
+      'Shown in the library and in playlists.',
+    );
+  });
+});
+
+describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a)', () => {
+  const all = [
+    ...entries(),
+    ...Object.entries(MEDIA_ERROR_GUIDANCE).map(([name, guided]) => ({
+      name: `MEDIA_ERROR_GUIDANCE.${name}`,
+      guided,
+    })),
+    { name: 'mediaNameHint', guided: mediaNameHint('menu.png') },
+    // A colour pair that does not contrast.
+    { name: 'contrastGuidance', guided: contrastGuidance('#777777', '#ffffff') ?? { fact: '' } },
+  ];
+
+  it('finds the tables, so a new entry is covered without being listed here', () => {
+    expect(all.length).toBeGreaterThan(40);
+    expect(all.map((entry) => entry.name)).toEqual(
+      expect.arrayContaining(['SCREENS_EMPTY', 'TAGS_EMPTY.media', 'PUSH_CARD.changes']),
+    );
+  });
+
+  it.each(all)(
+    '$name: tells the role that cannot act no instruction, and says something to the one that can',
+    ({ guided }) => {
+      const viewer = guidanceText(guided, false);
+      const editor = guidanceText(guided, true);
+      expect(editor).not.toBeNull();
+      // The Viewer walk's own rule (packages/domain/src/viewer-wording.ts).
+      expect(instructionsIn(viewer === null ? [] : [viewer])).toEqual([]);
+      if (guided.action !== undefined && viewer !== null) {
+        expect(viewer).not.toContain(guided.action);
+      }
+      // A fact is one that every reader gets whole.
+      if (guided.fact !== '') {
+        expect(viewer).toContain(guided.fact);
+        expect(editor).toContain(guided.fact);
+      }
+    },
+  );
+
+  it('keeps an instruction out of every fact: a Viewer reads it', () => {
+    for (const { name, guided } of all) {
+      expect(instructionsIn([guided.fact]), name).toEqual([]);
+      if (guided.otherwise !== undefined) {
+        expect(instructionsIn([guided.otherwise]), name).toEqual([]);
+      }
+    }
+  });
+});

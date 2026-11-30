@@ -1,6 +1,7 @@
 import { ABSOLUTE, type PlaylistDto, type Transition } from '@tinnox/contracts';
 import type { RefObject } from 'react';
 import { formatTimestamp } from '../../../lib/format.ts';
+import { guidanceText, PLAYLIST_SAVE_REPLACES } from '../../../lib/guidance.ts';
 import type { EditorDraft, EditorErrors } from '../../../lib/playlistEditor.ts';
 import {
   Card,
@@ -48,6 +49,7 @@ export function DetailsCard({
   readOnly,
   locked,
 }: DetailsCardProps) {
+  const replaces = guidanceText(PLAYLIST_SAVE_REPLACES, !readOnly);
   return (
     <Card
       as="section"
@@ -60,8 +62,7 @@ export function DetailsCard({
         size="title"
         description={
           <>
-            Last saved {formatTimestamp(saved.updatedAt)}.
-            {!readOnly && ' Saving replaces the whole sequence.'}
+            Last saved {formatTimestamp(saved.updatedAt)}.{replaces !== null && ` ${replaces}`}
           </>
         }
       />

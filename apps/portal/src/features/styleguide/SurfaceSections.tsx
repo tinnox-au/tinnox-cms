@@ -38,11 +38,15 @@ import { Demo, Section } from './Section.tsx';
 
 const GIGABYTE = 1024 ** 3;
 
-const COUNTERS: readonly { readonly label: string; readonly value: number }[] = [
-  { label: 'In sync', value: 9 },
-  { label: 'Changes or updating', value: 2 },
-  { label: 'Needs attention', value: 1 },
-  { label: 'Not paired', value: 3 },
+const COUNTERS: readonly {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number;
+}[] = [
+  { id: 'in-sync', label: 'In sync', value: 9 },
+  { id: 'updating', label: 'Changes or updating', value: 2 },
+  { id: 'attention', label: 'Needs attention', value: 1 },
+  { id: 'not-paired', label: 'Not paired', value: 3 },
 ];
 
 export function SurfaceSection() {
@@ -67,7 +71,7 @@ export function SurfaceSection() {
             />
             <div className="tx-sg-counters">
               {COUNTERS.map((counter) => (
-                <div key={counter.label} className="tx-sg-counter">
+                <div key={counter.id} className="tx-sg-counter">
                   <span className="tx-sg-counter__value">{counter.value}</span>
                   <span className="tx-small tx-muted">{counter.label}</span>
                 </div>

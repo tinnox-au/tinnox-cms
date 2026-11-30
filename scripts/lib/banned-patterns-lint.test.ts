@@ -829,6 +829,35 @@ describe('list keys taken from display text in the portal (LYX-04)', () => {
     await expectOne(path, 'export const x = <li key={name}>{name}</li>;', TEXT_KEY);
   });
 
+  // Step 44a: the member form joins the bare one, so a person list cannot be keyed by name.
+  it.each(['name', 'line', 'label', 'title', 'message', 'text', 'displayName'])(
+    'flags key={member.%s}, the member form (LYX-04, SCR-12)',
+    async (name) => {
+      await expectOne(
+        'apps/portal/src/features/fixture.tsx',
+        `export const x = people.map((member) => <li key={member.${name}}>{member.${name}}</li>);`,
+        TEXT_KEY,
+      );
+    },
+  );
+
+  it('flags the member form on a nested member and in the users files', async () => {
+    await expectOne(
+      'apps/portal/src/features/users/UsersPage.tsx',
+      'export const x = rows.map((row) => <li key={row.member.displayName}>{row.id}</li>);',
+      TEXT_KEY,
+    );
+  });
+
+  it('allows an id on a member and a computed key', async () => {
+    const code = [
+      'export const a = people.map((member) => <li key={member.id}>{member.name}</li>);',
+      'export const b = people.map((member) => <li key={member.membershipId}>{member.name}</li>);',
+      'export const c = rows.map((row) => <li key={row.token}>{row.label}</li>);',
+    ].join('\n');
+    expect(await flagged('apps/portal/src/features/fixture.tsx', code)).toEqual([]);
+  });
+
   it('allows an id, an index and a key that only holds a name', async () => {
     const code = [
       'export const a = rows.map((row) => <li key={row.id}>{row.name}</li>);',
@@ -862,6 +891,236 @@ describe('list keys taken from display text in the portal (LYX-04)', () => {
     expect(messages).toHaveLength(3);
   });
 });
+
+describe('a person named in more than one way (SCR-12, step 44a)', { timeout: 30_000 }, () => {
+  const PERSON =
+    /^Name a person with memberLabel\(member\) from apps\/portal\/src\/lib\/users\.ts: .*\(SCR-12\)\./;
+  const FEATURE = 'apps/portal/src/features/fixture.tsx';
+
+  it.each([
+    [
+      'displayName with a word',
+      'export const n = (m: { displayName: string | null }) => m.displayName ?? "Person";',
+    ],
+    [
+      'displayName with the role',
+      'export const n = (role: string, m: { displayName: string | null }) => m.displayName ?? role;',
+    ],
+    [
+      'an optional member',
+      'export const n = (m: { displayName: string | null } | null) => m?.displayName ?? "Person";',
+    ],
+    [
+      'name or e-mail',
+      'export const n = (m: { name: string; email: string }) => m.name ?? m.email;',
+    ],
+    [
+      'name or e-mail with ||',
+      'export const n = (m: { name: string; email: string }) => m.name || m.email;',
+    ],
+  ])('flags the fall-back written inline: %s', async (_title, code) => {
+    await expectOne(FEATURE, code, PERSON);
+  });
+
+  it('allows the empty string a form field starts from, and the fall-back in other fields', async () => {
+    const code = [
+      "export const a = (m: { displayName: string | null }) => m.displayName ?? '';",
+      'export const b = (m: { description: string | null }) => m.description ?? "None";',
+    ].join('\n');
+    expect(await flagged(FEATURE, code)).toEqual([]);
+  });
+
+  it.each([
+    [
+      'an unannotated function that picks the label on displayName',
+      "export function memberName(member: { readonly displayName: string | null }) { return member.displayName === null ? 'Unnamed person' : member.displayName; }",
+    ],
+    [
+      'an unannotated arrow with ||',
+      "export const personOf = (m: { displayName: string | null; id: string }) => m.displayName || 'Someone';",
+    ],
+    [
+      'a negated test on displayName',
+      "export const personOf = (m: { displayName: string | null }) => !m.displayName ? 'Someone' : m.displayName;",
+    ],
+    [
+      'an if on displayName compared with null',
+      "export function nm(m: { displayName: string | null; email: string }) { if (m.displayName === null) return 'Someone'; return m.displayName; }",
+    ],
+    [
+      'an if on the displayName itself',
+      "export function nm(m: { displayName: string | null }) { if (m.displayName) return m.displayName; return 'Someone'; }",
+    ],
+    [
+      'an if on the negated displayName',
+      "export function nm(m: { displayName: string | null }) { if (!m.displayName) return 'Someone'; return m.displayName; }",
+    ],
+    ['a second constant of the label in users.ts', "const OTHER = 'Unnamed person';"],
+    ['a second template of the label in users.ts', 'const OTHER = `Unnamed person ${1}`;'],
+  ])('flags a person named without a return type: %s', async (_title, code) => {
+    const messages = await flagged('apps/portal/src/lib/users.ts', code);
+    expect(messages.length).toBeGreaterThan(0);
+    for (const message of messages) expect(message).toMatch(PERSON);
+  });
+
+  it('flags the unnamed-person label written outside users.ts, as a string or a template', async () => {
+    await expectOne(FEATURE, "export const label = 'Unnamed person';", PERSON);
+    await expectOne(
+      FEATURE,
+      'export const label = (id: string) => `Unnamed person ${id}`;',
+      PERSON,
+    );
+    expect(
+      await flagged('apps/portal/src/lib/users.ts', "const UNNAMED_PERSON = 'Unnamed person';"),
+    ).toEqual([]);
+  });
+
+  it('flags a second exported function that takes a member and answers a string', async () => {
+    await expectOne(
+      'apps/portal/src/lib/users.ts',
+      "export function memberName(member: { readonly displayName: string | null }): string { return member.displayName?.trim() ?? ''; }",
+      PERSON,
+    );
+    await expectOne(
+      'apps/portal/src/lib/activity.ts',
+      "import type { MemberNameDto } from '@tinnox/contracts';\nexport function actorName(member: MemberNameDto): string { return member.id; }",
+      PERSON,
+    );
+    await expectOne(
+      'apps/portal/src/lib/fixture.ts',
+      "import type { MemberDto } from '@tinnox/contracts';\nexport const who = (member: Pick<MemberDto, 'displayName'>): string => member.displayName ?? '';",
+      PERSON,
+    );
+  });
+
+  it('allows memberLabel itself, in users.ts only, with its own fall-back', async () => {
+    const code =
+      'export function memberLabel(member: { readonly id: string; readonly displayName: string | null }): string { return member.displayName ?? `Unnamed person ${member.id}`; }';
+    expect(await flagged('apps/portal/src/lib/users.ts', code)).toEqual([]);
+    // The same text in another file is the fall-back and the label the rule refuses.
+    const elsewhere = await flagged('apps/portal/src/lib/fixture.ts', code);
+    expect(elsewhere.length).toBeGreaterThan(0);
+    for (const message of elsewhere) expect(message).toMatch(PERSON);
+    // Beside memberLabel in users.ts the same holds apply.
+    const beside = await flagged(
+      'apps/portal/src/lib/users.ts',
+      `${code}\n${code.replace('memberLabel', 'other')}`,
+    );
+    expect(beside.length).toBeGreaterThan(0);
+  });
+
+  it('allows an exported function that takes members and answers something else or a list', async () => {
+    const code = [
+      "import type { MemberDto } from '@tinnox/contracts';",
+      'export function roleOf(member: MemberDto): boolean { return member.removedAt === null; }',
+      'export function line(members: readonly MemberDto[]): string { return String(members.length); }',
+    ].join('\n');
+    expect(await flagged('apps/portal/src/lib/fixture.ts', code)).toEqual([]);
+  });
+
+  it('is for portal source only, not portal tests', async () => {
+    const code =
+      'export const n = (m: { displayName: string | null }) => m.displayName ?? "Person";';
+    expect(await flagged('apps/portal/src/features/fixture.test.tsx', code)).toEqual([]);
+  });
+});
+
+describe(
+  'words that depend on the role, written at the place that shows them (SCR-18 to SCR-20)',
+  { timeout: 30_000 },
+  () => {
+    const ROLE_TEXT =
+      /^Words that depend on the role belong in a table of Guided in apps\/portal\/src\/lib\/guidance\.ts, .*<Guidance permission=\.\.\.> .*guidanceText\(entry, mayAct\)/;
+    const FEATURE = 'apps/portal/src/features/fixture.tsx';
+
+    it.each([
+      [
+        'a ternary on a name that says so',
+        "export const t = (mayAct: boolean) => mayAct ? 'Create one there.' : 'An editor creates them.';",
+      ],
+      [
+        'a read-only twin of a hint',
+        "export const t = (readOnly: boolean) => readOnly ? 'Empty means no limit.' : 'Leave empty for no limit.';",
+      ],
+      [
+        'the sentence on the other side',
+        "export const t = (mayAct: boolean) => !mayAct ? 'An editor pushes.' : step;",
+      ],
+      [
+        'a property of the form',
+        "export const t = (form: { readOnly: boolean }) => form.readOnly ? 'Preview another shape.' : undefined;",
+      ],
+      [
+        'the dashboard permissions',
+        "export const t = (can: { push: boolean }) => can.push ? 'Put media in a playlist.' : 'An editor pushes.';",
+      ],
+      [
+        'a call of useCan',
+        "export function T() { return useCan('content.write') ? 'Upload a file.' : undefined; }",
+      ],
+      [
+        'a JSX fragment on one side',
+        'export const t = (readOnly: boolean) => readOnly ? <>Empty means no limit.</> : null;',
+      ],
+      [
+        'a JSX element on one side, text across lines',
+        'export const t = (can: { push: boolean }) => can.push ? <p>\n  You can push.\n</p> : null;',
+      ],
+      [
+        'a sentence behind &&',
+        "export const t = (readOnly: boolean) => !readOnly && ' Saving replaces the whole sequence.';",
+      ],
+    ])('flags %s', async (_title, code) => {
+      await expectOne(FEATURE, code, ROLE_TEXT);
+    });
+
+    it('flags a JSX paragraph on each side, once for each', async () => {
+      const messages = await flagged(
+        FEATURE,
+        'export const t = (readOnly: boolean) => readOnly ? <>Empty means no limit.</> : <>Leave empty for no limit.</>;',
+      );
+      expect(messages).toHaveLength(2);
+      for (const message of messages) expect(message).toMatch(ROLE_TEXT);
+    });
+
+    it('allows labels, styling words, JSX read-only notes and tests on other names', async () => {
+      const code = [
+        "export const a = (canPush: boolean) => canPush ? 'Push now' : 'Open Push to screens';",
+        "export const b = (canPush: boolean) => canPush ? 'primary' : 'secondary';",
+        'export const c = (readOnly: boolean) => readOnly ? undefined : <button>Save</button>;',
+        'export const d = (readOnly: boolean) => readOnly && <ReadOnlyNote>Editors change the canvas.</ReadOnlyNote>;',
+        "export const e = (ready: boolean) => ready ? 'It is ready.' : 'It is not ready.';",
+        "export const g = (canRetry: boolean) => canRetry ? 'The request timed out.' : 'The request was refused.';",
+        "export const h = (canSubmit: boolean) => canSubmit ? 'Ready.' : undefined;",
+        'export const i = (readOnly: boolean) => readOnly ? <button>Save</button> : <p>Name<b>.</b></p>;',
+        'export const j = (ok: boolean) => ok ? <>Saved.</> : <>Not saved.</>;',
+        "export const f = (canPush: boolean, who: string) => canPush ? `You push, ${who}.` : 'Nobody.' + who;",
+      ].join('\n');
+      expect(await flagged(FEATURE, code)).toEqual([]);
+    });
+
+    it.each([
+      'apps/portal/src/features/layouts/LayoutZoneFields.tsx',
+      'apps/portal/src/shell/fixture.tsx',
+      'apps/portal/src/lib/dashboard.ts',
+      'apps/portal/src/lib/fixture.ts',
+      'apps/portal/src/ui/fixture.tsx',
+    ])('holds in %s', async (path) => {
+      await expectOne(
+        path,
+        "export const t = (readOnly: boolean) => readOnly ? 'A fact.' : 'A fact. Do this.';",
+        ROLE_TEXT,
+      );
+    });
+
+    it('is for portal source only, not portal tests or the player', async () => {
+      const code =
+        "export const t = (readOnly: boolean) => readOnly ? 'A fact.' : 'A fact. Do this.';";
+      expect(await flagged('apps/portal/src/features/fixture.test.tsx', code)).toEqual([]);
+      expect(await flagged('packages/app-render/src/fixture.ts', code)).toEqual([]);
+    });
+  },
+);
 
 describe("the player's loops built outside PlaybackSession (LYX-02)", () => {
   const PLAYBACK_SESSION_PATH = 'apps/player-web/src/core/session.ts';

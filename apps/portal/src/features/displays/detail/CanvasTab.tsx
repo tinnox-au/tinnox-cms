@@ -7,6 +7,7 @@ import {
   type DisplayFormField,
   type DisplayFormValues,
 } from '../../../lib/displayForm.ts';
+import { CANVAS_RECT_HINT, guidanceText } from '../../../lib/guidance.ts';
 import {
   attentionTitle,
   CANVAS_PRESETS,
@@ -204,7 +205,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
                   values.width.trim() === preset.width && values.height.trim() === preset.height;
                 return (
                   <Button
-                    key={preset.label}
+                    key={preset.id}
                     size="sm"
                     variant="secondary"
                     icon={current ? Check : undefined}
@@ -227,12 +228,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
             checked={values.useContentRect}
             disabled={locked}
             label="Limit content to a rectangle inside the canvas"
-            hint={
-              // Read-only, the fact without the instruction the role cannot follow (SCR-18).
-              readOnly
-                ? 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Off, the whole canvas is used.'
-                : 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Leave it off to use the whole canvas.'
-            }
+            hint={guidanceText(CANVAS_RECT_HINT, !readOnly)}
             data-testid="screen-detail-canvas-use-rect"
             onChange={(checked) => {
               set('useContentRect', checked);

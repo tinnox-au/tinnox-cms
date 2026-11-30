@@ -6,6 +6,7 @@ import {
   type MediaUsageResponse,
 } from '@tinnox/contracts';
 import { formatDurationMs } from './format.ts';
+import { guidanceLine, type Guided } from './guidance.ts';
 import { countLabel } from './listView.ts';
 import { formatClock, mediaKindLabel } from './mediaName.ts';
 
@@ -76,12 +77,46 @@ export const MEDIA_ERROR_FACTS: { readonly [K in MediaErrorCode]: string } = {
 };
 
 /**
+ * Each failure as `{ fact, action }` (SCR-19): `MEDIA_ERROR_FACTS` for the fact, and for the
+ * action what the shared message (MEDIA_ERROR_MESSAGES) says after it. The shared message is the
+ * single source of the whole text, so the action is cut from it; a message that does not begin
+ * with its fact stops the module from loading, and mediaDetailFacts.test.ts names which.
+ */
+function guidedFailure(code: MediaErrorCode): Guided {
+  const fact = MEDIA_ERROR_FACTS[code];
+  const message = MEDIA_ERROR_MESSAGES[code];
+  // A message that is only the fact has nothing to take away from a role that cannot act.
+  if (message === fact) return { fact };
+  if (!message.startsWith(`${fact} `)) {
+    throw new Error(`The shared message of ${code} does not begin with its fact (SCR-19)`);
+  }
+  return { fact, action: message.slice(fact.length + 1) };
+}
+
+export const MEDIA_ERROR_GUIDANCE: { readonly [K in MediaErrorCode]: Guided } = {
+  unrecognised_type: guidedFailure('unrecognised_type'),
+  type_mismatch: guidedFailure('type_mismatch'),
+  unsupported_type: guidedFailure('unsupported_type'),
+  unsupported_codec: guidedFailure('unsupported_codec'),
+  unsupported_pixel_format: guidedFailure('unsupported_pixel_format'),
+  no_video_stream: guidedFailure('no_video_stream'),
+  corrupt: guidedFailure('corrupt'),
+  image_too_large: guidedFailure('image_too_large'),
+  video_resolution_too_large: guidedFailure('video_resolution_too_large'),
+  video_too_long: guidedFailure('video_too_long'),
+  file_too_large: guidedFailure('file_too_large'),
+  empty_file: guidedFailure('empty_file'),
+  inspection_timeout: guidedFailure('inspection_timeout'),
+  inspection_failed: guidedFailure('inspection_failed'),
+};
+
+/**
  * Why a failed file was rejected, in words: the shared message (what went wrong and what to do
  * about it), or with `readOnly` only what went wrong.
  */
 export function mediaFailureMessage(errorCode: MediaErrorCode | null, readOnly = false): string {
   if (errorCode === null) return 'The file was rejected. No reason was recorded.';
-  return readOnly ? MEDIA_ERROR_FACTS[errorCode] : MEDIA_ERROR_MESSAGES[errorCode];
+  return guidanceLine(MEDIA_ERROR_GUIDANCE[errorCode], !readOnly);
 }
 
 export interface MediaFailureText {

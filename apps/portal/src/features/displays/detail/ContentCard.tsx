@@ -6,6 +6,11 @@ import type {
 } from '@tinnox/contracts';
 import { useEffect, useRef, useState } from 'react';
 import {
+  guidanceText,
+  SCREEN_CONTENT_DESCRIPTION,
+  SCREEN_CONTENT_NOTE,
+} from '../../../lib/guidance.ts';
+import {
   anyHasOtherContent,
   assignedContent,
   CONTENT_KIND_LABEL,
@@ -183,9 +188,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
         id="screen-detail-content-title"
         title="Content"
         size="title"
-        description={
-          canAssign ? 'Assigning changes nothing on the screen until you push.' : undefined
-        }
+        description={guidanceText(SCREEN_CONTENT_DESCRIPTION, canAssign) ?? undefined}
       />
       <div className="tx-screen-detail-content">
         <div className="tx-screen-detail-playlist" data-testid="screen-detail-playlist">
@@ -214,9 +217,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
               <>
                 <span className="tx-screen-detail-playlist__name">Nothing assigned</span>
                 <span className="tx-screen-detail-note">
-                  {canAssign
-                    ? 'Choose a playlist, a schedule or a layout for this screen, then push it.'
-                    : 'An editor assigns content.'}
+                  {guidanceText(SCREEN_CONTENT_NOTE, canAssign)}
                 </span>
               </>
             )}
