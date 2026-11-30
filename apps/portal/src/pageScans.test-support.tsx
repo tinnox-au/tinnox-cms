@@ -256,6 +256,7 @@ export interface PageLocators {
     options?: { name?: string | RegExp; level?: number; disabled?: boolean },
   ) => Locator;
   getByText: (text: string | RegExp) => Locator;
+  getByTestId: (id: string) => Locator;
 }
 
 /** One routed page to scan. */
@@ -360,9 +361,29 @@ export const PAGE_SCANS = {
     ready: heading('Weekday schedule'),
   },
 
-  '/screens': { at: '/screens', name: 'screens', ready: (screen) => screen.getByText('Reception') },
-  '/screens/new': { at: '/screens/new', name: 'add screen', ready: heading('Add screen') },
-  '/screens/:id': { at: `/screens/${ID(1)}`, name: 'screen details', ready: heading('Lobby') },
+  '/screens': {
+    at: '/screens',
+    name: 'screens',
+    // The names come from listDisplays; the status pills only from listDisplayStatuses.
+    ready: (screen) => [screen.getByText('Reception'), screen.getByText('In sync').first()],
+  },
+  '/screens/new': {
+    at: '/screens/new',
+    name: 'add screen',
+    // The heading is drawn at once; the site's option only once listSites has answered.
+    ready: (screen) => [heading('Add screen')(screen), screen.getByText(/Main site/).first()],
+  },
+  '/screens/:id': {
+    at: `/screens/${ID(1)}`,
+    name: 'screen details',
+    // The screen's own read draws the heading; the status and the assigned playlist are read
+    // after it, each by its own request, and only their answers draw these two (TST-1).
+    ready: (screen) => [
+      heading('Lobby')(screen),
+      screen.getByTestId('status-headline'),
+      screen.getByText('“Breakfast menu”, the first item of “Lobby loop”.'),
+    ],
+  },
 
   '/settings': { at: '/settings', name: 'settings', ready: heading('Settings') },
   '/settings/tags': {

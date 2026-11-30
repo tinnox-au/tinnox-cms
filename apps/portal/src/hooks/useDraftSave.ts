@@ -17,13 +17,22 @@ export type { SaveFailure };
 export interface Submitted<S, D, V> {
   /** The draft as it stood when Save was pressed. */
   readonly draft: D;
-  /** What the server held when the draft was sent (`saved` then): what a PATCH compares with. */
+  /**
+   * What the server held when the draft was sent (`saved` then): the object a save is sent for
+   * (its id), and what a save that sends nothing answers. Never what a draft of typed fields
+   * compares with: that is `editedFrom`. Only a pick made and sent in one press (the content
+   * card, a picker) compares with it, since it is what the page showed at that press.
+   */
   readonly base: S;
   /**
    * The version the draft was edited from: `saved` as it stood when the draft last did not
-   * differ from it. The same as `base` unless `saved` moved under unsaved changes (a re-read
-   * after a lost answer, or one started before an edit), and then the older one. A whole-document
-   * PUT names this as its version (D24), so a save never replaces a change the person never saw.
+   * differ from it, or the version a re-read brought in that equals the draft of a save whose
+   * answer was lost (that save did go through). The same as `base` unless `saved` moved under
+   * unsaved changes (another form's answer, a re-read), and then the older one. A PATCH sends the
+   * fields of the draft that differ from it (`patchOf(fieldsOf(editedFrom), value)`), so a field
+   * the person did not touch is never sent back over what someone else saved since; a
+   * whole-document PUT names it as its version (D24), so a save never replaces a change the
+   * person never saw. The held-save table fails a form that compares with `base` instead.
    */
   readonly editedFrom: S;
   /** What `submit` was given: the draft as the form's checks passed it. */
@@ -134,8 +143,11 @@ export interface AnyDraftSave {
   readonly [LEAVE]: LeaveState;
 }
 
-/** The result of `useDraftSave`: what the page keeps and the form's fields take. */
-export interface DraftSave<D, V = void> extends AnyDraftSave {
+/**
+ * The result of `useDraftSave`: what the page keeps and the form's fields take. `S` is the stored
+ * object, for `editedFrom`; a form that does not read it leaves it out.
+ */
+export interface DraftSave<D, V = void, S = unknown> extends AnyDraftSave {
   /** The form as it stands: as edited, or as stored while nothing was changed. */
   readonly draft: D;
   /** Saving would change what is stored. */
@@ -173,6 +185,15 @@ export interface DraftSave<D, V = void> extends AnyDraftSave {
    * while a save is pending.
    */
   readonly reloadCurrent: () => boolean;
+  /**
+   * The version the draft was edited from, as a save sent now would be handed it
+   * (`Submitted.editedFrom`): `saved` while the draft does not differ from it. For a form whose
+   * checks on Save look only at the fields the person changed (the media details page, the app
+   * editor): checked against `saved`, a field that moved under the draft (another form's answer,
+   * a re-read) counts as changed, and an old value the form merely shows could block the save
+   * (BEH-1 of the group E review). Read it in the handler of Save, never in a render.
+   */
+  readonly editedFrom: () => S;
   /** Sends the draft. False, and nothing is sent, while a save is pending or the role may not. */
   readonly submit: (value: V) => boolean;
   readonly dismissFailure: () => void;
@@ -241,22 +262,31 @@ interface Held<D> {
  * - 41a (built): `failure` is refused or unconfirmed (`writeFailureOf`, lib/writeFailure.ts), set
  *   where this hook calls `store.fail`; after an unconfirmed one the hook calls `reread`, and
  *   WriteErrorNotice (ui/WriteErrorNotice.tsx) says the change could not be confirmed.
- * - 41b (built): a PATCH sends only the fields that changed (EAX-07, D24). `patchOf(base, draft)`
- *   (lib/patchOf.ts) makes the only body the PATCH methods of the API client take, from the
- *   `base` handed to `save`, or, where a form must know before it sends that nothing changed
- *   (to discard or close instead), from the stored object it checks the draft against, which is
- *   that same `base`. `sendChanges` sends nothing when nothing changed.
+ * - 41b (built): a PATCH sends only the fields the person changed (EAX-07, D24).
+ *   `patchOf(fieldsOf(editedFrom), value)` (lib/patchOf.ts) makes the only body the PATCH
+ *   methods of the API client take, from the `editedFrom` handed to `save`: `saved` can move
+ *   under unsaved changes (another form of the page saved, a re-read), and a field the person
+ *   did not touch then differs from it, but not from `editedFrom`. Where a form must know when
+ *   Save is pressed that nothing changed (to discard or close instead), it checks the draft
+ *   against `saved`, what it shows as stored; that decides only whether to send. A form whose
+ *   checks look only at the fields that changed checks them against `editedFrom()`, the version
+ *   `save` will be handed, so a field that moved under the draft is not checked. A form that
+ *   keeps the object as its dialog opened (`useAtOpening`) and a pick sent in the press that
+ *   makes it have no older version to tell apart. `sendChanges` sends nothing when nothing
+ *   changed, and answers `base`.
  * - 41c (built; 409 `stale` on a whole-document PUT, D24): the playlist, schedule and layout
  *   editors give `editedFrom` to the API client, which sends its `updatedAt` as
  *   `expectedUpdatedAt`. It is `saved` as it stood when the draft last equalled it: the last
  *   answer, because `onSaved` stores it where `saved` comes from, but never a version that a
- *   re-read brought in under unsaved changes, which the person has not seen. A `stale` answer is
- *   its own kind of `SaveFailure`: the draft stays, and `reloadCurrent` reads the current version
- *   once the person chooses it, and drops the draft when that read has answered.
+ *   re-read brought in under unsaved changes, which the person has not seen, unless it equals the
+ *   draft of their own save whose answer was lost: that save went through, so the version is
+ *   theirs. A `stale` answer is its own kind of `SaveFailure`: the draft stays, and
+ *   `reloadCurrent` reads the current version once the person chooses it, and drops the draft
+ *   when that read has answered.
  */
 export function useDraftSave<S, D, A, V = void>(
   options: DraftSaveOptions<S, D, A, V>,
-): DraftSave<D, V> {
+): DraftSave<D, V, S> {
   if (useContext(InsideEditorPage)) {
     throw new Error(
       'useDraftSave was called inside an <EditorPage>. Call it in the component that renders the <EditorPage>, give the result to its `drafts` prop and pass it down to the form: a tab, a step or a card unmounts, and its save state with it (FCX-03).',
@@ -329,8 +359,18 @@ export function useDraftSave<S, D, A, V = void>(
   // does not move it, because the person has not seen that version; a draft that comes to equal
   // what is stored (after a save, or a re-read that finds a lost save did commit) does.
   const editedFrom = useRef(saved);
+  // The draft of the last save whose answer was lost, and the store it was sent from, until a
+  // version that equals it arrives or a later save answers. A re-read that brings such a version
+  // brings the person's own save, which did go through: the draft is then edited from it, also
+  // when they edited on before it arrived (BEH-2), so their next save does not name the version
+  // before their own and get refused as stale.
+  const lost = useRef<{ readonly draft: D; readonly store: typeof store } | null>(null);
   useLayoutEffect(() => {
-    if (!dirty) editedFrom.current = saved;
+    const own = lost.current;
+    if (own !== null && own.store === store && !isDirty(own.draft, saved)) {
+      lost.current = null;
+      editedFrom.current = saved;
+    } else if (!dirty) editedFrom.current = saved;
   });
 
   // Set by `reloadCurrent`: the `saved` it was pressed on, and the store it was for. The draft and
@@ -366,8 +406,16 @@ export function useDraftSave<S, D, A, V = void>(
     return true;
   };
 
+  // A draft that equals what is stored is a draft of it; one that differs, of the version it was
+  // edited from. What `submit` hands `save`, and what `editedFrom()` gives the form's checks.
+  const editedFromNow = (): S => {
+    const current = store.snapshot().draft;
+    return current !== null && isDirty(current.value, saved) ? editedFrom.current : saved;
+  };
+
   const submit = (value: V): boolean => {
     if (readOnly) return false;
+    const from = editedFromNow();
     const ticket = store.begin();
     if (ticket === null) return false;
     reloading.current = null;
@@ -375,9 +423,7 @@ export function useDraftSave<S, D, A, V = void>(
     const submitted: Submitted<S, D, V> = {
       draft: sent === null ? stored : sent.value,
       base: saved,
-      // A draft that equals what is stored is a draft of it; one that differs, of the version
-      // it was edited from.
-      editedFrom: sent !== null && isDirty(sent.value, saved) ? editedFrom.current : saved,
+      editedFrom: from,
       value,
     };
     // The callback of the save that was sent: the page may have turned to another subject by the
@@ -400,6 +446,8 @@ export function useDraftSave<S, D, A, V = void>(
           // Also when `anywhere` threw: the throw is still reported (an unhandled rejection),
           // but the form must not stay pending and locked until a reload.
           if (awaited()) {
+            // This save's answer carries the version from now on: a lost one before it is past.
+            lost.current = null;
             const now = latest.current.options;
             // The draft and, in onSaved, the page's data change in one render, so the form never
             // shows the stored values of before the save.
@@ -421,7 +469,10 @@ export function useDraftSave<S, D, A, V = void>(
         store.fail(ticket, failure);
         const now = latest.current.options;
         now.onFailed?.(error, submitted);
-        if (failure.kind === 'unconfirmed') now.reread();
+        if (failure.kind === 'unconfirmed') {
+          lost.current = { draft: submitted.draft, store };
+          now.reread();
+        }
       },
     );
     return true;
@@ -437,6 +488,7 @@ export function useDraftSave<S, D, A, V = void>(
     edit,
     discard,
     reloadCurrent,
+    editedFrom: editedFromNow,
     submit,
     dismissFailure: store.dismissError,
     release: () => {

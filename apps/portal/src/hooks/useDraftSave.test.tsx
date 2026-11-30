@@ -466,6 +466,109 @@ describe('useDraftSave: a failed save keeps the draft and the leave protection (
     expect(out().sent.editedFrom).toBe(committed);
   });
 
+  /** Edits to `name`, saves it, and loses the answer: the save may or may not have gone through. */
+  async function saveAndLose(hook: Awaited<ReturnType<typeof mount>>, name: string) {
+    await hook.act(() => {
+      hook.result.current.edit({ name });
+    });
+    await hook.act(() => {
+      hook.result.current.submit(name);
+    });
+    await hook.act(async () => {
+      out().fail(
+        new ApiRequestError({
+          status: 0,
+          code: 'network_error',
+          message: 'Offline.',
+          fromApi: false,
+        }),
+      );
+      await settle();
+    });
+    expect(reread).toHaveBeenCalledTimes(1);
+  }
+
+  it('BEH-2: the re-read after a lost answer lands with the person’s own version: the next save names it', async () => {
+    const hook = await mount();
+    await saveAndLose(hook, 'Foyer');
+    const own: Screen = { ...LOBBY, name: 'Foyer', updatedAt: 2 };
+    await hook.rerender({ saved: own });
+    expect(hook.result.current).toMatchObject({ draft: { name: 'Foyer' }, dirty: false });
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Atrium' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Atrium');
+    });
+    expect(out().sent.editedFrom).toBe(own);
+  });
+
+  it('BEH-2: the person edited on before the re-read landed with their own lost save: the next save names that version, not the one before it', async () => {
+    const hook = await mount();
+    await saveAndLose(hook, 'Foyer');
+    // They go on typing while the re-read is on its way.
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer, edited on' });
+    });
+    // The lost save did go through: the re-read brings the version that carries it.
+    const own: Screen = { ...LOBBY, name: 'Foyer', updatedAt: 2 };
+    await hook.rerender({ saved: own });
+    expect(hook.result.current).toMatchObject({
+      draft: { name: 'Foyer, edited on' },
+      dirty: true,
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer, edited on');
+    });
+    expect(
+      out().sent.editedFrom,
+      'the version the re-read brought is the person’s own save: naming LOBBY would be refused as stale, and loading would discard what they typed since',
+    ).toBe(own);
+  });
+
+  it('BEH-2: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from', async () => {
+    const hook = await mount();
+    await saveAndLose(hook, 'Foyer');
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer, edited on' });
+    });
+    // The read failed: `saved` never moves (useReread changes nothing on a failed read).
+    await hook.rerender(undefined);
+    await hook.act(() => {
+      hook.result.current.submit('Foyer, edited on');
+    });
+    // If the lost save did go through, this one answers 409 stale: the words of that notice say
+    // it may have been the person's own save (documentWords, lib/writeFailure.ts).
+    expect(out().sent.editedFrom).toBe(LOBBY);
+  });
+
+  it('BEH-2: a later save that answered ends the recognition: a version that equals the lost draft is not taken as the person’s own', async () => {
+    const hook = await mount();
+    await saveAndLose(hook, 'Foyer');
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Atrium' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Atrium');
+    });
+    const atrium: Screen = { ...LOBBY, name: 'Atrium', updatedAt: 3 };
+    await hook.act(async () => {
+      out().answer(atrium);
+      await settle();
+    });
+    await hook.rerender(undefined);
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Mine' });
+    });
+    // Someone else then saves the name the lost draft had; the person has not seen it.
+    const theirs: Screen = { ...LOBBY, name: 'Foyer', updatedAt: 4 };
+    await hook.rerender({ saved: theirs });
+    await hook.act(() => {
+      hook.result.current.submit('Mine');
+    });
+    expect(out().sent.editedFrom).toBe(atrium);
+  });
+
   it('D24: a stale code from anything but the API is not a stale answer', async () => {
     const hook = await mount();
     await hook.act(() => {

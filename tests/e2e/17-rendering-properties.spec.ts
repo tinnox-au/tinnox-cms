@@ -191,6 +191,69 @@ test.describe('player and app renderer: properties', () => {
     expect(canvases.some((c) => c.height > c.width)).toBe(true);
   });
 
+  // TST-2 of the group E review: the probes are the properties' oracle, and the generators'
+  // self-checks below measure the inputs, not the oracle. Each case here draws something known to
+  // be wrong and requires the probe to say so, so a probe that returned nothing (a wrong root, a
+  // broken selector, a slack set too wide) cannot pass every property unseen. Both are drawn by
+  // the same page and code as the properties.
+  test.describe('the probes see a known failure (TST-2)', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.setViewportSize(APP_PAGE);
+      await openPlayerPage(page);
+    });
+
+    test('screenProblems reports a 120-letter name that is cut sideways, with the h1 not allowed to break it', async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 192, height: 96 });
+      const problems = await page.evaluate(() => {
+        const { Screens, showScreen, screenProblems } = (
+          globalThis as unknown as { Stackless: StacklessModule }
+        ).Stackless;
+        const root = document.getElementById('screen');
+        if (root === null) throw new Error('index.html has no #screen');
+        showScreen(new Screens(root), {
+          screen: 'slate',
+          displayName: 'W'.repeat(120),
+          detail: 'Nothing is scheduled.',
+        });
+        // The player's rule that breaks a long word, taken away from the name.
+        const h1 = root.querySelector('h1');
+        if (h1 === null) throw new Error('the slate has no h1');
+        h1.style.setProperty('overflow-wrap', 'normal');
+        return screenProblems();
+      });
+      expect(problems.length, 'screenProblems saw nothing in a screen that is cut').toBeGreaterThan(
+        0,
+      );
+    });
+
+    test('drawApp reports text cut in a box far smaller than it, whatever the fit says', async ({
+      page,
+    }) => {
+      const content = AppContentSchema.parse({
+        type: 'text',
+        settings: {
+          textColour: '#ffffff',
+          backgroundColour: '#102030',
+          heading: 'Notice',
+          body: Array.from({ length: 40 }, () => 'a line').join('\n'),
+        },
+      });
+      // `reported` is not looked at: the fit says what it says, and the cut is measured apart.
+      const drawing = await drawApp(
+        page,
+        content,
+        { width: 120, height: 40 },
+        { now: Date.UTC(2026, 10, 30, 9, 0), timeZone: null, reducedMotion: true },
+      );
+      expect(drawing.timedOut).toBe(false);
+      expect(drawing.cut.length, 'drawApp saw nothing in a box that cuts the text').toBeGreaterThan(
+        0,
+      );
+    });
+  });
+
   test.describe('information screens (FCU-01)', () => {
     test.beforeEach(async ({ page }) => {
       await openPlayerPage(page);
@@ -229,17 +292,64 @@ test.describe('player and app renderer: properties', () => {
       page,
     }) => {
       // The property below is about the second and third outcomes; a sample that never reaches
-      // them would let it pass vacuously.
+      // them would let it pass vacuously. Fixed cases come first, one for each outcome, so that
+      // each is met whatever the seed does (TST-6 of the group E review): a random sample alone
+      // met the last-resort shrink in a share of runs that only a browser can measure.
+      const colours = { textColour: '#ffffff', backgroundColour: '#102030' };
+      const env: AppEnvCase = {
+        now: Date.UTC(2026, 10, 30, 9, 0),
+        timeZone: null,
+        reducedMotion: true,
+      };
+      const fixed: [AppContent, { width: number; height: number }, AppEnvCase][] = [
+        // One character a line, 139 line feeds, in a wide box: more lines than the box holds.
+        [
+          {
+            type: 'text',
+            settings: { ...colours, heading: '', body: Array<string>(140).fill('a').join('\n') },
+          },
+          { width: 1280, height: 384 },
+          env,
+        ],
+        // A plain clock in a roomy box.
+        [
+          {
+            type: 'clock',
+            settings: { ...colours, hourCycle: '24', showSeconds: false },
+          },
+          { width: 640, height: 360 },
+          env,
+        ],
+        // The review's URL: one token of 260 letters with no space, in a narrow strip.
+        [
+          {
+            type: 'text',
+            settings: {
+              ...colours,
+              heading: 'Visit us',
+              body: `https://cdn.example.com/${'a'.repeat(236)}`,
+            },
+          },
+          { width: 240, height: 600 },
+          env,
+        ],
+      ];
       const seen = { plain: 0, brokeWords: 0, reported: 0 };
-      for (const [content, { box }, env] of fc.sample(
-        fc.tuple(appContentArb(), readableZoneArb, appEnvArb),
-        80,
-      )) {
+      const outcomes: string[] = [];
+      const cases = [
+        ...fixed,
+        ...fc
+          .sample(fc.tuple(appContentArb(), readableZoneArb, appEnvArb), 80)
+          .map(([content, { box }, env]) => [content, box, env] as const),
+      ];
+      for (const [i, [content, box, env]] of cases.entries()) {
         const drawing = await drawApp(page, content, box, env);
-        if (drawing.reported) seen.reported += 1;
-        else if (drawing.brokeWords) seen.brokeWords += 1;
-        else seen.plain += 1;
+        const outcome = drawing.reported ? 'reported' : drawing.brokeWords ? 'brokeWords' : 'plain';
+        seen[outcome] += 1;
+        if (i < fixed.length) outcomes.push(outcome);
       }
+      // The fixed cases themselves: each draws the outcome it is there for.
+      expect(outcomes).toEqual(['reported', 'plain', 'brokeWords']);
       expect(seen.plain, JSON.stringify(seen)).toBeGreaterThan(0);
       expect(seen.brokeWords, JSON.stringify(seen)).toBeGreaterThan(0);
       expect(seen.reported, JSON.stringify(seen)).toBeGreaterThan(0);

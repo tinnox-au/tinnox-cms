@@ -1,4 +1,4 @@
-import { browserFetch, createApiClient } from './client.ts';
+import { createApiClient } from './client.ts';
 import { createEndpoints } from './endpoints.ts';
 
 type Listener = () => void;
@@ -46,8 +46,8 @@ export function onUnreadableResponse(listener: Listener): () => void {
   };
 }
 
+// The client sends with the browser's fetch, which only api/client.ts reaches (SCR-01, SEC-2).
 export const apiClient = createApiClient({
-  fetch: browserFetch,
   onUnauthenticated: () => {
     for (const listener of unauthenticatedListeners) listener();
   },

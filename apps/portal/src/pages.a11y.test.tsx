@@ -29,10 +29,13 @@ import {
   serveOrganisation,
   type PageScan,
 } from './pageScans.test-support.tsx';
+import { BUILD_META_NAME } from './lib/buildId.ts';
+import { ID } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES } from './routes.manifest.ts';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
 import { sessionFor } from './session/session.test-support.tsx';
+import { NEW_BUILD_WORDS } from './shell/NewBuildNotice.tsx';
 import './styles/index.css';
 
 // Every endpoint is a mock that answers nothing until serveOrganisation says what it reads; the
@@ -141,4 +144,47 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       });
     }
   }
+
+  // FE-3 of the group E review: the notice's strip sets the header's offset through the column
+  // AppShell puts it in, so this runs the real shell and a real editor page, not a stand-in.
+  it('the reload notice stays above the editor page header on a page scrolled down (FE-3)', async () => {
+    const meta = document.createElement('meta');
+    meta.name = BUILD_META_NAME;
+    meta.content = '0123456789ab';
+    document.head.append(meta);
+    const served = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(() =>
+        Promise.resolve(new Response(`<meta name="${BUILD_META_NAME}" content="ba9876543210">`)),
+      );
+    try {
+      const screen = await render(
+        <SessionProvider>
+          <SignedIn at={`/apps/${ID(1)}`} />
+        </SessionProvider>,
+      );
+      await expect.element(screen.getByRole('heading', { name: 'Clock 1' })).toBeInTheDocument();
+      await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
+      const column = document.querySelector<HTMLElement>('.tx-shell__column');
+      const strip = document.querySelector('.tx-new-build');
+      const header = document.querySelector('.tx-page-header');
+      if (column === null || strip === null || header === null) throw new Error('no shell');
+      // The strip is a direct child of the column: publishHeight writes the offset there.
+      expect(strip.parentElement).toBe(column);
+      // The page is short: make the column tall enough for the header to stay stuck.
+      const filler = document.createElement('div');
+      filler.style.blockSize = '4000px';
+      column.append(filler);
+      window.scrollTo(0, 1500);
+      await expect.poll(() => window.scrollY).toBeGreaterThan(1000);
+      await expect.poll(() => strip.getBoundingClientRect().top).toBe(0);
+      await expect
+        .poll(() => header.getBoundingClientRect().top)
+        .toBeCloseTo(strip.getBoundingClientRect().height, 0);
+      expect(column.style.getPropertyValue('--tx-notice-h')).not.toBe('');
+    } finally {
+      served.mockRestore();
+      meta.remove();
+    }
+  });
 });

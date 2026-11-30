@@ -79,7 +79,8 @@ describe('CanvasTab: as a Viewer', () => {
     await userEvent.type(width, '{Enter}');
     // The handler itself refuses too, however the form gets submitted.
     (screen.getByTestId('screen-detail-canvas-form').element() as HTMLFormElement).requestSubmit();
-    // Give a request that wrongly starts the time to be made.
+    // Give a request that wrongly starts the time to be made. No state to wait on (TST-4): a
+    // refused submit leaves the page as it was, and the write is the only trace of one that was not.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(patchDisplay).not.toHaveBeenCalled();
 
@@ -116,7 +117,8 @@ describe('CanvasTab: as an Editor', () => {
     await expect.element(screen.getByText('Unsaved changes')).not.toBeInTheDocument();
 
     await userEvent.type(screen.getByTestId('screen-detail-canvas-width'), '{Enter}');
-    // Give a request that wrongly starts the time to be made.
+    // Give a request that wrongly starts the time to be made. No state to wait on (TST-4): a
+    // refused submit leaves the page as it was, and the write is the only trace of one that was not.
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(patchDisplay).not.toHaveBeenCalled();
     expect(onChanged).not.toHaveBeenCalled();

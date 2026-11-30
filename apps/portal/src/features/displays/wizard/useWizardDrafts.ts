@@ -105,12 +105,17 @@ export function useWizardDrafts({
     draftOf: detailsOf,
     isDirty: detailsDirty,
     // The first pass creates the screen; from then on the same screen is changed, by what
-    // differs from it only (EAX-07, D24).
-    save: ({ base, value }: Submitted<DisplayDto | null, DisplayFormValues, DisplayCreate>) =>
+    // differs from the version the draft was edited from only: a re-read can move `display`
+    // under the draft, and a field the person did not touch must not go back (EAX-07, D24).
+    save: ({
+      base,
+      editedFrom,
+      value,
+    }: Submitted<DisplayDto | null, DisplayFormValues, DisplayCreate>) =>
       base === null
         ? api.createDisplay(value)
         : sendChanges(
-            patchOf(displayFormFields(base), displayFormFields(value)),
+            patchOf(displayFormFields(editedFrom ?? base), displayFormFields(value)),
             (patch) => api.patchDisplay(base.id, patch),
             base,
           ),
@@ -137,6 +142,8 @@ export function useWizardDrafts({
     isDirty: choiceDiffers,
     // A picked row costs nothing to pick again: leaving asks only while its save is pending.
     guard: 'pending',
+    // One key, the playlist picked: compared with what the screen has now (`base`) only to send
+    // nothing when it has that playlist already, so there is no untouched field to write back.
     save: ({ base, draft }: Submitted<DisplayDto | null, string | null, void>) =>
       base === null || draft === null
         ? Promise.reject(new Error('There is no screen or no playlist to assign.'))

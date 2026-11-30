@@ -37,6 +37,10 @@ export type TruncateProps<Tag extends ElementType = 'span'> = TruncateOwn<Tag> &
  *
  * `as` renders the text's own element, so a link or a heading is cut without a wrapper:
  * `<Truncate as={Link} to={path}>{name}</Truncate>`.
+ *
+ * It sets `dir="auto"`: the text is laid out in its own direction, so a right-to-left name keeps
+ * its beginning and loses its end to the ellipsis. In a left-to-right page a left-to-right name
+ * is drawn exactly as before; a right-to-left name is aligned to the right of its box.
  */
 export function Truncate<Tag extends ElementType = 'span'>({
   as,
@@ -49,6 +53,11 @@ export function Truncate<Tag extends ElementType = 'span'>({
   const whole = full ?? (typeof children === 'string' ? children : undefined);
   return (
     <Element
+      // The text's own direction, from its first letter (FE-7 of the group E review): a Hebrew or
+      // Arabic name is cut at its end, where the ellipsis belongs, not at its beginning. A
+      // left-to-right name, or one with no letters, keeps the page's direction, so nothing moves;
+      // a caller's own `dir` wins, as it comes after.
+      dir="auto"
       {...rest}
       className={cx('tx-truncate', className)}
       // No title on empty text: there is nothing cut, and an empty one reads as a label.

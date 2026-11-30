@@ -65,7 +65,9 @@ listens on 127.0.0.1 only and proxies `/api` to the API, so the session cookie i
   `src/hooks/useNewerBuild.ts`), and when the id differs shows "A newer version of the portal is
   available" with a "Reload page" button (`src/shell/NewBuildNotice.tsx`). It never reloads by
   itself, and with a draft open the notice says the reload would lose it (the leave guard's
-  browser prompt asks first). The development server writes no id, so a development tab asks
+  browser prompt asks first). The notice is a sticky strip at the top of the page column, above the
+  sticky page header, which starts under it (the strip publishes its height as `--tx-notice-h`);
+  the page below it moves down once by its height when it appears. The development server writes no id, so a development tab asks
   nothing. Only a tab that already carries this code can show the notice. The server must send
   `index.html` without caching it (the edge does: `Cache-Control: no-cache`).
 - Everything an operator reads says "screen"; code, API paths and contracts say `display`
@@ -128,9 +130,9 @@ src/lib         pure logic with unit tests beside it (node, no DOM): list view, 
   changes", report a save with a toast, and summarise validation errors in a banner with links
   to the fields. A dialog that saves calls the hook itself (`subject: useOpening(open)`) and
   gives the result to `<Dialog drafts={[form]}>`, which refuses Escape, the close button and
-  the backdrop and asks before a reload while the save is pending (ui/README.md, Dialog). The
-  dialogs that change one object and still save by hand are listed in
-  scripts/lib/draft-save-map.ts.
+  the backdrop and asks before a reload while the save is pending (ui/README.md, Dialog).
+  Every portal form and dialog saves through `useDraftSave`; scripts/lib/draft-save-map.ts holds
+  the recipe, and the lint holds the whole portal.
 - Every state is drawn: skeletons while loading, `ErrorNotice` (message and API error code as
   text) with "Try again", partial failures per item, success toasts after the server answered.
 - Styles: tokens only, class prefix `tx-<feature>-`, no `style` attributes (React's `style`

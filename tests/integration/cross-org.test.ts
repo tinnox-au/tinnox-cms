@@ -256,13 +256,27 @@ describe('organisation isolation through the API', () => {
       expect(await withoutReference(await put(kind, unknown, body), 'validation_failed')).toEqual(
         own,
       );
-      // Year 0000 is ISO 8601 but not PostgreSQL: refused by the schema like a missing version,
-      // for every id, never a 500 at the cast. Year 0001 is a version the row does not have.
-      for (const id of [ownId, foreignId, unknown]) {
-        await expectError(
-          await put(kind, id, { ...body, expectedUpdatedAt: '0000-01-01T00:00:00Z' }),
-          'validation_failed',
-        );
+      // Year 0000 is ISO 8601 but not PostgreSQL, and neither is a fraction longer than
+      // PostgreSQL's parse buffer (SEC-1): refused by the schema like a missing version, with
+      // the same answer for every id, never a 500 at the cast. Year 0001 is a version the row
+      // does not have.
+      for (const unparsable of [
+        '0000-01-01T00:00:00Z',
+        `2026-11-30T01:02:03.${'1'.repeat(300)}Z`,
+      ]) {
+        const answers: Awaited<ReturnType<typeof withoutReference>>[] = [];
+        for (const id of [ownId, foreignId, unknown]) {
+          answers.push(
+            await withoutReference(
+              await put(kind, id, { ...body, expectedUpdatedAt: unparsable }),
+              'validation_failed',
+            ),
+          );
+        }
+        expect(answers[0]?.details, `${kind} ${unparsable.slice(0, 24)}`).toEqual([
+          { path: 'expectedUpdatedAt', message: expect.any(String) as unknown },
+        ]);
+        expect(answers.slice(1)).toEqual([answers[0], answers[0]]);
       }
       await expectError(
         await put(kind, ownId, { ...body, expectedUpdatedAt: '0001-01-01T00:00:00Z' }),

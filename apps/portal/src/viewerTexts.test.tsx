@@ -182,7 +182,11 @@ function verdict(at: string, main: HTMLElement): string[] {
   return report;
 }
 
-/** Each page with nothing to show: where it opens, the title of its empty state, and what it says. */
+/**
+ * Each page with nothing to show: where it opens, the title of its empty state, and what it says.
+ * Not held (TST-7 of the group E review): this list and PAGES below are written by hand and are
+ * not tied to PAGE_ROUTES, so a page added to the route table is covered only when it is added here.
+ */
 const EMPTY_PAGES = [
   {
     at: '/dashboard',
@@ -274,6 +278,8 @@ describe('the Viewer reads the error notices of the pages (SCR-18 to SCR-20, FE-
         }),
     },
   ];
+  // The error cases below are ready on any `role="alert"`, which may be one outside `main` that
+  // shows before the page's own notice does; they then read the page a moment early (TST-7).
   const PAGES = [
     '/dashboard',
     '/screens',

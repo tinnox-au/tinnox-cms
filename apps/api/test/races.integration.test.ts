@@ -1991,7 +1991,7 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
     (await (await owner.fetch(path)).json()) as Record<string, unknown>;
   const STALE = (kind: WholeDocument['kind']): Answered => ({
     error: 'stale',
-    message: `This ${kind} was saved by someone else after you opened it. Load the current version and make your changes again.`,
+    message: `This ${kind} was saved after the version this change was made on. Load the current version and make again any change it does not show.`,
   });
 
   describe.each(DOCUMENTS)('$kind', (document) => {

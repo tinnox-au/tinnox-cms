@@ -4,6 +4,12 @@ import type { Clock, Sleep } from './types.ts';
 export const systemClock: Clock = { now: () => Date.now() };
 
 /**
+ * Time that only moves forward, at the pace of the timers: for a wait that a change of the wall
+ * clock must neither stretch nor cut short (the Retry-After holds, RetryAfterGate).
+ */
+export const monotonicClock: Clock = { now: () => performance.now() };
+
+/**
  * Resolves after `ms`; rejects with AbortedError when the signal fires first.
  * The abort listener is removed when the timer completes, so a long-lived signal
  * does not collect listeners over days of playback.

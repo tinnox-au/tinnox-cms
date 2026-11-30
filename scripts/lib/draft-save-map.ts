@@ -28,7 +28,18 @@
 //      step 41c, D24) names the `editedFrom` that `save` is handed, never its `base`: after a
 //      re-read under unsaved changes `base` is a version the person never saw, and naming it
 //      would replace that change instead of answering 409 stale. A PATCH builds its body from
-//      `base` (patchOf). The held-save table's 'reload' rows fail an editor that names `base`.
+//      `editedFrom` too, `patchOf(fieldsOf(editedFrom), value)`, never from `base`: `saved` moves
+//      under unsaved changes (another form of the page saved, a re-read), and a field the person
+//      did not touch then differs from `base` and would go back over what someone else saved
+//      since. `base` is for the id, for the answer of a save that sends nothing, and for a pick
+//      sent in the press that makes it (the content card), which compares with what the page
+//      showed. Where Save must know that nothing changed, the form checks the draft against
+//      `saved`; that decides only whether to send. Checks that look only at the fields that
+//      changed (the media details page, the app editor) look at `form.editedFrom()`, the version
+//      `save` is handed, so a field that moved under the draft is not refused. The held-save
+//      table's 'reload' rows fail an editor that names `base`, its 'moved under the draft' case
+//      (`patch.movedUnder`) a PATCH form that compares with it, and UNTOUCHED_CHECK_CASES a form
+//      whose checks on Save do.
 //   3. The form takes the result: `form.draft`, `form.edit(next)`, `form.submit(value)`,
 //      `form.discard()`, `form.pending` for the Save button, `form.locked` for EVERY other
 //      control that changes the draft (fields, buttons that add, move or remove, menus, drag

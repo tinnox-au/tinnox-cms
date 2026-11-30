@@ -218,8 +218,14 @@ describe('AlertsPage', () => {
     watch.observe(document.body, { childList: true, subtree: true, characterData: true });
     await submit.click();
     await expect.element(screen.getByTestId('settings-alerts-add-dialog')).not.toBeVisible();
-    // Past the dialog's 200 ms fade-out.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    // Until the dialog is gone: with `display` in the transition (dialog.css) it stays drawn for
+    // the whole fade, whatever length the fade has, and is `none` after (TST-4).
+    await expect
+      .poll(() => {
+        const dialog = document.querySelector('[data-testid="settings-alerts-add-dialog"]');
+        return dialog === null ? 'none' : getComputedStyle(dialog).display;
+      })
+      .toBe('none');
     watch.disconnect();
     expect(saidNotAdded).toBe(false);
     await expect

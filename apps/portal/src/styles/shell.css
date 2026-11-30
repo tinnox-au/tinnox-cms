@@ -41,6 +41,30 @@
   min-block-size: 100dvh;
 }
 
+/*
+ * The reload notice (NewBuildNotice): a strip at the top of the column that stays in view while
+ * the page scrolls, above the sticky page header. Its height is published as --tx-notice-h on
+ * the column (0 when there is no notice), and the header, the wizard's side column and its
+ * scroll margin start below it. The strip is opaque, since the banner's own fill is translucent
+ * and the page scrolls beneath it.
+ */
+.tx-new-build {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: calc(var(--z-sticky) + 1);
+  flex: none;
+  padding: var(--s-2) var(--gutter);
+  background: var(--bg);
+  /* With the unsaved-draft sentence on a phone it could take most of a short screen: it scrolls. */
+  max-block-size: 40dvh;
+  overflow-y: auto;
+}
+
+.tx-new-build > .tx-banner {
+  max-inline-size: var(--content-max);
+  margin-inline: auto;
+}
+
 /* A thin line at the top while the next page's code is loading. Shown only if it takes time. */
 .tx-shell__progress {
   position: fixed;
@@ -450,7 +474,7 @@ html:has(.tx-drawer[open]) {
  */
 .tx-page-header {
   position: sticky;
-  inset-block-start: 0;
+  inset-block-start: var(--tx-notice-h, 0px);
   z-index: var(--z-sticky);
   flex: none;
   border-block-end: 1px solid var(--line);

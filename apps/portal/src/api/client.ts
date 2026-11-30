@@ -141,15 +141,17 @@ export function errorFromResponse(
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 /**
- * The browser's fetch, the one place portal code reaches it (SCR-01; lint, eslint.config.js
- * TRANSPORT_FILES): every request goes through the client this module makes, so every retry
- * decision and the member check on a token refresh stay in one place. Uploads go through
- * uploadMedia (upload.ts), the one XMLHttpRequest.
+ * The browser's fetch, the one place portal code reaches it for the API (SCR-01; lint,
+ * eslint.config.js TRANSPORT_FILES): every request goes through the client this module makes, so
+ * every retry decision and the member check on a token refresh stay in one place. Not exported
+ * (SEC-2): a module that could import it would reach the network past all of that, and lint
+ * looks only for the global. Uploads go through uploadMedia (upload.ts), the one XMLHttpRequest.
  */
-export const browserFetch: FetchLike = (input, init) => fetch(input, init);
+const browserFetch: FetchLike = (input, init) => fetch(input, init);
 
 export interface ApiClientDeps {
-  readonly fetch: FetchLike;
+  /** The transport; the browser's fetch when left out. Tests pass their own. */
+  readonly fetch?: FetchLike;
   /** Called when the API says the session is missing or has ended. */
   readonly onUnauthenticated: () => void;
   /** Called when the API refuses a request by role (403 `forbidden`); the session reloads. */
@@ -241,6 +243,7 @@ function credentialOf(session: SessionResponse): Credential | null {
 }
 
 export function createApiClient(deps: ApiClientDeps): ApiClient {
+  const transport = deps.fetch ?? browserFetch;
   // The CSRF token lives only in this closure: never in web storage, a cookie or the URL.
   let credential: Credential | null = null;
 
@@ -305,7 +308,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     let response: Response;
     let text: string;
     try {
-      response = await deps.fetch(options.path, init);
+      response = await transport(options.path, init);
       text = await response.text();
     } catch (error) {
       if (isAbortError(error) || options.signal?.aborted === true) {

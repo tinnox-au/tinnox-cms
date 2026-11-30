@@ -12,12 +12,12 @@ import {
   NO_MEDIA_DETAIL_ERRORS,
   validateMediaDraft,
   withoutError,
+  type DurationLimits,
   type MediaDetailDraft,
   type MediaDetailErrors,
   type MediaDetailField,
-  type MediaFields,
 } from '../../../lib/mediaDetailDraft.ts';
-import type { ChangedFields } from '../../../lib/patchOf.ts';
+import { sendChanges } from '../../../lib/patchOf.ts';
 import {
   headerStatusLabel,
   saveRefusalNeedsReload,
@@ -37,12 +37,28 @@ import { usePush } from '../../push/PushContext.tsx';
 import { useMediaDelete } from './useMediaDelete.tsx';
 import './media-detail.css';
 
-/** What one save sends: the changed fields, and whether "Save and add to playlist" pressed it. */
+/** What Save hands one save: whether "Save and add to playlist" pressed it. */
 interface MediaSave {
-  /** The fields that changed only (validateMediaDraft, through patchOf: EAX-07, D24). */
-  readonly patch: ChangedFields<MediaFields>;
   /** Open "Add to playlist" once the save has gone through. */
   readonly thenAdd: boolean;
+}
+
+type SentMedia = Submitted<MediaDto, MediaDetailDraft, MediaSave>;
+
+/**
+ * The body of a save: the fields of the draft that differ from the version it was edited from
+ * (validateMediaDraft, through patchOf: EAX-07, D24), null when none does. Not the item as the
+ * page holds it now: a re-read after a lost answer can move it under the draft, and a field the
+ * person did not touch would then go back over what someone else saved since. The check made
+ * when Save was pressed was made against this same version (`form.editedFrom()`), so a draft it
+ * refuses is an error of the portal.
+ */
+function patchSent({ draft, editedFrom }: SentMedia, limits: DurationLimits) {
+  const checked = validateMediaDraft(draft, editedFrom, limits);
+  if (!checked.ok) {
+    throw new Error('The changes could not be checked. Reload the page and make them again.');
+  }
+  return checked.patch;
 }
 
 export interface MediaEditorProps {
@@ -93,34 +109,40 @@ export function MediaEditor({ media, onSaved, onReread, notice }: MediaEditorPro
   const usageData = usage.state.status === 'ready' ? usage.state.data : null;
 
   // The draft, its save and the leave protection. The item is the page's: a newer copy from
-  // the page shows through an untouched draft, and a draft with changes is compared with it.
-  // While the save is on its way nothing changes the draft, and leaving asks until it has
-  // answered (FCX-03, FCX-04).
+  // the page shows through an untouched draft, and a draft with changes is compared with it to
+  // tell whether there is anything to save; what is sent is compared with the version the draft
+  // was edited from (patchSent). While the save is on its way nothing changes the draft, and
+  // leaving asks until it has answered (FCX-03, FCX-04).
   const form = useDraftSave({
     name: media.name,
     saved: media,
     draftOf: draftFromMedia,
     isDirty,
     readOnly,
-    save: ({ base, value }: Submitted<MediaDto, MediaDetailDraft, MediaSave>) =>
-      api.patchMedia(base.id, value.patch),
+    save: (sent: SentMedia) =>
+      sendChanges(
+        patchSent(sent, limits),
+        (patch) => api.patchMedia(sent.base.id, patch),
+        sent.base,
+      ),
     // A new availability window changes what a push would send, also when the page was left.
-    onSavedAnywhere: (_saved, { value }) => {
-      if (value.patch.availableFrom !== undefined) push.refresh();
+    onSavedAnywhere: (_saved, sent) => {
+      if (patchSent(sent, limits)?.availableFrom !== undefined) push.refresh();
     },
-    onSaved: (saved, { value }) => {
+    onSaved: (saved, sent) => {
       onSaved(saved);
-      const stale = staleListsAfterSave(value.patch);
+      // Nothing sent (null) leaves both lists as they are.
+      const stale = staleListsAfterSave(patchSent(sent, limits) ?? {});
       if (stale.tags) tags.reload();
       if (stale.folders) folders.reload();
       toast.success('Changes saved');
-      if (value.thenAdd) addition.open();
+      if (sent.value.thenAdd) addition.open();
     },
-    onFailed: (error, { value }) => {
+    onFailed: (error, sent) => {
       if (!isApiRequestError(error)) return;
       const fieldErrors = fieldErrorsFromApi(error.details);
       if (Object.keys(fieldErrors).length > 0) setErrors(fieldErrors);
-      if (saveRefusalNeedsReload(error, value.patch)) {
+      if (saveRefusalNeedsReload(error, patchSent(sent, limits) ?? {})) {
         tags.reload();
         folders.reload();
       }
@@ -186,7 +208,19 @@ export function MediaEditor({ media, onSaved, onReread, notice }: MediaEditorPro
    */
   const save = (thenAdd: boolean) => {
     if (readOnly || saving) return;
-    const result = validateMediaDraft(draft, media, limits);
+    // Nothing to send is decided against the item as stored now (`dirty`), as Save always did.
+    if (!dirty) {
+      setErrors(NO_MEDIA_DETAIL_ERRORS);
+      if (thenAdd) addition.open();
+      return;
+    }
+    // The checks look at the fields the person changed, against the version the draft was edited
+    // from, which `save` is handed too: against the item as stored now, a field that moved under
+    // the draft would count as changed and be refused (someone else shortened a long file name
+    // the form still shows; BEH-1 of the group E review). A draft that differs from that version
+    // in nothing is sent all the same: `save` then sends nothing and answers the item as stored,
+    // which the form shows from then on.
+    const result = validateMediaDraft(draft, form.editedFrom(), limits);
     if (!result.ok) {
       setErrors(result.errors);
       form.dismissFailure();
@@ -194,11 +228,8 @@ export function MediaEditor({ media, onSaved, onReread, notice }: MediaEditorPro
       return;
     }
     setErrors(NO_MEDIA_DETAIL_ERRORS);
-    if (result.patch === null) {
-      if (thenAdd) addition.open();
-      return;
-    }
-    form.submit({ patch: result.patch, thenAdd });
+    // The body is made in `save`, from the version the draft was edited from (patchSent).
+    form.submit({ thenAdd });
   };
 
   return (

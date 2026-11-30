@@ -9,8 +9,16 @@
 //     and the like): a region that scrolls with no bar gives no sign that there is more. The
 //     scan cannot tell whether the content can scroll, so it flags every hidden scrollbar and
 //     HIDDEN_SCROLLBAR_ALLOWED holds the ones that stay, each with the reason (none today).
-// A multi-line clamp (`line-clamp`) is a different mechanism and is not read here: <Truncate>
-// cuts one line, and the three clamps of today are left to the plan (step 42's build report).
+// Both rules also read source files, line by line: inlineTextOverflowUses and
+// inlineScrollbarHides see the property set in a style object (`textOverflow: 'ellipsis'`, also
+// the quoted CSS name, also with `as const`), assigned (`el.style.textOverflow = ...`,
+// `el.style['text-overflow'] = ...`), through `setProperty('text-overflow', ..., 'important')` and
+// inside a `cssText` string; the test applies them to the non-test TS and TSX of apps/*/src and
+// packages/*/src. Not seen: a property name and its value on different lines, a name built at run
+// time, a style set through `setAttribute('style', ...)` or a `style` string in markup, and a
+// stylesheet that is not tracked (a style a person pastes in). A multi-line clamp (`line-clamp`)
+// is a different mechanism and is not read here: <Truncate> cuts one line, and the three clamps
+// of today are left to the plan (step 42's build report).
 
 /** One `property: value` of a stylesheet, with the selector it sits under. */
 export interface Declaration {
@@ -304,23 +312,82 @@ export function truncateClassUses(file: string, text: string): StylesheetFinding
   return found;
 }
 
+/** A value as written in source (`'ellipsis'`, `"none" as const`), without quotes, spaces or a semicolon. */
+const bare = (value: string | undefined): string =>
+  value
+    ?.replace(/\s+(?:as|satisfies)\s.*$/, '')
+    .replace(/!\s*important/i, '')
+    .replace(/['"`;\s]/g, '')
+    .toLowerCase() ?? '';
+
 /**
- * The places a source file sets `text-overflow` as an inline style (`style={{ textOverflow: ... }}`),
- * which cuts a name with no title and goes past the stylesheet scan. Only an ellipsis counts;
- * `clip` is not one.
+ * The value an inline style gives the CSS property named `camel` (as `style` writes it) or
+ * `kebab`, from one line of source, or undefined when the line does not set it. Four ways to set
+ * it: a key of a style object, an assignment to `.style`, `setProperty` (the priority argument
+ * is left off) and a `cssText` string.
+ */
+function inlineValue(content: string, camel: string, kebab: string): string | undefined {
+  const forms = [
+    new RegExp(`(?:\\b${camel}\\b|['"]${kebab}['"])\\s*:\\s*([^,}\\n]*)`),
+    new RegExp(
+      `\\.style(?:\\.${camel}\\b|\\[\\s*['"](?:${kebab}|${camel})['"]\\s*\\])\\s*=(?!=)\\s*([^;\\n]*)`,
+    ),
+    new RegExp(`\\bsetProperty\\(\\s*['"]${kebab}['"]\\s*,\\s*([^,)\\n]*)`),
+    new RegExp(`\\bcssText\\s*\\+?=.*?(?<![\\w-])${kebab}\\s*:\\s*([^;'"\`\\n]*)`),
+  ];
+  for (const form of forms) {
+    const value = form.exec(content)?.[1];
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
+/**
+ * The places a source file sets `text-overflow` as an inline style (`style={{ textOverflow: ... }}`,
+ * `el.style.textOverflow = ...`, `setProperty('text-overflow', ...)`, a `cssText` string), which cuts
+ * a name with no title and goes past the stylesheet scan. Only an ellipsis counts; `clip` is not
+ * one. Read line by line: a call whose property name and value sit on different lines is not seen
+ * (TST-9 of the group E review).
  */
 export function inlineTextOverflowUses(file: string, text: string): StylesheetFinding[] {
   const found: StylesheetFinding[] = [];
   text.split('\n').forEach((content, index) => {
-    const use = /(?:\btextOverflow\b|['"]text-overflow['"])\s*:\s*([^,}\n]*)/.exec(content);
-    if (use === null) return;
-    if (!drawsEllipsis(use[1]?.replace(/['"`;\s]/g, '').toLowerCase() ?? '')) return;
+    const use = inlineValue(content, 'textOverflow', 'text-overflow');
+    if (use === undefined || !drawsEllipsis(bare(use))) return;
     found.push({
       file,
       line: index + 1,
       selector: 'style',
       rule: 'ellipsis',
       message: `${file}:${String(index + 1)}: sets textOverflow in an inline style, which cuts the text with no title. Render the text with <Truncate> from apps/portal/src/ui/index.ts (it sets the whole text as the title); an inline style is not a place for a stylesheet rule.`,
+    });
+  });
+  return found;
+}
+
+/**
+ * The places a source file hides a scrollbar from script or from an inline style: `scrollbarWidth:
+ * 'none'` and `msOverflowStyle: 'none'` in a style object (also as the quoted CSS names, also with
+ * `as const`), an assignment (`el.style.scrollbarWidth = 'none'`), `setProperty('scrollbar-width',
+ * 'none')` with or without a priority, and a `cssText` string. The stylesheet rule for this
+ * (`hiddenScrollbars`, in `stylesheetFindings`) cannot see them; the reason a bar stays is the
+ * same (TST-9 of the group E review). A value chosen by a condition is flagged when `'none'` is one
+ * of its branches. `::-webkit-scrollbar` has no inline form. Read line by line.
+ */
+export function inlineScrollbarHides(file: string, text: string): StylesheetFinding[] {
+  const found: StylesheetFinding[] = [];
+  text.split('\n').forEach((content, index) => {
+    const use =
+      inlineValue(content, 'scrollbarWidth', 'scrollbar-width') ??
+      inlineValue(content, 'msOverflowStyle', '-ms-overflow-style');
+    // A quoted `none` anywhere in the value counts, so a condition (`hide ? 'none' : 'auto'`) is seen.
+    if (use === undefined || (bare(use) !== 'none' && !/['"`]none['"`]/.test(use))) return;
+    found.push({
+      file,
+      line: index + 1,
+      selector: 'style',
+      rule: 'hidden-scrollbar',
+      message: `${file}:${String(index + 1)}: hides a scrollbar from script or an inline style, so a region that scrolls gives no sign that there is more. Delete it to keep the bar, or make the content wrap or fit (flex-wrap: wrap) so it does not scroll, as .tx-tabs and .tx-selection-bar do; a hidden bar that must stay is a rule in a stylesheet, listed in HIDDEN_SCROLLBAR_ALLOWED in scripts/lib/stylesheet-scan.ts with the reason.`,
     });
   });
   return found;

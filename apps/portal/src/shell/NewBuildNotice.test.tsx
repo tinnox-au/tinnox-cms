@@ -39,6 +39,8 @@ describe('NewBuildNotice (EAX-10)', () => {
     const { source, loads } = served(OLD, OLD);
     const screen = await render(<NewBuildNotice source={source} onReload={() => undefined} />);
     await expect.poll(() => loads.mock.calls.length).toBeGreaterThan(0);
+    // No state to wait on (TST-4): an answer of 'the same build' draws nothing, so only a turn of
+    // the page after the look can show that nothing came.
     await settle();
     await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).not.toBeInTheDocument();
     await expect
@@ -59,6 +61,8 @@ describe('NewBuildNotice (EAX-10)', () => {
     const onReload = vi.fn();
     const screen = await render(<NewBuildNotice source={source} onReload={onReload} />);
     await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
+    // No state to wait on (TST-4): the notice's own press is what is under test, and a reload
+    // that comes by itself would come within a turn of the notice showing.
     await settle();
     expect(onReload).not.toHaveBeenCalled();
     await screen.getByRole('button', { name: 'Reload page' }).click();
@@ -68,6 +72,8 @@ describe('NewBuildNotice (EAX-10)', () => {
   it('asks nothing of the server when the page has no build id (a development server)', async () => {
     const { source, loads } = served(null, NEW);
     const screen = await render(<NewBuildNotice source={source} onReload={() => undefined} />);
+    // No state to wait on (TST-4): with no build id the hook never looks, so there is no answer
+    // whose effect could be waited for; two turns stand in for 'it did not look'.
     await settle();
     await settle();
     expect(loads).not.toHaveBeenCalled();
@@ -78,6 +84,7 @@ describe('NewBuildNotice (EAX-10)', () => {
     const { source, loads } = served(OLD, null);
     const screen = await render(<NewBuildNotice source={source} onReload={() => undefined} />);
     await expect.poll(() => loads.mock.calls.length).toBeGreaterThan(0);
+    // No state to wait on (TST-4): an unreadable answer moves nothing.
     await settle();
     await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).not.toBeInTheDocument();
   });
@@ -93,6 +100,7 @@ describe('NewBuildNotice (EAX-10)', () => {
       },
     };
     const screen = await render(<NewBuildNotice source={watched} onReload={() => undefined} />);
+    // No state to wait on (TST-4): before the failure the notice shows nothing, by design.
     await settle();
     await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).not.toBeInTheDocument();
     serve(NEW);

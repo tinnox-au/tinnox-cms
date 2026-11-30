@@ -53,10 +53,11 @@ export interface WriteErrorNoticeProps extends WriteErrorWords {
  * details and the request reference. A lost answer (a network error, a 5xx, 500
  * `commit_outcome_unknown`) is not a refusal: the server may have made the change, so the notice
  * says it could not be confirmed, says what the page read again, and offers no blind "Try again".
- * A 409 `stale` (step 41c, D24) is its own state: someone else saved the document first, the
- * draft is kept, and the notice offers the current version (`onReload`), never "Try again",
- * which would be refused the same way. Every portal write shows its failure here (lint:
- * tinnox/write-error-notice).
+ * A 409 `stale` (step 41c, D24) is its own state: the document was saved after the version the
+ * save named (by someone else, from another tab, or by a save of the person's own whose answer
+ * was lost), the draft is kept, and the notice offers the current version (`onReload`), never
+ * "Try again", which would be refused the same way. Every portal write shows its failure here
+ * (lint: tinnox/write-error-notice).
  */
 export function WriteErrorNotice({
   failure,
@@ -196,8 +197,8 @@ function StaleNotice({ words, error, onReload, onDismiss, className }: StaleNoti
           }}
         >
           <p>
-            Your unsaved changes are discarded, and the page shows what is saved now, with the other
-            person’s changes. You can then make your changes again.
+            Your unsaved changes are discarded, and the page shows what is saved now, with every
+            change saved since the version you were editing. You can then make your changes again.
           </p>
         </ConfirmDialog>
       )}

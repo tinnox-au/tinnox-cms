@@ -1137,6 +1137,13 @@ describe("the player's loops built outside PlaybackSession (LYX-02)", () => {
     ['the class re-exported under another name', "export { PlaybackLoop as Loop } from './p.ts';"],
     ['the module re-exported whole', "export * from './core/zones.ts';"],
     ['the module re-exported as a namespace', "export * as playback from './core/playback.ts';"],
+    // PD-2: the forms the rule's first version did not see.
+    ['the module as a namespace through .js', "import * as playback from './core/playback.js';"],
+    ['the module as a namespace with no extension', "import * as zones from './core/zones';"],
+    ['the module re-exported whole through .js', "export * from './core/zones.js';"],
+    ['the module loaded by import()', "const playback = await import('./core/playback.ts');"],
+    ['the module loaded by import() through .js', "void import('./core/zones.js');"],
+    ['a member built', 'const loop = new playback.PlaybackLoop(deps);'],
   ])('flags %s in player source', async (_what, code) => {
     await expectOne('apps/player-web/src/app.ts', code, LOOSE);
   });
@@ -1148,8 +1155,19 @@ describe("the player's loops built outside PlaybackSession (LYX-02)", () => {
     },
   );
 
+  it('flags a member built from a dynamic import twice: the import() and the new (PD-2)', async () => {
+    const messages = await flagged(
+      'apps/player-web/src/config.ts',
+      "const loop = new (await import('./core/playback.ts')).PlaybackLoop(deps);",
+    );
+    expect(messages).toEqual([expect.stringMatching(LOOSE), expect.stringMatching(LOOSE)]);
+  });
+
   it('allows type imports, the session and the other loops', async () => {
     const code = [
+      "import type { PlaybackEvent as Event } from './core/playback.js';",
+      "void import('./core/sync.ts');",
+      "import * as playbackView from './ui/playbackView.ts';",
       "import type { PlaybackEvent } from './core/playback.ts';",
       "import { type ZonePresenter } from './core/zones.ts';",
       "import { holdTimeMs } from './core/playback.ts';",

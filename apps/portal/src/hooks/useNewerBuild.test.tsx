@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, renderHook } from 'vitest-browser-react';
 import { settle } from './heldReads.test-support.ts';
-import { ownBuildId, useNewerBuild, type BuildSource } from './useNewerBuild.ts';
+import {
+  ownBuildId,
+  SUSPECT_LOOK_GAP_MS,
+  useNewerBuild,
+  type BuildSource,
+} from './useNewerBuild.ts';
 
 const OLD = '0123456789ab';
 const NEW = 'ba9876543210';
@@ -74,6 +79,7 @@ describe('useNewerBuild (EAX-10)', () => {
     // A beat far longer than the test: only the failure can bring the look.
     const hook = await renderHook(() => useNewerBuild(source, 60 * 60 * 1000));
     await expect.poll(() => server.load.mock.calls.length).toBeGreaterThan(0);
+    // No state to wait on (TST-4): an answer that is not newer sets nothing the hook shows.
     await settle();
     expect(hook.result.current).toBe(false);
     const looked = server.load.mock.calls.length;
@@ -81,6 +87,48 @@ describe('useNewerBuild (EAX-10)', () => {
     suspect();
     await expect.poll(() => hook.result.current).toBe(true);
     expect(server.load.mock.calls.length).toBeGreaterThan(looked);
+  });
+
+  it('looks once a minute at most for a run of unreadable answers (BEH-3)', async () => {
+    // An API outage: the edge's error page answers every request, and each is an unreadable
+    // answer. Only the first of a run within SUSPECT_LOOK_GAP_MS may bring a look at the page.
+    let now = Date.parse('2026-11-30T09:00:00.000Z');
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      const server = fakeServer(OLD);
+      let suspect: () => void = () => undefined;
+      const source: BuildSource = {
+        own: OLD,
+        load: server.load,
+        onSuspect: (listener) => {
+          suspect = listener;
+          return () => undefined;
+        },
+      };
+      // A beat far longer than the test: only the failures can bring a look.
+      await renderHook(() => useNewerBuild(source, 60 * 60 * 1000));
+      await expect.poll(() => server.load.mock.calls.length).toBeGreaterThan(0);
+      // No state to wait on (TST-4): the hook's look has no output besides its calls, which are counted.
+      await settle();
+      const mounted = server.load.mock.calls.length;
+      for (let failure = 0; failure < 12; failure += 1) {
+        suspect();
+        now += 5_000;
+        // No state to wait on (TST-4): a failure inside the minute is dropped, so nothing follows to wait for.
+        await settle();
+      }
+      // Twelve failures 5 s apart: the first looked, the next eleven fell within the minute.
+      expect(server.load).toHaveBeenCalledTimes(mounted + 1);
+      suspect();
+      await expect.poll(() => server.load.mock.calls.length).toBe(mounted + 2);
+      now += SUSPECT_LOOK_GAP_MS - 1;
+      suspect();
+      // No state to wait on (TST-4): as above, for the failure at the edge of the minute.
+      await settle();
+      expect(server.load).toHaveBeenCalledTimes(mounted + 2);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it('stops listening for failures when it goes away', async () => {
@@ -95,6 +143,7 @@ describe('useNewerBuild (EAX-10)', () => {
   it('never looks when the page has no build id of its own', async () => {
     const server = fakeServer(NEW);
     const hook = await renderHook(() => useNewerBuild({ own: null, load: server.load }, EVERY_MS));
+    // No state to wait on (TST-4): a page with no id never looks, so nothing could answer.
     await settle();
     await settle();
     expect(server.load).not.toHaveBeenCalled();

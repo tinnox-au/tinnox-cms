@@ -169,7 +169,7 @@
 .tx-screen-wizard__title {
   margin: 0;
   /* The editor header measures 97 px, 9 px more than --header-h (88 px). */
-  scroll-margin-block-start: calc(var(--header-h) + 9px + var(--s-4));
+  scroll-margin-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 9px + var(--s-4));
 }
 
 .tx-screen-wizard__title:focus {
@@ -285,7 +285,7 @@
   .tx-screen-wizard__canvas-aside {
     position: sticky;
     /* The editor header measures 97 px, 9 px more than --header-h (88 px). */
-    inset-block-start: calc(var(--header-h) + 9px + var(--s-5));
+    inset-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 9px + var(--s-5));
   }
 }
 

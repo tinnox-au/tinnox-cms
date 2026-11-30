@@ -159,11 +159,17 @@ export function useScreenDrafts({
     draftOf: screenDetailsOf,
     isDirty: screenDetailsDirty,
     readOnly: readOnly.details,
-    // Only what changed is sent, so a stale tab does not write back a field someone else
-    // changed since (EAX-07, D24); the API keeps an omitted key.
-    save: ({ base, value }: Submitted<DisplayDto, ScreenDetailsValues, ScreenDetailsFields>) =>
+    // Only what the person changed is sent, compared with the version the draft was edited
+    // from: another form's answer or a re-read moves `display` under this draft, and a field
+    // they did not touch must not go back over what someone else saved since (EAX-07, D24). The
+    // API keeps an omitted key.
+    save: ({
+      base,
+      editedFrom,
+      value,
+    }: Submitted<DisplayDto, ScreenDetailsValues, ScreenDetailsFields>) =>
       sendChanges(
-        patchOf(screenDetailsFieldsOf(base), value),
+        patchOf(screenDetailsFieldsOf(editedFrom), value),
         (patch) => api.patchDisplay(base.id, patch),
         base,
       ),
@@ -180,9 +186,9 @@ export function useScreenDrafts({
     draftOf: canvasDraftOf,
     isDirty: canvasDirty,
     readOnly: readOnly.canvas,
-    save: ({ base, value }: Submitted<DisplayDto, CanvasDraft, CanvasFields>) =>
+    save: ({ base, editedFrom, value }: Submitted<DisplayDto, CanvasDraft, CanvasFields>) =>
       sendChanges(
-        patchOf(storedCanvasFields(base), value),
+        patchOf(storedCanvasFields(editedFrom), value),
         (patch) => api.patchDisplay(base.id, patch),
         base,
       ),
@@ -202,9 +208,9 @@ export function useScreenDrafts({
     draftOf: tagsOf,
     isDirty: tagsDirty,
     readOnly: readOnly.tags,
-    save: ({ base, draft }: Submitted<DisplayDto, readonly string[], void>) =>
+    save: ({ base, editedFrom, draft }: Submitted<DisplayDto, readonly string[], void>) =>
       sendChanges(
-        patchOf({ tagIds: base.tagIds }, { tagIds: [...draft] }),
+        patchOf({ tagIds: editedFrom.tagIds }, { tagIds: [...draft] }),
         (patch) => api.patchDisplay(base.id, patch),
         base,
       ),
@@ -223,9 +229,13 @@ export function useScreenDrafts({
     draftOf: hoursOf,
     isDirty: hoursDirty,
     readOnly: readOnly.workingHours,
-    save: ({ base, value }: Submitted<DisplayDto, WorkingHoursDraft, WorkingHours | null>) =>
+    save: ({
+      base,
+      editedFrom,
+      value,
+    }: Submitted<DisplayDto, WorkingHoursDraft, WorkingHours | null>) =>
       sendChanges(
-        patchOf({ workingHours: base.workingHours }, { workingHours: value }),
+        patchOf({ workingHours: editedFrom.workingHours }, { workingHours: value }),
         (patch) => api.patchDisplay(base.id, patch),
         base,
       ),
@@ -244,9 +254,9 @@ export function useScreenDrafts({
     draftOf: alertsOf,
     isDirty: alertsDirty,
     readOnly: readOnly.alerts,
-    save: ({ base, draft }: Submitted<DisplayDto, AlertsDraft, void>) =>
+    save: ({ base, editedFrom, draft }: Submitted<DisplayDto, AlertsDraft, void>) =>
       sendChanges(
-        patchOf(alertsOf(base), draft),
+        patchOf(alertsOf(editedFrom), draft),
         (patch) => api.patchDisplay(base.id, patch),
         base,
       ),
@@ -258,7 +268,8 @@ export function useScreenDrafts({
   });
 
   // The content card sends what was picked at once. A picked row costs nothing to pick again,
-  // so leaving asks only while it is being sent.
+  // so leaving asks only while it is being sent. The pick is made on what the card shows, the
+  // screen as stored now, so it compares with `base`: there is no field typed on an older version.
   const content = useDraftSave({
     name,
     saved: display,

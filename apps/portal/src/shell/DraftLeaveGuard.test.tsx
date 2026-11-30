@@ -78,6 +78,8 @@ async function open(more: Partial<Options> = {}) {
   const screen = await render(<RouterProvider router={router} />);
   await expect.element(screen.getByText('Editing Lobby')).toBeVisible();
   // The router has taken the blocker (useBlocker registers it from its effects).
+  // No state to wait on (TST-4): useBlocker registers the blocker inside the router from its
+  // effects and shows nothing of it; the guard's own test is the leave that follows.
   await settle();
   return { screen, router, save };
 }

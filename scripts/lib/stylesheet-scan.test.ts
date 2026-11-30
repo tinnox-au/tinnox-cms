@@ -15,6 +15,7 @@ import {
   allowanceMatches,
   declarationsOf,
   declaredUnder,
+  inlineScrollbarHides,
   inlineTextOverflowUses,
   stylesheetFindings,
   truncateClassUses,
@@ -119,6 +120,71 @@ describe('the ellipsis rule (FCU-03)', () => {
     ).toHaveLength(1);
     expect(inlineTextOverflowUses(file, "<span style={{ textOverflow: 'clip' }} />")).toEqual([]);
     expect(inlineTextOverflowUses(file, '<span>{textOverflowCount}</span>')).toEqual([]);
+  });
+
+  it('flags text-overflow set through setProperty, but not clip (TST-9)', () => {
+    const file = 'apps/portal/src/features/x/X.tsx';
+    const [finding, ...rest] = inlineTextOverflowUses(
+      file,
+      "const a = 1;\nel.style.setProperty('text-overflow', 'ellipsis');",
+    );
+    expect(rest).toEqual([]);
+    expect(finding).toMatchObject({ file, line: 2, rule: 'ellipsis' });
+    expect(
+      inlineTextOverflowUses(file, 'el.style.setProperty("text-overflow", `ellipsis`)'),
+    ).toHaveLength(1);
+    expect(inlineTextOverflowUses(file, "el.style.setProperty('text-overflow', 'clip')")).toEqual(
+      [],
+    );
+  });
+
+  it('flags text-overflow assigned, in cssText or with a priority, but not clip (TST-9)', () => {
+    const file = 'apps/portal/src/features/x/X.tsx';
+    for (const text of [
+      "el.style.textOverflow = 'ellipsis';",
+      "el.style['text-overflow'] = 'ellipsis';",
+      "el.style.cssText = 'overflow: hidden; text-overflow: ellipsis';",
+      "el.style.setProperty('text-overflow', 'ellipsis', 'important');",
+      "const cut = { textOverflow: 'ellipsis' as const };",
+    ]) {
+      expect(inlineTextOverflowUses(file, text), text).toHaveLength(1);
+    }
+    expect(inlineTextOverflowUses(file, "el.style.textOverflow = 'clip';")).toEqual([]);
+    expect(
+      inlineTextOverflowUses(file, "el.style.setProperty('text-overflow', 'clip', 'important');"),
+    ).toEqual([]);
+  });
+
+  it('flags a scrollbar hidden from script or an inline style, naming what to do (TST-9)', () => {
+    const file = 'apps/portal/src/features/x/X.tsx';
+    for (const text of [
+      "<div style={{ overflowX: 'auto', scrollbarWidth: 'none' }} />",
+      "<div style={{ msOverflowStyle: 'none' }} />",
+      "<div style={{ 'scrollbar-width': 'none' }} />",
+      "el.style.setProperty('scrollbar-width', 'none');",
+      'el.style.setProperty("-ms-overflow-style", "none")',
+      "el.style.setProperty('scrollbar-width', 'none', 'important');",
+      "el.style.scrollbarWidth = 'none';",
+      "el.style['scrollbar-width'] = 'none';",
+      "el.style.msOverflowStyle = 'none';",
+      "el.style.cssText = 'overflow: auto; scrollbar-width: none';",
+      "const hide = { scrollbarWidth: 'none' as const };",
+      "el.style.scrollbarWidth = hide ? 'none' : 'auto';",
+      "const s = { scrollbarWidth: hide ? 'none' : 'auto' };",
+      "el.style.setProperty('scrollbar-width', hide ? 'auto' : 'none');",
+    ]) {
+      const [finding, ...rest] = inlineScrollbarHides(file, `const a = 1;\n${text}`);
+      expect(rest, text).toEqual([]);
+      expect(finding, text).toMatchObject({ file, line: 2, rule: 'hidden-scrollbar' });
+      expect(finding?.message, text).toMatch(
+        /HIDDEN_SCROLLBAR_ALLOWED in scripts\/lib\/stylesheet-scan\.ts/,
+      );
+    }
+    expect(inlineScrollbarHides(file, "<div style={{ scrollbarWidth: 'thin' }} />")).toEqual([]);
+    expect(inlineScrollbarHides(file, '<p>{scrollbarWidthOf(el)}</p>')).toEqual([]);
+    expect(inlineScrollbarHides(file, "if (el.style.scrollbarWidth === 'none') fix(el);")).toEqual(
+      [],
+    );
   });
 
   it('lets an allowance through for its file and selector, and nothing else', () => {
@@ -267,6 +333,8 @@ describe('the repository stylesheets', () => {
   ] as const)('has no stale %s allowance and gives each a reason', (rule, allowed) => {
     const live = new Set(STYLESHEETS.flatMap(({ file, css }) => allowanceMatches(file, css, rule)));
     for (const entry of allowed) {
+      // A length, not a judgement (TST-7 of the group E review): it refuses an empty or one-word
+      // reason, not a placeholder of 20 letters. Whether the reason holds is for the reviewer.
       expect(
         entry.reason.trim().length,
         `${entry.file} ${entry.selector}: a reason`,
@@ -291,15 +359,22 @@ describe('the repository stylesheets', () => {
     expect(messages, messages.join('\n')).toEqual([]);
   });
 
-  it('sets text-overflow as an inline style in no portal source file (FCU-03)', () => {
-    const sources = tracked('apps/portal/src/**/*.ts', 'apps/portal/src/**/*.tsx').filter(
-      (file) => !/\.test(-support)?\.tsx?$/.test(file),
-    );
-    const messages = sources.flatMap((file) =>
-      inlineTextOverflowUses(file, readFileSync(join(repoRoot, file), 'utf8')).map(
+  it('sets text-overflow or hides a scrollbar from script or an inline style in no source file (FCU-03, TST-9)', () => {
+    // git's `*` crosses `/`, so these reach every depth, files directly in src/ included.
+    const sources = tracked(
+      'apps/*/src/*.ts',
+      'apps/*/src/*.tsx',
+      'packages/*/src/*.ts',
+      'packages/*/src/*.tsx',
+    ).filter((file) => !/\.test(-support)?\.tsx?$/.test(file));
+    expect(sources).toContain('apps/portal/src/ui/Truncate.tsx');
+    expect(sources).toContain('packages/app-render/src/render.ts');
+    const messages = sources.flatMap((file) => {
+      const text = readFileSync(join(repoRoot, file), 'utf8');
+      return [...inlineTextOverflowUses(file, text), ...inlineScrollbarHides(file, text)].map(
         (finding) => finding.message,
-      ),
-    );
+      );
+    });
     expect(messages, messages.join('\n')).toEqual([]);
   });
 

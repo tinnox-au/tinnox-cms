@@ -1,6 +1,8 @@
 // EAX-07 (docs/reviews/2026-11-21-email-alerts-round-8; adoption plan step 41b, D24): a form
 // that sends its whole object in a PATCH writes back, in the fields this person did not touch,
-// whatever the form showed when it opened, over what someone else saved since. Every PATCH route keeps the
+// whatever the form showed when it opened, over what someone else saved since. So does a diff
+// against anything newer than the version the draft was edited from (BEH-1 of the group E
+// review): compare with `editedFrom` (useDraftSave), as `patchOf` says. Every PATCH route keeps the
 // stored value of a key it is not sent, so a body of the changed fields only is enough; the
 // display PATCH gets no version check (D24): two people changing the same field is
 // last-writer-wins, and both changes are in the audit log.
@@ -77,9 +79,12 @@ export function sameValue(a: unknown, b: unknown): boolean {
 /**
  * The fields of `draft` that differ from `base` (with the rest of their group, SENT_TOGETHER),
  * or null when none does: an empty PATCH is refused by every route, and there is nothing to send.
- * `base` is what the form was edited from (the `base` that useDraftSave hands `save`), and both
- * hold the same fields, in the form the route takes them: a text already tidied as the server
- * would store it, so that a value typed back to what is stored is no change.
+ * In a save, `base` is the fields of the version the draft was edited from: the `editedFrom`
+ * that useDraftSave hands `save`, never its `base`, which is what the page holds when Save is
+ * pressed. That can have moved under the draft (another form's answer, a re-read), and a field
+ * the person did not touch would then differ from it and be sent back over what someone else
+ * saved since. Both hold the same fields, in the form the route takes them: a text already
+ * tidied as the server would store it, so that a value typed back to what is stored is no change.
  */
 export function patchOf<T extends PatchFields<T>>(base: T, draft: T): ChangedFields<T> | null {
   const changed = new Set<string>();
