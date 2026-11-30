@@ -10,6 +10,7 @@ import noNestedTransaction from './no-nested-transaction.ts';
 import noQueryOffTransaction from './no-query-off-transaction.ts';
 import noReadInEffect from './no-read-in-effect.ts';
 import noWriteOutsideDraftSave from './no-write-outside-draft-save.ts';
+import noRawAddress from './no-raw-address.ts';
 import noRawAuditInsert from './no-raw-audit-insert.ts';
 import noRawDialog from './no-raw-dialog.ts';
 import sqlFragments from './sql-fragments.ts';
@@ -22,6 +23,7 @@ const rules: Record<string, Rule.RuleModule> = {
   'no-nested-transaction': noNestedTransaction,
   'no-query-off-transaction': noQueryOffTransaction,
   'no-read-in-effect': noReadInEffect,
+  'no-raw-address': noRawAddress,
   'no-raw-audit-insert': noRawAuditInsert,
   'no-raw-dialog': noRawDialog,
   'no-write-outside-draft-save': noWriteOutsideDraftSave,

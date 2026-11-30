@@ -41,8 +41,6 @@
   /* Keeps visually hidden text inside the label within its clip. */
   position: relative;
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tx-chip__icon {
@@ -264,8 +262,6 @@ button.tx-chip:disabled .tx-chip__icon {
 
 .tx-pill__label {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* ---------- Badge (count) ---------- */

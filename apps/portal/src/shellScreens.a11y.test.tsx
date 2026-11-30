@@ -2,9 +2,11 @@
  * Accessibility scans of the screens outside the route table (adoption plan section 4.5, item 3):
  * the sign-in, session-check and error screens of shell/Screens.tsx, the page RequirePermission
  * shows to a role a route does not open, and the alert confirmation page in each of its states,
- * each in light and dark. The routed pages are scanned by tests/e2e/11-accessibility.spec.ts; the
+ * each in light and dark. The routed pages are scanned by tests/e2e/11-accessibility.spec.ts
+ * (1280 x 900, against the real stack) and by pages.a11y.test.tsx (the frame's phone width); the
  * rule set, allow-list and verdict are the same (a11y.test-support.ts). The screens carry the
- * portal's own stylesheet, so contrast is measured on the real colours.
+ * portal's own stylesheet, so contrast is measured on the real colours. They are scanned at the
+ * frame's width, which the first test below measures.
  */
 import { ALERT_CONFIRM_TTL_DAYS } from '@tinnox/contracts';
 import type { ReactElement } from 'react';
@@ -15,6 +17,7 @@ import type { Locator } from 'vitest/browser';
 import {
   emulateColorScheme,
   expectAccessible,
+  expectPhoneWidth,
   unscannedComponentEntries,
   usePortalDocument,
 } from './a11y.test-support.ts';
@@ -22,8 +25,10 @@ import { ApiRequestError } from './api/client.ts';
 import { DIALOG_SCAN_NAMES } from './dialogScans.test-support.tsx';
 import { AlertConfirmPage } from './features/alerts/AlertConfirmPage.tsx';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
+import { PAGE_SCAN_NAMES } from './pageScans.test-support.tsx';
 import { WithSession } from './session/session.test-support.tsx';
 import type { OUTSIDE_ROUTE_TABLE } from './routes.manifest.ts';
+import { NEW_BUILD_WORDS, NewBuildNotice } from './shell/NewBuildNotice.tsx';
 import { RequirePermission } from './shell/RequirePermission.tsx';
 import { ShellContext, type ShellContextValue } from './shell/ShellContext.ts';
 import * as ShellScreens from './shell/Screens.tsx';
@@ -247,10 +252,20 @@ const SCANS = {
 
 const SCHEMES = ['light', 'dark'] as const;
 
+/**
+ * The notice of a newer portal (EAX-10) is not a screen: the shell shows it above the page when a
+ * served build differs from the running one. It mounts already filled, as a polite live region,
+ * outside the page's own `<main>`, so it is scanned shown, beside a page with a landmark.
+ */
+const NEW_BUILD_SCAN = 'new build notice';
+
 /** Every scan's name, in both schemes, as the allow-list names it (without the prefix). */
-const SCAN_NAMES = Object.values(SCANS).flatMap((scans) =>
-  scans.flatMap((scan: Scan) => SCHEMES.map((scheme) => `${scan.name} (${scheme})`)),
-);
+const SCAN_NAMES = [
+  ...Object.values(SCANS).flatMap((scans) =>
+    scans.flatMap((scan: Scan) => SCHEMES.map((scheme) => `${scan.name} (${scheme})`)),
+  ),
+  ...SCHEMES.map((scheme) => `${NEW_BUILD_SCAN} (${scheme})`),
+];
 
 let before = '';
 
@@ -270,20 +285,24 @@ afterAll(async () => {
 });
 
 describe('screens outside the route table pass the axe scan (adoption plan 4.5, item 3)', () => {
-  it('scans no screen twice under one name', () => {
-    expect(SCAN_NAMES.length).toBe(new Set(SCAN_NAMES).size);
-    // The dialogs' names (dialogs.a11y.test.tsx) share the allow-list's namespace.
-    expect([...SCAN_NAMES, ...DIALOG_SCAN_NAMES].length).toBe(
-      new Set([...SCAN_NAMES, ...DIALOG_SCAN_NAMES]).size,
-    );
+  it('scans at a phone width, measured in the frame (TST-9)', () => {
+    expectPhoneWidth();
   });
 
-  // The two files make every component scan (expectAccessible's doc): the screens here, the
-  // dialogs in DIALOG_SCANS.
-  it('every allow-list entry for a component scan names a scan of this file or of the dialogs', async () => {
+  it('scans no screen twice under one name', () => {
+    expect(SCAN_NAMES.length).toBe(new Set(SCAN_NAMES).size);
+    // The dialogs' and the pages' names (dialogs.a11y.test.tsx, pages.a11y.test.tsx) share the
+    // allow-list's namespace.
+    const all = [...SCAN_NAMES, ...DIALOG_SCAN_NAMES, ...PAGE_SCAN_NAMES];
+    expect(all.length).toBe(new Set(all).size);
+  });
+
+  // The three files make every component scan (expectAccessible's doc): the screens here, the
+  // dialogs in DIALOG_SCANS, the routed pages in PAGE_SCANS.
+  it('every allow-list entry for a component scan names a scan of this file, of the dialogs or of the pages', async () => {
     expect(
-      await unscannedComponentEntries([...SCAN_NAMES, ...DIALOG_SCAN_NAMES]),
-      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here or of DIALOG_SCANS (apps/portal/src/dialogScans.test-support.tsx), as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
+      await unscannedComponentEntries([...SCAN_NAMES, ...DIALOG_SCAN_NAMES, ...PAGE_SCAN_NAMES]),
+      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here, of DIALOG_SCANS (apps/portal/src/dialogScans.test-support.tsx) or of PAGE_SCANS (apps/portal/src/pageScans.test-support.tsx), as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
     ).toEqual([]);
   });
 
@@ -304,5 +323,24 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
         });
       }
     }
+  }
+
+  for (const scheme of SCHEMES) {
+    it(`NewBuildNotice: shown for a different build (${scheme})`, async () => {
+      await emulateColorScheme(scheme);
+      const screen = await render(
+        <div className="tx-shell__column">
+          <NewBuildNotice
+            source={{ own: '0123456789ab', load: () => Promise.resolve('ba9876543210') }}
+            onReload={() => undefined}
+          />
+          <main id="main">
+            <h1>Screens</h1>
+          </main>
+        </div>,
+      );
+      await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
+      await expectAccessible(`${NEW_BUILD_SCAN} (${scheme})`);
+    });
   }
 });

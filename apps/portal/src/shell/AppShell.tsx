@@ -11,7 +11,9 @@ import { useSessionState } from '../session/SessionContext.tsx';
 import { ToastProvider, cx } from '../ui/index.ts';
 import { normalisePath } from './nav.ts';
 import { ShellContext, type ShellContextValue } from './ShellContext.ts';
+import { NewBuildNotice } from './NewBuildNotice.tsx';
 import { Sidebar } from './Sidebar.tsx';
+import { UnsavedWorkContext, useUnsavedWorkValue } from './UnsavedWork.ts';
 import { useMediaQuery } from './useMediaQuery.ts';
 
 /** Under this width the sidebar is a drawer (design-system.md, section 4). */
@@ -59,6 +61,9 @@ export function AppShell() {
   const dismissSignOutError = useCallback(() => {
     setSignOutError(null);
   }, []);
+
+  // --- Unsaved work: how many editor pages hold a draft, for the notice of a newer build. ---
+  const unsaved = useUnsavedWorkValue();
 
   // --- Navigation: start a new page at its top; after a drawer link, focus the page. ---
   const focusMainAt = useRef<string | null>(null);
@@ -134,36 +139,39 @@ export function AppShell() {
     <ToastProvider>
       <PushProvider>
         <ShellContext value={shell}>
-          <a className="tx-skip-link" href="#main">
-            Skip to content
-          </a>
-          {navigation.state === 'loading' && (
-            <div className="tx-shell__progress" aria-hidden="true" />
-          )}
-          <div
-            className={cx(
-              'tx-shell',
-              drawerMode && 'tx-shell--drawer',
-              !drawerMode && collapsed && 'tx-shell--collapsed',
+          <UnsavedWorkContext value={unsaved}>
+            <a className="tx-skip-link" href="#main">
+              Skip to content
+            </a>
+            {navigation.state === 'loading' && (
+              <div className="tx-shell__progress" aria-hidden="true" />
             )}
-          >
-            <Sidebar
-              drawer={drawerMode}
-              open={navOpen}
-              onClose={closeNav}
-              collapsed={collapsed}
-              onToggleCollapsed={() => {
-                setCollapsed((value) => !value);
-              }}
-              onNavigate={handleNavigate}
-            />
-            <div className="tx-shell__column">
-              <Outlet />
+            <div
+              className={cx(
+                'tx-shell',
+                drawerMode && 'tx-shell--drawer',
+                !drawerMode && collapsed && 'tx-shell--collapsed',
+              )}
+            >
+              <Sidebar
+                drawer={drawerMode}
+                open={navOpen}
+                onClose={closeNav}
+                collapsed={collapsed}
+                onToggleCollapsed={() => {
+                  setCollapsed((value) => !value);
+                }}
+                onNavigate={handleNavigate}
+              />
+              <div className="tx-shell__column">
+                <NewBuildNotice />
+                <Outlet />
+              </div>
             </div>
-          </div>
-          <p className="tx-visually-hidden" role="status" aria-live="polite">
-            {announcement}
-          </p>
+            <p className="tx-visually-hidden" role="status" aria-live="polite">
+              {announcement}
+            </p>
+          </UnsavedWorkContext>
         </ShellContext>
       </PushProvider>
     </ToastProvider>

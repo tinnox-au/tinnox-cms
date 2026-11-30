@@ -29,7 +29,7 @@ Plain class names for arranging components (`styles/layout.css`, `styles/base.cs
 | `tx-editor` | Editor page: narrow details column and wide settings column from 1100 px |
 | `tx-display`, `tx-h1`, `tx-h2`, `tx-h3`, `tx-body`, `tx-small`, `tx-caption` | The type styles. `h1` to `h3` elements already carry theirs |
 | `tx-strong`, `tx-muted`, `tx-mono`, `tx-num` | Weight 600, `--ink-2`, monospace, tabular numbers |
-| `tx-truncate`, `tx-break`, `tx-nowrap` | Ellipsis on one line, break anywhere, no wrapping |
+| `tx-truncate` (through `<Truncate>`; never written by hand), `tx-break`, `tx-nowrap` | Ellipsis on one line with the whole text as the title, break anywhere, no wrapping |
 | `tx-code` | An API error code or other literal inside a sentence: ink on `--fill`, no border; it stays whole (wraps as a unit, ellipsis only when wider than the line) |
 | `tx-glass` | The translucent fill of the sticky page header (the sidebar is flat on the page) |
 | `tx-visually-hidden`, `tx-skip-link` | Assistive-technology-only text; the skip link (first in the tab order, `href="#main"`). Hidden text is absolutely positioned: any element of your own that scrolls sideways (`overflow-x: auto`, a filmstrip) needs `position: relative`, or hidden text inside it is placed against the page and makes the whole page scroll sideways. The kit's own scrollers already have it |
@@ -471,14 +471,15 @@ interface TabPanelProps { tabs: string; tab: string; children: ReactNode; classN
 <TabPanel tabs="screen" tab={tab}>{tab === 'overview' ? <Overview /> : <Canvas />}</TabPanel>
 ```
 
-Accessibility: the ARIA tabs pattern with automatic activation: Tab reaches the selected tab, Arrow Left and Right move and select, Home and End jump. A disabled tab stays focusable and reads its `disabledReason` (also shown as a tooltip): "Planned for stage B". Render one `TabPanel`; keep the selected tab in the URL (`?tab=canvas`) where a page is linked to.
+Accessibility: the ARIA tabs pattern with automatic activation: Tab reaches the selected tab, Arrow Left and Right move and select, Home and End jump. A disabled tab stays focusable and reads its `disabledReason` (also shown as a tooltip): "Planned for stage B". Render one `TabPanel`; keep the selected tab in the URL (`?tab=canvas`) where a page is linked to. Tabs that do not fit the width wrap onto a second row; the list never scrolls sideways, so no scrollbar is hidden (FCU-04).
 
 ## Chip, ChipList
 
 ```ts
 type TagColour = 'teal' | 'sky' | 'slate' | 'green' | 'amber' | 'red' | 'violet' | 'pink'; // TAG_COLOURS lists them
 interface ChipProps {
-  children: ReactNode;
+  children: string | ReactNode; // a label that is not plain text must also give `title`
+  title?: string; // the whole label for a pointer; required when `children` is not a string
   colour?: TagColour; // a tag: shows the colour dot
   icon?: IconComponent;
   size?: 'sm' | 'md'; // 24 px for table cells, 28 px
@@ -505,7 +506,7 @@ Accessibility: a filter chip is a button with `aria-pressed`; selected chips gai
 ## StatusPill
 
 ```ts
-interface StatusPillProps { tone: 'ok' | 'warn' | 'danger' | 'neutral'; children: ReactNode; icon?: IconComponent; className?: string; }
+interface StatusPillProps { tone: 'ok' | 'warn' | 'danger' | 'neutral'; children: string | ReactNode; title?: string; /* required when `children` is not a string */ icon?: IconComponent; className?: string; }
 ```
 
 ```tsx
@@ -550,7 +551,11 @@ interface DataTableProps<T> {
   rowTestId?: (row: T) => string;
   className?: string;
 }
-interface NameCellProps { name: string; to?: string; media?: ReactNode; meta?: ReactNode; }
+interface NameCellProps {
+  name: string; to?: string; media?: ReactNode;
+  meta?: string | { text: string; className?: string; translate?: 'no' }; // a second line of text, cut with its whole as the title
+  metaNode?: ReactNode; // a second line that is not text (wraps; never cut): not with `meta`
+}
 ```
 
 ```tsx
@@ -604,7 +609,7 @@ interface SelectionBarProps { count: number; onClear: () => void; children?: Rea
 </SelectionBar>
 ```
 
-Accessibility: renders nothing at zero. Floats at the bottom centre; the count is announced politely. Render it right after the list so Tab reaches it next. Toasts move up while it is showing.
+Accessibility: renders nothing at zero. Floats at the bottom centre; the count is announced politely. Render it right after the list so Tab reaches it next. Toasts move up while it is showing. When the count, the actions and Clear do not fit the width the bar wraps onto more rows (a rounded bar instead of a pill); it never scrolls sideways.
 
 ## Card, CardHeader
 
@@ -879,6 +884,27 @@ interface FactProps { label: string; children: ReactNode; testId?: string; } // 
 ```
 
 Accessibility: a definition list. `testId` keeps the M0 `status-*` hooks on the values.
+
+## Truncate
+
+```ts
+type TruncateProps<Tag extends ElementType = 'span'> = {
+  as?: Tag;           // the text's own element or component: 'p', 'h1', Link; a span when omitted
+  className?: string;
+  children: string;   // or ReactNode with `full`
+  full?: string;      // the whole text; required when `children` is not a string
+} & the props of `as` (`to` for a Link, `data-testid`, `role`)
+```
+
+```tsx
+<Truncate>{playlist.name}</Truncate>
+<Truncate as={Link} to={`/playlists/${id}`} className="tx-schedule-list__link">{playlist.name}</Truncate>
+<Truncate className="tx-audit-object__name" full={`${actor.name} (removed)`}>{actor.name}<span className="tx-muted"> (removed)</span></Truncate>
+```
+
+The one way to cut a name with an ellipsis (FCU-03). It renders the element with the class `tx-truncate` (`overflow: hidden`, `text-overflow: ellipsis`, `white-space: nowrap`: the one rule in the stylesheets that declares an ellipsis) and the whole text as its `title`. Give the element a width to cut against in its own rule (a flex or grid item with `min-inline-size: 0`, or a `max-inline-size`), never an ellipsis of its own: `scripts/lib/stylesheet-scan.test.ts` fails a stylesheet that declares `text-overflow: ellipsis` and a source file that writes the class `tx-truncate`. A kit component that cuts its text (`Chip`, `StatusPill`, `NameCell`, `Tile`, `Breadcrumb`, `PageHeader`, the sidebar) goes through it, and one whose text is not a plain string asks for the whole text as a prop of its own (`title`, `metaNode` and `meta` above).
+
+Accessibility: a `title` is shown to a pointer that rests on the text. It does nothing for a keyboard, a touch screen or a switch, which cannot hover, so a name that matters beyond a glance should also be reachable some other way (the page it links to, or a details view). A screen reader needs nothing from it: the clip is CSS, the whole text is in the page and is read in full. `Truncate` adds no `tabindex`: a stop in the tab order for every name would cost more than the hover text gives.
 
 ## Icon and icons.ts
 

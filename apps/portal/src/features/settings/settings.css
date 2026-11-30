@@ -474,14 +474,11 @@
 
 /* The row title: ink, 15/500; it shows it is a link on hover and focus. */
 .tx-settings-folders__name {
-  overflow: hidden;
   min-inline-size: 0;
   color: var(--ink);
   font: 500 15px/20px var(--font-body);
   letter-spacing: -0.01em;
   text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-settings-folders__name:is(:hover, :focus-visible) {

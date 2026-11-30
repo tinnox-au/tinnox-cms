@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { BackLink, ErrorNotice, IconButton, VisuallyHidden } from '../ui/index.ts';
+import { BackLink, ErrorNotice, IconButton, Truncate, VisuallyHidden } from '../ui/index.ts';
 import { cx } from '../ui/cx.ts';
 import { MenuIcon } from '../ui/icons.ts';
 import { useShell } from './ShellContext.ts';
@@ -61,10 +61,9 @@ export function PageHeader({
         )}
         <div className="tx-page-header__heading">
           {back !== undefined && <BackLink to={back.to}>{back.label}</BackLink>}
-          {/* A long name is cut short here; `title` lets a pointer read the whole of it. */}
-          <h1 className="tx-page-header__title" title={title}>
+          <Truncate as="h1" className="tx-page-header__title">
             {title}
-          </h1>
+          </Truncate>
           {subtitle !== undefined && subtitle !== null && subtitle !== false && (
             <p className="tx-page-header__subtitle">{subtitle}</p>
           )}
@@ -73,10 +72,9 @@ export function PageHeader({
           <div className="tx-page-header__actions">{actions}</div>
         )}
         {organisation !== undefined && (
-          // The label may be cut short; `title` lets a pointer read the whole name.
-          <span className="tx-org-label" title={organisation}>
+          <span className="tx-org-label">
             <VisuallyHidden>Organisation: </VisuallyHidden>
-            <span className="tx-org-label__name">{organisation}</span>
+            <Truncate className="tx-org-label__name">{organisation}</Truncate>
           </span>
         )}
         <div className="tx-page-header__global">{global}</div>

@@ -2,7 +2,8 @@ import type { HeartbeatV1 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { downloadAsset } from './download.ts';
 import { PlayerFault } from './errors.ts';
-import { MAX_RETRY_AFTER_MS, parseRetryAfter } from './retry-after.ts';
+import { AbortedError } from './errors.ts';
+import { MAX_RETRY_AFTER_MS, parseRetryAfter, RetryAfterGate } from './retry-after.ts';
 import {
   DISPLAY_ID,
   makeAsset,
@@ -67,6 +68,102 @@ describe('parseRetryAfter', () => {
   });
 });
 
+describe('RetryAfterGate (FCX-06, step 43)', () => {
+  /** A clock the test moves, and a sleep that moves it, so a wait is instant and exact. */
+  function manual(start = Date.parse(NOW)): {
+    gate: RetryAfterGate;
+    clock: { t: number };
+    slept: number[];
+  } {
+    const clock = { t: start };
+    const slept: number[] = [];
+    const gate = new RetryAfterGate({ now: () => clock.t }, async (ms, signal) => {
+      if (signal?.aborted === true) throw new AbortedError();
+      slept.push(ms);
+      clock.t += ms;
+    });
+    return { gate, clock, slept };
+  }
+
+  it('holds the route that answered, and no other', () => {
+    const { gate } = manual();
+    gate.note('POST /player/heartbeat', '30');
+    expect(gate.heldMs('POST /player/heartbeat')).toBe(30_000);
+    expect(gate.heldMs('GET /player/manifest')).toBe(0);
+  });
+
+  it('reads an HTTP-date against the injected clock', () => {
+    const { gate, clock } = manual();
+    gate.note('GET /player/manifest', new Date(clock.t + 45_000).toUTCString());
+    expect(gate.heldMs('GET /player/manifest')).toBe(45_000);
+    clock.t += 44_000;
+    expect(gate.heldMs('GET /player/manifest')).toBe(1_000);
+    clock.t += 1_000;
+    expect(gate.heldMs('GET /player/manifest')).toBe(0);
+  });
+
+  it('never shortens a hold: a later, shorter Retry-After keeps the longer one', () => {
+    const { gate, clock } = manual();
+    gate.note('r', '30');
+    clock.t += 10_000;
+    gate.note('r', '2');
+    expect(gate.heldMs('r')).toBe(20_000);
+    gate.note('r', '60');
+    expect(gate.heldMs('r')).toBe(60_000);
+  });
+
+  it('holds nothing for a missing, unreadable, zero or past value', () => {
+    const { gate, clock } = manual();
+    for (const header of [
+      null,
+      '',
+      'soon',
+      '-3',
+      '1.5',
+      '0',
+      new Date(clock.t - 60_000).toUTCString(),
+    ]) {
+      gate.note('r', header);
+      expect(gate.heldMs('r'), String(header)).toBe(0);
+    }
+  });
+
+  it('bounds a huge value at MAX_RETRY_AFTER_MS, and a clock that went back cannot stretch it', () => {
+    const { gate, clock } = manual();
+    gate.note('r', '99999999');
+    expect(gate.heldMs('r')).toBe(MAX_RETRY_AFTER_MS);
+    gate.note('s', '600');
+    clock.t -= 3_600_000;
+    expect(gate.heldMs('s')).toBe(MAX_RETRY_AFTER_MS);
+    clock.t += MAX_RETRY_AFTER_MS;
+    expect(gate.heldMs('s')).toBe(0);
+  });
+
+  it('pass() waits out the hold, and an answer that lengthens it meanwhile', async () => {
+    const { gate, clock, slept } = manual();
+    const start = clock.t;
+    gate.note('r', '5');
+    // The manual sleep has already moved the clock 5 s when pass() is called below; the answer
+    // that comes then (another caller's request was let through) lengthens the hold by 9 s.
+    const waiting = gate.pass('r');
+    gate.note('r', '9');
+    await waiting;
+    expect(slept).toEqual([5_000, 9_000]);
+    expect(clock.t - start).toBe(14_000);
+    expect(gate.heldMs('r')).toBe(0);
+  });
+
+  it('pass() resolves at once when nothing holds, and rejects when the caller aborts', async () => {
+    const { gate, slept } = manual();
+    await gate.pass('r');
+    expect(slept).toEqual([]);
+    gate.note('r', '5');
+    const abort = new AbortController();
+    abort.abort();
+    await expect(gate.pass('r', abort.signal)).rejects.toBeInstanceOf(AbortedError);
+  });
+});
+
 describe('Retry-After on 429 (FCX-06)', () => {
   let abort: AbortController;
 
@@ -83,6 +180,7 @@ describe('Retry-After on 429 (FCX-06)', () => {
   function throttledFetch(
     header: string,
     ok: () => Response,
+    status = 429,
   ): {
     fetch: (url: string, init?: RequestInit) => Promise<Response>;
     calls: () => number;
@@ -93,17 +191,18 @@ describe('Retry-After on 429 (FCX-06)', () => {
       fetch: async () => {
         calls += 1;
         if (calls === 1) {
-          return new Response('{}', { status: 429, headers: { 'retry-after': header } });
+          return new Response('{}', { status, headers: { 'retry-after': header } });
         }
         return ok();
       },
     };
   }
 
-  function heartbeat(header: string): { calls: () => number; poke: () => void } {
+  function heartbeat(header: string, status = 429): { calls: () => number; poke: () => void } {
     const transport = throttledFetch(
       header,
       () => new Response(JSON.stringify(HEARTBEAT_OK), { status: 200 }),
+      status,
     );
     const device = new PlayerHttpApi(ORIGIN, transport.fetch).forDevice(TOKEN);
     const snapshot: HeartbeatSnapshot = {
@@ -170,6 +269,33 @@ describe('Retry-After on 429 (FCX-06)', () => {
 
   it('does not retry a manifest 429 before an HTTP-date Retry-After', async () => {
     await expectHeldFor30s(() => sync(httpDateIn(30_000)));
+  });
+
+  it("keeps the heartbeat's backoff after a lock wait's 503 Retry-After: 2: the later of the two (step 43)", async () => {
+    const handle = heartbeat('2', 503);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handle.calls()).toBe(1);
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(handle.calls()).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(handle.calls()).toBe(2);
+  });
+
+  it('holds a woken heartbeat after a 503 whose Retry-After is longer than the backoff (step 43)', async () => {
+    // The loop takes a 5xx's wait as ordinary backoff, which a wake cuts short; the transport's
+    // gate still holds the request to the server's time. The wakes that came while the request
+    // was held send one more report as soon as it has answered, as after any slow request.
+    const handle = heartbeat('30', 503);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(handle.calls()).toBe(1);
+    for (let second = 0; second < 29; second += 1) {
+      handle.poke();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(handle.calls(), `retried after ${second + 1} s`).toBe(1);
+    }
+    handle.poke();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(handle.calls()).toBe(3);
   });
 
   it('caps a huge Retry-After at 10 minutes', async () => {

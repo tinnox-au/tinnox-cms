@@ -4,6 +4,7 @@ import { Checkbox } from './Checkbox.tsx';
 import { cssVars } from './cssVars.ts';
 import { cx } from './cx.ts';
 import { Skeleton } from './Skeleton.tsx';
+import { Truncate } from './Truncate.tsx';
 
 export interface TileGridProps {
   /** Accessible name of the list: "Media". */
@@ -75,13 +76,11 @@ export function Tile({ name, to, media, meta, actions, selection, testId }: Tile
       <div className="tx-tile__body">
         <div className="tx-tile__text">
           {to === undefined ? (
-            <span className="tx-tile__name" title={name}>
-              {name}
-            </span>
+            <Truncate className="tx-tile__name">{name}</Truncate>
           ) : (
-            <Link className="tx-tile__name" to={to} title={name}>
+            <Truncate as={Link} className="tx-tile__name" to={to}>
               {name}
-            </Link>
+            </Truncate>
           )}
           {meta !== undefined && <div className="tx-tile__meta">{meta}</div>}
         </div>

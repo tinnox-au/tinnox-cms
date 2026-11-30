@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { guidanceText, SCREENS_EMPTY } from '../../../lib/guidance.ts';
 import {
   anyHasOtherContent,
   assignedContent,
@@ -71,9 +72,9 @@ import {
   Chip,
   ConfirmDialog,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   ErrorNotice,
-  WriteErrorNotice,
   IconButton,
   NameCell,
   Pagination,
@@ -85,8 +86,9 @@ import {
   Tile,
   TileGrid,
   TileSkeleton,
+  Truncate,
   useToast,
-  type DataTableColumn,
+  WriteErrorNotice,
 } from '../../../ui/index.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
@@ -521,20 +523,22 @@ export function ScreensList() {
     const content = assignedContent(row.display);
     // A playlist reads as its name alone; a schedule or a layout says which it is.
     const label =
-      content === null || content.kind === 'playlist'
-        ? content?.name
-        : `${CONTENT_KIND_LABEL[content.kind]}: ${content.name}`;
+      content === null
+        ? ''
+        : content.kind === 'playlist'
+          ? content.name
+          : `${CONTENT_KIND_LABEL[content.kind]}: ${content.name}`;
     const marker = pushMarkerFor(row);
     return (
       <span className="tx-screens-content" data-testid="screens-content">
         {content !== null ? (
-          <Link
+          <Truncate
+            as={Link}
             className="tx-screens-content__link"
             to={contentHref(content.kind, content.id)}
-            title={label}
           >
             {label}
-          </Link>
+          </Truncate>
         ) : (
           <span className="tx-muted">Nothing assigned</span>
         )}
@@ -725,9 +729,7 @@ export function ScreensList() {
               ) : undefined
             }
           >
-            {canSetup
-              ? 'Add a screen to set its canvas, pair its player, and assign a playlist to it.'
-              : 'An editor adds screens.'}
+            {guidanceText(SCREENS_EMPTY, canSetup)}
           </EmptyState>
         </div>
         {deleteDialog}
@@ -903,6 +905,7 @@ export function ScreensList() {
             >
               <span className="tx-screens-chip" data-testid="screens-status-all">
                 <Chip
+                  title="All"
                   selected={statusFilter.size === 0}
                   onToggle={() => {
                     setStatusFilter(new Set());
@@ -925,6 +928,7 @@ export function ScreensList() {
                   data-testid={`screens-status-${value.replace('_', '-')}`}
                 >
                   <Chip
+                    title={`${SCREEN_STATUS_FILTER_LABELS[value]}: ${SCREEN_STATUS_FILTER_HINTS[value]}`}
                     selected={statusFilter.has(value)}
                     onToggle={(on) => {
                       setStatusFilter(toggleStatusFilter(statusFilter, value, on));

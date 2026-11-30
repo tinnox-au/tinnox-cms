@@ -14,6 +14,7 @@ import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
+import { APP_OVERFLOW, guidanceText } from '../../lib/guidance.ts';
 import {
   APP_FIELD_LABELS,
   APP_TYPE_LABELS,
@@ -608,11 +609,7 @@ export function AppEditor({ initial }: AppEditorProps) {
             {overflow && (
               <div data-testid="app-editor-overflow">
                 <Banner tone="warn" live="polite">
-                  The text does not fit this screen shape at a readable size, so it is shown
-                  smaller.
-                  {readOnly
-                    ? ' Preview another shape to compare.'
-                    : ' Shorten the text or preview another shape.'}
+                  {guidanceText(APP_OVERFLOW, !readOnly)}
                 </Banner>
               </div>
             )}

@@ -1,0 +1,298 @@
+/**
+ * What the Viewer reads on a page with nothing to show, or that failed to load (adoption plan
+ * step 44a; FE-7 of the review of 2026-11-29): the empty state of each list and every error
+ * notice, in the real application frame, as the Viewer, who changes nothing. The e2e walk
+ * (tests/e2e/11-accessibility.spec.ts) judges pages that hold data; its organisation has no
+ * empty list and no failing endpoint, so these states were never read as a Viewer. The words are
+ * judged by the walk's own rules (packages/domain/src/viewer-wording.ts): a sentence that opens
+ * with an instruction word, or an enabled button or link named by one, fails the case with the
+ * message of the walk. The walk in dark mode stays an e2e test.
+ */
+import { permissionsOf } from '@tinnox/domain';
+import { controlWord, instructionsIn } from '@tinnox/domain';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, render } from 'vitest-browser-react';
+import { usePortalDocument } from './a11y.test-support.ts';
+import { apiClient, api } from './api/index.ts';
+import { ApiRequestError } from './api/client.ts';
+import { routes } from './App.tsx';
+import { ID, media } from './lib/mediaLibrary.test-support.ts';
+import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
+import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
+import { sessionFor } from './session/session.test-support.tsx';
+import './styles/index.css';
+
+// Every endpoint is a mock. In `failing` mode each answers with the error the test sets; the
+// cases of an empty organisation say what each endpoint a page reads answers instead.
+const failing = vi.hoisted((): { with: Error | null } => ({ with: null }));
+vi.mock('./api/index.ts', () => {
+  const endpoints = new Map<string | symbol, ReturnType<typeof vi.fn>>();
+  const noUnsubscribe = () => () => undefined;
+  return {
+    api: new Proxy(
+      {},
+      {
+        get: (_target, name) => {
+          let endpoint = endpoints.get(name);
+          if (endpoint === undefined) {
+            endpoint = vi.fn(() =>
+              failing.with === null ? undefined : Promise.reject(failing.with),
+            );
+            endpoints.set(name, endpoint);
+          }
+          return endpoint;
+        },
+      },
+    ),
+    apiClient: { loadSession: vi.fn(), clearSession: vi.fn() },
+    onUnauthenticated: noUnsubscribe,
+    onForbidden: noUnsubscribe,
+    onSessionChanged: noUnsubscribe,
+  };
+});
+
+/** The signed-in provider and the router, once the session is read (App.tsx's Gate). */
+function SignedIn({ at }: { readonly at: string }) {
+  const { state } = useSessionState();
+  if (state.status !== 'authenticated') return null;
+  return (
+    <AuthenticatedProvider session={state.session}>
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: [at] })} />
+    </AuthenticatedProvider>
+  );
+}
+
+const SITE = { id: ID(9), name: 'Main site', timezone: 'Australia/Melbourne' };
+const NO_FILES = { items: [], storage: { usedBytes: 0, limitBytes: 1_000_000_000 } };
+
+/** An organisation that has nothing: every list an empty page reads answers empty. */
+function serveNothing(): void {
+  vi.mocked(api.listSites).mockResolvedValue([SITE]);
+  vi.mocked(api.listDisplays).mockResolvedValue([]);
+  vi.mocked(api.listDisplayStatuses).mockResolvedValue([]);
+  vi.mocked(api.listMedia).mockResolvedValue(NO_FILES);
+  vi.mocked(api.listTags).mockResolvedValue([]);
+  vi.mocked(api.listFolders).mockResolvedValue([]);
+  vi.mocked(api.listApps).mockResolvedValue([]);
+  vi.mocked(api.listPlaylists).mockResolvedValue([]);
+  vi.mocked(api.listSchedules).mockResolvedValue([]);
+  vi.mocked(api.listLayouts).mockResolvedValue([]);
+  vi.mocked(api.getPushPlan).mockResolvedValue({ items: [], pendingCount: 0 });
+  vi.mocked(api.listAudit).mockResolvedValue({ items: [], nextBefore: null });
+  vi.mocked(api.getOverview).mockResolvedValue({
+    displays: {
+      total: 0,
+      paired: 0,
+      bySummary: {
+        unpaired: 0,
+        nothing_published: 0,
+        awaiting_player: 0,
+        stale: 0,
+        updating: 0,
+        error: 0,
+        standing_by: 0,
+        in_sync: 0,
+      },
+    },
+    media: {
+      total: 0,
+      ready: 0,
+      processing: 0,
+      failed: 0,
+      usedBytes: 0,
+      limitBytes: 1_000_000_000,
+    },
+    playlists: { total: 0 },
+    pendingPushCount: 0,
+  });
+}
+
+let before = '';
+
+beforeEach(() => {
+  before = window.location.href;
+  usePortalDocument();
+});
+
+afterEach(async () => {
+  await cleanup();
+  failing.with = null;
+  vi.resetAllMocks();
+  window.history.replaceState(null, '', before);
+});
+
+type Role = 'viewer' | 'editor';
+
+/** Opens `at` as `role` and returns the page's own area once `ready` shows. */
+async function open(
+  role: Role,
+  at: string,
+  ready: (
+    screen: Awaited<ReturnType<typeof render>>,
+  ) => ReturnType<Awaited<ReturnType<typeof render>>['getByText']>,
+) {
+  vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor(role));
+  const screen = await render(
+    <SessionProvider>
+      <SignedIn at={at} />
+    </SessionProvider>,
+  );
+  await expect.element(ready(screen)).toBeInTheDocument();
+  const main = document.querySelector('main');
+  if (main === null) throw new Error(`${at} shows no main area`);
+  return main;
+}
+
+/** The visible text of the area, one block per line, and the names of its enabled actions. */
+function wordsOf(main: HTMLElement): { readonly blocks: string[]; readonly actions: string[] } {
+  const blocks = main.innerText
+    .split('\n')
+    .map((line) => line.replace(/\s+/g, ' ').trim())
+    .filter((line) => line !== '');
+  const actions = Array.from(
+    main.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]):not([aria-disabled="true"]), [role="menuitem"]',
+    ),
+  )
+    .map((element) =>
+      (element.getAttribute('aria-label') ?? element.innerText).replace(/\s+/g, ' ').trim(),
+    )
+    .filter((name) => name !== '');
+  return { blocks, actions };
+}
+
+/** What the walk would say about the area as the Viewer, in its words; empty when it passes. */
+function verdict(at: string, main: HTMLElement): string[] {
+  const { blocks, actions } = wordsOf(main);
+  const report: string[] = [];
+  for (const hit of instructionsIn(blocks)) {
+    report.push(
+      `${at}: "${hit.sentence}" tells the Viewer to ${hit.word.toLowerCase()}, which their role cannot do (SCR-18): keep the fact and drop the instruction with a Guided entry of apps/portal/src/lib/guidance.ts`,
+    );
+  }
+  for (const name of actions) {
+    const word = controlWord(name);
+    if (word !== null) {
+      report.push(
+        `${at}: the action "${name}" offers a change ("${word}") the Viewer cannot make: render it only when useCan(<key>) is true`,
+      );
+    }
+  }
+  return report;
+}
+
+/** Each page with nothing to show: where it opens, the title of its empty state, and what it says. */
+const EMPTY_PAGES = [
+  {
+    at: '/dashboard',
+    title: 'No screens yet',
+    says: 'An editor adds screens and pairs their players. What the players report then shows here.',
+  },
+  { at: '/screens', title: 'No screens yet', says: 'An editor adds screens.' },
+  { at: '/media', title: 'No media yet', says: 'An editor adds media.' },
+  { at: '/playlists', title: 'No playlists yet', says: 'An editor creates playlists.' },
+  { at: '/schedules', title: 'No schedules yet', says: 'An editor creates schedules.' },
+  { at: '/layouts', title: 'No layouts yet', says: 'An editor creates layouts.' },
+  { at: '/apps', title: 'No apps yet', says: 'An editor creates apps.' },
+  {
+    at: '/settings/tags',
+    title: 'No folders yet',
+    says: 'Folders group files in the media library. An editor creates them there.',
+  },
+  { at: '/settings/tags', title: 'No media tags yet', says: 'An editor adds tags.' },
+] as const;
+
+describe('the Viewer reads the empty states of the lists (SCR-18 to SCR-20, FE-7)', () => {
+  beforeEach(serveNothing);
+
+  it.each(EMPTY_PAGES)(
+    '$at, $title: says who adds one, and tells the Viewer nothing to do',
+    async ({ at, title, says }) => {
+      const main = await open('viewer', at, (screen) => screen.getByText(title).first());
+      expect(main.innerText).toMatch(says);
+      expect(verdict(at, main)).toEqual([]);
+    },
+  );
+
+  it('a media kind with no file in a library that has others says the same', async () => {
+    vi.mocked(api.listMedia).mockResolvedValue({
+      items: [media(1, 'video', { name: 'Welcome film' })],
+      storage: { usedBytes: 1000, limitBytes: 1_000_000_000 },
+    });
+    const main = await open('viewer', '/media/images', (screen) =>
+      screen.getByText('No images yet'),
+    );
+    expect(wordsOf(main).blocks).toContain('An editor adds media.');
+    expect(verdict('/media/images', main)).toEqual([]);
+  });
+
+  it('is not satisfied by silence: an Editor on the same pages is told what to do, and the check says so', async () => {
+    const main = await open('editor', '/screens', (screen) =>
+      screen.getByText('No screens yet').first(),
+    );
+    const found = instructionsIn(wordsOf(main).blocks).map((hit) => hit.word);
+    expect(found).toContain('Add');
+    // The Editor holds what the Viewer lacks, so the difference is the role and nothing else.
+    expect(permissionsOf('editor')).toContain('screen.setup');
+    expect(permissionsOf('viewer')).not.toContain('screen.setup');
+  });
+});
+
+describe('the Viewer reads the error notices of the pages (SCR-18 to SCR-20, FE-7)', () => {
+  const ERRORS = [
+    {
+      kind: 'a request that never arrived',
+      error: () =>
+        new ApiRequestError({
+          status: 0,
+          code: 'network_error',
+          message: 'The server could not be reached. Check the connection and try again.',
+          fromApi: false,
+        }),
+    },
+    {
+      kind: 'an answer the portal cannot read',
+      error: () =>
+        new ApiRequestError({
+          status: 200,
+          code: 'invalid_response',
+          message:
+            'The server sent a response this version of the portal does not understand. Nothing was assumed from it.',
+          fromApi: false,
+        }),
+    },
+    {
+      kind: 'a server error',
+      error: () =>
+        new ApiRequestError({
+          status: 500,
+          code: 'internal_error',
+          message: 'The server hit a problem and could not answer.',
+          fromApi: true,
+          requestId: 'not-a-real-one',
+        }),
+    },
+  ];
+  const PAGES = [
+    '/dashboard',
+    '/screens',
+    '/media',
+    '/playlists',
+    '/schedules',
+    '/layouts',
+    '/apps',
+    '/settings',
+    '/settings/tags',
+  ];
+
+  it.each(ERRORS.flatMap((entry) => PAGES.map((at) => ({ ...entry, at }))))(
+    '$at after $kind: the notice states what failed and offers nothing the Viewer cannot do',
+    async ({ at, error }) => {
+      failing.with = error();
+      // The session check answers; everything else a page reads fails.
+      const main = await open('viewer', at, (screen) => screen.getByRole('alert').first());
+      expect(verdict(at, main)).toEqual([]);
+    },
+  );
+});

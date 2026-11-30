@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useBlocker, type BlockerFunction } from 'react-router-dom';
 import { leaveStateOf, type AnyDraftSave } from '../hooks/useDraftSave.ts';
 import { LeaveDialog } from './LeaveDialog.tsx';
+import { useReportUnsavedWork } from './UnsavedWork.ts';
 
 /**
  * Asks before leaving while a draft of the page has unsaved changes or a save that has not
@@ -16,6 +17,8 @@ export function DraftLeaveGuard({ drafts }: { readonly drafts: readonly AnyDraft
   const states = drafts.map(leaveStateOf);
   const blocking = states.filter((state) => state.blocks);
   const blocks = blocking.length > 0;
+  // The shell's notice of a newer build says what a reload would lose.
+  useReportUnsavedWork(blocks);
   // The drafts of the last commit, written in a layout effect: before the browser can deliver
   // the next event, so a navigation never meets the drafts of a page it no longer shows.
   const live = useRef(states);

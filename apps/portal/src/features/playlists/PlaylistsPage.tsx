@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { isAbort } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
+import { guidanceText, PLAYLISTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   applyListView,
@@ -240,12 +241,10 @@ export function PlaylistsPage() {
           name={playlist.name}
           to={`/playlists/${playlist.id}`}
           media={mosaic(playlist, 'sm')}
-          meta={
-            <span className="tx-playlists-list__summary">
-              {playlistSummaryLabel(playlist)} ·{' '}
-              {assignedScreensLabel(playlist.assignedDisplayCount)}
-            </span>
-          }
+          meta={{
+            text: `${playlistSummaryLabel(playlist)} · ${assignedScreensLabel(playlist.assignedDisplayCount)}`,
+            className: 'tx-playlists-list__summary',
+          }}
         />
       ),
     },
@@ -431,9 +430,7 @@ export function PlaylistsPage() {
             title="No playlists yet"
             action={canCreate ? newButton('lg') : undefined}
           >
-            {canCreate
-              ? 'A playlist is an ordered set of images and videos. Create one, add media to it, then assign it to a screen and push.'
-              : 'An editor creates playlists.'}
+            {guidanceText(PLAYLISTS_EMPTY, canCreate)}
           </EmptyState>
         </div>
         {dialogs}

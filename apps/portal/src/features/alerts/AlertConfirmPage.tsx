@@ -4,6 +4,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDocumentTitle } from '../../shell/useDocumentTitle.ts';
 import { Wordmark } from '../../shell/Wordmark.tsx';
+import { consumeUrlFragment } from '../../lib/urlMarker.ts';
 import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Banner, Spinner, WriteErrorNotice } from '../../ui/index.ts';
 
@@ -29,13 +30,16 @@ const CONFIRM_WORDS: WriteErrorWords = {
  */
 export function AlertConfirmPage() {
   useDocumentTitle('Confirm alert e-mails');
-  // Read once, before the fragment is cleared.
-  const [token] = useState(() => window.location.hash.slice(1));
-  const [outcome, setOutcome] = useState<Outcome>({ kind: token === '' ? 'invalid' : 'checking' });
+  // The token as the address held it at the first render, for the first outcome only; the effect
+  // below reads it again and takes it out of the address (consumeUrlFragment).
+  const [hadToken] = useState(() => window.location.hash.slice(1) !== '');
+  const [outcome, setOutcome] = useState<Outcome>({ kind: hadToken ? 'checking' : 'invalid' });
+  // Null until the effect has taken the token out of the address.
+  const token = useRef<string | null>(null);
   const started = useRef(false);
 
   const post = useCallback(() => {
-    api.confirmAlertRecipient(token).then(
+    api.confirmAlertRecipient(token.current ?? '').then(
       () => {
         setOutcome({ kind: 'confirmed' });
       },
@@ -47,15 +51,16 @@ export function AlertConfirmPage() {
         );
       },
     );
-  }, [token]);
+  }, []);
 
   useEffect(() => {
-    window.history.replaceState(null, '', window.location.pathname);
-    // Once: StrictMode runs effects twice, and a second post of a used link is "not valid".
-    if (started.current || token === '') return;
+    // StrictMode runs this twice and only the first run finds the token in the address, so the
+    // value is kept in the ref. Posted once: a second post of a used link is "not valid".
+    token.current ??= consumeUrlFragment();
+    if (started.current || token.current === '') return;
     started.current = true;
     post();
-  }, [post, token]);
+  }, [post]);
 
   return (
     <main className="tx-screen">

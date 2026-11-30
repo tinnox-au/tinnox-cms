@@ -4,10 +4,12 @@ import {
   type MediaUsageResponse,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
+import { guidanceText } from './guidance.ts';
 import {
   codecLabel,
   deleteConsequence,
   MEDIA_ERROR_FACTS,
+  MEDIA_ERROR_GUIDANCE,
   mediaFailureText,
   mediaFormatLabel,
   mediaKindFact,
@@ -87,6 +89,18 @@ describe('media facts', () => {
       expect(fact, code).not.toMatch(/\b(re-?encode|resize|export|try again|upload (a|it))\b/i);
     }
   });
+});
+
+describe('MEDIA_ERROR_GUIDANCE (SCR-19, step 44a)', () => {
+  it.each(MEDIA_ERROR_CODES)(
+    '%s: the role that can upload reads the shared message, the one that cannot reads the fact',
+    (code) => {
+      const guided = MEDIA_ERROR_GUIDANCE[code];
+      expect(guided.fact).toBe(MEDIA_ERROR_FACTS[code]);
+      expect(guidanceText(guided, true)).toBe(MEDIA_ERROR_MESSAGES[code]);
+      expect(guidanceText(guided, false)).toBe(MEDIA_ERROR_FACTS[code]);
+    },
+  );
 });
 
 describe('media usage wording', () => {

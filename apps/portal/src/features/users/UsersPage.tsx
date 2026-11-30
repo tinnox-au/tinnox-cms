@@ -13,7 +13,6 @@ import {
   managedByOwner,
   memberActions,
   memberLabel,
-  memberName,
   peopleCountLabel,
   removeConsequence,
   sessionsEndedLabel,
@@ -68,7 +67,7 @@ import './users.css';
 const DEFAULT_SORT: SortState = { columnId: 'name', direction: 'asc' };
 
 const SORT_ACCESSORS = {
-  name: (member: MemberDto) => memberName(member),
+  name: (member: MemberDto) => memberLabel(member),
   // Owner first when ascending.
   role: (member: MemberDto) => -ROLE_RANK[member.role],
   signedIn: (member: MemberDto) => member.firstSignedInAt ?? '',
@@ -168,8 +167,8 @@ export function UsersPage() {
         <>
           <NameCell
             name={name}
-            media={<Avatar name={memberName(member)} />}
-            meta={own ? <span className="tx-users-you">You</span> : undefined}
+            media={<Avatar name={name} />}
+            {...(own ? { metaNode: <span className="tx-users-you">You</span> } : {})}
           />
           {canChange && managedByOwner(actor, member) && (
             <VisuallyHidden>Managed by an Owner</VisuallyHidden>

@@ -1,0 +1,395 @@
+/**
+ * The routed pages as the phone-width accessibility scan opens them (adoption plan step 42,
+ * TST-9 and FE-7 of the review of 2026-11-29). pages.a11y.test.tsx scans each page of
+ * `PAGE_ROUTES` (routes.manifest.ts) in the real application frame, with every answer of the API
+ * served from the one small organisation below, so a page shows its data and not an error. The
+ * table is keyed by `PagePath`: a page added to the manifest without a scan here fails
+ * typecheck, and the test fails it by name too.
+ */
+import type {
+  AuditListResponse,
+  DeliveryStatusView,
+  LayoutDto,
+  MediaDto,
+  MediaListResponse,
+  OverviewResponse,
+  PlaylistDto,
+  ScheduleDto,
+  SiteDto,
+  TagDto,
+} from '@tinnox/contracts';
+import { vi } from 'vitest';
+import type { Locator } from 'vitest/browser';
+import { api } from './api/index.ts';
+import {
+  ALERT_RECIPIENT,
+  AUDIT_EVENT,
+  INVITE,
+  MEMBER,
+  PUSH_PLAN,
+  T,
+  display,
+  layout,
+  playlist,
+  schedule,
+  tag,
+} from './dialogScans.test-support.tsx';
+import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
+import type { PagePath } from './routes.manifest.ts';
+
+const SITE: SiteDto = { id: ID(9), name: 'Main site', timezone: 'Australia/Melbourne' };
+
+/** Two screens that have reported, one that has not paired. */
+const DISPLAYS = [
+  display(1, { name: 'Lobby', assignedPlaylist: { id: ID(8), name: 'Lobby loop' } }),
+  display(2, {
+    name: 'Reception',
+    assignedSchedule: {
+      id: ID(1),
+      name: 'Weekday schedule',
+      defaultPlaylist: { id: ID(8), name: 'Lobby loop' },
+    },
+  }),
+  display(3, { name: 'Foyer', player: null }),
+];
+
+function status(displayId: string, change: Partial<DeliveryStatusView> = {}): DeliveryStatusView {
+  return {
+    displayId,
+    paired: true,
+    registrationId: ID(5),
+    desired: { publicationId: ID(6), publishedAt: T },
+    downloaded: { publicationId: ID(6) },
+    active: { publicationId: ID(6), itemIndex: 0 },
+    playerState: 'playing',
+    staging: null,
+    lastHeartbeatAt: T,
+    stale: false,
+    staleAfterSeconds: 120,
+    errors: [],
+    summary: 'in_sync',
+    asOf: T,
+    ...change,
+  };
+}
+
+const STATUSES: DeliveryStatusView[] = [
+  status(ID(1)),
+  status(ID(2), { summary: 'stale', stale: true }),
+  status(ID(3), {
+    paired: false,
+    registrationId: null,
+    summary: 'unpaired',
+    lastHeartbeatAt: null,
+  }),
+];
+
+/** A media item whose kind is not ready, to show the pill and the note of a failed upload. */
+const FAILED: MediaDto = media(4, 'video', {
+  status: 'failed',
+  errorCode: 'unsupported_codec',
+  errorDetail: 'The video uses a codec the player cannot play.',
+  durationMs: null,
+  codec: null,
+});
+
+const MEDIA_ITEMS: MediaDto[] = [
+  media(1, 'image', { name: 'Breakfast menu', tagIds: [ID(50)], folderId: ID(40), usageCount: 1 }),
+  media(2, 'video', { name: 'Welcome film' }),
+  media(3, 'image', { name: 'Lunch specials', status: 'processing' }),
+  FAILED,
+];
+
+const MEDIA_LIST: MediaListResponse = {
+  items: MEDIA_ITEMS,
+  storage: { usedBytes: 4_000_000, limitBytes: 1_000_000_000 },
+};
+
+const TAGS: TagDto[] = [tag(50, 'Breakfast', 1), tag(51, 'Lunch')];
+const DISPLAY_TAGS: TagDto[] = [{ ...tag(52, 'Ground floor'), scope: 'display' }];
+
+const PLAYLIST: PlaylistDto = {
+  id: ID(8),
+  name: 'Lobby loop',
+  description: 'Plays in the lobby from open to close.',
+  items: [
+    {
+      id: ID(21),
+      position: 0,
+      mediaId: ID(1),
+      durationMs: 8000,
+      fit: null,
+      media: media(1, 'image', { name: 'Breakfast menu' }),
+    },
+    {
+      id: ID(22),
+      position: 1,
+      mediaId: ID(2),
+      durationMs: null,
+      fit: null,
+      media: media(2, 'video', { name: 'Welcome film' }),
+    },
+    { id: ID(23), position: 2, appId: ID(1), durationMs: 10_000, app: app(1) },
+  ],
+  transition: 'fade',
+  shuffle: false,
+  createdAt: T,
+  updatedAt: T,
+};
+
+const SCHEDULE: ScheduleDto = {
+  ...schedule(1),
+  name: 'Weekday schedule',
+  events: [
+    {
+      playlist: { id: ID(9), name: 'Ticker' },
+      days: [true, true, true, true, true, false, false],
+      start: '07:00',
+      end: '11:00',
+    },
+  ],
+};
+
+const OVERVIEW: OverviewResponse = {
+  displays: {
+    total: 3,
+    paired: 2,
+    bySummary: {
+      unpaired: 1,
+      nothing_published: 0,
+      awaiting_player: 0,
+      stale: 1,
+      updating: 0,
+      error: 0,
+      standing_by: 0,
+      in_sync: 1,
+    },
+  },
+  media: {
+    total: 4,
+    ready: 2,
+    processing: 1,
+    failed: 1,
+    usedBytes: 4_000_000,
+    limitBytes: 1_000_000_000,
+  },
+  playlists: { total: 2 },
+  pendingPushCount: 1,
+};
+
+const AUDIT: AuditListResponse = {
+  items: [
+    AUDIT_EVENT,
+    {
+      ...AUDIT_EVENT,
+      id: '1000',
+      action: 'media.upload',
+      objectType: 'media',
+      objectId: ID(1),
+      detail: null,
+    },
+    {
+      ...AUDIT_EVENT,
+      id: '999',
+      action: 'session.sign_in',
+      objectType: null,
+      objectId: null,
+      result: 'failure',
+      detail: null,
+    },
+  ],
+  nextBefore: null,
+};
+
+const LAYOUT: LayoutDto = layout(1);
+
+/**
+ * Serves the small organisation to every endpoint a page of the portal reads. Called before each
+ * scan; the mocks are reset between scans, so each starts from this and nothing else.
+ */
+export function serveOrganisation(): void {
+  vi.mocked(api.listSites).mockResolvedValue([SITE]);
+  vi.mocked(api.listDisplays).mockResolvedValue(DISPLAYS);
+  vi.mocked(api.getDisplay).mockResolvedValue(DISPLAYS[0] ?? display(1));
+  vi.mocked(api.listDisplayStatuses).mockResolvedValue(STATUSES);
+  vi.mocked(api.getDisplayStatus).mockResolvedValue(STATUSES[0] ?? status(ID(1)));
+  vi.mocked(api.listMedia).mockResolvedValue(MEDIA_LIST);
+  vi.mocked(api.getMedia).mockResolvedValue(MEDIA_ITEMS[0] ?? media(1, 'image'));
+  vi.mocked(api.getMediaUsage).mockResolvedValue({
+    playlists: [{ id: ID(8), name: 'Lobby loop' }],
+    displays: [{ id: ID(1), name: 'Lobby' }],
+  });
+  vi.mocked(api.listTags).mockImplementation((scope) =>
+    Promise.resolve(scope === 'display' ? DISPLAY_TAGS : TAGS),
+  );
+  vi.mocked(api.listFolders).mockResolvedValue([
+    { id: ID(40), name: 'Menus', itemCount: 1 },
+    { id: ID(41), name: 'Seasonal campaigns for the winter holidays', itemCount: 0 },
+  ]);
+  vi.mocked(api.listApps).mockResolvedValue([app(1), app(2)]);
+  vi.mocked(api.getApp).mockResolvedValue(app(1));
+  vi.mocked(api.listPlaylists).mockResolvedValue([playlist(8), playlist(9)]);
+  vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
+  vi.mocked(api.listSchedules).mockResolvedValue([schedule(1), schedule(2)]);
+  vi.mocked(api.getSchedule).mockResolvedValue(SCHEDULE);
+  vi.mocked(api.listLayouts).mockResolvedValue([layout(1), layout(2)]);
+  vi.mocked(api.getLayout).mockResolvedValue(LAYOUT);
+  vi.mocked(api.getPushPlan).mockResolvedValue(PUSH_PLAN);
+  vi.mocked(api.getOverview).mockResolvedValue(OVERVIEW);
+  vi.mocked(api.listAudit).mockResolvedValue(AUDIT);
+  vi.mocked(api.listMembers).mockResolvedValue([
+    MEMBER(1, 'Olive Owner', 'owner'),
+    MEMBER(2, 'Edie Editor', 'editor'),
+    MEMBER(3, 'Vic Viewer', 'viewer'),
+  ]);
+  vi.mocked(api.listMemberNames).mockResolvedValue([
+    { id: ID(1), displayName: 'Olive Owner', removed: false, renamedAt: null },
+  ]);
+  vi.mocked(api.listInvites).mockResolvedValue([INVITE]);
+  vi.mocked(api.listAlertRecipients).mockResolvedValue([ALERT_RECIPIENT]);
+}
+
+/** What a scan's `ready` can query: the whole page. */
+export interface PageLocators {
+  getByRole: (
+    role: 'heading' | 'main' | 'table' | 'list' | 'link' | 'button',
+    options?: { name?: string | RegExp; level?: number; disabled?: boolean },
+  ) => Locator;
+  getByText: (text: string | RegExp) => Locator;
+}
+
+/** One routed page to scan. */
+export interface PageScan {
+  /** The address to open: the manifest's pattern with the id filled in. */
+  readonly at: string;
+  /** The scan's name in tests/a11y-allowlist.json, as `component: page <name> (light)`. */
+  readonly name: string;
+  /**
+   * What shows once the page has its data: the scan waits for each. A page that loads several
+   * things waits for one text from each, so it is not scanned as a skeleton (review of step 42).
+   */
+  readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
+}
+
+/** The scan's name as the allow-list writes it after `component: `, in one colour scheme. */
+export const pageScanName = (scan: PageScan, scheme: 'light' | 'dark'): string =>
+  `page ${scan.name} (${scheme})`;
+
+const heading = (name: string | RegExp) => (screen: PageLocators) =>
+  screen.getByRole('heading', { level: 1, name });
+
+/**
+ * Every page of the route table, keyed by its manifest pattern. A pattern with an `:id` opens
+ * the object the organisation above serves for any id.
+ */
+export const PAGE_SCANS = {
+  '/dashboard': {
+    at: '/dashboard',
+    name: 'dashboard',
+    // The heading is drawn before any answer: wait for a screen of the attention list and an
+    // event of the activity list, which only the data draws.
+    ready: (screen) => [
+      screen.getByRole('heading', { level: 1, name: 'Dashboard' }),
+      screen.getByText('Reception').first(),
+      screen.getByText('Screen updated: Lobby').first(),
+    ],
+  },
+
+  '/media': {
+    at: '/media',
+    name: 'media library',
+    ready: (screen) => screen.getByText('Breakfast menu'),
+  },
+  '/media/images': {
+    at: '/media/images',
+    name: 'media library, images',
+    ready: (screen) => screen.getByText('Breakfast menu'),
+  },
+  '/media/videos': {
+    at: '/media/videos',
+    name: 'media library, videos',
+    ready: (screen) => screen.getByText('Welcome film'),
+  },
+  '/media/audio': { at: '/media/audio', name: 'media, audio', ready: heading('Audio') },
+  '/media/documents': {
+    at: '/media/documents',
+    name: 'media, documents',
+    ready: heading('Documents'),
+  },
+  '/media/web-pages': {
+    at: '/media/web-pages',
+    name: 'media, web pages',
+    ready: heading('Web pages'),
+  },
+  '/media/:id': {
+    at: `/media/${ID(1)}`,
+    name: 'media details',
+    // The folder list answers after the media item: the page is the one a person works on once
+    // "New folder" is no longer disabled.
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Breakfast menu', level: 1 }),
+      screen.getByRole('button', { name: 'New folder', disabled: false }),
+    ],
+  },
+
+  '/apps': { at: '/apps', name: 'apps', ready: (screen) => screen.getByText('Clock 1') },
+  '/apps/:id': { at: `/apps/${ID(1)}`, name: 'app editor', ready: heading('Clock 1') },
+  '/layouts': { at: '/layouts', name: 'layouts', ready: (screen) => screen.getByText('Layout 1') },
+  '/layouts/:id': { at: `/layouts/${ID(1)}`, name: 'layout editor', ready: heading('Layout 1') },
+  '/users': { at: '/users', name: 'users', ready: (screen) => screen.getByText('Edie Editor') },
+
+  '/playlists': {
+    at: '/playlists',
+    name: 'playlists',
+    ready: (screen) => screen.getByText('Playlist 8'),
+  },
+  '/playlists/:id': {
+    at: `/playlists/${ID(8)}`,
+    name: 'playlist editor',
+    ready: heading('Lobby loop'),
+  },
+
+  '/schedules': {
+    at: '/schedules',
+    name: 'schedules',
+    ready: (screen) => screen.getByText('Schedule 1'),
+  },
+  '/schedules/:id': {
+    at: `/schedules/${ID(1)}`,
+    name: 'schedule editor',
+    ready: heading('Weekday schedule'),
+  },
+
+  '/screens': { at: '/screens', name: 'screens', ready: (screen) => screen.getByText('Reception') },
+  '/screens/new': { at: '/screens/new', name: 'add screen', ready: heading('Add screen') },
+  '/screens/:id': { at: `/screens/${ID(1)}`, name: 'screen details', ready: heading('Lobby') },
+
+  '/settings': { at: '/settings', name: 'settings', ready: heading('Settings') },
+  '/settings/tags': {
+    at: '/settings/tags',
+    name: 'settings, tags',
+    ready: (screen) => screen.getByText('Breakfast'),
+  },
+  '/settings/alerts': {
+    at: '/settings/alerts',
+    name: 'settings, alerts',
+    // The address is also in a visually hidden button name.
+    ready: (screen) => screen.getByText('ops@example.com').first(),
+  },
+  '/audit': {
+    at: '/audit',
+    name: 'audit',
+    // The heading is drawn before the rows: wait for the raw action of the second event.
+    ready: (screen) => [
+      screen.getByRole('heading', { level: 1, name: 'Audit log' }),
+      screen.getByText('media.upload').first(),
+    ],
+  },
+
+  '/*': { at: '/no-such-page', name: 'page not found', ready: heading('Page not found') },
+} satisfies { readonly [P in PagePath]: PageScan };
+
+/** Every page scan's name, in both schemes: what the allow-list check of shellScreens.a11y.test.tsx reads. */
+export const PAGE_SCAN_NAMES: readonly string[] = Object.values<PageScan>(PAGE_SCANS).flatMap(
+  (scan) => (['light', 'dark'] as const).map((scheme) => pageScanName(scan, scheme)),
+);

@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
+import { BUILD_META_NAME, buildIdOfFiles } from './src/lib/buildId.ts';
 
 // Operator portal. Its own origin (prototype-m0.md D7, D17): http://localhost:5173.
 // /api is proxied to the API so the session cookie is same-origin with the portal.
@@ -67,8 +68,29 @@ function contentSecurityPolicy(): Plugin {
   };
 }
 
+/**
+ * Writes the build's id into the page it serves (EAX-10, adoption plan step 44a): the portal in a
+ * browser compares its own id with the one the server's page carries now, and offers a reload
+ * when they differ (src/lib/buildId.ts, src/shell/NewBuildNotice.tsx). The id is made from the
+ * names of the build's files, which carry a hash of their content. Only a build writes it: the
+ * development server's page has none, and a portal without one asks nothing.
+ */
+function buildIdMeta(): Plugin {
+  return {
+    name: 'tinnox-portal-build-id',
+    transformIndexHtml: {
+      order: 'post',
+      handler(_html, context) {
+        if (context.bundle === undefined) return undefined;
+        const content = buildIdOfFiles(Object.keys(context.bundle));
+        return [{ tag: 'meta', attrs: { name: BUILD_META_NAME, content }, injectTo: 'head' }];
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), contentSecurityPolicy()],
+  plugins: [react(), contentSecurityPolicy(), buildIdMeta()],
   resolve: {
     alias: [
       // Every `zod` import in the bundle goes through src/zodJitless.ts, which stops zod

@@ -62,9 +62,6 @@
 .tx-breadcrumb__current {
   max-inline-size: 40ch;
   padding: 2px 4px;
-  overflow: hidden;
   color: var(--ink);
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

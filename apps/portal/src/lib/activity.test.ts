@@ -748,7 +748,10 @@ describe('presentActivity', () => {
     expect(activityActorLabel({ actorType: 'operator', actorId: ID(9).toUpperCase() }, names)).toBe(
       'Dana Lee',
     );
-    expect(presentActivity(event({ actorId: ID(10) }), names).actor).toBe('Unnamed person');
+    // A member without a name is told apart by their reference, as on the Users page (SCR-12).
+    expect(presentActivity(event({ actorId: ID(10) }), names).actor).toBe(
+      'Unnamed person 00000000',
+    );
     expect(presentActivity(event({ actorId: ID(11) }), names).actor).toBe('Person');
     expect(presentActivity(event(), NAMES).actor).toBe('Person');
     expect(activityActorLabel({ actorType: 'operator', actorId: null }, names)).toBe('Person');

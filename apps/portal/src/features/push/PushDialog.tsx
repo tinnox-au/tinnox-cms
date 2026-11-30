@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
+import { guidanceText, PUSH_NO_SCREENS } from '../../lib/guidance.ts';
 import {
   CONTENT_KIND_LABEL,
   contentHref,
@@ -55,6 +56,7 @@ import {
   SkeletonGroup,
   StatusPill,
   Tooltip,
+  Truncate,
 } from '../../ui/index.ts';
 import {
   CalendarDays,
@@ -355,9 +357,7 @@ export function PushDialog({
                     ) : undefined
                   }
                 >
-                  {canAddScreen
-                    ? 'Add a screen and assign a playlist, a schedule or a layout to it, then push from here.'
-                    : 'An editor adds screens.'}
+                  {guidanceText(PUSH_NO_SCREENS, canAddScreen)}
                 </EmptyState>
               </div>
             ) : (
@@ -619,22 +619,19 @@ function PushRow({
   const meta = (
     <span className="tx-push-row__meta">
       {content === null ? (
-        <span>Nothing assigned</span>
+        <Truncate>Nothing assigned</Truncate>
       ) : content.kind === 'playlist' ? (
-        <span className="tx-push-row__playlist" title={content.name}>
+        <span className="tx-push-row__playlist">
           <Icon icon={CONTENT_ICON.playlist} size={14} />
           <span className="tx-visually-hidden">Playlist: </span>
-          <span className="tx-push-row__playlist-name">{content.name}</span>
+          <Truncate className="tx-push-row__playlist-name">{content.name}</Truncate>
         </span>
       ) : (
-        <span
-          className="tx-push-row__playlist"
-          title={`${CONTENT_KIND_LABEL[content.kind]}: ${content.name}`}
-        >
+        <span className="tx-push-row__playlist">
           <Icon icon={CONTENT_ICON[content.kind]} size={14} />
-          <span className="tx-push-row__playlist-name">
-            {CONTENT_KIND_LABEL[content.kind]}: {content.name}
-          </span>
+          <Truncate className="tx-push-row__playlist-name">
+            {`${CONTENT_KIND_LABEL[content.kind]}: ${content.name}`}
+          </Truncate>
         </span>
       )}
       {lastPushed !== null && <span>{lastPushed}</span>}

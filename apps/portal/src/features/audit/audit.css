@@ -85,10 +85,7 @@
 }
 
 .tx-audit-object__name {
-  overflow: hidden;
   color: var(--ink);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 a.tx-audit-object__name {
@@ -109,12 +106,9 @@ a.tx-audit-object__name:hover {
 }
 
 .tx-audit-object__meta {
-  overflow: hidden;
   color: var(--ink-2);
   font-size: 12px;
   line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-audit-object__meta .tx-mono {
@@ -139,10 +133,7 @@ a.tx-audit-object__name:hover {
  */
 .tx-audit-summary__pair {
   display: inline-block;
-  overflow: hidden;
   max-inline-size: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   vertical-align: top;
 }
 

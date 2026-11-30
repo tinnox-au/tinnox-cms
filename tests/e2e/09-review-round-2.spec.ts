@@ -6,17 +6,16 @@
  * measured.
  */
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type * as AppRenderModule from '@tinnox/app-render';
 import { buildSync } from 'esbuild';
 import { expectAccessible } from './support/a11y.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
-import type * as PlayerScreensModule from './support/player-screens.ts';
-import { SCREEN_NAMES, Screens } from './support/player-screens.ts';
+import { EXAMPLE_CALLS, SCREEN_NAMES, Screens, type ScreenCall } from './support/player-screens.ts';
 import { createAppInPortal, openScreenPage } from './support/portal.ts';
 import { API_URL, PORTAL_URL, repoRoot } from './support/stack.ts';
+import { openPlayerPage, type StacklessModule } from './support/stackless-player.ts';
 
 const runId = randomUUID().slice(0, 8);
 
@@ -238,16 +237,18 @@ test.describe('portal', () => {
  *   npx playwright test -c tests/playwright.layout.config.ts
  */
 test.describe('player and app renderer', () => {
+  // The review's own cases, drawn by the player's own Screens in its own page (no copy of its
+  // markup); 17-rendering-properties.spec.ts checks the same at generated sizes and texts.
   test('FCU-01: player information screens keep a 120-letter name and the pairing code on screen', async ({
-    browser,
+    page,
   }) => {
-    const css = readFileSync(join(repoRoot, 'apps', 'player-web', 'src', 'styles.css'), 'utf8');
+    await openPlayerPage(page);
     const name = 'W'.repeat(120);
-    const screens: Record<string, string> = {
-      slate: `<p class="brand">TINNOX Player</p><h1>${name}</h1><p>Nothing is scheduled.</p>`,
-      revoked: `<p class="brand">TINNOX Player</p><h1>This player was unregistered</h1><p>The server no longer accepts this player for "${name}".</p><button>Reset this player</button>`,
-      pairing: `<p class="brand">TINNOX Player</p><h1>Pair this screen</h1><p>In the TINNOX portal, open the display and enter this code:</p><div class="code">ABCD-EFGH</div><p>This code expires in 9:41.</p><p class="note"></p>`,
-    };
+    const calls: readonly ScreenCall[] = [
+      { screen: 'slate', displayName: name, detail: 'Nothing is scheduled.' },
+      { screen: 'revoked', displayName: name },
+      { screen: 'pairing', code: 'ABCDEFGH', secondsLeft: 581, note: null },
+    ];
     for (const [width, height] of [
       [1920, 1080],
       [1280, 384],
@@ -255,34 +256,21 @@ test.describe('player and app renderer', () => {
       [192, 96],
       [3840, 2160],
     ] as const) {
-      const page = await browser.newPage({ viewport: { width, height } });
-      for (const [label, html] of Object.entries(screens)) {
-        await page.setContent(
-          `<!doctype html><style>${css}</style><div id="screen"><div class="card">${html}</div></div>`,
-        );
-        const problems = await page.evaluate(() => {
-          const found: string[] = [];
-          for (const el of document.querySelectorAll<HTMLElement>('.card > *')) {
-            if (getComputedStyle(el).display === 'none') continue;
-            const box = el.getBoundingClientRect();
-            if (
-              el.scrollWidth > el.clientWidth + 1 ||
-              box.left < -0.5 ||
-              box.right > innerWidth + 0.5
-            )
-              found.push(`${el.tagName} cut sideways`);
-          }
-          const code = document.querySelector('.code')?.getBoundingClientRect();
-          if (
-            code !== undefined &&
-            (code.top < 0 || code.bottom > innerHeight || code.left < 0 || code.right > innerWidth)
-          )
-            found.push('pairing code not fully on screen');
-          return found;
-        });
-        expect(problems, `${label} at ${String(width)}×${String(height)}`).toEqual([]);
+      await page.setViewportSize({ width, height });
+      for (const call of calls) {
+        const problems = await page.evaluate((shown) => {
+          const {
+            Screens: PlayerScreens,
+            showScreen,
+            screenProblems,
+          } = (globalThis as unknown as { Stackless: StacklessModule }).Stackless;
+          const root = document.getElementById('screen');
+          if (root === null) throw new Error('index.html has no #screen');
+          showScreen(new PlayerScreens(root), shown);
+          return screenProblems();
+        }, call);
+        expect(problems, `${call.screen} at ${String(width)}×${String(height)}`).toEqual([]);
       }
-      await page.close();
     }
   });
 
@@ -372,35 +360,9 @@ test.describe('player and app renderer', () => {
   // Adoption plan section 4.5, item 4: each information screen, drawn by the player's own code
   // in the player's own index.html and stylesheet, passes the axe scan of the portal's pages
   // with the player profile (scripts/lib/a11y-rules.ts: the landmark rules are off there, with
-  // the reason). No service runs: the page is served from its files by request interception.
+  // the reason). No service runs: the page is served from its files by request interception
+  // (support/stackless-player.ts).
   test.describe('information screens pass the axe scan, player profile', () => {
-    const origin = 'http://player.test';
-    const files = (): Record<string, { body: string; contentType: string }> => ({
-      '/': {
-        body: readFileSync(join(repoRoot, 'apps', 'player-web', 'index.html'), 'utf8'),
-        contentType: 'text/html',
-      },
-      '/src/styles.css': {
-        body: readFileSync(join(repoRoot, 'apps', 'player-web', 'src', 'styles.css'), 'utf8'),
-        contentType: 'text/css',
-      },
-      // index.html's module script: here the player's Screens and the calls of SHOW_SCREEN.
-      '/src/index.ts': {
-        body:
-          buildSync({
-            entryPoints: [join(repoRoot, 'tests', 'e2e', 'support', 'player-screens.ts')],
-            bundle: true,
-            format: 'iife',
-            globalName: 'PlayerScreens',
-            // A module script's top-level names are not global; the test reaches it here.
-            footer: { js: 'globalThis.PlayerScreens = PlayerScreens;' },
-            write: false,
-            logLevel: 'silent',
-          }).outputFiles[0]?.text ?? '',
-        contentType: 'text/javascript',
-      },
-    });
-
     test('scans every screen of the player: each public method of Screens but hide()', () => {
       const methods = Object.getOwnPropertyNames(Screens.prototype).filter(
         (name) => name !== 'constructor' && name !== 'hide',
@@ -411,21 +373,16 @@ test.describe('player and app renderer', () => {
     for (const name of SCREEN_NAMES) {
       // The page fixture: @axe-core/playwright refuses a page of browser.newPage().
       test(`the ${name} screen`, async ({ page }) => {
-        const served = files();
         await page.setViewportSize({ width: 1920, height: 1080 });
-        await page.route(`${origin}/**`, (route) => {
-          const file = served[new URL(route.request().url()).pathname];
-          return file === undefined ? route.abort() : route.fulfill(file);
-        });
-        await page.goto(`${origin}/`);
-        await page.evaluate((screen) => {
-          const { Screens: PlayerScreens, SHOW_SCREEN } = (
-            globalThis as unknown as { PlayerScreens: typeof PlayerScreensModule }
-          ).PlayerScreens;
+        await openPlayerPage(page);
+        await page.evaluate((call) => {
+          const { Screens: PlayerScreens, showScreen } = (
+            globalThis as unknown as { Stackless: StacklessModule }
+          ).Stackless;
           const root = document.getElementById('screen');
           if (root === null) throw new Error('index.html has no #screen');
-          SHOW_SCREEN[screen](new PlayerScreens(root));
-        }, name);
+          showScreen(new PlayerScreens(root), call);
+        }, EXAMPLE_CALLS[name]);
         await expect(page.locator('#screen .card')).toBeVisible();
         await expectAccessible(page, `player ${name} screen`, { profile: 'player' });
       });

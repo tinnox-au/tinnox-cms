@@ -35,7 +35,14 @@ import { useCanAtMount, useSession } from '../../../session/AuthenticatedSession
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, Save } from '../../../ui/icons.ts';
 import { documentWords } from '../../../lib/writeFailure.ts';
-import { Button, ConfirmDialog, Icon, useToast, WriteErrorNotice } from '../../../ui/index.ts';
+import {
+  Button,
+  ConfirmDialog,
+  Icon,
+  Truncate,
+  useToast,
+  WriteErrorNotice,
+} from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { usePush } from '../../push/PushContext.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
@@ -252,9 +259,9 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             ) : (
               <Icon icon={CircleCheck} size={16} />
             )}
-            <span role="status" className="tx-playlist-editor-state__text">
+            <Truncate role="status" className="tx-playlist-editor-state__text">
               {dirty ? 'Unsaved changes' : 'Saved'}
-            </span>
+            </Truncate>
           </span>
         )
       }

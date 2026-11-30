@@ -303,9 +303,6 @@
 
 .tx-media-detail-usage__name {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-media-detail-usage__more {

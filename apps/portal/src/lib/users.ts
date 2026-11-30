@@ -30,13 +30,8 @@ export const ROLE_DESCRIPTIONS: { readonly [R in Role]: string } = {
   viewer: 'Sees every screen, all content and each screen’s reported status. Changes nothing.',
 };
 
-/** What a member without a name is called, here and in activity. */
-export const UNNAMED_PERSON = 'Unnamed person';
-
-/** The member's name as recorded by TINNOX, or "Unnamed person" until TINNOX names them. */
-export function memberName(member: { readonly displayName: string | null }): string {
-  return member.displayName ?? UNNAMED_PERSON;
-}
+/** What a member without a name is called; private, so memberLabel is the one place it is built. */
+const UNNAMED_PERSON = 'Unnamed person';
 
 /**
  * A short reference to a member: the first 8 characters of their membership ID, as an invite's
@@ -47,9 +42,11 @@ export function memberReference(id: string): string {
 }
 
 /**
- * The member's name where people must be told apart (a row, its menu, a confirm): their name,
- * or "Unnamed person 3F9A12C4" with their reference until TINNOX names them. After the upgrade
- * every existing member is unnamed, so "Unnamed person" alone would name several rows.
+ * The one function that turns a person into a name (SCR-12; lint: NO_PERSON_NAME_EXPORT and
+ * NO_PERSON_FALLBACK, under no-restricted-syntax in eslint.config.js): their name, or "Unnamed person 3F9A12C4" with
+ * their reference until TINNOX names them. It takes the id because every member was unnamed
+ * after the upgrade, so "Unnamed person" alone would name several rows (and an activity line
+ * would not say which of two unnamed people acted).
  */
 export function memberLabel(member: {
   readonly id: string;

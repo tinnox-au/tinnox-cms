@@ -1,6 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
+import {
+  addressNow,
+  arriveAt,
+  atPage,
+  bindTestRouter,
+  walkBackAndForward,
+} from '../../lib/urlMarker.test-support.ts';
 import { AlertConfirmPage } from './AlertConfirmPage.tsx';
 
 const { confirmAlertRecipient } = vi.hoisted(() => ({
@@ -71,5 +78,42 @@ describe('AlertConfirmPage', () => {
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.element(screen.getByText('Alerts confirmed')).toBeVisible();
     expect(confirmAlertRecipient).toHaveBeenLastCalledWith(TOKEN);
+  });
+});
+
+// UTX-05 (step 42a): the token in the fragment is acted on once, is gone from the address and from
+// the router's copy of it, is not found again by a reload, and is not in the history.
+describe('AlertConfirmPage reads the fragment once (UTX-05)', () => {
+  let stop: (() => void) | null = null;
+
+  afterEach(() => {
+    stop?.();
+    stop = null;
+  });
+
+  it.each([
+    { how: 'before a router exists', router: false },
+    { how: 'through the router', router: true },
+  ])('acts on it once and leaves no trace, $how', async ({ router }) => {
+    confirmAlertRecipient.mockResolvedValue();
+    const { before, entries } = arriveAt(atPage(`?keep=1#${TOKEN}`));
+    const bound = router ? bindTestRouter() : null;
+    stop = bound?.stop ?? null;
+
+    const screen = await render(<AlertConfirmPage />);
+    await expect.element(screen.getByText('Alerts confirmed')).toBeVisible();
+    expect(confirmAlertRecipient).toHaveBeenCalledTimes(1);
+    expect(confirmAlertRecipient).toHaveBeenCalledWith(TOKEN);
+    await expect.poll(addressNow).toBe(atPage('?keep=1'));
+    if (bound !== null) expect(bound.router.state.location.hash).toBe('');
+    expect(window.history.length).toBe(entries);
+
+    // A reload loads the address as it is now: nothing is posted again.
+    await cleanup();
+    const reloaded = await render(<AlertConfirmPage />);
+    await expect.element(reloaded.getByText('This link is not valid any more')).toBeVisible();
+    expect(confirmAlertRecipient).toHaveBeenCalledTimes(1);
+
+    expect(await walkBackAndForward()).toEqual({ back: before, forward: atPage('?keep=1') });
   });
 });

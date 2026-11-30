@@ -9,7 +9,7 @@ import {
   type AuditNames,
   type AuditTarget,
 } from '../../lib/auditView.ts';
-import { VisuallyHidden } from '../../ui/index.ts';
+import { Truncate, VisuallyHidden } from '../../ui/index.ts';
 import './audit.css';
 
 export interface AuditTargetLineProps {
@@ -33,39 +33,42 @@ export function AuditTargetLine({ target, names, event, fullId = false }: AuditT
     return (
       <span className="tx-audit-object">
         {resolved.path === null ? (
-          <span className="tx-audit-object__name">{resolved.name}</span>
+          <Truncate className="tx-audit-object__name">{resolved.name}</Truncate>
         ) : (
-          <Link className="tx-audit-object__name" to={resolved.path} title={resolved.name}>
+          <Truncate as={Link} className="tx-audit-object__name" to={resolved.path}>
             {resolved.name}
-          </Link>
+          </Truncate>
         )}
-        <span className="tx-audit-object__meta">
+        <Truncate className="tx-audit-object__meta" full={`${kind} · ${target.id}`}>
           {kind} ·{' '}
           <span className="tx-mono" title={target.id}>
             {id}
           </span>
-        </span>
+        </Truncate>
       </span>
     );
   }
   if (resolved.state === 'gone') {
     return (
       <span className="tx-audit-object">
-        <span className="tx-audit-object__name tx-audit-object__name--gone">
+        <Truncate
+          className="tx-audit-object__name tx-audit-object__name--gone"
+          full={`${kind} no longer exists`}
+        >
           {kind} <span className="tx-audit-object__gone">no longer exists</span>
-        </span>
-        <span className="tx-audit-object__meta">
+        </Truncate>
+        <Truncate className="tx-audit-object__meta" full={target.id}>
           <span className="tx-mono" title={target.id}>
             {id}
           </span>
-        </span>
+        </Truncate>
       </span>
     );
   }
   return (
     <span className="tx-audit-object">
-      <span className="tx-audit-object__name">{kind}</span>
-      <span className="tx-audit-object__meta">
+      <Truncate className="tx-audit-object__name">{kind}</Truncate>
+      <Truncate className="tx-audit-object__meta" full={target.id}>
         {resolved.path === null ? (
           <span className="tx-mono" title={target.id}>
             {id}
@@ -76,7 +79,7 @@ export function AuditTargetLine({ target, names, event, fullId = false }: AuditT
             <VisuallyHidden> (open {kind.toLowerCase()})</VisuallyHidden>
           </Link>
         )}
-      </span>
+      </Truncate>
     </span>
   );
 }
@@ -99,13 +102,13 @@ export function AuditPlainObject({ event, fullId = false }: AuditPlainObjectProp
   }
   return (
     <span className="tx-audit-object">
-      <span className="tx-audit-object__name">{kind ?? 'Object'}</span>
+      <Truncate className="tx-audit-object__name">{kind ?? 'Object'}</Truncate>
       {event.objectId !== null && (
-        <span className="tx-audit-object__meta">
+        <Truncate className="tx-audit-object__meta" full={event.objectId}>
           <span className="tx-mono tx-break" title={event.objectId}>
             {fullId ? event.objectId : shortAuditId(event.objectId)}
           </span>
-        </span>
+        </Truncate>
       )}
     </span>
   );

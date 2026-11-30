@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
+import { guidanceText, SCHEDULES_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { countLabel, sortRows, type SortState } from '../../lib/listView.ts';
 import { assignedScreensLabel, modifiedLabel } from '../../lib/playlistsList.ts';
@@ -26,6 +27,7 @@ import {
 import {
   Button,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   ErrorNotice,
   Icon,
@@ -35,8 +37,8 @@ import {
   MenuSeparator,
   NameCell,
   SearchField,
+  Truncate,
   useToast,
-  type DataTableColumn,
 } from '../../ui/index.ts';
 import { elementByTestId, rowByTestId } from '../shared/index.ts';
 import { CreateScheduleDialog } from './CreateScheduleDialog.tsx';
@@ -105,13 +107,13 @@ export function SchedulesPage() {
       sortable: true,
       priority: 2,
       cell: (schedule) => (
-        <Link
+        <Truncate
+          as={Link}
           className="tx-schedule-list__link"
           to={`/playlists/${schedule.defaultPlaylist.id}`}
-          title={schedule.defaultPlaylist.name}
         >
           {schedule.defaultPlaylist.name}
-        </Link>
+        </Truncate>
       ),
     },
     {
@@ -251,9 +253,7 @@ export function SchedulesPage() {
             title="No schedules yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {canCreate
-              ? 'A schedule shows different playlists at different days and times, and a default playlist the rest of the time.'
-              : 'An editor creates schedules.'}
+            {guidanceText(SCHEDULES_EMPTY, canCreate)}
           </EmptyState>
         </div>
         {dialogs}

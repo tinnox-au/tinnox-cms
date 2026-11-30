@@ -259,14 +259,11 @@
 
 /* The row title of the scale: 15 px at weight 500. */
 .tx-namecell__name {
-  overflow: hidden;
   color: var(--ink);
   font-size: 15px;
   font-weight: 500;
   line-height: 20px;
   text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 a.tx-namecell__name {
@@ -281,11 +278,14 @@ a.tx-namecell__name:hover {
 }
 
 .tx-namecell__meta {
-  overflow: hidden;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
-  text-overflow: ellipsis;
+}
+
+/* A second line that is a node of the caller's own (not <Truncate> text): clipped, not cut with an ellipsis. */
+.tx-namecell__meta--node {
+  overflow: hidden;
   white-space: nowrap;
 }
 
@@ -328,7 +328,10 @@ a.tx-namecell__name:hover {
   inset: auto 0 var(--s-6);
   z-index: var(--z-float);
   display: flex;
+  /* When the count, the actions and Clear do not fit, they wrap: a scroller with a hidden scrollbar gave no sign of more (FCU-04). */
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: var(--s-1);
   inline-size: fit-content;
   max-inline-size: calc(100vw - 32px);
@@ -336,11 +339,10 @@ a.tx-namecell__name:hover {
   margin-inline: auto;
   padding: 7px 8px 7px var(--s-5);
   border: 0;
-  border-radius: var(--r-pill);
-  overflow-x: auto;
+  /* Half the one-line height: a pill on one line, a rounded bar when it wraps. */
+  border-radius: 26px;
   background: var(--surface);
   box-shadow: var(--shadow-2);
-  scrollbar-width: none;
 }
 
 .tx-selection-bar__count {
@@ -354,7 +356,9 @@ a.tx-namecell__name:hover {
 
 .tx-selection-bar__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 2px;
   padding-inline: var(--s-2);
   border-inline: 1px solid var(--line);
@@ -366,19 +370,16 @@ a.tx-namecell__name:hover {
 
 /*
  * On a phone the count, the actions and Clear do not fit on one line. The pill becomes a
- * rounded bar across the screen and its buttons wrap, so every action stays in view.
+ * rounded bar across the screen and its buttons wrap one by one, so every action stays in view.
  */
 @media (max-width: 559px) {
   .tx-selection-bar {
     inset-inline: var(--s-3);
-    flex-wrap: wrap;
-    justify-content: center;
     gap: 2px var(--s-1);
     inline-size: auto;
     max-inline-size: none;
     padding: var(--s-2) var(--s-3);
     border-radius: var(--r-lg);
-    overflow: visible;
   }
 
   .tx-selection-bar__count {

@@ -56,13 +56,20 @@ function harness(responder: (call: Call, index: number) => Response | Promise<Re
   const onUnauthenticated = vi.fn();
   const onForbidden = vi.fn();
   const onSessionChanged = vi.fn();
+  const onUnreadableResponse = vi.fn();
   const fetch: FetchLike = async (path, init) => {
     const call = { path, init };
     calls.push(call);
     return responder(call, calls.length - 1);
   };
-  const client = createApiClient({ fetch, onUnauthenticated, onForbidden, onSessionChanged });
-  return { client, calls, onUnauthenticated, onForbidden, onSessionChanged };
+  const client = createApiClient({
+    fetch,
+    onUnauthenticated,
+    onForbidden,
+    onSessionChanged,
+    onUnreadableResponse,
+  });
+  return { client, calls, onUnauthenticated, onForbidden, onSessionChanged, onUnreadableResponse };
 }
 
 function header(call: Call | undefined, name: string): string | undefined {
@@ -357,6 +364,58 @@ describe('api client: refusals by role', () => {
     const { client, onForbidden } = harness(() => json(200, {}));
     client.notifyForbidden();
     expect(onForbidden).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('api client: answers a release can explain (EAX-10)', () => {
+  const VALIDATION = apiErrorBody('validation_failed', 'expectedUpdatedAt is required');
+
+  it('tells the shell about a 2xx body this build cannot read', async () => {
+    const { client, onUnreadableResponse } = harness(() => json(200, { unexpected: true }));
+    const error = await rejection(
+      client.request({ path: ROUTES.displays }, DisplayListResponseSchema),
+    );
+    expect(error.code).toBe('invalid_response');
+    expect(onUnreadableResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the shell about an error answer with no readable envelope', async () => {
+    const { client, onUnreadableResponse } = harness(
+      () => new Response('<html>Bad gateway</html>', { status: 502 }),
+    );
+    await rejection(client.request({ path: ROUTES.displays }, DisplayListResponseSchema));
+    expect(onUnreadableResponse).toHaveBeenCalledTimes(1);
+  });
+
+  it('tells the shell about the 400 of a whole-document PUT (a tab older than step 41c)', async () => {
+    for (const path of [ROUTES.playlist('p1'), ROUTES.schedule('s1'), ROUTES.layout('l1')]) {
+      const { client, onUnreadableResponse } = harness((call) =>
+        call.path === ROUTES.session ? json(200, sessionBody(TOKEN_A)) : json(400, VALIDATION),
+      );
+      await client.loadSession();
+      const error = await rejection(client.requestNoContent({ method: 'PUT', path, body: {} }));
+      expect(error.status).toBe(400);
+      expect(onUnreadableResponse).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('stays quiet for a 400 elsewhere, a 409 stale and an ordinary refusal', async () => {
+    const answers: readonly [string, string, Response][] = [
+      ['PUT', ROUTES.display('d1'), json(400, VALIDATION)],
+      ['POST', ROUTES.playlists, json(400, VALIDATION)],
+      ['PUT', ROUTES.playlist('p1'), json(409, apiErrorBody('stale', 'Saved by someone else'))],
+      ['PUT', ROUTES.playlist('p1'), json(404, apiErrorBody('not_found', 'No such playlist'))],
+    ];
+    for (const [method, path, answer] of answers) {
+      const { client, onUnreadableResponse } = harness((call) =>
+        call.path === ROUTES.session ? json(200, sessionBody(TOKEN_A)) : answer.clone(),
+      );
+      await client.loadSession();
+      await rejection(
+        client.requestNoContent({ method: method as 'PUT' | 'POST', path, body: {} }),
+      );
+      expect(onUnreadableResponse).not.toHaveBeenCalled();
+    }
   });
 });
 

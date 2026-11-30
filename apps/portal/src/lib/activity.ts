@@ -23,7 +23,7 @@ import {
 } from '@tinnox/contracts';
 import { CONTENT_KIND_LABEL, type ContentKind } from './assignedContent.ts';
 import { formatAge } from './format.ts';
-import { memberName } from './users.ts';
+import { memberLabel } from './users.ts';
 
 /** The kinds of object an activity sentence can name. */
 export const ACTIVITY_OBJECT_KINDS = [
@@ -633,8 +633,8 @@ export function activityActorMember(
 }
 
 /**
- * Who acted: for a person, the member's name when the member list knows them ("Unnamed person"
- * until TINNOX names them), "Person" when the list is unknown or lacks the id; any other actor
+ * Who acted: for a person, the member's name when the member list knows them ("Unnamed person 3F9A12C4"
+ * with their reference until TINNOX names them), "Person" when the list is unknown or lacks the id; any other actor
  * by kind. Nothing is guessed.
  */
 export function activityActorLabel(
@@ -642,7 +642,7 @@ export function activityActorLabel(
   names: { readonly member?: ReadonlyMap<string, MemberNameDto> | null },
 ): string {
   const member = activityActorMember(event, names.member);
-  return member === null ? ACTOR_LABELS[event.actorType] : memberName(member);
+  return member === null ? ACTOR_LABELS[event.actorType] : memberLabel(member);
 }
 
 const RESULT_LABELS: { readonly [K in AuditResult]: string | null } = {

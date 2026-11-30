@@ -22,13 +22,10 @@
 
 .tx-dashboard-toolbar__updated {
   min-inline-size: 0;
-  overflow: hidden;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-dashboard-toolbar__updated:empty {
@@ -439,10 +436,7 @@ a.tx-dashboard-counter:focus-visible {
 }
 
 .tx-dashboard-stat__label {
-  overflow: hidden;
   color: var(--ink-2);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---------- Recent activity ---------- */

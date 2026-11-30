@@ -13,7 +13,6 @@ import {
   managedByOwner,
   memberActions,
   memberLabel,
-  memberName,
   memberNameProblem,
   memberRefusal,
   peopleCountLabel,
@@ -210,9 +209,10 @@ describe('names and addresses', () => {
   ];
   const invites = [invite(10, { name: 'Ari Park' })];
 
-  it('calls a member without a name "Unnamed person"', () => {
-    expect(memberName({ displayName: null })).toBe('Unnamed person');
-    expect(memberName({ displayName: 'Dana Lee' })).toBe('Dana Lee');
+  it('names a member by their name, and one without by "Unnamed person" and the reference (SCR-12)', () => {
+    const id = '3f9a12c4-0000-4000-8000-000000000001';
+    expect(memberLabel({ id, displayName: 'Dana Lee' })).toBe('Dana Lee');
+    expect(memberLabel({ id, displayName: null })).toBe('Unnamed person 3F9A12C4');
   });
 
   it('tells unnamed members apart by their reference where it matters', () => {

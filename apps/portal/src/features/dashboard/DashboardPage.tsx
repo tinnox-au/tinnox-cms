@@ -3,7 +3,7 @@ import { anythingPushed, pluralCount, setupProgress } from '../../lib/dashboard.
 import { formatAge } from '../../lib/format.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
-import { ErrorNotice, IconButton } from '../../ui/index.ts';
+import { ErrorNotice, IconButton, Truncate } from '../../ui/index.ts';
 import { RefreshCw } from '../../ui/icons.ts';
 import { usePush } from '../push/PushContext.tsx';
 import { useNow } from '../shared/index.ts';
@@ -90,13 +90,17 @@ export function DashboardPage() {
       subtitle={subtitle}
       actions={
         <div className="tx-dashboard-toolbar">
-          <p className="tx-dashboard-toolbar__updated" data-testid="dashboard-updated">
+          <Truncate
+            as="p"
+            className="tx-dashboard-toolbar__updated"
+            data-testid="dashboard-updated"
+          >
             {overview.status === 'loading'
               ? 'Loading the latest figures'
               : age === null || overview.status === 'error'
                 ? ''
                 : `Updated ${age}`}
-          </p>
+          </Truncate>
           <IconButton
             icon={RefreshCw}
             label="Refresh the dashboard"

@@ -1,5 +1,6 @@
 import { ROLE_LABELS } from '@tinnox/domain';
 import { initials } from '../lib/initials.ts';
+import { memberLabel } from '../lib/users.ts';
 import { useSession } from '../session/AuthenticatedSession.tsx';
 import { Avatar, Menu, MenuHeader, MenuItem, MenuSeparator } from '../ui/index.ts';
 import { LogOut } from '../ui/icons.ts';
@@ -26,16 +27,15 @@ export function AccountMenu({ showOrganisation = false }: AccountMenuProps) {
   const session = useSession();
   const { signOut } = useShell();
   const role = ROLE_LABELS[session.user.role];
-  // A member TINNOX has not named yet is shown by their role.
-  const name = session.user.displayName ?? role;
+  // A member TINNOX has not named yet is "Unnamed person" and their reference, as everywhere else
+  // (memberLabel, SCR-12), so the person can quote what the Users page and the audit log show.
+  const name = memberLabel({
+    id: session.user.membershipId,
+    displayName: session.user.displayName,
+  });
   const permissions = session.user.permissions;
-  // The role under the name, unless it already is the name; the organisation where asked.
-  const meta = [
-    session.user.displayName !== null ? role : null,
-    showOrganisation ? session.organization.name : null,
-  ]
-    .filter((part) => part !== null)
-    .join(' · ');
+  // The role under the name; the organisation where asked.
+  const meta = [role, ...(showOrganisation ? [session.organization.name] : [])].join(' · ');
 
   return (
     <Menu
@@ -65,7 +65,7 @@ export function AccountMenu({ showOrganisation = false }: AccountMenuProps) {
           <Avatar name={name} size="lg" />
           <span className="tx-account-card__text">
             <span className="tx-account-card__name">{name}</span>
-            {meta !== '' && <span className="tx-account-card__meta">{meta}</span>}
+            <span className="tx-account-card__meta">{meta}</span>
           </span>
         </span>
       </MenuHeader>

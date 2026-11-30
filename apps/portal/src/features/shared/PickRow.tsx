@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Checkbox, cx } from '../../ui/index.ts';
+import { Checkbox, cx, Truncate } from '../../ui/index.ts';
 import './shared.css';
 
 export interface PickRowProps {
@@ -16,8 +16,8 @@ export interface PickRowProps {
   readonly media?: ReactNode;
   /** The first line: what the row is. */
   readonly title: string;
-  /** The second line. */
-  readonly meta?: ReactNode;
+  /** The second line, plain text: it is cut short, so it must be readable in full as a `title`. */
+  readonly meta?: string | null;
   /** Something at the far end, for example a status pill. */
   readonly end?: ReactNode;
   readonly testId?: string;
@@ -38,9 +38,9 @@ function RowContent({
     <span className="tx-shared-pickrow__content">
       {media !== undefined && <span className="tx-shared-pickrow__media">{media}</span>}
       <span className="tx-shared-pickrow__text">
-        <span className="tx-shared-pickrow__title">{title}</span>
+        <Truncate className="tx-shared-pickrow__title">{title}</Truncate>
         {second !== undefined && second !== null && second !== '' && (
-          <span className="tx-shared-pickrow__meta">{second}</span>
+          <Truncate className="tx-shared-pickrow__meta">{second}</Truncate>
         )}
       </span>
       {end !== undefined && <span className="tx-shared-pickrow__end">{end}</span>}

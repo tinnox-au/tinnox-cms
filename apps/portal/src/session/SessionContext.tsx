@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { api, apiClient, onForbidden, onSessionChanged, onUnauthenticated } from '../api/index.ts';
 import { takeAuthError } from '../lib/authError.ts';
+import { consumeUrlMarker, leaveTo } from '../lib/urlMarker.ts';
 import type { AuthenticatedSession } from './AuthenticatedSession.tsx';
 
 // The signed-in part lives in AuthenticatedSession.tsx, which imports nothing from api/.
@@ -72,15 +73,11 @@ function safeRedirectTarget(value: string | null): string | null {
 const SIGNED_OUT_STATE = 'signed_out';
 
 /**
- * Says whether the address carries `state=signed_out` and removes it from the address bar,
- * keeping the path, the other query parameters and the fragment.
+ * Says whether the address carries `state=signed_out` and removes it from the address bar
+ * (consumeUrlMarker), keeping the path, the other query parameters and the fragment.
  */
 function takeSignedOutMarker(): boolean {
-  const url = new URL(window.location.href);
-  if (url.searchParams.get('state') !== SIGNED_OUT_STATE) return false;
-  url.searchParams.delete('state');
-  window.history.replaceState(window.history.state, '', url);
-  return true;
+  return consumeUrlMarker('state', SIGNED_OUT_STATE) !== null;
 }
 
 function sameMember(a: AuthenticatedSession, b: AuthenticatedSession): boolean {
@@ -229,7 +226,7 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
     if (target !== null) {
       // Ends the identity-provider session too; the provider sends the browser back here
       // with state=signed_out, which the session load above turns into the signed-out notice.
-      window.location.assign(target);
+      leaveTo(target);
       return;
     }
     setState({ status: 'anonymous', reason: 'signed_out', authError: null });

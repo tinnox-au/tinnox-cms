@@ -36,6 +36,7 @@ import { ChevronDown, Eye, Funnel, RefreshCw, ScrollText, SearchX, X } from '../
 import {
   Button,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   ErrorNotice,
   Icon,
@@ -44,7 +45,7 @@ import {
   Segmented,
   Select,
   StatusPill,
-  type DataTableColumn,
+  Truncate,
 } from '../../ui/index.ts';
 import { AuditDetailDialog } from './AuditDetailDialog.tsx';
 import { AuditPlainObject, AuditTargetLine } from './AuditObject.tsx';
@@ -273,6 +274,7 @@ export function AuditPage() {
             tone={result.tone}
             icon={RESULT_ICONS[event.result]}
             className="tx-audit-result"
+            title={result.label}
           >
             <span className="tx-audit-result__label">{result.label}</span>
           </StatusPill>
@@ -288,17 +290,17 @@ export function AuditPage() {
         const actor = auditActor(event, names);
         return (
           <span className="tx-audit-object">
-            <span className="tx-audit-object__name" title={auditActorText(actor)}>
+            <Truncate className="tx-audit-object__name" full={auditActorText(actor)}>
               {actor.name}
               {actor.removed && <span className="tx-muted"> (removed)</span>}
               {actor.renamed && <span className="tx-muted"> (renamed)</span>}
-            </span>
+            </Truncate>
             {event.actorId !== null && (
-              <span className="tx-audit-object__meta">
+              <Truncate className="tx-audit-object__meta" full={event.actorId}>
                 <span className="tx-mono" title={event.actorId}>
                   {shortAuditId(event.actorId)}
                 </span>
-              </span>
+              </Truncate>
             )}
           </span>
         );
@@ -325,20 +327,22 @@ export function AuditPage() {
       priority: 4,
       cell: (event) => {
         const parts = auditDetailSummaryParts(event.detail, 120);
+        const summary = auditDetailSummary(event.detail, 120);
         return parts.length === 0 ? (
           <span className="tx-audit-none">
             <span aria-hidden="true">–</span>
             <span className="tx-visually-hidden">No detail</span>
           </span>
         ) : (
-          <span className="tx-audit-summary" title={auditDetailSummary(event.detail, 120)}>
+          <span className="tx-audit-summary" title={summary}>
             {parts.map((part, index) => (
               // The separator ends the entry before it, so a line never starts with one.
               <span key={index}>
                 {index > 0 && ' '}
-                <span className="tx-audit-summary__pair">
+                {/* Every entry gives the whole summary, as the hover text of the cell always did. */}
+                <Truncate className="tx-audit-summary__pair" full={summary}>
                   {index < parts.length - 1 ? `${part} ·` : part}
-                </span>
+                </Truncate>
               </span>
             ))}
           </span>

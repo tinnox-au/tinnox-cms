@@ -1,0 +1,36 @@
+import type { PermissionKey } from '@tinnox/contracts';
+import type { ReactNode } from 'react';
+import { guidanceText, type Guided } from '../../lib/guidance.ts';
+import { useCan } from '../../session/AuthenticatedSession.tsx';
+
+export interface GuidanceProps {
+  /** The entry of a table in `lib/guidance.ts`. */
+  readonly text: Guided;
+  /** The key that decides who may take the step: the reader without it gets no action. */
+  readonly permission: PermissionKey;
+  /**
+   * Shown after the fact in place of `text.action` to a reader who has the key: a link or button
+   * where the table's sentence would only describe one. The reader without the key still gets
+   * `text.otherwise`.
+   */
+  readonly action?: ReactNode;
+}
+
+/**
+ * The words of a `Guided` for the signed-in role (SCR-18 to SCR-20, adoption plan step 44a): the
+ * fact for everyone, the action only for a role holding `permission`, and for the others who can
+ * (`otherwise`). It renders text only, so it sits wherever the sentence did. Where the page
+ * already holds the answer (a `readOnly` flag, a prop), call `guidanceText` instead.
+ */
+export function Guidance({ text, permission, action }: GuidanceProps) {
+  const mayAct = useCan(permission);
+  if (mayAct && action !== undefined) {
+    return (
+      <>
+        {text.fact !== '' && `${text.fact} `}
+        {action}
+      </>
+    );
+  }
+  return guidanceText(text, mayAct);
+}

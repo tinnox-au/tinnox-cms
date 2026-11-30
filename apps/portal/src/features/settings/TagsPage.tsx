@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { guidanceText, TAGS_EMPTY } from '../../lib/guidance.ts';
 import {
   applyListView,
   countLabel,
@@ -286,11 +287,7 @@ export function TagsPage() {
           action={canCreate ? newButton('lg') : undefined}
           level={3}
         >
-          {!canCreate
-            ? 'An editor adds tags.'
-            : scope === 'media'
-              ? 'Media tags label files in the library, so they can be found and filtered.'
-              : 'Screen tags label screens, so a group of them can be found and filtered.'}
+          {guidanceText(TAGS_EMPTY[scope], canCreate)}
         </EmptyState>
       </Card>
     );

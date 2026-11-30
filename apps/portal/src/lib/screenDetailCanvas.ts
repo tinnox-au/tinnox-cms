@@ -14,6 +14,8 @@ import {
  */
 
 export interface CanvasPreset {
+  /** What a list keys the preset by: the label is text, an id is not (LYX-04). */
+  readonly id: string;
   readonly label: string;
   readonly width: string;
   readonly height: string;
@@ -21,10 +23,10 @@ export interface CanvasPreset {
 
 /** The M0 presets. */
 export const CANVAS_PRESETS: readonly CanvasPreset[] = [
-  { label: 'Landscape 1920 × 1080', width: '1920', height: '1080' },
-  { label: 'Portrait 1080 × 1920', width: '1080', height: '1920' },
-  { label: 'Wide strip 3840 × 480', width: '3840', height: '480' },
-  { label: 'Tall column 640 × 1344', width: '640', height: '1344' },
+  { id: 'landscape', label: 'Landscape 1920 × 1080', width: '1920', height: '1080' },
+  { id: 'portrait', label: 'Portrait 1080 × 1920', width: '1080', height: '1920' },
+  { id: 'wide-strip', label: 'Wide strip 3840 × 480', width: '3840', height: '480' },
+  { id: 'tall-column', label: 'Tall column 640 × 1344', width: '640', height: '1344' },
 ];
 
 const SHAPE_FIELDS = ['width', 'height', 'useContentRect', 'defaultFit'] as const;

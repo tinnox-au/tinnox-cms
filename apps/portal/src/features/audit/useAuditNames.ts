@@ -4,7 +4,7 @@ import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import type { AuditNames, AuditTargetKind } from '../../lib/auditView.ts';
 import { mediaDisplayName } from '../../lib/mediaName.ts';
-import { memberName } from '../../lib/users.ts';
+import { memberLabel } from '../../lib/users.ts';
 
 interface Loaded {
   readonly names: ReadonlyMap<string, string>;
@@ -57,7 +57,7 @@ async function loadKind(kind: AuditTargetKind, signal: AbortSignal): Promise<Loa
     case 'membership': {
       const list = await api.listMemberNames(signal);
       return {
-        names: new Map(list.map((item) => [item.id.toLowerCase(), memberName(item)])),
+        names: new Map(list.map((item) => [item.id.toLowerCase(), memberLabel(item)])),
         members: new Map(list.map((item) => [item.id.toLowerCase(), item])),
       };
     }

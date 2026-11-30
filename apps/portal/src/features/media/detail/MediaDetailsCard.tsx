@@ -23,6 +23,7 @@ import {
   IconButton,
   Skeleton,
   SkeletonGroup,
+  Truncate,
   useToast,
 } from '../../../ui/index.ts';
 import './media-detail.css';
@@ -170,7 +171,7 @@ function UsageGroup({
               data-testid={`${testId}-link`}
             >
               <Icon icon={icon} size={16} />
-              <span className="tx-media-detail-usage__name">{item.name}</span>
+              <Truncate className="tx-media-detail-usage__name">{item.name}</Truncate>
             </Link>
           </li>
         ))}

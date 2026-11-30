@@ -22,6 +22,7 @@ import {
   MenuItem,
   StatusPill,
   Stepper,
+  Truncate,
   VisuallyHidden,
 } from '../../../ui/index.ts';
 import { MediaThumb } from '../../shared/index.ts';
@@ -128,13 +129,11 @@ export function SequenceTile({
       <div className="tx-playlist-editor-tile__body">
         <h3 className="tx-playlist-editor-tile__name">
           <VisuallyHidden>{`Item ${position} of ${count}: `}</VisuallyHidden>
-          <span className="tx-truncate" title={name}>
-            {name}
-          </span>
+          <Truncate>{name}</Truncate>
         </h3>
-        <p className="tx-playlist-editor-tile__meta tx-truncate">
+        <Truncate as="p" className="tx-playlist-editor-tile__meta">
           {item.source === 'app' ? appMetaLabel(item.app) : libraryMetaLabel(item.media)}
-        </p>
+        </Truncate>
 
         {notReady !== null && (
           <div className="tx-playlist-editor-tile__problem">
@@ -209,7 +208,7 @@ export function SequenceTile({
             >
               {FIT_CHOICES.map((choice) => (
                 <MenuItem
-                  key={choice.label}
+                  key={choice.id}
                   type="radio"
                   checked={choice.value === item.fit}
                   hint={choice.hint}

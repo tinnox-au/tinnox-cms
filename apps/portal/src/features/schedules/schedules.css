@@ -25,14 +25,11 @@
  */
 .tx-schedule-list__link {
   display: inline-block;
-  overflow: hidden;
   max-inline-size: 28ch;
   border-radius: 4px;
   color: var(--ink);
   text-decoration: none;
-  text-overflow: ellipsis;
   vertical-align: bottom;
-  white-space: nowrap;
 }
 
 .tx-schedule-list__link:hover {

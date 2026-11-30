@@ -15,13 +15,14 @@ import {
   Button,
   cx,
   ErrorNotice,
-  WriteErrorNotice,
   Icon,
   SearchField,
   Skeleton,
   SkeletonGroup,
   Spinner,
+  Truncate,
   VisuallyHidden,
+  WriteErrorNotice,
 } from '../../ui/index.ts';
 import './shared.css';
 import type { NewTagForm, TagsResource } from './useTags.ts';
@@ -241,7 +242,7 @@ export function TagChecklist({
                   className={cx('tx-shared-dot', `tx-shared-colour--${tag.colour}`)}
                   aria-hidden="true"
                 />
-                <span className="tx-shared-option__name">{tag.name}</span>
+                <Truncate className="tx-shared-option__name">{tag.name}</Truncate>
                 {state === 'some' && (
                   <span className="tx-shared-option__note">
                     <span aria-hidden="true">Some</span>
@@ -274,9 +275,9 @@ export function TagChecklist({
               >
                 {creating ? <Spinner /> : <Icon icon={Plus} size={16} />}
               </span>
-              <span className="tx-shared-option__name">
-                {creating ? 'Creating' : 'Create'} tag “{newName}”
-              </span>
+              <Truncate className="tx-shared-option__name">
+                {`${creating ? 'Creating' : 'Create'} tag “${newName}”`}
+              </Truncate>
             </li>
           )}
         </ul>

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
+  cx,
   Icon,
   IconButton,
   Menu,
@@ -8,7 +9,7 @@ import {
   MenuLabel,
   ModalSurface,
   Tooltip,
-  cx,
+  Truncate,
 } from '../ui/index.ts';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from '../ui/icons.ts';
 import {
@@ -64,7 +65,7 @@ function NavLinkRow({
         }}
       >
         <Icon icon={item.icon} size={sub ? 16 : 18} className="tx-nav__icon" />
-        <span className="tx-nav__label">{item.label}</span>
+        <Truncate className="tx-nav__label">{item.label}</Truncate>
         {item.planned === true && (
           <span className="tx-nav__planned">
             {/* Keeps the label and the pill apart in the link's accessible name. */}
@@ -101,7 +102,7 @@ function NavGroup({
         onClick={onToggle}
       >
         <Icon icon={item.icon} size={18} className="tx-nav__icon" />
-        <span className="tx-nav__label">{item.label}</span>
+        <Truncate className="tx-nav__label">{item.label}</Truncate>
         <Icon icon={ChevronDown} size={16} className="tx-nav__chevron" />
       </button>
       <ul id={listId} className="tx-nav__sub" role="list" hidden={!open}>
@@ -136,7 +137,7 @@ function NavGroupMenu({
               className={cx('tx-nav__item', holdsCurrent && 'tx-nav__item--holds-current')}
             >
               <Icon icon={item.icon} size={18} className="tx-nav__icon" />
-              <span className="tx-nav__label">{item.label}</span>
+              <Truncate className="tx-nav__label">{item.label}</Truncate>
             </button>
           </Tooltip>
         )}
@@ -264,9 +265,9 @@ export function Sidebar({
                 size={18}
                 className="tx-nav__icon"
               />
-              <span className="tx-nav__label">
+              <Truncate className="tx-nav__label">
                 {collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              </span>
+              </Truncate>
             </button>
           </Tooltip>
         </div>

@@ -1,6 +1,6 @@
 import type { WizardStepId, WizardStepView } from '../../../lib/screenWizard.ts';
 import { Check } from '../../../ui/icons.ts';
-import { Icon, VisuallyHidden } from '../../../ui/index.ts';
+import { Icon, Truncate, VisuallyHidden } from '../../../ui/index.ts';
 import './wizard.css';
 
 export interface WizardStepsProps {
@@ -19,7 +19,7 @@ function StepContent({ step }: { readonly step: WizardStepView }) {
       <span className="tx-screen-wizard__step-text">
         <VisuallyHidden>{step.position}: </VisuallyHidden>
         <span className="tx-screen-wizard__step-label">{step.label}</span>
-        <span className="tx-screen-wizard__step-note">{step.note}</span>
+        <Truncate className="tx-screen-wizard__step-note">{step.note}</Truncate>
       </span>
     </>
   );

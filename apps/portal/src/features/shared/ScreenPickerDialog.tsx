@@ -3,6 +3,7 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { isAbort, isApiRequestError } from '../../api/client.ts';
+import { guidanceText, PICKER_NO_SCREENS } from '../../lib/guidance.ts';
 import { assignedContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
@@ -259,9 +260,7 @@ export function ScreenPickerDialog({
               ) : undefined
             }
           >
-            {canAddScreen
-              ? 'Add a screen first, then come back to choose it.'
-              : 'An editor adds screens.'}
+            {guidanceText(PICKER_NO_SCREENS, canAddScreen)}
           </EmptyState>
         )}
         {state.status === 'ready' && displays.length > 0 && (

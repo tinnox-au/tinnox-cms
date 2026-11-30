@@ -115,6 +115,27 @@ with the player profile, which leaves out `region` and `landmark-one-main` for t
 in `PROFILES`; `e2e/support/player-screens.ts` is keyed by the player's `ScreenName`, so a new
 screen without a scan fails typecheck.
 
+**The width each accessibility suite scans** (step 42; TST-9, FE-7). The widths are written
+here because an axe result holds only at the width it was taken at.
+
+| Suite | Scans | Width |
+|---|---|---|
+| `e2e/11-accessibility.spec.ts` (full stack) | the routed pages and the dialogs it opens, in light and dark; the Viewer walk, in light only | 1280 x 900, the viewport of the e2e contexts (`e2e/support/contexts.ts`) |
+| `apps/portal/src/pages.a11y.test.tsx` (component project, no stack) | every page of `PAGE_ROUTES`, in the real shell with its navigation drawer, in light and dark, each opened on the small organisation of `pageScans.test-support.tsx` | the frame's width, 414 x 896 as measured on 2026-11-30 (Vitest's browser default; `vitest.config.ts` sets none) |
+| `apps/portal/src/shellScreens.a11y.test.tsx`, `dialogs.a11y.test.tsx` (component project) | the screens outside the route table; every modal and the navigation drawer | the same frame |
+| `playwright.layout.config.ts` (stackless) | the player's information screens | 1920 x 1080 (the player is a full screen) |
+
+The component width is measured, not assumed: each of the three component scan files has a test
+that calls `expectPhoneWidth` (`apps/portal/src/a11y.test-support.ts`), which fails when the frame
+is wider than `PHONE_MAX_WIDTH` (480 px), so a Vitest upgrade or a viewport setting that moves the
+frame to another width fails there instead of changing what the scans mean. Not scanned at all:
+the shell screens (sign-in, session check, errors, alert confirmation) at a desktop width, and the
+routed pages at a width between a phone and 1280 px. Of the shell screens only the Forbidden page
+is also scanned at 1280 x 900, by the Viewer walk. The page scans are keyed by `PagePath` and read
+`PAGE_ROUTES`, so a page added to `routes.manifest.ts` without one fails typecheck and the test
+that lists the manifest's pages; a component scan's name in `a11y-allowlist.json` is
+`component: page <name> (<scheme>)`.
+
 `integration/` gained the schedule routes in `session-csrf.test.ts` and the schedule
 probes in `cross-org.test.ts`; the API's own schedule tests are
 `apps/api/test/schedules.integration.test.ts`, and the database's are
@@ -143,6 +164,27 @@ no web storage), and `e2e/14-roles.spec.ts` checks that a Viewer gets no "Delete
 own tests are `apps/api/test/display-delete.integration.test.ts`; `cross-org.test.ts`,
 `audit-failure.test.ts`, `roles-matrix.test.ts` and `pairing-and-credentials.test.ts` gained
 its cases, and the database's are `packages/db/test/migration-0017.integration.test.ts`.
+
+What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
+review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
+service and is run by the stackless layout config as well as the full suite. Every method of
+the player's own `Screens`, in its own `index.html` and stylesheet, is called with generated
+texts (any length and script, long unbroken words) at generated windows from 192 x 96 to 3840 px
+a side; its text must stay inside the window, wrap instead of being cut, never start above the
+window, never overlap, and the pairing code must be whole without scrolling. Each built-in app,
+with generated settings its schema accepts, is drawn by the real `renderApp` in zones laid out
+as the stage lays them out (any canvas, content rectangle and rotation the display schema
+allows); its text must be drawn whole or reported as overflowing, and on a canvas of 16:9 or
+wider from 1280 x 384 up no line may be cut sideways and, for a Text message of up to five line
+feeds, it must be drawn whole. The generators are in
+`e2e/support/rendering.test-support.ts`, each with a self-check in the spec that it reaches the
+boundary its property is about, and the measurements in `e2e/support/rendering-probes.ts`
+compare rendered boxes, never a width a font decides. Zones under 24 px a side, and on the wide
+canvas messages of six line feeds or more (more lines than the last-resort size holds), are
+excluded by name and date in the spec. `e2e/support/stackless-player.ts` serves
+the player's page by request interception for this spec and for the stackless scans of
+`09-review-round-2.spec.ts`, whose FCU-01 case now draws the player's own screens instead of a
+copy of their markup.
 
 Component tests (`npm run test:component`, `apps/portal/src/**/*.test.tsx` in headless
 Chromium): every file first waits until the browser provider reaches its frame

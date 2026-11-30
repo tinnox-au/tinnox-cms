@@ -1,89 +1,100 @@
 import { useEffect, useState } from 'react';
 import { contrastRatio, composite, parseColour, type Rgb } from '../../lib/contrast.ts';
-import { cssVars, cx, Icon } from '../../ui/index.ts';
+import { cssVars, cx, Icon, Truncate } from '../../ui/index.ts';
 import { CircleCheck, CircleExclamationPoint } from '../../ui/icons.ts';
 import { Demo, Section } from './Section.tsx';
 
 interface TokenInfo {
-  readonly name: string;
+  /** The custom property, such as `--bg`: its own identity, and what a list keys it by. */
+  readonly variable: string;
   readonly use: string;
 }
 
-const COLOUR_GROUPS: readonly { readonly title: string; readonly tokens: readonly TokenInfo[] }[] =
-  [
-    {
-      title: 'Surfaces',
-      tokens: [
-        { name: '--bg', use: 'Page background, sidebar' },
-        { name: '--surface', use: 'Cards, tables, dialogs, inputs' },
-        { name: '--surface-2', use: 'Inset fill inside a card, hover rows' },
-        { name: '--surface-3', use: 'Control fill: search, segmented track' },
-        { name: '--neutral-bg', use: 'Skeletons, meter tracks' },
-        { name: '--glass', use: 'Sticky header' },
-        { name: '--scrim', use: 'Dialog backdrop' },
-      ],
-    },
-    {
-      title: 'Fills',
-      tokens: [
-        { name: '--fill', use: 'Secondary button, code, selected row' },
-        { name: '--fill-hover', use: 'Hover of the above' },
-        { name: '--fill-disabled', use: 'Disabled button' },
-      ],
-    },
-    {
-      title: 'Lines',
-      tokens: [
-        { name: '--line', use: 'Hairlines between rows' },
-        { name: '--line-strong', use: 'Dividers that must show' },
-        { name: '--line-control', use: 'Input and checkbox boundaries' },
-      ],
-    },
-    {
-      title: 'Text',
-      tokens: [
-        { name: '--ink', use: 'Primary text' },
-        { name: '--ink-2', use: 'Secondary text, placeholders' },
-        { name: '--ink-3', use: 'Disabled text only' },
-      ],
-    },
-    {
-      title: 'Accent',
-      tokens: [
-        { name: '--accent', use: 'Filled controls: primary button, checked box' },
-        { name: '--accent-hover', use: 'Hover of a filled control' },
-        { name: '--on-accent', use: 'Text on an accent fill' },
-        { name: '--link', use: 'Links, text buttons, active icons' },
-        { name: '--link-hover', use: 'Hover of a link' },
-        { name: '--nav-icon', use: 'Sidebar section icons' },
-        { name: '--focus', use: 'Focus ring, focused field border' },
-        { name: '--focus-halo', use: 'Soft ring around a focused field' },
-      ],
-    },
-    {
-      title: 'Status',
-      tokens: [
-        { name: '--ok', use: 'Ready, in sync, success' },
-        { name: '--ok-bg', use: 'Its tint' },
-        { name: '--ok-hover', use: 'A switch that is on, hovered' },
-        { name: '--warn', use: 'Processing, attention' },
-        { name: '--warn-bg', use: 'Its tint' },
-        { name: '--danger', use: 'Errors, destructive actions' },
-        { name: '--danger-bg', use: 'Its tint, destructive button fill' },
-        { name: '--on-danger', use: 'Text on a danger fill' },
-        { name: '--danger-text-hover', use: 'Destructive text button, hovered' },
-        { name: '--danger-solid-hover', use: 'Filled destructive button, hovered' },
-        { name: '--chip-pressed-hover', use: 'A pressed chip, hovered' },
-      ],
-    },
-    {
-      title: 'Tag colours',
-      tokens: ['teal', 'sky', 'slate', 'green', 'amber', 'red', 'violet', 'pink'].map((name) => ({
-        name: `--tag-${name}`,
-        use: 'Tag dot',
-      })),
-    },
-  ];
+const COLOUR_GROUPS: readonly {
+  readonly id: string;
+  readonly title: string;
+  readonly tokens: readonly TokenInfo[];
+}[] = [
+  {
+    id: 'surfaces',
+    title: 'Surfaces',
+    tokens: [
+      { variable: '--bg', use: 'Page background, sidebar' },
+      { variable: '--surface', use: 'Cards, tables, dialogs, inputs' },
+      { variable: '--surface-2', use: 'Inset fill inside a card, hover rows' },
+      { variable: '--surface-3', use: 'Control fill: search, segmented track' },
+      { variable: '--neutral-bg', use: 'Skeletons, meter tracks' },
+      { variable: '--glass', use: 'Sticky header' },
+      { variable: '--scrim', use: 'Dialog backdrop' },
+    ],
+  },
+  {
+    id: 'fills',
+    title: 'Fills',
+    tokens: [
+      { variable: '--fill', use: 'Secondary button, code, selected row' },
+      { variable: '--fill-hover', use: 'Hover of the above' },
+      { variable: '--fill-disabled', use: 'Disabled button' },
+    ],
+  },
+  {
+    id: 'lines',
+    title: 'Lines',
+    tokens: [
+      { variable: '--line', use: 'Hairlines between rows' },
+      { variable: '--line-strong', use: 'Dividers that must show' },
+      { variable: '--line-control', use: 'Input and checkbox boundaries' },
+    ],
+  },
+  {
+    id: 'text',
+    title: 'Text',
+    tokens: [
+      { variable: '--ink', use: 'Primary text' },
+      { variable: '--ink-2', use: 'Secondary text, placeholders' },
+      { variable: '--ink-3', use: 'Disabled text only' },
+    ],
+  },
+  {
+    id: 'accent',
+    title: 'Accent',
+    tokens: [
+      { variable: '--accent', use: 'Filled controls: primary button, checked box' },
+      { variable: '--accent-hover', use: 'Hover of a filled control' },
+      { variable: '--on-accent', use: 'Text on an accent fill' },
+      { variable: '--link', use: 'Links, text buttons, active icons' },
+      { variable: '--link-hover', use: 'Hover of a link' },
+      { variable: '--nav-icon', use: 'Sidebar section icons' },
+      { variable: '--focus', use: 'Focus ring, focused field border' },
+      { variable: '--focus-halo', use: 'Soft ring around a focused field' },
+    ],
+  },
+  {
+    id: 'status',
+    title: 'Status',
+    tokens: [
+      { variable: '--ok', use: 'Ready, in sync, success' },
+      { variable: '--ok-bg', use: 'Its tint' },
+      { variable: '--ok-hover', use: 'A switch that is on, hovered' },
+      { variable: '--warn', use: 'Processing, attention' },
+      { variable: '--warn-bg', use: 'Its tint' },
+      { variable: '--danger', use: 'Errors, destructive actions' },
+      { variable: '--danger-bg', use: 'Its tint, destructive button fill' },
+      { variable: '--on-danger', use: 'Text on a danger fill' },
+      { variable: '--danger-text-hover', use: 'Destructive text button, hovered' },
+      { variable: '--danger-solid-hover', use: 'Filled destructive button, hovered' },
+      { variable: '--chip-pressed-hover', use: 'A pressed chip, hovered' },
+    ],
+  },
+  {
+    id: 'tag-colours',
+    title: 'Tag colours',
+    tokens: ['teal', 'sky', 'slate', 'green', 'amber', 'red', 'violet', 'pink'].map((name) => ({
+      variable: `--tag-${name}`,
+      use: 'Tag dot',
+    })),
+  },
+];
 
 interface PairInfo {
   readonly fore: string;
@@ -145,7 +156,7 @@ const CONTRAST_PAIRS: readonly PairInfo[] = [
 
 const ALL_TOKENS = Array.from(
   new Set([
-    ...COLOUR_GROUPS.flatMap((group) => group.tokens.map((token) => token.name)),
+    ...COLOUR_GROUPS.flatMap((group) => group.tokens.map((token) => token.variable)),
     ...CONTRAST_PAIRS.flatMap((pair) => [pair.fore, pair.back]),
   ]),
 );
@@ -248,21 +259,21 @@ export function ColourSection() {
       lead="Components use colour only through these tokens. The values shown are the ones in effect now; switch the system between light and dark to see the other set."
     >
       {COLOUR_GROUPS.map((group) => (
-        <Demo key={group.title} title={group.title} layout="page">
+        <Demo key={group.id} title={group.title} layout="page">
           <ul className="tx-sg-swatches">
             {group.tokens.map((token) => (
-              <li key={token.name} className="tx-sg-swatch">
+              <li key={token.variable} className="tx-sg-swatch">
                 <span
                   className="tx-sg-swatch__chip"
-                  style={cssVars({ '--tx-sg-swatch': `var(${token.name})` })}
+                  style={cssVars({ '--tx-sg-swatch': `var(${token.variable})` })}
                   aria-hidden="true"
                 />
                 <span className="tx-sg-swatch__text">
-                  <span className="tx-mono tx-strong">{token.name}</span>
-                  <span className="tx-small tx-muted tx-truncate">{token.use}</span>
-                  <span className="tx-small tx-mono tx-truncate">
-                    {values.get(token.name) ?? ''}
-                  </span>
+                  <span className="tx-mono tx-strong">{token.variable}</span>
+                  <Truncate className="tx-small tx-muted">{token.use}</Truncate>
+                  <Truncate className="tx-small tx-mono">
+                    {values.get(token.variable) ?? ''}
+                  </Truncate>
                 </span>
               </li>
             ))}
@@ -281,72 +292,84 @@ export function ColourSection() {
 }
 
 const TYPE_STYLES: readonly {
+  readonly id: string;
   readonly name: string;
   readonly spec: string;
   readonly className: string;
   readonly sample: string;
 }[] = [
   {
+    id: 'numeral',
     name: 'Numeral',
     spec: '600, 44 / 48, -0.03em, tabular',
     className: 'tx-numeral',
     sample: '128',
   },
   {
+    id: 'page-title',
     name: 'Page title',
     spec: '700, 34 / 40, -0.022em (also tx-display)',
     className: 'tx-h1',
     sample: 'Media library',
   },
   {
+    id: 'card-title',
     name: 'Card title',
     spec: '600, 21 / 28, -0.01em',
     className: 'tx-h2',
     sample: 'Changes waiting',
   },
   {
+    id: 'heading',
     name: 'Heading',
     spec: '600, 15 / 20, -0.01em',
     className: 'tx-h3',
     sample: 'Assigned content',
   },
   {
+    id: 'row-title',
     name: 'Row title',
     spec: '500, 15 / 20, -0.01em',
     className: 'tx-row-title',
     sample: 'Reception PC monitor',
   },
   {
+    id: 'body',
     name: 'Body',
     spec: '400, 14 / 20, -0.005em',
     className: 'tx-body',
     sample: 'Editing or assigning changes nothing on a screen until it is pushed.',
   },
   {
+    id: 'body-strong',
     name: 'Body strong',
     spec: '600, 14 / 20, -0.005em',
     className: 'tx-body tx-strong',
     sample: 'Foyer welcome loop',
   },
   {
+    id: 'caption',
     name: 'Caption',
     spec: '400, 13 / 18 (tx-small; with tx-muted for secondary text)',
     className: 'tx-small tx-muted',
     sample: 'Last report 12 seconds ago',
   },
   {
+    id: 'label',
     name: 'Label',
     spec: '600, 12 / 16, ink-2 (tx-caption: group labels, table headers)',
     className: 'tx-caption',
     sample: 'Modified',
   },
   {
+    id: 'mono',
     name: 'Mono',
     spec: 'System monospace, for codes, ids and hashes',
     className: 'tx-mono',
     sample: 'K7QM-2XRD   9f2c41d0   publication.create',
   },
   {
+    id: 'tabular-numbers',
     name: 'Tabular numbers',
     spec: 'tx-num, for tables, counters and durations',
     className: 'tx-body tx-num',
@@ -364,7 +387,7 @@ export function TypographySection() {
       <Demo title="Scale" layout="stack">
         <dl className="tx-sg-type">
           {TYPE_STYLES.map((style) => (
-            <div key={style.name} className="tx-sg-type__row">
+            <div key={style.id} className="tx-sg-type__row">
               <dt className="tx-sg-type__spec">
                 <span className="tx-strong">{style.name}</span>
                 <span>{style.spec}</span>

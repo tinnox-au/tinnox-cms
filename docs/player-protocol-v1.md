@@ -461,6 +461,11 @@ that long and at least its ordinary backoff. A value above 10 minutes is read as
 This also holds when a media download gives up on a 429 (the next update attempt waits for it)
 and when a pairing code is about to expire (the code's deadline shortens only the ordinary backoff).
 A 5xx answer keeps the backoff even when it also carries `Retry-After`.
+Since 30 November 2026 the browser player's transport (`PlayerHttpApi`) also keeps the wait for
+each route (method and path pattern; every pairing poll is one route, and so is every media file):
+after any answer that carries `Retry-After`, the `503` of a lock wait included, no request to that
+route starts before that time, whichever part of the player asks, and the other routes are not
+held. A request starts at the later of that time and the caller's own backoff.
 
 ## 11. What was verified, and how
 

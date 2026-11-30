@@ -49,10 +49,11 @@ export function usePortalDocument(): void {
  * Results axe could not decide are printed, not failed, as in e2e. Every open dialog must also
  * have an accessible name (no entry excuses that), and `{ dialogOpen: true }` fails the scan
  * when none is open, as in e2e.
- * Component scans are made in shellScreens.a11y.test.tsx and dialogs.a11y.test.tsx: the check in
- * the first that every `component:` entry of the allow-list names a scan reads both tables
- * (SCANS there, DIALOG_SCANS in dialogScans.test-support.tsx). A scan in another file adds its
- * names to that check first.
+ * Component scans are made in shellScreens.a11y.test.tsx, dialogs.a11y.test.tsx and
+ * pages.a11y.test.tsx: the check in the first that every `component:` entry of the allow-list
+ * names a scan reads all three tables (SCANS there, DIALOG_SCANS in dialogScans.test-support.tsx,
+ * PAGE_SCANS in pageScans.test-support.tsx). A scan in another file adds its names to that check
+ * first. All three run at the frame's width, which `expectPhoneWidth` measures.
  */
 export async function expectAccessible(
   name: string,
@@ -72,6 +73,27 @@ export async function expectAccessible(
   }
   for (const line of verdict.allowed) console.log(`allowed by tests/a11y-allowlist.json: ${line}`);
   expect(verdict.report, verdict.reportMessage).toEqual([]);
+}
+
+/**
+ * The width of the test frame, in CSS pixels, as the browser reports it now: the width every
+ * component scan is made at. Vitest's browser mode sets it (its source says 414 px; nothing in
+ * vitest.config.ts overrides it), and it is measured here, not assumed, so a Vitest upgrade
+ * that changes it fails `expectPhoneWidth` instead of silently scanning another width.
+ */
+export function frameWidth(): number {
+  return window.innerWidth;
+}
+
+/** The widest frame that counts as a phone: wider than the widest phones, narrower than a tablet. */
+export const PHONE_MAX_WIDTH = 480;
+
+/** Fails unless the test frame is a phone width: the component scans claim to be made at one. */
+export function expectPhoneWidth(): void {
+  expect(
+    frameWidth(),
+    `the component scans run in a ${String(frameWidth())} px frame, no longer a phone width (at most ${String(PHONE_MAX_WIDTH)} px): set the viewport in vitest.config.ts, and say in tests/README.md which width each suite scans`,
+  ).toBeLessThanOrEqual(PHONE_MAX_WIDTH);
 }
 
 /** Shows the test frame in a colour scheme; null returns to the browser's own. */

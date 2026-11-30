@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useLoad, type LoadState } from '../../hooks/useLoad.ts';
+import { guidanceText, LAYOUTS_EMPTY } from '../../lib/guidance.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import {
   bandLabel,
@@ -26,6 +27,7 @@ import {
 import {
   Button,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   ErrorNotice,
   Icon,
@@ -35,8 +37,8 @@ import {
   MenuSeparator,
   NameCell,
   SearchField,
+  Truncate,
   useToast,
-  type DataTableColumn,
 } from '../../ui/index.ts';
 import { elementByTestId, rowByTestId } from '../shared/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
@@ -107,9 +109,9 @@ export function LayoutsPage() {
       cell: (layout) => {
         const main = layout.zones[0]?.playlist;
         return main === undefined ? null : (
-          <Link className="tx-layout-list__link" to={`/playlists/${main.id}`} title={main.name}>
+          <Truncate as={Link} className="tx-layout-list__link" to={`/playlists/${main.id}`}>
             {main.name}
-          </Link>
+          </Truncate>
         );
       },
     },
@@ -242,9 +244,7 @@ export function LayoutsPage() {
             title="No layouts yet"
             action={canCreate ? createButton('lg') : undefined}
           >
-            {canCreate
-              ? 'A layout splits a screen into a main zone and a band along the bottom, each with its own playlist.'
-              : 'An editor creates layouts.'}
+            {guidanceText(LAYOUTS_EMPTY, canCreate)}
           </EmptyState>
         </div>
         {dialogs}

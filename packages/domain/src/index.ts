@@ -9,3 +9,4 @@ export * from './layout.ts';
 export * from './push.ts';
 export * from './delivery-state.ts';
 export * from './permissions.ts';
+export * from './viewer-wording.ts';

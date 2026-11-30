@@ -2,9 +2,10 @@
  * Accessibility scans of the portal's modals (adoption plan step 40, FE-7): each dialog of
  * dialogScans.test-support.tsx opened in its first state, and the phone-width navigation drawer,
  * in light and dark, with the rule set, allow-list and dialog-name check of the e2e scans
- * (a11y.test-support.ts). The frame is 414 px wide, a phone, so the dialogs are the bottom sheets
- * a phone shows. The routed pages and the four dialogs the e2e sweep opens are in
- * tests/e2e/11-accessibility.spec.ts.
+ * (a11y.test-support.ts). The frame is a phone width (the first test below measures it, and
+ * a11y.test-support.ts says which), so the dialogs are the bottom sheets a phone shows. The routed
+ * pages are scanned at the same width in pages.a11y.test.tsx, and at 1280 x 900, with the four
+ * dialogs the e2e sweep opens, in tests/e2e/11-accessibility.spec.ts.
  *
  * Which dialogs exist is not written down here: the files of apps/portal/src that render
  * `<Dialog>`, `<ConfirmDialog>` or `<ModalSurface>` are read and their modals counted, and a file
@@ -13,7 +14,12 @@
  */
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { emulateColorScheme, expectAccessible, usePortalDocument } from './a11y.test-support.ts';
+import {
+  emulateColorScheme,
+  expectAccessible,
+  expectPhoneWidth,
+  usePortalDocument,
+} from './a11y.test-support.ts';
 import { DIALOG_SCANS, DIALOG_SCAN_NAMES, type DialogScan } from './dialogScans.test-support.tsx';
 import './styles/index.css';
 
@@ -80,6 +86,10 @@ afterAll(async () => {
 });
 
 describe('every modal of the portal has a scan (FE-7)', () => {
+  it('scans at a phone width, measured in the frame (TST-9)', () => {
+    expectPhoneWidth();
+  });
+
   it('scans no dialog twice under one name', () => {
     const names = SCANS.map((scan) => scan.name);
     expect(names.length).toBe(new Set(names).size);

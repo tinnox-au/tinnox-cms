@@ -53,6 +53,15 @@ export interface ComponentScanOptions {
 /** A component scan's full name: COMPONENT_SCAN_PREFIX keeps its allow-list entries out of e2e's. */
 const scanName = (name: string): string => `${COMPONENT_SCAN_PREFIX}${name}`;
 
+/** How often one scan is made again because the page moved while axe ran, before it fails. */
+const MAX_SCANS = 5;
+
+/** The two listener methods the scan uses, typed here because this file has no DOM library. */
+interface FrameEvents {
+  addEventListener(type: string, listener: () => void, capture: boolean): void;
+  removeEventListener(type: string, listener: () => void, capture: boolean): void;
+}
+
 /**
  * Scans the test's frame as it is now with the portal profile and judges the result. The scan is
  * named `component: <name>`, the name its allow-list entries use. axe runs in the frame: its
@@ -66,27 +75,54 @@ const axeScan: BrowserCommand<[name: string, options?: ComponentScanOptions]> = 
   const where = scanName(name);
   const entries = readEntries();
   const frame = await context.frame();
-  // Measure the settled page, as the e2e helper does: only short entrance animations are waited
-  // for, not endless ones (a busy spinner). The frame is typed without the DOM library here
-  // (the root tsconfig compiles this file), hence the casts.
-  await frame.waitForFunction(() => {
-    const doc = (globalThis as unknown as { document: { getAnimations(): FrameAnimation[] } })
-      .document;
-    return doc.getAnimations().every((animation) => {
-      const end = animation.effect?.getComputedTiming().endTime;
-      return animation.playState !== 'running' || typeof end !== 'number' || end > 2_000;
-    });
-  });
   if (!(await frame.evaluate(() => 'axe' in globalThis))) {
     await frame.addScriptTag({ content: axeCore.source });
   }
-  const result = await frame.evaluate(
-    async (options) =>
-      (globalThis as unknown as { axe: { run(context: string, o: unknown): Promise<AxeRun> } }).axe
+  // Measure the settled page, as the e2e helper does: only short entrance animations are waited
+  // for, not endless ones (a busy spinner). The frame is typed without the DOM library here
+  // (the root tsconfig compiles this file), hence the casts.
+  // Settling and scanning are two steps, and the page can move between them: a list answers, a
+  // button stops being disabled, and axe then measures its label part-way through the colour
+  // transition, which reads as a contrast failure on one run in several (the media details page
+  // in dark, pull request 67). So the scan listens for a transition or animation that starts
+  // while axe runs, and such a scan is made again on the page as it then settles.
+  let result: AxeRun | undefined;
+  for (let scan = 1; result === undefined; scan += 1) {
+    await frame.waitForFunction(() => {
+      const doc = (globalThis as unknown as { document: { getAnimations(): FrameAnimation[] } })
+        .document;
+      return doc.getAnimations().every((animation) => {
+        const end = animation.effect?.getComputedTiming().endTime;
+        return animation.playState !== 'running' || typeof end !== 'number' || end > 2_000;
+      });
+    });
+    const run = await frame.evaluate(async (options) => {
+      const page = globalThis as unknown as {
+        axe: { run(context: string, o: unknown): Promise<AxeRun> };
+        document: FrameEvents;
+      };
+      let moved = false;
+      const note = (): void => {
+        moved = true;
+      };
+      page.document.addEventListener('transitionrun', note, true);
+      page.document.addEventListener('animationstart', note, true);
+      try {
         // The whole document: the landmark rules judge the page, not one container.
-        .run('html', options),
-    axeRunOptions('portal'),
-  );
+        const result = await page.axe.run('html', options);
+        return { result, moved };
+      } finally {
+        page.document.removeEventListener('transitionrun', note, true);
+        page.document.removeEventListener('animationstart', note, true);
+      }
+    }, axeRunOptions('portal'));
+    if (!run.moved) result = run.result;
+    else if (scan === MAX_SCANS) {
+      throw new Error(
+        `${where}: the page was still changing during each of ${String(MAX_SCANS)} scans (a transition or animation started while axe ran), so no scan measured a settled page. Wait in the test for the state the scan is about before calling expectAccessible.`,
+      );
+    }
+  }
   // Only the verdict goes back to the test, not axe's whole result.
   return {
     where,

@@ -16,6 +16,7 @@ import { cx } from './cx.ts';
 import { Icon } from './Icon.tsx';
 import { ArrowDown, ArrowUp, ChevronsUpDown } from './icons.ts';
 import { Skeleton } from './Skeleton.tsx';
+import { Truncate } from './Truncate.tsx';
 
 export interface DataTableColumn<T> {
   readonly id: string;
@@ -398,30 +399,52 @@ export interface NameCellProps {
   readonly to?: string;
   /** A Thumb with `size="sm"`, or another 44 px lead element. */
   readonly media?: ReactNode;
-  /** A second, quieter line: a description, a file name, a site. */
-  readonly meta?: ReactNode;
+  /**
+   * A second, quieter line of plain text: a description, a file name, a site. It is cut short
+   * at the cell's width (<Truncate>), so it is also its own `title`. Give `{ text, ... }` for
+   * text that needs a class or an attribute of its own.
+   */
+  readonly meta?: string | NameCellMetaText | undefined;
+  /**
+   * A second line that is not one line of text (a failure note that wraps, a short label). It
+   * is laid out by its own styles and never cut with an ellipsis; `meta` and `metaNode` are
+   * not both given.
+   */
+  readonly metaNode?: ReactNode;
+}
+
+/** Plain second-line text with a class or an attribute of its own. */
+export interface NameCellMetaText {
+  readonly text: string;
+  readonly className?: string;
+  /** `no` for text a translation service must leave alone, such as an e-mail address. */
+  readonly translate?: 'no';
 }
 
 /** The first data cell of a row: thumbnail, the name as the row's link, an optional second line. */
-export function NameCell({ name, to, media, meta }: NameCellProps) {
+export function NameCell({ name, to, media, meta, metaNode }: NameCellProps) {
+  const metaText = typeof meta === 'string' ? { text: meta } : meta;
   return (
     <div className="tx-namecell">
       {media}
       <div className="tx-namecell__text">
         {to === undefined ? (
-          <span className="tx-namecell__name" title={name}>
-            {name}
-          </span>
+          <Truncate className="tx-namecell__name">{name}</Truncate>
         ) : (
-          <Link className="tx-namecell__name" to={to} title={name}>
+          <Truncate as={Link} className="tx-namecell__name" to={to}>
             {name}
-          </Link>
+          </Truncate>
         )}
-        {meta !== undefined && (
-          // A plain-text second line (a description) is cut short too; give it the same `title`.
-          <span className="tx-namecell__meta" title={typeof meta === 'string' ? meta : undefined}>
-            {meta}
-          </span>
+        {metaText !== undefined && (
+          <Truncate
+            className={cx('tx-namecell__meta', metaText.className)}
+            {...(metaText.translate === undefined ? {} : { translate: metaText.translate })}
+          >
+            {metaText.text}
+          </Truncate>
+        )}
+        {metaNode !== undefined && (
+          <span className="tx-namecell__meta tx-namecell__meta--node">{metaNode}</span>
         )}
       </div>
     </div>

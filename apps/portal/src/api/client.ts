@@ -140,6 +140,14 @@ export function errorFromResponse(
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * The browser's fetch, the one place portal code reaches it (SCR-01; lint, eslint.config.js
+ * TRANSPORT_FILES): every request goes through the client this module makes, so every retry
+ * decision and the member check on a token refresh stay in one place. Uploads go through
+ * uploadMedia (upload.ts), the one XMLHttpRequest.
+ */
+export const browserFetch: FetchLike = (input, init) => fetch(input, init);
+
 export interface ApiClientDeps {
   readonly fetch: FetchLike;
   /** Called when the API says the session is missing or has ended. */
@@ -151,7 +159,21 @@ export interface ApiClientDeps {
    * as another person in this browser); the session reloads and the portal starts again.
    */
   readonly onSessionChanged?: () => void;
+  /**
+   * Called when an answer is one this build of the portal may not be able to read: a response it
+   * cannot parse (`invalid_response`), or a 400 on one of the three whole-document PUTs, which a
+   * tab opened before step 41c answers for want of `expectedUpdatedAt` (EAX-10). The shell then
+   * looks at the page the server serves, so the notice to reload shows at the moment of failure.
+   */
+  readonly onUnreadableResponse?: () => void;
 }
+
+/** `/api/playlists/:id` and the other whole-document PUTs, as one pattern. */
+const WHOLE_DOCUMENT_PUT = new RegExp(
+  `^(?:${[ROUTES.playlistPattern, ROUTES.schedulePattern, ROUTES.layoutPattern]
+    .map((pattern) => pattern.replace(':id', '[^/?]+'))
+    .join('|')})$`,
+);
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -232,7 +254,14 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   }
 
   /** A 401 returns the person to sign-in; a refusal by role reloads the session. */
-  function noticeRefusal(error: ApiRequestError, path: string): void {
+  function noticeRefusal(error: ApiRequestError, options: RequestOptions): void {
+    const { path } = options;
+    if (
+      error.code === 'invalid_response' ||
+      (error.status === 400 && options.method === 'PUT' && WHOLE_DOCUMENT_PUT.test(path))
+    ) {
+      deps.onUnreadableResponse?.();
+    }
     if (error.status === 401) {
       if (path !== ROUTES.session) notifyUnauthenticated();
     } else if (isRoleRefusal(error)) {
@@ -332,16 +361,26 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
         try {
           return await send(options, now);
         } catch (retryError) {
-          if (isApiRequestError(retryError)) noticeRefusal(retryError, options.path);
+          if (isApiRequestError(retryError)) noticeRefusal(retryError, options);
           throw retryError;
         }
       }
-      noticeRefusal(error, options.path);
+      noticeRefusal(error, options);
       throw error;
     }
   }
 
+  /** Reads a 2xx body; one this build cannot read also asks the shell to look for a new build. */
   function parseBody<T>(text: string, schema: z.ZodType<T>, status: number): T {
+    try {
+      return parseBodyOf(text, schema, status);
+    } catch (error) {
+      if (isApiRequestError(error)) deps.onUnreadableResponse?.();
+      throw error;
+    }
+  }
+
+  function parseBodyOf<T>(text: string, schema: z.ZodType<T>, status: number): T {
     let json: unknown;
     try {
       json = JSON.parse(text);

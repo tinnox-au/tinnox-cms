@@ -3,6 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBlocker } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useLoad, type LoadState } from '../../../hooks/useLoad.ts';
+import {
+  FOLDER_NO_FILES,
+  guidanceText,
+  MEDIA_EMPTY,
+  MEDIA_KIND_EMPTY,
+} from '../../../lib/guidance.ts';
 import { formatBytes, formatTimestamp } from '../../../lib/format.ts';
 import { applyListView } from '../../../lib/listView.ts';
 import { meterFraction, meterTone } from '../../../lib/meter.ts';
@@ -321,13 +327,11 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
           name={mediaDisplayName(media)}
           to={`/media/${media.id}`}
           media={<MediaThumb media={media} size="sm" />}
-          meta={
-            media.status === 'failed' ? (
-              <MediaFailureNote media={media} readOnly={!canWrite} />
-            ) : summaryLine(media) === '' ? undefined : (
-              <span className="tx-media-library__summary">{summaryLine(media)}</span>
-            )
-          }
+          {...(media.status === 'failed'
+            ? { metaNode: <MediaFailureNote media={media} readOnly={!canWrite} /> }
+            : summaryLine(media) === ''
+              ? {}
+              : { meta: { text: summaryLine(media), className: 'tx-media-library__summary' } })}
         />
       ),
     },
@@ -417,9 +421,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
       case 'library_empty':
         return (
           <EmptyState variant="inline" icon={Images} title="No media yet" action={addButton('md')}>
-            {canWrite
-              ? 'Upload an image or a video to start building a playlist. You can also drop files anywhere on this page.'
-              : 'An editor adds media.'}
+            {guidanceText(MEDIA_EMPTY, canWrite)}
           </EmptyState>
         );
       case 'kind_empty':
@@ -430,11 +432,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             title={`No ${libraryNoun(kind, 2)} yet`}
             action={addButton('md')}
           >
-            {!canWrite
-              ? 'An editor adds media.'
-              : kind === 'video'
-                ? 'Upload an MP4 video (H.264) and it appears here once the server has checked it.'
-                : 'Upload a JPEG or PNG image and it appears here once the server has checked it.'}
+            {guidanceText(MEDIA_KIND_EMPTY[kind === 'video' ? 'video' : 'image'], canWrite)}
           </EmptyState>
         );
       case 'folder_missing':
@@ -456,9 +454,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             title={`No ${libraryNoun(kind, 2)} in this folder`}
             action={clear('Show all folders')}
           >
-            {canWrite
-              ? 'Choose files in the library and use Move to folder to put them here.'
-              : undefined}
+            {guidanceText(FOLDER_NO_FILES, canWrite)}
           </EmptyState>
         );
       case 'no_match':

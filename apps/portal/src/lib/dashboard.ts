@@ -26,6 +26,7 @@ import {
   type ScreenStatusKind,
   type ScreenStatusTone,
 } from './screenStatus.ts';
+import { DASHBOARD_NO_SCREENS, guidanceLine, PUSH_CARD, SETUP_PUSH_STEP } from './guidance.ts';
 import { SCREEN_STATUS_FILTERS, type ScreenStatusFilter } from './screensList.ts';
 
 // ---------------------------------------------------------------------------
@@ -128,12 +129,10 @@ const COUNTER_TEXT: { readonly [K in ScreenStatusGroup]: CounterText } = {
 
 /**
  * The Screens card while the organisation has no screen: what to do for a role that sets up
- * screens (`screen.setup`), who does it for one that cannot.
+ * screens (`screen.setup`), who does it for one that cannot (`DASHBOARD_NO_SCREENS`).
  */
 export function screensEmptyText(canSetup: boolean): string {
-  return canSetup
-    ? 'Add a screen and pair its player. What the player reports then shows here.'
-    : 'An editor adds screens and pairs their players. What the players report then shows here.';
+  return guidanceLine(DASHBOARD_NO_SCREENS, canSetup);
 }
 
 /**
@@ -333,9 +332,7 @@ export function setupProgress(input: SetupInput, can: SetupAllowed = ALL_ALLOWED
     {
       id: 'push',
       title: 'Push a playlist',
-      text: can.push
-        ? 'Put media in a playlist, assign it to a screen, then push.'
-        : 'An editor or admin pushes.',
+      text: guidanceLine(SETUP_PUSH_STEP, can.push),
       doneText: 'A playlist has been pushed to a screen.',
       done: input.pushed,
       action: input.pushed ? null : pushAction(),
@@ -393,7 +390,6 @@ export interface PushOverview {
  * the texts for someone who waits for an editor to push.
  */
 export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true): PushOverview {
-  const whoPushes = canPush ? 'you push' : 'an editor pushes';
   const pendingRows = plan.items.filter((row) => isPushPending(row.state));
   const pending = pendingRows.length;
   const blocked = plan.items.filter((row) => row.state === 'blocked').length;
@@ -406,7 +402,7 @@ export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true):
   if (pending > 0) {
     state = 'changes';
     headline = pending === 1 ? 'screen has changes waiting' : 'screens have changes waiting';
-    text = `Nothing changes on a screen until ${whoPushes}.`;
+    text = guidanceLine(PUSH_CARD.changes, canPush);
   } else if (blocked > 0) {
     state = 'blocked_only';
     headline = 'No changes can be pushed';
@@ -414,15 +410,11 @@ export function pushOverview(plan: PushPlanResponse, limit = 3, canPush = true):
   } else if (plan.items.length === 0) {
     state = 'no_screens';
     headline = 'Nothing to push yet';
-    text = canPush
-      ? 'Add a screen and assign a playlist, a schedule or a layout to it. Its changes then wait here until you push.'
-      : 'An editor adds screens and assigns content. Changes then wait here until an editor pushes.';
+    text = guidanceLine(PUSH_CARD.no_screens, canPush);
   } else if (assigned === 0) {
     state = 'nothing_assigned';
     headline = 'Nothing to push yet';
-    text = canPush
-      ? 'Assign a playlist, a schedule or a layout to a screen. Its changes then wait here until you push.'
-      : 'An editor assigns a playlist, a schedule or a layout to a screen. Its changes then wait here until an editor pushes.';
+    text = guidanceLine(PUSH_CARD.nothing_assigned, canPush);
   } else {
     state = 'up_to_date';
     headline = 'Everything is up to date';

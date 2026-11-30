@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { cx } from './cx.ts';
 import { Icon } from './Icon.tsx';
 import { ChevronLeft, ChevronRight } from './icons.ts';
+import { Truncate } from './Truncate.tsx';
 
 export interface BackLinkProps {
   /** In-app route of the list this page belongs to. */
@@ -51,9 +52,12 @@ export function Breadcrumb({ items, className }: BreadcrumbProps) {
                   {item.label}
                 </Link>
               ) : (
-                <span className="tx-breadcrumb__current" aria-current={last ? 'page' : undefined}>
+                <Truncate
+                  className="tx-breadcrumb__current"
+                  aria-current={last ? 'page' : undefined}
+                >
                   {item.label}
-                </span>
+                </Truncate>
               )}
             </li>
           );

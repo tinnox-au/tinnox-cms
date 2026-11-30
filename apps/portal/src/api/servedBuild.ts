@@ -1,0 +1,32 @@
+import { buildIdOfPage } from '../lib/buildId.ts';
+import { browserFetch, type FetchLike } from './client.ts';
+
+/** The page every address of the portal answers with, which carries the build id. */
+const PORTAL_PAGE = '/';
+
+/** How much of the page is read: the id is in the head, which is a few kilobytes at most. */
+const MAX_PAGE_CHARS = 256 * 1024;
+
+/**
+ * The build id of the page the server serves now, or null when it serves none (a development
+ * server, a proxy's error page, an answer that is not a page). Reads the page itself, not the
+ * API: it needs no route, and it asks the same server that holds the files a reload would load.
+ * A failed read throws as `network_error` would not: the caller (useNewerBuild) treats a
+ * failure as "no news" and asks again later.
+ */
+export async function loadServedBuildId(
+  signal: AbortSignal,
+  fetcher: FetchLike = browserFetch,
+): Promise<string | null> {
+  const response = await fetcher(PORTAL_PAGE, {
+    method: 'GET',
+    headers: { accept: 'text/html' },
+    credentials: 'omit',
+    // The page is the thing that must not come from a cache: that is how a release shows.
+    cache: 'no-store',
+    signal,
+  });
+  if (!response.ok) return null;
+  const html = (await response.text()).slice(0, MAX_PAGE_CHARS);
+  return buildIdOfPage(html);
+}
