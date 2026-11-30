@@ -50,13 +50,13 @@ None.
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
-| CMS-34 | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | Michael 30 Nov | - | 30 Nov |
 
 ## In progress
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
+| CMS-34 | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | Michael 30 Nov | - | 1 Dec |
 
 ## In review
 
