@@ -396,18 +396,33 @@ function staticImportGraph(entry: string): string[] {
 }
 
 describe('the stackless layout checks (CHK-9)', { timeout: 30_000 }, () => {
-  it("load the API's configuration but not its test harness", () => {
-    // The one spec file tests/playwright.layout.config.ts matches. The harness loads buildApp,
-    // sharp and the root .env: a break there would fail a check about layout.
-    const loaded = staticImportGraph('tests/e2e/09-review-round-2.spec.ts');
-    expect(loaded).toEqual(
+  // The spec files tests/playwright.layout.config.ts matches, as its testMatch names them.
+  const layoutSpecs = [
+    ...readFileSync(join(repoRoot, 'tests', 'playwright.layout.config.ts'), 'utf8').matchAll(
+      /'([\w.-]+\.spec\.ts)'/g,
+    ),
+  ].map((match) => `tests/e2e/${match[1] ?? ''}`);
+
+  it('match the review spec and the rendering properties', () => {
+    expect(layoutSpecs).toEqual([
+      'tests/e2e/09-review-round-2.spec.ts',
+      'tests/e2e/17-rendering-properties.spec.ts',
+    ]);
+  });
+
+  it("load the API's configuration at most, never its test harness", () => {
+    // The harness loads buildApp, sharp and the root .env: a break there would fail a check about
+    // layout. The review spec loads the API's configuration through support/stack.ts.
+    expect(staticImportGraph('tests/e2e/09-review-round-2.spec.ts')).toEqual(
       expect.arrayContaining(['tests/e2e/support/stack.ts', 'apps/api/src/config.ts']),
     );
-    expect(
-      loaded,
-      "the layout spec must not load the API's test harness: import RUNTIME_ENV_NAMES from " +
-        "'@tinnox/api/test-support/runtime-env', and keep tests/e2e/support/stack.ts and its " +
-        "imports off '@tinnox/api/test-support'",
-    ).not.toContain('apps/api/test/support.ts');
+    for (const spec of layoutSpecs) {
+      expect(
+        staticImportGraph(spec),
+        `${spec} must not load the API's test harness: import RUNTIME_ENV_NAMES from ` +
+          "'@tinnox/api/test-support/runtime-env', and keep tests/e2e/support/stack.ts and its " +
+          "imports off '@tinnox/api/test-support'",
+      ).not.toContain('apps/api/test/support.ts');
+    }
   });
 });

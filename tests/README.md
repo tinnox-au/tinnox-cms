@@ -165,6 +165,27 @@ own tests are `apps/api/test/display-delete.integration.test.ts`; `cross-org.tes
 `audit-failure.test.ts`, `roles-matrix.test.ts` and `pairing-and-credentials.test.ts` gained
 its cases, and the database's are `packages/db/test/migration-0017.integration.test.ts`.
 
+What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
+review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
+service and is run by the stackless layout config as well as the full suite. Every method of
+the player's own `Screens`, in its own `index.html` and stylesheet, is called with generated
+texts (any length and script, long unbroken words) at generated windows from 192 x 96 to 3840 px
+a side; its text must stay inside the window, wrap instead of being cut, never start above the
+window, never overlap, and the pairing code must be whole without scrolling. Each built-in app,
+with generated settings its schema accepts, is drawn by the real `renderApp` in zones laid out
+as the stage lays them out (any canvas, content rectangle and rotation the display schema
+allows); its text must be drawn whole or reported as overflowing, and on a canvas of 16:9 or
+wider from 1280 x 384 up no line may be cut sideways and, for a Text message of up to five line
+feeds, it must be drawn whole. The generators are in
+`e2e/support/rendering.test-support.ts`, each with a self-check in the spec that it reaches the
+boundary its property is about, and the measurements in `e2e/support/rendering-probes.ts`
+compare rendered boxes, never a width a font decides. Zones under 24 px a side, and on the wide
+canvas messages of six line feeds or more (more lines than the last-resort size holds), are
+excluded by name and date in the spec. `e2e/support/stackless-player.ts` serves
+the player's page by request interception for this spec and for the stackless scans of
+`09-review-round-2.spec.ts`, whose FCU-01 case now draws the player's own screens instead of a
+copy of their markup.
+
 Component tests (`npm run test:component`, `apps/portal/src/**/*.test.tsx` in headless
 Chromium): every file first waits until the browser provider reaches its frame
 (`apps/portal/src/componentTests.setup.ts`, registered as `setupFiles` of the `component`
