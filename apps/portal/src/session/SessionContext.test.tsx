@@ -1,7 +1,15 @@
 import type { SessionResponse } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render } from 'vitest-browser-react';
+import { cleanup, render } from 'vitest-browser-react';
 import { ApiRequestError } from '../api/client.ts';
+import {
+  addressNow,
+  arriveAt,
+  atPage,
+  bindTestRouter,
+  restoreAddress,
+  walkBackAndForward,
+} from '../lib/urlMarker.test-support.ts';
 import { SESSION_REFRESH_MIN_MS, SessionProvider, useSessionState } from './SessionContext.tsx';
 import { sessionFor } from './session.test-support.tsx';
 
@@ -129,6 +137,77 @@ describe('SessionProvider after ?authError=', () => {
     );
     await expect.element(screen.getByTestId('auth-error')).toHaveTextContent('no_membership');
     expect(window.location.search).toBe('?keep=1');
+  });
+});
+
+/** What the sign-in screen is given: the reason and the failure code, both. */
+function AnonymousProbe() {
+  const { state } = useSessionState();
+  return (
+    <p data-testid="anonymous">
+      {state.status === 'anonymous' ? `${state.reason}|${state.authError ?? 'none'}` : state.status}
+    </p>
+  );
+}
+
+// UTX-05 (step 42a): each marker the session load reads is acted on once, is gone from the address
+// and from the router's copy of it, is not found again by a reload, and is not in the history.
+describe.each([
+  {
+    marker: 'state=signed_out',
+    arrival: '?keep=1&state=signed_out',
+    cleaned: '?keep=1',
+    first: 'signed_out|none',
+  },
+  {
+    marker: 'authError=no_membership',
+    arrival: '?keep=1&authError=no_membership',
+    cleaned: '?keep=1',
+    first: 'none|no_membership',
+  },
+])('SessionProvider reads ?$marker once (UTX-05)', ({ arrival, cleaned, first }) => {
+  let started = '';
+  let stop: (() => void) | null = null;
+
+  beforeEach(() => {
+    started = addressNow();
+    loadSession.mockReset();
+    loadSession.mockResolvedValue({ authenticated: false });
+  });
+
+  afterEach(async () => {
+    await cleanup();
+    stop?.();
+    stop = null;
+    restoreAddress(started);
+  });
+
+  it.each([
+    { how: 'before a router exists', router: false },
+    { how: 'through the router', router: true },
+  ])('acts on it once and leaves no trace, $how', async ({ router }) => {
+    const { before, entries } = arriveAt(atPage(arrival));
+    if (router) stop = bindTestRouter().stop;
+
+    const screen = await render(
+      <SessionProvider>
+        <AnonymousProbe />
+      </SessionProvider>,
+    );
+    await expect.element(screen.getByTestId('anonymous')).toHaveTextContent(first);
+    await expect.poll(addressNow).toBe(atPage(cleaned));
+    expect(window.history.length).toBe(entries);
+
+    // A reload loads the address as it is now: the marker is not acted on again.
+    await cleanup();
+    const reloaded = await render(
+      <SessionProvider>
+        <AnonymousProbe />
+      </SessionProvider>,
+    );
+    await expect.element(reloaded.getByTestId('anonymous')).toHaveTextContent('none|none');
+
+    expect(await walkBackAndForward()).toEqual({ back: before, forward: atPage(cleaned) });
   });
 });
 

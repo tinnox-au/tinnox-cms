@@ -1,4 +1,5 @@
 import { AUTH_ERROR_CODES, type AuthErrorCode } from '@tinnox/contracts';
+import { consumeUrlMarker } from './urlMarker.ts';
 
 /** The query parameter the API's sign-in callback adds to the portal root after a failure. */
 const AUTH_ERROR_PARAM = 'authError';
@@ -20,16 +21,12 @@ function isAuthErrorCode(value: string): value is AuthErrorCode {
 
 /**
  * Reads why the last sign-in failed from `?authError=` and removes the parameter from the
- * address bar, keeping the path, the other query parameters and the fragment. An unknown
- * value is removed too and reads as null.
+ * address bar (consumeUrlMarker), keeping the path, the other query parameters and the
+ * fragment. An unknown value is removed too and reads as null.
  */
 export function takeAuthError(): AuthErrorCode | null {
-  const url = new URL(window.location.href);
-  const value = url.searchParams.get(AUTH_ERROR_PARAM);
-  if (value === null) return null;
-  url.searchParams.delete(AUTH_ERROR_PARAM);
-  window.history.replaceState(window.history.state, '', url);
-  return isAuthErrorCode(value) ? value : null;
+  const value = consumeUrlMarker(AUTH_ERROR_PARAM);
+  return value !== null && isAuthErrorCode(value) ? value : null;
 }
 
 /** What the sign-in screen says for a failed sign-in. */

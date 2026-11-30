@@ -2783,6 +2783,22 @@ export default tseslint.config(
     },
   },
   {
+    // UTX-05 (adoption plan step 42a): the address bar is written in one module of the portal,
+    // apps/portal/src/lib/urlMarker.ts, which removes a one-time marker through the router and
+    // leaves the portal through leaveTo (scripts/eslint-rules/no-raw-address.ts). Everywhere else
+    // in portal source a hand-written history.replaceState, pushState or write to the location
+    // leaves the router's own copy of the location out of step with the address bar. Tests are
+    // outside it: a test page is put at the address a case starts from with history.replaceState,
+    // and nothing in a test has a router to go through. A rule of its own, so no other block
+    // replaces its options.
+    files: ['apps/portal/src/**/*.{ts,tsx}'],
+    ignores: [...TEST_FILES, 'apps/portal/src/lib/urlMarker.ts'],
+    plugins: { tinnox },
+    rules: {
+      'tinnox/no-raw-address': 'error',
+    },
+  },
+  {
     // FCX-03, FCX-04 (adoption plan step 41): a portal file saves a draft through useDraftSave,
     // which keeps the pending state, the lock while a save is on its way and the rule that an
     // answer settles only what was sent, and EditorPage keeps leave protection from its result

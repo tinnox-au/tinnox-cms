@@ -14,6 +14,7 @@ import {
   type RouteEntry,
   type RoutePath,
 } from './routes.manifest.ts';
+import { bindMarkerRouter } from './lib/urlMarker.ts';
 import { AuthenticatedProvider } from './session/AuthenticatedSession.tsx';
 import { SessionProvider, useSessionState } from './session/SessionContext.tsx';
 import { AppShell } from './shell/AppShell.tsx';
@@ -192,6 +193,10 @@ export const routes: RouteObject[] = [
 ];
 
 const router = createBrowserRouter(routes);
+// A one-time marker (?state=signed_out, ?authError=, the fragment of a confirmation link) is
+// removed from the address through this router, so its own copy of the location, the Back button
+// and the leave guard stay one state with the address bar (UTX-05).
+bindMarkerRouter(router);
 
 function Gate() {
   const { state, retry } = useSessionState();
