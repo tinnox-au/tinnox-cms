@@ -64,7 +64,10 @@ export const ROUTES = Object.freeze({
   app: (id: string) => `/api/apps/${enc(id)}`,
 
   playlists: '/api/playlists',
-  /** GET, PUT, DELETE (204, or 409 `playlist_in_use` while a display has it assigned or a schedule or a layout uses it). */
+  /**
+   * GET, PUT (409 `stale` when the playlist was saved after its `expectedUpdatedAt`: D24), DELETE
+   * (204, or 409 `playlist_in_use` while a display has it assigned or a schedule or a layout uses it).
+   */
   playlistPattern: '/api/playlists/:id',
   playlist: (id: string) => `/api/playlists/${enc(id)}`,
   playlistPublishPattern: '/api/playlists/:id/publish',
@@ -75,13 +78,19 @@ export const ROUTES = Object.freeze({
 
   /** GET, POST. */
   schedules: '/api/schedules',
-  /** GET, PUT, DELETE (409 `schedule_in_use` while a display has it assigned). */
+  /**
+   * GET, PUT (409 `stale` when the schedule was saved after its `expectedUpdatedAt`: D24), DELETE
+   * (409 `schedule_in_use` while a display has it assigned).
+   */
   schedulePattern: '/api/schedules/:id',
   schedule: (id: string) => `/api/schedules/${enc(id)}`,
 
   /** GET, POST. */
   layouts: '/api/layouts',
-  /** GET, PUT, DELETE (409 `layout_in_use` while a display has it assigned). */
+  /**
+   * GET, PUT (409 `stale` when the layout was saved after its `expectedUpdatedAt`: D24), DELETE
+   * (409 `layout_in_use` while a display has it assigned).
+   */
   layoutPattern: '/api/layouts/:id',
   layout: (id: string) => `/api/layouts/${enc(id)}`,
 

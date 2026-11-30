@@ -5,7 +5,8 @@ import { useCallback, useEffect, useRef } from 'react';
  * useDraftSave form whose page keeps the object in its own state (an editor mounted with the
  * `initial` it was opened with), after a save whose answer was lost (SCR-11). A read started
  * again replaces the one before; an answer after the page has gone, and a failed read, change
- * nothing (the notice of the save has already said to check). Give a `read` and an `apply`
+ * nothing (the notice of the save has already said to check, and after `reloadCurrent` it stays
+ * until a read answers). Give a `read` and an `apply`
  * declared once (module level, a state setter, or useCallback).
  */
 export function useReread<T>(

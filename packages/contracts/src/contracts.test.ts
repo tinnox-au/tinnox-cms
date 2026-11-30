@@ -30,7 +30,7 @@ import {
   MediaUrlQuerySchema,
   PAIRING_CODE_ALPHABET,
   PairingClaimRequestSchema,
-  PlaylistReplaceSchema,
+  PlaylistInputSchema,
   ROUTES,
   ScheduleRuleSchema,
   STATUS_OF,
@@ -1044,22 +1044,22 @@ describe('other request schemas', () => {
   it('bounds playlists and idempotency keys', () => {
     const item = { mediaId: U(1), durationMs: 5000, fit: null };
     expect(
-      PlaylistReplaceSchema.safeParse({
+      PlaylistInputSchema.safeParse({
         name: 'Lobby loop',
         items: [item, { ...item, durationMs: null, fit: 'cover' }],
       }).success,
     ).toBe(true);
     expect(
-      PlaylistReplaceSchema.safeParse({
+      PlaylistInputSchema.safeParse({
         name: 'x',
         items: Array.from({ length: ABSOLUTE.maxPlaylistItems + 1 }, () => item),
       }).success,
     ).toBe(false);
     expect(
-      PlaylistReplaceSchema.safeParse({ name: 'x', items: [{ ...item, html: '<b>' }] }).success,
+      PlaylistInputSchema.safeParse({ name: 'x', items: [{ ...item, html: '<b>' }] }).success,
     ).toBe(false);
     expect(
-      PlaylistReplaceSchema.safeParse({ name: 'x', items: [{ ...item, durationMs: -5 }] }).success,
+      PlaylistInputSchema.safeParse({ name: 'x', items: [{ ...item, durationMs: -5 }] }).success,
     ).toBe(false);
     expect(IdempotencyKeySchema.safeParse(U(7)).success).toBe(true);
     for (const bad of ['short', 'has space in the key!', 'x'.repeat(65)])
@@ -1214,6 +1214,7 @@ describe('the status of each error code', () => {
       schedule_in_use: 409,
       layout_in_use: 409,
       last_owner: 409,
+      stale: 409,
       payload_too_large: 413,
       storage_quota_exceeded: 413,
       unsupported_media_type: 415,

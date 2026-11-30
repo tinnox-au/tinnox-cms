@@ -11,13 +11,17 @@ import type { ReactNode } from 'react';
 import { isApiRequestError, isOutcomeUnknown } from '../api/client.ts';
 
 /**
- * Why a write did not go through. A component that shows it switches on `kind`, so a kind added
- * later (step 41c's `stale`) reaches every form.
+ * Why a write did not go through. A component that shows it switches on `kind`, so every kind
+ * reaches every form.
  * - `refused`: the server answered and changed nothing.
  * - `unconfirmed`: the answer was lost; the server may or may not have made the change.
+ * - `stale`: a whole-document save (playlist, schedule, layout) named a version the server no
+ *   longer holds, 409 `stale` (D24, adoption plan step 41c): someone saved the document after
+ *   the edit started, and nothing was changed. The draft stays; every save of it is refused
+ *   again until the current version is loaded, which discards it.
  */
 export interface SaveFailure {
-  readonly kind: 'refused' | 'unconfirmed';
+  readonly kind: 'refused' | 'unconfirmed' | 'stale';
   /** Whatever was thrown: an API error carries its code, details and request reference. */
   readonly error: unknown;
 }
@@ -62,9 +66,15 @@ export function refusalOf(failure: SaveFailure | null): unknown {
   return failure?.kind === 'refused' ? failure.error : null;
 }
 
+/** The API's 409 `stale`: the document was saved since the version the write named (D24). */
+export function isStale(error: unknown): boolean {
+  return isApiRequestError(error) && error.fromApi && error.code === 'stale';
+}
+
 /** The failure of a write that threw `error`. */
 export function writeFailureOf(error: unknown): SaveFailure {
-  return { kind: isWriteUnconfirmed(error) ? 'unconfirmed' : 'refused', error };
+  if (isWriteUnconfirmed(error)) return { kind: 'unconfirmed', error };
+  return { kind: isStale(error) ? 'stale' : 'refused', error };
 }
 
 /** What a write's notice says (ui/WriteErrorNotice.tsx), in the words of its form or action. */
@@ -83,6 +93,45 @@ export interface WriteErrorWords {
    * server sent no e-mail).
    */
   readonly reread: ReactNode | ((error: unknown) => ReactNode);
+  /**
+   * What a 409 `stale` says (D24): only the whole-document saves of a playlist, a schedule or a
+   * layout can get one. Without it, STALE_WORDS.
+   */
+  readonly stale?: StaleWords;
+}
+
+/** What the notice of a 409 `stale` says (ui/WriteErrorNotice.tsx). */
+export interface StaleWords {
+  /** What happened: someone else saved it first. */
+  readonly title: string;
+  /** What that means for the person's changes, and what they can do. */
+  readonly detail: ReactNode;
+}
+
+/** The words of a `stale` failure for a form that gives none of its own. */
+export const STALE_WORDS: StaleWords = {
+  title: 'Someone else saved this after you opened it',
+  detail: 'Nothing was changed. Load the page again to see what is saved now.',
+};
+
+/**
+ * The words of an editor of a whole document saved by PUT (playlist, schedule, layout): those of
+ * `savedWords`, and what a 409 `stale` says (D24, adoption plan step 41c). The draft is kept, and
+ * the notice offers to load the current version (`onReload` of WriteErrorNotice), which discards
+ * it after a confirmation; until then every save is refused, and the notice says so. There is no
+ * merge: the person makes their changes again on the current version.
+ */
+export function documentWords(
+  refused: string,
+  document: 'playlist' | 'schedule' | 'layout',
+): WriteErrorWords {
+  return {
+    ...savedWords(refused, `The ${document}`),
+    stale: {
+      title: `Someone else saved this ${document} after you opened it`,
+      detail: `Your changes are still here, but they were not saved, and every save is refused until you load the current version. Loading it discards your changes, so note anything you want to keep first.`,
+    },
+  };
 }
 
 /**

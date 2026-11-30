@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { LocalTimeSchema, PlaylistIdSchema, ScheduleIdSchema, UtcTimestampSchema } from './ids.ts';
+import {
+  ExpectedUpdatedAtSchema,
+  LocalTimeSchema,
+  PlaylistIdSchema,
+  ScheduleIdSchema,
+  UtcTimestampSchema,
+} from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { PlaylistRefSchema } from './refs.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
@@ -139,10 +145,20 @@ export const ScheduleEventInputSchema = z
   .superRefine(checkScheduleRule);
 export type ScheduleEventInput = z.infer<typeof ScheduleEventInputSchema>;
 
+/** The fields of a whole schedule, without the version of `PUT /api/schedules/:id`. */
+const scheduleInputShape = {
+  name: NameSchema,
+  description: DescriptionInputSchema.optional(),
+  /** Plays whenever no event applies. */
+  defaultPlaylistId: PlaylistIdSchema,
+  events: z.array(ScheduleEventInputSchema).max(ABSOLUTE.maxScheduleEvents),
+};
+
 /**
- * `POST /api/schedules` and `PUT /api/schedules/:id`: the whole schedule. `events` are in
- * priority order: the first one that covers a moment and has something to show wins, otherwise
- * the default playlist plays. Overlapping events are allowed.
+ * `POST /api/schedules`, and with the version `ScheduleReplaceSchema` adds, `PUT
+ * /api/schedules/:id`: the whole schedule. `events` are in priority order: the first one that
+ * covers a moment and has something to show wins, otherwise the default playlist plays.
+ * Overlapping events are allowed.
  *
  * On PUT an absent `description` is left as it is; null or an empty string clears it (as the
  * playlist PUT). An unknown or deleted playlist answers 400.
@@ -153,16 +169,18 @@ export type ScheduleEventInput = z.infer<typeof ScheduleEventInputSchema>;
  * mapping use the same strings. The bracket form (`events[n].playlist`) belongs to push issues
  * only (`PushIssueSchema`).
  */
-export const ScheduleInputSchema = z
-  .object({
-    name: NameSchema,
-    description: DescriptionInputSchema.optional(),
-    /** Plays whenever no event applies. */
-    defaultPlaylistId: PlaylistIdSchema,
-    events: z.array(ScheduleEventInputSchema).max(ABSOLUTE.maxScheduleEvents),
-  })
-  .strict();
+export const ScheduleInputSchema = z.object(scheduleInputShape).strict();
 export type ScheduleInput = z.infer<typeof ScheduleInputSchema>;
+
+/**
+ * `PUT /api/schedules/:id`: the whole schedule, as `ScheduleInputSchema`, from the version
+ * `expectedUpdatedAt` names (D24): another stored version answers 409 `stale`. PUT only: a POST
+ * that carries it is refused, since a new schedule has no version yet.
+ */
+export const ScheduleReplaceSchema = z
+  .object({ ...scheduleInputShape, expectedUpdatedAt: ExpectedUpdatedAtSchema })
+  .strict();
+export type ScheduleReplace = z.infer<typeof ScheduleReplaceSchema>;
 
 export const ScheduleEventDtoSchema = z
   .object({ playlist: PlaylistRefSchema, ...scheduleRuleShape })

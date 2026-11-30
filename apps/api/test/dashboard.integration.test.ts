@@ -31,6 +31,7 @@ import {
   pngBytes,
   push,
   readyImage,
+  replaceDocument,
   signIn,
   startTestApp,
   uploadBytes,
@@ -216,9 +217,9 @@ describe('dashboard numbers, status of every display, audit filters', () => {
       ).status,
     ).toBe(200);
     // One display has a change waiting after its push.
-    await operator.fetch(`/api/playlists/${second}`, {
-      method: 'PUT',
-      json: { name: 'Second', items: [imageItem(spare, 8)] },
+    await replaceDocument(operator, `/api/playlists/${second}`, {
+      name: 'Second',
+      items: [imageItem(spare, 8)],
     });
 
     const numbers = await overview(operator);

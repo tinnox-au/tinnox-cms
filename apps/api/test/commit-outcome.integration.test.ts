@@ -79,10 +79,12 @@ import {
   reachedBefore,
   readyImage,
   registeredRoutes,
+  replaceDocument,
   signedMediaUrl,
   signIn,
   startTestApp,
   uploadBytes,
+  versionOf,
   waitForLockWaiters,
   type AnsweredErrorCode,
   type Fault,
@@ -366,6 +368,26 @@ async function twoPlaylists(name: string): Promise<[string, string]> {
   return [await createPlaylist(owner, `${name} A`), await createPlaylist(owner, `${name} B`)];
 }
 
+/**
+ * A whole-document PUT (D24, step 41c), named with the version it started from: the known
+ * rollbacks change nothing, so each mode sends the same version. After the lost COMMIT answer
+ * the save is stored, and the client's repeat with that version answers 409 stale, writes no
+ * audit row and leaves the document as the lost save made it: what the portal's "could not be
+ * confirmed" notice copes with, by reading the document again before anything is sent.
+ */
+function replaceOnce(save: () => Promise<Response>, state: () => Promise<unknown>): Scenario {
+  return {
+    ...change(save, state),
+    afterUnknown: async () => {
+      const stored = await state();
+      const mark = await newestAuditRow();
+      await expectError(await save(), 'stale');
+      expect(await state()).toEqual(stored);
+      expect(await auditRowsAfter(mark)).toEqual([]);
+    },
+  };
+}
+
 interface Pairing {
   readonly pairingId: string;
   readonly code: string;
@@ -556,12 +578,13 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
   'PUT /api/schedules/:id': operator(async () => {
     const [playlist] = await twoPlaylists('Schedule update');
     const schedule = await createSchedule(owner, 'Hours A', playlist);
-    return change(
+    return replaceOnce(
       () =>
         send(owner, 'PUT', `/api/schedules/${schedule.id}`, {
           name: 'Hours A renamed',
           defaultPlaylistId: playlist,
           events: [],
+          expectedUpdatedAt: schedule.updatedAt,
         }),
       () => rowOf('schedule', schedule.id),
     );
@@ -585,11 +608,12 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
   'PUT /api/layouts/:id': operator(async () => {
     const [main, band] = await twoPlaylists('Layout update');
     const layout = await createLayout(owner, 'Layout A', layoutZones(main, band));
-    return change(
+    return replaceOnce(
       () =>
         send(owner, 'PUT', `/api/layouts/${layout.id}`, {
           name: 'Layout A renamed',
           zones: layoutZones(main, band),
+          expectedUpdatedAt: layout.updatedAt,
         }),
       () => rowOf('layout', layout.id),
     );
@@ -653,8 +677,14 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
   }),
   'PUT /api/playlists/:id': operator(async () => {
     const id = await createPlaylist(owner, 'Loop A');
-    return change(
-      () => send(owner, 'PUT', `/api/playlists/${id}`, { name: 'Loop A renamed', items: [] }),
+    const expectedUpdatedAt = await versionOf(owner, `/api/playlists/${id}`);
+    return replaceOnce(
+      () =>
+        send(owner, 'PUT', `/api/playlists/${id}`, {
+          name: 'Loop A renamed',
+          items: [],
+          expectedUpdatedAt,
+        }),
       () => rowOf('playlist', id),
     );
   }),
@@ -1840,10 +1870,13 @@ describe('the desired pointer moves only to a publication the request inserted f
       async () => {
         const display = await publishedDisplay('Edited screen');
         const image = await readyImage(t, owner);
+        const path = `/api/playlists/${display.playlistId}`;
+        const expectedUpdatedAt = await versionOf(owner, path);
         return () =>
-          send(owner, 'PUT', `/api/playlists/${display.playlistId}`, {
+          send(owner, 'PUT', path, {
             name: 'Edited loop',
             items: [imageItem(display.imageId), imageItem(image.id)],
+            expectedUpdatedAt,
           });
       },
       'published',
@@ -1874,7 +1907,7 @@ describe('the desired pointer moves only to a publication the request inserted f
       async () => {
         const display = await publishedDisplay('Screen of a deleted file');
         const other = await readyImage(t, owner);
-        const saved = await send(owner, 'PUT', `/api/playlists/${display.playlistId}`, {
+        const saved = await replaceDocument(owner, `/api/playlists/${display.playlistId}`, {
           name: 'Without the file',
           items: [imageItem(other.id)],
         });
@@ -1907,7 +1940,7 @@ describe('the desired pointer moves only to a publication the request inserted f
         const app = await createApp(owner, CLOCK, 'Deleted published clock');
         const loop = await createPlaylist(owner, 'Deleted app loop', [appItem(app.id)]);
         await pushedDisplay('Screen of a deleted app', (id) => assignPlaylist(owner, id, loop));
-        const saved = await send(owner, 'PUT', `/api/playlists/${loop}`, {
+        const saved = await replaceDocument(owner, `/api/playlists/${loop}`, {
           name: 'Deleted app loop',
           items: [imageItem((await readyImage(t, owner)).id)],
         });
@@ -1932,6 +1965,7 @@ describe('the desired pointer moves only to a publication the request inserted f
             name: 'Published hours, edited',
             defaultPlaylistId: loop,
             events: [],
+            expectedUpdatedAt: schedule.updatedAt,
           });
       },
       'published',
@@ -1969,6 +2003,7 @@ describe('the desired pointer moves only to a publication the request inserted f
           send(owner, 'PUT', `/api/layouts/${layout.id}`, {
             name: 'Published layout, edited',
             zones: layoutZones(main, band, 20),
+            expectedUpdatedAt: layout.updatedAt,
           });
       },
       'published',

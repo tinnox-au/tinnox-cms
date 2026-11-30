@@ -601,10 +601,11 @@ describe('endpoints: changes', () => {
       [
         'PUT',
         ROUTES.playlist(PLAYLIST),
-        { name: 'Reception loop', description: null, items: [] },
+        // The version is the one of the playlist the edit started from (D24).
+        { name: 'Reception loop', description: null, items: [], expectedUpdatedAt: AT },
         playlist,
         (api) =>
-          api.replacePlaylist(PLAYLIST, { name: 'Reception loop', description: null, items: [] }),
+          api.replacePlaylist(playlist, { name: 'Reception loop', description: null, items: [] }),
         playlist,
       ],
       [
@@ -627,18 +628,18 @@ describe('endpoints: changes', () => {
       [
         'PUT',
         ROUTES.schedule(SCHEDULE),
-        scheduleInput,
+        { ...scheduleInput, expectedUpdatedAt: AT },
         schedule,
-        (api) => api.replaceSchedule(SCHEDULE, scheduleInput),
+        (api) => api.replaceSchedule(schedule, scheduleInput),
         schedule,
       ],
       ['POST', ROUTES.layouts, layoutInput, layout, (api) => api.createLayout(layoutInput), layout],
       [
         'PUT',
         ROUTES.layout(LAYOUT),
-        { ...layoutInput, description: null },
+        { ...layoutInput, description: null, expectedUpdatedAt: AT },
         layout,
-        (api) => api.replaceLayout(LAYOUT, { ...layoutInput, description: null }),
+        (api) => api.replaceLayout(layout, { ...layoutInput, description: null }),
         layout,
       ],
       [

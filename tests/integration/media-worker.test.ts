@@ -18,6 +18,7 @@ import {
   expectError,
   fixturesDir,
   imageMetadata,
+  replaceDocument,
   repoRoot,
   signIn,
   startTestApp,
@@ -267,16 +268,13 @@ describe('upload validation by the isolated worker', () => {
         headers: { 'idempotency-key': randomUUID() },
       });
     const save = (mediaIds: string[]): Promise<Response> =>
-      operator.fetch(`/api/playlists/${playlist.id}`, {
-        method: 'PUT',
-        json: {
-          name: 'Unready',
-          items: mediaIds.map((mediaId) => ({
-            mediaId,
-            durationMs: mediaId === failed.id ? null : 5000,
-            fit: null,
-          })),
-        },
+      replaceDocument(operator, `/api/playlists/${playlist.id}`, {
+        name: 'Unready',
+        items: mediaIds.map((mediaId) => ({
+          mediaId,
+          durationMs: mediaId === failed.id ? null : 5000,
+          fit: null,
+        })),
       });
 
     // Failed media cannot even go into a draft; media still being checked can, but the draft

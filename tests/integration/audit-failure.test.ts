@@ -75,6 +75,7 @@ import {
   signIn,
   startTestApp,
   uploadBytes,
+  versionOf,
   type Operator,
   type TestApp,
   type TestOrg,
@@ -696,8 +697,15 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
   ],
   'playlist.update': via(route('PUT', ROUTES.playlistPattern), async () => {
     const id = await createPlaylist(owner, 'Loop A');
+    // The attempt whose audit row fails rolls back, so both attempts name this version (D24).
+    const expectedUpdatedAt = await versionOf(owner, `/api/playlists/${id}`);
     return change(
-      () => send(owner, 'PUT', `/api/playlists/${id}`, { name: 'Loop A renamed', items: [] }),
+      () =>
+        send(owner, 'PUT', `/api/playlists/${id}`, {
+          name: 'Loop A renamed',
+          items: [],
+          expectedUpdatedAt,
+        }),
       () => rowOf('playlist', id),
       200,
     );
@@ -732,6 +740,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
           name: 'Hours A renamed',
           defaultPlaylistId: playlist,
           events: [],
+          expectedUpdatedAt: schedule.updatedAt,
         }),
       () => rowOf('schedule', schedule.id),
       200,
@@ -766,6 +775,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
         send(owner, 'PUT', `/api/layouts/${layout.id}`, {
           name: 'Layout A renamed',
           zones: layoutZones(main, band),
+          expectedUpdatedAt: layout.updatedAt,
         }),
       () => rowOf('layout', layout.id),
       200,

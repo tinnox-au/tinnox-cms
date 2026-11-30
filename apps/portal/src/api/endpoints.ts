@@ -56,6 +56,7 @@ import {
   type InviteDto,
   type LayoutDto,
   type LayoutInput,
+  type LayoutReplace,
   type LogoutResponse,
   type MediaDto,
   type MediaListResponse,
@@ -69,6 +70,7 @@ import {
   type OverviewResponse,
   type PairingClaimResponse,
   type PlaylistDto,
+  type PlaylistInput,
   type PlaylistReplace,
   type PlaylistSummaryDto,
   type PublishResponse,
@@ -77,6 +79,7 @@ import {
   type RevokePlayerResponse,
   type ScheduleDto,
   type ScheduleInput,
+  type ScheduleReplace,
   type ScheduleSummaryDto,
   type SiteDto,
   type TagCreateInput,
@@ -90,6 +93,16 @@ import type { ApiClient } from './client.ts';
 
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
 const CreatedPlaylistSchema = z.union([PlaylistDtoSchema, PlaylistSummaryDtoSchema]);
+
+/**
+ * The stored version a whole-document save starts from: the playlist, schedule or layout as the
+ * API answered it. Its `updatedAt` travels as `expectedUpdatedAt` (D24, adoption plan step 41c),
+ * so a save can only name a version that was read, never one made up.
+ */
+export interface StoredVersion {
+  readonly id: string;
+  readonly updatedAt: string;
+}
 
 /** Query of `GET /api/audit`. The filters combine, and paging with `before` keeps them. */
 export interface AuditQuery {
@@ -155,8 +168,12 @@ export interface Endpoints {
   listPlaylists(signal?: AbortSignal): Promise<PlaylistSummaryDto[]>;
   createPlaylist(name: string): Promise<{ id: string }>;
   getPlaylist(id: string, signal?: AbortSignal): Promise<PlaylistDto>;
-  /** Leaving `description` out keeps the stored one; null clears it. */
-  replacePlaylist(id: string, body: PlaylistReplace): Promise<PlaylistDto>;
+  /**
+   * Replaces the whole playlist edited from `from` (its id and version). Leaving `description`
+   * out keeps the stored one; null clears it. 409 `stale` when the playlist was saved since
+   * `from` was read: nothing is changed (D24).
+   */
+  replacePlaylist(from: StoredVersion, body: PlaylistInput): Promise<PlaylistDto>;
   duplicatePlaylist(id: string): Promise<PlaylistDto>;
   /**
    * Refused with `playlist_in_use` while a display has the playlist assigned or a schedule or
@@ -169,16 +186,22 @@ export interface Endpoints {
   listSchedules(signal?: AbortSignal): Promise<ScheduleSummaryDto[]>;
   getSchedule(id: string, signal?: AbortSignal): Promise<ScheduleDto>;
   createSchedule(input: ScheduleInput): Promise<ScheduleDto>;
-  /** The whole schedule. Leaving `description` out keeps the stored one; null clears it. */
-  replaceSchedule(id: string, input: ScheduleInput): Promise<ScheduleDto>;
+  /**
+   * The whole schedule, edited from `from`. Leaving `description` out keeps the stored one; null
+   * clears it. 409 `stale` when the schedule was saved since `from` was read (D24).
+   */
+  replaceSchedule(from: StoredVersion, input: ScheduleInput): Promise<ScheduleDto>;
   /** 409 `schedule_in_use` while a display has the schedule assigned. */
   deleteSchedule(id: string): Promise<void>;
 
   listLayouts(signal?: AbortSignal): Promise<LayoutDto[]>;
   getLayout(id: string, signal?: AbortSignal): Promise<LayoutDto>;
   createLayout(input: LayoutInput): Promise<LayoutDto>;
-  /** The whole layout. Leaving `description` out keeps the stored one; null clears it. */
-  replaceLayout(id: string, input: LayoutInput): Promise<LayoutDto>;
+  /**
+   * The whole layout, edited from `from`. Leaving `description` out keeps the stored one; null
+   * clears it. 409 `stale` when the layout was saved since `from` was read (D24).
+   */
+  replaceLayout(from: StoredVersion, input: LayoutInput): Promise<LayoutDto>;
   /** 409 `layout_in_use` while a display has the layout assigned. */
   deleteLayout(id: string): Promise<void>;
 
@@ -366,8 +389,12 @@ export function createEndpoints(client: ApiClient): Endpoints {
     getPlaylist(id, signal) {
       return client.request(get(ROUTES.playlist(id), signal), PlaylistDtoSchema);
     },
-    replacePlaylist(id, body) {
-      return client.request({ method: 'PUT', path: ROUTES.playlist(id), body }, PlaylistDtoSchema);
+    replacePlaylist(from, input) {
+      const body: PlaylistReplace = { ...input, expectedUpdatedAt: from.updatedAt };
+      return client.request(
+        { method: 'PUT', path: ROUTES.playlist(from.id), body },
+        PlaylistDtoSchema,
+      );
     },
     duplicatePlaylist(id) {
       return client.request(
@@ -403,9 +430,10 @@ export function createEndpoints(client: ApiClient): Endpoints {
         ScheduleDtoSchema,
       );
     },
-    replaceSchedule(id, input) {
+    replaceSchedule(from, input) {
+      const body: ScheduleReplace = { ...input, expectedUpdatedAt: from.updatedAt };
       return client.request(
-        { method: 'PUT', path: ROUTES.schedule(id), body: input },
+        { method: 'PUT', path: ROUTES.schedule(from.id), body },
         ScheduleDtoSchema,
       );
     },
@@ -422,11 +450,9 @@ export function createEndpoints(client: ApiClient): Endpoints {
     createLayout(input) {
       return client.request({ method: 'POST', path: ROUTES.layouts, body: input }, LayoutDtoSchema);
     },
-    replaceLayout(id, input) {
-      return client.request(
-        { method: 'PUT', path: ROUTES.layout(id), body: input },
-        LayoutDtoSchema,
-      );
+    replaceLayout(from, input) {
+      const body: LayoutReplace = { ...input, expectedUpdatedAt: from.updatedAt };
+      return client.request({ method: 'PUT', path: ROUTES.layout(from.id), body }, LayoutDtoSchema);
     },
     deleteLayout(id) {
       return client.requestNoContent({ method: 'DELETE', path: ROUTES.layout(id) });

@@ -1,4 +1,4 @@
-import type { MediaDto, PlaylistDto, PlaylistReplace } from '@tinnox/contracts';
+import type { MediaDto, PlaylistDto, PlaylistInput } from '@tinnox/contracts';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -34,7 +34,7 @@ import {
 import { useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, Save } from '../../../ui/icons.ts';
-import { savedWords } from '../../../lib/writeFailure.ts';
+import { documentWords } from '../../../lib/writeFailure.ts';
 import { Button, ConfirmDialog, Icon, useToast, WriteErrorNotice } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { usePush } from '../../push/PushContext.tsx';
@@ -55,7 +55,7 @@ interface Announcement {
 }
 
 /** One save of the editor: the draft as typed, the playlist it was edited from, the body sent. */
-type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistReplace>;
+type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistInput>;
 
 export interface PlaylistEditorProps {
   readonly initial: PlaylistDto;
@@ -91,7 +91,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     draftOf: editorDraftFromPlaylist,
     isDirty: editorIsDirty,
     readOnly,
-    save: ({ base, value }: SentPlaylist) => api.replacePlaylist(base.id, value),
+    save: ({ editedFrom, value }: SentPlaylist) => api.replacePlaylist(editedFrom, value),
     // The tiles keep their keys, so the filmstrip is not built again.
     draftAfterSave: (playlist, sent) =>
       carryItemKeys(editorDraftFromPlaylist(playlist), sent.draft),
@@ -309,8 +309,9 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
         )}
         <WriteErrorNotice
           failure={form.failure}
-          {...savedWords('The draft was not saved', 'The playlist')}
+          {...documentWords('The draft was not saved', 'playlist')}
           onRetry={save}
+          onReload={form.reloadCurrent}
           onDismiss={form.dismissFailure}
         />
 

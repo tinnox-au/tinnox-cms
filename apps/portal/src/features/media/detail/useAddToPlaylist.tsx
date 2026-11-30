@@ -64,8 +64,9 @@ export function useAddToPlaylist({
   const navigate = useNavigate();
   // The read and the replace are one save (adoption plan step 41), kept by the media editor
   // above its EditorPage: the picker takes no input from the press until the playlist has been
-  // saved or refused. A change made to the playlist between the read and the PUT is replaced
-  // by what was read (step 41c adds the version check).
+  // saved or refused. The PUT names the version that was read, so a change made to the playlist
+  // between the read and the PUT is never replaced: it answers 409 stale, and pressing again
+  // reads the playlist afresh (D24, step 41c).
   const form = useDraftSave({
     name: null,
     saved: null,
@@ -77,7 +78,7 @@ export function useAddToPlaylist({
       const current = await api.getPlaylist(value.id);
       const body = appendToPlaylistBody(current, media, limits);
       if (!body.ok) throw new Error(body.message);
-      await api.replacePlaylist(value.id, body.body);
+      await api.replacePlaylist(current, body.body);
       return current;
     },
     // Screens with this playlist have something new to push, also when the page was left.

@@ -2,13 +2,13 @@ import {
   ABSOLUTE,
   LocalDateTimeSchema,
   MediaPatchSchema,
-  PlaylistReplaceSchema,
+  PlaylistInputSchema,
   type ApiErrorDetail,
   type Limits,
   type MediaDto,
   type PlaylistDto,
   type PlaylistItemInput,
-  type PlaylistReplace,
+  type PlaylistInput,
 } from '@tinnox/contracts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
@@ -394,7 +394,7 @@ export function durationBoundsSeconds(limits: DurationLimits): DurationBounds {
 }
 
 export type PlaylistAppendResult =
-  | { readonly ok: true; readonly body: PlaylistReplace }
+  | { readonly ok: true; readonly body: PlaylistInput }
   | { readonly ok: false; readonly message: string };
 
 /**
@@ -435,7 +435,7 @@ export function appendToPlaylistBody(
       media.kind === 'image' ? (media.defaultDurationMs ?? STANDARD_IMAGE_DURATION_MS) : null,
     fit: null,
   });
-  const parsed = PlaylistReplaceSchema.safeParse({ name: playlist.name, items });
+  const parsed = PlaylistInputSchema.safeParse({ name: playlist.name, items });
   if (!parsed.success) {
     return {
       ok: false,

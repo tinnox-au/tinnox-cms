@@ -9,7 +9,7 @@
  * sleeps for a guessed time, and a loser that ends without having waited fails the test at
  * once, with a message, instead of passing on luck.
  *
- * Four groups:
+ * Five groups:
  *
  *  1. One race per constraint a route maps to an answer (CONSTRAINTS of @tinnox/db, step 26).
  *     For each, the request that maps the constraint is the loser, and the test pins who
@@ -34,6 +34,9 @@
  *     both orders: the request that comes second waits, and then either answers 404 or the
  *     delete undoes what the first one did to the screen's player. No constraint and no guard
  *     is raised. The describe's comment says why the alert check has no race there.
+ *  5. Two saves of one playlist, schedule or layout from the same version (D24, step 41c): the
+ *     second waits for the first one's row lock and answers 409 stale, in both orders; one
+ *     person's two saves in a row go through; the version is compared at millisecond precision.
  *
  * Rule 2 (AGENTS.md): two of the races have a bystander in another organisation, sent while the
  * winner still holds its locks; it must answer without waiting, and as if it were alone.
@@ -62,9 +65,11 @@ import {
   push,
   reachedBefore,
   readyImage,
+  replaceDocument,
   scheduleEvent,
   signIn,
   startTestApp,
+  versionOf,
   waitForLockWaiters,
   withoutWaitingFor,
   type AnsweredErrorCode,
@@ -593,12 +598,14 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     arrange: async () => {
       const image = await readyImage(t, owner);
       const playlist = await createPlaylist(owner, 'Saved under a media delete');
+      const expectedUpdatedAt = await versionOf(owner, `/api/playlists/${playlist}`);
       return {
         winner: () => send(owner, 'DELETE', `/api/media/${image.id}`),
         loser: () =>
           send(owner, 'PUT', `/api/playlists/${playlist}`, {
             name: 'Saved under a media delete',
             items: [imageItem(image.id)],
+            expectedUpdatedAt,
           }),
         changes: async () =>
           1 -
@@ -619,11 +626,13 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     arrange: async () => {
       const image = await readyImage(t, owner);
       const playlist = await createPlaylist(owner, 'Saved before a media delete');
+      const expectedUpdatedAt = await versionOf(owner, `/api/playlists/${playlist}`);
       return {
         winner: () =>
           send(owner, 'PUT', `/api/playlists/${playlist}`, {
             name: 'Saved before a media delete',
             items: [imageItem(image.id)],
+            expectedUpdatedAt,
           }),
         loser: () => send(owner, 'DELETE', `/api/media/${image.id}`),
         changes: () => countOf('playlist_item', 'media_id', image.id),
@@ -645,12 +654,14 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     arrange: async () => {
       const app = await createApp(owner, CLOCK, `Raced clock ${randomUUID().slice(0, 8)}`);
       const playlist = await createPlaylist(owner, 'Saved under an app delete');
+      const expectedUpdatedAt = await versionOf(owner, `/api/playlists/${playlist}`);
       return {
         winner: () => send(owner, 'DELETE', `/api/apps/${app.id}`),
         loser: () =>
           send(owner, 'PUT', `/api/playlists/${playlist}`, {
             name: 'Saved under an app delete',
             items: [appItem(app.id)],
+            expectedUpdatedAt,
           }),
         changes: async () =>
           1 -
@@ -671,11 +682,13 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     arrange: async () => {
       const app = await createApp(owner, CLOCK, `Used clock ${randomUUID().slice(0, 8)}`);
       const playlist = await createPlaylist(owner, 'Saved before an app delete');
+      const expectedUpdatedAt = await versionOf(owner, `/api/playlists/${playlist}`);
       return {
         winner: () =>
           send(owner, 'PUT', `/api/playlists/${playlist}`, {
             name: 'Saved before an app delete',
             items: [appItem(app.id)],
+            expectedUpdatedAt,
           }),
         loser: () => send(owner, 'DELETE', `/api/apps/${app.id}`),
         changes: () => countOf('playlist_item', 'app_id', app.id),
@@ -1079,7 +1092,7 @@ describe('one Idempotency-Key, two requests (publication_idempotency; TST-9)', (
         await publish(owner, mine.playlistId, mine.displayId, randomUUID())()
       ).json()) as { publicationId: string };
       // The playlist changes after that publication, so a push has something to publish too.
-      const edited = await send(owner, 'PUT', `/api/playlists/${mine.playlistId}`, {
+      const edited = await replaceDocument(owner, `/api/playlists/${mine.playlistId}`, {
         name: 'Lost key race loop',
         items: [imageItem(mine.mediaId, 7)],
       });
@@ -1848,5 +1861,212 @@ describe('a screen deleted while something else happens to it (CMS-41, migration
     expect(await registrations(display.id)).toEqual([{ active: false, reason: 'operator' }]);
     expect(await auditRowsAfter(mark)).toEqual(['display.delete:success']);
     await expectError(await heartbeat(display.id, display.player, 3)(), 'device_revoked');
+  });
+});
+
+/**
+ * Two saves of one whole document (D24, adoption plan step 41c; section 4.2's "two saves of one
+ * playlist, schedule or layout"). Each PUT replaces the document's child rows as a set, so the
+ * second of two people saving from the same version must be told, not silently replace the
+ * first one's edit. Both name the version they started from (`expectedUpdatedAt`); the first holds
+ * the document's row lock until its COMMIT, the second is seen waiting for that lock, then reads
+ * the version the first wrote and answers 409 stale: one change, one audit row, the stored
+ * document the first one's, and no constraint has to refuse anything. Then one person's two
+ * saves in a row, the second naming the version the first answered, and the precision of the
+ * comparison on a stored version with microseconds.
+ */
+describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => {
+  /** The two people of a race, each with a save of their own. */
+  const PEOPLE = ['Ann', 'Ben'] as const;
+  type Person = 0 | 1;
+
+  interface Arranged {
+    readonly id: string;
+    readonly path: string;
+    /** The version both people opened. */
+    readonly version: string;
+    /** The save of `person`, without its version. */
+    body(person: Person): Record<string, unknown>;
+  }
+  interface WholeDocument {
+    readonly kind: 'playlist' | 'schedule' | 'layout';
+    arrange(): Promise<Arranged>;
+    /** What tells the two saves apart in the stored document: its name and its child rows. */
+    shown(dto: Record<string, unknown>): unknown;
+  }
+
+  const DOCUMENTS: readonly WholeDocument[] = [
+    {
+      kind: 'playlist',
+      arrange: async () => {
+        const image = await readyImage(t, owner);
+        const id = await createPlaylist(owner, 'Saved twice loop');
+        const path = `/api/playlists/${id}`;
+        return {
+          id,
+          path,
+          version: await versionOf(owner, path),
+          body: (person) => ({
+            name: `${PEOPLE[person]}’s loop`,
+            items: [imageItem(image.id, person === 0 ? 5 : 9)],
+          }),
+        };
+      },
+      shown: (dto) => ({
+        name: dto['name'],
+        items: (dto['items'] as { durationMs: number }[]).map((item) => item.durationMs),
+      }),
+    },
+    {
+      kind: 'schedule',
+      arrange: async () => {
+        const playlist = await createPlaylist(owner, 'Under a schedule saved twice');
+        const schedule = await createSchedule(owner, 'Saved twice hours', playlist);
+        return {
+          id: schedule.id,
+          path: `/api/schedules/${schedule.id}`,
+          version: schedule.updatedAt,
+          body: (person) => ({
+            name: `${PEOPLE[person]}’s hours`,
+            defaultPlaylistId: playlist,
+            events: [scheduleEvent(playlist, person === 0 ? '09:00' : '10:00', '18:00')],
+          }),
+        };
+      },
+      shown: (dto) => ({
+        name: dto['name'],
+        events: (dto['events'] as { start: string }[]).map((event) => event.start),
+      }),
+    },
+    {
+      kind: 'layout',
+      arrange: async () => {
+        const main = await createPlaylist(owner, 'Main of a layout saved twice');
+        const band = await createPlaylist(owner, 'Band of a layout saved twice');
+        const layout = await createLayout(owner, 'Saved twice split', layoutZones(main, band));
+        return {
+          id: layout.id,
+          path: `/api/layouts/${layout.id}`,
+          version: layout.updatedAt,
+          body: (person) => ({
+            name: `${PEOPLE[person]}’s split`,
+            zones: layoutZones(main, band, person === 0 ? 15 : 25),
+          }),
+        };
+      },
+      shown: (dto) => ({
+        name: dto['name'],
+        zones: (dto['zones'] as { height: number }[]).map((zone) => zone.height),
+      }),
+    },
+  ];
+
+  /** The stored version of storeVersionWithMicroseconds, as the API answers it: cut to .123. */
+  const CUT = '2026-11-30T01:02:03.123Z';
+  /**
+   * Stores the version 01:02:03.123987 on the document: .123 cut to milliseconds, .124 rounded.
+   * Written as the administrator with triggers off, since set_updated_at would put now() there.
+   */
+  async function storeVersionWithMicroseconds(
+    kind: WholeDocument['kind'],
+    id: string,
+  ): Promise<void> {
+    await admin.query('BEGIN');
+    try {
+      await admin.query("SET LOCAL session_replication_role = 'replica'");
+      await admin.query(
+        `UPDATE public.${kind} SET updated_at = '2026-11-30 01:02:03.123987+00' WHERE id = $1`,
+        [id],
+      );
+      await admin.query('COMMIT');
+    } catch (error) {
+      await admin.query('ROLLBACK');
+      throw error;
+    }
+  }
+
+  const save = (doc: Arranged, person: Person, version: string) => (): Promise<Response> =>
+    send(owner, 'PUT', doc.path, { ...doc.body(person), expectedUpdatedAt: version });
+  const stored = async (path: string): Promise<Record<string, unknown>> =>
+    (await (await owner.fetch(path)).json()) as Record<string, unknown>;
+  const STALE = (kind: WholeDocument['kind']): Answered => ({
+    error: 'stale',
+    message: `This ${kind} was saved by someone else after you opened it. Load the current version and make your changes again.`,
+  });
+
+  describe.each(DOCUMENTS)('$kind', (document) => {
+    it.each([
+      { first: 0, second: 1, who: 'Ann’s first' },
+      { first: 1, second: 0, who: 'Ben’s first' },
+    ] as const)(
+      'two saves from one version at once, $who: the second waits for the first one’s row lock, then answers 409 stale; one change, one audit row',
+      async ({ first, second }) => {
+        const doc = await document.arrange();
+        const mark = await newestAuditRow();
+        const { won, lost } = await race(
+          save(doc, first, doc.version),
+          save(doc, second, doc.version),
+        );
+        const winner = (await won.json()) as Record<string, unknown>;
+        expect({
+          won: won.status,
+          lost: await answered(lost),
+          // The version check under the lock decided: PostgreSQL refused nothing.
+          refusedBy: faults.databaseErrors().map((seen) => seen.constraint),
+          audit: await auditRowsAfter(mark),
+        }).toEqual({
+          won: 200,
+          lost: STALE(document.kind),
+          refusedBy: [],
+          audit: [`${document.kind}.update:success`],
+        });
+        // The first one's document, whole: its name and its child rows, none of the second's.
+        const now = await stored(doc.path);
+        expect(now['name']).toBe(doc.body(first)['name']);
+        expect(document.shown(now)).toEqual(document.shown(winner));
+        // Its answer carries the new version, the one the next save must name.
+        expect(winner['updatedAt']).not.toBe(doc.version);
+      },
+    );
+
+    it('one person’s two saves in a row: the second names the version the first answered and goes through; a save naming an older version answers 409 stale and writes nothing', async () => {
+      const doc = await document.arrange();
+      const mark = await newestAuditRow();
+      const first = await save(doc, 0, doc.version)();
+      expect(first.status).toBe(200);
+      const afterFirst = ((await first.json()) as { updatedAt: string }).updatedAt;
+      const second = await save(doc, 1, afterFirst)();
+      expect(second.status).toBe(200);
+      const afterSecond = (await second.json()) as Record<string, unknown>;
+      for (const older of [doc.version, afterFirst]) {
+        expect(await answered(await save(doc, 0, older)())).toEqual(STALE(document.kind));
+      }
+      expect(document.shown(await stored(doc.path))).toEqual(document.shown(afterSecond));
+      expect(await auditRowsAfter(mark)).toEqual([
+        `${document.kind}.update:success`,
+        `${document.kind}.update:success`,
+      ]);
+    });
+
+    it('compares at millisecond precision: a stored version with microseconds is answered cut to its milliseconds, not rounded, and the version the API returned matches it', async () => {
+      const doc = await document.arrange();
+      await storeVersionWithMicroseconds(document.kind, doc.id);
+      const returned = ((await stored(doc.path)) as { updatedAt: string }).updatedAt;
+      expect(returned).toBe(CUT);
+      const mark = await newestAuditRow();
+      // Rounded, the stored version would be .124: another version.
+      expect(await answered(await save(doc, 0, '2026-11-30T01:02:03.124Z')())).toEqual(
+        STALE(document.kind),
+      );
+      expect(await answered(await save(doc, 0, returned)())).toEqual({ status: 200 });
+      expect(await answered(await save(doc, 1, returned)())).toEqual(STALE(document.kind));
+      expect(await auditRowsAfter(mark)).toEqual([`${document.kind}.update:success`]);
+      // A version sent with more digits than the API gives is cut the same way.
+      const other = await document.arrange();
+      await storeVersionWithMicroseconds(document.kind, other.id);
+      expect(await answered(await save(other, 0, '2026-11-30T01:02:03.123987Z')())).toEqual({
+        status: 200,
+      });
+    });
   });
 });

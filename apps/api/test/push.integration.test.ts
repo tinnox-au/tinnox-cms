@@ -44,6 +44,7 @@ import {
   pngBytes,
   push,
   readyImage,
+  replaceDocument,
   scheduleEvent,
   signIn,
   startTestApp,
@@ -131,7 +132,7 @@ describe('assign, then push', () => {
     items: readonly unknown[],
     name = 'Loop',
   ): Promise<Response> {
-    return operator.fetch(`/api/playlists/${id}`, { method: 'PUT', json: { name, items } });
+    return replaceDocument(operator, `/api/playlists/${id}`, { name, items });
   }
 
   /** A display with a publishable playlist assigned to it. Nothing is pushed. */
@@ -534,14 +535,16 @@ describe('assign, then push', () => {
         [
           'a transition',
           () =>
-            alice.fetch(`/api/playlists/${playlistId}`, {
-              method: 'PUT',
-              json: { name: 'Loop', transition: 'fade', items: [imageItem(image)] },
+            replaceDocument(alice, `/api/playlists/${playlistId}`, {
+              name: 'Loop',
+              transition: 'fade',
+              items: [imageItem(image)],
             }),
           () =>
-            alice.fetch(`/api/playlists/${playlistId}`, {
-              method: 'PUT',
-              json: { name: 'Loop', transition: 'cut', items: [imageItem(image)] },
+            replaceDocument(alice, `/api/playlists/${playlistId}`, {
+              name: 'Loop',
+              transition: 'cut',
+              items: [imageItem(image)],
             }),
         ],
         [
@@ -1036,9 +1039,9 @@ describe('assign, then push', () => {
 
       // Equal to what would be built now: nothing to push. A new name is not part of it.
       expect(await planRow(alice, display.id)).toMatchObject({ state: 'up_to_date' });
-      const renamed = await alice.fetch(`/api/layouts/${layout.id}`, {
-        method: 'PUT',
-        json: { name: 'Window split two', zones: layoutZones(main, band) },
+      const renamed = await replaceDocument(alice, `/api/layouts/${layout.id}`, {
+        name: 'Window split two',
+        zones: layoutZones(main, band),
       });
       expect(renamed.status).toBe(200);
       expect(await planRow(alice, display.id)).toMatchObject({
@@ -1051,9 +1054,9 @@ describe('assign, then push', () => {
       });
 
       // A new band height moves the rectangles: a change, published once.
-      const taller = await alice.fetch(`/api/layouts/${layout.id}`, {
-        method: 'PUT',
-        json: { name: 'Window split two', zones: layoutZones(main, band, 20) },
+      const taller = await replaceDocument(alice, `/api/layouts/${layout.id}`, {
+        name: 'Window split two',
+        zones: layoutZones(main, band, 20),
       });
       expect(taller.status).toBe(200);
       expect(await planRow(alice, display.id)).toMatchObject({ state: 'changes' });

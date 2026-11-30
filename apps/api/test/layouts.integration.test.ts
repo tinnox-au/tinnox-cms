@@ -27,6 +27,7 @@ import {
   imageItem,
   layoutZones,
   readyImage,
+  replaceDocument,
   signIn,
   startTestApp,
   type Operator,
@@ -79,8 +80,19 @@ describe('layouts', () => {
     return LayoutListResponseSchema.parse(await response.json()).items;
   }
 
-  function putLayout(operator: Operator, id: string, json: unknown): Promise<Response> {
-    return operator.fetch(`/api/layouts/${id}`, { method: 'PUT', json });
+  /**
+   * A PUT of the whole layout, from the version stored now, or from `version` for an id this
+   * organisation cannot read (D24).
+   */
+  function putLayout(
+    operator: Operator,
+    id: string,
+    json: Readonly<Record<string, unknown>>,
+    version?: string,
+  ): Promise<Response> {
+    const path = `/api/layouts/${id}`;
+    if (version === undefined) return replaceDocument(operator, path, json);
+    return operator.fetch(path, { method: 'PUT', json: { ...json, expectedUpdatedAt: version } });
   }
 
   async function getDisplay(operator: Operator, id: string): Promise<DisplayDto> {
@@ -234,14 +246,21 @@ describe('layouts', () => {
     it('answers 404 for an unknown layout and for a layout of another organisation', async () => {
       const theirLoop = await createPlaylist(bob, 'Their loop');
       const foreign = await createLayout(bob, 'Theirs', layoutZones(theirLoop, theirLoop));
-      for (const id of [randomUUID(), foreign.id]) {
+      // The foreign layout's own version: the version is compared only on a row this
+      // organisation can see, so naming the right one changes nothing (D24).
+      for (const [id, version] of [
+        [randomUUID(), foreign.updatedAt],
+        [foreign.id, foreign.updatedAt],
+      ] as const) {
         const read = await alice.fetch(`/api/layouts/${id}`);
         expect(read.status).toBe(404);
         expect(((await read.json()) as ErrorBody).error.message).toBe('The layout was not found.');
-        const replace = await putLayout(alice, id, {
-          name: 'Taken',
-          zones: layoutZones(mainLoop, bandLoop),
-        });
+        const replace = await putLayout(
+          alice,
+          id,
+          { name: 'Taken', zones: layoutZones(mainLoop, bandLoop) },
+          version,
+        );
         expect(replace.status).toBe(404);
         expect((await alice.fetch(`/api/layouts/${id}`, { method: 'DELETE' })).status).toBe(404);
       }
@@ -262,7 +281,7 @@ describe('layouts', () => {
       const kept = await createLayout(alice, 'Kept', layoutZones(mainLoop, bandLoop));
 
       for (const missing of [randomUUID(), deleted, foreign]) {
-        const cases: [unknown, string[]][] = [
+        const cases: [Record<string, unknown>, string[]][] = [
           [{ name: 'Bad', zones: layoutZones(mainLoop, missing) }, ['zones.1.playlistId']],
           // Every zone that uses it is named, counting from 0.
           [

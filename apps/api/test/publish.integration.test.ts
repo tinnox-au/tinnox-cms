@@ -13,9 +13,11 @@ import {
   pngBytes,
   publishImages,
   readyImage,
+  replaceDocument,
   signIn,
   startTestApp,
   uploadBytes,
+  versionOf,
   type Operator,
   type TestApp,
   type TestOrg,
@@ -49,12 +51,9 @@ describe('publishing', () => {
     const playlist = (await (
       await operator.fetch('/api/playlists', { method: 'POST', json: { name: 'P' } })
     ).json()) as { id: string };
-    const put = await operator.fetch(`/api/playlists/${playlist.id}`, {
-      method: 'PUT',
-      json: {
-        name: 'P',
-        items: mediaIds.map((mediaId) => ({ mediaId, durationMs: 4000, fit: null })),
-      },
+    const put = await replaceDocument(operator, `/api/playlists/${playlist.id}`, {
+      name: 'P',
+      items: mediaIds.map((mediaId) => ({ mediaId, durationMs: 4000, fit: null })),
     });
     expect(put.status).toBe(200);
     return playlist.id;
@@ -91,10 +90,7 @@ describe('publishing', () => {
     expect(await publicationCount(orgA, display.id)).toBe(1);
 
     // A later retry still returns the same publication, even after the draft changed.
-    await alice.fetch(`/api/playlists/${playlistId}`, {
-      method: 'PUT',
-      json: { name: 'P2', items: [] },
-    });
+    await replaceDocument(alice, `/api/playlists/${playlistId}`, { name: 'P2', items: [] });
     const late = await alice.fetch(`/api/playlists/${playlistId}/publish`, {
       method: 'POST',
       json: { displayId: display.id },
@@ -127,13 +123,10 @@ describe('publishing', () => {
     expect(v1.schemaVersion).toBe(1);
     expect(v1).not.toHaveProperty('transition');
 
-    const put = await alice.fetch(`/api/playlists/${playlistId}`, {
-      method: 'PUT',
-      json: {
-        name: 'P',
-        transition: 'fade',
-        items: [{ mediaId: image.id, durationMs: 4000, fit: null }],
-      },
+    const put = await replaceDocument(alice, `/api/playlists/${playlistId}`, {
+      name: 'P',
+      transition: 'fade',
+      items: [{ mediaId: image.id, durationMs: 4000, fit: null }],
     });
     expect(put.status).toBe(200);
     const v2 = await publish();
@@ -226,9 +219,9 @@ describe('publishing', () => {
       });
     const before = JSON.stringify(await read());
 
-    await alice.fetch(`/api/playlists/${playlistId}`, {
-      method: 'PUT',
-      json: { name: 'changed', items: [{ mediaId: second.id, durationMs: 9000, fit: 'cover' }] },
+    await replaceDocument(alice, `/api/playlists/${playlistId}`, {
+      name: 'changed',
+      items: [{ mediaId: second.id, durationMs: 9000, fit: 'cover' }],
     });
     await alice.fetch(`/api/displays/${display.id}`, {
       method: 'PATCH',
@@ -278,6 +271,7 @@ describe('publishing', () => {
     const displayB = await createDisplay(bob, orgB);
     const playlistB = await playlistWith(bob, []);
     const key = (): Record<string, string> => ({ 'idempotency-key': randomUUID() });
+    const versionA = await versionOf(alice, `/api/playlists/${playlistA}`);
 
     const attempts: [string, Promise<Response>][] = [
       ['read display', bob.fetch(`/api/displays/${displayA.id}`)],
@@ -296,7 +290,16 @@ describe('publishing', () => {
       ['read playlist', bob.fetch(`/api/playlists/${playlistA}`)],
       [
         'replace playlist',
-        bob.fetch(`/api/playlists/${playlistA}`, { method: 'PUT', json: { name: 'x', items: [] } }),
+        // With A's own current version: the version is never compared for another
+        // organisation's playlist (D24).
+        bob.fetch(`/api/playlists/${playlistA}`, {
+          method: 'PUT',
+          json: {
+            name: 'x',
+            items: [],
+            expectedUpdatedAt: versionA,
+          },
+        }),
       ],
       [
         'publish foreign playlist to own display',
@@ -320,9 +323,9 @@ describe('publishing', () => {
     }
 
     // A foreign media id inside an otherwise valid playlist is "missing", not usable.
-    const smuggle = await bob.fetch(`/api/playlists/${playlistB}`, {
-      method: 'PUT',
-      json: { name: 'x', items: [{ mediaId: imageA.id, durationMs: 4000, fit: null }] },
+    const smuggle = await replaceDocument(bob, `/api/playlists/${playlistB}`, {
+      name: 'x',
+      items: [{ mediaId: imageA.id, durationMs: 4000, fit: null }],
     });
     expect(smuggle.status).toBe(400);
     expect(JSON.stringify(await smuggle.json())).toContain('media_missing');

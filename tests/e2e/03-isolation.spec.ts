@@ -71,8 +71,17 @@ test('the second organisation sees none of the first organisation’s objects an
     (await second.api.post(`/api/displays/${display.id}/claim`, { code: 'ABCD2345' })).status(),
   ).toBe(404);
   expect((await second.api.post(`/api/displays/${display.id}/revoke-player`)).status()).toBe(404);
+  // Even naming the playlist's real current version (D24): the version is compared only on a
+  // row the caller's own organisation can see.
+  const version = await first.api.versionOf(`/api/playlists/${playlist.id}`);
   expect(
-    (await second.api.put(`/api/playlists/${playlist.id}`, { name: 'taken', items: [] })).status(),
+    (
+      await second.api.put(`/api/playlists/${playlist.id}`, {
+        name: 'taken',
+        items: [],
+        expectedUpdatedAt: version,
+      })
+    ).status(),
   ).toBe(404);
   // Publishing another organisation's playlist, or to another organisation's display.
   expect(

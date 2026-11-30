@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { rectsOverlap } from './canvas.ts';
-import { LayoutIdSchema, PlaylistIdSchema, UtcTimestampSchema } from './ids.ts';
+import {
+  ExpectedUpdatedAtSchema,
+  LayoutIdSchema,
+  PlaylistIdSchema,
+  UtcTimestampSchema,
+} from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { PlaylistRefSchema } from './refs.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
@@ -59,9 +64,18 @@ export const LayoutZoneInputSchema = z
   .strict();
 export type LayoutZoneInput = z.infer<typeof LayoutZoneInputSchema>;
 
+/** The fields of a whole layout, without the version of `PUT /api/layouts/:id`. */
+const layoutInputShape = {
+  name: NameSchema,
+  description: DescriptionInputSchema.optional(),
+  /** Position order: [0] is the main zone. */
+  zones: z.array(LayoutZoneInputSchema).min(2).max(ABSOLUTE.maxLayoutZones),
+};
+
 /**
- * `POST /api/layouts` and `PUT /api/layouts/:id`: the whole layout. Two to four zones, each a
- * rectangle with a playlist; `zones[0]` is the main zone, which speaks for the screen.
+ * `POST /api/layouts`, and with the version `LayoutReplaceSchema` adds, `PUT /api/layouts/:id`:
+ * the whole layout. Two to four zones, each a rectangle with a playlist; `zones[0]` is the main
+ * zone, which speaks for the screen.
  *
  * On PUT an absent `description` is left as it is; null or a blank string clears it (as the
  * schedule PUT). An unknown or deleted playlist answers 400.
@@ -72,17 +86,26 @@ export type LayoutZoneInput = z.infer<typeof LayoutZoneInputSchema>;
  * strings. The bracket form (`zones[1].playlist`) belongs to push issues only (`PushIssueSchema`).
  */
 export const LayoutInputSchema = z
-  .object({
-    name: NameSchema,
-    description: DescriptionInputSchema.optional(),
-    /** Position order: [0] is the main zone. */
-    zones: z.array(LayoutZoneInputSchema).min(2).max(ABSOLUTE.maxLayoutZones),
-  })
+  .object(layoutInputShape)
   .strict()
   .superRefine((input, ctx) => {
     checkLayoutZones(input.zones, ctx);
   });
 export type LayoutInput = z.infer<typeof LayoutInputSchema>;
+
+/**
+ * `PUT /api/layouts/:id`: the whole layout, as `LayoutInputSchema` with its zone checks, from the
+ * version `expectedUpdatedAt` names (D24): another stored version answers 409 `stale`. PUT only:
+ * a POST that carries it is refused, since a new layout has no version yet. Built from the shape,
+ * not by extending `LayoutInputSchema`: zod refuses to extend a schema with a refinement.
+ */
+export const LayoutReplaceSchema = z
+  .object({ ...layoutInputShape, expectedUpdatedAt: ExpectedUpdatedAtSchema })
+  .strict()
+  .superRefine((input, ctx) => {
+    checkLayoutZones(input.zones, ctx);
+  });
+export type LayoutReplace = z.infer<typeof LayoutReplaceSchema>;
 
 export const LayoutZoneDtoSchema = z
   .object({ playlist: PlaylistRefSchema, ...layoutBoxShape })

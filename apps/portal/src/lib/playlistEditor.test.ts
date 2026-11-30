@@ -1,6 +1,6 @@
 import {
   DEFAULT_LIMITS,
-  PlaylistReplaceSchema,
+  PlaylistInputSchema,
   type MediaDto,
   type PlaylistDto,
   type PushPlanResponse,
@@ -352,7 +352,7 @@ describe('playlist editor validation', () => {
         shuffle: false,
       },
     });
-    if (result.ok) expect(PlaylistReplaceSchema.safeParse(result.value).success).toBe(true);
+    if (result.ok) expect(PlaylistInputSchema.safeParse(result.value).success).toBe(true);
   });
 
   it('sends null for an empty description, so clearing the field clears it', () => {

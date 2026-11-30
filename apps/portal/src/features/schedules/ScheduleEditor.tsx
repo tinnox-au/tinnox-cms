@@ -20,7 +20,7 @@ import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
-import { savedWords } from '../../lib/writeFailure.ts';
+import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import {
   MAX_SCHEDULE_EVENTS,
@@ -139,7 +139,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     draftOf: draftOfSchedule,
     isDirty: scheduleChanged,
     readOnly,
-    save: ({ base, value }: SentSchedule) => api.replaceSchedule(base.id, value),
+    save: ({ editedFrom, value }: SentSchedule) => api.replaceSchedule(editedFrom, value),
     // The rows keep their keys, so the list is not built again.
     draftAfterSave: (schedule, sent) =>
       scheduleDraftFromDto(
@@ -331,7 +331,8 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
         {readOnly && <ReadOnlyNote>You can view this schedule. Editors make changes.</ReadOnlyNote>}
         <WriteErrorNotice
           failure={form.failure}
-          {...savedWords('The changes were not saved', 'The schedule')}
+          {...documentWords('The changes were not saved', 'schedule')}
+          onReload={form.reloadCurrent}
           onDismiss={form.dismissFailure}
         />
         {entries.length > 0 && (

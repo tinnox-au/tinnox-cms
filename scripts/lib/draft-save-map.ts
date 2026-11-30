@@ -24,7 +24,11 @@
 //      ErrorNotice or a danger Banner shows its state). A navigation away in `onSaved` comes after `form.release()` on a page
 //      with an EditorPage (a dialog on a list page has no leave guard to release). `reread`
 //      (required, step 41a) reads again what the server holds after a save whose answer was lost
-//      (Reread below).
+//      (Reread below). A whole-document PUT (replacePlaylist, replaceSchedule, replaceLayout;
+//      step 41c, D24) names the `editedFrom` that `save` is handed, never its `base`: after a
+//      re-read under unsaved changes `base` is a version the person never saw, and naming it
+//      would replace that change instead of answering 409 stale. A PATCH builds its body from
+//      `base` (patchOf). The held-save table's 'reload' rows fail an editor that names `base`.
 //   3. The form takes the result: `form.draft`, `form.edit(next)`, `form.submit(value)`,
 //      `form.discard()`, `form.pending` for the Save button, `form.locked` for EVERY other
 //      control that changes the draft (fields, buttons that add, move or remove, menus, drag
@@ -68,9 +72,9 @@
 //      items with the earlier outcome. A picker that keeps its own selection (ScreenPickerDialog,
 //      PlaylistPickerDialog) sends it with `form.submit(chosen)`, as the content card does.
 //   e. Read-then-replace: the read and the replace are one `save`, so the picker is locked from
-//      the press until the replace answers. A change made to the playlist between the read and
-//      the PUT is overwritten by what was read, as before; step 41c adds the version check to
-//      the replace.
+//      the press until the replace answers. The replace names the version that was read (step
+//      41c, D24): a change made to the playlist between the read and the PUT answers 409 stale
+//      and is never overwritten, and pressing again reads the playlist afresh.
 //   An inline create inside a picker (useNewTag, useNewFolder) stores nothing (`guard:
 //   'pending'`): the owner's `onCreated` puts the answer into its own draft, and the picker
 //   tidies its own UI (clears the search, closes the small form) once it sees its save answer.

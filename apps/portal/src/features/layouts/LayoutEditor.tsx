@@ -26,7 +26,7 @@ import {
   type LayoutErrors,
 } from '../../lib/layouts.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
-import { savedWords } from '../../lib/writeFailure.ts';
+import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
@@ -121,7 +121,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
     draftOf: layoutDraftFromDto,
     isDirty: layoutChanged,
     readOnly,
-    save: ({ base, value }: SentLayout) => api.replaceLayout(base.id, value),
+    save: ({ editedFrom, value }: SentLayout) => api.replaceLayout(editedFrom, value),
     // Screens that use it now differ from what they were pushed, also when the page was left.
     onSavedAnywhere: push.refresh,
     onSaved: (layout) => {
@@ -269,7 +269,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
         {readOnly && <ReadOnlyNote>You can view this layout. Editors make changes.</ReadOnlyNote>}
         <WriteErrorNotice
           failure={form.failure}
-          {...savedWords('The changes were not saved', 'The layout')}
+          {...documentWords('The changes were not saved', 'layout')}
+          onReload={form.reloadCurrent}
           onDismiss={form.dismissFailure}
         />
         {entries.length > 0 && (

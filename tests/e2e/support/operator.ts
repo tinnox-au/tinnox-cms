@@ -96,7 +96,10 @@ export interface PublishResult {
   readonly manifest: { readonly assets: readonly { assetId: string; sha256: string }[] };
 }
 
-/** A schedule as `POST` and `PUT /api/schedules` take it; `days` is seven entries, Monday first. */
+/**
+ * A schedule as `POST /api/schedules` takes it, and `PUT` with the version it replaces
+ * (`replaceSchedule` adds it); `days` is seven entries, Monday first.
+ */
 export interface ScheduleInput {
   readonly name: string;
   readonly defaultPlaylistId: string;
@@ -109,7 +112,10 @@ export interface ScheduleInput {
   }[];
 }
 
-/** A layout as `POST` and `PUT /api/layouts` take it; zones in basis points, [0] is the main zone. */
+/**
+ * A layout as `POST /api/layouts` takes it, and `PUT` with the version it replaces
+ * (`replaceLayout` adds it); zones in basis points, [0] is the main zone.
+ */
 export interface LayoutInput {
   readonly name: string;
   readonly zones: readonly {
@@ -325,8 +331,23 @@ export class OperatorApi {
     )[],
     playback: { transition?: 'cut' | 'fade'; shuffle?: boolean } = {},
   ): Promise<void> {
-    const response = await this.put(`/api/playlists/${id}`, { name, items, ...playback });
+    const response = await this.replace(`/api/playlists/${id}`, { name, items, ...playback });
     expect(response.status(), await response.text()).toBe(200);
+  }
+
+  /**
+   * The `updatedAt` of the playlist, schedule or layout at `path` now: the version a
+   * whole-document PUT names (`expectedUpdatedAt`, D24).
+   */
+  async versionOf(path: string): Promise<string> {
+    const response = await this.get(path);
+    expect(response.status(), await response.text()).toBe(200);
+    return ((await response.json()) as { updatedAt: string }).updatedAt;
+  }
+
+  /** A whole-document PUT of `data` to `path`, from the version stored now. */
+  async replace(path: string, data: object): Promise<APIResponse> {
+    return this.put(path, { ...data, expectedUpdatedAt: await this.versionOf(path) });
   }
 
   async createSchedule(input: ScheduleInput): Promise<{ id: string }> {
@@ -337,7 +358,7 @@ export class OperatorApi {
 
   /** Replaces the whole schedule: its name, default playlist and events. */
   async replaceSchedule(id: string, input: ScheduleInput): Promise<void> {
-    const response = await this.put(`/api/schedules/${id}`, input);
+    const response = await this.replace(`/api/schedules/${id}`, input);
     expect(response.status(), await response.text()).toBe(200);
   }
 
@@ -357,7 +378,7 @@ export class OperatorApi {
 
   /** Replaces the whole layout: its name and zones. */
   async replaceLayout(id: string, input: LayoutInput): Promise<void> {
-    const response = await this.put(`/api/layouts/${id}`, input);
+    const response = await this.replace(`/api/layouts/${id}`, input);
     expect(response.status(), await response.text()).toBe(200);
   }
 

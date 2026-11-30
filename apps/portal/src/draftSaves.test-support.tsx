@@ -182,7 +182,27 @@ export interface DraftSaveCase {
       readonly sends: readonly string[];
     };
   };
+  /**
+   * For a form that saves a whole playlist, schedule or layout by PUT (D24; adoption plan step
+   * 41c), required for one: how its 409 `stale` is offered. 'reload' for an editor, whose draft
+   * stays and whose notice loads the current version after a confirmation; 'again' for a save
+   * that reads the document afresh on every press (Add to playlist), where pressing again is the
+   * way on. The cases check that each save names the version it was edited from, the one the
+   * last answer carried.
+   */
+  readonly wholeDocument?: 'reload' | 'again';
+  /**
+   * For a 'reload' row, required for one: from now on the page's re-read (`rereads`) answers the
+   * object as someone else saved it after it was opened, at `version`, with nothing the row's
+   * change touched. The cases use it to check that a version the person never saw is never the
+   * one a save names (`editedFrom`, never `base`), and that loading the current version shows it.
+   */
+  readonly savedElsewhere?: (version: string) => void;
 }
+
+/** The version a whole-document save named: the `updatedAt` of the stored object it was given. */
+export const versionSent = (args: readonly unknown[]): unknown =>
+  (args[0] as { readonly updatedAt?: unknown } | undefined)?.updatedAt;
 
 const T = '2026-11-14T03:00:00.000Z';
 const SITE: SiteDto = { id: ID(9), name: 'Head office', timezone: 'Australia/Melbourne' };
@@ -706,6 +726,10 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: { endpoint: 'getPlaylist' },
       refreshesPush: true,
       guard: 'unsaved',
+      wholeDocument: 'reload',
+      savedElsewhere: (version) => {
+        vi.mocked(api.getPlaylist).mockResolvedValue({ ...PLAYLIST, updatedAt: version });
+      },
     },
   ],
   'features/apps/AppEditor.tsx': [
@@ -856,6 +880,10 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: { endpoint: 'getSchedule' },
       refreshesPush: true,
       guard: 'unsaved',
+      wholeDocument: 'reload',
+      savedElsewhere: (version) => {
+        vi.mocked(api.getSchedule).mockResolvedValue({ ...SCHEDULE, updatedAt: version });
+      },
     },
   ],
   'features/layouts/LayoutEditor.tsx': [
@@ -891,6 +919,10 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: { endpoint: 'getLayout' },
       refreshesPush: true,
       guard: 'unsaved',
+      wholeDocument: 'reload',
+      savedElsewhere: (version) => {
+        vi.mocked(api.getLayout).mockResolvedValue({ ...LAYOUT, updatedAt: version });
+      },
     },
   ],
   'features/displays/detail/useScreenDrafts.ts': [
@@ -1908,6 +1940,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: 'host',
       refreshesPush: true,
       guard: 'pending',
+      wholeDocument: 'again',
       pageGuard: false,
       leave: leaveByRouter,
     },
@@ -1941,6 +1974,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: { endpoint: 'getMediaUsage' },
       refreshesPush: true,
       guard: 'pending',
+      wholeDocument: 'again',
       // The picker closes once the save went through.
       settled: async (screen) => {
         await expect

@@ -25,11 +25,12 @@ import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { cleanup, render, type RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
-import type { Endpoints } from './api/endpoints.ts';
+import type { Endpoints, StoredVersion } from './api/endpoints.ts';
 import {
   bodyOf,
   DRAFT_SAVE_CASES,
   hostReread,
+  versionSent,
   type DraftSaveCase,
 } from './draftSaves.test-support.tsx';
 import { api } from './api/index.ts';
@@ -337,10 +338,65 @@ const PATCH_METHODS = [
 ] as const;
 const sentByPatch = () =>
   PATCH_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
+
+/** The methods of Endpoints that replace a whole document from a stored version (D24). */
+type WholeDocumentMethod = {
+  [K in keyof Endpoints]: [Extract<Parameters<Endpoints[K]>[0], StoredVersion>] extends [never]
+    ? never
+    : K;
+}[keyof Endpoints];
+
+/** The whole-document PUTs of apps/portal/src/api (D24, step 41c), held to the type above. */
+const WHOLE_DOCUMENT_METHODS = ['replacePlaylist', 'replaceSchedule', 'replaceLayout'] as const;
+const sentWhole = () =>
+  WHOLE_DOCUMENT_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
+
+/** The 409 `stale` of a whole-document PUT whose version the server no longer holds. */
+const STALE = new ApiRequestError({
+  status: 409,
+  code: 'stale',
+  message: 'This playlist was saved by someone else after you opened it.',
+  fromApi: true,
+});
+/** A save whose answer was lost: the server may or may not have made the change (SCR-11). */
+const LOST = new ApiRequestError({
+  status: 0,
+  code: 'network_error',
+  message: 'The server could not be reached.',
+  fromApi: false,
+});
+/** A version later than any row's own: what the server answers a save with. */
+const LATER = '2026-11-30T05:06:07.890Z';
+
+/**
+ * From now on the row's re-read answers the object as someone else saved it at LATER, after the
+ * page was opened (`savedElsewhere`).
+ */
+function savedElsewhere(row: DraftSaveCase): void {
+  if (row.savedElsewhere === undefined) {
+    throw new Error(
+      `${row.name} replaces a whole document and offers to load the current version: give its row \`savedElsewhere\` (apps/portal/src/draftSaves.test-support.tsx)`,
+    );
+  }
+  row.savedElsewhere(LATER);
+}
+
+/** Waits until the last read of the row's `rereads` endpoint has answered and the page rendered it. */
+async function rereadAnswered(row: DraftSaveCase): Promise<void> {
+  const what = row.rereads;
+  if (what === null || typeof what === 'string') throw new Error(`${row.name} reads no endpoint`);
+  await vi.mocked(api[what.endpoint]).mock.results.at(-1)?.value;
+  await settle();
+}
 /** The keys of a PATCH body, as the server reads them from the JSON. */
 const keysOf = (args: readonly unknown[]) => Object.keys(bodyOf(args, 1)).sort();
 
 describe('every form that saves through useDraftSave has a row (step 41)', () => {
+  it('D24: WHOLE_DOCUMENT_METHODS names every method of the API client that replaces a stored version', () => {
+    // Checked by `npm run typecheck`, as PATCH_METHODS is below.
+    expectTypeOf<(typeof WHOLE_DOCUMENT_METHODS)[number]>().toEqualTypeOf<WholeDocumentMethod>();
+  });
+
   it('EAX-07, D24: PATCH_METHODS names every method of the API client that sends a PATCH', () => {
     // Checked by `npm run typecheck`: a PATCH method left out of the list would let its form's
     // one-key case pass as a form that saves without a PATCH.
@@ -422,6 +478,117 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     ).toBeDefined();
     expect(keysOf(save.args)).toEqual([...(row.patch?.sends ?? [])].sort());
   });
+
+  it('D24: a whole-document save names the version it was edited from', async () => {
+    const { screen } = await open(row);
+    await changeAndSave(row, screen);
+    const save = sent();
+    if (!sentWhole()) {
+      expect(
+        row.wholeDocument,
+        `${row.name} saves no whole document: drop its \`wholeDocument\``,
+      ).toBeUndefined();
+      return;
+    }
+    expect(
+      row.wholeDocument,
+      `${row.name} replaces a whole playlist, schedule or layout: give its row \`wholeDocument\` (apps/portal/src/draftSaves.test-support.tsx)`,
+    ).toBeDefined();
+    // The rows' objects all carry the version T of the test support: the one opened or read.
+    expect(versionSent(save.args)).toEqual(expect.stringMatching(/^2026-11-14T03:00:00/));
+  });
+
+  if (row.wholeDocument === 'reload') {
+    it('D24: two saves in a row without a reload: the second names the version the first one’s answer carried', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const [first] = held.all();
+      if (first === undefined) throw new Error('no save was sent');
+      first.answer({ ...(row.answer(first.args) as object), updatedAt: LATER });
+      await expect.poll(() => row.unsaved(screen)).toBe(false);
+
+      await row.changeAgain(screen);
+      await expect.poll(() => row.unsaved(screen)).toBe(true);
+      await row.saveButton(screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      const second = held.all()[1];
+      if (second === undefined) throw new Error('the second save was not sent');
+      expect(versionSent(second.args)).toBe(LATER);
+      expect(versionSent(second.args)).not.toBe(versionSent(first.args));
+    });
+
+    it('D24: after a lost answer, a re-read that brings someone else’s version leaves the next save naming the version that was opened (editedFrom, never base)', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const [first] = held.all();
+      if (first === undefined) throw new Error('no save was sent');
+      const reads = rereadCount(row);
+      savedElsewhere(row);
+
+      first.fail(LOST);
+      await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
+      await rereadAnswered(row);
+      // Their version does not carry the person's change: the draft is still unsaved.
+      expect(row.unsaved(screen)).toBe(true);
+
+      await row.saveButton(screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      const second = held.all()[1];
+      if (second === undefined) throw new Error('the second save was not sent');
+      expect(
+        versionSent(second.args),
+        `${row.name}: the person never saw the version the re-read brought in, so the save must name the one the draft was edited from and answer 409 stale, never replace their change. Give the API client \`editedFrom\` from what \`save\` is handed, never \`base\` (apps/portal/src/hooks/useDraftSave.ts)`,
+      ).toBe(versionSent(first.args));
+      expect(versionSent(second.args)).not.toBe(LATER);
+    });
+
+    it('D24: a 409 stale keeps the draft, says someone else saved first, and loads the current version only after a confirmation', async () => {
+      const { screen } = await open(row);
+      const submitted = await changeAndSave(row, screen);
+      const reads = rereadCount(row);
+      savedElsewhere(row);
+
+      sent().fail(STALE);
+      await expect.element(screen.getByText(/after you opened it/)).toBeVisible();
+      expect(screen.getByText(row.failureTitle).query()).toBeNull();
+      await expect.element(screen.getByText(/every save is refused until you load/)).toBeVisible();
+      expect(row.read(screen)).toBe(submitted);
+      expect(row.unsaved(screen)).toBe(true);
+      // Nothing is read again by itself: the next save would then name the newer version.
+      await settle();
+      expect(rereadCount(row)).toBe(reads);
+
+      const load = screen.getByRole('button', { name: 'Load the current version' });
+      const dialog = screen.getByTestId('stale-reload-dialog');
+      await load.click();
+      await screen.getByTestId('stale-reload-dialog-cancel').click();
+      await expect.element(dialog).not.toBeVisible();
+      expect(row.read(screen)).toBe(submitted);
+      expect(rereadCount(row)).toBe(reads);
+
+      await load.click();
+      await screen.getByTestId('stale-reload-dialog-confirm').click();
+      await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
+      await expect.poll(() => row.unsaved(screen)).toBe(false);
+      expect(row.read(screen)).not.toBe(submitted);
+      await expect.element(screen.getByText(/after you opened it/)).not.toBeInTheDocument();
+      expect(held.all()).toHaveLength(1);
+    });
+  }
+
+  if (row.wholeDocument === 'again') {
+    it('D24: a 409 stale says the playlist changed at the same moment and that adding again is safe, never that it was refused', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      sent().fail(STALE);
+      await expect
+        .element(screen.getByText('The playlist changed while the file was being added'))
+        .toBeVisible();
+      expect(screen.getByText(row.failureTitle).query()).toBeNull();
+      expect(screen.getByRole('button', { name: 'Load the current version' }).query()).toBeNull();
+      await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
+    });
+  }
 
   const patch = row.patch;
   const other = patch?.other;

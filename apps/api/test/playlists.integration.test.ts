@@ -29,10 +29,12 @@ import {
   pairPlayer,
   readyImage,
   readyVideo,
+  replaceDocument,
   scheduleEvent,
   signIn,
   startTestApp,
   uploadBytes,
+  versionOf,
   type Operator,
   type TestApp,
   type TestOrg,
@@ -95,9 +97,10 @@ describe('playlists: description, summary, duplicate and delete', () => {
       const id = await createPlaylist(alice, 'Reception loop');
       expect((await getPlaylist(alice, id)).description).toBeNull();
       const save = async (body: Record<string, unknown>): Promise<PlaylistDto> => {
-        const response = await alice.fetch(`/api/playlists/${id}`, {
-          method: 'PUT',
-          json: { name: 'Reception loop', items: [], ...body },
+        const response = await replaceDocument(alice, `/api/playlists/${id}`, {
+          name: 'Reception loop',
+          items: [],
+          ...body,
         });
         expect(response.status).toBe(200);
         return PlaylistDtoSchema.parse(await response.json());
@@ -113,9 +116,10 @@ describe('playlists: description, summary, duplicate and delete', () => {
       expect((await save({ description: 'Again' })).description).toBe('Again');
       expect((await save({ description: '  ' })).description).toBeNull();
 
-      const tooLong = await alice.fetch(`/api/playlists/${id}`, {
-        method: 'PUT',
-        json: { name: 'Reception loop', items: [], description: 'd'.repeat(501) },
+      const tooLong = await replaceDocument(alice, `/api/playlists/${id}`, {
+        name: 'Reception loop',
+        items: [],
+        description: 'd'.repeat(501),
       });
       expect(tooLong.status).toBe(400);
       expect((await save({ description: 'd'.repeat(500) })).description).toHaveLength(500);
@@ -127,9 +131,10 @@ describe('playlists: description, summary, duplicate and delete', () => {
       const id = await createPlaylist(alice, 'Options loop');
       expect(await getPlaylist(alice, id)).toMatchObject({ transition: 'cut', shuffle: false });
       const save = async (body: Record<string, unknown>): Promise<Response> =>
-        alice.fetch(`/api/playlists/${id}`, {
-          method: 'PUT',
-          json: { name: 'Options loop', items: [], ...body },
+        replaceDocument(alice, `/api/playlists/${id}`, {
+          name: 'Options loop',
+          items: [],
+          ...body,
         });
 
       const set = await save({ transition: 'fade', shuffle: true });
@@ -281,7 +286,7 @@ describe('playlists: description, summary, duplicate and delete', () => {
       const app = await createApp(alice);
       const id = await createPlaylist(alice, 'Bad apps');
       const save = (items: unknown[]): Promise<Response> =>
-        alice.fetch(`/api/playlists/${id}`, { method: 'PUT', json: { name: 'Bad apps', items } });
+        replaceDocument(alice, `/api/playlists/${id}`, { name: 'Bad apps', items });
 
       expect((await save([{ appId: app.id, durationMs: 5000, fit: 'cover' }])).status).toBe(400);
       expect((await save([{ appId: app.id, durationMs: null }])).status).toBe(400);
@@ -304,19 +309,16 @@ describe('playlists: description, summary, duplicate and delete', () => {
       const second = await readyImage(t, alice);
       const display = await createDisplay(alice, orgA, 'Duplicate source display');
       const sourceId = await createPlaylist(alice, 'Window loop');
-      await alice.fetch(`/api/playlists/${sourceId}`, {
-        method: 'PUT',
-        json: {
-          name: 'Window loop',
-          description: 'Street side',
-          transition: 'fade',
-          shuffle: true,
-          items: [
-            { mediaId: second.id, durationMs: 9000, fit: 'cover' },
-            imageItem(first.id, 4),
-            { mediaId: second.id, durationMs: 2000, fit: 'contain' },
-          ],
-        },
+      await replaceDocument(alice, `/api/playlists/${sourceId}`, {
+        name: 'Window loop',
+        description: 'Street side',
+        transition: 'fade',
+        shuffle: true,
+        items: [
+          { mediaId: second.id, durationMs: 9000, fit: 'cover' },
+          imageItem(first.id, 4),
+          { mediaId: second.id, durationMs: 2000, fit: 'contain' },
+        ],
       });
       await assignPlaylist(alice, display.id, sourceId);
       const source = await getPlaylist(alice, sourceId);
@@ -452,9 +454,10 @@ describe('playlists: description, summary, duplicate and delete', () => {
       }
 
       // Once no schedule uses it, each can go: one by an edit, one by deleting the schedules.
-      const replaced = await alice.fetch(`/api/schedules/${zulu.id}`, {
-        method: 'PUT',
-        json: { name: 'zulu week', defaultPlaylistId: spare, events: [scheduleEvent(special)] },
+      const replaced = await replaceDocument(alice, `/api/schedules/${zulu.id}`, {
+        name: 'zulu week',
+        defaultPlaylistId: spare,
+        events: [scheduleEvent(special)],
       });
       expect(replaced.status).toBe(200);
       expect((await alice.fetch(`/api/playlists/${usual}`, { method: 'DELETE' })).status).toBe(204);
@@ -493,9 +496,9 @@ describe('playlists: description, summary, duplicate and delete', () => {
       }
 
       // Once no layout uses it, each can go: one by an edit, one by deleting the layouts.
-      const replaced = await alice.fetch(`/api/layouts/${zulu.id}`, {
-        method: 'PUT',
-        json: { name: 'zulu split', zones: layoutZones(spare, band) },
+      const replaced = await replaceDocument(alice, `/api/layouts/${zulu.id}`, {
+        name: 'zulu split',
+        zones: layoutZones(spare, band),
       });
       expect(replaced.status).toBe(200);
       expect((await alice.fetch(`/api/playlists/${main}`, { method: 'DELETE' })).status).toBe(204);
@@ -520,6 +523,8 @@ describe('playlists: description, summary, duplicate and delete', () => {
       const replacement = await createPlaylist(alice, 'Replacement', [imageItem(image.id)]);
       await assignPlaylist(alice, display.id, replacement);
 
+      // The last version it had: a save that names it still finds no live playlist.
+      const lastVersion = await versionOf(alice, `/api/playlists/${id}`);
       const removed = await alice.fetch(`/api/playlists/${id}`, { method: 'DELETE' });
       expect(removed.status).toBe(204);
 
@@ -528,7 +533,10 @@ describe('playlists: description, summary, duplicate and delete', () => {
         ['read', alice.fetch(`/api/playlists/${id}`)],
         [
           'save',
-          alice.fetch(`/api/playlists/${id}`, { method: 'PUT', json: { name: 'Back', items: [] } }),
+          alice.fetch(`/api/playlists/${id}`, {
+            method: 'PUT',
+            json: { name: 'Back', items: [], expectedUpdatedAt: lastVersion },
+          }),
         ],
         ['duplicate', alice.fetch(`/api/playlists/${id}/duplicate`, { method: 'POST' })],
         ['delete again', alice.fetch(`/api/playlists/${id}`, { method: 'DELETE' })],

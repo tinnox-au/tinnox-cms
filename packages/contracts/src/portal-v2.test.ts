@@ -36,7 +36,7 @@ import {
   PUSH_STATES,
   PlaylistDtoSchema,
   PlaylistDuplicateResponseSchema,
-  PlaylistReplaceSchema,
+  PlaylistInputSchema,
   PlaylistSummaryDtoSchema,
   PushPlanResponseSchema,
   PushPlanRowSchema,
@@ -594,30 +594,30 @@ describe('playlists', () => {
     );
   });
 
-  it('accepts a replace with or without a description', () => {
+  it('accepts a playlist with or without a description (the PUT adds its version, D24)', () => {
     const item = { mediaId: U(1), durationMs: 5000, fit: null };
     // M0 clients send no description: it parses, and the field stays absent.
-    expect(PlaylistReplaceSchema.parse({ name: 'Loop', items: [item] })).toEqual({
+    expect(PlaylistInputSchema.parse({ name: 'Loop', items: [item] })).toEqual({
       name: 'Loop',
       items: [item],
     });
     expect(
-      PlaylistReplaceSchema.parse({ name: 'Loop', description: ' Front desk ', items: [] }),
+      PlaylistInputSchema.parse({ name: 'Loop', description: ' Front desk ', items: [] }),
     ).toEqual({ name: 'Loop', description: 'Front desk', items: [] });
-    expect(PlaylistReplaceSchema.parse({ name: 'Loop', description: '', items: [] })).toEqual({
+    expect(PlaylistInputSchema.parse({ name: 'Loop', description: '', items: [] })).toEqual({
       name: 'Loop',
       description: null,
       items: [],
     });
-    expect(PlaylistReplaceSchema.parse({ name: 'Loop', description: null, items: [] })).toEqual({
+    expect(PlaylistInputSchema.parse({ name: 'Loop', description: null, items: [] })).toEqual({
       name: 'Loop',
       description: null,
       items: [],
     });
-    expect(
-      ok(PlaylistReplaceSchema, { name: 'Loop', description: 'x'.repeat(501), items: [] }),
-    ).toBe(false);
-    expect(ok(PlaylistReplaceSchema, { name: 'Loop', items: [], deletedAt: NOW })).toBe(false);
+    expect(ok(PlaylistInputSchema, { name: 'Loop', description: 'x'.repeat(501), items: [] })).toBe(
+      false,
+    );
+    expect(ok(PlaylistInputSchema, { name: 'Loop', items: [], deletedAt: NOW })).toBe(false);
   });
 
   it('names a copy within the name limit without splitting a character', () => {
@@ -1055,7 +1055,7 @@ describe('schedules', () => {
     ...o,
   });
 
-  it('takes one body for create and replace, with at most 50 events', () => {
+  it('takes one body for create, and for replace with its version (D24), with at most 50 events', () => {
     expect(ABSOLUTE.maxScheduleEvents).toBe(50);
     expect(ScheduleInputSchema.parse(input({ name: '  Cafe week  ', events: [] }))).toEqual({
       name: 'Cafe week',
@@ -1163,7 +1163,7 @@ describe('layouts', () => {
     ...o,
   });
 
-  it('takes one body for create and replace, with two to four zones', () => {
+  it('takes one body for create, and for replace with its version (D24), with two to four zones', () => {
     expect(ABSOLUTE.maxLayoutZones).toBe(4);
     expect(LayoutInputSchema.parse(input({ name: '  Foyer with band  ' }))).toEqual(input());
     expect(LayoutInputSchema.parse(input({ description: '  ' })).description).toBeNull();

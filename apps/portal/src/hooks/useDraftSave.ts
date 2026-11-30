@@ -17,8 +17,15 @@ export type { SaveFailure };
 export interface Submitted<S, D, V> {
   /** The draft as it stood when Save was pressed. */
   readonly draft: D;
-  /** What the server held when the draft was sent: the base it was edited from. */
+  /** What the server held when the draft was sent (`saved` then): what a PATCH compares with. */
   readonly base: S;
+  /**
+   * The version the draft was edited from: `saved` as it stood when the draft last did not
+   * differ from it. The same as `base` unless `saved` moved under unsaved changes (a re-read
+   * after a lost answer, or one started before an edit), and then the older one. A whole-document
+   * PUT names this as its version (D24), so a save never replaces a change the person never saw.
+   */
+  readonly editedFrom: S;
   /** What `submit` was given: the draft as the form's checks passed it. */
   readonly value: V;
 }
@@ -71,9 +78,11 @@ export interface DraftSaveOptions<S, D, A, V = void> {
   /**
    * The answer of a save was lost (SCR-11): the server may or may not have made the change, so
    * the hook keeps the draft, sets a failure of kind 'unconfirmed' and calls this to read again
-   * what the server holds. An editor reads its object again (`saved` follows; if the change was
-   * made, the draft equals what is stored and is no longer unsaved, and if not it is still there
-   * to send). A dialog on a list page reads the list again; a create dialog the list it creates
+   * what the server holds. Also called by `reloadCurrent`, after a 409 `stale`, once the person
+   * has chosen to drop the draft, which goes when `saved` moves. An editor reads its object again (`saved` follows; if the
+   * change was made, the draft equals what is stored and is no longer unsaved, and if not it is
+   * still there to send, still naming the version it was edited from, so a change someone else
+   * made meanwhile answers 409 `stale` instead of being replaced: D24). A dialog on a list page reads the list again; a create dialog the list it creates
    * into, since it cannot know whether the object exists (WriteErrorNotice says to look there
    * first). Never sends the save again: a write without an Idempotency-Key could run twice.
    */
@@ -132,14 +141,25 @@ export interface DraftSave<D, V = void> extends AnyDraftSave {
   readonly readOnly: boolean;
   /**
    * The failure of the last save, until the next one is sent, the draft is discarded, or it is
-   * dismissed: refused, or unconfirmed when its answer was lost. Shown by WriteErrorNotice
-   * (ui/WriteErrorNotice.tsx), which tells the two apart (lint: tinnox/write-error-notice).
+   * dismissed: refused, unconfirmed when its answer was lost, or stale when a whole-document save
+   * named a version the server no longer holds (D24). Shown by WriteErrorNotice
+   * (ui/WriteErrorNotice.tsx), which tells them apart (lint: tinnox/write-error-notice).
    */
   readonly failure: SaveFailure | null;
   /** Replaces the draft. False, and nothing changes, while `locked`. */
   readonly edit: (next: D) => boolean;
   /** Back to what is stored. False, and nothing changes, while a save is pending. */
   readonly discard: () => boolean;
+  /**
+   * After a 409 `stale` (D24): calls `reread`, and once it has answered (`saved` moved) drops the
+   * draft and its failure, so the form shows the version the server holds now and the next save
+   * names it. Until then the draft and the notice stay, so a read that fails loses nothing and
+   * the person can load again. An edit, a discard or a save before the re-read answers calls the
+   * reload off: the draft stays, still edited from the version it was, and is refused as stale in
+   * turn. Given to WriteErrorNotice as `onReload`, which asks first. False, and nothing is read,
+   * while a save is pending.
+   */
+  readonly reloadCurrent: () => boolean;
   /** Sends the draft. False, and nothing is sent, while a save is pending or the role may not. */
   readonly submit: (value: V) => boolean;
   readonly dismissFailure: () => void;
@@ -211,9 +231,13 @@ interface Held<D> {
  *   `base` handed to `save`, or, where a form must know before it sends that nothing changed
  *   (to discard or close instead), from the stored object it checks the draft against, which is
  *   that same `base`. `sendChanges` sends nothing when nothing changed.
- * - 41c (409 `stale` on a whole-document PUT): `base` is the last answer, because `onSaved`
- *   stores it where `saved` comes from, so `base.updatedAt` is the version to send. A `stale`
- *   answer becomes its own kind of `SaveFailure`, beside "unconfirmed".
+ * - 41c (built; 409 `stale` on a whole-document PUT, D24): the playlist, schedule and layout
+ *   editors give `editedFrom` to the API client, which sends its `updatedAt` as
+ *   `expectedUpdatedAt`. It is `saved` as it stood when the draft last equalled it: the last
+ *   answer, because `onSaved` stores it where `saved` comes from, but never a version that a
+ *   re-read brought in under unsaved changes, which the person has not seen. A `stale` answer is
+ *   its own kind of `SaveFailure`: the draft stays, and `reloadCurrent` reads the current version
+ *   once the person chooses it, and drops the draft when that read has answered.
  */
 export function useDraftSave<S, D, A, V = void>(
   options: DraftSaveOptions<S, D, A, V>,
@@ -266,15 +290,45 @@ export function useDraftSave<S, D, A, V = void>(
   const dirty = !readOnly && snapshot.draft !== null && isDirty(snapshot.draft.value, saved);
   const { pending } = snapshot;
 
+  // `saved` as the last committed render showed it while the draft did not differ from it: the
+  // version the person edited from (D24). A re-read that moves `saved` under unsaved changes
+  // does not move it, because the person has not seen that version; a draft that comes to equal
+  // what is stored (after a save, or a re-read that finds a lost save did commit) does.
+  const editedFrom = useRef(saved);
+  useLayoutEffect(() => {
+    if (!dirty) editedFrom.current = saved;
+  });
+
+  // Set by `reloadCurrent`: the `saved` it was pressed on, and the store it was for. The draft and
+  // its 'stale' failure stay until `saved` moves (the re-read answered), so a read that fails
+  // loses nothing and the notice, with its "Load the current version", stays. An edit, a discard
+  // or a save meanwhile calls it off: the person went on with the draft.
+  const reloading = useRef<{ readonly from: S; readonly store: typeof store } | null>(null);
+  useLayoutEffect(() => {
+    const asked = reloading.current;
+    if (asked === null || asked.from === saved) return;
+    reloading.current = null;
+    if (asked.store === store && !store.snapshot().pending) store.discard();
+  });
+
   const edit = (next: D): boolean => {
     if (readOnly || store.snapshot().pending) return false;
+    reloading.current = null;
     store.set({ value: next });
     return true;
   };
 
   const discard = (): boolean => {
     if (store.snapshot().pending) return false;
+    reloading.current = null;
     store.discard();
+    return true;
+  };
+
+  const reloadCurrent = (): boolean => {
+    if (store.snapshot().pending) return false;
+    reloading.current = { from: saved, store };
+    latest.current.options.reread();
     return true;
   };
 
@@ -282,10 +336,14 @@ export function useDraftSave<S, D, A, V = void>(
     if (readOnly) return false;
     const ticket = store.begin();
     if (ticket === null) return false;
+    reloading.current = null;
     const sent = store.snapshot().draft;
     const submitted: Submitted<S, D, V> = {
       draft: sent === null ? stored : sent.value,
       base: saved,
+      // A draft that equals what is stored is a draft of it; one that differs, of the version
+      // it was edited from.
+      editedFrom: sent !== null && isDirty(sent.value, saved) ? editedFrom.current : saved,
       value,
     };
     // The callback of the save that was sent: the page may have turned to another subject by the
@@ -343,6 +401,7 @@ export function useDraftSave<S, D, A, V = void>(
     failure: snapshot.error ?? null,
     edit,
     discard,
+    reloadCurrent,
     submit,
     dismissFailure: store.dismissError,
     release: () => {

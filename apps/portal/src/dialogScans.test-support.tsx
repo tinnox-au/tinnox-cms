@@ -27,6 +27,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
+import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
 import { AuditDetailDialog } from './features/audit/AuditDetailDialog.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
@@ -70,6 +71,7 @@ import { RoleDialog } from './features/users/RoleDialog.tsx';
 import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/users/UsersPage.tsx';
 import type { AuditNames } from './lib/auditView.ts';
 import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
+import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
 import {
@@ -80,6 +82,7 @@ import {
   Field,
   TextInput,
   ToastProvider,
+  WriteErrorNotice,
 } from './ui/index.ts';
 
 /** One dialog to scan, in its first state. */
@@ -422,6 +425,37 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
             </ConfirmDialog>
           </Host>
         ),
+      },
+    ],
+  },
+  'ui/WriteErrorNotice.tsx': {
+    scans: [
+      {
+        // The confirmation of "Load the current version" after a 409 stale (D24, step 41c).
+        dialog: 'stale-reload-dialog',
+        name: 'load the current version dialog',
+        element: () => (
+          <Host>
+            <WriteErrorNotice
+              failure={{
+                kind: 'stale',
+                error: new ApiRequestError({
+                  status: 409,
+                  code: 'stale',
+                  message: 'This playlist was saved by someone else after you opened it.',
+                  fromApi: true,
+                }),
+              }}
+              {...documentWords('The draft was not saved', 'playlist')}
+              onReload={noop}
+              onDismiss={noop}
+            />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Load the current version' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Load the current version?'),
       },
     ],
   },
