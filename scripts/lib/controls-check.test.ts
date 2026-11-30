@@ -1337,7 +1337,7 @@ describe('a ci-step control is a step that runs on every pull request (group F r
     ).toEqual([
       'scripts/lib/controls-check.ts: CI_STEP_EXCEPTIONS lists B1 (since 2026-12-01), which is no "ci-step" control of docs/security/controls.json: remove the entry',
     ]);
-    expect(CI_STEP_EXCEPTIONS.map((e) => e.id)).toEqual(['S14']);
+    expect(CI_STEP_EXCEPTIONS.map((e) => e.id)).toEqual([]);
   });
 });
 

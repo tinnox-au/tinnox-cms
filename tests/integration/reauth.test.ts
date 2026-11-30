@@ -257,8 +257,10 @@ describe('signing in again after the sessions were ended', () => {
   });
 
   // The cookie attributes were proven by the browser suite alone (control matrix B2 and S23):
-  // this reads them from the Set-Cookie lines the server sends, on every push.
-  it('[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site, Secure as the portal origin asks', async () => {
+  // this reads them from the Set-Cookie lines the server sends, on every push. The test API runs
+  // on loopback http, where the cookies are not Secure, so it cannot see Secure go missing on an
+  // https origin: apps/api/src/auth/session.test.ts holds that case (SEC-6 of the group F review).
+  it('[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site', async () => {
     const fresh = await addMember(org, 'viewer');
     const sub = idp.sub;
     idp.sub = fresh.oidcSub;
@@ -289,6 +291,65 @@ describe('signing in again after the sessions were ended', () => {
     } finally {
       idp.sub = sub;
     }
+  });
+
+  // The login state is stored under a key that hashes the pre-auth cookie with the state
+  // (loginStateKey in apps/api/src/routes/auth.ts), so a callback completes only the sign-in
+  // its own browser started: a state lifted from another browser, or sent with no cookie, is
+  // refused (login CSRF). The other callback test sends only states this server never stored.
+  describe('a sign-in state belongs to the browser that started it (CTL-M1)', () => {
+    let sub = '';
+    beforeAll(async () => {
+      sub = idp.sub;
+      idp.sub = (await addMember(org, 'viewer')).oidcSub;
+    });
+    afterAll(() => {
+      idp.sub = sub;
+    });
+
+    /** A refused callback: back to the portal with the state reason, and no session. */
+    function expectRefused(response: Response, what: string): void {
+      expect(response.status, what).toBe(303);
+      expect(response.headers.get('location'), what).toBe(`${PORTAL_ORIGIN}/?authError=state`);
+      expect(setCookie(response, t.config.sessionCookieName) ?? '', what).toBe('');
+    }
+
+    /** The browser that started the sign-in still completes it: the refusal took nothing. */
+    async function expectCompletes(login: { preAuth: string; state: string }): Promise<void> {
+      const response = await callback(login);
+      expect(response.status).toBe(303);
+      expect(response.headers.get('location')).toBe(`${PORTAL_ORIGIN}/`);
+      expect(setCookie(response, t.config.sessionCookieName)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    }
+
+    it('[B1.2] refuses a sign-in state presented with another browser’s pre-auth cookie (CTL-M1)', async () => {
+      idp.authTime = nowSeconds();
+      const first = await startLogin();
+      const second = await startLogin();
+      expect(second.preAuth).not.toBe(first.preAuth);
+      expectRefused(
+        await callback({ preAuth: second.preAuth, state: first.state }),
+        "the first browser's state with the second browser's cookie",
+      );
+      expectRefused(
+        await callback({ preAuth: first.preAuth, state: second.state }),
+        "the second browser's state with the first browser's cookie",
+      );
+      await expectCompletes(first);
+      await expectCompletes(second);
+    });
+
+    it('[B1.2] refuses a sign-in state presented without a pre-auth cookie (CTL-M1)', async () => {
+      idp.authTime = nowSeconds();
+      const login = await startLogin();
+      expectRefused(
+        await fetch(`${t.url}/api/auth/callback?code=test&state=${login.state}`, {
+          redirect: 'manual',
+        }),
+        'the state with no cookie',
+      );
+      await expectCompletes(login);
+    });
   });
 
   it('[B1.2][S9] sends a sign-in authenticated before the cut-off back to the provider once', async () => {

@@ -1,5 +1,5 @@
 {
-  "about": "The mutation that must fail each test that proves a control (adoption plan section 4.8, step 46), read by npm run check:controls (scripts/lib/mutations-check.ts) and run by npm run mutations (scripts/mutations.ts). Each entry takes one safeguard out of the code that holds it (product code, or a check that enforces it, such as scripts/lib/audit-row-scan.ts; never a test or test-support file) in one of three ways: \"edits\", each a \"file\", a \"find\" that occurs once in it and a \"replace\" (a safeguard with two halves takes two edits); \"migration\", SQL the runner writes as the next migration of the test database for the run alone, since a merged migration is never edited, not even for one run; or \"function\" with \"find\" and \"replace\", a database function as the migrations leave it: the runner takes its definition from the last migration file that creates it, replaces the \"find\" text and applies the result the same way, as the next migration under that file's own role lines. \"tests\" names, by file and exact title, the Vitest tests or describe blocks that carry a control id and must fail under the change; the runner runs their files whole, first without the change (each must pass) and then with it, and counts only a failed test under each title. \"failedOn\" is the day npm run mutations last saw every one of them pass without the change and fail with it, and \"digest\" the fingerprint of what that run depended on: the change, each title, the code of each named test or describe (its tokens, not its comments or layout) and failedOn (npm run mutations -- --record <id> writes both). check:controls fails when a title that carries a control id in a Vitest file is named by no mutation, when a named title no longer exists, when a \"find\" text no longer occurs once where it should, when an entry's change, titles, test code or failedOn no longer match its \"digest\", having been edited since its run (so editing a tagged test asks for a new run of every mutation that names it), when a change edits a test or test-support file, and when a run that was killed left its lock, a migration or a seeder behind. The digest is a public fingerprint: an entry written and fingerprinted by hand cannot be told from a recorded one, so failedOn is the claim of whoever commits it, read in review; and a proof does not age while the find text still occurs once. The runs need the integration database (and the worker image for tests/integration/media-worker.test.ts), so they are a recorded proof, not a CI step. The browser suite is not run here: a control only it proves is \"e2e-only\" in docs/security/controls.json.",
+  "about": "The mutation that must fail each test that proves a control (adoption plan section 4.8, step 46), read by npm run check:controls (scripts/lib/mutations-check.ts) and run by npm run mutations (scripts/mutations.ts). Each entry takes one safeguard out of the code that holds it (product code, or a check that enforces it, such as scripts/lib/audit-row-scan.ts; never a test or test-support file) in one of three ways: \"edits\", each a \"file\", a \"find\" that occurs once in it and a \"replace\" (a safeguard with two halves takes two edits); \"migration\", SQL the runner writes as the next migration of the test database for the run alone, since a merged migration is never edited, not even for one run; or \"function\" with \"find\" and \"replace\", a database function as the migrations leave it: the runner takes its definition from the last migration file that creates it, replaces the \"find\" text and applies the result the same way, as the next migration under that file's own role lines. A change shows its safeguard gone as the wrong answer its titles are about (a request taken that must be refused, a row of another organisation seen or changed), not only as a crash: a test that fails only on a 500 or a database error shows that a refusal is reached, not that it holds. Where a safeguard has layers (the tenant policy and the org_id = app_org_id() each statement of the API writes; a storage key’s generator, its parse and a database CHECK), the change takes out the layers it can and its \"change\" says which is left. A change that turns only the code of an answer (a 404 made a 403) shows that the answer is asserted, and says so; another entry naming the same title takes the safeguard itself out. A title that carries several control ids is named, for each of them, by a change that takes out a safeguard of that control; one change serves two ids only when both rows claim that safeguard (group F review, CTL-4, CTL-5, SEC-3). \"tests\" names, by file and exact title, the Vitest tests or describe blocks that carry a control id and must fail under the change; the runner runs their files whole, first without the change (each must pass) and then with it, and counts only a failed test under each title. \"failedOn\" is the day npm run mutations last saw every one of them pass without the change and fail with it, and \"digest\" the fingerprint of what that run depended on: the change, each title, the code of each named test or describe (its tokens, not its comments or layout) and failedOn (npm run mutations -- --record <id> writes both). check:controls fails when a title that carries a control id in a Vitest file is named by no mutation, when a named title no longer exists, when a \"find\" text no longer occurs once where it should, when an entry's change, titles, test code or failedOn no longer match its \"digest\", having been edited since its run (so editing a tagged test asks for a new run of every mutation that names it), when a change edits a test or test-support file, and when a run that was killed left its lock, a migration or a seeder behind. The digest is a public fingerprint: an entry written and fingerprinted by hand cannot be told from a recorded one, so failedOn is the claim of whoever commits it, read in review; and a proof does not age while the find text still occurs once. The runs need the integration database (and the worker image for tests/integration/media-worker.test.ts), so they are a recorded proof, not a CI step. The browser suite is not run here: a control only it proves is \"e2e-only\" in docs/security/controls.json.",
   "mutations": [
     {
       "id": "csrf-any-token",
@@ -51,6 +51,21 @@
       ],
       "failedOn": "2026-12-01",
       "digest": "912f47ec43386f2cbafe604b1df38b6317f24e130481571f423db9c3bbda85a6"
+    },
+    {
+      "id": "made-up-session-accepted",
+      "change": "The session lookup takes any cookie of the right shape as the newest live session, so a request with no session of its own is answered",
+      "function": "sec.session_by_id_hash(bytea, integer)",
+      "find": "    WHERE s.id_hash = p_id_hash\n      AND s.revoked_at IS NULL",
+      "replace": "    WHERE s.id_hash = (SELECT x.id_hash FROM public.session x WHERE x.revoked_at IS NULL AND x.expires_at > now() ORDER BY x.created_at DESC LIMIT 1)\n      AND s.revoked_at IS NULL",
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "729bffc41c5326902c28c3b82248a478b5fe3e5143f2a65feb01dff3b06869e5"
     },
     {
       "id": "player-cors-any-origin",
@@ -110,8 +125,21 @@
       "digest": "36376e91b01e886776866ac1c9a7cee3cccefbeee53d9af0eab942b219532920"
     },
     {
+      "id": "sign-out-revokes-nothing",
+      "change": "Signing out clears the stored ID token and revokes no session, so the old cookie still signs in",
+      "migration": "-- sec.session_revoke as migration 0002 left it, but for the one line that revokes. The end of 0002\n-- gives the function to tinnox_definer, so it is replaced as that role.\nSET LOCAL ROLE tinnox_definer;\nCREATE OR REPLACE FUNCTION sec.session_revoke(p_id_hash bytea)\n  RETURNS TABLE (membership_id uuid, org_id uuid, id_token text)\n  LANGUAGE sql VOLATILE SECURITY DEFINER\n  SET search_path = pg_catalog, pg_temp\n  AS $$\n  WITH target AS (\n    SELECT s.id_hash, s.id_token FROM public.session s\n    WHERE s.id_hash = p_id_hash AND s.revoked_at IS NULL\n    FOR UPDATE\n  ), done AS (\n    UPDATE public.session s SET id_token = NULL\n    FROM target WHERE s.id_hash = target.id_hash\n    RETURNING s.membership_id, s.org_id\n  )\n  SELECT done.membership_id, done.org_id, target.id_token FROM done, target\n$$;\nRESET ROLE;",
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B2.2][S23.2][S24] ends a session at sign-out, at its absolute expiry and after the idle timeout"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "0601e60e3811a24900dde4b51e5d203fc2a1b4c26d57387b9f469d50bcee2157"
+    },
+    {
       "id": "callback-state-unchecked",
-      "change": "The sign-in callback takes a request that brings no pre-auth cookie or state of a sign-in this server started",
+      "change": "The sign-in callback takes a request with no pre-auth cookie, or with a state no sign-in of this server stored, on to the provider",
       "edits": [
         {
           "file": "apps/api/src/routes/auth.ts",
@@ -120,8 +148,8 @@
         },
         {
           "file": "apps/api/src/routes/auth.ts",
-          "find": "      if (stored === null) {\n        await auditStandalone(ctx.db, {",
-          "replace": "      if (stored === null && rawQuery === 'never sent') {\n        await auditStandalone(ctx.db, {"
+          "find": "        (await loginStateTake(unscoped, loginStateKey(ctx, preAuth, state, 'normal')));",
+          "replace": "        (await loginStateTake(unscoped, loginStateKey(ctx, preAuth, state, 'normal'))) ??\n        { codeVerifier: '', nonce: '', returnTo: null };"
         }
       ],
       "tests": [
@@ -131,7 +159,50 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "05db6f2201a114a3983fa1c112ab704239a698a8e39703a031140faf155ba049"
+      "digest": "369e32865325629cb3e798a89cb237f5ed375bd43b4bb9b29605d227b3656904"
+    },
+    {
+      "id": "state-key-without-pre-auth",
+      "change": "The login state is stored under the state alone, not with the pre-auth cookie, so a callback completes a sign-in another browser started",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "    .update(`${label}\\n${preAuthCookie}\\n${state}`)",
+          "replace": "    .update(`${label}\\n${state}`)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B1.2] refuses a sign-in state presented with another browser’s pre-auth cookie (CTL-M1)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "478e94facf16420efa5ef3d4db0e785b2364da6dc4e30e3aa806d634358baab5"
+    },
+    {
+      "id": "pre-auth-cookie-optional",
+      "change": "The callback takes a state with no pre-auth cookie, and the login state is stored under the state alone",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "        typeof preAuth !== 'string' ||\n        preAuth.length > 100 ||\n",
+          "replace": ""
+        },
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "    .update(`${label}\\n${preAuthCookie}\\n${state}`)",
+          "replace": "    .update(`${label}\\n${state}`)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B1.2] refuses a sign-in state presented without a pre-auth cookie (CTL-M1)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "4fd891458f384492333bbb7de220794ed091718001961b08517db42e9e06032a"
     },
     {
       "id": "operator-api-cors",
@@ -194,11 +265,30 @@
       "tests": [
         {
           "file": "tests/integration/reauth.test.ts",
-          "title": "[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site, Secure as the portal origin asks"
+          "title": "[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site"
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "4465091671823328025226b7f7567691d74cce5157b35a05a5e7d200fd597efd"
+      "digest": "ab65ea149c4bc0a29411dace37438c67b4ad3ba9046151103c8938777dd1ecc9"
+    },
+    {
+      "id": "session-cookie-not-secure",
+      "change": "The session and pre-auth cookies are never Secure, whatever the portal origin",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/session.ts",
+          "find": "    secure: ctx.config.secureCookies,\n    path: '/',\n    maxAge: maxAgeSeconds,",
+          "replace": "    secure: false,\n    path: '/',\n    maxAge: maxAgeSeconds,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/auth/session.test.ts",
+          "title": "[S23.1] sets the session and pre-auth cookies Secure when the portal origin is https, and only then (SEC-6)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "4885526731af58f2d5cd18ac0199132486b9d251e09201c996a3e4a7efac961e"
     },
     {
       "id": "auth-time-not-passed",
@@ -472,7 +562,7 @@
     },
     {
       "id": "display-delete-missing-is-forbidden",
-      "change": "A screen the delete does not find answers 403, not the 404 an unknown id gets (D1)",
+      "change": "A screen the delete does not find answers 403, not the 404 an unknown id gets (D1): this shows the 404 is asserted; screen-isolation-off takes isolation itself out",
       "edits": [
         {
           "file": "apps/api/src/routes/displays.ts",
@@ -548,12 +638,17 @@
     },
     {
       "id": "device-route-without-credential",
-      "change": "A player route goes on without a device credential when the request sends none",
+      "change": "A player route with no device credential of its own is answered as the device that last presented one, so a request with no credential, a malformed one or only a session cookie is taken (the tests see a 200 or 204 where they expect 401)",
       "edits": [
         {
           "file": "apps/api/src/routes/player.ts",
-          "find": "    const token = bearerToken(request);\n    if (token === null) {",
-          "replace": "    const token = bearerToken(request);\n    if (token === 'never sent') {"
+          "find": "  async function authenticate(request: FastifyRequest): Promise<VerifiedDevice> {\n    const token = bearerToken(request);\n    if (token === null) {",
+          "replace": "  let lastDevice: VerifiedDevice | null = null;\n  async function authenticate(request: FastifyRequest): Promise<VerifiedDevice> {\n    const token = bearerToken(request);\n    if (token === null && lastDevice !== null) return lastDevice;\n    if (token === null) {"
+        },
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "    failures.recordSuccess(credential);\n    return device;",
+          "replace": "    failures.recordSuccess(credential);\n    lastDevice = device;\n    return device;"
         }
       ],
       "tests": [
@@ -567,7 +662,7 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "ad6c29bc11eb09bf76d84bc914ad9b4ad754f45295bc64e4ce799de98ce71ff9"
+      "digest": "bbccf6e356122c2891e2970e044a53035bbe38b6ca0823136d26c25807386820"
     },
     {
       "id": "claim-rate-limit-raised",
@@ -688,19 +783,211 @@
       "digest": "2d7685b52280e28ca8775b83c28d237bdcd2e9e74740bce19001fa76984418aa"
     },
     {
-      "id": "empty-org-context-is-an-id",
-      "change": "An organisation context left empty by an earlier transaction is read as an id, not as none",
-      "function": "public.app_org_id()",
-      "find": "SELECT NULLIF(pg_catalog.current_setting('app.org_id', true), '')::pg_catalog.uuid",
-      "replace": "SELECT pg_catalog.current_setting('app.org_id', true)::pg_catalog.uuid",
+      "id": "tenant-policy-open",
+      "change": "Every tenant policy admits every organisation’s rows, read and written, with a context or none: the migration runner, which refuses such a policy in a migration, opens them after the last one. The API’s own statements still name the organisation (org_id = app_org_id()), so the API tests are named by screen-isolation-off and member-isolation-off, which take that out as well",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        }
+      ],
       "tests": [
         {
           "file": "packages/db/test/rls.integration.test.ts",
-          "title": "[B4][F2] with no organisation context"
+          "title": "[B4] with no organisation context"
+        },
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B4] with organisation A as context"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "dd1063846f6a9c2d6a8e5e342b27d4b05bd1af1cd07f0d55308a53b24e4d7b7f"
+      "digest": "9b9433dd16d56109761060ba22e84c2f54a23df6eea06d4d68bd7906d7f26fb4"
+    },
+    {
+      "id": "screen-isolation-off",
+      "change": "Isolation of screens is taken out: every tenant policy admits every organisation (as tenant-policy-open) and the screen statements of the read, the change and the delete no longer name the organisation, so one organisation reads, changes and deletes another’s screens",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "  WHERE d.org_id = app_org_id() AND d.deleted_at IS NULL`;",
+          "replace": "  WHERE d.deleted_at IS NULL`;"
+        },
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "           WHERE d.id = $1 AND d.org_id = app_org_id() AND d.deleted_at IS NULL FOR UPDATE`,",
+          "replace": "           WHERE d.id = $1 AND d.deleted_at IS NULL FOR UPDATE`,"
+        },
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "alert_back_online = $17\n             WHERE id = $1 AND org_id = app_org_id()`,",
+          "replace": "alert_back_online = $17\n             WHERE id = $1`,"
+        },
+        {
+          "file": "packages/db/src/display-player.ts",
+          "find": "     WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL FOR UPDATE`,",
+          "replace": "     WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`,"
+        },
+        {
+          "file": "packages/db/src/display-player.ts",
+          "find": "     WHERE display_id = $1 AND org_id = app_org_id() AND revoked_at IS NULL\n",
+          "replace": "     WHERE display_id = $1 AND revoked_at IS NULL\n"
+        },
+        {
+          "file": "packages/db/src/display-player.ts",
+          "find": "    'DELETE FROM display_tag WHERE display_id = $1 AND org_id = app_org_id()',",
+          "replace": "    'DELETE FROM display_tag WHERE display_id = $1',"
+        },
+        {
+          "file": "packages/db/src/display-player.ts",
+          "find": "     WHERE id = $1 AND org_id = app_org_id()`,",
+          "replace": "     WHERE id = $1`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4][P4] answers every read of another organisation’s object like an unknown id"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] keeps lists, storage totals and the audit trail to the caller’s organisation"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] refuses every mutation of another organisation’s object and leaves it unchanged"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
+        },
+        {
+          "file": "apps/api/test/display-delete.integration.test.ts",
+          "title": "[B4] answers 404 for an unknown screen and for a screen of another organisation"
+        },
+        {
+          "file": "apps/api/test/publish.integration.test.ts",
+          "title": "[B4] gives no access across organisations through any publishing or media route"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "915bfe659695a1bb89c69cbb2e5b72cefb063e383733321903f74c49f6f5c5c7"
+    },
+    {
+      "id": "member-isolation-off",
+      "change": "Isolation of members is taken out: every tenant policy admits every organisation (as tenant-policy-open), and the lookup and the UPDATE of a member change and of a removal no longer name the organisation, so one organisation renames another’s member (the test’s first change answers 200 where it expects 404). Layers left: a removal is still stopped by the composite foreign key membership_removed_by_fk, and a sign-out by sec.session_revoke_membership, which names the organisation inside the database",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "     WHERE id = $1 AND org_id = app_org_id() FOR NO KEY UPDATE`,",
+          "replace": "     WHERE id = $1 FOR NO KEY UPDATE`,"
+        },
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "            `UPDATE membership SET ${joinSql(sets, sql`, `)}\n             WHERE id = $1 AND org_id = app_org_id()",
+          "replace": "            `UPDATE membership SET ${joinSql(sets, sql`, `)}\n             WHERE id = $1"
+        },
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "              `UPDATE membership SET removed_at = now(), removed_by = $2\n               WHERE id = $1 AND org_id = app_org_id()",
+          "replace": "              `UPDATE membership SET removed_at = now(), removed_by = $2\n               WHERE id = $1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] answers a change to another organisation’s member, invite or alert address like an unknown id"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9bbc5210e093611fbb352289b87c4ee3d42e85685240961d3a18faab4a4cebe1"
+    },
+    {
+      "id": "invite-isolation-off",
+      "change": "Isolation of invites is taken out: every tenant policy admits every organisation (as tenant-policy-open), the composite foreign key that holds an invite’s closer to the invite’s organisation (member_invite_closed_by_fk) is dropped, and the lookup and the UPDATE of an invite cancellation no longer name the organisation, so one organisation cancels another’s invite (the test sees a 204 where it expects 404)",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    await client.query(\n      'ALTER TABLE public.member_invite DROP CONSTRAINT IF EXISTS member_invite_closed_by_fk',\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "          `SELECT id, role, status FROM member_invite\n           WHERE id = $1 AND org_id = app_org_id() FOR UPDATE`,",
+          "replace": "          `SELECT id, role, status FROM member_invite\n           WHERE id = $1 FOR UPDATE`,"
+        },
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "          `UPDATE member_invite SET status = 'cancelled', closed_by = $2\n           WHERE id = $1 AND org_id = app_org_id()`,",
+          "replace": "          `UPDATE member_invite SET status = 'cancelled', closed_by = $2\n           WHERE id = $1`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] answers a change to another organisation’s member, invite or alert address like an unknown id"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "33c60c9249929210ed2a3337b9988dc54b1609e7f92dcbe77ad714c29fa57636"
+    },
+    {
+      "id": "alert-recipient-isolation-off",
+      "change": "Isolation of alert addresses is taken out: every tenant policy admits every organisation (as tenant-policy-open), and the DELETE of an alert address no longer names the organisation, so one organisation removes another’s alert address (the test sees a 204 where it expects 404)",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      applied.push(name);\n    }\n    if (pending.length === 0 && knownBefore.length > 0) {",
+          "replace": "      applied.push(name);\n    }\n    await client.query(\n      \"DO $open$ DECLARE t regclass; BEGIN FOR t IN SELECT polrelid::regclass FROM pg_policy WHERE polname = 'tenant_isolation' LOOP EXECUTE format('ALTER POLICY tenant_isolation ON %s USING (true) WITH CHECK (true)', t); END LOOP; END $open$\",\n    );\n    if (pending.length === 0 && knownBefore.length > 0) {"
+        },
+        {
+          "file": "apps/api/src/routes/alert-recipients.ts",
+          "find": "'DELETE FROM alert_recipient WHERE id = $1 AND org_id = app_org_id() RETURNING id',",
+          "replace": "'DELETE FROM alert_recipient WHERE id = $1 RETURNING id',"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] answers a change to another organisation’s member, invite or alert address like an unknown id"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7a7f095a8f77955f1fc7228f7219568ec7b8be9456808b5b12a5e460824d8a8b"
+    },
+    {
+      "id": "org-from-request-header",
+      "change": "An operator request runs in the organisation an x-org-id header names, not the one of its session",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/session.ts",
+          "find": "    request.operator = session;\n",
+          "replace": "    const named = request.headers['x-org-id'];\n    request.operator =\n      typeof named === 'string' ? { ...session, orgId: named as typeof session.orgId } : session;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] ignores organisation ids supplied in the request"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "4fa499c72a25249fba2c83c86b95cf49ca1b356be438e34b7006f6beffd69651"
     },
     {
       "id": "runtime-role-deletes-audit",
@@ -709,11 +996,11 @@
       "tests": [
         {
           "file": "packages/db/test/rls.integration.test.ts",
-          "title": "[B11][F3][S10] the runtime role can append and read audit events but cannot UPDATE or DELETE them"
+          "title": "[B11][S10] the runtime role can append and read audit events but cannot UPDATE or DELETE them"
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "264fe2552a35c6dcda15d99681750ede99c9526aec59582e2a679eefad0bfb1a"
+      "digest": "6b46db390654b2214488a9b38dbc850cbc534f72ea00e2fb88ff5f3caa1ab708"
     },
     {
       "id": "audit-rows-rewritable",
@@ -1123,7 +1410,7 @@
     },
     {
       "id": "display-read-missing-is-forbidden",
-      "change": "Reading a screen the database does not show answers 403, not the 404 an unknown id gets (D1)",
+      "change": "Reading a screen the database does not show answers 403, not the 404 an unknown id gets (D1): this shows the 404 is asserted, not that isolation holds; screen-isolation-off takes isolation itself out",
       "edits": [
         {
           "file": "apps/api/src/routes/displays.ts",
@@ -1138,11 +1425,7 @@
         },
         {
           "file": "tests/integration/cross-org.test.ts",
-          "title": "[B4][S19] organisation isolation through the API"
-        },
-        {
-          "file": "tests/integration/cross-org.test.ts",
-          "title": "[P4] answers every read of another organisation’s object like an unknown id"
+          "title": "[B4][P4] answers every read of another organisation’s object like an unknown id"
         },
         {
           "file": "tests/integration/cross-org.test.ts",
@@ -1150,7 +1433,7 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "58930f7dd87737e684c33ae4c1bea4e6358a6986715e575662bf2dcb7552600a"
+      "digest": "37ee5a87b67cb620193e8678519320b3c84d502503324e77c996d418b1bf3b99"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1159,7 +1442,7 @@
       "tests": [
         {
           "file": "packages/db/test/rls.integration.test.ts",
-          "title": "[B4][F2] the runtime role itself"
+          "title": "[B4] the runtime role itself"
         },
         {
           "file": "packages/db/test/catalogue.integration.test.ts",
@@ -1167,7 +1450,7 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "eb9d86d40446e30bf27f47b16ef134736380f6c82ee5bbe6af8a380e08c60393"
+      "digest": "a39545951631ab0fdbee7fdf74d0190562ee64a0f16384dc483c257307d781ca"
     },
     {
       "id": "alert-address-any-case",
@@ -1208,6 +1491,40 @@
       ],
       "failedOn": "2026-12-01",
       "digest": "0467d38b1b8cefa43063fb1579759caf42703932539caccf5e5034cd8b15b433"
+    },
+    {
+      "id": "storage-key-from-upload-name",
+      "change": "Validated media gets a storage key made of its uploaded (cleaned) file name, and the store reads any key as <organisation>/<name>: only the database CHECK media_storage_key_in_own_org is left to refuse it, so the media never becomes ready and the test fails there, before its key assertion",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "'SELECT status, bytes, sha256, mime_type FROM media WHERE id = $1 AND org_id = app_org_id()'",
+          "replace": "'SELECT status, bytes, sha256, mime_type, original_name FROM media WHERE id = $1 AND org_id = app_org_id()'"
+        },
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "    const key = newObjectKey(job.orgId);\n    let stored;",
+          "replace": "    const key = `${job.orgId}/${String(Reflect.get(row, 'original_name'))}`;\n    let stored;"
+        },
+        {
+          "file": "packages/storage/src/keys.ts",
+          "find": "  return typeof key === 'string' && key.length === 73 && KEY_PATTERN.test(key);",
+          "replace": "  return typeof key === 'string';"
+        },
+        {
+          "file": "packages/storage/src/keys.ts",
+          "find": "  const match = KEY_PATTERN.exec(key);\n  if (match === null || match[1] === undefined || match[2] === undefined) {\n    throw new StorageError('invalid_key', 'object key is not of the form <uuid>/<uuid>');\n  }\n  return { orgId: match[1], objectId: match[2] };",
+          "replace": "  const [orgId = '', objectId = ''] = key.split('/');\n  return { orgId, objectId };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B7] never uses the uploaded file name as a path"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "13f21ab4c42d0167fcb138fc9ccf08c85afdd5430ed81271ed02ed7c2af07d3a"
     },
     {
       "id": "pairing-code-long-lived",
@@ -1362,8 +1679,27 @@
       "digest": "04f57f96085b6b8bac4f4450b00b6f4c4385bf656e54fcdf6cb0a4c32a817ffb"
     },
     {
+      "id": "editor-manages-alerts",
+      "change": "An Editor is given the key that adds and removes alert addresses, which is Admin and up",
+      "edits": [
+        {
+          "file": "packages/domain/src/permissions.ts",
+          "find": "  'screen.alerts',\n] as const;",
+          "replace": "  'screen.alerts',\n  'alerts.manage',\n] as const;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/roles-matrix.test.ts",
+          "title": "[B16][B17] the role-by-route matrix"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "baedd67e0258bc66c436a726943421c798ba0ce3b6572284888c21b05c5ae85c"
+    },
+    {
       "id": "member-missing-is-forbidden",
-      "change": "A member change that does not find its member answers 403, not the 404 an unknown id gets (D1)",
+      "change": "A member change that does not find its member answers 403, not the 404 an unknown id gets (D1): this shows the 404 is asserted; member-isolation-off takes isolation itself out",
       "edits": [
         {
           "file": "apps/api/src/routes/members.ts",
@@ -1374,11 +1710,11 @@
       "tests": [
         {
           "file": "tests/integration/cross-org.test.ts",
-          "title": "[B17] answers a change to another organisation’s member or invite like an unknown id"
+          "title": "[B4] answers a change to another organisation’s member, invite or alert address like an unknown id"
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "37f7cc06caf55fef126ae039a730159f9d9067c7e909db529926029ac7ca282b"
+      "digest": "5d7649131c965367c3648b25ac5173e7874558e4fda196b2a968e7e49de16e7f"
     },
     {
       "id": "audit-on-another-transaction",
@@ -1458,7 +1794,7 @@
       "tests": [
         {
           "file": "tests/integration/production-refusal.test.ts",
-          "title": "[B3][S1][S26] refuses the development configuration and names each problem without printing a value"
+          "title": "[B3][S26] refuses the development configuration and names each problem without printing a value"
         },
         {
           "file": "tests/integration/production-refusal.test.ts",
@@ -1470,7 +1806,34 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "75e34ba3907c1fdb5b1fbb40c50e9fb8e6eb98f3411cbb38f00ba33832283ee9"
+      "digest": "2153aaccd4c1b87643afe8a6cd8caceb91d4977c5019b15f61e7f2b98b83dbda"
+    },
+    {
+      "id": "http-origin-in-production",
+      "change": "Production starts with http origins, issuer and redirects: no setting of the https list is refused",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "      problems.push(`${name} must use https in production`);",
+          "replace": "      void name;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/production-refusal.test.ts",
+          "title": "[B3][S26] refuses the development configuration and names each problem without printing a value"
+        },
+        {
+          "file": "tests/integration/production-refusal.test.ts",
+          "title": "[B3] still refuses when only one development setting is left"
+        },
+        {
+          "file": "apps/api/src/config.test.ts",
+          "title": "[S26] refuses plain http for %s, loopback included"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "1387b39908a5bf5bdb360f25c2a682e92818851c70fe125427640c971f77c59b"
     },
     {
       "id": "unreviewed-mail-host",
@@ -1485,7 +1848,7 @@
       "tests": [
         {
           "file": "tests/integration/production-refusal.test.ts",
-          "title": "[B17] production start-up"
+          "title": "[B17] refuses a development SMTP password and any mail host nobody reviewed (D23)"
         },
         {
           "file": "apps/api/src/config.test.ts",
@@ -1493,7 +1856,7 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "2dac6be1d8e2867619ef94bcd45384aebc45edabe432f0ad7c7e435f826ccc9a"
+      "digest": "e6ac9d65691646d7044c044f5cc8bfaadcf9632acf24e4f694706ef67177d2e9"
     },
     {
       "id": "administrator-credential-accepted",
@@ -2086,7 +2449,7 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "8c50e246ab1513f701212ae3c232c0363c8d3a3ec2ff519924d9b2cd961a7328"
+      "digest": "d80c8338ba2584be70e74acf9c3060fbffd4e7e1575c6170c310cc80f7220038"
     },
     {
       "id": "player-frames-allowed",
@@ -2105,7 +2468,26 @@
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "a85c599d686636b1f4e4d391ec9e20f094e7981707e30fd78fcadbd8043fb2df"
+      "digest": "44a1169045192ad1c3003b6690e9db0f7eb16e3d326233dd2de03f1054f62fa9"
+    },
+    {
+      "id": "player-dev-server-headers-dropped",
+      "change": "The player’s development server sends none of the page headers",
+      "edits": [
+        {
+          "file": "apps/player-web/vite.config.ts",
+          "find": "    server: { host: '127.0.0.1', port: 5174, strictPort: true, headers: { ...SECURITY_HEADERS } },",
+          "replace": "    server: { host: '127.0.0.1', port: 5174, strictPort: true },"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/build-checks.test.ts",
+          "title": "[S25.2] serves anti-framing and no-sniff headers in dev and preview"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "e8faf542cf01b95b5701e03b508dc6456072e87d433215519a6df39b57c1a554"
     },
     {
       "id": "portal-frames-allowed",
@@ -2163,6 +2545,25 @@
       ],
       "failedOn": "2026-12-01",
       "digest": "6a7a9de1f5c797e9cceac5b0b0961372abf9e1c02ea56e2623d8830f28ce063f"
+    },
+    {
+      "id": "media-url-other-origin-followed",
+      "change": "The player follows a media URL on another origin than the API’s, so its credential can go there",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/staging.ts",
+          "find": "      if (origin !== this.#deps.apiOrigin) {",
+          "replace": "      if (origin === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18] stagePublication: a failure at any step keeps the previous version"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7858d0c62980143e706114afb019b457e7a25a9e839c113f67f5e7e6ababfe7a"
     },
     {
       "id": "garbage-collects-on-screen",
@@ -2311,10 +2712,14 @@
         {
           "file": "packages/contracts/src/contracts.test.ts",
           "title": "[S17] heartbeat v1"
+        },
+        {
+          "file": "apps/api/test/player.integration.test.ts",
+          "title": "[B9.2][B14][S17] rejects reports for another display or an unknown publication, and malformed reports"
         }
       ],
       "failedOn": "2026-12-01",
-      "digest": "f488c86a8ec8ea0f07cfa184e146a09c3e2f25e1a309397cf61a14e5aa0bb05c"
+      "digest": "6e6d99683bccac42362622857b2b92b7a50db9c7d3402290ac144db01d5490a7"
     },
     {
       "id": "lost-commit-as-rollback",
@@ -2414,6 +2819,25 @@
       ],
       "failedOn": "2026-12-01",
       "digest": "2633986ae5da7bec889a184067e2dac6960c710d8a4fe0979bd351ad492e7be4"
+    },
+    {
+      "id": "sql-template-takes-any-identifier",
+      "change": "The SQL-fragment rule lets SQL text interpolate any variable, not only an UPPER_CASE module constant",
+      "edits": [
+        {
+          "file": "scripts/eslint-rules/sql-fragments.ts",
+          "find": "      if (node.type === AST_NODE_TYPES.Identifier && isConstant(node)) return true;",
+          "replace": "      if (node.type === AST_NODE_TYPES.Identifier) return true;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/eslint-rules/sql-fragments.test.ts",
+          "title": "[S19] with type information"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "63758161e91d898378d72189ded0daf25dbf3f8405c2cfb624fa49d559e39b68"
     }
   ]
 }

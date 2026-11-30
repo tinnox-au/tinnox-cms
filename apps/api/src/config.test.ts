@@ -233,7 +233,9 @@ describe('[B3] loadConfig in production (D19)', () => {
     ['PORTAL_ORIGIN', 'http://localhost:5173'],
     ['PLAYER_ORIGIN', 'http://127.0.0.1:5174'],
     ['OIDC_ISSUER', 'http://localhost:8080/realms/operators'],
-  ])('refuses plain http for %s, loopback included', (name, value) => {
+    ['OIDC_REDIRECT_URI', 'http://api.signage.example/api/auth/callback'],
+    ['OIDC_POST_LOGOUT_REDIRECT_URI', 'http://portal.signage.example/'],
+  ])('[S26] refuses plain http for %s, loopback included', (name, value) => {
     expect(problems({ ...production, [name]: value }).join(' ')).toContain(
       `${name} must use https in production`,
     );

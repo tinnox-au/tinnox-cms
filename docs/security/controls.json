@@ -1,9 +1,9 @@
 {
-  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\" (a test that a Vitest project runs on every push whose title starts with [id], as [B2.2] does; each such test has the change that must make it fail in docs/security/mutations.json), \"ci-step\" (with \"step\", one line of the `run:` of a step of .github/workflows/ci.yml, or of the workflow \"workflow\" names, that runs on every pull request: no `if:` or `continue-on-error` on the step or its job; a step whose name carries [id] runs the \"step\" of control id; scripts/lib/controls-check.ts lists the dated exceptions in CI_STEP_EXCEPTIONS), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart), \"e2e-only\" (proven only by the browser suite: carried by a spec of tests/e2e and by no Vitest test, with \"owner\", \"lastRun\" and \"reviewBy\" at most 90 days apart), or \"none\" (with \"owner\" and \"reason\"; it covers no threat until something proves it). \"residuals\": what review rounds accepted and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file a Vitest project runs and the exact title of a test, or of a describe block that holds one, that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. The source is never a line of a register, and a residual cited in code has its source there; every register id (RES-NN) cited in a file is a residual here, so a residual leaves only with the lines that cite it. The register's first review date 2027-02-21 is named here, and check:controls keeps this sentence true; it warns, without failing, about every review date due within 30 days, and fails the day after a date passes (tests/README.md, \"Review dates\"). A residual that touches a client decision goes to docs/decisions-2026-11.md instead. Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
+  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\" (a test that a Vitest project runs on every push whose title starts with [id], as [B2.2] does; each such test has the change that must make it fail in docs/security/mutations.json), \"ci-step\" (with \"step\", one line of the `run:` of a step of .github/workflows/ci.yml, or of the workflow \"workflow\" names, that runs on every pull request: no `if:` or `continue-on-error` on the step or its job; a step whose name carries [id] runs the \"step\" of control id; scripts/lib/controls-check.ts lists the dated exceptions in CI_STEP_EXCEPTIONS), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart), \"e2e-only\" (proven only by the browser suite: carried by a spec of tests/e2e and by no Vitest test, with \"owner\", \"lastRun\" and \"reviewBy\" at most 90 days apart), or \"none\" (with \"owner\" and \"reason\"; it covers no threat until something proves it). \"residuals\": what review rounds accepted and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file a Vitest project runs and the exact title of a test, or of a describe block that holds one, that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. The source is never a line of a register, and a residual cited in code has its source there; every register id (RES-NN) cited in a file is a residual here, so a residual leaves only with the lines that cite it. The register's first review date 2027-02-12 is named here, and check:controls keeps this sentence true; it warns, without failing, about every review date due within 30 days, and fails the day after a date passes (tests/README.md, \"Review dates\"). A residual that touches a client decision goes to docs/decisions-2026-11.md instead. Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
   "controls": [
     {
       "id": "B1.1",
-      "title": "Password and one-time code at the identity provider, on a real Keycloak",
+      "title": "The identity provider, on a real Keycloak: PKCE enforced, an unregistered redirect refused, password and one-time code",
       "threats": [
         "T11",
         "T17"
@@ -13,7 +13,7 @@
     },
     {
       "id": "B1.2",
-      "title": "Identity: PKCE, membership, cut-off and forced re-sign-in, without a password of our own",
+      "title": "Identity in the API: a sign-in state taken only from the browser that started it, membership, cut-off and forced re-sign-in, without a password of our own",
       "threats": [
         "T11",
         "T17"
@@ -129,7 +129,7 @@
     },
     {
       "id": "B12",
-      "title": "Supply chain: pinned dependencies, audit and CI",
+      "title": "Supply chain: no high or critical advisory in the dependencies, checked in CI",
       "threats": [
         "T13"
       ],
@@ -198,13 +198,17 @@
       "id": "F2",
       "title": "Early and sustained security",
       "threats": [],
-      "proof": "test"
+      "proof": "none",
+      "owner": "Michael",
+      "reason": "IMPLEMENTED in the matrix row: the threat model, the decisions and the trust boundaries are documents, read not tested; its tested part, the three database roles and forced row-level security, is proven as B4"
     },
     {
       "id": "F3",
       "title": "Secure product development",
       "threats": [],
-      "proof": "test"
+      "proof": "none",
+      "owner": "Michael",
+      "reason": "IMPLEMENTED in the matrix row: secure coding, data flows and Secure by Default are read, not tested; its tested parts are proven as B11 (audit), B3 (D19) and B1.1 (MFA at the provider)"
     },
     {
       "id": "F4",
@@ -223,7 +227,7 @@
     },
     {
       "id": "F6",
-      "title": "Secure deprecation",
+      "title": "Secure deprecation: a revoked, reset or deleted screen’s player is cut off",
       "threats": [],
       "proof": "test"
     },
@@ -231,7 +235,9 @@
       "id": "S1",
       "title": "Segregated environments",
       "threats": [],
-      "proof": "test"
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "IMPLEMENTED in the matrix row: only a local development environment with synthetic data exists, and no staging or production environment is defined; its tested part, D19 keeping development settings out of production mode, is proven as B3"
     },
     {
       "id": "S2",
@@ -267,12 +273,12 @@
     },
     {
       "id": "S6",
-      "title": "Threat modelling reviewed against the as-built software",
+      "title": "Threat modelling reviewed against the as-built software: reviewed against the build on 2026-11-14; the as-built review of what was built since is pending",
       "threats": [],
       "proof": "manual",
       "owner": "Michael",
-      "lastVerified": "2026-11-23",
-      "reviewBy": "2027-02-21"
+      "lastVerified": "2026-11-14",
+      "reviewBy": "2027-02-12"
     },
     {
       "id": "S7",
@@ -285,8 +291,9 @@
       "id": "S8",
       "title": "No default credentials",
       "threats": [],
-      "proof": "ci-step",
-      "step": "npm run scan:secrets"
+      "proof": "none",
+      "owner": "Michael",
+      "reason": "IMPLEMENTED in the matrix row: that npm run setup generates every development credential per machine is read, not tested, and the Keycloak bootstrap administrator exists in development; that no credential is committed is proven as B10"
     },
     {
       "id": "S9",
@@ -296,7 +303,7 @@
     },
     {
       "id": "S10",
-      "title": "Event logs, with sensitive data kept out",
+      "title": "Event logs: audit events append-only, stamped by the database, and free of URLs, query strings and tokens",
       "threats": [
         "T12"
       ],
@@ -320,17 +327,19 @@
     },
     {
       "id": "S13",
-      "title": "Software artefacts: pinned, audited, scanned for secrets",
+      "title": "Software artefacts: dependencies audited for known advisories, in CI",
       "threats": [],
       "proof": "ci-step",
       "step": "npm run audit"
     },
     {
       "id": "S14",
-      "title": "Build solution: CI on every push and pull request",
+      "title": "Build solution: the CI workflow runs on every push and pull request",
       "threats": [],
-      "proof": "ci-step",
-      "step": ".github/workflows/ci.yml"
+      "proof": "manual",
+      "owner": "Michael",
+      "lastVerified": "2026-12-01",
+      "reviewBy": "2027-02-28"
     },
     {
       "id": "S15",
@@ -360,7 +369,7 @@
     },
     {
       "id": "S19",
-      "title": "Database interaction: parameterised SQL only",
+      "title": "Database interaction: lint refuses SQL text that interpolates anything but an UPPER_CASE module constant or a SqlFragment (tinnox/sql-fragments)",
       "threats": [],
       "proof": "test"
     },
@@ -390,7 +399,7 @@
     },
     {
       "id": "S23.1",
-      "title": "Session cookie attributes",
+      "title": "Session cookie attributes: HttpOnly, SameSite=Lax and Path=/, and Secure when the portal origin is https",
       "threats": [],
       "proof": "test"
     },
@@ -402,7 +411,7 @@
     },
     {
       "id": "S24",
-      "title": "Single logout",
+      "title": "Sign-out: the session is revoked on the server, and the answer carries the provider’s end-session URL",
       "threats": [],
       "proof": "test"
     },
@@ -420,13 +429,13 @@
     },
     {
       "id": "S26",
-      "title": "HTTPS only outside loopback development",
+      "title": "HTTPS only: production start-up refuses an http origin, issuer or redirect",
       "threats": [],
       "proof": "test"
     },
     {
       "id": "S27",
-      "title": "Output encoding",
+      "title": "Output encoding: lint refuses innerHTML, document.write and dangerouslySetInnerHTML",
       "threats": [
         "T5"
       ],
@@ -553,7 +562,7 @@
     },
     {
       "id": "P8",
-      "title": "Destruction and de-identification",
+      "title": "Destruction: a player’s local reset leaves no credential, state or cached file",
       "threats": [],
       "proof": "test"
     },

@@ -25,6 +25,7 @@ import {
   createPlaylist,
   createSchedule,
   layoutZones,
+  pairPlayer,
   PLAYER_ORIGIN,
   PORTAL_ORIGIN,
   readyImage,
@@ -370,6 +371,10 @@ describe('operator session, CSRF and origin checks', () => {
   // Every route held by a device credential, with a session cookie, its token and the portal
   // Origin in place of the credential.
   it('[B14] refuses a device credential on operator routes and a session cookie on player routes', async () => {
+    // A real player that has just used its credential (204: nothing published yet), so a route
+    // that took the session cookie for a device would have one to answer as.
+    const player = await pairPlayer(t, operator, (await createDisplay(operator, org, 'B14')).id);
+    expect((await fetch(`${t.url}/player/manifest`, { headers: player.headers })).status).toBe(204);
     const device = Object.entries(NOT_OPERATOR).filter(([, c]) => c.class === 'device');
     expect(device.length).toBeGreaterThan(3);
     for (const [route] of device) {
@@ -383,10 +388,14 @@ describe('operator session, CSRF and origin checks', () => {
       });
       expect(response.status, `${route}: ${CLASSES.device}`).toBe(401);
     }
-    const asBearer = await fetch(`${t.url}/api/displays`, {
-      headers: { authorization: `Bearer ${randomBytes(32).toString('base64url')}` },
-    });
-    expect(asBearer.status).toBe(401);
+    // The paired player's own credential and a made-up one, on an operator route.
+    for (const authorization of [
+      player.headers['authorization'] ?? '',
+      `Bearer ${randomBytes(32).toString('base64url')}`,
+    ]) {
+      const asBearer = await fetch(`${t.url}/api/displays`, { headers: { authorization } });
+      expect(asBearer.status).toBe(401);
+    }
   });
 
   it('[B2.2][P4] requires the CSRF token of this session on every state-changing request', async () => {

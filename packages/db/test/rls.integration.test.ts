@@ -109,7 +109,7 @@ const count = async (
   return Number(result.rows[0]?.n);
 };
 
-describe('[B4][F2] the runtime role itself', () => {
+describe('[B4] the runtime role itself', () => {
   it('is tinnox_app: not superuser, no BYPASSRLS, cannot create roles or databases', async () => {
     const { rows } = await pool.query<{
       current_user: string;
@@ -507,7 +507,7 @@ describe('assertRuntimeRole reads the role from the catalogue (AG-1.3)', () => {
   });
 });
 
-describe('[B4][F2] with no organisation context', () => {
+describe('[B4] with no organisation context', () => {
   it('sees zero rows in every tenant table although both organisations have data', async () => {
     for (const table of TENANT_TABLES) {
       expect(await count(pool, table), table).toBe(0);
@@ -1188,7 +1188,7 @@ describe('immutable publications and append-only audit', () => {
     }
   });
 
-  it('[B11][F3][S10] the runtime role can append and read audit events but cannot UPDATE or DELETE them', async () => {
+  it('[B11][S10] the runtime role can append and read audit events but cannot UPDATE or DELETE them', async () => {
     await withOrg(pool, a.orgId, async (tx) => {
       await tx.query(
         "INSERT INTO audit_event (org_id, actor_type, actor_id, action, result, detail) VALUES ($1, 'operator', $2, 'media.upload', 'success', $3)",

@@ -505,18 +505,12 @@ export interface CiStepException {
 }
 
 /**
- * The ci-step controls whose `step` is not yet a command a workflow runs. The data is corrected
- * by later batches of the group F review fixes, which empty this list; an entry the rule no longer
- * needs fails, so the list cannot outlive its reason.
+ * The ci-step controls whose `step` is not yet a command a workflow runs, each with the day and
+ * the reason; an entry the rule no longer needs fails, so the list cannot outlive its reason.
+ * Empty since batch B of the group F review fixes made S14, whose `step` named the workflow
+ * file, a manual control: that the workflow runs on every push is looked up, not run.
  */
-export const CI_STEP_EXCEPTIONS: readonly CiStepException[] = [
-  {
-    id: 'S14',
-    since: '2026-12-01',
-    reason:
-      'its "step" names the workflow file, not a command; whether its proof stays "ci-step" is for the data batch of the group F review fixes (CTL-1) to decide',
-  },
-];
+export const CI_STEP_EXCEPTIONS: readonly CiStepException[] = [];
 
 const STEP_TAG = /\[([A-Z]\d+(?:\.\d+)*)\]/g;
 
