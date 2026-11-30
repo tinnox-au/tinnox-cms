@@ -758,7 +758,8 @@ const stringMatching = (regex) =>
 // its own block below.
 // Tests are outside: they call the functions raw to test them. The schema may be quoted and
 // spaced from the dot (`"sec" . session_revoke(`, CHK-10). Not seen: a name put together at run
-// time ('sec.' + name).
+// time ('sec.' + name), which nothing else refuses either.
+// Residual RES-102 in docs/security/controls.json.
 const NO_RAW_SEC = [
   {
     selector: stringMatching('/\\b"?sec"?\\s*\\.\\s*"?[a-z_][a-z0-9_]*"?\\s*\\(/i'),
@@ -776,7 +777,10 @@ const NO_RAW_SEC = [
 // statement: the text after an interpolation (`UPDATE ${TABLE} SET role = $2`) continues one, so
 // there the statement counts only after a semicolon. Tests are outside: they arrange data as the
 // definer. The incident scripts under scripts/*.sql are SQL and are not linted. Not seen: the
-// statement behind a SQL comment or inside a DO block, and text put together at run time.
+// statement behind a SQL comment or inside a DO block, and text put together at run time. In the
+// API tinnox_app cannot take tinnox_definer, so those forms do nothing there; the offline tools
+// connect as tinnox_migrator, which can (SET TRUE, infra/postgres/init/01-roles.sh), so there
+// they are open: RES-103 in docs/security/controls.json.
 const ROLE_STATEMENT =
   "\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+)(ROLE|SESSION\\s+AUTHORIZATION)\\b|\\bset_config\\s*\\(\\s*'(role|session_authorization)'";
 const NO_ROLE_SWITCH = [
@@ -1558,8 +1562,9 @@ function dbEntryPatterns(dir) {
 // leaves the list when its use is gone. The handle of poolAsTx has a query, which
 // tinnox/no-query-off-transaction refuses in these files. withoutOrg, which ran with no
 // organisation too, is no longer exported by @tinnox/db since step 20 (tinnox/no-legacy-transaction
-// refuses the name everywhere in these workspaces). Test files are outside the rule. Not seen: the
-// name taken from a dynamic import (`const { poolAsTx } = await import('@tinnox/db')`).
+// refuses the name everywhere in these workspaces). Test files are outside the rule. A dynamic
+// import of @tinnox/db with a string specifier is refused by NO_GATED_REEXPORT below (CHK-8 of
+// the group C review); one with another specifier is residual RES-15.
 export const UNSCOPED_HELPER_FILES = {
   'apps/api/src/auth/session.ts':
     'before the organisation is known: poolAsTx for sessionByIdHash, which resolves the session cookie to its member and organisation',
@@ -1599,9 +1604,10 @@ const CROSS_ORG_WRAPPERS = [
 // role guard let through, the device the credential check returned, the pool connectMigrator
 // checked), carries the audit statement of the route, job or command, and never hands the
 // permit out. A new kind of caller is a new entry here, decided in its pull request; a route,
-// a job or a tool never issues its own. Test files are outside the rule. Not seen: the names
-// taken from a dynamic import. The last entry is in packages/db, which the import rule does not
-// read: packages/db/src/entries.test.ts holds that no other file of the package issues a permit.
+// a job or a tool never issues its own. Test files are outside the rule. A dynamic import with a
+// string specifier is refused by NO_GATED_REEXPORT below; one with another specifier is residual
+// RES-15. The last entry is in packages/db, which the import rule does not read:
+// packages/db/src/entries.test.ts holds that no other file of the package issues a permit.
 export const WRITE_PERMIT_ISSUERS = {
   'apps/api/src/auth/permissions.ts':
     'the role guard: changeAsOperator issues the permit of an operator write from what permissionGuard resolved for the request, and checks the role again as the first statement of the change',
@@ -1620,9 +1626,10 @@ const PERMIT_MAKERS = ['issueWritePermit'];
 // AuditStatement where changeOrg takes a permit, and issueAuditStatement makes one from any
 // actions, so only the files whose helpers read a statement from its table may import it, each
 // with its reason. A route, a job or a tool never writes its own: a new table of statements is
-// a new entry here, decided in its pull request. Test files are outside the rule. Not seen: the
-// names taken from a dynamic import. The last entry is in packages/db, which the import rule does
-// not read: packages/db/src/entries.test.ts holds that no other file of the package makes one.
+// a new entry here, decided in its pull request. Test files are outside the rule. A dynamic
+// import with a string specifier is refused by NO_GATED_REEXPORT below; one with another
+// specifier is residual RES-15. The last entry is in packages/db, which the import rule does not
+// read: packages/db/src/entries.test.ts holds that no other file of the package makes one.
 export const STATEMENT_ISSUERS = {
   'apps/api/src/route-audit.ts':
     'the audit tables of the routes and the jobs: routeStatement reads the entry of a route in OTHER_ROUTE_AUDIT, jobStatement the row of a job in JOB_AUDIT, and refusalStatement the guards of a route with the actions of its row that D2 lets a refusal record on its own (ATTEMPT_AUDITED_ACTIONS: an upload)',
@@ -1637,8 +1644,8 @@ const STATEMENT_MAKERS = ['issueAuditStatement'];
 // with no role check and no credential, because a job has neither. Nothing in its arguments
 // proves the caller is a job, so only the two job files may import that module, each with its
 // reason; an operator route that reached for it would skip the role guard. Test files are
-// outside the rule. Not seen: a dynamic import.
-// Residual RES-15 in docs/security/controls.json.
+// outside the rule. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT
+// below; one with another specifier is residual RES-15.
 export const JOB_CHANGE_FILES = {
   'apps/api/src/alerts.ts':
     'the alert check: it runs on a timer with no request, enters every organisation that displayAlertOrgs names, and claims the offline and back-online transitions of its screens',
@@ -1653,8 +1660,8 @@ export const JOB_CHANGE_FILES = {
 // reason. withResolvedOrg, which it runs on, is no longer exported by @tinnox/db since step 20
 // (tinnox/no-legacy-transaction refuses the name everywhere in these workspaces). Inside these
 // files that misuse is left to review (alert-recipients.ts holds operator routes too). Test files
-// are outside the rule. Not seen: the name taken from a dynamic import.
-// Residual RES-16 in docs/security/controls.json.
+// are outside the rule. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT
+// below; one with another specifier is residual RES-15.
 export const PRE_ORG_CHANGE_FILES = {
   'apps/api/src/routes/auth.ts':
     'sign-in and sign-out: the identity, or the session being ended, is resolved to its member and organisation inside the transaction that records it, so no role has been checked yet',
@@ -1671,8 +1678,8 @@ const PRE_ORG_OPENERS = ['changePreOrg'];
 // so it turns any string into an OrgId. Only these offline tools may import it, each with its
 // reason; a tool that works on an organisation that exists reads its org_id through asDefiner.
 // The API cannot import the entry at all (DB_ENTRIES), and test files, which this leaves alone,
-// have testOrgId. Not seen: the name taken from a dynamic import.
-// Residual RES-17 in docs/security/controls.json.
+// have testOrgId. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT
+// below; one with another specifier is residual RES-15.
 export const NEW_ORG_ID_FILES = {
   'scripts/lib/provision.ts':
     'org-create makes a new customer organisation, and gives it a fresh id before its first row is written',
@@ -2308,6 +2315,9 @@ function importBoundaryBlocks() {
 // would pass them. Nothing in the tree needs any of these. Not seen: a name passed on as a value
 // (`export const open = poolAsTx`).
 // Residual RES-18 in docs/security/controls.json.
+// Also not seen: an import() whose specifier is not a string literal (`import(name)`), which the
+// import rules of the six allow-lists do not see either.
+// Residual RES-15 in docs/security/controls.json.
 const GATED_NAMES = [
   ...UNSCOPED_HELPERS,
   ...CROSS_ORG_WRAPPERS,

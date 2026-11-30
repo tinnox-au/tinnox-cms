@@ -618,8 +618,8 @@
       "path": "packages/domain/src/manifest.ts",
       "hash": "6e58a14dd3e1",
       "what": "site.timezone is seed-only and length-checked; an invalid zone throws when a manifest at schemaVersion 2 or later is built.",
-      "why": "Sites are not editable, so the zone comes from the seed; an unknown zone at 2 or later fails loudly.",
-      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "why": "Sites are not editable, so the zone comes from the seed; what an unknown zone does, and that it is open, is recorded once, in RES-36.",
+      "residual": "RES-36",
       "source": "docs/portal-v2/stage-b.md:100",
       "removedBy": "Validate at site write when sites become editable."
     },

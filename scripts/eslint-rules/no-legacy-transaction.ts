@@ -18,8 +18,11 @@
 // file did not import (a wrapper of the file's own under that name, and a name taken from a
 // dynamic import).
 //
-// Not seen, and left to review: a legacy function passed on as a value without a call
-// (`const open = db.withOrg`), and a computed member (`db['withOrg'](...)`).
+// Not seen by this rule: a legacy function passed on as a value without a call
+// (`const open = db.withOrg`), and a computed member (`db['withOrg'](...)`). Other layers hold
+// both: the runtime entry exports no legacy name, so the type checker refuses the member, and
+// the namespace import they need is refused by NO_GATED_REEXPORT in eslint.config.js; the names
+// exist only in '@tinnox/db/testing', which lint refuses outside a test.
 import { AST_NODE_TYPES, type TSESTree } from '@typescript-eslint/utils';
 import { createRule } from './create-rule.ts';
 

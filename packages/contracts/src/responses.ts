@@ -1,11 +1,11 @@
 /**
  * What every route answers, in one table: the schema its JSON answers parse with (UTX-01,
- * adoption plan sections 2.5 and 4.8). The portal and the player parse every answer they read
- * with these schemas; the API itself parses none of its own. The integration harness does
- * (apps/api/test/response-contract.ts): it parses every JSON answer of every test against this
- * table and fails the test on a mismatch, and refuses to start when a registered route has no
- * row here, so a field the server builds past a contract limit fails in the suite instead of in
- * the browser as `invalid_response`.
+ * adoption plan sections 2.5 and 4.8). The integration harness parses every JSON answer of every
+ * test against this table (apps/api/test/response-contract.ts), fails the test on a mismatch
+ * and refuses to start when a registered route has no row here, so a field the server builds
+ * past a contract limit fails in the suite instead of in the browser as `invalid_response`. The
+ * portal and the player parse with schemas they choose themselves (see below); the API parses
+ * none of its own.
  *
  * Imported as '@tinnox/contracts/responses', never through the index: only the tests read this
  * table, and through the index the portal's bundle carried it (a top-level freeze over every

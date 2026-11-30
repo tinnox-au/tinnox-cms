@@ -1120,7 +1120,7 @@ describe('ownership', () => {
 });
 
 describe('[B4] grants', () => {
-  it('equal catalogue/grants.json, privilege by privilege (AG-1.6, AG-1.18)', async () => {
+  it('equal catalogue/grants.json, privilege by privilege (AG-1.6, AG-1.18, SCR-27)', async () => {
     expect(snapshotProblems(await readPrivileges(catalogue), readSnapshot())).toEqual([]);
   });
 

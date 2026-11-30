@@ -1,5 +1,5 @@
 {
-  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\" (a test that a Vitest project runs on every push whose title starts with [id], as [B2.2] does; each such test has the change that must make it fail in docs/security/mutations.json), \"ci-step\" (with \"step\", one line of the `run:` of a step of .github/workflows/ci.yml, or of the workflow \"workflow\" names, that runs on every pull request: no `if:` or `continue-on-error` on the step or its job; a step whose name carries [id] runs the \"step\" of control id; scripts/lib/controls-check.ts lists the dated exceptions in CI_STEP_EXCEPTIONS), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart), \"e2e-only\" (proven only by the browser suite: carried by a spec of tests/e2e and by no Vitest test, with \"owner\", \"lastRun\" and \"reviewBy\" at most 90 days apart), or \"none\" (with \"owner\" and \"reason\"; it covers no threat until something proves it). \"residuals\": what review rounds accepted and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file a Vitest project runs and the exact title of a test, or of a describe block that holds one, that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. The source is never a line of a register, and a residual cited in code has its source there; every register id (RES-NN) cited in a file is a residual here, so a residual leaves only with the lines that cite it. The register's first review date 2027-02-12 is named here, and check:controls keeps this sentence true; it warns, without failing, about every review date due within 30 days, and fails the day after a date passes (tests/README.md, \"Review dates\"). A residual that touches a client decision goes to docs/decisions-2026-11.md instead. Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
+  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\" (a test that a Vitest project runs on every push whose title starts with [id], as [B2.2] does; each such test has the change that must make it fail in docs/security/mutations.json), \"ci-step\" (with \"step\", one line of the `run:` of a step of .github/workflows/ci.yml, or of the workflow \"workflow\" names, that runs on every pull request: no `if:` or `continue-on-error` on the step or its job; a step whose name carries [id] runs the \"step\" of control id; scripts/lib/controls-check.ts lists the dated exceptions in CI_STEP_EXCEPTIONS), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart), \"e2e-only\" (proven only by the browser suite: carried by a spec of tests/e2e and by no Vitest test, with \"owner\", \"lastRun\" and \"reviewBy\" at most 90 days apart), or \"none\" (with \"owner\" and \"reason\"; it covers no threat until something proves it). \"residuals\": what review rounds accepted, or left open with an owner, and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file a Vitest project runs and the exact title of a test, or of a describe block that holds one, that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. The source is never a line of a register, and a residual cited in code has its source there; every register id (RES-NN) cited in a file is a residual here, so a residual leaves only with the lines that cite it. The register's first review date 2027-02-12 is named here, and check:controls keeps this sentence true; it warns, without failing, about every review date due within 30 days, and fails the day after a date passes (tests/README.md, \"Review dates\"). \"acceptedBy\" says who accepted the residual and where that is recorded, or who left it open and where; it never says that a person accepted what no record shows they accepted, and an entry that section 7 of the adoption plan (\"Still needs Michael\") still lists as undecided says \"open: plan section 7 item N\" there and keeps a review date beside its guard, so that a guard alone never brings it back to its owner. The documented residuals of review rounds 1 to 3 that carry no finding id (round 1 section 6, round 2 section 6 and its \"Not changed\" line, round 3 section 6) were documented, not accepted, by those rounds and are not registered: they stay in docs/security/threat-model.md and in the gap cells of docs/security/control-matrix.md until section 5 item 1 of that matrix names who accepts risk. The line between a residual and a decision (D26): a behaviour that a decision of docs/decisions-2026-11.md states in its own text (DEC-37 states EAX-03, \"keep it\") is a decision, goes there instead and is cited there with its round and finding id; a limit of how the code is checked or built, a behaviour that no decision states, or a departure from a rule that a decision states (RES-33 departs from the equal answer of DEC-38) is a residual here, and its reason says so where a decision is near (SCR-24, SCR-26, SCR-35, EAX-04, RES-33). Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
   "controls": [
     {
       "id": "B1.1",
@@ -623,7 +623,7 @@
       ],
       "reason": "An upload whose answer was lost is shown as not confirmed and counted apart (D21); \"Upload again\" after a lost answer that did commit stores the file a second time, which the operator can delete. Any automatic or resumable retry needs an Idempotency-Key first.",
       "owner": "Michael",
-      "acceptedBy": "the PR 29 review; kept as D21 of the adoption plan",
+      "acceptedBy": "the PR 29 review; kept as D21 of the adoption plan; open: plan section 7 item 27",
       "acceptedOn": "2026-11-19",
       "source": "docs/reviews/2026-11-19-pr29-review/README.md:22",
       "controls": [
@@ -632,7 +632,8 @@
       "guard": {
         "file": "apps/portal/src/features/media/library/useUploadQueue.test.tsx",
         "title": "the upload queue (UTX-04, D21)"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -700,7 +701,7 @@
       ],
       "reason": "tinnox_definer has a script-only cross-organisation read of invite names and work e-mail addresses and UPDATE (status) on member_invite, used by provision-member only; invited_by is granted and no definer query reads it, and UPDATE on login_state and on pairing_claim_failure is granted (0001) and used by nothing. A migration that revokes the three, with their lines in packages/db/test/catalogue/grants.json and the invited_by pin of packages/db/test/migration-0013.integration.test.ts, is proposed to Michael and not given a step (adoption plan section 6, \"Not given a step\", added 2026-11-23).",
       "owner": "Michael",
-      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedBy": "the stage C review (a known residual); open: plan section 7 item 4",
       "acceptedOn": "2026-11-20",
       "source": "docs/reviews/2026-11-20-stage-c-review/README.md:71",
       "controls": [
@@ -711,8 +712,9 @@
       ],
       "guard": {
         "file": "packages/db/test/catalogue.integration.test.ts",
-        "title": "every grant to tinnox_definer carries its reason (SCR-27)"
-      }
+        "title": "equal catalogue/grants.json, privilege by privilege (AG-1.6, AG-1.18, SCR-27)"
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -838,7 +840,7 @@
       "findings": [
         "EAX-04"
       ],
-      "reason": "An offline episode of a re-paired screen closes without an e-mail until the new player reports; once it has, the reporting-again e-mail is sent, as the spec now says (stage-c-alerts.md row 22).",
+      "reason": "An offline episode of a re-paired screen closes without an e-mail until the new player reports; once it has, the reporting-again e-mail is sent, as the spec now says (stage-c-alerts.md row 22). DEC-37 says nothing of a re-paired screen's open episode, so no client decision decides it and it stays an engineering residual (D26).",
       "owner": "Michael",
       "acceptedBy": "Michael (round 8 outcome)",
       "acceptedOn": "2026-11-21",
@@ -874,13 +876,14 @@
       ],
       "reason": "A portal tab opened before a release that changes a strict answer can fail until it is reloaded. Since step 44a a tab learns that another build is served and offers a reload; a tab opened before that release never shows the notice, and one opened before step 41c gets 400 on the playlist, schedule and layout saves until reloaded. The release note says to reload open tabs.",
       "owner": "Michael",
-      "acceptedBy": "Michael (round 8 outcome)",
+      "acceptedBy": "Michael (round 8 outcome) for the release note; open: plan section 7 item 22 for the strict saves of step 41c",
       "acceptedOn": "2026-11-21",
       "source": "docs/reviews/2026-11-21-email-alerts-round-8/README.md:62",
       "guard": {
         "file": "apps/portal/src/hooks/useNewerBuild.test.tsx",
         "title": "useNewerBuild (EAX-10)"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -899,7 +902,7 @@
       ],
       "reason": "Three writes kept unaudited as built at step 20 (alert_closed_silently, pairing_expired_by_time, development_seed; UNAUDITED_REASONS), and the audit-debt guard's EXEMPT_SHAPES, which let the first two through by shape. Open on status card CMS-36 (D3; AUD-2, DOC-1 and TST-9 of the group B review). Since AUD-3 a test fails when a file other than apps/api/src/alerts.ts deletes from display_alert.",
       "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
+      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
       "source": "packages/db/src/audit-debt-guard.ts:143",
       "controls": [
@@ -911,7 +914,8 @@
       "guard": {
         "file": "packages/db/src/audit-debt-guard.test.ts",
         "title": "let through only the shape of the writes step 20 kept unaudited as built (open on CMS-36, RES-01)"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -919,7 +923,7 @@
       ],
       "reason": "A pairing request refused as rate-limited (429) or after five code collisions (503) writes no audit row, against D3's \"every attempt at pairing\". AGENTS.md section 3 and control B11 name it; open on CMS-36 (DOC-2 of the group B review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
+      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
       "source": "apps/api/src/routes/player.ts:254",
       "controls": [
@@ -1137,50 +1141,16 @@
       "findings": [
         "RES-15"
       ],
-      "reason": "JOB_CHANGE_FILES does not see apps/api/src/jobs.ts taken through a dynamic import (the blind spot its comment names).",
+      "reason": "The import rules of the six allow-lists (UNSCOPED_HELPER_FILES, WRITE_PERMIT_ISSUERS, STATEMENT_ISSUERS, JOB_CHANGE_FILES, PRE_ORG_CHANGE_FILES, NEW_ORG_ID_FILES) do not see a name taken from an import() whose specifier is not a string literal (import(name)). NO_GATED_REEXPORT refuses an import() of @tinnox/db, @tinnox/db/migrate or the jobs entry with a literal specifier (CHK-8 of the group C review), so the literal form, once registered as RES-15 to RES-17, is closed.",
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1641",
+      "source": "eslint.config.js:2320",
       "controls": [
         "B16"
       ],
       "threats": [
         "T17"
-      ],
-      "reviewBy": "2027-02-26"
-    },
-    {
-      "findings": [
-        "RES-16"
-      ],
-      "reason": "PRE_ORG_CHANGE_FILES does not see changePreOrg taken from a dynamic import (the blind spot its comment names).",
-      "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
-      "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1657",
-      "controls": [
-        "B4"
-      ],
-      "threats": [
-        "T2"
-      ],
-      "reviewBy": "2027-02-26"
-    },
-    {
-      "findings": [
-        "RES-17"
-      ],
-      "reason": "NEW_ORG_ID_FILES does not see newOrgId taken from a dynamic import (the blind spot its comment names).",
-      "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
-      "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1675",
-      "controls": [
-        "B4"
-      ],
-      "threats": [
-        "T2"
       ],
       "reviewBy": "2027-02-26"
     },
@@ -1192,7 +1162,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2310",
+      "source": "eslint.config.js:2317",
       "controls": [
         "B4"
       ],
@@ -1209,7 +1179,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1130",
+      "source": "eslint.config.js:1134",
       "controls": [
         "B3"
       ],
@@ -1237,13 +1207,35 @@
     },
     {
       "findings": [
+        "RES-102"
+      ],
+      "reason": "NO_RAW_SEC does not see a sec.* function named by text put together at run time ('sec.' + name), and nothing else refuses it: every sec.* function is executable by tinnox_app (AGENTS.md section 1). Found by the whole-group review of group F (RSD-2); the blind spots that the header comments of no-legacy-transaction and no-nested-transaction name are held by the layers those comments name, and NO_ROLE_SWITCH's are RES-103.",
+      "owner": "Michael",
+      "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
+      "acceptedOn": "2026-12-01",
+      "source": "eslint.config.js:762",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "RES-103"
+      ],
+      "reason": "NO_ROLE_SWITCH does not see a role statement behind a SQL comment, inside a DO block or in text put together at run time. In the API those forms do nothing, because tinnox_app cannot take tinnox_definer; in the offline tools tinnox_migrator holds SET on tinnox_definer (GRANT ... SET TRUE in infra/postgres/init/01-roles.sh), so a script that connected through connectMigrator can switch role past the lint, and nothing else refuses it. Found by the second reviewer of the group F review (RSD-2).",
+      "owner": "Michael",
+      "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
+      "acceptedOn": "2026-12-01",
+      "source": "eslint.config.js:783",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
         "RES-21"
       ],
       "reason": "A 403 of apps/api/src/auth/, or of the two files of ROUTE_REFUSAL_IMPORTERS, decided after reading the caller's own row: neither the lint nor the cross-organisation conformance test sees it, since neither of the test's ids finds a row. AGENTS.md section 2 asks review to flag it (SEC-3 and CHK-7 of the group C review).",
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1009",
+      "source": "eslint.config.js:1013",
       "controls": [
         "B4",
         "B16"
@@ -1262,7 +1254,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1017",
+      "source": "eslint.config.js:1021",
       "controls": [
         "B4"
       ],
@@ -1279,7 +1271,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1014",
+      "source": "eslint.config.js:1018",
       "controls": [
         "B4"
       ],
@@ -1296,7 +1288,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1064",
+      "source": "eslint.config.js:1068",
       "controls": [
         "B4"
       ],
@@ -1313,7 +1305,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:947",
+      "source": "eslint.config.js:951",
       "controls": [
         "B11"
       ],
@@ -1330,7 +1322,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:969",
+      "source": "eslint.config.js:973",
       "threats": [
         "T4"
       ],
@@ -1344,7 +1336,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:881",
+      "source": "eslint.config.js:885",
       "controls": [
         "B4"
       ],
@@ -1418,9 +1410,9 @@
       "findings": [
         "RES-33"
       ],
-      "reason": "A signed media URL whose reg is another organisation's registration answers 404, where an unknown one answers 401 device_revoked. Only a holder of MEDIA_URL_HMAC_SECRET can sign such a URL (step 23 build report); open for Michael in section 7 of the plan.",
+      "reason": "A signed media URL whose reg is another organisation's registration answers 404, where an unknown one answers 401 device_revoked. Only a holder of MEDIA_URL_HMAC_SECRET can sign such a URL (step 23 build report); open for Michael in section 7 of the plan. It stays an engineering residual (D26): DEC-35 says another organisation's id answers 404, which this does, and the equal answer it departs from is the rule about code of DEC-38 (AGENTS.md section 2), not a client decision.",
       "owner": "Michael",
-      "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
+      "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
       "source": "apps/api/src/routes/player.ts:599",
       "controls": [
@@ -1439,7 +1431,7 @@
       ],
       "reason": "An attempt at pairing, revocation, upload or publishing whose transaction rolled back (a 503 on a lock timeout, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
+      "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5; open: plan section 7 item 6",
       "acceptedOn": "2026-11-29",
       "source": "packages/db/src/change.ts:13",
       "controls": [
@@ -1472,15 +1464,16 @@
       "findings": [
         "RES-36"
       ],
-      "reason": "An unknown time zone: the planner accepts it, buildManifest throws at schemaVersion 2 or later, offlineDue counts every minute and the player ignores working hours. Pinned as found; Michael decides (recommended: the planner refuses it).",
+      "reason": "An unknown time zone: the planner accepts it, buildManifest (the zone check of packages/domain/src/manifest.ts, SH-62) throws at schemaVersion 2 or later and a publish then answers 500 (by reading, not pinned by an API test), offlineDue counts every minute and the player ignores working hours. Pinned as found; Michael decides (recommended: the planner refuses it).",
       "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
+      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 14",
       "acceptedOn": "2026-11-29",
       "source": "packages/domain/src/schedule.property.test.ts:95",
       "guard": {
         "file": "packages/domain/src/schedule.property.test.ts",
         "title": "unknown zone: a schedule that needs version 4 is planned, then buildManifest throws (RES-36)"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -1548,7 +1541,7 @@
       ],
       "reason": "The guard's session lookup answers 500, not 503, when the session row is held past the lock timeout. Michael decides (SEC-6 of the group D review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
+      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
       "source": "apps/api/test/commit-outcome.integration.test.ts:1592",
       "controls": [
@@ -1557,7 +1550,8 @@
       "guard": {
         "file": "apps/api/test/commit-outcome.integration.test.ts",
         "title": "pins: a request whose session row is held past lock_timeout at the session lookup answers 500 internal_error, before the route runs (RES-40)"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -1565,7 +1559,7 @@
       ],
       "reason": "Sign-out clears the cookie before its transaction, so the retry its 503 invites answers 401 and the session stays live until it idles out or is ended another way. Michael decides (SEC-6 of the group D review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
+      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
       "source": "apps/api/test/commit-outcome.integration.test.ts:1551",
       "controls": [
@@ -1578,7 +1572,8 @@
       "guard": {
         "file": "apps/api/test/commit-outcome.integration.test.ts",
         "title": "a lock timeout, and the fallback times out too: 503 service_unavailable with retry-after 2, as every other write answers a lock timeout; the session is still live and the log line says it may be (RES-41)"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -1644,7 +1639,7 @@
       ],
       "reason": "The 409 for a mapped foreign key on the keyed publish or push re-run is unreachable through PostgreSQL and pinned by injection. Michael decides whether the mapping stays (recommended: keep it with its pin).",
       "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
+      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
       "source": "apps/api/test/races.integration.test.ts:1160",
       "reviewBy": "2027-02-26"
@@ -1682,7 +1677,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2196",
+      "source": "eslint.config.js:2203",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1739,13 +1734,14 @@
       ],
       "reason": "Results axe cannot decide are printed and never failed; every one that could be judged by reading passes by hand, except the frosted header text of FE-1, and three nodes with generated ids could not be judged (TST-10 and FE-5 of the group D review; card CMS-6).",
       "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
+      "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5; open: plan section 7 item 19 for the frosted header text of FE-1",
       "acceptedOn": "2026-11-29",
       "source": "scripts/lib/a11y-rules.ts:131",
       "guard": {
         "file": "scripts/lib/a11y-rules.test.ts",
         "title": "lists the rules axe could not decide with the first node of each, without failing (RES-52)"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -1767,7 +1763,7 @@
       ],
       "reason": "A screen's PATCH has no version precondition: same-field edits by two people are last-writer-wins, and each is audited (D24).",
       "owner": "Michael",
-      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
+      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
       "source": "apps/api/src/routes/displays.ts:310",
       "controls": [
@@ -1781,13 +1777,14 @@
       ],
       "reason": "A field the person did not touch that changed under their draft keeps its old value on screen until they save; only the touched key is sent (D24).",
       "owner": "Michael",
-      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
+      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/hooks/useDraftSave.ts:278",
       "guard": {
         "file": "apps/portal/src/draftSaves.test.tsx",
         "title": "EAX-07, D24 (BEH-1, RES-56): once `saved` has moved under the unsaved draft, a PATCH still sends only what its change touched"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -1795,13 +1792,14 @@
       ],
       "reason": "After a lost whole-document save that did commit, the hook recognises its own lost draft when the automatic re-read brings it, and the next save names that version. A save sent before the re-read has brought it (Save pressed before the re-read answers, or after a re-read that failed, FE-6) names the old version and is refused 409 stale, worded \"saved after the version you are editing\"; in the first case, if the re-read then brings the person's own version, the header says \"Saved\" beside the stale notice. Replaces the residual worded at step 41c (BEH-4 of the group E review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
+      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 29",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/hooks/useDraftSave.ts:289",
       "guard": {
         "file": "apps/portal/src/hooks/useDraftSave.test.tsx",
         "title": "BEH-2, RES-57: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from"
-      }
+      },
+      "reviewBy": "2027-02-26"
     },
     {
       "findings": [
@@ -1823,7 +1821,7 @@
       ],
       "reason": "A re-read after an unconfirmed write that fails shows nothing; the notice of the save has already said to check (FE-6 of the group E review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
+      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/hooks/useReread.ts:11",
       "reviewBy": "2027-02-26"
@@ -1832,9 +1830,9 @@
       "findings": [
         "RES-60"
       ],
-      "reason": "A repeated delete after a lost answer is shown as a refusal (\"was not deleted\") in the media, schedule, layout, app and folder deletes; the alert-address and screen deletes count its 404 as done, and the tag delete refreshes its list but still shows \"The tag was not deleted\". Treating the 404 as done everywhere is not given a step (FE-5 of the group E review).",
+      "reason": "A repeated delete after a lost answer is shown as a refusal (\"was not deleted\") in the media, schedule, layout, app and folder deletes and in the playlist delete (a failed row of its bulk dialog); the alert-address and screen deletes count its 404 as done, and the tag delete refreshes its list but still shows \"The tag was not deleted\". Treating the 404 as done everywhere is not given a step (FE-5 of the group E review).",
       "owner": "Michael",
-      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
+      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/lib/writeFailure.ts:193",
       "reviewBy": "2027-02-26"
@@ -1861,7 +1859,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/ui/Truncate.tsx:29",
+      "source": "apps/portal/src/ui/Truncate.tsx:30",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1870,7 +1868,7 @@
       ],
       "reason": "zoneBox copies layoutBoxes' arithmetic with nothing keeping them equal; a test entry such as @tinnox/player-web/layout-boxes in IMPORT_LAYERS would let the rendering properties call layoutBoxes (PD-4 of the group E review; card CMS-46).",
       "owner": "Michael",
-      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
+      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "tests/e2e/support/rendering.test-support.ts:299",
       "reviewBy": "2027-02-26"
@@ -1966,7 +1964,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1429",
+      "source": "eslint.config.js:1433",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1994,7 +1992,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1395",
+      "source": "eslint.config.js:1399",
       "controls": [
         "B16"
       ],
@@ -2008,7 +2006,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1322",
+      "source": "eslint.config.js:1326",
       "reviewBy": "2027-02-26"
     },
     {
@@ -2189,7 +2187,7 @@
       ],
       "reason": "requirePermission and tagScopeKey(_, 'delete') have no product caller since D20; whether to delete them is open for Michael (section 7 of the plan).",
       "owner": "Michael",
-      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
+      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
       "source": "apps/api/src/auth/permissions.ts:257",
       "controls": [
@@ -2245,7 +2243,7 @@
       ],
       "reason": "Accessibility coverage no step owns (FE-10 of the group E review): a dialog's refused, unconfirmed and busy states, Viewer and Editor page states, the widths between a phone and 1280 px, the Viewer walk in dark, and the one cheap case missing, a backdrop press on a dialog whose save is pending. Card CMS-47 is proposed.",
       "owner": "Michael",
-      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
+      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/pages.a11y.test.tsx:13",
       "reviewBy": "2027-02-26"
@@ -2303,7 +2301,7 @@
       ],
       "reason": "An unnamed person's initials are \"U\" and a character of the reference; a neutral avatar is not given a step (FE-8 of the group E review; Michael, with the wording).",
       "owner": "Michael",
-      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
+      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/ui/Avatar.tsx:18",
       "reviewBy": "2027-02-26"
@@ -2314,7 +2312,7 @@
       ],
       "reason": "The header's \"screens waiting\" count keeps the last plan with no mark while the push plan's polls fail; it predates group E (FE-9 of the group E review).",
       "owner": "Michael",
-      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
+      "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/features/push/PushContext.tsx:51",
       "reviewBy": "2027-02-26"
