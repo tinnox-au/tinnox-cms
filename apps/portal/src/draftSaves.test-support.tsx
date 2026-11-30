@@ -415,17 +415,6 @@ const codeTyped = (field: Locator) => {
   const input = field.query();
   return input instanceof HTMLInputElement && input.value !== '';
 };
-/**
- * After the next frame has been drawn: React runs the effects of a commit after it is painted,
- * and the leave protection is taken from them, so a navigation sent in the task that saw the
- * new screen would still meet the protection of the one before.
- */
-const afterPaint = () =>
-  new Promise<void>((resolve) => {
-    requestAnimationFrame(() => {
-      setTimeout(resolve, 0);
-    });
-  });
 /** The screen page's playlist picker, which the content card saves from. */
 const pickerOption = (screen: RenderResult) =>
   screen.getByTestId('screen-detail-playlist-picker-option');
@@ -450,8 +439,12 @@ const chosenRows = (rows: Locator) =>
 const saysUnsaved = (status: Locator) => status.element().getAttribute('data-dirty') === 'true';
 
 const noop = () => undefined;
+/**
+ * Leaves by a navigation of the router, as the browser's Back does, for a form saved from a modal
+ * dialog: the dialog makes the sidebar's link take no input. Sent at once, with no wait for a
+ * paint: the leave guard decides from the drafts as they are when the navigation starts.
+ */
 const leaveByRouter = async (_screen: RenderResult, router: Router) => {
-  await afterPaint();
   await router.navigate('/elsewhere');
 };
 /** `primary` while it is on screen, else `fallback`: a control that a step replaces. */
@@ -1068,11 +1061,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       refreshesPush: true,
       // A picked row costs nothing to pick again: leaving asks only while its save is pending.
       guard: 'pending',
-      // As a person would: once the page has shown what it last took in, not in the same task.
-      leave: async (_screen, router) => {
-        await afterPaint();
-        await router.navigate('/elsewhere');
-      },
+      leave: leaveByRouter,
     },
     {
       ...screenPage(null),
@@ -1123,10 +1112,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       rereads: { endpoint: 'getDisplay' },
       refreshesPush: true,
       guard: 'pending',
-      leave: async (_screen, router) => {
-        await afterPaint();
-        await router.navigate('/elsewhere');
-      },
+      leave: leaveByRouter,
     },
     {
       ...screenPage(null),

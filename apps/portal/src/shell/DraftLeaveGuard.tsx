@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { useBlocker, type BlockerFunction } from 'react-router-dom';
 import { leaveStateOf, type AnyDraftSave } from '../hooks/useDraftSave.ts';
 import { LeaveDialog } from './LeaveDialog.tsx';
@@ -16,20 +16,32 @@ export function DraftLeaveGuard({ drafts }: { readonly drafts: readonly AnyDraft
   const states = drafts.map(leaveStateOf);
   const blocking = states.filter((state) => state.blocks);
   const blocks = blocking.length > 0;
-  // Read when a navigation starts: release() and the navigation it allows come in one event.
-  const live = useRef(blocking);
-  useEffect(() => {
-    live.current = blocking;
+  // The drafts of the last commit, written in a layout effect: before the browser can deliver
+  // the next event, so a navigation never meets the drafts of a page it no longer shows.
+  const live = useRef(states);
+  useLayoutEffect(() => {
+    live.current = states;
   });
-  const asks = useCallback(() => live.current.some((state) => !state.released()), []);
+  // Decided when a navigation starts, from each draft as it is then (`blocksNow` reads its
+  // store), never from a render: a save that answered, or a first edit or a submit, in the same
+  // task as the navigation has not been rendered yet. release() and the navigation it allows
+  // come in one event, and are read the same way.
+  const asks = useCallback(
+    () => live.current.some((state) => state.blocksNow() && !state.released()),
+    [],
+  );
 
+  // One function for the life of the page: useBlocker hands a new one to the router only in a
+  // passive effect, after the paint, so a decision that changed with each render would lag.
   const shouldBlock = useCallback<BlockerFunction>(
     ({ currentLocation, nextLocation }) =>
-      blocks && currentLocation.pathname !== nextLocation.pathname && asks(),
-    [blocks, asks],
+      currentLocation.pathname !== nextLocation.pathname && asks(),
+    [asks],
   );
   const blocker = useBlocker(shouldBlock);
 
+  // The browser's prompt is listened for while the page shows unsaved changes, and decided, as a
+  // navigation is, from the drafts as they are when it comes.
   useEffect(() => {
     if (!blocks) return;
     const warn = (event: BeforeUnloadEvent) => {
