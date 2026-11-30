@@ -1,6 +1,6 @@
 # Portal v2, stage C: roles and people (CMS-13 build spec)
 
-> Historical record (note added 2026-11-30, step 42 review of the poteto adoption plan): this spec names `useLeaveGuard`, which step 41a removed. Leave protection is now the required `drafts` of `EditorPage` plus `useDraftSave`; later notes in this file, if any, say what changed.
+> Historical record (note added 2026-11-30, step 42 review of the poteto adoption plan): this spec names `useLeaveGuard`, which step 41a removed. Leave protection is now the required `drafts` of `EditorPage` plus `useDraftSave`; later notes in this file, if any, say what changed. Section 10's `AGENTS.md` and `.cursor/BUGBOT.md` line citations and quotations are of 2026-11-19; since step 47 of the plan (2026-12-01) both files name the checks that hold section 1's rules instead of stating them.
 
 Date: 2026-11-19. Card CMS-13, decision DEC-35 (`docs/decisions-2026-11.md:50`), decision record `docs/portal-v2/stage-c-roles-decision.md` (called "the record" below). Read the record's top lines ("Decided by Michael", "Answered") and its matrix rows first; they win over everything else in it. Its "The matrix in one sentence each" lines are stale (they put the screen keys on Admin); section 1.3 is the table to build from, and section 10 fixes those lines.
 
