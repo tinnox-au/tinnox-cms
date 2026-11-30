@@ -16,9 +16,10 @@ import { isApiRequestError, isOutcomeUnknown } from '../api/client.ts';
  * - `refused`: the server answered and changed nothing.
  * - `unconfirmed`: the answer was lost; the server may or may not have made the change.
  * - `stale`: a whole-document save (playlist, schedule, layout) named a version the server no
- *   longer holds, 409 `stale` (D24, adoption plan step 41c): someone saved the document after
- *   the edit started, and nothing was changed. The draft stays; every save of it is refused
- *   again until the current version is loaded, which discards it.
+ *   longer holds, 409 `stale` (D24, adoption plan step 41c): the document was saved after the
+ *   edit started, by someone else, from another tab, or by an earlier save of this person's whose
+ *   answer was lost, and nothing was changed. The draft stays; every save of it is refused again
+ *   until the current version is loaded, which discards it.
  */
 export interface SaveFailure {
   readonly kind: 'refused' | 'unconfirmed' | 'stale';
@@ -102,7 +103,10 @@ export interface WriteErrorWords {
 
 /** What the notice of a 409 `stale` says (ui/WriteErrorNotice.tsx). */
 export interface StaleWords {
-  /** What happened: someone else saved it first. */
+  /**
+   * What happened: it was saved after the version the save named. Never who saved it: a save of
+   * the person's own whose answer was lost is refused the same way (BEH-2).
+   */
   readonly title: string;
   /** What that means for the person's changes, and what they can do. */
   readonly detail: ReactNode;
@@ -110,26 +114,32 @@ export interface StaleWords {
 
 /** The words of a `stale` failure for a form that gives none of its own. */
 export const STALE_WORDS: StaleWords = {
-  title: 'Someone else saved this after you opened it',
+  title: 'This was saved after the version you are editing',
   detail: 'Nothing was changed. Load the page again to see what is saved now.',
 };
 
 /**
- * The words of an editor of a whole document saved by PUT (playlist, schedule, layout): those of
- * `savedWords`, and what a 409 `stale` says (D24, adoption plan step 41c). The draft is kept, and
+ * The words of an editor of a whole document saved by PUT (playlist, schedule, layout): a refusal
+ * and a lost answer as `savedWords` words them, except that saving again after a lost answer is
+ * said to be refused if that save went through after all, and what a 409 `stale` says (D24,
+ * adoption plan step 41c; BEH-2 of the group E review). The draft is kept, and
  * the notice offers to load the current version (`onReload` of WriteErrorNotice), which discards
  * it after a confirmation; until then every save is refused, and the notice says so. There is no
- * merge: the person makes their changes again on the current version.
+ * merge: the person makes their changes again on the current version. Neither notice says who
+ * saved the newer version: when a save's answer was lost and its re-read failed, the hook cannot
+ * tell the person's own save from someone else's, and the next save is refused the same way.
  */
 export function documentWords(
   refused: string,
   document: 'playlist' | 'schedule' | 'layout',
 ): WriteErrorWords {
   return {
-    ...savedWords(refused, `The ${document}`),
+    refused,
+    unconfirmed: 'The save could not be confirmed',
+    reread: `The ${document} is being read again. If your changes then no longer show as unsaved, they were saved. If they still do, save again: should the lost save have gone through after all, that save is refused, and loading the current version shows your change.`,
     stale: {
-      title: `Someone else saved this ${document} after you opened it`,
-      detail: `Your changes are still here, but they were not saved, and every save is refused until you load the current version. Loading it discards your changes, so note anything you want to keep first.`,
+      title: `This ${document} was saved after the version you are editing`,
+      detail: `It was saved by someone else, from another tab or window, or by an earlier save of yours whose answer was lost. Your changes are still here, but they were not saved, and every save is refused until you load the current version. Loading it discards your unsaved changes, so note anything you want to keep first.`,
     },
   };
 }
@@ -143,7 +153,9 @@ export function savedWords(refused: string, object: string): WriteErrorWords {
   return {
     refused,
     unconfirmed: 'The save could not be confirmed',
-    reread: `${object} is read again. If your changes no longer show as unsaved, they were saved; if they still do, save them again.`,
+    // "Is being read": the read is started, and one that fails shows nothing (useReread, FE-6).
+    // Saving again is safe for these forms: a PATCH sends only what the person changed (BEH-1).
+    reread: `${object} is being read again. If your changes then no longer show as unsaved, they were saved; if they still do, save them again.`,
   };
 }
 
@@ -175,13 +187,15 @@ export function bulkWords(refused: string, items: string): WriteErrorWords {
 
 /**
  * The words of a delete. After a lost answer the page reads `where` again; deleting again is
- * harmless, since an object already gone is answered "not found".
+ * harmless, since an object already gone is answered "not found". Most delete dialogs show that
+ * 404 as a refusal ("The schedule was not deleted"), so the words say beforehand what it means
+ * (FE-5 of the group E review).
  */
 export function deletedWords(refused: string, object: string, where: string): WriteErrorWords {
   return {
     refused,
     unconfirmed: 'The delete could not be confirmed',
-    reread: `${where} is read again. Deleting again is safe: if the ${object} is gone already, the server answers that it was not found.`,
+    reread: `${where} is read again. Deleting again is safe: if the ${object} is gone already, that delete is refused as not found: the ${object} is gone, whether by your first delete or by someone else's.`,
   };
 }
 

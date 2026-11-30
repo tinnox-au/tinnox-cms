@@ -173,7 +173,8 @@ export interface DraftSaveCase {
    * field also gives `other`, a change of another field and the keys it sends: the two-tab case
    * opens the page twice on one object, saves `change` in the first and `other` in the second,
    * which still shows the object as it was, and checks that the second body did not write back
-   * the first one's fields.
+   * the first one's fields. `movedUnder`, required, says how `saved` can move under the form's
+   * unsaved draft (BEH-1 of the group E review).
    */
   readonly patch?: {
     readonly sends: readonly string[];
@@ -181,6 +182,7 @@ export interface DraftSaveCase {
       readonly change: (screen: RenderResult) => Promise<void>;
       readonly sends: readonly string[];
     };
+    readonly movedUnder: MovedUnder;
   };
   /**
    * For a form that saves a whole playlist, schedule or layout by PUT (D24; adoption plan step
@@ -193,12 +195,56 @@ export interface DraftSaveCase {
   readonly wholeDocument?: 'reload' | 'again';
   /**
    * For a 'reload' row, required for one: from now on the page's re-read (`rereads`) answers the
-   * object as someone else saved it after it was opened, at `version`, with nothing the row's
-   * change touched. The cases use it to check that a version the person never saw is never the
-   * one a save names (`editedFrom`, never `base`), and that loading the current version shows it.
+   * object as someone else saved it after it was opened, at `version`, named `name` (what `read`
+   * then shows), with nothing else the row's change touched. The cases use it to check that a
+   * version the person never saw is never the one a save names (`editedFrom`, never `base`), that
+   * loading the current version shows it, and that the next save names it.
    */
-  readonly savedElsewhere?: (version: string) => void;
+  readonly savedElsewhere?: (version: string, name: string) => void;
+  /**
+   * For a 'reload' row whose page offers "Discard changes": discards the draft as a person does,
+   * the confirmation included. After a 409 stale the case expects it to load the current version
+   * (FE-4 of the group E review); a 'reload' row whose page shows a Discard without this fails.
+   */
+  readonly discard?: (screen: RenderResult) => Promise<void>;
 }
+
+/**
+ * How `saved` can move under a PATCH form's unsaved draft (BEH-1 of the group E review).
+ * - `reread`: from now on the page's re-read (`rereads`, an endpoint) answers the object as
+ *   someone else saved it, with the field `moves` changed. The case saves, loses the answer, lets
+ *   the re-read land, saves again and expects only `sends`: a form that diffs against `base`
+ *   sends the moved field back. So `moves` must be a field the form holds and the row's `change`
+ *   does not touch: for a form of more than one field, a field that the `other` change of one of
+ *   its rows sends (the coverage case holds both); a single-field form has no other field of its
+ *   own, so any field of the object will do, and nothing could be written back.
+ * - `held`: why `saved` cannot move while the form holds changes, so there is no older version to
+ *   tell apart. 'atOpening': a dialog that passes `saved: useAtOpening(...)`, keeping the object
+ *   as it opened. 'pick': one key, made and sent on what the page shows, with no other field to
+ *   write back. Only for a form that asks before leaving only while it is being saved
+ *   (`guard: 'pending'`); the coverage cases check each claim against the row and its file.
+ */
+export type MovedUnder =
+  { readonly reread: () => void; readonly moves: string } | { readonly held: 'atOpening' | 'pick' };
+
+/** The version a `movedUnder` re-read answers with: after the rows' own, T. */
+const MOVED_AT = '2026-11-20T00:00:00.000Z';
+/** A field value someone else saved while the draft was open. */
+const MOVED_TEXT = 'Saved meanwhile';
+/** The screen page and the wizard read the screen again: it comes back with `key` changed. */
+const displayMoved = <K extends keyof DisplayDto>(key: K, value: DisplayDto[K]): MovedUnder => ({
+  reread: () => {
+    vi.mocked(api.getDisplay).mockResolvedValue({ ...DISPLAY, [key]: value, updatedAt: MOVED_AT });
+  },
+  moves: key,
+});
+/**
+ * A dialog that keeps what it works on as it was when it opened (`saved: useAtOpening(...)`), so
+ * `saved` never moves under the draft.
+ */
+const HELD_AT_OPENING: MovedUnder = { held: 'atOpening' };
+/** A pick: one key, made and sent on what the page shows, so no untouched field to write back. */
+const HELD_PICK: MovedUnder = { held: 'pick' };
 
 /** The version a whole-document save named: the `updatedAt` of the stored object it was given. */
 export const versionSent = (args: readonly unknown[]): unknown =>
@@ -329,6 +375,17 @@ const LAYOUT: LayoutDto = {
   updatedAt: T,
 };
 const NO_USAGE: MediaUsageResponse = { playlists: [], displays: [] };
+/** The media page reads the file again: it comes back with a description someone else saved. */
+const MEDIA_MOVED: MovedUnder = {
+  reread: () => {
+    vi.mocked(api.getMedia).mockResolvedValue({
+      ...IMAGE,
+      description: MOVED_TEXT,
+      updatedAt: MOVED_AT,
+    });
+  },
+  moves: 'description',
+};
 
 const never = <T,>() => new Promise<T>(() => undefined);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -720,8 +777,12 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       refreshesPush: true,
       guard: 'unsaved',
       wholeDocument: 'reload',
-      savedElsewhere: (version) => {
-        vi.mocked(api.getPlaylist).mockResolvedValue({ ...PLAYLIST, updatedAt: version });
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getPlaylist).mockResolvedValue({ ...PLAYLIST, name, updatedAt: version });
+      },
+      discard: async (screen) => {
+        await screen.getByTestId('playlist-editor-discard').click();
+        await screen.getByTestId('playlist-editor-discard-dialog-confirm').click();
       },
     },
   ],
@@ -734,6 +795,25 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
         other: {
           change: (screen) => screen.getByTestId('app-editor-show-seconds').click(),
           sends: ['content'],
+        },
+        // The re-read after a lost answer brings content someone else saved: a 12-hour clock.
+        movedUnder: {
+          reread: () => {
+            vi.mocked(api.getApp).mockResolvedValue({
+              ...APP,
+              content: {
+                type: 'clock',
+                settings: {
+                  hourCycle: '12',
+                  showSeconds: false,
+                  textColour: '#ffffff',
+                  backgroundColour: '#000000',
+                },
+              },
+              updatedAt: MOVED_AT,
+            });
+          },
+          moves: 'content',
         },
       },
       path: '/apps/:id',
@@ -775,6 +855,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           change: (screen) => screen.getByTestId('media-detail-description').fill('By the lifts'),
           sends: ['description'],
         },
+        movedUnder: MEDIA_MOVED,
       },
       path: '/media/:id',
       at: `/media/${IMAGE.id}`,
@@ -809,7 +890,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // the file's folder, so it takes nothing until the save answers.
       form: 'form',
       name: 'the media details page with "New folder" open',
-      patch: { sends: ['name'] },
+      patch: { sends: ['name'], movedUnder: MEDIA_MOVED },
       path: '/media/:id',
       at: `/media/${IMAGE.id}`,
       element: () => <MediaDetailPage />,
@@ -874,8 +955,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       refreshesPush: true,
       guard: 'unsaved',
       wholeDocument: 'reload',
-      savedElsewhere: (version) => {
-        vi.mocked(api.getSchedule).mockResolvedValue({ ...SCHEDULE, updatedAt: version });
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getSchedule).mockResolvedValue({ ...SCHEDULE, name, updatedAt: version });
       },
     },
   ],
@@ -913,8 +994,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       refreshesPush: true,
       guard: 'unsaved',
       wholeDocument: 'reload',
-      savedElsewhere: (version) => {
-        vi.mocked(api.getLayout).mockResolvedValue({ ...LAYOUT, updatedAt: version });
+      savedElsewhere: (version, name) => {
+        vi.mocked(api.getLayout).mockResolvedValue({ ...LAYOUT, name, updatedAt: version });
       },
     },
   ],
@@ -929,6 +1010,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           change: (screen) => screen.getByTestId('screen-detail-description').fill('By the door'),
           sends: ['description'],
         },
+        // Another form's answer moves the screen the same way (onChanged).
+        movedUnder: displayMoved('description', MOVED_TEXT),
       },
       field: (screen) => screen.getByTestId('screen-detail-name'),
       formRoot: (screen) => screen.getByTestId('screen-detail-details-form'),
@@ -952,6 +1035,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
             screen.getByTestId('screen-detail-canvas-rotation').selectOptions('90° clockwise'),
           sends: ['rotation'],
         },
+        movedUnder: displayMoved('rotation', 180),
       },
       field: (screen) => screen.getByTestId('screen-detail-canvas-width'),
       formRoot: (screen) => screen.getByTestId('screen-detail-canvas-form'),
@@ -969,7 +1053,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ...screenPage('tags'),
       form: 'tags',
       name: 'the screen page: Tags tab',
-      patch: { sends: ['tagIds'] },
+      patch: { sends: ['tagIds'], movedUnder: displayMoved('name', MOVED_TEXT) },
       field: (screen) => screen.getByRole('option', { name: 'First floor' }),
       formRoot: (screen) => screen.getByTestId('screen-detail-tags'),
       change: (screen) => screen.getByRole('option', { name: 'First floor' }).click(),
@@ -985,7 +1069,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ...screenPage('working-hours'),
       form: 'workingHours',
       name: 'the screen page: Working hours tab',
-      patch: { sends: ['workingHours'] },
+      patch: { sends: ['workingHours'], movedUnder: displayMoved('name', MOVED_TEXT) },
       field: (screen) => screen.getByTestId('screen-detail-always-on'),
       formRoot: (screen) => screen.getByTestId('screen-detail-working-hours'),
       // Off "Always on": Monday to Friday, 09:00 to 17:00, is offered and can be saved as it is.
@@ -1008,6 +1092,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           change: (screen) => screen.getByTestId('screen-detail-alert-back').click(),
           sends: ['alertBackOnline'],
         },
+        movedUnder: displayMoved('alertBackOnline', false),
       },
       field: (screen) => screen.getByTestId('screen-detail-alert-delay'),
       formRoot: (screen) => screen.getByTestId('screen-detail-alerts'),
@@ -1024,7 +1109,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ...screenPage(null),
       form: 'content',
       name: 'the screen page: Content card, assigning a playlist',
-      patch: { sends: ['assignedPlaylistId'] },
+      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
       serve: (held) => {
         serveScreenPage(held);
         vi.mocked(api.listPlaylists).mockResolvedValue(PLAYLISTS);
@@ -1067,7 +1152,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ...screenPage(null),
       form: 'content',
       name: 'the screen page: Content card, assigning a schedule',
-      patch: { sends: ['assignedScheduleId'] },
+      patch: { sends: ['assignedScheduleId'], movedUnder: HELD_PICK },
       serve: (held) => {
         serveScreenPage(held);
         vi.mocked(api.listSchedules).mockResolvedValue(SCHEDULES);
@@ -1119,7 +1204,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       form: 'content',
       name: 'the screen page: Content card, removing the content',
       // The kind the screen has, a playlist; until step 41b, null for all three kinds.
-      patch: { sends: ['assignedPlaylistId'] },
+      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
       serve: (held) => {
         serveScreenPage(held);
         vi.mocked(api.getDisplay).mockResolvedValue(ASSIGNED);
@@ -1223,6 +1308,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           change: (screen) => screen.getByTestId('screen-wizard-width').fill('1280'),
           sends: ['canvas'],
         },
+        movedUnder: displayMoved('canvas', { width: 3840, height: 2160 }),
       },
       field: (screen) => screen.getByTestId('screen-wizard-name'),
       formRoot: (screen) => screen.getByTestId('screen-wizard-details-form'),
@@ -1285,7 +1371,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       ...wizard(`?screen=${DISPLAY.id}&step=content`),
       form: 'content',
       name: 'Add screen: Content, assigning a playlist',
-      patch: { sends: ['assignedPlaylistId'] },
+      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
       field: firstPlaylist,
       formRoot: (screen) => screen.getByTestId('screen-wizard-panel-content'),
       // The search chooses what is listed; "Push now" and "Open playlist" act on what is stored.
@@ -1627,7 +1713,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'form',
       name: 'the tags dialog: saving the tags',
-      patch: { sends: ['tagIds'] },
+      patch: { sends: ['tagIds'], movedUnder: HELD_AT_OPENING },
       path: '/screens',
       at: '/screens',
       element: () => <TagsDialogHost />,
@@ -1659,7 +1745,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'form',
       name: 'the move dialog: moving a file',
-      patch: { sends: ['folderId'] },
+      patch: { sends: ['folderId'], movedUnder: HELD_AT_OPENING },
       path: '/media',
       at: '/media',
       element: () => <MoveHost />,
@@ -1694,7 +1780,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // the place chosen, so it takes nothing until the move answers.
       form: 'form',
       name: 'the move dialog: moving a file with "New folder" open',
-      patch: { sends: ['folderId'] },
+      patch: { sends: ['folderId'], movedUnder: HELD_AT_OPENING },
       path: '/media',
       at: '/media',
       element: () => <MoveHost />,
@@ -1740,7 +1826,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'form',
       name: 'the playlists list: assigning to screens',
-      patch: { sends: ['assignedPlaylistId'] },
+      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
       path: '/playlists',
       at: '/playlists',
       element: () => <AssignHost />,
@@ -1786,7 +1872,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'assign',
       name: 'the playlist editor: assigning to screens',
-      patch: { sends: ['assignedPlaylistId'] },
+      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
       path: '/playlists/:id',
       at: `/playlists/${PLAYLIST.id}`,
       element: () => <PlaylistEditor initial={PLAYLIST} />,
@@ -1847,7 +1933,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'assignment',
       name: 'the screens list: assigning a playlist',
-      patch: { sends: ['assignedPlaylistId'] },
+      patch: { sends: ['assignedPlaylistId'], movedUnder: HELD_PICK },
       path: '/screens',
       at: '/screens',
       element: () => <ScreensList />,
@@ -1975,7 +2061,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'form',
       name: 'the people page: correcting a name',
-      patch: { sends: ['displayName'] },
+      patch: { sends: ['displayName'], movedUnder: HELD_AT_OPENING },
       path: '/users',
       at: '/users',
       element: () => (
@@ -2020,7 +2106,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'form',
       name: 'the people page: changing a role',
-      patch: { sends: ['role'] },
+      patch: { sends: ['role'], movedUnder: HELD_AT_OPENING },
       path: '/users',
       at: '/users',
       element: () => (
@@ -2213,6 +2299,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
           change: (screen) => screen.getByTestId('settings-tag-form-colours-red').click(),
           sends: ['colour'],
         },
+        movedUnder: HELD_AT_OPENING,
       },
     },
   ],
@@ -2284,7 +2371,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // The answer of `PATCH /api/folders/:id`: the folder with the name that was sent.
       answer: (args): FolderDto => ({ ...MENUS, name: String(bodyOf(args, 1)['name']) }),
       // The name is the folder's one field: there is no other field for a second tab to change.
-      patch: { sends: ['name'] },
+      patch: { sends: ['name'], movedUnder: HELD_AT_OPENING },
       unsaved: (screen) => differs(screen.getByTestId('media-library-folder-name'), 'Menus'),
       failureTitle: 'The folder was not renamed',
       rereads: { endpoint: 'listFolders' },
@@ -2300,3 +2387,78 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     },
   ],
 };
+
+/**
+ * BEH-1 of the group E review, the checks on Save. The media details page and the app editor
+ * check only the fields the person changed, so a stored value their checks would refuse (a name
+ * longer than a name may be, kept from a long file name) stands in the form untouched. Someone
+ * else then changes that field: the person's own change must still be checked and sent alone.
+ * Checked against `saved` instead of `form.editedFrom()`, the untouched field counts as changed
+ * and is refused, and nothing is sent.
+ */
+export interface UntouchedCheckCase {
+  /** The row, opened on an object whose name its checks would refuse if it were typed. */
+  readonly row: DraftSaveCase;
+  /** From now on the row's re-read answers the object with a name someone else saved. */
+  readonly moved: () => void;
+  /** A change of another field, as a person makes it, and the keys its save sends. */
+  readonly change: (screen: RenderResult) => Promise<void>;
+  readonly sends: readonly string[];
+}
+
+/** Longer than `ABSOLUTE.maxNameLength`, as a file name may be (`maxOriginalNameLength`). */
+const LONG_NAME = `${'A long file name from the camera '.repeat(4)}.png`;
+const LONG_IMAGE: MediaDto = { ...IMAGE, name: LONG_NAME, originalName: LONG_NAME };
+const LONG_APP: AppDto = { ...APP, name: LONG_NAME };
+
+/** The row of DRAFT_SAVE_CASES named `name` in `file`. */
+function rowOf(file: string, name: string): DraftSaveCase {
+  const row = DRAFT_SAVE_CASES[file]?.find((candidate) => candidate.name === name);
+  if (row === undefined) throw new Error(`DRAFT_SAVE_CASES has no row "${name}" in ${file}`);
+  return row;
+}
+
+const MEDIA_ROW = rowOf('features/media/detail/MediaEditor.tsx', 'the media details page');
+const APP_ROW = rowOf('features/apps/AppEditor.tsx', 'the app editor');
+
+export const UNTOUCHED_CHECK_CASES: readonly UntouchedCheckCase[] = [
+  {
+    row: {
+      ...MEDIA_ROW,
+      serve: (held) => {
+        MEDIA_ROW.serve(held);
+        vi.mocked(api.getMedia).mockResolvedValue(LONG_IMAGE);
+      },
+      answer: (args) => ({ ...LONG_IMAGE, ...bodyOf(args, 1) }),
+    },
+    moved: () => {
+      vi.mocked(api.getMedia).mockResolvedValue({
+        ...LONG_IMAGE,
+        name: 'Lobby poster',
+        updatedAt: MOVED_AT,
+      });
+    },
+    change: (screen) => screen.getByTestId('media-detail-description').fill('By the lifts'),
+    sends: ['description'],
+  },
+  {
+    row: {
+      ...APP_ROW,
+      element: () => <AppEditor initial={LONG_APP} />,
+      serve: (held) => {
+        APP_ROW.serve(held);
+        vi.mocked(api.getApp).mockResolvedValue(LONG_APP);
+      },
+      answer: (args) => ({ ...LONG_APP, ...bodyOf(args, 1) }),
+    },
+    moved: () => {
+      vi.mocked(api.getApp).mockResolvedValue({
+        ...LONG_APP,
+        name: 'Lobby clock',
+        updatedAt: MOVED_AT,
+      });
+    },
+    change: (screen) => screen.getByTestId('app-editor-show-seconds').click(),
+    sends: ['content'],
+  },
+];

@@ -9,6 +9,10 @@
  *   - a save whose answer was lost (a network error, 500 `commit_outcome_unknown`) says it could
  *     not be confirmed, never that it failed, reads the page again, and sends nothing again
  *     (SCR-11, step 41a);
+ *   - a PATCH sends only what its change touched, also once `saved` has moved under the draft
+ *     (step 41b, D24; BEH-1 of the group E review), and a whole-document PUT names the version it
+ *     was edited from, and after a 409 stale loads the current version, by its notice or by
+ *     Discard, before the next save names it (step 41c; FE-4 and TST-3 of that review);
  *   - leaving while the save is pending asks first (a page with an EditorPage);
  *   - while the save is pending a reload asks first, and a dialog it is saved from is not
  *     dismissed by Escape or its close button (`Dialog`'s `drafts`);
@@ -30,6 +34,7 @@ import {
   bodyOf,
   DRAFT_SAVE_CASES,
   hostReread,
+  UNTOUCHED_CHECK_CASES,
   versionSent,
   type DraftSaveCase,
 } from './draftSaves.test-support.tsx';
@@ -100,6 +105,21 @@ function hookFiles(): Map<string, { readonly calls: number; readonly forms: read
     .filter(([, file]) => file.calls > 0)
     .sort(([a], [b]) => a.localeCompare(b));
   return new Map(found);
+}
+
+/**
+ * Whether the form `form` of `file` passes `saved:` what `useAtOpening` returned: directly, or
+ * through a constant it was assigned to.
+ */
+function savedAtOpening(file: string, form: string): boolean {
+  const text = SOURCES[`./${file}`] ?? '';
+  const call = text.indexOf(`const ${form} = useDraftSave(`);
+  if (call < 0) return false;
+  const saved = /\bsaved: (\w+)(\()?/.exec(text.slice(call));
+  if (saved === null) return false;
+  const [, name = '', called] = saved;
+  if (called !== undefined) return name === 'useAtOpening';
+  return new RegExp(`\\bconst ${name} = useAtOpening\\(`).test(text);
 }
 
 const refreshPush = vi.fn<() => void>();
@@ -355,7 +375,7 @@ const sentWhole = () =>
 const STALE = new ApiRequestError({
   status: 409,
   code: 'stale',
-  message: 'This playlist was saved by someone else after you opened it.',
+  message: 'This playlist was saved after the version this change was made on.',
   fromApi: true,
 });
 /** A save whose answer was lost: the server may or may not have made the change (SCR-11). */
@@ -367,6 +387,10 @@ const LOST = new ApiRequestError({
 });
 /** A version later than any row's own: what the server answers a save with. */
 const LATER = '2026-11-30T05:06:07.890Z';
+/** The name a version saved elsewhere carries (`savedElsewhere`), which `read` then shows. */
+const THEIRS = 'Saved elsewhere';
+/** The title of the notice of a 409 stale, and nothing else on the page. */
+const STALE_TITLE = /^This (playlist|schedule|layout) was saved after the version you are editing$/;
 
 /**
  * From now on the row's re-read answers the object as someone else saved it at LATER, after the
@@ -378,7 +402,7 @@ function savedElsewhere(row: DraftSaveCase): void {
       `${row.name} replaces a whole document and offers to load the current version: give its row \`savedElsewhere\` (apps/portal/src/draftSaves.test-support.tsx)`,
     );
   }
-  row.savedElsewhere(LATER);
+  row.savedElsewhere(LATER, THEIRS);
 }
 
 /** Waits until the last read of the row's `rereads` endpoint has answered and the page rendered it. */
@@ -449,6 +473,70 @@ describe('every form that saves through useDraftSave has a row (step 41)', () =>
     ).toEqual([]);
   });
 
+  it('EAX-07, D24: a PATCH form that keeps unsaved changes moves `saved` under them in its case; only a dialog or a pick says why it cannot', () => {
+    // BEH-1 of the group E review: such a form is where `base` and `editedFrom` part, so its
+    // row must drive the case that tells them apart.
+    expect(
+      ROWS.filter(
+        ({ row }) =>
+          row.patch !== undefined && 'held' in row.patch.movedUnder && row.guard !== 'pending',
+      ).map(({ row }) => row.name),
+      'these PATCH forms ask before leaving with unsaved changes, so `saved` can move under them: give their row `patch.movedUnder: { reread, moves }` (apps/portal/src/draftSaves.test-support.tsx), never `held`',
+    ).toEqual([]);
+  });
+
+  it("BEH-1: a row's `held: 'atOpening'` is a dialog that saves against `useAtOpening`", () => {
+    expect(
+      ROWS.filter(
+        ({ file, row }) =>
+          row.patch !== undefined &&
+          'held' in row.patch.movedUnder &&
+          row.patch.movedUnder.held === 'atOpening' &&
+          !savedAtOpening(file, row.form),
+      ).map(({ row }) => row.name),
+      "these rows say `movedUnder: { held: 'atOpening' }`, but their form's `saved` is not what `useAtOpening` returned, so it can move under the draft: pass `saved: useAtOpening(subject, object)` (hooks/useOpening.ts), or give the row `movedUnder: { reread, moves }`",
+    ).toEqual([]);
+  });
+
+  it("BEH-1: a row's `held: 'pick'` sends one key and has no other field", () => {
+    expect(
+      ROWS.filter(
+        ({ row }) =>
+          row.patch !== undefined &&
+          'held' in row.patch.movedUnder &&
+          row.patch.movedUnder.held === 'pick' &&
+          (row.patch.sends.length !== 1 || row.patch.other !== undefined),
+      ).map(({ row }) => row.name),
+      "these rows say `movedUnder: { held: 'pick' }` but their form holds more than one field, which a diff against `base` could write back: give the row `movedUnder: { reread, moves }` (apps/portal/src/draftSaves.test-support.tsx)",
+    ).toEqual([]);
+  });
+
+  it('BEH-1: the field a row moves under the draft is one its form holds and its change leaves alone', () => {
+    // A form of more than one field names its other fields through the `other` change of its
+    // rows (the two-tab case); a moved field outside the form would let a form that diffs
+    // against `base` pass, since that field differs from nothing the form sends.
+    const others = new Map<string, Set<string>>();
+    for (const { file, row } of ROWS) {
+      if (row.patch?.other === undefined) continue;
+      const key = `${file}#${row.form}`;
+      const fields = others.get(key) ?? new Set<string>();
+      for (const field of row.patch.other.sends) fields.add(field);
+      others.set(key, fields);
+    }
+    const wrong = ROWS.flatMap(({ file, row }) => {
+      const moved = row.patch?.movedUnder;
+      if (row.patch === undefined || moved === undefined || !('reread' in moved)) return [];
+      const fields = others.get(`${file}#${row.form}`);
+      const touched = row.patch.sends.includes(moved.moves);
+      const outside = fields !== undefined && !fields.has(moved.moves);
+      return touched || outside ? [`${row.name}: ${moved.moves}`] : [];
+    });
+    expect(
+      wrong,
+      'these rows move a field that their change sends, or one their form does not hold: make `movedUnder.moves` a field that the `other` change of the form sends (apps/portal/src/draftSaves.test-support.tsx)',
+    ).toEqual([]);
+  });
+
   it('SCR-11: every row says what its page reads again after a lost answer', () => {
     // Only the Add screen wizard before the screen exists has nothing to read (it says to look
     // under Screens): a new form names what its `reread` reads.
@@ -478,6 +566,33 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     ).toBeDefined();
     expect(keysOf(save.args)).toEqual([...(row.patch?.sends ?? [])].sort());
   });
+
+  const moved = row.patch?.movedUnder;
+  if (row.patch !== undefined && moved !== undefined && 'reread' in moved) {
+    const sends = row.patch.sends;
+    it('EAX-07, D24 (BEH-1): once `saved` has moved under the unsaved draft, a PATCH still sends only what its change touched', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const [first] = held.all();
+      if (first === undefined) throw new Error('no save was sent');
+      const reads = rereadCount(row);
+      // Someone else saved another field meanwhile; the re-read after the lost answer brings it.
+      moved.reread();
+      first.fail(LOST);
+      await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
+      await rereadAnswered(row);
+      expect(row.unsaved(screen)).toBe(true);
+
+      await row.saveButton(screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      const second = held.all()[1];
+      if (second === undefined) throw new Error('the second save was not sent');
+      expect(
+        keysOf(second.args),
+        `${row.name}: the person did not touch the field the re-read moved, so the save must not send it back over what someone else saved. Build the body from \`editedFrom\`, \`patchOf(fieldsOf(editedFrom), value)\`, never from \`base\` (apps/portal/src/hooks/useDraftSave.ts)`,
+      ).toEqual([...sends].sort());
+    });
+  }
 
   it('D24: a whole-document save names the version it was edited from', async () => {
     const { screen } = await open(row);
@@ -542,14 +657,14 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       expect(versionSent(second.args)).not.toBe(LATER);
     });
 
-    it('D24: a 409 stale keeps the draft, says someone else saved first, and loads the current version only after a confirmation', async () => {
+    it('D24: a 409 stale keeps the draft, says it was saved after the version being edited, and loads the current version only after a confirmation; the next save names it (TST-3)', async () => {
       const { screen } = await open(row);
       const submitted = await changeAndSave(row, screen);
       const reads = rereadCount(row);
       savedElsewhere(row);
 
       sent().fail(STALE);
-      await expect.element(screen.getByText(/after you opened it/)).toBeVisible();
+      await expect.element(screen.getByText(STALE_TITLE)).toBeVisible();
       expect(screen.getByText(row.failureTitle).query()).toBeNull();
       await expect.element(screen.getByText(/every save is refused until you load/)).toBeVisible();
       expect(row.read(screen)).toBe(submitted);
@@ -570,9 +685,46 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       await screen.getByTestId('stale-reload-dialog-confirm').click();
       await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
       await expect.poll(() => row.unsaved(screen)).toBe(false);
-      expect(row.read(screen)).not.toBe(submitted);
-      await expect.element(screen.getByText(/after you opened it/)).not.toBeInTheDocument();
+      // The version saved elsewhere, not the one opened: loading, not discarding.
+      expect(row.read(screen)).toBe(THEIRS);
+      await expect.element(screen.getByText(STALE_TITLE)).not.toBeInTheDocument();
       expect(held.all()).toHaveLength(1);
+
+      // The reason to load it: the next save names it, and is not refused again.
+      await row.changeAgain(screen);
+      await expect.poll(() => row.unsaved(screen)).toBe(true);
+      await row.saveButton(screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      expect(versionSent(held.all()[1]?.args ?? [])).toBe(LATER);
+    });
+
+    it('FE-4: after a 409 stale, discarding the changes loads the current version, and the next save names it', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const reads = rereadCount(row);
+      savedElsewhere(row);
+      sent().fail(STALE);
+      await expect.element(screen.getByText(STALE_TITLE)).toBeVisible();
+
+      if (row.discard === undefined) {
+        expect(
+          screen.getByRole('button', { name: /^Discard/ }).query(),
+          `${row.name} offers a Discard: give its row \`discard\` (apps/portal/src/draftSaves.test-support.tsx), and make it load the current version after a 409 stale`,
+        ).toBeNull();
+        return;
+      }
+      await row.discard(screen);
+      const loads = `${row.name}: after a 409 stale the version as last saved here is out of date, so Discard must load the current one (form.reloadCurrent), never go back to the outdated one`;
+      await expect.poll(() => rereadCount(row), { message: loads }).toBeGreaterThan(reads);
+      await expect.poll(() => row.unsaved(screen)).toBe(false);
+      expect(row.read(screen), loads).toBe(THEIRS);
+      await expect.element(screen.getByText(STALE_TITLE)).not.toBeInTheDocument();
+
+      await row.changeAgain(screen);
+      await expect.poll(() => row.unsaved(screen)).toBe(true);
+      await row.saveButton(screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      expect(versionSent(held.all()[1]?.args ?? [])).toBe(LATER);
     });
   }
 
@@ -833,5 +985,30 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     await expect.element(screen.getByText('Somewhere else')).toBeVisible();
     // The server did change, so what the whole app holds about it is read again.
     expect(refreshPush).toHaveBeenCalledTimes(row.refreshesPush ? 1 : 0);
+  });
+});
+
+describe.each(UNTOUCHED_CHECK_CASES)('$row.name, on Save', ({ row, moved, change, sends }) => {
+  it('BEH-1: a field that moved under the draft is neither checked nor sent; the change the person made is', async () => {
+    const { screen } = await open(row);
+    await change(screen);
+    await expect.poll(() => row.unsaved(screen)).toBe(true);
+    await row.saveButton(screen).click();
+    await expect.poll(() => held.all().length).toBe(1);
+    const reads = rereadCount(row);
+    // Someone else shortened the name meanwhile; the re-read after the lost answer brings it.
+    moved();
+    sent().fail(LOST);
+    await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
+    await rereadAnswered(row);
+    expect(row.unsaved(screen)).toBe(true);
+
+    await row.saveButton(screen).click();
+    await expect
+      .poll(() => held.all().length, {
+        message: `${row.name}: the name the person did not touch was checked against the item as stored now, and refused. Check the draft on Save against \`form.editedFrom()\`, the version \`save\` is handed (apps/portal/src/hooks/useDraftSave.ts), and decide only "nothing to send" against \`saved\``,
+      })
+      .toBe(2);
+    expect(keysOf(held.all()[1]?.args ?? [])).toEqual([...sends].sort());
   });
 });

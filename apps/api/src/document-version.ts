@@ -43,12 +43,14 @@ const THIS: Readonly<Record<WholeDocument, string>> = {
 
 /**
  * 409 `stale`: the document was saved after the version the request names. Only the code and a
- * message: never the current document or its version, which the client reads again itself.
+ * message: never the current document or its version, which the client reads again itself. The
+ * message does not say who saved it: an earlier request of the same person whose answer was lost
+ * is answered the same way (BEH-2 of the group E review).
  */
 const stale = (document: WholeDocument): HttpError =>
   new HttpError(
     'stale',
-    `${THIS[document]} was saved by someone else after you opened it. Load the current version and make your changes again.`,
+    `${THIS[document]} was saved after the version this change was made on. Load the current version and make again any change it does not show.`,
   );
 
 /**

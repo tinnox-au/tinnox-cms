@@ -16,11 +16,12 @@ export const ADD_TO_PLAYLIST_WORDS: WriteErrorWords = {
   unconfirmed: 'The addition could not be confirmed',
   reread:
     'Where the file is used is read again. Open the playlist and check it before you add the file again: it would then play twice.',
-  // The playlist is read afresh on every press, so a 409 stale only means someone saved it
-  // between that read and the save (D24): pressing again is safe and adds the file once.
+  // The playlist is read afresh on every press, so a 409 stale only means another save of it
+  // came between that read and this save (D24): pressing again is safe and adds the file once.
+  // Whose save it was is not known (another tab may be the person's own).
   stale: {
     title: 'The playlist changed while the file was being added',
     detail:
-      'Someone else saved the playlist at the same moment, so the file was not added and nothing was changed. Add it again: the playlist is read afresh first.',
+      'Another save of the playlist came in at the same moment, so the file was not added and nothing was changed. Add it again: the playlist is read afresh first.',
   },
 };

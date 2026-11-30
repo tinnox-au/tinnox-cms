@@ -32,13 +32,12 @@ import {
   usedInLabel,
   validateAppDraft,
   type AppDraft,
-  type AppFields,
   type AppErrors,
 } from '../../lib/apps.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
-import type { ChangedFields } from '../../lib/patchOf.ts';
+import { sendChanges } from '../../lib/patchOf.ts';
 import { savedWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
@@ -121,9 +120,18 @@ export function AppEditor({ initial }: AppEditorProps) {
     draftOf: appDraftFromDto,
     isDirty: appIsDirty,
     readOnly,
-    // The fields that changed only (validateAppDraft, through patchOf: EAX-07, D24).
-    save: ({ base, value }: Submitted<AppDto, AppDraft, ChangedFields<AppFields>>) =>
-      api.patchApp(base.id, value),
+    // The fields the person changed only (validateAppDraft, through patchOf: EAX-07, D24),
+    // checked against the version the draft was edited from, not the app as held now: a re-read
+    // after a lost answer can move it under the draft, and a field the person did not touch would
+    // then go back over what someone else saved since. The check made on Save was made against
+    // this same version (`form.editedFrom()`), so a draft it refuses is an error of the portal.
+    save: ({ base, editedFrom, draft: sent }: Submitted<AppDto, AppDraft, void>) => {
+      const checked = validateAppDraft(sent, editedFrom);
+      if (!checked.ok) {
+        throw new Error('The changes could not be checked. Reload the page and make them again.');
+      }
+      return sendChanges(checked.value, (patch) => api.patchApp(base.id, patch), base);
+    },
     // Playlists holding the app now differ from what their screens were pushed, also when the
     // page was left meanwhile.
     onSavedAnywhere: push.refresh,
@@ -189,7 +197,19 @@ export function AppEditor({ initial }: AppEditorProps) {
 
   const save = () => {
     if (readOnly || saving || !dirty) return;
-    const result = validateAppDraft(draft, saved);
+    // Nothing to send is decided against the app as stored now, as Save always did: a draft that
+    // differs from it only in spaces the server would tidy away stays as it is.
+    const now = validateAppDraft(draft, saved);
+    if (now.ok && now.value === null) {
+      setErrors(NO_APP_ERRORS);
+      return;
+    }
+    // The checks look at the fields the person changed, against the version the draft was edited
+    // from, which `save` is handed too: against the app as stored now, a field that moved under
+    // the draft would count as changed and could be refused without the person having touched it
+    // (BEH-1 of the group E review). A draft that differs from that version in nothing is sent
+    // all the same: `save` then sends nothing and answers the app as stored, which the form shows.
+    const result = validateAppDraft(draft, form.editedFrom());
     if (!result.ok) {
       setErrors(result.errors);
       form.dismissFailure();
@@ -200,8 +220,8 @@ export function AppEditor({ initial }: AppEditorProps) {
       return;
     }
     setErrors(NO_APP_ERRORS);
-    if (result.value === null) return;
-    form.submit(result.value);
+    // The body is made in `save`, from the version the draft was edited from.
+    form.submit();
   };
 
   const submit = (event: SyntheticEvent) => {

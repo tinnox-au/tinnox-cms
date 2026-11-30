@@ -63,7 +63,7 @@ export type MediaDetailErrors = { readonly [K in MediaDetailField | 'form']?: st
 
 export const NO_MEDIA_DETAIL_ERRORS: MediaDetailErrors = Object.freeze({});
 
-type DurationLimits = Pick<Limits, 'minImageItemDurationMs' | 'maxImageItemDurationMs'>;
+export type DurationLimits = Pick<Limits, 'minImageItemDurationMs' | 'maxImageItemDurationMs'>;
 
 /** The seconds a playlist proposes for an image that has no default of its own. */
 export const STANDARD_IMAGE_DURATION_MS = Number(DEFAULT_IMAGE_SECONDS) * 1000;

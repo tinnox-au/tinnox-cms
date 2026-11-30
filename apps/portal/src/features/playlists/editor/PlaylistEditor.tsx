@@ -212,6 +212,16 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
 
   const discard = () => {
     setConfirmDiscard(false);
+    if (form.failure?.kind === 'stale') {
+      // After a 409 stale the playlist as last saved here is known to be out of date, and every
+      // save of a draft edited from it is refused: discarding loads the current version instead
+      // (FE-4 of the group E review). The draft goes once that read has answered; a read that
+      // fails leaves it and the notice, with its "Load the current version".
+      if (!form.reloadCurrent()) return;
+      setAttempted(false);
+      announce('Loading the current version. Your changes are discarded once it has loaded.');
+      return;
+    }
     // The tiles that stay keep their keys.
     const asSaved = carryItemKeys(editorDraftFromPlaylist(saved), draft);
     if (!form.discard()) return;
@@ -372,6 +382,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
       <DiscardChangesDialog
         open={confirmDiscard}
         savedName={saved.name}
+        stale={form.failure?.kind === 'stale'}
         onConfirm={discard}
         onCancel={() => {
           setConfirmDiscard(false);
@@ -381,16 +392,23 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   );
 }
 
-/** "Discard your changes?": the editor goes back to the playlist as last saved. */
+/**
+ * "Discard your changes?": the editor goes back to the playlist as last saved. After a 409 stale
+ * (`stale`) that version is out of date, so discarding loads the current one, and the dialog says
+ * so.
+ */
 export function DiscardChangesDialog({
   open,
   savedName,
+  stale = false,
   onConfirm,
   onCancel,
 }: {
   readonly open: boolean;
   /** The playlist's name as last saved. */
   readonly savedName: string;
+  /** The last save was refused as stale: discarding loads the current version. */
+  readonly stale?: boolean;
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
 }) {
@@ -398,16 +416,25 @@ export function DiscardChangesDialog({
     <ConfirmDialog
       open={open}
       returnFocus="opener"
-      title="Discard your changes?"
-      confirmLabel="Discard changes"
+      title={stale ? 'Discard your changes and load the current version?' : 'Discard your changes?'}
+      confirmLabel={stale ? 'Discard and load it' : 'Discard changes'}
       tone="danger"
+      testId="playlist-editor-discard-dialog"
       onConfirm={onConfirm}
       onCancel={onCancel}
     >
-      <p>
-        The name, description, playback settings and sequence go back to how{' '}
-        <strong>{savedName}</strong> was last saved. This cannot be undone.
-      </p>
+      {stale ? (
+        <p>
+          <strong>{savedName}</strong> was saved after the version you are editing. The name,
+          description, playback settings and sequence are replaced by what is saved now. This cannot
+          be undone.
+        </p>
+      ) : (
+        <p>
+          The name, description, playback settings and sequence go back to how{' '}
+          <strong>{savedName}</strong> was last saved. This cannot be undone.
+        </p>
+      )}
     </ConfirmDialog>
   );
 }

@@ -442,7 +442,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
                 error: new ApiRequestError({
                   status: 409,
                   code: 'stale',
-                  message: 'This playlist was saved by someone else after you opened it.',
+                  message: 'This playlist was saved after the version this change was made on.',
                   fromApi: true,
                 }),
               }}
@@ -628,6 +628,22 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         element: () => (
           <Host>
             <DiscardChangesDialog open savedName="Lobby loop" onConfirm={noop} onCancel={noop} />
+          </Host>
+        ),
+      },
+      {
+        // After a 409 stale, Discard loads the current version and its dialog says so (FE-4).
+        dialog: 'DiscardChangesDialog',
+        name: 'discard playlist changes dialog after a stale save',
+        element: () => (
+          <Host>
+            <DiscardChangesDialog
+              open
+              stale
+              savedName="Lobby loop"
+              onConfirm={noop}
+              onCancel={noop}
+            />
           </Host>
         ),
       },

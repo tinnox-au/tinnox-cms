@@ -12,8 +12,10 @@ import { useHasUnsavedWork } from './UnsavedWork.ts';
 export const NEW_BUILD_WORDS = {
   fact: 'A newer version of the portal is available.',
   action: 'Reload this page to use it. Until you do, some saves and pages may be refused.',
+  // A save from this tab can be the one the newer version refuses (FE-2 of the group E review),
+  // so the words do not send the person into saving again and again.
   unsaved:
-    'This page has unsaved changes. Reloading loses them, so the browser asks first; save them before you reload if you want to keep them.',
+    'This page has unsaved changes. Reloading loses them, so the browser asks first. Save them before you reload; if the save is refused, note what you changed, then reload and make the changes again.',
 } as const;
 
 export interface NewBuildNoticeProps {
