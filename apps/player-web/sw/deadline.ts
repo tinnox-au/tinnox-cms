@@ -1,8 +1,9 @@
 /**
- * The service worker's one way to the network (FCX-01, adoption plan step 43; lint holds that no
- * other worker file calls fetch, eslint.config.js TRANSPORT_FILES). A fetch the worker starts for
- * a page gets one deadline, from sending the request to the last byte of its body, so it cannot
- * hang for ever:
+ * The service worker's one way to the network for a page's request (FCX-01, adoption plan step
+ * 43; lint holds that no other worker file calls fetch, eslint.config.js TRANSPORT_FILES). The
+ * install's precache, cache.addAll in sw.ts, is another way, with no deadline: it serves no page,
+ * and lint does not see it (PDR-1). A fetch the worker starts for a page gets one deadline, from
+ * sending the request to the last byte of its body, so it cannot hang for ever:
  * - before the answer's headers, the deadline (or a network failure) answers with a network
  *   error, Response.error(), which the page sees as it would see an unreachable server, so its
  *   own error handling runs, and which the worker's navigation handler treats as "not ok";
@@ -11,7 +12,9 @@
  * An answer that arrives in time is passed on with its status, headers and bytes unchanged.
  *
  * Imported only from sw/ (sw.ts and navigation.ts), so the build inlines it into the one self-contained sw.js
- * (build/shell-plugin.mjs refuses a worker bundle that imports anything).
+ * (build/shell-plugin.mjs refuses a worker bundle that imports anything), and player page code
+ * cannot send past PlayerHttpApi's Retry-After holds with it: scripts/lib/transport-lint.test.ts
+ * holds that no file outside sw/ loads a module of sw/.
  */
 export type Send = (request: Request, init: RequestInit) => Promise<Response>;
 

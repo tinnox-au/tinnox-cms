@@ -58,26 +58,30 @@ export function retryAfterMsOf(err: unknown): number | null {
  * costs one request more per route than a gate per origin would. Every answer counts, whatever
  * its status: the API sends `Retry-After` on a 429 and on the 503 of a lock wait.
  *
- * A wait is never longer than MAX_RETRY_AFTER_MS from the answer that asked for it: a larger or
- * unreadable header reads as parseRetryAfter reads it, and a clock that moved backwards cannot
- * stretch a hold past the cap.
+ * A wait is never longer than MAX_RETRY_AFTER_MS from the answer that asked for it (SEC-3): a
+ * larger or unreadable header reads as parseRetryAfter reads it, and the hold is kept on
+ * `elapsed`, a clock that only moves forward (performance.now() in the player), so a wall clock
+ * set back or forward while it lasts (NTP correcting a device that started with the wrong time)
+ * neither stretches nor cuts it. The wall clock, `clock`, only reads an HTTP-date header.
  */
 export class RetryAfterGate {
   readonly #clock: Clock;
   readonly #sleep: Sleep;
+  readonly #elapsed: Clock;
+  /** Per route, the `elapsed` time before which no request starts. */
   readonly #notBefore = new Map<string, number>();
 
-  constructor(clock: Clock, sleep: Sleep) {
+  constructor(clock: Clock, sleep: Sleep, elapsed: Clock) {
     this.#clock = clock;
     this.#sleep = sleep;
+    this.#elapsed = elapsed;
   }
 
   /** Takes the `Retry-After` header of an answer from `route`. A hold is only ever lengthened. */
   note(route: string, header: string | null): void {
-    const now = this.#clock.now();
-    const waitMs = parseRetryAfter(header, now);
+    const waitMs = parseRetryAfter(header, this.#clock.now());
     if (waitMs === null || waitMs <= 0) return;
-    const until = now + waitMs;
+    const until = this.#elapsed.now() + waitMs;
     if (until > (this.#notBefore.get(route) ?? Number.NEGATIVE_INFINITY)) {
       this.#notBefore.set(route, until);
     }
@@ -87,16 +91,10 @@ export class RetryAfterGate {
   heldMs(route: string): number {
     const until = this.#notBefore.get(route);
     if (until === undefined) return 0;
-    const now = this.#clock.now();
-    const left = until - now;
+    const left = until - this.#elapsed.now();
     if (left <= 0) {
       this.#notBefore.delete(route);
       return 0;
-    }
-    if (left > MAX_RETRY_AFTER_MS) {
-      // The clock went backwards: the hold ends at most the cap from now.
-      this.#notBefore.set(route, now + MAX_RETRY_AFTER_MS);
-      return MAX_RETRY_AFTER_MS;
     }
     return left;
   }

@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  EXPECTED_UPDATED_AT_MAX_LENGTH,
   LayoutInputSchema,
   LayoutReplaceSchema,
   PlaylistCreateSchema,
@@ -17,6 +18,8 @@ import {
 
 const U = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const VERSION = '2026-11-30T01:02:03.123Z';
+/** A valid ISO 8601 time with 300 fraction digits, past PostgreSQL's parse buffer (SEC-1). */
+const LONG_FRACTION = `2026-11-30T01:02:03.${'1'.repeat(300)}Z`;
 const EVERY_DAY = [true, true, true, true, true, true, true];
 
 /** Each PUT: the body without its version, the schema of the PUT, and the body a POST takes. */
@@ -81,7 +84,8 @@ describe('whole-document PUT bodies (D24, step 41c)', () => {
       });
       // A client of before D24 sends no version: 400 by schema, never a save.
       expect(replace.safeParse(body).success).toBe(false);
-      // Year 0000 is a valid ISO date but not a PostgreSQL one: 400 here, never a 500 at the cast.
+      // Year 0000 is a valid ISO date but not a PostgreSQL one, and PostgreSQL refuses a text
+      // longer than its parse buffer (SEC-1): 400 here, never a 500 at the cast.
       for (const bad of [
         null,
         '',
@@ -90,6 +94,8 @@ describe('whole-document PUT bodies (D24, step 41c)', () => {
         '2026-11-30T11:02:03.123+10:00',
         '0000-01-01T00:00:00Z',
         '0000-12-31T23:59:59.999Z',
+        LONG_FRACTION,
+        `2026-11-30T01:02:03.${'1'.repeat(EXPECTED_UPDATED_AT_MAX_LENGTH - 20)}Z`,
       ]) {
         expect(replace.safeParse({ ...body, expectedUpdatedAt: bad }).success, String(bad)).toBe(
           false,
@@ -99,10 +105,17 @@ describe('whole-document PUT bodies (D24, step 41c)', () => {
       expect(
         replace.safeParse({ ...body, expectedUpdatedAt: '0001-01-01T00:00:00Z' }).success,
       ).toBe(true);
-      // More digits than the API sends parse too: the API cuts both sides to milliseconds.
-      expect(
-        replace.safeParse({ ...body, expectedUpdatedAt: '2026-11-30T01:02:03.123987Z' }).success,
-      ).toBe(true);
+      // More digits than the API sends parse too, up to the length bound: the API cuts both sides
+      // to milliseconds.
+      for (const longest of [
+        '2026-11-30T01:02:03.123987Z',
+        `2026-11-30T01:02:03.${'1'.repeat(EXPECTED_UPDATED_AT_MAX_LENGTH - 21)}Z`,
+      ]) {
+        expect(longest.length).toBeLessThanOrEqual(EXPECTED_UPDATED_AT_MAX_LENGTH);
+        expect(replace.safeParse({ ...body, expectedUpdatedAt: longest }).success, longest).toBe(
+          true,
+        );
+      }
       // The body's own rules still hold: an unknown key is refused.
       expect(replace.safeParse({ ...body, expectedUpdatedAt: VERSION, id: U(9) }).success).toBe(
         false,

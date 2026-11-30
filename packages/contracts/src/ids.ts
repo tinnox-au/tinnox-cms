@@ -49,9 +49,14 @@ export type UtcTimestamp = z.infer<typeof UtcTimestampSchema>;
  * version answers 409 `stale` and changes nothing, so a second person's save cannot silently
  * replace the first one's. Required: a client that leaves it out gets 400 `validation_failed`.
  * Year 0001 or later: PostgreSQL has no year 0, and the API casts the value to `timestamptz`, so
- * year 0000 would fail there with a 500 instead of a 400.
+ * year 0000 would fail there with a 500 instead of a 400. At most EXPECTED_UPDATED_AT_MAX_LENGTH
+ * characters for the same reason (SEC-1): ISO 8601 allows any number of fraction digits, and
+ * PostgreSQL refuses a date and time text longer than its parse buffer (about 150 characters).
  */
-export const ExpectedUpdatedAtSchema = UtcTimestampSchema.refine(
+export const EXPECTED_UPDATED_AT_MAX_LENGTH = 40;
+export const ExpectedUpdatedAtSchema = UtcTimestampSchema.max(
+  EXPECTED_UPDATED_AT_MAX_LENGTH,
+).refine(
   (value) => !value.startsWith('0000-'),
   'expected a year from 0001: PostgreSQL has no year 0',
 );

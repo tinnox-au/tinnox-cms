@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
 import { parseRetryAfter, RetryAfterGate } from '../core/retry-after.ts';
-import { sleep as timerSleep, systemClock } from '../core/timing.ts';
+import { monotonicClock, sleep as timerSleep, systemClock } from '../core/timing.ts';
 import type { Clock, DeviceApi, ManifestFetchResult, MediaResponse, Sleep } from '../core/types.ts';
 
 /**
@@ -47,8 +47,13 @@ export const PLAYER_ROUTE = {
 type PlayerRoute = (typeof PLAYER_ROUTE)[keyof typeof PLAYER_ROUTE];
 
 export interface PlayerHttpApiOptions {
-  /** The time the Retry-After holds are read against; the system clock by default. */
+  /** The wall clock an HTTP-date Retry-After is read against; the system clock by default. */
   readonly clock?: Clock;
+  /**
+   * The clock a Retry-After hold is measured on, which only moves forward, so a change of the
+   * wall clock cannot stretch or cut a hold (SEC-3); performance.now() by default.
+   */
+  readonly elapsed?: Clock;
   /** How a request waits out a hold; a timer by default. */
   readonly sleep?: Sleep;
 }
@@ -123,7 +128,11 @@ export class PlayerHttpApi {
     this.#base = apiOrigin.replace(/\/+$/, '');
     this.#fetch = fetchImpl;
     this.#clock = options.clock ?? systemClock;
-    this.#gate = new RetryAfterGate(this.#clock, options.sleep ?? timerSleep);
+    this.#gate = new RetryAfterGate(
+      this.#clock,
+      options.sleep ?? timerSleep,
+      options.elapsed ?? monotonicClock,
+    );
   }
 
   get origin(): string {

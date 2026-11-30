@@ -10,19 +10,20 @@ import {
   restoreAddress,
   walkBackAndForward,
 } from '../lib/urlMarker.test-support.ts';
+import { leaveTo } from '../lib/urlMarker.ts';
 import { SESSION_REFRESH_MIN_MS, SessionProvider, useSessionState } from './SessionContext.tsx';
 import { sessionFor } from './session.test-support.tsx';
 
-const { loadSession, clearSession, forbiddenListeners, sessionChangedListeners } = vi.hoisted(
-  () => ({
+const { loadSession, clearSession, logout, forbiddenListeners, sessionChangedListeners } =
+  vi.hoisted(() => ({
     loadSession: vi.fn<(signal: AbortSignal) => Promise<SessionResponse>>(),
     clearSession: vi.fn(),
+    logout: vi.fn<() => Promise<{ redirectTo: string | null }>>(),
     forbiddenListeners: new Set<() => void>(),
     sessionChangedListeners: new Set<() => void>(),
-  }),
-);
+  }));
 vi.mock('../api/index.ts', () => ({
-  api: { logout: vi.fn() },
+  api: { logout },
   apiClient: { loadSession, clearSession },
   onUnauthenticated: () => () => undefined,
   onForbidden: (listener: () => void) => {
@@ -38,6 +39,13 @@ vi.mock('../api/index.ts', () => ({
     };
   },
 }));
+
+// The real leaveTo, watched: the sign-out tests see what it was asked and what it answered.
+vi.mock(import('../lib/urlMarker.ts'), async (importOriginal) => {
+  const real = await importOriginal();
+  return { ...real, leaveTo: vi.fn(real.leaveTo) };
+});
+const leaveToSpy = vi.mocked(leaveTo);
 
 /** What the API client does after a 403 `forbidden`. */
 function notifyForbidden() {
@@ -417,5 +425,86 @@ describe('SessionProvider: the silent refresh', () => {
     const screen = await signedIn(() => Promise.resolve({ authenticated: false }));
     notifyForbidden();
     await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:ended');
+  });
+});
+
+function SignOutProbe() {
+  const { state, signOut } = useSessionState();
+  return (
+    <>
+      <p data-testid="probe">
+        {state.status === 'anonymous' ? `anonymous:${state.reason}` : state.status}
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          void signOut();
+        }}
+      >
+        Sign out
+      </button>
+    </>
+  );
+}
+
+// SEC-4: leaveTo follows only an absolute http(s) address; for any other redirectTo the person
+// stays, on a cleared session, and must see the signed-out notice rather than a dead page.
+describe('SessionProvider: signing out', () => {
+  beforeEach(() => {
+    original = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    loadSession.mockReset();
+    clearSession.mockReset();
+    logout.mockReset();
+    leaveToSpy.mockClear();
+  });
+
+  afterEach(() => {
+    window.history.replaceState(window.history.state, '', original);
+  });
+
+  async function signedInThenSignOut(redirectTo: string | null) {
+    loadSession.mockResolvedValue(sessionFor('editor'));
+    logout.mockResolvedValue({ redirectTo });
+    const screen = await render(
+      <SessionProvider>
+        <SignOutProbe />
+      </SessionProvider>,
+    );
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('authenticated');
+    await screen.getByRole('button', { name: 'Sign out' }).click();
+    return screen;
+  }
+
+  it.each([
+    ['a javascript: address', 'javascript:alert(1)'],
+    ['a relative address', '/signed-out'],
+  ])('SEC-4: stays and shows the signed-out notice for %s', async (_what, redirectTo) => {
+    const before = window.location.href;
+    const screen = await signedInThenSignOut(redirectTo);
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:signed_out');
+    expect(leaveToSpy.mock.calls).toEqual([[redirectTo]]);
+    expect(leaveToSpy.mock.results).toEqual([{ type: 'return', value: false }]);
+    expect(clearSession).toHaveBeenCalledTimes(1);
+    expect(window.location.href).toBe(before);
+  });
+
+  it('shows the signed-out notice when the API sends no address', async () => {
+    const screen = await signedInThenSignOut(null);
+    await expect.element(screen.getByTestId('probe')).toHaveTextContent('anonymous:signed_out');
+    expect(leaveToSpy).not.toHaveBeenCalled();
+  });
+
+  it('leaves for an address leaveTo follows, without the notice', async () => {
+    // Stands in for the page load, which would end the test page.
+    leaveToSpy.mockImplementationOnce(() => true);
+    const screen = await signedInThenSignOut('https://idp.example/logout');
+    await vi.waitFor(() => {
+      expect(clearSession).toHaveBeenCalledTimes(1);
+    });
+    expect(leaveToSpy.mock.calls).toEqual([['https://idp.example/logout']]);
+    // A notice set after leaving would have rendered by now.
+    await settle();
+    await settle();
+    expect(screen.getByTestId('probe').element()).toHaveTextContent('authenticated');
   });
 });

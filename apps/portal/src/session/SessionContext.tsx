@@ -55,17 +55,6 @@ export const SESSION_REFRESH_MIN_MS = 10_000;
 
 const SessionContext = createContext<SessionContextValue | null>(null);
 
-/** Only http(s) URLs are followed after sign-out; anything else is ignored. */
-function safeRedirectTarget(value: string | null): string | null {
-  if (value === null) return null;
-  try {
-    const url = new URL(value, window.location.origin);
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * After sign-out the identity provider sends the browser back to the portal root with this
  * `state` (apps/api/src/auth/oidc.ts). Only this exact value is acted on.
@@ -222,13 +211,10 @@ export function SessionProvider({ children }: { readonly children: ReactNode }) 
   const signOut = useCallback(async () => {
     const { redirectTo } = await api.logout();
     apiClient.clearSession();
-    const target = safeRedirectTarget(redirectTo);
-    if (target !== null) {
-      // Ends the identity-provider session too; the provider sends the browser back here
-      // with state=signed_out, which the session load above turns into the signed-out notice.
-      leaveTo(target);
-      return;
-    }
+    // Ends the identity-provider session too; the provider sends the browser back here with
+    // state=signed_out, which the session load above turns into the signed-out notice. leaveTo
+    // follows only an absolute http(s) address; for anything else the notice shows here.
+    if (redirectTo !== null && leaveTo(redirectTo)) return;
     setState({ status: 'anonymous', reason: 'signed_out', authError: null });
   }, []);
 

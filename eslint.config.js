@@ -132,28 +132,47 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 
 // SCR-01, FCX-01, FCX-06 (adoption plan step 43): browser code reaches the network only through
 // its API client, so the deadline that covers the body, the Retry-After holds and every retry
-// decision are written once for each app. TRANSPORT_FILES names the one file of each that may
-// use fetch or XMLHttpRequest, and which of the two:
-// - apps/portal/src/api/client.ts: browserFetch, the fetch every portal request goes through;
+// decision are written once for each app. TRANSPORT_FILES names the files that may use fetch or
+// XMLHttpRequest, and which of the two:
+// - apps/portal/src/api/client.ts: the fetch every API request of the portal goes through, kept
+//   inside the module (createApiClient uses it when no fetch is passed in);
+// - apps/portal/src/api/servedBuild.ts: loadServedBuildId, the one read of the served page (the
+//   build id, EAX-10), which is no API route;
 // - apps/portal/src/api/upload.ts: uploadMedia, the one XMLHttpRequest (it reports progress);
 // - apps/player-web/src/platform/api.ts: PlayerHttpApi, the player's transport;
 // - apps/player-web/sw/deadline.ts: fetchWithDeadline. The service worker's fetch handler has to
 //   call fetch to answer a page and has no API client; this helper gives each of its fetches a
 //   deadline, and sw.ts calls it rather than fetch.
-// The bare globals are no-restricted-globals (noRawTransport, which keeps the web-storage globals
-// in the same option list); the names on the global object (window.fetch, globalThis['fetch'],
-// const { fetch } = self) are no-restricted-properties, and so are those on `sw`, the service
-// worker's own typed alias of its global (apps/player-web/sw/sw.ts), the one alias the code
-// holds. Not seen: any other alias of the global object (const g = globalThis; g.fetch(...)),
-// left to review. Test files are outside the rule.
+// No browser file may open a WebSocket or an EventSource or call sendBeacon: none does, and each
+// would be a transport of its own. The bare globals are no-restricted-globals (noRawTransport,
+// which keeps the web-storage globals in the same option list); the names on the global object
+// (window.fetch, globalThis['fetch'], const { fetch } = self) and sendBeacon on any object are
+// no-restricted-properties, and so are those on `sw`, the service worker's own typed alias of its
+// global (apps/player-web/sw/sw.ts), the one alias the code holds. A transport file exports no
+// raw fetch (SEC-2): lint looks for the global, not for an import, so
+// scripts/lib/transport-lint.test.ts reads the exports of these files with the type checker. The
+// one that does, fetchWithDeadline, sends past PlayerHttpApi's Retry-After holds, so the same test
+// resolves every import of the tree and holds that no file outside apps/player-web/sw/ loads a
+// module of the service worker (an import() of a computed specifier it does not see).
+// Not seen, and left to review: any other alias of the global object (const g = globalThis;
+// g.fetch(...)); the Cache API's add() and addAll(), which fetch what they store (the service
+// worker's install precaches its shell with addAll, with no deadline; it serves no page) and
+// whose names no-restricted-properties cannot tell from a Set's add; and a request the browser
+// makes for markup (an image, a link, a form). Test files are outside the rule.
+// A transport the code does not use at all, refused in every browser file.
+const NEW_TRANSPORT_MESSAGE =
+  'Call the server through the API client (the api of apps/portal/src/api/index.ts; PlayerHttpApi in apps/player-web/src/platform/api.ts), which holds the deadline, the Retry-After holds and every retry decision (SCR-01, FCX-01, FCX-06). A push channel or a beacon is a new transport: have it reviewed first, then give its one file an entry in TRANSPORT_FILES (eslint.config.js).';
 const TRANSPORT_MESSAGES = {
   fetch:
-    "Call the server through the API client: in the portal the api of apps/portal/src/api/index.ts (its fetch is browserFetch in apps/portal/src/api/client.ts), in the player PlayerHttpApi (apps/player-web/src/platform/api.ts), and in the service worker fetchWithDeadline (apps/player-web/sw/deadline.ts). There every retry decision stays in one place (SCR-01), and the player's calls get a deadline that covers the body (FCX-01) and wait out Retry-After (FCX-06).",
+    "Call the server through the API client: in the portal the api of apps/portal/src/api/index.ts (and loadServedBuildId of apps/portal/src/api/servedBuild.ts for the served page's build id), in the player PlayerHttpApi (apps/player-web/src/platform/api.ts), and in the service worker fetchWithDeadline (apps/player-web/sw/deadline.ts). There every retry decision stays in one place (SCR-01), and the player's calls get a deadline that covers the body (FCX-01) and wait out Retry-After (FCX-06).",
   XMLHttpRequest:
     'Send a file with uploadMedia (apps/portal/src/api/upload.ts), the one XMLHttpRequest, and every other request through the API client (apps/portal/src/api/client.ts; PlayerHttpApi in the player): a second transport would make its own retry decisions outside the client (SCR-01).',
+  WebSocket: NEW_TRANSPORT_MESSAGE,
+  EventSource: NEW_TRANSPORT_MESSAGE,
 };
-const TRANSPORT_FILES = {
+export const TRANSPORT_FILES = {
   'apps/portal/src/api/client.ts': ['fetch'],
+  'apps/portal/src/api/servedBuild.ts': ['fetch'],
   'apps/portal/src/api/upload.ts': ['XMLHttpRequest'],
   'apps/player-web/src/platform/api.ts': ['fetch'],
   'apps/player-web/sw/deadline.ts': ['fetch'],
@@ -168,9 +187,16 @@ function noRawTransport(allowed = []) {
     ],
   };
 }
-const NO_RAW_TRANSPORT_PROPERTIES = ['window', 'self', 'globalThis', 'sw'].flatMap((object) =>
-  Object.entries(TRANSPORT_MESSAGES).map(([property, message]) => ({ object, property, message })),
-);
+const NO_RAW_TRANSPORT_PROPERTIES = [
+  ...['window', 'self', 'globalThis', 'sw'].flatMap((object) =>
+    Object.entries(TRANSPORT_MESSAGES).map(([property, message]) => ({
+      object,
+      property,
+      message,
+    })),
+  ),
+  { property: 'sendBeacon', message: NEW_TRANSPORT_MESSAGE },
+];
 
 // Configuration is read once, at an entry point, and passed down (apps/api/src/config.ts), so a
 // test can give any module its own values. The entry points and config modules named here are
@@ -1376,18 +1402,23 @@ const NO_ROLE_TEXT = [
 // LYX-02: the player's loops are built in one place, PlaybackSession, so that its wake() reaches
 // the main loop and every zone. A PlaybackLoop or ZoneSet built anywhere else is a loop a wake can
 // miss, as the main loop alone was woken for a repair of the same publication. Refused: building
-// one, importing either class as a value, a namespace import of their modules (which would carry
-// the class past the name check), and re-exporting either class or their modules (which would let
-// a third file reach it through a namespace import of the re-exporting one). A type import or
-// re-export stays open (PlaybackEvent, ZonePresenter).
+// one (also as a member, new playback.PlaybackLoop()), importing either class as a value, a
+// namespace import or a dynamic import() of their modules (which would carry the class past the
+// name check), and re-exporting either class or their modules (which would let a third file reach
+// it through a namespace import of the re-exporting one). A module is named with its .ts
+// specifier, the .js one that Bundler resolution maps to it, or none (PD-2). A type import or
+// re-export stays open (PlaybackEvent, ZonePresenter). Not seen, and left to review: an import()
+// whose specifier is not a string literal, with what it loads (const { PlaybackLoop: L } = await
+// import(name)).
 const PLAYBACK_CLASS = '/^(PlaybackLoop|ZoneSet)$/';
-const PLAYBACK_MODULE = '/(^|\\/)(playback|zones)\\.ts$/';
+const PLAYBACK_MODULE = '/(^|\\/)(playback|zones)(\\.[cm]?[jt]s)?$/';
 const NO_LOOSE_PLAYBACK = [
   {
     selector: [
-      `NewExpression[callee.name=${PLAYBACK_CLASS}]`,
+      `NewExpression:matches([callee.name=${PLAYBACK_CLASS}], [callee.property.name=${PLAYBACK_CLASS}])`,
       `ImportDeclaration[importKind!='type'] > ImportSpecifier[importKind!='type'][imported.name=${PLAYBACK_CLASS}]`,
       `ImportDeclaration[importKind!='type'][source.value=${PLAYBACK_MODULE}] > ImportNamespaceSpecifier`,
+      `ImportExpression[source.value=${PLAYBACK_MODULE}]`,
       `ExportNamedDeclaration[exportKind!='type'] > ExportSpecifier[exportKind!='type'][local.name=${PLAYBACK_CLASS}]`,
       `ExportAllDeclaration[exportKind!='type'][source.value=${PLAYBACK_MODULE}]`,
     ].join(', '),

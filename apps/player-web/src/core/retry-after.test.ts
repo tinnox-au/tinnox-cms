@@ -69,20 +69,34 @@ describe('parseRetryAfter', () => {
 });
 
 describe('RetryAfterGate (FCX-06, step 43)', () => {
-  /** A clock the test moves, and a sleep that moves it, so a wait is instant and exact. */
+  /**
+   * A wall clock the test can also set on its own, the elapsed time the holds are kept on, and a
+   * sleep that moves both, so a wait is instant and exact. `advance` is time passing.
+   */
   function manual(start = Date.parse(NOW)): {
     gate: RetryAfterGate;
     clock: { t: number };
+    elapsed: { t: number };
     slept: number[];
+    advance: (ms: number) => void;
   } {
     const clock = { t: start };
+    const elapsed = { t: 1_000 };
     const slept: number[] = [];
-    const gate = new RetryAfterGate({ now: () => clock.t }, async (ms, signal) => {
-      if (signal?.aborted === true) throw new AbortedError();
-      slept.push(ms);
+    const advance = (ms: number): void => {
       clock.t += ms;
-    });
-    return { gate, clock, slept };
+      elapsed.t += ms;
+    };
+    const gate = new RetryAfterGate(
+      { now: () => clock.t },
+      async (ms, signal) => {
+        if (signal?.aborted === true) throw new AbortedError();
+        slept.push(ms);
+        advance(ms);
+      },
+      { now: () => elapsed.t },
+    );
+    return { gate, clock, elapsed, slept, advance };
   }
 
   it('holds the route that answered, and no other', () => {
@@ -93,19 +107,19 @@ describe('RetryAfterGate (FCX-06, step 43)', () => {
   });
 
   it('reads an HTTP-date against the injected clock', () => {
-    const { gate, clock } = manual();
+    const { gate, clock, advance } = manual();
     gate.note('GET /player/manifest', new Date(clock.t + 45_000).toUTCString());
     expect(gate.heldMs('GET /player/manifest')).toBe(45_000);
-    clock.t += 44_000;
+    advance(44_000);
     expect(gate.heldMs('GET /player/manifest')).toBe(1_000);
-    clock.t += 1_000;
+    advance(1_000);
     expect(gate.heldMs('GET /player/manifest')).toBe(0);
   });
 
   it('never shortens a hold: a later, shorter Retry-After keeps the longer one', () => {
-    const { gate, clock } = manual();
+    const { gate, advance } = manual();
     gate.note('r', '30');
-    clock.t += 10_000;
+    advance(10_000);
     gate.note('r', '2');
     expect(gate.heldMs('r')).toBe(20_000);
     gate.note('r', '60');
@@ -128,20 +142,52 @@ describe('RetryAfterGate (FCX-06, step 43)', () => {
     }
   });
 
-  it('bounds a huge value at MAX_RETRY_AFTER_MS, and a clock that went back cannot stretch it', () => {
-    const { gate, clock } = manual();
+  it('bounds a huge value at MAX_RETRY_AFTER_MS', () => {
+    const { gate, advance } = manual();
     gate.note('r', '99999999');
     expect(gate.heldMs('r')).toBe(MAX_RETRY_AFTER_MS);
+    advance(MAX_RETRY_AFTER_MS);
+    expect(gate.heldMs('r')).toBe(0);
+  });
+
+  it('a wall clock set back or forward during a hold neither stretches nor cuts it (SEC-3)', () => {
+    const { gate, clock, advance } = manual();
     gate.note('s', '600');
     clock.t -= 3_600_000;
     expect(gate.heldMs('s')).toBe(MAX_RETRY_AFTER_MS);
-    clock.t += MAX_RETRY_AFTER_MS;
+    advance(MAX_RETRY_AFTER_MS);
     expect(gate.heldMs('s')).toBe(0);
+    gate.note('f', '600');
+    clock.t += 3_600_000;
+    expect(gate.heldMs('f')).toBe(MAX_RETRY_AFTER_MS);
+  });
+
+  it('pass() returns the cap after the answer when the wall clock is set back 9 minutes during the sleep (SEC-3)', async () => {
+    // The review's case: with the hold kept on the wall clock, pass() slept again for the 9
+    // minutes the clock went back, 19 minutes in all for a 10-minute Retry-After.
+    const { gate, clock, elapsed, slept } = manual();
+    const start = elapsed.t;
+    gate.note('POST /player/heartbeat', '600');
+    const waiting = gate.pass('POST /player/heartbeat');
+    // pass() is in its first sleep, which the manual sleep has already moved both clocks through.
+    clock.t -= 9 * 60_000;
+    await waiting;
+    expect(slept).toEqual([MAX_RETRY_AFTER_MS]);
+    expect(elapsed.t - start).toBe(MAX_RETRY_AFTER_MS);
+  });
+
+  it('an HTTP-date is read against the wall clock as it is when the answer comes', () => {
+    const { gate, clock } = manual();
+    // A device whose wall clock is an hour behind reads a date 10 minutes after the server's now
+    // as 70 minutes away: the cap holds it at 10 minutes.
+    clock.t -= 3_600_000;
+    gate.note('r', new Date(clock.t + 3_600_000 + 600_000).toUTCString());
+    expect(gate.heldMs('r')).toBe(MAX_RETRY_AFTER_MS);
   });
 
   it('pass() waits out the hold, and an answer that lengthens it meanwhile', async () => {
-    const { gate, clock, slept } = manual();
-    const start = clock.t;
+    const { gate, elapsed, slept } = manual();
+    const start = elapsed.t;
     gate.note('r', '5');
     // The manual sleep has already moved the clock 5 s when pass() is called below; the answer
     // that comes then (another caller's request was let through) lengthens the hold by 9 s.
@@ -149,7 +195,7 @@ describe('RetryAfterGate (FCX-06, step 43)', () => {
     gate.note('r', '9');
     await waiting;
     expect(slept).toEqual([5_000, 9_000]);
-    expect(clock.t - start).toBe(14_000);
+    expect(elapsed.t - start).toBe(14_000);
     expect(gate.heldMs('r')).toBe(0);
   });
 

@@ -1,11 +1,19 @@
 import { buildIdOfPage } from '../lib/buildId.ts';
-import { browserFetch, type FetchLike } from './client.ts';
+import type { FetchLike } from './client.ts';
 
 /** The page every address of the portal answers with, which carries the build id. */
 const PORTAL_PAGE = '/';
 
 /** How much of the page is read: the id is in the head, which is a few kilobytes at most. */
 const MAX_PAGE_CHARS = 256 * 1024;
+
+/**
+ * The browser's fetch for the one read of the page (lint, eslint.config.js TRANSPORT_FILES). Not
+ * the API client's: the page is no API route, carries no CSRF token and no member, and a failure
+ * here must not count as an API failure. Kept in this module and not exported (SEC-2), so no
+ * other module reaches the network through it.
+ */
+const fetchPage: FetchLike = (input, init) => fetch(input, init);
 
 /**
  * The build id of the page the server serves now, or null when it serves none (a development
@@ -16,7 +24,7 @@ const MAX_PAGE_CHARS = 256 * 1024;
  */
 export async function loadServedBuildId(
   signal: AbortSignal,
-  fetcher: FetchLike = browserFetch,
+  fetcher: FetchLike = fetchPage,
 ): Promise<string | null> {
   const response = await fetcher(PORTAL_PAGE, {
     method: 'GET',

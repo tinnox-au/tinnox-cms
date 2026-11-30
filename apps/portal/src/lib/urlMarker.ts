@@ -87,8 +87,21 @@ export function consumeUrlFragment(): string {
 
 /**
  * Leaves the portal for `url`, a full page load (after sign-out, to the identity provider's end
- * of session). The router is not involved: nothing of the portal is left to keep consistent.
+ * of session), and returns true. The router is not involved: nothing of the portal is left to keep
+ * consistent. Follows only an absolute http or https address and otherwise stays and returns
+ * false (SEC-4): lint sends every author who would write to the location here, so the check is
+ * here and not at a caller. A javascript: or data: address would run code or show a page in the
+ * portal's place, and a relative or scheme-relative one is no address the API sends.
  */
-export function leaveTo(url: string): void {
-  window.location.assign(url);
+export function leaveTo(url: string): boolean {
+  let target: URL;
+  try {
+    // No base: a relative or scheme-relative address does not parse.
+    target = new URL(url);
+  } catch {
+    return false;
+  }
+  if (target.protocol !== 'https:' && target.protocol !== 'http:') return false;
+  window.location.assign(target.href);
+  return true;
 }

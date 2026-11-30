@@ -152,9 +152,26 @@ describe('consumeUrlMarker through the router (UTX-05)', () => {
 });
 
 describe('leaveTo', () => {
-  it('loads the address as a new page', () => {
+  it('loads an absolute http or https address as a new page', () => {
     const { location } = stubWindow('https://cms.example/');
-    leaveTo('https://idp.example/logout');
-    expect(location.assign).toHaveBeenCalledWith('https://idp.example/logout');
+    expect(leaveTo('https://idp.example/logout?state=signed_out')).toBe(true);
+    expect(location.assign).toHaveBeenCalledWith('https://idp.example/logout?state=signed_out');
+    expect(leaveTo('http://localhost:8080/realms/tinnox/logout')).toBe(true);
+    expect(location.assign).toHaveBeenLastCalledWith('http://localhost:8080/realms/tinnox/logout');
+  });
+
+  it.each([
+    ['a javascript: address', 'javascript:alert(document.domain)'],
+    ['a javascript: address in capitals with spaces', ' JavaScript:alert(1)'],
+    ['a data: address', 'data:text/html,<p>Sign in again</p>'],
+    ['a scheme-relative address', '//idp.example/logout'],
+    ['a relative address', '/signed-out'],
+    ['a bare word', 'logout'],
+    ['an empty address', ''],
+    ['another scheme', 'ftp://idp.example/logout'],
+  ])('stays for %s (SEC-4)', (_what, url) => {
+    const { location } = stubWindow('https://cms.example/');
+    expect(leaveTo(url)).toBe(false);
+    expect(location.assign).not.toHaveBeenCalled();
   });
 });
