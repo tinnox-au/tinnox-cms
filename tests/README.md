@@ -298,7 +298,7 @@ against the `"layout"` counts.
 
 ## What CI runs
 
-`.github/workflows/ci.yml` has three jobs, on every push and pull request. The quality job runs lint, `npm run format:check`, `check:docs`, `check:migrations`, typecheck, the unit tests, the component tests, the stackless browser checks and their results gate, the build and the audit. The integration job starts PostgreSQL, Keycloak and the worker, runs `npm run verify:oidc` against the real Keycloak, then `npm run test:integration`. The secret scan is its own job. The full browser suite has its own workflow, below. The steps added on 2026-11-23 (the stackless browser checks and their gate, `verify:oidc`) had not run in GitHub Actions on 2026-11-23.
+`.github/workflows/ci.yml` has three jobs, on every push and pull request. The quality job runs lint, `npm run format:check`, `check:docs`, `check:controls`, `check:migrations`, typecheck, the unit tests, the component tests, the stackless browser checks and their results gate, the build and the audit. The integration job starts PostgreSQL, Keycloak and the worker, runs `npm run verify:oidc` against the real Keycloak, then `npm run test:integration`. The secret scan is its own job. The full browser suite has its own workflow, below. The steps added on 2026-11-23 (the stackless browser checks and their gate, `verify:oidc`) had not run in GitHub Actions on 2026-11-23.
 
 `scripts/lib/playwright-configs.test.ts` fails when a Playwright config is run by no step that runs on every pull request: a step or job under an `if:`, a workflow dispatched by hand or only scheduled, and a `--list` run do not count (CHK-8).
 

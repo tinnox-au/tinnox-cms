@@ -1,0 +1,772 @@
+// Rules that keep docs/security/controls.json true (scripts/controls.ts; adoption plan section
+// 5.2, step 45, D26). Each rule returns findings as messages that say what to do instead.
+//   - the register reads: every control and residual has the fields its kind needs;
+//   - its controls are the rows of docs/security/control-matrix.md, by id, and a control split
+//     into parts (B2.1, B2.2) counts for its row;
+//   - every threat of docs/security/threat-model.md has a control, and every threat or control
+//     an entry names exists. A residual never counts as cover for a threat (D26);
+//   - a manual control was verified at most 90 days before its review date, which has not
+//     passed;
+//   - a residual names its finding ids, a reason, an owner, who accepted it and when, and a
+//     source path and line that exist and carry each of its ids as whole words; it has a guard
+//     (a test whose title carries one of its ids) or a review date at most 90 days ahead that
+//     has not passed;
+//   - a review round after the backfilled ones (BACKFILLED_ROUNDS) has a README with an outcome
+//     table that has a row for every finding id the README names, each outcome starts with
+//     Fixed, Accepted, Refuted or No change (a Fixed or Refuted cell keeps no part of its
+//     finding), and each Accepted or No change id is a residual's finding or, when it touches a
+//     client decision, named in the decisions register.
+// Step 46 adds the rules that need control ids in test titles: a "test" control must be
+// carried by a test title, a title must not carry an unknown id, and a control proven only by
+// the browser suite must say so ("e2e-only", with lastRun and reviewBy). testTitles below is
+// the reader those rules share with the guard rule here.
+import ts from 'typescript';
+
+export const CONTROLS_PATH = 'docs/security/controls.json';
+export const MATRIX_PATH = 'docs/security/control-matrix.md';
+export const THREAT_MODEL_PATH = 'docs/security/threat-model.md';
+export const REVIEWS_DIR = 'docs/reviews/';
+export const DECISIONS_PATH = 'docs/decisions-2026-11.md';
+
+/**
+ * Review rounds recorded before the outcome rule existed (D26). Their accepted residuals were
+ * read by hand into the register at step 45; their outcome tables keep the words of their day.
+ * A new round's folder is not added here: its README follows the rule.
+ */
+export const BACKFILLED_ROUNDS: readonly string[] = [
+  '2026-11-16-backend-round-1',
+  '2026-11-17-fix-verification-r1-r2',
+  '2026-11-17-frontend-round-2',
+  '2026-11-17-security-round-3',
+  '2026-11-18-layouts-round-4',
+  '2026-11-19-manual-user-test',
+  '2026-11-19-pr29-review',
+  '2026-11-19-user-test-fixes-round-5',
+  '2026-11-20-stage-c-review',
+  '2026-11-20-stage-c-roles-round-6',
+  '2026-11-21-email-alerts-round-8',
+];
+
+/** How far ahead a review date may be set, and how old a manual verification may get. */
+export const MAX_REVIEW_DAYS = 90;
+const DAY_MS = 24 * 60 * 60 * 1000;
+/**
+ * The check counts days in UTC, as CI does, but an author writes the local day: in Australia
+ * that is a day ahead of UTC until the late morning. So a day accepted or verified may be one
+ * day after today's UTC date; review dates keep the strict UTC day.
+ */
+const LOCAL_DAY_SLACK_MS = DAY_MS;
+
+/**
+ * How a control is proven. Step 46 adds "e2e-only" (proven by the browser suite alone, with
+ * an owner, lastRun and reviewBy).
+ *   test     a unit, component or integration test (step 46 requires its title to carry the id)
+ *   ci-step  a command CI runs, named in `step`
+ *   manual   an act of verification: `owner`, `lastVerified` and `reviewBy`
+ *   none     nothing proves it yet: not done, or TINNOX's to do; `owner` and `reason`
+ */
+export const PROOFS = ['test', 'ci-step', 'manual', 'none'] as const;
+export type Proof = (typeof PROOFS)[number];
+
+export interface Control {
+  readonly id: string;
+  readonly title: string;
+  readonly threats: readonly string[];
+  readonly proof: Proof;
+  readonly step?: string;
+  readonly owner?: string;
+  readonly reason?: string;
+  readonly lastVerified?: string;
+  readonly reviewBy?: string;
+}
+
+/** A test that fails when the residual grows: a file and one of its test or describe titles. */
+export interface Guard {
+  readonly file: string;
+  readonly title: string;
+}
+
+export interface Residual {
+  /** Ids the source line carries: finding ids, or a decision, card or rule name. */
+  readonly findings: readonly string[];
+  readonly reason: string;
+  readonly owner: string;
+  readonly acceptedBy: string;
+  readonly acceptedOn: string;
+  /** path:line of the record that accepts it */
+  readonly source: string;
+  readonly controls?: readonly string[];
+  readonly threats?: readonly string[];
+  readonly guard?: Guard;
+  readonly reviewBy?: string;
+}
+
+export interface Register {
+  readonly controls: readonly Control[];
+  readonly residuals: readonly Residual[];
+}
+
+export interface Doc {
+  readonly path: string;
+  readonly text: string;
+}
+
+/** What the rules may read of the repository. */
+export interface Repo {
+  /** tracked files and new files that are not ignored */
+  readonly files: ReadonlySet<string>;
+  read(path: string): string | undefined;
+}
+
+const ID = /^\S+$/;
+const CONTROL_ID = /^[A-Z]\d+(?:\.\d+)*$/;
+const THREAT_ID = /^T\d+$/;
+
+function field(entry: unknown, name: string): unknown {
+  return typeof entry === 'object' && entry !== null ? Reflect.get(entry, name) : undefined;
+}
+
+function text(entry: unknown, name: string): string | undefined {
+  const value = field(entry, name);
+  return typeof value === 'string' && value.trim() !== '' ? value : undefined;
+}
+
+function list(entry: unknown, name: string): string[] | undefined {
+  const value = field(entry, name);
+  return Array.isArray(value) && value.every((v) => typeof v === 'string') ? value : undefined;
+}
+
+/** A calendar day as YYYY-MM-DD, in UTC milliseconds; undefined when it is not one. */
+export function parseDay(value: string | undefined): number | undefined {
+  if (value === undefined || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value
+    ? undefined
+    : time;
+}
+
+function days(from: number, to: number): number {
+  return Math.round((to - from) / DAY_MS);
+}
+
+/**
+ * Whether text names an id as a whole word. A substring match would let CX-01 pass on a line
+ * that names only FCX-01, or D2 on a title that carries D24, so a residual could outlive its id.
+ */
+export function carriesId(text: string, id: string): boolean {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![A-Za-z0-9_-])${escaped}(?![A-Za-z0-9_])`).test(text);
+}
+
+/**
+ * The register as the rules read it, and what is wrong with its shape. An entry with a field
+ * missing is still returned when the rest can be read, so one run names every problem.
+ */
+export function readRegister(json: unknown): { register: Register; findings: string[] } {
+  const findings: string[] = [];
+  const at = (label: string, message: string) =>
+    findings.push(`${CONTROLS_PATH}: ${label} ${message}`);
+  const controlsField = field(json, 'controls');
+  const residualsField = field(json, 'residuals');
+  if (!Array.isArray(controlsField) || !Array.isArray(residualsField)) {
+    findings.push(
+      `${CONTROLS_PATH} must be an object with a "controls" array and a "residuals" array, kept apart so that a residual never counts as cover for a threat (D26)`,
+    );
+    return { register: { controls: [], residuals: [] }, findings };
+  }
+
+  const controls: Control[] = [];
+  controlsField.forEach((entry: unknown, index) => {
+    const id = text(entry, 'id');
+    const label = `control ${id ?? `#${index + 1}`}`;
+    const proof = PROOFS.find((p) => p === text(entry, 'proof'));
+    const threats = list(entry, 'threats');
+    if (id === undefined || !CONTROL_ID.test(id)) {
+      at(
+        label,
+        'needs an "id": the row id of docs/security/control-matrix.md, such as B4, or a part of a row, such as B2.1',
+      );
+      return;
+    }
+    if (text(entry, 'title') === undefined)
+      at(label, 'needs a "title": what the control does, in a few words');
+    if (threats === undefined) {
+      at(
+        label,
+        'needs "threats": the threat ids of docs/security/threat-model.md it covers, or [] for none',
+      );
+    }
+    if (proof === undefined) {
+      at(label, `needs a "proof", one of ${PROOFS.map((p) => `"${p}"`).join(', ')}`);
+      return;
+    }
+    const need = (names: readonly string[], why: string) => {
+      const missing = names.filter((name) => text(entry, name) === undefined);
+      if (missing.length > 0)
+        at(
+          label,
+          `is proven "${proof}", so it needs ${missing.map((m) => `"${m}"`).join(' and ')}: ${why}`,
+        );
+    };
+    if (proof === 'ci-step') need(['step'], 'the command CI runs that proves it');
+    if (proof === 'manual')
+      need(
+        ['owner', 'lastVerified', 'reviewBy'],
+        'who verifies it, when they last did, and when they do it again',
+      );
+    if (proof === 'none')
+      need(['owner', 'reason'], 'who owns the gap, and why nothing proves it yet');
+    controls.push({
+      id,
+      title: text(entry, 'title') ?? '',
+      threats: threats ?? [],
+      proof,
+      ...optional(entry, ['step', 'owner', 'reason', 'lastVerified', 'reviewBy']),
+    });
+  });
+
+  const residuals: Residual[] = [];
+  residualsField.forEach((entry: unknown, index) => {
+    const ids = list(entry, 'findings');
+    const label = `residual ${ids?.join(', ') || `#${index + 1}`}`;
+    if (ids === undefined || ids.length === 0 || !ids.every((id) => ID.test(id))) {
+      at(
+        label,
+        'needs "findings": the ids its source line carries (a finding id such as CX-01, or a decision, card or rule name), one word each',
+      );
+      return;
+    }
+    const missing = ['reason', 'owner', 'acceptedBy', 'acceptedOn', 'source'].filter(
+      (name) => text(entry, name) === undefined,
+    );
+    if (missing.length > 0) {
+      at(
+        label,
+        `needs ${missing.map((m) => `"${m}"`).join(', ')}: why it is kept, who owns it, who accepted it and on which day, and the path:line of the record that accepts it`,
+      );
+    }
+    const guardField = field(entry, 'guard');
+    const guard =
+      guardField === undefined
+        ? undefined
+        : { file: text(guardField, 'file') ?? '', title: text(guardField, 'title') ?? '' };
+    if (guard !== undefined && (guard.file === '' || guard.title === '')) {
+      at(
+        label,
+        'has a "guard" without a "file" and a "title": name the test file and the exact title of the test or describe block that fails when the residual grows',
+      );
+    }
+    for (const name of ['controls', 'threats'] as const) {
+      if (field(entry, name) !== undefined && list(entry, name) === undefined) {
+        at(label, `has "${name}" that is not a list of ids`);
+      }
+    }
+    residuals.push({
+      findings: ids,
+      reason: text(entry, 'reason') ?? '',
+      owner: text(entry, 'owner') ?? '',
+      acceptedBy: text(entry, 'acceptedBy') ?? '',
+      acceptedOn: text(entry, 'acceptedOn') ?? '',
+      source: text(entry, 'source') ?? '',
+      ...(list(entry, 'controls') === undefined ? {} : { controls: list(entry, 'controls') }),
+      ...(list(entry, 'threats') === undefined ? {} : { threats: list(entry, 'threats') }),
+      ...(guard === undefined ? {} : { guard }),
+      ...optional(entry, ['reviewBy']),
+    });
+  });
+
+  const seen = new Set<string>();
+  for (const control of controls) {
+    if (seen.has(control.id)) at(`control ${control.id}`, 'is listed twice: keep one entry per id');
+    seen.add(control.id);
+  }
+  return { register: { controls, residuals }, findings };
+}
+
+function optional(entry: unknown, names: readonly string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const name of names) {
+    const value = text(entry, name);
+    if (value !== undefined) out[name] = value;
+  }
+  return out;
+}
+
+/** The cells of a markdown table row, or null for a line that is not one. */
+function cells(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('|')) return null;
+  return trimmed
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cell.trim());
+}
+
+/** The first cell of every table row whose first cell matches, with its line. */
+function rowIds(markdown: string, pattern: RegExp): { id: string; line: number }[] {
+  return markdown.split('\n').flatMap((line, index) => {
+    const first = cells(line)?.[0];
+    return first !== undefined && pattern.test(first) ? [{ id: first, line: index + 1 }] : [];
+  });
+}
+
+/** The row ids of the control matrix (B1, F1, S1, E1, P1 and so on). */
+export function matrixIds(matrix: string): { id: string; line: number }[] {
+  return rowIds(matrix, /^[A-Z]\d+$/);
+}
+
+/** The threat ids of the threat model's tables (T1 to T17). */
+export function threatIds(threatModel: string): Set<string> {
+  return new Set(rowIds(threatModel, THREAT_ID).map((row) => row.id));
+}
+
+/**
+ * The register's controls are the matrix's rows: each row is registered, by its own id or in
+ * parts (B2.1), and each control is a row or a part of one.
+ */
+export function checkMatrixRows(register: Register, matrix: string): string[] {
+  const rows = matrixIds(matrix);
+  const rowSet = new Set(rows.map((row) => row.id));
+  const findings: string[] = [];
+  for (const row of rows) {
+    const covered = register.controls.some((c) => c.id === row.id || c.id.startsWith(`${row.id}.`));
+    if (!covered) {
+      findings.push(
+        `${MATRIX_PATH}:${row.line}: row ${row.id} is not in ${CONTROLS_PATH}: add a control with id "${row.id}", its threats and its proof`,
+      );
+    }
+  }
+  for (const control of register.controls) {
+    const row = control.id.split('.')[0] ?? control.id;
+    if (!rowSet.has(row)) {
+      findings.push(
+        `${CONTROLS_PATH}: control ${control.id} is not a row of ${MATRIX_PATH}: give the matrix a row with id ${row}, or remove the control`,
+      );
+    }
+  }
+  return findings;
+}
+
+/**
+ * Every threat has a control, and every id an entry names exists. A residual never covers a
+ * threat: it is what a control leaves (D26).
+ */
+export function checkThreats(register: Register, threatModel: string): string[] {
+  const threats = threatIds(threatModel);
+  const findings: string[] = [];
+  const named = (owner: string, ids: readonly string[]) => {
+    for (const id of ids) {
+      if (!threats.has(id)) {
+        findings.push(
+          `${CONTROLS_PATH}: ${owner} names threat ${id}, which is not a row of ${THREAT_MODEL_PATH}: use a threat id of its table`,
+        );
+      }
+    }
+  };
+  for (const control of register.controls) named(`control ${control.id}`, control.threats);
+  for (const residual of register.residuals) {
+    named(`residual ${residual.findings.join(', ')}`, residual.threats ?? []);
+  }
+  const covered = new Set(register.controls.flatMap((c) => c.threats));
+  for (const threat of [...threats].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))) {
+    if (!covered.has(threat)) {
+      findings.push(
+        `threat ${threat} has no control: add the control that answers it to ${MATRIX_PATH} and ${CONTROLS_PATH} with "${threat}" in its threats (a residual does not count)`,
+      );
+    }
+  }
+  return findings;
+}
+
+/**
+ * A manual control is verified again before its review date, which is at most 90 days after
+ * its last verification.
+ * @param today YYYY-MM-DD in UTC
+ */
+export function checkManualControls(register: Register, today: string): string[] {
+  const now = parseDay(today);
+  if (now === undefined) throw new Error(`today must be YYYY-MM-DD, got "${today}"`);
+  const findings: string[] = [];
+  for (const control of register.controls.filter((c) => c.proof === 'manual')) {
+    const label = `${CONTROLS_PATH}: manual control ${control.id}`;
+    const verified = parseDay(control.lastVerified);
+    const review = parseDay(control.reviewBy);
+    if (control.lastVerified !== undefined && verified === undefined) {
+      findings.push(
+        `${label}: lastVerified must be a date as YYYY-MM-DD, got "${control.lastVerified}"`,
+      );
+    } else if (verified !== undefined && verified > now + LOCAL_DAY_SLACK_MS) {
+      findings.push(
+        `${label}: lastVerified ${control.lastVerified} is in the future: give the day it was verified`,
+      );
+    }
+    if (control.reviewBy !== undefined && review === undefined) {
+      findings.push(`${label}: reviewBy must be a date as YYYY-MM-DD, got "${control.reviewBy}"`);
+    } else if (review !== undefined && review < now) {
+      findings.push(
+        `${label} passed its review date ${control.reviewBy}: verify again and update lastVerified and reviewBy`,
+      );
+    } else if (
+      review !== undefined &&
+      verified !== undefined &&
+      days(verified, review) > MAX_REVIEW_DAYS
+    ) {
+      findings.push(
+        `${label}: reviewBy ${control.reviewBy} is more than ${MAX_REVIEW_DAYS} days after lastVerified ${control.lastVerified}: set it at most ${MAX_REVIEW_DAYS} days after the verification`,
+      );
+    }
+  }
+  return findings;
+}
+
+/** A test or describe title, with its line, as a test runner would see it written. */
+export interface TestTitle {
+  readonly title: string;
+  readonly line: number;
+}
+
+const TEST_CALLS = new Set(['it', 'test', 'describe', 'suite']);
+
+/** The name a test call starts from: `it` in `it(...)`, `it.only(...)`, `test.describe.serial(...)`. */
+function testCallRoot(callee: ts.Expression): string | undefined {
+  let node = callee;
+  while (ts.isPropertyAccessExpression(node)) node = node.expression;
+  return ts.isIdentifier(node) && TEST_CALLS.has(node.text) ? node.text : undefined;
+}
+
+/**
+ * The literal titles of a test file's tests and describe blocks. A title built at run time
+ * (a template with a placeholder, a variable, `it.each`'s format) is not read: a guard names a
+ * title written as one string.
+ */
+export function testTitles(path: string, source: string): TestTitle[] {
+  const kind = path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
+  const titles: TestTitle[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && testCallRoot(node.expression) !== undefined) {
+      const first = node.arguments[0];
+      if (
+        first !== undefined &&
+        (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))
+      ) {
+        const { line } = file.getLineAndCharacterOfPosition(first.getStart(file));
+        titles.push({ title: first.text, line: line + 1 });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return titles;
+}
+
+/**
+ * Each residual is accepted on the record, by someone, on a day; its source line carries its
+ * ids; and it has a guard test whose title carries one of them, or a review date that has not
+ * passed and is at most 90 days ahead (D26).
+ * @param today YYYY-MM-DD in UTC
+ */
+export function checkResiduals(register: Register, repo: Repo, today: string): string[] {
+  const now = parseDay(today);
+  if (now === undefined) throw new Error(`today must be YYYY-MM-DD, got "${today}"`);
+  const controlIds = new Set(register.controls.map((c) => c.id));
+  const findings: string[] = [];
+  for (const residual of register.residuals) {
+    const name = residual.findings.join(', ');
+    const label = `${CONTROLS_PATH}: residual ${name}`;
+
+    const accepted = parseDay(residual.acceptedOn);
+    if (residual.acceptedOn !== '' && accepted === undefined) {
+      findings.push(
+        `${label}: acceptedOn must be a date as YYYY-MM-DD, got "${residual.acceptedOn}"`,
+      );
+    } else if (accepted !== undefined && accepted > now + LOCAL_DAY_SLACK_MS) {
+      findings.push(
+        `${label}: acceptedOn ${residual.acceptedOn} is in the future: give the day it was accepted`,
+      );
+    }
+
+    for (const id of residual.controls ?? []) {
+      if (!controlIds.has(id)) {
+        findings.push(
+          `${label} names control ${id}, which is not in ${CONTROLS_PATH}: use the id of the control it leaves a gap in`,
+        );
+      }
+    }
+
+    findings.push(...checkSource(label, residual, repo));
+
+    const guarded = residual.guard !== undefined;
+    if (residual.guard !== undefined)
+      findings.push(...checkGuard(label, residual, residual.guard, repo));
+    if (residual.reviewBy !== undefined) {
+      const review = parseDay(residual.reviewBy);
+      if (review === undefined) {
+        findings.push(
+          `${label}: reviewBy must be a date as YYYY-MM-DD, got "${residual.reviewBy}"`,
+        );
+      } else if (review < now) {
+        findings.push(
+          `${label} passed its review date ${residual.reviewBy}: decide again whether it stays, then set a new reviewBy at most ${MAX_REVIEW_DAYS} days ahead, or add a guard test whose title carries ${residual.findings[0] ?? 'its id'}`,
+        );
+      } else if (days(now, review) > MAX_REVIEW_DAYS) {
+        findings.push(
+          `${label}: reviewBy ${residual.reviewBy} is more than ${MAX_REVIEW_DAYS} days ahead: set it at most ${MAX_REVIEW_DAYS} days ahead, or add a guard test whose title carries ${residual.findings[0] ?? 'its id'}`,
+        );
+      }
+    } else if (!guarded) {
+      findings.push(
+        `${label} has no guard test whose title carries ${residual.findings.join(' or ')} and no review date within ${MAX_REVIEW_DAYS} days: add "guard" (a test file and the title of a test that fails when the residual grows) or "reviewBy"`,
+      );
+    }
+  }
+  return findings;
+}
+
+function checkSource(label: string, residual: Residual, repo: Repo): string[] {
+  if (residual.source === '') return [];
+  const match = /^(.+):(\d+)$/.exec(residual.source);
+  const path = match?.[1];
+  const lineNumber = Number(match?.[2]);
+  if (path === undefined || !Number.isInteger(lineNumber) || lineNumber < 1) {
+    return [
+      `${label}: source "${residual.source}" must be path:line, the line of the record that accepts it`,
+    ];
+  }
+  const content = repo.files.has(path) ? repo.read(path) : undefined;
+  if (content === undefined) {
+    return [
+      `${label}: source ${path} is not a repository file: cite the review record, decision or code comment that accepts it`,
+    ];
+  }
+  const lines = content.split('\n');
+  const line = lines[lineNumber - 1];
+  const absent = residual.findings.filter((id) => line === undefined || !carriesId(line, id));
+  if (absent.length === 0) return [];
+  const elsewhere = lines.flatMap((text, index) =>
+    absent.every((id) => carriesId(text, id)) ? [index + 1] : [],
+  );
+  const hint =
+    elsewhere.length > 0
+      ? `; it is on ${elsewhere
+          .slice(0, 3)
+          .map((n) => `${path}:${n}`)
+          .join(', ')}`
+      : `; ${path} does not carry it on any line`;
+  return [
+    `${label}: source line ${residual.source} does not carry ${absent.join(' and ')}: point "source" at the line that accepts it${hint}`,
+  ];
+}
+
+function checkGuard(label: string, residual: Residual, guard: Guard, repo: Repo): string[] {
+  if (guard.file === '' || guard.title === '') return [];
+  const content = repo.files.has(guard.file) ? repo.read(guard.file) : undefined;
+  if (content === undefined) {
+    return [
+      `${label}: guard file ${guard.file} is not a repository file: name the test file that holds the guard`,
+    ];
+  }
+  const findings: string[] = [];
+  if (!testTitles(guard.file, content).some((t) => t.title === guard.title)) {
+    findings.push(
+      `${label}: ${guard.file} has no test or describe titled "${guard.title}": copy the title exactly as written, or name the test that guards it`,
+    );
+  }
+  if (!residual.findings.some((id) => carriesId(guard.title, id))) {
+    findings.push(
+      `${label}: the guard title "${guard.title}" does not carry ${residual.findings.join(' or ')}: put the id in the title, as "(round 3, SCU-02)" does, so a reader of the test knows what it holds`,
+    );
+  }
+  return findings;
+}
+
+const OUTCOME_WORDS = /^(Fixed|Accepted|Refuted|No change)\b/;
+/**
+ * Words that keep part of a finding. A cell that starts with Fixed and goes on to one of them
+ * ("Fixed b, c and d; a and e no action", as round 8's EAX-11 read) would leave the kept part
+ * unregistered. A Refuted cell may say "no change", since nothing was wrong, but not that it
+ * accepts, defers or refutes only part.
+ */
+const KEPT_AFTER_FIXED =
+  /\b(accept(?:ed|s)?|defer(?:red|s)?|no change|not changed|no action|in part|partly|partially)\b/i;
+const KEPT_AFTER_REFUTED = /\b(accept(?:ed|s)?|defer(?:red|s)?|in part|partly|partially)\b/i;
+const ONE_ID = /^[A-Z][A-Z0-9]*-\d+[a-z]?$/;
+/** Each finding id in a text, as a whole word. */
+const ANY_ID = /(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]*-\d+[a-z]?(?![A-Za-z0-9_])/g;
+/**
+ * A range of finding ids as a round's header gives them: "EAX-01 to EAX-14", or with an en or
+ * em dash, a spaced hyphen or ".." between the ends.
+ */
+const ID_RANGE =
+  /(?<![A-Za-z0-9_-])([A-Z][A-Z0-9]*)-(\d+)(?:\s+to\s+|\s*[–—]\s*|\s*\.\.\s*|\s+-\s+)\1-(\d+)(?![A-Za-z0-9_])/g;
+/**
+ * Ids that a review's tables may list but that are not its findings: decisions (DEC-35) and
+ * status cards (CMS-36). Used when the README has no "Finding IDs" row to name its prefixes.
+ */
+const NOT_FINDING_PREFIXES: readonly string[] = ['DEC', 'CMS'];
+
+function prefixOf(id: string): string {
+  return id.slice(0, id.indexOf('-'));
+}
+/** Wider than any round has needed; a typo such as "to X-1000" is not expanded. */
+const MAX_RANGE = 200;
+
+/** Markdown down to its words: links to their text, no backticks or emphasis. */
+function plain(cell: string): string {
+  return cell
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_]/g, '')
+    .trim();
+}
+
+/** The ids a "Finding IDs" cell names, its ranges expanded. */
+function headerIds(cell: string): string[] {
+  const ids: string[] = [];
+  for (const [, prefix = '', from = '', to = ''] of cell.matchAll(ID_RANGE)) {
+    const first = Number(from);
+    const last = Number(to);
+    if (last < first || last - first > MAX_RANGE) continue;
+    for (let n = first; n <= last; n += 1)
+      ids.push(`${prefix}-${String(n).padStart(from.length, '0')}`);
+  }
+  return [...ids, ...[...cell.matchAll(ANY_ID)].map((m) => m[0])];
+}
+
+/** The round a review README belongs to: its folder under docs/reviews/. */
+export function roundOf(path: string): string | undefined {
+  const match = /^docs\/reviews\/([^/]+)\/README\.md$/.exec(path);
+  return match?.[1];
+}
+
+/**
+ * A review round after BACKFILLED_ROUNDS has a README.md: the outcome rule reads it, so a
+ * folder of reviewer reports without one would let its kept findings go unregistered.
+ * @param files the repository's files
+ */
+export function checkReviewFolders(files: Iterable<string>): string[] {
+  const folders = new Set<string>();
+  const withReadme = new Set<string>();
+  for (const path of files) {
+    const folder = /^docs\/reviews\/([^/]+)\//.exec(path)?.[1];
+    if (folder === undefined) continue;
+    folders.add(folder);
+    if (roundOf(path) === folder) withReadme.add(folder);
+  }
+  return [...folders]
+    .sort()
+    .filter((folder) => !BACKFILLED_ROUNDS.includes(folder) && !withReadme.has(folder))
+    .map(
+      (folder) =>
+        `${REVIEWS_DIR}${folder}/ has no README.md: add one that records the round, with an outcome table (columns ID, Reviewers, Our severity and Outcome, one finding per row, each outcome starting with Fixed, Accepted, Refuted or No change)`,
+    );
+}
+
+/**
+ * From the first review round after BACKFILLED_ROUNDS on, a round's README has an outcome
+ * table (columns ID and Outcome, one id per row); every finding id the README names in its
+ * "Finding IDs" row or in another table's ID column has a row there (of the prefixes that row
+ * names; without one, not DEC- or CMS- ids); each outcome starts with Fixed, Accepted, Refuted
+ * or No change, and one that starts with Fixed or Refuted keeps no part of the finding; and
+ * every Accepted or No change id is a residual's
+ * finding, or, when it touches a client decision, is named in the decisions register (D26).
+ * @param reviews the README.md of each folder under docs/reviews/
+ * @param decisions the text of docs/decisions-2026-11.md
+ */
+export function checkReviewOutcomes(
+  reviews: readonly Doc[],
+  register: Register,
+  decisions: string,
+): string[] {
+  const residualIds = new Set(register.residuals.flatMap((r) => r.findings));
+  const registered = (id: string) => residualIds.has(id) || carriesId(decisions, id);
+  const findings: string[] = [];
+  for (const review of reviews) {
+    const round = roundOf(review.path);
+    if (round === undefined || BACKFILLED_ROUNDS.includes(round)) continue;
+    const lines = review.text.split('\n');
+    // Every id the round names, with the line that first names it, and those with an outcome.
+    const named = new Map<string, number>();
+    const name = (ids: readonly string[], line: number) => {
+      for (const id of ids) if (!named.has(id)) named.set(id, line);
+    };
+    const withOutcome = new Set<string>();
+    let tables = 0;
+    const headerPrefixes = new Set<string>();
+    lines.forEach((line, index) => {
+      const row = cells(line);
+      if (row !== null && plain(row[0] ?? '').toLowerCase() === 'finding ids') {
+        const ids = headerIds(plain(row.slice(1).join(' ')));
+        for (const id of ids) headerPrefixes.add(prefixOf(id));
+        name(ids, index + 1);
+      }
+    });
+    // Another table's ID column may list decisions or cards beside the findings: the "Finding
+    // IDs" row says which prefixes are findings, and without one, DEC- and CMS- ids are not.
+    const isFinding = (id: string) =>
+      headerPrefixes.size > 0
+        ? headerPrefixes.has(prefixOf(id))
+        : !NOT_FINDING_PREFIXES.includes(prefixOf(id));
+    for (let index = 0; index + 1 < lines.length; index += 1) {
+      const header = cells(lines[index] ?? '')?.map((cell) => plain(cell).toLowerCase());
+      const separator = cells(lines[index + 1] ?? '');
+      if (header === undefined || separator === null || !separator.every((c) => /^:?-+:?$/.test(c)))
+        continue;
+      const idColumn = header.indexOf('id');
+      const outcomeColumn = header.indexOf('outcome');
+      if (idColumn < 0) continue;
+      if (outcomeColumn >= 0) tables += 1;
+      for (let row = index + 2; row < lines.length; row += 1) {
+        const rowCells = cells(lines[row] ?? '');
+        if (rowCells === null) break;
+        const id = plain(rowCells[idColumn] ?? '');
+        if (outcomeColumn < 0) {
+          name([...id.matchAll(ANY_ID)].map((m) => m[0]).filter(isFinding), row + 1);
+          continue;
+        }
+        const at = `${review.path}:${row + 1}`;
+        const outcome = plain(rowCells[outcomeColumn] ?? '');
+        if (!ONE_ID.test(id)) {
+          findings.push(
+            `${at}: the ID cell "${id}" must hold one finding id: give each finding its own row`,
+          );
+          continue;
+        }
+        withOutcome.add(id);
+        const word = OUTCOME_WORDS.exec(outcome)?.[1];
+        if (word === undefined) {
+          findings.push(
+            `${at}: the outcome "${outcome}" of ${id} must start with Fixed, Accepted, Refuted or No change`,
+          );
+          continue;
+        }
+        const keptWords =
+          word === 'Fixed' ? KEPT_AFTER_FIXED : word === 'Refuted' ? KEPT_AFTER_REFUTED : undefined;
+        const kept = keptWords?.exec(outcome.slice(word.length))?.[1];
+        if (kept !== undefined) {
+          findings.push(
+            `${at}: the outcome of ${id} starts with ${word} but keeps part of it ("${kept}"): give the kept part its own id and row (${id}a), or start the cell with Accepted and register ${id} in ${CONTROLS_PATH}`,
+          );
+        } else if ((word === 'Accepted' || word === 'No change') && !registered(id)) {
+          findings.push(
+            `${at}: ${word === 'Accepted' ? 'accepts' : 'keeps with no change'} ${id}, which the residuals of ${CONTROLS_PATH} do not list: register it there with this line as its source, or, if it touches a client decision, name ${id} in that decision's row of ${DECISIONS_PATH} (D26)`,
+          );
+        }
+      }
+    }
+    if (tables === 0) {
+      findings.push(
+        `${review.path}: no outcome table: add one with the columns ID, Reviewers, Our severity and Outcome, one finding per row, each outcome starting with Fixed, Accepted, Refuted or No change`,
+      );
+      continue;
+    }
+    for (const [id, line] of named) {
+      if (!withOutcome.has(id)) {
+        findings.push(
+          `${review.path}:${line}: ${id} has no row in the outcome table: add one starting with Fixed, Accepted, Refuted or No change`,
+        );
+      }
+    }
+  }
+  return findings;
+}

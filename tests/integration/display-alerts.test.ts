@@ -179,7 +179,7 @@ describe('e-mail alerts for screens', () => {
     expect(mailFor('Alert repaired')).toHaveLength(1);
   });
 
-  it('sends the reporting-again e-mail once a re-paired screen’s new player has reported', async () => {
+  it('sends the reporting-again e-mail once a re-paired screen’s new player has reported (round 8, EAX-04)', async () => {
     const screen = await reportingScreen('Alert swapped');
     await later(async () => {
       await check();

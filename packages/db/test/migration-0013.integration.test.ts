@@ -544,7 +544,7 @@ describe('display names', () => {
 describe('the last active Owner', () => {
   const lastOwner = { code: PG.restrict, constraint: 'membership_last_owner' };
 
-  it('cannot be demoted or removed, one change or several, concurrent or not', async () => {
+  it('cannot be demoted or removed, one change or several, concurrent or not (round 6, RCU-03)', async () => {
     const org = await createOrg(clients().migrator, 'Last owner');
     const first = org.membershipId;
     const editor = await addMember(org.orgId, 'editor');

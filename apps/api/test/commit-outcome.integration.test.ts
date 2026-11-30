@@ -1323,7 +1323,7 @@ for (const [route, entry] of Object.entries(TABLE)) {
  * The behaviour is kept; what is held here is that the answer and the log line are true in each
  * case. The log is read through `capturedLogs`, the production logger writing into an array.
  */
-describe('the sign-out catch-all says what happened, in its answer and its log line', () => {
+describe('the sign-out catch-all says what happened, in its answer and its log line (CX-01)', () => {
   const NOT_AUDITED = 'sign-out was not audited; the session was ended anyway';
   const COMMITTED_OR_ENDED_ELSEWHERE =
     'sign-out did not confirm its COMMIT and no live session was left to end: it committed, with its audit row, or another request ended the session; nothing was ended without an audit row';

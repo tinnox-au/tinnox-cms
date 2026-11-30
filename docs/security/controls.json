@@ -1,0 +1,843 @@
+{
+  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\", \"ci-step\" (with \"step\"), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart) or \"none\" (with \"owner\" and \"reason\"). \"residuals\": what review rounds accepted and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it), optionally \"controls\" and \"threats\", and a \"guard\" (a test file and the exact title of a test or describe block that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. A residual that touches a client decision goes to docs/decisions-2026-11.md instead.",
+  "controls": [
+    {
+      "id": "B1",
+      "title": "Identity: OIDC with PKCE and provider MFA, no password of our own",
+      "threats": [
+        "T11",
+        "T17"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B2",
+      "title": "Sessions: expiry, sign-out, cookie attributes and CSRF",
+      "threats": [
+        "T6",
+        "T10"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B3",
+      "title": "Production start-up refuses development settings",
+      "threats": [
+        "T16"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B4",
+      "title": "Organisation isolation under row-level security",
+      "threats": [
+        "T2"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B5",
+      "title": "Pairing: random, expiring, one-time codes and an atomic claim",
+      "threats": [
+        "T3"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B6",
+      "title": "Device access: a revocable credential per player",
+      "threats": [
+        "T7",
+        "T8"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B7",
+      "title": "Private media and signed URLs",
+      "threats": [
+        "T4",
+        "T8"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B8",
+      "title": "Upload validation in an isolated worker",
+      "threats": [
+        "T1"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B9",
+      "title": "Web and API hardening",
+      "threats": [
+        "T5",
+        "T6",
+        "T15"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B10",
+      "title": "Secrets: nothing committed",
+      "threats": [],
+      "proof": "ci-step",
+      "step": "npm run scan:secrets"
+    },
+    {
+      "id": "B11",
+      "title": "Audit of security-relevant actions",
+      "threats": [
+        "T12",
+        "T14"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B12",
+      "title": "Supply chain: pinned dependencies, audit and CI",
+      "threats": [
+        "T13"
+      ],
+      "proof": "ci-step",
+      "step": "npm run audit"
+    },
+    {
+      "id": "B13",
+      "title": "Recovery: backup and restore of the database and media",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "B14",
+      "title": "Players are untrusted: reports validated, never authorising",
+      "threats": [
+        "T7"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B15",
+      "title": "Threat model kept to the build",
+      "threats": [],
+      "proof": "manual",
+      "owner": "Michael",
+      "lastVerified": "2026-11-23",
+      "reviewBy": "2027-02-21"
+    },
+    {
+      "id": "B16",
+      "title": "Application roles, decided before any lookup",
+      "threats": [
+        "T17"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B17",
+      "title": "E-mail alerts for screens",
+      "threats": [
+        "T2",
+        "T6",
+        "T12",
+        "T15"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B18",
+      "title": "Player updates: checked before they are shown, all or nothing",
+      "threats": [
+        "T9"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "F1",
+      "title": "Holistic secure organisation",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Organisational: no security owner, risk register or policy is named yet"
+    },
+    {
+      "id": "F2",
+      "title": "Early and sustained security",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "F3",
+      "title": "Secure product development",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "F4",
+      "title": "Testing, positive and negative, against the threat model",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "F5",
+      "title": "Continuous assurance after release",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Not done beyond the written process and the CI checks: no disclosure channel, monitoring or patch commitments"
+    },
+    {
+      "id": "F6",
+      "title": "Secure deprecation",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S1",
+      "title": "Segregated environments",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S2",
+      "title": "Authoritative source and issue tracking",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Repository settings (branch protection, reviews, access) are not inspected here; TINNOX confirms them"
+    },
+    {
+      "id": "S3",
+      "title": "Security requirements and design decisions documented",
+      "threats": [],
+      "proof": "none",
+      "owner": "Michael",
+      "reason": "Documents only: they stay current when each change updates them, which review checks"
+    },
+    {
+      "id": "S4",
+      "title": "Policy, roles and skills",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Organisational, not done"
+    },
+    {
+      "id": "S5",
+      "title": "Secure by Design and Secure by Default",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "As F1 to F6; this row adds nothing of its own"
+    },
+    {
+      "id": "S6",
+      "title": "Threat modelling reviewed against the as-built software",
+      "threats": [],
+      "proof": "manual",
+      "owner": "Michael",
+      "lastVerified": "2026-11-23",
+      "reviewBy": "2027-02-21"
+    },
+    {
+      "id": "S7",
+      "title": "Secure programming practices: strict types and lint",
+      "threats": [],
+      "proof": "ci-step",
+      "step": "npm run lint"
+    },
+    {
+      "id": "S8",
+      "title": "No default credentials",
+      "threats": [],
+      "proof": "ci-step",
+      "step": "npm run scan:secrets"
+    },
+    {
+      "id": "S9",
+      "title": "Roles, permission changes and re-authentication",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S10",
+      "title": "Event logs, with sensitive data kept out",
+      "threats": [
+        "T12"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "S11",
+      "title": "Hardening guidance and end-of-life procedures",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Not produced for M0; needed before external release"
+    },
+    {
+      "id": "S12",
+      "title": "Signed executables and updates",
+      "threats": [],
+      "proof": "none",
+      "owner": "Michael",
+      "reason": "Not applicable to a hosted web application in M0; the per-asset hash check of the player is B18"
+    },
+    {
+      "id": "S13",
+      "title": "Software artefacts: pinned, audited, scanned for secrets",
+      "threats": [],
+      "proof": "ci-step",
+      "step": "npm run audit"
+    },
+    {
+      "id": "S14",
+      "title": "Build solution: CI on every push and pull request",
+      "threats": [],
+      "proof": "ci-step",
+      "step": ".github/workflows/ci.yml"
+    },
+    {
+      "id": "S15",
+      "title": "Software and cryptographic bills of materials; build provenance",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Not produced"
+    },
+    {
+      "id": "S16",
+      "title": "Network API authentication, authorisation and logging",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S17",
+      "title": "Input handling with strict schemas",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S18",
+      "title": "File uploads restricted to specific types",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S19",
+      "title": "Database interaction: parameterised SQL only",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S20",
+      "title": "Security testing beyond the negative tests",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "No static or dynamic analysis and no independent review; the negative tests are those of B1 to B17"
+    },
+    {
+      "id": "S21",
+      "title": "Vulnerability disclosure and resolution",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Not done: policy, contact point and security.txt are needed before an internet-facing release"
+    },
+    {
+      "id": "S22",
+      "title": "Assessment against OWASP standards",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "No formal assessment against OWASP ASVS or the API Security Top 10"
+    },
+    {
+      "id": "S23",
+      "title": "Session cookies and server-side sessions",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S24",
+      "title": "Single logout",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S25",
+      "title": "Response headers",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S26",
+      "title": "HTTPS only outside loopback development",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "S27",
+      "title": "Output encoding",
+      "threats": [
+        "T5"
+      ],
+      "proof": "ci-step",
+      "step": "npm run lint"
+    },
+    {
+      "id": "E1",
+      "title": "Patch applications",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Needs TINNOX input: who patches developer and operations machines, and how quickly"
+    },
+    {
+      "id": "E2",
+      "title": "Patch operating systems",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Needs TINNOX input"
+    },
+    {
+      "id": "E3",
+      "title": "Multi-factor authentication for organisational accounts",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Needs TINNOX input for organisational accounts; the product's own MFA is B1"
+    },
+    {
+      "id": "E4",
+      "title": "Restrict administrative privileges",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Needs TINNOX input"
+    },
+    {
+      "id": "E5",
+      "title": "Application control",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Deferred to the hardware phase"
+    },
+    {
+      "id": "E6",
+      "title": "Restrict Microsoft Office macros",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Needs TINNOX input; no relation to the CMS code"
+    },
+    {
+      "id": "E7",
+      "title": "User application hardening",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Deferred"
+    },
+    {
+      "id": "E8",
+      "title": "Regular backups",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "No schedule and no deployment; the local procedure and its test are B13"
+    },
+    {
+      "id": "P1",
+      "title": "Governance, culture and training",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Organisational, not done"
+    },
+    {
+      "id": "P2",
+      "title": "Internal policies, procedures and systems",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Policies are TINNOX's to adopt; the backup procedure and its test are B13"
+    },
+    {
+      "id": "P3",
+      "title": "ICT security",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "As sections 1 to 3 of the matrix; this row adds nothing of its own"
+    },
+    {
+      "id": "P4",
+      "title": "Access security",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "P5",
+      "title": "Third-party providers",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Provider review before any hosted deployment, the e-mail provider included"
+    },
+    {
+      "id": "P6",
+      "title": "Data breaches",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Incident runbook not rehearsed and no named owner"
+    },
+    {
+      "id": "P7",
+      "title": "Physical security",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "Not applicable to the local prototype"
+    },
+    {
+      "id": "P8",
+      "title": "Destruction and de-identification",
+      "threats": [],
+      "proof": "test"
+    },
+    {
+      "id": "P9",
+      "title": "Standards",
+      "threats": [],
+      "proof": "none",
+      "owner": "TINNOX (control matrix section 5)",
+      "reason": "No standard adopted or assessed"
+    }
+  ],
+  "residuals": [
+    {
+      "findings": [
+        "CX-01"
+      ],
+      "reason": "A sign-out whose audited transaction fails still ends the session, in a statement of its own with no audit row: ending a session is the safe direction. The log line names the member and organisation and says whether that statement ended a session (control matrix, single logout row).",
+      "owner": "Michael",
+      "acceptedBy": "the round 1 fixes; kept by Michael on 2026-11-25",
+      "acceptedOn": "2026-11-17",
+      "source": "docs/reviews/2026-11-16-backend-round-1/README.md:155",
+      "controls": [
+        "B11",
+        "S24"
+      ],
+      "threats": [
+        "T12"
+      ],
+      "guard": {
+        "file": "apps/api/test/commit-outcome.integration.test.ts",
+        "title": "the sign-out catch-all says what happened, in its answer and its log line (CX-01)"
+      }
+    },
+    {
+      "findings": [
+        "SCU-02"
+      ],
+      "reason": "tinnox_app can change its own role defaults, and PostgreSQL does not let that be revoked. The API sends its timeouts and row_security=on at connection start-up, so such a change reaches only clients that set none, such as psql (control matrix B4).",
+      "owner": "Michael",
+      "acceptedBy": "the round 3 fixes (question 5 of the round)",
+      "acceptedOn": "2026-11-18",
+      "source": "docs/reviews/2026-11-17-security-round-3/README.md:210",
+      "controls": [
+        "B4"
+      ],
+      "threats": [
+        "T2"
+      ],
+      "guard": {
+        "file": "packages/db/test/rls.integration.test.ts",
+        "title": "keeps its timeouts and row security on new connections when it changes its own defaults (round 3, SCU-02)"
+      }
+    },
+    {
+      "findings": [
+        "UTX-04"
+      ],
+      "reason": "An upload whose answer was lost is shown as not confirmed and counted apart (D21); \"Upload again\" after a lost answer that did commit stores the file a second time, which the operator can delete. Any automatic or resumable retry needs an Idempotency-Key first.",
+      "owner": "Michael",
+      "acceptedBy": "the PR 29 review; kept as D21 of the adoption plan",
+      "acceptedOn": "2026-11-19",
+      "source": "docs/reviews/2026-11-19-pr29-review/README.md:22",
+      "controls": [
+        "B8"
+      ],
+      "guard": {
+        "file": "apps/portal/src/features/media/library/useUploadQueue.test.tsx",
+        "title": "the upload queue (UTX-04, D21)"
+      }
+    },
+    {
+      "findings": [
+        "UTX-06"
+      ],
+      "reason": "Some notices mount their live region already filled, so a screen reader may not announce them. Left for the screen-reader listening pass (status card CMS-6), which the manual test plan lists as not covered.",
+      "owner": "Michael",
+      "acceptedBy": "the PR 29 review (deferred to the screen-reader pass)",
+      "acceptedOn": "2026-11-19",
+      "source": "docs/reviews/2026-11-19-pr29-review/README.md:24",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-24"
+      ],
+      "reason": "No fresh sign-in before Owner-level actions: a stolen Owner session can promote, demote, remove or sign out other Owners and Admins, every step audited. To be done before the first external customer. It is listed in the Deferred table of docs/portal-v2/stage-c-roles-decision.md, the detail of DEC-35, but none of the choices Michael made there (the four roles and D1 to D7) decides it either way, so it is an engineering residual registered here, not a client decision for the decisions register (D26).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, with the stage C decision record (Deferred)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:68",
+      "controls": [
+        "B16",
+        "S9"
+      ],
+      "threats": [
+        "T17"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-25"
+      ],
+      "reason": "After a cut-off a member signs in again only if the provider sends auth_time and honours prompt=login; without auth_time they cannot sign in again. Whether the production provider does is unverified (control matrix B1).",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:69",
+      "controls": [
+        "B1"
+      ],
+      "threats": [
+        "T11"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-26"
+      ],
+      "reason": "Routine provisioning runs as tinnox_migrator from a controlled host, the guards exempt session_user = 'tinnox_migrator', and the two staff ids are typed, not proven. A dedicated provisioning role is deferred. It is listed in the Deferred table of docs/portal-v2/stage-c-roles-decision.md, the detail of DEC-35, but none of the choices Michael made there (the four roles and D1 to D7) decides it either way, so it is an engineering residual registered here, not a client decision for the decisions register (D26).",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:70",
+      "threats": [
+        "T14"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-27"
+      ],
+      "reason": "tinnox_definer has a script-only cross-organisation read of invite names and work e-mail addresses and UPDATE (status) on member_invite, used by provision-member only; invited_by is granted and no definer query reads it.",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:71",
+      "controls": [
+        "B4"
+      ],
+      "threats": [
+        "T2"
+      ],
+      "guard": {
+        "file": "packages/db/test/catalogue.integration.test.ts",
+        "title": "every grant to tinnox_definer carries its reason (SCR-27)"
+      }
+    },
+    {
+      "findings": [
+        "SCR-29"
+      ],
+      "reason": "A removed member's sign-in attempt is recorded only as an anonymous unscoped event, which the organisation's Owners cannot see (control matrix B11).",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:73",
+      "controls": [
+        "B11"
+      ],
+      "threats": [
+        "T12"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-30"
+      ],
+      "reason": "A read already in flight when a role is lowered finishes under the old role: the people list, invite e-mail addresses, the full audit log (control matrix B16).",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:74",
+      "controls": [
+        "B16"
+      ],
+      "threats": [
+        "T17"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-31"
+      ],
+      "reason": "auth_time, from the provider's clock, is compared with the cut-off, from the database's clock, so a provider clock running ahead lets a slightly older sign-in through; the hosts need synchronised time (control matrix B1).",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:75",
+      "controls": [
+        "B1"
+      ],
+      "threats": [
+        "T11"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-32"
+      ],
+      "reason": "A refusal that changed nothing writes its audit row in a transaction of its own after the rollback (recordRefusal), not on the transaction of the refused change: there is no change for it to commit with.",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:76",
+      "controls": [
+        "B11",
+        "B16"
+      ],
+      "threats": [
+        "T12"
+      ],
+      "guard": {
+        "file": "apps/api/src/auth/refusal.test.ts",
+        "title": "a refusal recorded on its own (SCR-32, D2)"
+      }
+    },
+    {
+      "findings": [
+        "SCR-33"
+      ],
+      "reason": "A push refused part-way, by a lowered role, ended sessions or a screen deleted meanwhile, answers 403, 401 or 404 without the per-screen results so far; the screens already pushed stay pushed and audited (a // shortcut: in apps/api/src/routes/push.ts).",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:77",
+      "controls": [
+        "B16"
+      ],
+      "threats": [
+        "T17"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "SCR-35"
+      ],
+      "reason": "The Users page's \"Signed in\" column shows the first sign-in date; a \"Last sign-in\" column is deferred. It is listed in the Deferred table of docs/portal-v2/stage-c-roles-decision.md, the detail of DEC-35, but none of the choices Michael made there (the four roles and D1 to D7) decides it either way, so it is an engineering residual registered here, not a client decision for the decisions register (D26).",
+      "owner": "Michael",
+      "acceptedBy": "the stage C review (a known residual)",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-review/README.md:79",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "RCU-03"
+      ],
+      "reason": "The HTTP last-Owner test injects the database's refusal, because 409 last_owner cannot be reached through the API in any interleaving; the trigger itself, concurrent demotions included, is tested in the database.",
+      "owner": "Michael",
+      "acceptedBy": "the round 6 outcome (no change), kept by its follow-up review",
+      "acceptedOn": "2026-11-20",
+      "source": "docs/reviews/2026-11-20-stage-c-roles-round-6/README.md:45",
+      "controls": [
+        "B16"
+      ],
+      "threats": [
+        "T17"
+      ],
+      "guard": {
+        "file": "packages/db/test/migration-0013.integration.test.ts",
+        "title": "cannot be demoted or removed, one change or several, concurrent or not (round 6, RCU-03)"
+      }
+    },
+    {
+      "findings": [
+        "EAX-04"
+      ],
+      "reason": "An offline episode of a re-paired screen closes without an e-mail until the new player reports; once it has, the reporting-again e-mail is sent, as the spec now says (stage-c-alerts.md row 22).",
+      "owner": "Michael",
+      "acceptedBy": "Michael (round 8 outcome)",
+      "acceptedOn": "2026-11-21",
+      "source": "docs/reviews/2026-11-21-email-alerts-round-8/README.md:56",
+      "controls": [
+        "B17"
+      ],
+      "threats": [
+        "T7"
+      ],
+      "guard": {
+        "file": "tests/integration/display-alerts.test.ts",
+        "title": "sends the reporting-again e-mail once a re-paired screen’s new player has reported (round 8, EAX-04)"
+      }
+    },
+    {
+      "findings": [
+        "EAX-05"
+      ],
+      "reason": "Alert settings and registrations are read once per run: a change during the run applies from the next run, and the claim checks again only the report time (a // shortcut: in apps/api/src/alerts.ts and the spec's shortcut list).",
+      "owner": "Michael",
+      "acceptedBy": "Michael (round 8 outcome)",
+      "acceptedOn": "2026-11-21",
+      "source": "docs/reviews/2026-11-21-email-alerts-round-8/README.md:57",
+      "controls": [
+        "B17"
+      ],
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "EAX-10"
+      ],
+      "reason": "A portal tab opened before a release that changes a strict answer can fail until it is reloaded. Since step 44a a tab learns that another build is served and offers a reload; a tab opened before that release never shows the notice, and one opened before step 41c gets 400 on the playlist, schedule and layout saves until reloaded. The release note says to reload open tabs.",
+      "owner": "Michael",
+      "acceptedBy": "Michael (round 8 outcome)",
+      "acceptedOn": "2026-11-21",
+      "source": "docs/reviews/2026-11-21-email-alerts-round-8/README.md:62",
+      "guard": {
+        "file": "apps/portal/src/hooks/useNewerBuild.test.tsx",
+        "title": "useNewerBuild (EAX-10)"
+      }
+    },
+    {
+      "findings": [
+        "EAX-13"
+      ],
+      "reason": "Development setup rewrites SMTP_HOST, SMTP_PORT and MAIL_FROM to Mailpit on every run, as its header and .env.example say; to try another relay, set it in the shell.",
+      "owner": "Michael",
+      "acceptedBy": "Michael (round 8 outcome)",
+      "acceptedOn": "2026-11-21",
+      "source": "docs/reviews/2026-11-21-email-alerts-round-8/README.md:65",
+      "reviewBy": "2027-02-26"
+    }
+  ]
+}
