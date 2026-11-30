@@ -133,6 +133,8 @@ describe('a marker removed while the page holds unsaved changes (UTX-05)', () =>
     await screen.getByRole('button', { name: 'Rename' }).click();
     await expect.element(screen.getByText('Editing Foyer')).toBeVisible();
     // The router has taken the blocker (useBlocker registers it from its effects).
+    // No state to wait on (TST-4): as in DraftLeaveGuard.test.tsx, the router shows no sign that
+    // it has taken the blocker.
     await settle();
     await expect.element(screen.getByTestId('router-search')).toHaveTextContent('?mark=yes');
 

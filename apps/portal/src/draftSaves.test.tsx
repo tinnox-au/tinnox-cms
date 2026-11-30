@@ -81,8 +81,12 @@ const SOURCES = import.meta.glob<string>('./**/*.{ts,tsx}', {
 
 /** The hook itself, which declares `useDraftSave` and names it in its messages. */
 const HOOK_FILE = 'hooks/useDraftSave.ts';
-const HOOK_CALL = /\buseDraftSave\(/g;
-const NAMED_HOOK_CALL = /\bconst (\w+) = useDraftSave\(/g;
+// A call may carry type arguments (`useDraftSave<S, D, A>({`), which a bare `useDraftSave(` misses
+// and would drop the file from the held-save cases (TST-7 of the group E review).
+const HOOK_CALL = /\buseDraftSave(?:<[^()]*>)?\(/g;
+const NAMED_HOOK_CALL = /\bconst (\w+) = useDraftSave(?:<[^()]*>)?\(/g;
+/** An import under another name: the calls above would not find it. */
+const RENAMED_IMPORT = /\buseDraftSave\s+as\s+\w+/;
 
 /**
  * The source files, from apps/portal/src, that call `useDraftSave` (not tests, not the hook),
@@ -113,8 +117,8 @@ function hookFiles(): Map<string, { readonly calls: number; readonly forms: read
  */
 function savedAtOpening(file: string, form: string): boolean {
   const text = SOURCES[`./${file}`] ?? '';
-  const call = text.indexOf(`const ${form} = useDraftSave(`);
-  if (call < 0) return false;
+  const call = new RegExp(`\\bconst ${form} = useDraftSave(?:<[^()]*>)?\\(`).exec(text)?.index;
+  if (call === undefined) return false;
   const saved = /\bsaved: (\w+)(\()?/.exec(text.slice(call));
   if (saved === null) return false;
   const [, name = '', called] = saved;
@@ -236,6 +240,7 @@ async function tryToChange(row: DraftSaveCase, screen: RenderResult): Promise<vo
   const control = row.field(screen).element();
   if (control.matches(':disabled') || control.closest('[aria-disabled="true"]') !== null) return;
   await row.changeAgain(screen);
+  // No state to wait on (TST-4): a control that takes no input shows no sign of having refused it.
   await settle();
 }
 
@@ -416,6 +421,20 @@ async function rereadAnswered(row: DraftSaveCase): Promise<void> {
 const keysOf = (args: readonly unknown[]) => Object.keys(bodyOf(args, 1)).sort();
 
 describe('every form that saves through useDraftSave has a row (step 41)', () => {
+  it('TST-7: the calls are found with type arguments, and no file imports the hook under another name', () => {
+    expect('useDraftSave<S, D, A>({'.match(HOOK_CALL)).toHaveLength(1);
+    expect('const form = useDraftSave<A, B>({'.match(NAMED_HOOK_CALL)).toHaveLength(1);
+    expect('useDraftSaveNow({'.match(HOOK_CALL)).toBeNull();
+    const renamed = Object.entries(SOURCES)
+      .filter(([path]) => !/\.test(-support)?\.tsx?$/.test(path))
+      .filter(([, text]) => RENAMED_IMPORT.test(text))
+      .map(([path]) => path);
+    expect(
+      renamed,
+      'these files import useDraftSave under another name, so the held-save cases (this file) cannot find their calls: import it as useDraftSave',
+    ).toEqual([]);
+  });
+
   it('D24: WHOLE_DOCUMENT_METHODS names every method of the API client that replaces a stored version', () => {
     // Checked by `npm run typecheck`, as PATCH_METHODS is below.
     expectTypeOf<(typeof WHOLE_DOCUMENT_METHODS)[number]>().toEqualTypeOf<WholeDocumentMethod>();
@@ -669,7 +688,9 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
       await expect.element(screen.getByText(/every save is refused until you load/)).toBeVisible();
       expect(row.read(screen)).toBe(submitted);
       expect(row.unsaved(screen)).toBe(true);
-      // Nothing is read again by itself: the next save would then name the newer version.
+      // Nothing is read again by itself: the next save would then name the newer version. No state
+      // to wait on (TST-4): the banner above is the answer's whole effect, and a read that came
+      // from it would be started in the same turn.
       await settle();
       expect(rereadCount(row)).toBe(reads);
 
@@ -906,7 +927,10 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
           })
           .toBeGreaterThan(reads);
       }
-      await settle();
+      // Wait for the re-read to answer and the page to draw it (TST-4), the last thing a lost
+      // answer sets going; only a form with no endpoint to read has nothing to wait for.
+      if (row.rereads !== null && typeof row.rereads !== 'string') await rereadAnswered(row);
+      else await settle();
       // Nothing was sent again by itself: a write without an Idempotency-Key could run twice.
       expect(held.all()).toHaveLength(1);
       await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
@@ -958,6 +982,8 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     // More than once: Chromium closes the element itself on a second Escape (ModalSurface).
     for (let press = 0; press < 3; press += 1) {
       await userEvent.type(dialog, '{Escape}', { skipClick: true });
+      // No state to wait on (TST-4): a refused Escape leaves the dialog as it was, and Chromium's
+      // close happens in a task after the key.
       await settle();
       expect(dialog.open, message).toBe(true);
     }
@@ -978,8 +1004,11 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
 
     const save = sent();
     save.answer(row.answer(save.args));
+    // The answer's one effect that is seen is the push plan's refresh: wait for it where the row
+    // has one (TST-4). A row with none has no state to wait on, and takes two turns.
+    if (row.refreshesPush) await expect.poll(() => refreshPush.mock.calls.length).toBe(1);
     await settle();
-    await settle();
+    if (!row.refreshesPush) await settle();
     // No toast and no way back to the page: the page's part of the answer was dropped.
     expect(toasts(screen)).toBe('');
     await expect.element(screen.getByText('Somewhere else')).toBeVisible();

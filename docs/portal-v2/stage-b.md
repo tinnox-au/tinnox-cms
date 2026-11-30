@@ -1,5 +1,7 @@
 # Portal v2, stage B: build spec
 
+> Historical record (note added 2026-11-30, step 42 review of the poteto adoption plan): this spec names `useLeaveGuard`, which step 41a removed. Leave protection is now the required `drafts` of `EditorPage` plus `useDraftSave`; read the "Since 2026-11-30" notes for what changed.
+
 Date: 2026-11-16 (slice 3 added 2026-11-17, slice 4 on 2026-11-18). Stage B is built in slices. Slice 1 (playback options, time rules, rotation, image thumbnails), slice 2 (built-in apps), slice 3 (schedules) and slice 4 (layouts) are specified below, each with its as-built table. Read `README.md` in this folder first. The build follows the "ponytail" rule: the least new code that fully solves the task; every known limit is marked in code with a `shortcut:` comment.
 
 ## Stage B, slice 1: playback options, time rules, rotation, image thumbnails

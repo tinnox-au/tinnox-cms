@@ -178,6 +178,9 @@ export interface DraftSaveCase {
    */
   readonly patch?: {
     readonly sends: readonly string[];
+    // Not held (TST-7 of the group E review): `other` is optional and nothing requires it of a
+    // PATCH form with more than one field, so a row that leaves it out is simply not tried in the
+    // two-tab case. A form with several fields gives it; a reviewer checks that it does.
     readonly other?: {
       readonly change: (screen: RenderResult) => Promise<void>;
       readonly sends: readonly string[];

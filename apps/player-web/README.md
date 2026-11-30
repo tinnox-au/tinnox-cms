@@ -64,7 +64,7 @@ src/platform    Browser implementations of the interfaces in core/types.ts
   media.ts        SHA-256 (WebCrypto), decode probes
   leader.ts       one-tab-at-a-time guard
 src/ui          DOM: the stage (presenter), information screens, diagnostics
-sw/sw.ts        Service worker: offline player shell only
+sw/             Service worker (sw.ts) and its helpers (deadline.ts, navigation.ts): offline player shell only
 build/          Vite plugin: CSP origin and the service worker's file list
 ```
 
@@ -221,7 +221,10 @@ and up when the main loop adopts a new publication, and hands every zone a versi
 own run (`manifestZones`), so the playback and time-rule code has no zone branches.
 `core/session.ts` (`PlaybackSession`) is the only place the main loop and the zone set are built
 (lint, `NO_LOOSE_PLAYBACK`), and its `wake()` is the only wake: an activation, also a repair of
-the publication already playing, wakes the main loop and every zone (LYX-02). The stage lays its
+the publication already playing, ends the main loop's idle wait or a still's or an app's hold and
+wakes the zones with it (LYX-02). A video is never cut: while the main zone plays one, the
+zones are woken only for a repair, and a new publication reaches them when the main zone adopts
+it after the video. The stage lays its
 boxes out with the pure `layoutBoxes` of `core/layout-boxes.ts`, each zone in the scale of the
 canvas its own view was planned for (LYX-01). The main zone
 speaks for the screen (phase, slates, heartbeat `activeItemIndex`, garbage collection on a change
@@ -410,14 +413,15 @@ deleted at every start.
 
 ### Service worker
 
-Registered only in a production build. Hand-written, no library, no imports.
+Registered only in a production build. Hand-written, no library; it imports only its own
+helpers in `sw/` (`deadline.ts`, `navigation.ts`), which the build inlines into one script.
 
 - **Precache:** the files listed by the build (`index.html`, the script, the stylesheet),
   in a cache named after a hash of their contents. Installation is atomic: if one file
   cannot be fetched, the old worker stays.
-- **Navigation:** network first with a 4 s limit, then the cached `index.html`. This is
-  what makes a reload work offline.
-- **Shell files:** cache first.
+- **Navigation:** network first with a 4 s limit on the whole answer, body included, then
+  the cached `index.html`. This is what makes a reload work offline.
+- **Shell files:** cache first; on a miss, the network with a 30 s deadline.
 - **Everything else:** not handled. Requests to another origin (the API, media
   downloads) are never touched, so API responses, signed URLs and the device token never
   pass through the worker or its cache. Only `GET` requests on the shell list are ever
@@ -542,7 +546,8 @@ fakes for the state store, the asset store, the API and the presenter, plus
 
 **Not covered by unit tests,** because they need a real browser: `DomPresenter` (layout,
 layer swap, object URL release), the decode probes, `CacheAssetStore`, the Web Locks and
-BroadcastChannel guard, the service worker, and `app.ts` (wiring, reset, revocation
+BroadcastChannel guard, the service worker's event wiring (its deadline and navigation helpers
+have unit tests in `sw/`), and `app.ts` (wiring, reset, revocation
 cleanup). These belong to the Playwright end-to-end tests in `tests/`. Stable hooks for
 them: `html[data-player-phase]`, and `data-testid` values `pairing-code`,
 `slate-display-name`, `slate-detail`, `canvas`, `content`, `active-layer` (with `data-kind` and, for an app, `data-app-type`),

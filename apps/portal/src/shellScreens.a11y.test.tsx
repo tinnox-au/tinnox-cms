@@ -13,7 +13,7 @@ import type { ReactElement } from 'react';
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router-dom';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import type { Locator } from 'vitest/browser';
+import { page, type Locator } from 'vitest/browser';
 import {
   emulateColorScheme,
   expectAccessible,
@@ -29,8 +29,10 @@ import { PAGE_SCAN_NAMES } from './pageScans.test-support.tsx';
 import { WithSession } from './session/session.test-support.tsx';
 import type { OUTSIDE_ROUTE_TABLE } from './routes.manifest.ts';
 import { NEW_BUILD_WORDS, NewBuildNotice } from './shell/NewBuildNotice.tsx';
+import { PageHeader } from './shell/PageHeader.tsx';
 import { RequirePermission } from './shell/RequirePermission.tsx';
 import { ShellContext, type ShellContextValue } from './shell/ShellContext.ts';
+import { UnsavedWorkContext } from './shell/UnsavedWork.ts';
 import * as ShellScreens from './shell/Screens.tsx';
 import './styles/index.css';
 
@@ -258,6 +260,8 @@ const SCHEMES = ['light', 'dark'] as const;
  * outside the page's own `<main>`, so it is scanned shown, beside a page with a landmark.
  */
 const NEW_BUILD_SCAN = 'new build notice';
+/** The same notice above a long page scrolled down, with the sticky header under it (FE-3). */
+const NEW_BUILD_SCROLLED_SCAN = 'new build notice, scrolled page';
 
 /** Every scan's name, in both schemes, as the allow-list names it (without the prefix). */
 const SCAN_NAMES = [
@@ -265,6 +269,7 @@ const SCAN_NAMES = [
     scans.flatMap((scan: Scan) => SCHEMES.map((scheme) => `${scan.name} (${scheme})`)),
   ),
   ...SCHEMES.map((scheme) => `${NEW_BUILD_SCAN} (${scheme})`),
+  ...SCHEMES.map((scheme) => `${NEW_BUILD_SCROLLED_SCAN} (${scheme})`),
 ];
 
 let before = '';
@@ -343,4 +348,100 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
       await expectAccessible(`${NEW_BUILD_SCAN} (${scheme})`);
     });
   }
+
+  /**
+   * The shell's column with the notice, the real page header and a page far taller than the
+   * frame, as the shell lays them out (FE-3 of the group E review).
+   */
+  const noticeOverLongPage = (
+    <ShellContext value={SHELL}>
+      <div className="tx-shell tx-shell--drawer">
+        <div className="tx-shell__column">
+          <NewBuildNotice
+            source={{ own: '0123456789ab', load: () => Promise.resolve('ba9876543210') }}
+            onReload={() => undefined}
+          />
+          <PageHeader title="Screens" global={null} />
+          <main id="main" tabIndex={-1} style={{ blockSize: '4000px' }}>
+            <p>A long page.</p>
+          </main>
+        </div>
+      </div>
+    </ShellContext>
+  );
+
+  /** Fails unless the strip is at the top of the frame and the page header just under it. */
+  async function expectNoticeAboveHeader(): Promise<void> {
+    const strip = document.querySelector('.tx-new-build');
+    const header = document.querySelector('.tx-page-header');
+    if (strip === null || header === null) throw new Error('the notice or the page header is gone');
+    await expect.poll(() => strip.getBoundingClientRect().top).toBe(0);
+    // The strip's height reaches the header through the column's --tx-notice-h.
+    await expect
+      .poll(() => header.getBoundingClientRect().top)
+      .toBeCloseTo(strip.getBoundingClientRect().height, 0);
+    expect(strip.getBoundingClientRect().height).toBeGreaterThan(40);
+  }
+
+  for (const scheme of SCHEMES) {
+    it(`NewBuildNotice: stays above the sticky page header on a page scrolled down (${scheme}, FE-3)`, async () => {
+      await emulateColorScheme(scheme);
+      const screen = await render(noticeOverLongPage);
+      await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
+      window.scrollTo(0, 1500);
+      await expect.poll(() => window.scrollY).toBeGreaterThan(1000);
+      await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeInViewport();
+      await expectNoticeAboveHeader();
+      await expectAccessible(`${NEW_BUILD_SCROLLED_SCAN} (${scheme})`);
+    });
+  }
+
+  it('NewBuildNotice: with the unsaved-draft sentence on a phone the strip stays within 40% of the screen, and the header under it (FE-3)', async () => {
+    const screen = await render(
+      <UnsavedWorkContext value={{ count: 1, hold: () => () => undefined }}>
+        {noticeOverLongPage}
+      </UnsavedWorkContext>,
+    );
+    await expect.element(screen.getByText(NEW_BUILD_WORDS.unsaved)).toBeInTheDocument();
+    window.scrollTo(0, 1500);
+    await expect.poll(() => window.scrollY).toBeGreaterThan(1000);
+    await expectNoticeAboveHeader();
+    const strip = document.querySelector('.tx-new-build');
+    expect(strip?.getBoundingClientRect().height).toBeLessThanOrEqual(window.innerHeight * 0.4 + 1);
+  });
+
+  it('NewBuildNotice: the header keeps its offset at a desktop width, and starts at the top without the notice (FE-3)', async () => {
+    const { innerWidth, innerHeight } = window;
+    await page.viewport(1280, 800);
+    try {
+      const screen = await render(noticeOverLongPage);
+      await expect.element(screen.getByText(NEW_BUILD_WORDS.fact)).toBeVisible();
+      window.scrollTo(0, 1500);
+      await expect.poll(() => window.scrollY).toBeGreaterThan(1000);
+      await expectNoticeAboveHeader();
+      // No notice (the served build is the running one): the header sticks at the very top.
+      await screen.unmount();
+      const without = await render(
+        <ShellContext value={SHELL}>
+          <div className="tx-shell tx-shell--drawer">
+            <div className="tx-shell__column">
+              <NewBuildNotice
+                source={{ own: '0123456789ab', load: () => Promise.resolve('0123456789ab') }}
+                onReload={() => undefined}
+              />
+              <PageHeader title="Screens" global={null} />
+              <main id="main" tabIndex={-1} style={{ blockSize: '4000px' }} />
+            </div>
+          </div>
+        </ShellContext>,
+      );
+      await expect.element(without.getByRole('heading', { name: 'Screens' })).toBeVisible();
+      window.scrollTo(0, 1500);
+      await expect.poll(() => window.scrollY).toBeGreaterThan(1000);
+      const header = document.querySelector('.tx-page-header');
+      expect(header?.getBoundingClientRect().top).toBe(0);
+    } finally {
+      await page.viewport(innerWidth, innerHeight);
+    }
+  });
 });

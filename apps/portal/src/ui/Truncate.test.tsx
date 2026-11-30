@@ -31,6 +31,60 @@ describe('Truncate (FCU-03)', () => {
     expect(element.scrollWidth).toBeGreaterThan(element.clientWidth);
   });
 
+  // FE-7: the portal is left to right and sets `dir` nowhere else, so an Arabic or Hebrew name
+  // was cut at its beginning, where the reader starts.
+  const HEBREW = 'שם ארוך מאוד של מסך שאינו נכנס בתיבה הצרה שבה הוא מוצג, אפילו לא קרוב';
+
+  /** Where the first letter of the element's text is drawn, against the element's own box. */
+  function firstLetter(element: Element): { inBox: boolean; box: DOMRect; letter: DOMRect } {
+    const text = element.firstChild;
+    if (text === null) throw new Error('the element has no text');
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 1);
+    const box = element.getBoundingClientRect();
+    const letter = range.getBoundingClientRect();
+    return { inBox: letter.left >= box.left - 0.5 && letter.right <= box.right + 0.5, box, letter };
+  }
+
+  it('cuts a right-to-left name at its end, keeping its beginning in view (FE-7)', async () => {
+    const screen = await render(
+      <div style={{ display: 'flex', inlineSize: '120px' }}>
+        <Truncate>{HEBREW}</Truncate>
+      </div>,
+    );
+    const element = screen.getByText(HEBREW).element();
+    expect(getComputedStyle(element).direction).toBe('rtl');
+    expect(element.scrollWidth).toBeGreaterThan(element.clientWidth);
+    const { inBox, box, letter } = firstLetter(element);
+    expect(inBox, 'the first letter of the name is drawn outside its box').toBe(true);
+    expect(letter.right).toBeGreaterThan(box.right - 20);
+  });
+
+  it('draws a left-to-right name where it was, and a short right-to-left name at the right (FE-7)', async () => {
+    const screen = await render(
+      <div style={{ inlineSize: '300px' }}>
+        <Truncate as="div" data-testid="ltr">
+          Reception
+        </Truncate>
+        <Truncate as="div" data-testid="rtl">
+          קבלה
+        </Truncate>
+        <Truncate as="div" data-testid="digits">
+          (2024)
+        </Truncate>
+      </div>,
+    );
+    const ltr = screen.getByTestId('ltr').element();
+    expect(getComputedStyle(ltr).direction).toBe('ltr');
+    expect(firstLetter(ltr).letter.left).toBeCloseTo(ltr.getBoundingClientRect().left, 0);
+    // No letters to decide by: the page's own direction.
+    expect(getComputedStyle(screen.getByTestId('digits').element()).direction).toBe('ltr');
+    const rtl = screen.getByTestId('rtl').element();
+    expect(getComputedStyle(rtl).direction).toBe('rtl');
+    expect(firstLetter(rtl).letter.right).toBeCloseTo(rtl.getBoundingClientRect().right, 0);
+  });
+
   it('renders the text in the element it is given: a link stays a link', async () => {
     const screen = await render(
       <MemoryRouter>

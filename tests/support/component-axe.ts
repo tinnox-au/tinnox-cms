@@ -56,10 +56,34 @@ const scanName = (name: string): string => `${COMPONENT_SCAN_PREFIX}${name}`;
 /** How often one scan is made again because the page moved while axe ran, before it fails. */
 const MAX_SCANS = 5;
 
-/** The two listener methods the scan uses, typed here because this file has no DOM library. */
+/** The frame's parts the scan uses, typed here because this file has no DOM library. */
 interface FrameEvents {
   addEventListener(type: string, listener: () => void, capture: boolean): void;
   removeEventListener(type: string, listener: () => void, capture: boolean): void;
+}
+
+interface FrameMutations {
+  observe(target: unknown, options: Record<string, boolean>): void;
+  takeRecords(): readonly unknown[];
+  disconnect(): void;
+}
+
+/**
+ * What a scan counts in the frame (TST-1, TST-R1 of the group E review): every transition or
+ * animation that starts and every change to the document, from the moment the scan arms it.
+ * `flush` counts the changes the browser has noted but not yet delivered.
+ */
+interface ScanWatch {
+  moves: number;
+  flush(): void;
+  stop(): void;
+}
+
+interface WatchedFrame {
+  tinnoxScanWatch?: ScanWatch;
+  document: FrameEvents;
+  MutationObserver: new (callback: (records: readonly unknown[]) => void) => FrameMutations;
+  axe: { run(context: string, o: unknown): Promise<AxeRun> };
 }
 
 /**
@@ -81,45 +105,83 @@ const axeScan: BrowserCommand<[name: string, options?: ComponentScanOptions]> = 
   // Measure the settled page, as the e2e helper does: only short entrance animations are waited
   // for, not endless ones (a busy spinner). The frame is typed without the DOM library here
   // (the root tsconfig compiles this file), hence the casts.
-  // Settling and scanning are two steps, and the page can move between them: a list answers, a
-  // button stops being disabled, and axe then measures its label part-way through the colour
-  // transition, which reads as a contrast failure on one run in several (the media details page
-  // in dark, pull request 67). So the scan listens for a transition or animation that starts
-  // while axe runs, and such a scan is made again on the page as it then settles.
+  // Settling and scanning are separate steps, and the page can move between them and during axe:
+  // a list answers, a button stops being disabled, and axe then measures its label part-way
+  // through the colour transition, which reads as a contrast failure on one run in several (the
+  // media details page in dark, pull request 67); or a second read answers and draws more of the
+  // page while axe judges half of it. So the watch is armed BEFORE the settle wait, and the
+  // settle wait reads the count at the moment it finds the page settled: whatever starts or
+  // changes after that, up to the end of axe.run, shows as a different count, with no gap
+  // between settling and scanning. Such a scan is made again on the page as it then settles.
+  // axe itself changes nothing in the document (checked: a scan of a static page counts 0).
   let result: AxeRun | undefined;
   for (let scan = 1; result === undefined; scan += 1) {
-    await frame.waitForFunction(() => {
-      const doc = (globalThis as unknown as { document: { getAnimations(): FrameAnimation[] } })
-        .document;
-      return doc.getAnimations().every((animation) => {
+    await frame.evaluate(() => {
+      const page = globalThis as unknown as WatchedFrame;
+      page.tinnoxScanWatch?.stop();
+      const watch: ScanWatch = {
+        moves: 0,
+        flush: () => {
+          watch.moves += observer.takeRecords().length;
+        },
+        stop: () => {
+          observer.disconnect();
+          page.document.removeEventListener('transitionrun', note, true);
+          page.document.removeEventListener('animationstart', note, true);
+        },
+      };
+      const note = (): void => {
+        watch.moves += 1;
+      };
+      const observer = new page.MutationObserver((records) => {
+        watch.moves += records.length;
+      });
+      observer.observe(page.document, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        characterData: true,
+      });
+      page.document.addEventListener('transitionrun', note, true);
+      page.document.addEventListener('animationstart', note, true);
+      page.tinnoxScanWatch = watch;
+    });
+    const settled = await frame.waitForFunction(() => {
+      const page = globalThis as unknown as WatchedFrame & {
+        document: { getAnimations(): FrameAnimation[] };
+      };
+      const watch = page.tinnoxScanWatch;
+      if (watch === undefined) throw new Error('the scan watch is gone from the frame');
+      // Count what the browser has noted but not delivered, in the same step as the check.
+      watch.flush();
+      const settled = page.document.getAnimations().every((animation) => {
         const end = animation.effect?.getComputedTiming().endTime;
         return animation.playState !== 'running' || typeof end !== 'number' || end > 2_000;
       });
+      return settled ? { at: watch.moves } : false;
     });
-    const run = await frame.evaluate(async (options) => {
-      const page = globalThis as unknown as {
-        axe: { run(context: string, o: unknown): Promise<AxeRun> };
-        document: FrameEvents;
-      };
-      let moved = false;
-      const note = (): void => {
-        moved = true;
-      };
-      page.document.addEventListener('transitionrun', note, true);
-      page.document.addEventListener('animationstart', note, true);
-      try {
-        // The whole document: the landmark rules judge the page, not one container.
-        const result = await page.axe.run('html', options);
-        return { result, moved };
-      } finally {
-        page.document.removeEventListener('transitionrun', note, true);
-        page.document.removeEventListener('animationstart', note, true);
-      }
-    }, axeRunOptions('portal'));
+    // waitForFunction resolves only with a truthy value, which is the object, never false.
+    const { at } = (await settled.jsonValue()) as { at: number };
+    const run = await frame.evaluate(
+      async ({ options, at }) => {
+        const page = globalThis as unknown as WatchedFrame;
+        const watch = page.tinnoxScanWatch;
+        if (watch === undefined) throw new Error('the scan watch is gone from the frame');
+        try {
+          // The whole document: the landmark rules judge the page, not one container.
+          const result = await page.axe.run('html', options);
+          watch.flush();
+          return { result, moved: watch.moves !== at };
+        } finally {
+          watch.stop();
+        }
+      },
+      { options: axeRunOptions('portal'), at },
+    );
     if (!run.moved) result = run.result;
     else if (scan === MAX_SCANS) {
       throw new Error(
-        `${where}: the page was still changing during each of ${String(MAX_SCANS)} scans (a transition or animation started while axe ran), so no scan measured a settled page. Wait in the test for the state the scan is about before calling expectAccessible.`,
+        `${where}: the page was still changing during each of ${String(MAX_SCANS)} scans (a transition, an animation or a change to the document started between the page settling and the end of axe), so no scan measured a settled page. Wait in the test for the state the scan is about before calling expectAccessible.`,
       );
     }
   }

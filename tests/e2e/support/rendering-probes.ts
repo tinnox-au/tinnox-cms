@@ -62,7 +62,11 @@ const px = (n: number): string => n.toFixed(1);
  * What is wrong with the information screen on show, as findings; none when it holds FCU-01's
  * required property: every text is inside the window sideways and wraps instead of being cut,
  * nothing starts above the window where scrolling cannot reach it (the screen may scroll down),
- * no two parts overlap, and the pairing code is whole in the window without scrolling.
+ * no two parts overlap, and the pairing code is whole in the window without scrolling. The
+ * pairing code is held to BOX_SLACK (half a pixel) like every other box; the check this replaced
+ * in 09-review-round-2.spec.ts allowed none, so this bound is half a pixel looser.
+ * Known failures that this probe and drawApp must report are drawn in
+ * 17-rendering-properties.spec.ts (TST-2).
  */
 export function screenProblems(): string[] {
   const root = document.getElementById('screen');
