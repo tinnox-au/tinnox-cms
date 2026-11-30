@@ -253,7 +253,7 @@ export function serveOrganisation(): void {
 export interface PageLocators {
   getByRole: (
     role: 'heading' | 'main' | 'table' | 'list' | 'link' | 'button',
-    options?: { name?: string | RegExp; level?: number },
+    options?: { name?: string | RegExp; level?: number; disabled?: boolean },
   ) => Locator;
   getByText: (text: string | RegExp) => Locator;
 }
@@ -324,7 +324,12 @@ export const PAGE_SCANS = {
   '/media/:id': {
     at: `/media/${ID(1)}`,
     name: 'media details',
-    ready: heading('Breakfast menu'),
+    // The folder list answers after the media item: the page is the one a person works on once
+    // "New folder" is no longer disabled.
+    ready: (screen) => [
+      screen.getByRole('heading', { name: 'Breakfast menu', level: 1 }),
+      screen.getByRole('button', { name: 'New folder', disabled: false }),
+    ],
   },
 
   '/apps': { at: '/apps', name: 'apps', ready: (screen) => screen.getByText('Clock 1') },
