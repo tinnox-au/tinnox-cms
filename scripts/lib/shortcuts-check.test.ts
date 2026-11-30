@@ -3,12 +3,13 @@ import {
   type Entry,
   type Ledger,
   type Repo,
+  type ResidualRef,
   checkLedger,
   isMarkerFile,
   markerHash,
   markersIn,
   readLedger,
-  residualIds,
+  residualsOf,
   scanMarkers,
 } from './shortcuts-check.ts';
 
@@ -42,13 +43,13 @@ function repoOf(files: Record<string, string>): Repo {
   return { files: new Set(Object.keys(files)), read: (path) => files[path] };
 }
 
-const NO_RESIDUALS: ReadonlySet<string> = new Set();
+const NO_RESIDUALS: ReadonlyMap<string, ResidualRef> = new Map();
 const LIST_TEXT = 'no pagination, the list is capped; page it when it grows.';
 
 function check(
   ledger: Partial<Ledger>,
   files: Record<string, string> = {},
-  residuals: ReadonlySet<string> = NO_RESIDUALS,
+  residuals: ReadonlyMap<string, ResidualRef> = NO_RESIDUALS,
 ): string[] {
   const repo = repoOf({ [SOURCE_PATH]: SOURCE, 'docs/spec.md': 'A limit.\n', ...files });
   const markers = scanMarkers(repo.files, repo.read);
@@ -155,6 +156,75 @@ describe('markersIn (step 48, OTH-21)', () => {
     ).toEqual(['sql after code']);
     // In a TypeScript file a quoted `#` is text, so the check's own fixtures are not markers.
     expect(markersIn('a.ts', "const s = 'RUN x # shortcut: y';")).toEqual([]);
+  });
+
+  it('reads TypeScript as its parser does: a marker after a regex literal or JSX text that holds a quote (group F review, CHK-11)', () => {
+    expect(
+      markersIn(
+        'a.ts',
+        lines(
+          "const QUOTE = /'/; // shortcut: quotes are not escaped",
+          'const DOUBLE = /"/g; /* shortcut: nor double quotes */',
+          'const s = `a ${x} b`; // shortcut: after a template',
+        ),
+      ).map((m) => [m.line, m.text]),
+    ).toEqual([
+      [1, 'quotes are not escaped'],
+      [2, 'nor double quotes'],
+      [3, 'after a template'],
+    ]);
+    expect(
+      markersIn(
+        'a.tsx',
+        lines(
+          'const view = (',
+          "  <p>Michael's page {/* shortcut: after an apostrophe in JSX text */}</p>",
+          ');',
+        ),
+      ).map((m) => m.text),
+    ).toEqual(['after an apostrophe in JSX text']);
+    // JSX text is not a comment, whatever it holds.
+    expect(markersIn('a.tsx', lines('const v = (', '  <p>a // shortcut: text</p>', ');'))).toEqual(
+      [],
+    );
+  });
+
+  it('reads CSS as CSS: a marker after an unquoted url() is seen, and a // is no comment (group F review, known item b)', () => {
+    expect(
+      markersIn(
+        'a.css',
+        lines(
+          '.a { background: url(https://example.com/x.png); } /* shortcut: after a url */',
+          ".b { content: 'it\\'s'; } /* shortcut: after a quote */",
+          '.c { color: red; } // shortcut: not a comment in CSS',
+          '.d { content: "/* shortcut: in a string */"; }',
+        ),
+      ).map((m) => [m.line, m.text]),
+    ).toEqual([
+      [1, 'after a url'],
+      [2, 'after a quote'],
+    ]);
+  });
+
+  it('reads the TypeScript configs, which allow comments (group F review, CHK-11)', () => {
+    expect(isMarkerFile('tsconfig.json')).toBe(true);
+    expect(isMarkerFile('apps/api/tsconfig.build.json')).toBe(true);
+    expect(isMarkerFile('package.json')).toBe(false);
+    expect(
+      markersIn(
+        'tsconfig.json',
+        lines(
+          '{',
+          '  // shortcut: strict is off for the old files',
+          '  "compilerOptions": { "strict": false }, /* shortcut: after a value */',
+          '  "include": ["// shortcut: in a string"]',
+          '}',
+        ),
+      ).map((m) => [m.line, m.text]),
+    ).toEqual([
+      [2, 'strict is off for the old files'],
+      [3, 'after a value'],
+    ]);
   });
 
   it('joins the continuation lines of one marker and stops at the next marker or a blank line', () => {
@@ -330,9 +400,31 @@ describe('checkLedger (step 48, OTH-21)', () => {
   it('lets an entry name its residual, which must exist, and states no acceptance of its own', () => {
     const { acceptedBy: _drop, ...rest } = entryFor(SOURCE_PATH, LIST_TEXT);
     const entry: Entry = { ...rest, residual: 'SCR-33' };
-    expect(check({ shortcuts: [entry] }, {}, new Set(['SCR-33']))).toEqual([]);
+    const scr33 = (reason: string) =>
+      new Map([['SCR-33', { source: 'docs/reviews/r/README.md:3', reason }]]);
+    expect(
+      check(
+        { shortcuts: [entry] },
+        {},
+        scr33(`The list is capped (a // shortcut: in ${SOURCE_PATH}).`),
+      ),
+    ).toEqual([]);
     const missing = check({ shortcuts: [entry] });
     expect(missing[0]).toMatch(/residual SCR-33 is not in docs\/security\/controls\.json/);
+  });
+
+  it('fails an entry whose residual records a limit of another file (group F review, RSD-4)', () => {
+    const { acceptedBy: _drop, ...rest } = entryFor(SOURCE_PATH, LIST_TEXT);
+    const entry: Entry = { ...rest, residual: 'SCR-33' };
+    const other = new Map([
+      [
+        'SCR-33',
+        { source: 'docs/reviews/r/README.md:3', reason: 'A push in apps/api/src/routes/push.ts.' },
+      ],
+    ]);
+    expect(check({ shortcuts: [entry] }, {}, other)).toEqual([
+      `docs/shortcuts.json entry SH-01: residual SCR-33 does not name ${SOURCE_PATH}, the file of this shortcut, in its reason or source, so it may record another limit: name the residual that records this one, or name the file in that residual's reason in docs/security/controls.json`,
+    ]);
   });
 
   it('fails an exclusion whose residual is gone or whose name is no longer declared', () => {
@@ -343,13 +435,12 @@ describe('checkLedger (step 48, OTH-21)', () => {
       residual: 'RES-64',
     };
     const ledger = { shortcuts: [entryFor(SOURCE_PATH, LIST_TEXT)], exclusions: [exclusion] };
-    const held = check(
-      ledger,
-      { 'tests/x.spec.ts': 'const TINY_ZONE = { a: 1 };\n' },
-      new Set(['RES-64']),
-    );
+    const res64 = new Map([
+      ['RES-64', { source: 'tests/x.spec.ts:1', reason: 'TINY_ZONE, a dated exclusion.' }],
+    ]);
+    const held = check(ledger, { 'tests/x.spec.ts': 'const TINY_ZONE = { a: 1 };\n' }, res64);
     expect(held).toEqual([]);
-    const gone = check(ledger, { 'tests/x.spec.ts': 'const OTHER = 1;\n' }, new Set(['RES-64']));
+    const gone = check(ledger, { 'tests/x.spec.ts': 'const OTHER = 1;\n' }, res64);
     expect(gone[0]).toMatch(/no longer declares TINY_ZONE: delete the entry/);
     const unregistered = check(ledger, { 'tests/x.spec.ts': 'export const TINY_ZONE = 1;\n' });
     expect(unregistered[0]).toMatch(/residual RES-64 is not in docs\/security\/controls\.json/);
@@ -363,17 +454,77 @@ describe('checkLedger (step 48, OTH-21)', () => {
       source: 'a.config.js:2',
     };
     const ledger = { shortcuts: [entryFor(SOURCE_PATH, LIST_TEXT)], exclusions: [exclusion] };
-    const files = { 'a.config.js': 'export const ALLOWED = {};\n// the reasons\n' };
+    const files = { 'a.config.js': 'export const ALLOWED = {};\n// ALLOWED names, with reasons\n' };
     expect(check(ledger, files)).toEqual([]);
     const lost = check(
       { ...ledger, exclusions: [{ ...exclusion, source: 'a.config.js:99' }] },
       files,
     );
-    expect(lost[0]).toMatch(/exclusion EX-04: source a\.config\.js:99 is not a file/);
+    expect(lost[0]).toMatch(/exclusion EX-04: source a\.config\.js:99 is not a line of a file/);
+  });
+
+  it('fails an exclusion source line that does not name it, as EX-04 cited the line above its reasons (group F review, RSD-4)', () => {
+    const exclusion = {
+      id: 'EX-04',
+      file: 'a.config.js',
+      symbol: 'ALLOWED',
+      source: 'a.config.js:2',
+    };
+    const files = { 'a.config.js': 'export const ALLOWED = {};\n// the reasons\n' };
+    expect(
+      check({ shortcuts: [entryFor(SOURCE_PATH, LIST_TEXT)], exclusions: [exclusion] }, files),
+    ).toEqual([
+      'docs/shortcuts.json exclusion EX-04: source line a.config.js:2 does not name ALLOWED: point "source" at the line where its reasons name it',
+    ]);
+  });
+
+  it('fails an exclusion whose residual lives in another file or names another limit (group F review, RSD-4)', () => {
+    const exclusion = {
+      id: 'EX-01',
+      file: 'tests/x.spec.ts',
+      symbol: 'TINY_ZONE',
+      residual: 'CX-01',
+    };
+    const ledger = { shortcuts: [entryFor(SOURCE_PATH, LIST_TEXT)], exclusions: [exclusion] };
+    const files = { 'tests/x.spec.ts': 'const TINY_ZONE = 1;\n', 'docs/r.md': 'CX-01 kept\n' };
+    expect(
+      check(ledger, files, new Map([['CX-01', { source: 'docs/r.md:1', reason: 'A sign-out.' }]])),
+    ).toEqual([
+      'docs/shortcuts.json exclusion EX-01: residual CX-01 has its source in docs/r.md:1, not in tests/x.spec.ts, so it may accept another limit: name the residual whose source is the comment beside TINY_ZONE in tests/x.spec.ts',
+    ]);
+    expect(
+      check(
+        ledger,
+        { ...files, 'tests/x.spec.ts': 'const MANY_LINE_FEEDS = 6;\nconst TINY_ZONE = 1;\n' },
+        new Map([['CX-01', { source: 'tests/x.spec.ts:1', reason: 'MANY_LINE_FEEDS, a limit.' }]]),
+      ),
+    ).toEqual([
+      'docs/shortcuts.json exclusion EX-01: residual CX-01 names TINY_ZONE neither in its reason nor on its source line, so it may accept another limit: name the residual whose source is the comment beside TINY_ZONE in tests/x.spec.ts',
+    ]);
+  });
+
+  it('does not take a declaration that survives only in a comment as the exclusion (group F review, CHK-12)', () => {
+    const exclusion = {
+      id: 'EX-01',
+      file: 'tests/x.spec.ts',
+      symbol: 'TINY_ZONE',
+      residual: 'RES-64',
+    };
+    const res64 = new Map([
+      ['RES-64', { source: 'tests/x.spec.ts:1', reason: 'TINY_ZONE, a dated exclusion.' }],
+    ]);
+    const findings = check(
+      { shortcuts: [entryFor(SOURCE_PATH, LIST_TEXT)], exclusions: [exclusion] },
+      { 'tests/x.spec.ts': lines('// TINY_ZONE: removed; was', '// const TINY_ZONE = { a: 1 };') },
+      res64,
+    );
+    expect(findings).toEqual([
+      'docs/shortcuts.json exclusion EX-01: tests/x.spec.ts no longer declares TINY_ZONE: delete the entry (and close residual RES-64 if the exclusion is gone), or update file and symbol if it moved',
+    ]);
   });
 });
 
-describe('readLedger and residualIds (step 48, D26)', () => {
+describe('readLedger and residualsOf (step 48, D26)', () => {
   const valid = {
     id: 'SH-01',
     path: SOURCE_PATH,
@@ -458,12 +609,18 @@ describe('readLedger and residualIds (step 48, D26)', () => {
     ).toEqual([]);
   });
 
-  it('lists the finding ids of the controls register residuals', () => {
-    const ids = residualIds({
+  it('lists the residuals of the controls register by finding id, with their source and reason', () => {
+    const byId = residualsOf({
       controls: [],
-      residuals: [{ findings: ['SCR-33'] }, { findings: ['RES-64', 'RES-65'] }, {}],
+      residuals: [
+        { findings: ['SCR-33'], source: 'a.md:1', reason: 'r' },
+        { findings: ['RES-64', 'RES-65'] },
+        {},
+      ],
     });
-    expect([...ids].sort()).toEqual(['RES-64', 'RES-65', 'SCR-33']);
-    expect(residualIds(null).size).toBe(0);
+    expect([...byId.keys()].sort()).toEqual(['RES-64', 'RES-65', 'SCR-33']);
+    expect(byId.get('SCR-33')).toEqual({ source: 'a.md:1', reason: 'r' });
+    expect(byId.get('RES-64')).toEqual({ source: '', reason: '' });
+    expect(residualsOf(null).size).toBe(0);
   });
 });

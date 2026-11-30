@@ -5,16 +5,29 @@
 //     repeat; a residual's round is its "round", or the round folder its source is in);
 //   - its controls are the rows of docs/security/control-matrix.md, by id, and a control split
 //     into parts (B2.1, B2.2) counts for its row;
-//   - every threat of docs/security/threat-model.md has a control, and every threat or control
-//     an entry names exists. A residual never counts as cover for a threat (D26);
+//   - every threat of docs/security/threat-model.md has a control that something proves (not
+//     "none"), and every threat or control an entry names exists. A residual never counts as
+//     cover for a threat (D26);
+//   - a "ci-step" control's `step` is a `run:` line of .github/workflows/ci.yml (or of the
+//     workflow its `workflow` names) in a step that runs on every pull request, and a step
+//     whose name carries a control id runs that control's `step` (CI_STEP_EXCEPTIONS lists the
+//     dated exceptions);
 //   - a manual control was verified at most 90 days before its review date, which has not
 //     passed;
 //   - a residual names its finding ids, a reason, an owner, who accepted it and when, and a
-//     source path and line that exist and carry each of its ids as whole words; it has a guard
-//     (a test whose title carries one of its ids) or a review date at most 90 days ahead that
-//     has not passed;
-//   - a review round after the backfilled ones (BACKFILLED_ROUNDS) has a README with an outcome
-//     table that has a row for every finding id the README names, each outcome starts with
+//     source path and line that exist and carry each of its ids as whole words, other than the
+//     registers themselves; it has a guard (a test, or a describe that holds one, in a file a
+//     Vitest project runs, whose title carries one of its ids) or a review date at most 90 days
+//     ahead that has not passed;
+//   - every register id (RES-NN) a file cites is a residual's, so a residual leaves the register
+//     only with the lines that cite it, and one that lives in code has its source there; the
+//     residuals of the backfilled rounds, which have no RES id and whose READMEs the outcome rule
+//     does not read, are frozen by id in BACKFILLED_RESIDUALS, so one leaves only with its entry;
+//   - the review dates due within WARN_DAYS are printed as a warning, not a failure, and the
+//     register's "about" text names the first of them;
+//   - a review round after the backfilled ones (BACKFILLED_ROUNDS) is a folder (no review file
+//     sits directly in docs/reviews/) with a README whose outcome table has an ID column and a
+//     row for every finding id the README names, in a table or in prose, each outcome starts with
 //     Fixed, Accepted, Refuted or No change (a Fixed or Refuted cell keeps no part of its
 //     finding), and each Accepted or No change id is the finding of a residual of that round
 //     or, when it touches a client decision, cited with its round ("(round 9, GFX-04)") in
@@ -27,14 +40,23 @@
 //     its review date, which has not passed. The mutation that must fail each of those tests is
 //     held by scripts/lib/mutations-check.ts.
 import ts from 'typescript';
+import { workflowRunSteps } from './playwright-configs.ts';
 import { TEST_FILE } from './test-inventory.ts';
 import { projectOf } from './vitest-projects.ts';
+import { parseWorkflowYaml } from './workflow-yaml.ts';
 
 export const CONTROLS_PATH = 'docs/security/controls.json';
 export const MATRIX_PATH = 'docs/security/control-matrix.md';
 export const THREAT_MODEL_PATH = 'docs/security/threat-model.md';
 export const REVIEWS_DIR = 'docs/reviews/';
 export const DECISIONS_PATH = 'docs/decisions-2026-11.md';
+export const CI_WORKFLOW = '.github/workflows/ci.yml';
+/** The registers: a residual's source is the record that accepts it, never a register line. */
+const REGISTER_FILES: readonly string[] = [
+  CONTROLS_PATH,
+  'docs/security/mutations.json',
+  'docs/shortcuts.json',
+];
 
 /**
  * Review rounds recorded before the outcome rule existed (D26). Their accepted residuals were
@@ -55,6 +77,37 @@ export const BACKFILLED_ROUNDS: readonly string[] = [
   '2026-11-21-email-alerts-round-8',
 ];
 
+/**
+ * The residuals the backfilled rounds left, by round and finding id. Their READMEs are frozen
+ * and the outcome rule does not read them, and their ids are not register ids that a line of
+ * code cites, so nothing else would notice one deleted from the register (CX-01 and SCR-32 are
+ * cited by AGENTS.md). A residual of these rounds leaves the register only with its entry here,
+ * which a reviewer sees in the same change: when it is fixed, remove both and say which change
+ * fixed it.
+ */
+export const BACKFILLED_RESIDUALS: readonly { round: string; ids: readonly string[] }[] = [
+  { round: '2026-11-16-backend-round-1', ids: ['CX-01'] },
+  { round: '2026-11-17-security-round-3', ids: ['SCU-02'] },
+  { round: '2026-11-19-pr29-review', ids: ['UTX-04', 'UTX-06'] },
+  {
+    round: '2026-11-20-stage-c-review',
+    ids: [
+      'SCR-24',
+      'SCR-25',
+      'SCR-26',
+      'SCR-27',
+      'SCR-29',
+      'SCR-30',
+      'SCR-31',
+      'SCR-32',
+      'SCR-33',
+      'SCR-35',
+    ],
+  },
+  { round: '2026-11-20-stage-c-roles-round-6', ids: ['RCU-03'] },
+  { round: '2026-11-21-email-alerts-round-8', ids: ['EAX-04', 'EAX-05', 'EAX-10', 'EAX-13'] },
+];
+
 /** How far ahead a review date may be set, and how old a manual verification may get. */
 export const MAX_REVIEW_DAYS = 90;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -69,7 +122,8 @@ const LOCAL_DAY_SLACK_MS = DAY_MS;
  * How a control is proven.
  *   test      a unit, component or integration test whose title carries the id, as [B2.2] does
  *             (step 46 reads the titles)
- *   ci-step   a command CI runs, named in `step`
+ *   ci-step   a command CI runs: `step` is a `run:` line of .github/workflows/ci.yml, or of the
+ *             workflow `workflow` names, in a step no `if:` or `continue-on-error` can skip
  *   manual    an act of verification: `owner`, `lastVerified` and `reviewBy`
  *   e2e-only  proven by the browser suite alone, which blocks no merge yet (D14): `owner`, the
  *             day of the `lastRun` that passed it and a `reviewBy` date
@@ -84,6 +138,8 @@ export interface Control {
   readonly threats: readonly string[];
   readonly proof: Proof;
   readonly step?: string;
+  /** The workflow that runs `step`, when it is not .github/workflows/ci.yml. */
+  readonly workflow?: string;
   readonly owner?: string;
   readonly reason?: string;
   readonly lastVerified?: string;
@@ -240,7 +296,15 @@ export function readRegister(json: unknown): { register: Register; findings: str
       title: text(entry, 'title') ?? '',
       threats: threats ?? [],
       proof,
-      ...optional(entry, ['step', 'owner', 'reason', 'lastVerified', 'lastRun', 'reviewBy']),
+      ...optional(entry, [
+        'step',
+        'workflow',
+        'owner',
+        'reason',
+        'lastVerified',
+        'lastRun',
+        'reviewBy',
+      ]),
     });
   });
 
@@ -397,8 +461,9 @@ export function checkMatrixRows(register: Register, matrix: string): string[] {
 }
 
 /**
- * Every threat has a control, and every id an entry names exists. A residual never covers a
- * threat: it is what a control leaves (D26).
+ * Every threat has a control that something proves, and every id an entry names exists. A
+ * residual never covers a threat: it is what a control leaves (D26). Nor does a control marked
+ * "none": nothing proves it yet, so it answers a threat no better than a residual does.
  */
 export function checkThreats(register: Register, threatModel: string): string[] {
   const threats = threatIds(threatModel);
@@ -416,12 +481,128 @@ export function checkThreats(register: Register, threatModel: string): string[] 
   for (const residual of register.residuals) {
     named(`residual ${residual.findings.join(', ')}`, residual.threats ?? []);
   }
-  const covered = new Set(register.controls.flatMap((c) => c.threats));
+  const proven = register.controls.filter((c) => c.proof !== 'none');
+  const covered = new Set(proven.flatMap((c) => c.threats));
   for (const threat of [...threats].sort((a, b) => Number(a.slice(1)) - Number(b.slice(1)))) {
-    if (!covered.has(threat)) {
+    if (covered.has(threat)) continue;
+    const unproven = register.controls
+      .filter((c) => c.proof === 'none' && c.threats.includes(threat))
+      .map((c) => c.id);
+    findings.push(
+      unproven.length > 0
+        ? `threat ${threat} is answered only by ${unproven.join(', ')}, marked "none": nothing proves ${unproven.length > 1 ? 'them' : 'it'} yet, so the threat has no control: prove one (a test, a CI step, a manual verification) or add the control that answers it to ${MATRIX_PATH} and ${CONTROLS_PATH}`
+        : `threat ${threat} has no control: add the control that answers it to ${MATRIX_PATH} and ${CONTROLS_PATH} with "${threat}" in its threats (a residual does not count)`,
+    );
+  }
+  return findings;
+}
+
+/** A control whose `step` the CI rule leaves alone for now, with the day and the reason. */
+export interface CiStepException {
+  readonly id: string;
+  readonly since: string;
+  readonly reason: string;
+}
+
+/**
+ * The ci-step controls whose `step` is not yet a command a workflow runs. The data is corrected
+ * by later batches of the group F review fixes, which empty this list; an entry the rule no longer
+ * needs fails, so the list cannot outlive its reason.
+ */
+export const CI_STEP_EXCEPTIONS: readonly CiStepException[] = [
+  {
+    id: 'S14',
+    since: '2026-12-01',
+    reason:
+      'its "step" names the workflow file, not a command; whether its proof stays "ci-step" is for the data batch of the group F review fixes (CTL-1) to decide',
+  },
+];
+
+const STEP_TAG = /\[([A-Z]\d+(?:\.\d+)*)\]/g;
+
+/**
+ * A "ci-step" control is proven by a command a workflow runs on every pull request: its `step`
+ * is one line of the `run:` of a step in .github/workflows/ci.yml (or the workflow its
+ * `workflow` names) that no `if:`, `continue-on-error` or skippable job can skip, as
+ * scripts/lib/playwright-configs.ts reads them. The tie is the command, not the step's name:
+ * renaming a step changes nothing it proves, while changing the command does, and most steps
+ * have no name. A step whose name carries a control id ("[B1.1]") runs that control's `step`,
+ * so the id in the name is read too.
+ * @param workflows the text of each workflow the controls name, by path; a missing one is absent
+ */
+export function checkCiSteps(
+  register: Register,
+  workflows: ReadonlyMap<string, string>,
+  exceptions: readonly CiStepException[] = CI_STEP_EXCEPTIONS,
+): string[] {
+  const findings: string[] = [];
+  const steps = new Map<string, ReturnType<typeof workflowRunSteps>>();
+  for (const [path, text] of workflows) {
+    try {
+      steps.set(path, workflowRunSteps(path, parseWorkflowYaml(text)));
+    } catch (error) {
       findings.push(
-        `threat ${threat} has no control: add the control that answers it to ${MATRIX_PATH} and ${CONTROLS_PATH} with "${threat}" in its threats (a residual does not count)`,
+        `${path} cannot be read: ${error instanceof Error ? error.message : String(error)}`,
       );
+    }
+  }
+  const lines = (command: string) => command.split('\n').map((line) => line.trim());
+  const excepted = new Map(exceptions.map((e) => [e.id, e]));
+  const ciControls = register.controls.filter((c) => c.proof === 'ci-step');
+  for (const control of ciControls) {
+    const workflow = control.workflow ?? CI_WORKFLOW;
+    const label = `${CONTROLS_PATH}: control ${control.id} is proven by "ci-step"`;
+    let problem: string | undefined;
+    if (!workflow.startsWith('.github/workflows/')) {
+      problem = `${label}, but its "workflow" ${workflow} is not under .github/workflows/: name the workflow that runs "${control.step ?? ''}"`;
+    } else if (!workflows.has(workflow)) {
+      problem = `${label}, but ${workflow} is not a file of the repository: name the workflow that runs "${control.step ?? ''}"`;
+    } else if (control.step !== undefined && steps.has(workflow)) {
+      const running = (steps.get(workflow) ?? []).filter((step) =>
+        lines(step.command).includes(control.step ?? ''),
+      );
+      const ungated = running.filter((step) => step.gate === null);
+      if (running.length === 0) {
+        problem = `${label}, but no step of ${workflow} runs "${control.step}": give "step" the exact \`run:\` line of the step that proves it, add that step to ${workflow} with no \`if:\` and no \`continue-on-error\`, or change its proof`;
+      } else if (ungated.length === 0) {
+        problem = `${label}, but every step of ${workflow} that runs "${control.step}" can be skipped on a pull request (${running.map((step) => `${step.where}: ${step.gate ?? ''}`).join('; ')}): run it in a step and job with no \`if:\` and no \`continue-on-error\`, on a workflow that runs on every pull request`;
+      }
+    }
+    // An unreadable workflow is a finding of its own; its steps cannot be judged.
+    if (problem === undefined && !steps.has(workflow)) continue;
+    const exception = excepted.get(control.id);
+    if (exception !== undefined) {
+      if (problem === undefined) {
+        findings.push(
+          `scripts/lib/controls-check.ts: CI_STEP_EXCEPTIONS still lists ${control.id} (since ${exception.since}), but its step now passes the rule: remove the entry`,
+        );
+      }
+      continue;
+    }
+    if (problem !== undefined) findings.push(problem);
+  }
+  for (const exception of exceptions) {
+    if (!ciControls.some((c) => c.id === exception.id)) {
+      findings.push(
+        `scripts/lib/controls-check.ts: CI_STEP_EXCEPTIONS lists ${exception.id} (since ${exception.since}), which is no "ci-step" control of ${CONTROLS_PATH}: remove the entry`,
+      );
+    }
+  }
+  const controls = new Map(register.controls.map((c) => [c.id, c]));
+  for (const [path, list] of steps) {
+    for (const step of list) {
+      for (const [, id = ''] of (step.name ?? '').matchAll(STEP_TAG)) {
+        const control = controls.get(id);
+        const runs =
+          control?.proof === 'ci-step' &&
+          (control.workflow ?? CI_WORKFLOW) === path &&
+          lines(step.command).includes(control.step ?? '');
+        if (!runs) {
+          findings.push(
+            `${step.where} is named "${step.name ?? ''}", which carries [${id}], but ${control === undefined ? `${id} is no control of ${CONTROLS_PATH}` : control.proof === 'ci-step' ? `control ${id}'s "step" is not a line of this step's \`run:\`` : `control ${id} is proven by "${control.proof}", not by this step`}: carry the id of the ci-step control whose "step" this step runs, or take it out of the name`,
+          );
+        }
+      }
     }
   }
   return findings;
@@ -501,8 +682,7 @@ function literalTitles(node: ts.Expression): ts.StringLiteralLike[] {
  * written in a title as one string.
  */
 export function testTitles(path: string, source: string): TestTitle[] {
-  const kind = path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
-  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
+  const file = sourceFile(path, source);
   const titles: TestTitle[] = [];
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && testCallRoot(node.expression) !== undefined) {
@@ -516,6 +696,83 @@ export function testTitles(path: string, source: string): TestTitle[] {
   };
   visit(file);
   return titles;
+}
+
+/** The test calls (it, test, describe and their modifiers) of a file whose literal title is `title`. */
+function callsTitled(file: ts.SourceFile, title: string): ts.CallExpression[] {
+  const calls: ts.CallExpression[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && testCallRoot(node.expression) !== undefined) {
+      const first = node.arguments[0];
+      if (first !== undefined && literalTitles(first).some((l) => l.text === title)) {
+        calls.push(node);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return calls;
+}
+
+function sourceFile(path: string, source: string): ts.SourceFile {
+  const kind = path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
+  return ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, kind);
+}
+
+/** Whether a test call is a describe block (`describe`, `suite`, `test.describe.serial`). */
+function isDescribe(call: ts.CallExpression): boolean {
+  let node: ts.Expression = call.expression;
+  for (;;) {
+    if (ts.isIdentifier(node)) return node.text === 'describe' || node.text === 'suite';
+    if (ts.isPropertyAccessExpression(node)) {
+      if (node.name.text === 'describe') return true;
+      node = node.expression;
+    } else if (ts.isCallExpression(node)) {
+      node = node.expression;
+    } else {
+      return false;
+    }
+  }
+}
+
+/**
+ * Whether the title names a test, or a describe that holds one: a guard that is an empty
+ * describe fails nothing, however the residual grows.
+ */
+export function titleHoldsTest(path: string, source: string, title: string): boolean {
+  const holds = (node: ts.Node): boolean =>
+    (ts.isCallExpression(node) &&
+      testCallRoot(node.expression) !== undefined &&
+      !isDescribe(node)) ||
+    ts.forEachChild(node, holds) === true;
+  return callsTitled(sourceFile(path, source), title).some(
+    (call) => !isDescribe(call) || call.arguments.slice(1).some(holds),
+  );
+}
+
+/**
+ * The text of each test or describe call titled `title`, as its tokens, comments and layout left
+ * out: what a mutation's run saw of the test, so that editing the test's body (an assertion
+ * taken out) makes the record ask for a new run, and reformatting it does not. Commas and
+ * semicolons count as layout, since Prettier adds and drops trailing ones as it wraps a line.
+ * Undefined when no call has that title.
+ */
+export function testSource(path: string, source: string, title: string): string | undefined {
+  const file = sourceFile(path, source);
+  const calls = callsTitled(file, title);
+  if (calls.length === 0) return undefined;
+  const tokens: string[] = [];
+  const leaves = (node: ts.Node): void => {
+    const children = node.getChildren(file);
+    if (children.length > 0) {
+      for (const child of children) leaves(child);
+      return;
+    }
+    const text = ts.isJsxText(node) ? node.getText(file).trim() : node.getText(file);
+    if (text !== '' && text !== ',' && text !== ';') tokens.push(text);
+  };
+  for (const call of calls) leaves(call);
+  return tokens.join('\n');
 }
 
 /**
@@ -724,7 +981,7 @@ export function checkResiduals(register: Register, repo: Repo, today: string): s
         );
       } else if (review < now) {
         findings.push(
-          `${label} passed its review date ${residual.reviewBy}: decide again whether it stays, then set a new reviewBy at most ${MAX_REVIEW_DAYS} days ahead, or add a guard test whose title carries ${residual.findings[0] ?? 'its id'}`,
+          `${label} passed its review date ${residual.reviewBy}: ${residual.owner === '' ? 'its owner' : residual.owner} reviews the entry and decides again whether it stays, then sets a new reviewBy at most ${MAX_REVIEW_DAYS} days ahead, or adds a guard test whose title carries ${residual.findings[0] ?? 'its id'}`,
         );
       } else if (days(now, review) > MAX_REVIEW_DAYS) {
         findings.push(
@@ -748,6 +1005,11 @@ function checkSource(label: string, residual: Residual, repo: Repo): string[] {
   if (path === undefined || !Number.isInteger(lineNumber) || lineNumber < 1) {
     return [
       `${label}: source "${residual.source}" must be path:line, the line of the record that accepts it or of a comment carrying its id where it lives`,
+    ];
+  }
+  if (REGISTER_FILES.includes(path)) {
+    return [
+      `${label}: source ${residual.source} is a line of a register, which carries its id whatever happens to the residual: cite the review record, decision or code comment that accepts it`,
     ];
   }
   const content = repo.files.has(path) ? repo.read(path) : undefined;
@@ -784,9 +1046,17 @@ function checkGuard(label: string, residual: Residual, guard: Guard, repo: Repo)
     ];
   }
   const findings: string[] = [];
-  if (!testTitles(guard.file, content).some((t) => t.title === guard.title)) {
+  if (projectOf(guard.file) === undefined) {
+    findings.push(
+      `${label}: guard file ${guard.file} is run by no Vitest project, so its test fails nothing on a push: move the guard into a test file a project of vitest.config.ts runs (the lists are in scripts/lib/vitest-projects.ts)`,
+    );
+  } else if (!testTitles(guard.file, content).some((t) => t.title === guard.title)) {
     findings.push(
       `${label}: ${guard.file} has no test or describe titled "${guard.title}": copy the title exactly as written, or name the test that guards it`,
+    );
+  } else if (!titleHoldsTest(guard.file, content, guard.title)) {
+    findings.push(
+      `${label}: the guard "${guard.title}" in ${guard.file} is a describe that holds no test, so nothing fails when the residual grows: name a test, or a describe that holds the test that guards it`,
     );
   }
   if (!residual.findings.some((id) => carriesId(guard.title, id))) {
@@ -797,16 +1067,176 @@ function checkGuard(label: string, residual: Residual, guard: Guard, repo: Repo)
   return findings;
 }
 
+/** A register id of a residual (RES-NN), as a whole word. */
+const REGISTER_ID = /(?<![A-Za-z0-9_-])RES-\d+(?![A-Za-z0-9_])/g;
+
+/**
+ * Files that cite register ids as fixtures of the checks' own unit tests, not as residuals: their
+ * ids name nothing in the register.
+ */
+export const CITATION_FIXTURES: readonly string[] = [
+  'scripts/lib/controls-check.test.ts',
+  'scripts/lib/mutations-check.test.ts',
+  'scripts/lib/shortcuts-check.test.ts',
+];
+
+/** Files the citation rule does not read: binaries, and the dated records under docs/reviews/. */
+const NOT_CITING =
+  /(?:^docs\/reviews\/|\.(?:png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|mp4|webm|mov|mp3|wav|pdf|zip|gz)$)/i;
+
+/** A document: a citation there records the residual, it is not where the residual lives. */
+function isDocument(path: string): boolean {
+  return path.startsWith('docs/') || path === 'AGENTS.md' || path.startsWith('.cursor/');
+}
+
+/** Test code: a guard's title carries the id it guards, which is not where the residual lives. */
+function isTestCode(path: string): boolean {
+  return TEST_FILE.test(path) || /\.test-support\.[cm]?[jt]sx?$/.test(path);
+}
+
+/**
+ * Every register id (RES-NN) a file cites is a residual's: the comment beside a residual in the
+ * code, AGENTS.md, the security documents and the shortcut ledger name residuals by it, so a
+ * residual deleted from the register while a line still cites it fails, and a residual leaves
+ * only with the lines that cite it. A count of residuals would be no guard: they leave when
+ * fixed. A residual cited in code (not a test, not a document) has its source in code, so it
+ * cannot outlive the comment that marks it there.
+ */
+export function checkResidualCitations(register: Register, repo: Repo): string[] {
+  const findings: string[] = [];
+  const registered = new Set(register.residuals.flatMap((r) => r.findings));
+  const inCode = new Map<string, string>();
+  for (const path of [...repo.files].sort()) {
+    if (path === CONTROLS_PATH || CITATION_FIXTURES.includes(path) || NOT_CITING.test(path)) {
+      continue;
+    }
+    const text = repo.read(path);
+    if (text === undefined || !text.includes('RES-')) continue;
+    text.split('\n').forEach((line, index) => {
+      for (const [id] of line.matchAll(REGISTER_ID)) {
+        const at = `${path}:${String(index + 1)}`;
+        if (!registered.has(id)) {
+          findings.push(
+            `${at} cites ${id}, which no residual of ${CONTROLS_PATH} lists: a residual leaves the register only with the lines that cite it, so remove or reword this citation in the same change, or restore the residual if it still holds`,
+          );
+        } else if (!isDocument(path) && !isTestCode(path) && !inCode.has(id)) {
+          inCode.set(id, at);
+        }
+      }
+    });
+  }
+  for (const residual of register.residuals) {
+    const path = /^(.+):\d+$/.exec(residual.source)?.[1] ?? residual.source;
+    const cited = residual.findings.map((id) => inCode.get(id)).find((at) => at !== undefined);
+    if (cited !== undefined && (isDocument(path) || REGISTER_FILES.includes(path))) {
+      findings.push(
+        `${CONTROLS_PATH}: residual ${residual.findings.join(', ')} lives in code (${cited} cites it), but its source is ${residual.source}: point "source" at the comment in the code, so the residual cannot outlive it`,
+      );
+    }
+  }
+  return findings;
+}
+
+/**
+ * The residuals of the backfilled rounds are exactly BACKFILLED_RESIDUALS: each entry there is a
+ * residual of its round, and each residual of a backfilled round has its entry, so one leaves the
+ * register only with its entry, in a change a reviewer sees.
+ */
+export function checkBackfilledResiduals(
+  register: Register,
+  frozen: readonly { round: string; ids: readonly string[] }[] = BACKFILLED_RESIDUALS,
+): string[] {
+  const listed = new Set(frozen.flatMap(({ round, ids }) => ids.map((id) => `${round} ${id}`)));
+  const registered = new Set(
+    register.residuals.flatMap((r) => r.findings.map((id) => `${residualRound(r) ?? ''} ${id}`)),
+  );
+  const findings: string[] = [];
+  for (const key of listed) {
+    if (registered.has(key)) continue;
+    const [round = '', id = ''] = key.split(' ');
+    findings.push(
+      `${CONTROLS_PATH}: no residual of ${REVIEWS_DIR}${round}/ lists ${id}, which BACKFILLED_RESIDUALS (scripts/lib/controls-check.ts) freezes: restore the residual if it still holds, or, if it was fixed, remove ${id} from that list in the same change and say which change fixed it`,
+    );
+  }
+  for (const key of registered) {
+    const [round = '', id = ''] = key.split(' ');
+    if (!BACKFILLED_ROUNDS.includes(round) || listed.has(key)) continue;
+    findings.push(
+      `${CONTROLS_PATH}: residual ${id} of the backfilled round ${round} is not in BACKFILLED_RESIDUALS (scripts/lib/controls-check.ts): add it there, so it cannot leave the register unseen`,
+    );
+  }
+  return findings;
+}
+
 const OUTCOME_WORDS = /^(Fixed|Accepted|Refuted|No change)\b/;
 /**
- * Words that keep part of a finding. A cell that starts with Fixed and goes on to one of them
- * ("Fixed b, c and d; a and e no action", as round 8's EAX-11 read) would leave the kept part
- * unregistered. A Refuted cell may say "no change", since nothing was wrong, but not that it
- * accepts, defers or refutes only part.
+ * How a Fixed or Refuted cell keeps part of its finding, which would leave the kept part
+ * unregistered. A word that keeps fails the cell wherever it stands ("Fixed b, accepted a", "a:
+ * no action", "except a, which is accepted", "we accept a"), as does a part named and said to be
+ * kept or left ("the rest unchanged", "a remains open", "a is left for TINNOX", "a stays as is").
+ * Only three forms that describe the fix pass: a verb in the present tense, which the words do not
+ * match ("the endpoint now accepts only signed tokens", "the worker defers the retry"); a
+ * participle said of a plural noun with no word for a remainder before it, that names neither a
+ * part nor a risk ("pairing codes are accepted once", but not "the remaining risks are accepted"
+ * or "other concerns are deferred"); and "no change to the API". That exemption reads words, not
+ * meaning, so it is a list: a noun it does not know ("the bugs are accepted") still passes, and
+ * the review of the round is what catches that. A Refuted cell may say "no change", since nothing
+ * was wrong. An author whose sentence trips the rule rewords it.
  */
-const KEPT_AFTER_FIXED =
-  /\b(accept(?:ed|s)?|defer(?:red|s)?|no change|not changed|no action|in part|partly|partially)\b/i;
-const KEPT_AFTER_REFUTED = /\b(accept(?:ed|s)?|defer(?:red|s)?|in part|partly|partially)\b/i;
+const IN_PART = /\b(in part|partly|partially)\b/i;
+const PART =
+  '(?:the\\s+(?:rest|remainder|others?|other\\s+parts?|second\\s+(?:claim|part))|part\\s+\\(?[a-z]\\)?|\\(?[a-e]\\)?(?:\\s*(?:,|and|&)\\s*\\(?[a-e]\\)?)*)';
+const CLAUSE = '(?:^\\s*|[;,.:(]\\s*|\\b(?:and|but)\\s+)';
+const BE = '(?:(?:is|are|was|were)\\s+)?';
+/** What a part named before it is said to be when it is kept: left, open, as is, or staying. */
+const KEPT_STATE =
+  '(stay(?:s|ed)?|remain(?:s|ed)?|(?:left\\s+)?unchanged|(?:left\\s+)?as\\s+is|open|left\\s+(?:for|to|with|until|in))\\b';
+/**
+ * Nouns that name a part of a finding or what it found, so "the other parts are accepted" and
+ * "the risks are accepted" keep them.
+ */
+const PART_NOUNS =
+  /^(?:parts|claims|others|findings|points|items|halves|issues|cases|letters|ones|risks|concerns|gaps|residuals|remainders|problems|weaknesses|defects|faults|bits|aspects|this|its|us|ours|yours|theirs)$/i;
+/** A word before the noun that says it is what is left of the finding: "the remaining checks". */
+const REMAINDER = /\b(?:remaining|other|rest|outstanding|leftover|left-over|unfixed|open)\b/i;
+/** A standalone part letter, "a" or "(c)", in the clause before a participle. */
+const PART_LETTER = /(?<![A-Za-z0-9])\(?[a-e]\)?(?![A-Za-z0-9])/i;
+
+interface KeptRule {
+  /** A word that keeps part of the finding, wherever it stands in the cell. */
+  readonly anywhere: RegExp;
+  /** A part named and said to be kept, with words the anywhere list leaves out. */
+  readonly named: RegExp;
+}
+const KEPT_AFTER_FIXED: KeptRule = {
+  anywhere: /\b(accept(?:ed)?|defer(?:red)?|kept|keep|no action|not changed|no change)\b/gi,
+  named: new RegExp(`${CLAUSE}${PART}\\s+${BE}${KEPT_STATE}`, 'i'),
+};
+const KEPT_AFTER_REFUTED: KeptRule = {
+  anywhere: /\b(accept(?:ed)?|defer(?:red)?|kept)\b/gi,
+  named: /$^/,
+};
+
+/** Whether a word that keeps, at this place in the cell, describes the fix instead. */
+function describesFix(cell: string, word: string, at: number): boolean {
+  if (/^no change$/i.test(word)) return /^\s+to\b/i.test(cell.slice(at + word.length));
+  if (!/^(?:accepted|deferred|kept)$/i.test(word)) return false;
+  const before = cell.slice(0, at);
+  const said = /\b([A-Za-z]+s)\s+are\s+$/.exec(before);
+  if (said === null || PART_NOUNS.test(said[1] ?? '')) return false;
+  const clause = before.split(/[;,:(.]/).at(-1) ?? '';
+  return !PART_LETTER.test(clause) && !REMAINDER.test(clause);
+}
+
+/** The words of a Fixed or Refuted cell that keep part of its finding, or undefined. */
+function keptPart(cell: string, rule: KeptRule): string | undefined {
+  const inPart = IN_PART.exec(cell)?.[1];
+  if (inPart !== undefined) return inPart;
+  for (const match of cell.matchAll(rule.anywhere)) {
+    if (!describesFix(cell, match[0], match.index)) return match[0];
+  }
+  return rule.named.exec(cell)?.[1];
+}
 const ONE_ID = /^[A-Z][A-Z0-9]*-\d+[a-z]?$/;
 /** Each finding id in a text, as a whole word. */
 const ANY_ID = /(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]*-\d+[a-z]?(?![A-Za-z0-9_])/g;
@@ -882,34 +1312,88 @@ export function decisionCites(decisions: string, round: string, id: string): boo
   );
 }
 
+/** A review round as prose names it: "round 7", "review round 7", or its folder. */
+const ROUND_LABEL = String.raw`(?:[Rr]eview\s+)?[Rr]ound\s+\d+|\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*`;
+const ID_TEXT = String.raw`(?<![A-Za-z0-9_-])[A-Z][A-Z0-9]*-\d+[a-z]?(?![A-Za-z0-9_])`;
+/** Forms that cite an id with its round: "SEC-4 of round 7", "SEC-4 (round 7)", "round 7's SEC-4". */
+const ROUND_AFTER = new RegExp(
+  `(${ID_TEXT})\\s*(?:(?:of|in|from)\\s+|\\(\\s*)(${ROUND_LABEL})`,
+  'g',
+);
+const ROUND_BEFORE = new RegExp(`(${ROUND_LABEL})['’]s\\s+(${ID_TEXT})`, 'g');
+/** "(round 7, SEC-4 and SEC-5)", as the decisions register cites (decisionCites). */
+const ROUND_GROUP = new RegExp(`\\(\\s*(${ROUND_LABEL})\\s*,([^);|]*)`, 'g');
+
+/** Whether a round label names a round other than this one. */
+function otherRound(label: string, round: string): boolean {
+  const number = /round\s+(\d+)$/i.exec(label)?.[1];
+  if (number === undefined) return label !== round;
+  return number !== /-round-(\d+)$/.exec(round)?.[1];
+}
+
 /**
- * A review round after BACKFILLED_ROUNDS has a README.md: the outcome rule reads it, so a
- * folder of reviewer reports without one would let its kept findings go unregistered.
+ * The places in a line of prose where an id is cited with a round other than this one: such an
+ * id is that round's finding (review rounds reuse prefixes), so it needs no row here.
+ */
+function otherRoundIds(line: string, round: string): Set<number> {
+  const at = new Set<number>();
+  for (const match of line.matchAll(ROUND_AFTER)) {
+    if (otherRound(match[2] ?? '', round)) at.add(match.index);
+  }
+  for (const match of line.matchAll(ROUND_BEFORE)) {
+    const id = match[2] ?? '';
+    if (otherRound(match[1] ?? '', round)) at.add(match.index + match[0].length - id.length);
+  }
+  for (const match of line.matchAll(ROUND_GROUP)) {
+    if (!otherRound(match[1] ?? '', round)) continue;
+    const list = match[2] ?? '';
+    const start = match.index + match[0].length - list.length;
+    for (const id of list.matchAll(ANY_ID)) at.add(start + id.index);
+  }
+  return at;
+}
+
+/**
+ * A review round after BACKFILLED_ROUNDS is a folder with a README.md: the outcome rule reads
+ * that README, so a folder of reviewer reports without one, or a round written as one file
+ * directly in docs/reviews/, would let its kept findings go unregistered.
  * @param files the repository's files
  */
 export function checkReviewFolders(files: Iterable<string>): string[] {
   const folders = new Set<string>();
   const withReadme = new Set<string>();
+  const loose: string[] = [];
   for (const path of files) {
+    if (/^docs\/reviews\/[^/]+$/.test(path)) loose.push(path);
     const folder = /^docs\/reviews\/([^/]+)\//.exec(path)?.[1];
     if (folder === undefined) continue;
     folders.add(folder);
     if (roundOf(path) === folder) withReadme.add(folder);
   }
-  return [...folders]
-    .sort()
-    .filter((folder) => !BACKFILLED_ROUNDS.includes(folder) && !withReadme.has(folder))
-    .map(
-      (folder) =>
-        `${REVIEWS_DIR}${folder}/ has no README.md: add one that records the round, with an outcome table (columns ID, Reviewers, Our severity and Outcome, one finding per row, each outcome starting with Fixed, Accepted, Refuted or No change)`,
-    );
+  return [
+    ...loose
+      .sort()
+      .map(
+        (path) =>
+          `${path} sits directly in ${REVIEWS_DIR}, where the outcome rule does not read it: put the round in a folder of its own (${REVIEWS_DIR}<date>-<name>/) with a README.md that records it, with an outcome table`,
+      ),
+    ...[...folders]
+      .sort()
+      .filter((folder) => !BACKFILLED_ROUNDS.includes(folder) && !withReadme.has(folder))
+      .map(
+        (folder) =>
+          `${REVIEWS_DIR}${folder}/ has no README.md: add one that records the round, with an outcome table (columns ID, Reviewers, Our severity and Outcome, one finding per row, each outcome starting with Fixed, Accepted, Refuted or No change)`,
+      ),
+  ];
 }
 
 /**
  * From the first review round after BACKFILLED_ROUNDS on, a round's README has an outcome
- * table (columns ID and Outcome, one id per row); every finding id the README names in its
- * "Finding IDs" row or in another table's ID column has a row there (of the prefixes that row
- * names; without one, not DEC- or CMS- ids); each outcome starts with Fixed, Accepted, Refuted
+ * table (columns ID and Outcome, one id per row; a table with an Outcome column and no ID
+ * column fails); every finding id the README names in its "Finding IDs" row, in another
+ * table's ID column, or anywhere else in its text (prose and other tables, for the prefixes of
+ * the round's findings) has a row there (of the prefixes that row names; without one, not DEC-
+ * or CMS- ids, and in prose only the prefixes of its outcome rows); each outcome starts with Fixed, Accepted, Refuted
  * or No change, and one that starts with Fixed or Refuted keeps no part of the finding; and
  * every Accepted or No change id is a residual's
  * finding, or, when it touches a client decision, is cited with its round in a row of the
@@ -964,6 +1448,11 @@ export function checkReviewOutcomes(
         continue;
       const idColumn = header.indexOf('id');
       const outcomeColumn = header.indexOf('outcome');
+      if (idColumn < 0 && outcomeColumn >= 0) {
+        findings.push(
+          `${review.path}:${index + 1}: a table with an Outcome column and no ID column: head its finding column "ID", one finding id per row, so the outcome rule reads it`,
+        );
+      }
       if (idColumn < 0) continue;
       if (outcomeColumn >= 0) tables += 1;
       for (let row = index + 2; row < lines.length; row += 1) {
@@ -990,9 +1479,10 @@ export function checkReviewOutcomes(
           );
           continue;
         }
-        const keptWords =
+        const keptRule =
           word === 'Fixed' ? KEPT_AFTER_FIXED : word === 'Refuted' ? KEPT_AFTER_REFUTED : undefined;
-        const kept = keptWords?.exec(outcome.slice(word.length))?.[1];
+        const kept =
+          keptRule === undefined ? undefined : keptPart(outcome.slice(word.length), keptRule);
         if (kept !== undefined) {
           findings.push(
             `${at}: the outcome of ${id} starts with ${word} but keeps part of it ("${kept}"): give the kept part its own id and row (${id}a), or start the cell with Accepted and register ${id} in ${CONTROLS_PATH}`,
@@ -1004,6 +1494,21 @@ export function checkReviewOutcomes(
         }
       }
     }
+    // A finding named in prose, or in a table without an ID column, needs its row too: of the
+    // prefixes the "Finding IDs" row names, or else of the round's own outcome rows.
+    const prosePrefixes =
+      headerPrefixes.size > 0 ? headerPrefixes : new Set([...withOutcome].map(prefixOf));
+    const inProse = new Set<string>();
+    lines.forEach((line, index) => {
+      // Another round's finding, cited with its round, is not this round's.
+      const words = line.replace(/[`*_]/g, '');
+      const other = otherRoundIds(words, round);
+      const ids = [...words.matchAll(ANY_ID)]
+        .filter((m) => !other.has(m.index) && prosePrefixes.has(prefixOf(m[0])))
+        .map((m) => m[0]);
+      for (const id of ids) if (!named.has(id)) inProse.add(id);
+      name(ids, index + 1);
+    });
     if (tables === 0) {
       findings.push(
         `${review.path}: no outcome table: add one with the columns ID, Reviewers, Our severity and Outcome, one finding per row, each outcome starting with Fixed, Accepted, Refuted or No change`,
@@ -1013,10 +1518,99 @@ export function checkReviewOutcomes(
     for (const [id, line] of named) {
       if (!withOutcome.has(id)) {
         findings.push(
-          `${review.path}:${line}: ${id} has no row in the outcome table: add one starting with Fixed, Accepted, Refuted or No change`,
+          `${review.path}:${line}: ${id} has no row in the outcome table: add one starting with Fixed, Accepted, Refuted or No change${inProse.has(id) ? `, or, if it is another round's finding, cite it with its round ("${id} of round 7", "round 7's ${id}" or "(round 7, ${id})")` : ''}`,
         );
       }
     }
   }
   return findings;
+}
+
+/** How many days ahead of a review date check:controls starts to warn about it. */
+export const WARN_DAYS = 30;
+
+/** The entries whose review date falls on one day. */
+export interface DueDay {
+  readonly date: string;
+  /** "residual UTX-06 (Michael)", "manual control B15 (Michael)". */
+  readonly entries: readonly string[];
+}
+
+/** Every review date of the register: manual and e2e-only controls, and residuals. */
+function reviewDates(register: Register): { date: string; entry: string }[] {
+  const owned = (owner: string | undefined) =>
+    owner === undefined || owner === '' ? '' : ` (${owner})`;
+  return [
+    ...register.controls.flatMap((c) =>
+      c.reviewBy !== undefined && (c.proof === 'manual' || c.proof === 'e2e-only')
+        ? [{ date: c.reviewBy, entry: `${c.proof} control ${c.id}${owned(c.owner)}` }]
+        : [],
+    ),
+    ...register.residuals.flatMap((r) =>
+      r.reviewBy === undefined
+        ? []
+        : [{ date: r.reviewBy, entry: `residual ${r.findings.join(', ')}${owned(r.owner)}` }],
+    ),
+  ].filter(({ date }) => parseDay(date) !== undefined);
+}
+
+/**
+ * The review dates that fall due within WARN_DAYS of today (today included, as a date passes
+ * only the day after it), grouped by date, earliest first. check:controls prints them without
+ * failing, so a day on which many entries fall due is seen a month before it fails every push.
+ * @param today YYYY-MM-DD in UTC, as the rules count days
+ */
+export function dueSoon(register: Register, today: string, within = WARN_DAYS): DueDay[] {
+  const now = parseDay(today);
+  if (now === undefined) throw new Error(`today must be YYYY-MM-DD, got "${today}"`);
+  const byDate = new Map<string, string[]>();
+  for (const { date, entry } of reviewDates(register)) {
+    const day = parseDay(date) ?? 0;
+    if (day < now || days(now, day) > within) continue;
+    byDate.set(date, [...(byDate.get(date) ?? []), entry]);
+  }
+  return [...byDate.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, entries]) => ({ date, entries }));
+}
+
+/** The warning lines for the dates dueSoon found: one per date, then what to do. */
+export function dueWarnings(due: readonly DueDay[], today: string): string[] {
+  if (due.length === 0) return [];
+  const count = due.reduce((sum, day) => sum + day.entries.length, 0);
+  const now = parseDay(today) ?? 0;
+  return [
+    ...due.map((day) => {
+      const left = days(now, parseDay(day.date) ?? now);
+      const shown = day.entries.slice(0, 5).join(', ');
+      const more = day.entries.length > 5 ? ` and ${String(day.entries.length - 5)} more` : '';
+      return `${day.date} (in ${String(left)} day${left === 1 ? '' : 's'}): ${String(day.entries.length)} review date${day.entries.length === 1 ? '' : 's'} of ${CONTROLS_PATH} fall${day.entries.length === 1 ? 's' : ''} due: ${shown}${more}`;
+    }),
+    `${String(count)} review date${count === 1 ? '' : 's'} fall due within ${String(WARN_DAYS)} days; check:controls fails the day after each: before then, the owner reviews each entry (a residual is decided again, a manual control verified again, an e2e-only control matched to a passing browser run) and sets a new date at most ${String(MAX_REVIEW_DAYS)} days ahead, or gives the residual a guard test`,
+  ];
+}
+
+/** The earliest review date of the register, or undefined when it has none. */
+export function firstReviewDate(register: Register): string | undefined {
+  return reviewDates(register)
+    .map(({ date }) => date)
+    .sort()
+    .at(0);
+}
+
+const ABOUT_DATE = /first review date (\d{4}-\d{2}-\d{2})/;
+
+/**
+ * The register's "about" text names its first review date ("first review date 2027-02-21"), so
+ * a reader of the register sees when the first decisions fall due; the rule keeps it true.
+ */
+export function checkAboutDate(json: unknown, register: Register): string[] {
+  const first = firstReviewDate(register);
+  if (first === undefined) return [];
+  const about = field(json, 'about');
+  const named = typeof about === 'string' ? ABOUT_DATE.exec(about)?.[1] : undefined;
+  if (named === first) return [];
+  return [
+    `${CONTROLS_PATH}: its "about" text ${named === undefined ? 'does not name the first review date' : `names the first review date ${named}`}, but the earliest reviewBy in the register is ${first}: write "first review date ${first}" in it`,
+  ];
 }

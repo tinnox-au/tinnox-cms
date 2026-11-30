@@ -6,13 +6,19 @@ import {
   type FunctionChange,
   checkMutations,
   functionMigration,
+  holdingLock,
+  leftoverFindings,
+  mutationSeeder,
   nextMigrationName,
   occurrences,
   outcomes,
+  pendingUndo,
   proofDigest,
   readMutations,
   readReport,
+  testOnly,
   titlePattern,
+  verdicts,
   withFailedOn,
 } from './mutations-check.ts';
 
@@ -26,7 +32,7 @@ function filesOf(files: Record<string, string>): Files {
 }
 const REPO = filesOf({
   [PRODUCT]: 'if (!safeEqual(token, session.csrfToken)) refuse();\nrefuse();\n',
-  [TEST]: `it('${TITLE}', () => {});\n`,
+  [TEST]: `it('${TITLE}', () => {\n  expect(refuse()).toBe(true);\n});\n`,
   'db/migrations/0013_roles.sql': 'CREATE FUNCTION sec.session_create(\n  p text) AS $$ old $$;\n',
   'db/migrations/0015_more.sql':
     'CREATE OR REPLACE FUNCTION sec.session_create(\n  p text) AS $$ IF v_removed IS NOT NULL $$;\n',
@@ -51,10 +57,13 @@ function read(entries: unknown[]): Mutation[] {
 }
 // Each entry as a run that recorded it leaves it, with the digest of its change and tests; the
 // digest rule has its own cases below.
-const recorded = (entries: unknown[]) =>
-  read(entries).map((m) => (m.digest === undefined ? { ...m, digest: proofDigest(m) } : m));
+const recorded = (entries: unknown[], repo = REPO) =>
+  read(entries).map((m) =>
+    m.digest === undefined ? { ...m, digest: proofDigest(m, (path) => repo.read(path)) } : m,
+  );
 const check = (entries: unknown[], tagged = TAGGED, repo = REPO, today = TODAY) =>
-  checkMutations(recorded(entries), tagged, repo, today);
+  checkMutations(recorded(entries, repo), tagged, repo, today);
+const readRepo = (path: string) => REPO.read(path);
 
 describe('the record of mutations reads (section 4.8)', () => {
   it('reads the three kinds of change: edits, a migration and a function', () => {
@@ -176,7 +185,7 @@ describe('the record holds against the repository (section 4.8)', () => {
   it('fails an entry whose change or tests were edited after the run that dated it, or that was never run (review of step 46)', () => {
     const [entry] = read([ENTRY]);
     if (entry === undefined) throw new Error('ENTRY did not read');
-    const digest = proofDigest(entry);
+    const digest = proofDigest(entry, readRepo);
     expect(checkMutations([{ ...entry, digest }], TAGGED, REPO, TODAY)).toEqual([]);
     const moved = read([
       {
@@ -192,7 +201,7 @@ describe('the record holds against the repository (section 4.8)', () => {
       },
     ]);
     expect(checkMutations(moved, TAGGED, REPO, TODAY)).toEqual([
-      'docs/security/mutations.json: mutation csrf-any-token: its change or its tests are not the ones the run of 2026-12-01 saw fail (its "digest" differs), so that date proves nothing: run it again: npm run mutations -- --record csrf-any-token',
+      'docs/security/mutations.json: mutation csrf-any-token: its change, its tests (their titles or their code) or its failedOn are not the ones the run of 2026-12-01 saw (its "digest" differs), so that date proves nothing: run it again: npm run mutations -- --record csrf-any-token',
     ]);
     expect(checkMutations(read([ENTRY]), TAGGED, REPO, TODAY)).toEqual([
       'docs/security/mutations.json: mutation csrf-any-token has no "digest", the fingerprint of the change and tests its run saw fail: run it, and npm run mutations -- --record csrf-any-token writes the digest with failedOn',
@@ -202,14 +211,93 @@ describe('the record holds against the repository (section 4.8)', () => {
   it('fingerprints the change and the tests, not the sentence that describes them', () => {
     const [entry] = read([ENTRY]);
     if (entry === undefined) throw new Error('ENTRY did not read');
-    expect(proofDigest(entry)).toMatch(/^[0-9a-f]{64}$/);
-    expect(proofDigest({ ...entry, change: 'reworded' })).toBe(proofDigest(entry));
-    expect(proofDigest({ ...entry, tests: [{ file: TEST, title: '[B2.2] other' }] })).not.toBe(
-      proofDigest(entry),
+    const digest = (m: Mutation) => proofDigest(m, readRepo);
+    expect(digest(entry)).toMatch(/^[0-9a-f]{64}$/);
+    expect(digest({ ...entry, change: 'reworded' })).toBe(digest(entry));
+    expect(digest({ ...entry, tests: [{ file: TEST, title: '[B2.2] other' }] })).not.toBe(
+      digest(entry),
     );
-    expect(proofDigest({ ...entry, edit: { kind: 'migration', sql: 'GRANT x;' } })).not.toBe(
-      proofDigest({ ...entry, edit: { kind: 'migration', sql: 'GRANT y;' } }),
+    expect(digest({ ...entry, edit: { kind: 'migration', sql: 'GRANT x;' } })).not.toBe(
+      digest({ ...entry, edit: { kind: 'migration', sql: 'GRANT y;' } }),
     );
+  });
+
+  it('asks for a new run when a tagged test is hollowed, and not when it is only reformatted (group F review, CHK-2, SEC-10)', () => {
+    const [entry] = read([ENTRY]);
+    if (entry === undefined) throw new Error('ENTRY did not read');
+    const ran = { ...entry, digest: proofDigest(entry, readRepo) };
+    const withTest = (test: string) =>
+      filesOf({
+        ...Object.fromEntries([...REPO.files].map((f) => [f, REPO.read(f) ?? ''])),
+        [TEST]: test,
+      });
+    const hollowed = withTest(`it('${TITLE}', () => {});\n`);
+    expect(checkMutations([ran], TAGGED, hollowed, TODAY)).toEqual([
+      'docs/security/mutations.json: mutation csrf-any-token: its change, its tests (their titles or their code) or its failedOn are not the ones the run of 2026-12-01 saw (its "digest" differs), so that date proves nothing: run it again: npm run mutations -- --record csrf-any-token',
+    ]);
+    const reformatted = withTest(
+      `// the CSRF check\nit(\n  '${TITLE}',\n  () => {\n    // the token of another session\n    expect(refuse()).toBe(true);\n  },\n);\n`,
+    );
+    expect(checkMutations([ran], TAGGED, reformatted, TODAY)).toEqual([]);
+  });
+
+  it('notices a run date typed by hand over a recorded one (group F review, CHK-8)', () => {
+    const [entry] = read([ENTRY]);
+    if (entry === undefined) throw new Error('ENTRY did not read');
+    const ran = { ...entry, digest: proofDigest(entry, readRepo) };
+    expect(checkMutations([{ ...ran, failedOn: '2026-11-30' }], TAGGED, REPO, TODAY)).toEqual([
+      'docs/security/mutations.json: mutation csrf-any-token: its change, its tests (their titles or their code) or its failedOn are not the ones the run of 2026-11-30 saw (its "digest" differs), so that date proves nothing: run it again: npm run mutations -- --record csrf-any-token',
+    ]);
+  });
+
+  it('refuses a change to a test or test-support file, its own tests above all (group F review, CHK-8, CTL-6)', () => {
+    const support = 'apps/portal/src/draftSaves.test-support.tsx';
+    const repo = filesOf({
+      ...Object.fromEntries([...REPO.files].map((f) => [f, REPO.read(f) ?? ''])),
+      [support]: 'export const x = 1;\n',
+      'scripts/lib/audit-row-scan.ts': 'const QUERY = /\\?/;\n',
+    });
+    const editing = (id: string, file: string, find: string) => ({
+      ...ENTRY,
+      id,
+      edits: [{ file, find, replace: 'changed' }],
+    });
+    expect(
+      check(
+        [
+          ENTRY,
+          editing('own-test', TEST, `it('${TITLE}'`),
+          editing('support', support, 'x = 1'),
+          editing('check', 'scripts/lib/audit-row-scan.ts', 'QUERY'),
+        ],
+        TAGGED,
+        repo,
+      ),
+    ).toEqual([
+      `docs/security/mutations.json: mutation own-test changes ${TEST}, a file of its own tests: a change there alters the proof, not the safeguard; take the safeguard out of the product code (or the check that enforces it) instead`,
+      `docs/security/mutations.json: mutation support changes ${support}, a test or test-support file: a change there alters the proof, not the safeguard; take the safeguard out of the product code (or the check that enforces it) instead`,
+    ]);
+    expect(testOnly('packages/db/test/levels/seed-0013.ts')).toBe(true);
+    expect(testOnly('tests/e2e/support/stack.ts')).toBe(true);
+    expect(testOnly('scripts/vitest-integration-file-setup.ts')).toBe(true);
+    expect(testOnly('vitest.config.ts')).toBe(true);
+    // The component project's setup file and the API's generated test media (step 45 re-review).
+    expect(testOnly('apps/portal/src/componentTests.setup.ts')).toBe(true);
+    expect(testOnly('apps/api/test-fixtures/generate.mjs')).toBe(true);
+    expect(testOnly('apps/api/src/auth/session.ts')).toBe(false);
+    expect(testOnly('scripts/lib/audit-row-scan.ts')).toBe(false);
+  });
+
+  it('says a file that holds the replace text and not the find may be a mutation left applied (group F review, CHK-9)', () => {
+    const left = filesOf({
+      ...Object.fromEntries([...REPO.files].map((f) => [f, REPO.read(f) ?? ''])),
+      [PRODUCT]: 'if (false) refuse();\nrefuse();\n',
+    });
+    const [entry] = recorded([ENTRY]);
+    if (entry === undefined) throw new Error('ENTRY did not read');
+    expect(checkMutations([entry], TAGGED, left, TODAY)).toEqual([
+      `docs/security/mutations.json: mutation csrf-any-token: ${PRODUCT} holds its "replace" text and not its "find": a run of npm run mutations that was killed may have left the mutation applied; put the file back (git diff ${PRODUCT}), then run it again`,
+    ]);
   });
 
   it('fails a run day that is not a date or lies ahead, allowing the author’s local day', () => {
@@ -369,6 +457,119 @@ describe('the runner’s pure parts', () => {
         { id: 'b', failedOn: 'x' },
       ],
     });
+  });
+
+  it('proves a mutation only by a test that passed without it and failed with it (group F review, CHK-3)', () => {
+    expect(
+      verdicts(
+        ['passed', 'failed', 'not run', 'passed', 'passed'],
+        ['failed', 'failed', 'failed', 'passed', 'not run'],
+      ),
+    ).toEqual([
+      'proved',
+      'fails without the mutation',
+      'not run without the mutation',
+      'passes with the mutation',
+      'not run with the mutation',
+    ]);
+  });
+
+  it('names what a run killed outright left: its lock, its migration and its seeder (group F review, CHK-9)', () => {
+    const migration = '0018_mutation_grant_x.sql';
+    const seeder = mutationSeeder(migration);
+    const repo = filesOf({
+      [`db/migrations/${migration}`]: 'GRANT x;\n',
+      [seeder.path]: seeder.text,
+      'packages/db/test/levels/seed-0017.ts': "export const seeder = { level: '0017' };\n",
+      'db/migrations/0017_delete.sql': 'SELECT 1;\n',
+    });
+    const lock = JSON.stringify({
+      pid: 42,
+      started: '2026-12-01T00:00:00.000Z',
+      mutation: 'csrf-any-token',
+      changed: [{ file: PRODUCT, copy: '/tmp/x/csrf-any-token-session.ts' }],
+    });
+    expect(leftoverFindings(repo, lock)).toEqual([
+      `db/migrations/${migration} was written by a run of npm run mutations that did not finish: delete it (it is no migration of the repository), and check that no database applied it`,
+      `${seeder.path} was written by a run of npm run mutations that did not finish: delete it (it is no migration of the repository), and check that no database applied it`,
+      `a run of npm run mutations (pid 42, started 2026-12-01T00:00:00.000Z) did not finish while mutation csrf-any-token was applied: put back ${PRODUCT} (its original is at /tmp/x/csrf-any-token-session.ts; or git diff ${PRODUCT}); then delete the lock, tinnox-mutations.lock in the git directory (git rev-parse --git-path tinnox-mutations.lock)`,
+    ]);
+    expect(leftoverFindings(filesOf({ 'db/migrations/0017_delete.sql': '' }), undefined)).toEqual(
+      [],
+    );
+  });
+
+  it('removes the lock when the run ends in an error, after putting the tree back (group F review, step 45 re-review)', async () => {
+    const steps: string[] = [];
+    const lock = {
+      write: () => steps.push('write'),
+      putBack: () => steps.push('put back'),
+      remove: () => steps.push('remove'),
+    };
+    await expect(
+      holdingLock(lock, () => Promise.reject(new Error('the test database is down'))),
+    ).rejects.toThrow('the test database is down');
+    expect(steps).toEqual(['write', 'put back', 'remove']);
+    // When the tree cannot be put back, the lock stays to say so.
+    steps.length = 0;
+    const stuck = {
+      ...lock,
+      putBack: () => {
+        throw new Error('cannot write the file');
+      },
+    };
+    await expect(holdingLock(stuck, () => Promise.resolve(1))).rejects.toThrow(
+      'cannot write the file',
+    );
+    expect(steps).toEqual(['write']);
+    steps.length = 0;
+    await expect(holdingLock(lock, () => Promise.resolve(2))).resolves.toBe(2);
+    expect(steps).toEqual(['write', 'put back', 'remove']);
+  });
+
+  it('keeps the lock and the copy when the put-back after a mutation fails, as the runner composes them (group F review, step 45 round 2)', async () => {
+    // The runner's shape: holdingLock around the run, the mutation's own put-back in a finally.
+    async function runOnce(failures: number): Promise<Map<string, string>> {
+      const tree = new Map([[PRODUCT, 'guarded']]);
+      const undo = pendingUndo();
+      let left = failures;
+      await holdingLock(
+        {
+          write: () => tree.set('lock', 'held'),
+          putBack: undo.putBack,
+          remove: () => {
+            tree.delete('lock');
+            tree.delete('copy');
+          },
+        },
+        async () => {
+          tree.set('copy', 'guarded');
+          tree.set(PRODUCT, 'mutated');
+          undo.set(() => {
+            if (left > 0) {
+              left -= 1;
+              throw new Error('cannot write the original back');
+            }
+            tree.set(PRODUCT, tree.get('copy') ?? '');
+          });
+          try {
+            await Promise.resolve();
+          } finally {
+            undo.putBack();
+          }
+        },
+      ).catch(() => undefined);
+      return tree;
+    }
+    // A put-back that keeps failing leaves the mutated file, and the lock and copy that name it.
+    expect(Object.fromEntries(await runOnce(Infinity))).toEqual({
+      [PRODUCT]: 'mutated',
+      lock: 'held',
+      copy: 'guarded',
+    });
+    // One that fails once is tried again by holdingLock, and the tree is whole before the lock goes.
+    expect(Object.fromEntries(await runOnce(1))).toEqual({ [PRODUCT]: 'guarded' });
+    expect(Object.fromEntries(await runOnce(0))).toEqual({ [PRODUCT]: 'guarded' });
   });
 
   it('names the migration of a run after the last one', () => {

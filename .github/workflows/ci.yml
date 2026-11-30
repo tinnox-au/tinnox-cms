@@ -47,7 +47,9 @@ jobs:
       # new review rounds' kept findings registered (scripts/controls.ts, D26); the control ids in
       # test titles, and for each tagged test a recorded mutation that still applies
       # (docs/security/mutations.json, plan section 4.8; the runs are npm run mutations, by
-      # hand, since they need the database). No database.
+      # hand, since they need the database); and each "ci-step" control's command run by a step
+      # of this file that no `if:` or `continue-on-error` skips. No database. It prints the
+      # review dates due within 30 days as a warning annotation and in the job summary.
       - run: npm run check:controls
       # docs/shortcuts.json: every `// shortcut:` marker in code has an entry saying what the
       # limit is, why it is acceptable, who accepted it and what would remove it, and every entry
@@ -109,7 +111,8 @@ jobs:
       # (SCR-25), the MFA probe, and the provisioning reader holding view-users only (SCR-22).
       # It reads .env and infra/.generated from npm run setup and prints no secret. It waits
       # for the next 30-second one-time code once, so it takes up to about a minute. The name
-      # carries the control id it proves (docs/security/controls.json, B1.1), as a test title does.
+      # carries the control id it proves (docs/security/controls.json, B1.1), and check:controls
+      # fails when that control's command is not this step's.
       - name: 'Real Keycloak sign-in: password and one-time code [B1.1]'
         run: npm run verify:oidc
         timeout-minutes: 3

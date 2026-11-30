@@ -56,6 +56,8 @@ export function recordingProblems(path: string, config: unknown): string[] {
 /** A `run:` step of a workflow: its command, where it runs, and why it may not run. */
 export interface RunStep {
   readonly command: string;
+  /** The step's `name:`, when it has one (check:controls reads a control id in it). */
+  readonly name?: string;
   /** The working directory, from the repository root; '' for the root. */
   readonly cwd: string;
   /** "<workflow> job <id>, step <n>", for messages. */
@@ -125,6 +127,7 @@ export function workflowRunSteps(name: string, workflow: Yaml): RunStep[] {
             : null;
       steps.push({
         command,
+        ...(typeof step['name'] === 'string' ? { name: step['name'] } : {}),
         cwd: within('', cwd),
         where: `${name} job ${id}, step ${index + 1}`,
         gate: workflowGate ?? jobGate(id, new Set([id])) ?? stepGate,

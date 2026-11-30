@@ -14,7 +14,7 @@ import {
   LEDGER_PATH,
   checkLedger,
   readLedger,
-  residualIds,
+  residualsOf,
   scanMarkers,
 } from './lib/shortcuts-check.ts';
 
@@ -55,7 +55,7 @@ function readJson(path: string, what: string): unknown {
 }
 
 const { ledger, findings: shape } = readLedger(readJson(LEDGER_PATH, 'the shortcut ledger'));
-const residuals = residualIds(readJson(CONTROLS_PATH, 'the register (D26)'));
+const residuals = residualsOf(readJson(CONTROLS_PATH, 'the register (D26)'));
 const markers = scanMarkers(files, read);
 
 const findings = [...shape, ...checkLedger(ledger, markers, { files, read }, residuals)];

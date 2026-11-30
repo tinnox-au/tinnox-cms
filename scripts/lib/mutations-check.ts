@@ -7,9 +7,25 @@
 // runs on every push without a database, and the pure parts of the runner, `npm run mutations`
 // (scripts/mutations.ts), which applies a mutation, runs its tests and puts the code back. The
 // runs themselves need the integration database, so they are a recorded proof, run by hand.
+//
+// What the record proves, and what is trusted. A mutation is proved when its tests pass without
+// it and fail with it, under their own titles (a baseline run first, so a test that already
+// fails or flakes proves nothing). Its "digest" fingerprints what that run depended on: the
+// change (find and replace, or SQL), each named title, the tokens of each named test or
+// describe (comments and layout left out) and failedOn. So editing the change, a title, a
+// test's body or the date by hand makes check:controls ask for a new run; a legitimate edit of
+// a tagged test's code does too, for every mutation that names it (npm run mutations --
+// --record <ids>). What it cannot see: proofDigest is public, so an entry written by hand with
+// a digest computed by hand passes; failedOn is the claim of whoever committed it, reviewed in
+// the diff. A recorded proof does not age (known item g of the group F review): the product
+// code around the find text may change without a new run, as long as the find text still
+// occurs once. A mutation edits the code that holds the safeguard (product code, or a check
+// that enforces it, such as scripts/lib/audit-row-scan.ts, which the integration set-up runs
+// over every audit row), never a test or test-support file (testOnly).
 import { createHash } from 'node:crypto';
-import { BROWSER_SUITE_DIR, type TaggedTitle, parseDay } from './controls-check.ts';
-import { projectOf } from './vitest-projects.ts';
+import { BROWSER_SUITE_DIR, type TaggedTitle, parseDay, testSource } from './controls-check.ts';
+import { TEST_FILE } from './test-inventory.ts';
+import { VITEST_PROJECT_FILES, projectOf } from './vitest-projects.ts';
 
 export const MUTATIONS_PATH = 'docs/security/mutations.json';
 export const MIGRATIONS_DIR = 'db/migrations/';
@@ -76,12 +92,20 @@ export interface Mutation {
 }
 
 /**
- * The fingerprint of what a run proves: the change and the tests named, not the sentence that
- * describes them. `npm run mutations -- --record` writes it beside failedOn, and check:controls
- * fails an entry whose change or tests were edited after that run.
+ * The fingerprint of what a run proves: the change, the tests named with the tokens of each
+ * (testSource), and the day, not the sentence that describes them. `npm run mutations --
+ * --record` writes it beside failedOn, and check:controls fails an entry whose change, titles,
+ * test bodies or date were edited after that run.
+ * @param read a repository file's text, for the named tests
  */
-export function proofDigest(mutation: Mutation): string {
-  const tests = mutation.tests.map(({ file, title }) => ({ file, title }));
+export function proofDigest(
+  mutation: Mutation,
+  read: (path: string) => string | undefined,
+): string {
+  const tests = mutation.tests.map(({ file, title }) => {
+    const body = testSource(file, read(file) ?? '', title) ?? '';
+    return { file, title, body: createHash('sha256').update(body).digest('hex') };
+  });
   const { edit } = mutation;
   const change =
     edit.kind === 'files'
@@ -92,7 +116,34 @@ export function proofDigest(mutation: Mutation): string {
       : edit.kind === 'migration'
         ? { kind: edit.kind, sql: edit.sql }
         : { kind: edit.kind, name: edit.name, find: edit.find, replace: edit.replace };
-  return createHash('sha256').update(JSON.stringify({ change, tests })).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify({ change, tests, failedOn: mutation.failedOn }))
+    .digest('hex');
+}
+
+/** The set-up files of the Vitest projects, as vitest.config.ts reads them. */
+const SETUP_FILES = new Set(
+  Object.values(VITEST_PROJECT_FILES).flatMap((p) => [...p.setupFiles, ...p.globalSetup]),
+);
+
+/**
+ * Whether a file is a test or only tests run it: a mutation there changes the proof, not the
+ * safeguard (an `it` made `it.fails` "fails" its own test). Test files, specs, files under a
+ * tests/, test/, __tests__/, testing/ or test-fixtures/ folder, test-support modules, the
+ * set-up files the Vitest projects name, any *.setup.ts, and the Vitest and Playwright configs
+ * and set-up scripts.
+ */
+export function testOnly(file: string): boolean {
+  return (
+    TEST_FILE.test(file) ||
+    SETUP_FILES.has(file) ||
+    /(?:^|\/)(?:tests?|__tests__|testing|test-support|test-fixtures?)\//.test(file) ||
+    /\.setup\.[cm]?[jt]sx?$/.test(file) ||
+    /\.test-support\.[cm]?[jt]sx?$/.test(file) ||
+    /(?:^|\/)testing\.[cm]?[jt]sx?$/.test(file) ||
+    /^scripts\/vitest-[^/]+\.[cm]?[jt]s$/.test(file) ||
+    /(?:^|\/)(?:vitest|playwright)(?:\.[^/]+)?\.config\.[cm]?[jt]s$/.test(file)
+  );
 }
 
 const MUTATION_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -265,13 +316,14 @@ export function checkMutations(
   for (const mutation of mutations) {
     const label = `${MUTATIONS_PATH}: mutation ${mutation.id}`;
     const rerun = `record it again against today's code and run it: npm run mutations -- --record ${mutation.id}`;
+    const ownTests = new Set(mutation.tests.map((t) => t.file));
     if (mutation.digest === undefined) {
       findings.push(
         `${label} has no "digest", the fingerprint of the change and tests its run saw fail: run it, and npm run mutations -- --record ${mutation.id} writes the digest with failedOn`,
       );
-    } else if (mutation.digest !== proofDigest(mutation)) {
+    } else if (mutation.digest !== proofDigest(mutation, (path) => repo.read(path))) {
       findings.push(
-        `${label}: its change or its tests are not the ones the run of ${mutation.failedOn} saw fail (its "digest" differs), so that date proves nothing: run it again: npm run mutations -- --record ${mutation.id}`,
+        `${label}: its change, its tests (their titles or their code) or its failedOn are not the ones the run of ${mutation.failedOn} saw (its "digest" differs), so that date proves nothing: run it again: npm run mutations -- --record ${mutation.id}`,
       );
     }
     for (const edit of mutation.edit.kind === 'files' ? mutation.edit.edits : []) {
@@ -280,11 +332,19 @@ export function checkMutations(
         findings.push(
           `${label} changes ${edit.file}: a merged migration is never edited, not even for one run; give the mutation "migration" instead, SQL the runner applies to the test database as the next migration`,
         );
+      } else if (testOnly(edit.file) || ownTests.has(edit.file)) {
+        findings.push(
+          `${label} changes ${edit.file}, ${ownTests.has(edit.file) ? 'a file of its own tests' : 'a test or test-support file'}: a change there alters the proof, not the safeguard; take the safeguard out of the product code (or the check that enforces it) instead`,
+        );
       } else if (content === undefined) {
         findings.push(`${label} changes ${edit.file}, which is not a repository file: ${rerun}`);
       } else {
         const count = occurrences(content, edit.find);
-        if (count === 0) {
+        if (count === 0 && edit.replace !== '' && occurrences(content, edit.replace) > 0) {
+          findings.push(
+            `${label}: ${edit.file} holds its "replace" text and not its "find": a run of npm run mutations that was killed may have left the mutation applied; put the file back (git diff ${edit.file}), then run it again`,
+          );
+        } else if (count === 0) {
           findings.push(`${label}: its "find" text no longer occurs in ${edit.file}: ${rerun}`);
         } else if (count > 1) {
           findings.push(
@@ -551,7 +611,7 @@ export function mutationSeeder(migration: string): {
       '',
       'export const seeder: Seeder = {',
       `  level: '${level}',`,
-      `  reason: 'written by npm run mutations for one run of ${migration}; removed after it',`,
+      `  reason: '${RUN_SEEDER_MARK} ${migration}; removed after it',`,
       '};',
       '',
     ].join('\n'),
@@ -566,4 +626,131 @@ export function nextMigrationName(names: readonly string[], id: string): string 
   });
   const next = String(Math.max(0, ...numbers) + 1).padStart(4, '0');
   return `${next}_mutation_${id.replace(/-/g, '_')}.sql`;
+}
+
+/** What a run shows of one named test: proved, or why not. */
+export type Verdict =
+  | 'proved'
+  | 'fails without the mutation'
+  | 'not run without the mutation'
+  | 'passes with the mutation'
+  | 'not run with the mutation';
+
+/**
+ * A test proves its mutation only when it passed without the mutation (the baseline run) and
+ * failed with it: a test that already fails, or flakes, would otherwise count as "failed, as it
+ * must". Both outcomes are of the tests under the named title, not of anything else in the file.
+ * @param baseline outcomes of the unmutated run, one per named test
+ * @param mutated outcomes of the run with the mutation applied, in the same order
+ */
+export function verdicts(baseline: readonly Outcome[], mutated: readonly Outcome[]): Verdict[] {
+  return baseline.map((before, n) => {
+    if (before === 'failed') return 'fails without the mutation';
+    if (before === 'not run') return 'not run without the mutation';
+    const after = mutated[n] ?? 'not run';
+    return after === 'failed'
+      ? 'proved'
+      : after === 'passed'
+        ? 'passes with the mutation'
+        : 'not run with the mutation';
+  });
+}
+
+/** The lock a run of npm run mutations holds in the git directory, and what it records. */
+export const LOCK_NAME = 'tinnox-mutations.lock';
+
+export interface RunLock {
+  readonly pid: number;
+  readonly started: string;
+  /** The mutation applied at the moment, if any. */
+  readonly mutation?: string;
+  /** The repository files it changed, each with the path of the copy of its original. */
+  readonly changed?: readonly { readonly file: string; readonly copy: string }[];
+  /** The files it wrote for the run (a migration and its seeder), to be removed. */
+  readonly wrote?: readonly string[];
+}
+
+/** A migration a mutation run writes. */
+const RUN_MIGRATION = /^db\/migrations\/\d{4}_mutation_[a-z0-9_]+\.sql$/;
+/**
+ * Runs the body of a mutation run under its lock: the lock is written first and removed however
+ * the body ends, an error included (the test database down, the environment not loaded), after
+ * the tree is put back. So only a kill the runner cannot catch leaves the lock, and a leftover
+ * lock means such a kill, as leftoverFindings says. When putting the tree back fails, the lock
+ * stays, since the tree may still hold the mutation: putBack must throw while that is so, as the
+ * one of pendingUndo does however often it was tried before.
+ */
+export async function holdingLock<T>(
+  lock: { write: () => void; putBack: () => void; remove: () => void },
+  body: () => Promise<T>,
+): Promise<T> {
+  lock.write();
+  try {
+    return await body();
+  } finally {
+    lock.putBack();
+    lock.remove();
+  }
+}
+
+/**
+ * The put-back of the mutation applied at the moment. It is forgotten only once it has returned:
+ * one that throws (the original cannot be written back) stays pending, so the next call, the
+ * runner's own after the mutation, then holdingLock's or a signal handler's, tries it again and
+ * throws again while it still fails, and holdingLock keeps the lock and the copies of the
+ * originals. Forgetting it first would let that next call do nothing and remove the lock over a
+ * mutated file.
+ */
+export function pendingUndo(): { set: (undo: () => void) => void; putBack: () => void } {
+  let pending: (() => void) | undefined;
+  return {
+    set: (undo) => {
+      pending = undo;
+    },
+    putBack: () => {
+      pending?.();
+      pending = undefined;
+    },
+  };
+}
+
+/** What mutationSeeder writes in every seeder of its own, and no seeder of a real level says. */
+const RUN_SEEDER_MARK = 'written by npm run mutations for one run of';
+
+/**
+ * What a run that was killed outright (kill -9, a closed terminal before its handler ran, a
+ * power loss) left behind: its lock, which names the file it was changing and where the original
+ * is kept, and a migration it wrote for the test database with its seeder. npm run mutations
+ * refuses to start while any is there, and check:controls names them, so none is committed or
+ * applied to another database by mistake.
+ * @param repo the repository's files, tracked and untracked, and their text
+ * @param lock the text of the lock file, when there is one
+ */
+export function leftoverFindings(repo: Files, lock: string | undefined): string[] {
+  const findings = [...repo.files]
+    .filter(
+      (f) =>
+        RUN_MIGRATION.test(f) ||
+        (f.startsWith(SEEDERS_DIR) && (repo.read(f) ?? '').includes(RUN_SEEDER_MARK)),
+    )
+    .sort()
+    .map(
+      (f) =>
+        `${f} was written by a run of npm run mutations that did not finish: delete it (it is no migration of the repository), and check that no database applied it`,
+    );
+  if (lock !== undefined) {
+    let parsed: Partial<RunLock> = {};
+    try {
+      parsed = JSON.parse(lock) as Partial<RunLock>;
+    } catch {
+      // An unreadable lock still says a run did not finish.
+    }
+    const changed = (parsed.changed ?? [])
+      .map(({ file, copy }) => `${file} (its original is at ${copy}; or git diff ${file})`)
+      .join(', ');
+    findings.push(
+      `a run of npm run mutations (pid ${String(parsed.pid ?? '?')}, started ${parsed.started ?? '?'}) did not finish${parsed.mutation === undefined ? '' : ` while mutation ${parsed.mutation} was applied`}${changed === '' ? '' : `: put back ${changed}`}${(parsed.wrote ?? []).length > 0 ? `; delete ${(parsed.wrote ?? []).join(' and ')}` : ''}; then delete the lock, ${LOCK_NAME} in the git directory (git rev-parse --git-path ${LOCK_NAME})`,
+    );
+  }
+  return findings;
 }

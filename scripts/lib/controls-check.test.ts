@@ -2,19 +2,30 @@ import { describe, expect, it } from 'vitest';
 import {
   type Register,
   type Repo,
+  CI_STEP_EXCEPTIONS,
+  checkAboutDate,
+  checkBackfilledResiduals,
+  checkCiSteps,
   checkManualControls,
   checkMatrixRows,
   carriesId,
+  checkResidualCitations,
   checkResiduals,
   checkReviewFolders,
   checkReviewOutcomes,
   checkTags,
   checkThreats,
+  dueSoon,
+  dueWarnings,
+  firstReviewDate,
   matrixIds,
   readRegister,
   taggedTitles,
   testTitles,
+  testSource,
+  titleHoldsTest,
   titleTags,
+  BACKFILLED_RESIDUALS,
 } from './controls-check.ts';
 
 const TODAY = '2026-12-01';
@@ -60,6 +71,7 @@ function repoOf(files: Record<string, string>): Repo {
   return { files: new Set(Object.keys(files)), read: (path) => files[path] };
 }
 const REPO = repoOf({ [REVIEW_PATH]: REVIEW, [GUARD_PATH]: GUARD });
+const lines = (...rows: string[]): string => rows.join('\n');
 
 const RESIDUAL = {
   findings: ['CX-01'],
@@ -258,6 +270,19 @@ describe('every threat has a control', () => {
     expect(checkThreats(read, THREATS)).toHaveLength(1);
   });
 
+  it('does not count a control marked "none" as cover: nothing proves it (group F review, CHK-13)', () => {
+    const read = register({
+      ...REGISTER_JSON,
+      controls: [
+        ...REGISTER_JSON.controls.filter((c) => c.id !== 'B2'),
+        { id: 'B2', title: 'x', threats: ['T2'], proof: 'none', owner: 'TINNOX', reason: 'later' },
+      ],
+    });
+    expect(checkThreats(read, THREATS)).toEqual([
+      'threat T2 is answered only by B2, marked "none": nothing proves it yet, so the threat has no control: prove one (a test, a CI step, a manual verification) or add the control that answers it to docs/security/control-matrix.md and docs/security/controls.json',
+    ]);
+  });
+
   it('fails on a threat id the threat model does not have', () => {
     const read = register({
       ...REGISTER_JSON,
@@ -384,6 +409,56 @@ describe('residuals: source, guard or review date (D26)', () => {
     ]);
   });
 
+  it('fails a guard in a file no Vitest project runs, or a describe that holds no test (group F review, CHK-6)', () => {
+    const spec = 'tests/e2e/zz-guard.spec.ts';
+    const script = 'scripts/zz-notes.ts';
+    const repo = repoOf({
+      [REVIEW_PATH]: REVIEW,
+      [GUARD_PATH]: lines("describe('sign-out (CX-01)', () => {});"),
+      [spec]: "test.describe('sign-out (CX-01)', () => { test('x', () => {}); });\n",
+      [script]: "describe('sign-out (CX-01)', () => { it('x', () => {}); });\n",
+    });
+    const guarded = (file: string) =>
+      checkResiduals(withResidual({ guard: { file, title: 'sign-out (CX-01)' } }), repo, TODAY);
+    expect(guarded(GUARD_PATH)).toEqual([
+      `docs/security/controls.json: residual CX-01: the guard "sign-out (CX-01)" in ${GUARD_PATH} is a describe that holds no test, so nothing fails when the residual grows: name a test, or a describe that holds the test that guards it`,
+    ]);
+    for (const file of [spec, script]) {
+      expect(guarded(file)).toEqual([
+        `docs/security/controls.json: residual CX-01: guard file ${file} is run by no Vitest project, so its test fails nothing on a push: move the guard into a test file a project of vitest.config.ts runs (the lists are in scripts/lib/vitest-projects.ts)`,
+      ]);
+    }
+  });
+
+  it('reads whether a title names a test, or a describe that holds one at any depth', () => {
+    const source = lines(
+      "describe('empty (RES-1)', () => {});",
+      "describe('outer (RES-2)', () => {",
+      "  describe('inner', () => {",
+      "    it.each([1])('case %s', () => {});",
+      '  });',
+      '});',
+      "it('a test (RES-3)', () => {});",
+    );
+    expect(titleHoldsTest('a.test.ts', source, 'empty (RES-1)')).toBe(false);
+    expect(titleHoldsTest('a.test.ts', source, 'outer (RES-2)')).toBe(true);
+    expect(titleHoldsTest('a.test.ts', source, 'a test (RES-3)')).toBe(true);
+    expect(titleHoldsTest('a.test.ts', source, 'missing')).toBe(false);
+  });
+
+  it('refuses a register line as a source: the register carries the id whatever the code does (group F review, CHK-6)', () => {
+    for (const path of [
+      'docs/security/controls.json',
+      'docs/security/mutations.json',
+      'docs/shortcuts.json',
+    ]) {
+      const repo = repoOf({ [path]: '{\n  "findings": ["CX-01"]\n}\n', [GUARD_PATH]: GUARD });
+      expect(checkResiduals(withResidual({ source: `${path}:2` }), repo, TODAY)).toEqual([
+        `docs/security/controls.json: residual CX-01: source ${path}:2 is a line of a register, which carries its id whatever happens to the residual: cite the review record, decision or code comment that accepts it`,
+      ]);
+    }
+  });
+
   it('fails when the guard title does not carry an id of the residual', () => {
     expect(
       checkResiduals(
@@ -419,7 +494,7 @@ describe('residuals: source, guard or review date (D26)', () => {
     expect(
       checkResiduals(withResidual({ guard: undefined, reviewBy: '2026-11-30' }), REPO, TODAY),
     ).toEqual([
-      'docs/security/controls.json: residual CX-01 passed its review date 2026-11-30: decide again whether it stays, then set a new reviewBy at most 90 days ahead, or add a guard test whose title carries CX-01',
+      'docs/security/controls.json: residual CX-01 passed its review date 2026-11-30: Michael reviews the entry and decides again whether it stays, then sets a new reviewBy at most 90 days ahead, or adds a guard test whose title carries CX-01',
     ]);
   });
 
@@ -468,7 +543,8 @@ describe('residuals: source, guard or review date (D26)', () => {
   it('matches whole ids: a guard title that carries D24 does not carry D2', () => {
     const repo = repoOf({
       'docs/plan.md': 'a\nD2: a refusal recorded on its own\n',
-      [GUARD_PATH]: "describe('a screen PATCH (D24)', () => {});\n",
+      [GUARD_PATH]:
+        "describe('a screen PATCH (D24)', () => {\n  it('keeps the other field', () => {});\n});\n",
     });
     expect(
       checkResiduals(
@@ -904,6 +980,159 @@ describe('review outcomes from the next round on (D26)', () => {
     ]);
   });
 
+  it('reads a kept part only where a cell says it, not in words that describe the fix (group F review, KEPT_AFTER_FIXED)', () => {
+    const review = table(
+      '| GFX-01 | Low | Low | Fixed in 3f2a1c: the endpoint now accepts only the token of this session |',
+      '| GFX-02 | Low | Low | Fixed: the worker defers the retry until the lock is free |',
+      '| GFX-03 | Low | Low | Fixed: pairing codes are accepted once, then spent |',
+      '| GFX-04 | Low | Low | Fixed in 3f2a1c; no change to the API |',
+      '| GFX-05 | Low | Low | Refuted: the code accepts only what the schema allows |',
+    );
+    expect(
+      checkReviewOutcomes([{ path: NEW, text: review }], register(REGISTER_JSON), DECISIONS),
+    ).toEqual([]);
+    const kept = table(
+      '| GFX-01 | Low | Low | Fixed a; the rest deferred to stage D |',
+      '| GFX-02 | Low | Low | Fixed b, (c) accepted |',
+      '| GFX-03 | Low | Low | Fixed in 3f2a1c; deferred the second half |',
+      '| GFX-04 | Low | Low | Refuted the first claim; the second claim is kept |',
+    );
+    expect(
+      checkReviewOutcomes([{ path: NEW, text: kept }], register(REGISTER_JSON), DECISIONS).map(
+        (f) => /keeps part of it \("([^"]+)"\)/.exec(f)?.[1],
+      ),
+    ).toEqual(['deferred', 'accepted', 'deferred', 'kept']);
+  });
+
+  it('fails closed: a kept word anywhere else in a Fixed cell keeps a part (group F review, step 45 re-review)', () => {
+    const cells = [
+      'Fixed b, accepted a',
+      'Fixed b; a: accepted',
+      'Fixed b; a: no action',
+      'Fixed b; residual a deferred to stage D',
+      'Fixed except a, which is accepted',
+      'Fixed b; the first part accepted',
+      'Fixed b; we accept a',
+      'Fixed b; the other parts are accepted',
+      'Fixed b; a and c tokens are kept',
+    ];
+    const review = table(
+      ...cells.map((cell, n) => `| GFX-${String(n + 1).padStart(2, '0')} | Low | Low | ${cell} |`),
+    );
+    expect(
+      checkReviewOutcomes([{ path: NEW, text: review }], register(REGISTER_JSON), DECISIONS).map(
+        (f) => /keeps part of it \("([^"]+)"\)/.exec(f)?.[1],
+      ),
+    ).toEqual([
+      'accepted',
+      'accepted',
+      'no action',
+      'deferred',
+      'accepted',
+      'accepted',
+      'accept',
+      'accepted',
+      'kept',
+    ]);
+  });
+
+  it('reads a remainder before a plural noun, and a part left open, as a kept part (group F review, step 45 round 2)', () => {
+    const cells = [
+      'Fixed b; the remaining risks are accepted',
+      'Fixed b; other concerns are deferred to stage D',
+      'Fixed b; a remains open',
+      'Fixed b; a is left for TINNOX',
+      'Fixed b; a stays as is',
+      'Fixed b; the risks are accepted',
+      'Fixed b; the rest left unchanged',
+      'Fixed b; the outstanding checks are deferred',
+    ];
+    const review = table(
+      ...cells.map((cell, n) => `| GFX-${String(n + 1).padStart(2, '0')} | Low | Low | ${cell} |`),
+    );
+    expect(
+      checkReviewOutcomes([{ path: NEW, text: review }], register(REGISTER_JSON), DECISIONS).map(
+        (f) => /keeps part of it \("([^"]+)"\)/.exec(f)?.[1],
+      ),
+    ).toEqual([
+      'accepted',
+      'deferred',
+      'remains',
+      'left for',
+      'stays',
+      'accepted',
+      'left unchanged',
+      'deferred',
+    ]);
+    // The fix itself may still say what stays and what is accepted.
+    const fixes = table(
+      '| GFX-01 | Low | Low | Fixed: pairing codes are accepted once, then spent |',
+      '| GFX-02 | Low | Low | Fixed: the session stays valid until it expires |',
+      '| GFX-03 | Low | Low | Fixed: a request is left for the worker to retry |',
+    );
+    expect(
+      checkReviewOutcomes([{ path: NEW, text: fixes }], register(REGISTER_JSON), DECISIONS),
+    ).toEqual([]);
+  });
+
+  it('fails a table with an Outcome column and no ID column, and a finding kept in prose (group F review, CHK-4)', () => {
+    const review = [
+      '# Round 9',
+      '',
+      '| ID | Reviewers | Our severity | Outcome |',
+      '|---|---|---|---|',
+      '| RRX-01 | High | High | Fixed in abc |',
+      '',
+      '| Finding | Outcome |',
+      '|---|---|',
+      '| RRX-02 | Kept: the timeout stays |',
+      '',
+      'RRX-04 (High) is accepted as is. DEC-35 and CX-01 are not findings of this round.',
+      '',
+    ].join('\n');
+    expect(
+      checkReviewOutcomes([{ path: NEW, text: review }], register(REGISTER_JSON), DECISIONS),
+    ).toEqual([
+      `${NEW}:7: a table with an Outcome column and no ID column: head its finding column "ID", one finding id per row, so the outcome rule reads it`,
+      `${NEW}:9: RRX-02 has no row in the outcome table: add one starting with Fixed, Accepted, Refuted or No change, or, if it is another round's finding, cite it with its round ("RRX-02 of round 7", "round 7's RRX-02" or "(round 7, RRX-02)")`,
+      `${NEW}:11: RRX-04 has no row in the outcome table: add one starting with Fixed, Accepted, Refuted or No change, or, if it is another round's finding, cite it with its round ("RRX-04 of round 7", "round 7's RRX-04" or "(round 7, RRX-04)")`,
+    ]);
+  });
+
+  it("lets prose cite another round's finding with its round, as rounds reuse prefixes (group F review, step 45 re-review)", () => {
+    const review = (prose: string) =>
+      [
+        '# Round 9',
+        '',
+        '| ID | Reviewers | Our severity | Outcome |',
+        '|---|---|---|---|',
+        '| SEC-01 | High | High | Fixed in abc |',
+        '',
+        prose,
+        '',
+      ].join('\n');
+    const run = (prose: string) =>
+      checkReviewOutcomes([{ path: NEW, text: review(prose) }], register(REGISTER_JSON), DECISIONS);
+    for (const prose of [
+      'This round re-checks SEC-4 of round 7.',
+      'This round re-checks `SEC-4` of review round 7 and SEC-5 (round 7).',
+      "Round 7's SEC-4 and the earlier finding (round 7, SEC-5 and SEC-6) still hold.",
+      'SEC-4 in 2026-11-20-stage-c-review is the same race.',
+    ]) {
+      expect(run(prose)).toEqual([]);
+    }
+    // Cited with no round, or with this round's own number, it is this round's finding.
+    for (const prose of [
+      'This round re-checks SEC-4.',
+      'SEC-4 of round 9 is new.',
+      'Round 7 saw it; SEC-4 is ours.',
+    ]) {
+      expect(run(prose)).toEqual([
+        `${NEW}:7: SEC-4 has no row in the outcome table: add one starting with Fixed, Accepted, Refuted or No change, or, if it is another round's finding, cite it with its round ("SEC-4 of round 7", "round 7's SEC-4" or "(round 7, SEC-4)")`,
+      ]);
+    }
+  });
+
   it('asks outcome rows only for the prefixes the "Finding IDs" row names, and not for decisions', () => {
     const review = [
       '# Round 9',
@@ -961,6 +1190,17 @@ describe('review outcomes from the next round on (D26)', () => {
 });
 
 describe('every review round after the backfilled ones has a README', () => {
+  it('fails a round written as one file directly in docs/reviews/ (group F review, CHK-4)', () => {
+    expect(
+      checkReviewFolders([
+        'docs/reviews/2026-11-16-backend-round-1/README.md',
+        'docs/reviews/2027-01-10-round-10.md',
+      ]),
+    ).toEqual([
+      'docs/reviews/2027-01-10-round-10.md sits directly in docs/reviews/, where the outcome rule does not read it: put the round in a folder of its own (docs/reviews/<date>-<name>/) with a README.md that records it, with an outcome table',
+    ]);
+  });
+
   it('fails a new round folder that holds reports but no README, and passes one with it', () => {
     expect(
       checkReviewFolders([
@@ -972,7 +1212,294 @@ describe('every review round after the backfilled ones has a README', () => {
         'docs/reviews/index.md',
       ]),
     ).toEqual([
+      'docs/reviews/index.md sits directly in docs/reviews/, where the outcome rule does not read it: put the round in a folder of its own (docs/reviews/<date>-<name>/) with a README.md that records it, with an outcome table',
       'docs/reviews/2026-12-05-group-f-round-9/ has no README.md: add one that records the round, with an outcome table (columns ID, Reviewers, Our severity and Outcome, one finding per row, each outcome starting with Fixed, Accepted, Refuted or No change)',
     ]);
+  });
+});
+
+describe('a ci-step control is a step that runs on every pull request (group F review, CTL-1, CHK-1)', () => {
+  const CI = '.github/workflows/ci.yml';
+  const workflow = (...steps: string[]) =>
+    lines(
+      'on:',
+      '  push:',
+      '  pull_request:',
+      'jobs:',
+      '  quality:',
+      '    runs-on: ubuntu-24.04',
+      '    steps:',
+      '      - run: npm ci',
+      ...steps,
+    );
+  const ciRegister = (step: string, extra: Record<string, unknown> = {}) =>
+    register({
+      ...REGISTER_JSON,
+      controls: [
+        ...REGISTER_JSON.controls.filter((c) => c.id !== 'B2'),
+        { id: 'B2', title: 'Sessions', threats: ['T2'], proof: 'ci-step', step, ...extra },
+      ],
+    });
+  const check = (text: string, step = 'npm run audit', extra: Record<string, unknown> = {}) =>
+    checkCiSteps(ciRegister(step, extra), new Map([[CI, text]]), []);
+
+  it('passes a step whose run line is the command, alone or in a block', () => {
+    expect(check(workflow('      - run: npm run audit'))).toEqual([]);
+    expect(
+      check(
+        workflow(
+          '      - name: Audit',
+          '        run: |',
+          '          npm ci',
+          '          npm run audit',
+        ),
+      ),
+    ).toEqual([]);
+  });
+
+  it('fails when the step is deleted or its command changed (bite proof)', () => {
+    const gone = [
+      `docs/security/controls.json: control B2 is proven by "ci-step", but no step of ${CI} runs "npm run audit": give "step" the exact \`run:\` line of the step that proves it, add that step to ${CI} with no \`if:\` and no \`continue-on-error\`, or change its proof`,
+    ];
+    expect(check(workflow())).toEqual(gone);
+    expect(check(workflow('      - run: npm run audit -- --omit=dev'))).toEqual(gone);
+  });
+
+  it('fails a step that can be skipped: an if:, continue-on-error, a gated job, no pull_request trigger', () => {
+    const skipped = (reason: string) => [
+      `docs/security/controls.json: control B2 is proven by "ci-step", but every step of ${CI} that runs "npm run audit" can be skipped on a pull request (${reason}): run it in a step and job with no \`if:\` and no \`continue-on-error\`, on a workflow that runs on every pull request`,
+    ];
+    expect(
+      check(
+        workflow("      - if: ${{ github.event_name == 'push' }}", '        run: npm run audit'),
+      ),
+    ).toEqual(skipped(`${CI} job quality, step 2: the step has \`if:\``));
+    expect(
+      check(workflow('      - run: npm run audit', '        continue-on-error: true')),
+    ).toEqual(skipped(`${CI} job quality, step 2: the step may fail quietly`));
+    const gatedJob = workflow('      - run: npm run audit').replace(
+      '    runs-on: ubuntu-24.04',
+      "    if: github.ref == 'refs/heads/main'\n    runs-on: ubuntu-24.04",
+    );
+    expect(check(gatedJob)).toEqual(skipped(`${CI} job quality, step 2: job quality has \`if:\``));
+    const pushOnly = workflow('      - run: npm run audit').replace('  pull_request:\n', '');
+    expect(check(pushOnly)).toEqual(
+      skipped(`${CI} job quality, step 2: the workflow does not run on pull_request`),
+    );
+  });
+
+  it('reads another workflow when the control names it, and fails one that is not there', () => {
+    const e2e = '.github/workflows/e2e.yml';
+    const extra = { workflow: e2e };
+    expect(
+      checkCiSteps(
+        ciRegister('npm run test:e2e', extra),
+        new Map([
+          [CI, workflow()],
+          [e2e, workflow('      - run: npm run test:e2e')],
+        ]),
+        [],
+      ),
+    ).toEqual([]);
+    expect(check(workflow(), 'npm run test:e2e', extra)).toEqual([
+      `docs/security/controls.json: control B2 is proven by "ci-step", but ${e2e} is not a file of the repository: name the workflow that runs "npm run test:e2e"`,
+    ]);
+  });
+
+  it('reads the control id a step name carries: it must be that control, run by that step', () => {
+    const named = (name: string, command = 'npm run audit') =>
+      check(workflow(`      - name: '${name}'`, `        run: ${command}`));
+    expect(named('Audit [B2]')).toEqual([]);
+    expect(named('Audit [B1]')).toEqual([
+      `${CI} job quality, step 2 is named "Audit [B1]", which carries [B1], but control B1 is proven by "test", not by this step: carry the id of the ci-step control whose "step" this step runs, or take it out of the name`,
+    ]);
+    expect(named('Lint [B2]', 'npm run lint')).toEqual([
+      `docs/security/controls.json: control B2 is proven by "ci-step", but no step of ${CI} runs "npm run audit": give "step" the exact \`run:\` line of the step that proves it, add that step to ${CI} with no \`if:\` and no \`continue-on-error\`, or change its proof`,
+      `${CI} job quality, step 2 is named "Lint [B2]", which carries [B2], but control B2's "step" is not a line of this step's \`run:\`: carry the id of the ci-step control whose "step" this step runs, or take it out of the name`,
+    ]);
+  });
+
+  it('keeps a dated exception only while the control still needs it', () => {
+    const exception = { id: 'B2', since: '2026-12-01', reason: 'its step is a file name' };
+    const register = ciRegister('.github/workflows/ci.yml');
+    expect(checkCiSteps(register, new Map([[CI, workflow()]]), [exception])).toEqual([]);
+    expect(
+      checkCiSteps(
+        ciRegister('npm run audit'),
+        new Map([[CI, workflow('      - run: npm run audit')]]),
+        [exception],
+      ),
+    ).toEqual([
+      'scripts/lib/controls-check.ts: CI_STEP_EXCEPTIONS still lists B2 (since 2026-12-01), but its step now passes the rule: remove the entry',
+    ]);
+    expect(
+      checkCiSteps(register, new Map([[CI, workflow()]]), [exception, { ...exception, id: 'B1' }]),
+    ).toEqual([
+      'scripts/lib/controls-check.ts: CI_STEP_EXCEPTIONS lists B1 (since 2026-12-01), which is no "ci-step" control of docs/security/controls.json: remove the entry',
+    ]);
+    expect(CI_STEP_EXCEPTIONS.map((e) => e.id)).toEqual(['S14']);
+  });
+});
+
+describe('a residual leaves only with the lines that cite it (group F review, CHK-5, RSD-4)', () => {
+  const CODE = 'apps/api/src/auth/permissions.ts';
+  const res = (id: string, source: string) => ({
+    ...RESIDUAL,
+    findings: [id],
+    source,
+    guard: undefined,
+    reviewBy: '2027-01-01',
+  });
+  const files = {
+    'AGENTS.md': 'A known residual (RES-03) is reported as such.\n',
+    [CODE]: '// Residual RES-90 in docs/security/controls.json.\nexport {};\n',
+    'scripts/lib/shortcuts-check.test.ts': "residual: 'RES-1'\n",
+    'docs/reviews/2026-11-16-round-1/README.md': 'RES-77 in a dated record\n',
+  };
+  const both = register({
+    ...REGISTER_JSON,
+    residuals: [res('RES-03', 'docs/plan.md:1'), res('RES-90', `${CODE}:1`)],
+  });
+
+  it('passes when every cited register id is a residual, its code residual sourced in the code', () => {
+    expect(checkResidualCitations(both, repoOf(files))).toEqual([]);
+  });
+
+  it('fails when a residual AGENTS.md cites is deleted from the register (bite proof)', () => {
+    const without = register({ ...REGISTER_JSON, residuals: [res('RES-90', `${CODE}:1`)] });
+    expect(checkResidualCitations(without, repoOf(files))).toEqual([
+      'AGENTS.md:1 cites RES-03, which no residual of docs/security/controls.json lists: a residual leaves the register only with the lines that cite it, so remove or reword this citation in the same change, or restore the residual if it still holds',
+    ]);
+  });
+
+  it('fails a residual that lives in code but cites a document as its source', () => {
+    const misplaced = register({
+      ...REGISTER_JSON,
+      residuals: [res('RES-03', 'docs/plan.md:1'), res('RES-90', 'docs/plan.md:2')],
+    });
+    expect(checkResidualCitations(misplaced, repoOf(files))).toEqual([
+      `docs/security/controls.json: residual RES-90 lives in code (${CODE}:1 cites it), but its source is docs/plan.md:2: point "source" at the comment in the code, so the residual cannot outlive it`,
+    ]);
+  });
+});
+
+describe('a residual of a backfilled round leaves only with its entry in BACKFILLED_RESIDUALS (group F review, CHK-5, step 45 re-review)', () => {
+  const ROUND_1 = '2026-11-16-backend-round-1';
+  const backfilled = (id: string, round = ROUND_1) => ({
+    ...RESIDUAL,
+    findings: [id],
+    source: `docs/reviews/${round}/README.md:155`,
+  });
+  const frozen = [{ round: ROUND_1, ids: ['CX-01'] }];
+
+  it('fails when CX-01, which AGENTS.md cites, is deleted from the register', () => {
+    const json = { ...REGISTER_JSON, residuals: [backfilled('CX-01')] };
+    expect(checkBackfilledResiduals(register(json), frozen)).toEqual([]);
+    expect(checkBackfilledResiduals(register({ ...json, residuals: [] }), frozen)).toEqual([
+      'docs/security/controls.json: no residual of docs/reviews/2026-11-16-backend-round-1/ lists CX-01, which BACKFILLED_RESIDUALS (scripts/lib/controls-check.ts) freezes: restore the residual if it still holds, or, if it was fixed, remove CX-01 from that list in the same change and say which change fixed it',
+    ]);
+    // The same id in another round is not it: rounds reuse ids.
+    const other = { ...json, residuals: [{ ...RESIDUAL, source: `${REVIEW_PATH}:3` }] };
+    expect(checkBackfilledResiduals(register(other), frozen)).toHaveLength(1);
+  });
+
+  it('fails a residual of a backfilled round that the list does not name', () => {
+    const json = { ...REGISTER_JSON, residuals: [backfilled('CX-01'), backfilled('CX-02')] };
+    expect(checkBackfilledResiduals(register(json), frozen)).toEqual([
+      'docs/security/controls.json: residual CX-02 of the backfilled round 2026-11-16-backend-round-1 is not in BACKFILLED_RESIDUALS (scripts/lib/controls-check.ts): add it there, so it cannot leave the register unseen',
+    ]);
+  });
+
+  it('freezes CX-01 and SCR-32, which AGENTS.md cites', () => {
+    const ids = BACKFILLED_RESIDUALS.flatMap((entry) => entry.ids);
+    expect(ids).toContain('CX-01');
+    expect(ids).toContain('SCR-32');
+  });
+});
+
+describe('review dates due soon are warned of, not failed (group F review, CHK-7, RSD-11)', () => {
+  const dated = register({
+    ...REGISTER_JSON,
+    controls: [
+      ...REGISTER_JSON.controls,
+      {
+        id: 'B3',
+        title: 'Threat model',
+        threats: [],
+        proof: 'manual',
+        owner: 'Michael',
+        lastVerified: '2026-11-23',
+        reviewBy: '2027-02-21',
+      },
+    ],
+    residuals: [
+      { ...RESIDUAL, findings: ['UTX-06'], guard: undefined, reviewBy: '2027-02-26' },
+      { ...RESIDUAL, findings: ['RES-02'], guard: undefined, reviewBy: '2027-02-26' },
+      RESIDUAL,
+    ],
+  });
+
+  it('warns 30 days before a date and not 31, in UTC days, the date itself included (boundary)', () => {
+    expect(dueSoon(dated, '2027-01-21')).toEqual([]);
+    expect(dueSoon(dated, '2027-01-22')).toEqual([
+      { date: '2027-02-21', entries: ['manual control B3 (Michael)'] },
+    ]);
+    expect(dueSoon(dated, '2027-01-28')).toEqual([
+      { date: '2027-02-21', entries: ['manual control B3 (Michael)'] },
+      { date: '2027-02-26', entries: ['residual UTX-06 (Michael)', 'residual RES-02 (Michael)'] },
+    ]);
+    expect(dueSoon(dated, '2027-02-26')).toEqual([
+      { date: '2027-02-26', entries: ['residual UTX-06 (Michael)', 'residual RES-02 (Michael)'] },
+    ]);
+    expect(dueSoon(dated, '2027-02-27')).toEqual([]);
+  });
+
+  it('says, 29 days before, what falls due and what to do, grouped by date', () => {
+    expect(dueWarnings(dueSoon(dated, '2027-01-28'), '2027-01-28')).toEqual([
+      '2027-02-21 (in 24 days): 1 review date of docs/security/controls.json falls due: manual control B3 (Michael)',
+      '2027-02-26 (in 29 days): 2 review dates of docs/security/controls.json fall due: residual UTX-06 (Michael), residual RES-02 (Michael)',
+      '3 review dates fall due within 30 days; check:controls fails the day after each: before then, the owner reviews each entry (a residual is decided again, a manual control verified again, an e2e-only control matched to a passing browser run) and sets a new date at most 90 days ahead, or gives the residual a guard test',
+    ]);
+    expect(dueWarnings([], '2027-01-28')).toEqual([]);
+  });
+
+  it('fails on the day after, saying what to do', () => {
+    expect(
+      checkResiduals(dated, REPO, '2027-02-27').filter((f) => f.includes('passed its review date')),
+    ).toEqual([
+      'docs/security/controls.json: residual UTX-06 passed its review date 2027-02-26: Michael reviews the entry and decides again whether it stays, then sets a new reviewBy at most 90 days ahead, or adds a guard test whose title carries UTX-06',
+      'docs/security/controls.json: residual RES-02 passed its review date 2027-02-26: Michael reviews the entry and decides again whether it stays, then sets a new reviewBy at most 90 days ahead, or adds a guard test whose title carries RES-02',
+    ]);
+    expect(checkResiduals(dated, REPO, '2027-02-26').filter((f) => f.includes('passed'))).toEqual(
+      [],
+    );
+  });
+
+  it('holds the register\'s "about" text to the first review date', () => {
+    expect(firstReviewDate(dated)).toBe('2027-02-21');
+    expect(checkAboutDate({ about: 'The first review date 2027-02-21 is named.' }, dated)).toEqual(
+      [],
+    );
+    expect(checkAboutDate({ about: 'The first review date 2027-02-26 is named.' }, dated)).toEqual([
+      'docs/security/controls.json: its "about" text names the first review date 2027-02-26, but the earliest reviewBy in the register is 2027-02-21: write "first review date 2027-02-21" in it',
+    ]);
+    expect(checkAboutDate({ about: 'no date' }, dated)).toEqual([
+      'docs/security/controls.json: its "about" text does not name the first review date, but the earliest reviewBy in the register is 2027-02-21: write "first review date 2027-02-21" in it',
+    ]);
+    expect(checkAboutDate({}, register(REGISTER_JSON))).toEqual([]);
+  });
+});
+
+describe('the code of a test, as a mutation digest reads it (group F review, CHK-2)', () => {
+  it('reads the tokens of the titled call, without comments or layout', () => {
+    const a = testSource(
+      'a.test.ts',
+      lines("it('[B1] x', () => {", '  // why', '  expect(f()).toBe(1);', '});'),
+      '[B1] x',
+    );
+    const b = testSource('a.test.ts', "it('[B1] x', () => { expect(f()).toBe(1) })", '[B1] x');
+    expect(a).toBe(b);
+    expect(testSource('a.test.ts', "it('[B1] x', () => {})", '[B1] x')).not.toBe(a);
+    expect(testSource('a.test.ts', "it('[B1] x', () => {})", '[B1] y')).toBeUndefined();
   });
 });

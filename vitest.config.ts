@@ -34,7 +34,7 @@ export default defineConfig({
         test: {
           name: 'component',
           include: [...VITEST_PROJECT_FILES.component.include],
-          setupFiles: ['./apps/portal/src/componentTests.setup.ts'],
+          setupFiles: VITEST_PROJECT_FILES.component.setupFiles.map((path) => `./${path}`),
           browser: {
             enabled: true,
             provider: playwright(),
@@ -52,10 +52,9 @@ export default defineConfig({
           environment: 'node',
           include: [...VITEST_PROJECT_FILES.integration.include],
           exclude: [...VITEST_PROJECT_FILES.integration.exclude],
-          globalSetup: ['./scripts/vitest-integration-setup.ts'],
-          // Keeps the audit-debt guard installed for every file and fails a test with the
-          // guard's message when it refused a commit (adoption plan section 2.1 C).
-          setupFiles: ['./scripts/vitest-integration-file-setup.ts'],
+          globalSetup: VITEST_PROJECT_FILES.integration.globalSetup.map((path) => `./${path}`),
+          // The audit-debt guard for every file (scripts/lib/vitest-projects.ts says why).
+          setupFiles: VITEST_PROJECT_FILES.integration.setupFiles.map((path) => `./${path}`),
           fileParallelism: false,
           testTimeout: 30_000,
           hookTimeout: 60_000,

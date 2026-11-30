@@ -9,12 +9,22 @@
 //   - a limit that is also a residual of docs/security/controls.json names its residual and does
 //     not restate who accepted it (D26: the register holds that); every other entry names who
 //     accepted it, or says "unowned: ..." where the tree does not say;
+//   - an entry that names a residual is the limit that residual records: the residual's reason
+//     or source names the entry's file;
 //   - an exclusion (a named, dated exclusion in a test, or an allow-list entry with a reason) is
-//     listed by the residual that holds its acceptance, or, for a reviewed allow-list that is no
-//     accepted limit, by the source where its reasons are written; its name must still be declared.
+//     listed by the residual that holds its acceptance, whose source is in the exclusion's file
+//     and whose reason or source line names it, or, for a reviewed allow-list that is no
+//     accepted limit, by the source line where its reasons name it; its name must still be
+//     declared, in code and not in a comment.
+// Where a comment starts is read as the language reads it: TypeScript, JavaScript and the
+// JSON-with-comments configs (tsconfig.json) by the TypeScript parser, so a marker after a regex
+// literal or JSX text that holds a quote is seen and one inside a string is not; CSS by its own
+// rules (only block comments, strings and unquoted url() skipped). The other files are read a
+// line at a time (commentMayStartAfter).
 // A merged migration is never edited (check:migrations), so a marker in one is registered like
 // any other and its entry can only go stale if the file is deleted, which that check also fails.
 import { createHash } from 'node:crypto';
+import ts from 'typescript';
 
 export const LEDGER_PATH = 'docs/shortcuts.json';
 export const CONTROLS_PATH = 'docs/security/controls.json';
@@ -23,13 +33,107 @@ export const CONTROLS_PATH = 'docs/security/controls.json';
 const NOT_SCANNED = /^(?:docs\/|(?:.*\/)?node_modules\/)/;
 /** Files whose comment syntax is known: code, SQL, scripts, styles, workflows, pages, configs. */
 const MARKER_EXTENSIONS =
-  /\.(?:ts|tsx|mts|cts|js|mjs|cjs|sql|sh|css|ya?ml|html|properties|dockerignore)$/;
-/** Files known by name: Dockerfiles, the Caddyfile and the dotfiles with `#` comments. */
+  /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|sql|sh|css|ya?ml|html|properties|dockerignore)$/;
+/**
+ * Files known by name: Dockerfiles, the Caddyfile, the dotfiles with `#` comments, and the
+ * TypeScript configs, which TypeScript reads as JSON with comments.
+ */
 const MARKER_NAMES =
-  /(?:^|\/)(?:Dockerfile(?:\.[\w.-]+)?|Caddyfile|\.(?:gitignore|prettierignore|npmrc|editorconfig|gitattributes)|\.env\.example)$/;
+  /(?:^|\/)(?:Dockerfile(?:\.[\w.-]+)?|Caddyfile|\.(?:gitignore|prettierignore|npmrc|editorconfig|gitattributes)|\.env\.example|(?:tsconfig|jsconfig)(?:\.[\w.-]+)?\.json)$/;
 
-/** Files whose strings are quoted the C way, so a lead inside one is not a comment. */
-const C_STYLE_FILE = /\.(?:ts|tsx|mts|cts|js|mjs|cjs|css)$/;
+/** TypeScript and JavaScript, read by the TypeScript parser. */
+const TS_FILE = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+/** The configs TypeScript reads as JSON with comments. */
+const JSONC_FILE = /(?:^|\/)(?:tsconfig|jsconfig)(?:\.[\w.-]+)?\.json$/;
+const CSS_FILE = /\.css$/;
+
+function scriptKind(path: string): ts.ScriptKind {
+  if (/\.[cm]?tsx$/.test(path)) return ts.ScriptKind.TSX;
+  if (/\.[cm]?ts$/.test(path)) return ts.ScriptKind.TS;
+  if (path.endsWith('.jsx')) return ts.ScriptKind.JSX;
+  return ts.ScriptKind.JS;
+}
+
+/** The parsed file: a source file, or for a JSON-with-comments config, its JSON tree. */
+function parsed(path: string, source: string): ts.SourceFile {
+  return JSONC_FILE.test(path)
+    ? ts.parseJsonText(path, source)
+    : ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, scriptKind(path));
+}
+
+/**
+ * Where each comment of a TypeScript, JavaScript or JSON-with-comments file starts, as its parser
+ * reads it: the comments between its tokens. JSX text and JSDoc are not trivia, so a `//` in them
+ * starts nothing.
+ */
+function scriptCommentStarts(path: string, source: string): Set<number> {
+  const file = parsed(path, source);
+  const leaves: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    if (node.kind >= ts.SyntaxKind.FirstJSDocNode && node.kind <= ts.SyntaxKind.LastJSDocNode) {
+      return;
+    }
+    const children = node.getChildren(file);
+    if (children.length === 0) leaves.push(node);
+    else children.forEach(visit);
+  };
+  visit(file);
+  const starts = new Set<number>();
+  const add = (ranges: readonly ts.CommentRange[] | undefined) => {
+    for (const range of ranges ?? []) starts.add(range.pos);
+  };
+  leaves.forEach((leaf, n) => {
+    if (!ts.isJsxText(leaf)) add(ts.getLeadingCommentRanges(source, leaf.pos));
+    // The text after a token is trivia unless JSX text follows it.
+    const next = leaves[n + 1];
+    if (next === undefined || !ts.isJsxText(next))
+      add(ts.getTrailingCommentRanges(source, leaf.end));
+  });
+  return starts;
+}
+
+/**
+ * Where each comment of a stylesheet starts. CSS has block comments only; a `//` is no comment,
+ * and the text of a string or an unquoted url() (which may hold `//` or a quote) is skipped.
+ */
+function cssCommentStarts(source: string): Set<number> {
+  const starts = new Set<number>();
+  let i = 0;
+  while (i < source.length) {
+    const c = source[i] ?? '';
+    if (c === '/' && source[i + 1] === '*') {
+      starts.add(i);
+      const end = source.indexOf('*/', i + 2);
+      i = end < 0 ? source.length : end + 2;
+    } else if (c === '"' || c === "'") {
+      i += 1;
+      while (i < source.length && source[i] !== c && source[i] !== '\n') {
+        i += source[i] === '\\' ? 2 : 1;
+      }
+      i += 1;
+    } else if (/^url\(/i.test(source.slice(i, i + 4)) && !/[\w-]/.test(source[i - 1] ?? '')) {
+      let j = i + 4;
+      while (/\s/.test(source[j] ?? '')) j += 1;
+      if (source[j] === '"' || source[j] === "'") {
+        i = j;
+      } else {
+        const close = source.indexOf(')', j);
+        i = close < 0 ? source.length : close + 1;
+      }
+    } else {
+      i += 1;
+    }
+  }
+  return starts;
+}
+
+/** Where comments start, for a file whose language is parsed; undefined for one read by lines. */
+function commentStarts(path: string, source: string): Set<number> | undefined {
+  if (!/shortcut:/i.test(source)) return new Set();
+  if (TS_FILE.test(path) || JSONC_FILE.test(path)) return scriptCommentStarts(path, source);
+  if (CSS_FILE.test(path)) return cssCommentStarts(source);
+  return undefined;
+}
 
 /**
  * A comment lead followed by `shortcut:`: `//`, a block comment, a JSX comment, `<!--`, `--` or
@@ -39,19 +143,17 @@ const MARKER_LEAD = /(\{\s*\/\*+|\/\/|\/\*+|<!--|--|#)\s*shortcut:\s*/gi;
 const LINE_LEAD_STAR = /^(\s*)\*(?!\/)\s*shortcut:\s*/i;
 
 /**
- * Whether `prefix`, the text before a comment lead, is code that ends where a comment can
- * start: not inside another comment, and ending in a space or a token that may precede one. In a
- * C-style file (`cStyle`: TypeScript, JavaScript, CSS) or after a C-style lead (`//`, `/*`, a
- * JSX comment) it also scans for quotes and for an earlier comment, so an apostrophe in JSX text
- * hides a marker after it (the check fails open there; none exists). A `#`, `--` or `<!--` lead
- * in any other file is shell, YAML, Dockerfile, SQL or HTML text, where a `//` is usually a URL
- * and an apostrophe is usually prose, so it skips that scan: a `#` inside a quoted string is
- * then read as a marker, which fails closed.
+ * For a file read a line at a time (not TypeScript, JavaScript or CSS): whether `prefix`, the
+ * text before a comment lead, is code that ends where a comment can start: not inside another
+ * comment, and ending in a space or a token that may precede one. A `#`, `--` or `<!--` lead is
+ * shell, YAML, Dockerfile, SQL or HTML text, where a `//` is usually a URL and an apostrophe is
+ * usually prose, so it skips the quote scan: a `#` inside a quoted string is then read as a
+ * marker, which fails closed. After a `//` or `/*` lead it scans for quotes and an earlier comment.
  */
-function commentMayStartAfter(prefix: string, lead: string, cStyle: boolean): boolean {
+function commentMayStartAfter(prefix: string, lead: string): boolean {
   if (!/[\s;,){}>]$/.test(prefix)) return false;
   if (/^\s*(?:\*(?!\/)|--\s|#\s|<!--)/.test(prefix)) return false;
-  if (!cStyle && (lead === '#' || lead === '--' || lead === '<!--')) return true;
+  if (lead === '#' || lead === '--' || lead === '<!--') return true;
   let quote = '';
   for (let i = 0; i < prefix.length; i += 1) {
     const c = prefix[i] ?? '';
@@ -85,8 +187,14 @@ interface Lead {
   readonly afterCode: boolean;
 }
 
-/** The marker lead of one line, if the line has one. */
-function leadOf(line: string, cStyle: boolean): Lead | undefined {
+/**
+ * The marker lead of one line, if the line has one.
+ * @param startsComment for a parsed file, whether a comment starts at a column of this line
+ */
+function leadOf(
+  line: string,
+  startsComment: ((column: number) => boolean) | undefined,
+): Lead | undefined {
   const star = LINE_LEAD_STAR.exec(line);
   if (star !== null) {
     return {
@@ -101,9 +209,16 @@ function leadOf(line: string, cStyle: boolean): Lead | undefined {
     const lead = m[1] ?? '//';
     const style = lead.startsWith('{') ? '/*' : lead;
     const rest = line.slice(m.index + m[0].length);
+    if (startsComment !== undefined) {
+      // A JSX comment's comment starts at its `/*`, after the brace.
+      const at = m.index + (lead.startsWith('{') ? lead.indexOf('/') : 0);
+      if (!startsComment(at) || /^\s*\*(?!\/)/.test(prefix)) continue;
+      return prefix.trim() === ''
+        ? { style, indent: prefix, rest, afterCode: false }
+        : { style, indent: '', rest, afterCode: true };
+    }
     if (prefix.trim() === '') return { style, indent: prefix, rest, afterCode: false };
-    if (commentMayStartAfter(prefix, lead, cStyle))
-      return { style, indent: '', rest, afterCode: true };
+    if (commentMayStartAfter(prefix, lead)) return { style, indent: '', rest, afterCode: true };
   }
   return undefined;
 }
@@ -115,16 +230,11 @@ const COMMENT_END = /(?:\*\/\}?|-->)\s*$/;
  * The text of the next line when it continues the marker: a comment of the same style (and, for
  * line comments, the same indentation) that does not start another marker.
  */
-function continuation(
-  line: string,
-  indent: string,
-  style: string,
-  cStyle: boolean,
-): string | undefined {
+function continuation(line: string, indent: string, style: string): string | undefined {
   if (style === '<!--') {
     // An HTML comment has no lead on its inner lines: they continue it up to the `-->`.
     const body = line.replace(COMMENT_END, '').trim();
-    return body === '' || leadOf(line, cStyle) !== undefined ? undefined : body;
+    return body === '' || leadOf(line, undefined) !== undefined ? undefined : body;
   }
   const block = style.startsWith('/*') || style === '*';
   const lead = block ? '\\*(?!/)' : style.replace(/[*/]/g, '\\$&');
@@ -160,15 +270,27 @@ export function isMarkerFile(path: string): boolean {
 /** Every marker in one file's text. */
 export function markersIn(path: string, source: string): Marker[] {
   const lines = source.split('\n');
-  const cStyle = C_STYLE_FILE.test(path);
+  const starts = commentStarts(path, source);
   const markers: Marker[] = [];
+  let offset = 0;
   for (let i = 0; i < lines.length; i += 1) {
-    const lead = leadOf(lines[i] ?? '', cStyle);
+    const lineStart = offset;
+    offset += (lines[i] ?? '').length + 1;
+    const lead = leadOf(
+      lines[i] ?? '',
+      starts === undefined ? undefined : (column) => starts.has(lineStart + column),
+    );
     if (lead === undefined) continue;
-    const parts = [lead.rest.replace(COMMENT_END, '').trim()];
-    const closed = COMMENT_END.test(lines[i] ?? '');
+    // A block or HTML comment that closes on its own line ends the marker there, whatever
+    // markup follows it (`{/* shortcut: ... */}</p>`).
+    const closer = lead.style.startsWith('/*') ? '*/' : lead.style === '<!--' ? '-->' : undefined;
+    const end = closer === undefined ? -1 : lead.rest.indexOf(closer);
+    const parts = [
+      (end >= 0 ? lead.rest.slice(0, end) : lead.rest.replace(COMMENT_END, '')).trim(),
+    ];
+    const closed = end >= 0 || COMMENT_END.test(lines[i] ?? '');
     for (let j = i + 1; !lead.afterCode && !closed && j < lines.length; j += 1) {
-      const more = continuation(lines[j] ?? '', lead.indent, lead.style, cStyle);
+      const more = continuation(lines[j] ?? '', lead.indent, lead.style);
       if (more === undefined) break;
       parts.push(more);
       // The comment ends on this line: a line after it is not part of the marker.
@@ -353,18 +475,66 @@ export function readLedger(json: unknown): { ledger: Ledger; findings: string[] 
   return { ledger: { shortcuts, exclusions }, findings };
 }
 
-/** The finding ids of the residuals of the controls register. */
-export function residualIds(json: unknown): Set<string> {
-  const ids = new Set<string>();
+/** What the ledger reads of a residual of the controls register. */
+export interface ResidualRef {
+  /** path:line of the record that accepts it, or of the comment where it lives. */
+  readonly source: string;
+  readonly reason: string;
+}
+
+/** The residuals of the controls register, by each of their finding ids. */
+export function residualsOf(json: unknown): Map<string, ResidualRef> {
+  const byId = new Map<string, ResidualRef>();
   const residuals = isObject(json) ? json['residuals'] : undefined;
-  if (!Array.isArray(residuals)) return ids;
+  if (!Array.isArray(residuals)) return byId;
   for (const residual of residuals) {
-    const findings = isObject(residual) ? residual['findings'] : undefined;
+    if (!isObject(residual)) continue;
+    const findings = residual['findings'];
+    const ref = {
+      source: typeof residual['source'] === 'string' ? residual['source'] : '',
+      reason: typeof residual['reason'] === 'string' ? residual['reason'] : '',
+    };
     if (Array.isArray(findings)) {
-      for (const id of findings) if (typeof id === 'string') ids.add(id);
+      for (const id of findings) if (typeof id === 'string') byId.set(id, ref);
     }
   }
-  return ids;
+  return byId;
+}
+
+/** Whether a text names a word (a symbol or a path) whole, not inside a longer one. */
+function names(text: string, word: string): boolean {
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w$/.-])${escaped}(?![\\w$/-])`).test(text);
+}
+
+/** The text of a `path:line`, or undefined when it names no line of a repository file. */
+function lineOf(source: string, repo: Repo): string | undefined {
+  const m = /^(.*):(\d+)$/.exec(source);
+  if (m === null) return undefined;
+  const body = repo.files.has(m[1] ?? '') ? repo.read(m[1] ?? '') : undefined;
+  return body?.split('\n')[Number(m[2]) - 1];
+}
+
+/**
+ * Whether a file declares the name in code: a variable, function or class, found by the parser
+ * for TypeScript and JavaScript, so a comment that only mentions the declaration does not keep
+ * an exclusion alive. Another kind of file is matched by its text.
+ */
+function declares(path: string, source: string, symbol: string): boolean {
+  if (!TS_FILE.test(path)) {
+    const escaped = symbol.replace(/[$]/g, '\\$&');
+    return new RegExp(`(?:const|let|var|function|class)\\s+${escaped}\\b`).test(source);
+  }
+  const file = parsed(path, source);
+  const found = (node: ts.Node): boolean =>
+    ((ts.isVariableDeclaration(node) ||
+      ts.isFunctionDeclaration(node) ||
+      ts.isClassDeclaration(node)) &&
+      node.name !== undefined &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === symbol) ||
+    ts.forEachChild(node, found) === true;
+  return found(file);
 }
 
 export interface Repo {
@@ -387,7 +557,7 @@ export function checkLedger(
   ledger: Ledger,
   markers: readonly Marker[],
   repo: Repo,
-  residuals: ReadonlySet<string>,
+  residuals: ReadonlyMap<string, ResidualRef>,
 ): string[] {
   const findings: string[] = [];
   const key = (path: string, hash: string): string => `${path}\0${hash}`;
@@ -450,29 +620,54 @@ export function checkLedger(
         `${LEDGER_PATH} entry ${entry.id}: source ${entry.source} is not a file (or a line of one) in the repository: name the document, review record or finding that records the limit`,
       );
     }
-    if (entry.residual !== undefined && !residuals.has(entry.residual)) {
+    const residual = entry.residual === undefined ? undefined : residuals.get(entry.residual);
+    if (entry.residual !== undefined && residual === undefined) {
       findings.push(
         `${LEDGER_PATH} entry ${entry.id}: residual ${entry.residual} is not in ${CONTROLS_PATH}: register the residual there first (check:controls), or state acceptedBy here instead`,
+      );
+    } else if (
+      residual !== undefined &&
+      !names(residual.reason, entry.path) &&
+      !residual.source.startsWith(`${entry.path}:`)
+    ) {
+      findings.push(
+        `${LEDGER_PATH} entry ${entry.id}: residual ${entry.residual ?? ''} does not name ${entry.path}, the file of this shortcut, in its reason or source, so it may record another limit: name the residual that records this one, or name the file in that residual's reason in ${CONTROLS_PATH}`,
       );
     }
   }
 
   for (const exclusion of ledger.exclusions) {
-    if (exclusion.source !== undefined && !sourceExists(exclusion.source, repo)) {
-      findings.push(
-        `${LEDGER_PATH} exclusion ${exclusion.id}: source ${exclusion.source} is not a file (or a line of one) in the repository: name where the reason of the allow-list is written`,
-      );
+    if (exclusion.source !== undefined) {
+      const line = lineOf(exclusion.source, repo);
+      if (line === undefined) {
+        findings.push(
+          `${LEDGER_PATH} exclusion ${exclusion.id}: source ${exclusion.source} is not a line of a file in the repository: name the path:line where the reasons of ${exclusion.symbol} are written`,
+        );
+      } else if (!names(line, exclusion.symbol)) {
+        findings.push(
+          `${LEDGER_PATH} exclusion ${exclusion.id}: source line ${exclusion.source} does not name ${exclusion.symbol}: point "source" at the line where its reasons name it`,
+        );
+      }
     }
-    if (exclusion.residual !== undefined && !residuals.has(exclusion.residual)) {
+    const residual =
+      exclusion.residual === undefined ? undefined : residuals.get(exclusion.residual);
+    if (exclusion.residual !== undefined && residual === undefined) {
       findings.push(
         `${LEDGER_PATH} exclusion ${exclusion.id}: residual ${exclusion.residual} is not in ${CONTROLS_PATH}: an exclusion is accepted there, so register it first (check:controls)`,
       );
+    } else if (residual !== undefined) {
+      const inFile = residual.source.startsWith(`${exclusion.file}:`);
+      const named =
+        names(residual.reason, exclusion.symbol) ||
+        names(lineOf(residual.source, repo) ?? '', exclusion.symbol);
+      if (!inFile || !named) {
+        findings.push(
+          `${LEDGER_PATH} exclusion ${exclusion.id}: residual ${exclusion.residual ?? ''} ${!inFile ? `has its source in ${residual.source}, not in ${exclusion.file}` : `names ${exclusion.symbol} neither in its reason nor on its source line`}, so it may accept another limit: name the residual whose source is the comment beside ${exclusion.symbol} in ${exclusion.file}`,
+        );
+      }
     }
     const body = repo.read(exclusion.file);
-    const declared = new RegExp(
-      `(?:const|let|var|function|class)\\s+${exclusion.symbol.replace(/[$]/g, '\\$&')}\\b`,
-    );
-    if (body === undefined || !declared.test(body)) {
+    if (body === undefined || !declares(exclusion.file, body, exclusion.symbol)) {
       findings.push(
         `${LEDGER_PATH} exclusion ${exclusion.id}: ${exclusion.file} no longer declares ${exclusion.symbol}: delete the entry${exclusion.residual === undefined ? '' : ` (and close residual ${exclusion.residual} if the exclusion is gone)`}, or update file and symbol if it moved`,
       );
