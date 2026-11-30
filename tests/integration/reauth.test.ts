@@ -256,6 +256,41 @@ describe('signing in again after the sessions were ended', () => {
     expect(idp.begins.at(-1)).toBeUndefined();
   });
 
+  // The cookie attributes were proven by the browser suite alone (control matrix B2 and S23):
+  // this reads them from the Set-Cookie lines the server sends, on every push.
+  it('[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site, Secure as the portal origin asks', async () => {
+    const fresh = await addMember(org, 'viewer');
+    const sub = idp.sub;
+    idp.sub = fresh.oidcSub;
+    idp.authTime = nowSeconds();
+    try {
+      const begin = await fetch(`${t.url}/api/auth/login`, { redirect: 'manual' });
+      const login = { preAuth: setCookie(begin, t.config.loginCookieName) ?? '', state: idp.state };
+      const signedIn = await callback(login);
+      expect(signedIn.status).toBe(303);
+      for (const [response, name] of [
+        [begin, t.config.loginCookieName],
+        [signedIn, t.config.sessionCookieName],
+      ] as const) {
+        const line = response.headers
+          .getSetCookie()
+          .find((set) => set.startsWith(`${name}=`) && !set.startsWith(`${name}=;`));
+        expect(line, `${name} is set`).toBeDefined();
+        const attributes = (line ?? '')
+          .split(';')
+          .slice(1)
+          .map((attribute) => attribute.trim().toLowerCase());
+        expect(attributes, name).toEqual(
+          expect.arrayContaining(['httponly', 'samesite=lax', 'path=/']),
+        );
+        // Loopback development has no TLS; any https portal origin makes it Secure (config.ts).
+        expect(attributes.includes('secure'), name).toBe(t.config.secureCookies);
+      }
+    } finally {
+      idp.sub = sub;
+    }
+  });
+
   it('[B1.2][S9] sends a sign-in authenticated before the cut-off back to the provider once', async () => {
     // A cut-off on a whole second, so the test knows the boundary exactly.
     cutOff = new Date(nowSeconds() * 1000);

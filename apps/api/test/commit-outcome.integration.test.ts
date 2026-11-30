@@ -1236,87 +1236,93 @@ for (const [route, entry] of Object.entries(TABLE)) {
   }
 
   const row = entry;
-  // The sign-in callback's rows are the proof B11 cites for the failure rows of a rolled-back sign-in.
-  const proves = route === 'GET /api/auth/callback' ? '[B11] ' : '';
-  describe(`${proves}${route}: what each fault leaves`, () => {
-    // Arranged once, by the first mode that runs: a known rollback leaves it as it was, and the
-    // lost answer, which changes it, comes last.
-    let arranged: Promise<Scenario> | undefined;
+  // The sign-in callback's rows are the proof B11 cites for the failure rows of a rolled-back
+  // sign-in, so its title carries the id as a literal check:controls reads.
+  describe(
+    route === 'GET /api/auth/callback'
+      ? '[B11] GET /api/auth/callback: what each fault leaves'
+      : `${route}: what each fault leaves`,
+    () => {
+      // Arranged once, by the first mode that runs: a known rollback leaves it as it was, and the
+      // lost answer, which changes it, comes last.
+      let arranged: Promise<Scenario> | undefined;
 
-    for (const mode of [...(row.more ?? []), ...MODES]) {
-      const expected = answerOf(route, row, mode);
-      const title =
-        'error' in expected
-          ? `answers ${expected.error}`
-          : 'redirect' in expected
-            ? `redirects to ${expected.redirect}`
-            : `answers 200 ${JSON.stringify(expected.ok)}`;
-      it(`${mode}: ${title}`, async () => {
-        arranged ??= row.arrange();
-        const scenario = await arranged;
-        await scenario.prepare?.();
-        const before = await scenario.state();
-        const outsideBefore = await outside();
-        const mark = await newestAuditRow();
+      for (const mode of [...(row.more ?? []), ...MODES]) {
+        const expected = answerOf(route, row, mode);
+        const title =
+          'error' in expected
+            ? `answers ${expected.error}`
+            : 'redirect' in expected
+              ? `redirects to ${expected.redirect}`
+              : `answers 200 ${JSON.stringify(expected.ok)}`;
+        it(`${mode}: ${title}`, async () => {
+          arranged ??= row.arrange();
+          const scenario = await arranged;
+          await scenario.prepare?.();
+          const before = await scenario.state();
+          const outsideBefore = await outside();
+          const mark = await newestAuditRow();
 
-        const rival = mode === 'serialization-failure' ? await scenario.rival?.() : undefined;
-        let response: Response;
-        let struck;
-        try {
-          const fault = faults.arm(faultOf(mode, row.atIn?.[mode] ?? row.at ?? AT_AUDIT, rival));
-          const request = (): Promise<Response> => scenario.send();
-          response = await (row.around === undefined ? request() : row.around(mode, request));
-          // A fault that never struck shows nothing: the request did not reach the statement.
-          fault.disarm();
-          struck = await fault.delivered;
-        } finally {
-          await rival?.query('ROLLBACK').catch(() => undefined);
-          rival?.release();
-        }
-        if (mode === LOST) expect(struck.commitTag).toBe('COMMIT');
-
-        // 1. The wire answer.
-        scenario.check?.(mode, response);
-        if ('redirect' in expected) {
-          expect(response.status).toBe(303);
-          expect(response.headers.get('location')).toBe(expected.redirect);
-        } else if ('ok' in expected) {
-          expect(response.status).toBe(200);
-          expect(await response.json()).toEqual(expected.ok);
-        } else {
-          expect(response.headers.get('retry-after')).toBe(expected.retryAfter ?? null);
-          const { message } = await expectError(response, expected.error);
-          if (expected.error === 'commit_outcome_unknown') {
-            expect(message).toBe(COMMIT_OUTCOME_UNKNOWN_MESSAGE);
-            expect(response.headers.get('cache-control')).toBe('no-store');
+          const rival = mode === 'serialization-failure' ? await scenario.rival?.() : undefined;
+          let response: Response;
+          let struck;
+          try {
+            const fault = faults.arm(faultOf(mode, row.atIn?.[mode] ?? row.at ?? AT_AUDIT, rival));
+            const request = (): Promise<Response> => scenario.send();
+            response = await (row.around === undefined ? request() : row.around(mode, request));
+            // A fault that never struck shows nothing: the request did not reach the statement.
+            fault.disarm();
+            struck = await fault.delivered;
+          } finally {
+            await rival?.query('ROLLBACK').catch(() => undefined);
+            rival?.release();
           }
-        }
+          if (mode === LOST) expect(struck.commitTag).toBe('COMMIT');
 
-        const after = await scenario.state();
-        const audited = await auditRowsAfter(mark);
-        const outsideAfter = await outside();
+          // 1. The wire answer.
+          scenario.check?.(mode, response);
+          if ('redirect' in expected) {
+            expect(response.status).toBe(303);
+            expect(response.headers.get('location')).toBe(expected.redirect);
+          } else if ('ok' in expected) {
+            expect(response.status).toBe(200);
+            expect(await response.json()).toEqual(expected.ok);
+          } else {
+            expect(response.headers.get('retry-after')).toBe(expected.retryAfter ?? null);
+            const { message } = await expectError(response, expected.error);
+            if (expected.error === 'commit_outcome_unknown') {
+              expect(message).toBe(COMMIT_OUTCOME_UNKNOWN_MESSAGE);
+              expect(response.headers.get('cache-control')).toBe('no-store');
+            }
+          }
 
-        if (mode !== LOST) {
-          // 2. A known rollback: the state is what it was, and nothing was audited.
-          if (row.rollbackLeaves === undefined) expect(after).toEqual(before);
-          else row.rollbackLeaves(before, after);
-          expect(audited).toEqual(row.auditsAfterRollback?.[mode] ?? []);
-          // 3. Nothing outside the transaction either.
-          expect(outsideAfter).toEqual(outsideBefore);
-          return;
-        }
+          const after = await scenario.state();
+          const audited = await auditRowsAfter(mark);
+          const outsideAfter = await outside();
 
-        // 2. The lost answer: the change is stored, with exactly its audit rows.
-        if (row.changes === false) expect(after).toEqual(before);
-        else expect(after).not.toEqual(before);
-        expect(audited).toEqual(auditsOf(route, row));
-        // 3. Nothing outside the transaction, but what the row says is kept for the change.
-        if (scenario.outsideAfterUnknown === undefined) expect(outsideAfter).toEqual(outsideBefore);
-        else await scenario.outsideAfterUnknown(outsideBefore, outsideAfter);
-        await scenario.afterUnknown?.();
-      });
-    }
-  });
+          if (mode !== LOST) {
+            // 2. A known rollback: the state is what it was, and nothing was audited.
+            if (row.rollbackLeaves === undefined) expect(after).toEqual(before);
+            else row.rollbackLeaves(before, after);
+            expect(audited).toEqual(row.auditsAfterRollback?.[mode] ?? []);
+            // 3. Nothing outside the transaction either.
+            expect(outsideAfter).toEqual(outsideBefore);
+            return;
+          }
+
+          // 2. The lost answer: the change is stored, with exactly its audit rows.
+          if (row.changes === false) expect(after).toEqual(before);
+          else expect(after).not.toEqual(before);
+          expect(audited).toEqual(auditsOf(route, row));
+          // 3. Nothing outside the transaction, but what the row says is kept for the change.
+          if (scenario.outsideAfterUnknown === undefined)
+            expect(outsideAfter).toEqual(outsideBefore);
+          else await scenario.outsideAfterUnknown(outsideBefore, outsideAfter);
+          await scenario.afterUnknown?.();
+        });
+      }
+    },
+  );
 }
 
 /**

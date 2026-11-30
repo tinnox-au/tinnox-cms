@@ -1,0 +1,2419 @@
+{
+  "about": "The mutation that must fail each test that proves a control (adoption plan section 4.8, step 46), read by npm run check:controls (scripts/lib/mutations-check.ts) and run by npm run mutations (scripts/mutations.ts). Each entry takes one safeguard out of the product code in one of three ways: \"edits\", each a \"file\", a \"find\" that occurs once in it and a \"replace\" (a safeguard with two halves takes two edits); \"migration\", SQL the runner writes as the next migration of the test database for the run alone, since a merged migration is never edited, not even for one run; or \"function\" with \"find\" and \"replace\", a database function as the migrations leave it: the runner takes its definition from the last migration file that creates it, replaces the \"find\" text and applies the result the same way, as the next migration under that file's own role lines. \"tests\" names, by file and exact title, the Vitest tests or describe blocks that carry a control id and must fail under the change; the runner runs their files whole and counts only a failed test under each title. \"failedOn\" is the day npm run mutations last saw every one of them fail, and \"digest\" the fingerprint of the change and tests that run applied (npm run mutations -- --record <id> writes both). check:controls fails when a title that carries a control id in a Vitest file is named by no mutation, when a named title no longer exists, when a \"find\" text no longer occurs once where it should, and when an entry's change or tests no longer match its \"digest\", having been edited since its run. The runs need the integration database (and the worker image for tests/integration/media-worker.test.ts), so they are a recorded proof, not a CI step. The browser suite is not run here: a control only it proves is \"e2e-only\" in docs/security/controls.json.",
+  "mutations": [
+    {
+      "id": "csrf-any-token",
+      "change": "The CSRF check accepts any token, or none",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/session.ts",
+          "find": "if (typeof token !== 'string' || !safeEqual(token, session.csrfToken)) {",
+          "replace": "if (token === 'never sent') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B2.2][P4] requires the CSRF token of this session on every state-changing request"
+        },
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "d749d79d5aa2c264f86940b7ca39f4db6bde05ffc10faf81e78433718bf801cc"
+    },
+    {
+      "id": "origin-unchecked",
+      "change": "A state-changing request is taken from any Origin, or none, and from a cross-site fetch",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/session.ts",
+          "find": "if (typeof originHeader !== 'string' || originHeader !== ctx.config.portalOrigin) {",
+          "replace": "if (originHeader === 'never sent') {"
+        },
+        {
+          "file": "apps/api/src/auth/session.ts",
+          "find": "if (typeof fetchSite === 'string' && fetchSite !== 'same-origin' && fetchSite !== 'none') {",
+          "replace": "if (fetchSite === 'never sent') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B2.2] requires the exact portal Origin on every state-changing request, even with a valid token"
+        },
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7136e7daae5f76a37157a1e3a162f25988ded63768c81de6372deef6b6878fff"
+    },
+    {
+      "id": "player-cors-any-origin",
+      "change": "The player routes allow every origin through CORS",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "callback(null, origin === config.playerOrigin);",
+          "replace": "callback(null, true);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B9.2] allows CORS on player routes for the player origin only, never with credentials"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "a4604da9bfe5cf4765d9bf212deb6ac817a1f33794854ed06b3fae8aa243a7cc"
+    },
+    {
+      "id": "api-frames-allowed",
+      "change": "The API stops sending X-Frame-Options",
+      "edits": [
+        {
+          "file": "apps/api/src/app.ts",
+          "find": "    xFrameOptions: { action: 'deny' },",
+          "replace": "    xFrameOptions: false,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B9.2][S25.1] sends hardening headers and never caches API answers"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "a43dc74ae5c36a6100ea830c3639a0d6508a6bfbcd978c3becec0385bb9acb61"
+    },
+    {
+      "id": "idle-timeout-ignored",
+      "change": "The session lookup is given an idle timeout a thousand times as long",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/session.ts",
+          "find": "    ctx.config.sessionIdleTimeoutSeconds,\n  );",
+          "replace": "    ctx.config.sessionIdleTimeoutSeconds * 1000,\n  );"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B2.2][S23.2][S24] ends a session at sign-out, at its absolute expiry and after the idle timeout"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9938fa05183dc6f8dbacb09a378fad51ea2777871aefd35a4a6486509d7f6016"
+    },
+    {
+      "id": "callback-state-unchecked",
+      "change": "The sign-in callback takes a request that brings no pre-auth cookie or state of a sign-in this server started",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "      if (\n        typeof preAuth !== 'string' ||\n        preAuth.length > 100 ||\n        state === null ||\n        state.length > 500\n      ) {\n        return failureRedirect(ctx, reply, 'state');\n      }",
+          "replace": "      if (rawQuery === 'never sent') {\n        return failureRedirect(ctx, reply, 'state');\n      }"
+        },
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "      if (stored === null) {\n        await auditStandalone(ctx.db, {",
+          "replace": "      if (stored === null && rawQuery === 'never sent') {\n        await auditStandalone(ctx.db, {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B1.2] refuses sign-in callbacks that do not belong to a sign-in this server started"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6715706fa9aface1c298604cf7af2f4a139f40b3251a5e9cf36e24e3a05fa120"
+    },
+    {
+      "id": "operator-api-cors",
+      "change": "The operator API answers with CORS headers for any origin, with credentials",
+      "edits": [
+        {
+          "file": "apps/api/src/app.ts",
+          "find": "    api.addHook('onSend', async (_request, reply) => {\n      if",
+          "replace": "    api.addHook('onSend', async (_request, reply) => {\n      void reply\n        .header('access-control-allow-origin', _request.headers.origin ?? '*')\n        .header('access-control-allow-credentials', 'true');\n      if"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B9.2] never grants cross-origin access to the operator API"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "4923b2161c7496ff6cb96e767272fad0de86fa4430ce095931c41354914e45d5"
+    },
+    {
+      "id": "route-unclassified",
+      "change": "A new public route, audited as read-only, that the probes of the operator checks do not know",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/ops.ts",
+          "find": "  app.get(ROUTES.readyz, async (_request, reply) => {",
+          "replace": "  app.get('/debug', async () => ({ status: 'ok' }));\n  app.get(ROUTES.readyz, async (_request, reply) => {"
+        },
+        {
+          "file": "apps/api/src/route-audit.ts",
+          "find": "  [`GET ${ROUTES.readyz}`]: other(noAudit('read_only')),",
+          "replace": "  [`GET ${ROUTES.readyz}`]: other(noAudit('read_only')),\n  ['GET /debug']: other(noAudit('read_only')),"
+        },
+        {
+          "file": "packages/contracts/src/responses.ts",
+          "find": "  [`GET ${ROUTES.healthz}`]: json(HealthResponseSchema),",
+          "replace": "  [`GET ${ROUTES.healthz}`]: json(HealthResponseSchema),\n  ['GET /debug']: json(HealthResponseSchema),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B4] classifies every route the application registers (OTH-14)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "8bb4ef612b98b1d832e2f8ff929498c49ef6ed62fcb164ea477f9d77a88ca0f1"
+    },
+    {
+      "id": "session-cookie-script-readable",
+      "change": "The session and pre-auth cookies lose HttpOnly",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/session.ts",
+          "find": "  return {\n    httpOnly: true,\n    sameSite: 'lax',\n    secure: ctx.config.secureCookies,\n    path: '/',\n    maxAge: maxAgeSeconds,",
+          "replace": "  return {\n    httpOnly: false,\n    sameSite: 'lax',\n    secure: ctx.config.secureCookies,\n    path: '/',\n    maxAge: maxAgeSeconds,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site, Secure as the portal origin asks"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "e3d78de2cc35fc3ff46e7ecfe37eab005ee7360a6989ebf5f56a0359368af537"
+    },
+    {
+      "id": "auth-time-not-passed",
+      "change": "The callback tells the database the member was authenticated just now, whatever the provider said",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "authTime: identity.authTime === null ? null : new Date(identity.authTime * 1000),",
+          "replace": "authTime: new Date(Date.now() + 60_000),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B1.2][S9] sends a sign-in authenticated before the cut-off back to the provider once"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9a2bb48f86c6ceaa473513d0342a82008cee521139e4ba382856b765609a69d7"
+    },
+    {
+      "id": "forced-sign-in-asked-again",
+      "change": "A forced re-sign-in that comes back with the old authentication is sent to the provider again instead of refused",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "        if (forced) return failureRedirect(ctx, reply, 'reauth_failed');\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B1.2] refuses the forced sign-in when the provider answers with the old authentication"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "a44fde69d8d2ff4c4bf5982dccb1e280a2d298d0486e63c90a062bdfd08e69c3"
+    },
+    {
+      "id": "no-membership-signed-in",
+      "change": "The callback sets the session cookie when the database refused the member",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "      if (created.outcome === 'no_membership') {\n        clearSessionCookie(ctx, reply);\n        return failureRedirect(ctx, reply, 'no_membership');\n      }",
+          "replace": "      if (created.outcome === 'no_membership' && forced === null) {\n        clearSessionCookie(ctx, reply);\n        return failureRedirect(ctx, reply, 'no_membership');\n      }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B1.2] refuses a removed member"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "c3438afc9ffe1ac34318496f1ddbaecb27515026010a26025052469469b6188b"
+    },
+    {
+      "id": "transient-sign-in-unrecorded",
+      "change": "A sign-in ended by a lock wait or another transient failure writes no failure row",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "            await recordLoginFailure(reason);\n            return failureRedirect(ctx, reply, 'provider_unavailable');",
+          "replace": "            return failureRedirect(ctx, reply, 'provider_unavailable');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B11] records a sign-in that waited past lock_timeout for the member row"
+        },
+        {
+          "file": "tests/integration/reauth.test.ts",
+          "title": "[B11] records a sign-in ended by %s (%s) as member_locked and redirects with provider_unavailable"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "15e194e06038f8a49772cf5292835e497251a7576129b37f45913bb61bd3e638"
+    },
+    {
+      "id": "incident-script-no-cut-off",
+      "change": "The incident script for one subject sets no cut-off on the member",
+      "edits": [
+        {
+          "file": "scripts/revoke-subject-sessions.sql",
+          "find": "sec.session_revoke_membership(m.id) AS sessions",
+          "replace": "0 AS sessions"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-revoke-all.test.ts",
+          "title": "[B2.2] the sign-out of one operator also cuts off a member with no live session, and audits it"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "aa76e4dde3f51b922ce415865bf4722e6bf07aaea942d90dc573a097e7105e1d"
+    },
+    {
+      "id": "revoke-all-ends-nothing",
+      "change": "The runbook script that signs everyone out ends no session",
+      "edits": [
+        {
+          "file": "scripts/revoke-all-sessions.sql",
+          "find": "WHERE s.revoked_at IS NULL AND s.expires_at > now()",
+          "replace": "WHERE false AND s.revoked_at IS NULL AND s.expires_at > now()"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-revoke-all.test.ts",
+          "title": "[B2.2] rotating the session secret signs nobody out; the runbook script signs everyone out and audits it"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "fd0ee7a3bb9ea902adf55d7b7a6d4c6ae7a720f7a3239375c70f043707d7c5d7"
+    },
+    {
+      "id": "rank-rule-off",
+      "change": "An Admin may change, remove or sign out an Owner or another Admin",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "  if (!canManage(role, targetRole)) throw refused('rank', object);",
+          "replace": "  if (role === 'never') throw refused('rank', object);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/members.integration.test.ts",
+          "title": "[B16] people routes"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "16aa9e5f9936818ce386c5e2c5f9e25e29eb06a5ed34554d5147417a320f82e1"
+    },
+    {
+      "id": "demotion-keeps-sessions",
+      "change": "A demotion ends none of the member’s sessions",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "            sessionsEnded = await sessionRevokeMembership(tx, target.row.id);",
+          "replace": "            sessionsEnded = 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/members.integration.test.ts",
+          "title": "[S9] changes roles within the rank rule and ends the sessions of a demoted member"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "0f514c03c56339e4f7c7ac167145b7f4d23738322477727a3027693557a18e52"
+    },
+    {
+      "id": "removal-keeps-sessions",
+      "change": "A removed member keeps their sessions",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "            if (row === undefined) throw new Error('locked member was not removed');\n            const sessionsEnded = await sessionRevokeMembership(tx, target.row.id);",
+          "replace": "            if (row === undefined) throw new Error('locked member was not removed');\n            const sessionsEnded = 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/members.integration.test.ts",
+          "title": "[B2.2][S9] removes a member, ends their sessions and cancels the invites they sent"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "b3a04d091aa0b238fe175dc3a77054cd2aa0b3a6c8d2e7484528f19bf10468bd"
+    },
+    {
+      "id": "member-sign-out-ends-nothing",
+      "change": "Signing a member out everywhere ends none of their sessions and sets no cut-off",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "          const target = await lockTarget(tx, session, role, id);\n          const sessionsEnded = await sessionRevokeMembership(tx, target.row.id);",
+          "replace": "          const target = await lockTarget(tx, session, role, id);\n          const sessionsEnded = target.row.id === '' ? 1 : 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/members.integration.test.ts",
+          "title": "[B2.2][S9] signs a member out everywhere and asks for a fresh sign-in"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "10b13af5e88bd0655981460e78478ce16c90043947faac1c326595dcabf86ce0"
+    },
+    {
+      "id": "people-refusals-throttled",
+      "change": "Refused member and invite changes go through the per-member throttle like route refusals",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "    keys: ['member.manage'],\n    reason,\n    always: true,",
+          "replace": "    keys: ['member.manage'],\n    reason,\n    always: false,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/members.integration.test.ts",
+          "title": "[B16] people refusals with the permission-denied throttle at its default"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "cd33bd26b41d723c2a56b713762bf8fc0880557eba90645297e4a24a442c53d3"
+    },
+    {
+      "id": "recheck-ignores-role",
+      "change": "The re-check inside a write ignores the role the member has now",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  if (role === null || !meets(role, required)) {",
+          "replace": "  if (role === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/roles.integration.test.ts",
+          "title": "[B16] a role or a session taken away during a write"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "410d868d9dfb31209070f2f9a3b7e00d9a1a674d73905db9cb94cbe7134aa1b5"
+    },
+    {
+      "id": "throttle-writes-first-only",
+      "change": "The permission-denied throttle writes the first refusal of a window and not the one that reaches the limit",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permission-audit.ts",
+          "find": "  if (!record.always && !counted.first && !counted.crossedLimit) return;",
+          "replace": "  if (!record.always && !counted.first) return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/roles.integration.test.ts",
+          "title": "[B16] the permission-denied throttle"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "1748b13e9a5f9551eb80973f83840d4b30cd032d6410e2b46b29ff2fc0b83d1f"
+    },
+    {
+      "id": "display-delete-audit-tags",
+      "change": "The audit row of a screen delete says it removed no tags",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "            tagCount: deleted.tagCount,",
+          "replace": "            tagCount: 0,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/display-delete.integration.test.ts",
+          "title": "[B11] deletes a screen: gone from the list, the statuses, the push plan and the overview; the row is kept"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "ab09e58cec5523b8e65115faabc850213a19805c963b59c1ac90f2153c365095"
+    },
+    {
+      "id": "display-delete-missing-is-forbidden",
+      "change": "A screen the delete does not find answers 403, not the 404 an unknown id gets (D1)",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "      if (deleted === null) throw notFound('The screen');",
+          "replace": "      if (deleted === null) throw new HttpError('forbidden', 'The screen was not found.');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/display-delete.integration.test.ts",
+          "title": "[B4] answers 404 for an unknown screen and for a screen of another organisation"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "3da17c20d22661af821d0ab30225e491c7c91a625671b19ee6aa5bb342d36db5"
+    },
+    {
+      "id": "heartbeat-equal-seq-accepted",
+      "change": "A report with the same sequence number as the stored one is taken",
+      "edits": [
+        {
+          "file": "packages/domain/src/delivery-state.ts",
+          "find": "event.report.seq <= current.lastSeq",
+          "replace": "event.report.seq < current.lastSeq"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player.integration.test.ts",
+          "title": "[B14] never lets a delayed or replayed report overwrite newer state"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "05c75a5de34a05820bb1a36b292091facb331a4688fade8001eed5300d88b699"
+    },
+    {
+      "id": "heartbeat-other-display",
+      "change": "The heartbeat route takes a report that names another display than the credential’s",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "        if (report.displayId !== device.displayId) {\n          throw reportForOtherDisplay();\n        }",
+          "replace": "        if (report.displayId === 'never') {\n          throw reportForOtherDisplay();\n        }"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player.integration.test.ts",
+          "title": "[B9.2][B14][S17] rejects reports for another display or an unknown publication, and malformed reports"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "022b7d5da13ce4e1130aa5d7097d42a8123ea4c98b401aa69ee2b8468cb124fe"
+    },
+    {
+      "id": "never-stale",
+      "change": "A screen that has reported once is never stale",
+      "edits": [
+        {
+          "file": "packages/domain/src/delivery-state.ts",
+          "find": "  return now.getTime() - last > staleAfterSeconds * 1000;",
+          "replace": "  return now.getTime() - last < 0;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player.integration.test.ts",
+          "title": "[B14] computes staleness from the clock, not from a stored flag"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "00853d1dc7c172567c39ba65386b99f18416fc52bc6c02ea5cc6fe6569ba6a38"
+    },
+    {
+      "id": "device-route-without-credential",
+      "change": "A player route goes on without a device credential when the request sends none",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "    const token = bearerToken(request);\n    if (token === null) {",
+          "replace": "    const token = bearerToken(request);\n    if (token === 'never sent') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/session-csrf.test.ts",
+          "title": "[B14] refuses a device credential on operator routes and a session cookie on player routes"
+        },
+        {
+          "file": "apps/api/test/player.integration.test.ts",
+          "title": "[S16] requires a well-formed device credential on every credentialed route"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "a39c8fc9d618c0f2f644f7ddf322703992f40ff5ddf2c0a27ffd10b6578d7142"
+    },
+    {
+      "id": "claim-rate-limit-raised",
+      "change": "The claim route allows a hundred times as many requests a minute",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "    ROUTES.displayClaimPattern,\n    { config: { rateLimit: perMinute(ctx, 20) } },",
+          "replace": "    ROUTES.displayClaimPattern,\n    { config: { rateLimit: perMinute(ctx, 2000) } },"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/pairing.integration.test.ts",
+          "title": "[B9.2] rate limits at their real values"
+        },
+        {
+          "file": "apps/api/test/pairing.integration.test.ts",
+          "title": "[B5] answers 429 with the error envelope once a route limit is passed"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "436546112ec5b4d7f1dfb7d6065c2e88632af95ba2c879b6874bae5e3b45d52f"
+    },
+    {
+      "id": "credential-failures-never-throttled",
+      "change": "An address that keeps sending invalid device credentials is never throttled",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/failure-guard.ts",
+          "find": "    if (entry === null || entry.count < this.#maxFailures) return false;",
+          "replace": "    if (entry !== undefined) return false;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/abuse.integration.test.ts",
+          "title": "[S16] anonymous floods of credentialed player routes (real rate limits)"
+        },
+        {
+          "file": "apps/api/test/abuse.integration.test.ts",
+          "title": "[B6][S16] throttles random bearer tokens per client address and audits per client, not per token"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5d8c088c450c81cb0462010fc6ef47fbc584ac7475074f38db5b47b141df6988"
+    },
+    {
+      "id": "heartbeat-log-unsampled",
+      "change": "Every accepted report is kept in the heartbeat history, however fast they come",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "                 AND received_at > $4::timestamptz - make_interval(secs => $6)",
+          "replace": "                 AND false AND received_at > $4::timestamptz - make_interval(secs => $6)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/abuse.integration.test.ts",
+          "title": "[B14] stores no ignored reports and at most one row per display per sampling interval"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "ef81c9565178d862733cc1111cdc702cdb938b96a6d4991a18141feeb5938e07"
+    },
+    {
+      "id": "heartbeat-purge-one-org",
+      "change": "The heartbeat purge removes history of the organisation in context only, so housekeeping with none removes nothing",
+      "function": "sec.heartbeat_log_purge(integer)",
+      "find": "  WHERE received_at < now() - make_interval(secs => p_older_than_seconds);",
+      "replace": "  WHERE received_at < now() - make_interval(secs => p_older_than_seconds)\n    AND org_id = public.app_org_id();",
+      "tests": [
+        {
+          "file": "apps/api/test/abuse.integration.test.ts",
+          "title": "[B14] housekeeping removes history older than the retention period for every organisation"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7815a29bdec1120cbc735afa95cb8091f38b266f1960dd7ffc22b6d7640143ca"
+    },
+    {
+      "id": "long-parameter-as-error",
+      "change": "An over-long path parameter answers like a server error, not like an unknown address",
+      "edits": [
+        {
+          "file": "apps/api/src/errors.ts",
+          "find": "if (error.code === 'FST_ERR_MAX_PARAM_LENGTH' || error.code === 'FST_ERR_BAD_URL') {",
+          "replace": "if (error.code === 'FST_ERR_BAD_URL') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/abuse.integration.test.ts",
+          "title": "[B9.2] answers an over-long path parameter like any unknown address, without echoing it"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f612dea989782b496acc65b7f71106c4df988ff8436adff9912a9f5bffe7e7f4"
+    },
+    {
+      "id": "pool-row-security-not-sent",
+      "change": "The pool stops sending row_security=on with each connection, so a role default can switch it off",
+      "edits": [
+        {
+          "file": "packages/db/src/pool.ts",
+          "find": "    options: '-c row_security=on',\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B4] keeps its timeouts and row security on new connections when it changes its own defaults (round 3, SCU-02)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9e622bac8351b26c64e934bf8c33ec7a1f649e3dbef6da81a6cc4f0ac945a6f7"
+    },
+    {
+      "id": "empty-org-context-is-an-id",
+      "change": "An organisation context left empty by an earlier transaction is read as an id, not as none",
+      "function": "public.app_org_id()",
+      "find": "SELECT NULLIF(pg_catalog.current_setting('app.org_id', true), '')::pg_catalog.uuid",
+      "replace": "SELECT pg_catalog.current_setting('app.org_id', true)::pg_catalog.uuid",
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B4][F2] with no organisation context"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "acfdf99fb7025fc1d4fcb4404689cf1ba8379d08aa544032d24721513553777a"
+    },
+    {
+      "id": "runtime-role-deletes-audit",
+      "change": "The runtime role is granted DELETE on audit events",
+      "migration": "GRANT DELETE ON public.audit_event TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B11][F3][S10] the runtime role can append and read audit events but cannot UPDATE or DELETE them"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "60739d2af50734cb573d87c8640526b631cebd411f3c2dd174a96abc7b2646d1"
+    },
+    {
+      "id": "audit-rows-rewritable",
+      "change": "The trigger that refuses every UPDATE of an audit event is dropped",
+      "migration": "DROP TRIGGER audit_event_no_update ON public.audit_event;",
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B11][S10] nobody can rewrite an audit event, including the table owner"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "a7c949f221c6c56bd34cec52e2f13d9c41fab953dfdd13683ec2660d07c22b21"
+    },
+    {
+      "id": "publication-assets-unchecked",
+      "change": "A publication asset that differs from the manifest is taken in the creating transaction",
+      "function": "public.publication_asset_guard()",
+      "find": "  IF listed IS DISTINCT FROM NEW.media_id::text THEN",
+      "replace": "  IF false THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B7] cannot add assets to an existing publication, nor assets that differ from its manifest"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "1930b79c9a770ee260513996c930a42b3feb0687bb0ba74a408891a1686878dd"
+    },
+    {
+      "id": "audit-time-from-caller",
+      "change": "An audit event keeps the time its writer gave",
+      "function": "public.audit_event_stamp()",
+      "find": "  NEW.occurred_at := pg_catalog.now();",
+      "replace": "  NEW.occurred_at := coalesce(NEW.occurred_at, pg_catalog.now());",
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B11][S10] stamps every audit event with the database time; nobody can backdate one"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f8e94c542009a282a9b6f424743a6a96b644ba8f9389c2d49d46cc017c58261d"
+    },
+    {
+      "id": "upload-not-cut-off",
+      "change": "An upload cut off at the limit while receiving is kept as if it were whole",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/media.ts",
+          "find": "      if (received.truncated) {",
+          "replace": "      if (received.truncated && cap < 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] cuts an oversized upload off while receiving and leaves nothing behind"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "c430d10bbbdf8bac040009f7effbab39dad8909c6c6eab3a90d5525751400dee"
+    },
+    {
+      "id": "sniff-takes-anything",
+      "change": "The upload sniffing takes any content as a PNG",
+      "edits": [
+        {
+          "file": "apps/api/src/media/sniff.ts",
+          "find": "    return 'video/mp4';\n  }\n  return null;\n}",
+          "replace": "    return 'video/mp4';\n  }\n  return 'image/png';\n}"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8][S18] refuses content that is not JPEG, PNG or MP4 whatever it is called"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5276f6ce98b6f957b1c845e834c1fded2419e29cbdd3f5c0b172c95ac6bda428"
+    },
+    {
+      "id": "thumbnail-not-sniffed",
+      "change": "A thumbnail that is not a JPEG is stored and served",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "        if (bytesRead > 0 && sniffMediaType(bytes.subarray(0, SNIFF_BYTES)) === 'image/jpeg') {",
+          "replace": "        if (bytesRead > 0) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] serves an image thumbnail as JPEG, ignores a bad one and deletes both objects"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7152e7f60ac8e304e2d02a9d25cb2f8afbea60e57c62381c4e4d3a92eead2c85"
+    },
+    {
+      "id": "verdict-of-another-job",
+      "change": "A worker verdict that names another job is taken for this one",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "      if (parsed.data.jobId !== jobId) {",
+          "replace": "      if (parsed.data.jobId === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] fails media safely when the worker result is malformed, forged or inconsistent"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7f60478d53804d991b72b599439b0c4858da347c460ec754e91da871e26acca3"
+    },
+    {
+      "id": "sweep-removes-nothing",
+      "change": "The sweep keeps every orphaned file, however old",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "          if (info.mtimeMs >= cutoff) continue;",
+          "replace": "          if (info.mtimeMs >= 0) continue;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] sweeps orphaned quarantine files while running, not only at start-up after an hour"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "aa1f588ff3fbfecabca748aa0fd432fb3f32ab8e607cf63ef49211338e478bce"
+    },
+    {
+      "id": "sweep-on-partial-listing",
+      "change": "The sweep runs on a pending list cut short by the cap, so a pending job it did not see loses its files",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "    if (!listing.complete) {",
+          "replace": "    if (listing.complete === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] never sweeps the files of a pending job, however long the queue is (round 3, SCX-02)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9ffcd6b4a367adb1656c71bdaa101496ed55a807e8e0def8ec3d40494982de33"
+    },
+    {
+      "id": "ready-commit-lost-deletes-bytes",
+      "change": "When the answer to the COMMIT of a validated media row is lost, its stored copies are deleted",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "        // worst an unreferenced object stays.\n        throw ended.unconfirmed;",
+          "replace": "        // worst an unreferenced object stays.\n        await removeStored();\n        throw ended.unconfirmed;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] keeps validated media whose commit went through when the answer to COMMIT was lost (round 3, SCX-03)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "00dccc013c6fc0b37e379ea97848f9c639fcd4f8bcd20cb006dc00c4e33eb202"
+    },
+    {
+      "id": "upload-commit-lost-discards-bytes",
+      "change": "When the answer to the COMMIT of an upload is lost, its received bytes are discarded",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/media.ts",
+          "find": "          // removes them if it does not.\n          throw ended.unconfirmed;",
+          "replace": "          // removes them if it does not.\n          await ctx.media.discard(received.jobId).catch(() => undefined);\n          throw ended.unconfirmed;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] keeps the bytes of an upload whose row was committed when the answer to COMMIT was lost (round 3, SCX-03)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6c65c3e318a35e91519d8eb340f3672d1caffac2e6f6daadd92f2aac2910721c"
+    },
+    {
+      "id": "inspection-never-times-out",
+      "change": "A media job whose worker never answers waits a year before it fails",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "        if (now > deadline) {",
+          "replace": "        if (now > deadline + 365 * 24 * 3600 * 1000) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] times a job out when the worker never answers, and survives an API restart"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6d6f4d3c73d341c076c498f89d5c17f2fef1824e44cffbc803824ec422484aff"
+    },
+    {
+      "id": "failed-sign-in-unrecorded",
+      "change": "A sign-in whose transaction failed for a reason that is not transient writes no failure row",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "          await recordLoginFailure(reason).catch((auditError: unknown) => {",
+          "replace": "          await Promise.resolve(reason).catch((auditError: unknown) => {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/commit-outcome.integration.test.ts",
+          "title": "[B11] GET /api/auth/callback: what each fault leaves"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7d39689076a605a24a709bbcc657856c6ab1c6f18f2fac99f80f3bd24a77b2ce"
+    },
+    {
+      "id": "sign-out-fallback-ends-nothing",
+      "change": "A sign-out whose audited transaction failed does not end the session by itself",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/auth.ts",
+          "find": "    const fallback = await sessionRevokeUnaudited(ctx.db, session.idHash).then(",
+          "replace": "    const fallback = await Promise.resolve(session.idHash && null).then("
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/commit-outcome.integration.test.ts",
+          "title": "[S24] the sign-out catch-all says what happened, in its answer and its log line (CX-01)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "b675c1709d76091cb000bd763a81f397af249c53cbb43e10e0a8ae8580f4479d"
+    },
+    {
+      "id": "media-head-size-lost",
+      "change": "HEAD of a signed media URL answers with an empty string, whose length Fastify writes over the real size",
+      "edits": [
+        {
+          "file": "apps/api/src/media/serve.ts",
+          "find": "return reply.header('content-length', stat.bytes).code(200).send(Readable.from([]));",
+          "replace": "return reply.header('content-length', stat.bytes).code(200).send('');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/abuse.integration.test.ts",
+          "title": "[B7] reports the real size on HEAD of a signed media URL"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "e979b9596a5f3c7f03c47900f6e4d83a1ba95a935ad40661a360a7bd6b6954df"
+    },
+    {
+      "id": "org-context-ignored",
+      "change": "A tenant transaction sets an empty organisation context, so an organisation sees none of its own rows",
+      "edits": [
+        {
+          "file": "packages/db/src/tx.ts",
+          "find": "    opener,\n    pool,\n    async (client) => {\n      await client.query(\"SELECT set_config('app.org_id', $1, true)\", [orgId]);",
+          "replace": "    opener,\n    pool,\n    async (client) => {\n      await client.query(\"SELECT set_config('app.org_id', $1, true)\", ['']);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B4] with organisation A as context"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "fc47f66183657c11b68e3bf6d2bf6c9a52207bd947fc8526ebb84c0e0c51ab8c"
+    },
+    {
+      "id": "org-context-session-wide",
+      "change": "The organisation context is set for the session, not the transaction, so it outlives it on a pooled connection",
+      "edits": [
+        {
+          "file": "packages/db/src/tx.ts",
+          "find": "    opener,\n    pool,\n    async (client) => {\n      await client.query(\"SELECT set_config('app.org_id', $1, true)\", [orgId]);",
+          "replace": "    opener,\n    pool,\n    async (client) => {\n      await client.query(\"SELECT set_config('app.org_id', $1, false)\", [orgId]);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B4] transaction-scoped context on pooled connections"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "e7b5131f077251cdd595f1ffbb0ff555274ec513ae80a70c38caf31b664633e0"
+    },
+    {
+      "id": "display-delete-viewer-allowed",
+      "change": "Deleting a screen needs only the right to read the organisation",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "write(all('screen.setup'), 'display.delete')",
+          "replace": "write(all('org.read'), 'display.delete')"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/display-delete.integration.test.ts",
+          "title": "[B16] lets an Editor delete and refuses a Viewer before looking the screen up"
+        },
+        {
+          "file": "apps/api/src/auth/permissions.test.ts",
+          "title": "[B16] ROUTE_PERMISSIONS"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "1ad1f668e24fbbd909e8714a49d50c63f26c70fd5e7222a56c4b11b2283b5f16"
+    },
+    {
+      "id": "media-url-registration-unsigned",
+      "change": "The signature of a media URL does not cover the registration",
+      "edits": [
+        {
+          "file": "apps/api/src/security.ts",
+          "find": "        SIGNATURE_VERSION,\n        claims.registrationId,\n",
+          "replace": "        SIGNATURE_VERSION,\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player.integration.test.ts",
+          "title": "[B7] binds signed media URLs to registration, publication, asset and expiry"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B7] gives a player of one organisation nothing from another organisation"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6bf80e5824c4d0756447c12cecab64fc6dfd1ee44796f475225004215b80b4df"
+    },
+    {
+      "id": "pairing-claim-twice",
+      "change": "A pairing code that was already claimed can be claimed again",
+      "function": "sec.pairing_claim(text, uuid, uuid, integer, integer)",
+      "find": "WHERE ps.code = p_code AND ps.status = 'pending' AND ps.expires_at > now()",
+      "replace": "WHERE ps.code = p_code AND ps.status IN ('pending', 'claimed') AND ps.expires_at > now()",
+      "tests": [
+        {
+          "file": "apps/api/test/pairing.integration.test.ts",
+          "title": "[B5] lets exactly one of many concurrent claims of the same code win"
+        },
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B5] accepts a code once: a second claim fails and the credential is handed over exactly once"
+        },
+        {
+          "file": "packages/db/test/sec.integration.test.ts",
+          "title": "[B5] pairing"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "180879e8e2edda3c69e33d10297ed20e9352da55e787d3b8567b258777c354bd"
+    },
+    {
+      "id": "publish-unready-media",
+      "change": "Publishing takes media that is still being checked, or whose inspection data is incomplete",
+      "edits": [
+        {
+          "file": "packages/domain/src/playlist.ts",
+          "find": "    if (options.mode === 'publish' && media.status !== 'ready') {",
+          "replace": "    if (options.mode === 'never' && media.status !== 'ready') {"
+        },
+        {
+          "file": "packages/domain/src/playlist.ts",
+          "find": "      media.sha256 === null ||\n      media.width === null ||\n      media.height === null ||\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/publish.integration.test.ts",
+          "title": "[B8] refuses to publish media that is not ready, with a reason per item"
+        },
+        {
+          "file": "tests/integration/media-worker.test.ts",
+          "title": "[B8] does not publish media that failed or is still being checked"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "d27e146a698aa82fd2db5c36b22218673b0347e56174ab3135cb12cb580349e3"
+    },
+    {
+      "id": "display-read-missing-is-forbidden",
+      "change": "Reading a screen the database does not show answers 403, not the 404 an unknown id gets (D1)",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/displays.ts",
+          "find": "      const row = found(await loadDisplay(tx, id), 'The screen');",
+          "replace": "      const row = (await loadDisplay(tx, id)) ?? (() => { throw new HttpError('forbidden', 'The screen was not found.'); })();"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/publish.integration.test.ts",
+          "title": "[B4] gives no access across organisations through any publishing or media route"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4][S19] organisation isolation through the API"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[P4] answers every read of another organisation’s object like an unknown id"
+        },
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "437beeab3fc04f7868da172b222a57ec7d16e143d38a098ac3be24da85d30fbc"
+    },
+    {
+      "id": "runtime-role-truncates-media",
+      "change": "The runtime role is granted TRUNCATE on media, which row-level security does not cover",
+      "migration": "GRANT TRUNCATE ON public.media TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B4][F2] the runtime role itself"
+        },
+        {
+          "file": "packages/db/test/catalogue.integration.test.ts",
+          "title": "[B4] grants"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f08c250fd2ad5e97231a38cfaa2581f700c440b5e53205f0057ca1972253d555"
+    },
+    {
+      "id": "alert-address-any-case",
+      "change": "An alert address may be stored with capitals or another shape",
+      "migration": "ALTER TABLE public.alert_recipient DROP CONSTRAINT alert_recipient_email_shape;",
+      "tests": [
+        {
+          "file": "packages/db/test/rls.integration.test.ts",
+          "title": "[B17] alert episodes and addresses (0014)"
+        },
+        {
+          "file": "packages/db/test/migration-0014.integration.test.ts",
+          "title": "[B17] alert address shape"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "e7b396c6e160222cf45f5b08a6795f2cb6f3c2f875449ac789658eb8eaeb42c6"
+    },
+    {
+      "id": "upload-name-kept-whole",
+      "change": "The uploaded file name is kept as sent, path, controls and all",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/media.ts",
+          "find": "      const originalName = displayNameFromUpload(part.filename);",
+          "replace": "      const originalName = String(part.filename);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B7] never uses the uploaded file name as a path"
+        },
+        {
+          "file": "tests/integration/media-worker.test.ts",
+          "title": "[B7] treats a hostile file name as a label only"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "aa896cc19a6bc7d2af998a554eb75cf0e73e8be7b3aaddde1e17ab7b08f4e280"
+    },
+    {
+      "id": "pairing-code-long-lived",
+      "change": "A pairing code lives six times as long as the limit",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "            ttlSeconds: limits.pairingCodeTtlSeconds,",
+          "replace": "            ttlSeconds: limits.pairingCodeTtlSeconds * 6,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B5] issues unguessable, short-lived codes and keeps the polling token out of the claim path"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "00fb05cab990e6f4ce1d8400936ab33717dfc433ce10797d70aa320b6d9ff673"
+    },
+    {
+      "id": "expired-code-claimable",
+      "change": "A pairing code past its expiry can still be claimed",
+      "function": "sec.pairing_claim(text, uuid, uuid, integer, integer)",
+      "find": "WHERE ps.code = p_code AND ps.status = 'pending' AND ps.expires_at > now()",
+      "replace": "WHERE ps.code = p_code AND ps.status = 'pending'",
+      "tests": [
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B5] refuses an expired code, and tells the player its session expired"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "07f8bdda61eb9e13d83391b2b9782066ded2a235652599573ec627d446b42657"
+    },
+    {
+      "id": "claim-guessing-unlimited",
+      "change": "An operator may try a hundred times as many wrong codes before the claim is refused",
+      "function": "sec.pairing_claim(text, uuid, uuid, integer, integer)",
+      "find": "  IF v_failures >= p_max_failures THEN",
+      "replace": "  IF v_failures >= p_max_failures * 100 THEN",
+      "tests": [
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B5] stops guessing: five wrong codes block the operator, five wrong polling tokens lock the session"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "0cecfadd0ce8c0e8e7e5ffb3e3208c5a40fd10112e27207152faeb6b9279bdc6"
+    },
+    {
+      "id": "player-revoke-keeps-registration",
+      "change": "Ending a screen’s player, by a revoke or a delete, leaves its registration active",
+      "edits": [
+        {
+          "file": "packages/db/src/display-player.ts",
+          "find": "     SET revoked_at = now(), revoked_reason = 'operator'\n     WHERE display_id = $1",
+          "replace": "     SET revoked_at = now(), revoked_reason = 'operator'\n     WHERE false AND display_id = $1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B6][F6][P4] cuts off a revoked player at once: no manifest, no URLs, no media, no reports"
+        },
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B6][F6] cuts off the player of a deleted screen and cancels a claim no player collected (CMS-41)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "c628c21130f9f4b133b863f545ecd91ccbb252c480d956e50f7a4a1ed07c5781"
+    },
+    {
+      "id": "older-claims-kept",
+      "change": "A new claim of a screen leaves its older uncollected claims open",
+      "function": "sec.pairing_claim(text, uuid, uuid, integer, integer)",
+      "find": "    WHERE ps.display_id = p_display_id AND ps.org_id = v_org AND ps.status = 'claimed'",
+      "replace": "    WHERE false AND ps.display_id = p_display_id AND ps.org_id = v_org AND ps.status = 'claimed'",
+      "tests": [
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B5] an older claim no player collected cannot take the screen back after a replacement or a revocation (round 3, SCX-01)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "fe11a383dd4efe959b839a68f7dbd8f8e3d1ffca7253e61f2e8302b7e32ea875"
+    },
+    {
+      "id": "player-reset-keeps-registration",
+      "change": "A player’s reset leaves its registration active",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "revoked_reason = 'player_reset'\n         WHERE id = $1",
+          "replace": "revoked_reason = 'player_reset'\n         WHERE false AND id = $1"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B6][F6] a player that is reset and paired with another organisation gets nothing of the first"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "8299318679916a97dc5a71fc49f45fd525c6955dbafa841ee89fa9ad689b3c5e"
+    },
+    {
+      "id": "in-sync-without-report",
+      "change": "A paired screen with a publication and no report yet shows as in sync",
+      "edits": [
+        {
+          "file": "packages/domain/src/delivery-state.ts",
+          "find": "    summary = input.desired === null ? 'nothing_published' : 'awaiting_player';",
+          "replace": "    summary = input.desired === null ? 'nothing_published' : 'in_sync';"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/pairing-and-credentials.test.ts",
+          "title": "[B14] shows status from telemetry only: awaiting, in sync, stale, and never in sync without a report"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "3ca0fbde431a3ebf8d5802f0d35c65ab8f25b04db709b5e36d48ec4cee59c63c"
+    },
+    {
+      "id": "viewer-renames-screens",
+      "change": "A Viewer is given the key that renames a screen",
+      "edits": [
+        {
+          "file": "packages/domain/src/permissions.ts",
+          "find": "const VIEWER = ['org.read', 'activity.read'] as const;",
+          "replace": "const VIEWER = ['org.read', 'activity.read', 'screen.details'] as const;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B16] refuses a role the same way for its own, another organisation’s and an unknown id"
+        },
+        {
+          "file": "tests/integration/roles-matrix.test.ts",
+          "title": "[B16][B17] the role-by-route matrix"
+        },
+        {
+          "file": "tests/integration/roles-matrix.test.ts",
+          "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "2091c9e60ad9efd4349aec58f658a5c9643b31d91cb5792124ef0febca868c63"
+    },
+    {
+      "id": "member-missing-is-forbidden",
+      "change": "A member change that does not find its member answers 403, not the 404 an unknown id gets (D1)",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/members.ts",
+          "find": "  const row = found(rows[0], 'The person');",
+          "replace": "  const row = rows[0] ?? (() => { throw new HttpError('forbidden', 'The person was not found.'); })();"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/cross-org.test.ts",
+          "title": "[B17] answers a change to another organisation’s member or invite like an unknown id"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5049f0afc844b2a37d879a763b1ee0aacb19ab174cbaebb425478fc787be7036"
+    },
+    {
+      "id": "audit-on-another-transaction",
+      "change": "changeOrg writes a change’s audit rows on a transaction of their own, not the change’s (CX-01)",
+      "edits": [
+        {
+          "file": "packages/db/src/change.ts",
+          "find": "      return record('changeOrg', change, (event) => auditScoped(tx, event), [tx], held);",
+          "replace": "      return record('changeOrg', change, (event) => withOrg(poolOfDatabase(db), orgId, (other) => auditScoped(other, event)), [tx], held);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/audit-failure.test.ts",
+          "title": "[B11] a change and its audit row have one outcome"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f05118d4cedd5b3f9e65e17aa84c3c2213bc04957f246b5ad6df1cd4a43ab31f"
+    },
+    {
+      "id": "pre-org-audit-on-another-transaction",
+      "change": "changePreOrg writes a change’s audit rows on a transaction of their own, not the change’s (CX-01)",
+      "edits": [
+        {
+          "file": "packages/db/src/change.ts",
+          "find": "        (event) => (org === undefined ? auditUnscoped(pre, event) : auditScoped(org, event)),",
+          "replace": "        (event) => withResolvedOrg(poolOfDatabase(db), (other) => auditUnscoped(other, event), 'changePreOrg'),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/credential-audit.test.ts",
+          "title": "[B11] audits a refused completion together with the claim it ends, or commits neither (D3)"
+        },
+        {
+          "file": "tests/integration/credential-audit.test.ts",
+          "title": "[B11] creates no pairing session when its audit event cannot be written (round 3, SCU-01)"
+        },
+        {
+          "file": "tests/integration/credential-audit.test.ts",
+          "title": "[B11] records a polling-token lockout once, in the same transaction as the lock (round 3, SCX-04)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "35fa7565606241b694efd2efcbe6bd37e6c5d965191e3a7435008c47c4658003"
+    },
+    {
+      "id": "audit-action-without-case",
+      "change": "A new audit action that no audit-failure case covers",
+      "edits": [
+        {
+          "file": "packages/contracts/src/audit.ts",
+          "find": "export const AUDIT_ACTIONS = [\n  'auth.login',",
+          "replace": "export const AUDIT_ACTIONS = [\n  'display.archive',\n  'auth.login',"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/audit-failure.test.ts",
+          "title": "[B11] every audit action has a case, and every statement of a route has one (D3)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "953264cee47240dd4e8dc9ee1c220facf515ade2650b0dcd71dbbc2f32aeaed2"
+    },
+    {
+      "id": "dev-secret-accepted",
+      "change": "A secret that starts with dev- passes in production",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "    lower.startsWith('dev-') ||\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/production-refusal.test.ts",
+          "title": "[B3][S1][S26] refuses the development configuration and names each problem without printing a value"
+        },
+        {
+          "file": "tests/integration/production-refusal.test.ts",
+          "title": "[B3] still refuses when only one development setting is left"
+        },
+        {
+          "file": "apps/api/src/config.test.ts",
+          "title": "[B3] loadConfig in production (D19)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "10ea4eac63bd82596916843f0209685868b98acfc174c9bfddafae8f400d0d67"
+    },
+    {
+      "id": "unreviewed-mail-host",
+      "change": "Production sends e-mail through any SMTP host, reviewed or not",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "      smtpHost !== undefined &&\n      !reviewedSmtpHosts.some(",
+          "replace": "      smtpHost === 'never' &&\n      !reviewedSmtpHosts.some("
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/production-refusal.test.ts",
+          "title": "[B17] production start-up"
+        },
+        {
+          "file": "apps/api/src/config.test.ts",
+          "title": "[B17] production mail host (D23, DEC-13)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "b05d7cce8ba675be5d81e3ed48b57cfd48564e9c423a87f29c794bbe65b623d2"
+    },
+    {
+      "id": "administrator-credential-accepted",
+      "change": "The API starts with an administrator credential in its environment",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "  if (administrator !== null) problems.push(administrator);",
+          "replace": "  if (administrator === 'never') problems.push(administrator);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/config.test.ts",
+          "title": "[B4] the allow-listed configuration input (D5, AG-1.9, AG-1.17)"
+        },
+        {
+          "file": "tests/integration/administrator-credential-refusal.test.ts",
+          "title": "[B4] start-up refuses an administrator credential in its environment (D5)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "926f7a55bc2e66f09a2dc5fab1bcfffd502cbddae002d45c2100d979808c11d5"
+    },
+    {
+      "id": "trust-proxy-true-accepted",
+      "change": "TRUST_PROXY=true is not refused for what it is",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "  if (text === 'true') {",
+          "replace": "  if (text === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/config.test.ts",
+          "title": "[B5] TRUST_PROXY"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "a39480c5a25b5856cbf4f592741cd7703cba112d05d5dbbe15079f85518ad7e2"
+    },
+    {
+      "id": "alerts-to-unconfirmed",
+      "change": "The alert check e-mails every address, confirmed or not",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "     WHERE org_id = app_org_id() AND confirmed_at IS NOT NULL ORDER BY email`,",
+          "replace": "     WHERE org_id = app_org_id() ORDER BY email`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/display-alerts.test.ts",
+          "title": "[B17] e-mail alerts for screens"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "b89a9591bb30a1926a386401cecdc01efc485c331ef68bedf62f6f942f623d39"
+    },
+    {
+      "id": "alert-list-unbounded",
+      "change": "The alert list takes ten times as many addresses",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/alert-recipients.ts",
+          "find": "            max: MAX_ALERT_RECIPIENTS,",
+          "replace": "            max: MAX_ALERT_RECIPIENTS * 10,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/display-alerts.test.ts",
+          "title": "[B17] alert addresses"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5a5368203cfcd2c1eb4d13322aec471958db472970fd39866468784f753100dd"
+    },
+    {
+      "id": "removed-adder-address-lives",
+      "change": "A waiting alert address lives on after the member who added it was removed",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/alert-recipients.ts",
+          "find": "      AND adder.removed_at IS NULL\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/display-alerts.test.ts",
+          "title": "[B17] alert addresses and the member who added them (D22)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5f532e897964942fc2299bd9514c94a33992c09f2ae7781cf9e7720d4262ef48"
+    },
+    {
+      "id": "worker-codec-not-recorded",
+      "change": "The API records no codec for a video the worker inspected",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "          result.codec,\n          key,",
+          "replace": "          null,\n          key,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/media-worker.test.ts",
+          "title": "[B8] accepts JPEG, PNG and H.264 MP4 and records what the files really are"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "7203692f125bce0f8cfa2dc45033aff59e8178f386eda024e473130196df4d04"
+    },
+    {
+      "id": "worker-rejection-ignored",
+      "change": "A verdict that rejects a file leaves its media waiting",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "      await this.#fail(job, result.errorCode, cleanDetail(result.errorDetail));\n      return;",
+          "replace": "      return;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/media-worker.test.ts",
+          "title": "[B8] retries a job once after the worker died mid-inspection, and rejects a file that killed it twice"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5c486196ef01a42bf06c7d8e573d48a81d731460fb36cc9be5e30e59090da1d3"
+    },
+    {
+      "id": "backup-apps-as-files",
+      "change": "The backup check counts every published item, apps included, as a stored file",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": "IS_MEDIA=\"a->>'kind' IS DISTINCT FROM 'app'\"",
+          "replace": "IS_MEDIA=\"true\""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: valid databases pass"
+        },
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: every manifest schemaVersion of the contracts (CU-01)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "d536759e39bb22b0d4b98b166cdc80f383f0c68c8856e9f546212351bc1547af"
+    },
+    {
+      "id": "backup-hash-unchecked",
+      "change": "The backup check does not compare a restored file with its recorded hash",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": "[ \"$(shasum -a 256 \"$file\" | cut -d' ' -f1)\" = \"$sha\" ] || hash=$((hash + 1))",
+          "replace": "true || hash=$((hash + 1))"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: broken backups fail"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "52e2be6415950fd5987e4bd3ddc6536e6c1b486f49598e6fd5e0318c2c52da54"
+    },
+    {
+      "id": "backup-trigger-probe-lenient",
+      "change": "The backup check reports an allowed publication update as refused",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": "echo \"PUBLICATION $label WAS ALLOWED\"; FAIL=1",
+          "replace": "echo \"publication $label refused by trigger: yes\""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: restored controls are verified"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6904c798f0ad43ec7fd134cdc0c05fd101db8c1b68e14abc50cf354ced487cf8"
+    },
+    {
+      "id": "backup-any-restore-name",
+      "change": "The backup check takes any restore database name",
+      "edits": [
+        {
+          "file": "scripts/backup-restore-check.sh",
+          "find": "  *_restore | *_restore_test) ;;",
+          "replace": "  *) ;;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/backup-restore-check.test.ts",
+          "title": "[B13] backup and restore check: overrides cannot point the restore at the source"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "86154860cbaf09ffc6455582b986dc176a0f435b9b6b484687494aaf8aa723d4"
+    },
+    {
+      "id": "runner-history-unchecked",
+      "change": "The migration runner does not refuse a database that has a migration its directory lacks",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "      if (!names.includes(name))\n",
+          "replace": "      if (names.length < 0)\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/test/migrate.integration.test.ts",
+          "title": "[B4] migration history is checked before anything is applied"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9a0145ac428de7737ff9d17bcb6e290afe654f9eb32e394326e8cbfea8f6635d"
+    },
+    {
+      "id": "runner-invariants-unchecked",
+      "change": "The migration runner commits a migration without checking the schema invariants",
+      "edits": [
+        {
+          "file": "packages/db/src/migrate.ts",
+          "find": "        await assertSchemaInvariants(client, knownBefore);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/test/migrate.integration.test.ts",
+          "title": "[B4] the runner owns the schema invariants (plan section 3.3, EAX-12)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6b663dc786033ad1641b6c20bed232e1a3c22fa2a7ad56f30aa25428a1c68208"
+    },
+    {
+      "id": "layout-zone-playlist-key-without-org",
+      "change": "A layout zone references its playlist by id alone, not with its organisation",
+      "migration": "ALTER TABLE public.layout_zone DROP CONSTRAINT layout_zone_playlist_fk;\nALTER TABLE public.layout_zone ADD CONSTRAINT layout_zone_playlist_fk FOREIGN KEY (playlist_id) REFERENCES public.playlist (id);",
+      "tests": [
+        {
+          "file": "packages/db/test/stage-b-layouts.integration.test.ts",
+          "title": "[B4] layout zones"
+        },
+        {
+          "file": "packages/db/test/catalogue.integration.test.ts",
+          "title": "[B4] tenant tables"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "639712ef33676e6c6fa658c73e04949388d6c5995ab1441a85fd01ea7ae7c881"
+    },
+    {
+      "id": "schedule-playlist-key-without-org",
+      "change": "A schedule references its default playlist by id alone, not with its organisation",
+      "migration": "ALTER TABLE public.schedule DROP CONSTRAINT schedule_default_playlist_fk;\nALTER TABLE public.schedule ADD CONSTRAINT schedule_default_playlist_fk FOREIGN KEY (default_playlist_id) REFERENCES public.playlist (id);",
+      "tests": [
+        {
+          "file": "packages/db/test/stage-b-schedules.integration.test.ts",
+          "title": "[B4] schedule rows"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "477c448157cab6fc6b77a3af08a55860e81552411f5bf92c85edff994a6f1339"
+    },
+    {
+      "id": "layout-org-updatable",
+      "change": "The runtime role may change the organisation of a layout",
+      "migration": "GRANT UPDATE (org_id) ON public.layout TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/stage-b-layouts.integration.test.ts",
+          "title": "[B4] grants of the runtime role"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "acb70d64c046d51747af913337630301609cd98f62886965e21493aa448afb81"
+    },
+    {
+      "id": "schedule-org-updatable",
+      "change": "The runtime role may change the organisation of a schedule",
+      "migration": "GRANT UPDATE (org_id) ON public.schedule TO tinnox_app;",
+      "tests": [
+        {
+          "file": "packages/db/test/stage-b-schedules.integration.test.ts",
+          "title": "[B4] grants of the runtime role"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6eb21d48da3d1a438f3c5bbf046ceee6459b40812479ff6f282cbaa4711bc11d"
+    },
+    {
+      "id": "expired-claim-collectable",
+      "change": "A claim that was cancelled can still be collected by its player",
+      "function": "sec.pairing_complete(uuid, bytea, bytea)",
+      "find": "    AND ps.status = 'claimed' AND ps.expires_at > now()",
+      "replace": "    AND ps.status IN ('claimed', 'expired') AND ps.expires_at > now()",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0012.integration.test.ts",
+          "title": "[B5] migration 0012 on a database that already holds pairing sessions"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "e4b7b9b983000442235edb27c21eef7194f6efb0fb6d8cf42db3b9f63c5317d1"
+    },
+    {
+      "id": "last-owner-removable",
+      "change": "The last active Owner of an organisation may be demoted or removed",
+      "function": "public.membership_guard()",
+      "find": "    IF others = 0 THEN",
+      "replace": "    IF others < 0 THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0013.integration.test.ts",
+          "title": "[B16] cannot be demoted or removed, one change or several, concurrent or not (round 6, RCU-03)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9a0e9fd18498c2f6032c6d71ae6980051f605aee06edde26385c0006c3069eb2"
+    },
+    {
+      "id": "removed-member-signs-in",
+      "change": "sec.session_create gives a removed member a session",
+      "function": "sec.session_create(bytea, text, text, integer, text, timestamptz)",
+      "find": "  IF NOT FOUND OR v_removed IS NOT NULL THEN",
+      "replace": "  IF NOT FOUND THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0013.integration.test.ts",
+          "title": "[B1.2] sec.session_create records the first sign-in once and refuses unknown and removed members"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "16c8ea0ad2f87bdf7b0121983e5e6b6c72a533c8ad7b68b2d25464554a55b8e8"
+    },
+    {
+      "id": "unknown-subject-not-refused",
+      "change": "sec.session_create does not refuse a subject with no membership",
+      "function": "sec.session_create(bytea, text, text, integer, text, timestamptz)",
+      "find": "  IF NOT FOUND OR v_removed IS NOT NULL THEN",
+      "replace": "  IF v_removed IS NOT NULL THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/sec.integration.test.ts",
+          "title": "[B1.2] refuses a session for a subject with no membership"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "44a6a05b86ceaffa3aa74d6b752ce94a850f610413c9993e89cb54f2bae3a45c"
+    },
+    {
+      "id": "cut-off-second-accepted",
+      "change": "A sign-in authenticated in the same second as the cut-off is taken",
+      "function": "sec.session_create(bytea, text, text, integer, text, timestamptz)",
+      "find": "OR p_auth_time < date_trunc('second', v_cutoff) + interval '1 second') THEN",
+      "replace": "OR p_auth_time < date_trunc('second', v_cutoff)) THEN",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0013.integration.test.ts",
+          "title": "[B1.2] sec.session_create asks for a new sign-in unless it was authenticated a whole second after the cut-off"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "e6d3eb211fe6a6ca93822a3d6b82cea768fbfaa4450665fdd6145eca355693bb"
+    },
+    {
+      "id": "cut-off-moves-back",
+      "change": "Ending a member’s sessions sets the cut-off to now, even when a later one was set",
+      "function": "sec.session_revoke_membership(uuid)",
+      "find": "  SET sessions_valid_after = greatest(m.sessions_valid_after, clock_timestamp())",
+      "replace": "  SET sessions_valid_after = clock_timestamp()",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0013.integration.test.ts",
+          "title": "[B2.2] never moves the cut-off back"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f56a27edd627d3d5a0bfb35fa5646b8ff14e17c5e00ef545bdede2eac5737b5a"
+    },
+    {
+      "id": "revoke-ends-no-session",
+      "change": "Ending a member’s sessions sets the cut-off and revokes none of the stored sessions",
+      "function": "sec.session_revoke_membership(uuid)",
+      "find": "  WHERE s.membership_id = p_membership_id AND s.org_id = v_org AND s.revoked_at IS NULL",
+      "replace": "  WHERE false AND s.membership_id = p_membership_id AND s.org_id = v_org AND s.revoked_at IS NULL",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0013.integration.test.ts",
+          "title": "[B2.2] a revocation ends a sign-in that committed first"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f853b3d7a587396320fdfafdc7d629269b02493d2b053d3b6a2baab378012f12"
+    },
+    {
+      "id": "revoke-any-organisation",
+      "change": "sec.session_revoke_membership takes a member of another organisation than the context’s",
+      "function": "sec.session_revoke_membership(uuid)",
+      "find": "  PERFORM 1 FROM public.membership m\n  WHERE m.id = p_membership_id AND m.org_id = v_org\n  FOR NO KEY UPDATE;",
+      "replace": "  PERFORM 1 FROM public.membership m\n  WHERE m.id = p_membership_id\n  FOR NO KEY UPDATE;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0013.integration.test.ts",
+          "title": "[B2.2] sec.session_revoke_membership ends one member of the current organisation only"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "95e36f6e9ce3c301620c2ddeaf69ddc47e06b1b94089b592b63103684538d8dc"
+    },
+    {
+      "id": "session-expiry-ignored",
+      "change": "A session past its absolute expiry is still live",
+      "function": "sec.session_by_id_hash(bytea, integer)",
+      "find": "      AND s.expires_at > now()\n      AND s.last_seen_at",
+      "replace": "      AND s.last_seen_at",
+      "tests": [
+        {
+          "file": "packages/db/test/sec.integration.test.ts",
+          "title": "[B2.2][S23.2] ends sessions at absolute expiry and after the idle timeout"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "ecee775f849ed0cf00b3bf5d96a289c49eda416ffabb4cc949a952cda3a7f8fb"
+    },
+    {
+      "id": "ended-session-keeps-id-token",
+      "change": "An ended session keeps its ID token until the row is purged",
+      "function": "sec.session_purge_expired()",
+      "find": "  WHERE id_token IS NOT NULL AND (expires_at <= now() OR revoked_at IS NOT NULL);",
+      "replace": "  WHERE false AND id_token IS NOT NULL AND (expires_at <= now() OR revoked_at IS NOT NULL);",
+      "tests": [
+        {
+          "file": "packages/db/test/sec.integration.test.ts",
+          "title": "[B2.2][S23.2] drops the stored ID token as soon as a session has ended, before the row is purged"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "da14c6ab47f1aeffbf44524621440b702840dcc0a20d138b4c2f914f55678fef"
+    },
+    {
+      "id": "existing-displays-other-delay",
+      "change": "The upgrade leaves the existing displays with an offline delay of an hour, not the 30-minute default",
+      "migration": "ALTER TABLE public.display NO FORCE ROW LEVEL SECURITY;\nUPDATE public.display SET alert_offline_minutes = 60 WHERE alert_offline_minutes = 30;\nALTER TABLE public.display FORCE ROW LEVEL SECURITY;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0014.integration.test.ts",
+          "title": "[B17] migration 0014 on a database that already holds displays"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "28f8aaee4957fba8faca827c1d134a4dd06355ed4a0e4471aae77d627db89b52"
+    },
+    {
+      "id": "definer-reads-addresses",
+      "change": "tinnox_definer may read the alert addresses themselves",
+      "migration": "GRANT SELECT (email) ON public.alert_recipient TO tinnox_definer;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0014.integration.test.ts",
+          "title": "[B17] grants"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "d969c1c65452130d3061d5cd2fb8878ad82a58edb402754b52dd969690a442f3"
+    },
+    {
+      "id": "expired-alert-link-resolves",
+      "change": "A confirmation link past its expiry still resolves to its address",
+      "function": "sec.alert_recipient_by_token_hash(bytea)",
+      "find": "AND r.confirmed_at IS NULL AND r.confirm_expires_at > now()",
+      "replace": "AND r.confirmed_at IS NULL",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0014.integration.test.ts",
+          "title": "[B17] sec.* functions"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9c2d5bdb1240d180b5f9b9baa0dffddd0a67e604e4712fa514efd26dd84d9d94"
+    },
+    {
+      "id": "claim-after-delete",
+      "change": "A claim that waited on the screen’s pairing lock does not look at the screen again, so it pairs a screen deleted meanwhile",
+      "function": "sec.pairing_claim(text, uuid, uuid, integer, integer)",
+      "find": "seen (0017).\n  PERFORM 1 FROM public.display d\n  WHERE d.id = p_display_id AND d.org_id = v_org AND d.deleted_at IS NULL;",
+      "replace": "seen (0017).\n  PERFORM 1 FROM public.display d\n  WHERE d.id = p_display_id AND d.org_id = v_org;",
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0017.integration.test.ts",
+          "title": "[B6] pairing a deleted display"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "6903cb4d6ecec54ba50b0cb5e82e806e972f60d2914d0c20fafd11b1fb680a08"
+    },
+    {
+      "id": "alert-mail-without-delay",
+      "change": "The offline e-mail does not say how long the screen has been silent",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "      `This alert was sent because the screen has not reported for ${alertDelayText(minutes)}.`,",
+          "replace": "      'This alert was sent because the screen has stopped reporting.',"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/alerts.test.ts",
+          "title": "[B17] alert e-mails"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "73472bde8705883bad126981fa1463f589d75a31ccf6230d756139f9acba2468"
+    },
+    {
+      "id": "logout-without-id-token-hint",
+      "change": "The end-session URL names the client and never passes the ID token as a hint",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/oidc.ts",
+          "find": "          ...(hint === null ? { client_id: config.oidc.clientId } : { id_token_hint: hint }),",
+          "replace": "          ...{ client_id: config.oidc.clientId },"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/auth/oidc.test.ts",
+          "title": "[S24] endSessionUrl"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "ab182753e9b6c986fb1212e00edd58bb149369a91172f923c44c78bc42432d94"
+    },
+    {
+      "id": "mail-without-tls",
+      "change": "The mailer never requires TLS, whatever the host",
+      "edits": [
+        {
+          "file": "apps/api/src/mail.ts",
+          "find": "    requireTLS: !config.secure && !isLoopbackAddress(config.host),",
+          "replace": "    requireTLS: false,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/mail.test.ts",
+          "title": "[B17] createMailer"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "cb4298e6ba290e6595c1fb55e15c06dd26bfe914f042f93fb466f08e3c1dcbf4"
+    },
+    {
+      "id": "player-inline-script-allowed",
+      "change": "The player build lets an inline script into its page",
+      "edits": [
+        {
+          "file": "apps/player-web/build/shell-plugin.mjs",
+          "find": "  if (/<script(?![^>]*\\bsrc=)[^>]*>/i.test(html)) {",
+          "replace": "  if (html === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/build-checks.test.ts",
+          "title": "[B9.2] player build checks"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "800bebb1249bf9691c88c02f3300718a3f0b6aa06dd8ab1c0dbaef8626edd348"
+    },
+    {
+      "id": "player-frames-allowed",
+      "change": "The player’s dev and preview servers stop sending X-Frame-Options",
+      "edits": [
+        {
+          "file": "apps/player-web/build/shell-plugin.mjs",
+          "find": "  'X-Frame-Options': 'DENY',\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/build-checks.test.ts",
+          "title": "[S25.2] serves anti-framing and no-sniff headers in dev and preview"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "8c170a697682cc75c97aa5913c1e6975d8478334f66eadf78b27f06450afee09"
+    },
+    {
+      "id": "portal-frames-allowed",
+      "change": "The portal’s dev and preview servers stop sending X-Frame-Options",
+      "edits": [
+        {
+          "file": "apps/portal/vite.config.ts",
+          "find": "  'X-Frame-Options': 'DENY',\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/build-checks.test.ts",
+          "title": "[B9.2][S25.2] portal build checks"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "d726bf9bb008add1d09e72f26956ec07af1ffe75d3896a89067241c3356ddfdf"
+    },
+    {
+      "id": "cached-asset-fetched-again",
+      "change": "The player treats no stored asset as cached and downloads every asset of a version",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/staging.ts",
+          "find": "      if (await assets.has(asset.sha256, asset.bytes)) done += 1;",
+          "replace": "      if (asset.sha256 === 'never') done += 1;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18] downloads only what is missing, verifies, probes, activates, then collects garbage"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "85eec648a1f5df4ac32c911ece24cb03c14622b3a4bc7b3e89824188345a0d05"
+    },
+    {
+      "id": "download-hash-unchecked",
+      "change": "The player keeps a downloaded asset whatever its SHA-256",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/staging.ts",
+          "find": "        if (digest !== asset.sha256) {",
+          "replace": "        if (digest === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18] stagePublication: a failure at any step keeps the previous version"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "48f244e9a8dda5fb8c58c6a1abe06015c44280a3cc9dd7e999640c29d49b1d83"
+    },
+    {
+      "id": "garbage-collects-on-screen",
+      "change": "Garbage collection removes an asset that is on screen",
+      "edits": [
+        {
+          "file": "apps/player-web/src/core/staging.ts",
+          "find": "  const keep = new Set<string>(deps.inUse());",
+          "replace": "  const keep = new Set<string>();"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/core/staging.test.ts",
+          "title": "[B18] never removes an asset of the active version, the staging version, or one on screen"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "593116df2dea4c995fa33e0119d21da93d144e972b91791a365f0afdf0b1c2b3"
+    },
+    {
+      "id": "player-retry-after-ignored",
+      "change": "The player API ignores Retry-After on its gated routes",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/api.ts",
+          "find": "      this.#gate.note(route, response.headers.get('retry-after'));",
+          "replace": "      this.#gate.note(route, null);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/api.property.test.ts",
+          "title": "[B9.2] PlayerHttpApi: properties (FCX-06, step 43)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5ab98c3138e92db3f7765effaad2177da2210804a81f8fc9d09f24e38cce9168"
+    },
+    {
+      "id": "activation-keeps-staging",
+      "change": "Activating a version leaves its staging record behind",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/idb-store.ts",
+          "find": "    await Promise.all([tx.store.put(active, KEYS.active), tx.store.delete(KEYS.staging), tx.done]);",
+          "replace": "    await Promise.all([tx.store.put(active, KEYS.active), tx.done]);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/idb-store.test.ts",
+          "title": "[B18] activation swaps the active version and removes the staging record together"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "392f83f0ebdbac482f1ad35a37cc24abfa3485f618ecafdda3fe632245e97fa0"
+    },
+    {
+      "id": "wipe-keeps-registration",
+      "change": "A local reset removes only the staging record, and keeps the registration and its credential",
+      "edits": [
+        {
+          "file": "apps/player-web/src/platform/idb-store.ts",
+          "find": "    await this.#db.clear(KV);",
+          "replace": "    await this.#db.delete(KV, KEYS.staging);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/src/platform/idb-store.test.ts",
+          "title": "[P8] wipe and destroy remove everything (local reset)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5e9736150f42a4d964eeb0a85b9aa18d044c4184d47456f61e32c1188feadb1b"
+    },
+    {
+      "id": "service-worker-no-deadline",
+      "change": "The service worker’s fetch never aborts at its deadline",
+      "edits": [
+        {
+          "file": "apps/player-web/sw/deadline.ts",
+          "find": "    controller.abort(new DOMException(`no answer within ${timeoutMs} ms`, 'TimeoutError'));",
+          "replace": "    void timeoutMs;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-web/sw/deadline.test.ts",
+          "title": "[B9.2] fetchWithDeadline (FCX-01)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "5a6fb3c6b2642037e56e355c09c2de43bfdec6df920826967ba33f5e17edabe2"
+    },
+    {
+      "id": "csrf-retry-as-other-member",
+      "change": "The portal resends a refused write with the new token when the session now belongs to another member",
+      "edits": [
+        {
+          "file": "apps/portal/src/api/client.ts",
+          "find": "        if (sentWith === null || now?.member !== sentWith.member) {",
+          "replace": "        if (sentWith === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/portal/src/api/client.test.ts",
+          "title": "[B9.2] never resends after csrf_failed when the session now belongs to another member"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "4a830aa243e003ffb21b272dd56ed9a2114e23f647b671b29fdd35246a7f5d14"
+    },
+    {
+      "id": "app-render-inner-html",
+      "change": "The app renderer writes text through innerHTML",
+      "edits": [
+        {
+          "file": "packages/app-render/src/render.ts",
+          "find": "  if (text !== undefined) el.textContent = text;",
+          "replace": "  if (text !== undefined) el.innerHTML = text;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/app-render/src/build-checks.test.ts",
+          "title": "[B9.2] app-render build checks"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "2b2d5cd4e4149fbb917a3c00b5bc8a8410b9db160e9ee60d3930f96ed7d255bb"
+    },
+    {
+      "id": "heartbeat-unknown-keys",
+      "change": "A heartbeat with a key the schema does not know is accepted",
+      "edits": [
+        {
+          "file": "packages/contracts/src/player.ts",
+          "find": "      .strict(),\n  })\n  .strict()\n  .superRefine(",
+          "replace": "      .strict(),\n  })\n  .superRefine("
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/contracts/src/contracts.test.ts",
+          "title": "[S17] heartbeat v1"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f08bcc1f07fbd37dfa8fab25607dceab6cf83b18f0b46e74a0347f0c8c16e69e"
+    },
+    {
+      "id": "lost-commit-as-rollback",
+      "change": "A COMMIT whose answer was lost is reported as the error it raised, as if it rolled back",
+      "edits": [
+        {
+          "file": "packages/db/src/commit-outcome.ts",
+          "find": "  return commitRefused(error) ? error : new CommitOutcomeUnknownError(error);",
+          "replace": "  return error;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/src/tx.test.ts",
+          "title": "[B8] a COMMIT that does not confirm (review round 3, SCX-03)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "a3c475edcd901e17fa38316a1f6009ed8dc5b8d7c45b1a29deabe4fc8b983dbe"
+    },
+    {
+      "id": "audit-scan-misses-queries",
+      "change": "The audit row scan does not recognise a query string",
+      "edits": [
+        {
+          "file": "scripts/lib/audit-row-scan.ts",
+          "find": "const QUERY = /[?&][A-Za-z0-9_.~%-]+=|\\bsig=/;",
+          "replace": "const QUERY = /(?!)/;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/audit-row-scan.test.ts",
+          "title": "[B11][S10] forbiddenShape"
+        },
+        {
+          "file": "scripts/lib/audit-row-scan.test.ts",
+          "title": "[B11][S10] auditRowProblems"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "da482e0a01548843aadbaf7b1668b11a70f6fb5fc2581f4ee0f603a17b3446ef"
+    },
+    {
+      "id": "legacy-transaction-lint-off",
+      "change": "The rule against the legacy transaction API is switched off",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "      'tinnox/no-legacy-transaction': 'error',",
+          "replace": "      'tinnox/no-legacy-transaction': 'off',"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/legacy-transaction-lint.test.ts",
+          "title": "[B16] the legacy transaction API (AG-3.1, SCR-34)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "850d1fba1fe4d76c62b925af12a5feaa18fca3fbbf5fb5b9ddf15e767d24ee1b"
+    },
+    {
+      "id": "route-files-issue-permits",
+      "change": "The route files may import the makers of a WritePermit",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "    ignores: [...TEST_FILES, ...Object.keys(WRITE_PERMIT_ISSUERS)],",
+          "replace": "    ignores: [...TEST_FILES, ...Object.keys(WRITE_PERMIT_ISSUERS), 'apps/api/src/routes/**'],"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/legacy-transaction-lint.test.ts",
+          "title": "[B16] the maker of a WritePermit (SCR-34)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "f443d3c9c43208b6dfde74465bfbec1237259fa68a55a18c202924c928f70808"
+    },
+    {
+      "id": "browser-transport-lint-off",
+      "change": "Browser source may call fetch and XMLHttpRequest outside the API clients",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "      'no-restricted-globals': ['error', noRawTransport()],",
+          "replace": "      'no-restricted-globals': 'off',"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/transport-lint.test.ts",
+          "title": "[B9.2] fetch and XMLHttpRequest outside the API clients (SCR-01, step 43)"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "cbd6d5254b17fa067d2ac2b291c4c5487167b57d413132363aaaf3264726d0dd"
+    }
+  ]
+}

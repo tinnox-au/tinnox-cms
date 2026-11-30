@@ -44,7 +44,10 @@ jobs:
       - run: npm run check:docs
       # docs/security/controls.json: every row of the control matrix, every threat of the threat
       # model answered by a control, manual verifications and accepted residuals in date, and
-      # new review rounds' kept findings registered (scripts/controls.ts, D26). No database.
+      # new review rounds' kept findings registered (scripts/controls.ts, D26); the control ids in
+      # test titles, and for each tagged test a recorded mutation that still applies
+      # (docs/security/mutations.json, plan section 4.8; the runs are npm run mutations, by
+      # hand, since they need the database). No database.
       - run: npm run check:controls
       # Merged migrations are append-only and numbered (scripts/check-migrations.ts, D12): on a
       # pull request or branch it compares db/migrations with the merge-base of HEAD and

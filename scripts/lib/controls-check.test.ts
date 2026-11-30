@@ -8,10 +8,13 @@ import {
   checkResiduals,
   checkReviewFolders,
   checkReviewOutcomes,
+  checkTags,
   checkThreats,
   matrixIds,
   readRegister,
+  taggedTitles,
   testTitles,
+  titleTags,
 } from './controls-check.ts';
 
 const TODAY = '2026-12-01';
@@ -513,12 +516,199 @@ describe('test titles, as the guard rule reads them', () => {
       { title: 'one', line: 3 },
       { title: 'two', line: 4 },
       { title: 'three', line: 5 },
+      { title: 'five %s', line: 7 },
     ]);
+  });
+
+  it('reads each literal branch of a title chosen by a condition (step 46, the B11 callback rows)', () => {
+    const source = [
+      'for (const route of routes) {',
+      "  describe(route === 'GET /a' ? '[B11] GET /a: rows' : `${route}: rows`, () => {});",
+      '}',
+    ].join('\n');
+    expect(testTitles('a.test.ts', source)).toEqual([{ title: '[B11] GET /a: rows', line: 2 }]);
   });
 
   it('reads a component test written in TSX', () => {
     const source = 'it(\'renders\', () => { render(<Page title="x" />); });';
     expect(testTitles('Page.test.tsx', source)).toEqual([{ title: 'renders', line: 1 }]);
+  });
+});
+
+describe('control ids in test titles (step 46)', () => {
+  const TAG_REGISTER = {
+    controls: [
+      { id: 'B1', title: 'Identity', threats: ['T1'], proof: 'test' },
+      { id: 'B2.1', title: 'Cookie attributes', threats: ['T2'], proof: 'test' },
+      { id: 'B2.2', title: 'CSRF token', threats: ['T2'], proof: 'test' },
+      {
+        id: 'B9.1',
+        title: 'Page headers in a browser',
+        threats: [],
+        proof: 'e2e-only',
+        owner: 'M',
+        lastRun: '2026-11-29',
+        reviewBy: '2027-02-26',
+      },
+      { id: 'F1', title: 'Organisation', threats: [], proof: 'none', owner: 'T', reason: 'r' },
+    ],
+    residuals: [],
+  };
+  const FILES = {
+    'tests/integration/sign-in.test.ts': [
+      "describe('[B1] sign-in', () => {",
+      "  it('[B2.1][B2.2] sets the cookie and asks for the token', () => {});",
+      "  it('is not tagged', () => {});",
+      '});',
+    ].join('\n'),
+    'tests/e2e/05-hardening.spec.ts': "test('[B9.1] refuses to be framed', async () => {});\n",
+    'docs/notes.md': "it('[B1] not a test file', () => {});\n",
+  };
+  const tagged = (files: Record<string, string>) => taggedTitles(repoOf(files));
+  const tags = (files: Record<string, string>, json: unknown = TAG_REGISTER, today = TODAY) =>
+    checkTags(register(json), tagged(files).tagged, today);
+
+  it('reads the ids at the start of a title, alone or several, and the ones written elsewhere', () => {
+    expect(titleTags('[B2.2] requires the token')).toEqual({ ids: ['B2.2'], misplaced: [] });
+    expect(titleTags('[B1.1][B2.1][S23.1] signs in')).toEqual({
+      ids: ['B1.1', 'B2.1', 'S23.1'],
+      misplaced: [],
+    });
+    expect(titleTags('signs in [B4] somewhere')).toEqual({ ids: [], misplaced: ['B4'] });
+    expect(titleTags('reads [x] and [a1] as text')).toEqual({ ids: [], misplaced: [] });
+  });
+
+  it('collects the tagged titles of test files only, with their lines', () => {
+    expect(tagged(FILES)).toEqual({
+      tagged: [
+        {
+          path: 'tests/e2e/05-hardening.spec.ts',
+          line: 1,
+          title: '[B9.1] refuses to be framed',
+          ids: ['B9.1'],
+        },
+        { path: 'tests/integration/sign-in.test.ts', line: 1, title: '[B1] sign-in', ids: ['B1'] },
+        {
+          path: 'tests/integration/sign-in.test.ts',
+          line: 2,
+          title: '[B2.1][B2.2] sets the cookie and asks for the token',
+          ids: ['B2.1', 'B2.2'],
+        },
+      ],
+      findings: [],
+    });
+  });
+
+  it('passes when every test control is carried by a Vitest test and the e2e-only one by a spec', () => {
+    expect(tags(FILES)).toEqual([]);
+  });
+
+  it('fails on an id written inside a title, where it proves nothing', () => {
+    const { findings } = tagged({
+      'tests/integration/x.test.ts': "it('signs in [B1] again', () => {});\n",
+    });
+    expect(findings).toEqual([
+      'tests/integration/x.test.ts:1 writes [B1] inside its title: a control id proves the test only at the start of the title, as "[B2.2] title"; move it there, or drop the brackets',
+    ]);
+  });
+
+  it('fails on a tag that names no control, and names the parts of a row registered in parts', () => {
+    expect(
+      tags({
+        ...FILES,
+        'tests/integration/x.test.ts': "it('[B99] a', () => {});\nit('[B2] b', () => {});\n",
+      }),
+    ).toEqual([
+      'tests/integration/x.test.ts:1 carries [B99], which is not in docs/security/controls.json: carry the id of a control it proves, or register the control',
+      'tests/integration/x.test.ts:2 carries [B2], a row docs/security/controls.json registers in parts: carry the part it proves (B2.1, B2.2)',
+    ]);
+  });
+
+  it('fails a test control that no title carries: the tag removed (bite proof of step 46)', () => {
+    expect(
+      tags({
+        ...FILES,
+        'tests/integration/sign-in.test.ts':
+          "describe('sign-in', () => {\n  it('[B2.1][B2.2] x', () => {});\n});\n",
+      }),
+    ).toEqual([
+      'control B1 is marked "test" but no test title carries [B1]: tag the test that proves it, or change its proof in docs/security/controls.json',
+    ]);
+  });
+
+  it('fails a tag in a test file no Vitest project runs, which then proves nothing', () => {
+    expect(
+      tags({
+        ...FILES,
+        'tests/integration/sign-in.test.ts': "it('[B2.1][B2.2] x', () => {});\n",
+        'packages/db/src/sign-in.integration.test.ts': "it('[B1] signs in', () => {});\n",
+      }),
+    ).toEqual([
+      'packages/db/src/sign-in.integration.test.ts:1 carries [B1], but no Vitest project runs packages/db/src/sign-in.integration.test.ts and it is not a spec of tests/e2e/, so it proves nothing: move the test where a project of vitest.config.ts includes it (the lists are in scripts/lib/vitest-projects.ts)',
+      'control B1 is marked "test" but no test title carries [B1]: tag the test that proves it, or change its proof in docs/security/controls.json',
+    ]);
+  });
+
+  it('fails a test control proven only by the browser suite, which blocks no merge yet (D14)', () => {
+    expect(
+      tags({
+        ...FILES,
+        'tests/integration/sign-in.test.ts': "it('[B2.1][B2.2] x', () => {});\n",
+        'tests/e2e/01-journey.spec.ts': "test('[B1] signs in', async () => {});\n",
+      }),
+    ).toEqual([
+      'control B1 is proven only by tests/e2e/01-journey.spec.ts:1; the browser suite does not block a merge yet (D14): add a unit or integration test that carries [B1], or mark it "e2e-only" with owner, lastRun and reviewBy in docs/security/controls.json',
+    ]);
+  });
+
+  it('fails an e2e-only control that a Vitest test carries: its proof is "test" now', () => {
+    expect(
+      tags({
+        ...FILES,
+        'apps/portal/src/build-checks.test.ts': "it('[B9.1] headers', () => {});\n",
+      }),
+    ).toEqual([
+      'docs/security/controls.json: e2e-only control B9.1 is carried by apps/portal/src/build-checks.test.ts:1, which a Vitest project runs on every push: make its proof "test" and drop lastRun and reviewBy',
+    ]);
+  });
+
+  it('fails an e2e-only control whose spec lost its tag (bite proof of step 46)', () => {
+    const rest = Object.fromEntries(
+      Object.entries(FILES).filter(([path]) => !path.startsWith('tests/e2e/')),
+    );
+    expect(tags(rest)).toEqual([
+      'docs/security/controls.json: e2e-only control B9.1 is carried by no spec of tests/e2e/: put [B9.1] at the start of the title of the browser test that proves it, or change its proof',
+    ]);
+  });
+
+  it('holds an e2e-only control to a past run and a review date at most 90 days after it', () => {
+    const withDates = (lastRun: string, reviewBy: string) => ({
+      ...TAG_REGISTER,
+      controls: TAG_REGISTER.controls.map((c) =>
+        c.id === 'B9.1' ? { ...c, lastRun, reviewBy } : c,
+      ),
+    });
+    expect(tags(FILES, withDates('2026-11-29', '2027-02-27'))).toEqual([]);
+    expect(tags(FILES, withDates('2026-11-29', '2027-02-28'))).toEqual([
+      'docs/security/controls.json: e2e-only control B9.1: reviewBy 2027-02-28 is more than 90 days after lastRun 2026-11-29: set it at most 90 days after that run',
+    ]);
+    expect(tags(FILES, withDates('2026-11-29', '2027-02-26'), '2027-02-27')).toEqual([
+      'docs/security/controls.json: e2e-only control B9.1 passed its review date 2027-02-26: find a browser run on main that passed it, then update lastRun and reviewBy, or prove it with a unit or integration test',
+    ]);
+    expect(tags(FILES, withDates('2026-12-05', '2027-02-26'))).toEqual([
+      'docs/security/controls.json: e2e-only control B9.1: lastRun 2026-12-05 is in the future: give the day of the browser run that passed it',
+    ]);
+    expect(tags(FILES, withDates('soon', '2027-02-26'))).toEqual([
+      'docs/security/controls.json: e2e-only control B9.1: lastRun must be a date as YYYY-MM-DD, got "soon"',
+    ]);
+  });
+
+  it('fails a "none" control that a test carries: something proves it after all', () => {
+    expect(
+      tags({ ...FILES, 'tests/integration/org.test.ts': "it('[F1] has an owner', () => {});\n" }),
+    ).toEqual([
+      'control F1 is marked "none", nothing proves it, but tests/integration/org.test.ts:1 carries [F1]: change its proof in docs/security/controls.json to what the test proves, or take the id off the title',
+    ]);
   });
 });
 

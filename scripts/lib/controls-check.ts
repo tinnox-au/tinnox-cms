@@ -19,11 +19,16 @@
 //     finding), and each Accepted or No change id is the finding of a residual of that round
 //     or, when it touches a client decision, cited with its round ("(round 9, GFX-04)") in
 //     a row of the decisions register.
-// Step 46 adds the rules that need control ids in test titles: a "test" control must be
-// carried by a test title, a title must not carry an unknown id, and a control proven only by
-// the browser suite must say so ("e2e-only", with lastRun and reviewBy). testTitles below is
-// the reader those rules share with the guard rule here.
+//   - (step 46) a test proves a control by carrying its id in brackets at the start of its
+//     title, "[B2.2] title"; every id a title carries is a control of the register; a "test"
+//     control is carried by a test that a Vitest project runs on every push, and one carried
+//     only by the browser suite is "e2e-only"; an "e2e-only" control is carried by a spec of the
+//     browser suite and by no Vitest test, and its last passing run is at most 90 days before
+//     its review date, which has not passed. The mutation that must fail each of those tests is
+//     held by scripts/lib/mutations-check.ts.
 import ts from 'typescript';
+import { TEST_FILE } from './test-inventory.ts';
+import { projectOf } from './vitest-projects.ts';
 
 export const CONTROLS_PATH = 'docs/security/controls.json';
 export const MATRIX_PATH = 'docs/security/control-matrix.md';
@@ -471,17 +476,29 @@ export interface TestTitle {
 
 const TEST_CALLS = new Set(['it', 'test', 'describe', 'suite']);
 
-/** The name a test call starts from: `it` in `it(...)`, `it.only(...)`, `test.describe.serial(...)`. */
+/**
+ * The name a test call starts from: `it` in `it(...)`, `it.only(...)`, `test.describe.serial(...)`
+ * and `it.each(table)(...)`, whose format string is the title with its placeholders.
+ */
 function testCallRoot(callee: ts.Expression): string | undefined {
   let node = callee;
-  while (ts.isPropertyAccessExpression(node)) node = node.expression;
+  while (ts.isPropertyAccessExpression(node) || ts.isCallExpression(node)) node = node.expression;
   return ts.isIdentifier(node) && TEST_CALLS.has(node.text) ? node.text : undefined;
 }
 
+/** The literal strings a title argument can be: itself, or each literal branch of a condition. */
+function literalTitles(node: ts.Expression): ts.StringLiteralLike[] {
+  if (ts.isParenthesizedExpression(node)) return literalTitles(node.expression);
+  if (ts.isConditionalExpression(node))
+    return [...literalTitles(node.whenTrue), ...literalTitles(node.whenFalse)];
+  return ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? [node] : [];
+}
+
 /**
- * The literal titles of a test file's tests and describe blocks. A title built at run time
- * (a template with a placeholder, a variable, `it.each`'s format) is not read: a guard names a
- * title written as one string.
+ * The literal titles of a test file's tests and describe blocks, `it.each`'s format string
+ * among them, and each literal branch of a title chosen by a condition. A title built at run
+ * time (a template with a placeholder, a variable) is not read: a guard or a control id is
+ * written in a title as one string.
  */
 export function testTitles(path: string, source: string): TestTitle[] {
   const kind = path.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS;
@@ -490,18 +507,160 @@ export function testTitles(path: string, source: string): TestTitle[] {
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && testCallRoot(node.expression) !== undefined) {
       const first = node.arguments[0];
-      if (
-        first !== undefined &&
-        (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first))
-      ) {
-        const { line } = file.getLineAndCharacterOfPosition(first.getStart(file));
-        titles.push({ title: first.text, line: line + 1 });
+      for (const literal of first === undefined ? [] : literalTitles(first)) {
+        const { line } = file.getLineAndCharacterOfPosition(literal.getStart(file));
+        titles.push({ title: literal.text, line: line + 1 });
       }
     }
     ts.forEachChild(node, visit);
   };
   visit(file);
   return titles;
+}
+
+/**
+ * The browser suite (tests/playwright.config.ts). It runs on every pull request and nightly but
+ * blocks no merge yet (D14), so a control only it proves is "e2e-only". The stackless layout
+ * checks that the quality job runs from it (tests/playwright.layout.config.ts) are counted with
+ * it: a control id on one of them asks for "e2e-only", the stricter reading.
+ */
+export const BROWSER_SUITE_DIR = 'tests/e2e/';
+
+/** A title of a test file that carries control ids at its start. */
+export interface TaggedTitle {
+  readonly path: string;
+  readonly line: number;
+  readonly title: string;
+  readonly ids: readonly string[];
+}
+
+const LEADING_TAGS = /^(?:\[[A-Z]\d+(?:\.\d+)*\])+/;
+const BRACKETED_ID = /\[([A-Z]\d+(?:\.\d+)*)\]/g;
+
+/**
+ * The control ids a title carries at its start ("[B1.1][B2.1] title"), and those it carries in
+ * brackets anywhere else, which prove nothing: the rules read the start only.
+ */
+export function titleTags(title: string): { ids: string[]; misplaced: string[] } {
+  const lead = LEADING_TAGS.exec(title)?.[0] ?? '';
+  const ids = [...lead.matchAll(BRACKETED_ID)].map((m) => m[1] ?? '');
+  const misplaced = [...title.slice(lead.length).matchAll(BRACKETED_ID)].map((m) => m[1] ?? '');
+  return { ids, misplaced };
+}
+
+/**
+ * The titles of the repository's test files that carry control ids, and a finding for each id
+ * written in brackets away from the start of its title.
+ */
+export function taggedTitles(repo: Repo): { tagged: TaggedTitle[]; findings: string[] } {
+  const tagged: TaggedTitle[] = [];
+  const findings: string[] = [];
+  for (const path of [...repo.files].filter((f) => TEST_FILE.test(f)).sort()) {
+    const source = repo.read(path);
+    if (source === undefined) continue;
+    for (const { title, line } of testTitles(path, source)) {
+      const { ids, misplaced } = titleTags(title);
+      if (ids.length > 0) tagged.push({ path, line, title, ids });
+      if (misplaced.length > 0) {
+        findings.push(
+          `${path}:${String(line)} writes ${misplaced.map((id) => `[${id}]`).join('')} inside its title: a control id proves the test only at the start of the title, as "[B2.2] title"; move it there, or drop the brackets`,
+        );
+      }
+    }
+  }
+  return { tagged, findings };
+}
+
+function where(titles: readonly TaggedTitle[]): string {
+  const shown = titles.slice(0, 3).map((t) => `${t.path}:${String(t.line)}`);
+  return `${shown.join(', ')}${titles.length > 3 ? ` and ${String(titles.length - 3)} more` : ''}`;
+}
+
+/**
+ * The tag and e2e-only rules (section 5.2): every id a title carries is a control, in a file a
+ * Vitest project or the browser suite runs; a "test" control is carried by a Vitest test, which
+ * runs on every push; a control carried only by the
+ * browser suite is "e2e-only", carried by a spec and by no Vitest test, with a last run at most
+ * 90 days before a review date that has not passed; a "none" control, which nothing proves, is
+ * carried by no test.
+ * @param today YYYY-MM-DD in UTC
+ */
+export function checkTags(
+  register: Register,
+  tagged: readonly TaggedTitle[],
+  today: string,
+): string[] {
+  const now = parseDay(today);
+  if (now === undefined) throw new Error(`today must be YYYY-MM-DD, got "${today}"`);
+  const findings: string[] = [];
+  const controls = new Map(register.controls.map((c) => [c.id, c]));
+  for (const title of tagged) {
+    for (const id of title.ids.filter((i) => !controls.has(i))) {
+      const parts = register.controls.filter((c) => c.id.startsWith(`${id}.`)).map((c) => c.id);
+      findings.push(
+        parts.length > 0
+          ? `${title.path}:${String(title.line)} carries [${id}], a row ${CONTROLS_PATH} registers in parts: carry the part it proves (${parts.join(', ')})`
+          : `${title.path}:${String(title.line)} carries [${id}], which is not in ${CONTROLS_PATH}: carry the id of a control it proves, or register the control`,
+      );
+    }
+  }
+  const inBrowser = (t: TaggedTitle) => t.path.startsWith(BROWSER_SUITE_DIR);
+  const inVitest = (t: TaggedTitle) => projectOf(t.path) !== undefined;
+  for (const title of tagged.filter((t) => !inBrowser(t) && !inVitest(t))) {
+    findings.push(
+      `${title.path}:${String(title.line)} carries ${title.ids.map((id) => `[${id}]`).join('')}, but no Vitest project runs ${title.path} and it is not a spec of ${BROWSER_SUITE_DIR}, so it proves nothing: move the test where a project of vitest.config.ts includes it (the lists are in scripts/lib/vitest-projects.ts)`,
+    );
+  }
+  const carrying = (id: string) => tagged.filter((t) => t.ids.includes(id));
+  for (const control of register.controls) {
+    const titles = carrying(control.id);
+    const vitest = titles.filter(inVitest);
+    const browser = titles.filter(inBrowser);
+    if (control.proof === 'test' && vitest.length === 0) {
+      findings.push(
+        browser.length > 0
+          ? `control ${control.id} is proven only by ${where(browser)}; the browser suite does not block a merge yet (D14): add a unit or integration test that carries [${control.id}], or mark it "e2e-only" with owner, lastRun and reviewBy in ${CONTROLS_PATH}`
+          : `control ${control.id} is marked "test" but no test title carries [${control.id}]: tag the test that proves it, or change its proof in ${CONTROLS_PATH}`,
+      );
+    }
+    if (control.proof === 'none' && titles.length > 0) {
+      findings.push(
+        `control ${control.id} is marked "none", nothing proves it, but ${where(titles)} carries [${control.id}]: change its proof in ${CONTROLS_PATH} to what the test proves, or take the id off the title`,
+      );
+    }
+    if (control.proof !== 'e2e-only') continue;
+    const label = `${CONTROLS_PATH}: e2e-only control ${control.id}`;
+    if (vitest.length > 0) {
+      findings.push(
+        `${label} is carried by ${where(vitest)}, which a Vitest project runs on every push: make its proof "test" and drop lastRun and reviewBy`,
+      );
+    } else if (browser.length === 0) {
+      findings.push(
+        `${label} is carried by no spec of ${BROWSER_SUITE_DIR}: put [${control.id}] at the start of the title of the browser test that proves it, or change its proof`,
+      );
+    }
+    const run = parseDay(control.lastRun);
+    const review = parseDay(control.reviewBy);
+    if (control.lastRun !== undefined && run === undefined) {
+      findings.push(`${label}: lastRun must be a date as YYYY-MM-DD, got "${control.lastRun}"`);
+    } else if (run !== undefined && run > now + LOCAL_DAY_SLACK_MS) {
+      findings.push(
+        `${label}: lastRun ${control.lastRun} is in the future: give the day of the browser run that passed it`,
+      );
+    }
+    if (control.reviewBy !== undefined && review === undefined) {
+      findings.push(`${label}: reviewBy must be a date as YYYY-MM-DD, got "${control.reviewBy}"`);
+    } else if (review !== undefined && review < now) {
+      findings.push(
+        `${label} passed its review date ${control.reviewBy}: find a browser run on main that passed it, then update lastRun and reviewBy, or prove it with a unit or integration test`,
+      );
+    } else if (review !== undefined && run !== undefined && days(run, review) > MAX_REVIEW_DAYS) {
+      findings.push(
+        `${label}: reviewBy ${control.reviewBy} is more than ${String(MAX_REVIEW_DAYS)} days after lastRun ${control.lastRun}: set it at most ${String(MAX_REVIEW_DAYS)} days after that run`,
+      );
+    }
+  }
+  return findings;
 }
 
 /**

@@ -39,7 +39,7 @@ describe('[B9.2] player build checks', () => {
     }).not.toThrow();
   });
 
-  it('serves anti-framing and no-sniff headers in dev and preview', () => {
+  it('[S25.2] serves anti-framing and no-sniff headers in dev and preview', () => {
     expect(SECURITY_HEADERS).toMatchObject({
       'Content-Security-Policy': "frame-ancestors 'none'",
       'X-Frame-Options': 'DENY',

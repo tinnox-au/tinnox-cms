@@ -1062,6 +1062,9 @@ describe('[B11] every audit action has a case, and every statement of a route ha
 
 describe('[B11] a change and its audit row have one outcome', () => {
   for (const action of AUDIT_ACTIONS) {
+    // An action with no case is named by the test above; reading its case here would stop the
+    // whole file loading, and that test with it (step 46, mutation audit-action-without-case).
+    if (!Object.hasOwn(CASES, action)) continue;
     const entry = CASES[action];
 
     if (isMigrationOnly(entry)) {

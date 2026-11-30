@@ -112,7 +112,7 @@ const zoneCount = async (layoutId: string) => {
   return Number(rows[0]?.n);
 };
 
-describe('[B4] layout rows', () => {
+describe('layout rows', () => {
   it('bound the name and the description', async () => {
     expect(await insertLayout()).toBe('no error');
     expect(await insertLayout({ name: 'x'.repeat(120) })).toBe('no error');
@@ -149,7 +149,7 @@ describe('[B4] layout rows', () => {
   });
 });
 
-describe('layout zones', () => {
+describe('[B4] layout zones', () => {
   it('hold positions 0 to 3, each once in a layout', async () => {
     const layoutId = await withOrg(pool, a.orgId, (tx) => newLayout(tx));
     expect(await insertZone({ layoutId, position: 0 })).toBe('no error');
