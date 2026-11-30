@@ -31,6 +31,7 @@ import {
   push,
   readyImage,
   readyVideo,
+  replaceDocument,
   signIn,
   startTestApp,
   type Operator,
@@ -388,9 +389,9 @@ describe('media details, tags and folders', () => {
       expect((await getMedia(alice, other.id)).usageCount).toBe(2);
 
       // Taking the item out of the playlist does not change what the display was given.
-      await alice.fetch(`/api/playlists/${zebra}`, {
-        method: 'PUT',
-        json: { name: 'Zebra loop', items: [imageItem(other.id)] },
+      await replaceDocument(alice, `/api/playlists/${zebra}`, {
+        name: 'Zebra loop',
+        items: [imageItem(other.id)],
       });
       const edited = MediaUsageResponseSchema.parse(
         await (await alice.fetch(`/api/media/${image.id}/usage`)).json(),
@@ -586,10 +587,7 @@ describe('media details, tags and folders', () => {
       await patchMedia(alice, image.id, { tagIds: [tag.id], folderId: folder.id });
       const { playlistId } = await publishImages(alice, display.id, [image.id]);
       // Free the item from its playlist, then delete it: the publication keeps the row.
-      await alice.fetch(`/api/playlists/${playlistId}`, {
-        method: 'PUT',
-        json: { name: 'Emptied', items: [] },
-      });
+      await replaceDocument(alice, `/api/playlists/${playlistId}`, { name: 'Emptied', items: [] });
       expect((await alice.fetch(`/api/media/${image.id}`, { method: 'DELETE' })).status).toBe(204);
       expect((await alice.fetch(`/api/media/${image.id}`)).status).toBe(404);
 

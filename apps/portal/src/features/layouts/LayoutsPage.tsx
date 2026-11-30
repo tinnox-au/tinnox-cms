@@ -193,6 +193,7 @@ export function LayoutsPage() {
     <>
       <CreateLayoutDialog
         open={creating}
+        onReread={reload}
         onClose={() => {
           setCreating(false);
         }}
@@ -206,6 +207,7 @@ export function LayoutsPage() {
           reload();
           toast.success(`${layout.name} deleted`);
         }}
+        onReread={reload}
         rowFocus={{
           mode: 'row',
           order: rows.map((layout) => layout.id),

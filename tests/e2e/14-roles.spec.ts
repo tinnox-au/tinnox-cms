@@ -316,7 +316,8 @@ test('a Viewer sees no control that changes anything, and the API refuses their 
     'POST /api/playlists',
   );
   await expectRefusedByRole(
-    await viewer.api.put(`/api/playlists/${viewPlaylistId}`, { name: 'Taken', items: [] }),
+    // A whole, valid body with the current version (D24): only the role refuses it.
+    await viewer.api.replace(`/api/playlists/${viewPlaylistId}`, { name: 'Taken', items: [] }),
     'PUT /api/playlists/:id',
   );
   await expectRefusedByRole(

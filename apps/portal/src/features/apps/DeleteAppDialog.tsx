@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { inUsePlaylistNames } from '../../lib/apps.ts';
-import { Banner, ConfirmDialog, ErrorNotice } from '../../ui/index.ts';
+import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
+import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { InUseList, useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';
 
 export interface DeleteAppDialogProps {
@@ -17,6 +18,11 @@ export interface DeleteAppDialogProps {
    * list shows it (the editor, which leaves the page after a delete). Read when it opens.
    */
   readonly rowFocus: RowFocusSource | 'opener';
+  /**
+   * Reads the list (or the app, where `rowFocus` is `'opener'`) again, after a delete whose
+   * answer was lost (SCR-11); the dialog stays open and says so.
+   */
+  readonly onReread: () => void;
 }
 
 /**
@@ -24,26 +30,29 @@ export interface DeleteAppDialogProps {
  * (`app_in_use`); the dialog then names those playlists, so the operator knows where to
  * remove it first. Any other refusal is shown with its error code.
  */
-export function DeleteAppDialog({ app, onClose, onDeleted, rowFocus }: DeleteAppDialogProps) {
+export function DeleteAppDialog({
+  app,
+  onClose,
+  onDeleted,
+  rowFocus,
+  onReread,
+}: DeleteAppDialogProps) {
   const returnFocus = useRowFocusReturn(app !== null, app === null ? [] : [app.id], rowFocus);
   // The app as it was when the dialog opened; it also stays while the dialog fades out.
   const [shown, setShown] = useState<AppDto | null>(app);
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [busy, setBusy] = useState(false);
   if (app !== null && app !== shown) {
     setShown(app);
-    setError(null);
+    setFailure(null);
     setBusy(false);
   }
-
-  const refusal = isApiRequestError(error) && error.code === 'app_in_use' ? error : null;
-  const playlists = refusal === null ? [] : inUsePlaylistNames(refusal.details);
 
   const confirm = () => {
     if (busy || shown === null) return;
     const target = shown;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     api.deleteApp(target.id).then(
       () => {
         setBusy(false);
@@ -52,7 +61,10 @@ export function DeleteAppDialog({ app, onClose, onDeleted, rowFocus }: DeleteApp
       },
       (reason: unknown) => {
         setBusy(false);
-        setError(reason);
+        const next = writeFailureOf(reason);
+        setFailure(next);
+        // It may be gone already: the page reads it again, and deleting again is harmless.
+        if (next.kind === 'unconfirmed') onReread();
       },
     );
   };
@@ -72,16 +84,28 @@ export function DeleteAppDialog({ app, onClose, onDeleted, rowFocus }: DeleteApp
       <p>
         The app is removed for good. Screens that already show it keep it until their next push.
       </p>
-      {refusal !== null ? (
-        <Banner tone="danger" live="assertive" title="This app is used in a playlist">
-          <p>
-            {refusal.message} <span className="tx-code">{refusal.code}</span>
-          </p>
-          <InUseList names={playlists} testId="apps-delete-playlists" />
-        </Banner>
-      ) : (
-        error !== null && <ErrorNotice error={error} title="The app was not deleted" />
-      )}
+      <WriteErrorNotice
+        failure={failure}
+        {...deletedWords(
+          'The app was not deleted',
+          'app',
+          rowFocus === 'opener' ? 'The app' : 'The list',
+        )}
+        renderRefusal={inUseRefusal}
+      />
     </ConfirmDialog>
+  );
+}
+
+/** The server refused because a playlist holds the app: it names the playlists. */
+function inUseRefusal(error: unknown) {
+  if (!isApiRequestError(error) || error.code !== 'app_in_use') return null;
+  return (
+    <Banner tone="danger" live="assertive" title="This app is used in a playlist">
+      <p>
+        {error.message} <span className="tx-code">{error.code}</span>
+      </p>
+      <InUseList names={inUsePlaylistNames(error.details)} testId="apps-delete-playlists" />
+    </Banner>
   );
 }

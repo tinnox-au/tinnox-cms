@@ -13,6 +13,7 @@ import noWriteOutsideDraftSave from './no-write-outside-draft-save.ts';
 import noRawAuditInsert from './no-raw-audit-insert.ts';
 import noRawDialog from './no-raw-dialog.ts';
 import sqlFragments from './sql-fragments.ts';
+import writeErrorNotice from './write-error-notice.ts';
 
 // Each rule under its file's name; eslint.config.js enables it as tinnox/<name>.
 const rules: Record<string, Rule.RuleModule> = {
@@ -25,6 +26,7 @@ const rules: Record<string, Rule.RuleModule> = {
   'no-raw-dialog': noRawDialog,
   'no-write-outside-draft-save': noWriteOutsideDraftSave,
   'sql-fragments': sqlFragments,
+  'write-error-notice': writeErrorNotice,
 };
 
 export default { meta: { name: 'tinnox' }, rules } satisfies ESLint.Plugin;

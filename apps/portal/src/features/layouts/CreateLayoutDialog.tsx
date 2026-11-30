@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useOpening } from '../../hooks/useOpening.ts';
+import { createdWords } from '../../lib/writeFailure.ts';
 import { BAND_PERCENT, bandZones } from '../../lib/layouts.ts';
 import { nameProblem } from '../../lib/playlistEditor.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
@@ -14,6 +15,7 @@ import {
   Dialog,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   Field,
   Select,
   Skeleton,
@@ -28,6 +30,11 @@ export interface CreateLayoutDialogProps {
   readonly open: boolean;
   /** Cancel, Escape and the close button. After a successful create the editor opens instead. */
   readonly onClose: () => void;
+  /**
+   * Reads the list again, after a create whose answer was lost (SCR-11): the dialog cannot know
+   * whether the layout exists, so it says to look there before creating it again.
+   */
+  readonly onReread: () => void;
 }
 
 const loadPlaylists = (signal: AbortSignal) => api.listPlaylists(signal);
@@ -53,13 +60,15 @@ const emptyDraft = (): NewLayoutDraft => EMPTY;
 const filledIn = (draft: NewLayoutDraft) =>
   draft.name.trim() !== '' || draft.chosen.main !== '' || draft.chosen.band !== '';
 
+const CREATE_WORDS = createdWords('The layout was not created', 'layout', 'The list of layouts');
+
 /**
  * Asks for the name of a new layout and the playlists of its main zone and its band, creates
  * it with the preset band height and opens its editor, where the height is set. Every zone
  * needs a playlist, so with no playlist yet the dialog sends the operator to create one first.
  * The same playlist may be chosen for both zones.
  */
-export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
+export function CreateLayoutDialog({ open, onClose, onReread }: CreateLayoutDialogProps) {
   const navigate = useNavigate();
   const toast = useToast();
   const formId = useId();
@@ -78,6 +87,7 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
       void navigate(`/layouts/${created.id}`);
       toast.success('Layout created');
     },
+    reread: onReread,
   });
   const { draft } = form;
   const { chosen, zoneErrors } = draft;
@@ -207,9 +217,7 @@ export function CreateLayoutDialog({ open, onClose }: CreateLayoutDialogProps) {
         )}
         {canCreate && (
           <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-            {form.failure !== null && (
-              <ErrorNotice error={form.failure.error} title="The layout was not created" />
-            )}
+            <WriteErrorNotice failure={form.failure} {...CREATE_WORDS} />
             <Field label="Name" error={draft.nameError} required>
               {(control) => (
                 <TextInput

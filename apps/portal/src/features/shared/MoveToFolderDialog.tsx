@@ -3,6 +3,8 @@ import { isRoleRefusal } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
+import { bulkWords, isWriteUnconfirmed } from '../../lib/writeFailure.ts';
+import { patchOf, sendChanges } from '../../lib/patchOf.ts';
 import {
   bulkFailureTitle,
   countOf,
@@ -153,7 +155,12 @@ export function MoveToFolderDialog({
       setProgress({ finished: already, total });
       const attempt = await runInSequence(
         value.jobs,
-        (item) => api.patchMedia(item.id, { folderId: value.folderId }),
+        (item) =>
+          sendChanges(
+            patchOf({ folderId: item.folderId }, { folderId: value.folderId }),
+            (patch) => api.patchMedia(item.id, patch),
+            item,
+          ),
         (finished) => {
           setProgress({ finished: already + finished, total });
         },
@@ -169,7 +176,9 @@ export function MoveToFolderDialog({
     onSaved: ({ attempt, outcome, total, folderId }, { draft }) => {
       // Item counts changed, and a refusal may mean the folder is gone.
       folders.reload();
-      if (attempt.done.length > 0) {
+      // An item whose answer was lost may have moved too: the page reads its list again.
+      const unsure = attempt.failed.some((failure) => isWriteUnconfirmed(failure.error));
+      if (attempt.done.length > 0 || unsure) {
         onMoved?.(
           attempt.done.map((done) => done.item.id),
           folderId,
@@ -184,6 +193,11 @@ export function MoveToFolderDialog({
           ? `${only.name} moved to ${place}`
           : `${countOf(total, 'file')} moved to ${place}`,
       );
+    },
+    // Each item's failure is part of the answer; this is for a run that could not finish at all.
+    reread: () => {
+      folders.reload();
+      onMoved?.([], null);
     },
   });
   const { draft } = form;
@@ -289,7 +303,10 @@ export function MoveToFolderDialog({
       <div className="tx-stack">
         {showFailed && (
           <BulkFailures
-            title={bulkFailureTitle(failed.outcome.failed.length, failed.total, 'file', 'moved')}
+            words={bulkWords(
+              bulkFailureTitle(failed.outcome.failed.length, failed.total, 'file', 'moved'),
+              'files',
+            )}
             failures={failed.outcome.failed.map((failure) => ({
               item: { name: failure.item.name },
               error: failure.error,

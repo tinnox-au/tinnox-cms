@@ -1,6 +1,5 @@
-// FCX-03, FCX-04 (step 41): the draft-save rule against fixture code. The messages are pinned by
-// their opening and their remedy (D16): they are what an author reads, and they must name the
-// hook to use instead.
+// FCX-03, FCX-04 (step 41): the draft-save rule against fixture code. The message is pinned word
+// for word (D16): it is what an author reads, and it must name the hook to use instead.
 import { RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
@@ -19,12 +18,7 @@ const API = `import { api } from '../../api/index.ts';`;
 const HOOK = `import { useDraftSave } from '../../hooks/useDraftSave.ts';`;
 
 const write = (name: string) =>
-  `api.${name}() saves a draft outside useDraftSave. Call useDraftSave (apps/portal/src/hooks/useDraftSave.ts) in the component that renders the <EditorPage> (for a dialog, in the dialog) and write this call in its \`save\` option: \`save: ({ draft, base, value }) => api.${name}(...)\`. Give the result to <EditorPage drafts={[form]}> (for a dialog, to <Dialog drafts={[form]}> or the \`drafts\` of a picker, never a hand-set \`busy\`) and to the form, which shows \`form.draft\`, changes it with \`form.edit(next)\`, sends it with \`form.submit(value)\` and shows \`form.pending\`, \`form.locked\` and \`form.failure\`. The hook keeps the pending state, so there is no busy flag to set; it takes no input while the save is on its way and settles only the draft that was sent (FCX-03), and EditorPage or Dialog keeps leave protection on until the answer (FCX-04). An action that sends no draft (a delete, a revoke, a push) is listed in ACTIONS_WITHOUT_A_DRAFT of scripts/eslint-rules/no-write-outside-draft-save.ts.`;
-const OWN_GUARD =
-  'useLeaveGuard() is leave protection kept by hand: it is on only while this file remembers to say so, and FCX-04 was an editor that dropped it before its save had answered. Call useDraftSave (apps/portal/src/hooks/useDraftSave.ts) and give its result to <EditorPage drafts={[form]}>, which asks before leaving while the draft has unsaved changes or its save has not answered. After a deletion, `form.release()` lets the next navigation through.';
-const UNMOVED =
-  "OWN_LEAVE_GUARD_UNTIL_MOVED is only for the editors that have not moved to useDraftSave yet, the files of DRAFT_SAVE_BATCHES (scripts/lib/draft-save-map.ts). Give <EditorPage> the results of the page's useDraftSave calls, `drafts={[form]}`, or NOTHING_TO_SAVE (apps/portal/src/hooks/useDraftSave.ts) for a frame that edits nothing.";
-
+  `api.${name}() saves a draft outside useDraftSave. Call useDraftSave (apps/portal/src/hooks/useDraftSave.ts) in the component that renders the <EditorPage> (for a dialog, in the dialog) and write this call in its \`save\` option: \`save: ({ draft, base, value }) => api.${name}(...)\`. Give the result to <EditorPage drafts={[form]}> (for a dialog, to <Dialog drafts={[form]}> or the \`drafts\` of a picker, never a hand-set \`busy\`) and to the form, which shows \`form.draft\`, changes it with \`form.edit(next)\`, sends it with \`form.submit(value)\` and shows \`form.pending\`, \`form.locked\` and, through <WriteErrorNotice failure={form.failure}> (apps/portal/src/ui/WriteErrorNotice.tsx), \`form.failure\`; its \`reread\` option reads the object or the list again after an answer that was lost (SCR-11). The hook keeps the pending state, so there is no busy flag to set; it takes no input while the save is on its way and settles only the draft that was sent (FCX-03), and EditorPage or Dialog keeps leave protection on until the answer (FCX-04). An action that sends no draft (a delete, a revoke, a push) is listed in ACTIONS_WITHOUT_A_DRAFT of scripts/eslint-rules/no-write-outside-draft-save.ts.`;
 tester.run('no-write-outside-draft-save (FCX-03, FCX-04)', rule, {
   valid: [
     {
@@ -76,13 +70,6 @@ tester.run('no-write-outside-draft-save (FCX-03, FCX-04)', rule, {
       name: 'the frame of a page that edits nothing',
       code: `import { NOTHING_TO_SAVE } from '../../hooks/useDraftSave.ts';
         export const A = () => <EditorPage title="App" back={BACK} drafts={NOTHING_TO_SAVE} />;`,
-    },
-    {
-      name: 'the marker and the guard where they are declared, exported and named in a type',
-      code: `export const OWN_LEAVE_GUARD_UNTIL_MOVED: unique symbol = Symbol('x');
-        export type Drafts = typeof OWN_LEAVE_GUARD_UNTIL_MOVED;
-        export function useLeaveGuard(dirty) { return dirty; }
-        export { useLeaveGuard as guard };`,
     },
   ],
   invalid: [
@@ -155,30 +142,6 @@ tester.run('no-write-outside-draft-save (FCX-03, FCX-04)', rule, {
         import * as client from '../../api/index.ts';
         void server.patchDisplay(id, patch); void client.api.patchDisplay(id, patch);`,
       errors: [{ message: write('patchDisplay') }, { message: write('patchDisplay') }],
-    },
-    {
-      name: 'a leave guard kept by hand',
-      code: `import { useLeaveGuard } from '../shared/useLeaveGuard.tsx';
-        const guard = useLeaveGuard(dirty && !saving, saved.name);`,
-      errors: [{ message: OWN_GUARD }],
-    },
-    {
-      name: 'the leave guard under another name',
-      code: `import { useLeaveGuard as useGuard } from '../shared/index.ts';
-        const guard = useGuard(dirty, null, saving);`,
-      errors: [{ message: OWN_GUARD }],
-    },
-    {
-      name: 'the marker of an editor that has not moved',
-      code: `import { OWN_LEAVE_GUARD_UNTIL_MOVED } from '../../hooks/useDraftSave.ts';
-        export const A = () => <EditorPage title="App" back={BACK} drafts={OWN_LEAVE_GUARD_UNTIL_MOVED} />;`,
-      errors: [{ message: UNMOVED }],
-    },
-    {
-      name: 'the marker under another name, held in a variable',
-      code: `import { OWN_LEAVE_GUARD_UNTIL_MOVED as LATER } from '../../hooks/useDraftSave.ts';
-        const drafts = LATER;`,
-      errors: [{ message: UNMOVED }],
     },
   ],
 });

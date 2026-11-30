@@ -9,13 +9,13 @@
 // the only caller. This file is the second line behind it, so that an edit which did get
 // through, by whatever later change, still cannot be overwritten or marked saved.
 
-export interface DraftSnapshot<D> {
+export interface DraftSnapshot<D, F = unknown> {
   /** The form as edited; null while it is as stored. */
   readonly draft: D | null;
   /** True from `begin` until that save's answer. */
   readonly pending: boolean;
   /** Why the last save failed; `undefined` when it did not, or once it was dismissed. */
-  readonly error: unknown;
+  readonly error: F | undefined;
 }
 
 /** One save on its way: what `begin` hands out and `succeed` or `fail` takes back. */
@@ -32,9 +32,9 @@ export interface SaveTicket {
  */
 export type SaveSettlement = 'settled' | 'kept';
 
-export interface DraftStore<D> {
+export interface DraftStore<D, F = unknown> {
   readonly subscribe: (listener: () => void) => () => void;
-  readonly snapshot: () => DraftSnapshot<D>;
+  readonly snapshot: () => DraftSnapshot<D, F>;
   /** Replaces the draft, whatever is pending. */
   readonly set: (draft: D) => void;
   /** Back to what is stored; the failure goes with the draft it was about. */
@@ -47,19 +47,19 @@ export interface DraftStore<D> {
    */
   readonly succeed: (ticket: SaveTicket, after: D | null) => SaveSettlement;
   /** The save failed: the draft stays as it is, with the failure beside it. */
-  readonly fail: (ticket: SaveTicket, error: unknown) => void;
+  readonly fail: (ticket: SaveTicket, error: F) => void;
   readonly dismissError: () => void;
 }
 
-export function createDraftStore<D>(): DraftStore<D> {
-  let state: DraftSnapshot<D> = { draft: null, pending: false, error: undefined };
+export function createDraftStore<D, F = unknown>(): DraftStore<D, F> {
+  let state: DraftSnapshot<D, F> = { draft: null, pending: false, error: undefined };
   let revision = 0;
   let saves = 0;
   /** The save whose answer is awaited. */
   let awaited: number | null = null;
   const listeners = new Set<() => void>();
 
-  const commit = (next: DraftSnapshot<D>) => {
+  const commit = (next: DraftSnapshot<D, F>) => {
     state = next;
     for (const listener of listeners) listener();
   };

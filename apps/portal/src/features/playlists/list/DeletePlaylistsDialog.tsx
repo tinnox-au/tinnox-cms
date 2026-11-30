@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { countOf, runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import { assignedScreensLabel } from '../../../lib/playlistsList.ts';
+import { isWriteUnconfirmed } from '../../../lib/writeFailure.ts';
 import {
   deleteConfirmLabel,
   deletedNote,
@@ -96,7 +97,9 @@ export function DeletePlaylistsDialog({
     );
     const merged = outcome === null ? attempt : mergeDeleteRetry(outcome, attempt);
     setProgress(null);
-    if (attempt.done.length > 0) onDeleted(attempt.done.map((entry) => entry.item.id));
+    // A playlist whose answer was lost may be gone too: the page reads its list again (SCR-11).
+    const unsure = attempt.failed.some((failure) => isWriteUnconfirmed(failure.error));
+    if (attempt.done.length > 0 || unsure) onDeleted(attempt.done.map((entry) => entry.item.id));
     if (merged.failed.length === 0) {
       onClose();
       toast.success(deletedToast(merged.done.map((entry) => entry.item.name)));
@@ -124,7 +127,13 @@ export function DeletePlaylistsDialog({
     <Dialog
       open={open}
       onClose={onClose}
-      title={attempted ? deleteFailureTitle(failed.length, total) : deleteQuestion(total)}
+      title={
+        !attempted
+          ? deleteQuestion(total)
+          : failed.some((failure) => isWriteUnconfirmed(failure.error))
+            ? 'Some deletes could not be confirmed'
+            : deleteFailureTitle(failed.length, total)
+      }
       busy={busy}
       returnFocus={returnFocus}
       footerStart={
@@ -233,10 +242,15 @@ export function DeletePlaylistsDialog({
             <ul className="tx-playlists-list__failures" data-testid="playlists-delete-failures">
               {failed.map(({ item, error }) => {
                 const text = deleteFailureText(error, item.assignedDisplayCount);
+                const lost = isWriteUnconfirmed(error);
                 return (
                   <li key={item.id}>
                     <span className="tx-strong tx-break">{item.name}</span>:{' '}
-                    <span className="tx-break">{text.message}</span>{' '}
+                    <span className="tx-break">
+                      {lost
+                        ? 'could not be confirmed; the server may or may not have deleted it. The list is read again.'
+                        : text.message}
+                    </span>{' '}
                     {text.code !== null && <span className="tx-code">{text.code}</span>}
                     {text.hint !== null && (
                       <span className="tx-playlists-list__hint">{text.hint}</span>

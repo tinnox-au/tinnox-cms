@@ -43,6 +43,20 @@ export const UtcTimestampSchema = z.iso.datetime();
 export type UtcTimestamp = z.infer<typeof UtcTimestampSchema>;
 
 /**
+ * `expectedUpdatedAt` of a whole-document PUT (playlist, schedule, layout; D24, adoption plan step
+ * 41c): the `updatedAt` of the version the edit started from, as the API answered it. The API
+ * compares it with the stored row at millisecond precision once it holds the row locked; another
+ * version answers 409 `stale` and changes nothing, so a second person's save cannot silently
+ * replace the first one's. Required: a client that leaves it out gets 400 `validation_failed`.
+ * Year 0001 or later: PostgreSQL has no year 0, and the API casts the value to `timestamptz`, so
+ * year 0000 would fail there with a 500 instead of a 400.
+ */
+export const ExpectedUpdatedAtSchema = UtcTimestampSchema.refine(
+  (value) => !value.startsWith('0000-'),
+  'expected a year from 0001: PostgreSQL has no year 0',
+);
+
+/**
  * Wall-clock date and time without a zone, for example 2026-11-14T09:30. Read in
  * the zone of each screen's site. Year 1000 or later: PostgreSQL has no year 0.
  */

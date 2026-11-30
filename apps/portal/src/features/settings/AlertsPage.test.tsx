@@ -200,8 +200,28 @@ describe('AlertsPage', () => {
     );
     listAlertRecipients.mockResolvedValue([WAITING]);
     await email.fill('New@example.com');
+    // The address was stored: the closing dialog must never say it was not added, not even while
+    // it fades out. The notice of the attempt above is removed when this one starts, so any copy
+    // of the title from here on is a new one.
+    let saidNotAdded = false;
+    const watch = new MutationObserver((records) => {
+      for (const record of records) {
+        const texts =
+          record.type === 'characterData'
+            ? [record.target.textContent]
+            : [...record.addedNodes].map((node) => node.textContent);
+        if (texts.some((text) => text?.includes('The address was not added') === true)) {
+          saidNotAdded = true;
+        }
+      }
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
     await submit.click();
     await expect.element(screen.getByTestId('settings-alerts-add-dialog')).not.toBeVisible();
+    // Past the dialog's 200 ms fade-out.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    watch.disconnect();
+    expect(saidNotAdded).toBe(false);
     await expect
       .element(
         screen

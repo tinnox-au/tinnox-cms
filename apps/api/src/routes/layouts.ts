@@ -9,6 +9,7 @@ import {
   ABSOLUTE,
   IdParamSchema,
   LayoutInputSchema,
+  LayoutReplaceSchema,
   ROUTES,
   type LayoutDto,
   type LayoutInput,
@@ -20,6 +21,7 @@ import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts
 import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
 import { bigintToNumber, iso } from '../db-helpers.ts';
+import { lockAtVersion } from '../document-version.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
 
 interface LayoutZoneRow {
@@ -89,25 +91,32 @@ async function loadLayouts(tx: OrgReadTx, id: string | null): Promise<LayoutDto[
   return layouts;
 }
 
+/** The layout a PUT replaces, and the version its edit started from (D24). */
+interface Replacing {
+  readonly id: string;
+  readonly expectedUpdatedAt: string;
+}
+
 /**
- * Writes the whole layout: a new one (`id` null) or a replacement of `id`.
+ * Writes the whole layout: a new one (`replacing` null) or a replacement of `replacing.id`,
+ * refused with 409 stale when the stored version is not the one it names.
  * Returns null when the layout to replace does not exist. The audit event travels with the
  * DTO, so the caller returns it as the change.
  */
 async function saveLayout(
   tx: OrgTx,
   session: OperatorSession,
-  id: string | null,
+  replacing: Replacing | null,
   input: LayoutInput,
 ): Promise<Change<LayoutDto> | null> {
-  if (id !== null) {
-    // Held until commit. A push takes a share lock on the same row before it reads
-    // the zones (loadLayoutDrafts), so it publishes this edit whole or not at all.
-    const locked = await tx.query(
-      'SELECT 1 FROM layout WHERE id = $1 AND org_id = app_org_id() FOR UPDATE',
-      [id],
-    );
-    if (locked.rowCount !== 1) return null;
+  const id = replacing?.id ?? null;
+  if (replacing !== null) {
+    // Held until commit, and the version read under it, before the zones are touched. A push
+    // takes a share lock on the same row before it reads the zones (loadLayoutDrafts), so it
+    // publishes this edit whole or not at all; a second save waits here and then finds the
+    // version this one writes.
+    const live = await lockAtVersion(tx, 'layout', replacing.id, replacing.expectedUpdatedAt);
+    if (!live) return null;
   }
 
   // Identifiers compare without regard to letter case and the database answers in
@@ -247,18 +256,19 @@ export function registerLayoutRoutes(app: FastifyInstance, ctx: AppContext): voi
     });
   });
 
-  // Replaces the whole document: the name and every zone, in one transaction. The
-  // description is replaced only when the request carries it (null clears it), as the
-  // schedule PUT does.
+  // Replaces the whole document: the name and every zone, in one transaction, from the version
+  // the request names (D24): another stored version answers 409 stale. The description is
+  // replaced only when the request carries it (null clears it), as the schedule PUT does.
   app.put(ROUTES.layoutPattern, async (request): Promise<LayoutDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
-    const input = parseInput(LayoutInputSchema, request.body, 'layout');
+    const input = parseInput(LayoutReplaceSchema, request.body, 'layout');
+    const replacing = { id, expectedUpdatedAt: input.expectedUpdatedAt };
     return changeAsOperator(
       ctx,
       request,
       async (tx) => {
-        const saved = found(await saveLayout(tx, session, id, input), 'The layout');
+        const saved = found(await saveLayout(tx, session, replacing, input), 'The layout');
         return saved;
       },
       { constraints: PLAYLIST_GONE },

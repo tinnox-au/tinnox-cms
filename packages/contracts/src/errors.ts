@@ -22,6 +22,10 @@ export const API_ERROR_CODES = [
   'schedule_in_use',
   'layout_in_use',
   'last_owner',
+  // 409 of a whole-document PUT (playlist, schedule, layout) whose `expectedUpdatedAt` is not the
+  // stored version: someone saved the document after the edit started, and nothing was changed
+  // (D24, adoption plan step 41c). The client keeps its draft and offers the current version.
+  'stale',
   'publication_rejected',
   'pairing_code_invalid',
   'pairing_expired',
@@ -74,6 +78,7 @@ export const STATUS_OF = Object.freeze({
   schedule_in_use: 409,
   layout_in_use: 409,
   last_owner: 409,
+  stale: 409,
   publication_rejected: 422,
   pairing_code_invalid: 400,
   // No route answers it today: a poll of an expired pairing answers 200 { status: 'expired' },

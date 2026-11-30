@@ -400,6 +400,7 @@ export function TagsPage() {
           setFormTarget(null);
         }}
         onSaved={reload}
+        onReread={reload}
       />
       <DeleteTagDialog
         tag={deleteTarget}
@@ -407,6 +408,7 @@ export function TagsPage() {
           setDeleteTarget(null);
         }}
         onDeleted={reload}
+        onReread={reload}
         rowFocus={{
           mode: 'row',
           order: list.rows.map((tag) => tag.id),

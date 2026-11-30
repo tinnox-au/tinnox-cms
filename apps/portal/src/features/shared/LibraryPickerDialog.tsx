@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { countLabel, matchesSearch } from '../../lib/listView.ts';
+import type { SaveFailure, WriteErrorWords } from '../../lib/writeFailure.ts';
 import { SearchX, type IconComponent } from '../../ui/icons.ts';
 import {
   Button,
@@ -7,6 +8,7 @@ import {
   Dialog,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   Icon,
   SearchField,
   SkeletonGroup,
@@ -15,6 +17,7 @@ import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
+import { PICKER_WORDS } from './pickerWords.ts';
 
 /** The props a thin picker (schedules, layouts) passes on unchanged. */
 export interface LibraryPickerProps<T> {
@@ -23,7 +26,7 @@ export interface LibraryPickerProps<T> {
   readonly onClose: () => void;
   /**
    * The primary button. The dialog does not save and does not close itself: do the work, show
-   * `busy` meanwhile, then close it, or pass what went wrong as `error`.
+   * `busy` meanwhile, then close it, or pass what went wrong as `failure`.
    */
   readonly onConfirm: (item: T) => void;
   readonly title?: string;
@@ -34,10 +37,10 @@ export interface LibraryPickerProps<T> {
   readonly currentId?: string | null;
   /** The caller is saving: the dialog cannot be dismissed and the button shows it. */
   readonly busy?: boolean;
-  /** What the caller's save threw. Shown in the dialog with the API error code. */
-  readonly error?: unknown;
-  /** Title of that error: "The schedule was not assigned". */
-  readonly errorTitle?: string;
+  /** The failure of the caller's save (`form.failure`), shown in the dialog by WriteErrorNotice. */
+  readonly failure?: SaveFailure | null;
+  /** What that notice says. Default: PICKER_WORDS ("The change was not saved"). */
+  readonly failureWords?: WriteErrorWords;
   readonly testId?: string;
 }
 
@@ -72,8 +75,8 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
   confirmLabel,
   currentId = null,
   busy = false,
-  error = null,
-  errorTitle = 'The change was not saved',
+  failure = null,
+  failureWords = PICKER_WORDS,
   testId,
   load,
   meta,
@@ -142,7 +145,7 @@ export function LibraryPickerDialog<T extends { id: string; name: string }>({
       }
     >
       <div ref={bodyRef} className="tx-stack">
-        {error !== null && error !== undefined && <ErrorNotice error={error} title={errorTitle} />}
+        <WriteErrorNotice failure={failure} {...failureWords} />
         {(state.status === 'loading' || items.length > 0) && (
           <SearchField
             className="tx-shared-picker-search"

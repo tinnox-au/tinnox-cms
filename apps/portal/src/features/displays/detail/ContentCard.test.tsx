@@ -104,11 +104,8 @@ describe('ContentCard: the Change menu while "Remove content" is saved', () => {
     await change.click();
     await screen.getByRole('menuitem', { name: 'Remove content' }).click();
     expect(patchDisplay).toHaveBeenCalledTimes(1);
-    expect(patchDisplay).toHaveBeenCalledWith(DISPLAY.id, {
-      assignedPlaylistId: null,
-      assignedScheduleId: null,
-      assignedLayoutId: null,
-    });
+    // Only the kind the screen has is cleared: its schedule (D24; until step 41b, all three).
+    expect(patchDisplay).toHaveBeenCalledWith(DISPLAY.id, { assignedScheduleId: null });
     await expect.element(change).toHaveAttribute('aria-busy', 'true');
 
     // Each key on its own: Enter in an open menu would choose an item and close it again.

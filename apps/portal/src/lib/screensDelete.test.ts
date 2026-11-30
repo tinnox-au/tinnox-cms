@@ -15,7 +15,7 @@ import {
   isScreenGone,
   pairedPlayersLose,
   SCREEN_DELETE_UNCONFIRMED_LINE,
-  screenDeleteUnconfirmed,
+  screenDeleteReread,
   SCREENS_READ_AGAIN,
   screensDeletedNote,
   screensDeletedToast,
@@ -100,11 +100,11 @@ describe('isScreenGone', () => {
 describe('SDC-02: an unconfirmed delete', () => {
   it('never says the screen was not deleted', () => {
     expect(DELETE_UNCONFIRMED).toBe('The delete could not be confirmed');
-    expect(screenDeleteUnconfirmed('Lobby', 'list')).toBe(
-      'The server may or may not have deleted Lobby. The list is being read again; check it before you try again.',
+    expect(screenDeleteReread('list')).toBe(
+      'The list is being read again; check it before you try again. Deleting again is safe: a screen that is gone already counts as deleted.',
     );
-    expect(screenDeleteUnconfirmed('Lobby', 'page')).toBe(
-      'The server may or may not have deleted Lobby. The page is being read again; check it before you try again.',
+    expect(screenDeleteReread('page')).toBe(
+      'The page is being read again; check it before you try again. Deleting again is safe: a screen that is gone already counts as deleted.',
     );
     expect(deleteScreensFailureTitle(1, 1, true)).toBe('The delete could not be confirmed');
     expect(deleteScreensFailureTitle(1, 3, true)).toBe('Not every delete could be confirmed');
@@ -166,7 +166,7 @@ describe('bulk screen delete words', () => {
       deleteScreensLabel(2),
       deleteScreensFailureTitle(1, 2),
       deleteScreensFailureTitle(1, 2, true),
-      screenDeleteUnconfirmed('A', 'list'),
+      screenDeleteReread('list'),
       SCREEN_DELETE_UNCONFIRMED_LINE,
       SCREENS_READ_AGAIN,
       pairedPlayersLose(1, 2),

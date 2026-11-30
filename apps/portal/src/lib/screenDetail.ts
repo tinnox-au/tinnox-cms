@@ -5,7 +5,6 @@ import {
   PLAYLIST_PREVIEW_COUNT,
   type AppDto,
   type DisplayDto,
-  type DisplayPatch,
   type FitMode,
   type MediaDto,
   type MediaKind,
@@ -16,6 +15,8 @@ import {
   type WorkingHours,
 } from '@tinnox/contracts';
 import { playlistSummaryLabel } from './mediaName.ts';
+import { patchOf } from './patchOf.ts';
+import type { WriteErrorWords } from './writeFailure.ts';
 
 /**
  * Pure logic of the screen details page (docs/portal-v2/stage-a.md, section 3.8): its tabs,
@@ -109,12 +110,20 @@ export interface ScreenDetailsValues {
 export type ScreenDetailsField = 'name' | 'description';
 export type ScreenDetailsErrors = Partial<Record<ScreenDetailsField, string>>;
 
+/** The name and description as `PATCH /api/displays/:id` takes them; null is no description. */
+export type ScreenDetailsFields = Pick<DisplayDto, 'name' | 'description'>;
+
 export type ScreenDetailsResult =
-  /** `patch` is null when nothing differs from what is stored once the text is tidied. */
-  | { readonly ok: true; readonly patch: DisplayPatch | null }
+  /** `value` is null when nothing differs from what is stored once the text is tidied. */
+  | { readonly ok: true; readonly value: ScreenDetailsFields | null }
   | { readonly ok: false; readonly errors: ScreenDetailsErrors };
 
 type DetailsSource = Pick<DisplayDto, 'name' | 'description'>;
+
+/** The stored name and description, the base `patchOf` compares the form with. */
+export function screenDetailsFieldsOf(display: DetailsSource): ScreenDetailsFields {
+  return { name: display.name, description: display.description };
+}
 
 export const SCREEN_NAME_MAX = ABSOLUTE.maxNameLength;
 export const SCREEN_DESCRIPTION_MAX = ABSOLUTE.maxDescriptionLength;
@@ -135,8 +144,8 @@ function normaliseLineEndings(text: string): string {
 }
 
 /**
- * Checks the name and description as the API will (the shared schemas are the last word)
- * and builds the body of `PATCH /api/displays/:id` from the fields that changed.
+ * Checks the name and description as the API will (the shared schemas are the last word) and
+ * gives them tidied, as they would be stored; `patchOf` sends the one that changed (D24).
  */
 export function validateScreenDetails(
   values: ScreenDetailsValues,
@@ -172,10 +181,11 @@ export function validateScreenDetails(
 
   if (Object.keys(errors).length > 0 || name === null) return { ok: false, errors };
 
-  const patch: { name?: string; description?: string | null } = {};
-  if (name !== display.name) patch.name = name;
-  if (description !== display.description) patch.description = description;
-  return { ok: true, patch: Object.keys(patch).length === 0 ? null : patch };
+  const value: ScreenDetailsFields = { name, description };
+  return {
+    ok: true,
+    value: patchOf(screenDetailsFieldsOf(display), value) === null ? null : value,
+  };
 }
 
 /** "12 of 500 characters", for the hint under the description. */
@@ -396,6 +406,36 @@ export function endPairingWords(paired: boolean): EndPairingWords {
         cancelLabel: 'Keep it',
         errorTitle: 'The pending pairing was not cancelled',
       };
+}
+
+/**
+ * The notice of a pairing claim that did not go through. After a lost answer the page reads the
+ * screen again, which shows whether the code was accepted; sending the same code again is
+ * harmless, since a code that was used is refused.
+ */
+export const PAIRING_WORDS: WriteErrorWords = {
+  refused: 'The player was not paired',
+  unconfirmed: 'The pairing could not be confirmed',
+  reread:
+    'The screen is read again and shows whether the code was accepted. Sending the same code again is harmless: a code that was used is refused.',
+};
+
+/**
+ * The notice of a revocation, or of the cancellation of a pending pairing, that did not go
+ * through. After a lost answer the page reads the screen again, which says whether a player is
+ * still paired; revoking again is harmless, but there is nothing to do if it went through.
+ */
+export function revokeWords(paired: boolean): WriteErrorWords {
+  const words = endPairingWords(paired);
+  return {
+    refused: words.errorTitle,
+    unconfirmed: paired
+      ? 'The revocation could not be confirmed'
+      : 'The cancellation could not be confirmed',
+    reread: paired
+      ? 'The screen is read again: check whether a player is still paired before you revoke it again.'
+      : 'The screen is read again: check whether a pairing is still pending before you cancel it again.',
+  };
 }
 
 /** The sentence about who holds a credential now. `since` is an already formatted time. */

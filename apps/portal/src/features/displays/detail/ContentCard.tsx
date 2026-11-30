@@ -17,6 +17,7 @@ import {
 import { formatTimestamp } from '../../../lib/format.ts';
 import { pushRowFor } from '../../../lib/screenDetail.ts';
 import { presentPushState } from '../../../lib/screenStatusPush.ts';
+import type { WriteErrorWords } from '../../../lib/writeFailure.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import {
   CalendarDays,
@@ -32,7 +33,7 @@ import {
   ButtonLink,
   Card,
   CardHeader,
-  ErrorNotice,
+  WriteErrorNotice,
   Icon,
   Menu,
   MenuItem,
@@ -62,6 +63,23 @@ export interface ContentCardProps {
    */
   readonly form: ContentForm;
 }
+
+/** What a picker says of an assignment that did not go through; the screen is read again. */
+function assignWords(kind: 'playlist' | 'schedule' | 'layout'): WriteErrorWords {
+  return {
+    refused: `The ${kind} was not assigned`,
+    unconfirmed: 'The assignment could not be confirmed',
+    reread:
+      'The screen is read again and shows what is assigned now: check it before you assign again.',
+  };
+}
+
+const REMOVE_WORDS: WriteErrorWords = {
+  refused: 'The content was not removed',
+  unconfirmed: 'The removal could not be confirmed',
+  reread:
+    'The screen is read again and shows what is assigned now: check it before you remove it again.',
+};
 
 /**
  * What is assigned to the screen (decision P2-05: assign, then push) and where the screen
@@ -157,7 +175,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
     setPicking(null);
   };
   // A picker shows the failure of its own save; a failed removal is shown on the card.
-  const removeError = picking === null ? (form.failure?.error ?? null) : null;
+  const removeFailure = picking === null ? form.failure : null;
 
   return (
     <Card as="section" aria-labelledby="screen-detail-content-title">
@@ -306,13 +324,7 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
           )}
         </div>
 
-        {removeError !== null && (
-          <ErrorNotice
-            error={removeError}
-            title="The content was not removed"
-            onDismiss={closePicker}
-          />
-        )}
+        <WriteErrorNotice failure={removeFailure} {...REMOVE_WORDS} onDismiss={closePicker} />
 
         <PushStatePart displayId={display.id} />
       </div>
@@ -327,8 +339,8 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
         confirmLabel="Assign playlist"
         currentId={playlist?.id ?? null}
         busy={busy}
-        error={form.failure?.error ?? null}
-        errorTitle="The playlist was not assigned"
+        failure={form.failure}
+        failureWords={assignWords('playlist')}
         onConfirm={assignPlaylist}
         testId="screen-detail-playlist-picker"
       />
@@ -341,8 +353,8 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
         confirmLabel="Assign schedule"
         currentId={schedule?.id ?? null}
         busy={busy}
-        error={form.failure?.error ?? null}
-        errorTitle="The schedule was not assigned"
+        failure={form.failure}
+        failureWords={assignWords('schedule')}
         onConfirm={assignSchedule}
         testId="screen-detail-schedule-picker"
       />
@@ -355,8 +367,8 @@ export function ContentCard({ display, assigned, onReloadAssigned, form }: Conte
         confirmLabel="Assign layout"
         currentId={layout?.id ?? null}
         busy={busy}
-        error={form.failure?.error ?? null}
-        errorTitle="The layout was not assigned"
+        failure={form.failure}
+        failureWords={assignWords('layout')}
         onConfirm={assignLayout}
         testId="screen-detail-layout-picker"
       />

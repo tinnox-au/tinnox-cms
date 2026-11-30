@@ -474,11 +474,14 @@ const items = [
   { mediaId: mp4.id, durationMs: null, fit: 'contain' },
   { mediaId: png.id, durationMs: 3000, fit: 'cover' },
 ];
+// A whole-playlist save names the version it replaces (D24): the one the create answered.
 const saved = await api(`/api/playlists/${playlist.id}`, {
   method: 'PUT',
-  json: { name: 'Live check playlist', items },
+  json: { name: 'Live check playlist', items, expectedUpdatedAt: playlist.updatedAt },
 });
 const savedBody = await saved.json();
+// The refusals below change nothing, so each names the version the save answered.
+const version = savedBody.updatedAt;
 check(
   saved.status === 200 &&
     savedBody.items.map((i) => i.mediaId).join() === items.map((i) => i.mediaId).join(),
@@ -486,7 +489,11 @@ check(
 );
 const missingDuration = await api(`/api/playlists/${playlist.id}`, {
   method: 'PUT',
-  json: { name: 'x', items: [{ mediaId: jpg.id, durationMs: null, fit: null }] },
+  json: {
+    name: 'x',
+    items: [{ mediaId: jpg.id, durationMs: null, fit: null }],
+    expectedUpdatedAt: version,
+  },
 });
 check(
   missingDuration.status === 400 &&
@@ -495,12 +502,20 @@ check(
 );
 const videoDuration = await api(`/api/playlists/${playlist.id}`, {
   method: 'PUT',
-  json: { name: 'x', items: [{ mediaId: mp4.id, durationMs: 4000, fit: null }] },
+  json: {
+    name: 'x',
+    items: [{ mediaId: mp4.id, durationMs: 4000, fit: null }],
+    expectedUpdatedAt: version,
+  },
 });
 check(videoDuration.status === 400, 'video with a custom duration is refused');
 const failedItem = await api(`/api/playlists/${playlist.id}`, {
   method: 'PUT',
-  json: { name: 'x', items: [{ mediaId: media['hevc.mp4'].id, durationMs: null, fit: null }] },
+  json: {
+    name: 'x',
+    items: [{ mediaId: media['hevc.mp4'].id, durationMs: null, fit: null }],
+    expectedUpdatedAt: version,
+  },
 });
 check(failedItem.status === 400, 'failed media cannot be added to a playlist');
 
@@ -560,7 +575,7 @@ check(
 // Draft edits do not change the publication.
 await api(`/api/playlists/${playlist.id}`, {
   method: 'PUT',
-  json: { name: 'Edited after publish', items: [items[2]] },
+  json: { name: 'Edited after publish', items: [items[2]], expectedUpdatedAt: version },
 });
 const inUse = await api(`/api/media/${png.id}`, { method: 'DELETE' });
 check(

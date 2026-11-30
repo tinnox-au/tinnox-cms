@@ -37,6 +37,7 @@ import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts
 import { operatorOf } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { accept, bigintToNumber, iso, refuse, type Decision } from '../db-helpers.ts';
+import { lockAtVersion } from '../document-version.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { MEDIA_COLUMNS, toMediaDto, type MediaRow } from '../media/rows.ts';
 import {
@@ -296,9 +297,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
     });
   });
 
-  // Replaces the name and the whole ordered item list in one transaction. The
-  // description, transition and shuffle are replaced only when the request
-  // carries them (a null description clears it).
+  // Replaces the name and the whole ordered item list in one transaction, from the version the
+  // request names (D24): another stored version answers 409 stale. The description, transition
+  // and shuffle are replaced only when the request carries them (a null description clears it).
   app.put(ROUTES.playlistPattern, async (request): Promise<PlaylistDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
@@ -307,12 +308,10 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
       ctx,
       request,
       async (tx) => {
-        const locked = await tx.query(
-          `SELECT 1 FROM playlist
-           WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL FOR UPDATE`,
-          [id],
-        );
-        if (locked.rowCount !== 1) throw notFound('The playlist');
+        // Held until commit, before anything is checked or written: a second save waits here.
+        if (!(await lockAtVersion(tx, 'playlist', id, input.expectedUpdatedAt))) {
+          throw notFound('The playlist');
+        }
 
         const refs = itemRefs(input.items);
         const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);

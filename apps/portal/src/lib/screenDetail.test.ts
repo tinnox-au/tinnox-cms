@@ -6,6 +6,7 @@ import type {
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import { app } from './mediaLibrary.test-support.ts';
+import { patchOf } from './patchOf.ts';
 import {
   AssignedReadError,
   assignedContent,
@@ -33,6 +34,7 @@ import {
   plannedTabReason,
   STATUS_DISCLAIMER,
   tagsSavedText,
+  screenDetailsFieldsOf,
   validateScreenDetails,
   validateWorkingHours,
   workingHoursDirty,
@@ -186,27 +188,27 @@ describe('working hours', () => {
 });
 
 describe('name and description', () => {
-  it('builds a patch of the changed fields only', () => {
+  it('tidies both fields as they would be stored, and sends only the one that changed (D24)', () => {
+    const sent = (values: { name: string; description: string }, from = stored) => {
+      const result = validateScreenDetails(values, from);
+      if (!result.ok) throw new Error('the values were refused');
+      return result.value === null ? null : patchOf(screenDetailsFieldsOf(from), result.value);
+    };
     expect(validateScreenDetails({ name: ' Lobby ', description: '' }, stored)).toEqual({
       ok: true,
-      patch: { name: 'Lobby' },
+      value: { name: 'Lobby', description: null },
     });
-    expect(
-      validateScreenDetails({ name: 'Foyer', description: ' Left\r\nof lifts ' }, stored),
-    ).toEqual({
-      ok: true,
-      patch: { description: 'Left\nof lifts' },
+    expect(sent({ name: ' Lobby ', description: '' })).toEqual({ name: 'Lobby' });
+    expect(sent({ name: 'Foyer', description: ' Left\r\nof lifts ' })).toEqual({
+      description: 'Left\nof lifts',
     });
     expect(validateScreenDetails({ name: 'Foyer ', description: '  ' }, stored)).toEqual({
       ok: true,
-      patch: null,
+      value: null,
     });
-    expect(
-      validateScreenDetails(
-        { name: 'Foyer', description: '' },
-        { name: 'Foyer', description: 'Old' },
-      ),
-    ).toEqual({ ok: true, patch: { description: null } });
+    expect(sent({ name: 'Foyer', description: '' }, { name: 'Foyer', description: 'Old' })).toEqual(
+      { description: null },
+    );
   });
 
   it('refuses an empty, long or control-character name and a long description', () => {

@@ -4,6 +4,7 @@ import { api } from '../../api/index.ts';
 import { savesPending, type AnyDraftSave } from '../../hooks/useDraftSave.ts';
 import { countLabel, matchesSearch } from '../../lib/listView.ts';
 import { playlistSummaryLabel } from '../../lib/mediaName.ts';
+import type { SaveFailure, WriteErrorWords } from '../../lib/writeFailure.ts';
 import { CircleDashed, ListVideo, SearchX } from '../../ui/icons.ts';
 import {
   Button,
@@ -11,6 +12,7 @@ import {
   Dialog,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   Icon,
   SearchField,
   SkeletonGroup,
@@ -20,6 +22,7 @@ import { PlaylistMosaic } from './PlaylistMosaic.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
+import { PICKER_WORDS } from './pickerWords.ts';
 
 export interface PlaylistPickerDialogProps {
   readonly open: boolean;
@@ -28,7 +31,7 @@ export interface PlaylistPickerDialogProps {
   /**
    * The primary button. `null` means "No playlist" and is only ever passed with `allowNone`.
    * The dialog does not save and does not close itself: do the work, show `busy` meanwhile,
-   * then close it, or pass what went wrong as `error`.
+   * then close it, or pass what went wrong as `failure`.
    */
   readonly onConfirm: (playlist: PlaylistSummaryDto | null) => void;
   /** Default "Choose a playlist". */
@@ -52,10 +55,10 @@ export interface PlaylistPickerDialogProps {
    * the browser asks before a reload (`Dialog`'s `drafts`). Give it instead of `busy`.
    */
   readonly drafts?: readonly AnyDraftSave[];
-  /** What the caller's save threw. Shown in the dialog with the API error code. */
-  readonly error?: unknown;
-  /** Title of that error: "The playlist was not assigned". */
-  readonly errorTitle?: string;
+  /** The failure of the caller's save (`form.failure`), shown in the dialog by WriteErrorNotice. */
+  readonly failure?: SaveFailure | null;
+  /** What that notice says. Default: PICKER_WORDS ("The change was not saved"). */
+  readonly failureWords?: WriteErrorWords;
   /** A reason a playlist cannot be chosen here, or null. The row is shown but disabled. */
   readonly disabledReason?: (playlist: PlaylistSummaryDto) => string | null;
   /** Default `shared-playlist-picker`. */
@@ -86,8 +89,8 @@ export function PlaylistPickerDialog({
   noneHint,
   busy: busyGiven = false,
   drafts,
-  error = null,
-  errorTitle = 'The change was not saved',
+  failure = null,
+  failureWords = PICKER_WORDS,
   disabledReason,
   testId = 'shared-playlist-picker',
 }: PlaylistPickerDialogProps) {
@@ -162,7 +165,7 @@ export function PlaylistPickerDialog({
       }
     >
       <div ref={bodyRef} className="tx-stack">
-        {error !== null && error !== undefined && <ErrorNotice error={error} title={errorTitle} />}
+        <WriteErrorNotice failure={failure} {...failureWords} />
         {(state.status === 'loading' || playlists.length > 0) && (
           <SearchField
             className="tx-shared-picker-search"

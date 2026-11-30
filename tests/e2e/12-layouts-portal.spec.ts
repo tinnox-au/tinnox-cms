@@ -220,8 +220,29 @@ test('the band height is raised by keyboard, and the preview gives the pixel siz
     /On 1080 × 1920: main zone 1080 × 1536 px, band 1080 × 384 px\./,
   );
 
+  // Each save is answered with the layout's new version, and the next save, without a reload,
+  // names that one (D24, step 41c): up to 21% and back down to 20%, three saves in a row.
+  const saveAnswer = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === 'PUT' &&
+        response.url() === `${PORTAL_URL}/api/layouts/${layoutId}`,
+    );
+  const firstSave = saveAnswer();
   await saveLayout(page);
-  await expect(notifications(page).getByText('Layout saved')).toBeVisible();
+  await expect(notifications(page).getByText('Layout saved').first()).toBeVisible();
+  let answer = await firstSave;
+  for (const key of ['ArrowUp', 'ArrowDown']) {
+    const before = ((await answer.json()) as { updatedAt: string }).updatedAt;
+    await height.focus();
+    await page.keyboard.press(key);
+    const next = saveAnswer();
+    await saveLayout(page);
+    answer = await next;
+    expect(answer.status(), key).toBe(200);
+    expect(answer.request().postDataJSON()).toMatchObject({ expectedUpdatedAt: before });
+  }
+  await expect(height).toHaveValue('20');
   expect(await storedLayout(layoutId)).toMatchObject({ zones: presetZones(20) });
 
   // The list shows it with its main zone's playlist and its band height.

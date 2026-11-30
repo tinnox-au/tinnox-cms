@@ -7,6 +7,7 @@ import {
   dragHasFiles,
   entryVerdict,
   summariseUploads,
+  uploadFailure,
   uploadFooterText,
   uploadingLabel,
   uploadPercent,
@@ -47,9 +48,53 @@ describe('upload summaries', () => {
       uploading: 1,
       done: 1,
       problems: 2,
+      unconfirmed: 0,
       cancelled: 1,
       active: 2,
     });
+  });
+
+  it('UTX-04: counts an upload whose answer was lost as unconfirmed, never as not uploaded', () => {
+    const lost = summariseUploads([
+      entry('a', 'done'),
+      entry('b', 'unconfirmed'),
+      entry('c', 'failed'),
+    ]);
+    expect(lost).toMatchObject({ done: 1, unconfirmed: 1, problems: 1 });
+    expect(uploadFooterText(lost, { ready: 1, checking: 0, failed: 0 })).toBe(
+      '1 of 3 ready · 1 unconfirmed · 1 not uploaded',
+    );
+    expect(backgroundUploads(summariseUploads([entry('b', 'unconfirmed')]))).toEqual({
+      tone: 'warn',
+      label: '1 upload could not be confirmed',
+    });
+    expect(backgroundFinishedToast(summariseUploads([entry('b', 'unconfirmed')]))).toEqual({
+      tone: 'warn',
+      message: 'The upload could not be confirmed',
+    });
+    expect(
+      backgroundFinishedToast(summariseUploads([entry('a', 'done'), entry('b', 'unconfirmed')])),
+    ).toEqual({ tone: 'warn', message: '1 of 2 uploads could not be confirmed' });
+    // Refused uploads beside an unconfirmed one are still counted in the toast.
+    expect(
+      backgroundFinishedToast(
+        summariseUploads([
+          entry('a', 'done'),
+          entry('a2', 'done'),
+          entry('a3', 'done'),
+          entry('b', 'unconfirmed'),
+          entry('c', 'failed'),
+          entry('c2', 'failed'),
+        ]),
+      ),
+    ).toEqual({
+      tone: 'warn',
+      message: '1 of 6 uploads could not be confirmed · 2 did not complete',
+    });
+    // The row's notice: unconfirmed, with the words that say to look before uploading again.
+    expect(uploadFailure(entry('b', 'unconfirmed'))?.kind).toBe('unconfirmed');
+    expect(uploadFailure(entry('c', 'failed'))?.kind).toBe('refused');
+    expect(uploadFailure(entry('a', 'done'))).toBeNull();
   });
 
   it('words the footer while running and once finished', () => {

@@ -175,8 +175,9 @@ export function registerAlertRecipientRoutes(app: FastifyInstance, ctx: AppConte
           throw ended.error;
         case 'unknown':
           // No e-mail: the address may be stored or not. If it is, the list shows it as waiting
-          // and adding it again answers 409; the operator would remove it and add it again, but
-          // the portal's dialog does not say so for this code (only confirmation_not_sent does).
+          // and adding it again answers 409; the portal's dialog says the address could not be
+          // confirmed and, for this code, that no e-mail was sent, so to remove it and add it
+          // again (AddAlertAddressDialog.tsx; step 41a).
           throw ended.unconfirmed;
       }
       const { recipient, orgName } = stored;

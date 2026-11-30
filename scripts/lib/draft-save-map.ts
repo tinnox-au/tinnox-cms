@@ -1,18 +1,15 @@
-// The portal files that still save a draft, or guard leaving one, by hand (FCX-03, FCX-04;
-// adoption plan step 41), in the batches they are to move in. eslint.config.js leaves exactly
-// these files out of tinnox/no-write-outside-draft-save
-// (scripts/eslint-rules/no-write-outside-draft-save.ts); every other portal file is held by it.
+// How a portal form saves a draft (FCX-03, FCX-04; adoption plan steps 41 and 41a), and the list
+// of files that did not yet: since step 41a the list is EMPTY, every portal file saves through
+// useDraftSave (apps/portal/src/hooks/useDraftSave.ts), and tinnox/no-write-outside-draft-save
+// (scripts/eslint-rules/no-write-outside-draft-save.ts) holds the whole portal.
+// scripts/lib/draft-save-lint.test.ts fails any file the rule reports and any entry here: a new
+// form is written on useDraftSave, with its row in the held-save table
+// (apps/portal/src/draftSaves.test-support.tsx, DRAFT_SAVE_CASES), never added to the list.
 //
-// The list only shrinks. A change that moves a file to useDraftSave
-// (apps/portal/src/hooks/useDraftSave.ts) deletes its entry here and adds its row to the held-save
-// table (apps/portal/src/draftSaves.test-support.tsx, DRAFT_SAVE_CASES); scripts/lib/draft-save-lint.test.ts
-// fails an entry whose file the rule no longer reports, a file that does not exist, an entry
-// listed twice, an entry that was not on the list step 41 left (LEFT_AT_STEP_41 there), and a
-// listed file reported more often than then. A new file is never added: write it on useDraftSave.
-//
-// How to move a file (the playlist editor, the screen page and the Add screen wizard are the
-// worked examples of an editor; CreateAppDialog, TagsDialog, AddToPlaylist and useTags.ts
-// (useNewTag) those of a dialog, a bulk dialog, a read-then-replace and an inline create):
+// How a form saves, the recipe each file followed as it moved. The playlist editor, the screen
+// page and the Add screen wizard are the worked examples of an editor; CreateAppDialog,
+// TagsDialog, AddToPlaylist and useTags.ts (useNewTag) those of a dialog, a bulk dialog, a
+// read-then-replace and an inline create:
 //   1. The component that renders <EditorPage> calls useDraftSave once for each form it holds
 //      (a custom hook it calls is fine: useScreenDrafts, useWizardDrafts, usePushCardAssign,
 //      useAddToPlaylist). A dialog on a page with no EditorPage calls it itself. Never a tab, a
@@ -21,18 +18,27 @@
 //      What the whole app must learn of a save that went through (`push.refresh`) goes into
 //      `onSavedAnywhere`, which runs even after the page was left; what the page does with the
 //      answer (store it, toast, next step) into `onSaved`, which does not; server field messages
-//      into `onFailed`. A navigation away in `onSaved` comes after `form.release()` on a page
-//      with an EditorPage (a dialog on a list page has no leave guard to release).
+//      into `onFailed`, `error.details` handed to a call only (lint: tinnox/write-error-notice
+//      counts any other read of the error there, the details read for whether they are empty,
+//      which is the lost answer, or a setter that reads none, as a hand-made notice when an
+//      ErrorNotice or a danger Banner shows its state). A navigation away in `onSaved` comes after `form.release()` on a page
+//      with an EditorPage (a dialog on a list page has no leave guard to release). `reread`
+//      (required, step 41a) reads again what the server holds after a save whose answer was lost
+//      (Reread below). A whole-document PUT (replacePlaylist, replaceSchedule, replaceLayout;
+//      step 41c, D24) names the `editedFrom` that `save` is handed, never its `base`: after a
+//      re-read under unsaved changes `base` is a version the person never saw, and naming it
+//      would replace that change instead of answering 409 stale. A PATCH builds its body from
+//      `base` (patchOf). The held-save table's 'reload' rows fail an editor that names `base`.
 //   3. The form takes the result: `form.draft`, `form.edit(next)`, `form.submit(value)`,
 //      `form.discard()`, `form.pending` for the Save button, `form.locked` for EVERY other
 //      control that changes the draft (fields, buttons that add, move or remove, menus, drag
 //      handles and drop targets, the Discard button: `disabled`, `readOnly` or `aria-disabled`,
-//      and `draggable={!form.locked}`), `form.failure` for the notice. The busy flag, the error
-//      state, the draft state and `useLeaveGuard` go. The row's `formRoot` in DRAFT_SAVE_CASES
+//      and `draggable={!form.locked}`), `form.failure` for <WriteErrorNotice> (ui/, step 41a;
+//      lint: tinnox/write-error-notice), never taken apart into an ErrorNotice. The busy flag,
+//      the error state and the draft state go. The row's `formRoot` in DRAFT_SAVE_CASES
 //      fails any control in it that still looks usable while the save is pending; a control
 //      that changes no draft (a search, a filter, a push) is named in `freeWhilePending`.
-//   4. <EditorPage drafts={[form]}> replaces OWN_LEAVE_GUARD_UNTIL_MOVED; `form.release()`
-//      replaces `guard.release()` after a deletion.
+//   4. <EditorPage drafts={[form]}>; `form.release()` after a deletion.
 // Dialogs (decided with batches 4, 6, 7 and 8; the held-save table checks each point):
 //   a. A dialog gives its forms to <Dialog drafts={[form]}> (and the pickers'
 //      `drafts`), never a hand-set `busy`: while a save is pending the close button, Escape and a
@@ -66,14 +72,39 @@
 //      items with the earlier outcome. A picker that keeps its own selection (ScreenPickerDialog,
 //      PlaylistPickerDialog) sends it with `form.submit(chosen)`, as the content card does.
 //   e. Read-then-replace: the read and the replace are one `save`, so the picker is locked from
-//      the press until the replace answers. A change made to the playlist between the read and
-//      the PUT is overwritten by what was read, as before; step 41c adds the version check to
-//      the replace.
+//      the press until the replace answers. The replace names the version that was read (step
+//      41c, D24): a change made to the playlist between the read and the PUT answers 409 stale
+//      and is never overwritten, and pressing again reads the playlist afresh.
 //   An inline create inside a picker (useNewTag, useNewFolder) stores nothing (`guard:
 //   'pending'`): the owner's `onCreated` puts the answer into its own draft, and the picker
 //   tidies its own UI (clears the search, closes the small form) once it sees its save answer.
-// When the last entry goes, OWN_LEAVE_GUARD_UNTIL_MOVED, `useLeaveGuard` and the two messages
-// about them go too (`LeaveDialog` moves beside apps/portal/src/shell/DraftLeaveGuard.tsx).
+// Reread (step 41a; SCR-11). A save whose answer was lost (a network error, a 5xx, the API's 500
+// `commit_outcome_unknown`) may have been carried out. The hook keeps the draft, sets a failure of
+// kind 'unconfirmed' (`writeFailureOf`, apps/portal/src/lib/writeFailure.ts) and calls `reread`;
+// WriteErrorNotice says the change could not be confirmed and what was read again, and offers no
+// "Try again". It never sends the save again by itself: a write without an Idempotency-Key could
+// run twice. What `reread` reads, by kind of form:
+//   - An editor, a card or a tab of a stored object reads the object again (the page's `reload`,
+//     or `useReread` for an editor that keeps the object in its own state). The draft stays: if
+//     the change was made it now equals what is stored and no longer shows as unsaved; if not, it
+//     is still there to save again. Words: `savedWords` (lib/writeFailure.ts).
+//   - A create dialog, and an inline create, cannot know whether the object exists. It reads the
+//     list it creates into (the page's `reload`, given as the dialog's `onReread`), keeps the form
+//     as it was, and says to look there before creating it again, since a second create makes a
+//     second object. Words: `createdWords`. The Add screen wizard has no list on its page: before
+//     the screen exists it reads nothing and says to look under Screens.
+//   - A dialog that changes one object on a list page (a name, a role, a tag, an alert address)
+//     reads the list again and says what to check there.
+//   - A bulk save keeps each item's failure in its answer: the item says it could not be
+//     confirmed (BulkFailures), the page reads its list again, and "Try again" stays, since each
+//     request sets the same value again (`bulkWords`).
+//   The actions without a draft (deletes, revoke, duplicate, alert removal and confirmation)
+//   show the same notice through `writeFailureOf` and read their list or object again; a delete
+//   or a revoke sent again is harmless (`deletedWords`). Push keeps its own notice: it carries an
+//   Idempotency-Key, so trying again after a lost answer is safe there, and the dialog says so.
+// After the last batch moved (step 41a) the leave guard editors kept by hand (`useLeaveGuard`), the
+// marker they gave EditorPage meanwhile, and the rule's two messages about them went;
+// `LeaveDialog` is in apps/portal/src/shell/LeaveDialog.tsx beside DraftLeaveGuard.tsx.
 
 export interface DraftSaveBatch {
   readonly name: string;
@@ -83,21 +114,12 @@ export interface DraftSaveBatch {
   readonly files: readonly string[];
 }
 
-export const DRAFT_SAVE_BATCHES: readonly DraftSaveBatch[] = [
-  {
-    name: '5. Dialogs that change or add one object on a list page',
-    particular:
-      "As the create dialogs of step 41 (the recipe above, Dialogs), but the dialog stays on its page and reports back. FolderDialogs.tsx already creates a folder through useNewFolder (batch 6); its rename is what is left. Three of them already tell a lost answer from a refusal by hand (isOutcomeUnknown, then a notice and a re-read), which is what step 41a's WriteErrorNotice takes over: move them with 41a or after it. Name clashes and other field refusals go into onFailed.",
-    files: [
-      'apps/portal/src/features/users/NameDialog.tsx',
-      'apps/portal/src/features/users/RoleDialog.tsx',
-      'apps/portal/src/features/users/InviteDialog.tsx',
-      'apps/portal/src/features/settings/TagFormDialog.tsx',
-      'apps/portal/src/features/settings/AddAlertAddressDialog.tsx',
-      'apps/portal/src/features/media/library/FolderDialogs.tsx',
-    ],
-  },
-];
+/**
+ * The files that still save a draft by hand, in the batches they are to move in: none since step
+ * 41a. eslint.config.js leaves a listed file out of tinnox/no-write-outside-draft-save, so
+ * scripts/lib/draft-save-lint.test.ts fails any entry.
+ */
+export const DRAFT_SAVE_BATCHES: readonly DraftSaveBatch[] = [];
 
 /** Every file not yet moved, in batch order: what eslint.config.js leaves out of the rule. */
 export const DRAFT_SAVE_NOT_YET_MOVED: readonly string[] = DRAFT_SAVE_BATCHES.flatMap(

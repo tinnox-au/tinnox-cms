@@ -174,6 +174,7 @@ export const ERROR_STATUS = Object.freeze({
   schedule_in_use: 409,
   layout_in_use: 409,
   last_owner: 409,
+  stale: 409,
   payload_too_large: 413,
   storage_quota_exceeded: 413,
   unsupported_media_type: 415,
@@ -723,12 +724,13 @@ export async function publishImages(
 ): Promise<{ publicationId: string; playlistId: string }> {
   const playlist = (await (
     await operator.fetch('/api/playlists', { method: 'POST', json: { name: 'Test playlist' } })
-  ).json()) as { id: string };
+  ).json()) as { id: string; updatedAt: string };
   const put = await operator.fetch(`/api/playlists/${playlist.id}`, {
     method: 'PUT',
     json: {
       name: 'Test playlist',
       items: mediaIds.map((mediaId) => ({ mediaId, durationMs: 5000, fit: null })),
+      expectedUpdatedAt: playlist.updatedAt,
     },
   });
   if (put.status !== 200) throw new Error(`playlist save failed: ${put.status}`);
@@ -784,16 +786,39 @@ export async function createPlaylist(
 ): Promise<string> {
   const created = await operator.fetch('/api/playlists', { method: 'POST', json: { name } });
   if (created.status !== 201) throw new Error(`playlist create failed: ${created.status}`);
-  const { id } = (await created.json()) as { id: string };
+  const { id, updatedAt } = (await created.json()) as { id: string; updatedAt: string };
   if (items.length > 0) {
     const saved = await operator.fetch(`/api/playlists/${id}`, {
       method: 'PUT',
-      json: { name, items },
+      json: { name, items, expectedUpdatedAt: updatedAt },
     });
     if (saved.status !== 200)
       throw new Error(`playlist save failed: ${saved.status} ${await saved.text()}`);
   }
   return id;
+}
+
+/**
+ * The version a whole-document PUT (playlist, schedule, layout) names (D24, adoption plan step
+ * 41c): the `updatedAt` the document's GET at `path` answers now. A test that is not about the
+ * version check reads it just before its PUT; one that is names the version itself.
+ */
+export async function versionOf(operator: Operator, path: string): Promise<string> {
+  const response = await operator.fetch(path);
+  if (response.status !== 200) {
+    throw new Error(`reading the version of ${path} failed: ${response.status}`);
+  }
+  return ((await response.json()) as { updatedAt: string }).updatedAt;
+}
+
+/** A whole-document PUT of `body` to `path`, from the version stored now (`versionOf`). */
+export async function replaceDocument(
+  operator: Operator,
+  path: string,
+  body: Readonly<Record<string, unknown>>,
+): Promise<Response> {
+  const expectedUpdatedAt = await versionOf(operator, path);
+  return operator.fetch(path, { method: 'PUT', json: { ...body, expectedUpdatedAt } });
 }
 
 /** One image item of `seconds` seconds with the display's default fit. */

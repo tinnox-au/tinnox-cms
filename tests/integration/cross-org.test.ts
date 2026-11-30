@@ -23,12 +23,14 @@ import {
   publishImages,
   readyImage,
   registeredRoutes,
+  replaceDocument,
   requestMediaUrls,
   scheduleEvent,
   sendHeartbeat,
   signedMediaUrl,
   signIn,
   startTestApp,
+  versionOf,
   type AnsweredErrorCode,
   type Operator,
   type PairedPlayer,
@@ -218,6 +220,68 @@ describe('organisation isolation through the API', () => {
     }
   });
 
+  it('D24: answers a whole-document save without its version with the same 400 for every id, and another organisation’s id with 404 whatever version it names', async () => {
+    const unknown = randomUUID();
+    const documents = [
+      ['playlists', a.playlistId, b.playlistId, { name: 'taken', items: [] }],
+      [
+        'schedules',
+        a.scheduleId,
+        b.scheduleId,
+        { name: 'taken', defaultPlaylistId: b.playlistId, events: [] },
+      ],
+      [
+        'layouts',
+        a.layoutId,
+        b.layoutId,
+        { name: 'taken', zones: layoutZones(b.playlistId, b.playlistId) },
+      ],
+    ] as const;
+    const put = (kind: string, id: string, json: object): Promise<Response> =>
+      bob.fetch(`/api/${kind}/${id}`, { method: 'PUT', json });
+    const withoutReference = async (response: Response, code: AnsweredErrorCode) => {
+      const { requestId: _requestId, ...error } = await expectError(response, code);
+      return error;
+    };
+    for (const [kind, foreignId, ownId, body] of documents) {
+      // A client of before D24: refused by the schema before any lookup, so the answer is the
+      // same for B's own document, A's and an id never issued, and names the missing field.
+      const own = await withoutReference(await put(kind, ownId, body), 'validation_failed');
+      expect(own.details, kind).toEqual([
+        { path: 'expectedUpdatedAt', message: expect.any(String) as unknown },
+      ]);
+      expect(await withoutReference(await put(kind, foreignId, body), 'validation_failed')).toEqual(
+        own,
+      );
+      expect(await withoutReference(await put(kind, unknown, body), 'validation_failed')).toEqual(
+        own,
+      );
+      // Year 0000 is ISO 8601 but not PostgreSQL: refused by the schema like a missing version,
+      // for every id, never a 500 at the cast. Year 0001 is a version the row does not have.
+      for (const id of [ownId, foreignId, unknown]) {
+        await expectError(
+          await put(kind, id, { ...body, expectedUpdatedAt: '0000-01-01T00:00:00Z' }),
+          'validation_failed',
+        );
+      }
+      await expectError(
+        await put(kind, ownId, { ...body, expectedUpdatedAt: '0001-01-01T00:00:00Z' }),
+        'stale',
+      );
+      // A's document under its real current version, and under one it never had: 404 exactly as
+      // an id never issued, since the version is compared only on a row B's organisation sees.
+      const current = await versionOf(alice, `/api/${kind}/${foreignId}`);
+      for (const expectedUpdatedAt of [current, '2026-01-01T00:00:00.000Z']) {
+        const foreign = await put(kind, foreignId, { ...body, expectedUpdatedAt });
+        const none = await put(kind, unknown, { ...body, expectedUpdatedAt });
+        expect(await withoutReference(foreign, 'not_found'), kind).toEqual(
+          await withoutReference(none, 'not_found'),
+        );
+      }
+      expect(await versionOf(alice, `/api/${kind}/${foreignId}`)).toBe(current);
+    }
+  });
+
   it('keeps lists, storage totals and the audit trail to the caller’s organisation', async () => {
     for (const path of [
       '/api/sites',
@@ -397,6 +461,13 @@ describe('organisation isolation through the API', () => {
         asOf: null,
       }),
     });
+    // A's documents as they are stored now: B's save names each one's real current version and
+    // still finds nothing, as for an id never issued (D24; AGENTS.md rule 2).
+    const versionsOfA = {
+      playlist: await versionOf(alice, `/api/playlists/${a.playlistId}`),
+      schedule: await versionOf(alice, `/api/schedules/${a.scheduleId}`),
+      layout: await versionOf(alice, `/api/layouts/${a.layoutId}`),
+    };
     const before = await snapshot();
     const ownBefore = (await (
       await bob.fetch(`/api/displays/${b.displayId}/status`)
@@ -430,7 +501,12 @@ describe('organisation isolation through the API', () => {
         'PUT schedule',
         bob.fetch(`/api/schedules/${a.scheduleId}`, {
           method: 'PUT',
-          json: { name: 'taken', defaultPlaylistId: b.playlistId, events: [] },
+          json: {
+            name: 'taken',
+            defaultPlaylistId: b.playlistId,
+            events: [],
+            expectedUpdatedAt: versionsOfA.schedule,
+          },
         }),
       ],
       ['DELETE schedule', bob.fetch(`/api/schedules/${a.scheduleId}`, { method: 'DELETE' })],
@@ -438,7 +514,11 @@ describe('organisation isolation through the API', () => {
         'PUT layout',
         bob.fetch(`/api/layouts/${a.layoutId}`, {
           method: 'PUT',
-          json: { name: 'taken', zones: layoutZones(b.playlistId, b.playlistId) },
+          json: {
+            name: 'taken',
+            zones: layoutZones(b.playlistId, b.playlistId),
+            expectedUpdatedAt: versionsOfA.layout,
+          },
         }),
       ],
       ['DELETE layout', bob.fetch(`/api/layouts/${a.layoutId}`, { method: 'DELETE' })],
@@ -513,7 +593,7 @@ describe('organisation isolation through the API', () => {
         'PUT playlist',
         bob.fetch(`/api/playlists/${a.playlistId}`, {
           method: 'PUT',
-          json: { name: 'taken', items: [] },
+          json: { name: 'taken', items: [], expectedUpdatedAt: versionsOfA.playlist },
         }),
       ],
       [
@@ -545,9 +625,9 @@ describe('organisation isolation through the API', () => {
       expect((await attempt).status, what).toBe(404);
     }
     // Putting A's media into B's own playlist is refused too.
-    const smuggle = await bob.fetch(`/api/playlists/${b.playlistId}`, {
-      method: 'PUT',
-      json: { name: 'mine', items: [{ mediaId: a.mediaId, durationMs: 5000, fit: null }] },
+    const smuggle = await replaceDocument(bob, `/api/playlists/${b.playlistId}`, {
+      name: 'mine',
+      items: [{ mediaId: a.mediaId, durationMs: 5000, fit: null }],
     });
     const smuggled = await expectError(smuggle, 'validation_failed');
     expect(JSON.stringify(smuggled.details)).toContain('media_missing');
@@ -556,9 +636,9 @@ describe('organisation isolation through the API', () => {
     };
     expect(own.items.map((item) => item.mediaId)).not.toContain(a.mediaId);
     // So is putting A's app into B's own playlist: to B it does not exist.
-    const smuggleApp = await bob.fetch(`/api/playlists/${b.playlistId}`, {
-      method: 'PUT',
-      json: { name: 'mine', items: [{ appId: a.appId, durationMs: 5000 }] },
+    const smuggleApp = await replaceDocument(bob, `/api/playlists/${b.playlistId}`, {
+      name: 'mine',
+      items: [{ appId: a.appId, durationMs: 5000 }],
     });
     expect(smuggleApp.status).toBe(400);
     expect(JSON.stringify(await smuggleApp.json())).toContain('app_missing');
@@ -569,7 +649,7 @@ describe('organisation isolation through the API', () => {
     ]) {
       for (const smuggleSchedule of [
         await bob.fetch('/api/schedules', { method: 'POST', json }),
-        await bob.fetch(`/api/schedules/${b.scheduleId}`, { method: 'PUT', json }),
+        await replaceDocument(bob, `/api/schedules/${b.scheduleId}`, json),
       ]) {
         expect(smuggleSchedule.status).toBe(400);
         expect(JSON.stringify(await smuggleSchedule.json())).toContain(
@@ -586,7 +666,7 @@ describe('organisation isolation through the API', () => {
       const json = { name: 'mine', zones };
       for (const smuggleLayout of [
         await bob.fetch('/api/layouts', { method: 'POST', json }),
-        await bob.fetch(`/api/layouts/${b.layoutId}`, { method: 'PUT', json }),
+        await replaceDocument(bob, `/api/layouts/${b.layoutId}`, json),
       ]) {
         expect(smuggleLayout.status).toBe(400);
         expect(JSON.stringify(await smuggleLayout.json())).toContain('The playlist was not found.');
@@ -843,6 +923,16 @@ describe('organisation isolation through the API', () => {
       message,
     ];
     const NOT_FOUND = (what: string): string => `${what} was not found.`;
+    /**
+     * The version a whole-document PUT names (D24): for A's document its real current version,
+     * read by A, so B's save of it is answered 404 although the version would match; for an id
+     * never issued a version nothing has. Both answers must still be the same 404.
+     */
+    const versionAsA = async (path: string): Promise<string> => {
+      const read = await alice.fetch(path);
+      if (read.status !== 200) return '2026-01-01T00:00:00.000Z';
+      return ((await read.json()) as { updatedAt: string }).updatedAt;
+    };
     const conflict = (send: (x: Ids) => Promise<Response>): Probe => [
       'conflict',
       send,
@@ -970,25 +1060,28 @@ describe('organisation isolation through the API', () => {
         notFound((x) => as('GET', `/api/schedules/${x.scheduleId}`)),
       ),
       'PUT /api/schedules/:id': probes(
-        notFound((x) =>
+        notFound(async (x) =>
           as('PUT', `/api/schedules/${x.scheduleId}`, {
             name: 'taken',
             defaultPlaylistId: b.playlistId,
             events: [],
+            expectedUpdatedAt: await versionAsA(`/api/schedules/${x.scheduleId}`),
           }),
         ),
-        invalid([PLAYLIST_NOT_FOUND('defaultPlaylistId')], (x) =>
+        invalid([PLAYLIST_NOT_FOUND('defaultPlaylistId')], async (x) =>
           as('PUT', `/api/schedules/${b.scheduleId}`, {
             name: 'mine',
             defaultPlaylistId: x.playlistId,
             events: [],
+            expectedUpdatedAt: await versionOf(caller, `/api/schedules/${b.scheduleId}`),
           }),
         ),
-        invalid([PLAYLIST_NOT_FOUND('events.0.playlistId')], (x) =>
+        invalid([PLAYLIST_NOT_FOUND('events.0.playlistId')], async (x) =>
           as('PUT', `/api/schedules/${b.scheduleId}`, {
             name: 'mine',
             defaultPlaylistId: b.playlistId,
             events: [scheduleEvent(x.playlistId)],
+            expectedUpdatedAt: await versionOf(caller, `/api/schedules/${b.scheduleId}`),
           }),
         ),
       ),
@@ -1013,22 +1106,25 @@ describe('organisation isolation through the API', () => {
       ),
       'GET /api/layouts/:id': probes(notFound((x) => as('GET', `/api/layouts/${x.layoutId}`))),
       'PUT /api/layouts/:id': probes(
-        notFound((x) =>
+        notFound(async (x) =>
           as('PUT', `/api/layouts/${x.layoutId}`, {
             name: 'taken',
             zones: layoutZones(b.playlistId, b.playlistId),
+            expectedUpdatedAt: await versionAsA(`/api/layouts/${x.layoutId}`),
           }),
         ),
-        invalid([PLAYLIST_NOT_FOUND('zones.0.playlistId')], (x) =>
+        invalid([PLAYLIST_NOT_FOUND('zones.0.playlistId')], async (x) =>
           as('PUT', `/api/layouts/${b.layoutId}`, {
             name: 'mine',
             zones: layoutZones(x.playlistId, b.playlistId),
+            expectedUpdatedAt: await versionOf(caller, `/api/layouts/${b.layoutId}`),
           }),
         ),
-        invalid([PLAYLIST_NOT_FOUND('zones.1.playlistId')], (x) =>
+        invalid([PLAYLIST_NOT_FOUND('zones.1.playlistId')], async (x) =>
           as('PUT', `/api/layouts/${b.layoutId}`, {
             name: 'mine',
             zones: layoutZones(b.playlistId, x.playlistId),
+            expectedUpdatedAt: await versionOf(caller, `/api/layouts/${b.layoutId}`),
           }),
         ),
       ),
@@ -1062,17 +1158,25 @@ describe('organisation isolation through the API', () => {
         notFound((x) => as('GET', `/api/playlists/${x.playlistId}`)),
       ),
       'PUT /api/playlists/:id': probes(
-        notFound((x) => as('PUT', `/api/playlists/${x.playlistId}`, { name: 'taken', items: [] })),
-        invalid([{ path: 'items[0]', code: 'media_missing' }], (x) =>
+        notFound(async (x) =>
+          as('PUT', `/api/playlists/${x.playlistId}`, {
+            name: 'taken',
+            items: [],
+            expectedUpdatedAt: await versionAsA(`/api/playlists/${x.playlistId}`),
+          }),
+        ),
+        invalid([{ path: 'items[0]', code: 'media_missing' }], async (x) =>
           as('PUT', `/api/playlists/${b.playlistId}`, {
             name: 'mine',
             items: [{ mediaId: x.mediaId, durationMs: 5000, fit: null }],
+            expectedUpdatedAt: await versionOf(caller, `/api/playlists/${b.playlistId}`),
           }),
         ),
-        invalid([{ path: 'items[0]', code: 'app_missing' }], (x) =>
+        invalid([{ path: 'items[0]', code: 'app_missing' }], async (x) =>
           as('PUT', `/api/playlists/${b.playlistId}`, {
             name: 'mine',
             items: [{ appId: x.appId, durationMs: 5000 }],
+            expectedUpdatedAt: await versionOf(caller, `/api/playlists/${b.playlistId}`),
           }),
         ),
       ),

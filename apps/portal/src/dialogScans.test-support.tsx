@@ -27,6 +27,7 @@ import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
+import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
 import { AuditDetailDialog } from './features/audit/AuditDetailDialog.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
@@ -61,7 +62,7 @@ import { PlaylistPickerDialog } from './features/shared/PlaylistPickerDialog.tsx
 import { SchedulePickerDialog } from './features/shared/SchedulePickerDialog.tsx';
 import { ScreenPickerDialog } from './features/shared/ScreenPickerDialog.tsx';
 import { TagsDialog } from './features/shared/TagsDialog.tsx';
-import { LeaveDialog } from './features/shared/useLeaveGuard.tsx';
+import { LeaveDialog } from './shell/LeaveDialog.tsx';
 import type { FoldersResource } from './features/shared/useFolders.ts';
 import type { TagsResource } from './features/shared/useTags.ts';
 import { InviteDialog } from './features/users/InviteDialog.tsx';
@@ -70,6 +71,7 @@ import { RoleDialog } from './features/users/RoleDialog.tsx';
 import { CancelInviteDialog, RemoveDialog, SignOutDialog } from './features/users/UsersPage.tsx';
 import type { AuditNames } from './lib/auditView.ts';
 import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
+import { documentWords } from './lib/writeFailure.ts';
 import { WithSession } from './session/session.test-support.tsx';
 import { Sidebar } from './shell/Sidebar.tsx';
 import {
@@ -80,6 +82,7 @@ import {
   Field,
   TextInput,
   ToastProvider,
+  WriteErrorNotice,
 } from './ui/index.ts';
 
 /** One dialog to scan, in its first state. */
@@ -425,6 +428,37 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       },
     ],
   },
+  'ui/WriteErrorNotice.tsx': {
+    scans: [
+      {
+        // The confirmation of "Load the current version" after a 409 stale (D24, step 41c).
+        dialog: 'stale-reload-dialog',
+        name: 'load the current version dialog',
+        element: () => (
+          <Host>
+            <WriteErrorNotice
+              failure={{
+                kind: 'stale',
+                error: new ApiRequestError({
+                  status: 409,
+                  code: 'stale',
+                  message: 'This playlist was saved by someone else after you opened it.',
+                  fromApi: true,
+                }),
+              }}
+              {...documentWords('The draft was not saved', 'playlist')}
+              onReload={noop}
+              onDismiss={noop}
+            />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByRole('button', { name: 'Load the current version' }).click();
+        },
+        ready: (screen) => dialog(screen, 'Load the current version?'),
+      },
+    ],
+  },
   'shell/Sidebar.tsx': {
     scans: [
       {
@@ -468,7 +502,12 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         name: 'delete tag dialog',
         element: () => (
           <Host>
-            <DeleteTagDialog tag={tag(50, 'Breakfast', 2)} onClose={noop} onDeleted={noop} />
+            <DeleteTagDialog
+              onReread={noop}
+              tag={tag(50, 'Breakfast', 2)}
+              onClose={noop}
+              onDeleted={noop}
+            />
           </Host>
         ),
       },
@@ -482,6 +521,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         element: () => (
           <Host>
             <TagFormDialog
+              onReread={noop}
               target={{ mode: 'create', scope: 'media' }}
               tags={[tag(50, 'Breakfast', 2)]}
               onClose={noop}
@@ -496,6 +536,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         element: () => (
           <Host>
             <TagFormDialog
+              onReread={noop}
               target={{ mode: 'edit', tag: tag(50, 'Breakfast', 2), focus: 'name' }}
               tags={[tag(50, 'Breakfast', 2)]}
               onClose={noop}
@@ -533,7 +574,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         name: 'new playlist dialog',
         element: () => (
           <Host>
-            <NewPlaylistDialog open onClose={noop} />
+            <NewPlaylistDialog onReread={noop} open onClose={noop} />
           </Host>
         ),
       },
@@ -791,7 +832,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
       },
     ],
   },
-  'features/shared/useLeaveGuard.tsx': {
+  'shell/LeaveDialog.tsx': {
     scans: [
       {
         dialog: 'LeaveDialog',
@@ -820,7 +861,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         serve: serveLists,
         element: () => (
           <Host>
-            <CreateScheduleDialog open onClose={noop} />
+            <CreateScheduleDialog onReread={noop} open onClose={noop} />
           </Host>
         ),
       },
@@ -834,6 +875,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         element: () => (
           <Host>
             <DeleteScheduleDialog
+              onReread={noop}
               schedule={{ id: ID(1), name: 'Schedule 1' }}
               onClose={noop}
               onDeleted={noop}
@@ -852,7 +894,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         serve: serveLists,
         element: () => (
           <Host>
-            <CreateLayoutDialog open onClose={noop} />
+            <CreateLayoutDialog onReread={noop} open onClose={noop} />
           </Host>
         ),
       },
@@ -866,6 +908,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         element: () => (
           <Host>
             <DeleteLayoutDialog
+              onReread={noop}
               layout={{ id: ID(1), name: 'Layout 1' }}
               onClose={noop}
               onDeleted={noop}
@@ -883,7 +926,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         name: 'create app dialog',
         element: () => (
           <Host>
-            <CreateAppDialog open onClose={noop} />
+            <CreateAppDialog onReread={noop} open onClose={noop} />
           </Host>
         ),
       },
@@ -897,6 +940,7 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
         element: () => (
           <Host>
             <DeleteAppDialog
+              onReread={noop}
               app={app(1) satisfies AppDto}
               onClose={noop}
               onDeleted={noop}

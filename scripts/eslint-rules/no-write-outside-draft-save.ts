@@ -1,5 +1,5 @@
 // FCX-03, FCX-04 (adoption plan sections 1.7 and 2.5, step 41): a portal file does not save a
-// draft, or guard leaving one, by hand. A form that calls an API write itself has to keep, by
+// draft by hand. A form that calls an API write itself has to keep, by
 // hand, a busy flag, the lock on its fields while the save is on its way, the rule that the
 // answer settles only what was sent (FCX-03) and leave protection until the answer (FCX-04);
 // useDraftSave (apps/portal/src/hooks/useDraftSave.ts) keeps all of them once, with its own
@@ -11,12 +11,11 @@
 //     (`.then(api.patchX)`), held in a name (`const save = api.patchX`) or taken out
 //     (`const { patchX } = api`). A write is every
 //     endpoint that is not a read (`get*`, `list*`) and not one of ACTIONS_WITHOUT_A_DRAFT, so a
-//     new endpoint is a draft write until it is listed there;
-//   - a call of `useLeaveGuard`, the leave guard an editor kept by hand;
-//   - `OWN_LEAVE_GUARD_UNTIL_MOVED`, the marker an editor gives EditorPage while it still does.
-// The files that have not moved yet are DRAFT_SAVE_BATCHES (scripts/lib/draft-save-map.ts), which
-// eslint.config.js leaves out of the rule; scripts/lib/draft-save-lint.test.ts fails an entry
-// whose file has nothing left to report. Not seen: a write reached through a wrapper of another
+//     new endpoint is a draft write until it is listed there.
+// Since step 41a every portal file is on the hook: the leave guard an editor kept by hand
+// (`useLeaveGuard`) and the marker it gave EditorPage meanwhile are gone, and
+// scripts/lib/draft-save-lint.test.ts fails any report of this rule in the portal and any entry in
+// DRAFT_SAVE_BATCHES (scripts/lib/draft-save-map.ts). Not seen: a write reached through a wrapper of another
 // file (`folders.createFolder(name)`: the wrapper itself is reported), `api[name]` with a name
 // computed at run time, a request sent through `apiClient.request` directly, and a busy flag set
 // by hand beside a write that does go through the hook.
@@ -55,8 +54,6 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
 ];
 
 const HOOK = 'useDraftSave';
-const OWN_GUARD = 'useLeaveGuard';
-const UNMOVED_MARKER = 'OWN_LEAVE_GUARD_UNTIL_MOVED';
 
 /** Whether the endpoint `name` saves a draft: not a read, and not an action without one. */
 export function isDraftWrite(name: string): boolean {
@@ -68,28 +65,20 @@ export default createRule({
   meta: {
     type: 'problem',
     docs: {
-      description:
-        'Disallow saving a draft in the portal outside useDraftSave, and a leave guard kept by hand',
+      description: 'Disallow saving a draft in the portal outside useDraftSave',
     },
     schema: [],
     messages: {
       writeOutside:
-        '{{write}}() saves a draft outside useDraftSave. Call useDraftSave (apps/portal/src/hooks/useDraftSave.ts) in the component that renders the <EditorPage> (for a dialog, in the dialog) and write this call in its `save` option: `save: ({ draft, base, value }) => {{write}}(...)`. Give the result to <EditorPage drafts={[form]}> (for a dialog, to <Dialog drafts={[form]}> or the `drafts` of a picker, never a hand-set `busy`) and to the form, which shows `form.draft`, changes it with `form.edit(next)`, sends it with `form.submit(value)` and shows `form.pending`, `form.locked` and `form.failure`. The hook keeps the pending state, so there is no busy flag to set; it takes no input while the save is on its way and settles only the draft that was sent (FCX-03), and EditorPage or Dialog keeps leave protection on until the answer (FCX-04). An action that sends no draft (a delete, a revoke, a push) is listed in ACTIONS_WITHOUT_A_DRAFT of scripts/eslint-rules/no-write-outside-draft-save.ts.',
-      ownGuard:
-        'useLeaveGuard() is leave protection kept by hand: it is on only while this file remembers to say so, and FCX-04 was an editor that dropped it before its save had answered. Call useDraftSave (apps/portal/src/hooks/useDraftSave.ts) and give its result to <EditorPage drafts={[form]}>, which asks before leaving while the draft has unsaved changes or its save has not answered. After a deletion, `form.release()` lets the next navigation through.',
-      unmovedMarker:
-        "OWN_LEAVE_GUARD_UNTIL_MOVED is only for the editors that have not moved to useDraftSave yet, the files of DRAFT_SAVE_BATCHES (scripts/lib/draft-save-map.ts). Give <EditorPage> the results of the page's useDraftSave calls, `drafts={[form]}`, or NOTHING_TO_SAVE (apps/portal/src/hooks/useDraftSave.ts) for a frame that edits nothing.",
+        '{{write}}() saves a draft outside useDraftSave. Call useDraftSave (apps/portal/src/hooks/useDraftSave.ts) in the component that renders the <EditorPage> (for a dialog, in the dialog) and write this call in its `save` option: `save: ({ draft, base, value }) => {{write}}(...)`. Give the result to <EditorPage drafts={[form]}> (for a dialog, to <Dialog drafts={[form]}> or the `drafts` of a picker, never a hand-set `busy`) and to the form, which shows `form.draft`, changes it with `form.edit(next)`, sends it with `form.submit(value)` and shows `form.pending`, `form.locked` and, through <WriteErrorNotice failure={form.failure}> (apps/portal/src/ui/WriteErrorNotice.tsx), `form.failure`; its `reread` option reads the object or the list again after an answer that was lost (SCR-11). The hook keeps the pending state, so there is no busy flag to set; it takes no input while the save is on its way and settles only the draft that was sent (FCX-03), and EditorPage or Dialog keeps leave protection on until the answer (FCX-04). An action that sends no draft (a delete, a revoke, a push) is listed in ACTIONS_WITHOUT_A_DRAFT of scripts/eslint-rules/no-write-outside-draft-save.ts.',
     },
   },
   defaultOptions: [],
   create(context) {
     const source = context.sourceCode;
-    // Local names of the endpoints object, the hook and the guard, with any alias they are
-    // imported under.
+    // Local names of the endpoints object and the hook, with any alias they are imported under.
     const apiNames = new Set(['api']);
     const hookNames = new Set([HOOK]);
-    const guardNames = new Set([OWN_GUARD]);
-    const markerNames = new Set([UNMOVED_MARKER]);
 
     /** Whether the name `node` is an import of this file, not a variable that happens to share it. */
     function isImported(node: TSESTree.Identifier): boolean {
@@ -165,8 +154,6 @@ export default createRule({
           node.imported.type === AST_NODE_TYPES.Identifier ? node.imported.name : undefined;
         if (imported === 'api') apiNames.add(node.local.name);
         if (imported === HOOK) hookNames.add(node.local.name);
-        if (imported === OWN_GUARD) guardNames.add(node.local.name);
-        if (imported === UNMOVED_MARKER) markerNames.add(node.local.name);
       },
       // api.patchX, api['patchX'], client.api.patchX: called, handed on or held in a name.
       MemberExpression(node) {
@@ -182,17 +169,6 @@ export default createRule({
           const name = propertyKey(property);
           if (name !== undefined) reportWrite(property, name);
         }
-      },
-      CallExpression(node) {
-        if (isNamed(node.callee, guardNames)) context.report({ node, messageId: 'ownGuard' });
-      },
-      Identifier(node) {
-        if (!markerNames.has(node.name) || !isUse(node)) return;
-        context.report({ node, messageId: 'unmovedMarker' });
-      },
-      JSXIdentifier(node) {
-        // Never a JSX name today; here so that the marker cannot hide as one.
-        if (markerNames.has(node.name)) context.report({ node, messageId: 'unmovedMarker' });
       },
     };
   },
@@ -225,29 +201,4 @@ function propertyKey(property: TSESTree.Property): string | undefined {
   return key.type === AST_NODE_TYPES.Literal && typeof key.value === 'string'
     ? key.value
     : undefined;
-}
-
-/**
- * Whether the name `node` is used as a value: read where it stands, not imported, exported by
- * name, declared, or named in a type (`typeof MARKER`).
- */
-function isUse(node: TSESTree.Identifier): boolean {
-  const parent = node.parent;
-  if (
-    parent.type === AST_NODE_TYPES.ImportSpecifier ||
-    parent.type === AST_NODE_TYPES.ExportSpecifier ||
-    parent.type === AST_NODE_TYPES.TSTypeQuery ||
-    parent.type === AST_NODE_TYPES.TSQualifiedName
-  ) {
-    return false;
-  }
-  if (parent.type === AST_NODE_TYPES.VariableDeclarator && parent.id === node) return false;
-  // A property or a key of that name is another thing: `x.OWN_...`, `{ OWN_...: 1 }`.
-  if (parent.type === AST_NODE_TYPES.MemberExpression && parent.property === node) {
-    return parent.computed;
-  }
-  if (parent.type === AST_NODE_TYPES.Property && parent.key === node && !parent.shorthand) {
-    return parent.computed;
-  }
-  return true;
 }

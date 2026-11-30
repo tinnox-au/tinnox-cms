@@ -2,6 +2,7 @@ import type { DisplayDto } from '@tinnox/contracts';
 import { isApiRequestError } from '../../../api/client.ts';
 import { bulkFailureTitle, type BulkFailure } from '../../../lib/bulkOutcome.ts';
 import { assignedDoneText } from '../../../lib/screensList.ts';
+import { bulkWords, isWriteUnconfirmed, rereadOf } from '../../../lib/writeFailure.ts';
 import { RefreshCw } from '../../../ui/icons.ts';
 import { Banner, Button } from '../../../ui/index.ts';
 
@@ -80,12 +81,16 @@ export function AssignFailureNotice({
 }: AssignFailureNoticeProps) {
   const { playlist, failed, doneCount, total } = failure;
   const done = assignedDoneText(playlist?.name ?? null, doneCount);
+  // A screen whose answer was lost may have changed: never "not updated" for it (SCR-11).
+  const words = bulkWords(bulkFailureTitle(failed.length, total, 'screen', 'updated'), 'screens');
+  const lost = failed.find(({ error }) => isWriteUnconfirmed(error));
+  const unsure = lost !== undefined;
   return (
     <div data-testid="screens-assign-failures">
       <Banner
         tone="danger"
         live="assertive"
-        title={bulkFailureTitle(failed.length, total, 'screen', 'updated')}
+        title={unsure ? words.unconfirmed : words.refused}
         onDismiss={retrying ? undefined : onDismiss}
         actions={
           <Button
@@ -102,7 +107,11 @@ export function AssignFailureNotice({
         <p>{done}</p>
         <ul className="tx-screens-failures">
           {failed.map(({ item, error }) => {
-            const { message, code } = describe(error);
+            const described = describe(error);
+            const message = isWriteUnconfirmed(error)
+              ? 'could not be confirmed; the server may or may not have changed it.'
+              : described.message;
+            const { code } = described;
             return (
               <li key={item.id}>
                 <span className="tx-strong tx-break">{item.name}</span>: {message}{' '}
@@ -111,6 +120,7 @@ export function AssignFailureNotice({
             );
           })}
         </ul>
+        {lost !== undefined && <p>{rereadOf(words, lost.error)}</p>}
       </Banner>
     </div>
   );

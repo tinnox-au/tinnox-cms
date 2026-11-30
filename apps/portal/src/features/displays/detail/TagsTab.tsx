@@ -1,6 +1,7 @@
 import type { DraftSave } from '../../../hooks/useDraftSave.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
-import { Button, ErrorNotice, Field } from '../../../ui/index.ts';
+import { savedWords } from '../../../lib/writeFailure.ts';
+import { Button, WriteErrorNotice, Field } from '../../../ui/index.ts';
 import { TagPicker, type NewTagForm, type TagsResource } from '../../shared/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 
@@ -42,13 +43,11 @@ export function TagsTab({ tags, form, create }: TagsTabProps) {
         Tags group screens, so the screens list can be filtered by them. They change nothing on the
         screen.
       </p>
-      {form.failure !== null && (
-        <ErrorNotice
-          error={form.failure.error}
-          title="The tags were not saved"
-          onDismiss={form.dismissFailure}
-        />
-      )}
+      <WriteErrorNotice
+        failure={form.failure}
+        {...savedWords('The tags were not saved', 'The screen')}
+        onDismiss={form.dismissFailure}
+      />
       <Field label="Tags of this screen">
         {(control) => (
           <TagPicker

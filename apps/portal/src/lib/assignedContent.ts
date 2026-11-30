@@ -4,6 +4,7 @@
  * that names, links or compares a screen's content needs no branch per kind.
  */
 import type { DisplayDto, PushPlanRow } from '@tinnox/contracts';
+import { patchOf, type ChangedFields } from './patchOf.ts';
 
 export type ContentKind = 'playlist' | 'schedule' | 'layout';
 
@@ -65,4 +66,70 @@ export function anyHasOtherContent(
     const kind = assignedContent(display)?.kind;
     return kind === 'schedule' || kind === 'layout';
   });
+}
+
+type Assigned = Pick<DisplayDto, 'assignedPlaylist' | 'assignedSchedule' | 'assignedLayout'>;
+
+/** The three assignment ids of `PATCH /api/displays/:id`. */
+interface AssignmentFields {
+  readonly assignedPlaylistId: string | null;
+  readonly assignedScheduleId: string | null;
+  readonly assignedLayoutId: string | null;
+}
+
+const NOTHING_ASSIGNED: AssignmentFields = {
+  assignedPlaylistId: null,
+  assignedScheduleId: null,
+  assignedLayoutId: null,
+};
+
+/**
+ * The body that assigns the playlist `playlistId` to the screen, or null for none, or null when
+ * the screen has that already. Null removes a playlist only: a schedule or a layout stays.
+ */
+export function playlistAssignmentPatch(
+  display: Assigned,
+  playlistId: string | null,
+): ChangedFields<Pick<AssignmentFields, 'assignedPlaylistId'>> | null {
+  return patchOf(
+    { assignedPlaylistId: display.assignedPlaylist?.id ?? null },
+    { assignedPlaylistId: playlistId },
+  );
+}
+
+/**
+ * The body that assigns `next` to the screen, or null when the screen has it already (D24: only
+ * what changed is sent). A playlist, a schedule or a layout is sent alone, compared with what the
+ * screen has of that kind: the API clears the other two kinds when it is sent one id (the
+ * contract), so the body is the one key the person picked. Null ("Remove content") clears the
+ * kind the screen has, whichever it is.
+ */
+export function assignmentPatch(
+  display: Assigned,
+  next: Pick<ContentRef, 'kind' | 'id'> | null,
+): ChangedFields<AssignmentFields> | null {
+  if (next === null) {
+    return patchOf(
+      {
+        assignedPlaylistId: display.assignedPlaylist?.id ?? null,
+        assignedScheduleId: display.assignedSchedule?.id ?? null,
+        assignedLayoutId: display.assignedLayout?.id ?? null,
+      },
+      NOTHING_ASSIGNED,
+    );
+  }
+  switch (next.kind) {
+    case 'playlist':
+      return playlistAssignmentPatch(display, next.id);
+    case 'schedule':
+      return patchOf(
+        { assignedScheduleId: display.assignedSchedule?.id ?? null },
+        { assignedScheduleId: next.id },
+      );
+    case 'layout':
+      return patchOf(
+        { assignedLayoutId: display.assignedLayout?.id ?? null },
+        { assignedLayoutId: next.id },
+      );
+  }
 }

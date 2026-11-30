@@ -9,8 +9,10 @@ import {
   CONTENT_KIND_LABEL,
   CONTENT_REPLACED_NOTE,
   contentHref,
+  playlistAssignmentPatch,
 } from '../../../lib/assignedContent.ts';
 import { runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
+import { sendChanges } from '../../../lib/patchOf.ts';
 import {
   applyListView,
   countLabel,
@@ -42,6 +44,12 @@ import {
   type ScreenStatusFilter,
 } from '../../../lib/screensList.ts';
 import { revokeOutcomeText } from '../../../lib/screenDetail.ts';
+import {
+  isWriteUnconfirmed,
+  writeFailureOf,
+  type SaveFailure,
+  type WriteErrorWords,
+} from '../../../lib/writeFailure.ts';
 import { pruneSelection, selectedRows, setMany, toggleOne } from '../../../lib/selection.ts';
 import { matchesTagFilter } from '../../../lib/tagColours.ts';
 import {
@@ -65,6 +73,7 @@ import {
   DataTable,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   IconButton,
   NameCell,
   Pagination,
@@ -116,8 +125,8 @@ interface AssignState {
 
 /** What the last assignment left to show: a refusal in the dialog, or the failure notice. */
 interface AssignDraft {
-  /** One screen was refused: shown in the dialog, which stays open. */
-  readonly dialogError: unknown;
+  /** One screen was refused, or its answer lost: shown in the dialog, which stays open. */
+  readonly dialogFailure: SaveFailure | null;
   /** Several screens, some refused: the notice above the list, with "Try again". */
   readonly failure: AssignFailure | null;
 }
@@ -135,7 +144,7 @@ interface AssignRun {
 
 type AssignOutcome = BulkOutcome<DisplayDto, DisplayDto>;
 
-const NO_ASSIGN_RESULT: AssignDraft = { dialogError: null, failure: null };
+const NO_ASSIGN_RESULT: AssignDraft = { dialogFailure: null, failure: null };
 const assignResultOf = (stored: AssignDraft) => stored;
 const nothingUnsaved = () => false;
 
@@ -144,16 +153,16 @@ function afterAssign(outcome: AssignOutcome, run: AssignRun): AssignDraft {
   if (run.retryOf !== null) {
     const doneCount = run.retryOf.doneCount + outcome.done.length;
     return {
-      dialogError: null,
+      dialogFailure: null,
       failure:
         outcome.failed.length === 0 ? null : { ...run.retryOf, failed: outcome.failed, doneCount },
     };
   }
   const first = outcome.failed[0];
   if (first === undefined) return NO_ASSIGN_RESULT;
-  if (run.single) return { dialogError: first.error, failure: null };
+  if (run.single) return { dialogFailure: writeFailureOf(first.error), failure: null };
   return {
-    dialogError: null,
+    dialogFailure: null,
     failure: {
       playlist: run.playlist,
       failed: outcome.failed,
@@ -179,6 +188,14 @@ interface RevokeOutcome {
   /** What the revocation did, from revokeOutcomeText. */
   readonly text: string;
 }
+
+/** What the picker says of an assignment to one screen that did not go through. */
+const ASSIGN_WORDS: WriteErrorWords = {
+  refused: 'The playlist was not assigned',
+  unconfirmed: 'The assignment could not be confirmed',
+  reread:
+    'The list of screens is read again and shows what is assigned now: check it before you assign again.',
+};
 
 function rowId(row: ScreenRow): string {
   return row.display.id;
@@ -236,15 +253,22 @@ export function ScreensList() {
     guard: 'pending',
     save: ({ value }: Submitted<AssignDraft, AssignDraft, AssignRun>) =>
       runInSequence(value.todo, (display) =>
-        api.patchDisplay(display.id, { assignedPlaylistId: value.playlist?.id ?? null }),
+        sendChanges(
+          playlistAssignmentPatch(display, value.playlist?.id ?? null),
+          (patch) => api.patchDisplay(display.id, patch),
+          display,
+        ),
       ),
     draftAfterSave: (outcome, { value }) => afterAssign(outcome, value),
     // What is waiting to be pushed has changed, also when the page was left.
     onSavedAnywhere: (outcome) => {
-      if (outcome.done.length > 0) refreshPush();
+      const unsure = outcome.failed.some((failure) => isWriteUnconfirmed(failure.error));
+      if (outcome.done.length > 0 || unsure) refreshPush();
     },
     onSaved: (outcome, { value }) => {
       if (outcome.done.length > 0) mergeDisplays(outcome.done.map((entry) => entry.result));
+      // A screen whose answer was lost may have changed too: the list is read again (SCR-11).
+      if (outcome.failed.some((failure) => isWriteUnconfirmed(failure.error))) reloadDisplays();
       const { playlist } = value;
       if (value.retryOf !== null) {
         if (outcome.failed.length > 0) return;
@@ -285,6 +309,8 @@ export function ScreensList() {
         { detail: assignedDetail(playlist?.name ?? null, outcome.done.length) },
       );
     },
+    // Each screen's failure is part of the answer; this is for a run that could not finish.
+    reread: reloadDisplays,
   });
   const assignFailure = assignment.draft.failure;
   const [tagsDialog, setTagsDialog] = useState<TagsState>({ open: false, targets: [] });
@@ -294,9 +320,9 @@ export function ScreensList() {
   const [bulkDeleteTargets, setBulkDeleteTargets] = useState<readonly ScreenToDelete[] | null>(
     null,
   );
-  const [revokeError, setRevokeError] = useState<{
+  const [revokeFailure, setRevokeFailure] = useState<{
     readonly name: string;
-    readonly error: unknown;
+    readonly failure: SaveFailure;
   } | null>(null);
 
   const displayList = displays.status === 'ready' ? displays.data : null;
@@ -394,7 +420,7 @@ export function ScreensList() {
     if (targets.length === 0) return;
     setAssign({ open: true, targets });
     // A refusal shown in the dialog before goes with the opening it was about.
-    assignment.edit({ ...assignment.draft, dialogError: null });
+    assignment.edit({ ...assignment.draft, dialogFailure: null });
   };
 
   const confirmAssign = (playlist: PlaylistSummaryDto | null) => {
@@ -451,7 +477,7 @@ export function ScreensList() {
     const target = revoke.target;
     if (target === null || revoke.busy) return;
     setRevoke((state) => ({ ...state, busy: true }));
-    setRevokeError(null);
+    setRevokeFailure(null);
     setRevokeOutcome(null);
     api
       .revokePlayer(target.id)
@@ -464,7 +490,13 @@ export function ScreensList() {
         reloadStatuses();
       })
       .catch((error: unknown) => {
-        setRevokeError({ name: target.name, error });
+        const failure = writeFailureOf(error);
+        setRevokeFailure({ name: target.name, failure });
+        // The player may or may not have been revoked: the list says which (SCR-11).
+        if (failure.kind === 'unconfirmed') {
+          reloadDisplays();
+          reloadStatuses();
+        }
       })
       .finally(() => {
         setRevoke((state) => ({ ...state, open: false, busy: false }));
@@ -826,12 +858,14 @@ export function ScreensList() {
             onDismiss={assignment.discard}
           />
         )}
-        {revokeError !== null && (
-          <ErrorNotice
-            error={revokeError.error}
-            title={`The player of ${revokeError.name} was not revoked`}
+        {revokeFailure !== null && (
+          <WriteErrorNotice
+            failure={revokeFailure.failure}
+            refused={`The player of ${revokeFailure.name} was not revoked`}
+            unconfirmed={`Revoking the player of ${revokeFailure.name} could not be confirmed`}
+            reread="The list is read again: check whether the screen still has a player before you revoke it again."
             onDismiss={() => {
-              setRevokeError(null);
+              setRevokeFailure(null);
             }}
           />
         )}
@@ -1107,8 +1141,8 @@ export function ScreensList() {
                 : 'Every chosen screen has this playlist'
           }
           drafts={[assignment]}
-          error={assignment.draft.dialogError}
-          errorTitle="The playlist was not assigned"
+          failure={assignment.draft.dialogFailure}
+          failureWords={ASSIGN_WORDS}
           onConfirm={confirmAssign}
           testId="screens-assign"
         />

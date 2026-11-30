@@ -1,5 +1,6 @@
 import type { MediaDto } from '@tinnox/contracts';
 import { isFinished, type UploadEntry } from './uploadQueue.ts';
+import type { SaveFailure, WriteErrorWords } from './writeFailure.ts';
 
 /**
  * How the Add media dialog reads the M0 upload queue (`uploadQueue.ts`): progress, counts,
@@ -27,8 +28,10 @@ export interface UploadSummary {
   readonly uploading: number;
   /** Accepted by the server (their check may still be running). */
   readonly done: number;
-  /** Refused by the server, lost on the way, or never sent (empty, over the limit). */
+  /** Refused by the server, or never sent (empty, over the limit). */
   readonly problems: number;
+  /** Their answer was lost: the server may have stored them (UTX-04, D21). */
+  readonly unconfirmed: number;
   readonly cancelled: number;
   /** `queued + uploading`: what is still to happen. */
   readonly active: number;
@@ -39,12 +42,14 @@ export function summariseUploads(entries: readonly UploadEntry[]): UploadSummary
   let uploading = 0;
   let done = 0;
   let problems = 0;
+  let unconfirmed = 0;
   let cancelled = 0;
   for (const entry of entries) {
     if (entry.status === 'queued') queued += 1;
     else if (entry.status === 'uploading') uploading += 1;
     else if (entry.status === 'done') done += 1;
     else if (entry.status === 'cancelled') cancelled += 1;
+    else if (entry.status === 'unconfirmed') unconfirmed += 1;
     else problems += 1;
   }
   return {
@@ -53,6 +58,7 @@ export function summariseUploads(entries: readonly UploadEntry[]): UploadSummary
     uploading,
     done,
     problems,
+    unconfirmed,
     cancelled,
     active: queued + uploading,
   };
@@ -86,6 +92,7 @@ export function uploadFooterText(
   const parts: string[] = [`${verdicts.ready} of ${summary.total} ready`];
   if (verdicts.checking > 0) parts.push(`${verdicts.checking} being checked`);
   if (verdicts.failed > 0) parts.push(`${verdicts.failed} failed the check`);
+  if (summary.unconfirmed > 0) parts.push(`${summary.unconfirmed} unconfirmed`);
   if (summary.problems > 0) parts.push(`${summary.problems} not uploaded`);
   if (summary.cancelled > 0) parts.push(`${summary.cancelled} cancelled`);
   return parts.join(' · ');
@@ -103,16 +110,22 @@ export interface BackgroundUploads {
  */
 export function backgroundUploads(summary: UploadSummary): BackgroundUploads | null {
   if (summary.active > 0) return { tone: 'busy', label: uploadingLabel(summary) };
+  const parts: string[] = [];
   if (summary.problems > 0) {
-    return {
-      tone: 'warn',
-      label:
-        summary.problems === 1
-          ? '1 upload did not complete'
-          : `${summary.problems} uploads did not complete`,
-    };
+    parts.push(
+      summary.problems === 1
+        ? '1 upload did not complete'
+        : `${summary.problems} uploads did not complete`,
+    );
   }
-  return null;
+  if (summary.unconfirmed > 0) {
+    parts.push(
+      summary.unconfirmed === 1
+        ? '1 upload could not be confirmed'
+        : `${summary.unconfirmed} uploads could not be confirmed`,
+    );
+  }
+  return parts.length === 0 ? null : { tone: 'warn', label: parts.join(' · ') };
 }
 
 /**
@@ -129,6 +142,22 @@ export function backgroundFinishedToast(summary: UploadSummary): {
   readonly message: string;
 } | null {
   if (summary.active > 0 || summary.total === 0) return null;
+  // An upload whose answer was lost may be in the library: never "did not complete".
+  if (summary.unconfirmed > 0) {
+    const ended = summary.done + summary.problems + summary.unconfirmed;
+    const unconfirmed =
+      ended === 1
+        ? 'The upload could not be confirmed'
+        : `${summary.unconfirmed} of ${ended} uploads could not be confirmed`;
+    // Uploads that were refused are still said: the unconfirmed ones do not hide them.
+    return {
+      tone: 'warn',
+      message:
+        summary.problems > 0
+          ? `${unconfirmed} · ${summary.problems} did not complete`
+          : unconfirmed,
+    };
+  }
   if (summary.problems > 0) {
     return {
       tone: 'warn',
@@ -205,3 +234,18 @@ export function countVerdicts(
 export function dragHasFiles(types: readonly string[] | null | undefined): boolean {
   return types !== null && types !== undefined && Array.from(types).includes('Files');
 }
+
+/** The failure of one row of the queue, for WriteErrorNotice: refused, or unconfirmed (D21). */
+export function uploadFailure(entry: Pick<UploadEntry, 'status' | 'error'>): SaveFailure | null {
+  if (entry.status === 'failed') return { kind: 'refused', error: entry.error };
+  if (entry.status === 'unconfirmed') return { kind: 'unconfirmed', error: entry.error };
+  return null;
+}
+
+/** What a row of the queue says when its upload did not go through. */
+export const UPLOAD_WORDS: WriteErrorWords = {
+  refused: 'Upload failed',
+  unconfirmed: 'The upload could not be confirmed',
+  reread:
+    'The library is read again: look for the file there before you upload it again, or it will be there twice.',
+};

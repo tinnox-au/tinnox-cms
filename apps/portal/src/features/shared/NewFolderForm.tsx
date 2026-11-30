@@ -1,9 +1,13 @@
 import { useEffect, useId, useState } from 'react';
 import { folderNameProblem } from '../../lib/folderChoice.ts';
 import { CircleExclamationPoint } from '../../ui/icons.ts';
-import { Button, ErrorNotice, Icon, TextInput } from '../../ui/index.ts';
+import { createdWords } from '../../lib/writeFailure.ts';
+import { Button, Icon, TextInput, WriteErrorNotice } from '../../ui/index.ts';
 import './shared.css';
 import type { FoldersResource, NewFolderForm as NewFolder } from './useFolders.ts';
+
+// The folder may or may not exist after a lost answer: useNewFolder reads the folders again.
+const CREATE_WORDS = createdWords('The folder was not created', 'folder', 'The list of folders');
 
 export interface NewFolderFormProps {
   readonly folders: FoldersResource;
@@ -122,13 +126,7 @@ export function NewFolderForm({
           <span>{problem}</span>
         </p>
       )}
-      {form.failure !== null && (
-        <ErrorNotice
-          error={form.failure.error}
-          title="The folder was not created"
-          onDismiss={form.dismissFailure}
-        />
-      )}
+      <WriteErrorNotice failure={form.failure} {...CREATE_WORDS} onDismiss={form.dismissFailure} />
     </div>
   );
 }

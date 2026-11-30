@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { releaseAll } from '../../../hooks/useDraftSave.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
+import { writeFailureOf } from '../../../lib/writeFailure.ts';
 import {
   endPairingWords,
   revokeOutcomeText,
@@ -102,6 +103,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
       setClaim(answer);
       afterPlayerChange();
     },
+    onReread: afterPlayerChange,
     readOnly,
   });
   const dirty = drafts.forms.some((draft) => draft.dirty);
@@ -121,12 +123,12 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   const paired = display.player !== null;
   const [revoke, setRevoke] = useState<RevokeState | null>(null);
   const askRevoke = (origin: RevokeOrigin) => {
-    setRevoke({ origin, confirming: true, busy: false, error: null, result: null });
+    setRevoke({ origin, confirming: true, busy: false, failure: null, result: null });
   };
   const runRevoke = () => {
     if (revoke === null || revoke.busy) return;
     const origin = revoke.origin;
-    setRevoke({ origin, confirming: true, busy: true, error: null, result: null });
+    setRevoke({ origin, confirming: true, busy: true, failure: null, result: null });
     api
       .revokePlayer(display.id)
       .then((result) => {
@@ -134,13 +136,16 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
           origin,
           confirming: false,
           busy: false,
-          error: null,
+          failure: null,
           result: revokeOutcomeText(result.revokedRegistrationId, result.cancelledPairingCount),
         });
         afterPlayerChange();
       })
       .catch((error: unknown) => {
-        setRevoke({ origin, confirming: false, busy: false, error, result: null });
+        const failure = writeFailureOf(error);
+        setRevoke({ origin, confirming: false, busy: false, failure, result: null });
+        // The player may or may not have been revoked: the screen says which (SCR-11).
+        if (failure.kind === 'unconfirmed') afterPlayerChange();
       });
   };
   const dismissRevoke = () => {

@@ -3,7 +3,7 @@ import type {
   MediaDto,
   PlaylistDto,
   PlaylistItemInput,
-  PlaylistReplace,
+  PlaylistInput,
   PlaylistSummaryDto,
 } from '@tinnox/contracts';
 import { countOf, type BulkOutcome } from './bulkOutcome.ts';
@@ -42,7 +42,7 @@ export function playlistWithMediaAppended(
   playlist: Pick<PlaylistDto, 'name' | 'items'>,
   media: Pick<MediaDto, 'id' | 'kind' | 'defaultDurationMs'>,
   limits: DurationLimits,
-): PlaylistReplace {
+): PlaylistInput {
   const existing = [...playlist.items]
     .sort((a, b) => a.position - b.position)
     .map((item): PlaylistItemInput =>

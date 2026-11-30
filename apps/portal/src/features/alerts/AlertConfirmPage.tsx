@@ -4,11 +4,23 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDocumentTitle } from '../../shell/useDocumentTitle.ts';
 import { Wordmark } from '../../shell/Wordmark.tsx';
-import { Banner, ErrorNotice, Spinner } from '../../ui/index.ts';
+import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../lib/writeFailure.ts';
+import { Banner, Spinner, WriteErrorNotice } from '../../ui/index.ts';
 
 type Outcome =
   | { readonly kind: 'checking' | 'confirmed' | 'invalid' }
-  | { readonly kind: 'error'; readonly error: unknown };
+  | { readonly kind: 'error'; readonly failure: SaveFailure };
+
+/**
+ * What the page says when the confirmation did not go through. Sending the link again is safe
+ * after a lost answer too: a link that was used is answered as not valid any more, and the page
+ * then says nothing more is needed.
+ */
+const CONFIRM_WORDS: WriteErrorWords = {
+  refused: 'The address was not confirmed',
+  unconfirmed: 'Turning on alerts could not be confirmed',
+  reread: 'Try again: if the link was used already, the page says so, and nothing more is needed.',
+};
 
 /**
  * `/alerts/confirm#<token>` (docs/portal-v2/stage-c-alerts.md section 6): the link in the
@@ -30,7 +42,9 @@ export function AlertConfirmPage() {
       (error: unknown) => {
         // 404: unknown, used or expired; 400: not a token at all.
         const invalid = isApiRequestError(error) && (error.status === 404 || error.status === 400);
-        setOutcome(invalid ? { kind: 'invalid' } : { kind: 'error', error });
+        setOutcome(
+          invalid ? { kind: 'invalid' } : { kind: 'error', failure: writeFailureOf(error) },
+        );
       },
     );
   }, [token]);
@@ -64,9 +78,10 @@ export function AlertConfirmPage() {
           </Banner>
         )}
         {outcome.kind === 'error' && (
-          <ErrorNotice
-            error={outcome.error}
-            title="The address could not be confirmed"
+          <WriteErrorNotice
+            failure={outcome.failure}
+            {...CONFIRM_WORDS}
+            repeatable
             onRetry={() => {
               setOutcome({ kind: 'checking' });
               post();

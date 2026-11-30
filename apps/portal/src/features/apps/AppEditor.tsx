@@ -6,7 +6,6 @@ import {
   TICKER_SPEEDS,
   type AppContent,
   type AppDto,
-  type AppPatch,
 } from '@tinnox/contracts';
 import { useCallback, useId, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,6 +13,7 @@ import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
+import { laterOf, useReread } from '../../hooks/useReread.ts';
 import {
   APP_FIELD_LABELS,
   APP_TYPE_LABELS,
@@ -31,11 +31,14 @@ import {
   usedInLabel,
   validateAppDraft,
   type AppDraft,
+  type AppFields,
   type AppErrors,
 } from '../../lib/apps.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { INCOMPLETE_DATE_TIME } from '../../lib/mediaDetailDraft.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
+import type { ChangedFields } from '../../lib/patchOf.ts';
+import { savedWords } from '../../lib/writeFailure.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
@@ -44,7 +47,7 @@ import {
   Button,
   Card,
   cx,
-  ErrorNotice,
+  WriteErrorNotice,
   Fact,
   Facts,
   Field,
@@ -103,6 +106,12 @@ export function AppEditor({ initial }: AppEditorProps) {
 
   const [saved, setSaved] = useState(initial);
   const [errors, setErrors] = useState<AppErrors>(NO_APP_ERRORS);
+  const reread = useReread(
+    useCallback((signal: AbortSignal) => api.getApp(initial.id, signal), [initial.id]),
+    useCallback((fresh: AppDto) => {
+      setSaved((held) => laterOf(held, fresh));
+    }, []),
+  );
   // The draft, its save and the leave protection: while the save is on its way nothing changes
   // the draft, and leaving asks until it has answered (FCX-03, FCX-04).
   const form = useDraftSave({
@@ -111,7 +120,9 @@ export function AppEditor({ initial }: AppEditorProps) {
     draftOf: appDraftFromDto,
     isDirty: appIsDirty,
     readOnly,
-    save: ({ base, value }: Submitted<AppDto, AppDraft, AppPatch>) => api.patchApp(base.id, value),
+    // The fields that changed only (validateAppDraft, through patchOf: EAX-07, D24).
+    save: ({ base, value }: Submitted<AppDto, AppDraft, ChangedFields<AppFields>>) =>
+      api.patchApp(base.id, value),
     // Playlists holding the app now differ from what their screens were pushed, also when the
     // page was left meanwhile.
     onSavedAnywhere: push.refresh,
@@ -124,6 +135,7 @@ export function AppEditor({ initial }: AppEditorProps) {
         setErrors(appErrorsFromApi(error.details));
       }
     },
+    reread,
   });
   const { draft, dirty, locked } = form;
   const saving = form.pending;
@@ -629,13 +641,11 @@ export function AppEditor({ initial }: AppEditorProps) {
               aria-busy={saving || undefined}
               data-testid="app-editor-form"
             >
-              {form.failure !== null && (
-                <ErrorNotice
-                  error={form.failure.error}
-                  title="The changes were not saved"
-                  onDismiss={form.dismissFailure}
-                />
-              )}
+              <WriteErrorNotice
+                failure={form.failure}
+                {...savedWords('The changes were not saved', 'The app')}
+                onDismiss={form.dismissFailure}
+              />
               {invalid.length > 0 && (
                 <div
                   ref={summaryRef}
@@ -726,6 +736,7 @@ export function AppEditor({ initial }: AppEditorProps) {
           toast.success(`${app.name} deleted`);
         }}
         rowFocus="opener"
+        onReread={reread}
       />
     </EditorPage>
   );

@@ -13,6 +13,7 @@ import {
   IdParamSchema,
   ROUTES,
   ScheduleInputSchema,
+  ScheduleReplaceSchema,
   type ScheduleDto,
   type ScheduleInput,
   type ScheduleListResponse,
@@ -24,6 +25,7 @@ import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts
 import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
 import { bigintToNumber, iso } from '../db-helpers.ts';
+import { lockAtVersion } from '../document-version.ts';
 import { found, HttpError, parseInput } from '../errors.ts';
 
 interface ScheduleRow {
@@ -96,25 +98,31 @@ async function loadScheduleDto(tx: OrgReadTx, id: string): Promise<ScheduleDto |
   };
 }
 
+/** The schedule a PUT replaces, and the version its edit started from (D24). */
+interface Replacing {
+  readonly id: string;
+  readonly expectedUpdatedAt: string;
+}
+
 /**
- * Writes the whole schedule: a new one (`id` null) or a replacement of `id`.
+ * Writes the whole schedule: a new one (`replacing` null) or a replacement of `replacing.id`,
+ * refused with 409 stale when the stored version is not the one it names.
  * Returns null when the schedule to replace does not exist. The audit event travels with the
  * DTO, so the caller returns it as the change.
  */
 async function saveSchedule(
   tx: OrgTx,
   session: OperatorSession,
-  id: string | null,
+  replacing: Replacing | null,
   input: ScheduleInput,
 ): Promise<Change<ScheduleDto> | null> {
-  if (id !== null) {
-    // Held until commit. A push takes a share lock on the same row before it reads
-    // the events (loadScheduleDrafts), so it publishes this edit whole or not at all.
-    const locked = await tx.query(
-      'SELECT 1 FROM schedule WHERE id = $1 AND org_id = app_org_id() FOR UPDATE',
-      [id],
-    );
-    if (locked.rowCount !== 1) return null;
+  const id = replacing?.id ?? null;
+  if (replacing !== null) {
+    // Held until commit, and the version read under it. A push takes a share lock on the same
+    // row before it reads the events (loadScheduleDrafts), so it publishes this edit whole or
+    // not at all; a second save waits here and then finds the version this one writes.
+    const live = await lockAtVersion(tx, 'schedule', replacing.id, replacing.expectedUpdatedAt);
+    if (!live) return null;
   }
 
   // Identifiers compare without regard to letter case and the database answers in
@@ -288,17 +296,19 @@ export function registerScheduleRoutes(app: FastifyInstance, ctx: AppContext): v
   });
 
   // Replaces the whole document: the name, the default playlist and every event, in
-  // one transaction. The description is replaced only when the request carries it
-  // (null clears it), as the playlist PUT does.
+  // one transaction, from the version the request names (D24): another stored version answers
+  // 409 stale. The description is replaced only when the request carries it (null clears it),
+  // as the playlist PUT does.
   app.put(ROUTES.schedulePattern, async (request): Promise<ScheduleDto> => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
-    const input = parseInput(ScheduleInputSchema, request.body, 'schedule');
+    const input = parseInput(ScheduleReplaceSchema, request.body, 'schedule');
+    const replacing = { id, expectedUpdatedAt: input.expectedUpdatedAt };
     return changeAsOperator(
       ctx,
       request,
       async (tx) => {
-        const saved = found(await saveSchedule(tx, session, id, input), 'The schedule');
+        const saved = found(await saveSchedule(tx, session, replacing, input), 'The schedule');
         return saved;
       },
       { constraints: PLAYLIST_GONE },

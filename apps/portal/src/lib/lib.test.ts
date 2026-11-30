@@ -2,6 +2,7 @@ import {
   DEFAULT_LIMITS,
   DELIVERY_SUMMARIES,
   type DeliveryStatusView,
+  type DisplayDto,
   type MediaDto,
   type PlaylistDto,
 } from '@tinnox/contracts';
@@ -11,11 +12,12 @@ import {
   EMPTY_DISPLAY_FORM,
   parsePixels,
   previewShape,
-  toDisplayPatch,
+  displayFormFields,
   validateDisplayForm,
   type DisplayFormValues,
 } from './displayForm.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
+import { patchOf } from './patchOf.ts';
 import { formatAge, formatBytes, formatDurationMs } from './format.ts';
 import {
   appendApp,
@@ -160,7 +162,7 @@ describe('display form validation', () => {
   });
 
   it('round-trips an existing display and builds a patch without the site', () => {
-    const values = displayFormFromDto({
+    const stored: DisplayDto = {
       id: ID(2),
       siteId: ID(1),
       name: 'Column',
@@ -180,17 +182,26 @@ describe('display form validation', () => {
       player: null,
       createdAt: T,
       updatedAt: T,
-    });
+    };
+    const values = displayFormFromDto(stored);
     const result = validateDisplayForm(values, DEFAULT_LIMITS);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(toDisplayPatch(result.value)).toEqual({
+      expect(displayFormFields(result.value)).toEqual({
         name: 'Column',
         canvas: { width: 640, height: 1344 },
         contentRect: { x: 0, y: 64, width: 640, height: 1280 },
         defaultFit: 'cover',
       });
+      // Round-tripped unchanged, the form sends nothing (D24).
+      expect(patchOf(displayFormFields(stored), displayFormFields(result.value))).toBeNull();
     }
+    // EAX-07, D24: a one-field edit of the Add screen wizard's details sends one key.
+    const renamed = validateDisplayForm({ ...values, name: 'Pillar' }, DEFAULT_LIMITS);
+    if (!renamed.ok) throw new Error('the form was refused');
+    expect(patchOf(displayFormFields(stored), displayFormFields(renamed.value))).toEqual({
+      name: 'Pillar',
+    });
   });
 
   it('parsePixels accepts only unsigned whole numbers', () => {
@@ -563,6 +574,13 @@ describe('upload queue', () => {
     expect(nextToStart(entries)?.id).toBe('c');
     entries = patchEntry(entries, 'c', { status: 'done' });
     expect(nextToStart(entries)).toBeNull();
+  });
+
+  it('UTX-04, D21: never sends again an entry that ended, whatever its end', () => {
+    for (const ended of ['done', 'failed', 'unconfirmed', 'cancelled', 'rejected'] as const) {
+      const entries = [{ ...newEntry('a', { name: 'a', size: 10 }, limits), status: ended }];
+      expect(nextToStart(entries), ended).toBeNull();
+    }
   });
 });
 

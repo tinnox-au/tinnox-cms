@@ -72,6 +72,7 @@ const DIALOGS: readonly {
         onClose={close}
         onDeleted={close}
         rowFocus="opener"
+        onReread={close}
       />
     ),
   },
@@ -86,6 +87,7 @@ const DIALOGS: readonly {
         onClose={close}
         onDeleted={close}
         rowFocus="opener"
+        onReread={close}
       />
     ),
   },
@@ -94,7 +96,15 @@ const DIALOGS: readonly {
     testId: 'apps-delete-dialog',
     list: 'apps-delete-playlists',
     refuse: () => deleteApp.mockRejectedValueOnce(inUse('app_in_use', 'playlist')),
-    dialog: <DeleteAppDialog app={app(3)} onClose={close} onDeleted={close} rowFocus="opener" />,
+    dialog: (
+      <DeleteAppDialog
+        app={app(3)}
+        onClose={close}
+        onDeleted={close}
+        rowFocus="opener"
+        onReread={close}
+      />
+    ),
   },
 ];
 

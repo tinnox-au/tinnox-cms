@@ -25,6 +25,7 @@ export function WithScreenDrafts({
     onChanged,
     onTagsStale: () => undefined,
     onPaired: () => undefined,
+    onReread: () => undefined,
     readOnly: {
       details: readOnly,
       canvas: readOnly,

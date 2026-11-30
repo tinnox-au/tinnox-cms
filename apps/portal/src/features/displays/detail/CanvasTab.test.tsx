@@ -88,3 +88,62 @@ describe('CanvasTab: as a Viewer', () => {
     await expect.element(screen.getByTestId('screen-detail-canvas-fit')).toBeDisabled();
   });
 });
+
+describe('CanvasTab: as an Editor', () => {
+  const renderEditor = (onChanged: (display: DisplayDto) => void, refresh: () => void) =>
+    render(
+      <WithSession role="editor">
+        <ToastProvider>
+          <PushContext value={{ ...PUSH, refresh }}>
+            <WithScreenDrafts display={DISPLAY} readOnly={false} onChanged={onChanged}>
+              {(drafts) => <CanvasTab display={DISPLAY} form={drafts.canvas} />}
+            </WithScreenDrafts>
+          </PushContext>
+        </ToastProvider>
+      </WithSession>,
+    );
+
+  // D24 (step 41b): an empty PATCH is never sent. With nothing typed, Enter does not even submit:
+  // Save is the form's default button and, not offered (aria-disabled), it cancels the implicit
+  // submission, as it did before 41b.
+  it('offers no Save and sends nothing on Enter with nothing changed (D24)', async () => {
+    const onChanged = vi.fn();
+    const refresh = vi.fn();
+    const screen = await renderEditor(onChanged, refresh);
+    await expect
+      .element(screen.getByTestId('screen-detail-canvas-save'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await expect.element(screen.getByText('Unsaved changes')).not.toBeInTheDocument();
+
+    await userEvent.type(screen.getByTestId('screen-detail-canvas-width'), '{Enter}');
+    // Give a request that wrongly starts the time to be made.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(patchDisplay).not.toHaveBeenCalled();
+    expect(onChanged).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  // The form is dirty by its text ("01920" is not "1920"), but its checks read the same canvas,
+  // so patchOf finds no change and nothing is sent. Until 41b all four fields went and the answer
+  // showed "Canvas saved"; the user sees the same now, without the request.
+  it('sends no request for a value typed back to the stored one, and answers as a save did (D24)', async () => {
+    const onChanged = vi.fn();
+    const refresh = vi.fn();
+    const screen = await renderEditor(onChanged, refresh);
+    const width = screen.getByTestId('screen-detail-canvas-width');
+    await width.fill('01920');
+    await expect.element(screen.getByText('Unsaved changes')).toBeVisible();
+
+    await screen.getByTestId('screen-detail-canvas-save').click();
+
+    await expect
+      .element(screen.getByRole('region', { name: 'Notifications' }).getByText(/^Canvas saved/))
+      .toBeVisible();
+    expect(patchDisplay).not.toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledWith(DISPLAY);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await expect.element(screen.getByText(/The canvas was not saved/)).not.toBeInTheDocument();
+    await expect.element(screen.getByText('Unsaved changes')).not.toBeInTheDocument();
+    await expect.element(width).toHaveValue('1920');
+  });
+});

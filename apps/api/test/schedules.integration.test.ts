@@ -35,6 +35,7 @@ import {
   imageItem,
   push,
   readyImage,
+  replaceDocument,
   scheduleEvent,
   signIn,
   startTestApp,
@@ -85,8 +86,19 @@ describe('schedules', () => {
     return ScheduleDtoSchema.parse(await response.json());
   }
 
-  function putSchedule(operator: Operator, id: string, json: unknown): Promise<Response> {
-    return operator.fetch(`/api/schedules/${id}`, { method: 'PUT', json });
+  /**
+   * A PUT of the whole schedule, from the version stored now, or from `version` for an id this
+   * organisation cannot read (D24).
+   */
+  function putSchedule(
+    operator: Operator,
+    id: string,
+    json: Readonly<Record<string, unknown>>,
+    version?: string,
+  ): Promise<Response> {
+    const path = `/api/schedules/${id}`;
+    if (version === undefined) return replaceDocument(operator, path, json);
+    return operator.fetch(path, { method: 'PUT', json: { ...json, expectedUpdatedAt: version } });
   }
 
   async function getDisplay(operator: Operator, id: string): Promise<DisplayDto> {
@@ -305,17 +317,23 @@ describe('schedules', () => {
         'Theirs',
         await createPlaylist(bob, 'Their loop', []),
       );
-      for (const id of [randomUUID(), foreign.id]) {
+      // The foreign schedule's own version: the version is compared only on a row this
+      // organisation can see, so naming the right one changes nothing (D24).
+      for (const [id, version] of [
+        [randomUUID(), foreign.updatedAt],
+        [foreign.id, foreign.updatedAt],
+      ] as const) {
         const read = await alice.fetch(`/api/schedules/${id}`);
         expect(read.status).toBe(404);
         expect(((await read.json()) as ErrorBody).error.message).toBe(
           'The schedule was not found.',
         );
-        const replace = await putSchedule(alice, id, {
-          name: 'Taken',
-          defaultPlaylistId: dayLoop,
-          events: [],
-        });
+        const replace = await putSchedule(
+          alice,
+          id,
+          { name: 'Taken', defaultPlaylistId: dayLoop, events: [] },
+          version,
+        );
         expect(replace.status).toBe(404);
         expect((await alice.fetch(`/api/schedules/${id}`, { method: 'DELETE' })).status).toBe(404);
       }
@@ -700,9 +718,9 @@ describe('schedules', () => {
         { playlist: 1, days: WEEKDAYS, start: '11:30', end: '15:00' },
       ]);
       // An edit inside an event playlist is a change too.
-      await alice.fetch(`/api/playlists/${special}`, {
-        method: 'PUT',
-        json: { name: 'Special', items: [appItem(clock.id), imageItem(imageB, 12)] },
+      await replaceDocument(alice, `/api/playlists/${special}`, {
+        name: 'Special',
+        items: [appItem(clock.id), imageItem(imageB, 12)],
       });
       expect(await planRow(alice, display.id)).toMatchObject({ state: 'changes' });
       expect((await pushed(alice, [display.id]))[0]?.outcome).toBe('published');
@@ -748,9 +766,10 @@ describe('schedules', () => {
     it('keeps the default playlist version of a schedule without such an event (v2, v3)', async () => {
       const clock = await createApp(alice);
       const fading = await createPlaylist(alice, 'Fading', [imageItem(imageA)]);
-      const saved = await alice.fetch(`/api/playlists/${fading}`, {
-        method: 'PUT',
-        json: { name: 'Fading', items: [imageItem(imageA)], transition: 'fade' },
+      const saved = await replaceDocument(alice, `/api/playlists/${fading}`, {
+        name: 'Fading',
+        items: [imageItem(imageA)],
+        transition: 'fade',
       });
       expect(saved.status).toBe(200);
       const withApp = await createPlaylist(alice, 'With app', [appItem(clock.id)]);
@@ -814,9 +833,9 @@ describe('schedules', () => {
       });
 
       // Once the playlist has something to show, the schedule goes out.
-      await alice.fetch(`/api/playlists/${empty}`, {
-        method: 'PUT',
-        json: { name: 'Empty loop', items: [imageItem(imageA)] },
+      await replaceDocument(alice, `/api/playlists/${empty}`, {
+        name: 'Empty loop',
+        items: [imageItem(imageA)],
       });
       expect((await planRow(alice, display.id)).state).toBe('changes');
       const [fixed] = await pushed(alice, [display.id]);
@@ -843,9 +862,9 @@ describe('the item total of a schedule', () => {
         PushPlanResponseSchema.parse(await (await operator.fetch('/api/push')).json()).items[0];
       expect(await plan()).toMatchObject({ state: 'never_pushed', issues: [] });
 
-      const saved = await operator.fetch(`/api/playlists/${one}`, {
-        method: 'PUT',
-        json: { name: 'One', items: [appItem(clock.id), appItem(clock.id)] },
+      const saved = await replaceDocument(operator, `/api/playlists/${one}`, {
+        name: 'One',
+        items: [appItem(clock.id), appItem(clock.id)],
       });
       expect(saved.status).toBe(200);
       const row = await plan();

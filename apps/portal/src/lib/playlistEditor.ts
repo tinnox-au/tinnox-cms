@@ -19,7 +19,7 @@ import {
   type MediaDto,
   type MediaKind,
   type PlaylistDto,
-  type PlaylistReplace,
+  type PlaylistInput,
   type PushPlanResponse,
   type PushPlanRow,
   type Transition,
@@ -132,7 +132,7 @@ export const NO_EDITOR_ERRORS: EditorErrors = {
 };
 
 export type EditorResult =
-  | { readonly ok: true; readonly value: PlaylistReplace }
+  | { readonly ok: true; readonly value: PlaylistInput }
   | { readonly ok: false; readonly errors: EditorErrors };
 
 /** Anything but a line feed among the control characters; a description may have several lines. */

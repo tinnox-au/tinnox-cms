@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   anyHasOtherContent,
   assignedContent,
+  assignmentPatch,
   CONTENT_KIND_LABEL,
   CONTENT_REPLACED_NOTE,
   contentHref,
   planRowContent,
+  playlistAssignmentPatch,
 } from './assignedContent.ts';
 import { ID } from './mediaLibrary.test-support.ts';
 
@@ -104,5 +106,46 @@ describe('anyHasOtherContent', () => {
     expect(CONTENT_REPLACED_NOTE).toBe(
       'A screen that has a schedule or a layout gets this playlist instead.',
     );
+  });
+});
+
+describe('assignmentPatch (EAX-07, D24)', () => {
+  const withSchedule: Assigned = { ...NOTHING, assignedSchedule: SCHEDULE };
+
+  it('sends the one id that was picked: the API clears the other two kinds', () => {
+    expect(assignmentPatch(withSchedule, { kind: 'playlist', id: PLAYLIST.id })).toEqual({
+      assignedPlaylistId: PLAYLIST.id,
+    });
+    expect(assignmentPatch(NOTHING, { kind: 'schedule', id: SCHEDULE.id })).toEqual({
+      assignedScheduleId: SCHEDULE.id,
+    });
+    expect(assignmentPatch(withSchedule, { kind: 'layout', id: LAYOUT.id })).toEqual({
+      assignedLayoutId: LAYOUT.id,
+    });
+  });
+
+  it('sends nothing for what the screen has already', () => {
+    expect(assignmentPatch(withSchedule, { kind: 'schedule', id: SCHEDULE.id })).toBeNull();
+    expect(assignmentPatch(NOTHING, null)).toBeNull();
+    expect(
+      playlistAssignmentPatch({ ...NOTHING, assignedPlaylist: PLAYLIST }, PLAYLIST.id),
+    ).toBeNull();
+  });
+
+  it('"Remove content" clears the kind the screen has, whichever it is', () => {
+    expect(assignmentPatch(withSchedule, null)).toEqual({ assignedScheduleId: null });
+    expect(assignmentPatch({ ...NOTHING, assignedLayout: LAYOUT }, null)).toEqual({
+      assignedLayoutId: null,
+    });
+    expect(assignmentPatch({ ...NOTHING, assignedPlaylist: PLAYLIST }, null)).toEqual({
+      assignedPlaylistId: null,
+    });
+  });
+
+  it('"No playlist" of the screens list clears a playlist only, never a schedule', () => {
+    expect(playlistAssignmentPatch({ ...NOTHING, assignedPlaylist: PLAYLIST }, null)).toEqual({
+      assignedPlaylistId: null,
+    });
+    expect(playlistAssignmentPatch(withSchedule, null)).toBeNull();
   });
 });

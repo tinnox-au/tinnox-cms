@@ -1,27 +1,28 @@
-import type {
-  DisplayDto,
-  DisplayPatch,
-  PairingClaimResponse,
-  Rotation,
-  WorkingHours,
-} from '@tinnox/contracts';
+import type { DisplayDto, PairingClaimResponse, Rotation, WorkingHours } from '@tinnox/contracts';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
-import { assignedContent, type ContentRef } from '../../../lib/assignedContent.ts';
+import { assignedContent, assignmentPatch, type ContentRef } from '../../../lib/assignedContent.ts';
 import { displayFormFromDto, type DisplayFormValues } from '../../../lib/displayForm.ts';
+import { patchOf, sendChanges } from '../../../lib/patchOf.ts';
 import {
   alertsDirty,
   sameTagIds,
   screenDetailsDirty,
+  screenDetailsFieldsOf,
   screenDetailsOf,
   tagsSavedText,
   workingHoursDirty,
   workingHoursDraftOf,
   type AlertsDraft,
+  type ScreenDetailsFields,
   type ScreenDetailsValues,
   type WorkingHoursDraft,
 } from '../../../lib/screenDetail.ts';
-import { canvasFormDirty } from '../../../lib/screenDetailCanvas.ts';
+import {
+  canvasFormDirty,
+  storedCanvasFields,
+  type CanvasFields,
+} from '../../../lib/screenDetailCanvas.ts';
 import { assignedDetail } from '../../../lib/screensList.ts';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
@@ -32,8 +33,11 @@ export interface CanvasDraft {
   readonly rotation: Rotation;
 }
 
-/** A form of the screen page that sends the patch its own checks built. */
-export type PatchForm<D> = DraftSave<D, DisplayPatch>;
+/** The name and description as typed, sent as the fields its checks tidied. */
+export type DetailsForm = DraftSave<ScreenDetailsValues, ScreenDetailsFields>;
+
+/** The Canvas tab as typed, sent as the fields its checks built. */
+export type CanvasForm = DraftSave<CanvasDraft, CanvasFields>;
 
 /**
  * The content card: what is to be assigned, a playlist, a schedule or a layout, or null for
@@ -46,8 +50,8 @@ export type PairingForm = DraftSave<string, string>;
 
 /** The drafts of the screen page. */
 export interface ScreenDrafts {
-  readonly details: PatchForm<ScreenDetailsValues>;
-  readonly canvas: PatchForm<CanvasDraft>;
+  readonly details: DetailsForm;
+  readonly canvas: CanvasForm;
   readonly tags: DraftSave<readonly string[]>;
   readonly workingHours: DraftSave<WorkingHoursDraft, WorkingHours | null>;
   readonly alerts: DraftSave<AlertsDraft>;
@@ -58,16 +62,16 @@ export interface ScreenDrafts {
    * picked content or a typed code is not, as before: leaving asks only while it is being sent.
    */
   readonly forms: readonly [
-    PatchForm<ScreenDetailsValues>,
-    PatchForm<CanvasDraft>,
+    DetailsForm,
+    CanvasForm,
     DraftSave<readonly string[]>,
     DraftSave<WorkingHoursDraft, WorkingHours | null>,
     DraftSave<AlertsDraft>,
   ];
   /** Every draft of the page, for `EditorPage` and `releaseAll`. */
   readonly all: readonly [
-    PatchForm<ScreenDetailsValues>,
-    PatchForm<CanvasDraft>,
+    DetailsForm,
+    CanvasForm,
     DraftSave<readonly string[]>,
     DraftSave<WorkingHoursDraft, WorkingHours | null>,
     DraftSave<AlertsDraft>,
@@ -84,6 +88,11 @@ export interface ScreenDraftsOptions {
   readonly onTagsStale: () => void;
   /** The server accepted a pairing code for the screen. */
   readonly onPaired: (claim: PairingClaimResponse) => void;
+  /**
+   * Reads the screen and its status again, after a save whose answer was lost (SCR-11): the page
+   * then shows what the server holds, and the form keeps its draft.
+   */
+  readonly onReread: () => void;
   /** What the role may not change, decided per section when the page opened. */
   readonly readOnly: {
     readonly details: boolean;
@@ -119,21 +128,6 @@ const contentDiffers = (draft: ContentRef | null, display: DisplayDto) => {
   const now = assignedContent(display);
   return draft?.kind !== now?.kind || draft?.id !== now?.id;
 };
-/** The patch that assigns `draft`. An id of one kind also clears the other two (the contract). */
-const assignment = (draft: ContentRef | null): DisplayPatch => {
-  if (draft === null) {
-    return { assignedPlaylistId: null, assignedScheduleId: null, assignedLayoutId: null };
-  }
-  switch (draft.kind) {
-    case 'playlist':
-      return { assignedPlaylistId: draft.id };
-    case 'schedule':
-      return { assignedScheduleId: draft.id };
-    case 'layout':
-      return { assignedLayoutId: draft.id };
-  }
-};
-
 // A pairing code is not part of the screen: nothing is stored, and a claim that went through
 // leaves the field empty again.
 const NO_CODE = '';
@@ -152,6 +146,7 @@ export function useScreenDrafts({
   onChanged,
   onTagsStale,
   onPaired,
+  onReread,
   readOnly,
 }: ScreenDraftsOptions): ScreenDrafts {
   const toast = useToast();
@@ -164,12 +159,19 @@ export function useScreenDrafts({
     draftOf: screenDetailsOf,
     isDirty: screenDetailsDirty,
     readOnly: readOnly.details,
-    save: ({ base, value }: Submitted<DisplayDto, ScreenDetailsValues, DisplayPatch>) =>
-      api.patchDisplay(base.id, value),
+    // Only what changed is sent, so a stale tab does not write back a field someone else
+    // changed since (EAX-07, D24); the API keeps an omitted key.
+    save: ({ base, value }: Submitted<DisplayDto, ScreenDetailsValues, ScreenDetailsFields>) =>
+      sendChanges(
+        patchOf(screenDetailsFieldsOf(base), value),
+        (patch) => api.patchDisplay(base.id, patch),
+        base,
+      ),
     onSaved: (saved) => {
       onChanged(saved);
       toast.success('Details saved');
     },
+    reread: onReread,
   });
 
   const canvas = useDraftSave({
@@ -178,8 +180,12 @@ export function useScreenDrafts({
     draftOf: canvasDraftOf,
     isDirty: canvasDirty,
     readOnly: readOnly.canvas,
-    save: ({ base, value }: Submitted<DisplayDto, CanvasDraft, DisplayPatch>) =>
-      api.patchDisplay(base.id, value),
+    save: ({ base, value }: Submitted<DisplayDto, CanvasDraft, CanvasFields>) =>
+      sendChanges(
+        patchOf(storedCanvasFields(base), value),
+        (patch) => api.patchDisplay(base.id, patch),
+        base,
+      ),
     onSavedAnywhere: push.refresh,
     onSaved: (saved) => {
       onChanged(saved);
@@ -187,6 +193,7 @@ export function useScreenDrafts({
         detail: 'Push to this screen to deliver content for the new canvas.',
       });
     },
+    reread: onReread,
   });
 
   const tags = useDraftSave({
@@ -196,13 +203,18 @@ export function useScreenDrafts({
     isDirty: tagsDirty,
     readOnly: readOnly.tags,
     save: ({ base, draft }: Submitted<DisplayDto, readonly string[], void>) =>
-      api.patchDisplay(base.id, { tagIds: [...draft] }),
+      sendChanges(
+        patchOf({ tagIds: base.tagIds }, { tagIds: [...draft] }),
+        (patch) => api.patchDisplay(base.id, patch),
+        base,
+      ),
     onSaved: (saved) => {
       onChanged(saved);
       onTagsStale();
       toast.success(tagsSavedText(saved.tagIds.length));
     },
     onFailed: onTagsStale,
+    reread: onReread,
   });
 
   const workingHours = useDraftSave({
@@ -212,12 +224,17 @@ export function useScreenDrafts({
     isDirty: hoursDirty,
     readOnly: readOnly.workingHours,
     save: ({ base, value }: Submitted<DisplayDto, WorkingHoursDraft, WorkingHours | null>) =>
-      api.patchDisplay(base.id, { workingHours: value }),
+      sendChanges(
+        patchOf({ workingHours: base.workingHours }, { workingHours: value }),
+        (patch) => api.patchDisplay(base.id, patch),
+        base,
+      ),
     onSavedAnywhere: push.refresh,
     onSaved: (saved) => {
       onChanged(saved);
       toast.success('Working hours saved');
     },
+    reread: onReread,
   });
 
   // Alerts change nothing on the player, so a save does not refresh the push state.
@@ -227,22 +244,17 @@ export function useScreenDrafts({
     draftOf: alertsOf,
     isDirty: alertsDirty,
     readOnly: readOnly.alerts,
-    save: ({ base, draft }: Submitted<DisplayDto, AlertsDraft, void>) => {
-      // Only what this editor changed, so a stale tab does not write back another editor's
-      // change to the other setting (the API keeps an omitted key).
-      const patch: Partial<AlertsDraft> = {};
-      if (draft.alertOfflineMinutes !== base.alertOfflineMinutes) {
-        patch.alertOfflineMinutes = draft.alertOfflineMinutes;
-      }
-      if (draft.alertBackOnline !== base.alertBackOnline) {
-        patch.alertBackOnline = draft.alertBackOnline;
-      }
-      return api.patchDisplay(base.id, patch);
-    },
+    save: ({ base, draft }: Submitted<DisplayDto, AlertsDraft, void>) =>
+      sendChanges(
+        patchOf(alertsOf(base), draft),
+        (patch) => api.patchDisplay(base.id, patch),
+        base,
+      ),
     onSaved: (saved) => {
       onChanged(saved);
       toast.success('Alerts saved');
     },
+    reread: onReread,
   });
 
   // The content card sends what was picked at once. A picked row costs nothing to pick again,
@@ -254,7 +266,7 @@ export function useScreenDrafts({
     isDirty: contentDiffers,
     guard: 'pending',
     save: ({ base, draft }: Submitted<DisplayDto, ContentRef | null, void>) =>
-      api.patchDisplay(base.id, assignment(draft)),
+      sendChanges(assignmentPatch(base, draft), (patch) => api.patchDisplay(base.id, patch), base),
     // What is waiting to be pushed changes with the assignment, also when the page was left.
     onSavedAnywhere: push.refresh,
     onSaved: (saved, { draft }) => {
@@ -263,6 +275,7 @@ export function useScreenDrafts({
         detail: assignedDetail(draft?.name ?? null, 1),
       });
     },
+    reread: onReread,
   });
 
   // A claim, not a change of the screen: the answer says which registration it replaced, and
@@ -277,6 +290,7 @@ export function useScreenDrafts({
     guard: 'pending',
     save: ({ value }: Submitted<string, string, string>) => api.claimPairing(display.id, value),
     onSaved: onPaired,
+    reread: onReread,
   });
 
   return {

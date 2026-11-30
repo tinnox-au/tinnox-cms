@@ -12,6 +12,7 @@ import {
   createApp,
   createOrg,
   createPlaylist,
+  replaceDocument,
   signIn,
   startTestApp,
   type Operator,
@@ -167,9 +168,9 @@ describe('apps', () => {
 
     // A deleted playlist no longer counts (its items go with it), nor one that dropped the app.
     expect((await alice.fetch(`/api/playlists/${first}`, { method: 'DELETE' })).status).toBe(204);
-    const cleared = await alice.fetch(`/api/playlists/${second}`, {
-      method: 'PUT',
-      json: { name: 'Counter loop', items: [] },
+    const cleared = await replaceDocument(alice, `/api/playlists/${second}`, {
+      name: 'Counter loop',
+      items: [],
     });
     expect(cleared.status).toBe(200);
 

@@ -4,13 +4,23 @@ import {
   type ScheduleDto,
   type ScheduleInput,
 } from '@tinnox/contracts';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type SyntheticEvent,
+} from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { formatTimestamp } from '../../lib/format.ts';
 import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
+import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import {
   MAX_SCHEDULE_EVENTS,
@@ -38,7 +48,7 @@ import {
   Button,
   Card,
   CardHeader,
-  ErrorNotice,
+  WriteErrorNotice,
   Fact,
   Facts,
   Field,
@@ -101,6 +111,12 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
   const canDelete = useCan('content.delete');
 
   const [saved, setSaved] = useState(initial);
+  const reread = useReread(
+    useCallback((signal: AbortSignal) => api.getSchedule(initial.id, signal), [initial.id]),
+    useCallback((fresh: ScheduleDto) => {
+      setSaved((held) => laterOf(held, fresh));
+    }, []),
+  );
   const [errors, setErrors] = useState<ScheduleErrors>(NO_SCHEDULE_ERRORS);
   const [deleting, setDeleting] = useState<ScheduleDto | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -123,7 +139,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
     draftOf: draftOfSchedule,
     isDirty: scheduleChanged,
     readOnly,
-    save: ({ base, value }: SentSchedule) => api.replaceSchedule(base.id, value),
+    save: ({ editedFrom, value }: SentSchedule) => api.replaceSchedule(editedFrom, value),
     // The rows keep their keys, so the list is not built again.
     draftAfterSave: (schedule, sent) =>
       scheduleDraftFromDto(
@@ -148,6 +164,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
         focusSummary();
       }
     },
+    reread,
   });
   const { draft, dirty, locked } = form;
   const saving = form.pending;
@@ -312,13 +329,12 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
         data-testid="schedule-editor"
       >
         {readOnly && <ReadOnlyNote>You can view this schedule. Editors make changes.</ReadOnlyNote>}
-        {form.failure !== null && (
-          <ErrorNotice
-            error={form.failure.error}
-            title="The changes were not saved"
-            onDismiss={form.dismissFailure}
-          />
-        )}
+        <WriteErrorNotice
+          failure={form.failure}
+          {...documentWords('The changes were not saved', 'schedule')}
+          onReload={form.reloadCurrent}
+          onDismiss={form.dismissFailure}
+        />
         {entries.length > 0 && (
           <div
             ref={summaryRef}
@@ -522,6 +538,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
           toast.success(`${schedule.name} deleted`);
         }}
         rowFocus="opener"
+        onReread={reread}
       />
     </EditorPage>
   );

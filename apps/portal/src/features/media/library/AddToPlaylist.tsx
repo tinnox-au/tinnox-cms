@@ -9,7 +9,7 @@ import { mediaDisplayName } from '../../../lib/mediaName.ts';
 import { useSession } from '../../../session/SessionContext.tsx';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
-import { PlaylistPickerDialog } from '../../shared/index.ts';
+import { ADD_TO_PLAYLIST_WORDS, PlaylistPickerDialog } from '../../shared/index.ts';
 
 export interface AddToPlaylistProps {
   /** The file to add; null keeps the dialog closed. */
@@ -44,8 +44,9 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
   if (media !== null && media !== held) setHeld(media);
   const shown = media ?? held;
   // The read and the replace are one save (adoption plan step 41): the picker takes no input
-  // from the press until the playlist has been saved or refused. A change made to the playlist
-  // between the read and the PUT is replaced by what was read (step 41c adds the version check).
+  // from the press until the playlist has been saved or refused. The PUT names the version that
+  // was read, so a change made to the playlist between the read and the PUT is never replaced:
+  // it answers 409 stale, and pressing again reads the playlist afresh (D24, step 41c).
   const form = useDraftSave({
     name: null,
     saved: null,
@@ -55,10 +56,7 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
     subject: useOpening(media !== null),
     save: async ({ value }: Submitted<null, null, Addition>): Promise<PlaylistDto> => {
       const current = await api.getPlaylist(value.playlist.id);
-      return api.replacePlaylist(
-        value.playlist.id,
-        playlistWithMediaAppended(current, value.media, limits),
-      );
+      return api.replacePlaylist(current, playlistWithMediaAppended(current, value.media, limits));
     },
     // Screens with this playlist have something new to push, also when the page was left.
     onSavedAnywhere: push.refresh,
@@ -75,6 +73,8 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
         },
       });
     },
+    // The library reads where each file is used again (`onAdded` reads the list).
+    reread: onAdded,
   });
 
   return (
@@ -92,8 +92,8 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
       }
       confirmLabel="Add to playlist"
       drafts={[form]}
-      error={form.failure?.error ?? null}
-      errorTitle="The file was not added"
+      failure={form.failure}
+      failureWords={ADD_TO_PLAYLIST_WORDS}
       disabledReason={(playlist) => playlistFullReason(playlist, limits)}
       testId="media-library-playlist-picker"
       onConfirm={(playlist) => {

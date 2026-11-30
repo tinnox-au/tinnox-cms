@@ -10,7 +10,7 @@ import {
   parseRetryAfter,
   type FetchLike,
 } from './client.ts';
-import { mediaFromUploadResponse } from './upload.ts';
+import { settleUpload, type UploadOutcome } from './upload.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const MEMBER = '22222222-2222-4222-8222-222222222222';
@@ -482,7 +482,7 @@ describe('api client: responses and errors', () => {
   });
 });
 
-describe('upload response handling', () => {
+describe('how an upload ends (UTX-04, D21)', () => {
   const media = {
     id: ORG,
     kind: 'image',
@@ -509,16 +509,49 @@ describe('upload response handling', () => {
     updatedAt: '2026-11-14T03:00:00.000Z',
   };
 
+  const load = (status: number, body: string): UploadOutcome =>
+    settleUpload({ kind: 'load', status, body, requestId: null });
+  /** The kind of the outcome, with the error code when there is one. */
+  const ended = (outcome: UploadOutcome): string =>
+    outcome.kind === 'refused' || outcome.kind === 'unknown'
+      ? `${outcome.kind} ${outcome.error.code}`
+      : outcome.kind;
+
   it('accepts a valid upload answer', () => {
-    expect(mediaFromUploadResponse(201, JSON.stringify({ media }), null).id).toBe(ORG);
+    const outcome = load(201, JSON.stringify({ media }));
+    expect(outcome.kind === 'uploaded' ? outcome.media.id : null).toBe(ORG);
   });
 
-  it('reports the API error for a refused upload', () => {
-    const body = JSON.stringify(apiErrorBody('payload_too_large', 'File exceeds the limit'));
-    expect(() => mediaFromUploadResponse(413, body, null)).toThrowError('File exceeds the limit');
+  it('UTX-04: settles refused for any 4xx, with the API error or a proxy page alike', () => {
+    const tooLarge = load(413, JSON.stringify(apiErrorBody('payload_too_large', 'Too big')));
+    expect(ended(tooLarge)).toBe('refused payload_too_large');
+    expect(tooLarge.kind === 'refused' ? tooLarge.error.message : '').toBe('Too big');
+    expect(ended(load(413, '<html>Request Entity Too Large</html>'))).toBe(
+      'refused invalid_response',
+    );
+    const unsupported = load(415, JSON.stringify(apiErrorBody('unsupported_media_type', 'No.')));
+    expect(ended(unsupported)).toBe('refused unsupported_media_type');
   });
 
-  it('does not claim success when a 2xx answer is unreadable', () => {
-    expect(() => mediaFromUploadResponse(200, 'OK', null)).toThrowError(/could not be read/);
+  it('UTX-04: settles unknown for status 0, any 5xx and an unreadable 2xx: the file may be stored', () => {
+    expect(ended(load(0, ''))).toBe('unknown network_error');
+    expect(ended(settleUpload({ kind: 'error' }))).toBe('unknown network_error');
+    expect(
+      ended(load(500, JSON.stringify(apiErrorBody('commit_outcome_unknown', 'May be saved.')))),
+    ).toBe('unknown commit_outcome_unknown');
+    expect(ended(load(500, JSON.stringify(apiErrorBody('internal_error', 'Oops.'))))).toBe(
+      'unknown internal_error',
+    );
+    expect(ended(load(502, '<html>Bad Gateway</html>'))).toBe('unknown invalid_response');
+    const unreadable = load(200, 'OK');
+    expect(ended(unreadable)).toBe('unknown invalid_response');
+    expect(unreadable.kind === 'unknown' ? unreadable.error.message : '').toMatch(
+      /could not be read/,
+    );
+  });
+
+  it('UTX-04: a cancel after the whole file was sent is unknown; one before it is cancelled', () => {
+    expect(ended(settleUpload({ kind: 'abort', bodySent: true }))).toBe('unknown aborted');
+    expect(ended(settleUpload({ kind: 'abort', bodySent: false }))).toBe('cancelled');
   });
 });

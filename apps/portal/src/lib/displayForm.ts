@@ -2,7 +2,6 @@ import {
   DisplayCreateSchema,
   type DisplayCreate,
   type DisplayDto,
-  type DisplayPatch,
   type FitMode,
   type Limits,
 } from '@tinnox/contracts';
@@ -160,8 +159,14 @@ export function validateDisplayForm(
   return { ok: false, errors };
 }
 
-/** Body of `PATCH /api/displays/:id`. The site of a display cannot be changed in M0. */
-export function toDisplayPatch(value: DisplayCreate): DisplayPatch {
+/** The fields of the M0 form that `PATCH /api/displays/:id` takes: the site cannot change. */
+export type DisplayFormFields = Pick<DisplayDto, 'name' | 'canvas' | 'contentRect' | 'defaultFit'>;
+
+/**
+ * The fields of the form, from the checked screen or the stored one: `patchOf` sends the ones
+ * that differ (D24). Until step 41b all four went on every save of the Add screen wizard.
+ */
+export function displayFormFields(value: DisplayCreate | DisplayFormFields): DisplayFormFields {
   return {
     name: value.name,
     canvas: value.canvas,

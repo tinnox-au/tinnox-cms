@@ -5,6 +5,7 @@ import { useLoad } from '../../../hooks/useLoad.ts';
 import { assignedContent } from '../../../lib/assignedContent.ts';
 import { countLabel, matchesSearch } from '../../../lib/listView.ts';
 import { playlistSummaryLabel } from '../../../lib/mediaName.ts';
+import type { WriteErrorWords } from '../../../lib/writeFailure.ts';
 import {
   ASSIGNED_NOTE,
   PLAYLIST_SEARCH_FROM,
@@ -21,6 +22,7 @@ import {
   ButtonLink,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   SearchField,
   SkeletonGroup,
 } from '../../../ui/index.ts';
@@ -44,6 +46,14 @@ export interface ContentStepProps {
   readonly onFinish: () => void;
 }
 
+/** What the step says of an assignment that did not go through; the screen is read again. */
+const ASSIGN_WORDS: WriteErrorWords = {
+  refused: 'The playlist was not assigned',
+  unconfirmed: 'The assignment could not be confirmed',
+  reread:
+    'The screen is read again and shows what is assigned now: check it before you assign again.',
+};
+
 /**
  * Step 3: assign a playlist to the screen, or skip. Assigning changes nothing on the screen
  * (P2-05): the step says so and offers the push dialog for this screen. "Finish" opens the
@@ -61,7 +71,6 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
   const replaced = assignedContent(display)?.kind;
   const chosen = form.draft;
   const busy = form.pending;
-  const error = form.failure?.error ?? null;
   const [query, setQuery] = useState('');
   const groupName = useId();
 
@@ -146,7 +155,7 @@ export function ContentStep({ display, form, focusHeading, onBack, onFinish }: C
           </Banner>
         )}
 
-        {error !== null && <ErrorNotice error={error} title="The playlist was not assigned" />}
+        <WriteErrorNotice failure={form.failure} {...ASSIGN_WORDS} />
 
         <section className="tx-screen-wizard__playlists" aria-labelledby={`${groupName}-title`}>
           <div className="tx-screen-wizard__playlists-head">

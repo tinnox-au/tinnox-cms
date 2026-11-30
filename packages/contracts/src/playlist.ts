@@ -4,6 +4,7 @@ import { FitModeSchema } from './canvas.ts';
 import {
   AppIdSchema,
   DisplayIdSchema,
+  ExpectedUpdatedAtSchema,
   MediaIdSchema,
   PlaylistIdSchema,
   PlaylistItemIdSchema,
@@ -138,20 +139,32 @@ export type PlaylistListResponse = z.infer<typeof PlaylistListResponseSchema>;
 export const PlaylistCreateSchema = z.object({ name: NameSchema }).strict();
 export type PlaylistCreate = z.infer<typeof PlaylistCreateSchema>;
 
+/** The fields of a whole playlist, without the version of `PUT /api/playlists/:id`. */
+const playlistInputShape = {
+  name: NameSchema,
+  description: DescriptionInputSchema.optional(),
+  transition: TransitionSchema.optional(),
+  shuffle: z.boolean().optional(),
+  items: z.array(PlaylistItemInputSchema).max(ABSOLUTE.maxPlaylistItems),
+};
+
 /**
- * `PUT /api/playlists/:id` replaces the name and the whole ordered item list.
- * `description` is optional: left out, the stored description stays as it is;
- * null or an empty string clears it. `transition` and `shuffle` work the same
- * way: left out, the stored value stays.
+ * The whole playlist as a client builds it to save: the name and the ordered item list.
+ * `description` is optional: left out, the stored description stays as it is; null or an empty
+ * string clears it. `transition` and `shuffle` work the same way: left out, the stored value
+ * stays. No route takes it as it is: `PUT /api/playlists/:id` takes `PlaylistReplaceSchema`, which
+ * adds the version the edit started from.
+ */
+export const PlaylistInputSchema = z.object(playlistInputShape).strict();
+export type PlaylistInput = z.infer<typeof PlaylistInputSchema>;
+
+/**
+ * `PUT /api/playlists/:id` replaces the name and the whole ordered item list, as
+ * `PlaylistInputSchema` describes them, from the version `expectedUpdatedAt` names (D24): another
+ * stored version answers 409 `stale`.
  */
 export const PlaylistReplaceSchema = z
-  .object({
-    name: NameSchema,
-    description: DescriptionInputSchema.optional(),
-    transition: TransitionSchema.optional(),
-    shuffle: z.boolean().optional(),
-    items: z.array(PlaylistItemInputSchema).max(ABSOLUTE.maxPlaylistItems),
-  })
+  .object({ ...playlistInputShape, expectedUpdatedAt: ExpectedUpdatedAtSchema })
   .strict();
 export type PlaylistReplace = z.infer<typeof PlaylistReplaceSchema>;
 

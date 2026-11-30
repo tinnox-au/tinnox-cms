@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, renderHook } from 'vitest-browser-react';
+import { ApiRequestError } from '../api/client.ts';
 import { heldReads, settle, type HeldRead, type HeldReads } from './heldReads.test-support.ts';
 import {
   InsideEditorPage,
@@ -27,6 +28,7 @@ const isDirty = (draft: Draft, screen: Screen) => draft.name !== screen.name;
 let held: HeldReads<Screen>;
 const onSaved = vi.fn<(answer: Screen, sent: Sent) => void>();
 const onFailed = vi.fn<(error: unknown, sent: Sent) => void>();
+const reread = vi.fn<() => void>();
 
 /** A page that keeps `saved` as an editor does: the answer of a save becomes the next base. */
 async function mount(overrides: Partial<Options> = {}, initial: Screen = LOBBY) {
@@ -43,6 +45,7 @@ async function mount(overrides: Partial<Options> = {}, initial: Screen = LOBBY) 
       onSaved(answer, sent);
     },
     onFailed,
+    reread,
     ...overrides,
     ...more,
   });
@@ -100,7 +103,12 @@ describe('useDraftSave: the pending state is the hook’s', () => {
     await hook.act(() => {
       hook.result.current.submit('Foyer');
     });
-    expect(out().sent).toEqual({ draft: { name: ' Foyer ' }, base: LOBBY, value: 'Foyer' });
+    expect(out().sent).toEqual({
+      draft: { name: ' Foyer ' },
+      base: LOBBY,
+      editedFrom: LOBBY,
+      value: 'Foyer',
+    });
   });
 
   it('gives the next save the answer of the one before as its base (41c)', async () => {
@@ -124,7 +132,8 @@ describe('useDraftSave: the pending state is the hook’s', () => {
       hook.result.current.submit('Atrium');
     });
     expect(out().sent.base).toBe(first);
-    expect(out().sent.base.updatedAt).toBe(2);
+    expect(out().sent.editedFrom).toBe(first);
+    expect(out().sent.editedFrom.updatedAt).toBe(2);
   });
 });
 
@@ -284,10 +293,338 @@ describe('useDraftSave: a failed save keeps the draft and the leave protection (
     });
     expect(hook.result.current.draft).toEqual({ name: 'Foyer' });
     expect(hook.result.current).toMatchObject({ dirty: true, pending: false, locked: false });
-    expect(hook.result.current.failure).toEqual({ kind: 'failed', error: refused });
+    // An error of the portal's own, before any request: nothing reached the server.
+    expect(hook.result.current.failure).toEqual({ kind: 'refused', error: refused });
     expect(leaveStateOf(hook.result.current)).toMatchObject({ blocks: true, pending: false });
     expect(onFailed).toHaveBeenCalledWith(refused, out().sent);
     expect(onSaved).not.toHaveBeenCalled();
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'a network error',
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'Offline.',
+        fromApi: false,
+      }),
+    ],
+    [
+      '500 commit_outcome_unknown',
+      new ApiRequestError({
+        status: 500,
+        code: 'commit_outcome_unknown',
+        message: 'The change may have been saved.',
+        fromApi: true,
+      }),
+    ],
+    [
+      'a proxy 502',
+      new ApiRequestError({
+        status: 502,
+        code: 'invalid_response',
+        message: 'Bad gateway.',
+        fromApi: false,
+      }),
+    ],
+  ])(
+    'SCR-11: after %s the failure is unconfirmed, the page reads again, and nothing is sent again',
+    async (_name, lost) => {
+      const hook = await mount();
+      await hook.act(() => {
+        hook.result.current.edit({ name: 'Foyer' });
+      });
+      await hook.act(() => {
+        hook.result.current.submit('Foyer');
+      });
+      await hook.act(async () => {
+        out().fail(lost);
+        await settle();
+      });
+      expect(hook.result.current.failure).toEqual({ kind: 'unconfirmed', error: lost });
+      // The draft stays: if the change was made, the page's re-read makes it equal what is stored.
+      expect(hook.result.current.draft).toEqual({ name: 'Foyer' });
+      expect(reread).toHaveBeenCalledTimes(1);
+      expect(held.all()).toHaveLength(1);
+    },
+  );
+
+  it('SCR-11: a refusal the API answered is refused, its 429 and lock timeout included', async () => {
+    for (const [status, code] of [
+      [409, 'conflict'],
+      [429, 'rate_limited'],
+      [503, 'service_unavailable'],
+    ] as const) {
+      const hook = await mount();
+      await hook.act(() => {
+        hook.result.current.edit({ name: 'Foyer' });
+      });
+      await hook.act(() => {
+        hook.result.current.submit('Foyer');
+      });
+      const refusal = new ApiRequestError({ status, code, message: 'No.', fromApi: true });
+      await hook.act(async () => {
+        out().fail(refusal);
+        await settle();
+      });
+      expect(hook.result.current.failure).toEqual({ kind: 'refused', error: refusal });
+      await cleanup();
+    }
+    expect(reread).not.toHaveBeenCalled();
+  });
+
+  it('D24: a 409 stale keeps the draft, reads nothing, and the next save still names the base it was edited from', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    const stale = new ApiRequestError({
+      status: 409,
+      code: 'stale',
+      message: 'Saved by someone else.',
+      fromApi: true,
+    });
+    await hook.act(async () => {
+      out().fail(stale);
+      await settle();
+    });
+    expect(hook.result.current.failure).toEqual({ kind: 'stale', error: stale });
+    expect(hook.result.current).toMatchObject({ draft: { name: 'Foyer' }, dirty: true });
+    // A re-read would make the next save name the newer version and replace the other change.
+    expect(reread).not.toHaveBeenCalled();
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    expect(out().sent.editedFrom).toBe(LOBBY);
+  });
+
+  it('D24: after a lost answer, a re-read that brings someone else’s version leaves the next save naming the one the draft was edited from', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    await hook.act(async () => {
+      out().fail(
+        new ApiRequestError({
+          status: 0,
+          code: 'network_error',
+          message: 'Offline.',
+          fromApi: false,
+        }),
+      );
+      await settle();
+    });
+    expect(reread).toHaveBeenCalledTimes(1);
+    // The re-read answers with a version someone else saved; the draft stays, still unsaved.
+    const theirs: Screen = { ...LOBBY, name: 'Theirs', updatedAt: 3 };
+    await hook.rerender({ saved: theirs });
+    expect(hook.result.current).toMatchObject({ draft: { name: 'Foyer' }, dirty: true });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    expect(out().sent.base).toBe(theirs);
+    // The person never saw their version: the PUT names LOBBY and answers 409 stale.
+    expect(out().sent.editedFrom).toBe(LOBBY);
+  });
+
+  it('D24: after a lost answer whose save did commit, the re-read makes the draft a draft of it', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    await hook.act(async () => {
+      out().fail(
+        new ApiRequestError({
+          status: 0,
+          code: 'network_error',
+          message: 'Offline.',
+          fromApi: false,
+        }),
+      );
+      await settle();
+    });
+    const committed: Screen = { ...LOBBY, name: 'Foyer', updatedAt: 2 };
+    await hook.rerender({ saved: committed });
+    expect(hook.result.current.dirty).toBe(false);
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Atrium' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Atrium');
+    });
+    expect(out().sent.editedFrom).toBe(committed);
+  });
+
+  it('D24: a stale code from anything but the API is not a stale answer', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    const notTheApi = new ApiRequestError({
+      status: 409,
+      code: 'stale',
+      message: 'A proxy page.',
+      fromApi: false,
+    });
+    await hook.act(async () => {
+      out().fail(notTheApi);
+      await settle();
+    });
+    expect(hook.result.current.failure).toEqual({ kind: 'refused', error: notTheApi });
+  });
+
+  it('D24: reloadCurrent reads the current version and drops the draft and its failure once it has answered, but not while a save is pending', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    await hook.act(() => {
+      expect(hook.result.current.reloadCurrent()).toBe(false);
+    });
+    expect(reread).not.toHaveBeenCalled();
+    const stale = new ApiRequestError({
+      status: 409,
+      code: 'stale',
+      message: 'Stale.',
+      fromApi: true,
+    });
+    await hook.act(async () => {
+      out().fail(stale);
+      await settle();
+    });
+    await hook.act(() => {
+      expect(hook.result.current.reloadCurrent()).toBe(true);
+    });
+    expect(reread).toHaveBeenCalledTimes(1);
+    // Nothing goes until the read has answered.
+    expect(hook.result.current).toMatchObject({
+      draft: { name: 'Foyer' },
+      dirty: true,
+      failure: { kind: 'stale', error: stale },
+    });
+    const current: Screen = { ...LOBBY, name: 'Theirs', updatedAt: 3 };
+    await hook.rerender({ saved: current });
+    expect(hook.result.current).toMatchObject({
+      draft: { name: 'Theirs' },
+      dirty: false,
+      failure: null,
+    });
+  });
+
+  it('D24: a reloadCurrent whose re-read fails loses nothing: the draft and the stale notice stay, and it can be asked again', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    const stale = new ApiRequestError({
+      status: 409,
+      code: 'stale',
+      message: 'Stale.',
+      fromApi: true,
+    });
+    await hook.act(async () => {
+      out().fail(stale);
+      await settle();
+    });
+    await hook.act(() => {
+      hook.result.current.reloadCurrent();
+    });
+    // The read failed: `saved` never moves (useReread changes nothing on a failed read).
+    await hook.act(async () => {
+      await settle();
+    });
+    expect(hook.result.current).toMatchObject({
+      draft: { name: 'Foyer' },
+      dirty: true,
+      failure: { kind: 'stale', error: stale },
+    });
+    await hook.act(() => {
+      expect(hook.result.current.reloadCurrent()).toBe(true);
+    });
+    expect(reread).toHaveBeenCalledTimes(2);
+  });
+
+  it('D24: an edit made after reloadCurrent and before its re-read answers keeps the draft, still edited from the version it was made on', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    await hook.act(async () => {
+      out().fail(
+        new ApiRequestError({ status: 409, code: 'stale', message: 'Stale.', fromApi: true }),
+      );
+      await settle();
+    });
+    await hook.act(() => {
+      hook.result.current.reloadCurrent();
+    });
+    // The re-read is slow, and the person goes on editing the draft meanwhile.
+    await hook.act(() => {
+      expect(hook.result.current.edit({ name: 'Foyer, edited on' })).toBe(true);
+    });
+    const current: Screen = { ...LOBBY, name: 'Theirs', updatedAt: 3 };
+    await hook.rerender({ saved: current });
+    expect(hook.result.current).toMatchObject({
+      draft: { name: 'Foyer, edited on' },
+      dirty: true,
+      failure: { kind: 'stale' },
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer, edited on');
+    });
+    expect(out().sent.editedFrom).toBe(LOBBY);
+  });
+
+  it('D24: once the re-read of reloadCurrent has answered, the next save names the current version', async () => {
+    const hook = await mount();
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Foyer' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Foyer');
+    });
+    await hook.act(async () => {
+      out().fail(
+        new ApiRequestError({ status: 409, code: 'stale', message: 'Stale.', fromApi: true }),
+      );
+      await settle();
+    });
+    await hook.act(() => {
+      hook.result.current.reloadCurrent();
+    });
+    const current: Screen = { ...LOBBY, name: 'Theirs', updatedAt: 3 };
+    await hook.rerender({ saved: current });
+    expect(hook.result.current.draft).toEqual({ name: 'Theirs' });
+    await hook.act(() => {
+      hook.result.current.edit({ name: 'Mine on theirs' });
+    });
+    await hook.act(() => {
+      hook.result.current.submit('Mine on theirs');
+    });
+    expect(out().sent.editedFrom).toBe(current);
   });
 
   it('asks while a save is pending even when the form no longer differs from what is stored', async () => {
@@ -490,6 +827,7 @@ describe('useDraftSave: called by the page, not inside it (FCX-03)', () => {
         draftOf,
         isDirty,
         save: () => Promise.resolve(LOBBY),
+        reread: () => undefined,
         onSaved: () => undefined,
       });
       return null;

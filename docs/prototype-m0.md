@@ -63,7 +63,7 @@ Portal, cookie session plus CSRF:
 `GET /api/auth/login`, `GET /api/auth/callback`, `POST /api/auth/logout`, `GET /api/session`,
 `GET /api/sites`, `GET|POST /api/displays`, `GET|PATCH /api/displays/:id` (and `DELETE` since 2026-11-27, CMS-41: the screen is kept as a deleted row and its player revoked), `POST /api/displays/:id/claim` (body: pairing code), `POST /api/displays/:id/revoke-player`,
 `GET /api/media`, `POST /api/media` (multipart, streamed with a byte limit), `GET /api/media/:id`, `GET /api/media/:id/preview`, `DELETE /api/media/:id`,
-`GET|POST /api/playlists`, `GET|PUT /api/playlists/:id` (full item list replace), `POST /api/playlists/:id/publish` (body: displayId; header `Idempotency-Key`),
+`GET|POST /api/playlists`, `GET|PUT /api/playlists/:id` (full item list replace; since 2026-11-30 the PUT names the version it replaces, `expectedUpdatedAt`, and a playlist saved since answers 409 `stale`, as the schedule and layout PUTs do: D24 of the poteto adoption plan), `POST /api/playlists/:id/publish` (body: displayId; header `Idempotency-Key`),
 `GET /api/displays/:id/status`, `GET /api/audit`.
 
 Player, CORS limited to the player origin:

@@ -18,6 +18,7 @@ import {
   imageItem,
   push,
   readyImage,
+  replaceDocument,
   signIn,
   startTestApp,
   type AuditEntry,
@@ -280,9 +281,9 @@ describe('the audit trail of the stage A routes', () => {
     expect((await eventsOf(() => push(operator, [display]), 200)).events).toEqual([]);
 
     // A blocked display: one failure event naming the reasons, and no publication.
-    await operator.fetch(`/api/playlists/${playlist}`, {
-      method: 'PUT',
-      json: { name: `${TYPED} loop`, items: [] },
+    await replaceDocument(operator, `/api/playlists/${playlist}`, {
+      name: `${TYPED} loop`,
+      items: [],
     });
     const rejected = await eventsOf(() => push(operator, [display]), 200);
     expect(rejected.events).toEqual([
@@ -428,16 +429,13 @@ describe('the audit trail of the stage A routes', () => {
     ]);
     const scheduleUpdate = await eventsOf(
       () =>
-        operator.fetch(`/api/schedules/${upper(schedule)}`, {
-          method: 'PUT',
-          json: {
-            name: `${TYPED} schedule two`,
-            defaultPlaylistId: upper(playlist),
-            events: [
-              { playlistId: upper(playlist), ...weekly },
-              { playlistId: playlist, ...weekly, start: '18:00', end: '24:00' },
-            ],
-          },
+        replaceDocument(operator, `/api/schedules/${upper(schedule)}`, {
+          name: `${TYPED} schedule two`,
+          defaultPlaylistId: upper(playlist),
+          events: [
+            { playlistId: upper(playlist), ...weekly },
+            { playlistId: playlist, ...weekly, start: '18:00', end: '24:00' },
+          ],
         }),
       200,
     );
@@ -451,9 +449,10 @@ describe('the audit trail of the stage A routes', () => {
     ]);
     const scheduleRefused = await eventsOf(
       () =>
-        operator.fetch(`/api/schedules/${schedule}`, {
-          method: 'PUT',
-          json: { name: 'kept out', defaultPlaylistId: randomUUID(), events: [] },
+        replaceDocument(operator, `/api/schedules/${schedule}`, {
+          name: 'kept out',
+          defaultPlaylistId: randomUUID(),
+          events: [],
         }),
       400,
     );
@@ -541,9 +540,9 @@ describe('the audit trail of the stage A routes', () => {
     ]);
     const layoutUpdate = await eventsOf(
       () =>
-        operator.fetch(`/api/layouts/${upper(layout)}`, {
-          method: 'PUT',
-          json: { name: `${TYPED} layout two`, zones: zones(2000) },
+        replaceDocument(operator, `/api/layouts/${upper(layout)}`, {
+          name: `${TYPED} layout two`,
+          zones: zones(2000),
         }),
       200,
     );
@@ -557,9 +556,9 @@ describe('the audit trail of the stage A routes', () => {
     ]);
     const layoutRefused = await eventsOf(
       () =>
-        operator.fetch(`/api/layouts/${layout}`, {
-          method: 'PUT',
-          json: { name: 'kept out', zones: zones(1500, randomUUID()) },
+        replaceDocument(operator, `/api/layouts/${layout}`, {
+          name: 'kept out',
+          zones: zones(1500, randomUUID()),
         }),
       400,
     );
@@ -658,9 +657,9 @@ describe('the audit trail of the stage A routes', () => {
         'playlist.update',
         playlist,
         () =>
-          operator.fetch(`/api/playlists/${upper(playlist)}`, {
-            method: 'PUT',
-            json: { name: 'Earlier loop', items: [imageItem(image)] },
+          replaceDocument(operator, `/api/playlists/${upper(playlist)}`, {
+            name: 'Earlier loop',
+            items: [imageItem(image)],
           }),
         200,
       ],

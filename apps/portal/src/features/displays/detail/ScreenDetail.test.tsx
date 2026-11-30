@@ -180,10 +180,9 @@ describe('ScreenDetail: "Delete screen"', () => {
     await expect.element(dialog.getByText('The delete could not be confirmed')).toBeVisible();
     await expect
       .element(
-        dialog.getByText(
-          'The server may or may not have deleted Lobby. The page is being read again; check it before you try again.',
-          { exact: false },
-        ),
+        dialog.getByText('The page is being read again; check it before you try again.', {
+          exact: false,
+        }),
       )
       .toBeVisible();
     expect(onReload).toHaveBeenCalledTimes(1);

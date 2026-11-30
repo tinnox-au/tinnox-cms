@@ -2,12 +2,14 @@ import type { DisplayCreate, DisplayDto, PairingClaimResponse } from '@tinnox/co
 import { useCallback } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
+import { playlistAssignmentPatch } from '../../../lib/assignedContent.ts';
 import {
+  displayFormFields,
   displayFormFromDto,
   EMPTY_DISPLAY_FORM,
-  toDisplayPatch,
   type DisplayFormValues,
 } from '../../../lib/displayForm.ts';
+import { patchOf, sendChanges } from '../../../lib/patchOf.ts';
 import { contentStepAction, sameDisplayForm } from '../../../lib/screenWizard.ts';
 import { useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
@@ -40,6 +42,11 @@ export interface WizardDraftsOptions {
   readonly onAssigned: (display: DisplayDto) => void;
   /** The server accepted a pairing code for the screen. */
   readonly onClaimed: (claim: PairingClaimResponse) => void;
+  /**
+   * Reads the screen again, after a save whose answer was lost (SCR-11). Before the screen
+   * exists there is nothing to read: the details step says to look for it under Screens.
+   */
+  readonly onReread: () => void;
 }
 
 /** Before the screen exists, anything typed into the details is unsaved too. */
@@ -76,6 +83,7 @@ export function useWizardDrafts({
   onSaved,
   onAssigned,
   onClaimed,
+  onReread,
 }: WizardDraftsOptions): WizardDrafts {
   const toast = useToast();
   const push = usePush();
@@ -96,9 +104,16 @@ export function useWizardDrafts({
     saved: display,
     draftOf: detailsOf,
     isDirty: detailsDirty,
-    // The first pass creates the screen; from then on the same screen is changed.
+    // The first pass creates the screen; from then on the same screen is changed, by what
+    // differs from it only (EAX-07, D24).
     save: ({ base, value }: Submitted<DisplayDto | null, DisplayFormValues, DisplayCreate>) =>
-      base === null ? api.createDisplay(value) : api.patchDisplay(base.id, toDisplayPatch(value)),
+      base === null
+        ? api.createDisplay(value)
+        : sendChanges(
+            patchOf(displayFormFields(base), displayFormFields(value)),
+            (patch) => api.patchDisplay(base.id, patch),
+            base,
+          ),
     // A screen without a playlist changes nothing that is waiting, but the list of the push
     // dialog gains a row; a new canvas or content rectangle can change what is waiting.
     onSavedAnywhere: push.refresh,
@@ -111,6 +126,7 @@ export function useWizardDrafts({
         onSaved(saved);
       }
     },
+    reread: onReread,
   });
 
   const content = useDraftSave({
@@ -124,9 +140,14 @@ export function useWizardDrafts({
     save: ({ base, draft }: Submitted<DisplayDto | null, string | null, void>) =>
       base === null || draft === null
         ? Promise.reject(new Error('There is no screen or no playlist to assign.'))
-        : api.patchDisplay(base.id, { assignedPlaylistId: draft }),
+        : sendChanges(
+            playlistAssignmentPatch(base, draft),
+            (patch) => api.patchDisplay(base.id, patch),
+            base,
+          ),
     onSavedAnywhere: push.refresh,
     onSaved: onAssigned,
+    reread: onReread,
   });
 
   // A claim, not a change of the screen. A typed code costs nothing to type again, so leaving
@@ -143,6 +164,7 @@ export function useWizardDrafts({
         ? Promise.reject(new Error('There is no screen to pair a player with.'))
         : api.claimPairing(display.id, value),
     onSaved: onClaimed,
+    reread: onReread,
   });
 
   return { details, pairing, content };

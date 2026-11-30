@@ -6,6 +6,9 @@
  *   - the form takes no input while its save is pending, also after its tab or step came back;
  *   - the answer settles the draft that was sent, and leaving no longer asks;
  *   - a failed save keeps the draft, says so, and leaving still asks;
+ *   - a save whose answer was lost (a network error, 500 `commit_outcome_unknown`) says it could
+ *     not be confirmed, never that it failed, reads the page again, and sends nothing again
+ *     (SCR-11, step 41a);
  *   - leaving while the save is pending asks first (a page with an EditorPage);
  *   - while the save is pending a reload asks first, and a dialog it is saved from is not
  *     dismissed by Escape or its close button (`Dialog`'s `drafts`);
@@ -18,11 +21,19 @@
  * `useDraftSave` are read, and a call with no row fails the coverage tests below.
  */
 import { Link, Outlet, createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
 import { cleanup, render, type RenderResult } from 'vitest-browser-react';
 import { ApiRequestError } from './api/client.ts';
-import { DRAFT_SAVE_CASES, type DraftSaveCase } from './draftSaves.test-support.tsx';
+import type { Endpoints, StoredVersion } from './api/endpoints.ts';
+import {
+  bodyOf,
+  DRAFT_SAVE_CASES,
+  hostReread,
+  versionSent,
+  type DraftSaveCase,
+} from './draftSaves.test-support.tsx';
+import { api } from './api/index.ts';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
 import {
   heldReads,
@@ -33,6 +44,7 @@ import {
 import { WithSession } from './session/session.test-support.tsx';
 import { ShellContext, type ShellContextValue } from './shell/ShellContext.ts';
 import { ToastProvider } from './ui/index.ts';
+import type { ChangedFields } from './lib/patchOf.ts';
 
 // Every endpoint is a mock that answers nothing until a row's `serve` says what the page reads.
 vi.mock('./api/index.ts', () => {
@@ -125,9 +137,23 @@ function Around() {
 
 let held: HeldReads<unknown>;
 
-async function open(row: DraftSaveCase) {
-  held = heldReads<unknown>();
-  row.serve(held);
+/** The tabs a two-tab case opened, each its own part of the document, removed after the test. */
+const tabs: HTMLElement[] = [];
+
+/**
+ * Opens the row's page. For a two-tab case each `tab` gets its own part of the document, where
+ * its queries look, and the second one shares the server of the first: its reads and its save.
+ */
+async function open(row: DraftSaveCase, tab?: 'first' | 'second') {
+  if (tab !== 'second') {
+    held = heldReads<unknown>();
+    row.serve(held);
+  }
+  let baseElement: HTMLElement | undefined;
+  if (tab !== undefined) {
+    baseElement = document.body.appendChild(document.createElement('div'));
+    tabs.push(baseElement);
+  }
   const router = createMemoryRouter(
     [
       {
@@ -151,6 +177,7 @@ async function open(row: DraftSaveCase) {
         </PushContext>
       </ToastProvider>
     </WithSession>,
+    baseElement === undefined ? {} : { baseElement },
   );
   await expect.element(row.field(screen)).toBeVisible();
   return { screen, router };
@@ -262,6 +289,15 @@ const leaveDialog = (screen: RenderResult) => screen.getByTestId('leave-dialog')
 const toasts = (screen: RenderResult) =>
   screen.container.querySelector('[aria-label="Notifications"]')?.textContent;
 
+/** How often the row's page has read again what a lost answer may have changed (`rereads`). */
+function rereadCount(row: DraftSaveCase): number {
+  const what = row.rereads;
+  if (what === null) return 0;
+  if (what === 'host') return hostReread.mock.calls.length;
+  if (what === 'push') return refreshPush.mock.calls.length;
+  return vi.mocked(api[what.endpoint]).mock.calls.length;
+}
+
 const ROWS = Object.entries(DRAFT_SAVE_CASES).flatMap(([file, rows]) =>
   rows.map((row) => ({ file, row })),
 );
@@ -269,10 +305,105 @@ const ROWS = Object.entries(DRAFT_SAVE_CASES).flatMap(([file, rows]) =>
 afterEach(async () => {
   // Nothing of one page stays for the next: a toast, a dialog or a save still on its way.
   await cleanup();
+  for (const tab of tabs.splice(0)) tab.remove();
   vi.resetAllMocks();
 });
 
+/**
+ * The methods of Endpoints that take a ChangedFields: every PATCH method, since a PATCH request
+ * takes no other body (RequestOptions, apps/portal/src/api/client.ts), and only those.
+ */
+type PatchMethod = {
+  [K in keyof Endpoints]: [
+    Extract<
+      Parameters<Endpoints[K]>[number],
+      ChangedFields<Readonly<Record<PropertyKey, unknown>>>
+    >,
+  ] extends [never]
+    ? never
+    : K;
+}[keyof Endpoints];
+
+/**
+ * The PATCH methods of apps/portal/src/api, which take only what patchOf made (D24). The first
+ * test below holds the list to PatchMethod, so a PATCH method added later is checked here too.
+ */
+const PATCH_METHODS = [
+  'patchDisplay',
+  'patchMedia',
+  'patchTag',
+  'patchApp',
+  'patchMember',
+  'renameFolder',
+] as const;
+const sentByPatch = () =>
+  PATCH_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
+
+/** The methods of Endpoints that replace a whole document from a stored version (D24). */
+type WholeDocumentMethod = {
+  [K in keyof Endpoints]: [Extract<Parameters<Endpoints[K]>[0], StoredVersion>] extends [never]
+    ? never
+    : K;
+}[keyof Endpoints];
+
+/** The whole-document PUTs of apps/portal/src/api (D24, step 41c), held to the type above. */
+const WHOLE_DOCUMENT_METHODS = ['replacePlaylist', 'replaceSchedule', 'replaceLayout'] as const;
+const sentWhole = () =>
+  WHOLE_DOCUMENT_METHODS.some((method) => vi.mocked(api[method]).mock.calls.length > 0);
+
+/** The 409 `stale` of a whole-document PUT whose version the server no longer holds. */
+const STALE = new ApiRequestError({
+  status: 409,
+  code: 'stale',
+  message: 'This playlist was saved by someone else after you opened it.',
+  fromApi: true,
+});
+/** A save whose answer was lost: the server may or may not have made the change (SCR-11). */
+const LOST = new ApiRequestError({
+  status: 0,
+  code: 'network_error',
+  message: 'The server could not be reached.',
+  fromApi: false,
+});
+/** A version later than any row's own: what the server answers a save with. */
+const LATER = '2026-11-30T05:06:07.890Z';
+
+/**
+ * From now on the row's re-read answers the object as someone else saved it at LATER, after the
+ * page was opened (`savedElsewhere`).
+ */
+function savedElsewhere(row: DraftSaveCase): void {
+  if (row.savedElsewhere === undefined) {
+    throw new Error(
+      `${row.name} replaces a whole document and offers to load the current version: give its row \`savedElsewhere\` (apps/portal/src/draftSaves.test-support.tsx)`,
+    );
+  }
+  row.savedElsewhere(LATER);
+}
+
+/** Waits until the last read of the row's `rereads` endpoint has answered and the page rendered it. */
+async function rereadAnswered(row: DraftSaveCase): Promise<void> {
+  const what = row.rereads;
+  if (what === null || typeof what === 'string') throw new Error(`${row.name} reads no endpoint`);
+  await vi.mocked(api[what.endpoint]).mock.results.at(-1)?.value;
+  await settle();
+}
+/** The keys of a PATCH body, as the server reads them from the JSON. */
+const keysOf = (args: readonly unknown[]) => Object.keys(bodyOf(args, 1)).sort();
+
 describe('every form that saves through useDraftSave has a row (step 41)', () => {
+  it('D24: WHOLE_DOCUMENT_METHODS names every method of the API client that replaces a stored version', () => {
+    // Checked by `npm run typecheck`, as PATCH_METHODS is below.
+    expectTypeOf<(typeof WHOLE_DOCUMENT_METHODS)[number]>().toEqualTypeOf<WholeDocumentMethod>();
+  });
+
+  it('EAX-07, D24: PATCH_METHODS names every method of the API client that sends a PATCH', () => {
+    // Checked by `npm run typecheck`: a PATCH method left out of the list would let its form's
+    // one-key case pass as a form that saves without a PATCH.
+    expectTypeOf<(typeof PATCH_METHODS)[number]>().toEqualTypeOf<PatchMethod>();
+    expect(new Set(PATCH_METHODS).size).toBe(PATCH_METHODS.length);
+  });
+
   it('every source file that calls useDraftSave has an entry in DRAFT_SAVE_CASES', () => {
     const files = [...hookFiles().keys()];
     // The glob found the portal, and the files it should: a changed glob cannot pass by finding none.
@@ -318,6 +449,14 @@ describe('every form that saves through useDraftSave has a row (step 41)', () =>
     ).toEqual([]);
   });
 
+  it('SCR-11: every row says what its page reads again after a lost answer', () => {
+    // Only the Add screen wizard before the screen exists has nothing to read (it says to look
+    // under Screens): a new form names what its `reread` reads.
+    expect(ROWS.filter(({ row }) => row.rereads === null).map(({ row }) => row.name)).toEqual([
+      'Add screen: Details, creating the screen',
+    ]);
+  });
+
   it('names every row once', () => {
     const names = ROWS.map(({ row }) => row.name);
     expect(names.length).toBe(new Set(names).size);
@@ -325,6 +464,169 @@ describe('every form that saves through useDraftSave has a row (step 41)', () =>
 });
 
 describe.each(ROWS)('$row.name ($file)', ({ row }) => {
+  it('EAX-07, D24: a save by PATCH sends only what its one change touched', async () => {
+    const { screen } = await open(row);
+    await changeAndSave(row, screen);
+    const save = sent();
+    if (!sentByPatch()) {
+      expect(row.patch, `${row.name} saves without a PATCH: drop its \`patch\``).toBeUndefined();
+      return;
+    }
+    expect(
+      row.patch,
+      `${row.name} saves with a PATCH: give its row \`patch: { sends }\`, the keys its one change sends (apps/portal/src/draftSaves.test-support.tsx)`,
+    ).toBeDefined();
+    expect(keysOf(save.args)).toEqual([...(row.patch?.sends ?? [])].sort());
+  });
+
+  it('D24: a whole-document save names the version it was edited from', async () => {
+    const { screen } = await open(row);
+    await changeAndSave(row, screen);
+    const save = sent();
+    if (!sentWhole()) {
+      expect(
+        row.wholeDocument,
+        `${row.name} saves no whole document: drop its \`wholeDocument\``,
+      ).toBeUndefined();
+      return;
+    }
+    expect(
+      row.wholeDocument,
+      `${row.name} replaces a whole playlist, schedule or layout: give its row \`wholeDocument\` (apps/portal/src/draftSaves.test-support.tsx)`,
+    ).toBeDefined();
+    // The rows' objects all carry the version T of the test support: the one opened or read.
+    expect(versionSent(save.args)).toEqual(expect.stringMatching(/^2026-11-14T03:00:00/));
+  });
+
+  if (row.wholeDocument === 'reload') {
+    it('D24: two saves in a row without a reload: the second names the version the first one’s answer carried', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const [first] = held.all();
+      if (first === undefined) throw new Error('no save was sent');
+      first.answer({ ...(row.answer(first.args) as object), updatedAt: LATER });
+      await expect.poll(() => row.unsaved(screen)).toBe(false);
+
+      await row.changeAgain(screen);
+      await expect.poll(() => row.unsaved(screen)).toBe(true);
+      await row.saveButton(screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      const second = held.all()[1];
+      if (second === undefined) throw new Error('the second save was not sent');
+      expect(versionSent(second.args)).toBe(LATER);
+      expect(versionSent(second.args)).not.toBe(versionSent(first.args));
+    });
+
+    it('D24: after a lost answer, a re-read that brings someone else’s version leaves the next save naming the version that was opened (editedFrom, never base)', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const [first] = held.all();
+      if (first === undefined) throw new Error('no save was sent');
+      const reads = rereadCount(row);
+      savedElsewhere(row);
+
+      first.fail(LOST);
+      await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
+      await rereadAnswered(row);
+      // Their version does not carry the person's change: the draft is still unsaved.
+      expect(row.unsaved(screen)).toBe(true);
+
+      await row.saveButton(screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      const second = held.all()[1];
+      if (second === undefined) throw new Error('the second save was not sent');
+      expect(
+        versionSent(second.args),
+        `${row.name}: the person never saw the version the re-read brought in, so the save must name the one the draft was edited from and answer 409 stale, never replace their change. Give the API client \`editedFrom\` from what \`save\` is handed, never \`base\` (apps/portal/src/hooks/useDraftSave.ts)`,
+      ).toBe(versionSent(first.args));
+      expect(versionSent(second.args)).not.toBe(LATER);
+    });
+
+    it('D24: a 409 stale keeps the draft, says someone else saved first, and loads the current version only after a confirmation', async () => {
+      const { screen } = await open(row);
+      const submitted = await changeAndSave(row, screen);
+      const reads = rereadCount(row);
+      savedElsewhere(row);
+
+      sent().fail(STALE);
+      await expect.element(screen.getByText(/after you opened it/)).toBeVisible();
+      expect(screen.getByText(row.failureTitle).query()).toBeNull();
+      await expect.element(screen.getByText(/every save is refused until you load/)).toBeVisible();
+      expect(row.read(screen)).toBe(submitted);
+      expect(row.unsaved(screen)).toBe(true);
+      // Nothing is read again by itself: the next save would then name the newer version.
+      await settle();
+      expect(rereadCount(row)).toBe(reads);
+
+      const load = screen.getByRole('button', { name: 'Load the current version' });
+      const dialog = screen.getByTestId('stale-reload-dialog');
+      await load.click();
+      await screen.getByTestId('stale-reload-dialog-cancel').click();
+      await expect.element(dialog).not.toBeVisible();
+      expect(row.read(screen)).toBe(submitted);
+      expect(rereadCount(row)).toBe(reads);
+
+      await load.click();
+      await screen.getByTestId('stale-reload-dialog-confirm').click();
+      await expect.poll(() => rereadCount(row)).toBeGreaterThan(reads);
+      await expect.poll(() => row.unsaved(screen)).toBe(false);
+      expect(row.read(screen)).not.toBe(submitted);
+      await expect.element(screen.getByText(/after you opened it/)).not.toBeInTheDocument();
+      expect(held.all()).toHaveLength(1);
+    });
+  }
+
+  if (row.wholeDocument === 'again') {
+    it('D24: a 409 stale says the playlist changed at the same moment and that adding again is safe, never that it was refused', async () => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      sent().fail(STALE);
+      await expect
+        .element(screen.getByText('The playlist changed while the file was being added'))
+        .toBeVisible();
+      expect(screen.getByText(row.failureTitle).query()).toBeNull();
+      expect(screen.getByRole('button', { name: 'Load the current version' }).query()).toBeNull();
+      await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
+    });
+  }
+
+  const patch = row.patch;
+  const other = patch?.other;
+  if (patch !== undefined && other !== undefined) {
+    it('EAX-07, D24: two tabs on one object each save another field, and both changes stay', async () => {
+      // The first tab saves its change, and the server answers.
+      const first = await open(row, 'first');
+      await changeAndSave(row, first.screen);
+      const [one] = held.all();
+      if (one === undefined) throw new Error('the first tab sent no save');
+      one.answer(row.answer(one.args));
+      await expect.poll(() => row.unsaved(first.screen)).toBe(false);
+
+      // The second tab shows the object as it was before that save: the server's reads still
+      // answer the old object, as a tab opened earlier would hold it. (Opened only now, since
+      // two modal dialogs cannot both take input.) It saves another field.
+      const second = await open(row, 'second');
+      await other.change(second.screen);
+      await expect.poll(() => row.unsaved(second.screen)).toBe(true);
+      await row.saveButton(second.screen).click();
+      await expect.poll(() => held.all().length).toBe(2);
+      const two = held.all()[1];
+      if (two === undefined) throw new Error('the second tab sent no save');
+
+      // The server keeps a key it is not sent: after both saves, each change is still there. A
+      // tab that sent its whole object would have put back the first change's old value.
+      const stored = { ...bodyOf(one.args, 1), ...bodyOf(two.args, 1) };
+      for (const key of patch.sends) {
+        expect(stored[key], `${key}, saved by the first tab`).toEqual(bodyOf(one.args, 1)[key]);
+      }
+      for (const key of other.sends) {
+        expect(stored[key], `${key}, saved by the second tab`).toEqual(bodyOf(two.args, 1)[key]);
+      }
+      expect(keysOf(one.args)).toEqual([...patch.sends].sort());
+      expect(keysOf(two.args)).toEqual([...other.sends].sort());
+    });
+  }
+
   it('FCX-03: takes no input while its save is pending, also once it has come back', async () => {
     const { screen, router } = await open(row);
     const submitted = await changeAndSave(row, screen);
@@ -411,6 +713,53 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
     expect(router.state.location.pathname).not.toBe('/elsewhere');
     expect(row.read(screen)).toBe(submitted);
   });
+
+  it.each([
+    [
+      'a network error',
+      new ApiRequestError({
+        status: 0,
+        code: 'network_error',
+        message: 'The server could not be reached.',
+        fromApi: false,
+      }),
+    ],
+    [
+      '500 commit_outcome_unknown',
+      new ApiRequestError({
+        status: 500,
+        code: 'commit_outcome_unknown',
+        message:
+          'The change may have been saved, but the server could not confirm it. Reload to check before you try again.',
+        fromApi: true,
+      }),
+    ],
+  ])(
+    'SCR-11: after %s it says the save could not be confirmed, never that it failed, and reads the page again',
+    async (_lost, error) => {
+      const { screen } = await open(row);
+      await changeAndSave(row, screen);
+      const reads = rereadCount(row);
+
+      sent().fail(error);
+      await expect.element(screen.getByText(/could not be confirmed/).first(), {}).toBeVisible();
+      expect(
+        screen.getByText(row.failureTitle).query(),
+        `${row.name}: a save whose answer was lost may have been carried out, so it is never shown as refused ("${row.failureTitle}"). Give \`form.failure\` to <WriteErrorNotice> (apps/portal/src/ui/WriteErrorNotice.tsx)`,
+      ).toBeNull();
+      if (row.rereads !== null) {
+        await expect
+          .poll(() => rereadCount(row), {
+            message: `${row.name}: after a lost answer the page must read again what the server holds: give useDraftSave a \`reread\` that does`,
+          })
+          .toBeGreaterThan(reads);
+      }
+      await settle();
+      // Nothing was sent again by itself: a write without an Idempotency-Key could run twice.
+      expect(held.all()).toHaveLength(1);
+      await expect.element(row.saveButton(screen)).not.toHaveAttribute('aria-busy', 'true');
+    },
+  );
 
   // A dialog on a page with no EditorPage holds no navigation of the router (one blocker per
   // router, scripts/lib/draft-save-map.ts, Dialogs a): the next case is what holds its save.

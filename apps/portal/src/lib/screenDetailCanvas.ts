@@ -1,4 +1,4 @@
-import type { DisplayCreate, DisplayDto, DisplayPatch, FitMode, Rotation } from '@tinnox/contracts';
+import type { DisplayCreate, DisplayDto, FitMode, Rotation } from '@tinnox/contracts';
 import {
   displayFormFromDto,
   type CanvasPreviewShape,
@@ -58,8 +58,25 @@ export function canvasFormForValidation(
   return { ...values, name: display.name, siteId: display.siteId };
 }
 
-/** Body of `PATCH /api/displays/:id` for the Canvas tab: the canvas fields and the rotation. */
-export function toCanvasPatch(value: DisplayCreate, rotation: Rotation): DisplayPatch {
+/** The fields of the Canvas tab, as `PATCH /api/displays/:id` takes them. */
+export type CanvasFields = Pick<DisplayDto, 'canvas' | 'contentRect' | 'defaultFit' | 'rotation'>;
+
+/** The fields of the Canvas tab as stored: the base `patchOf` compares the checked form with. */
+export function storedCanvasFields(display: CanvasFields): CanvasFields {
+  return {
+    canvas: display.canvas,
+    contentRect: display.contentRect,
+    defaultFit: display.defaultFit,
+    rotation: display.rotation,
+  };
+}
+
+/**
+ * The fields of the Canvas tab from the checked form and the rotation. `patchOf` sends the ones
+ * that differ from what is stored (D24): until step 41b all four went on every save, so a stale
+ * tab wrote back a rotation or a fit someone else had changed.
+ */
+export function canvasFieldsOf(value: DisplayCreate, rotation: Rotation): CanvasFields {
   return {
     canvas: value.canvas,
     contentRect: value.contentRect,

@@ -4,6 +4,8 @@ import { isRoleRefusal } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
+import { bulkWords, isWriteUnconfirmed } from '../../lib/writeFailure.ts';
+import { patchOf, sendChanges } from '../../lib/patchOf.ts';
 import {
   bulkFailureTitle,
   countOf,
@@ -150,12 +152,15 @@ export function TagsDialog({
       setProgress({ finished: already, total });
       const attempt = await runInSequence(
         value.jobs,
-        (job): Promise<unknown> => {
-          const tagIds = [...job.tagIds];
-          return scope === 'media'
-            ? api.patchMedia(job.item.id, { tagIds })
-            : api.patchDisplay(job.item.id, { tagIds });
-        },
+        (job): Promise<unknown> =>
+          sendChanges(
+            patchOf({ tagIds: [...job.item.tagIds] }, { tagIds: [...job.tagIds] }),
+            (patch) =>
+              scope === 'media'
+                ? api.patchMedia(job.item.id, patch)
+                : api.patchDisplay(job.item.id, patch),
+            job.item,
+          ),
         (finished) => {
           setProgress({ finished: already + finished, total });
         },
@@ -171,7 +176,11 @@ export function TagsDialog({
     onSaved: ({ attempt, outcome, total }, { draft }) => {
       // Usage counts changed, and a refusal may mean a tag is gone.
       tags.reload();
-      if (attempt.done.length > 0) onSaved?.(attempt.done.map((done) => done.item.item.id));
+      // An item whose answer was lost may have changed too: the page reads its list again.
+      const unsure = attempt.failed.some((failure) => isWriteUnconfirmed(failure.error));
+      if (attempt.done.length > 0 || unsure) {
+        onSaved?.(attempt.done.map((done) => done.item.item.id));
+      }
       if (outcome.failed.length > 0) return;
       const only = draft.items.length === 1 ? draft.items[0] : undefined;
       onClose();
@@ -180,6 +189,11 @@ export function TagsDialog({
           ? `Tags saved for ${only.name}`
           : `Tags saved for ${countOf(total, noun)}`,
       );
+    },
+    // Each item's failure is part of the answer; this is for a run that could not finish at all.
+    reread: () => {
+      tags.reload();
+      onSaved?.([]);
     },
   });
   const { draft } = form;
@@ -285,7 +299,10 @@ export function TagsDialog({
       <div className="tx-stack">
         {showFailed ? (
           <BulkFailures
-            title={bulkFailureTitle(failed.outcome.failed.length, failed.total, noun, 'updated')}
+            words={bulkWords(
+              bulkFailureTitle(failed.outcome.failed.length, failed.total, noun, 'updated'),
+              `${noun}s`,
+            )}
             failures={failed.outcome.failed.map((failure) => ({
               item: { name: failure.item.name },
               error: failure.error,

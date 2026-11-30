@@ -51,10 +51,12 @@ import {
   type DisplayDto,
   type DisplayPatch,
   type FolderDto,
+  type FolderPatch,
   type InviteCreate,
   type InviteDto,
   type LayoutDto,
   type LayoutInput,
+  type LayoutReplace,
   type LogoutResponse,
   type MediaDto,
   type MediaListResponse,
@@ -68,6 +70,7 @@ import {
   type OverviewResponse,
   type PairingClaimResponse,
   type PlaylistDto,
+  type PlaylistInput,
   type PlaylistReplace,
   type PlaylistSummaryDto,
   type PublishResponse,
@@ -76,6 +79,7 @@ import {
   type RevokePlayerResponse,
   type ScheduleDto,
   type ScheduleInput,
+  type ScheduleReplace,
   type ScheduleSummaryDto,
   type SiteDto,
   type TagCreateInput,
@@ -84,10 +88,21 @@ import {
   type TagScope,
 } from '@tinnox/contracts';
 import { z } from 'zod';
+import type { ChangedFields } from '../lib/patchOf.ts';
 import type { ApiClient } from './client.ts';
 
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
 const CreatedPlaylistSchema = z.union([PlaylistDtoSchema, PlaylistSummaryDtoSchema]);
+
+/**
+ * The stored version a whole-document save starts from: the playlist, schedule or layout as the
+ * API answered it. Its `updatedAt` travels as `expectedUpdatedAt` (D24, adoption plan step 41c),
+ * so a save can only name a version that was read, never one made up.
+ */
+export interface StoredVersion {
+  readonly id: string;
+  readonly updatedAt: string;
+}
 
 /** Query of `GET /api/audit`. The filters combine, and paging with `before` keeps them. */
 export interface AuditQuery {
@@ -113,7 +128,7 @@ export interface Endpoints {
    * schedule or layout: a display has at most one, so assigning one clears the others.
    * Assigning changes nothing on the display until a push.
    */
-  patchDisplay(id: string, patch: DisplayPatch): Promise<DisplayDto>;
+  patchDisplay(id: string, patch: ChangedFields<DisplayPatch>): Promise<DisplayDto>;
   claimPairing(displayId: string, code: string): Promise<PairingClaimResponse>;
   revokePlayer(displayId: string): Promise<RevokePlayerResponse>;
   /** Also revokes its player and cancels its pending pairing codes. */
@@ -125,7 +140,7 @@ export interface Endpoints {
   listMedia(signal?: AbortSignal): Promise<MediaListResponse>;
   getMedia(id: string, signal?: AbortSignal): Promise<MediaDto>;
   /** Name, description, default duration (images only), folder and tags (the complete new set). */
-  patchMedia(id: string, patch: MediaPatch): Promise<MediaDto>;
+  patchMedia(id: string, patch: ChangedFields<MediaPatch>): Promise<MediaDto>;
   /** The playlists that contain a media item and the displays currently given it. */
   getMediaUsage(id: string, signal?: AbortSignal): Promise<MediaUsageResponse>;
   deleteMedia(id: string): Promise<void>;
@@ -133,12 +148,12 @@ export interface Endpoints {
   /** Without `scope`, the tags of both scopes. */
   listTags(scope?: TagScope, signal?: AbortSignal): Promise<TagDto[]>;
   createTag(input: TagCreateInput): Promise<TagDto>;
-  patchTag(id: string, patch: TagPatch): Promise<TagDto>;
+  patchTag(id: string, patch: ChangedFields<TagPatch>): Promise<TagDto>;
   deleteTag(id: string): Promise<void>;
 
   listFolders(signal?: AbortSignal): Promise<FolderDto[]>;
   createFolder(name: string): Promise<FolderDto>;
-  renameFolder(id: string, name: string): Promise<FolderDto>;
+  renameFolder(id: string, patch: ChangedFields<FolderPatch>): Promise<FolderDto>;
   /** The media in the folder moves to the root of the library. */
   deleteFolder(id: string): Promise<void>;
 
@@ -146,15 +161,19 @@ export interface Endpoints {
   getApp(id: string, signal?: AbortSignal): Promise<AppDto>;
   createApp(input: AppCreate): Promise<AppDto>;
   /** `content.type` must be the app's own type. */
-  patchApp(id: string, patch: AppPatch): Promise<AppDto>;
+  patchApp(id: string, patch: ChangedFields<AppPatch>): Promise<AppDto>;
   /** 409 `app_in_use` while a live playlist contains the app. */
   deleteApp(id: string): Promise<void>;
 
   listPlaylists(signal?: AbortSignal): Promise<PlaylistSummaryDto[]>;
   createPlaylist(name: string): Promise<{ id: string }>;
   getPlaylist(id: string, signal?: AbortSignal): Promise<PlaylistDto>;
-  /** Leaving `description` out keeps the stored one; null clears it. */
-  replacePlaylist(id: string, body: PlaylistReplace): Promise<PlaylistDto>;
+  /**
+   * Replaces the whole playlist edited from `from` (its id and version). Leaving `description`
+   * out keeps the stored one; null clears it. 409 `stale` when the playlist was saved since
+   * `from` was read: nothing is changed (D24).
+   */
+  replacePlaylist(from: StoredVersion, body: PlaylistInput): Promise<PlaylistDto>;
   duplicatePlaylist(id: string): Promise<PlaylistDto>;
   /**
    * Refused with `playlist_in_use` while a display has the playlist assigned or a schedule or
@@ -167,16 +186,22 @@ export interface Endpoints {
   listSchedules(signal?: AbortSignal): Promise<ScheduleSummaryDto[]>;
   getSchedule(id: string, signal?: AbortSignal): Promise<ScheduleDto>;
   createSchedule(input: ScheduleInput): Promise<ScheduleDto>;
-  /** The whole schedule. Leaving `description` out keeps the stored one; null clears it. */
-  replaceSchedule(id: string, input: ScheduleInput): Promise<ScheduleDto>;
+  /**
+   * The whole schedule, edited from `from`. Leaving `description` out keeps the stored one; null
+   * clears it. 409 `stale` when the schedule was saved since `from` was read (D24).
+   */
+  replaceSchedule(from: StoredVersion, input: ScheduleInput): Promise<ScheduleDto>;
   /** 409 `schedule_in_use` while a display has the schedule assigned. */
   deleteSchedule(id: string): Promise<void>;
 
   listLayouts(signal?: AbortSignal): Promise<LayoutDto[]>;
   getLayout(id: string, signal?: AbortSignal): Promise<LayoutDto>;
   createLayout(input: LayoutInput): Promise<LayoutDto>;
-  /** The whole layout. Leaving `description` out keeps the stored one; null clears it. */
-  replaceLayout(id: string, input: LayoutInput): Promise<LayoutDto>;
+  /**
+   * The whole layout, edited from `from`. Leaving `description` out keeps the stored one; null
+   * clears it. 409 `stale` when the layout was saved since `from` was read (D24).
+   */
+  replaceLayout(from: StoredVersion, input: LayoutInput): Promise<LayoutDto>;
   /** 409 `layout_in_use` while a display has the layout assigned. */
   deleteLayout(id: string): Promise<void>;
 
@@ -210,7 +235,7 @@ export interface Endpoints {
    * the invites they sent that their new role could not send. 409 `last_owner` when it would
    * leave no active Owner.
    */
-  patchMember(id: string, patch: MemberPatch): Promise<MemberChangeResponse>;
+  patchMember(id: string, patch: ChangedFields<MemberPatch>): Promise<MemberChangeResponse>;
   /** Ends the person's sessions and cancels their pending invites. Final: invite them again. */
   removeMember(id: string): Promise<MemberChangeResponse>;
   /** Ends every session the person has open; their next sign-in asks for the one-time code. */
@@ -324,9 +349,9 @@ export function createEndpoints(client: ApiClient): Endpoints {
         FolderDtoSchema,
       );
     },
-    renameFolder(id, name) {
+    renameFolder(id, patch) {
       return client.request(
-        { method: 'PATCH', path: ROUTES.folder(id), body: { name } },
+        { method: 'PATCH', path: ROUTES.folder(id), body: patch },
         FolderDtoSchema,
       );
     },
@@ -364,8 +389,12 @@ export function createEndpoints(client: ApiClient): Endpoints {
     getPlaylist(id, signal) {
       return client.request(get(ROUTES.playlist(id), signal), PlaylistDtoSchema);
     },
-    replacePlaylist(id, body) {
-      return client.request({ method: 'PUT', path: ROUTES.playlist(id), body }, PlaylistDtoSchema);
+    replacePlaylist(from, input) {
+      const body: PlaylistReplace = { ...input, expectedUpdatedAt: from.updatedAt };
+      return client.request(
+        { method: 'PUT', path: ROUTES.playlist(from.id), body },
+        PlaylistDtoSchema,
+      );
     },
     duplicatePlaylist(id) {
       return client.request(
@@ -401,9 +430,10 @@ export function createEndpoints(client: ApiClient): Endpoints {
         ScheduleDtoSchema,
       );
     },
-    replaceSchedule(id, input) {
+    replaceSchedule(from, input) {
+      const body: ScheduleReplace = { ...input, expectedUpdatedAt: from.updatedAt };
       return client.request(
-        { method: 'PUT', path: ROUTES.schedule(id), body: input },
+        { method: 'PUT', path: ROUTES.schedule(from.id), body },
         ScheduleDtoSchema,
       );
     },
@@ -420,11 +450,9 @@ export function createEndpoints(client: ApiClient): Endpoints {
     createLayout(input) {
       return client.request({ method: 'POST', path: ROUTES.layouts, body: input }, LayoutDtoSchema);
     },
-    replaceLayout(id, input) {
-      return client.request(
-        { method: 'PUT', path: ROUTES.layout(id), body: input },
-        LayoutDtoSchema,
-      );
+    replaceLayout(from, input) {
+      const body: LayoutReplace = { ...input, expectedUpdatedAt: from.updatedAt };
+      return client.request({ method: 'PUT', path: ROUTES.layout(from.id), body }, LayoutDtoSchema);
     },
     deleteLayout(id) {
       return client.requestNoContent({ method: 'DELETE', path: ROUTES.layout(id) });

@@ -2,7 +2,12 @@ import type { DisplayDto, PlaylistDto } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
-import { anyHasOtherContent, CONTENT_REPLACED_NOTE } from '../../../lib/assignedContent.ts';
+import {
+  anyHasOtherContent,
+  CONTENT_REPLACED_NOTE,
+  playlistAssignmentPatch,
+} from '../../../lib/assignedContent.ts';
+import { sendChanges } from '../../../lib/patchOf.ts';
 import {
   bulkFailureTitle,
   runInSequence,
@@ -10,6 +15,7 @@ import {
   type BulkOutcome,
 } from '../../../lib/bulkOutcome.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
+import { bulkWords, isWriteUnconfirmed, type WriteErrorWords } from '../../../lib/writeFailure.ts';
 import {
   assignConfirmLabel,
   assignedMessage,
@@ -36,7 +42,7 @@ import './playlistEditor.css';
 
 /** The screens of one run that were not assigned, as the card lists them. */
 interface AssignFailures {
-  readonly title: string;
+  readonly words: WriteErrorWords;
   readonly note: string | undefined;
   readonly failed: readonly BulkFailure<DisplayDto>[];
 }
@@ -75,7 +81,11 @@ export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
     guard: 'pending',
     save: ({ value }: Submitted<AssignDraft, AssignDraft, readonly DisplayDto[]>) =>
       runInSequence(value, (display) =>
-        api.patchDisplay(display.id, { assignedPlaylistId: playlist.id }),
+        sendChanges(
+          playlistAssignmentPatch(display, playlist.id),
+          (patch) => api.patchDisplay(display.id, patch),
+          display,
+        ),
       ),
     // The picker closes; screens that were not assigned are listed on the card.
     draftAfterSave: (outcome: AssignAnswer, { value }) => ({
@@ -84,7 +94,10 @@ export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
         outcome.failed.length === 0
           ? null
           : {
-              title: bulkFailureTitle(outcome.failed.length, value.length, 'screen', 'assigned'),
+              words: bulkWords(
+                bulkFailureTitle(outcome.failed.length, value.length, 'screen', 'assigned'),
+                'screens with this playlist',
+              ),
               note:
                 outcome.done.length > 0
                   ? `${assignedMessage(outcome.done.map(({ item }) => item.name))}.`
@@ -93,8 +106,10 @@ export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
             },
     }),
     // What is waiting to be pushed has changed, also when the page was left.
+    // An answer that was lost may have assigned it too (SCR-11): the list is read again then.
     onSavedAnywhere: (outcome) => {
-      if (outcome.done.length > 0) push.refresh();
+      const unsure = outcome.failed.some((failure) => isWriteUnconfirmed(failure.error));
+      if (outcome.done.length > 0 || unsure) push.refresh();
     },
     onSaved: (outcome) => {
       if (outcome.done.length === 0) return;
@@ -102,6 +117,8 @@ export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
         detail: 'Nothing changes on a screen until you push.',
       });
     },
+    // Each screen's failure is part of the answer; this is for a run that could not finish.
+    reread: push.refresh,
   });
   return assign;
 }
@@ -229,7 +246,7 @@ export function PushCard({ playlist, dirty, assign }: PushCardProps) {
         )}
 
         {failures !== null && (
-          <BulkFailures title={failures.title} note={failures.note} failures={failures.failed} />
+          <BulkFailures words={failures.words} note={failures.note} failures={failures.failed} />
         )}
 
         {(canAssign || canPush) && (
@@ -283,7 +300,6 @@ export function PushCard({ playlist, dirty, assign }: PushCardProps) {
           display.assignedPlaylist?.id === playlist.id ? 'Already has this playlist' : null
         }
         drafts={[assign]}
-        errorTitle="The playlist was not assigned"
         onConfirm={(displays) => {
           if (displays.length > 0) assign.submit(displays);
         }}

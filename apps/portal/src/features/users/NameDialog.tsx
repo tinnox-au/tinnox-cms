@@ -1,9 +1,20 @@
 import { ABSOLUTE, type InviteDto, type MemberDto } from '@tinnox/contracts';
-import { useId, useRef, useState, type FormEvent } from 'react';
-import { isApiRequestError, isOutcomeUnknown } from '../../api/client.ts';
+import { useId, useRef, type FormEvent } from 'react';
+import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
+import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
+import { patchOf, type ChangedFields } from '../../lib/patchOf.ts';
 import { memberLabel, memberNameProblem, memberRefusal } from '../../lib/users.ts';
-import { Banner, Button, Dialog, ErrorNotice, Field, TextInput, useToast } from '../../ui/index.ts';
+import {
+  Banner,
+  Button,
+  Dialog,
+  Field,
+  TextInput,
+  useToast,
+  WriteErrorNotice,
+} from '../../ui/index.ts';
 import './users.css';
 
 export interface NameDialogProps {
@@ -20,43 +31,93 @@ export interface NameDialogProps {
 
 const NOT_CHANGED = 'The name was not changed';
 
-/** A refusal, or an answer that never came, said in the dialog. */
-interface Notice {
-  readonly title: string;
-  readonly message: string;
+/** The name as typed, with what the form's own check and the server said about it. */
+interface NameDraft {
+  readonly name: string;
+  /** Save was pressed: the form's own check is shown from then on. */
+  readonly submitted: boolean;
+  /** The server refused the name itself (taken, or not one it accepts). */
+  readonly serverProblem: string | null;
+}
+
+/** What one press of Save sends. */
+interface Rename {
+  readonly id: string;
+  readonly name: string;
+  /** The name, compared with the one the dialog opened with (D24). */
+  readonly patch: ChangedFields<{ readonly displayName: string }>;
+}
+
+const draftOf = (member: MemberDto | null): NameDraft => ({
+  name: member?.displayName ?? '',
+  submitted: false,
+  serverProblem: null,
+});
+const nameChanged = (draft: NameDraft, member: MemberDto | null) =>
+  member !== null && draft.name.trim() !== (member.displayName ?? '');
+
+/** A refusal about the dialog as a whole (removed meanwhile, for example), in its own words. */
+function memberRefusalNotice(error: unknown) {
+  if (!isApiRequestError(error) || error.code !== 'conflict') return null;
+  return (
+    <Banner tone="danger" live="assertive" title={NOT_CHANGED}>
+      <p>{memberRefusal(error).message}</p>
+    </Banner>
+  );
 }
 
 /**
  * Corrects a member's name, or gives an unnamed member their first one. The new name shows
  * everywhere, for past events too. Only a correction of a set name is marked "renamed" in the
  * audit log (membership.display_name_changed_at, migration 0013), so the dialog says so only
- * then. A name another member has, or had, is refused at the field.
+ * then. A name another member has, or had, is refused at the field. The name saves through
+ * useDraftSave (adoption plan step 41a): the dialog is held while it is on its way, and a lost
+ * answer is said to be unconfirmed, after which the lists are read again (SCR-11).
  */
 export function NameDialog({ member, members, invites, onClose, onChanged }: NameDialogProps) {
   const toast = useToast();
   const formId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const open = member !== null;
-  const [current, setCurrent] = useState<MemberDto | null>(member);
-  const [name, setName] = useState(member?.displayName ?? '');
-  const [submitted, setSubmitted] = useState(false);
-  const [serverProblem, setServerProblem] = useState<string | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const [busy, setBusy] = useState(false);
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (member !== null) {
-      setCurrent(member);
-      setName(member.displayName ?? '');
-      setSubmitted(false);
-      setServerProblem(null);
-      setNotice(null);
-      setError(null);
-      setBusy(false);
-    }
-  }
+  const subject = useOpening(open);
+  // The member as it was when the dialog opened; it stays while the dialog fades out.
+  const current = useAtOpening(subject, member);
+  const form = useDraftSave({
+    name: null,
+    saved: current,
+    draftOf,
+    isDirty: nameChanged,
+    // A name costs nothing to type again: leaving asks only while it is being saved.
+    guard: 'pending',
+    subject,
+    save: ({ value }: Submitted<MemberDto | null, NameDraft, Rename>) =>
+      api.patchMember(value.id, value.patch),
+    // The dialog closes on the answer: while it fades out it shows what was sent, not what it
+    // opened with.
+    draftAfterSave: (_answer, { draft }) => draft,
+    onSaved: (_answer, { value }) => {
+      onChanged();
+      onClose();
+      toast.success(`Name changed to “${value.name}”`);
+    },
+    onFailed: (reason, { draft }) => {
+      if (!isApiRequestError(reason)) return;
+      if (reason.code !== 'conflict' && reason.code !== 'validation_failed') return;
+      const words = memberRefusal(reason);
+      if (words.field === 'displayName') {
+        form.dismissFailure();
+        form.edit({ ...draft, serverProblem: words.message });
+        inputRef.current?.focus();
+        return;
+      }
+      // Removed meanwhile, for example: the lists on the page are out of date.
+      if (reason.code === 'conflict') onChanged();
+    },
+    // The name may or may not have changed: the page reads its lists again.
+    reread: onChanged,
+  });
+  const { name, submitted, serverProblem } = form.draft;
+  const busy = form.pending;
 
   const unchanged = current !== null && name.trim() === (current.displayName ?? '');
   const localProblem =
@@ -65,56 +126,16 @@ export function NameDialog({ member, members, invites, onClose, onChanged }: Nam
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (busy || current === null || unchanged) return;
-    setSubmitted(true);
+    if (form.locked || current === null || unchanged) return;
+    form.edit({ ...form.draft, submitted: true, serverProblem: null });
     if (localProblem !== null) {
       inputRef.current?.focus();
       return;
     }
-    const target = current;
-    const next = name.trim();
-    setServerProblem(null);
-    setNotice(null);
-    setError(null);
-    setBusy(true);
-    api.patchMember(target.id, { displayName: next }).then(
-      () => {
-        setBusy(false);
-        onChanged();
-        onClose();
-        toast.success(`Name changed to “${next}”`);
-      },
-      (reason: unknown) => {
-        setBusy(false);
-        // The answer may be lost after the server made the change: never say it was not made.
-        if (isOutcomeUnknown(reason)) {
-          setNotice({
-            title: 'The name change could not be confirmed',
-            message: `The server may or may not have changed the name to “${next}”. The lists were refreshed; check them before you try again.`,
-          });
-          onChanged();
-          return;
-        }
-        if (
-          isApiRequestError(reason) &&
-          (reason.code === 'conflict' || reason.code === 'validation_failed')
-        ) {
-          const words = memberRefusal(reason);
-          if (words.field === 'displayName') {
-            setServerProblem(words.message);
-            inputRef.current?.focus();
-            return;
-          }
-          if (reason.code === 'conflict') {
-            // Removed meanwhile, for example: the lists on the page are out of date.
-            setNotice({ title: NOT_CHANGED, message: words.message });
-            onChanged();
-            return;
-          }
-        }
-        setError(reason);
-      },
-    );
+    // An unnamed member compares as an empty name, which the check above never lets through.
+    const patch = patchOf({ displayName: current.displayName ?? '' }, { displayName: name.trim() });
+    if (patch === null) return;
+    form.submit({ id: current.id, name: name.trim(), patch });
   };
 
   return (
@@ -128,7 +149,7 @@ export function NameDialog({ member, members, invites, onClose, onChanged }: Nam
           ? 'The new name shows here, in activity and in the audit log, for past events too. The audit log marks the person as renamed.'
           : 'The name shows here, in activity and in the audit log, for past events too.'
       }
-      busy={busy}
+      drafts={[form]}
       testId="users-name-dialog"
       footer={
         <>
@@ -149,20 +170,14 @@ export function NameDialog({ member, members, invites, onClose, onChanged }: Nam
       }
     >
       <form id={formId} className="tx-users-form" noValidate onSubmit={submit}>
-        {notice !== null && (
-          <Banner tone="danger" live="assertive" title={notice.title}>
-            <p>{notice.message}</p>
-          </Banner>
-        )}
-        {error !== null && (
-          <ErrorNotice
-            error={error}
-            title={NOT_CHANGED}
-            onDismiss={() => {
-              setError(null);
-            }}
-          />
-        )}
+        <WriteErrorNotice
+          failure={form.failure}
+          refused={NOT_CHANGED}
+          unconfirmed="The name change could not be confirmed"
+          reread={`The lists are read again: check whether the name is “${name.trim()}” before you try again.`}
+          renderRefusal={memberRefusalNotice}
+          onDismiss={form.dismissFailure}
+        />
         <Field
           label="Name"
           required
@@ -177,10 +192,9 @@ export function NameDialog({ member, members, invites, onClose, onChanged }: Nam
               maxLength={ABSOLUTE.maxNameLength + 20}
               autoComplete="off"
               data-autofocus
-              readOnly={busy}
+              readOnly={form.locked}
               onChange={(event) => {
-                setName(event.target.value);
-                setServerProblem(null);
+                form.edit({ ...form.draft, name: event.target.value, serverProblem: null });
               }}
               data-testid="users-name-input"
             />

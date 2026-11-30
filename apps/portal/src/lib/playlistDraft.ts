@@ -1,12 +1,12 @@
 import {
-  PlaylistReplaceSchema,
+  PlaylistInputSchema,
   type AppDto,
   type FitMode,
   type Limits,
   type MediaDto,
   type PlaylistDto,
   type PlaylistItemInput,
-  type PlaylistReplace,
+  type PlaylistInput,
 } from '@tinnox/contracts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { mediaDisplayName } from './mediaName.ts';
@@ -158,7 +158,7 @@ export interface DraftErrors {
 }
 
 export type DraftResult =
-  | { readonly ok: true; readonly value: PlaylistReplace }
+  | { readonly ok: true; readonly value: PlaylistInput }
   | { readonly ok: false; readonly errors: DraftErrors };
 
 type DraftLimits = Pick<
@@ -197,7 +197,7 @@ export function validateDraft(draft: PlaylistDraft, limits: DraftLimits): DraftR
     return { ok: false, errors: { name, form, items: itemErrors } };
   }
 
-  const parsed = PlaylistReplaceSchema.safeParse({ name: draft.name, items });
+  const parsed = PlaylistInputSchema.safeParse({ name: draft.name, items });
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       if (issue.path[0] === 'name') name ??= issue.message;

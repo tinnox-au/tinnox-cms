@@ -4,7 +4,13 @@ import { isRoleRefusal } from '../../../api/client.ts';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useOpening } from '../../../hooks/useOpening.ts';
-import { anyHasOtherContent, CONTENT_REPLACED_NOTE } from '../../../lib/assignedContent.ts';
+import { isWriteUnconfirmed } from '../../../lib/writeFailure.ts';
+import {
+  anyHasOtherContent,
+  CONTENT_REPLACED_NOTE,
+  playlistAssignmentPatch,
+} from '../../../lib/assignedContent.ts';
+import { sendChanges } from '../../../lib/patchOf.ts';
 import { mergeBulkOutcomes, runInSequence, type BulkOutcome } from '../../../lib/bulkOutcome.ts';
 import {
   assignConfirmLabel,
@@ -87,7 +93,11 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
     subject: useOpening(open),
     save: async ({ value }: Submitted<AssignResult, AssignResult, AssignRun>) => {
       const attempt = await runInSequence(value.displays, (display) =>
-        api.patchDisplay(display.id, { assignedPlaylistId: value.playlist.id }),
+        sendChanges(
+          playlistAssignmentPatch(display, value.playlist.id),
+          (patch) => api.patchDisplay(display.id, patch),
+          display,
+        ),
       );
       const outcome = value.earlier === null ? attempt : mergeBulkOutcomes(value.earlier, attempt);
       return { attempt, outcome } satisfies AssignAnswer;
@@ -97,10 +107,13 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
     onSavedAnywhere: ({ attempt }) => {
       if (attempt.done.length > 0) push.refresh();
     },
-    // The list's "Screens" count has changed.
+    // The list's "Screens" count has changed, or may have, when an answer was lost (SCR-11).
     onSaved: ({ attempt }) => {
-      if (attempt.done.length > 0) onAssigned();
+      const unsure = attempt.failed.some((failure) => isWriteUnconfirmed(failure.error));
+      if (attempt.done.length > 0 || unsure) onAssigned();
     },
+    // Each screen's failure is part of the answer; this is for a run that could not finish.
+    reread: onAssigned,
   });
   const outcome = form.draft;
   const busy = form.pending;
@@ -119,6 +132,8 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
   const nothingWaiting = done.length > 0 && !canPush;
   // A refusal by role is the same for every screen and every retry: no "Try again".
   const roleRefused = failed.some((failure) => isRoleRefusal(failure.error));
+  // A screen whose answer was lost may have the playlist now: never "not changed" (SCR-11).
+  const unsure = failed.some((failure) => isWriteUnconfirmed(failure.error));
 
   const openPush = () => {
     onClose();
@@ -211,9 +226,11 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
           )}
           {failed.length > 0 && (
             <Banner tone="danger" live="assertive">
-              {done.length === 0
-                ? 'No screen was changed. The reason is next to each screen below.'
-                : `${failed.length === 1 ? '1 screen was' : `${failed.length} screens were`} not changed. The reason is next to each one below.`}
+              {unsure
+                ? 'Some changes could not be confirmed: the server may or may not have assigned the playlist to the screens marked below. The list is read again; trying again is safe, it assigns the same playlist.'
+                : done.length === 0
+                  ? 'No screen was changed. The reason is next to each screen below.'
+                  : `${failed.length === 1 ? '1 screen was' : `${failed.length} screens were`} not changed. The reason is next to each one below.`}
             </Banner>
           )}
           <ul className="tx-playlists-list__results" aria-label="Result for each screen">
@@ -250,6 +267,7 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
             })}
             {failed.map(({ item, error }) => {
               const text = failureText(error);
+              const lost = isWriteUnconfirmed(error);
               return (
                 <li
                   key={item.id}
@@ -263,12 +281,16 @@ export function AssignToScreens({ playlist, onClose, onAssigned }: AssignToScree
                   <span className="tx-playlists-list__result-text">
                     <span className="tx-strong tx-break">{item.name}</span>
                     <span className="tx-playlists-list__result-meta tx-playlists-list__result-meta--failed">
-                      <span className="tx-break">{text.message}</span>{' '}
+                      <span className="tx-break">
+                        {lost ? 'Could not be confirmed.' : text.message}
+                      </span>{' '}
                       {text.code !== null && <span className="tx-code">{text.code}</span>}
                     </span>
                   </span>
                   <span className="tx-playlists-list__result-end">
-                    <StatusPill tone="danger">Not assigned</StatusPill>
+                    <StatusPill tone={lost ? 'warn' : 'danger'}>
+                      {lost ? 'Not confirmed' : 'Not assigned'}
+                    </StatusPill>
                   </span>
                 </li>
               );

@@ -329,7 +329,7 @@ describe('UsersPage: as an Owner', () => {
           await dialog.getByTestId('users-role-save').click();
         },
         title: /The role change could not be confirmed/,
-        said: /The server may or may not have made Ada Admin a Viewer\./,
+        said: /check whether Ada Admin is a Viewer before you try again\./,
         never: 'was not changed',
       },
       {
@@ -340,7 +340,7 @@ describe('UsersPage: as an Owner', () => {
           await dialog.getByTestId('users-name-save').click();
         },
         title: /The name change could not be confirmed/,
-        said: /The server may or may not have changed the name to “Ada Lovelace”\./,
+        said: /check whether the name is “Ada Lovelace” before you try again\./,
         never: 'was not changed',
       },
       {

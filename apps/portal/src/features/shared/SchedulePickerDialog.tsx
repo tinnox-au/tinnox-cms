@@ -6,7 +6,7 @@ import { LibraryPickerDialog, type LibraryPickerProps } from './LibraryPickerDia
 
 /**
  * Defaults: title "Choose a schedule", confirmLabel "Choose schedule", testId
- * `shared-schedule-picker`, errorTitle "The change was not saved".
+ * `shared-schedule-picker`, failureWords PICKER_WORDS.
  */
 export type SchedulePickerDialogProps = LibraryPickerProps<ScheduleSummaryDto>;
 

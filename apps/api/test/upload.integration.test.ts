@@ -23,8 +23,9 @@ import {
   pngBytes,
   publishImages,
   readyImage,
-  signIn,
+  replaceDocument,
   settleStrayMediaJobs,
+  signIn,
   startTestApp,
   statementHolds,
   uploadBytes,
@@ -1068,10 +1069,7 @@ describe('upload limits and validation results', () => {
     const player = await pairPlayer(t, op, display.id);
 
     expect((await op.fetch(`/api/media/${used.id}`, { method: 'DELETE' })).status).toBe(409);
-    await op.fetch(`/api/playlists/${playlistId}`, {
-      method: 'PUT',
-      json: { name: 'emptied', items: [] },
-    });
+    await replaceDocument(op, `/api/playlists/${playlistId}`, { name: 'emptied', items: [] });
     expect((await op.fetch(`/api/media/${used.id}`, { method: 'DELETE' })).status).toBe(204);
     expect((await op.fetch(`/api/media/${unused.id}`, { method: 'DELETE' })).status).toBe(204);
     expect((await op.fetch(`/api/media/${used.id}`)).status).toBe(404);

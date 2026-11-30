@@ -6,7 +6,7 @@ import { LibraryPickerDialog, type LibraryPickerProps } from './LibraryPickerDia
 
 /**
  * Defaults: title "Choose a layout", confirmLabel "Choose layout", testId
- * `shared-layout-picker`, errorTitle "The change was not saved".
+ * `shared-layout-picker`, failureWords PICKER_WORDS.
  */
 export type LayoutPickerDialogProps = LibraryPickerProps<LayoutDto>;
 

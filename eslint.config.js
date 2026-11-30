@@ -601,7 +601,28 @@ const NO_PLANNED_PUBLICATION_CAST = [
       "Do not cast to PlannedPublication: the type says a planner accepted the draft, so the route's capability check ran (DEC-23). Pass the draft that planPublication, planSchedulePublication or planLayoutPublication from @tinnox/domain returned (in apps/api, the draft of planDraft or assessDisplays in apps/api/src/publishing.ts). A test of @tinnox/domain stands in for a planner with markPlanned from packages/domain/src/planned.ts.",
   },
 ];
-// The types only packages/db (and, for PlannedPublication, packages/domain) may make.
+// EAX-07, D24 (adoption plan step 41b): a ChangedFields says patchOf found these fields to
+// differ from what the form was edited from, and the PATCH methods of apps/portal/src/api take
+// nothing else, so a stale tab cannot send back a field its person did not change. A cast would
+// let a whole object through as a patch. In every file, tests included (a test makes one with
+// changed() of apps/portal/src/lib/patchOf.test-support.ts, which goes through patchOf);
+// apps/portal/src/lib/patchOf.ts, where patchOf makes it, has its own block below. Matched like
+// MigratorPool above, with the same forms left to review (the three, and those CHK-2 lists above
+// NO_TX_CAST), and a spread of a patch with a field written beside it (`{ ...patch, name }`).
+const CHANGED_FIELDS =
+  ":matches([typeName.name='ChangedFields'], [typeName.right.name='ChangedFields'])";
+const NO_CHANGED_FIELDS_CAST = [
+  {
+    selector: [
+      `:matches(TSAsExpression, TSTypeAssertion) > TSTypeReference.typeAnnotation${CHANGED_FIELDS}`,
+      `:matches(TSAsExpression, TSTypeAssertion) > .typeAnnotation TSTypeReference${CHANGED_FIELDS}`,
+    ].join(', '),
+    message:
+      "Do not cast to ChangedFields: the type says patchOf found these fields to differ from what the form was edited from, so a stale tab does not send back a field its person did not change (EAX-07, D24). Call patchOf(base, draft) from apps/portal/src/lib/patchOf.ts with the stored fields and the form's fields (in useDraftSave's save, from the base it is handed), and send the result with sendChanges(patch, send, unchanged), which sends nothing when nothing changed. A test makes one with changed(fields) from apps/portal/src/lib/patchOf.test-support.ts.",
+  },
+];
+// The types only packages/db (and, for PlannedPublication, packages/domain, and, for
+// ChangedFields, apps/portal/src/lib/patchOf.ts) may make.
 const NO_BRAND_CAST = [
   ...NO_MIGRATOR_POOL_CAST,
   ...NO_TX_CAST,
@@ -611,6 +632,7 @@ const NO_BRAND_CAST = [
   ...NO_VERIFIED_DEVICE_CAST,
   ...NO_AUDIT_STATEMENT_CAST,
   ...NO_PLANNED_PUBLICATION_CAST,
+  ...NO_CHANGED_FIELDS_CAST,
 ];
 
 // Adoption plan section 3.2: the API reads the time from one injected clock, so tests can set it.
@@ -2119,6 +2141,20 @@ const PRODUCT_SYNTAX = [
   ...NO_ROLE_SWITCH,
   ...NO_SESSION_LOCK,
 ];
+// The portal's source list (not its tests, whose blocks below replace it).
+const PORTAL_SOURCE_SYNTAX = [
+  ...NO_RAW_HTML,
+  ...NO_NON_NULL,
+  ...NO_INLINE_CAST,
+  ...NO_BRAND_CAST,
+  ...NO_CREDENTIAL_NAMES,
+  ...STATUS_WORDING,
+  ...NO_TEXT_KEYS,
+  ...NO_HTML_SINK_CALLS,
+  ...NO_GLOBAL_PROCESS_ENV,
+];
+// The one file that makes a ChangedFields (EAX-07, D24).
+const PATCH_OF_FILE = 'apps/portal/src/lib/patchOf.ts';
 // The player's source list: the product list and the playback rule (LYX-02). core/session.ts,
 // which builds the loops, keeps the product list alone.
 const PLAYER_SYNTAX = [...PRODUCT_SYNTAX, ...NO_LOOSE_PLAYBACK];
@@ -2525,17 +2561,17 @@ export default tseslint.config(
     files: ['apps/portal/src/**/*.{ts,tsx}'],
     ignores: TEST_FILES,
     rules: {
+      'no-restricted-syntax': ['error', ...PORTAL_SOURCE_SYNTAX],
+    },
+  },
+  {
+    // EAX-07, D24: patchOf makes the ChangedFields here. The rest of the portal list is unchanged
+    // for it.
+    files: [PATCH_OF_FILE],
+    rules: {
       'no-restricted-syntax': [
         'error',
-        ...NO_RAW_HTML,
-        ...NO_NON_NULL,
-        ...NO_INLINE_CAST,
-        ...NO_BRAND_CAST,
-        ...NO_CREDENTIAL_NAMES,
-        ...STATUS_WORDING,
-        ...NO_TEXT_KEYS,
-        ...NO_HTML_SINK_CALLS,
-        ...NO_GLOBAL_PROCESS_ENV,
+        ...PORTAL_SOURCE_SYNTAX.filter((entry) => !NO_CHANGED_FIELDS_CAST.includes(entry)),
       ],
     },
   },
@@ -2759,6 +2795,19 @@ export default tseslint.config(
     plugins: { tinnox },
     rules: {
       'tinnox/no-write-outside-draft-save': 'error',
+    },
+  },
+  {
+    // SCR-11, UTX-04 (adoption plan step 41a): a portal file shows the error of a write through
+    // WriteErrorNotice (apps/portal/src/ui/WriteErrorNotice.tsx), which tells a lost answer from
+    // a refusal, never by hand (scripts/eslint-rules/write-error-notice.ts). Portal source with no
+    // file excepted; tests render what they like. A rule of its own, so no other block replaces
+    // its options.
+    files: ['apps/portal/src/**/*.{ts,tsx}'],
+    ignores: TEST_FILES,
+    plugins: { tinnox },
+    rules: {
+      'tinnox/write-error-notice': 'error',
     },
   },
   {

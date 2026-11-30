@@ -1,8 +1,9 @@
-import type { MediaDto, PlaylistDto, PlaylistReplace } from '@tinnox/contracts';
+import type { MediaDto, PlaylistDto, PlaylistInput } from '@tinnox/contracts';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
 import { useLoad } from '../../../hooks/useLoad.ts';
+import { laterOf, useReread } from '../../../hooks/useReread.ts';
 import {
   itemName,
   moveItem,
@@ -33,7 +34,8 @@ import {
 import { useCanAtMount, useSession } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
 import { CircleCheck, Save } from '../../../ui/icons.ts';
-import { Button, ConfirmDialog, ErrorNotice, Icon, useToast } from '../../../ui/index.ts';
+import { documentWords } from '../../../lib/writeFailure.ts';
+import { Button, ConfirmDialog, Icon, useToast, WriteErrorNotice } from '../../../ui/index.ts';
 import { ReadOnlyNote } from '../../shared/ReadOnlyNote.tsx';
 import { usePush } from '../../push/PushContext.tsx';
 import { DetailsCard } from './DetailsCard.tsx';
@@ -53,7 +55,7 @@ interface Announcement {
 }
 
 /** One save of the editor: the draft as typed, the playlist it was edited from, the body sent. */
-type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistReplace>;
+type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistInput>;
 
 export interface PlaylistEditorProps {
   readonly initial: PlaylistDto;
@@ -72,6 +74,12 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const readOnly = !useCanAtMount('content.write');
 
   const [saved, setSaved] = useState(initial);
+  const reread = useReread(
+    useCallback((signal: AbortSignal) => api.getPlaylist(initial.id, signal), [initial.id]),
+    useCallback((fresh: PlaylistDto) => {
+      setSaved((held) => laterOf(held, fresh));
+    }, []),
+  );
   // Errors are shown from the first attempt to save, and follow the draft from then on.
   const [attempted, setAttempted] = useState(false);
   // The draft, its save and the leave protection (the M0 safeguards: leaving the page inside
@@ -83,7 +91,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     draftOf: editorDraftFromPlaylist,
     isDirty: editorIsDirty,
     readOnly,
-    save: ({ base, value }: SentPlaylist) => api.replacePlaylist(base.id, value),
+    save: ({ editedFrom, value }: SentPlaylist) => api.replacePlaylist(editedFrom, value),
     // The tiles keep their keys, so the filmstrip is not built again.
     draftAfterSave: (playlist, sent) =>
       carryItemKeys(editorDraftFromPlaylist(playlist), sent.draft),
@@ -96,6 +104,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
         detail: 'Nothing changes on a screen until you push.',
       });
     },
+    reread,
   });
   const { draft, dirty } = form;
   const saving = form.pending;
@@ -298,14 +307,13 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             onGoTo={goTo}
           />
         )}
-        {form.failure !== null && (
-          <ErrorNotice
-            error={form.failure.error}
-            title="The draft was not saved"
-            onRetry={save}
-            onDismiss={form.dismissFailure}
-          />
-        )}
+        <WriteErrorNotice
+          failure={form.failure}
+          {...documentWords('The draft was not saved', 'playlist')}
+          onRetry={save}
+          onReload={form.reloadCurrent}
+          onDismiss={form.dismissFailure}
+        />
 
         {/* The sequence is the work of the page: it takes the wide column, with the details
             and the screens beside it (restyle mockup Playlist.dc.html). Below 1100 px the

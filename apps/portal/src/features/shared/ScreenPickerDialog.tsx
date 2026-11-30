@@ -8,6 +8,7 @@ import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
 import { setMany, summariseSelection, toggleOne } from '../../lib/selection.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
+import type { SaveFailure, WriteErrorWords } from '../../lib/writeFailure.ts';
 import { Monitor, SearchX } from '../../ui/icons.ts';
 import {
   Banner,
@@ -17,6 +18,7 @@ import {
   Dialog,
   EmptyState,
   ErrorNotice,
+  WriteErrorNotice,
   Icon,
   SearchField,
   SkeletonGroup,
@@ -26,6 +28,7 @@ import { ScreenStatusPill } from './ScreenStatusPill.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
+import { PICKER_WORDS } from './pickerWords.ts';
 
 export interface ScreenPickerDialogProps {
   readonly open: boolean;
@@ -34,7 +37,7 @@ export interface ScreenPickerDialogProps {
   /**
    * The primary button, with the chosen screens (one with `multiple` off). The dialog does
    * not save and does not close itself: do the work, show `busy` meanwhile, then close it,
-   * or pass what went wrong as `error`.
+   * or pass what went wrong as `failure`.
    */
   readonly onConfirm: (displays: readonly DisplayDto[]) => void;
   /** Any number of screens (checkboxes) instead of one (radio buttons). Default false. */
@@ -62,10 +65,10 @@ export interface ScreenPickerDialogProps {
    * the browser asks before a reload (`Dialog`'s `drafts`). Give it instead of `busy`.
    */
   readonly drafts?: readonly AnyDraftSave[];
-  /** What the caller's save threw. Shown in the dialog with the API error code. */
-  readonly error?: unknown;
-  /** Title of that error: "The playlist was not assigned". */
-  readonly errorTitle?: string;
+  /** The failure of the caller's save (`form.failure`), shown in the dialog by WriteErrorNotice. */
+  readonly failure?: SaveFailure | null;
+  /** What that notice says. Default: PICKER_WORDS ("The change was not saved"). */
+  readonly failureWords?: WriteErrorWords;
   /** Default `shared-screen-picker`. */
   readonly testId?: string;
 }
@@ -122,8 +125,8 @@ export function ScreenPickerDialog({
   disabledReason,
   busy: busyGiven = false,
   drafts,
-  error = null,
-  errorTitle = 'The change was not saved',
+  failure = null,
+  failureWords = PICKER_WORDS,
   testId = 'shared-screen-picker',
 }: ScreenPickerDialogProps) {
   const busy = busyGiven || savesPending(drafts);
@@ -216,7 +219,7 @@ export function ScreenPickerDialog({
       }
     >
       <div ref={bodyRef} className="tx-stack">
-        {error !== null && error !== undefined && <ErrorNotice error={error} title={errorTitle} />}
+        <WriteErrorNotice failure={failure} {...failureWords} />
         {(state.status === 'loading' || displays.length > 0) && (
           <SearchField
             className="tx-shared-picker-search"

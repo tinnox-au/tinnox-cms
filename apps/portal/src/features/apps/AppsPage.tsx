@@ -177,6 +177,7 @@ export function AppsPage() {
     <>
       <CreateAppDialog
         open={creating}
+        onReread={reload}
         onClose={() => {
           setCreating(false);
         }}
@@ -190,6 +191,7 @@ export function AppsPage() {
           reload();
           toast.success(`${app.name} deleted`);
         }}
+        onReread={reload}
         rowFocus={{
           mode: 'row',
           order: rows.map((app) => app.id),
