@@ -58,14 +58,13 @@ None.
 
 ## In review
 
-| Id | Card | Agreed | PR | Since |
-|---|---|---|---|---|
-| CMS-33 | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | Michael 29 Nov | #68 | 30 Nov |
+None.
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-33 | 1 Dec | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | #68 |
 | CMS-43 | 29 Nov | Yodeck gap analysis: read-only walkthrough of the Unlimited trial vs TINNOX CMS, gaps by area and proposed work packages | #55 |
 | CMS-32 | 29 Nov | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | #62 |
 | CMS-41 | 28 Nov | Delete a screen from the Screens list (today a created screen can only be renamed or have its player revoked; Yodeck allows delete) | #54 |
@@ -310,6 +309,9 @@ from: CMS-30
 **Notes**
 - 24 Nov: Steps: 38 session wake and layoutBoxes (LYX-01, LYX-02); 39 reads through useLoad; 40 raw-dialog ban; 41 to 41c draft saving, write errors, patchOf, version check on PUTs; 42 and 42a truncation, URL markers, announcements; 43 fetch ban; 44 and 44a.
 - 24 Nov: The live-region lint of step 42a waits for the screen-reader listening pass (CMS-6).
+
+**Evidence**
+Steps 38 to 44a merged in pull requests 63 to 67 (42a first half only; the second half waits for CMS-6); whole-group review fixed and the adoption plan's section 6.6 merged in pull request 68, with all checks green including End-to-end
 
 ### CMS-34
 from: CMS-30
