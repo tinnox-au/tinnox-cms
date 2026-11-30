@@ -10,6 +10,7 @@
  * Keyed by the name PostgreSQL reports in the error's `constraint` field. The reasons are shared
  * where many names have the same one; each name is still listed, so a new constraint fails the
  * test until someone decides.
+ * The reasons rest on reading: residual RES-30 in docs/security/controls.json.
  *
  * CHECK constraints are not enumerated here: tests/integration/twins.test.ts owns them (plan
  * step 31), each compared with its contract rule or registered with why it has none in

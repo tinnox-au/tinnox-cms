@@ -1157,6 +1157,8 @@ describe('one Idempotency-Key, two requests (publication_idempotency; TST-9)', (
         push(owner, [p.displayId], key),
     ],
   ] as const)(
+    // Unreachable through PostgreSQL; Michael decides whether it stays: residual RES-45 in
+    // docs/security/controls.json.
     'pins by injection: a %s whose keyed re-run meets the media foreign key answers 409 conflict, and stores and audits nothing (TST-9)',
     async (_, message, request) => {
       const mine = await publishable(owner, org, 'Keyed re-run');
@@ -1324,7 +1326,8 @@ describe('revocations that meet (section 4.2: revoke against revoke, against a r
 describe('a single-session sign-out against a request in flight (section 4.2)', () => {
   const folders = (name: string): Promise<number> => countOf('folder', 'name', name);
 
-  it('a write already past its role check finishes after the sign-out has committed, which did not wait for it; the next request with that session answers 401', async () => {
+  // An Observation for review: residual RES-42 in docs/security/controls.json.
+  it('a write already past its role check finishes after the sign-out has committed, which did not wait for it; the next request with that session answers 401 (RES-42)', async () => {
     const member = await addMember(org, 'editor', `Flo ${randomUUID().slice(0, 8)}`);
     const session = await signIn(t, member);
     const name = `In flight ${randomUUID()}`;
@@ -1508,7 +1511,9 @@ describe('a screen deleted while something else happens to it (CMS-41, migration
     expect(await auditRowsAfter(mark)).toEqual(['display.delete:success']);
   });
 
-  it('a publish that is committing against a delete: the delete waits for the display row; the publication stays, as publications do, and the screen is deleted with nothing assigned', async () => {
+  // Its keyed repeat answers replayed, where a keyed push repeat answers 404: residual RES-43
+  // in docs/security/controls.json.
+  it('a publish that is committing against a delete: the delete waits for the display row; the publication stays, as publications do, and the screen is deleted with nothing assigned (RES-43)', async () => {
     const mine = await publishable(owner, org, 'Published, then deleted');
     const key = randomUUID();
     const mark = await newestAuditRow();
@@ -1766,7 +1771,8 @@ describe('a screen deleted while something else happens to it (CMS-41, migration
     expect(await manifestStatus(display.player)).toBe(401);
   });
 
-  it('a player’s first report that is committing against a delete: the delete waits for the display row; the report is stored for a screen that is then deleted, and the player’s next request answers 401', async () => {
+  // Rows nothing reads, left for a deleted screen: residual RES-44 in docs/security/controls.json.
+  it('a player’s first report that is committing against a delete: the delete waits for the display row; the report is stored for a screen that is then deleted, and the player’s next request answers 401 (RES-44)', async () => {
     const display = await pairedDisplay('Reported, then deleted');
     const mark = await newestAuditRow();
     const { won, lost } = await race(heartbeat(display.id, display.player), remove(display.id), {
@@ -2048,7 +2054,7 @@ describe('two saves of one playlist, schedule or layout (D24, step 41c)', () => 
       ]);
     });
 
-    it('compares at millisecond precision: a stored version with microseconds is answered cut to its milliseconds, not rounded, and the version the API returned matches it', async () => {
+    it('compares at millisecond precision: a stored version with microseconds is answered cut to its milliseconds, not rounded, and the version the API returned matches it (RES-58)', async () => {
       const doc = await document.arrange();
       await storeVersionWithMicroseconds(document.kind, doc.id);
       const returned = ((await stored(doc.path)) as { updatedAt: string }).updatedAt;

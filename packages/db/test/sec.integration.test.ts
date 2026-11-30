@@ -1268,7 +1268,7 @@ describe('the device-registration and media-queue lookups (AG-2.2)', () => {
     expect(left).not.toContain(newer);
   });
 
-  it('MEDIA_PROCESSING_JOBS_CAP is the cap sec.media_processing_jobs applies (SCX-02)', async () => {
+  it('MEDIA_PROCESSING_JOBS_CAP is the cap sec.media_processing_jobs applies (SCX-02, RES-06)', async () => {
     // The listing is labelled complete by comparing its length with this constant, so it must
     // match the function's own clamp: a lower cap in SQL would mark a cut-off list complete and
     // the sweep would delete the files of pending jobs. The rows are inserted in a transaction

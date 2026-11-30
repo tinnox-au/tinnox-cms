@@ -151,6 +151,8 @@ job(
   'rejected inspection_failed',
   JSON.stringify({ schemaVersion: 1, jobId: '../../etc/passwd', limits }),
 );
+// By reading, this check fails, since the worker now retries such a job once: residual
+// RES-92 in docs/security/controls.json.
 // A job a previous worker run died on: marker present, no verdict. Must not be retried.
 const poisoned = job(
   'job a previous run died on (marker, no verdict)',

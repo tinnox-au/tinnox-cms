@@ -5,6 +5,8 @@ import type { PublicationDraft } from './types.ts';
 // manifest.ts, schedule.ts and layout.ts (and the package's own tests) mint the brand. A cast to
 // PlannedPublication is refused by lint everywhere but here (NO_PLANNED_PUBLICATION_CAST in
 // eslint.config.js).
+// Residuals in docs/security/controls.json: a spread keeps the brand (RES-12), and inside this
+// package any file may call markPlanned (RES-13).
 
 declare const plannedBy: unique symbol;
 

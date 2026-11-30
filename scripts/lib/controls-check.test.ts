@@ -140,6 +140,20 @@ describe('the register reads (D26)', () => {
     ]);
   });
 
+  it('refuses an id listed in two residuals of one round (step 45, RES-NN)', () => {
+    const other = { ...RESIDUAL, findings: ['CX-01', 'RES-01'] };
+    expect(readRegister({ controls: [], residuals: [RESIDUAL, other] }).findings).toEqual([
+      'docs/security/controls.json: residual id CX-01 is listed in 2 residuals of round 2026-11-16-round-1: give each its own id (the next free RES-NN when the finding ids repeat), and keep a shared finding id in the reason; a finding of another review round names that round in "round" or cites its README as the source',
+    ]);
+    const inCode = { ...RESIDUAL, findings: ['RES-01'], source: 'eslint.config.js:10' };
+    expect(readRegister({ controls: [], residuals: [inCode, inCode] }).findings).toEqual([
+      'docs/security/controls.json: residual id RES-01 is listed in 2 residuals: give each its own id (the next free RES-NN when the finding ids repeat), and keep a shared finding id in the reason; a finding of another review round names that round in "round" or cites its README as the source',
+    ]);
+    // One id in two rounds is two findings: each round keeps its own.
+    const laterRound = { ...RESIDUAL, source: 'eslint.config.js:10', round: '2026-12-05-round-9' };
+    expect(readRegister({ controls: [], residuals: [RESIDUAL, laterRound] }).findings).toEqual([]);
+  });
+
   it('names what a residual lacks: ids, the acceptance fields, a whole guard', () => {
     const { findings } = readRegister({
       controls: [],
@@ -150,7 +164,7 @@ describe('the register reads (D26)', () => {
     });
     expect(findings).toEqual([
       'docs/security/controls.json: residual #1 needs "findings": the ids its source line carries (a finding id such as CX-01, or a decision, card or rule name), one word each',
-      'docs/security/controls.json: residual CX-01 needs "owner", "acceptedBy", "acceptedOn", "source": why it is kept, who owns it, who accepted it and on which day, and the path:line of the record that accepts it',
+      'docs/security/controls.json: residual CX-01 needs "owner", "acceptedBy", "acceptedOn", "source": why it is kept, who owns it, who accepted it and on which day, and the path:line of the record that accepts it or of a comment carrying its id where it lives',
       'docs/security/controls.json: residual CX-01 has a "guard" without a "file" and a "title": name the test file and the exact title of the test or describe block that fails when the residual grows',
     ]);
   });
@@ -292,7 +306,36 @@ describe('residuals: source, guard or review date (D26)', () => {
       'docs/security/controls.json: residual CX-01: source docs/reviews/gone/README.md is not a repository file: cite the review record, decision or code comment that accepts it',
     ]);
     expect(checkResiduals(withResidual({ source: REVIEW_PATH }), REPO, TODAY)).toEqual([
-      `docs/security/controls.json: residual CX-01: source "${REVIEW_PATH}" must be path:line, the line of the record that accepts it`,
+      `docs/security/controls.json: residual CX-01: source "${REVIEW_PATH}" must be path:line, the line of the record that accepts it or of a comment carrying its id where it lives`,
+    ]);
+  });
+
+  it('holds a residual\'s "round" to a folder of docs/reviews/ and to the round of its source', () => {
+    const code = 'apps/api/src/auth.ts';
+    const repo = repoOf({
+      [REVIEW_PATH]: REVIEW,
+      [GUARD_PATH]: GUARD,
+      [code]: '// residual CX-01\n',
+    });
+    expect(
+      checkResiduals(
+        withResidual({ source: `${code}:1`, round: '2026-11-16-round-1' }),
+        repo,
+        TODAY,
+      ),
+    ).toEqual([]);
+    expect(
+      checkResiduals(withResidual({ source: `${code}:1`, round: '2026-12-09-gone' }), repo, TODAY),
+    ).toEqual([
+      'docs/security/controls.json: residual CX-01: round 2026-12-09-gone is not a folder of docs/reviews/: name the folder of the review round its finding came from',
+    ]);
+    const other = repoOf({
+      [REVIEW_PATH]: REVIEW,
+      [GUARD_PATH]: GUARD,
+      'docs/reviews/2026-12-05-round-9/README.md': '# Round 9\n',
+    });
+    expect(checkResiduals(withResidual({ round: '2026-12-05-round-9' }), other, TODAY)).toEqual([
+      'docs/security/controls.json: residual CX-01: round 2026-12-05-round-9 differs from the round of its source, 2026-11-16-round-1: cite that round\'s README or a code comment as the source, or drop "round"',
     ]);
   });
 
@@ -474,12 +517,38 @@ describe('review outcomes from the next round on (D26)', () => {
   it('passes a round whose outcomes start with the closed words and whose kept ids are registered', () => {
     const review = table(
       '| GFX-01 | High | Medium | Fixed: the check reads the source line |',
-      '| CX-01 | Low | Low | **Accepted**: the logout fallback |',
+      '| GFX-02 | Low | Low | **Accepted**: the logout fallback |',
       '| GFX-03 | Low | Info | Refuted: the code does not do that |',
     );
+    const kept = { ...RESIDUAL, findings: ['GFX-02'], source: `${NEW}:6` };
+    const json = { ...REGISTER_JSON, residuals: [RESIDUAL, kept] };
+    expect(checkReviewOutcomes([{ path: NEW, text: review }], register(json), DECISIONS)).toEqual(
+      [],
+    );
+  });
+
+  it('counts an accepted id only through a residual of its own round, as rounds reuse ids (step 45)', () => {
+    // CX-01 of round 1 is registered (REVIEW_PATH); round 9 reuses the id for another finding.
+    const review = table('| CX-01 | Low | Low | Accepted: a different finding |');
+    const accepts = `${NEW}:5: accepts CX-01, which no residual of this round in docs/security/controls.json lists: register it there with this line as its source (or with "round": "2026-12-05-group-f-round-9" when its source is a code comment), or, if it touches a client decision, cite it as "(round 9, CX-01)" in that decision's row of docs/decisions-2026-11.md (D26)`;
     expect(
       checkReviewOutcomes([{ path: NEW, text: review }], register(REGISTER_JSON), DECISIONS),
-    ).toEqual([]);
+    ).toEqual([accepts]);
+    // Its own residual, by its source in the round's folder or by "round", registers it; the
+    // one-residual-per-id rule keys on the round, so it may sit beside round 1's CX-01.
+    for (const own of [
+      { ...RESIDUAL, source: `${NEW}:5` },
+      {
+        ...RESIDUAL,
+        source: 'apps/api/src/routes/auth.ts:10',
+        round: '2026-12-05-group-f-round-9',
+      },
+    ]) {
+      const json = { ...REGISTER_JSON, residuals: [RESIDUAL, own] };
+      expect(checkReviewOutcomes([{ path: NEW, text: review }], register(json), DECISIONS)).toEqual(
+        [],
+      );
+    }
   });
 
   it('fails an outcome that starts with another word', () => {
@@ -499,8 +568,8 @@ describe('review outcomes from the next round on (D26)', () => {
     expect(
       checkReviewOutcomes([{ path: NEW, text: review }], register(REGISTER_JSON), DECISIONS),
     ).toEqual([
-      `${NEW}:5: accepts GFX-01, which the residuals of docs/security/controls.json do not list: register it there with this line as its source, or, if it touches a client decision, name GFX-01 in that decision's row of docs/decisions-2026-11.md (D26)`,
-      `${NEW}:6: keeps with no change GFX-02, which the residuals of docs/security/controls.json do not list: register it there with this line as its source, or, if it touches a client decision, name GFX-02 in that decision's row of docs/decisions-2026-11.md (D26)`,
+      `${NEW}:5: accepts GFX-01, which no residual of this round in docs/security/controls.json lists: register it there with this line as its source (or with "round": "2026-12-05-group-f-round-9" when its source is a code comment), or, if it touches a client decision, cite it as "(round 9, GFX-01)" in that decision's row of docs/decisions-2026-11.md (D26)`,
+      `${NEW}:6: keeps with no change GFX-02, which no residual of this round in docs/security/controls.json lists: register it there with this line as its source (or with "round": "2026-12-05-group-f-round-9" when its source is a code comment), or, if it touches a client decision, cite it as "(round 9, GFX-02)" in that decision's row of docs/decisions-2026-11.md (D26)`,
     ]);
   });
 
@@ -550,8 +619,33 @@ describe('review outcomes from the next round on (D26)', () => {
         '| DEC-37 | Kept by Michael (round 9, GFX-041). |',
       ),
     ).toEqual([
-      `${NEW}:5: accepts GFX-04, which the residuals of docs/security/controls.json do not list: register it there with this line as its source, or, if it touches a client decision, name GFX-04 in that decision's row of docs/decisions-2026-11.md (D26)`,
+      `${NEW}:5: accepts GFX-04, which no residual of this round in docs/security/controls.json lists: register it there with this line as its source (or with "round": "2026-12-05-group-f-round-9" when its source is a code comment), or, if it touches a client decision, cite it as "(round 9, GFX-04)" in that decision's row of docs/decisions-2026-11.md (D26)`,
     ]);
+  });
+
+  it('counts a decision row only when it cites the id with this round, as rounds reuse ids (step 45)', () => {
+    // A later round accepts SEC-6, an id the register already names for an earlier round.
+    const review = table('| SEC-6 | Low | Low | Accepted by Michael: the decided behaviour |');
+    const run = (decisions: string) =>
+      checkReviewOutcomes([{ path: NEW, text: review }], register(REGISTER_JSON), decisions);
+    const missing = `${NEW}:5: accepts SEC-6, which no residual of this round in docs/security/controls.json lists: register it there with this line as its source (or with "round": "2026-12-05-group-f-round-9" when its source is a code comment), or, if it touches a client decision, cite it as "(round 9, SEC-6)" in that decision's row of docs/decisions-2026-11.md (D26)`;
+    // Named for an earlier round, with no round, or with this round on another row or apart.
+    for (const decisions of [
+      '| DEC-38 | Open: whether sign-out keeps clearing its cookie (round 7, SEC-6). |',
+      '| DEC-38 | Open: whether sign-out keeps clearing its cookie (SEC-6). |',
+      '| DEC-37 | Kept (round 9, GFX-04). |\n| DEC-38 | Open: sign-out (SEC-6). |',
+      '| DEC-38 | Kept (round 9, GFX-04); sign-out (round 7, SEC-6). |',
+      '| DEC-38 | Kept (round 90, SEC-6). |',
+    ]) {
+      expect(run(decisions)).toEqual([missing]);
+    }
+    // Cited with this round, by its number or its folder, it counts.
+    for (const decisions of [
+      '| DEC-38 | Kept by Michael (review round 9, GFX-04 and SEC-6: "keep it"). |',
+      '| DEC-38 | Kept by Michael (2026-12-05-group-f-round-9, SEC-6). |',
+    ]) {
+      expect(run(decisions)).toEqual([]);
+    }
   });
 
   it('fails a finding the README names that has no row in the outcome table', () => {

@@ -15,6 +15,8 @@ export type WholeDocument = 'playlist' | 'schedule' | 'layout';
  * drops the microseconds the same way `date_trunc` does, so a value the API itself returned
  * always matches its row. The request's side is cut too, so a client that sends more digits is
  * compared on the same milliseconds.
+ * Two saves in one millisecond cannot be told apart: residual RES-58 in
+ * docs/security/controls.json.
  */
 const SAME_VERSION = sql`date_trunc('milliseconds', updated_at) = date_trunc('milliseconds', $2::timestamptz)`;
 

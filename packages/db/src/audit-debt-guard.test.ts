@@ -74,7 +74,7 @@ describe('the exempt lists of the audit-debt guard (D3)', () => {
     expect(UNWATCHED_TABLES).toEqual(['schema_migrations', 'audit_event']);
   });
 
-  it('let through only the shape of the writes step 20 kept unaudited as built (open on CMS-36)', () => {
+  it('let through only the shape of the writes step 20 kept unaudited as built (open on CMS-36, RES-01)', () => {
     // The guard does not believe a declared unaudited(reason): it knows the shape of today's
     // write, the alert check's DELETE and the pairing functions' expiry mark, and judges every
     // other write on those tables.

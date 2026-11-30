@@ -190,6 +190,7 @@ export function bulkWords(refused: string, items: string): WriteErrorWords {
  * harmless, since an object already gone is answered "not found". Most delete dialogs show that
  * 404 as a refusal ("The schedule was not deleted"), so the words say beforehand what it means
  * (FE-5 of the group E review).
+ * Kept as residual RES-60 in docs/security/controls.json.
  */
 export function deletedWords(refused: string, object: string, where: string): WriteErrorWords {
   return {

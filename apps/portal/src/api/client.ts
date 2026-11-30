@@ -55,6 +55,8 @@ export const MAX_RETRY_AFTER_MS = 10 * 60 * 1000;
  * Reads a `Retry-After` header: delay-seconds or an HTTP date (RFC 9110, 10.2.3). Null when
  * the header is missing or unreadable; a date in the past reads as 0.
  */
+// It measures on the wall clock, unlike the player's gate: residual RES-66 in
+// docs/security/controls.json.
 export function parseRetryAfter(header: string | null, now: number = Date.now()): number | null {
   if (header === null) return null;
   const text = header.trim();

@@ -125,6 +125,7 @@ export type TxEnd<T> =
  * in `work` runs after its COMMIT: a promise that goes on after a commit (a second transaction,
  * a send) would report a later failure as a rollback of the first. A wrapper's own record of a
  * refusal, written after the rollback, is fine: nothing had committed.
+ * settle() cannot check that: residual RES-32 in docs/security/controls.json.
  */
 export async function settle<T>(work: Promise<T>): Promise<TxEnd<T>> {
   try {

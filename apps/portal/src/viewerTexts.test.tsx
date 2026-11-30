@@ -186,6 +186,7 @@ function verdict(at: string, main: HTMLElement): string[] {
  * Each page with nothing to show: where it opens, the title of its empty state, and what it says.
  * Not held (TST-7 of the group E review): this list and PAGES below are written by hand and are
  * not tied to PAGE_ROUTES, so a page added to the route table is covered only when it is added here.
+ * Residual RES-79 in docs/security/controls.json.
  */
 const EMPTY_PAGES = [
   {

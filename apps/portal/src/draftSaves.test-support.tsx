@@ -181,6 +181,7 @@ export interface DraftSaveCase {
     // Not held (TST-7 of the group E review): `other` is optional and nothing requires it of a
     // PATCH form with more than one field, so a row that leaves it out is simply not tried in the
     // two-tab case. A form with several fields gives it; a reviewer checks that it does.
+    // Residual RES-77 in docs/security/controls.json.
     readonly other?: {
       readonly change: (screen: RenderResult) => Promise<void>;
       readonly sends: readonly string[];

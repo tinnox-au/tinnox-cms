@@ -56,6 +56,7 @@ describe('guidanceText (SCR-18 to SCR-20)', () => {
 describe('every table entry is safe to show a Viewer (SCR-18 to SCR-20, step 44a)', () => {
   // Not held (TST-7 of the group E review): the tables of lib/guidance.ts are found by `entries()`
   // with no list; a Guided value kept in another file is covered only when it is added to `all` here.
+  // Residual RES-78 in docs/security/controls.json.
   const all = [
     ...entries(),
     ...Object.entries(MEDIA_ERROR_GUIDANCE).map(([name, guided]) => ({

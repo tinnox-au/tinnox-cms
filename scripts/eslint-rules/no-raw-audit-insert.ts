@@ -19,6 +19,7 @@
 // ('INSERT INTO ' + table, `INSERT INTO ${TABLE}`), a comment between INTO and the name,
 // an insert through a writable view or a function, and SQL files (migrations are held by
 // `npm run check:migrations`; the incident scripts under scripts/*.sql are run by hand).
+// Residual RES-20 in docs/security/controls.json.
 import { AST_NODE_TYPES, type TSESTree } from '@typescript-eslint/utils';
 import { createRule } from './create-rule.ts';
 

@@ -252,6 +252,9 @@ export function displayPatchKeys(fields: Iterable<string>): PermissionKey[] {
   return PERMISSION_KEYS.filter((key) => needed.has(key));
 }
 
+// No product caller asks for the delete key since D20, nor calls requirePermission below; and
+// docs/portal-v2/stage-c-roles-decision.md still describes the tag routes by the stored scope
+// (CLI-6). Residuals RES-89 and RES-90 in docs/security/controls.json.
 /** media: write → content.write, delete → content.delete; display: both → screen.setup. */
 export function tagScopeKey(scope: TagScope, action: 'write' | 'delete'): PermissionKey {
   if (scope === 'display') return 'screen.setup';
@@ -545,6 +548,8 @@ export interface WriteOptions {
   /**
    * The registered constraints the route answers, and with what (step 26): a route names them
    * here and reads no SQLSTATE code or constraint name itself.
+   * A map built beforehand without `satisfies` is not held to registered names (RES-29,
+   * docs/security/controls.json).
    */
   readonly constraints?: ConstraintAnswers;
 }

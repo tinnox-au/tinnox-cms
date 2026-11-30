@@ -334,6 +334,7 @@ export const PAGE_SCANS = {
   },
 
   '/apps': { at: '/apps', name: 'apps', ready: (screen) => screen.getByText('Clock 1') },
+  // The editor pages wait on their heading only: residual RES-100 in docs/security/controls.json.
   '/apps/:id': { at: `/apps/${ID(1)}`, name: 'app editor', ready: heading('Clock 1') },
   '/layouts': { at: '/layouts', name: 'layouts', ready: (screen) => screen.getByText('Layout 1') },
   '/layouts/:id': { at: `/layouts/${ID(1)}`, name: 'layout editor', ready: heading('Layout 1') },

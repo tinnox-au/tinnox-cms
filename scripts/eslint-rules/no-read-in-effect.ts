@@ -20,6 +20,7 @@
 // reported either. The session check of apps/portal/src/session/SessionContext.tsx reads through
 // apiClient.loadSession, which is not an endpoint of `api`: it decides whether anyone is signed
 // in, and is left to its tests.
+// Residual RES-70 in docs/security/controls.json.
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from '@typescript-eslint/utils';
 import { createRule } from './create-rule.ts';
 

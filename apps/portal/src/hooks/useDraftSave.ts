@@ -274,6 +274,8 @@ interface Held<D> {
  *   keeps the object as its dialog opened (`useAtOpening`) and a pick sent in the press that
  *   makes it have no older version to tell apart. `sendChanges` sends nothing when nothing
  *   changed, and answers `base`.
+ *   A field the person did not touch that changed under the draft shows its old value until
+ *   the save (D24): residual RES-56 in docs/security/controls.json.
  * - 41c (built; 409 `stale` on a whole-document PUT, D24): the playlist, schedule and layout
  *   editors give `editedFrom` to the API client, which sends its `updatedAt` as
  *   `expectedUpdatedAt`. It is `saved` as it stood when the draft last equalled it: the last
@@ -283,6 +285,8 @@ interface Held<D> {
  *   theirs. A `stale` answer is its own kind of `SaveFailure`: the draft stays, and
  *   `reloadCurrent` reads the current version once the person chooses it, and drops the draft
  *   when that read has answered.
+ *   A save sent before the re-read brought the person's own lost version names the old one and
+ *   is refused 409 `stale`: residual RES-57 in docs/security/controls.json.
  */
 export function useDraftSave<S, D, A, V = void>(
   options: DraftSaveOptions<S, D, A, V>,

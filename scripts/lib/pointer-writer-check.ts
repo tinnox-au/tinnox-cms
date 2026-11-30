@@ -20,6 +20,7 @@
 // table or column name built at run time, nor a column list composed from a separate fragment,
 // and it reads a backslash in a plain string as PostgreSQL does with standard_conforming_strings
 // on (the default since 9.1), not as an escape.
+// Residual RES-49 in docs/security/controls.json.
 //
 // Test code is not scanned: a test arranges a delivery row as it needs (a pointer to a
 // publication it inserted itself, as packages/db/test/support.ts does), and judging that is the

@@ -10,6 +10,8 @@
  * Imported as '@tinnox/contracts/responses', never through the index: only the tests read this
  * table, and through the index the portal's bundle carried it (a top-level freeze over every
  * schema, which the bundler keeps).
+ * The clients parse with schemas of their own choosing, not this table (CLI-5), and nothing
+ * refuses a product import of it (SEC-12): residual RES-85 in docs/security/controls.json.
  */
 import { z } from 'zod';
 import { AlertRecipientDtoSchema, AlertRecipientListResponseSchema } from './alerts.ts';

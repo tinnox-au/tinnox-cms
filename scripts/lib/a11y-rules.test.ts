@@ -131,7 +131,7 @@ describe('judgeScan', () => {
     ]);
   });
 
-  it('lists the rules axe could not decide with the first node of each, without failing', () => {
+  it('lists the rules axe could not decide with the first node of each, without failing (RES-52)', () => {
     const verdict = judgeScan(
       {
         ...run(all('portal')),

@@ -17,6 +17,8 @@
  *    raises when something is owed and nothing was paid.
  * Both settings are transaction-local, so a ROLLBACK, or a ROLLBACK TO SAVEPOINT, takes back the
  * debt or the payment with the rows.
+ * One audit row pays for every change of its transaction: residual RES-04 in
+ * docs/security/controls.json.
  *
  * Who is judged: sessions that log in as tinnox_app, the API's own pool in the test harness
  * among them. Not judged: tinnox_migrator and the superuser (test helpers that arrange data, the
@@ -27,6 +29,8 @@
  * security, grants and the sec.* functions). Tests get that name only from unjudgedSql(why), so
  * every such connection says why it is not product code, and a search for unjudgedSql, appPool,
  * appClient and testSql finds them all.
+ * Kept as residual RES-03 in docs/security/controls.json, with the browser suite's database, which
+ * has no guard.
  *
  * The catalogue test (packages/db/test/catalogue.integration.test.ts) describes the schema the
  * migrations produce, so it removes the guard before it reads; the set-up of the next test file
@@ -136,6 +140,7 @@ export type ExemptShape = 'delete' | 'expired_by_time';
  *    to 'expired', on a row whose `expires_at` is not later than now() (the transaction's
  *    start, the clock the pairing functions compare with). A claim ended before its expiry, a
  *    lock, a completion or any other column is judged.
+ * Kept as residual RES-01 in docs/security/controls.json until CMS-36 is decided.
  */
 export const EXEMPT_SHAPES: Readonly<
   Record<string, { readonly shape: ExemptShape; readonly why: string }>

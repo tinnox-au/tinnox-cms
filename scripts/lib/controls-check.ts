@@ -1,6 +1,8 @@
 // Rules that keep docs/security/controls.json true (scripts/controls.ts; adoption plan section
 // 5.2, step 45, D26). Each rule returns findings as messages that say what to do instead.
 //   - the register reads: every control and residual has the fields its kind needs;
+//   - an id names one residual of a review round (a register id RES-NN where review ids
+//     repeat; a residual's round is its "round", or the round folder its source is in);
 //   - its controls are the rows of docs/security/control-matrix.md, by id, and a control split
 //     into parts (B2.1, B2.2) counts for its row;
 //   - every threat of docs/security/threat-model.md has a control, and every threat or control
@@ -14,8 +16,9 @@
 //   - a review round after the backfilled ones (BACKFILLED_ROUNDS) has a README with an outcome
 //     table that has a row for every finding id the README names, each outcome starts with
 //     Fixed, Accepted, Refuted or No change (a Fixed or Refuted cell keeps no part of its
-//     finding), and each Accepted or No change id is a residual's finding or, when it touches a
-//     client decision, named in the decisions register.
+//     finding), and each Accepted or No change id is the finding of a residual of that round
+//     or, when it touches a client decision, cited with its round ("(round 9, GFX-04)") in
+//     a row of the decisions register.
 // Step 46 adds the rules that need control ids in test titles: a "test" control must be
 // carried by a test title, a title must not carry an unknown id, and a control proven only by
 // the browser suite must say so ("e2e-only", with lastRun and reviewBy). testTitles below is
@@ -93,8 +96,11 @@ export interface Residual {
   readonly owner: string;
   readonly acceptedBy: string;
   readonly acceptedOn: string;
-  /** path:line of the record that accepts it */
+  /** path:line of the record that accepts it, or of a comment carrying its id where it lives */
   readonly source: string;
+  /** The review round (its folder under docs/reviews/) the finding came from, when the source
+   * is not in that folder. */
+  readonly round?: string;
   readonly controls?: readonly string[];
   readonly threats?: readonly string[];
   readonly guard?: Guard;
@@ -242,7 +248,7 @@ export function readRegister(json: unknown): { register: Register; findings: str
     if (missing.length > 0) {
       at(
         label,
-        `needs ${missing.map((m) => `"${m}"`).join(', ')}: why it is kept, who owns it, who accepted it and on which day, and the path:line of the record that accepts it`,
+        `needs ${missing.map((m) => `"${m}"`).join(', ')}: why it is kept, who owns it, who accepted it and on which day, and the path:line of the record that accepts it or of a comment carrying its id where it lives`,
       );
     }
     const guardField = field(entry, 'guard');
@@ -271,7 +277,7 @@ export function readRegister(json: unknown): { register: Register; findings: str
       ...(list(entry, 'controls') === undefined ? {} : { controls: list(entry, 'controls') }),
       ...(list(entry, 'threats') === undefined ? {} : { threats: list(entry, 'threats') }),
       ...(guard === undefined ? {} : { guard }),
-      ...optional(entry, ['reviewBy']),
+      ...optional(entry, ['round', 'reviewBy']),
     });
   });
 
@@ -280,7 +286,36 @@ export function readRegister(json: unknown): { register: Register; findings: str
     if (seen.has(control.id)) at(`control ${control.id}`, 'is listed twice: keep one entry per id');
     seen.add(control.id);
   }
+  // An id names one residual of a round, so a search for it with its round finds that entry
+  // alone, and the outcome rule matches an accepted id to the residual of its own round. The
+  // reviews of groups B to E reuse their ids (SEC-1, FE-5) for different findings and have no
+  // round folder, so those residuals carry a register id of their own (RES-01 and on).
+  const owners = new Map<string, { id: string; round: string | undefined; count: number }>();
+  for (const residual of residuals) {
+    const round = residualRound(residual);
+    for (const id of new Set(residual.findings)) {
+      const key = `${round ?? ''} ${id}`;
+      const owner = owners.get(key) ?? { id, round, count: 0 };
+      owners.set(key, { ...owner, count: owner.count + 1 });
+    }
+  }
+  for (const { id, round, count } of owners.values()) {
+    if (count > 1) {
+      at(
+        `residual id ${id}`,
+        `is listed in ${String(count)} residuals${round === undefined ? '' : ` of round ${round}`}: give each its own id (the next free RES-NN when the finding ids repeat), and keep a shared finding id in the reason; a finding of another review round names that round in "round" or cites its README as the source`,
+      );
+    }
+  }
   return { register: { controls, residuals }, findings };
+}
+
+/**
+ * The review round a residual's finding came from: its "round", or else the folder under
+ * docs/reviews/ of its source; undefined for a residual of no round folder.
+ */
+export function residualRound(residual: Residual): string | undefined {
+  return residual.round ?? /^docs\/reviews\/([^/]+)\//.exec(residual.source)?.[1];
 }
 
 function optional(entry: unknown, names: readonly string[]): Record<string, string> {
@@ -497,6 +532,20 @@ export function checkResiduals(register: Register, repo: Repo, today: string): s
 
     findings.push(...checkSource(label, residual, repo));
 
+    if (residual.round !== undefined) {
+      const folder = `${REVIEWS_DIR}${residual.round}/`;
+      const sourceRound = /^docs\/reviews\/([^/]+)\//.exec(residual.source)?.[1];
+      if (![...repo.files].some((path) => path.startsWith(folder))) {
+        findings.push(
+          `${label}: round ${residual.round} is not a folder of ${REVIEWS_DIR}: name the folder of the review round its finding came from`,
+        );
+      } else if (sourceRound !== undefined && sourceRound !== residual.round) {
+        findings.push(
+          `${label}: round ${residual.round} differs from the round of its source, ${sourceRound}: cite that round's README or a code comment as the source, or drop "round"`,
+        );
+      }
+    }
+
     const guarded = residual.guard !== undefined;
     if (residual.guard !== undefined)
       findings.push(...checkGuard(label, residual, residual.guard, repo));
@@ -531,7 +580,7 @@ function checkSource(label: string, residual: Residual, repo: Repo): string[] {
   const lineNumber = Number(match?.[2]);
   if (path === undefined || !Number.isInteger(lineNumber) || lineNumber < 1) {
     return [
-      `${label}: source "${residual.source}" must be path:line, the line of the record that accepts it`,
+      `${label}: source "${residual.source}" must be path:line, the line of the record that accepts it or of a comment carrying its id where it lives`,
     ];
   }
   const content = repo.files.has(path) ? repo.read(path) : undefined;
@@ -640,6 +689,33 @@ export function roundOf(path: string): string | undefined {
 }
 
 /**
+ * How a decision row cites a finding of a round: "(round 9, GFX-04)" when the folder ends in
+ * its number, else "(<folder>, GFX-04)".
+ */
+function roundCitation(round: string, id: string): string {
+  const number = /-round-(\d+)$/.exec(round)?.[1];
+  return `(${number === undefined ? round : `round ${number}`}, ${id})`;
+}
+
+/**
+ * Whether a row of the decisions register cites this round's id: the round, by its folder or
+ * as "round N", then the id before the next ")", ";" or "|" of the same line. Rounds reuse ids,
+ * so a row that names the id for another round, or names the round and the id apart, is not it.
+ */
+export function decisionCites(decisions: string, round: string, id: string): boolean {
+  const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const number = /-round-(\d+)$/.exec(round)?.[1];
+  const labels = [escape(round), ...(number === undefined ? [] : [`round ${number}`])];
+  const label = new RegExp(`(?<![A-Za-z0-9_-])(?:${labels.join('|')})(?![A-Za-z0-9_-])`, 'gi');
+  return decisions.split('\n').some((line) =>
+    [...line.matchAll(label)].some((match) => {
+      const rest = line.slice((match.index ?? 0) + match[0].length);
+      return carriesId(rest.split(/[);|]/, 1)[0] ?? '', id);
+    }),
+  );
+}
+
+/**
  * A review round after BACKFILLED_ROUNDS has a README.md: the outcome rule reads it, so a
  * folder of reviewer reports without one would let its kept findings go unregistered.
  * @param files the repository's files
@@ -669,7 +745,8 @@ export function checkReviewFolders(files: Iterable<string>): string[] {
  * names; without one, not DEC- or CMS- ids); each outcome starts with Fixed, Accepted, Refuted
  * or No change, and one that starts with Fixed or Refuted keeps no part of the finding; and
  * every Accepted or No change id is a residual's
- * finding, or, when it touches a client decision, is named in the decisions register (D26).
+ * finding, or, when it touches a client decision, is cited with its round in a row of the
+ * decisions register (D26), as decisionCites reads it.
  * @param reviews the README.md of each folder under docs/reviews/
  * @param decisions the text of docs/decisions-2026-11.md
  */
@@ -678,8 +755,14 @@ export function checkReviewOutcomes(
   register: Register,
   decisions: string,
 ): string[] {
-  const residualIds = new Set(register.residuals.flatMap((r) => r.findings));
-  const registered = (id: string) => residualIds.has(id) || carriesId(decisions, id);
+  // An accepted id counts only through a residual of its own round: review rounds reuse ids, so
+  // a residual an earlier round left with the same id is not this finding.
+  const residualIds = new Set(
+    register.residuals.flatMap((r) => r.findings.map((id) => `${residualRound(r) ?? ''} ${id}`)),
+  );
+  // The same holds for the decisions register: a row counts only when it cites this round's id.
+  const registered = (id: string, round: string) =>
+    residualIds.has(`${round} ${id}`) || decisionCites(decisions, round, id);
   const findings: string[] = [];
   for (const review of reviews) {
     const round = roundOf(review.path);
@@ -747,9 +830,9 @@ export function checkReviewOutcomes(
           findings.push(
             `${at}: the outcome of ${id} starts with ${word} but keeps part of it ("${kept}"): give the kept part its own id and row (${id}a), or start the cell with Accepted and register ${id} in ${CONTROLS_PATH}`,
           );
-        } else if ((word === 'Accepted' || word === 'No change') && !registered(id)) {
+        } else if ((word === 'Accepted' || word === 'No change') && !registered(id, round)) {
           findings.push(
-            `${at}: ${word === 'Accepted' ? 'accepts' : 'keeps with no change'} ${id}, which the residuals of ${CONTROLS_PATH} do not list: register it there with this line as its source, or, if it touches a client decision, name ${id} in that decision's row of ${DECISIONS_PATH} (D26)`,
+            `${at}: ${word === 'Accepted' ? 'accepts' : 'keeps with no change'} ${id}, which no residual of this round in ${CONTROLS_PATH} lists: register it there with this line as its source (or with "round": "${round}" when its source is a code comment), or, if it touches a client decision, cite it as "${roundCitation(round, id)}" in that decision's row of ${DECISIONS_PATH} (D26)`,
           );
         }
       }

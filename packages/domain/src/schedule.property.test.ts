@@ -92,6 +92,7 @@ describe('planSchedulePublication: properties (property 3)', () => {
     );
   });
 
+  // An unknown time zone, pinned as today: residual RES-36 in docs/security/controls.json.
   it('in a zone this runtime refuses, an accepted plan builds only at version 1 (today: the zone question is open)', () => {
     // Today's behaviour, stated on purpose: the planner accepts any zone name, and
     // buildManifest's zone check (packages/domain/src/manifest.ts, a recorded shortcut) throws
@@ -121,7 +122,7 @@ describe('planSchedulePublication: today’s behaviour outside the generators', 
   };
   const lunch = { playlistId: ID.listLunch, days: WEEKDAYS, start: '11:30', end: '14:00' };
 
-  it('unknown zone: a schedule that needs version 4 is planned, then buildManifest throws', () => {
+  it('unknown zone: a schedule that needs version 4 is planned, then buildManifest throws (RES-36)', () => {
     // The shrunk form of the case the plan suspected (section 4.4, "Suspected to fail today").
     const plan = planSchedule(
       PLAYLISTS,

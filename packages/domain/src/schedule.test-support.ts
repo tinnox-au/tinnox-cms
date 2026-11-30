@@ -1,3 +1,5 @@
+// The generators are copied per package, with no shared @tinnox/contracts/testing entry:
+// residual RES-91 in docs/security/controls.json.
 // fast-check generators for scheduled publications (adoption plan section 4.4, properties 3 and 8).
 //
 // Choosing a generator: the constraints that matter sit in superRefine checks (checkScheduleRule:

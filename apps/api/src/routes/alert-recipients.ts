@@ -242,6 +242,8 @@ export function registerAlertConfirmRoute(app: FastifyInstance, ctx: AppContext)
       // to the route's entry in OTHER_ROUTE_AUDIT: alert_recipient.confirm, or nothing.
       const statement = routeStatement(request);
       const confirmed = await changePreOrg(ctx.db, statement, async (pre, enterOrg) => {
+        // It still finds a dead pending address, refused below: residual RES-38 in
+        // docs/security/controls.json.
         const found = await alertRecipientByTokenHash(pre, tokenHash);
         // A link that matched nothing changed nothing, and answers the same 404 below.
         if (found === null) return { value: false, audit: unaudited('nothing_changed') };

@@ -159,6 +159,7 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 // worker's install precaches its shell with addAll, with no deadline; it serves no page) and
 // whose names no-restricted-properties cannot tell from a Set's add; and a request the browser
 // makes for markup (an image, a link, a form). Test files are outside the rule.
+// Residual RES-72 in docs/security/controls.json.
 // A transport the code does not use at all, refused in every browser file.
 const NEW_TRANSPORT_MESSAGE =
   'Call the server through the API client (the api of apps/portal/src/api/index.ts; PlayerHttpApi in apps/player-web/src/platform/api.ts), which holds the deadline, the Retry-After holds and every retry decision (SCR-01, FCX-01, FCX-06). A push channel or a beacon is a new transport: have it reviewed first, then give its one file an entry in TRANSPORT_FILES (eslint.config.js).';
@@ -274,6 +275,7 @@ const NO_RANDOM_IN_TESTS = [
 // call (or under `as` or `satisfies`; a computed `fc['assert']` counts), so a generator's own fields (`fc.record({ path: fc.string() })`) pass. The second entry
 // keeps the runner reachable as `fc`, the only name the first one sees (types may be imported by
 // name). Not seen: options held in a variable or spread from one.
+// Residual RES-47 in docs/security/controls.json.
 const FC_RUNNER_CALL =
   "CallExpression[callee.object.name='fc']:matches([callee.property.name=/^(assert|check|configureGlobal)$/], [callee.property.value=/^(assert|check|configureGlobal)$/])";
 const FC_REPLAY_PROPERTY =
@@ -320,6 +322,7 @@ const NO_FC_REPLAY = [
 // status (`Math.floor(status / 100)`), the status as text (`expect(String(status)).toMatch(/^4/)`),
 // a comparison compared again (`expect(status < 400 === false)`) and a negation by a named
 // constant (`.not.toBe(OK)`, left alone so `.not.toBe(previousStatus)` stays allowed).
+// Residual RES-28 in docs/security/controls.json.
 const RANGE_STATUS_MESSAGE =
   "Assert the exact status: expect(response.status).toBe(204), or for an error expectError(response, 'not_found') from apps/api/test/support.ts (also exported by tests/integration/support.ts), which checks the status and the error code. A range or a 'not 401' passes on a crash or a rate limit (RCX-03).";
 const STATUS_READ = (path) =>
@@ -581,6 +584,8 @@ const NO_SQL_FRAGMENT_CAST = [
 // follow a named type to its declaration, and refusing OrgId in every interface would refuse the
 // fields that rightly carry one (ServeObjectInput.orgId). AGENTS.md section 2 lists them for review. A
 // cast to `import('@tinnox/db').OrgId` is refused by consistent-type-imports instead.
+// Kept as residual RES-05 in docs/security/controls.json until a typed rule compares the brands
+// (CHK-2).
 const ORG_ID = ":matches([typeName.name='OrgId'], [typeName.right.name='OrgId'])";
 const TYPE_ONLY_CALL =
   ":matches([callee.name='expectTypeOf'], [callee.property.name=/^to(EqualTypeOf|MatchTypeOf|MatchObjectType|Extend)$/])";
@@ -873,6 +878,7 @@ const NO_SESSION_LOCK = [
 // (`code.startsWith('23')`) is refused too (CHK-2 of the group C review). Not seen: a code put
 // together at run time, kept in a constant of another package, written as a regular expression
 // (`/^23505$/`) or with escapes in a template (`\x323505`).
+// Residual RES-27 in docs/security/controls.json.
 const CONSTRAINT_READ =
   'Do not read the constraint of a database error in API source (step 26): add the constraint to CONSTRAINTS in packages/db/src/constraints.ts and map it in the constraints option of changeAsOperator(ctx, request, fn, { constraints: { name: () => error } }) (apps/api/src/auth/permissions.ts), which reads it through classifyDbError of @tinnox/db.';
 const SQLSTATE_MESSAGE =
@@ -938,6 +944,7 @@ const NO_COMMIT_OUTCOME_TEST = [
 // name is refused wherever it is taken (CHK-3 of the group C review): an import (aliased too), a
 // re-export under another name, a property of a namespace or of a dynamic import, and a
 // destructured key. Not seen: a computed key (`db['isCommitOutcomeUnknown']`).
+// Residual RES-25 in docs/security/controls.json.
 const NO_COMMIT_OUTCOME_PREDICATE = [
   {
     selector: [
@@ -959,6 +966,7 @@ const NO_COMMIT_OUTCOME_PREDICATE = [
 // Not seen: the same SQL written out, a computed or destructured name (`p['lockPublishKey']`,
 // `const { lockPublishKey } = p`), and a route that maps publication_idempotency in the
 // constraints option of changeAsOperator.
+// Residual RES-26 in docs/security/controls.json.
 const NO_HAND_KEYED_PUBLISH = [
   {
     selector: [
@@ -998,13 +1006,16 @@ const NO_HAND_KEYED_PUBLISH = [
 // step 23) holds that another organisation's id answers exactly like a never-issued id, so no 403
 // or other answer depends on a row the caller cannot see. Whether a 403 of auth/ is decided before
 // the lookup of the caller's own row it cannot tell, since neither of its ids finds a row: that
-// stays a review question (AGENTS.md section 2, D1). Not seen: a code held in a variable or chosen
-// by a condition (`new HttpError(code, ...)`), also when a subclass's constructor passes it on to
-// super(code, ...), HttpError reached through a namespace
-// (`new errors.HttpError(...)`), held in a variable (`const E = HttpError`) or built with
+// stays a review question (AGENTS.md section 2, D1); residual RES-21 in docs/security/controls.json.
+// Not seen: a code held in a variable or chosen by a condition (`new HttpError(code, ...)`), also
+// when a subclass's constructor passes it on to super(code, ...), HttpError reached through a
+// namespace (`new errors.HttpError(...)`), held in a variable (`const E = HttpError`) or built with
 // Reflect.construct, and a refusal built in auth/ under another name and imported elsewhere.
+// Residual RES-23 in docs/security/controls.json.
 const { STATUS_OF } = await import('./packages/contracts/src/errors.ts');
 const CODES_WITH_STATUS_403 = Object.keys(STATUS_OF).filter((code) => STATUS_OF[code] === 403);
+// Excused whole, so a new inline 403 in one of these files is held by review: residual RES-22 in
+// docs/security/controls.json.
 const API_403_BUILDERS = [
   'apps/api/src/auth/permissions.ts',
   'apps/api/src/auth/session.ts',
@@ -1050,6 +1061,7 @@ const NO_HTTP_ERROR_ALIAS = [
 // assigned to statusCode. Not seen: a status held in a variable or chosen by a condition
 // (`reply.code(ok ? 200 : 403)`), the form errors.ts's own send() and the readiness route
 // (routes/ops.ts) need.
+// Residual RES-24 in docs/security/controls.json.
 const NO_REPLY_ERROR_STATUS = [
   {
     selector: [
@@ -1115,6 +1127,7 @@ const COMMIT_OUTCOME_ANSWERERS = [
 // a host up by (`{ localhost: true }`) and a regular expression that names one
 // (`/^(localhost|127\.0\.0\.1)$/i`). Only the files in LOOPBACK_NAME_ALLOWED may. Not seen: a
 // prefix compared by equality (`host.slice(0, 4) === '127.'`) and text put together at run time.
+// Residual RES-19 in docs/security/controls.json.
 const LOOPBACK_TEXT = '/^(localhost|127\\.0\\.0\\.1|\\[?::1\\]?)$/i';
 const LOOPBACK_AFFIX = '/^(\\.?localhost|127\\.(0\\.0\\.1)?|\\[?::1\\]?)$/i';
 const NO_LOOPBACK_NAME = [
@@ -1305,6 +1318,8 @@ const NO_TEXT_KEYS = [
 // not exported, one that takes the member's fields one by one, and an unannotated function that
 // picks a fall-back by some test other than the displayName's ("Someone", chosen on `name === ''`). In users.ts the first two apply to everything but
 // memberLabel's own body (NO_PERSON_FALLBACK_BESIDE_MEMBER_LABEL).
+// Nor a switch on the displayName, an alias of it, or an optional chain as the test of a
+// conditional or an if. Residual RES-74 in docs/security/controls.json.
 const MEMBER_TYPE = '/^(MemberDto|MemberNameDto)$/';
 const MEMBER_PARAM = [
   "Identifier.params > TSTypeAnnotation > TSTypeLiteral > TSPropertySignature[key.name='displayName']",
@@ -1377,6 +1392,7 @@ const PERSON_NAME_FILE = 'apps/portal/src/lib/users.ts';
 // `!readOnly &&` is not shown to a Viewer at all), a sentence with no full stop, a sentence
 // behind a name that does not say so, and one chosen by a function that is passed the flag.
 // Button and menu labels and styling words do not end a sentence and pass.
+// Residual RES-73 in docs/security/controls.json.
 const ROLE_NAME = '/^(readOnly|mayAct)$/';
 const SENTENCE = '/[.!?]$/';
 const JSX_SENTENCE = '/[.!?]\\s*$/';
@@ -1410,6 +1426,7 @@ const NO_ROLE_TEXT = [
 // re-export stays open (PlaybackEvent, ZonePresenter). Not seen, and left to review: an import()
 // whose specifier is not a string literal, with what it loads (const { PlaybackLoop: L } = await
 // import(name)).
+// Residual RES-71 in docs/security/controls.json.
 const PLAYBACK_CLASS = '/^(PlaybackLoop|ZoneSet)$/';
 const PLAYBACK_MODULE = '/(^|\\/)(playback|zones)(\\.[cm]?[jt]s)?$/';
 const NO_LOOSE_PLAYBACK = [
@@ -1621,6 +1638,7 @@ const STATEMENT_MAKERS = ['issueAuditStatement'];
 // proves the caller is a job, so only the two job files may import that module, each with its
 // reason; an operator route that reached for it would skip the role guard. Test files are
 // outside the rule. Not seen: a dynamic import.
+// Residual RES-15 in docs/security/controls.json.
 export const JOB_CHANGE_FILES = {
   'apps/api/src/alerts.ts':
     'the alert check: it runs on a timer with no request, enters every organisation that displayAlertOrgs names, and claims the offline and back-online transitions of its screens',
@@ -1636,6 +1654,7 @@ export const JOB_CHANGE_FILES = {
 // (tinnox/no-legacy-transaction refuses the name everywhere in these workspaces). Inside these
 // files that misuse is left to review (alert-recipients.ts holds operator routes too). Test files
 // are outside the rule. Not seen: the name taken from a dynamic import.
+// Residual RES-16 in docs/security/controls.json.
 export const PRE_ORG_CHANGE_FILES = {
   'apps/api/src/routes/auth.ts':
     'sign-in and sign-out: the identity, or the session being ended, is resolved to its member and organisation inside the transaction that records it, so no role has been checked yet',
@@ -1653,6 +1672,7 @@ const PRE_ORG_OPENERS = ['changePreOrg'];
 // reason; a tool that works on an organisation that exists reads its org_id through asDefiner.
 // The API cannot import the entry at all (DB_ENTRIES), and test files, which this leaves alone,
 // have testOrgId. Not seen: the name taken from a dynamic import.
+// Residual RES-17 in docs/security/controls.json.
 export const NEW_ORG_ID_FILES = {
   'scripts/lib/provision.ts':
     'org-create makes a new customer organisation, and gives it a fresh id before its first row is written',
@@ -2173,6 +2193,9 @@ const IMPORT_FACETS = [
     // loaders that take a specifier the rule cannot read are banned outright: node:module
     // (createRequire), the file system (readFileSync of another file) here, and a computed
     // import() by NO_COMPUTED_IMPORT.
+    // Not seen: process.getBuiltinModule and a computed require(name); residual RES-48 in
+    // docs/security/controls.json. A require() of a literal is held by the repository test of
+    // scripts/lib/import-boundaries-lint.test.ts, which lints it as a static import here.
     only: ['packages/db'],
     files: SEEDER_FILES,
     paths: SEEDER_BANNED_MODULES,
@@ -2284,6 +2307,7 @@ function importBoundaryBlocks() {
 // rules' importNames see only a static import, so `const { poolAsTx } = await import('@tinnox/db')`
 // would pass them. Nothing in the tree needs any of these. Not seen: a name passed on as a value
 // (`export const open = poolAsTx`).
+// Residual RES-18 in docs/security/controls.json.
 const GATED_NAMES = [
   ...UNSCOPED_HELPERS,
   ...CROSS_ORG_WRAPPERS,

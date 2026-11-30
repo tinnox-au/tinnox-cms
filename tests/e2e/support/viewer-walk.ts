@@ -68,6 +68,7 @@ async function visibleTextBlocks(root: Locator): Promise<string[]> {
  * disabled. The name is the accessible name as far as these controls need it: `aria-label`,
  * then `aria-labelledby`, then a label, then the text; a radio is named by its group, since the
  * group is the one choice.
+ * An approximation of the full algorithm: residual RES-53 in docs/security/controls.json.
  */
 async function enabledControls(root: Locator): Promise<PageControl[]> {
   return root.evaluate((rootElement) => {

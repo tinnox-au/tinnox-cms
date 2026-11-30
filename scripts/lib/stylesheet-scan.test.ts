@@ -335,6 +335,7 @@ describe('the repository stylesheets', () => {
     for (const entry of allowed) {
       // A length, not a judgement (TST-7 of the group E review): it refuses an empty or one-word
       // reason, not a placeholder of 20 letters. Whether the reason holds is for the reviewer.
+      // Residual RES-80 in docs/security/controls.json.
       expect(
         entry.reason.trim().length,
         `${entry.file} ${entry.selector}: a reason`,
@@ -346,6 +347,8 @@ describe('the repository stylesheets', () => {
     }
   });
 
+  // The pathspec misses files directly in apps/portal/src/: residual RES-101 in
+  // docs/security/controls.json.
   it('writes the class tx-truncate in no source file but Truncate.tsx', () => {
     const sources = tracked('apps/portal/src/**/*.ts', 'apps/portal/src/**/*.tsx').filter(
       (file) => !/\.test(-support)?\.tsx?$/.test(file),

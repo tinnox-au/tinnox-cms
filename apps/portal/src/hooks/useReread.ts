@@ -8,6 +8,8 @@ import { useCallback, useEffect, useRef } from 'react';
  * nothing (the notice of the save has already said to check, and after `reloadCurrent` it stays
  * until a read answers). Give a `read` and an `apply`
  * declared once (module level, a state setter, or useCallback).
+ * A failed read shows nothing (FE-6 of the review of 2026-11-30): residual RES-59 in
+ * docs/security/controls.json.
  */
 export function useReread<T>(
   read: (signal: AbortSignal) => Promise<T>,

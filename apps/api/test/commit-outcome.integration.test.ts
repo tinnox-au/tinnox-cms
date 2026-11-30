@@ -1539,7 +1539,9 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
 
   // The one real wait of lock_timeout kept among these cases: the fallback's, which the harness
   // cannot reach (above). The guard's lookup below waits for real too, for the same reason.
-  it('a lock timeout, and the fallback times out too: 503 service_unavailable with retry-after 2, as every other write answers a lock timeout; the session is still live and the log line says it may be', async () => {
+  // The cookie is cleared before the transaction, so the retry this 503 invites answers 401
+  // (SEC-6 of the review of 2026-11-29): residual RES-41 in docs/security/controls.json.
+  it('a lock timeout, and the fallback times out too: 503 service_unavailable with retry-after 2, as every other write answers a lock timeout; the session is still live and the log line says it may be (RES-41)', async () => {
     const leaving = await signedIn('Stella Still-Active');
     const mark = await newestAuditRow();
     const from = logs.lines.length;
@@ -1579,7 +1581,9 @@ describe('the sign-out catch-all says what happened, in its answer and its log l
   // transaction holds that row past lock_timeout (a slow member change that ends the member's
   // sessions, the incident script), the request answers 500 internal_error, not the 503 of a
   // lock timeout inside a write, and the route never runs: a sign-out then ends nothing.
-  it('pins: a request whose session row is held past lock_timeout at the session lookup answers 500 internal_error, before the route runs', async () => {
+  // Michael decides (SEC-6 of the review of 2026-11-29): residual RES-40 in
+  // docs/security/controls.json.
+  it('pins: a request whose session row is held past lock_timeout at the session lookup answers 500 internal_error, before the route runs (RES-40)', async () => {
     const leaving = await signedIn('Gus Guarded');
     const mark = await newestAuditRow();
     const from = logs.lines.length;

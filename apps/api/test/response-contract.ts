@@ -110,6 +110,7 @@ function failOnMismatches(when: string): void {
 // test's afterEach; only one sent after the last test, in an afterAll, fails the file here. The
 // state is per file because each integration file runs in its own module graph (Vitest's default
 // isolate, which vitest.config.ts keeps).
+// Residual RES-87 in docs/security/controls.json.
 afterEach(() => {
   failOnMismatches('during this test');
 });

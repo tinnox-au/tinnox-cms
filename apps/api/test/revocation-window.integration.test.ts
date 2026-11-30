@@ -457,7 +457,8 @@ describe('the revocation window (D8)', () => {
   // revoke's lock until the heartbeat commits. So here the revoke does not overtake the request
   // in the window: it waits for it (for five seconds at most, then 503), and the report is
   // stored first, by a registration that is still active.
-  it('pins: an operator revoke waits for a screen’s first heartbeat, which is stored before the revocation', async () => {
+  // Kept by Michael on 25 November 2026: residual RES-37 in docs/security/controls.json.
+  it('pins: an operator revoke waits for a screen’s first heartbeat, which is stored before the revocation (RES-37)', async () => {
     const display = await createDisplay(operator, org, 'Window first heartbeat');
     const player = await pairPlayer(t, operator, display.id);
 

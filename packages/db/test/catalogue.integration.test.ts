@@ -827,6 +827,7 @@ const RAISE_IN_STRING =
  * for a form this reader cannot resolve. Each string literal is read whole before the statement
  * is split, so a message may contain a semicolon. The reader fails closed: where it may have
  * misread the quoting, and so missed a RAISE, it says so rather than return fewer guards.
+ * It reads with regular expressions: residual RES-31 in docs/security/controls.json.
  */
 function raisesOf(body: string): (Raise | { readonly problem: string })[] {
   const literals: string[] = [];
@@ -1366,7 +1367,7 @@ describe('the constraint registry (U-9, step 25)', () => {
     ]);
   });
 
-  it('fails closed: a body it may have misread is a problem, not fewer guards (U-9)', () => {
+  it('fails closed: a body it may have misread is a problem, not fewer guards (U-9, RES-31)', () => {
     const misread: unknown = expect.stringMatching(/may miss a RAISE in it\. Write the body with/);
     // A quoting form the reader does not know (a backslash escape outside E''), which swallows
     // the RAISE into a string.

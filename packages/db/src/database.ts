@@ -39,6 +39,7 @@ export function databaseOn(pool: Pool): Database {
   const db: Omit<Database, typeof database> = Object.freeze({ end: () => pool.end() });
   pools.set(db, pool);
   // The brand is a type only: what makes this a database is its entry in `pools`.
+  // No lint refuses `as Database`; residual RES-14 in docs/security/controls.json.
   return db as Database;
 }
 

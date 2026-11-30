@@ -112,6 +112,7 @@ describe('every modal of the portal has a scan (FE-7)', () => {
   // file's source, and the scan only requires that some dialog is visible. Two scans that name two
   // strings of the file but open the same dialog satisfy "one scan per modal" below; the count of
   // modals in the source is what makes that hard, since a second name needs a second modal.
+  // Residual RES-76 in docs/security/controls.json.
   it('every dialog a file renders has a scan of its own (FE-7)', () => {
     const files = modalFiles();
     for (const [file, entry] of Object.entries(DIALOG_SCANS)) {

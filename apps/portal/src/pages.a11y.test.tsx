@@ -10,6 +10,8 @@
  * Which pages exist is read from the route manifest (`PAGE_ROUTES`), not written here: a page
  * added to routes.manifest.ts without an entry in PAGE_SCANS fails typecheck, and fails the
  * coverage test below by its path.
+ * States, roles and widths no scan reaches (FE-10, card CMS-47): residual RES-93 in
+ * docs/security/controls.json.
  */
 import { createMemoryRouter, matchPath, RouterProvider } from 'react-router-dom';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

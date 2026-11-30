@@ -295,6 +295,8 @@ function span(total: number, least: number): fc.Arbitrary<{ start: number; lengt
 /** To a thousandth of a pixel, as layoutBoxes writes edges. */
 const milli = (value: number): number => Math.round(value * 1000) / 1000;
 
+// A copy of layoutBoxes' arithmetic that nothing keeps equal (PD-4, card CMS-46): residual
+// RES-63 in docs/security/controls.json.
 /** The box of `zone` in `window`, as layoutBoxes computes it (edges rounded, not sizes). */
 export function zoneBox(
   window: Window,

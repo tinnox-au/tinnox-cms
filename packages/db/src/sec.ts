@@ -19,6 +19,8 @@ import { poolAsTx, type Autocommit, type OrgId, type OrgTx, type PreOrgTx } from
  * What a lookup takes: any handle. It reads before the organisation is known, or its one
  * statement is complete by itself, so the handle of `poolAsTx` will do, and so will a
  * transaction of either kind.
+ * The cross-organisation wrappers take it too; lint holds them (residual RES-08 in
+ * docs/security/controls.json).
  */
 export type AnyScope = Autocommit | PreOrgTx;
 
@@ -510,6 +512,8 @@ export interface MediaProcessingJob {
 }
 
 /** sec.media_processing_jobs never returns more rows than this, and never fewer than one (0003). */
+// Written twice, here and as a literal in the function; residual RES-06 in
+// docs/security/controls.json.
 export const MEDIA_PROCESSING_JOBS_CAP = 5000;
 
 /**

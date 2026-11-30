@@ -14,6 +14,8 @@ export interface AvatarProps {
   readonly className?: string;
 }
 
+// An unnamed person's initials are "U" and a character of the reference (FE-8): residual
+// RES-98 in docs/security/controls.json.
 /** A circle with up to two initials. The portal stores no profile pictures. */
 export function Avatar({ name, size = 'md', labelled = false, className }: AvatarProps) {
   return (

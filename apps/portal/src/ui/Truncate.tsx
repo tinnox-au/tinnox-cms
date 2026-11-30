@@ -26,6 +26,7 @@ export type TruncateProps<Tag extends ElementType = 'span'> = TruncateOwn<Tag> &
  * through here and can be read in full.
  *
  * What `title` does: a pointer that rests on the text shows the whole of it. It does not help a
+ * (Residual RES-62 in docs/security/controls.json.)
  * keyboard, a touch screen or a switch user, none of whom can hover, so it is the least this
  * component promises, not a complete answer. A screen reader needs nothing from it: the clip is
  * CSS only, so the whole text is in the page and is read in full. The element is no more

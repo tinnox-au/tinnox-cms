@@ -529,6 +529,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
    *    stay, because published snapshots are immutable and players may still need them;
    *  - otherwise the row and the stored bytes are removed.
    */
+  // After a lost COMMIT answer the bytes may stay with no row: residual RES-46 in
+  // docs/security/controls.json.
   app.delete(ROUTES.mediaItemPattern, async (request, reply) => {
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');

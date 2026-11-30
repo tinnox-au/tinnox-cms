@@ -19,6 +19,8 @@
 //     the API's log, the sign-in states and the one-time-code steps (SEC-4 of the group D review).
 // GitHub's own behaviour (how a skipped or filtered required check reports, how a matrix job is
 // named) is unverified pending runtime (D14); these rules keep the workflow away from both.
+// No expression, key or cron is validated, and actionlint is not installed (CI-5 of the
+// review of 2026-11-29): residual RES-51 in docs/security/controls.json.
 import {
   type Yaml,
   type YamlMap,

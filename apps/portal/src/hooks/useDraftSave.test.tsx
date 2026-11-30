@@ -526,7 +526,7 @@ describe('useDraftSave: a failed save keeps the draft and the leave protection (
     ).toBe(own);
   });
 
-  it('BEH-2: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from', async () => {
+  it('BEH-2, RES-57: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from', async () => {
     const hook = await mount();
     await saveAndLose(hook, 'Foyer');
     await hook.act(() => {

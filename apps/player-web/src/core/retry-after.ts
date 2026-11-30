@@ -5,6 +5,8 @@ import type { Clock, Sleep } from './types.ts';
  * The longest `Retry-After` taken at its word. A larger value is read as this.
  * The API's own windows are at most 10 minutes (docs/player-protocol-v1.md section 10), and the
  * portal client uses the same cap.
+ * The loops still pass retryAfterMs by hand, and the portal has no gate: residual RES-94 in
+ * docs/security/controls.json.
  */
 export const MAX_RETRY_AFTER_MS = 10 * 60 * 1000;
 

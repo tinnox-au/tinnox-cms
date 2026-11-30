@@ -12,6 +12,7 @@
  * Nothing is read again inside the change: a request already past the lookup finishes its one
  * transaction, which is the window D8 states. One write looks all the same: the heartbeat's
  * UPDATE takes effect only while the registration is still active (../routes/player.ts).
+ * The window is stated in docs/player-protocol-v1.md (revocation), control B6 and threat T8.
  */
 import {
   changeOrg,
@@ -37,6 +38,8 @@ const verified: unique symbol = Symbol('verifiedDevice');
  * and has not revoked. Made by `verifyDeviceCredential` alone; lint refuses a cast to it
  * (NO_VERIFIED_DEVICE_CAST in eslint.config.js), and `changeAsDevice` refuses a value that
  * was cast.
+ * One kept from an earlier request would still get a permit: residual RES-09 in
+ * docs/security/controls.json.
  */
 export interface VerifiedDevice extends DeviceLookup {
   readonly [verified]: true;

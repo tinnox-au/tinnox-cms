@@ -29,6 +29,7 @@
 // push dialog, which keeps its own notice on purpose: a push carries an Idempotency-Key, so
 // trying again after a lost answer is safe there and the dialog says so (lib/pushDialog.ts,
 // classifyPushFailure).
+// Residual RES-69 in docs/security/controls.json.
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from '@typescript-eslint/utils';
 import { createRule } from './create-rule.ts';
 
