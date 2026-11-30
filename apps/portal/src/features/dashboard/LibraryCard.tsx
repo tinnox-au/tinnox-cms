@@ -4,7 +4,7 @@ import type { LoadState } from '../../hooks/useLoad.ts';
 import { formatCount, mediaStatusNotes } from '../../lib/dashboard.ts';
 import { formatBytes } from '../../lib/format.ts';
 import { meterFraction, meterTone } from '../../lib/meter.ts';
-import { Card, CardHeader, Meter, StatusPill } from '../../ui/index.ts';
+import { Card, CardHeader, Meter, StatusPill, Truncate } from '../../ui/index.ts';
 import { CardSkeleton } from './parts.tsx';
 
 interface LibraryCardProps {
@@ -94,7 +94,9 @@ function LibraryStat({ to, count, singular, plural, testId }: LibraryStatProps) 
     <li>
       <Link to={to} className="tx-dashboard-stat" data-testid={testId} data-count={count}>
         <span className="tx-dashboard-stat__count tx-num">{formatCount(count)}</span>
-        <span className="tx-dashboard-stat__label tx-small">{count === 1 ? singular : plural}</span>
+        <Truncate className="tx-dashboard-stat__label tx-small">
+          {count === 1 ? singular : plural}
+        </Truncate>
       </Link>
     </li>
   );

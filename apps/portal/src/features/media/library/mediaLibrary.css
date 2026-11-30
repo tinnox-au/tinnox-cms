@@ -51,8 +51,6 @@
 
 .tx-media-library__chip-name {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tx-media-library__chip-count {

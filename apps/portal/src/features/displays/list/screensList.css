@@ -97,13 +97,10 @@
 }
 
 .tx-screens-content__link {
-  overflow: hidden;
   max-inline-size: 100%;
   border-radius: 4px;
   color: var(--ink);
   text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-screens-content__link:hover {

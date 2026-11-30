@@ -2,9 +2,11 @@
  * Accessibility scans of the screens outside the route table (adoption plan section 4.5, item 3):
  * the sign-in, session-check and error screens of shell/Screens.tsx, the page RequirePermission
  * shows to a role a route does not open, and the alert confirmation page in each of its states,
- * each in light and dark. The routed pages are scanned by tests/e2e/11-accessibility.spec.ts; the
+ * each in light and dark. The routed pages are scanned by tests/e2e/11-accessibility.spec.ts
+ * (1280 x 900, against the real stack) and by pages.a11y.test.tsx (the frame's phone width); the
  * rule set, allow-list and verdict are the same (a11y.test-support.ts). The screens carry the
- * portal's own stylesheet, so contrast is measured on the real colours.
+ * portal's own stylesheet, so contrast is measured on the real colours. They are scanned at the
+ * frame's width, which the first test below measures.
  */
 import { ALERT_CONFIRM_TTL_DAYS } from '@tinnox/contracts';
 import type { ReactElement } from 'react';
@@ -15,6 +17,7 @@ import type { Locator } from 'vitest/browser';
 import {
   emulateColorScheme,
   expectAccessible,
+  expectPhoneWidth,
   unscannedComponentEntries,
   usePortalDocument,
 } from './a11y.test-support.ts';
@@ -22,6 +25,7 @@ import { ApiRequestError } from './api/client.ts';
 import { DIALOG_SCAN_NAMES } from './dialogScans.test-support.tsx';
 import { AlertConfirmPage } from './features/alerts/AlertConfirmPage.tsx';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
+import { PAGE_SCAN_NAMES } from './pageScans.test-support.tsx';
 import { WithSession } from './session/session.test-support.tsx';
 import type { OUTSIDE_ROUTE_TABLE } from './routes.manifest.ts';
 import { RequirePermission } from './shell/RequirePermission.tsx';
@@ -270,20 +274,24 @@ afterAll(async () => {
 });
 
 describe('screens outside the route table pass the axe scan (adoption plan 4.5, item 3)', () => {
-  it('scans no screen twice under one name', () => {
-    expect(SCAN_NAMES.length).toBe(new Set(SCAN_NAMES).size);
-    // The dialogs' names (dialogs.a11y.test.tsx) share the allow-list's namespace.
-    expect([...SCAN_NAMES, ...DIALOG_SCAN_NAMES].length).toBe(
-      new Set([...SCAN_NAMES, ...DIALOG_SCAN_NAMES]).size,
-    );
+  it('scans at a phone width, measured in the frame (TST-9)', () => {
+    expectPhoneWidth();
   });
 
-  // The two files make every component scan (expectAccessible's doc): the screens here, the
-  // dialogs in DIALOG_SCANS.
-  it('every allow-list entry for a component scan names a scan of this file or of the dialogs', async () => {
+  it('scans no screen twice under one name', () => {
+    expect(SCAN_NAMES.length).toBe(new Set(SCAN_NAMES).size);
+    // The dialogs' and the pages' names (dialogs.a11y.test.tsx, pages.a11y.test.tsx) share the
+    // allow-list's namespace.
+    const all = [...SCAN_NAMES, ...DIALOG_SCAN_NAMES, ...PAGE_SCAN_NAMES];
+    expect(all.length).toBe(new Set(all).size);
+  });
+
+  // The three files make every component scan (expectAccessible's doc): the screens here, the
+  // dialogs in DIALOG_SCANS, the routed pages in PAGE_SCANS.
+  it('every allow-list entry for a component scan names a scan of this file, of the dialogs or of the pages', async () => {
     expect(
-      await unscannedComponentEntries([...SCAN_NAMES, ...DIALOG_SCAN_NAMES]),
-      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here or of DIALOG_SCANS (apps/portal/src/dialogScans.test-support.tsx), as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
+      await unscannedComponentEntries([...SCAN_NAMES, ...DIALOG_SCAN_NAMES, ...PAGE_SCAN_NAMES]),
+      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here, of DIALOG_SCANS (apps/portal/src/dialogScans.test-support.tsx) or of PAGE_SCANS (apps/portal/src/pageScans.test-support.tsx), as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
     ).toEqual([]);
   });
 

@@ -211,7 +211,6 @@
   flex: 0 1 auto;
   min-inline-size: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tx-push-row__meta > * + *::before {
@@ -234,8 +233,6 @@
 
 .tx-push-row__playlist-name {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .tx-push-row__side {
@@ -294,7 +291,10 @@
     content: none;
   }
 
-  .tx-push-row__playlist-name {
+  /* The name wraps in full here (two classes: it must beat .tx-truncate wherever that loads). */
+  .tx-push-row__meta .tx-truncate {
     overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
   }
 }

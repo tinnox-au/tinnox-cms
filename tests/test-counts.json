@@ -23,8 +23,8 @@
     "09-review-round-2.spec.ts": 10
   },
   "vitest": {
-    "unit": 5515,
-    "component (chromium)": 840,
+    "unit": 5548,
+    "component (chromium)": 902,
     "integration": 1260,
     "api-integration": 553
   }

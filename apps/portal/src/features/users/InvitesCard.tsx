@@ -53,15 +53,7 @@ export function InvitesCard({
       header: 'Name',
       grow: true,
       cell: (invite) => (
-        <NameCell
-          name={invite.name}
-          // NameCell gives only a text `meta` a title; a long address is cut short.
-          meta={
-            <span translate="no" title={invite.email}>
-              {invite.email}
-            </span>
-          }
-        />
+        <NameCell name={invite.name} meta={{ text: invite.email, translate: 'no' }} />
       ),
     },
     {

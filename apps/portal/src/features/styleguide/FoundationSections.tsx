@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { contrastRatio, composite, parseColour, type Rgb } from '../../lib/contrast.ts';
-import { cssVars, cx, Icon } from '../../ui/index.ts';
+import { cssVars, cx, Icon, Truncate } from '../../ui/index.ts';
 import { CircleCheck, CircleExclamationPoint } from '../../ui/icons.ts';
 import { Demo, Section } from './Section.tsx';
 
@@ -259,10 +259,8 @@ export function ColourSection() {
                 />
                 <span className="tx-sg-swatch__text">
                   <span className="tx-mono tx-strong">{token.name}</span>
-                  <span className="tx-small tx-muted tx-truncate">{token.use}</span>
-                  <span className="tx-small tx-mono tx-truncate">
-                    {values.get(token.name) ?? ''}
-                  </span>
+                  <Truncate className="tx-small tx-muted">{token.use}</Truncate>
+                  <Truncate className="tx-small tx-mono">{values.get(token.name) ?? ''}</Truncate>
                 </span>
               </li>
             ))}

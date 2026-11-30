@@ -223,9 +223,6 @@
 .tx-shared-option__name {
   flex: 1;
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-shared-option--create .tx-shared-option__name {
@@ -521,21 +518,15 @@
 }
 
 .tx-shared-pickrow__title {
-  overflow: hidden;
   color: var(--ink);
   font: 500 15px/20px var(--font-body);
   letter-spacing: -0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-shared-pickrow__meta {
-  overflow: hidden;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-shared-pickrow__end {

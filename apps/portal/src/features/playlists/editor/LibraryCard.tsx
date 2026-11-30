@@ -43,6 +43,7 @@ import {
   Select,
   Skeleton,
   SkeletonGroup,
+  Truncate,
 } from '../../../ui/index.ts';
 import { MediaThumb, TagFilter, useFolders, useTags } from '../../shared/index.ts';
 import { APP_TYPE_ICONS } from '../../apps/appIcons.ts';
@@ -382,12 +383,7 @@ export function LibraryCard({
                           </span>
                           {/* The name comes from the content, so it holds every word shown (WCAG 2.5.3). */}
                           <span className="tx-visually-hidden">Add </span>
-                          <span
-                            className="tx-playlist-editor-media__name tx-truncate"
-                            title={app.name}
-                          >
-                            {app.name}
-                          </span>
+                          <Truncate className="tx-playlist-editor-media__name">{app.name}</Truncate>
                           <span className="tx-visually-hidden">, </span>
                           <span className="tx-playlist-editor-media__details">
                             <span className="tx-playlist-editor-media__meta">
@@ -439,9 +435,7 @@ export function LibraryCard({
                         </span>
                         {/* The name comes from the content, so it holds every word shown (WCAG 2.5.3). */}
                         <span className="tx-visually-hidden">Add </span>
-                        <span className="tx-playlist-editor-media__name tx-truncate" title={name}>
-                          {name}
-                        </span>
+                        <Truncate className="tx-playlist-editor-media__name">{name}</Truncate>
                         <span className="tx-visually-hidden">, </span>
                         <span className="tx-playlist-editor-media__details">
                           <span className="tx-playlist-editor-media__meta">

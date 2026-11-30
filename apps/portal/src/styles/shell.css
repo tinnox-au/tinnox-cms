@@ -263,9 +263,6 @@
 .tx-nav__label {
   flex: 1 1 auto;
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-nav__chevron {
@@ -504,9 +501,6 @@ html:has(.tx-drawer[open]) {
 /* The large page title: 34/40 at 700 from base.css (h1). */
 .tx-page-header__title {
   max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .tx-page-header__subtitle {
@@ -562,9 +556,6 @@ html:has(.tx-drawer[open]) {
 
 .tx-org-label__name {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /*

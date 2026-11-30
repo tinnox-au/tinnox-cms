@@ -25,14 +25,11 @@
  */
 .tx-layout-list__link {
   display: inline-block;
-  overflow: hidden;
   max-inline-size: 28ch;
   border-radius: 4px;
   color: var(--ink);
   text-decoration: none;
-  text-overflow: ellipsis;
   vertical-align: bottom;
-  white-space: nowrap;
 }
 
 .tx-layout-list__link:hover {
@@ -182,10 +179,7 @@
 
 .tx-layout-preview__label {
   max-inline-size: 100%;
-  overflow: hidden;
   padding-inline: var(--s-2);
   font-size: 12px;
   line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

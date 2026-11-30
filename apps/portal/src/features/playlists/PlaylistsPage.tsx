@@ -240,12 +240,10 @@ export function PlaylistsPage() {
           name={playlist.name}
           to={`/playlists/${playlist.id}`}
           media={mosaic(playlist, 'sm')}
-          meta={
-            <span className="tx-playlists-list__summary">
-              {playlistSummaryLabel(playlist)} ·{' '}
-              {assignedScreensLabel(playlist.assignedDisplayCount)}
-            </span>
-          }
+          meta={{
+            text: `${playlistSummaryLabel(playlist)} · ${assignedScreensLabel(playlist.assignedDisplayCount)}`,
+            className: 'tx-playlists-list__summary',
+          }}
         />
       ),
     },

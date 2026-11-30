@@ -19,6 +19,7 @@ import {
   Icon,
   Skeleton,
   SkeletonGroup,
+  Truncate,
 } from '../../ui/index.ts';
 import { ArrowRight, ChevronRight, CircleCheck, Monitor } from '../../ui/icons.ts';
 import { ScreenStatusPill } from '../shared/index.ts';
@@ -200,13 +201,13 @@ function Attention({ displays, statuses, onRetry }: AttentionCardProps) {
             className="tx-dashboard-row"
             data-testid={`dashboard-attention-row-${row.display.id}`}
           >
-            <Link
+            <Truncate
+              as={Link}
               to={`/screens/${row.display.id}`}
-              className="tx-dashboard-row__title tx-row-title tx-truncate"
-              title={row.display.name}
+              className="tx-dashboard-row__title tx-row-title"
             >
               {row.display.name}
-            </Link>
+            </Truncate>
             <ScreenStatusPill
               view={row.view}
               fetchedAt={statuses.fetchedAt}

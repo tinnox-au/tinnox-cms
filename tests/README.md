@@ -115,6 +115,27 @@ with the player profile, which leaves out `region` and `landmark-one-main` for t
 in `PROFILES`; `e2e/support/player-screens.ts` is keyed by the player's `ScreenName`, so a new
 screen without a scan fails typecheck.
 
+**The width each accessibility suite scans** (step 42; TST-9, FE-7). The widths are written
+here because an axe result holds only at the width it was taken at.
+
+| Suite | Scans | Width |
+|---|---|---|
+| `e2e/11-accessibility.spec.ts` (full stack) | the routed pages and the dialogs it opens, in light and dark; the Viewer walk, in light only | 1280 x 900, the viewport of the e2e contexts (`e2e/support/contexts.ts`) |
+| `apps/portal/src/pages.a11y.test.tsx` (component project, no stack) | every page of `PAGE_ROUTES`, in the real shell with its navigation drawer, in light and dark, each opened on the small organisation of `pageScans.test-support.tsx` | the frame's width, 414 x 896 as measured on 2026-11-30 (Vitest's browser default; `vitest.config.ts` sets none) |
+| `apps/portal/src/shellScreens.a11y.test.tsx`, `dialogs.a11y.test.tsx` (component project) | the screens outside the route table; every modal and the navigation drawer | the same frame |
+| `playwright.layout.config.ts` (stackless) | the player's information screens | 1920 x 1080 (the player is a full screen) |
+
+The component width is measured, not assumed: each of the three component scan files has a test
+that calls `expectPhoneWidth` (`apps/portal/src/a11y.test-support.ts`), which fails when the frame
+is wider than `PHONE_MAX_WIDTH` (480 px), so a Vitest upgrade or a viewport setting that moves the
+frame to another width fails there instead of changing what the scans mean. Not scanned at all:
+the shell screens (sign-in, session check, errors, alert confirmation) at a desktop width, and the
+routed pages at a width between a phone and 1280 px. Of the shell screens only the Forbidden page
+is also scanned at 1280 x 900, by the Viewer walk. The page scans are keyed by `PagePath` and read
+`PAGE_ROUTES`, so a page added to `routes.manifest.ts` without one fails typecheck and the test
+that lists the manifest's pages; a component scan's name in `a11y-allowlist.json` is
+`component: page <name> (<scheme>)`.
+
 `integration/` gained the schedule routes in `session-csrf.test.ts` and the schedule
 probes in `cross-org.test.ts`; the API's own schedule tests are
 `apps/api/test/schedules.integration.test.ts`, and the database's are

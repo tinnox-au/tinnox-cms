@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { cx } from './cx.ts';
 import { Icon } from './Icon.tsx';
 import { Check, X, type IconComponent } from './icons.ts';
+import { Truncate } from './Truncate.tsx';
 
 /** The tag colours the API knows. */
 export type TagColour = 'teal' | 'sky' | 'slate' | 'green' | 'amber' | 'red' | 'violet' | 'pink';
@@ -17,8 +18,7 @@ export const TAG_COLOURS: readonly TagColour[] = [
   'pink',
 ];
 
-export interface ChipProps {
-  readonly children: ReactNode;
+interface ChipBaseProps {
   /** Shows a colour dot before the label: a tag. */
   readonly colour?: TagColour;
   readonly icon?: IconComponent;
@@ -35,12 +35,17 @@ export interface ChipProps {
   readonly removeLabel?: string;
   readonly disabled?: boolean;
   readonly className?: string;
-  /**
-   * The full label for a pointer when the chip cuts it short. A plain text label is used by
-   * default; pass it when the label is not plain text (a name with a count).
-   */
-  readonly title?: string;
 }
+
+/**
+ * The label is cut short at its maximum width (<Truncate>), so a label that is not plain text
+ * (a name with a count) must also say its whole as `title`; a plain text label is its own.
+ */
+export type ChipProps = ChipBaseProps &
+  (
+    | { readonly children: string; readonly title?: string }
+    | { readonly children: ReactNode; readonly title: string }
+  );
 
 /**
  * A pill for tags and filters. Plain by default; a toggle with `onToggle`; removable with
@@ -73,13 +78,12 @@ export function Chip({
       )}
       {colour !== undefined && <span className="tx-chip__dot" aria-hidden="true" />}
       {icon !== undefined && <Icon icon={icon} size={14} className="tx-chip__icon" />}
-      {/* The label is cut short at its maximum width; `title` lets a pointer read the rest. */}
-      <span
+      <Truncate
         className="tx-chip__label"
-        title={title ?? (typeof children === 'string' ? children : undefined)}
+        full={title ?? (typeof children === 'string' ? children : '')}
       >
         {children}
-      </span>
+      </Truncate>
     </>
   );
 

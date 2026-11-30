@@ -81,8 +81,6 @@
 
 .tx-playlist-editor-state__text {
   min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* On a phone the header's second line holds the state and both buttons: the save icon and

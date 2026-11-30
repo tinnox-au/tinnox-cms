@@ -18,14 +18,15 @@ import {
   Button,
   cx,
   Dialog,
-  WriteErrorNotice,
   Icon,
   Spinner,
   StatusPill,
+  type TabItem,
   TabPanel,
   Tabs,
+  Truncate,
   VisuallyHidden,
-  type TabItem,
+  WriteErrorNotice,
 } from '../../../ui/index.ts';
 import { MediaFailureNote } from './MediaParts.tsx';
 import './mediaLibrary.css';
@@ -255,9 +256,7 @@ function UploadRow({ entry, uploaded, listed, onCancel, onRetry, onOpen }: Uploa
     >
       <div className="tx-media-library__upload-head">
         <div className="tx-media-library__upload-name">
-          <span className="tx-strong tx-truncate" title={entry.name}>
-            {entry.name}
-          </span>
+          <Truncate className="tx-strong">{entry.name}</Truncate>
           <span className="tx-small tx-muted tx-num">{formatBytes(entry.size)}</span>
         </div>
         <div className="tx-media-library__upload-state">

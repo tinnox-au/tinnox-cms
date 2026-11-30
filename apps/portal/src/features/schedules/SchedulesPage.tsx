@@ -26,6 +26,7 @@ import {
 import {
   Button,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   ErrorNotice,
   Icon,
@@ -35,8 +36,8 @@ import {
   MenuSeparator,
   NameCell,
   SearchField,
+  Truncate,
   useToast,
-  type DataTableColumn,
 } from '../../ui/index.ts';
 import { elementByTestId, rowByTestId } from '../shared/index.ts';
 import { CreateScheduleDialog } from './CreateScheduleDialog.tsx';
@@ -105,13 +106,13 @@ export function SchedulesPage() {
       sortable: true,
       priority: 2,
       cell: (schedule) => (
-        <Link
+        <Truncate
+          as={Link}
           className="tx-schedule-list__link"
           to={`/playlists/${schedule.defaultPlaylist.id}`}
-          title={schedule.defaultPlaylist.name}
         >
           {schedule.defaultPlaylist.name}
-        </Link>
+        </Truncate>
       ),
     },
     {

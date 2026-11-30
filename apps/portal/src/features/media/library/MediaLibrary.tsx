@@ -321,13 +321,11 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
           name={mediaDisplayName(media)}
           to={`/media/${media.id}`}
           media={<MediaThumb media={media} size="sm" />}
-          meta={
-            media.status === 'failed' ? (
-              <MediaFailureNote media={media} readOnly={!canWrite} />
-            ) : summaryLine(media) === '' ? undefined : (
-              <span className="tx-media-library__summary">{summaryLine(media)}</span>
-            )
-          }
+          {...(media.status === 'failed'
+            ? { metaNode: <MediaFailureNote media={media} readOnly={!canWrite} /> }
+            : summaryLine(media) === ''
+              ? {}
+              : { meta: { text: summaryLine(media), className: 'tx-media-library__summary' } })}
         />
       ),
     },

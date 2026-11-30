@@ -33,6 +33,7 @@ export {
   type DataTableColumn,
   type DataTableProps,
   type DataTableSelection,
+  type NameCellMetaText,
   type NameCellProps,
 } from './DataTable.tsx';
 export { Dialog, type DialogProps, type ReturnFocus } from './Dialog.tsx';
@@ -88,6 +89,7 @@ export {
   type ToastTone,
 } from './Toast.tsx';
 export { Tooltip, type TooltipProps } from './Tooltip.tsx';
+export { Truncate, type TruncateProps } from './Truncate.tsx';
 export { VisuallyHidden } from './VisuallyHidden.tsx';
 export {
   WriteErrorNotice,

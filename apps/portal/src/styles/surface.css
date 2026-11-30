@@ -296,12 +296,9 @@
 }
 
 .tx-tile__name {
-  overflow: hidden;
   color: var(--ink);
   font-weight: 500;
   text-decoration: none;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 a.tx-tile__name {

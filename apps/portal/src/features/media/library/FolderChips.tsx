@@ -21,6 +21,7 @@ import {
   MenuSeparator,
   Skeleton,
   SkeletonGroup,
+  Truncate,
   VisuallyHidden,
 } from '../../../ui/index.ts';
 import type { FoldersResource, RowFocusSource } from '../../shared/index.ts';
@@ -75,7 +76,7 @@ export function folderChipFocus(folders: readonly FolderDto[]): RowFocusSource {
 function ChipLabel({ name, count }: { readonly name: string; readonly count: number | undefined }) {
   return (
     <>
-      <span className="tx-media-library__chip-name">{name}</span>
+      <Truncate className="tx-media-library__chip-name">{name}</Truncate>
       {count !== undefined && (
         <span className="tx-media-library__chip-count">
           <VisuallyHidden> </VisuallyHidden>
@@ -160,6 +161,7 @@ export function FolderChips({
       <span className="tx-media-library__chip" data-testid="media-library-folder-all">
         <Chip
           icon={FolderOpen}
+          title="All"
           selected={value === null}
           onToggle={() => {
             onChange(null);
@@ -171,6 +173,7 @@ export function FolderChips({
       {list.length > 0 && (
         <span className="tx-media-library__chip" data-testid="media-library-folder-root">
           <Chip
+            title="Not in a folder"
             selected={value === LIBRARY_ROOT_FILTER}
             onToggle={() => {
               pick(LIBRARY_ROOT_FILTER);

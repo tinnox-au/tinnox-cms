@@ -131,12 +131,9 @@
 }
 
 .tx-screen-wizard__step-note {
-  overflow: hidden;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* ---------- Step panel and footer ---------- */

@@ -5,7 +5,7 @@ import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { previewShapes } from '../../lib/apps.ts';
 import { zoneLabel, zoneSizes, zoneSizeSentence } from '../../lib/layouts.ts';
-import { Banner, Card, CardHeader, cssVars, Field, Select } from '../../ui/index.ts';
+import { Banner, Card, CardHeader, cssVars, Field, Select, Truncate } from '../../ui/index.ts';
 import { CanvasFrame } from '../displays/detail/CanvasFrame.tsx';
 import './layouts.css';
 
@@ -99,9 +99,7 @@ export function LayoutPreview({ zones, preset, playlistNames }: LayoutPreviewPro
                     '--tx-zone-height': percent(rect.height, area.height),
                   })}
                 >
-                  <span className="tx-layout-preview__label">
-                    {labels[index]}: {name}
-                  </span>
+                  <Truncate className="tx-layout-preview__label">{`${labels[index] ?? ''}: ${name}`}</Truncate>
                 </div>
               );
             })}

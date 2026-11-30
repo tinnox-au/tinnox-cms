@@ -15,6 +15,7 @@ import {
   Icon,
   Skeleton,
   SkeletonGroup,
+  Truncate,
 } from '../../ui/index.ts';
 import './settings.css';
 
@@ -73,13 +74,9 @@ export function FoldersOverview() {
               <span className="tx-settings-folders__icon">
                 <Icon icon={Folder} size={18} />
               </span>
-              <Link
-                className="tx-settings-folders__name"
-                to={folderPath(folder.id)}
-                title={folder.name}
-              >
+              <Truncate as={Link} className="tx-settings-folders__name" to={folderPath(folder.id)}>
                 {folder.name}
-              </Link>
+              </Truncate>
               <span className="tx-settings-folders__count">
                 {folderItemsLabel(folder.itemCount)}
               </span>

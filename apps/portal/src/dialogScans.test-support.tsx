@@ -127,7 +127,7 @@ export interface DialogEntry {
   readonly scans: readonly [DialogScan, ...DialogScan[]];
 }
 
-const T = '2026-11-14T03:00:00.000Z';
+export const T = '2026-11-14T03:00:00.000Z';
 const noop = () => undefined;
 
 /** What a dialog that reads the push plan sees: no plan yet, and controls that do nothing. */
@@ -165,7 +165,7 @@ function MediaDeleteOpener() {
   );
 }
 
-function display(n: number, change: Partial<DisplayDto> = {}): DisplayDto {
+export function display(n: number, change: Partial<DisplayDto> = {}): DisplayDto {
   return {
     id: ID(n),
     siteId: ID(9),
@@ -190,7 +190,7 @@ function display(n: number, change: Partial<DisplayDto> = {}): DisplayDto {
   };
 }
 
-function playlist(n: number): PlaylistSummaryDto {
+export function playlist(n: number): PlaylistSummaryDto {
   return {
     id: ID(n),
     name: `Playlist ${String(n)}`,
@@ -205,7 +205,7 @@ function playlist(n: number): PlaylistSummaryDto {
   };
 }
 
-function schedule(n: number): ScheduleSummaryDto {
+export function schedule(n: number): ScheduleSummaryDto {
   return {
     id: ID(n),
     name: `Schedule ${String(n)}`,
@@ -218,7 +218,7 @@ function schedule(n: number): ScheduleSummaryDto {
   };
 }
 
-function layout(n: number): LayoutDto {
+export function layout(n: number): LayoutDto {
   return {
     id: ID(n),
     name: `Layout ${String(n)}`,
@@ -233,11 +233,11 @@ function layout(n: number): LayoutDto {
   };
 }
 
-function tag(n: number, name: string, usageCount = 0): TagDto {
+export function tag(n: number, name: string, usageCount = 0): TagDto {
   return { id: ID(n), scope: 'media', name, colour: 'teal', usageCount };
 }
 
-const MEMBER = (n: number, displayName: string, role: MemberDto['role']): MemberDto => ({
+export const MEMBER = (n: number, displayName: string, role: MemberDto['role']): MemberDto => ({
   id: ID(n),
   displayName,
   role,
@@ -245,7 +245,7 @@ const MEMBER = (n: number, displayName: string, role: MemberDto['role']): Member
   removedAt: null,
 });
 
-const INVITE: InviteDto = {
+export const INVITE: InviteDto = {
   id: ID(30),
   name: 'Ivy Invited',
   email: 'ivy@example.com',
@@ -279,7 +279,7 @@ const MEDIA_TAGS: TagsResource = {
   added: () => undefined,
 };
 
-const PUSH_PLAN: PushPlanResponse = {
+export const PUSH_PLAN: PushPlanResponse = {
   items: [
     {
       display: { id: ID(1), name: 'Lobby' },
@@ -312,14 +312,14 @@ const PUSH_PLAN: PushPlanResponse = {
   pendingCount: 1,
 };
 
-const ALERT_RECIPIENT: AlertRecipientDto = {
+export const ALERT_RECIPIENT: AlertRecipientDto = {
   id: ID(70),
   email: 'ops@example.com',
   status: 'confirmed',
   createdAt: T,
 };
 
-const AUDIT_EVENT: AuditEventDto = {
+export const AUDIT_EVENT: AuditEventDto = {
   id: '1001',
   occurredAt: T,
   actorType: 'operator',

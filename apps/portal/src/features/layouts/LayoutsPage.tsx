@@ -26,6 +26,7 @@ import {
 import {
   Button,
   DataTable,
+  type DataTableColumn,
   EmptyState,
   ErrorNotice,
   Icon,
@@ -35,8 +36,8 @@ import {
   MenuSeparator,
   NameCell,
   SearchField,
+  Truncate,
   useToast,
-  type DataTableColumn,
 } from '../../ui/index.ts';
 import { elementByTestId, rowByTestId } from '../shared/index.ts';
 import { CreateLayoutDialog } from './CreateLayoutDialog.tsx';
@@ -107,9 +108,9 @@ export function LayoutsPage() {
       cell: (layout) => {
         const main = layout.zones[0]?.playlist;
         return main === undefined ? null : (
-          <Link className="tx-layout-list__link" to={`/playlists/${main.id}`} title={main.name}>
+          <Truncate as={Link} className="tx-layout-list__link" to={`/playlists/${main.id}`}>
             {main.name}
-          </Link>
+          </Truncate>
         );
       },
     },

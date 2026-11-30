@@ -92,6 +92,7 @@ export function MediaStatusPill({ media }: { readonly media: Pick<MediaDto, 'sta
       tone={status.tone}
       icon={media.status === 'processing' ? CircleDashed : undefined}
       className="tx-media-library__status"
+      title={status.label}
     >
       <span data-testid="media-library-status" data-status={media.status}>
         {status.label}

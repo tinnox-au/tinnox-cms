@@ -169,7 +169,7 @@ export function UsersPage() {
           <NameCell
             name={name}
             media={<Avatar name={memberName(member)} />}
-            meta={own ? <span className="tx-users-you">You</span> : undefined}
+            {...(own ? { metaNode: <span className="tx-users-you">You</span> } : {})}
           />
           {canChange && managedByOwner(actor, member) && (
             <VisuallyHidden>Managed by an Owner</VisuallyHidden>

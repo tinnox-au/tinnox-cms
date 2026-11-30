@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { planRowContent } from '../../lib/assignedContent.ts';
 import { formatCount, pushOverview, type PushOverview } from '../../lib/dashboard.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
-import { Button, Card, CardHeader, cx, ErrorNotice, Icon } from '../../ui/index.ts';
+import { Button, Card, CardHeader, cx, ErrorNotice, Icon, Truncate } from '../../ui/index.ts';
 import { ChevronRight, CircleCheck, CircleDashed, Lock } from '../../ui/icons.ts';
 import { usePush } from '../push/PushContext.tsx';
 import { PushStatePill } from '../shared/index.ts';
@@ -99,13 +99,13 @@ function PushSummary({ summary }: { readonly summary: PushOverview }) {
               data-testid={`dashboard-push-row-${row.display.id}`}
             >
               <span className="tx-dashboard-row__text">
-                <Link
+                <Truncate
+                  as={Link}
                   to={`/screens/${row.display.id}`}
-                  className="tx-dashboard-row__title tx-row-title tx-truncate"
-                  title={row.display.name}
+                  className="tx-dashboard-row__title tx-row-title"
                 >
                   {row.display.name}
-                </Link>
+                </Truncate>
                 <ContentCaption row={row} />
               </span>
               <PushStatePill
@@ -137,9 +137,5 @@ function PushSummary({ summary }: { readonly summary: PushOverview }) {
 function ContentCaption({ row }: { readonly row: PushPlanRow }) {
   const name = planRowContent(row)?.name;
   if (name === undefined) return null;
-  return (
-    <span className="tx-dashboard-row__caption tx-small tx-truncate" title={name}>
-      {name}
-    </span>
-  );
+  return <Truncate className="tx-dashboard-row__caption tx-small">{name}</Truncate>;
 }
