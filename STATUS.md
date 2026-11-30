@@ -56,11 +56,12 @@ None.
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
-| CMS-34 | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | Michael 30 Nov | - | 1 Dec |
 
 ## In review
 
-None.
+| Id | Card | Agreed | PR | Since |
+|---|---|---|---|---|
+| CMS-34 | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | Michael 30 Nov | #69 | 1 Dec |
 
 ## Done, last 14 days
 
