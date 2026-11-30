@@ -43,6 +43,7 @@ function Page({ save, more }: { readonly save: Options['save']; readonly more: P
     onSaved: (answer) => {
       setSaved(answer);
     },
+    reread: () => undefined,
     ...more,
   });
   rendered = draft;
