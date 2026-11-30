@@ -153,10 +153,8 @@ const msOfDay = (hhmm: string): number =>
  * if it reports within the delay. Null hours (always on) and a zone this runtime does not know
  * count every minute (fail open, as the player does). Time is real elapsed time, so a
  * daylight-saving change does not add or remove an hour.
- *
- * The delay can come due in the last minute before closing; the check runs about once a
- * minute, so that alert goes out just after closing (Michael, round 8 EAX-03: kept).
  */
+// shortcut: an alert that comes due in the last minute before closing is sent just after closing, because the check runs about once a minute (Michael kept it in round 8, EAX-03); hold such an alert until the next open moment instead if a late e-mail ever matters.
 // shortcut: only the last 14 days are scanned (at most 4032 steps, about 10 ms); a delay needing more working hours than that fires at the first open moment after 14 silent days instead; count whole weekly periods if delays ever grow past 48 hours.
 export function offlineDue(
   lastReportAt: Date,

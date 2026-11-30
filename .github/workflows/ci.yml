@@ -49,6 +49,10 @@ jobs:
       # (docs/security/mutations.json, plan section 4.8; the runs are npm run mutations, by
       # hand, since they need the database). No database.
       - run: npm run check:controls
+      # docs/shortcuts.json: every `// shortcut:` marker in code has an entry saying what the
+      # limit is, why it is acceptable, who accepted it and what would remove it, and every entry
+      # still has its marker (scripts/shortcuts.ts, plan section 5.3). No database.
+      - run: npm run check:shortcuts
       # Merged migrations are append-only and numbered (scripts/check-migrations.ts, D12): on a
       # pull request or branch it compares db/migrations with the merge-base of HEAD and
       # origin/main, on main it reads HEAD's first-parent history; plus names, text rules and
