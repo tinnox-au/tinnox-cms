@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 47
+next_id: 48
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -43,6 +43,7 @@ None.
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | proposed | - | 26 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-46 | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | proposed | - | 1 Dec |
+| CMS-47 | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | proposed | - | 1 Dec |
 
 ## To do
 
@@ -387,4 +388,7 @@ due: 19 Dec 2026
 from: CMS-32
 
 ### CMS-46
+from: CMS-33
+
+### CMS-47
 from: CMS-33
