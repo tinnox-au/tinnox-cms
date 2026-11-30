@@ -101,8 +101,10 @@ jobs:
       # PKCE, password and one-time code, auth_time and the forced re-sign-in after prompt=login
       # (SCR-25), the MFA probe, and the provisioning reader holding view-users only (SCR-22).
       # It reads .env and infra/.generated from npm run setup and prints no secret. It waits
-      # for the next 30-second one-time code once, so it takes up to about a minute.
-      - run: npm run verify:oidc
+      # for the next 30-second one-time code once, so it takes up to about a minute. The name
+      # carries the control id it proves (docs/security/controls.json, B1.1), as a test title does.
+      - name: 'Real Keycloak sign-in: password and one-time code [B1.1]'
+        run: npm run verify:oidc
         timeout-minutes: 3
       - run: npm run fixtures
       # The vitest global setup rebuilds tinnox_test from db/migrations before the tests run.

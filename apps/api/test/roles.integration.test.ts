@@ -272,7 +272,7 @@ describe('roles enforced by the API', () => {
     });
   });
 
-  describe('a role or a session taken away during a write', () => {
+  describe('[B16] a role or a session taken away during a write', () => {
     let playlistId: string;
 
     beforeAll(async () => {
@@ -444,7 +444,7 @@ describe('roles enforced by the API', () => {
   });
 });
 
-describe('the permission-denied throttle', () => {
+describe('[B16] the permission-denied throttle', () => {
   let t: TestApp;
   let org: TestOrg;
   let owner: Operator;

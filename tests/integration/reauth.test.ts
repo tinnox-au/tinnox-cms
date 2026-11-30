@@ -256,7 +256,7 @@ describe('signing in again after the sessions were ended', () => {
     expect(idp.begins.at(-1)).toBeUndefined();
   });
 
-  it('sends a sign-in authenticated before the cut-off back to the provider once', async () => {
+  it('[B1.2][S9] sends a sign-in authenticated before the cut-off back to the provider once', async () => {
     // A cut-off on a whole second, so the test knows the boundary exactly.
     cutOff = new Date(nowSeconds() * 1000);
     await arrangeAsDefiner('UPDATE public.membership SET sessions_valid_after = $2 WHERE id = $1', [
@@ -281,7 +281,7 @@ describe('signing in again after the sessions were ended', () => {
     forced = { preAuth: preAuth ?? '', state: idp.state };
   });
 
-  it('refuses the forced sign-in when the provider answers with the old authentication', async () => {
+  it('[B1.2] refuses the forced sign-in when the provider answers with the old authentication', async () => {
     const begins = idp.begins.length;
     const response = await callback(forced);
     expect(response.status).toBe(303);
@@ -318,7 +318,7 @@ describe('signing in again after the sessions were ended', () => {
     expect(idp.begins.slice(begins)).toEqual([undefined, { reauthenticate: true }]);
   });
 
-  it('refuses a removed member', async () => {
+  it('[B1.2] refuses a removed member', async () => {
     const removed = await addMember(org, 'editor');
     await asMigratorIn(org.orgId, (c) =>
       c.query('UPDATE membership SET removed_at = now() WHERE id = $1', [removed.membershipId]),
@@ -336,7 +336,7 @@ describe('signing in again after the sessions were ended', () => {
     }
   });
 
-  it('records a sign-in that waited past lock_timeout for the member row', async () => {
+  it('[B11] records a sign-in that waited past lock_timeout for the member row', async () => {
     const locked = await addMember(org, 'editor');
     const sub = idp.sub;
     idp.sub = locked.oidcSub;
@@ -373,7 +373,7 @@ describe('signing in again after the sessions were ended', () => {
     ['a serialization failure', '40001'],
     ['a statement timeout', '57014'],
   ])(
-    'records a sign-in ended by %s (%s) as member_locked and redirects with provider_unavailable',
+    '[B11] records a sign-in ended by %s (%s) as member_locked and redirects with provider_unavailable',
     async (_, sqlstate) => {
       const ended = await addMember(org, 'editor');
       const sub = idp.sub;

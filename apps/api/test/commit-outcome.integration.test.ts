@@ -1236,7 +1236,9 @@ for (const [route, entry] of Object.entries(TABLE)) {
   }
 
   const row = entry;
-  describe(`${route}: what each fault leaves`, () => {
+  // The sign-in callback's rows are the proof B11 cites for the failure rows of a rolled-back sign-in.
+  const proves = route === 'GET /api/auth/callback' ? '[B11] ' : '';
+  describe(`${proves}${route}: what each fault leaves`, () => {
     // Arranged once, by the first mode that runs: a known rollback leaves it as it was, and the
     // lost answer, which changes it, comes last.
     let arranged: Promise<Scenario> | undefined;
@@ -1323,7 +1325,7 @@ for (const [route, entry] of Object.entries(TABLE)) {
  * The behaviour is kept; what is held here is that the answer and the log line are true in each
  * case. The log is read through `capturedLogs`, the production logger writing into an array.
  */
-describe('the sign-out catch-all says what happened, in its answer and its log line (CX-01)', () => {
+describe('[S24] the sign-out catch-all says what happened, in its answer and its log line (CX-01)', () => {
   const NOT_AUDITED = 'sign-out was not audited; the session was ended anyway';
   const COMMITTED_OR_ENDED_ELSEWHERE =
     'sign-out did not confirm its COMMIT and no live session was left to end: it committed, with its audit row, or another request ended the session; nothing was ended without an audit row';

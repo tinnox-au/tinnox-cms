@@ -237,7 +237,7 @@ test('the apps pages fit a phone without sideways scrolling', async () => {
   }
 });
 
-test('no CSP violation and no web storage on the apps pages', async () => {
+test('[B9.1] no CSP violation and no web storage on the apps pages', async () => {
   await expectNoWebStorage(operator.page);
   expect(await cspViolations(operator.page)).toEqual([]);
 });

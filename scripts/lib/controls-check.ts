@@ -61,14 +61,16 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const LOCAL_DAY_SLACK_MS = DAY_MS;
 
 /**
- * How a control is proven. Step 46 adds "e2e-only" (proven by the browser suite alone, with
- * an owner, lastRun and reviewBy).
- *   test     a unit, component or integration test (step 46 requires its title to carry the id)
- *   ci-step  a command CI runs, named in `step`
- *   manual   an act of verification: `owner`, `lastVerified` and `reviewBy`
- *   none     nothing proves it yet: not done, or TINNOX's to do; `owner` and `reason`
+ * How a control is proven.
+ *   test      a unit, component or integration test whose title carries the id, as [B2.2] does
+ *             (step 46 reads the titles)
+ *   ci-step   a command CI runs, named in `step`
+ *   manual    an act of verification: `owner`, `lastVerified` and `reviewBy`
+ *   e2e-only  proven by the browser suite alone, which blocks no merge yet (D14): `owner`, the
+ *             day of the `lastRun` that passed it and a `reviewBy` date
+ *   none      nothing proves it yet: not done, or TINNOX's to do; `owner` and `reason`
  */
-export const PROOFS = ['test', 'ci-step', 'manual', 'none'] as const;
+export const PROOFS = ['test', 'ci-step', 'manual', 'e2e-only', 'none'] as const;
 export type Proof = (typeof PROOFS)[number];
 
 export interface Control {
@@ -80,6 +82,7 @@ export interface Control {
   readonly owner?: string;
   readonly reason?: string;
   readonly lastVerified?: string;
+  readonly lastRun?: string;
   readonly reviewBy?: string;
 }
 
@@ -220,6 +223,11 @@ export function readRegister(json: unknown): { register: Register; findings: str
         ['owner', 'lastVerified', 'reviewBy'],
         'who verifies it, when they last did, and when they do it again',
       );
+    if (proof === 'e2e-only')
+      need(
+        ['owner', 'lastRun', 'reviewBy'],
+        'who owns it, the day the browser suite last passed it, and when it is looked at again',
+      );
     if (proof === 'none')
       need(['owner', 'reason'], 'who owns the gap, and why nothing proves it yet');
     controls.push({
@@ -227,7 +235,7 @@ export function readRegister(json: unknown): { register: Register; findings: str
       title: text(entry, 'title') ?? '',
       threats: threats ?? [],
       proof,
-      ...optional(entry, ['step', 'owner', 'reason', 'lastVerified', 'reviewBy']),
+      ...optional(entry, ['step', 'owner', 'reason', 'lastVerified', 'lastRun', 'reviewBy']),
     });
   });
 

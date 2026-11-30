@@ -68,7 +68,7 @@ test.afterAll(async () => {
   await operator.context.close();
 });
 
-test('a screen is deleted from the Screens list, and its paired player is cut off at once', async () => {
+test('[B6] a screen is deleted from the Screens list, and its paired player is cut off at once', async () => {
   const page = operator.page;
   const registration = await readRecord<Registration>(player, 'registration');
   const token = registration?.deviceToken ?? '';

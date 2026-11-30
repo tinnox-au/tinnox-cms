@@ -225,7 +225,7 @@ test.afterAll(async () => {
   }
 });
 
-test('a Viewer sees no control that changes anything, and the API refuses their writes', async () => {
+test('[B16] a Viewer sees no control that changes anything, and the API refuses their writes', async () => {
   const page = viewer.page;
 
   // Dashboard: no "Push to screens"; the waiting screens are a chip that leads to the list.
@@ -381,7 +381,7 @@ test('a Viewer sees no control that changes anything, and the API refuses their 
   ).toBeVisible();
 });
 
-test('an Editor uploads, builds a playlist and pushes it, but people stay closed to them', async () => {
+test('[B16] an Editor uploads, builds a playlist and pushes it, but people stay closed to them', async () => {
   const page = editor.page;
   await uploadInLibrary(page, [
     {
@@ -425,7 +425,7 @@ test('an Editor uploads, builds a playlist and pushes it, but people stay closed
   );
 });
 
-test('an Admin manages Editors and Viewers only, and requests and cancels an invite', async () => {
+test('[B16] an Admin manages Editors and Viewers only, and requests and cancels an invite', async () => {
   const page = admin.page;
   await page.goto(`${PORTAL_URL}/dashboard`);
   await expect(pageHeading(page, 'Dashboard')).toBeVisible();
@@ -500,7 +500,7 @@ test('an Admin manages Editors and Viewers only, and requests and cancels an inv
   for (const label of FULL_LOG_ONLY) expect(categories).toContain(label);
 });
 
-test('the Owner demotes the Editor while their playlist is open: the next save ends at sign-in', async () => {
+test('[B16] the Owner demotes the Editor while their playlist is open: the next save ends at sign-in', async () => {
   const page = owner.page;
   await openUsers(page);
 
@@ -591,7 +591,7 @@ test('the Owner demotes the Editor while their playlist is open: the next save e
   await expect(editorPage.getByTestId('push-waiting')).toHaveCount(0);
 });
 
-test('the Owner signs the Editor out everywhere: their next request ends at sign-in', async () => {
+test('[B16] the Owner signs the Editor out everywhere: their next request ends at sign-in', async () => {
   const page = owner.page;
   const editorPage = editor.page;
   await openUsers(page);

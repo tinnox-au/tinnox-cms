@@ -39,7 +39,7 @@ import {
 } from './support.ts';
 import { allowed, OPERATOR_ROUTE_PATTERNS } from './routes.ts';
 
-describe('organisation isolation through the API', () => {
+describe('[B4][S19] organisation isolation through the API', () => {
   let t: TestApp;
   let orgA: TestOrg;
   let orgB: TestOrg;
@@ -175,7 +175,7 @@ describe('organisation isolation through the API', () => {
     await t.close();
   });
 
-  it('answers every read of another organisation’s object like an unknown id', async () => {
+  it('[P4] answers every read of another organisation’s object like an unknown id', async () => {
     const unknown = randomUUID();
     const paths = (ids: {
       displayId: string;
@@ -384,7 +384,7 @@ describe('organisation isolation through the API', () => {
   });
 
   // After the audit check above: the Viewer's refusals are audited with the Viewer's id.
-  it('refuses a role the same way for its own, another organisation’s and an unknown id', async () => {
+  it('[B16] refuses a role the same way for its own, another organisation’s and an unknown id', async () => {
     const viewer = await signIn(t, await addMember(orgB, 'viewer'));
     const answers = [];
     for (const id of [b.displayId, a.displayId, randomUUID()]) {
@@ -407,7 +407,7 @@ describe('organisation isolation through the API', () => {
     ).toBe('Isolation display');
   });
 
-  it('answers a change to another organisation’s member or invite like an unknown id', async () => {
+  it('[B17] answers a change to another organisation’s member or invite like an unknown id', async () => {
     const unknown = randomUUID();
     const changes = (
       memberId: string,
@@ -754,7 +754,7 @@ describe('organisation isolation through the API', () => {
     b = { ...b, player: await pairPlayer(t, bob, b.displayId) };
   });
 
-  it('gives a player of one organisation nothing from another organisation', async () => {
+  it('[B7] gives a player of one organisation nothing from another organisation', async () => {
     // Its manifest is its own display's.
     const manifest = (await (
       await fetch(`${t.url}/player/manifest`, { headers: b.player.headers })
@@ -860,7 +860,7 @@ describe('organisation isolation through the API', () => {
    * role refusal comes before the lookup is held by lint (NO_API_403 and the ban on importing
    * ROLE_REFUSALS outside apps/api/src/auth/, in eslint.config.js), not by this test.
    */
-  it('answers another organisation’s id exactly like an id that was never issued, on every route (D1)', async () => {
+  it('[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)', async () => {
     interface Ids {
       readonly siteId: string;
       readonly displayId: string;

@@ -251,7 +251,7 @@ describe('membership and sessions', () => {
     expect(await inTx(pool, (tx) => sessionRevoke(tx, idHash))).toBeNull();
   });
 
-  it('refuses a session for a subject with no membership', async () => {
+  it('[B1.2] refuses a session for a subject with no membership', async () => {
     const idHash = hash();
     expect(
       await inTx(pool, (tx) =>
@@ -268,7 +268,7 @@ describe('membership and sessions', () => {
     expect(await sessionByIdHash(db, idHash, 1800)).toBeNull();
   });
 
-  it('ends sessions at absolute expiry and after the idle timeout', async () => {
+  it('[B2.2][S23.2] ends sessions at absolute expiry and after the idle timeout', async () => {
     const asDefiner = async (sql: string, values: unknown[]) => {
       await migrator.query('BEGIN');
       await migrator.query('SET LOCAL ROLE tinnox_definer');
@@ -311,7 +311,7 @@ describe('membership and sessions', () => {
     expect(await sessionByIdHash(db, idle, 3600)).not.toBeNull();
   });
 
-  it('drops the stored ID token as soon as a session has ended, before the row is purged', async () => {
+  it('[B2.2][S23.2] drops the stored ID token as soon as a session has ended, before the row is purged', async () => {
     const asDefiner = async <R extends object>(sql: string, values: unknown[]): Promise<R[]> => {
       await migrator.query('BEGIN');
       try {
@@ -372,7 +372,7 @@ describe('membership and sessions', () => {
   });
 });
 
-describe('pairing', () => {
+describe('[B5] pairing', () => {
   it('runs the whole flow and hands the device credential over exactly once', async () => {
     const p = await newPairing();
     expect(

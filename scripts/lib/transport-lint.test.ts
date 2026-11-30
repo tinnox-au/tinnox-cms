@@ -88,7 +88,7 @@ const SOURCE_PATHS = [
 // The first case loads eslint.config.js, which a busy CI runner can stretch towards the unit
 // project's 5 s default (GAP-1).
 describe(
-  'fetch and XMLHttpRequest outside the API clients (SCR-01, step 43)',
+  '[B9.2] fetch and XMLHttpRequest outside the API clients (SCR-01, step 43)',
   { timeout: 30_000 },
   () => {
     for (const path of SOURCE_PATHS) {

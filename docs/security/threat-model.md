@@ -126,6 +126,8 @@ Every threat T1 to T16 has an implemented mitigation; the automated tests named 
 | T15 | Rate limits are per route, per process, in memory (`@fastify/rate-limit`); the 200 MB upload limit is enforced in-stream (tested at a reduced limit); the per-organisation quota is enforced under concurrent uploads. |
 | T16 | As designed and tested: the real API process refuses to start in production mode with the generated development configuration, and with a single development setting left. |
 
+Added 2026-12-01: the last sentence of the T13 row above, that the CI workflow has never executed, no longer holds. The CI workflow runs on every push and pull request (on `main`, run [46419387277](https://github.com/tinnox-au/tinnox-cms/actions/runs/46419387277) passed), and the browser suite runs through `.github/workflows/e2e.yml` (first scheduled run on `main`, 2026-11-29, passed at its first attempt: run [46321597262](https://github.com/tinnox-au/tinnox-cms/actions/runs/46321597262)).
+
 ## 9. After the review fixes (2026-11-14)
 
 Three reviewers examined the integrated prototype. Their findings and the fixes are listed in `docs/prototype-validation.md` section 10. Changes to the picture in sections 5 and 8:

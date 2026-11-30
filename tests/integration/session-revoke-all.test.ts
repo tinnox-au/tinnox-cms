@@ -144,7 +144,7 @@ describe('signing every operator out', () => {
     expect(await cutOff(colleague)).toEqual({ cutOff: null, events: [] });
   });
 
-  it('the sign-out of one operator also cuts off a member with no live session, and audits it', async () => {
+  it('[B2.2] the sign-out of one operator also cuts off a member with no live session, and audits it', async () => {
     const idle = await createOrg('Revoke one, no session');
 
     await asSuperuser((client) =>
@@ -287,7 +287,7 @@ describe('signing every operator out', () => {
     }
   });
 
-  it('rotating the session secret signs nobody out; the runbook script signs everyone out and audits it', async () => {
+  it('[B2.2] rotating the session secret signs nobody out; the runbook script signs everyone out and audits it', async () => {
     const orgA = await createOrg('Revoke all A');
     const orgB = await createOrg('Revoke all B');
     const a = await signIn(t, orgA);

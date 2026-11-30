@@ -112,7 +112,7 @@ const zoneCount = async (layoutId: string) => {
   return Number(rows[0]?.n);
 };
 
-describe('layout rows', () => {
+describe('[B4] layout rows', () => {
   it('bound the name and the description', async () => {
     expect(await insertLayout()).toBe('no error');
     expect(await insertLayout({ name: 'x'.repeat(120) })).toBe('no error');
@@ -207,7 +207,7 @@ describe('layout zones', () => {
   });
 });
 
-describe('grants of the runtime role', () => {
+describe('[B4] grants of the runtime role', () => {
   const tablePrivileges = async (table: string) => {
     const { rows } = await migrator.query<{ privilege_type: string }>(
       `SELECT privilege_type FROM information_schema.table_privileges

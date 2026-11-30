@@ -106,7 +106,7 @@ describe('stagePublication: success', () => {
     w = await world();
   });
 
-  it('downloads only what is missing, verifies, probes, activates, then collects garbage', async () => {
+  it('[B18] downloads only what is missing, verifies, probes, activates, then collects garbage', async () => {
     const progress: (string | null)[] = [];
     const outcome = await stagePublication(w.next, {
       ...w.deps,
@@ -292,7 +292,7 @@ describe('stagePublication: success', () => {
   });
 });
 
-describe('stagePublication: a failure at any step keeps the previous version', () => {
+describe('[B18] stagePublication: a failure at any step keeps the previous version', () => {
   let w: World;
   beforeEach(async () => {
     w = await world();
@@ -560,7 +560,7 @@ describe('stagePublication: a newer publication appears during the update', () =
 });
 
 describe('collectGarbage', () => {
-  it('never removes an asset of the active version, the staging version, or one on screen', async () => {
+  it('[B18] never removes an asset of the active version, the staging version, or one on screen', async () => {
     const w = await world();
     const stray = await makeAsset(50);
     const onScreen = await makeAsset(51);

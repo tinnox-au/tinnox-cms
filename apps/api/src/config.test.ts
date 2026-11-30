@@ -161,7 +161,7 @@ describe('loadConfig in development', () => {
   });
 });
 
-describe('loadConfig in production (D19)', () => {
+describe('[B3] loadConfig in production (D19)', () => {
   it('accepts a complete https configuration with real secrets', () => {
     const config = loadConfig(production);
     expect(config.secureCookies).toBe(true);
@@ -356,7 +356,7 @@ describe('e-mail (SMTP)', () => {
   });
 });
 
-describe('production mail host (D23, DEC-13)', () => {
+describe('[B17] production mail host (D23, DEC-13)', () => {
   const smtp = {
     ...production,
     MAIL_FROM: 'alerts@signage.example',
@@ -417,7 +417,7 @@ describe('production mail host (D23, DEC-13)', () => {
   });
 });
 
-describe('the allow-listed configuration input (D5, AG-1.9, AG-1.17)', () => {
+describe('[B4] the allow-listed configuration input (D5, AG-1.9, AG-1.17)', () => {
   // The names .env.example sets: what `npm run setup` writes into the root .env. Read line by
   // line: parseEnv of Node 23.10 takes a last commented line (`# NAME=value`) for a name.
   const documented = [
@@ -621,7 +621,7 @@ describe('DATABASE_URL start-up settings', () => {
   });
 });
 
-describe('TRUST_PROXY', () => {
+describe('[B5] TRUST_PROXY', () => {
   it('refuses "true" in every mode, because the client controls the leftmost X-Forwarded-For entry', () => {
     expect(problems({ ...development, TRUST_PROXY: 'true' }).join(' ')).toMatch(/TRUST_PROXY=true/);
     expect(problems({ ...production, TRUST_PROXY: 'true' }).join(' ')).toMatch(/TRUST_PROXY=true/);

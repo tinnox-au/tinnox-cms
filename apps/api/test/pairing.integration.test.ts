@@ -42,7 +42,7 @@ describe('pairing over HTTP', () => {
       headers: { authorization: `Bearer ${p.pollingToken}` },
     });
 
-  it('lets exactly one of many concurrent claims of the same code win', async () => {
+  it('[B5] lets exactly one of many concurrent claims of the same code win', async () => {
     const displaysA = await Promise.all(
       [1, 2, 3, 4].map((n) => createDisplay(alice, orgA, `A${n}`)),
     );
@@ -181,8 +181,8 @@ describe('pairing over HTTP', () => {
   });
 });
 
-describe('rate limits at their real values', () => {
-  it('answers 429 with the error envelope once a route limit is passed', async () => {
+describe('[B9.2] rate limits at their real values', () => {
+  it('[B5] answers 429 with the error envelope once a route limit is passed', async () => {
     const t = await startTestApp({}, 1);
     try {
       const org = await createOrg('Rate limit');

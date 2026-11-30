@@ -1,9 +1,19 @@
 {
-  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\", \"ci-step\" (with \"step\"), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart) or \"none\" (with \"owner\" and \"reason\"). \"residuals\": what review rounds accepted and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file and the exact title of a test or describe block that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. A residual that touches a client decision goes to docs/decisions-2026-11.md instead. Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
+  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\" (a test whose title carries [id], as [B2.2] does), \"ci-step\" (with \"step\"; its step in .github/workflows/ci.yml names [id] where the plan asks for it), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart), \"e2e-only\" (proven only by the browser suite, with \"owner\", \"lastRun\" and \"reviewBy\"), or \"none\" (with \"owner\" and \"reason\"). \"residuals\": what review rounds accepted and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file and the exact title of a test or describe block that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. A residual that touches a client decision goes to docs/decisions-2026-11.md instead. Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
   "controls": [
     {
-      "id": "B1",
-      "title": "Identity: OIDC with PKCE and provider MFA, no password of our own",
+      "id": "B1.1",
+      "title": "Password and one-time code at the identity provider, on a real Keycloak",
+      "threats": [
+        "T11",
+        "T17"
+      ],
+      "proof": "ci-step",
+      "step": "npm run verify:oidc"
+    },
+    {
+      "id": "B1.2",
+      "title": "Identity: PKCE, membership, cut-off and forced re-sign-in, without a password of our own",
       "threats": [
         "T11",
         "T17"
@@ -11,8 +21,20 @@
       "proof": "test"
     },
     {
-      "id": "B2",
-      "title": "Sessions: expiry, sign-out, cookie attributes and CSRF",
+      "id": "B2.1",
+      "title": "Session cookie is HttpOnly and SameSite=Lax",
+      "threats": [
+        "T6",
+        "T10"
+      ],
+      "proof": "e2e-only",
+      "owner": "Michael",
+      "lastRun": "2026-11-29",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "id": "B2.2",
+      "title": "Sessions: expiry, sign-out, server-side authorisation and CSRF",
       "threats": [
         "T6",
         "T10"
@@ -70,8 +92,21 @@
       "proof": "test"
     },
     {
-      "id": "B9",
-      "title": "Web and API hardening",
+      "id": "B9.1",
+      "title": "Page headers and no CSP violation in a real browser: portal and player pages, built apps",
+      "threats": [
+        "T5",
+        "T6",
+        "T15"
+      ],
+      "proof": "e2e-only",
+      "owner": "Michael",
+      "lastRun": "2026-11-29",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "id": "B9.2",
+      "title": "Web and API hardening: schemas, API headers, CORS, rate limits, build checks and the transport ban",
       "threats": [
         "T5",
         "T6",
@@ -356,8 +391,17 @@
       "reason": "No formal assessment against OWASP ASVS or the API Security Top 10"
     },
     {
-      "id": "S23",
-      "title": "Session cookies and server-side sessions",
+      "id": "S23.1",
+      "title": "Session cookie attributes",
+      "threats": [],
+      "proof": "e2e-only",
+      "owner": "Michael",
+      "lastRun": "2026-11-29",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "id": "S23.2",
+      "title": "Server-side sessions and an opaque identifier",
       "threats": [],
       "proof": "test"
     },
@@ -368,10 +412,19 @@
       "proof": "test"
     },
     {
-      "id": "S25",
-      "title": "Response headers",
+      "id": "S25.1",
+      "title": "Response headers of the API",
       "threats": [],
       "proof": "test"
+    },
+    {
+      "id": "S25.2",
+      "title": "Page headers of the portal and player",
+      "threats": [],
+      "proof": "e2e-only",
+      "owner": "Michael",
+      "lastRun": "2026-11-29",
+      "reviewBy": "2027-02-26"
     },
     {
       "id": "S26",
@@ -540,7 +593,7 @@
       ],
       "guard": {
         "file": "apps/api/test/commit-outcome.integration.test.ts",
-        "title": "the sign-out catch-all says what happened, in its answer and its log line (CX-01)"
+        "title": "[S24] the sign-out catch-all says what happened, in its answer and its log line (CX-01)"
       }
     },
     {
@@ -560,7 +613,7 @@
       ],
       "guard": {
         "file": "packages/db/test/rls.integration.test.ts",
-        "title": "keeps its timeouts and row security on new connections when it changes its own defaults (round 3, SCU-02)"
+        "title": "[B4] keeps its timeouts and row security on new connections when it changes its own defaults (round 3, SCU-02)"
       }
     },
     {
@@ -619,7 +672,7 @@
       "acceptedOn": "2026-11-20",
       "source": "docs/reviews/2026-11-20-stage-c-review/README.md:69",
       "controls": [
-        "B1"
+        "B1.2"
       ],
       "threats": [
         "T11"
@@ -704,7 +757,7 @@
       "acceptedOn": "2026-11-20",
       "source": "docs/reviews/2026-11-20-stage-c-review/README.md:75",
       "controls": [
-        "B1"
+        "B1.2"
       ],
       "threats": [
         "T11"
@@ -777,7 +830,7 @@
       ],
       "guard": {
         "file": "packages/db/test/migration-0013.integration.test.ts",
-        "title": "cannot be demoted or removed, one change or several, concurrent or not (round 6, RCU-03)"
+        "title": "[B16] cannot be demoted or removed, one change or several, concurrent or not (round 6, RCU-03)"
       }
     },
     {
@@ -1407,7 +1460,7 @@
       "source": "apps/api/src/routes/auth.ts:460",
       "controls": [
         "S24",
-        "B2"
+        "B2.2"
       ],
       "threats": [
         "T10"
@@ -1496,9 +1549,9 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1584",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1586",
       "controls": [
-        "B2"
+        "B2.2"
       ],
       "guard": {
         "file": "apps/api/test/commit-outcome.integration.test.ts",
@@ -1513,9 +1566,9 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1543",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1545",
       "controls": [
-        "B2",
+        "B2.2",
         "S24"
       ],
       "threats": [
@@ -1536,7 +1589,7 @@
       "acceptedOn": "2026-11-29",
       "source": "apps/api/test/races.integration.test.ts:1329",
       "controls": [
-        "B2",
+        "B2.2",
         "B16"
       ],
       "threats": [
@@ -1831,7 +1884,7 @@
       "acceptedOn": "2026-11-30",
       "source": "tests/e2e/17-rendering-properties.spec.ts:90",
       "controls": [
-        "B9"
+        "B9.2"
       ],
       "reviewBy": "2027-02-26"
     },
@@ -1925,7 +1978,7 @@
       "acceptedOn": "2026-11-30",
       "source": "eslint.config.js:162",
       "controls": [
-        "B9"
+        "B9.2"
       ],
       "threats": [
         "T15"

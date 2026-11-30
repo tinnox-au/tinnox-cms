@@ -414,7 +414,7 @@ beforeEach(async () => {
   mediaRoot = freshMediaRoot();
 });
 
-describe('backup and restore check: valid databases pass', () => {
+describe('[B13] backup and restore check: valid databases pass', () => {
   it(
     'passes when no organisation has ready media and every publication is apps only (CU-01)',
     async () => {
@@ -632,7 +632,7 @@ const wrongHashes = (manifest: Manifest): unknown => ({
   ),
 });
 
-describe('backup and restore check: every manifest schemaVersion of the contracts (CU-01)', () => {
+describe('[B13] backup and restore check: every manifest schemaVersion of the contracts (CU-01)', () => {
   it('has a case for every manifest schemaVersion the contracts define, and for no other', () => {
     expect(CONTRACT_VERSIONS).toContain(1);
     const missing = CONTRACT_VERSIONS.filter((version) => !Object.hasOwn(MANIFEST_CASES, version));
@@ -691,7 +691,7 @@ describe('backup and restore check: every manifest schemaVersion of the contract
   }
 });
 
-describe('backup and restore check: broken backups fail', () => {
+describe('[B13] backup and restore check: broken backups fail', () => {
   it(
     'fails when a stored file no longer has its recorded hash',
     async () => {
@@ -755,7 +755,7 @@ describe('backup and restore check: broken backups fail', () => {
   );
 });
 
-describe('backup and restore check: restored controls are verified', () => {
+describe('[B13] backup and restore check: restored controls are verified', () => {
   it(
     'fails when publications can be updated',
     async () => {
@@ -834,7 +834,7 @@ describe('backup and restore check: restored controls are verified', () => {
   );
 });
 
-describe('backup and restore check: overrides cannot point the restore at the source', () => {
+describe('[B13] backup and restore check: overrides cannot point the restore at the source', () => {
   it('refuses a restore database name that is not a scratch name', () => {
     const run = runCheck({ BACKUP_RESTORE_DB: SOURCE_DB });
     expect(run.output).toContain('BACKUP_RESTORE_DB must end in _restore or _restore_test');

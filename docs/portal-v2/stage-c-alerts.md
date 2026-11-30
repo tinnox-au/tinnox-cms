@@ -130,6 +130,8 @@ Built in three stages on `feat/cms-15-email-alerts`: backend, portal, then end-t
 
 **Release (round 8, EAX-10).** Migrate (0014), then start the new API and the new portal together. Reload open portal tabs after the deploy: a tab on the previous build cannot read screens (new display fields) and, for Editors and up, the session (new permission keys), and shows `invalid_response` until it is reloaded. Same constraint as stage C (`stage-c.md`, risk 1 and its release note).
 
+Added 2026-12-01 (step 44a of the poteto adoption plan): since step 44a each visible signed-in tab fetches the served page every five minutes, reads the build id from its `tinnox-build` meta tag (no API header carries it: residual RES-96) and shows a reload notice when that id differs from its own, so reloading by hand is needed only for tabs opened before the first release that carries the notice.
+
 **Shortcuts** (each has a `// shortcut:` comment in the code):
 
 - `offlineDue` scans at most the last 14 days (4032 steps, about 10 ms for one screen); a delay that needs more working hours than that fires at the first open moment after 14 silent days instead.

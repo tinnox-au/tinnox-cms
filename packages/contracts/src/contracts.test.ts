@@ -959,7 +959,7 @@ describe('manifest v5 (layouts)', () => {
   });
 });
 
-describe('heartbeat v1', () => {
+describe('[S17] heartbeat v1', () => {
   const hb = (o: Record<string, unknown> = {}) => ({
     schemaVersion: 1,
     seq: 1,

@@ -37,7 +37,7 @@ test.afterAll(async () => {
   await operator.context.close();
 });
 
-test('upload failures are shown with a reason the operator can act on', async () => {
+test('[B8] upload failures are shown with a reason the operator can act on', async () => {
   const page = operator.page;
   const hevc = `clip-hevc-${runId}.mp4`;
   const disguised = `notes-${runId}.jpg`;

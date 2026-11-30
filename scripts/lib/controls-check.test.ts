@@ -121,6 +121,7 @@ describe('the register reads (D26)', () => {
         { id: 'B3', title: 'c', threats: [], proof: 'none' },
         { id: 'B4', title: 'd', threats: [], proof: 'proven' },
         { id: 'b5', title: 'e', threats: [], proof: 'test' },
+        { id: 'B6', title: 'f', threats: [], proof: 'e2e-only', owner: 'M' },
       ],
       residuals: [],
     });
@@ -128,9 +129,29 @@ describe('the register reads (D26)', () => {
       'docs/security/controls.json: control B1 is proven "ci-step", so it needs "step": the command CI runs that proves it',
       'docs/security/controls.json: control B2 is proven "manual", so it needs "lastVerified" and "reviewBy": who verifies it, when they last did, and when they do it again',
       'docs/security/controls.json: control B3 is proven "none", so it needs "owner" and "reason": who owns the gap, and why nothing proves it yet',
-      'docs/security/controls.json: control B4 needs a "proof", one of "test", "ci-step", "manual", "none"',
+      'docs/security/controls.json: control B4 needs a "proof", one of "test", "ci-step", "manual", "e2e-only", "none"',
       'docs/security/controls.json: control b5 needs an "id": the row id of docs/security/control-matrix.md, such as B4, or a part of a row, such as B2.1',
+      'docs/security/controls.json: control B6 is proven "e2e-only", so it needs "lastRun" and "reviewBy": who owns it, the day the browser suite last passed it, and when it is looked at again',
     ]);
+  });
+
+  it('reads an e2e-only control with its owner, last run and review date', () => {
+    const { register: read, findings } = readRegister({
+      controls: [
+        {
+          id: 'B2.1',
+          title: 'cookie attributes',
+          threats: [],
+          proof: 'e2e-only',
+          owner: 'M',
+          lastRun: '2026-11-29',
+          reviewBy: '2027-02-26',
+        },
+      ],
+      residuals: [],
+    });
+    expect(findings).toEqual([]);
+    expect(read.controls[0]).toMatchObject({ proof: 'e2e-only', lastRun: '2026-11-29' });
   });
 
   it('refuses a control listed twice', () => {

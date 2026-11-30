@@ -158,7 +158,7 @@ function serverError(code: string, severity = 'ERROR'): pg.DatabaseError {
   return error;
 }
 
-describe('a COMMIT that does not confirm (review round 3, SCX-03)', () => {
+describe('[B8] a COMMIT that does not confirm (review round 3, SCX-03)', () => {
   const runs = [
     (pool: Pool) => withOrg(pool, ORG, () => Promise.resolve('done')),
     (pool: Pool) => withoutOrg(pool, () => Promise.resolve('done')),

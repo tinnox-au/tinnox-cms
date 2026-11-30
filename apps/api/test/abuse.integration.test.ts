@@ -77,7 +77,7 @@ async function heartbeatRows(orgId: string, displayId: string): Promise<{ accept
 
 const randomBearer = (): string => `Bearer ${randomBytes(32).toString('base64url')}`;
 
-describe('anonymous floods of credentialed player routes (real rate limits)', () => {
+describe('[S16] anonymous floods of credentialed player routes (real rate limits)', () => {
   let t: TestApp;
   let org: TestOrg;
   let operator: Operator;
@@ -91,7 +91,7 @@ describe('anonymous floods of credentialed player routes (real rate limits)', ()
     await t.close();
   });
 
-  it('throttles random bearer tokens per client address and audits per client, not per token', async () => {
+  it('[B6][S16] throttles random bearer tokens per client address and audits per client, not per token', async () => {
     const display = await createDisplay(operator, org, 'flood target');
     const player = await pairPlayer(t, operator, display.id);
     // The real player has been verified before the flood starts.
@@ -178,7 +178,7 @@ describe('heartbeat history stays bounded whatever the player sends', () => {
       body: text,
     });
 
-  it('stores no ignored reports and at most one row per display per sampling interval', async () => {
+  it('[B14] stores no ignored reports and at most one row per display per sampling interval', async () => {
     const display = await createDisplay(operator, org, 'replaying player');
     const player = await pairPlayer(t, operator, display.id);
     // A buggy or hostile player replays one sequence number, never a multiple of 50.
@@ -195,7 +195,7 @@ describe('heartbeat history stays bounded whatever the player sends', () => {
     expect((await heartbeatRows(org.orgId, display.id)).length).toBe(2);
   });
 
-  it('housekeeping removes history older than the retention period for every organisation', async () => {
+  it('[B14] housekeeping removes history older than the retention period for every organisation', async () => {
     const other = await createOrg('Heartbeat history B');
     const otherOperator = await signIn(t, other);
     const mine = await createDisplay(operator, org, 'retention A');
@@ -250,7 +250,7 @@ describe('framework-level refusals use the error envelope and hardening headers'
     await t.close();
   });
 
-  it('answers an over-long path parameter like any unknown address, without echoing it', async () => {
+  it('[B9.2] answers an over-long path parameter like any unknown address, without echoing it', async () => {
     const long = 'a'.repeat(150);
     for (const path of [`/player/media/${long}`, `/api/displays/${long}`]) {
       const response = await fetch(`${t.url}${path}`);
@@ -267,7 +267,7 @@ describe('framework-level refusals use the error envelope and hardening headers'
     }
   });
 
-  it('reports the real size on HEAD of a signed media URL', async () => {
+  it('[B7] reports the real size on HEAD of a signed media URL', async () => {
     const display = await createDisplay(operator, org, 'head');
     const image = await readyImage(t, operator);
     const { publicationId } = await publishImages(operator, display.id, [image.id]);

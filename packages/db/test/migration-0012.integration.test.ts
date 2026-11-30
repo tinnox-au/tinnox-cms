@@ -197,7 +197,7 @@ afterAll(async () => {
   await level?.drop();
 });
 
-describe('migration 0012 on a database that already holds pairing sessions', () => {
+describe('[B5] migration 0012 on a database that already holds pairing sessions', () => {
   it('cancels nothing, and is not recorded as applied, when its audit rows cannot be written (D3)', () => {
     // The migration really reached its audit rows, and they are why it failed.
     expect(unaudited.refused).toBeGreaterThan(0);

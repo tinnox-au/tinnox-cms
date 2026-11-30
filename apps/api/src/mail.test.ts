@@ -10,7 +10,7 @@ const { createMailer } = await import('./mail.ts');
 
 const base = { port: 587, secure: false, user: null, password: null, from: 'alerts@example.com' };
 
-describe('createMailer', () => {
+describe('[B17] createMailer', () => {
   beforeEach(() => createTransport.mockClear());
 
   it('is null without SMTP settings', () => {

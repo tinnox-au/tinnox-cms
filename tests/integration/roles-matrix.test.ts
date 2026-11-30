@@ -86,7 +86,7 @@ const FORBIDDEN = {
   details: undefined,
 };
 
-describe('the role-by-route matrix', () => {
+describe('[B16][B17] the role-by-route matrix', () => {
   let t: TestApp;
   let org: TestOrg;
   const operators = new Map<Role, Operator>();
@@ -145,7 +145,7 @@ describe('the role-by-route matrix', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)', async () => {
+  it('[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)', async () => {
     for (const role of ROLES) {
       for (const [method, pattern] of OPERATOR_ROUTE_PATTERNS) {
         if (!pattern.includes(':id') || allowed(role, method, pattern)) continue;

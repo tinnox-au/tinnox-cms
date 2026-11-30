@@ -5,7 +5,7 @@ import {
   SECURITY_HEADERS,
 } from '../build/shell-plugin.mjs';
 
-describe('player build checks', () => {
+describe('[B9.2] player build checks', () => {
   it('refuses an inline script in the built page, and accepts external ones', () => {
     expect(() => {
       assertNoInlineScript('<html><script>alert(1)</script></html>');

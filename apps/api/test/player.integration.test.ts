@@ -100,7 +100,7 @@ describe('player protocol', () => {
     return `${t.url}${parsed.pathname}${parsed.search}`;
   };
 
-  it('never lets a delayed or replayed report overwrite newer state', async () => {
+  it('[B14] never lets a delayed or replayed report overwrite newer state', async () => {
     const display = await createDisplay(operator, org);
     const image = await readyImage(t, operator);
     const { publicationId } = await publishImages(operator, display.id, [
@@ -155,7 +155,7 @@ describe('player protocol', () => {
     expect((await heartbeat(player, playing(99, 0))).status).toBe(401);
   });
 
-  it('rejects reports for another display or an unknown publication, and malformed reports', async () => {
+  it('[B9.2][B14][S17] rejects reports for another display or an unknown publication, and malformed reports', async () => {
     const displayA = await createDisplay(operator, org, 'hb A');
     const displayB = await createDisplay(operator, org, 'hb B');
     const image = await readyImage(t, operator);
@@ -194,7 +194,7 @@ describe('player protocol', () => {
     });
   });
 
-  it('computes staleness from the clock, not from a stored flag', async () => {
+  it('[B14] computes staleness from the clock, not from a stored flag', async () => {
     const display = await createDisplay(operator, org, 'stale');
     const image = await readyImage(t, operator);
     const { publicationId } = await publishImages(operator, display.id, [image.id]);
@@ -357,7 +357,7 @@ describe('player protocol', () => {
     expect(createHash('sha256').update(bytes).digest('hex')).toBe(band.sha256);
   });
 
-  it('binds signed media URLs to registration, publication, asset and expiry', async () => {
+  it('[B7] binds signed media URLs to registration, publication, asset and expiry', async () => {
     const displayA = await createDisplay(operator, org, 'url A');
     const displayB = await createDisplay(operator, org, 'url B');
     const imageA = await readyImage(t, operator, { width: 30, height: 10 });
@@ -452,7 +452,7 @@ describe('player protocol', () => {
     expect((await mediaUrls(playerA, publicationA, [imageA.id])).status).toBe(401);
   });
 
-  it('requires a well-formed device credential on every credentialed route', async () => {
+  it('[S16] requires a well-formed device credential on every credentialed route', async () => {
     const routes: [string, string][] = [
       ['GET', '/player/manifest'],
       ['POST', '/player/media-urls'],

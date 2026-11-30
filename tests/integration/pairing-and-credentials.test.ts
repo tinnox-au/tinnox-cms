@@ -47,7 +47,7 @@ describe('pairing codes and device credentials', () => {
   const claim = (operator: Operator, displayId: string, code: string): Promise<Response> =>
     operator.fetch(`/api/displays/${displayId}/claim`, { method: 'POST', json: { code } });
 
-  it('issues unguessable, short-lived codes and keeps the polling token out of the claim path', async () => {
+  it('[B5] issues unguessable, short-lived codes and keeps the polling token out of the claim path', async () => {
     const pairings = await Promise.all(Array.from({ length: 20 }, () => newPairing(t)));
     const codes = new Set(pairings.map((pairing) => pairing.code));
     expect(codes.size).toBe(20);
@@ -74,7 +74,7 @@ describe('pairing codes and device credentials', () => {
     expect(text).not.toMatch(/deviceToken|token/i);
   });
 
-  it('refuses an expired code, and tells the player its session expired', async () => {
+  it('[B5] refuses an expired code, and tells the player its session expired', async () => {
     const display = await createDisplay(alice, orgA);
     const pairing = await newPairing(t);
     await arrangeAsDefiner(
@@ -93,7 +93,7 @@ describe('pairing codes and device credentials', () => {
     expect(after.player).toBeNull();
   });
 
-  it('accepts a code once: a second claim fails and the credential is handed over exactly once', async () => {
+  it('[B5] accepts a code once: a second claim fails and the credential is handed over exactly once', async () => {
     const first = await createDisplay(alice, orgA, 'First');
     const second = await createDisplay(alice, orgA, 'Second');
     const pairing = await newPairing(t);
@@ -142,7 +142,7 @@ describe('pairing codes and device credentials', () => {
     expect(secondDisplay.player).toBeNull();
   });
 
-  it('stops guessing: five wrong codes block the operator, five wrong polling tokens lock the session', async () => {
+  it('[B5] stops guessing: five wrong codes block the operator, five wrong polling tokens lock the session', async () => {
     const guesser = await createOrg('Credentials guesser');
     const mallory = await signIn(t, guesser);
     const display = await createDisplay(mallory, guesser);
@@ -217,7 +217,7 @@ describe('pairing codes and device credentials', () => {
     await expectError(media, 'device_revoked');
   }
 
-  it('cuts off a revoked player at once: no manifest, no URLs, no media, no reports', async () => {
+  it('[B6][F6][P4] cuts off a revoked player at once: no manifest, no URLs, no media, no reports', async () => {
     const setup = await playing(alice, orgA);
     expect(
       (await fetch(`${t.url}/player/manifest`, { headers: setup.player.headers })).status,
@@ -258,7 +258,7 @@ describe('pairing codes and device credentials', () => {
     expect(audit.items.some((event) => event.action === 'player.revoke')).toBe(true);
   });
 
-  it('an older claim no player collected cannot take the screen back after a replacement or a revocation (round 3, SCX-01)', async () => {
+  it('[B5] an older claim no player collected cannot take the screen back after a replacement or a revocation (round 3, SCX-01)', async () => {
     const display = await createDisplay(alice, orgA, 'Supersede screen');
     const manifestStatus = async (player: PairedPlayer) =>
       (await fetch(`${t.url}/player/manifest`, { headers: player.headers })).status;
@@ -318,7 +318,7 @@ describe('pairing codes and device credentials', () => {
     expect(revocation?.detail?.['cancelledPairingIds']).toEqual([dormant.pairingId]);
   });
 
-  it('cuts off the player of a deleted screen and cancels a claim no player collected (CMS-41)', async () => {
+  it('[B6][F6] cuts off the player of a deleted screen and cancels a claim no player collected (CMS-41)', async () => {
     type AuditItem = { action: string; objectId: string | null; detail: unknown };
     const deletion = async (displayId: string): Promise<unknown> =>
       (
@@ -404,7 +404,7 @@ describe('pairing codes and device credentials', () => {
     expect(fromNextClaim[0]?.tx).toBe(fromNextClaim[1]?.tx);
   });
 
-  it('a player that is reset and paired with another organisation gets nothing of the first', async () => {
+  it('[B6][F6] a player that is reset and paired with another organisation gets nothing of the first', async () => {
     const inA = await playing(alice, orgA);
     // Local reset: the player gives its registration back.
     const reset = await fetch(`${t.url}/player/registration`, {
@@ -445,7 +445,7 @@ describe('pairing codes and device credentials', () => {
     expect((await bob.fetch(`/api/displays/${inA.displayId}/status`)).status).toBe(404);
   });
 
-  it('shows status from telemetry only: awaiting, in sync, stale, and never in sync without a report', async () => {
+  it('[B14] shows status from telemetry only: awaiting, in sync, stale, and never in sync without a report', async () => {
     const display = await createDisplay(alice, orgA);
     const media = await readyImage(t, alice);
     const status = async (): Promise<{

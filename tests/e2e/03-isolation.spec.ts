@@ -24,7 +24,7 @@ test.afterAll(async () => {
   await second.context.close();
 });
 
-test('the second organisation sees none of the first organisation’s objects and cannot reach them by id', async () => {
+test('[B4] the second organisation sees none of the first organisation’s objects and cannot reach them by id', async () => {
   const display = await first.api.createDisplay({
     name: `E2E isolation ${runId}`,
     canvas: { width: 640, height: 360 },

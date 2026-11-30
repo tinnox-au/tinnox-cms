@@ -128,7 +128,7 @@ const MESSAGE =
 
 // The first case loads eslint.config.js, which a busy CI runner can stretch towards the unit
 // project's 5 s default (GAP-1).
-describe('the legacy transaction API (AG-3.1, SCR-34)', { timeout: 30_000 }, () => {
+describe('[B16] the legacy transaction API (AG-3.1, SCR-34)', { timeout: 30_000 }, () => {
   it.each([
     // A new route file, a new module of the API, and files with lists of their own for other rules.
     'apps/api/src/routes/fixture.ts',
@@ -193,7 +193,7 @@ describe('the legacy transaction API (AG-3.1, SCR-34)', { timeout: 30_000 }, () 
 });
 
 // SCR-34: changeOrg runs no change without a WritePermit, so who can make one is the rule.
-describe('the maker of a WritePermit (SCR-34)', { timeout: 30_000 }, () => {
+describe('[B16] the maker of a WritePermit (SCR-34)', { timeout: 30_000 }, () => {
   const MAKERS = "import { changeOrg, issueWritePermit, type WritePermit } from '@tinnox/db';";
   // Plan section 3.4: the message names what each kind of caller does instead.
   const refused = (name: string): RegExp =>

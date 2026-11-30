@@ -13,7 +13,7 @@ import {
 
 const runApi = (env: Record<string, string>) => runApiEntryPoint('src/main.ts', env);
 
-describe('production start-up', () => {
+describe('[B17] production start-up', () => {
   // The names the API reads; the whole file would be refused for another reason (D5,
   // administrator-credential-refusal.test.ts).
   const devEnv = apiEnvironment(developmentEnv());
@@ -22,7 +22,7 @@ describe('production start-up', () => {
     expect(devEnv['SESSION_SECRET'] ?? '').toMatch(/^dev-/);
   });
 
-  it('refuses the development configuration and names each problem without printing a value', async () => {
+  it('[B3][S1][S26] refuses the development configuration and names each problem without printing a value', async () => {
     const port = await freePort();
     const result = await runApi({ ...devEnv, NODE_ENV: 'production', API_PORT: String(port) });
     expect(result.code).toBe(1);
@@ -55,7 +55,7 @@ describe('production start-up', () => {
     }
   });
 
-  it('still refuses when only one development setting is left', async () => {
+  it('[B3] still refuses when only one development setting is left', async () => {
     // Fixed values, so a failing run can be replayed; the name keeps them distinct, as the
     // configuration requires of the three signing secrets.
     const strong = (name: string): string => 'k'.repeat(8) + name + 'Zq9'.repeat(12);

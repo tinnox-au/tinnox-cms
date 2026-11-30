@@ -439,6 +439,6 @@ test('on a screen rotated 90 degrees the ticker travels one whole copy at its sp
   );
 });
 
-test('the player saw no Content-Security-Policy violation while drawing apps', async () => {
+test('[B9.1] the player saw no Content-Security-Policy violation while drawing apps', async () => {
   expect(await cspViolations(player)).toEqual([]);
 });

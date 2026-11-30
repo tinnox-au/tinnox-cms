@@ -41,7 +41,7 @@ import {
 
 const DELAY_MS = 31 * 60 * 1000;
 
-describe('e-mail alerts for screens', () => {
+describe('[B17] e-mail alerts for screens', () => {
   // Nothing is armed: the harness is here to end the run's lock connection (killBackend).
   const faults = faultHarness();
   let t: TestApp;
@@ -533,7 +533,7 @@ describe('e-mail alerts for screens', () => {
   });
 });
 
-describe('alert addresses', () => {
+describe('[B17] alert addresses', () => {
   let t: TestApp;
   let org: TestOrg;
   let owner: Operator;
@@ -690,7 +690,7 @@ describe('alert addresses', () => {
  * apps/api/src/routes/alert-recipients.ts decides both what the link is answered and what the
  * list shows. The reactivation case needs provision-member and is in provision-member.test.ts.
  */
-describe('alert addresses and the member who added them (D22)', () => {
+describe('[B17] alert addresses and the member who added them (D22)', () => {
   const holds = statementHolds();
   let t: TestApp;
   let org: TestOrg;

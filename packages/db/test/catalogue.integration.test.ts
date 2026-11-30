@@ -1119,7 +1119,7 @@ describe('ownership', () => {
   });
 });
 
-describe('grants', () => {
+describe('[B4] grants', () => {
   it('equal catalogue/grants.json, privilege by privilege (AG-1.6, AG-1.18)', async () => {
     expect(snapshotProblems(await readPrivileges(catalogue), readSnapshot())).toEqual([]);
   });
@@ -1136,7 +1136,7 @@ describe('grants', () => {
   });
 });
 
-describe('tenant tables', () => {
+describe('[B4] tenant tables', () => {
   let a: TestOrg;
   let b: TestOrg;
 

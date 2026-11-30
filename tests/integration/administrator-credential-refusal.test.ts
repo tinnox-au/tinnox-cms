@@ -41,7 +41,7 @@ const ADMINISTRATOR_NAMES = [
 /** Lines only a process that got past its configuration writes at LOG_LEVEL=info. */
 const STARTED = /Server listening|development configuration: plain http|display alert check/;
 
-describe('start-up refuses an administrator credential in its environment (D5)', () => {
+describe('[B4] start-up refuses an administrator credential in its environment (D5)', () => {
   const wholeFile = developmentEnv();
   const credentials = ADMINISTRATOR_NAMES.map((name) => [name, wholeFile[name] ?? ''] as const);
 

@@ -142,7 +142,7 @@ test.afterAll(async () => {
   await operator.context.close();
 });
 
-test('operator is signed in through the identity provider (password and one-time code)', async () => {
+test('[B1.1][B2.1][S23.1] operator is signed in through the identity provider (password and one-time code)', async () => {
   // beforeAll performed the real sign-in; here we check what the server says about the session.
   const session = await operator.api.session();
   expect(session.authenticated).toBe(true);
@@ -224,7 +224,7 @@ test('operator adds a screen with a canvas in the wizard', async () => {
   await page.screenshot({ path: shot('01-portal-display-created.png') });
 });
 
-test('player shows a pairing code; the operator claims it; the player registers', async () => {
+test('[B5] player shows a pairing code; the operator claims it; the player registers', async () => {
   await openPlayer(player);
   const code = await pairingCode(player);
   await expectPhase(player, 'pairing');
@@ -443,7 +443,7 @@ async function publishWithExtraImage(seed: number): Promise<{ id: string; extra:
   return { id: published.publicationId, extra };
 }
 
-test('a corrupt download is rejected: the previous version keeps playing and the portal shows the error', async () => {
+test('[B18] a corrupt download is rejected: the previous version keeps playing and the portal shows the error', async () => {
   let corrupted = 0;
   const corrupt = async (route: Route): Promise<void> => {
     const response = await route.fetch();
@@ -486,7 +486,7 @@ test('a corrupt download is rejected: the previous version keeps playing and the
   await playerContext.unroute(MEDIA_ROUTE, corrupt);
 });
 
-test('an interrupted download keeps the previous version; the update completes once the network recovers', async () => {
+test('[B18] an interrupted download keeps the previous version; the update completes once the network recovers', async () => {
   test.setTimeout(480_000);
   let cut = 0;
   const interrupt = async (route: Route): Promise<void> => {
@@ -678,7 +678,7 @@ test('data, media and the player survive a restart of the API and of the databas
   expect(await activePublication()).toBe(v4);
 });
 
-test('revoking the player stops its access; it shows the unregistered screen and removes its content', async () => {
+test('[B6][F6] revoking the player stops its access; it shows the unregistered screen and removes its content', async () => {
   const token = await deviceToken();
   const urlsBefore = await playerFetch('/player/media-urls', token, {
     method: 'POST',
@@ -729,7 +729,7 @@ test('revoking the player stops its access; it shows the unregistered screen and
   expect(await mediaCaches(player)).toEqual([]);
 });
 
-test('the audit trail records the journey without secrets', async () => {
+test('[B2.2][B11][S24] the audit trail records the journey without secrets', async () => {
   const body = (await (await operator.api.get('/api/audit?limit=200')).json()) as {
     items: { action: string; result: string; at?: string }[];
   };
