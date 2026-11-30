@@ -1,4 +1,4 @@
-import { createApiClient } from './client.ts';
+import { browserFetch, createApiClient } from './client.ts';
 import { createEndpoints } from './endpoints.ts';
 
 type Listener = () => void;
@@ -34,7 +34,7 @@ export function onSessionChanged(listener: Listener): () => void {
 }
 
 export const apiClient = createApiClient({
-  fetch: (input, init) => window.fetch(input, init),
+  fetch: browserFetch,
   onUnauthenticated: () => {
     for (const listener of unauthenticatedListeners) listener();
   },

@@ -15,8 +15,9 @@ import {
 } from '@tinnox/contracts';
 import { z } from 'zod';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
-import { parseRetryAfter } from '../core/retry-after.ts';
-import type { DeviceApi, ManifestFetchResult, MediaResponse } from '../core/types.ts';
+import { parseRetryAfter, RetryAfterGate } from '../core/retry-after.ts';
+import { sleep as timerSleep, systemClock } from '../core/timing.ts';
+import type { Clock, DeviceApi, ManifestFetchResult, MediaResponse, Sleep } from '../core/types.ts';
 
 /**
  * Deadline for one JSON call, from sending the request through reading or discarding
@@ -29,6 +30,28 @@ export const MEDIA_STALL_TIMEOUT_MS = 30_000;
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * The routes the player calls, each the key of its own Retry-After hold (RetryAfterGate): the
+ * method and the path pattern, so every pairing poll and every media file shares one hold.
+ */
+export const PLAYER_ROUTE = {
+  pairing: `POST ${ROUTES.playerPairing}`,
+  pairingPoll: `GET ${ROUTES.playerPairingPollPattern}`,
+  manifest: `GET ${ROUTES.playerManifest}`,
+  mediaUrls: `POST ${ROUTES.playerMediaUrls}`,
+  media: `GET ${ROUTES.playerMediaPattern}`,
+  heartbeat: `POST ${ROUTES.playerHeartbeat}`,
+  registration: `DELETE ${PLAYER_PREFIX}/registration`,
+} as const;
+type PlayerRoute = (typeof PLAYER_ROUTE)[keyof typeof PLAYER_ROUTE];
+
+export interface PlayerHttpApiOptions {
+  /** The time the Retry-After holds are read against; the system clock by default. */
+  readonly clock?: Clock;
+  /** How a request waits out a hold; a timer by default. */
+  readonly sleep?: Sleep;
+}
 
 const BASE_INIT: RequestInit = {
   mode: 'cors',
@@ -80,14 +103,27 @@ function callerAborted(signal: AbortSignal | null): boolean {
   return signal?.aborted === true;
 }
 
-/** HTTP client for the player protocol (prototype-m0.md D9, D13). Holds no credential itself. */
+/**
+ * HTTP client for the player protocol (prototype-m0.md D9, D13). Holds no credential itself. It
+ * is the only player code that calls `fetch` (SCR-01, FCX-01; lint, eslint.config.js
+ * TRANSPORT_FILES): every call has its deadline here, and every call passes the Retry-After gate,
+ * so no request to a route starts before the server's last `Retry-After` for it (FCX-06).
+ */
 export class PlayerHttpApi {
   readonly #base: string;
   readonly #fetch: FetchLike;
+  readonly #clock: Clock;
+  readonly #gate: RetryAfterGate;
 
-  constructor(apiOrigin: string, fetchImpl: FetchLike = (input, init) => fetch(input, init)) {
+  constructor(
+    apiOrigin: string,
+    fetchImpl: FetchLike = (input, init) => fetch(input, init),
+    options: PlayerHttpApiOptions = {},
+  ) {
     this.#base = apiOrigin.replace(/\/+$/, '');
     this.#fetch = fetchImpl;
+    this.#clock = options.clock ?? systemClock;
+    this.#gate = new RetryAfterGate(this.#clock, options.sleep ?? timerSleep);
   }
 
   get origin(): string {
@@ -95,12 +131,14 @@ export class PlayerHttpApi {
   }
 
   /**
-   * One JSON call. `consume` reads or discards the body while the deadline is still
+   * One JSON call. It waits out the route's Retry-After hold first, and the deadline starts
+   * when the request does. `consume` reads or discards the body while the deadline is still
    * armed, and the timer is cleared on every path out. A caller signal aborts the
-   * same operation, including a body read that has already started.
+   * same operation, including the wait and a body read that has already started.
    */
   async #request<T>(
     what: string,
+    route: PlayerRoute,
     path: string,
     init: RequestInit,
     consume: (response: Response) => Promise<T>,
@@ -108,6 +146,7 @@ export class PlayerHttpApi {
   ): Promise<T> {
     const outer = init.signal ?? null;
     if (callerAborted(outer)) throw new AbortedError();
+    await this.#gate.pass(route, outer ?? undefined);
 
     const timed = new AbortController();
     const signal = outer === null ? timed.signal : AbortSignal.any([outer, timed.signal]);
@@ -116,6 +155,7 @@ export class PlayerHttpApi {
 
     const work = (async (): Promise<T> => {
       response = await this.#fetch(`${this.#base}${path}`, { ...BASE_INIT, ...init, signal });
+      this.#gate.note(route, response.headers.get('retry-after'));
       return await consume(response);
     })();
 
@@ -167,7 +207,9 @@ export class PlayerHttpApi {
 
   async #fail(what: string, response: Response): Promise<never> {
     const retryAfterMs =
-      response.status === 429 ? parseRetryAfter(response.headers.get('retry-after')) : null;
+      response.status === 429
+        ? parseRetryAfter(response.headers.get('retry-after'), this.#clock.now())
+        : null;
     await discard(response);
     throw new PlayerFault('network_error', `${what}: HTTP ${response.status}`, {
       status: response.status,
@@ -180,6 +222,7 @@ export class PlayerHttpApi {
     const what = 'pairing request';
     return this.#request(
       what,
+      PLAYER_ROUTE.pairing,
       ROUTES.playerPairing,
       { method: 'POST', ...(signal ? { signal } : {}) },
       async (response) => {
@@ -201,6 +244,7 @@ export class PlayerHttpApi {
     const what = 'pairing poll';
     return this.#request(
       what,
+      PLAYER_ROUTE.pairingPoll,
       ROUTES.playerPairingPoll(pairingId),
       {
         method: 'GET',
@@ -252,6 +296,7 @@ export class PlayerHttpApi {
         }
         return this.#request(
           what,
+          PLAYER_ROUTE.manifest,
           ROUTES.playerManifest,
           { method: 'GET', headers, ...(signal ? { signal } : {}) },
           async (response) => {
@@ -273,6 +318,7 @@ export class PlayerHttpApi {
         const body = MediaUrlsRequestSchema.parse({ publicationId, assetIds: [...assetIds] });
         return this.#request(
           what,
+          PLAYER_ROUTE.mediaUrls,
           ROUTES.playerMediaUrls,
           {
             method: 'POST',
@@ -300,6 +346,8 @@ export class PlayerHttpApi {
         }
         const headers: Record<string, string> = {};
         if (rangeStart !== null) headers.range = `bytes=${rangeStart}-`;
+        // The hold is waited out before the stall timer starts, as a JSON call's deadline is.
+        await this.#gate.pass(PLAYER_ROUTE.media, signal);
         const stall = new AbortController();
         let timer = setTimeout(() => {
           stall.abort();
@@ -327,9 +375,12 @@ export class PlayerHttpApi {
             { cause: err },
           );
         }
+        this.#gate.note(PLAYER_ROUTE.media, response.headers.get('retry-after'));
         const body = response.body;
         const retryAfterMs =
-          response.status === 429 ? parseRetryAfter(response.headers.get('retry-after')) : null;
+          response.status === 429
+            ? parseRetryAfter(response.headers.get('retry-after'), this.#clock.now())
+            : null;
         const cancel = (): void => {
           clearTimeout(timer);
           stall.abort();
@@ -359,6 +410,7 @@ export class PlayerHttpApi {
         try {
           return await this.#request(
             'registration release',
+            PLAYER_ROUTE.registration,
             `${PLAYER_PREFIX}/registration`,
             { method: 'DELETE', headers: auth },
             async (response) => {
@@ -376,6 +428,7 @@ export class PlayerHttpApi {
         const what = 'heartbeat';
         return this.#request(
           what,
+          PLAYER_ROUTE.heartbeat,
           ROUTES.playerHeartbeat,
           {
             method: 'POST',

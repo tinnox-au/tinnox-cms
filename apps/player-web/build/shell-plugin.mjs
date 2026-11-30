@@ -57,6 +57,23 @@ export function assertNoInlineScript(html) {
   }
 }
 
+/**
+ * Throws when the built worker chunk imports another chunk. The worker is registered as a
+ * classic script (src/platform/sw-register.ts), which cannot import, so sw.js must hold all its
+ * code: a helper in sw/ imported by the page as well would become a shared chunk.
+ */
+export function assertSelfContainedWorker(chunk) {
+  if (chunk === undefined || chunk.type !== 'chunk') {
+    throw new Error(`the build produced no ${SW_FILE} chunk`);
+  }
+  const imported = [...chunk.imports, ...chunk.dynamicImports];
+  if (imported.length > 0) {
+    throw new Error(
+      `${SW_FILE} must be one self-contained script, but it imports ${imported.join(', ')}. Import the helpers of sw/ from sw/sw.ts only, so the build inlines them.`,
+    );
+  }
+}
+
 /** Response headers for `vite dev` and `vite preview` (a production proxy must send the same). */
 export const SECURITY_HEADERS = Object.freeze({
   // frame-ancestors cannot be set from a <meta> policy; this header adds only that directive,
@@ -81,6 +98,9 @@ function listFiles(dir, root = dir) {
 export function shellPlugin({ apiOrigin }) {
   let outDir = join(APP_DIR, 'dist');
   let isBuild = false;
+  // Set once the bundle passed generateBundle: a build that failed there writes nothing, and
+  // closeBundle, which still runs, must not hide the failure behind a missing index.html.
+  let generated = false;
   return {
     name: 'tinnox-player-shell',
     configResolved(config) {
@@ -95,8 +115,12 @@ export function shellPlugin({ apiOrigin }) {
       }
       return html.replaceAll(HTML_PLACEHOLDER, apiOrigin);
     },
+    generateBundle(_options, bundle) {
+      assertSelfContainedWorker(bundle[SW_FILE]);
+      generated = true;
+    },
     closeBundle() {
-      if (!isBuild) return;
+      if (!isBuild || !generated) return;
       const files = listFiles(outDir).filter((file) => file !== SW_FILE && !file.endsWith('.map'));
       if (!files.includes('index.html')) throw new Error('build produced no index.html');
       assertNoInlineScript(readFileSync(join(outDir, 'index.html'), 'utf8'));

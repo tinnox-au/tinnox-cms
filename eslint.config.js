@@ -130,6 +130,48 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
   },
 ];
 
+// SCR-01, FCX-01, FCX-06 (adoption plan step 43): browser code reaches the network only through
+// its API client, so the deadline that covers the body, the Retry-After holds and every retry
+// decision are written once for each app. TRANSPORT_FILES names the one file of each that may
+// use fetch or XMLHttpRequest, and which of the two:
+// - apps/portal/src/api/client.ts: browserFetch, the fetch every portal request goes through;
+// - apps/portal/src/api/upload.ts: uploadMedia, the one XMLHttpRequest (it reports progress);
+// - apps/player-web/src/platform/api.ts: PlayerHttpApi, the player's transport;
+// - apps/player-web/sw/deadline.ts: fetchWithDeadline. The service worker's fetch handler has to
+//   call fetch to answer a page and has no API client; this helper gives each of its fetches a
+//   deadline, and sw.ts calls it rather than fetch.
+// The bare globals are no-restricted-globals (noRawTransport, which keeps the web-storage globals
+// in the same option list); the names on the global object (window.fetch, globalThis['fetch'],
+// const { fetch } = self) are no-restricted-properties, and so are those on `sw`, the service
+// worker's own typed alias of its global (apps/player-web/sw/sw.ts), the one alias the code
+// holds. Not seen: any other alias of the global object (const g = globalThis; g.fetch(...)),
+// left to review. Test files are outside the rule.
+const TRANSPORT_MESSAGES = {
+  fetch:
+    "Call the server through the API client: in the portal the api of apps/portal/src/api/index.ts (its fetch is browserFetch in apps/portal/src/api/client.ts), in the player PlayerHttpApi (apps/player-web/src/platform/api.ts), and in the service worker fetchWithDeadline (apps/player-web/sw/deadline.ts). There every retry decision stays in one place (SCR-01), and the player's calls get a deadline that covers the body (FCX-01) and wait out Retry-After (FCX-06).",
+  XMLHttpRequest:
+    'Send a file with uploadMedia (apps/portal/src/api/upload.ts), the one XMLHttpRequest, and every other request through the API client (apps/portal/src/api/client.ts; PlayerHttpApi in the player): a second transport would make its own retry decisions outside the client (SCR-01).',
+};
+const TRANSPORT_FILES = {
+  'apps/portal/src/api/client.ts': ['fetch'],
+  'apps/portal/src/api/upload.ts': ['XMLHttpRequest'],
+  'apps/player-web/src/platform/api.ts': ['fetch'],
+  'apps/player-web/sw/deadline.ts': ['fetch'],
+};
+function noRawTransport(allowed = []) {
+  return {
+    globals: [
+      ...NO_WEB_STORAGE.globals,
+      ...Object.entries(TRANSPORT_MESSAGES)
+        .filter(([name]) => !allowed.includes(name))
+        .map(([name, message]) => ({ name, message })),
+    ],
+  };
+}
+const NO_RAW_TRANSPORT_PROPERTIES = ['window', 'self', 'globalThis', 'sw'].flatMap((object) =>
+  Object.entries(TRANSPORT_MESSAGES).map(([property, message]) => ({ object, property, message })),
+);
+
 // Configuration is read once, at an entry point, and passed down (apps/api/src/config.ts), so a
 // test can give any module its own values. The entry points and config modules named here are
 // the only readers: the API's two entry points (loadConfig(runtimeEnv(process.env)), D5), the
@@ -2353,6 +2395,22 @@ export default tseslint.config(
     },
   },
   {
+    // SCR-01 (step 43): browser source reaches the network only through its API client
+    // (TRANSPORT_FILES). The test files keep the block above.
+    files: BROWSER_FILES,
+    ignores: [...TEST_FILES, ...Object.keys(TRANSPORT_FILES)],
+    rules: {
+      'no-restricted-globals': ['error', noRawTransport()],
+    },
+  },
+  ...Object.entries(TRANSPORT_FILES).map(([file, allowed]) => ({
+    // Each transport file may use its own global only.
+    files: [file],
+    rules: {
+      'no-restricted-globals': ['error', noRawTransport(allowed)],
+    },
+  })),
+  {
     // DEC-13, DEC-15: the global half of the outbound rule (the imports are in the generated
     // blocks above). No other no-restricted-globals block matches these files.
     files: OUTBOUND_SOURCES.map((dir) => `${dir}/src/**/*.ts`),
@@ -2369,11 +2427,18 @@ export default tseslint.config(
     },
   },
   {
-    // Browser code keeps its own restricted properties (see the note at the top of this file).
+    // Browser code keeps its own restricted properties (see the note at the top of this file),
+    // and its source reaches fetch and XMLHttpRequest on the global object nowhere (SCR-01): the
+    // transport files use the bare names.
     files: both(BROWSER_FILES, ENV_FILES),
     ignores: TEST_FILES,
     rules: {
-      'no-restricted-properties': ['error', ...BROWSER_RESTRICTED_PROPERTIES, ...NO_PROCESS_ENV],
+      'no-restricted-properties': [
+        'error',
+        ...BROWSER_RESTRICTED_PROPERTIES,
+        ...NO_PROCESS_ENV,
+        ...NO_RAW_TRANSPORT_PROPERTIES,
+      ],
     },
   },
   {

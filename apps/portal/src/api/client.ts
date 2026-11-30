@@ -140,6 +140,14 @@ export function errorFromResponse(
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
+/**
+ * The browser's fetch, the one place portal code reaches it (SCR-01; lint, eslint.config.js
+ * TRANSPORT_FILES): every request goes through the client this module makes, so every retry
+ * decision and the member check on a token refresh stay in one place. Uploads go through
+ * uploadMedia (upload.ts), the one XMLHttpRequest.
+ */
+export const browserFetch: FetchLike = (input, init) => fetch(input, init);
+
 export interface ApiClientDeps {
   readonly fetch: FetchLike;
   /** Called when the API says the session is missing or has ended. */

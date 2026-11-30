@@ -11,15 +11,28 @@
  * - It does not store media. Media bytes are written to Cache Storage by the page
  *   after verification, and read back by the page.
  *
- * This file must stay free of imports: it is built as one self-contained script.
+ * Every request it sends for a page goes through fetchWithDeadline (deadline.ts), so none can
+ * hang for ever (FCX-01); a navigation is answered by answerNavigation (navigation.ts), which
+ * reads the page whole within that deadline or serves the cached shell. It is built as one
+ * self-contained script: it imports only its own helpers in this folder, which the build inlines
+ * (build/shell-plugin.mjs refuses a worker bundle that imports anything).
  */
+import { fetchWithDeadline } from './deadline.ts';
+import { answerNavigation } from './navigation.ts';
+
+// Lint knows this name (eslint.config.js NO_RAW_TRANSPORT_PROPERTIES refuses sw.fetch, SCR-01):
+// reach the worker's globals through it rather than through a new alias.
 const sw = self as unknown as ServiceWorkerGlobalScope;
 
 /** Replaced at build time (build/shell-plugin.mjs) with URI-encoded JSON. */
 const SHELL_MANIFEST = '__TINNOX_SHELL_MANIFEST__';
 const SHELL_CACHE_PREFIX = 'tinnox-player-shell-';
 const INDEX_PATH = '/index.html';
-const NAVIGATION_TIMEOUT_MS = 4_000;
+/**
+ * A shell file's deadline when it is not in the precache (the precache was evicted or the
+ * install has not finished): the script bundle is about 220 KB.
+ */
+const SHELL_FILE_TIMEOUT_MS = 30_000;
 
 interface ShellManifest {
   readonly version: string;
@@ -85,32 +98,9 @@ async function fromShell(path: string): Promise<Response | undefined> {
   return cache.match(path);
 }
 
-async function navigation(request: Request): Promise<Response> {
-  // Prefer the network so a new build is picked up; fall back to the cached shell
-  // when the server is unreachable, slow or failing.
-  const controller = new AbortController();
-  const timer = setTimeout(() => {
-    controller.abort();
-  }, NAVIGATION_TIMEOUT_MS);
-  try {
-    const response = await fetch(request, { signal: controller.signal });
-    if (response.ok) return response;
-  } catch {
-    // Offline or timed out.
-  } finally {
-    clearTimeout(timer);
-  }
-  const cached = await fromShell(INDEX_PATH);
-  if (cached !== undefined) return cached;
-  return new Response('The player is offline and its files are not cached yet.', {
-    status: 503,
-    headers: { 'content-type': 'text/plain; charset=utf-8' },
-  });
-}
-
 async function shellFile(request: Request, path: string): Promise<Response> {
   const cached = await fromShell(path);
-  return cached ?? fetch(request);
+  return cached ?? fetchWithDeadline(request, SHELL_FILE_TIMEOUT_MS);
 }
 
 sw.addEventListener('fetch', (event) => {
@@ -120,7 +110,8 @@ sw.addEventListener('fetch', (event) => {
   // Cross-origin requests (the API, media downloads) are never touched.
   if (url.origin !== sw.location.origin) return;
   if (request.mode === 'navigate') {
-    event.respondWith(navigation(request));
+    // Network first, read whole within its deadline, else the cached shell (navigation.ts).
+    event.respondWith(answerNavigation(request, () => fromShell(INDEX_PATH)));
     return;
   }
   if (shellPaths.has(url.pathname)) {

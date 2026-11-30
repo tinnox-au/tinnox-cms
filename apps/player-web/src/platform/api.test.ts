@@ -1,6 +1,7 @@
 import type { HeartbeatV1 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
+import { MAX_RETRY_AFTER_MS } from '../core/retry-after.ts';
 import { JSON_TIMEOUT_MS, parseRangeStart, PlayerHttpApi, type FetchLike } from './api.ts';
 
 const ORIGIN = 'http://api.test';
@@ -338,6 +339,172 @@ describe('JSON deadline covers the body (FCX-01)', () => {
     });
     expect(vi.getTimerCount()).toBe(0);
     await vi.advanceTimersByTimeAsync(JSON_TIMEOUT_MS + 5_000);
+  });
+});
+
+describe('Retry-After gate in the transport (FCX-06, step 43)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-11-14T03:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const HEARTBEAT_OK = JSON.stringify({
+    accepted: true,
+    ignoredReason: null,
+    desiredPublicationId: null,
+    serverTime: '2026-11-14T03:00:00.000Z',
+    nextHeartbeatInMs: 15_000,
+  });
+
+  /** A client whose first answer is `first` and every later one `then`; `starts` are the clock at each request. */
+  function scripted(
+    first: () => Response,
+    then: () => Response = () => new Response(null, { status: 204 }),
+  ): { client: PlayerHttpApi; starts: { path: string; at: number }[] } {
+    const starts: { path: string; at: number }[] = [];
+    const client = new PlayerHttpApi(
+      ORIGIN,
+      async (url) => {
+        starts.push({ path: new URL(url).pathname, at: Date.now() });
+        return starts.length === 1 ? first() : then();
+      },
+      { clock: { now: () => Date.now() } },
+    );
+    return { client, starts };
+  }
+
+  /** Starts `call` now and reports whether it has settled. */
+  function track(call: Promise<unknown>): () => boolean {
+    let settled = false;
+    void call.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      },
+    );
+    return () => settled;
+  }
+
+  it("holds the heartbeat for a lock wait's 503 Retry-After: 2, whoever asks next", async () => {
+    const { client, starts } = scripted(
+      () => new Response('{}', { status: 503, headers: { 'retry-after': '2' } }),
+      () => new Response(HEARTBEAT_OK, { status: 200 }),
+    );
+    const device = client.forDevice(TOKEN);
+    await expect(device.heartbeat({} as HeartbeatV1)).rejects.toMatchObject({ status: 503 });
+    const t0 = Date.now();
+    const done = track(device.heartbeat({} as HeartbeatV1));
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(starts).toHaveLength(1);
+    expect(done()).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(starts).toHaveLength(2);
+    expect(starts[1]!.at - t0).toBe(2_000);
+    expect(done()).toBe(true);
+  });
+
+  it('holds only the route that answered: a heartbeat 429 leaves the manifest poll free', async () => {
+    const { client, starts } = scripted(
+      () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } }),
+    );
+    const device = client.forDevice(TOKEN);
+    await expect(device.heartbeat({} as HeartbeatV1)).rejects.toMatchObject({ status: 429 });
+    expect(await device.fetchManifest(null)).toEqual({ kind: 'none' });
+    expect(starts.map((s) => s.path)).toEqual(['/player/heartbeat', '/player/manifest']);
+  });
+
+  it('shares one hold between every pairing poll and every media file of the route', async () => {
+    const polls = scripted(
+      () => new Response('{}', { status: 429, headers: { 'retry-after': '10' } }),
+      () => new Response('{}', { status: 404 }),
+    );
+    await expect(polls.client.pollPairing(PUB, 'p'.repeat(43))).rejects.toMatchObject({
+      status: 429,
+    });
+    const other = track(polls.client.pollPairing(crypto.randomUUID(), 'q'.repeat(43)));
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(polls.starts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(polls.starts).toHaveLength(2);
+    expect(other()).toBe(true);
+
+    const media = scripted(
+      () => new Response(null, { status: 429, headers: { 'retry-after': '10' } }),
+      () => new Response('bytes', { status: 200 }),
+    );
+    const device = media.client.forDevice(TOKEN);
+    const signal = new AbortController().signal;
+    const first = await device.fetchMedia(`${ORIGIN}/player/media/a?sig=1`, null, signal);
+    expect(first).toMatchObject({ status: 429, retryAfterMs: 10_000 });
+    const second = track(
+      device.fetchMedia(`${ORIGIN}/player/media/b?sig=2`, null, signal).then((r) => {
+        r.cancel();
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(media.starts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(media.starts.map((s) => s.path)).toEqual(['/player/media/a', '/player/media/b']);
+    expect(second()).toBe(true);
+  });
+
+  it('starts the JSON deadline when the request starts, not while it waits', async () => {
+    let calls = 0;
+    const client = new PlayerHttpApi(ORIGIN, async () => {
+      calls += 1;
+      if (calls === 1) return new Response('{}', { status: 429, headers: { 'retry-after': '30' } });
+      return stalledJson();
+    });
+    const device = client.forDevice(TOKEN);
+    await expect(device.fetchManifest(null)).rejects.toMatchObject({ status: 429 });
+    let outcome: unknown = 'pending';
+    void device.fetchManifest(null).then(
+      (value) => {
+        outcome = value;
+      },
+      (err: unknown) => {
+        outcome = err;
+      },
+    );
+    await vi.advanceTimersByTimeAsync(30_000 + JSON_TIMEOUT_MS - 1);
+    expect(calls).toBe(2);
+    expect(outcome).toBe('pending');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome).toBeInstanceOf(PlayerFault);
+  });
+
+  it('a caller that aborts while held sends nothing and gets AbortedError', async () => {
+    const { client, starts } = scripted(
+      () => new Response('{}', { status: 429, headers: { 'retry-after': '30' } }),
+    );
+    const device = client.forDevice(TOKEN);
+    await expect(device.fetchManifest(null)).rejects.toMatchObject({ status: 429 });
+    const abort = new AbortController();
+    const held = device.fetchManifest(null, abort.signal).catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(5_000);
+    abort.abort();
+    expect(await held).toBeInstanceOf(AbortedError);
+    await vi.advanceTimersByTimeAsync(MAX_RETRY_AFTER_MS);
+    expect(starts).toHaveLength(1);
+  });
+
+  it('holds a huge Retry-After for MAX_RETRY_AFTER_MS, no longer', async () => {
+    const { client, starts } = scripted(
+      () => new Response('{}', { status: 429, headers: { 'retry-after': '99999999' } }),
+    );
+    const device = client.forDevice(TOKEN);
+    await expect(device.fetchManifest(null)).rejects.toMatchObject({ status: 429 });
+    const done = track(device.fetchManifest(null));
+    await vi.advanceTimersByTimeAsync(MAX_RETRY_AFTER_MS - 1);
+    expect(starts).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(starts).toHaveLength(2);
+    expect(done()).toBe(true);
   });
 });
 
