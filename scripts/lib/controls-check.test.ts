@@ -1046,6 +1046,18 @@ describe('review outcomes from the next round on (D26)', () => {
       'Fixed b; the risks are accepted',
       'Fixed b; the rest left unchanged',
       'Fixed b; the outstanding checks are deferred',
+      // "Open" after a form of be or left, or bare at the end of its clause (step 47 review).
+      'Fixed b; a is open',
+      'Fixed b; a left open until stage D',
+      'Fixed: (a) open; (b) closed in routes/auth.ts',
+      // "Open" is no remainder word, but the nouns an open remainder takes keep it.
+      'Fixed b; the open issues are accepted',
+      // A bare "open" before a qualifier, and an open remainder's own noun (step 47 review,
+      // batch E).
+      'Fixed b; (a) open for now',
+      'Fixed b; a open until stage D',
+      'Fixed b; a open (see DEC-3)',
+      'Fixed b; the open questions are deferred',
     ];
     const review = table(
       ...cells.map((cell, n) => `| GFX-${String(n + 1).padStart(2, '0')} | Low | Low | ${cell} |`),
@@ -1063,12 +1075,30 @@ describe('review outcomes from the next round on (D26)', () => {
       'accepted',
       'left unchanged',
       'deferred',
+      'open',
+      'open',
+      'open',
+      'accepted',
+      'open',
+      'open',
+      'open',
+      'deferred',
     ]);
-    // The fix itself may still say what stays and what is accepted.
+    // The fix itself may still say what stays and what is accepted. A part letter before a noun
+    // that starts with "open" names the finding, not a kept part, and "open" before a noun names
+    // a state of the thing fixed, not what is left of the finding (step 47 review).
     const fixes = table(
       '| GFX-01 | Low | Low | Fixed: pairing codes are accepted once, then spent |',
       '| GFX-02 | Low | Low | Fixed: the session stays valid until it expires |',
       '| GFX-03 | Low | Low | Fixed: a request is left for the worker to retry |',
+      '| GFX-04 | Low | Low | Fixed: (a) open redirect closed in routes/auth.ts; (b) header set |',
+      '| GFX-05 | Low | Low | Fixed: open sessions are kept until expiry, then dropped |',
+      '| GFX-06 | Low | Low | Fixed: (a) open-ended retries capped; (b) header set |',
+      // Questions and threads keep a part only after "open" (step 47 review, batch E).
+      '| GFX-07 | Low | Low | Fixed: worker threads are kept alive between jobs |',
+      '| GFX-08 | Low | Low | Fixed: comment threads are kept when a media item is renamed |',
+      '| GFX-09 | Low | Low | Fixed: threads are deferred to the worker pool |',
+      '| GFX-10 | Low | Low | Fixed: security questions are accepted only after sign-in |',
     );
     expect(
       checkReviewOutcomes([{ path: NEW, text: fixes }], register(REGISTER_JSON), DECISIONS),

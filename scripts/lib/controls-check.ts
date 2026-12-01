@@ -1181,18 +1181,33 @@ const IN_PART = /\b(in part|partly|partially)\b/i;
 const PART =
   '(?:the\\s+(?:rest|remainder|others?|other\\s+parts?|second\\s+(?:claim|part))|part\\s+\\(?[a-z]\\)?|\\(?[a-e]\\)?(?:\\s*(?:,|and|&)\\s*\\(?[a-e]\\)?)*)';
 const CLAUSE = '(?:^\\s*|[;,.:(]\\s*|\\b(?:and|but)\\s+)';
-const BE = '(?:(?:is|are|was|were)\\s+)?';
-/** What a part named before it is said to be when it is kept: left, open, as is, or staying. */
+/**
+ * What a part named before it is said to be when it is kept: left, as is, staying or open. "Open"
+ * counts only after is, are, was, were or left ("a is open", "a left open"), after remains or
+ * stays (read as those words), or as a bare word that ends its clause ("(a) open; (b) fixed") or
+ * comes before a qualifier: a bracket, a colon, a spaced dash, until, pending or for now ("(a) open
+ * for now"). So a part letter before a noun that starts with it ("(a) open redirect closed",
+ * "(a) open-ended retries capped") describes a fix.
+ */
 const KEPT_STATE =
-  '(stay(?:s|ed)?|remain(?:s|ed)?|(?:left\\s+)?unchanged|(?:left\\s+)?as\\s+is|open|left\\s+(?:for|to|with|until|in))\\b';
+  '(?:(?:is|are|was|were)\\s+)?(stay(?:s|ed)?|remain(?:s|ed)?|(?:left\\s+)?unchanged|(?:left\\s+)?as\\s+is|left\\s+(?:for|to|with|until|in))\\b|(?:(?:is|are|was|were)\\s+(?:left\\s+)?|left\\s+)(open)\\b|(open)(?=\\s*(?:[;,.():]|$)|\\s+(?:[-\u2013\u2014]\\s|until\\b|pending\\b|for\\s+now\\b))';
 /**
  * Nouns that name a part of a finding or what it found, so "the other parts are accepted" and
  * "the risks are accepted" keep them.
  */
 const PART_NOUNS =
   /^(?:parts|claims|others|findings|points|items|halves|issues|cases|letters|ones|risks|concerns|gaps|residuals|remainders|problems|weaknesses|defects|faults|bits|aspects|this|its|us|ours|yours|theirs)$/i;
-/** A word before the noun that says it is what is left of the finding: "the remaining checks". */
-const REMAINDER = /\b(?:remaining|other|rest|outstanding|leftover|left-over|unfixed|open)\b/i;
+/**
+ * A word before the noun that says it is what is left of the finding: "the remaining checks".
+ * "Open" is not one: before a noun it names a state of the thing fixed ("open sessions are kept
+ * until expiry"). The nouns an open remainder takes are in PART_NOUNS (issues, risks, findings)
+ * or in OPEN_REMAINDER (questions, threads, tasks, actions), which reads them only after "open",
+ * since "worker threads are kept alive" and "tasks are deferred to the worker" can describe a
+ * fix. The cost: "the open checks are deferred" passes, as "the bugs are accepted" does.
+ */
+const REMAINDER = /\b(?:remaining|other|rest|outstanding|leftover|left-over|unfixed)\b/i;
+/** An open remainder named by a noun that also names ordinary things: "the open questions are". */
+const OPEN_REMAINDER = /\bopen\s+(?:questions|threads|tasks|actions)\s+are\s+$/i;
 /** A standalone part letter, "a" or "(c)", in the clause before a participle. */
 const PART_LETTER = /(?<![A-Za-z0-9])\(?[a-e]\)?(?![A-Za-z0-9])/i;
 
@@ -1204,7 +1219,7 @@ interface KeptRule {
 }
 const KEPT_AFTER_FIXED: KeptRule = {
   anywhere: /\b(accept(?:ed)?|defer(?:red)?|kept|keep|no action|not changed|no change)\b/gi,
-  named: new RegExp(`${CLAUSE}${PART}\\s+${BE}${KEPT_STATE}`, 'i'),
+  named: new RegExp(`${CLAUSE}${PART}\\s+(?:${KEPT_STATE})`, 'i'),
 };
 const KEPT_AFTER_REFUTED: KeptRule = {
   anywhere: /\b(accept(?:ed)?|defer(?:red)?|kept)\b/gi,
@@ -1217,7 +1232,7 @@ function describesFix(cell: string, word: string, at: number): boolean {
   if (!/^(?:accepted|deferred|kept)$/i.test(word)) return false;
   const before = cell.slice(0, at);
   const said = /\b([A-Za-z]+s)\s+are\s+$/.exec(before);
-  if (said === null || PART_NOUNS.test(said[1] ?? '')) return false;
+  if (said === null || PART_NOUNS.test(said[1] ?? '') || OPEN_REMAINDER.test(before)) return false;
   const clause = before.split(/[;,:(.]/).at(-1) ?? '';
   return !PART_LETTER.test(clause) && !REMAINDER.test(clause);
 }
@@ -1229,7 +1244,8 @@ function keptPart(cell: string, rule: KeptRule): string | undefined {
   for (const match of cell.matchAll(rule.anywhere)) {
     if (!describesFix(cell, match[0], match.index)) return match[0];
   }
-  return rule.named.exec(cell)?.[1];
+  const named = rule.named.exec(cell);
+  return named?.[1] ?? named?.[2] ?? named?.[3];
 }
 const ONE_ID = /^[A-Z][A-Z0-9]*-\d+[a-z]?$/;
 /** Each finding id in a text, as a whole word. */
