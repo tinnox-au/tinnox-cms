@@ -83,9 +83,18 @@ export const browserPlatform: PlayerPlatform = {
     const state = await IdbStateStore.open(undefined, { onConnectionLost: onLost });
     return new BrowserStorage(state, await requestPersistence());
   },
-  openFailure: (error): OpenFailure => ({
-    title: 'This browser will not store player data',
-    detail: `The player needs IndexedDB and Cache Storage. Private or restricted browsing modes often block them. (${sanitiseMessage(describeError(error))})`,
-    retryMs: null,
-  }),
+  // A failed first read is not the browser refusing storage, so it keeps the message the player
+  // showed for it before the platforms were split (index.ts): reload, or open diagnostics.
+  openFailure: (error, stage): OpenFailure =>
+    stage === 'open'
+      ? {
+          title: 'This browser will not store player data',
+          detail: `The player needs IndexedDB and Cache Storage. Private or restricted browsing modes often block them. (${sanitiseMessage(describeError(error))})`,
+          retryMs: null,
+        }
+      : {
+          title: 'The player could not start',
+          detail: `Reload the page; if this persists, open diagnostics with "d". (${sanitiseMessage(describeError(error))})`,
+          retryMs: null,
+        },
 };

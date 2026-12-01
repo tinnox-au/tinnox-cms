@@ -175,6 +175,10 @@ and the API, starts the supervisor and a fresh context again with the API still 
 that the screen is still paired and playing; the API is started again at the end.
 `support/device.ts` builds and starts both; the e2e API takes the device origin as
 `PLAYER_DEVICE_ORIGIN` (`e2eApiEnvironment`). The supervisor's log goes to `tests/.run/supervisor.log`.
+That setting is in `fixedApiSettings` (`support/stack.ts`), so every spec now runs the API with it
+set, not only this one. The API with it unset, as on `main`, is covered by the integration tests:
+`integration/session-csrf.test.ts` and the unconfigured app of
+`apps/api/test/player-device-origin.integration.test.ts`.
 
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no

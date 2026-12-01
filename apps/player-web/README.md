@@ -602,8 +602,11 @@ both reset paths; replacement of an expired code. That run is evidence that thes
 work in one browser on one day. It was not run against the real API, and it is not
 repeated by CI until the Playwright tests exist.
 
-No long-running soak has been done. "Can run for days" is a design property (bounded
-state, released resources) that has not been measured.
+One soak has been run by hand: round 1 on a Raspberry Pi 5 ran this player for 29.5 hours
+with 0.033 % dropped frames and no memory creep (26 to 28 November 2026;
+`docs/hardware-test-pi5-round-1.md`, section 11). "Can run for weeks" is still a design
+property (bounded state, released resources) that has not been measured; the 30-day run is
+test T5 of `docs/linux-player-build-plan.md`.
 
 ## Browser limits
 

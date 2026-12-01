@@ -21,8 +21,9 @@ export const ALIVE_REQUEST_MAX_BYTES = 1024;
 
 /**
  * The coarse states a report may name: the phases of the player's state machine
- * (PLAYER_PHASES of apps/player-web/src/core/machine.ts, which the device platform holds equal to
- * this list at compile time). A phase says nothing about the registration or the content.
+ * (PLAYER_PHASES of apps/player-web/src/core/machine.ts). The device platform holds every phase
+ * to be a state, and its tests (local-transport.test.ts) every state to be a phase, at compile
+ * time. A phase says nothing about the registration or the content.
  */
 export const ALIVE_STATES = [
   'booting',

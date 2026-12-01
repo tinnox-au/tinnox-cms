@@ -176,6 +176,8 @@ Route numbers are kept from the first round so other documents stay valid. The t
 
 ## 6. Recommended pilot hardware combination (answers Q10)
 
+Note, 2026-12-01: where this section names mpv for video or a native Linux player, it is superseded by section 10 (DEC-36): the Linux player is the browser player in a Chromium kiosk, with a supervisor on the device.
+
 PROPOSED, based on R4 as amended by R99 C1 (NovaStar) and C3 (on-site agent or VPN baseline). Every hardware claim stays HARDWARE-DEPENDENT/UNVERIFIED until the pilot runs it.
 
 **Recommendation for Q10: three player types, in this order of preference.**
@@ -273,6 +275,8 @@ The interim white label is an optional bridge, used only if signed hardware sale
 The bridge **conflicts with the B+ support-access default** (`research/round2/R2-support-access-models.md`). Under B+, content and account access is off until the customer grants it. Xibo staff have standing admin access that the customer cannot switch off (no opt-out documented, INFERRED). Any bridge customer must be told this in writing.
 
 ## 8. Platform stack and running costs (PROPOSED)
+
+Note, 2026-12-01: where this section names mpv for video or a native Linux player, it is superseded by section 10 (DEC-36): the Linux player is the browser player in a Chromium kiosk, with a supervisor on the device.
 
 Licences were read from the projects' repositories. AWS Sydney and Melbourne unit prices come from the AWS machine-readable price list (VERIFIED_FULL_PAGE, files published October and November 2026). Google Cloud Sydney prices were read from cloud.google.com (VERIFIED_FULL_PAGE). Other vendors' prices came through search snippets and are THIRD PARTY. Hosting follows `research/round2/R3-au-hosting-compliance.md`.
 

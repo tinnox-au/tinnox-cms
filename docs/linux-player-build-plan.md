@@ -149,10 +149,10 @@ At the end of this phase a flashed card boots to the player with no hand setup. 
 | 6 | Supervisor skeleton. A new workspace with configuration, logging and the loopback server: serves a bundle directory with the security headers, a health answer, and the `Host` and same-origin refusals of section 2.3. In lint, typecheck and unit tests in CI | `apps/player-supervisor/` | Tests prove a foreign `Host` and a cross-origin request are refused | M | Opus | No |
 | 7 | State file. The atomic file of section 2.4 behind `StateStore`. One contract test suite runs against both this and the IndexedDB version, so they cannot drift. A fault test kills the process during writes | `apps/player-supervisor/` | Both implementations pass the same suite; after 1,000 killed writes the file always parses and is the old or the new state (`npm run test:state-kills`; the unit run in CI kills 200 times, and the runs at the full count are written down in `apps/player-supervisor/README.md`, "Tests") | M | Fable | No |
 | 8 | Media files. The asset interface of section 2.3 behind `AssetStore`: hash on write, range on read, per-registration directories, free space with a reserve. The same shared contract suite as the Cache Storage version | `apps/player-supervisor/` | Both implementations pass the same suite; a wrong hash is refused and leaves no file; a killed write leaves no partial file under a final name | M | Opus | No |
-| 9 | Device adapters in the player. Two adapters that call the supervisor, chosen by a build flag; the device build registers no service worker and reports that it is alive every few seconds. A browser test runs the device build against a real supervisor process: pair, publish, play, restart both, still paired | `apps/player-web`, `tests/` | The new e2e test passes; the browser build is byte-for-byte unaffected by the flag | M | Opus | No |
+| 9 | Device adapters in the player. Two adapters that call the supervisor, chosen by a build flag; the device build registers no service worker and reports that it is alive every few seconds. At start, on pairing and on a re-pair, the player deletes the media of every other registration through the supervisor's list and delete (section 2.4: the supervisor removes nothing by itself; step 8 provides the calls). A browser test runs the device build against a real supervisor process: pair, publish, play, restart both, still paired | `apps/player-web`, `tests/` | The new e2e test passes; the browser build is byte-for-byte unaffected by the flag | M | Opus | No |
 | 10 | API accepts the device origin. A second configured origin on `/player`, validated as a loopback origin, exact match. Integration tests for accepted and refused origins; the protocol document, threat model and control matrix updated; the unencrypted token recorded as a residual | `apps/api`, `docs/` | `npm run check:controls` and `npm run check:docs` pass; a third origin is still refused | S | Opus | No |
-| 11 | Put it on the image. The supervisor and the device bundle in the image; a supervisor unit that starts before the kiosk; the kiosk opens the loopback address; the browser profile deleted at each start; a nightly browser restart at a quiet hour | `infra/player-image/` | A flashed device pairs, plays and survives a restart with no network | M | Sonnet | Flash, pair |
-| 12 | Watchdog ladder (acceptance test OFF-08). No "alive" report for 60 s restarts the browser; three restarts in ten minutes restart the device once; each event goes to the persistent log | `apps/player-supervisor/`, `infra/player-image/` | A frozen page is back within 60 s; the ladder is covered by unit tests with a fake clock | M | Opus | Freeze test |
+| 11 | Put it on the image. The supervisor and the device bundle in the image; a supervisor unit that starts before the kiosk; the kiosk opens the loopback address; the browser profile deleted at each start; a nightly browser restart at a quiet hour. The supervisor keeps its default port 7421 (`DEVICE_LOOPBACK_PORT`), or the API's `PLAYER_DEVICE_ORIGIN` is set to the same port: nothing else ties the two | `infra/player-image/` | A flashed device pairs, plays and survives a restart with no network | M | Sonnet | Flash, pair |
+| 12 | Watchdog ladder (acceptance test OFF-08). No "alive" report for 60 s restarts the browser; three restarts in ten minutes restart the device once; each event goes to the persistent log. Silence does not only mean a frozen page: a page stuck on a fatal screen (the supervisor answers, but the first read keeps failing) sends one `booting` report and then nothing, by design (`PlayerPlatform.start`), so the ladder logs the browser restarts this causes and does not reboot again and again for a fault the supervisor keeps returning | `apps/player-supervisor/`, `infra/player-image/` | A frozen page is back within 60 s; the ladder is covered by unit tests with a fake clock | M | Opus | Freeze test |
 | T4 | Acceptance of phase 2. OFF-03 and OFF-04: 20 power cuts at random moments with the network unplugged. OFF-05: start with no network. Then R1 to R9 again and a 72-hour run | The Pi 5 (again on the CM5 kit once there is one, L5) | 20 of 20 cuts come back playing, paired, with every media file intact; nothing else regresses | M | n/a | Yes, about two days elapsed |
 
 **Gate.** T4 passing makes the device fit for a supervised pilot (L6).
@@ -230,3 +230,51 @@ Build models follow difficulty; reviews go to a fresh agent that did not build t
 | Reading a large video into memory through the loopback interface is slow or heavy | T4's soak, with a video of several hundred megabytes in the publication, measured on the Pi (step 9's e2e test plays a small image: a measurement on a development machine says little about the Pi's memory) | Bring forward "video from a file address" from phase 4 |
 | Chromium degrades over weeks | T5 | The nightly restart of step 11 is the first answer |
 | The image grows into a custom operating system | Review of steps 2 to 4 against this plan | Anything not needed by T3 or T4 goes to phase 4 |
+
+## 7. As built: steps 1 and 5 to 10
+
+Built on branch `feat/linux-player` on 1 December 2026, each step reviewed by a fresh agent, then two groups of review fixes and a third for the rest. Commits, oldest first:
+
+| Commit | What |
+|---|---|
+| `bbf3e8d` | This plan |
+| `659bf6e` | Step 5: shared types (`packages/player-state`) |
+| `4ff11e7` | Step 6: supervisor skeleton, the loopback server and its refusals |
+| `3f99db8` | Step 7: the state file |
+| `d9009cc` | Step 8: the media files |
+| `f20fccd` | Step 10: the API accepts the device origin |
+| `8d1f3e1` | Step 9: the device adapters in the player, and the end-to-end test against a real supervisor |
+| `42a6737` | Step 1: DEC-36 decided, documents brought up to date |
+| `ea06c0b` | Review fixes A: the supervisor's server, bundle and media files |
+| `1040dbf` | Review fixes B: the state file |
+| not yet committed | Review fixes C: the remaining findings, and this section |
+
+**Where the build differed from the plan.**
+
+- Step 10 was built before step 9. Step 9's end-to-end test needs the API to accept the device origin, which is the setting step 10 adds (`PLAYER_DEVICE_ORIGIN`).
+- Step 1 was built last, after the code, instead of first: L1 to L7 were already decided, and the documents could then describe what had been built.
+- The purge of other registrations' media (section 2.4) moved from step 8 to step 9: the supervisor only lists and deletes a registration's media when asked, and the player asks at start, on pairing and on a re-pair, as it already did with Cache Storage. Step 9's row now says so.
+- Step 9's "byte-for-byte unaffected by the flag" is proved for the flag unset against the flag set to `browser` (`apps/player-web/src/build-checks.test.ts`), not against `main`'s build: the browser build now reaches its storage through `PlayerPlatform`. That it behaves as `main`'s rests on the unchanged player tests. One difference was found and put back in review fixes C: a failed first read of IndexedDB again shows "The player could not start", not the private-browsing message (B-3).
+
+**What is unverified until the Pi.**
+
+- T3 and T4: nothing of steps 5 to 10 has run on a Raspberry Pi, in Chromium on the device image, or through a power cut. Whether the state file and the media files survive a real power cut is T4; the tests kill processes and stop writes, but cannot cut the power.
+- Node 22.18, the lowest version the repository supports and the one in CI: the builds and reviews ran on a laptop with Node 23.10.
+- The end-to-end test of step 9 (`tests/e2e/18-device-player.spec.ts`) passed when step 9 was built; it was not run again at the head of the branch, because other sessions held the ports the browser suite needs.
+- That Chromium on the device sends exactly `http://127.0.0.1:7421` as its Origin and passes CORS against the deployed https API (steps 9 and 11).
+
+**Findings deferred, with the step that takes them.**
+
+| Finding | Why it is deferred | Taken by |
+|---|---|---|
+| R6-3 | No caller authentication on loopback: any local process that sends the right `Host` and `X-Tinnox-Local` is accepted. A limit of the design, stated in the supervisor README under "What the refusals do not cover"; it should become a recorded residual | Step 11, when the device's residuals are recorded |
+| R6-4 | Node's own answers before the handler (100 Continue, 400, 431) skip the guard and the headers; they carry no content, and a browser cannot send `Expect`. Written down in the README | No step: an observation |
+| R8-5 | The free-space reserve is checked per write, not across concurrent writes; the page downloads one asset at a time and `ENOSPC` is still answered `quota_exceeded`. Written down in the README | No step: an observation |
+| R8-7 | A crash between the rename and the removal of an older media-type name leaves two names for one hash; both hold the same verified bytes. Written down in the README | No step: an observation |
+| R7-4 | Files kept aside after corruption keep the device token after a revocation or a new registration; deleting them also deletes the evidence. Needs Michael's decision | Michael; then phase 4 (wiping a revoked device, RES-104) |
+| R7-5 | At shutdown the port is released before the last state writes finish; a second supervisor must not start until the first has exited | Step 11 (the systemd unit) |
+| R7-1 (browser half) | `IdbStateStore` does not refuse at the heartbeat sequence cap; a shared contract case would fail it until it changes, and only the page's own clock reaches it | A later change to the browser player |
+| R1-3, B-10 | `docs/coding_guide/poteto_pyramid/adoption-plan.md` says "there is no DEC-36": a dated record, true when written, left as written | No step |
+| N2 | A page stuck on a fatal screen stops reporting by design, so the watchdog will restart and then reboot it for a fault the supervisor keeps returning. Step 12's row now says so | Step 12 |
+| B-6 (port 80) | The supervisor accepts port 80, which the API's `PLAYER_DEVICE_ORIGIN` refuses (an `Origin` header leaves the default port out). A change to the supervisor's configuration, outside fix group C; step 11's row now says to keep the port 7421 or set the API to match | Step 11 |
+| N1 (unclosed store) | In the browser build, the `IdbStateStore` opened on an attempt whose first read failed is never closed; the page is on a fatal screen that only a reload ends, so nothing uses it | No step: an observation |

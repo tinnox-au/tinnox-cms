@@ -15,7 +15,7 @@
  *   - plain http origins are accepted only for loopback hosts;
  *   - portal and player must be different origins (D7);
  *   - PLAYER_DEVICE_ORIGIN, when set, is exactly http://127.0.0.1:<port> and differs from the
- *     portal and player origins; it is loopback http in production too, which is its purpose;
+ *     portal, player and API origins; it is loopback http in production too, which is its purpose;
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
@@ -452,12 +452,18 @@ export function loadConfig(
     problems.push('PORTAL_ORIGIN and PLAYER_ORIGIN must be different origins');
   }
   // Not in the https loop above: a page on the device's own loopback address is what this
-  // setting names, in production as anywhere (deviceOrigin holds it to that one form).
+  // setting names, in production as anywhere (deviceOrigin holds it to that one form). It names
+  // the device, so it may not be any origin of the deployment itself; the API's own origin only
+  // can be loopback in development, where it would be a mistake.
   if (
     e.PLAYER_DEVICE_ORIGIN !== undefined &&
-    (e.PLAYER_DEVICE_ORIGIN === e.PORTAL_ORIGIN || e.PLAYER_DEVICE_ORIGIN === e.PLAYER_ORIGIN)
+    (e.PLAYER_DEVICE_ORIGIN === e.PORTAL_ORIGIN ||
+      e.PLAYER_DEVICE_ORIGIN === e.PLAYER_ORIGIN ||
+      e.PLAYER_DEVICE_ORIGIN === e.API_PUBLIC_ORIGIN)
   ) {
-    problems.push('PLAYER_DEVICE_ORIGIN must differ from PORTAL_ORIGIN and PLAYER_ORIGIN');
+    problems.push(
+      'PLAYER_DEVICE_ORIGIN must differ from PORTAL_ORIGIN, PLAYER_ORIGIN and API_PUBLIC_ORIGIN',
+    );
   }
 
   const redirect = new URL(e.OIDC_REDIRECT_URI);

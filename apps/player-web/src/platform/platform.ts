@@ -63,8 +63,12 @@ export interface PlayerPlatform {
   describePersistence(persisted: boolean | null): string;
   /**
    * Opens the durable storage. Rejects when it cannot; `openFailure` says what to show, for this
-   * error and for one of the first read the player makes on the storage it returns.
+   * error (`stage` 'open') and for one of the first read the player makes on the storage it
+   * returns (`stage` 'read').
    */
   openStorage(hooks: { readonly onLost: (reason: StorageLoss) => void }): Promise<PlayerStorage>;
-  openFailure(error: unknown): OpenFailure;
+  openFailure(error: unknown, stage: OpenStage): OpenFailure;
 }
+
+/** Which part of opening the storage failed: the open itself, or the first read after it. */
+export type OpenStage = 'open' | 'read';

@@ -181,6 +181,31 @@ describe('PlayerApp start-up', () => {
     expect(screen.textContent).toContain('IndexedDB is blocked');
     expect(platform.alive()).toBeNull();
   });
+
+  it('in the browser build, blames the browser only when IndexedDB will not open, not when the first read fails', async () => {
+    const { browserPlatform } = await import('./platform/browser-platform.ts');
+    const withBrowserWording = (opens: (() => Promise<StateStore>)[]): FakePlatform =>
+      Object.assign(fakePlatform({ retryMs: null, opens }), {
+        openFailure: browserPlatform.openFailure,
+      });
+
+    const refused = withBrowserWording([() => Promise.reject(new Error('IndexedDB is blocked'))]);
+    const first = mount(refused);
+    await first.app.boot();
+    expect(first.screen.textContent).toContain('This browser will not store player data');
+    document.body.replaceChildren();
+
+    const unread = withBrowserWording([
+      () => Promise.resolve(fakeState([() => Promise.reject(new Error('read aborted'))])),
+    ]);
+    const second = mount(unread);
+    await second.app.boot();
+    expect(second.screen.textContent).toContain('The player could not start');
+    expect(second.screen.textContent).toContain('Reload the page');
+    expect(second.screen.textContent).toContain('read aborted');
+    expect(second.screen.textContent).not.toMatch(/Private or restricted browsing/);
+    expect(unread.opens).toBe(1);
+  });
 });
 
 describe('PlayerApp local reset', () => {

@@ -733,18 +733,19 @@ describe('PLAYER_DEVICE_ORIGIN (docs/linux-player-build-plan.md, step 10)', () =
     }
   });
 
-  it('refuses the portal or the player origin', () => {
+  it('refuses the portal, the player or the API origin', () => {
     const loopback = {
       ...development,
+      API_PUBLIC_ORIGIN: 'http://127.0.0.1:4000',
       PORTAL_ORIGIN: 'http://127.0.0.1:5173',
       PLAYER_ORIGIN: 'http://127.0.0.1:5174',
       OIDC_REDIRECT_URI: 'http://127.0.0.1:5173/api/auth/callback',
       OIDC_POST_LOGOUT_REDIRECT_URI: 'http://127.0.0.1:5173/',
     };
     expect(problems(loopback)).toEqual([]);
-    for (const name of ['PORTAL_ORIGIN', 'PLAYER_ORIGIN'] as const) {
+    for (const name of ['PORTAL_ORIGIN', 'PLAYER_ORIGIN', 'API_PUBLIC_ORIGIN'] as const) {
       expect(problems({ ...loopback, PLAYER_DEVICE_ORIGIN: loopback[name] }), name).toEqual([
-        'PLAYER_DEVICE_ORIGIN must differ from PORTAL_ORIGIN and PLAYER_ORIGIN',
+        'PLAYER_DEVICE_ORIGIN must differ from PORTAL_ORIGIN, PLAYER_ORIGIN and API_PUBLIC_ORIGIN',
       ]);
     }
   });

@@ -2334,7 +2334,7 @@
       ],
       "reason": "The Linux device player keeps its device token (in the supervisor's state file) and its media (in files on the data partition) unencrypted at rest: they are readable by the supervisor's user only, but the Pi has no hardware key store, so whoever holds the device or its card can copy them, and a stolen device keeps its last content until it reconnects and is revoked. Encryption at rest, a limit on days offline and wiping a revoked device are phase 4 of the plan.",
       "owner": "Michael",
-      "acceptedBy": "DEC-36 and docs/linux-player-build-plan.md section 2.4, decided by Michael on 2026-12-01 (section 3 of the plan)",
+      "acceptedBy": "DEC-36 in docs/decisions-2026-11.md (DECIDED by Michael on 2026-12-01; its Open list names this residual) and docs/linux-player-build-plan.md section 2.4",
       "acceptedOn": "2026-12-01",
       "source": "docs/linux-player-build-plan.md:96",
       "controls": [

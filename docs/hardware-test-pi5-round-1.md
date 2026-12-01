@@ -341,6 +341,8 @@ Run from 26 to 28 November 2026. The full report, with the filled tables of sect
 
 **Rig as run:** Raspberry Pi 5 8 GB, Kingston 64 GB microSD, Wi-Fi, Raspberry Pi OS with desktop (Debian 13), Chromium 156.
 
+The check names in the first column (R2, R6, R8, R9) were matched to the findings by the editor of this section, from the checks of section 9; the CMS-4 report and the build plan list the findings without them.
+
 **Outcome:** the browser player passed eight of the nine checks. R6 (power cut) failed: in 2 of 5 cuts the screen needed a visit.
 
 | Check | Finding |

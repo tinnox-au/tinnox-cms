@@ -99,7 +99,7 @@ describe('the device origin on /player (PLAYER_DEVICE_ORIGIN)', () => {
     });
   });
 
-  it('refuses the device origin when none is configured', async () => {
+  it('[B9.2] refuses the device origin when none is configured', async () => {
     expect(await allowedOrigin(unconfigured, unconfiguredPlayer, DEVICE_ORIGIN)).toEqual({
       preflight: null,
       preflightCredentials: null,
@@ -107,7 +107,7 @@ describe('the device origin on /player (PLAYER_DEVICE_ORIGIN)', () => {
     });
   });
 
-  it('refuses every third origin, with the device origin configured or not', async () => {
+  it('[B9.2] refuses every third origin, with the device origin configured or not', async () => {
     for (const [t, player] of [
       [configured, configuredPlayer],
       [unconfigured, unconfiguredPlayer],

@@ -5,7 +5,9 @@
 // suites of device-stores.contract.test.ts, against a real supervisor.
 import { createServer, type Server } from 'node:http';
 import { contractRegistration } from '@tinnox/player-state/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { AliveState } from '@tinnox/player-state/alive-route';
+import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import type { PlayerPhase } from '../core/machine.ts';
 import { AbortedError, PlayerFault } from '../core/errors.ts';
 import type { FetchLike } from './api.ts';
 import { DeviceAssetStore, DeviceMediaStores } from './device-asset-store.ts';
@@ -264,6 +266,12 @@ describe('DeviceMediaStores', () => {
 });
 
 describe('the device platform', () => {
+  it('reports states that are exactly the player phases, in both directions (checked by typecheck)', () => {
+    // device-platform.ts fails to compile on a phase with no state; this fails on a state with no
+    // phase, which the supervisor would accept and the player never sends.
+    expectTypeOf<AliveState>().toEqualTypeOf<PlayerPhase>();
+  });
+
   it('names the device build in the heartbeat, within its 40 characters', () => {
     expect(DEVICE_PLAYER_VERSION).toMatch(/^player-device\//);
     expect(DEVICE_PLAYER_VERSION.length).toBeLessThanOrEqual(40);
@@ -278,7 +286,7 @@ describe('the device platform', () => {
     const storage = await platform.openStorage({ onLost: () => undefined });
     const error: unknown = await storage.state.getRegistration().catch((err: unknown) => err);
     expect(error).toMatchObject({ failure: 'unreachable' });
-    const failure = platform.openFailure(error);
+    const failure = platform.openFailure(error, 'read');
     expect(failure.retryMs).toBe(DEVICE_OPEN_RETRY_MS);
     expect(failure.title).toMatch(/cannot reach its storage/);
     expect(failure.detail).toMatch(/is not answering\. Trying again in 5 seconds/);
@@ -286,12 +294,18 @@ describe('the device platform', () => {
 
   it('says when the supervisor answered but not as this player expects', () => {
     const platform = createDevicePlatform(new LocalTransport(ORIGIN, hangingFetch));
-    const shape = platform.openFailure(new LocalFault('shape', 'state getRegistration: bad'));
+    const shape = platform.openFailure(
+      new LocalFault('shape', 'state getRegistration: bad'),
+      'read',
+    );
     expect(shape.detail).toMatch(/does not understand; the player and the service may be/);
     expect(shape.retryMs).toBe(DEVICE_OPEN_RETRY_MS);
-    const status = platform.openFailure(new LocalFault('status', 'HTTP 500', { status: 500 }));
+    const status = platform.openFailure(
+      new LocalFault('status', 'HTTP 500', { status: 500 }),
+      'read',
+    );
     expect(status.detail).toMatch(/answered with an error/);
-    expect(platform.openFailure(new Error('other')).detail).toMatch(/service failed/);
+    expect(platform.openFailure(new Error('other'), 'open').detail).toMatch(/service failed/);
   });
 
   it('reports the storage as persisted, and opens it without a call', async () => {

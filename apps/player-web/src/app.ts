@@ -29,6 +29,7 @@ import { acquireLeadership, type LeadershipMode } from './platform/leader.ts';
 import { probeAsset, sha256Hex } from './platform/media.ts';
 import type {
   MediaOwner,
+  OpenStage,
   PlayerPlatform,
   PlayerStorage,
   StorageLoss,
@@ -232,17 +233,19 @@ export class PlayerApp {
     registration: RegistrationRecord | null;
   } | null> {
     for (;;) {
+      let stage: OpenStage = 'open';
       try {
         const storage = await this.#platform.openStorage({
           onLost: (reason) => {
             this.#onStorageLost(reason);
           },
         });
+        stage = 'read';
         const registration = await storage.state.getRegistration();
         this.#stuck = false;
         return { storage, registration };
       } catch (err) {
-        const failure = this.#platform.openFailure(err);
+        const failure = this.#platform.openFailure(err, stage);
         this.#screens.fatal(failure.title, failure.detail);
         this.#stuck = true;
         if (failure.retryMs === null) return null;
