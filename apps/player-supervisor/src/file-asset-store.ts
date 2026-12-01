@@ -302,7 +302,9 @@ export class FileAssetStore implements AssetStore {
     try {
       return await openAsBlob(found.path, { type: found.mediaType });
     } catch (error) {
-      if (codeOf(error) === 'ENOENT') return null;
+      // openAsBlob does not give ENOENT for a missing file, so look again: a file deleted since
+      // the first look is an absent asset, not an error.
+      if ((await this.#find(sha256)) === null) return null;
       throw error;
     }
   }
