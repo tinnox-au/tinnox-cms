@@ -2,7 +2,7 @@
 // ModalSurface's handler for the browser's own close. Chromium skips the cancel event on a
 // repeated Escape with no user activation between and closes the element itself; ModalSurface
 // refuses Escape before the browser sees it while held, and puts back a close the browser made
-// all the same.
+// all the same; a press on the backdrop is refused through requestClose while held (card CMS-47).
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { userEvent } from 'vitest/browser';
@@ -35,6 +35,19 @@ const surface = () => {
   return dialog;
 };
 
+/**
+ * A press on the backdrop: the pointer goes down and up on the dialog element itself, at a point
+ * outside its box (what the browser reports for the `::backdrop`, which is part of the element).
+ */
+function pressBackdrop(): void {
+  const box = surface().getBoundingClientRect();
+  const at = { bubbles: true, clientX: box.left - 4, clientY: box.top - 4 };
+  expect(at.clientX).toBeGreaterThanOrEqual(0);
+  expect(at.clientY).toBeGreaterThanOrEqual(0);
+  surface().dispatchEvent(new PointerEvent('pointerdown', at));
+  surface().dispatchEvent(new MouseEvent('click', at));
+}
+
 afterEach(async () => {
   await cleanup();
   vi.resetAllMocks();
@@ -65,6 +78,22 @@ describe('ModalSurface held for a save (step 41a)', () => {
     await render(<Held busy={false} />);
     surface().focus();
     await userEvent.type(surface(), '{Escape}', { skipClick: true });
+    await vi.waitFor(() => {
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('stays open when the backdrop is pressed, and never asks to close', async () => {
+    await render(<Held busy />);
+    pressBackdrop();
+    // requestClose runs synchronously in the click's handler, so the result is already in.
+    expect(surface().open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('once not held, a press on the backdrop asks the parent (the press above does reach the handler)', async () => {
+    await render(<Held busy={false} />);
+    pressBackdrop();
     await vi.waitFor(() => {
       expect(onClose).toHaveBeenCalledTimes(1);
     });

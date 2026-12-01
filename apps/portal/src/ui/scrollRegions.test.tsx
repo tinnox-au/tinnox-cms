@@ -7,6 +7,7 @@ import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import { Button } from './Button.tsx';
 import { SelectionBar } from './SelectionBar.tsx';
+import { expectSelectionBarFits, PHONE_WIDTH } from './selectionBar.test-support.ts';
 import { Tabs } from './Tabs.tsx';
 import '../styles/index.css';
 
@@ -73,5 +74,25 @@ describe('regions that used to hide their scrollbar (FCU-04)', () => {
     expect(style.flexWrap).toBe('wrap');
     expect(bar.getBoundingClientRect().right).toBeLessThanOrEqual(700);
     expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth);
+  });
+
+  it('wraps the selection bar at 414 px, inside the screen, with a target of 24 px at least (2.5.8)', async () => {
+    await page.viewport(PHONE_WIDTH, 896);
+    await render(
+      <SelectionBar count={3} onClear={() => undefined}>
+        <Button size="sm">Add to a playlist of the lobby</Button>
+        <Button size="sm">Move to a folder of the winter campaigns</Button>
+        <Button size="sm">Add tags to every file picked</Button>
+        <Button size="sm">Delete</Button>
+      </SelectionBar>,
+    );
+    expectSelectionBarFits(PHONE_WIDTH);
+    // It did wrap: the actions are on more than one row.
+    const rows = new Set(
+      [...document.querySelectorAll('.tx-selection-bar__actions button')].map((button) =>
+        Math.round(button.getBoundingClientRect().top),
+      ),
+    );
+    expect(rows.size).toBeGreaterThan(1);
   });
 });

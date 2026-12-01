@@ -121,8 +121,8 @@ here because an axe result holds only at the width it was taken at.
 | Suite | Scans | Width |
 |---|---|---|
 | `e2e/11-accessibility.spec.ts` (full stack) | the routed pages and the dialogs it opens, in light and dark; the Viewer walk, in light only | 1280 x 900, the viewport of the e2e contexts (`e2e/support/contexts.ts`) |
-| `apps/portal/src/pages.a11y.test.tsx` (component project, no stack) | every page of `PAGE_ROUTES`, in the real shell with its navigation drawer, in light and dark, each opened on the small organisation of `pageScans.test-support.tsx` | the frame's width, 414 x 896 as measured on 2026-11-30 (Vitest's browser default; `vitest.config.ts` sets none) |
-| `apps/portal/src/shellScreens.a11y.test.tsx`, `dialogs.a11y.test.tsx` (component project) | the screens outside the route table; every modal and the navigation drawer | the same frame |
+| `apps/portal/src/pages.a11y.test.tsx` (component project, no stack) | every page of `PAGE_ROUTES`, in the real shell with its navigation drawer, in light and dark, each opened on the small organisation of `pageScans.test-support.tsx`; also as an Editor and as a Viewer on each page that role may open, seven pages at 768 px (one of each layout), and three list pages with a row selected | the frame's width, 414 x 896 as measured on 2026-11-30 (Vitest's browser default; `vitest.config.ts` sets none); 768 px and the selected-row scans set their own viewport and put the frame back after |
+| `apps/portal/src/shellScreens.a11y.test.tsx`, `dialogs.a11y.test.tsx` (component project) | the screens outside the route table; every modal, in its refused, unconfirmed, held and in-use states too, and the navigation drawer | the same frame |
 | `playwright.layout.config.ts` (stackless) | the player's information screens | 1920 x 1080 (the player is a full screen) |
 
 The component width is measured, not assumed: each of the three component scan files has a test

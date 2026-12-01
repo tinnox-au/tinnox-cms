@@ -23,6 +23,7 @@ import {
 } from './a11y.test-support.ts';
 import { ApiRequestError } from './api/client.ts';
 import { DIALOG_SCAN_NAMES } from './dialogScans.test-support.tsx';
+import { DIALOG_STATE_SCAN_NAMES } from './dialogStateScans.test-support.tsx';
 import { AlertConfirmPage } from './features/alerts/AlertConfirmPage.tsx';
 import { PushContext, type PushContextValue } from './features/push/PushContext.tsx';
 import { PAGE_SCAN_NAMES } from './pageScans.test-support.tsx';
@@ -298,7 +299,12 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
     expect(SCAN_NAMES.length).toBe(new Set(SCAN_NAMES).size);
     // The dialogs' and the pages' names (dialogs.a11y.test.tsx, pages.a11y.test.tsx) share the
     // allow-list's namespace.
-    const all = [...SCAN_NAMES, ...DIALOG_SCAN_NAMES, ...PAGE_SCAN_NAMES];
+    const all = [
+      ...SCAN_NAMES,
+      ...DIALOG_SCAN_NAMES,
+      ...DIALOG_STATE_SCAN_NAMES,
+      ...PAGE_SCAN_NAMES,
+    ];
     expect(all.length).toBe(new Set(all).size);
   });
 
@@ -306,8 +312,13 @@ describe('screens outside the route table pass the axe scan (adoption plan 4.5, 
   // dialogs in DIALOG_SCANS, the routed pages in PAGE_SCANS.
   it('every allow-list entry for a component scan names a scan of this file, of the dialogs or of the pages', async () => {
     expect(
-      await unscannedComponentEntries([...SCAN_NAMES, ...DIALOG_SCAN_NAMES, ...PAGE_SCAN_NAMES]),
-      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here, of DIALOG_SCANS (apps/portal/src/dialogScans.test-support.tsx) or of PAGE_SCANS (apps/portal/src/pageScans.test-support.tsx), as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
+      await unscannedComponentEntries([
+        ...SCAN_NAMES,
+        ...DIALOG_SCAN_NAMES,
+        ...DIALOG_STATE_SCAN_NAMES,
+        ...PAGE_SCAN_NAMES,
+      ]),
+      'tests/a11y-allowlist.json names a component scan no test makes: correct the name to one of SCANS here, of DIALOG_SCANS (apps/portal/src/dialogScans.test-support.tsx), of DIALOG_STATE_SCANS (apps/portal/src/dialogStateScans.test-support.tsx) or of PAGE_SCANS (apps/portal/src/pageScans.test-support.tsx), as `component: <name> (light)` or `(dark)`, or remove the entry; a scan made in another file must add its names to this check',
     ).toEqual([]);
   });
 

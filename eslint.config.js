@@ -1619,10 +1619,11 @@ export const IMPORT_LAYERS = {
   'apps/media-worker': ['contracts'],
   'apps/portal': ['contracts', 'domain', 'app-render'],
   'apps/player-web': ['contracts', 'domain', 'app-render'],
-  // Three app entries are open to tests, each a package.json export of its app: the API's test
-  // harness, the portal's JSX-free route manifest, which the accessibility spec keys its page
-  // scans by, and the player's information screens, which the stackless scan shows one by one
-  // (adoption plan section 4.5, step 35).
+  // Four app entries are open to tests, each a package.json export of its app: the API's test
+  // harness; the portal's JSX-free route manifest (the accessibility spec keys its scans by it);
+  // the player's information screens (step 35: the stackless scan shows them); and its
+  // layoutBoxes, which the rendering properties' generators call, on the Node side, to size each
+  // zone instead of keeping a copy of its arithmetic (PD-4, CMS-46).
   tests: [
     'contracts',
     'db',
@@ -1631,6 +1632,7 @@ export const IMPORT_LAYERS = {
     'api/test-support',
     'portal/routes-manifest',
     'player-web/screens',
+    'player-web/layout-boxes',
   ],
   scripts: ['contracts', 'db', 'domain'],
 };
@@ -1923,7 +1925,7 @@ function layerPatterns(dir) {
     {
       regex: `^@tinnox/${allowedApps.length === 0 ? '' : `(?!${anyOf(allowedApps)})`}${anyOf(APP_PACKAGES)}`,
       message:
-        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest' and the player's information screens as '@tinnox/player-web/screens'.",
+        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'.",
     },
     {
       // An app's files are the previous entry's to report.

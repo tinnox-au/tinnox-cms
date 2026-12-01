@@ -343,6 +343,11 @@ export function SequenceCard({
         onDragOver={locked ? undefined : onDragOver}
         onDragLeave={locked ? undefined : onDragLeave}
         onDrop={locked ? undefined : onDrop}
+        // A viewer's tiles hold no control, so a strip that scrolls has nothing to focus: it takes
+        // the focus itself, and the arrow keys scroll it (axe: scrollable-region-focusable).
+        tabIndex={readOnly && items.length > 0 ? 0 : undefined}
+        role={readOnly && items.length > 0 ? 'group' : undefined}
+        aria-labelledby={readOnly && items.length > 0 ? 'tx-playlist-editor-sequence' : undefined}
         data-testid="playlist-editor-strip"
       >
         {items.length === 0 ? (

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./layout-boxes": "./src/core/layout-boxes.ts",
     "./screens": "./src/ui/screens.ts"
   },
   "scripts": {

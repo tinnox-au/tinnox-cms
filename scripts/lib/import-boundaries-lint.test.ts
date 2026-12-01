@@ -288,6 +288,8 @@ const ROWS: readonly {
       '@tinnox/portal/routes-manifest',
       // The player's information screens, which the stackless accessibility scan shows.
       '@tinnox/player-web/screens',
+      // The player's zone layout, which the rendering properties' generators call to size each zone.
+      '@tinnox/player-web/layout-boxes',
       '@tinnox/db',
       '@tinnox/app-render',
       'pg',

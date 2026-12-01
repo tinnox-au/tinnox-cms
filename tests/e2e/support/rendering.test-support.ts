@@ -16,11 +16,12 @@
 //
 // Windows are the sizes the player is opened in, from the 192×96 of FCU-01 to 3840 px a side,
 // landscape and portrait, drawn at a limit about a third of the time. A zone is laid out as the
-// stage lays it out (apps/player-web/src/core/layout-boxes.ts, through the same @tinnox/domain
-// functions): a canvas the display schema accepts, an optional content rectangle, a rotation and
-// a zone of at least ABSOLUTE.minCanvasSidePx a side inside the content area, scaled to fit the
-// window. The app sees only its box's size, so any such size is a zone geometry the planner can
-// hand it; a box under one CSS pixel is drawn again (the browser gives it no size to fit to).
+// stage lays it out: a canvas the display schema accepts, an optional content rectangle, a
+// rotation and a zone of at least ABSOLUTE.minCanvasSidePx a side inside the content area, scaled
+// to fit the window. The box is the one the player's own layoutBoxes
+// (apps/player-web/src/core/layout-boxes.ts) gives, called here and not copied (PD-4, CMS-46).
+// The app sees only its box's size, so any such size is a zone geometry the planner can hand it;
+// a box under one CSS pixel is drawn again (the browser gives it no size to fit to).
 import fc from 'fast-check';
 import {
   ABSOLUTE,
@@ -29,12 +30,16 @@ import {
   PAIRING_CODE_ALPHABET,
   ROTATIONS,
   TICKER_SPEEDS,
+  manifestZones,
   type AppContent,
   type Canvas,
+  type ManifestAppItem,
+  type ManifestV5,
   type Rect,
   type Rotation,
 } from '@tinnox/contracts';
-import { canvasToViewport, effectiveContentRect, stageTransform } from '@tinnox/domain';
+import { effectiveContentRect } from '@tinnox/domain';
+import { layoutBoxes } from '@tinnox/player-web/layout-boxes';
 import type { ScreenCall } from './player-screens.ts';
 
 /** An integer of [min, max], drawn at either limit about a third of the time. */
@@ -292,25 +297,55 @@ function span(total: number, least: number): fc.Arbitrary<{ start: number; lengt
   );
 }
 
-/** To a thousandth of a pixel, as layoutBoxes writes edges. */
-const milli = (value: number): number => Math.round(value * 1000) / 1000;
+/** The one app a zone is drawn with; any app does, the arithmetic does not look at it. */
+const CLOCK: ManifestAppItem = {
+  kind: 'app',
+  appId: '7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02',
+  durationMs: 10_000,
+  content: {
+    type: 'clock',
+    settings: {
+      hourCycle: '12',
+      showSeconds: false,
+      textColour: '#ffffff',
+      backgroundColour: '#000000',
+    },
+  },
+};
 
-// A copy of layoutBoxes' arithmetic that nothing keeps equal (PD-4, card CMS-46): residual
-// RES-63 in docs/security/controls.json.
-/** The box of `zone` in `window`, as layoutBoxes computes it (edges rounded, not sizes). */
-export function zoneBox(
+/**
+ * The box of `zone` in `window`, from the player's own layoutBoxes (PD-4, card CMS-46): a
+ * manifest of one zone, which ManifestV5Schema refuses (two at least) and layoutBoxes does not
+ * parse. Edges are rounded, not sizes, as the stage does.
+ */
+function zoneBox(
   window: Window,
   canvas: Canvas,
+  contentRect: Rect | null,
   rotation: Rotation,
   zone: Rect,
 ): { width: number; height: number } {
-  const { viewport } = stageTransform(rotation, window);
-  const { scale, offsetX, offsetY } = canvasToViewport(canvas, viewport);
-  const x0 = milli(offsetX + zone.x * scale);
-  const x1 = milli(offsetX + (zone.x + zone.width) * scale);
-  const y0 = milli(offsetY + zone.y * scale);
-  const y1 = milli(offsetY + (zone.y + zone.height) * scale);
-  return { width: milli(x1 - x0), height: milli(y1 - y0) };
+  const manifest: ManifestV5 = {
+    schemaVersion: 5,
+    publicationId: '2d6a1f0e-6a43-4a43-9d2f-3b7c1a0e5f01',
+    displayId: '0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01',
+    createdAt: '2026-11-14T01:00:00.000Z',
+    canvas,
+    contentRect,
+    muted: true,
+    timeZone: 'UTC',
+    transition: 'cut',
+    shuffle: false,
+    rotation,
+    workingHours: null,
+    assets: [CLOCK],
+    zones: [{ rect: zone, count: 1, transition: 'cut', shuffle: false }],
+  };
+  const views = new Map(manifestZones(manifest).map((view, index) => [index, view]));
+  const placed = layoutBoxes(manifest, views, window)?.boxes.get(0);
+  // layoutBoxes is null only for a stage of no size; windowArb starts at 192x96.
+  if (placed === undefined) throw new Error('layoutBoxes placed no zone in a window of size');
+  return { width: placed.width, height: placed.height };
 }
 
 export const zoneArb: fc.Arbitrary<ZoneCase> = fc
@@ -345,7 +380,7 @@ export const zoneArb: fc.Arbitrary<ZoneCase> = fc
             contentRect,
             rotation,
             zone,
-            box: zoneBox(window, canvas, rotation, zone),
+            box: zoneBox(window, canvas, contentRect, rotation, zone),
           };
         });
       }),
