@@ -889,7 +889,7 @@ const NO_ROLE_SWITCH = [
 // (`UPDATE pg_settings s${rest}`), the name written with escapes in a SET or ALTER ... SET
 // (`SET LOCAL U&"app\002eorg_id"`), the SET clause of a CREATE FUNCTION or PROCEDURE after a
 // body that holds a semicolon, and text put together at run time in TypeScript. AGENTS.md
-// section 2 lists them for review.
+// section 2 lists them for review, except a routine's body and a routine with no argument list.
 /** app.org_id as the name a SET statement takes, in any quoting. */
 const ORG_NAME = '(U&)?("app\\.org_id"|"?app"?\\s*\\.\\s*(U&)?"?org_id\\b)';
 /**
@@ -927,7 +927,7 @@ const UPDATE_PG_SETTINGS = `${PG_SETTINGS_ALIAS}(${SQL_COMMENT}|SET\\s*(${SQL_CO
  * bracket, `*`, AS or SET (after an alias) and the bracket of SET's list, where the rest of the
  * statement may follow: the end of other text does not count.
  */
-const OPEN_AT_INTERPOLATION = `(\\bset_config"?|${PG_SETTINGS}\\s*\\)?\\s*(\\*\\s*)?(AS|((AS\\s+)?${SQL_IDENT}\\s*)?SET\\s*\\(?)?)\\s*$`;
+const OPEN_AT_INTERPOLATION = `(\\bset_config"?|${PG_SETTINGS}\\s*\\)?\\s*(\\*\\s*)?(AS|((AS\\s+)?${UNRESERVED_IDENT}\\s*)?SET\\s*\\(?)?)\\s*$`;
 /**
  * A CREATE FUNCTION or PROCEDURE, its name and bracket, up to the name in a SET clause before
  * any semicolon, so also one after a body that has none, where a statement starts, as

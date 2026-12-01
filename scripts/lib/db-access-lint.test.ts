@@ -664,10 +664,11 @@ describe('organisation and transaction text (SEC-1)', { timeout: 30_000 }, () =>
     "await tx.query(\"UPDATE pg_settings SET setting = $1 FROM (SELECT 1) x WHERE name IN ('x', 'app.org_id')\", [id]);",
     'await tx.query("WITH x AS (SELECT 1) UPDATE pg_settings SET setting = $1 WHERE name = \'app.org_id\'", [id]);',
     'await tx.query("UPDATE pg_settings \\"x y\\" SET setting = $1 WHERE name = \'app.org_id\'");',
-    'await tx.query("UPDATE pg_settings AS x(y) SET setting = $1 WHERE name = \'app.org_id\'");',
     // Only main's form reads these: what follows the view is no one alias and no comment.
+    'await tx.query("UPDATE pg_settings AS x(y) SET setting = $1 WHERE name = \'app.org_id\'");',
     'await tx.query("UPDATE pg_settings \\"x\\" \\"y\\" SET setting = $1 WHERE name = \'app.org_id\'");',
     'await tx.query("UPDATE pg_settings AS s, t SET setting = $1 WHERE name = \'app.org_id\'");',
+    // Other case, spacing, quoting and comments, read by both forms.
     'await tx.query("UPDATE pg_settings /* a */ AS /* b */ s SET setting = $1 WHERE name = \'app.org_id\'");',
     'await tx.query("UPDATE pg_settings\\tAS\\ts\\tSET setting = $1 WHERE name = \'app.org_id\'");',
     'await tx.query("UpDaTe Pg_Settings SeT setting = $1 WHERE name = \'APP.ORG_ID\'");',
@@ -845,6 +846,10 @@ describe('organisation and transaction text (SEC-1)', { timeout: 30_000 }, () =>
         "export const z = 'ALTER ROLE and SET app.org_id are refused';",
         "export const a2 = 'update pg_settings to set x = 1';",
         "export const b2 = 'update pg_settings then set name = value';",
+        // The same sentences before an interpolation: a reserved word is no alias there either.
+        'export const c2 = `update pg_settings to set ${name}`;',
+        'export const d2 = `UPDATE pg_settings and SET ${name} are refused`;',
+        'export const e2 = `we update pg_settings and set ${name} to its default`;',
       ].join('\n');
       expect(await flagged(path, code, SYNTAX)).toEqual([]);
     },
