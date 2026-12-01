@@ -1,12 +1,16 @@
 // The supervisor as the device starts it: a process with its configuration in the environment,
 // stopped by SIGTERM.
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { contractRegistration } from '@tinnox/player-state/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { STATE_DIR_NAME } from './file-state-store.ts';
+import { bodyText, callStateRoute } from './state-client.test-support.ts';
+import { STATE_FILE, STATE_TEMP_FILE } from './state-file.ts';
 import { request } from './test-http.test-support.ts';
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
@@ -85,7 +89,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
   it('serves on its port and stops cleanly on SIGTERM', async () => {
     const port = await freePort();
     const supervisor = start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(port) });
-    await supervisor.waitFor('listening');
+    await supervisor.waitFor('state_opened');
     const health = await request(port, {
       target: '/local/health',
       headers: [['Host', `127.0.0.1:${port}`]],
@@ -94,7 +98,87 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     supervisor.kill('SIGTERM');
     expect(await supervisor.exited).toBe(0);
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
-    expect(events).toEqual(['listening', 'request', 'stopping', 'stopped']);
+    expect(events).toEqual([
+      'listening',
+      'state_file_absent',
+      'state_opened',
+      'request',
+      'stopping',
+      'stopped',
+    ]);
+  });
+
+  it('keeps the player state in a file only its user can read, across a restart', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const env = { ...dirs(), TINNOX_SUPERVISOR_DATA_DIR: data };
+    const registration = contractRegistration();
+
+    const port = await freePort();
+    const first = start({ ...env, TINNOX_SUPERVISOR_PORT: String(port) });
+    await first.waitFor('listening');
+    // Sent as soon as the port is open: the answer waits for the state to be read.
+    const put = await callStateRoute(port, 'replaceRegistration', { registration });
+    expect(put.status).toBe(200);
+    first.kill('SIGTERM');
+    expect(await first.exited).toBe(0);
+
+    const stateDir = join(data, STATE_DIR_NAME);
+    expect(await readdir(stateDir)).toEqual([STATE_FILE]);
+    expect((await stat(stateDir)).mode & 0o777).toBe(0o700);
+    expect((await stat(join(stateDir, STATE_FILE))).mode & 0o777).toBe(0o600);
+
+    const nextPort = await freePort();
+    const second = start({ ...env, TINNOX_SUPERVISOR_PORT: String(nextPort) });
+    await second.waitFor('state_opened');
+    const got = await callStateRoute(nextPort, 'getRegistration', null);
+    expect(JSON.parse(bodyText(got))).toEqual({ registration });
+    second.kill('SIGTERM');
+    expect(await second.exited).toBe(0);
+    // Nothing of the state is in the log: not the token, not the directory.
+    const log = [...first.lines, ...second.lines].join('\n');
+    expect(registration.deviceToken).toHaveLength(43);
+    expect(log).not.toContain(registration.deviceToken ?? '');
+    expect(log).not.toContain(data);
+  });
+
+  it('stops a second supervisor on the same port before it touches the state directory', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const port = await freePort();
+    const env = {
+      ...dirs(),
+      TINNOX_SUPERVISOR_DATA_DIR: data,
+      TINNOX_SUPERVISOR_PORT: String(port),
+    };
+    const first = start(env);
+    await first.waitFor('state_opened');
+    // What a second process would take for the leftover of a write, and remove, if it opened
+    // the state directory: for the first one it could be a write under way.
+    const underWay = join(data, STATE_DIR_NAME, STATE_TEMP_FILE);
+    await writeFile(underWay, 'a write under way');
+
+    const second = start(env);
+    expect(await second.exited).toBe(1);
+    expect(second.lines.join('\n')).toMatch(/"event":"start_failed".*"code":"EADDRINUSE"/);
+    expect(second.lines.filter((line) => line.includes('"event":"state_'))).toEqual([]);
+    expect(await readdir(join(data, STATE_DIR_NAME))).toEqual([STATE_TEMP_FILE]);
+
+    first.kill('SIGTERM');
+    expect(await first.exited).toBe(0);
+  });
+
+  it('stops when the state directory cannot be used, and says so', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    // A file where the state directory should be.
+    await writeFile(join(data, STATE_DIR_NAME), 'not a directory');
+    const supervisor = start({
+      ...dirs(),
+      TINNOX_SUPERVISOR_DATA_DIR: data,
+      TINNOX_SUPERVISOR_PORT: String(await freePort()),
+    });
+    expect(await supervisor.exited).toBe(1);
+    const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
+    expect(events).toEqual(['listening', 'start_failed']);
+    expect(supervisor.lines.join('\n')).not.toContain(data);
   });
 
   it('refuses to start on any address but the loopback one', async () => {

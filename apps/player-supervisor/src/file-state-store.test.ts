@@ -1,0 +1,669 @@
+// FileStateStore: the shared StateStore contract, then what is its own: the file and its modes,
+// the one writer, the heartbeat ceiling, and a start from a file that cannot be read
+// (docs/linux-player-build-plan.md, section 2.4; step 7). The write protocol under failures and
+// kills is state-file.fault.test.ts.
+import { createHash } from 'node:crypto';
+import {
+  chmod,
+  mkdir,
+  open,
+  readFile,
+  rm,
+  symlink,
+  writeFile,
+  type FileHandle,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import {
+  contractError,
+  contractManifest,
+  contractPairing,
+  contractRegistration,
+  contractStaging,
+  describeStateStoreContract,
+} from '@tinnox/player-state/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HEARTBEAT_SEQ_RESERVE, type FileStateStore } from './file-state-store.ts';
+import {
+  decodeStateFile,
+  encodeStateFile,
+  STATE_FILE,
+  STATE_PREVIOUS_FILE,
+  STATE_TEMP_FILE,
+  STATE_UNREADABLE_KEPT,
+  STATE_UNREADABLE_PREFIX,
+  type WriteStep,
+} from './state-file.ts';
+import {
+  captureLog,
+  makeStateDirectory,
+  snapshot,
+  type CapturedLog,
+  type StateDirectory,
+} from './state.test-support.ts';
+
+const REGISTRATION = contractRegistration();
+const REGISTRATION_ID = REGISTRATION.registrationId;
+const TOKEN = REGISTRATION.deviceToken ?? '';
+const AT = '2026-11-14T03:02:00.000Z';
+const T0 = 1_800_000_000_000;
+
+function contractOver(name: string, heartbeatSeqReserve?: number): void {
+  describeStateStoreContract(name, async () => {
+    const directory = await makeStateDirectory();
+    const stores = new Map<object, FileStateStore>();
+    return {
+      open: async () => {
+        const store = await directory.open(
+          heartbeatSeqReserve === undefined ? {} : { heartbeatSeqReserve },
+        );
+        stores.set(store, store);
+        return store;
+      },
+      close: async (store) => stores.get(store)?.close(),
+      dispose: () => directory.remove(),
+    };
+  });
+}
+
+contractOver('FileStateStore');
+contractOver('FileStateStore that writes the file for every heartbeat number', 0);
+
+// Every change is a synced write: slow on a loaded machine, never stuck.
+describe('FileStateStore', { timeout: 30_000 }, () => {
+  let captured: CapturedLog;
+  let directory: StateDirectory;
+  let store: FileStateStore;
+
+  beforeEach(async () => {
+    captured = captureLog();
+    directory = await makeStateDirectory(captured.log);
+    store = await directory.open();
+  });
+
+  afterEach(async () => {
+    await store.close();
+    await directory.remove();
+  });
+
+  async function reopen(options: Parameters<StateDirectory['open']>[0] = {}): Promise<void> {
+    await store.close();
+    store = await directory.open(options);
+  }
+
+  /** Changes one byte of a file in the state directory. */
+  async function damage(name: string): Promise<void> {
+    const path = join(directory.dir, name);
+    const bytes = await readFile(path);
+    const at = bytes.length - 10;
+    bytes[at] = (bytes[at] ?? 0) ^ 0x01;
+    await writeFile(path, bytes);
+  }
+
+  describe('the files', () => {
+    it('keeps one file, readable by its user only, in a directory only its user can open', async () => {
+      // Nothing is written until there is something to keep.
+      expect(await directory.names()).toEqual([]);
+      await store.replaceRegistration(REGISTRATION);
+      expect(await directory.names()).toEqual([STATE_FILE]);
+      expect(await directory.mode()).toBe(0o700);
+      expect(await directory.mode(STATE_FILE)).toBe(0o600);
+
+      await store.putPairing(contractPairing());
+      expect(await directory.names()).toEqual([STATE_FILE, STATE_PREVIOUS_FILE]);
+      expect(await directory.mode(STATE_PREVIOUS_FILE)).toBe(0o600);
+    });
+
+    it('writes a header with the length and the SHA-256 of the records, then the records', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      const text = await readFile(join(directory.dir, STATE_FILE), 'utf8');
+      const [header = '', body = '', rest] = text.split('\n');
+      expect(rest).toBe('');
+      expect(JSON.parse(header)).toMatchObject({
+        format: 'tinnox-player-state',
+        version: 1,
+        bytes: Buffer.byteLength(body),
+      });
+      expect(JSON.parse(body)).toEqual({ registration: REGISTRATION });
+    });
+
+    it('syncs the new file before it is renamed, and the directory after', async () => {
+      // No test can see what reaches the storage; this one holds the two sync calls in place.
+      const probe = await open(join(directory.dataDir, 'probe'), 'w');
+      const sync = vi.spyOn(Object.getPrototypeOf(probe) as FileHandle, 'sync');
+      await probe.close();
+      try {
+        const seen: string[] = [];
+        await reopen({
+          onWriteStep: (step, when) => void seen.push(`${when} ${step}: ${sync.mock.calls.length}`),
+        });
+        await store.replaceRegistration(REGISTRATION);
+        expect(seen).toEqual([
+          'before write-temp: 0',
+          'after write-temp: 0',
+          'before sync-temp: 0',
+          'after sync-temp: 1',
+          'before close-temp: 1',
+          'after close-temp: 1',
+          'before remove-previous: 1',
+          'after remove-previous: 1',
+          'before rename: 1',
+          'after rename: 1',
+          'before sync-directory: 1',
+          'after sync-directory: 2',
+        ]);
+      } finally {
+        sync.mockRestore();
+      }
+    });
+
+    it('puts the modes right at start when they were loosened', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      await store.close();
+      await chmod(directory.dir, 0o755);
+      await chmod(join(directory.dir, STATE_FILE), 0o644);
+      store = await directory.open();
+      expect(await directory.mode()).toBe(0o700);
+      expect(await directory.mode(STATE_FILE)).toBe(0o600);
+      expect(captured.events().filter((e) => e.event === 'state_mode_corrected')).toEqual([
+        expect.objectContaining({ what: 'directory' }),
+        expect.objectContaining({ what: 'file' }),
+      ]);
+    });
+
+    it('removes the files of writes that did not finish, at start', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      await store.close();
+      await writeFile(join(directory.dir, STATE_TEMP_FILE), 'half a wri');
+      await writeFile(join(directory.dir, `${STATE_PREVIOUS_FILE}.tmp`), '');
+      await mkdir(join(directory.dir, 'other.tmp'));
+      store = await directory.open();
+      expect(await directory.names()).toEqual([STATE_FILE]);
+      expect(captured.events()).toContainEqual(
+        expect.objectContaining({ event: 'state_temp_removed', count: 3 }),
+      );
+      expect(await store.getRegistration()).toEqual(REGISTRATION);
+    });
+
+    it('refuses to start on a state directory that is a link or a file', async () => {
+      const other = await makeStateDirectory();
+      try {
+        await mkdir(join(other.dataDir, 'elsewhere'));
+        await symlink(join(other.dataDir, 'elsewhere'), other.dir);
+        await expect(other.open()).rejects.toThrow('the state directory is not a directory');
+      } finally {
+        await other.remove();
+      }
+    });
+
+    it('never logs a record: not the device token, not a path', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      await store.putPairing(contractPairing());
+      await store.close();
+      await damage(STATE_FILE);
+      store = await directory.open();
+      await store.markRevoked(AT);
+      const log = captured.lines.join('');
+      expect(captured.names()).toContain('state_file_unreadable');
+      expect(log).not.toContain(TOKEN);
+      expect(log).not.toContain(contractPairing().pollingToken);
+      expect(log).not.toContain(directory.dataDir);
+    });
+  });
+
+  describe('the one writer', () => {
+    it('runs every write alone, in the order the calls were made', async () => {
+      const steps: string[] = [];
+      await reopen({ onWriteStep: (step, when) => void steps.push(`${when} ${step}`) });
+      await store.replaceRegistration(REGISTRATION);
+      steps.length = 0;
+
+      const pairing = (n: number) => contractPairing({ localExpiresAtMs: n });
+      const calls = Array.from({ length: 20 }, (_, n) => store.putPairing(pairing(n)));
+      // Asked for before any of the writes has finished, answered after all of them.
+      const read = store.getPairing();
+      await Promise.all(calls);
+      expect(await read).toEqual(pairing(19));
+
+      const one = [
+        'before write-temp',
+        'after write-temp',
+        'before sync-temp',
+        'after sync-temp',
+        'before close-temp',
+        'after close-temp',
+        'before link-previous',
+        'after link-previous',
+        'before rename-previous',
+        'after rename-previous',
+        'before rename',
+        'after rename',
+        'before sync-directory',
+        'after sync-directory',
+      ];
+      expect(steps).toEqual(Array.from({ length: 20 }, () => one).flat());
+      // What is on disk after each write is one whole generation.
+      expect(await directory.recordsOnDisk()).toMatchObject({ pairing: pairing(19) });
+      expect(await directory.recordsOnDisk(STATE_PREVIOUS_FILE)).toMatchObject({
+        pairing: pairing(18),
+      });
+    });
+
+    it('writes nothing for a change that changes nothing', async () => {
+      let writes = 0;
+      await reopen({
+        onWriteStep: (step, when) => {
+          if (step === 'rename' && when === 'after') writes += 1;
+        },
+      });
+      await store.replaceRegistration(REGISTRATION);
+      await store.putPairing(contractPairing());
+      expect(writes).toBe(2);
+
+      await store.putPairing(contractPairing());
+      await store.clearStaging();
+      await store.putErrors([]);
+      expect(await store.activate('another-registration', contractManifest(1), AT)).toBe(false);
+      await store.getRegistration();
+      expect(writes).toBe(3);
+      // The one write was the empty error list, stored where there was none.
+      expect(await directory.recordsOnDisk()).toMatchObject({ errors: [] });
+    });
+
+    it('rejects every call after close, and finishes the calls made before it', async () => {
+      const last = store.replaceRegistration(REGISTRATION);
+      const closed = store.close();
+      await expect(store.getRegistration()).rejects.toThrow('the state store is closed');
+      await last;
+      await closed;
+      expect((await directory.recordsOnDisk())?.['registration']).toEqual(REGISTRATION);
+      store = await directory.open();
+    });
+
+    it('refuses a record that does not match its schema, and writes nothing', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      const before = await readFile(join(directory.dir, STATE_FILE));
+      const staging = contractStaging(contractManifest(1));
+      await expect(store.putStaging({ ...staging, assetsDone: -1 })).rejects.toThrow();
+      await expect(store.putPairing({ ...contractPairing(), code: 'short' })).rejects.toThrow();
+      await expect(store.markRevoked('yesterday')).rejects.toThrow();
+      await expect(store.nextHeartbeatSeq(Number.NaN)).rejects.toThrow(RangeError);
+      await expect(
+        store.putErrors(Array.from({ length: 51 }, (_, n) => contractError(n))),
+      ).rejects.toThrow();
+      await expect(
+        store.activate(REGISTRATION_ID, { ...contractManifest(1), assets: [] }, AT),
+      ).rejects.toThrow();
+      expect(await readFile(join(directory.dir, STATE_FILE))).toEqual(before);
+    });
+  });
+
+  describe('the previous generation', () => {
+    it('is removed by a new registration, so nothing of the old one can come back', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      await store.activate(REGISTRATION_ID, contractManifest(1), AT);
+      expect(await directory.names()).toContain(STATE_PREVIOUS_FILE);
+
+      const other = contractRegistration({
+        registrationId: '9d2c4e6f-1a3b-4c5d-8e7f-0a1b2c3d4e5f',
+        deviceToken: 'B'.repeat(43),
+      });
+      await store.replaceRegistration(other);
+      expect(await directory.names()).toEqual([STATE_FILE]);
+      const bytes = await readFile(join(directory.dir, STATE_FILE), 'utf8');
+      expect(bytes).not.toContain(TOKEN);
+    });
+
+    it('is removed by a revocation, so the dropped credential is in no file', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      await store.activate(REGISTRATION_ID, contractManifest(1), AT);
+      await store.markRevoked(AT);
+      expect(await directory.names()).toEqual([STATE_FILE]);
+      expect(await readFile(join(directory.dir, STATE_FILE), 'utf8')).not.toContain(TOKEN);
+    });
+  });
+
+  describe('the heartbeat sequence', () => {
+    /** Counts the writes of the state file from here on. */
+    async function countWrites(heartbeatSeqReserve?: number): Promise<() => number> {
+      let writes = 0;
+      await reopen({
+        ...(heartbeatSeqReserve === undefined ? {} : { heartbeatSeqReserve }),
+        onWriteStep: (step: WriteStep, when) => {
+          if (step === 'rename' && when === 'after') writes += 1;
+        },
+      });
+      return () => writes;
+    }
+
+    const ceilingOf = async (name?: string): Promise<unknown> =>
+      (await directory.recordsOnDisk(name))?.['heartbeatSeqReserved'];
+
+    it('writes a ceiling twice, then hands out an hour of numbers with no write', async () => {
+      const writes = await countWrites();
+      const first = await store.nextHeartbeatSeq(T0);
+      expect(first).toBe(T0);
+      expect(writes()).toBe(2);
+      // Both generations hold the ceiling before the number was handed out.
+      expect(await ceilingOf()).toBe(T0 + HEARTBEAT_SEQ_RESERVE);
+      expect(await ceilingOf(STATE_PREVIOUS_FILE)).toBe(T0 + HEARTBEAT_SEQ_RESERVE);
+
+      // A report every 15 seconds for an hour.
+      let last = first;
+      for (let now = T0 + 15_000; now <= T0 + HEARTBEAT_SEQ_RESERVE; now += 15_000) {
+        const next = await store.nextHeartbeatSeq(now);
+        expect(next).toBe(now);
+        last = next;
+      }
+      expect(last).toBe(T0 + HEARTBEAT_SEQ_RESERVE);
+      expect(writes()).toBe(2);
+
+      expect(await store.nextHeartbeatSeq(T0 + HEARTBEAT_SEQ_RESERVE + 15_000)).toBe(
+        T0 + HEARTBEAT_SEQ_RESERVE + 15_000,
+      );
+      expect(writes()).toBe(4);
+    });
+
+    it('continues above the ceiling after a restart, then counts by one until the clock passes', async () => {
+      const a = await store.nextHeartbeatSeq(T0);
+      const b = await store.nextHeartbeatSeq(T0 + 15_000);
+      expect([a, b]).toEqual([T0, T0 + 15_000]);
+      await reopen();
+      // The file cannot say whether T0 + 15 s was the last number, only that none was above the
+      // ceiling.
+      const c = await store.nextHeartbeatSeq(T0 + 30_000);
+      const d = await store.nextHeartbeatSeq(T0 + 45_000);
+      expect([c, d]).toEqual([T0 + HEARTBEAT_SEQ_RESERVE + 1, T0 + HEARTBEAT_SEQ_RESERVE + 2]);
+      const e = await store.nextHeartbeatSeq(T0 + HEARTBEAT_SEQ_RESERVE + 60_000);
+      expect(e).toBe(T0 + HEARTBEAT_SEQ_RESERVE + 60_000);
+    });
+
+    it('never hands out a number above the ceiling either generation holds', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      let now = T0;
+      for (let round = 0; round < 40; round += 1) {
+        // Uneven steps, some of them longer than the reserve, with other changes between.
+        now += round % 7 === 0 ? HEARTBEAT_SEQ_RESERVE + 1 : 400_000;
+        if (round % 5 === 0) await store.putPairing(contractPairing({ localExpiresAtMs: round }));
+        if (round % 11 === 0) await reopen();
+        const seq = await store.nextHeartbeatSeq(now);
+        expect(seq).toBeLessThanOrEqual(Number(await ceilingOf()));
+        expect(seq).toBeLessThanOrEqual(Number(await ceilingOf(STATE_PREVIOUS_FILE)));
+      }
+    });
+
+    it('gives the numbers IdbStateStore gives when it writes the file every time', async () => {
+      const writes = await countWrites(0);
+      const a = await store.nextHeartbeatSeq(T0);
+      const b = await store.nextHeartbeatSeq(T0);
+      // Two writes for each number: this is what the reserve saves.
+      expect(writes()).toBe(4);
+      await reopen({ heartbeatSeqReserve: 0 });
+      const c = await store.nextHeartbeatSeq(1_700_000_000_000);
+      const d = await store.nextHeartbeatSeq(T0 + 50_000);
+      expect([a, b, c, d]).toEqual([T0, T0 + 1, T0 + 2, T0 + 50_000]);
+    });
+
+    it('starts again with a new registration, and a revocation leaves it alone', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      expect(await store.nextHeartbeatSeq(T0)).toBe(T0);
+      await store.markRevoked(AT);
+      expect(await store.nextHeartbeatSeq(5)).toBe(T0 + 1);
+      await store.replaceRegistration(REGISTRATION);
+      expect(await ceilingOf()).toBeUndefined();
+      expect(await store.nextHeartbeatSeq(5)).toBe(5);
+    });
+  });
+
+  describe('a state file that cannot be read', () => {
+    /** A registered store with an active version, then one more change, then closed. */
+    async function twoGenerations(): Promise<Record<string, unknown>> {
+      await store.replaceRegistration(REGISTRATION);
+      await store.activate(REGISTRATION_ID, contractManifest(1), AT);
+      const older = await snapshot(store);
+      await store.putStaging(contractStaging(contractManifest(2)));
+      await store.close();
+      return older;
+    }
+
+    const asideNames = async (): Promise<string[]> =>
+      (await directory.names()).filter((name) => name.startsWith(STATE_UNREADABLE_PREFIX));
+
+    it('starts with no state and says so on a first start', async () => {
+      expect(captured.names()).toEqual(['state_file_absent']);
+      expect(await snapshot(store)).toEqual({
+        registration: null,
+        active: null,
+        staging: null,
+        pairing: null,
+        errors: [],
+      });
+    });
+
+    it('falls back to the previous generation, keeps the bad file aside and logs both', async () => {
+      const older = await twoGenerations();
+      await damage(STATE_FILE);
+      captured.lines.length = 0;
+      store = await directory.open();
+
+      expect(captured.events()).toEqual([
+        expect.objectContaining({ event: 'state_file_unreadable', reason: 'checksum_mismatch' }),
+        expect.objectContaining({ event: 'state_previous_used', reason: 'checksum_mismatch' }),
+      ]);
+      // Still registered, with the state before the last change.
+      expect(await snapshot(store)).toEqual(older);
+      expect((await store.getRegistration())?.deviceToken).toBe(TOKEN);
+
+      const aside = await asideNames();
+      expect(aside).toHaveLength(1);
+      expect(aside[0]).toMatch(/^state\.json\.unreadable-\d{8}T\d{9}Z-file$/);
+      expect(await directory.mode(aside[0])).toBe(0o600);
+      // The recovered state is the state file again, so the next start is an ordinary one.
+      expect(await directory.recordsOnDisk()).toEqual(
+        await directory.recordsOnDisk(STATE_PREVIOUS_FILE),
+      );
+      captured.lines.length = 0;
+      await reopen();
+      expect(captured.names()).toEqual([]);
+      expect(await snapshot(store)).toEqual(older);
+    });
+
+    it.each([
+      ['cut short', 'length_mismatch', (bytes: Buffer) => bytes.subarray(0, bytes.length - 40)],
+      ['empty', 'no_header', () => Buffer.alloc(0)],
+      ['not a state file', 'bad_header', () => Buffer.from('{"registration":null}\n{}\n')],
+      [
+        'of a format version this build does not know',
+        'unknown_version',
+        (bytes: Buffer) =>
+          Buffer.from(bytes.toString('utf8').replace('"version":1', '"version":2')),
+      ],
+      [
+        'longer than what was written',
+        'length_mismatch',
+        (bytes: Buffer) => Buffer.concat([bytes, Buffer.from('x')]),
+      ],
+      [
+        'records that are not an object',
+        'not_an_object',
+        () => {
+          const good = encodeStateFile({});
+          const body = Buffer.from('[1,2]');
+          return Buffer.from(
+            good
+              .toString('utf8')
+              .replace('{}\n', '[1,2]\n')
+              .replace(/"bytes":\d+/, `"bytes":${body.length}`)
+              .replace(/"sha256":"[0-9a-f]+"/, `"sha256":"${sha256(body)}"`),
+          );
+        },
+      ],
+    ])('falls back when the file is %s (%s)', async (_what, reason, change) => {
+      const older = await twoGenerations();
+      const path = join(directory.dir, STATE_FILE);
+      await writeFile(path, change(await readFile(path)));
+      store = await directory.open();
+      expect(captured.events()).toContainEqual(
+        expect.objectContaining({ event: 'state_file_unreadable', reason }),
+      );
+      expect(await snapshot(store)).toEqual(older);
+    });
+
+    it('falls back when the state file is missing and the previous generation is there', async () => {
+      const older = await twoGenerations();
+      await rm(join(directory.dir, STATE_FILE));
+      store = await directory.open();
+      expect(captured.events()).toContainEqual(
+        expect.objectContaining({ event: 'state_previous_used', reason: 'missing' }),
+      );
+      expect(await snapshot(store)).toEqual(older);
+    });
+
+    it('starts empty only when neither file can be read, keeps both aside and says so', async () => {
+      await twoGenerations();
+      await damage(STATE_FILE);
+      await damage(STATE_PREVIOUS_FILE);
+      captured.lines.length = 0;
+      store = await directory.open();
+
+      expect(captured.names()).toEqual([
+        'state_file_unreadable',
+        'state_previous_unreadable',
+        'state_started_empty',
+      ]);
+      expect(await store.getRegistration()).toBeNull();
+      expect(await store.getActive()).toBeNull();
+      const aside = await asideNames();
+      expect(aside.map((name) => name.replace(/^.*-/, ''))).toEqual(['file', 'previous']);
+      // The files kept aside are never read again: a new start is a first start.
+      captured.lines.length = 0;
+      await reopen();
+      expect(captured.names()).toEqual(['state_file_absent']);
+      expect(await asideNames()).toEqual(aside);
+    });
+
+    it('does not bring back a registration that was replaced or revoked', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      await store.activate(REGISTRATION_ID, contractManifest(1), AT);
+      await store.markRevoked(AT);
+      await store.close();
+      await damage(STATE_FILE);
+      store = await directory.open();
+      // No previous generation to fall back to: the credential and the content stay dropped.
+      expect(captured.names()).toContain('state_started_empty');
+      expect(await store.getRegistration()).toBeNull();
+      expect(await store.getActive()).toBeNull();
+    });
+
+    it('keeps the heartbeat sequence increasing through a fallback', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      const seen = [await store.nextHeartbeatSeq(T0)];
+      await store.putPairing(contractPairing());
+      // Past the first ceiling, from the clock: the case a fallback could get wrong.
+      seen.push(await store.nextHeartbeatSeq(T0 + HEARTBEAT_SEQ_RESERVE + 10));
+      seen.push(await store.nextHeartbeatSeq(T0 + 2 * HEARTBEAT_SEQ_RESERVE + 5));
+      await store.close();
+      await damage(STATE_FILE);
+      store = await directory.open();
+      expect(captured.names()).toContain('state_previous_used');
+      // A clock that went back to nothing, so only the file can keep the order.
+      seen.push(await store.nextHeartbeatSeq(0));
+      seen.push(await store.nextHeartbeatSeq(0));
+      expect(seen).toEqual([...seen].sort((x, y) => x - y));
+      expect(new Set(seen).size).toBe(seen.length);
+    });
+
+    it('keeps only the newest files aside', async () => {
+      let tick = 0;
+      const now = () => new Date(Date.UTC(2026, 11, 1, 0, 0, (tick += 1)));
+      for (let round = 0; round < STATE_UNREADABLE_KEPT + 3; round += 1) {
+        await store.close();
+        await writeFile(join(directory.dir, STATE_FILE), `garbage ${round}`);
+        store = await directory.open({ now });
+        await store.replaceRegistration(REGISTRATION);
+      }
+      const aside = await asideNames();
+      expect(aside).toHaveLength(STATE_UNREADABLE_KEPT);
+      const last = await readFile(join(directory.dir, aside.at(-1) ?? ''), 'utf8');
+      expect(last).toBe(`garbage ${STATE_UNREADABLE_KEPT + 2}`);
+    });
+  });
+
+  describe('a record this build cannot use', () => {
+    /** Writes a state file by hand, as another build might have left it. */
+    async function plant(records: Record<string, unknown>): Promise<void> {
+      await store.close();
+      await writeFile(join(directory.dir, STATE_FILE), encodeStateFile(records), { mode: 0o600 });
+      captured.lines.length = 0;
+      store = await directory.open();
+    }
+
+    const NEWER_ACTIVE = { manifest: { schemaVersion: 99 }, activatedAt: AT };
+
+    it('reads as absent, is logged by name and kept aside, and leaves the rest readable', async () => {
+      await plant({
+        registration: REGISTRATION,
+        activeVersion: NEWER_ACTIVE,
+        heartbeatSeqReserved: 'NaN',
+        errors: [contractError(1)],
+      });
+      expect(captured.events()).toEqual([
+        expect.objectContaining({ event: 'state_record_unreadable', record: 'activeVersion' }),
+      ]);
+      // The device is still registered: one unusable record does not cost the pairing.
+      expect(await store.getRegistration()).toEqual(REGISTRATION);
+      expect(await store.getActive()).toBeNull();
+      expect(await store.getErrors()).toEqual([contractError(1)]);
+      expect(await store.nextHeartbeatSeq(5)).toBe(5);
+      const aside = (await directory.names()).filter((n) => n.startsWith(STATE_UNREADABLE_PREFIX));
+      expect(aside).toHaveLength(1);
+      expect(aside[0]).toMatch(/-copy$/);
+      expect(await directory.mode(aside[0])).toBe(0o600);
+    });
+
+    it('stays in the file until a change replaces it, so a newer build can read it again', async () => {
+      await plant({ registration: REGISTRATION, activeVersion: NEWER_ACTIVE, later: { a: 1 } });
+      await store.putPairing(contractPairing());
+      expect(await directory.recordsOnDisk()).toMatchObject({
+        activeVersion: NEWER_ACTIVE,
+        later: { a: 1 },
+      });
+      expect(await store.activate(REGISTRATION_ID, contractManifest(1), AT)).toBe(true);
+      expect(await store.getActive()).toEqual({ manifest: contractManifest(1), activatedAt: AT });
+      // A record this build has no name for is kept until a new registration clears everything.
+      expect(await directory.recordsOnDisk()).toMatchObject({ later: { a: 1 } });
+      await store.replaceRegistration(REGISTRATION);
+      expect(await directory.recordsOnDisk()).toEqual({ registration: REGISTRATION });
+    });
+
+    it('treats an unusable registration as none, as IdbStateStore does', async () => {
+      await plant({ registration: { registrationId: 'not-a-uuid' }, pairing: contractPairing() });
+      expect(captured.names()).toEqual(['state_record_unreadable']);
+      expect(await store.getRegistration()).toBeNull();
+      expect(await store.activate(REGISTRATION_ID, contractManifest(1), AT)).toBe(false);
+      await store.markRevoked(AT);
+      expect(await directory.recordsOnDisk()).toEqual({});
+    });
+  });
+
+  it('reads what an earlier supervisor wrote, byte for byte', () => {
+    // The format is a promise to devices in the field: a change to it needs a new version
+    // number and a reader for this one.
+    const bytes = encodeStateFile({ registration: { a: 'ü' }, heartbeatSeqReserved: 7 });
+    // The digest is what `shasum -a 256` gives for the second line without its line end.
+    const golden =
+      '{"format":"tinnox-player-state","version":1,"bytes":52,' +
+      '"sha256":"09b2da5941b94744f9d59014fd5da59f2d0ee4716845e71136284cf37a11c47e"}\n' +
+      '{"registration":{"a":"ü"},"heartbeatSeqReserved":7}\n';
+    expect(bytes.toString('utf8')).toBe(golden);
+    expect(decodeStateFile(Buffer.from(golden, 'utf8'))).toEqual({
+      kind: 'records',
+      records: { registration: { a: 'ü' }, heartbeatSeqReserved: 7 },
+    });
+  });
+});
+
+function sha256(bytes: Buffer): string {
+  // A second implementation of the digest would prove nothing more; Node's is the reference.
+  return createHash('sha256').update(bytes).digest('hex');
+}

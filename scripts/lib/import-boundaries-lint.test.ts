@@ -115,6 +115,7 @@ const SUPERVISOR =
   /apps\/player-supervisor imports only Node built-ins it needs on the device .* It opens no connection and starts no process/;
 const SUPERVISOR_HTTP =
   /The supervisor serves on loopback .*from node:http it takes createServer only/;
+const STATE_TESTING = /@tinnox\/player-state\/testing is for test files only/;
 const ROUTE = /A route file imports no other route file \(D6\)\. Move the shared code to a module/;
 const OUTSIDE_ROUTES =
   /Only apps\/api\/src\/app\.ts imports from routes\/ \(D6\)\. Import the shared/;
@@ -192,9 +193,19 @@ const ROWS: readonly {
   },
   {
     path: 'apps/player-web/src/fixture.ts',
-    // Nothing imports the device's supervisor: it is an app.
+    // Nothing imports the device's supervisor: it is an app. The contract suites of the stores
+    // import vitest, which must never reach the bundle.
+    forbidden: [
+      ['@tinnox/player-supervisor', APP],
+      ['@tinnox/player-state/testing', STATE_TESTING],
+    ],
+    // The route table is for the device build's client (step 9).
+    allowed: ['@tinnox/player-state', '@tinnox/player-state/state-routes'],
+  },
+  {
+    path: 'apps/player-web/src/platform/fixture.test.ts',
     forbidden: [['@tinnox/player-supervisor', APP]],
-    allowed: ['@tinnox/player-state'],
+    allowed: ['@tinnox/player-state', '@tinnox/player-state/testing', 'vitest'],
   },
   {
     path: 'apps/player-supervisor/src/fixture.ts',
@@ -210,12 +221,15 @@ const ROWS: readonly {
       ['undici', SUPERVISOR],
       ['react', SUPERVISOR],
       ['node:http', SUPERVISOR_HTTP],
+      ['@tinnox/player-state/testing', STATE_TESTING],
     ],
     allowed: [
       '@tinnox/player-state',
+      '@tinnox/player-state/state-routes',
       '@tinnox/contracts',
       'zod',
       'node:fs/promises',
+      'node:crypto',
       'node:stream',
       './guard.ts',
     ],
@@ -224,7 +238,13 @@ const ROWS: readonly {
     // Its tests send real requests, so they may use any Node module.
     path: 'apps/player-supervisor/src/fixture.test.ts',
     forbidden: [['@tinnox/domain', /apps\/player-supervisor may import only/]],
-    allowed: ['vitest', 'node:net', 'node:child_process', './test-http.test-support.ts'],
+    allowed: [
+      'vitest',
+      'node:net',
+      'node:child_process',
+      './test-http.test-support.ts',
+      '@tinnox/player-state/testing',
+    ],
   },
   {
     path: 'packages/delivery/src/fixture.ts',

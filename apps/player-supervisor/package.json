@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@tinnox/contracts": "*",
     "@tinnox/player-state": "*",
     "zod": "4.6.7"
   },

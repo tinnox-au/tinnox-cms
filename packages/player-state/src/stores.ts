@@ -1,37 +1,61 @@
 import type { Manifest, PlayerError } from '@tinnox/contracts';
 import type { ActiveVersion, PairingRecord, RegistrationRecord, StagingRecord } from './records.ts';
 
-/** Durable player state (IndexedDB in the browser, a fake in unit tests). */
+/**
+ * Durable player state: IndexedDB in the browser (apps/player-web/src/platform/idb-store.ts), a
+ * file the supervisor writes on the device (apps/player-supervisor/src/file-state-store.ts), a
+ * fake in unit tests. The contract suite of `@tinnox/player-state/testing` runs against the first
+ * two, so what is written here holds for both.
+ *
+ * Every method is applied whole or not at all, and what a method stored is read back after a
+ * restart. A record that no longer matches its schema reads as absent (null, or no errors).
+ * Whether a put of a record that does not match its schema is refused or stored is the
+ * implementation's choice; a getter never returns such a record.
+ */
 export interface StateStore {
   getRegistration(): Promise<RegistrationRecord | null>;
   /**
    * Stores a new registration and, in the same transaction, removes every
    * trace of the previous one (active and staging versions, pairing session,
-   * heartbeat sequence, errors).
+   * heartbeat sequence, errors). Rejects, and changes nothing, when the record does not match
+   * RegistrationRecordSchema.
    */
   replaceRegistration(registration: RegistrationRecord): Promise<void>;
-  /** Drops the credential and both versions, and marks the registration revoked. */
+  /**
+   * Drops the credential, both versions and the pairing session, and marks the registration
+   * revoked at `at`. A registration that is already revoked keeps its first time. The errors and
+   * the heartbeat sequence stay. With no registration stored there is still none afterwards.
+   */
   markRevoked(at: string): Promise<void>;
 
   getActive(): Promise<ActiveVersion | null>;
   getStaging(): Promise<StagingRecord | null>;
   putStaging(record: StagingRecord): Promise<void>;
+  /** Removes the staging record; nothing happens when there is none. */
   clearStaging(): Promise<void>;
   /**
    * Atomic activation: in ONE transaction, check that `registrationId` is still
-   * the stored, unrevoked registration, write the active version and remove the
-   * staging record. Returns false (and changes nothing) when the check fails.
+   * the stored, unrevoked registration and that the manifest is for its display, write the
+   * active version and remove the staging record. Returns false (and changes nothing) when the
+   * check fails.
    */
   activate(registrationId: string, manifest: Manifest, at: string): Promise<boolean>;
 
-  /** Returns a sequence number greater than every one returned before, across reloads. */
+  /**
+   * Returns a whole number greater than every one returned before, across reloads, and never
+   * less than the whole milliseconds of `nowMs` (so the sequence still moves forward if its
+   * stored floor is ever lost). Calls made at the same time get different numbers. A new
+   * registration starts the sequence again.
+   */
   nextHeartbeatSeq(nowMs: number): Promise<number>;
 
+  /** The stored errors; none when nothing is stored. */
   getErrors(): Promise<PlayerError[]>;
   putErrors(errors: readonly PlayerError[]): Promise<void>;
 
   getPairing(): Promise<PairingRecord | null>;
   putPairing(record: PairingRecord): Promise<void>;
+  /** Removes the pairing session; nothing happens when there is none. */
   clearPairing(): Promise<void>;
 }
 
