@@ -1,0 +1,408 @@
+/**
+ * The modals of dialogScans.test-support.tsx in the states their first scan does not reach (card
+ * CMS-47, FE-10 of the review of 2026-11-29): the write refused, the write whose answer was lost
+ * ("could not be confirmed"), the write held while it is on its way (`busy`), a bulk delete with a
+ * failure list, and an in-use refusal. Each scan opens the dialog of an existing entry of
+ * DIALOG_SCANS (its `element`, `serve` and `act`), does what a person does to send the write, and
+ * makes the endpoint fail as the state says, so the notice is the real one of the real dialog.
+ * dialogs.a11y.test.tsx makes the scans, with the rule set and frame of the first state.
+ *
+ * Which dialogs have these states is written here, not read from the source: the dialogs that
+ * send no write of their own (the pickers, the audit detail, the navigation drawer, the leave
+ * and discard questions) have no entry, and `DIALOG_WITHOUT_WRITE_STATES` says why, each.
+ */
+import { expect, vi } from 'vitest';
+import type { RenderResult } from 'vitest-browser-react';
+import { ApiRequestError } from './api/client.ts';
+import { api } from './api/index.ts';
+import { DIALOG_SCANS, type DialogScan } from './dialogScans.test-support.tsx';
+import { ID } from './lib/mediaLibrary.test-support.ts';
+
+type Screen = RenderResult;
+/** What a person does, after the dialog is open, to send the write. */
+type Step = (screen: Screen) => Promise<void>;
+
+/** The state a scan shows. */
+export type WriteState =
+  'refused' | 'unconfirmed' | 'held' | 'in use' | 'bulk failures' | 'bulk unconfirmed';
+
+/** One scan of a dialog in a state. */
+export interface DialogStateScan {
+  /** The scan's name in tests/a11y-allowlist.json, as `component: <name> (light)` or `(dark)`. */
+  readonly name: string;
+  /** The first-state scan of DIALOG_SCANS this one opens. */
+  readonly base: DialogScan;
+  readonly state: WriteState;
+  /** The endpoint the dialog calls: a scan whose send never reached it judges a form's own error. */
+  readonly endpoint: keyof typeof api;
+  /** Serves what the dialog reads and makes the write fail (or wait) as `state` says. */
+  readonly serve: () => void;
+  /** What a person does to send the write. */
+  readonly send: Step;
+  /** The wait that says the dialog shows the state. */
+  readonly shown: (screen: Screen) => Promise<void>;
+}
+
+const REFUSAL = new ApiRequestError({
+  status: 400,
+  code: 'bad_request',
+  message: 'The server did not accept this change.',
+  requestId: 'req_refused_0001',
+  fromApi: true,
+});
+
+const LOST = new ApiRequestError({
+  status: 500,
+  code: 'commit_outcome_unknown',
+  message: 'The server did not confirm the change.',
+  requestId: 'req_lost_0002',
+  fromApi: true,
+});
+
+/** The 409 of an object that something still uses, naming up to five users in `details`. */
+const inUse = (
+  code: 'schedule_in_use' | 'playlist_in_use',
+  message: string,
+  path: 'display' | 'schedule',
+  names: readonly string[],
+): ApiRequestError =>
+  new ApiRequestError({
+    status: 409,
+    code,
+    message,
+    details: names.map((name) => ({ path, message: name })),
+    requestId: 'req_in_use_0003',
+    fromApi: true,
+  });
+
+const click =
+  (name: string | RegExp): Step =>
+  async (screen) => {
+    await screen.getByRole('button', { name }).click();
+  };
+
+const fill =
+  (label: RegExp, text: string): Step =>
+  async (screen) => {
+    await screen.getByRole('textbox', { name: label }).fill(text);
+  };
+
+const inOrder =
+  (...steps: readonly Step[]): Step =>
+  async (screen) => {
+    for (const step of steps) await step(screen);
+  };
+
+/** What a dialog says when the write may or may not have gone through. */
+const UNCONFIRMED = /could not be confirmed|may or may not/i;
+
+/** The text of each assertive notice in the open dialog. */
+const alertTexts = (): string[] =>
+  [...document.querySelectorAll('dialog[open] [role="alert"]')].map((el) => el.textContent ?? '');
+
+/** The refusal's notice is on screen in the open dialog: an alert that is not the unconfirmed one. */
+const refusedShown: Step = async () => {
+  await expect
+    .poll(() => alertTexts().some((text) => text.trim() !== '' && !UNCONFIRMED.test(text)))
+    .toBe(true);
+};
+
+/** The unconfirmed notice is on screen in the open dialog. */
+const unconfirmedShown: Step = async () => {
+  await expect.poll(() => alertTexts().some((text) => UNCONFIRMED.test(text))).toBe(true);
+};
+
+/** The dialog holds: its `busy` is on, so Escape and the backdrop do nothing. */
+const heldShown: Step = async (screen) => {
+  await expect.element(screen.getByRole('dialog')).toHaveAttribute('aria-busy', 'true');
+};
+
+type Endpoint = (...args: never[]) => Promise<unknown>;
+export const endpointOf = (name: keyof typeof api) => vi.mocked(api[name] as Endpoint);
+
+/** A single write: what each dialog of this kind sends, and the endpoint it calls. */
+interface Write {
+  /** The `name` of the dialog's scan in DIALOG_SCANS. */
+  readonly scan: string;
+  readonly endpoint: keyof typeof api;
+  readonly send: Step;
+  /** A refusal the dialog shows in a form of its own, for the in-use state. */
+  readonly inUse?: ApiRequestError;
+}
+
+const ofScan = (name: string): DialogScan => {
+  const found = Object.values(DIALOG_SCANS)
+    .flatMap((entry) => entry.scans)
+    .find((scan) => scan.name === name);
+  if (found === undefined) throw new Error(`DIALOG_SCANS has no scan named "${name}"`);
+  return found;
+};
+
+const NAME = /^Name/;
+
+/** Every dialog that sends one write, by what it sends. */
+const WRITES: readonly Write[] = [
+  // ---- forms that create or change one thing ----
+  {
+    scan: 'new playlist dialog',
+    endpoint: 'createPlaylist',
+    send: inOrder(fill(NAME, 'Evening loop'), click('Create playlist')),
+  },
+  { scan: 'create app dialog', endpoint: 'createApp', send: click('Create app') },
+  {
+    scan: 'add alert address dialog',
+    endpoint: 'addAlertRecipient',
+    send: inOrder(fill(/^E-mail address/, 'night@example.com'), click('Add address')),
+  },
+  {
+    scan: 'new tag dialog',
+    endpoint: 'createTag',
+    send: inOrder(fill(NAME, 'Dinner'), click('Create tag')),
+  },
+  {
+    scan: 'edit tag dialog',
+    endpoint: 'patchTag',
+    send: inOrder(fill(NAME, 'Dinner'), click('Save tag')),
+  },
+  {
+    scan: 'new folder dialog',
+    endpoint: 'createFolder',
+    send: inOrder(fill(/^Folder name/, 'Winter'), click(/^Create folder/)),
+  },
+  {
+    scan: 'create schedule dialog',
+    endpoint: 'createSchedule',
+    send: inOrder(
+      fill(NAME, 'Weekend schedule'),
+      async (screen) => {
+        await screen.getByTestId('schedules-create-playlist').selectOptions(ID(8));
+      },
+      click('Create schedule'),
+    ),
+  },
+  {
+    scan: 'create layout dialog',
+    endpoint: 'createLayout',
+    send: inOrder(
+      fill(NAME, 'Menu and ticker'),
+      async (screen) => {
+        await screen.getByTestId('layouts-create-main').selectOptions(ID(8));
+        await screen.getByTestId('layouts-create-band').selectOptions(ID(9));
+      },
+      click('Create layout'),
+    ),
+  },
+  {
+    scan: 'change role dialog',
+    endpoint: 'patchMember',
+    send: inOrder(async (screen) => {
+      // The cards' radio buttons are visually hidden, so the browser cannot press them: press it
+      // as a click on the element, which is what pressing its card does.
+      const radio = screen.getByRole('radio', { name: /Viewer/ }).element();
+      if (radio instanceof HTMLElement) radio.click();
+    }, click('Make Viewer')),
+  },
+  {
+    scan: 'invite dialog',
+    endpoint: 'createInvite',
+    send: inOrder(
+      fill(NAME, 'Ned Newcomer'),
+      fill(/^Work e-mail/, 'ned@example.com'),
+      click('Request invite'),
+    ),
+  },
+  {
+    scan: 'change name dialog',
+    endpoint: 'patchMember',
+    send: inOrder(fill(NAME, 'Edwin Editor'), click('Save name')),
+  },
+  // ---- confirmations of one delete or removal ----
+  {
+    scan: 'delete tag dialog',
+    endpoint: 'deleteTag',
+    send: click('Delete tag'),
+  },
+  {
+    scan: 'delete schedule dialog',
+    endpoint: 'deleteSchedule',
+    send: click('Delete schedule'),
+    inUse: inUse('schedule_in_use', 'Two screens still show this schedule.', 'display', [
+      'Lobby',
+      'Reception',
+    ]),
+  },
+  { scan: 'delete layout dialog', endpoint: 'deleteLayout', send: click('Delete layout') },
+  { scan: 'delete app dialog', endpoint: 'deleteApp', send: click('Delete app') },
+  { scan: 'delete folder dialog', endpoint: 'deleteFolder', send: click('Delete folder') },
+  {
+    scan: 'delete file dialog (details page)',
+    endpoint: 'deleteMedia',
+    send: click('Delete file'),
+  },
+  { scan: 'delete screen dialog', endpoint: 'deleteDisplay', send: click('Delete screen') },
+  {
+    scan: 'remove alert address dialog',
+    endpoint: 'removeAlertRecipient',
+    send: click('Remove address'),
+  },
+  {
+    scan: 'sign out everywhere dialog',
+    endpoint: 'signOutMember',
+    send: click('Sign out everywhere'),
+  },
+  { scan: 'remove person dialog', endpoint: 'removeMember', send: click('Remove person') },
+  { scan: 'cancel invite dialog', endpoint: 'cancelInvite', send: click('Cancel invite') },
+];
+
+/** A write that is held: the answer never comes. */
+const held = (endpoint: keyof typeof api) => () => {
+  endpointOf(endpoint).mockReturnValue(new Promise<never>(() => undefined));
+};
+
+/** A write that fails with `error`. */
+const failing = (endpoint: keyof typeof api, error: ApiRequestError) => () => {
+  endpointOf(endpoint).mockRejectedValue(error);
+};
+
+const single = (write: Write, state: WriteState): DialogStateScan => {
+  const base = ofScan(write.scan);
+  const serve =
+    state === 'held'
+      ? held(write.endpoint)
+      : failing(
+          write.endpoint,
+          state === 'in use' ? (write.inUse ?? REFUSAL) : state === 'refused' ? REFUSAL : LOST,
+        );
+  return {
+    name: `${write.scan}, ${state}`,
+    base,
+    state,
+    endpoint: write.endpoint,
+    serve: () => {
+      base.serve?.();
+      serve();
+    },
+    send: write.send,
+    shown: state === 'held' ? heldShown : state === 'unconfirmed' ? unconfirmedShown : refusedShown,
+  };
+};
+
+/** Bulk deletes: two targets, the first refused and the second lost, or the first refused. */
+interface Bulk {
+  readonly scan: string;
+  readonly endpoint: keyof typeof api;
+  readonly send: Step;
+  /** The id of the first target, which the server refuses. */
+  readonly refusedId: string;
+  readonly refusal: ApiRequestError;
+}
+
+const BULKS: readonly Bulk[] = [
+  {
+    scan: 'delete playlists dialog',
+    endpoint: 'deletePlaylist',
+    send: click('Delete 2 playlists'),
+    refusedId: ID(8),
+    refusal: inUse('playlist_in_use', 'A schedule uses this playlist.', 'schedule', [
+      'Weekday schedule',
+    ]),
+  },
+  {
+    scan: 'delete media dialog',
+    endpoint: 'deleteMedia',
+    send: click('Delete 2 files'),
+    refusedId: ID(1),
+    refusal: REFUSAL,
+  },
+  {
+    scan: 'delete screens dialog',
+    endpoint: 'deleteDisplay',
+    send: async (screen) => {
+      await screen.getByTestId('screens-bulk-delete-confirm').click();
+    },
+    refusedId: ID(1),
+    refusal: REFUSAL,
+  },
+];
+
+const bulk = (write: Bulk, state: 'bulk failures' | 'bulk unconfirmed'): DialogStateScan => {
+  const base = ofScan(write.scan);
+  return {
+    name: `${write.scan}, ${state === 'bulk failures' ? 'failure list' : 'one answer lost'}`,
+    base,
+    state,
+    endpoint: write.endpoint,
+    serve: () => {
+      base.serve?.();
+      endpointOf(write.endpoint).mockImplementation(((id: string) =>
+        Promise.reject(
+          id === write.refusedId || state === 'bulk failures' ? write.refusal : LOST,
+        )) as Endpoint);
+    },
+    send: write.send,
+    shown: state === 'bulk failures' ? refusedShown : unconfirmedShown,
+  };
+};
+
+/**
+ * Every state scan: for each single write the refused, unconfirmed and held states (and in use
+ * where the dialog has a form of its own for it), for each bulk delete the failure list and the
+ * list with an answer lost.
+ */
+export const DIALOG_STATE_SCANS: readonly DialogStateScan[] = [
+  ...WRITES.flatMap((write) => [
+    single(write, 'refused'),
+    single(write, 'unconfirmed'),
+    single(write, 'held'),
+    ...(write.inUse === undefined ? [] : [single(write, 'in use')]),
+  ]),
+  ...BULKS.flatMap((write) => [bulk(write, 'bulk failures'), bulk(write, 'bulk unconfirmed')]),
+];
+
+/** The names of every state scan, as the allow-list names them (without the prefix). */
+export const DIALOG_STATE_SCAN_NAMES: readonly string[] = DIALOG_STATE_SCANS.flatMap((scan) => [
+  `${scan.name} (light)`,
+  `${scan.name} (dark)`,
+]);
+
+/**
+ * The scans of DIALOG_SCANS that have no state scan, each with why. dialogs.a11y.test.tsx fails
+ * a scan that is neither in DIALOG_STATE_SCANS nor here, so a new dialog says which it is.
+ * "Not scanned" marks a dialog that does write, or shows a failure, in a state no scan reaches
+ * yet (card CMS-47 lists them as still unscanned).
+ */
+export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
+  'form dialog':
+    'The kit sample: it sends nothing; the dialogs built on it are scanned in their states.',
+  'confirm dialog':
+    'The kit sample: it sends nothing; the dialogs built on it are scanned in their states.',
+  'load the current version dialog':
+    'A question after a 409 stale: it is the state, and sends nothing.',
+  'navigation drawer': 'Navigation, no write.',
+  'discard playlist changes dialog': 'A question, no write.',
+  'discard playlist changes dialog after a stale save': 'A question, no write.',
+  'leave without saving dialog': 'A question, no write.',
+  'leave while uploading dialog': 'A question, no write.',
+  'screen picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'playlist picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'schedule picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'layout picker dialog': 'A picker: it reads, and the page sends what is chosen.',
+  'audit event dialog': 'Shows one event, no write.',
+  'style guide: new playlist dialog': 'Development only; the real dialog is scanned in its states.',
+  'style guide: push to screens dialog': 'Development only.',
+  'style guide: add media dialog': 'Development only.',
+  'style guide: delete this file dialog':
+    'Development only; the real dialog is scanned in its states.',
+  'assign result dialog':
+    'Not scanned: the failure list of the assign result (patchDisplay refused).',
+  'tags dialog': 'Not scanned: the failure list of the tags it writes (patchMedia, patchDisplay).',
+  'move to folder dialog':
+    'Not scanned: the failure of the move (patchMedia) and of its new folder.',
+  'push dialog (plan)': 'Not scanned: the push dialog after a refused or lost push.',
+  'revoke player dialog':
+    'Not scanned: held (its `busy` prop); the page owns the write and its notice.',
+  'end pairing dialog (paired)': 'Not scanned: held (its `busy` prop); the page owns the write.',
+  'end pairing dialog (codes only)':
+    'Not scanned: held (its `busy` prop); the page owns the write.',
+  'add media dialog': 'Not scanned: an upload that failed (the queue entries of AddMediaDialog).',
+};

@@ -1145,7 +1145,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2438",
+      "source": "eslint.config.js:2440",
       "controls": [
         "B16"
       ],
@@ -1162,7 +1162,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2435",
+      "source": "eslint.config.js:2437",
       "controls": [
         "B4"
       ],
@@ -1677,7 +1677,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2321",
+      "source": "eslint.config.js:2323",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1864,17 +1864,6 @@
     },
     {
       "findings": [
-        "RES-63"
-      ],
-      "reason": "zoneBox copies layoutBoxes' arithmetic with nothing keeping them equal; a test entry such as @tinnox/player-web/layout-boxes in IMPORT_LAYERS would let the rendering properties call layoutBoxes (PD-4 of the group E review; card CMS-46).",
-      "owner": "Michael",
-      "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
-      "acceptedOn": "2026-11-30",
-      "source": "tests/e2e/support/rendering.test-support.ts:299",
-      "reviewBy": "2027-02-26"
-    },
-    {
-      "findings": [
         "RES-64"
       ],
       "reason": "TINY_ZONE, a dated exclusion of the rendering properties: text drawn about 1 px past its box, unreported, in a zone under 24 CSS px. Finer fitting in packages/app-render/src/fit.ts would let it go; not given a step.",
@@ -2028,7 +2017,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/dialogs.a11y.test.tsx:115",
+      "source": "apps/portal/src/dialogs.a11y.test.tsx:121",
       "reviewBy": "2027-02-26"
     },
     {
@@ -2241,11 +2230,11 @@
       "findings": [
         "RES-93"
       ],
-      "reason": "Accessibility coverage no step owns (FE-10 of the group E review): a dialog's refused, unconfirmed and busy states, Viewer and Editor page states, the widths between a phone and 1280 px, the Viewer walk in dark, and the one cheap case missing, a backdrop press on a dialog whose save is pending. Card CMS-47 is proposed.",
+      "reason": "Accessibility coverage still unscanned after card CMS-47 (FE-10 of the group E review): the widths between a phone and 1280 px for every width except 768 px, which is scanned on one page of each layout; the Viewer walk in dark; the screen details tabs other than Overview; the empty and error states of the pages; an editor page showing the stale or unconfirmed notice; NewBuildNotice with the unsaved-draft sentence (the plain notice is scanned in apps/portal/src/shellScreens.a11y.test.tsx); focus return from the stale confirm; and the dialogs listed with \"Not scanned\" in DIALOG_WITHOUT_WRITE_STATES (dialogStateScans.test-support.tsx).",
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pages.a11y.test.tsx:13",
+      "source": "apps/portal/src/pages.a11y.test.tsx:14",
       "reviewBy": "2027-02-26"
     },
     {
@@ -2325,7 +2314,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:337",
+      "source": "apps/portal/src/pageScans.test-support.tsx:399",
       "reviewBy": "2027-02-26"
     },
     {

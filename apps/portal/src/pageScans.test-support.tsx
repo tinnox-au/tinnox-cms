@@ -18,6 +18,8 @@ import type {
   SiteDto,
   TagDto,
 } from '@tinnox/contracts';
+import type { Role } from '@tinnox/contracts';
+import { permissionsOf } from '@tinnox/domain';
 import { vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
 import { api } from './api/index.ts';
@@ -35,7 +37,7 @@ import {
   tag,
 } from './dialogScans.test-support.tsx';
 import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
-import type { PagePath } from './routes.manifest.ts';
+import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
 
 const SITE: SiteDto = { id: ID(9), name: 'Main site', timezone: 'Australia/Melbourne' };
 
@@ -270,11 +272,64 @@ export interface PageScan {
    * things waits for one text from each, so it is not scanned as a skeleton (review of step 42).
    */
   readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
+  /**
+   * What shows for a role that sees less, where `ready` waits for a control only the others have
+   * (the media details page's "New folder"); `ready` when a role has none here.
+   */
+  readonly readyAs?: Partial<
+    Record<ScannedRole, (screen: PageLocators) => Locator | readonly Locator[]>
+  >;
 }
 
+/**
+ * The ways a page is scanned besides the first, an Owner at the frame's phone width (card CMS-47,
+ * FE-10): as an Editor or a Viewer, which see fewer controls and other notes, and at a width
+ * between a phone and a desktop, where a layout changes. Each is a scan of its own, named by it.
+ */
+export interface PageVariant {
+  /** The role the session has; an Owner when omitted. */
+  readonly role?: ScannedRole;
+  /** The viewport width in CSS pixels; the frame's own (a phone's) when omitted. */
+  readonly width?: number;
+}
+
+/** The roles scanned besides the Owner: the two that open the fewest pages. */
+export const SCANNED_ROLES = ['editor', 'viewer'] as const satisfies readonly Role[];
+export type ScannedRole = (typeof SCANNED_ROLES)[number];
+
+/** The mid width: wider than a phone's one-column layout, narrower than a desktop's sidebar. */
+export const MID_WIDTH = 768;
+
+/**
+ * The pages scanned at MID_WIDTH, one for each layout the portal has: the dashboard, a list, a
+ * list with the media grid, an editor, a details page with tabs, a form page and the settings.
+ * The other pages share these layouts, and the whole table takes a second suite's time.
+ */
+export const MID_WIDTH_PAGES = [
+  '/dashboard',
+  '/media',
+  '/playlists',
+  '/playlists/:id',
+  '/screens/:id',
+  '/screens/new',
+  '/settings',
+] as const satisfies readonly PagePath[];
+
+/** The pages of the route table a role can open: the others show the page of a role that may not. */
+export const pagesOpenTo = (role: Role): readonly PageEntry[] =>
+  PAGE_ROUTES.filter(
+    (entry) => !('permission' in entry) || permissionsOf(role).includes(entry.permission),
+  );
+
+const ROLE_WORDS = { editor: 'an Editor', viewer: 'a Viewer' } as const;
+
 /** The scan's name as the allow-list writes it after `component: `, in one colour scheme. */
-export const pageScanName = (scan: PageScan, scheme: 'light' | 'dark'): string =>
-  `page ${scan.name} (${scheme})`;
+export const pageScanName = (
+  scan: PageScan,
+  scheme: 'light' | 'dark',
+  variant: PageVariant = {},
+): string =>
+  `page ${scan.name}${variant.role === undefined ? '' : ` as ${ROLE_WORDS[variant.role]}`}${variant.width === undefined ? '' : ` at ${String(variant.width)} px`} (${scheme})`;
 
 const heading = (name: string | RegExp) => (screen: PageLocators) =>
   screen.getByRole('heading', { level: 1, name });
@@ -331,6 +386,13 @@ export const PAGE_SCANS = {
       screen.getByRole('heading', { name: 'Breakfast menu', level: 1 }),
       screen.getByRole('button', { name: 'New folder', disabled: false }),
     ],
+    // A Viewer has no "New folder"; the file's own facts are what the page shows them.
+    readyAs: {
+      viewer: (screen) => [
+        screen.getByRole('heading', { name: 'Breakfast menu', level: 1 }),
+        screen.getByRole('heading', { name: 'File details' }),
+      ],
+    },
   },
 
   '/apps': { at: '/apps', name: 'apps', ready: (screen) => screen.getByText('Clock 1') },
@@ -411,7 +473,27 @@ export const PAGE_SCANS = {
   '/*': { at: '/no-such-page', name: 'page not found', ready: heading('Page not found') },
 } satisfies { readonly [P in PagePath]: PageScan };
 
-/** Every page scan's name, in both schemes: what the allow-list check of shellScreens.a11y.test.tsx reads. */
-export const PAGE_SCAN_NAMES: readonly string[] = Object.values<PageScan>(PAGE_SCANS).flatMap(
-  (scan) => (['light', 'dark'] as const).map((scheme) => pageScanName(scan, scheme)),
-);
+const SCHEMES = ['light', 'dark'] as const;
+const scanOf = (path: PagePath): PageScan => PAGE_SCANS[path];
+
+/**
+ * Every page scan's name, in both schemes, including the Editor and Viewer scans and the scans at
+ * MID_WIDTH: what the allow-list check of shellScreens.a11y.test.tsx reads.
+ */
+export const PAGE_SCAN_NAMES: readonly string[] = [
+  ...Object.values<PageScan>(PAGE_SCANS).flatMap((scan) =>
+    SCHEMES.map((scheme) => pageScanName(scan, scheme)),
+  ),
+  ...SCANNED_ROLES.flatMap((role) =>
+    pagesOpenTo(role).flatMap((entry) =>
+      SCHEMES.map((scheme) => pageScanName(scanOf(entry.path), scheme, { role })),
+    ),
+  ),
+  // The list pages with a row ticked: the selection bar's scan (pages.a11y.test.tsx).
+  ...['playlists', 'screens', 'media library'].flatMap((name) =>
+    SCHEMES.map((scheme) => `page ${name}, rows selected (${scheme})`),
+  ),
+  ...MID_WIDTH_PAGES.flatMap((path) =>
+    SCHEMES.map((scheme) => pageScanName(scanOf(path), scheme, { width: MID_WIDTH })),
+  ),
+];

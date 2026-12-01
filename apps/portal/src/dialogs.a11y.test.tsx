@@ -21,6 +21,12 @@ import {
   usePortalDocument,
 } from './a11y.test-support.ts';
 import { DIALOG_SCANS, DIALOG_SCAN_NAMES, type DialogScan } from './dialogScans.test-support.tsx';
+import {
+  DIALOG_STATE_SCANS,
+  DIALOG_STATE_SCAN_NAMES,
+  DIALOG_WITHOUT_WRITE_STATES,
+  endpointOf,
+} from './dialogStateScans.test-support.tsx';
 import './styles/index.css';
 
 // Every endpoint is a mock that answers nothing until a scan's `serve` says what it reads.
@@ -166,6 +172,66 @@ describe('modals pass the axe scan and have a name (adoption plan 4.5, step 40)'
           }
         });
       }
+    }
+  }
+});
+
+describe('every dialog that writes is scanned in the states of a failed write (FE-10, card CMS-47)', () => {
+  it('scans no state under one name twice, and none under the name of a first-state scan', () => {
+    const names = DIALOG_STATE_SCANS.map((scan) => scan.name);
+    expect(names.length).toBe(new Set(names).size);
+    expect(DIALOG_STATE_SCAN_NAMES.length).toBe(names.length * SCHEMES.length);
+    expect(names.filter((name) => SCANS.some((scan) => scan.name === name))).toEqual([]);
+  });
+
+  it('every scan of DIALOG_SCANS has state scans, or says in DIALOG_WITHOUT_WRITE_STATES why not', () => {
+    const covered = new Set(DIALOG_STATE_SCANS.map((scan) => scan.base.name));
+    const excused = new Set(Object.keys(DIALOG_WITHOUT_WRITE_STATES));
+    expect(
+      SCANS.filter((scan) => !covered.has(scan.name) && !excused.has(scan.name)).map(
+        (scan) => scan.name,
+      ),
+      'these scans of DIALOG_SCANS have no state scan and no reason: add the dialog to WRITES or BULKS in apps/portal/src/dialogStateScans.test-support.tsx, or say in DIALOG_WITHOUT_WRITE_STATES why it has none',
+    ).toEqual([]);
+    expect(
+      [...excused].filter((name) => !SCANS.some((scan) => scan.name === name) || covered.has(name)),
+      'DIALOG_WITHOUT_WRITE_STATES names a scan that does not exist or that has state scans: remove the entry',
+    ).toEqual([]);
+  });
+
+  it('shows a refused, a lost, a held, a bulk and an in-use state', () => {
+    const states = new Set(DIALOG_STATE_SCANS.map((scan) => scan.state));
+    expect([...states].sort()).toEqual(
+      ['bulk failures', 'bulk unconfirmed', 'held', 'in use', 'refused', 'unconfirmed'].sort(),
+    );
+  });
+});
+
+describe('modals pass the axe scan in the states of a failed write (FE-10, card CMS-47)', () => {
+  for (const scheme of SCHEMES) {
+    for (const scan of DIALOG_STATE_SCANS) {
+      it(`${scan.name} (${scheme})`, async () => {
+        await emulateColorScheme(scheme);
+        scan.serve();
+        const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        try {
+          const screen = await render(scan.base.element());
+          if (scan.base.act !== undefined) await scan.base.act(screen);
+          await expect.element(screen.getByRole('dialog')).toBeVisible();
+          if (scan.base.ready !== undefined) {
+            await expect.element(scan.base.ready(screen)).toBeVisible();
+          }
+          await scan.send(screen);
+          // The write was sent: a form that stopped at its own check would show another notice.
+          await vi.waitFor(() => {
+            expect(endpointOf(scan.endpoint)).toHaveBeenCalled();
+          });
+          await scan.shown(screen);
+          await expectAccessible(`${scan.name} (${scheme})`, { dialogOpen: true });
+        } finally {
+          quiet.mockRestore();
+        }
+      });
     }
   }
 });

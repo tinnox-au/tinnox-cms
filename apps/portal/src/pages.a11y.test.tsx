@@ -10,11 +10,12 @@
  * Which pages exist is read from the route manifest (`PAGE_ROUTES`), not written here: a page
  * added to routes.manifest.ts without an entry in PAGE_SCANS fails typecheck, and fails the
  * coverage test below by its path.
- * States, roles and widths no scan reaches (FE-10, card CMS-47): residual RES-93 in
- * docs/security/controls.json.
+ * Also as an Editor and a Viewer, at 768 px (one page per layout) and with a row selected (CMS-47);
+ * what no scan reaches yet (FE-10): residual RES-93 in docs/security/controls.json.
  */
 import { createMemoryRouter, matchPath, RouterProvider } from 'react-router-dom';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { page } from 'vitest/browser';
 import { cleanup, render } from 'vitest-browser-react';
 import {
   emulateColorScheme,
@@ -25,12 +26,18 @@ import {
 import { apiClient } from './api/index.ts';
 import { routes } from './App.tsx';
 import {
+  MID_WIDTH,
+  MID_WIDTH_PAGES,
   PAGE_SCANS,
   PAGE_SCAN_NAMES,
   pageScanName,
+  pagesOpenTo,
+  SCANNED_ROLES,
   serveOrganisation,
   type PageScan,
+  type PageVariant,
 } from './pageScans.test-support.tsx';
+import { expectSelectionBarFits, PHONE_WIDTH } from './ui/selectionBar.test-support.ts';
 import { BUILD_META_NAME } from './lib/buildId.ts';
 import { ID } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES } from './routes.manifest.ts';
@@ -83,7 +90,45 @@ function SignedIn({ at }: { readonly at: string }) {
   );
 }
 
+/** The list pages that hold a SelectionBar, each with a row to tick. */
+const SELECTION_LISTS = [
+  { name: 'playlists', at: '/playlists', row: 'Playlist 8', checkbox: /^Select Playlist 8/ },
+  { name: 'screens', at: '/screens', row: 'Reception', checkbox: /^Select Reception/ },
+  {
+    name: 'media library',
+    at: '/media',
+    row: 'Breakfast menu',
+    checkbox: /^Select Breakfast menu/,
+  },
+] as const;
+
 let before = '';
+// The frame's own size, read when the file loads (see expectPhoneWidth in a11y.test-support.ts).
+const FRAME = { width: window.innerWidth, height: window.innerHeight };
+
+/** Opens a scan's page in the real frame, waits for its data and scans it as `variant`. */
+async function scanPage(
+  scan: PageScan,
+  scheme: (typeof SCHEMES)[number],
+  variant: PageVariant = {},
+): Promise<void> {
+  await emulateColorScheme(scheme);
+  vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor(variant.role ?? 'owner'));
+  if (variant.width !== undefined) await page.viewport(variant.width, 1024);
+  const screen = await render(
+    <SessionProvider>
+      <SignedIn at={scan.at} />
+    </SessionProvider>,
+  );
+  const ready =
+    (variant.role === undefined ? undefined : scan.readyAs?.[variant.role])?.(screen) ??
+    scan.ready(screen);
+  for (const locator of Array.isArray(ready) ? ready : [ready]) {
+    await expect.element(locator).toBeInTheDocument();
+  }
+  if (variant.width !== undefined) expect(window.innerWidth).toBe(variant.width);
+  await expectAccessible(pageScanName(scan, scheme, variant));
+}
 
 beforeEach(() => {
   before = window.location.href;
@@ -96,6 +141,7 @@ afterEach(async () => {
   // The page leaves first: a poll of the dashboard or the shell would otherwise read an endpoint
   // that was just reset and answers nothing.
   await cleanup();
+  await page.viewport(FRAME.width, FRAME.height);
   vi.resetAllMocks();
   window.history.replaceState(null, '', before);
 });
@@ -132,17 +178,76 @@ describe('routed pages pass the axe scan at a phone width (adoption plan step 42
       it(`${entry.path}: ${scan?.name ?? 'no scan'} (${scheme})`, async () => {
         expect(scan, `no scan for ${entry.path}`).toBeDefined();
         if (scan === undefined) return;
+        await scanPage(scan, scheme);
+      });
+    }
+  }
+
+  // Card CMS-47 (FE-10): the roles that see fewer controls, on each page they can open. A page
+  // behind a permission they lack shows the page of a role that may not, which the shell
+  // screens scan (shellScreens.a11y.test.tsx).
+  for (const role of SCANNED_ROLES) {
+    for (const scheme of SCHEMES) {
+      for (const entry of pagesOpenTo(role)) {
+        const scan = scanOf(entry.path);
+        it(`as ${role}, ${entry.path}: ${scan?.name ?? 'no scan'} (${scheme})`, async () => {
+          expect(scan, `no scan for ${entry.path}`).toBeDefined();
+          if (scan === undefined) return;
+          await scanPage(scan, scheme, { role });
+        });
+      }
+    }
+  }
+
+  it('the roles scanned open every page that no permission guards, and the guarded ones they may', () => {
+    const unguarded = PAGE_ROUTES.filter((entry) => !('permission' in entry)).map(
+      (entry) => entry.path,
+    );
+    for (const role of SCANNED_ROLES) {
+      const open = pagesOpenTo(role).map((entry) => entry.path);
+      expect(open).toEqual(expect.arrayContaining(unguarded));
+    }
+    // The Viewer cannot add a screen; the Editor can; neither manages people or alert addresses.
+    const viewer = pagesOpenTo('viewer').map((entry) => entry.path);
+    expect(viewer).not.toContain('/users');
+    expect(viewer).not.toContain('/settings/alerts');
+    expect(viewer).not.toContain('/screens/new');
+    const editor = pagesOpenTo('editor').map((entry) => entry.path);
+    expect(editor).not.toContain('/users');
+    expect(editor).not.toContain('/settings/alerts');
+    expect(editor).toContain('/screens/new');
+  });
+
+  // One page for each layout at a width between a phone's and a desktop's; the rest share them.
+  for (const scheme of SCHEMES) {
+    for (const path of MID_WIDTH_PAGES) {
+      const scan = scanOf(path);
+      it(`at ${String(MID_WIDTH)} px, ${path}: ${scan?.name ?? 'no scan'} (${scheme})`, async () => {
+        expect(scan, `no scan for ${path}`).toBeDefined();
+        if (scan === undefined) return;
+        await scanPage(scan, scheme, { width: MID_WIDTH });
+      });
+    }
+  }
+
+  // Card CMS-47 (FE-10): the bar of a list page with rows ticked, which no first-state scan shows.
+  // The viewport is set to a phone's, so the bar is the one a phone shows; it is scanned, and measured.
+  for (const scheme of SCHEMES) {
+    for (const list of SELECTION_LISTS) {
+      it(`${list.name} with a row selected: the selection bar (${scheme})`, async () => {
         await emulateColorScheme(scheme);
+        await page.viewport(PHONE_WIDTH, 896);
+        vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor('owner'));
         const screen = await render(
           <SessionProvider>
-            <SignedIn at={scan.at} />
+            <SignedIn at={list.at} />
           </SessionProvider>,
         );
-        const ready = scan.ready(screen);
-        for (const locator of Array.isArray(ready) ? ready : [ready]) {
-          await expect.element(locator).toBeInTheDocument();
-        }
-        await expectAccessible(pageScanName(scan, scheme));
+        await expect.element(screen.getByText(list.row).first()).toBeInTheDocument();
+        await screen.getByRole('checkbox', { name: list.checkbox }).click();
+        await expect.element(screen.getByRole('region', { name: /^Selected / })).toBeVisible();
+        expectSelectionBarFits(PHONE_WIDTH);
+        await expectAccessible(`page ${list.name}, a row selected (${scheme})`);
       });
     }
   }
