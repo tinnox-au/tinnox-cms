@@ -59,14 +59,13 @@ None.
 
 ## In review
 
-| Id | Card | Agreed | PR | Since |
-|---|---|---|---|---|
-| CMS-34 | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | Michael 30 Nov | #69 | 1 Dec |
+None.
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-34 | 1 Dec | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | #69 |
 | CMS-33 | 1 Dec | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | #68 |
 | CMS-43 | 29 Nov | Yodeck gap analysis: read-only walkthrough of the Unlimited trial vs TINNOX CMS, gaps by area and proposed work packages | #55 |
 | CMS-32 | 29 Nov | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | #62 |
@@ -321,6 +320,9 @@ from: CMS-30
 
 **Notes**
 - 24 Nov: Steps: 45 controls register and check:controls; 46 control ids in test titles; 47 AGENTS.md in its final form; 48 shortcut ledger. Step 47 also removes the AGENTS.md sentences earlier steps left in place.
+
+**Evidence**
+Pull request 69 merged on 1 December 2026 with every CI check green, End-to-end included; adoption plan section 6.7 records steps 45 to 48, the review and its fixes
 
 ### CMS-35
 from: CMS-27
