@@ -33,9 +33,10 @@ const CHILD = fileURLToPath(new URL('./state-kill.test-support.ts', import.meta.
 
 /**
  * The number of kills. 200 by default, which keeps this file under the slowest files of the unit
- * project; the plan's full count is `TINNOX_STATE_KILLS=1000` (about half a minute alone on a
- * laptop with eight workers, and more than a minute beside the rest of the suite or on a small
- * CI machine, which is why it is not the default).
+ * project; the plan's full count is `TINNOX_STATE_KILLS=1000`, which `npm run test:state-kills`
+ * sets (about half a minute alone on a laptop with eight workers, and more than a minute beside
+ * the rest of the suite or on a small CI machine, which is why it is not the default). No CI job
+ * runs the full count; the runs by hand are written down in the README of this workspace.
  */
 const KILLS = Number(process.env['TINNOX_STATE_KILLS'] ?? 200);
 const WORKERS = Math.max(1, Math.min(8, availableParallelism() - 1));

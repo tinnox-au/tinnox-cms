@@ -12,7 +12,7 @@
 // rejects and changes nothing. A record read from the file that no longer matches (a file written
 // by a newer build, then a return to this one) reads as absent, as in IdbStateStore, and stays
 // in the file until a change replaces it; at start each such record is logged by name and a copy
-// of the file is kept aside.
+// of the file is kept aside, once for each distinct content of those records.
 //
 // The heartbeat sequence. The player asks for a number every 15 seconds or so. Writing and
 // syncing the file each time would wear the storage for nothing, so the file holds a reserved
@@ -27,6 +27,13 @@
 // then count by one until the clock passes them. The server only compares them, so a jump means
 // nothing to it. Numbers come from the clock in milliseconds, so the reserve is a time: two small
 // writes an hour, and two after each restart, instead of one every heartbeat.
+//
+// The jumps add up. A restart that comes before the clock has passed the numbers starts above a
+// ceiling that was already ahead, and writes one a reserve further on: a supervisor restarted
+// every few minutes runs about one reserve further ahead of the clock each time. That is harmless
+// while the file lives, and a new registration starts the sequence again. It would matter only if
+// the ceiling were lost and the registration kept: the numbers from the clock would then be below
+// the last one the server took for as long as the lead was.
 import { UtcTimestampSchema, type Manifest, type PlayerError } from '@tinnox/contracts';
 import {
   ActiveVersionSchema,
@@ -40,6 +47,7 @@ import {
   type StagingRecord,
   type StateStore,
 } from '@tinnox/player-state';
+import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
 import type { z } from 'zod';
 import type { Log } from './log.ts';
 import {
@@ -123,7 +131,11 @@ export class FileStateStore implements StateStore {
    * generation both hold a ceiling at or above it.
    */
   #seqCovered = 0;
-  /** A write failed: the file holds the old state or the new one, and must be read again. */
+  /**
+   * A write failed: the file holds the old state or the new one, and must be read again. That
+   * read comes from the system's cache; after a failed sync it can show a change the storage
+   * does not hold (the README says what that means for the log).
+   */
   #unsure = false;
   #closed = false;
   #queue: Promise<void> = Promise.resolve();
@@ -153,15 +165,22 @@ export class FileStateStore implements StateStore {
     store.#seqLast = reservedOf(store.#records);
     store.#seqCovered = store.#seqLast;
 
-    let unusable = 0;
+    const unusable: string[] = [];
     for (const [name, schema] of RECORD_SCHEMAS) {
       const value = store.#records[name];
       if (value === undefined || value === null || schema.safeParse(value).success) continue;
       // The name only: a record may hold the device token.
       options.log('state_record_unreadable', { record: name });
-      unusable += 1;
+      unusable.push(name);
     }
-    if (unusable > 0) await file.keepCopy();
+    if (unusable.length > 0) {
+      // The record stays in the file until a change replaces it, so every start finds it again:
+      // one copy for each distinct content of the unusable records, not one for each start.
+      const records = store.#records;
+      await file.keepCopy((kept) =>
+        unusable.every((name) => JSON.stringify(kept[name]) === JSON.stringify(records[name])),
+      );
+    }
     return store;
   }
 
@@ -170,7 +189,15 @@ export class FileStateStore implements StateStore {
     const loaded = await this.#file.load();
     if (loaded.source === 'previous') {
       // Write the recovered state back as the state file, so the next start reads it there.
-      await this.#file.write(encodeStateFile(loaded.records), KEEP_PREVIOUS);
+      try {
+        await this.#file.write(encodeStateFile(loaded.records), KEEP_PREVIOUS);
+      } catch (error) {
+        // A full or failing data partition must not cost the device its state: the records are
+        // in memory and still in the previous generation, so the store goes on, reads answer,
+        // and the player can free space. The next change that is written makes the state file;
+        // until one is, each start falls back the same way.
+        this.#logWriteFailed(error);
+      }
     }
     this.#records = loaded.records;
     this.#text = JSON.stringify(loaded.records);
@@ -213,18 +240,23 @@ export class FileStateStore implements StateStore {
       await this.#file.write(encodeStateFile(records), options);
     } catch (error) {
       this.#unsure = true;
-      const code =
-        error instanceof Error && 'code' in error && typeof error.code === 'string'
-          ? error.code
-          : null;
-      this.#log('state_write_failed', {
-        error: error instanceof Error ? error.name : 'unknown',
-        code,
-      });
+      this.#logWriteFailed(error);
       throw error;
     }
     this.#records = records;
     this.#text = text;
+  }
+
+  /** The system's error code only (ENOSPC, EIO): a message could hold a path. */
+  #logWriteFailed(error: unknown): void {
+    const code =
+      error instanceof Error && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : null;
+    this.#log('state_write_failed', {
+      error: error instanceof Error ? error.name : 'unknown',
+      code,
+    });
   }
 
   #get<S extends z.ZodType>(name: string, schema: S): z.infer<S> | null {
@@ -318,12 +350,18 @@ export class FileStateStore implements StateStore {
 
   nextHeartbeatSeq(nowMs: number): Promise<number> {
     return this.#alone(async () => {
-      if (!Number.isFinite(nowMs)) throw new RangeError('nowMs must be a finite number');
+      // A number no clock gives is refused, not followed: the sequence never goes back, so it
+      // would stay there. The route refuses the same values before they reach this.
+      if (!Number.isFinite(nowMs) || nowMs < 0 || nowMs > HEARTBEAT_NOW_MAX_MS) {
+        throw new RangeError('nowMs must be a time in milliseconds');
+      }
+      // Only a file that holds such a ceiling gets here (the clock is bounded above). Rejecting
+      // keeps the promise that no number is handed out twice; a new registration starts again.
+      if (this.#seqLast >= Number.MAX_SAFE_INTEGER) {
+        throw new RangeError('the heartbeat sequence cannot go higher');
+      }
       // From the clock, above every number before it: still increases if the clock steps back.
-      const next = Math.min(
-        Math.max(this.#seqLast + 1, Math.floor(nowMs)),
-        Number.MAX_SAFE_INTEGER,
-      );
+      const next = Math.max(this.#seqLast + 1, Math.floor(nowMs));
       if (next > this.#seqCovered) {
         // The ceiling is in the file, and in its previous generation, before the number leaves
         // this function: the first write puts it in the file, the second writes the same

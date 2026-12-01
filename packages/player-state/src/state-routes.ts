@@ -30,6 +30,13 @@ export const STATE_PATH_PREFIX = `${LOCAL_PATH_PREFIX}state/`;
  */
 export const STATE_REQUEST_MAX_BYTES = 4 * 1024 * 1024;
 
+/**
+ * The largest clock value the heartbeat route takes, in milliseconds: the first moment of the year
+ * 3000. The number a store hands out is never less than the clock it is given, and never goes
+ * back, so one request with a number no clock gives would hold the sequence there for good.
+ */
+export const HEARTBEAT_NOW_MAX_MS = Date.UTC(3000, 0, 1);
+
 export type StateRouteMethod = 'GET' | 'PUT' | 'POST' | 'DELETE';
 
 export interface StateRouteDefinition {
@@ -105,7 +112,7 @@ export const STATE_ROUTES = {
   nextHeartbeatSeq: {
     method: 'POST',
     path: path('heartbeat-seq'),
-    request: z.object({ nowMs: z.number() }).strict(),
+    request: z.object({ nowMs: z.number().min(0).max(HEARTBEAT_NOW_MAX_MS) }).strict(),
     response: z
       .object({ seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) })
       .strict(),

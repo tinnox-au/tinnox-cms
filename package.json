@@ -33,6 +33,7 @@
     "test": "vitest run --project unit",
     "test:component": "vitest run --project component",
     "test:integration": "vitest run --project integration",
+    "test:state-kills": "TINNOX_STATE_KILLS=1000 vitest run --project unit apps/player-supervisor/src/state-file.kill.test.ts",
     "test:e2e": "npm run e2e -w @tinnox/tests",
     "audit": "tsx scripts/audit.ts",
     "check:controls": "tsx scripts/controls.ts",

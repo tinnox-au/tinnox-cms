@@ -1,7 +1,7 @@
 // FileStateStore: the shared StateStore contract, then what is its own: the file and its modes,
 // the one writer, the heartbeat ceiling, and a start from a file that cannot be read
-// (docs/linux-player-build-plan.md, section 2.4; step 7). The write protocol under failures and
-// kills is state-file.fault.test.ts.
+// (docs/linux-player-build-plan.md, section 2.4; step 7). The write protocol under failures is
+// state-file.fault.test.ts, and under a writer that is killed state-file.kill.test.ts.
 import { createHash } from 'node:crypto';
 import {
   chmod,
@@ -9,6 +9,7 @@ import {
   open,
   readFile,
   rm,
+  stat,
   symlink,
   writeFile,
   type FileHandle,
@@ -22,6 +23,7 @@ import {
   contractStaging,
   describeStateStoreContract,
 } from '@tinnox/player-state/testing';
+import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { HEARTBEAT_SEQ_RESERVE, type FileStateStore } from './file-state-store.ts';
 import {
@@ -154,6 +156,36 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
         ]);
       } finally {
         sync.mockRestore();
+      }
+    });
+
+    it('syncs the data directory when it makes the state directory in it, and only then', async () => {
+      // The name of the state directory is held by the data directory: no write of the state
+      // file would put it on the storage.
+      const other = await makeStateDirectory();
+      const probe = await open(join(other.dataDir, 'probe'), 'w');
+      const prototype = Object.getPrototypeOf(probe) as FileHandle;
+      await probe.close();
+      const synced: number[] = [];
+      const real = prototype.sync;
+      const sync = vi.spyOn(prototype, 'sync').mockImplementation(async function (
+        this: FileHandle,
+      ) {
+        synced.push((await this.stat()).ino);
+        return real.call(this);
+      });
+      try {
+        const first = await other.open();
+        expect(synced).toEqual([(await stat(other.dataDir)).ino]);
+        await first.close();
+        // A later start made nothing, so it syncs nothing: it also has to work on a data
+        // partition that can no longer be written.
+        const second = await other.open();
+        expect(synced).toHaveLength(1);
+        await second.close();
+      } finally {
+        sync.mockRestore();
+        await other.remove();
       }
     });
 
@@ -432,6 +464,46 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(await ceilingOf()).toBeUndefined();
       expect(await store.nextHeartbeatSeq(5)).toBe(5);
     });
+
+    it('refuses a clock value no clock gives, and is not moved by it', async () => {
+      const writes = await countWrites();
+      for (const nowMs of [
+        -1,
+        HEARTBEAT_NOW_MAX_MS + 1,
+        Number.MAX_SAFE_INTEGER,
+        1e300,
+        Number.POSITIVE_INFINITY,
+      ]) {
+        await expect(store.nextHeartbeatSeq(nowMs), String(nowMs)).rejects.toThrow(RangeError);
+      }
+      expect(writes()).toBe(0);
+      // The sequence is where the clock is, not where one of those would have put it.
+      expect(await store.nextHeartbeatSeq(T0)).toBe(T0);
+      expect(await store.nextHeartbeatSeq(HEARTBEAT_NOW_MAX_MS)).toBe(HEARTBEAT_NOW_MAX_MS);
+    });
+
+    it('rejects instead of handing out a number twice when the sequence cannot go higher', async () => {
+      // Only a file can bring the sequence here: the clock is bounded far below it.
+      await store.close();
+      await writeFile(
+        join(directory.dir, STATE_FILE),
+        encodeStateFile({
+          registration: REGISTRATION,
+          heartbeatSeqReserved: Number.MAX_SAFE_INTEGER - 1,
+        }),
+        { mode: 0o600 },
+      );
+      store = await directory.open();
+      expect(await store.nextHeartbeatSeq(T0)).toBe(Number.MAX_SAFE_INTEGER);
+      await expect(store.nextHeartbeatSeq(T0)).rejects.toThrow(RangeError);
+      // Not after a restart either: the ceiling in the file says the last number may be out.
+      await reopen();
+      await expect(store.nextHeartbeatSeq(T0)).rejects.toThrow(RangeError);
+      // The store still works, and a new registration starts the sequence again.
+      expect(await store.getRegistration()).toEqual(REGISTRATION);
+      await store.replaceRegistration(REGISTRATION);
+      expect(await store.nextHeartbeatSeq(T0)).toBe(T0);
+    });
   });
 
   describe('a state file that cannot be read', () => {
@@ -592,6 +664,41 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(new Set(seen).size).toBe(seen.length);
     });
 
+    it('starts from the previous generation even when it cannot write it back', async () => {
+      const older = await twoGenerations();
+      await damage(STATE_FILE);
+      captured.lines.length = 0;
+      // A data partition that is full: every write fails until there is room again.
+      let full = true;
+      const onWriteStep = (): void => {
+        if (full) throw Object.assign(new Error('injected: no space'), { code: 'ENOSPC' });
+      };
+      store = await directory.open({ onWriteStep });
+      expect(captured.events()).toEqual([
+        expect.objectContaining({ event: 'state_file_unreadable' }),
+        expect.objectContaining({ event: 'state_previous_used' }),
+        expect.objectContaining({ event: 'state_write_failed', code: 'ENOSPC' }),
+      ]);
+      // Still registered and still playing: the reads answer from the recovered state.
+      expect(await snapshot(store)).toEqual(older);
+      await expect(store.putPairing(contractPairing())).rejects.toThrow('injected: no space');
+      expect(await snapshot(store)).toEqual(older);
+
+      // A start meanwhile falls back the same way: nothing was lost by going on.
+      await store.close();
+      store = await directory.open({ onWriteStep });
+      expect(await snapshot(store)).toEqual(older);
+
+      // With room again the next change is written, and the start after it is an ordinary one.
+      full = false;
+      await store.putPairing(contractPairing());
+      expect(await directory.recordsOnDisk()).toMatchObject({ pairing: contractPairing() });
+      captured.lines.length = 0;
+      await reopen();
+      expect(captured.names()).toEqual([]);
+      expect(await snapshot(store)).toEqual({ ...older, pairing: contractPairing() });
+    });
+
     it('keeps only the newest files aside', async () => {
       let tick = 0;
       const now = () => new Date(Date.UTC(2026, 11, 1, 0, 0, (tick += 1)));
@@ -619,6 +726,12 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
 
     const NEWER_ACTIVE = { manifest: { schemaVersion: 99 }, activatedAt: AT };
 
+    /** The names of the files kept aside of one kind, oldest first. */
+    const asideOf = async (what: 'file' | 'copy'): Promise<string[]> =>
+      (await directory.names()).filter(
+        (name) => name.startsWith(STATE_UNREADABLE_PREFIX) && name.endsWith(`-${what}`),
+      );
+
     it('reads as absent, is logged by name and kept aside, and leaves the rest readable', async () => {
       await plant({
         registration: REGISTRATION,
@@ -638,6 +751,59 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(aside).toHaveLength(1);
       expect(aside[0]).toMatch(/-copy$/);
       expect(await directory.mode(aside[0])).toBe(0o600);
+    });
+
+    it('keeps one copy while the record stays the same, however often the supervisor starts', async () => {
+      let tick = 0;
+      const now = () => new Date(Date.UTC(2026, 11, 1, 0, 0, (tick += 1)));
+      await plant({ registration: REGISTRATION, activeVersion: NEWER_ACTIVE });
+      for (let start = 0; start < STATE_UNREADABLE_KEPT + 2; start += 1) {
+        // The file changes between starts (each first number writes a new ceiling); the record
+        // this build cannot use does not.
+        await store.nextHeartbeatSeq(T0);
+        captured.lines.length = 0;
+        await reopen({ now });
+        expect(captured.names()).toEqual(['state_record_unreadable']);
+      }
+      expect(await asideOf('copy')).toHaveLength(1);
+
+      // Another content of the record is another copy.
+      await plant({
+        registration: REGISTRATION,
+        activeVersion: { ...NEWER_ACTIVE, activatedAt: '2026-11-15T00:00:00.000Z' },
+      });
+      expect(await asideOf('copy')).toHaveLength(2);
+    });
+
+    it('never lets the copies push out a file that could not be read', async () => {
+      let tick = 0;
+      const now = () => new Date(Date.UTC(2026, 11, 1, 0, 0, (tick += 1)));
+      // The evidence of a damaged file: a state file that failed its checks, kept aside.
+      await store.close();
+      await writeFile(join(directory.dir, STATE_FILE), 'garbage');
+      store = await directory.open({ now });
+      expect(await asideOf('file')).toHaveLength(1);
+
+      // Then more distinct copies than are kept.
+      for (let round = 0; round < STATE_UNREADABLE_KEPT + 2; round += 1) {
+        await store.close();
+        await writeFile(
+          join(directory.dir, STATE_FILE),
+          encodeStateFile({ activeVersion: { ...NEWER_ACTIVE, round } }),
+          { mode: 0o600 },
+        );
+        store = await directory.open({ now });
+      }
+      const copies = await asideOf('copy');
+      expect(copies).toHaveLength(STATE_UNREADABLE_KEPT);
+      // The newest copies are the ones kept.
+      const last = decodeStateFile(await readFile(join(directory.dir, copies.at(-1) ?? '')));
+      expect(last).toMatchObject({
+        records: { activeVersion: { round: STATE_UNREADABLE_KEPT + 1 } },
+      });
+      const evidence = await asideOf('file');
+      expect(evidence).toHaveLength(1);
+      expect(await readFile(join(directory.dir, evidence[0] ?? ''), 'utf8')).toBe('garbage');
     });
 
     it('stays in the file until a change replaces it, so a newer build can read it again', async () => {

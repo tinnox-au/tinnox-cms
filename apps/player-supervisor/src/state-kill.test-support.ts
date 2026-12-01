@@ -1,4 +1,4 @@
-// The kill test of the state file (state-file.fault.test.ts): a child process that writes
+// The kill test of the state file (state-file.kill.test.ts): a child process that writes
 // generations of state as fast as it can, and what the test and the child share so that the test
 // can tell, after it killed the child, which generation the file holds.
 //

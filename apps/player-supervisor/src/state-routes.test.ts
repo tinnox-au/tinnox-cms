@@ -10,6 +10,7 @@ import {
   type StateStore,
 } from '@tinnox/player-state';
 import {
+  HEARTBEAT_NOW_MAX_MS,
   STATE_PATH_PREFIX,
   STATE_REQUEST_MAX_BYTES,
   STATE_RESET_ROUTE,
@@ -377,6 +378,31 @@ describe('the state routes', () => {
       }
       expect((await file.getRegistration())?.deviceToken).toBe(TOKEN);
       expect((await file.getActive())?.manifest).toEqual(contractManifest(1));
+    });
+
+    it('refuses a clock value no clock gives, so one request cannot hold the heartbeat sequence', async () => {
+      await registeredAndPlaying();
+      const bodies = [
+        asciiJson({ nowMs: -1 }),
+        asciiJson({ nowMs: HEARTBEAT_NOW_MAX_MS + 1 }),
+        asciiJson({ nowMs: Number.MAX_SAFE_INTEGER }),
+        // Numbers JSON can write and a clock cannot give; the second parses as infinity.
+        '{"nowMs":1e300}',
+        '{"nowMs":1e999}',
+      ];
+      for (const body of bodies) {
+        const response = await send('nextHeartbeatSeq', body);
+        expect([response.status, errorOf(response)], body).toEqual([400, 'invalid_request']);
+      }
+      // The next number is where the clock is, and the one after it is above it.
+      const now = 1_800_000_000_000;
+      const first = await send('nextHeartbeatSeq', asciiJson({ nowMs: now }));
+      expect(JSON.parse(bodyText(first))).toEqual({ seq: now });
+      const second = await send('nextHeartbeatSeq', asciiJson({ nowMs: now }));
+      expect(JSON.parse(bodyText(second))).toEqual({ seq: now + 1 });
+      // The largest value the route takes is still a number the answer can carry.
+      const last = await send('nextHeartbeatSeq', asciiJson({ nowMs: HEARTBEAT_NOW_MAX_MS }));
+      expect(JSON.parse(bodyText(last))).toEqual({ seq: HEARTBEAT_NOW_MAX_MS });
     });
 
     it('refuses a body on a route that takes none, and one larger than a state body may be', async () => {

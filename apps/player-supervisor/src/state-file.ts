@@ -6,7 +6,8 @@
 //   state.json                 the current state
 //   state.json.previous        the state before the last change (see "The previous generation")
 //   state.json.tmp, *.tmp      a write in progress; removed at start
-//   state.json.unreadable-...  a file that could not be read, kept for a person to look at
+//   state.json.unreadable-...  a file that could not be read, or a copy of one that holds a
+//                              record this build cannot use, kept for a person to look at
 //
 // The format is two lines. The first is a small JSON header with the length and the SHA-256 of
 // the second, which is the records as one JSON object. A file that is cut short, has a changed
@@ -45,7 +46,7 @@ import {
   rm,
   type FileHandle,
 } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Log } from './log.ts';
 
 export const STATE_FILE = 'state.json';
@@ -56,8 +57,13 @@ export const STATE_TEMP_FILE = `${STATE_FILE}${STATE_TEMP_SUFFIX}`;
 const PREVIOUS_TEMP_FILE = `${STATE_PREVIOUS_FILE}${STATE_TEMP_SUFFIX}`;
 /** A file that could not be read is kept under this prefix and the time it was found. */
 export const STATE_UNREADABLE_PREFIX = `${STATE_FILE}.unreadable-`;
-/** How many unreadable files are kept; the oldest are removed. */
+/**
+ * How many files that could not be read are kept, and, counted apart, how many copies of a file
+ * with a record this build cannot use; the oldest of each are removed.
+ */
 export const STATE_UNREADABLE_KEPT = 4;
+/** The end of the name of a copy (StateFile.keepCopy). */
+const COPY_SUFFIX = '-copy';
 
 const DIRECTORY_MODE = 0o700;
 const FILE_MODE = 0o600;
@@ -210,6 +216,16 @@ async function ignoreMissing(action: Promise<unknown>): Promise<void> {
   }
 }
 
+/** Syncs a directory, so the names in it (a new file, a rename) are on the storage. */
+async function syncDirectory(path: string): Promise<void> {
+  const directory = await open(path, 'r');
+  try {
+    await directory.sync();
+  } finally {
+    await directory.close();
+  }
+}
+
 /**
  * One state directory. It has no queue of its own: FileStateStore calls `load` and `write` one
  * at a time, and nothing else writes to the directory.
@@ -235,14 +251,20 @@ export class StateFile {
    */
   static async open(dir: string, options: StateFileOptions): Promise<StateFile> {
     const file = new StateFile(dir, options);
+    let made = true;
     try {
       await mkdir(dir, { mode: DIRECTORY_MODE });
     } catch (error) {
       if (errorCode(error) !== 'EEXIST') throw error;
+      made = false;
     }
     // lstat: a link in place of the directory is refused, not followed.
     const info = await lstat(dir);
     if (!info.isDirectory()) throw new Error('the state directory is not a directory');
+    // The directory's own name is held by its parent: every write syncs this directory, and
+    // none would put its name on the storage. Only when it was made here, so a start on a data
+    // partition that can no longer be written still reads the state.
+    if (made) await syncDirectory(dirname(dir));
     if ((info.mode & 0o777) !== DIRECTORY_MODE) {
       await chmod(dir, DIRECTORY_MODE);
       options.log('state_mode_corrected', { what: 'directory' });
@@ -286,13 +308,26 @@ export class StateFile {
     return `${STATE_UNREADABLE_PREFIX}${stamp}-${what}`;
   }
 
-  /** Removes the oldest files kept aside, so a device that fails often does not fill its disk. */
-  async #pruneAside(): Promise<void> {
-    const kept = (await readdir(this.#dir))
-      .filter((name) => name.startsWith(STATE_UNREADABLE_PREFIX))
+  /** The names of the files kept aside, oldest first: the copies, or the files that were moved. */
+  async #asideNames(copies: boolean): Promise<string[]> {
+    return (await readdir(this.#dir))
+      .filter(
+        (name) => name.startsWith(STATE_UNREADABLE_PREFIX) && name.endsWith(COPY_SUFFIX) === copies,
+      )
       .sort();
-    for (const name of kept.slice(0, Math.max(0, kept.length - STATE_UNREADABLE_KEPT))) {
-      await rm(this.#path(name), { force: true, recursive: true });
+  }
+
+  /**
+   * Removes the oldest files kept aside, so a device that fails often does not fill its disk.
+   * The copies are counted apart from the files that could not be read, so a copy never pushes
+   * out the evidence of a damaged file.
+   */
+  async #pruneAside(): Promise<void> {
+    for (const copies of [false, true]) {
+      const kept = await this.#asideNames(copies);
+      for (const name of kept.slice(0, Math.max(0, kept.length - STATE_UNREADABLE_KEPT))) {
+        await rm(this.#path(name), { force: true, recursive: true });
+      }
     }
   }
 
@@ -301,11 +336,29 @@ export class StateFile {
     await this.#pruneAside();
   }
 
+  /** The records of a copy kept before, to compare with only; null when it cannot be read. */
+  async #recordsOfCopy(name: string): Promise<StateRecords | null> {
+    try {
+      const info = await lstat(this.#path(name));
+      if (!info.isFile() || info.size > STATE_FILE_MAX_BYTES) return null;
+      const decoded = decodeStateFile(await readFile(this.#path(name)));
+      return decoded.kind === 'records' ? decoded.records : null;
+    } catch {
+      return null;
+    }
+  }
+
   /**
    * Keeps a copy of the state file aside, for a file that could be read but holds a record this
-   * build cannot use. The file itself stays in place.
+   * build cannot use. The file itself stays in place, so every start finds the record again:
+   * no copy is made when `alreadyKept` says a copy kept before holds the same, or a device that
+   * restarts often would write one at each start.
    */
-  async keepCopy(): Promise<void> {
+  async keepCopy(alreadyKept: (records: StateRecords) => boolean): Promise<void> {
+    for (const name of await this.#asideNames(true)) {
+      const kept = await this.#recordsOfCopy(name);
+      if (kept !== null && alreadyKept(kept)) return;
+    }
     const target = this.#path(this.#asideName('copy'));
     await ignoreMissing(copyFile(this.#path(STATE_FILE), target));
     await ignoreMissing(chmod(target, FILE_MODE));
@@ -401,14 +454,7 @@ export class StateFile {
 
       await this.#step('rename', () => rename(temp, current));
       this.#current = true;
-      await this.#step('sync-directory', async () => {
-        const directory = await open(this.#dir, 'r');
-        try {
-          await directory.sync();
-        } finally {
-          await directory.close();
-        }
-      });
+      await this.#step('sync-directory', () => syncDirectory(this.#dir));
     } catch (error) {
       // What is left behind (the temporary file, a half-made link) is removed by the next write
       // or the next start; nothing reads it meanwhile.
