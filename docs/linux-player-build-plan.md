@@ -1,0 +1,232 @@
+# Linux player for the Raspberry Pi: build plan (option A)
+
+Date: 2026-12-01. Tree: `27bb2a6` (`main`). Status: Michael decided L1 to L7 on 1 December 2026 (section 3). Nothing in this plan is built, and DEC-36 in the register is still a draft until step 1. Board card: CMS-42.
+
+This plan builds the dedicated Linux player as option A of DEC-36: the existing browser player (`apps/player-web`) runs in a Chromium kiosk inside a TINNOX device image, and a small supervisor service on the device owns everything that must survive a power cut. DEC-36 itself is still a draft outside `main` (section 2), so step 1 of this plan is to decide and merge it.
+
+## How to read this page
+
+- A **step** is one pull request. A **test** (T1 to T5) is hands-on work on the Pi with no code; each test names its pass condition.
+- **Size** is S (under a day of agent work plus review), M (one to two days) or L (three or more).
+- **Model** is the model that builds the step, chosen by difficulty: Sonnet for mechanical work, Opus for ordinary work, Fable for the hard pieces. Who reviews each step, and why, is in the routing table at the end of section 4.
+- **Hands** says whether Michael has to do something at the Pi.
+- Paths under "Where" that do not exist yet are proposals.
+
+### What was and was not verified
+
+- Read: the player source (`apps/player-web/src`), the player routes of the API (`apps/api/src/routes/player.ts`), Epic F and Epic K of `docs/implementation-backlog.md`, the offline, update and monitoring tests of `docs/acceptance-tests.md`, `docs/deployment-plan-2026-11-24.md`, the board, the round 1 Pi report (CMS-4), and the DEC-36 draft in the main checkout.
+- **Not run:** nothing was built, booted or measured for this plan. Every statement about Raspberry Pi OS, the kiosk compositor, Chromium flags and image tools is from general knowledge and is marked **unverified** where it matters. Step 2 exists to settle them on the real device.
+- Not read: the CM5 documentation. Everything about the CM5 is carried over from DEC-20 and Epic F.
+
+---
+
+## 0. Summary
+
+**The goal.** A Raspberry Pi that TINNOX flashes, mounts behind a screen and never visits again: it starts by itself, plays through network loss, comes back after a power cut with its pairing and media intact, and recovers from a hung browser.
+
+**Where we are.** The browser player passed eight of nine checks on a Pi 5 in round 1 (CMS-4, 26 to 28 November 2026). Power cuts failed: in 2 of 5 cuts the screen needed a visit. Everything around the browser was set up by hand.
+
+**The design in one paragraph.** Chromium shows the same player code as today, loaded from the device itself instead of from the player hostname. The player's two storage adapters are swapped: pairing, credential and the active publication go to a small file the supervisor writes atomically, and media goes to plain files on a data partition. Chromium's own profile holds nothing that matters and is thrown away at every start. The operating system is read-only. A watchdog restarts the browser, and then the device, when the player stops reporting that it is alive.
+
+**The plan in one paragraph.** Phase 0 decides DEC-36 and runs two hardware tests that need no code. Phase 1 builds the device image around the player as it is today (steps 2 to 4). Phase 2 builds the supervisor and moves the durable state out of the browser (steps 5 to 12), and ends with the 20-power-cut test. Phase 3 makes the device ready for a site nobody visits: images built in CI, first-boot setup, remote player updates, the clock, and the CM5 (steps 13 to 17). Phase 4 lists what comes later, each with its own plan.
+
+**Three things changed since the discussion on 1 December 2026.**
+
+1. **The refactor no longer blocks player changes.** Groups E and F of the Poteto plan merged on 1 December 2026 (CMS-33, CMS-34), including the steps that touched `apps/player-web`. The player adapters of step 9 can be built as soon as phase 2 starts.
+2. **The power-cut test moves from "before the design" to "acceptance of phase 2".** The round 1 report shows two separate reasons to take storage away from the browser. Chromium decides by itself whether stored media may be evicted (it answered no on 26 November and yes on 28 November). And after cut 5 its storage folder for the player was missing at start-up. Supervisor-owned storage is needed for the first reason alone, so the test no longer decides the design; it proves the result.
+3. **The image tool is chosen in phase 1, not phase 3.** A separate data partition has to exist when the image is made: a setup script cannot shrink a root file system that has already grown to fill the card. So the first image step is a short spike that picks the tool (step 2).
+
+---
+
+## 1. Evidence from round 1
+
+From the CMS-4 report (https://claude.ai/artifact/JadWJ7VHzjPtu2vfVBDEUB). The test plan itself is on the unmerged branch `docs/cms-4-pi5-hardware-test`; step 1 brings it into `main`.
+
+| Finding | What it means for this plan |
+|---|---|
+| Test device: Pi 5 8 GB, Kingston 64 GB microSD, Wi-Fi, Raspberry Pi OS with desktop (Debian 13), Chromium 156 | The image moves to the Lite system; eMMC and Ethernet are untested |
+| H.264 in one zone passed at every size up to 4K: at most 0.19 % dropped frames, peak 58.2 °C, no throttling | Video in Chromium is good enough for one zone. Two to four zones are untested (T1) |
+| 29.5-hour run: 0.033 % dropped frames, memory 935 MB then 973 MB, no creep | No sign of a leak in a day; a 30-day run is still needed (T5) |
+| Chromium restarted once by itself overnight, cause unknown; the hand-made launcher reopened it in 3 s | The image needs the restart built in (step 3) and a log that survives a restart (step 4) |
+| Chromium refused persistent storage on 26 November, granted it on 28 November | The browser may evict media. Media moves to supervisor-owned files (step 8) |
+| Power cut 5: Chromium's storage folder for the player was missing; pairing and media lost | Pairing and credential move to a supervisor-owned file (step 7). Cause not established |
+| Power cut 3: the Pi stayed in standby until its power button was pressed (CMS-44) | A hardware or bootloader question, independent of the player (T2) |
+| Wi-Fi power saving is on by default | The image turns it off (step 3) |
+
+---
+
+## 2. Design
+
+### 2.1 What exists and is reused
+
+- The player's logic (sync, staging, downloads, heartbeat, playback, schedules) is in `apps/player-web/src/core` and reaches storage only through two interfaces, `StateStore` and `AssetStore` (`apps/player-web/src/core/types.ts`).
+- The browser versions of those interfaces are two files: `apps/player-web/src/platform/idb-store.ts` (IndexedDB) and `apps/player-web/src/platform/cache-assets.ts` (Cache Storage). These are the only parts option A replaces on the device.
+- The player calls the API cross-origin with its device token. The API accepts exactly one origin on `/player` (`apps/api/src/routes/player.ts`, the CORS block; D7 of `docs/prototype-m0.md`). Signed media URLs are served by the API under the same prefix.
+- The API origin is written into the bundle and its Content-Security-Policy at build time (`apps/player-web/build/shell-plugin.mjs`).
+
+### 2.2 What runs on the device
+
+| Part | What it is | Owns |
+|---|---|---|
+| Image | Raspberry Pi OS Lite, 64-bit, with a boot partition, a read-only root and a writable data partition | Nothing that changes at run time |
+| Kiosk session | A single-application compositor that starts Chromium full screen on `http://127.0.0.1:<port>/` and restarts it when it exits | A browser profile on the data partition, deleted at every start |
+| Supervisor | A Node service (the repository's language, Node 22) listening on loopback only | The state file, the media files, the player bundle, a small persistent log, the watchdog |
+| Player | The `apps/player-web` bundle built with a device flag: device storage adapters, no service worker | Nothing durable |
+
+Why the page is served from the device and not from the player hostname: a cold start with no network must not depend on anything kept in the browser profile, and today the offline copy of the page is exactly that (the service worker's cache).
+
+### 2.3 The loopback interface
+
+The supervisor serves three things on one loopback origin, so the page's existing policy (`'self'`) covers all of them:
+
+- the player bundle, with the same security headers the build already defines;
+- a state interface that mirrors `StateStore` method for method, each call applied atomically by the one writer;
+- an asset interface: store bytes under their SHA-256 (the supervisor hashes while writing and refuses a mismatch), read with range support, list, delete, and report free space less a reserve.
+
+Rules the supervisor must hold, because other content may one day share the browser (web pages on screens, CMS-18):
+
+- it binds to `127.0.0.1` only;
+- it refuses any request whose `Host` is not its own, and any state or asset request that is not same-origin;
+- it sends no CORS headers at all.
+
+### 2.4 Durable state
+
+- **State file.** One small file holding the registration (with the device token), the active and staging records, the pairing session, the heartbeat sequence and the stored errors. Every change writes a new file, syncs it, renames it over the old one and syncs the directory. A reader therefore sees the old state or the new one, never half of each. The file is readable by the supervisor's user only.
+- **Media files.** One directory per registration, one file per SHA-256, written to a temporary name, synced and renamed. Replacing the registration removes every other directory, which keeps today's rule that content never crosses an organisation or a registration.
+- **What is not protected.** The token and the media are not encrypted at rest; the Pi has no hardware key store. A stolen device keeps its last content until it reconnects and is revoked. This is recorded as a residual in step 10 and addressed in phase 4.
+
+### 2.5 Changes outside the device
+
+- **API (step 10).** `/player` accepts a second, configured origin: the device's loopback origin. The check stays an exact match. This is the only server change before phase 4.
+- **Protocol.** None. The device pairs on the existing `browser` route and sends heartbeat version 1; its version string tells it apart in `heartbeat_log`. A route of its own, the platform and the temperature need heartbeat version 2 and a migration, and belong to phase 4.
+
+---
+
+## 3. Decisions
+
+Michael decided all seven on 1 December 2026: L2 in his own words ("ok use ts and node is alright"), the other six by accepting the recommendation ("we follow your recommendation for remaining decisions"). Step 1 carries them into the decisions register.
+
+| # | Decision | Decided | Alternative, not taken |
+|---|---|---|---|
+| L1 | DEC-36: which runtime | Option A, with the supervisor owning all durable state (this plan) | Option B: a native player with mpv |
+| L2 | Supervisor language | Node and TypeScript: shares the schemas, the test tools and CI with the rest of the repository | Go or Rust: smaller on the device, but a second toolchain and the schemas written twice |
+| L3 | How the page reaches the API | The API accepts the device's loopback origin (step 10) | The supervisor forwards `/player` itself: no API change, and the token could later stay out of the browser, but a larger supervisor now |
+| L4 | Remote login on the image | Two builds from one recipe: a development build with key-only SSH, and a field build with no inbound port at all | One build with SSH, restricted by firewall |
+| L5 | Hardware | Build and test phases 0 to 2 on the Pi 5 and microSD card TINNOX already has. Order a CM5 development kit with eMMC when T4 fails on the card, or when phase 3 starts, whichever comes first | Order the kit now, so that T4 runs from the start on the storage the product will use (DEC-20) and no time is lost to delivery |
+| L6 | What counts as ready | End of phase 2: a supervised pilot. End of phase 3: a site nobody visits | Ship unattended at the end of phase 2 and accept a visit for every player fix |
+| L7 | Tracking | One card per phase under CMS-42; CMS-44 stays its own card and is closed by T2 or step 17 | One card for everything |
+
+---
+
+## 4. Steps
+
+### Phase 0: decide and measure (no player code)
+
+| # | Step or test | Where | Done when | Size | Model | Hands |
+|---|---|---|---|---|---|---|
+| 1 | Decide DEC-36 and bring the documents up to date. Refresh the draft on branch `docs/player-runtime-plan` against `main`, record L1 to L7, merge the round 1 test plan and a summary of its results, point Epic F at this plan, add this plan to the README | `docs/` only | `npm run check:docs` passes; DEC-36 says DECIDED | M | Opus | No |
+| T1 | Video in two, three and four zones, with today's browser player on the Pi, at 1376×774 and 1920×1080, one hour each | Test site | At most 1 % dropped frames per zone; no throttling flag; if it fails, record the largest layout that passes | S | n/a | Yes |
+| T2 | Power-on after a cut (CMS-44): 20 cuts, recording whether the Pi starts by itself, the power supply model, the replug timing and the bootloader settings | The Pi | 20 of 20 start with no button press, or the cause is named | S | n/a | Yes |
+
+T1 and T2 do not wait for step 1.
+
+### Phase 1: the device image, around today's player
+
+At the end of this phase a flashed card boots to the player with no hand setup. Chromium still loads the remote player hostname and still keeps its own storage, so a power cut can still lose the pairing. This phase replaces the hand-built setup of round 1; it does not yet fix R6.
+
+| # | Step | Where | Done when | Size | Model | Hands |
+|---|---|---|---|---|---|---|
+| 2 | Image recipe. A short spike picks the tool that can produce three partitions (candidates, all **unverified**: Raspberry Pi's `rpi-image-gen`, `pi-gen`, or a patched stock image), then builds a bootable image from a script on the Mac. A README says how to build and flash | `infra/player-image/` | The Pi boots the image; `/data` is a separate, writable partition; the choice of tool and the reason are written down | M | Opus | Flash and boot |
+| 3 | Kiosk session. A kiosk user, the compositor, a Chromium unit that restarts on exit, screen blanking off, cursor hidden, Wi-Fi power saving off, the profile on `/data`, the player address read from one configuration file | `infra/player-image/` | Power on gives the pairing screen with nothing typed; killing Chromium brings it back within 10 s | M | Sonnet | Boot and look |
+| 4 | Hardening. Read-only root, no inbound port on the field build (L4), the hardware watchdog, time sync, the clock battery charging, a system log in memory and a small persistent log directory on `/data` | `infra/player-image/` | A file written to the root is gone after a restart; a port scan from the LAN finds nothing on the field build; a frozen kernel restarts the device | M | Opus | Port scan, freeze test |
+| T3 | Rerun R1 (pair and play), R5 (server unreachable) and R7 (browser crash) on the image, then 24 hours | Test site | Same results as round 1 | S | n/a | Yes |
+
+### Phase 2: the supervisor and durable storage
+
+| # | Step | Where | Done when | Size | Model | Hands |
+|---|---|---|---|---|---|---|
+| 5 | Shared types. Move the stored-record schemas and the `StateStore` and `AssetStore` interfaces out of the player into a package both sides import; register it in the import-boundary rules. No behaviour changes | `packages/player-state/`, `apps/player-web` | The player's tests pass unchanged | S | Sonnet | No |
+| 6 | Supervisor skeleton. A new workspace with configuration, logging and the loopback server: serves a bundle directory with the security headers, a health answer, and the `Host` and same-origin refusals of section 2.3. In lint, typecheck and unit tests in CI | `apps/player-supervisor/` | Tests prove a foreign `Host` and a cross-origin request are refused | M | Opus | No |
+| 7 | State file. The atomic file of section 2.4 behind `StateStore`. One contract test suite runs against both this and the IndexedDB version, so they cannot drift. A fault test kills the process during writes | `apps/player-supervisor/` | Both implementations pass the same suite; after 1,000 killed writes the file always parses and is the old or the new state | M | Fable | No |
+| 8 | Media files. The asset interface of section 2.3 behind `AssetStore`: hash on write, range on read, per-registration directories, free space with a reserve. The same shared contract suite as the Cache Storage version | `apps/player-supervisor/` | Both implementations pass the same suite; a wrong hash is refused and leaves no file; a killed write leaves no partial file under a final name | M | Opus | No |
+| 9 | Device adapters in the player. Two adapters that call the supervisor, chosen by a build flag; the device build registers no service worker and reports that it is alive every few seconds. A browser test runs the device build against a real supervisor process: pair, publish, play, restart both, still paired | `apps/player-web`, `tests/` | The new e2e test passes; the browser build is byte-for-byte unaffected by the flag | M | Opus | No |
+| 10 | API accepts the device origin. A second configured origin on `/player`, validated as a loopback origin, exact match. Integration tests for accepted and refused origins; the protocol document, threat model and control matrix updated; the unencrypted token recorded as a residual | `apps/api`, `docs/` | `npm run check:controls` and `npm run check:docs` pass; a third origin is still refused | S | Opus | No |
+| 11 | Put it on the image. The supervisor and the device bundle in the image; a supervisor unit that starts before the kiosk; the kiosk opens the loopback address; the browser profile deleted at each start; a nightly browser restart at a quiet hour | `infra/player-image/` | A flashed device pairs, plays and survives a restart with no network | M | Sonnet | Flash, pair |
+| 12 | Watchdog ladder (acceptance test OFF-08). No "alive" report for 60 s restarts the browser; three restarts in ten minutes restart the device once; each event goes to the persistent log | `apps/player-supervisor/`, `infra/player-image/` | A frozen page is back within 60 s; the ladder is covered by unit tests with a fake clock | M | Opus | Freeze test |
+| T4 | Acceptance of phase 2. OFF-03 and OFF-04: 20 power cuts at random moments with the network unplugged. OFF-05: start with no network. Then R1 to R9 again and a 72-hour run | The Pi 5 (again on the CM5 kit once there is one, L5) | 20 of 20 cuts come back playing, paired, with every media file intact; nothing else regresses | M | n/a | Yes, about two days elapsed |
+
+**Gate.** T4 passing makes the device fit for a supervised pilot (L6).
+
+### Phase 3: ready for a site nobody visits
+
+| # | Step | Where | Done when | Size | Model | Hands |
+|---|---|---|---|---|---|---|
+| 13 | Images from CI. A workflow that runs only when the device folders change, builds both builds of L4, and publishes them with checksums as release files. No image and no key in git | `.github/workflows/`, `infra/player-image/` | A tagged commit produces a flashable image that passes T3 | M | Opus | Flash once |
+| 14 | First-boot setup. A device name, Ethernet by default, Wi-Fi from one configuration file, the timezone, and which environment (test or production) the device talks to | `infra/player-image/` | Two devices flashed from one image come up with different names on the right environment | S | Sonnet | Flash two |
+| 15 | Player updates without a visit. Starts with a short design of its own: a signed manifest, download in the background, atomic swap, and a return to the previous bundle when the new one does not report alive. Covers the supervisor and the bundle, not the operating system | `apps/player-supervisor/`, `docs/` | Acceptance tests UPD-02, UPD-03 and UPD-04 pass for the player bundle | L | Fable | Power cut during an update |
+| 16 | The clock. Persist the last known good time and the server clock offset, so a restart with no network and a wrong clock does not run schedules at the wrong time (OFF-06; the shortcut noted in `apps/player-web/src/app.ts`) | `apps/player-web`, `apps/player-supervisor/` | OFF-06 passes | S | Opus | No |
+| 17 | The CM5. Flashing the eMMC, the clock battery, automatic power-on (closes CMS-44 if T2 did not), and the handshake with one LED sender at its native canvas (spike K2) | `infra/player-image/`, `docs/` | T4 passes on the CM5; K2 is recorded | M | Opus | Yes |
+| T5 | 30-day run on one device, and the 20 cuts on CM5 eMMC (spike K4) | The device | No unexplained restart, no growth in memory, 20 of 20 cuts | S | n/a | Yes, 30 days elapsed |
+
+### Phase 4: later, each with its own plan
+
+| Item | Why it waits | Source |
+|---|---|---|
+| Heartbeat version 2: platform, version, temperature, throttling; a device route with its migration | Michael deferred the telemetry work on 1 December 2026; it changes the player contract and should still land before stage 1 | Gap 5 of `docs/yodeck-gap-analysis-2026-11-28.md`; DEC-36 |
+| Restart, reboot, screenshot and diagnostics on command | Needs a command channel | F5; CMS-38 |
+| Operating-system updates with two system partitions | Only worth it once devices are in the field; step 2 should not rule it out | F6 |
+| Video played from a file address instead of from memory, or mpv for video zones | Only if T1 fails or a customer needs 4K or HEVC on the CM5 | DEC-22; DEC-36 |
+| Encryption at rest, a limit on days offline, wiping a revoked device | A stolen offline device keeps its last content | CMS-42 |
+| The Android shell | No customer has asked | DEC-36 |
+| Proof of play | A product feature, not a device one | CMS-16 |
+
+### Model routing
+
+Build models follow difficulty; reviews go to a fresh agent that did not build the step. Fable builds two of the seventeen steps and reviews three.
+
+| Step | Build | Review | Why |
+|---|---|---|---|
+| 1 Documents | Opus | Sonnet | Reconciling a draft some 300 commits old takes judgment; the review is a check of facts and paths |
+| 2 Image recipe | Opus, high effort | Opus | Unverified ground, settled by trying on the Pi |
+| 3 Kiosk session | Sonnet | Opus | Follows the pattern step 2 sets |
+| 4 Hardening | Opus | Fable, only on what the field build exposes | Small, but it is the device's outside surface |
+| 5 Shared types | Sonnet | Opus | A move with no behaviour change |
+| 6 Supervisor skeleton | Opus | Fable, only on the refusals | Ordinary server code; the refusals are the boundary inside the device |
+| 7 State file | Fable, high effort | Opus | The hard piece: atomic writes, and what survives a kill |
+| 8 Media files | Opus | Opus | Copies the pattern of step 7 |
+| 9 Device adapters | Opus | Opus | Ordinary, but it crosses the player and the tests |
+| 10 API origin | Opus | Fable | A few lines, under a security rule of `AGENTS.md` |
+| 11 On the image | Sonnet | Opus | Wiring what steps 3 and 6 built |
+| 12 Watchdog ladder | Opus | Opus | A small state machine with a fake clock |
+| 13 Images from CI | Opus | Sonnet | Workflow rules are already held by `npm run check:docs` |
+| 14 First-boot setup | Sonnet | Opus | Configuration |
+| 15 Player updates | Fable, high effort, for the design and for verify, swap and rollback; Opus for download and scheduling | Opus | Signature checks, and a device that must never be left half-installed |
+| 16 The clock | Opus | Opus | Ordinary |
+| 17 The CM5 | Opus | Opus | Mostly hands-on |
+| T1 to T5 | Sonnet collects the logs and drafts the report | Opus, only to judge an anomaly | Measurement, not design |
+| Commit and pull request stage of every step | Sonnet, low effort | n/a | Mechanical |
+
+- Correction rounds stay on the model that built the step. After two rounds that do not converge, the step moves up one tier.
+- Effort is medium unless the table says otherwise.
+- The session that orchestrates runs on Opus, with sparse check-ins.
+
+---
+
+## 5. Order and what can run side by side
+
+- T1 and T2 can start today. Step 1 can start now: L1 to L7 are answered.
+- Phase 1 (image) and steps 5 to 10 of phase 2 (code, all testable on a laptop) touch different folders and can run at the same time. Steps 11 and 12 need both.
+- Steps 7 and 8 both add to the supervisor and share the contract-suite pattern; build 7 first so 8 copies its shape.
+- Step 10 is independent of every other step and can merge early. It should reach the test site before step 11 is tried on the Pi.
+- The stage 1 gates of `docs/deployment-plan-2026-11-24.md` section 5 are a separate track. If the first customer gets a TINNOX-installed sign, add "phase 3 of this plan" to that list.
+
+## 6. Risks
+
+| Risk | How the plan would notice | What then |
+|---|---|---|
+| The storage itself loses synced writes on a power cut (some microSD cards do) | T4 fails with a state file or media file missing | Rerun on eMMC (L5) before changing the design |
+| Chromium on the Lite system with a kiosk compositor behaves differently from the desktop of round 1 | T3 | Fall back to the desktop session started in kiosk mode, as round 1 did |
+| Two to four video zones overload the Pi | T1 | Limit video zones per device in the portal, or bring forward the phase 4 video item |
+| Reading a large video into memory through the loopback interface is slow or heavy | The e2e test of step 9 with a file of several hundred megabytes; T4's soak | Bring forward "video from a file address" from phase 4 |
+| Chromium degrades over weeks | T5 | The nightly restart of step 11 is the first answer |
+| The image grows into a custom operating system | Review of steps 2 to 4 against this plan | Anything not needed by T3 or T4 goes to phase 4 |
