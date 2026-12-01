@@ -8,11 +8,19 @@ export interface SupervisorConfig {
   /** Always DEVICE_LOOPBACK_HOST: the configuration cannot name another address. */
   readonly host: typeof DEVICE_LOOPBACK_HOST;
   readonly port: number;
-  /** Where the state file and the media files will live (steps 7 and 8). */
+  /** Where the state file and the media files live (steps 7 and 8). */
   readonly dataDir: string;
   /** The built player bundle the supervisor serves. */
   readonly bundleDir: string;
+  /** The free space the media files must leave on the data partition, in bytes. */
+  readonly mediaReserveBytes: number;
 }
+
+/**
+ * The free space the media files leave on the data partition unless the configuration names
+ * another amount: room for the state file, the persistent log and the browser profile.
+ */
+export const DEFAULT_MEDIA_RESERVE_BYTES = 1024 * 1024 * 1024;
 
 const absoluteDir = z
   .string()
@@ -34,6 +42,11 @@ const EnvSchema = z.object({
     .optional(),
   TINNOX_SUPERVISOR_DATA_DIR: absoluteDir,
   TINNOX_SUPERVISOR_BUNDLE_DIR: absoluteDir,
+  TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES: z
+    .string()
+    .regex(/^[0-9]{1,15}$/, 'must be a whole number of bytes')
+    .transform(Number)
+    .optional(),
 });
 
 /**
@@ -46,6 +59,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): S
     TINNOX_SUPERVISOR_PORT: env['TINNOX_SUPERVISOR_PORT'],
     TINNOX_SUPERVISOR_DATA_DIR: env['TINNOX_SUPERVISOR_DATA_DIR'],
     TINNOX_SUPERVISOR_BUNDLE_DIR: env['TINNOX_SUPERVISOR_BUNDLE_DIR'],
+    TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES: env['TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES'],
   });
   if (!parsed.success) {
     const problems = parsed.error.issues.map(
@@ -59,5 +73,6 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): S
     port: data.TINNOX_SUPERVISOR_PORT ?? DEVICE_LOOPBACK_PORT,
     dataDir: data.TINNOX_SUPERVISOR_DATA_DIR,
     bundleDir: data.TINNOX_SUPERVISOR_BUNDLE_DIR,
+    mediaReserveBytes: data.TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES ?? DEFAULT_MEDIA_RESERVE_BYTES,
   };
 }

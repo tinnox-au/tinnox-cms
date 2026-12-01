@@ -3,7 +3,7 @@
 The service that runs on a Linux player device beside the kiosk browser (`docs/linux-player-build-plan.md`, sections 2.2 and 2.3). It listens on `127.0.0.1` only and serves, on one origin (`http://127.0.0.1:7421` by default, `DEVICE_LOOPBACK_ORIGIN` of `@tinnox/player-state`):
 
 - the files of a built player bundle, with the player's security headers (`PLAYER_SECURITY_HEADERS`, held equal to the Vite server's by `apps/player-web/src/security-headers.test.ts`);
-- its own interface under `/local/`: `GET /local/health`, and the state interface under `/local/state/` (below). The media files (step 8) add their routes here.
+- its own interface under `/local/`: `GET /local/health`, the state interface under `/local/state/` and the asset interface under `/local/assets/` (both below).
 
 It refuses:
 
@@ -19,10 +19,11 @@ Read once from the environment at start (`src/config.ts`). A wrong value stops t
 
 | Variable | Default | What |
 |---|---|---|
-| `TINNOX_SUPERVISOR_DATA_DIR` | required | Absolute path of an existing directory. The state file lives in its `state/` directory, which the supervisor makes; the media files follow in step 8. It must be on a file system with hard links and an atomic rename (ext4 on the device) |
+| `TINNOX_SUPERVISOR_DATA_DIR` | required | Absolute path of an existing directory. The state file lives in its `state/` directory and the media files in its `media/` directory, which the supervisor makes. It must be on a file system with hard links and an atomic rename (ext4 on the device) |
 | `TINNOX_SUPERVISOR_BUNDLE_DIR` | required | Absolute path of the built player bundle. It may be a link; it is resolved on each request |
 | `TINNOX_SUPERVISOR_PORT` | `7421` | The port on `127.0.0.1` |
 | `TINNOX_SUPERVISOR_HOST` | `127.0.0.1` | Only `127.0.0.1` is accepted; any other value stops the supervisor |
+| `TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES` | `1073741824` (1 GiB) | The free space the media files must leave on the data partition, for the state file, the log and the browser profile. A whole number of bytes |
 
 ## The player state
 
@@ -53,6 +54,35 @@ At most four `state.json.unreadable-*` files are kept, the newest. They are neve
 
 **What is not proved here.** The tests stop and kill the writer at every step; they cannot cut the power. Whether a synced write survives a power cut depends on the storage, and only the hardware test T4 of the plan shows it. T4 should also read the log for `state_previous_used`: a fallback hides a lost write from the screen, not from the log.
 
+## The media files
+
+The device's media (plan sections 2.3 and 2.4) are plain files in the `media/` directory of the data directory, behind the `AssetStore` interface of `@tinnox/player-state`. `src/file-asset-store.ts` holds the files; `src/asset-routes.ts` the routes.
+
+**One store per registration.** A store is a directory named `<orgId>_<registrationId>` (`assetStoreName` of `@tinnox/player-state/asset-routes`, as the browser player names its media cache `mediaCacheName`). A hash is only ever looked up in the store the request names, so content never crosses an organisation or a registration. The supervisor deletes no store by itself: the player lists the stores and deletes every one but its own, at start and when it pairs, as the browser player does with its caches (step 9).
+
+**One file per hash.** A stored file is named `<sha256>.<png|jpg|mp4>`: the hash in lower-case hex and the extension of its media type, so the bytes and their type arrive in one rename. Its mode is 0400; the directories are 0700.
+
+**The write.** The bytes go to `.partial-<sha256>-<random>` in the store's directory while they are hashed and counted. Only when their count is the declared count and their SHA-256 is the one in the path is the file synced, renamed to its final name and the directory synced. A mismatch, a failed write or an upload that stops removes the temporary file at once; a start removes any that a stopped supervisor left (`media_partial_removed`, with the count). A final name therefore only ever holds whole, checked bytes. A delete is not synced: a power cut can bring back a deleted file, which is whole and which the player deletes again.
+
+**Free space.** A write is refused (`quota_exceeded`) before it starts when it would leave less free space than the reserve, and when the file system fills while it runs. The estimate's `usage` is the bytes of every store; its `quota` is that plus the free space less the reserve, so `quota - usage` is what the player may still download, as with the browser's estimate.
+
+**The asset interface.** Under `/local/assets/`, from the table `ASSET_ROUTES` of `@tinnox/player-state/asset-routes`, which the device player's client reads too (step 9). Every route is behind the refusals above.
+
+| Route | What |
+|---|---|
+| `GET /local/assets/stores` | The stores on the device: `{"stores":[...]}` |
+| `DELETE /local/assets/stores/<store>` | Removes a store and everything in it |
+| `GET /local/assets/stores/<store>` | The hashes in a store: `{"hashes":[...]}` |
+| `GET /local/assets/stores/<store>/<sha256>/entry` | `{"entry":{"bytes":n,"mediaType":"..."}}`, or `{"entry":null}` |
+| `PUT /local/assets/stores/<store>/<sha256>?bytes=<n>` | Stores the body. `Content-Type` is the media type (`image/jpeg`, `image/png` or `video/mp4`); `bytes` is the count the manifest declares, at most 2 GiB. A `Content-Length` other than `bytes` is refused before a byte is read; a larger body is refused with 413 by the size limit of the server |
+| `GET /local/assets/stores/<store>/<sha256>` | The bytes, with their media type and `Accept-Ranges: bytes`. One `Range` is served with 206; a range that starts past the end is answered 416 with `Content-Range: bytes */<size>`; several ranges, or one that cannot be read, get the whole file |
+| `DELETE /local/assets/stores/<store>/<sha256>` | Removes one file |
+| `GET /local/assets/estimate` | `{"estimate":{"usage":n,"quota":n}}`, or `{"estimate":null}` when the file system cannot say |
+
+Every other answer is a JSON object `{"error":"<code>"}`: `invalid_request` (400: a store name, a hash, a count or a media type that is not well formed), `not_found` (404), `range_not_satisfiable` (416), `length_mismatch` and `hash_mismatch` (422: nothing was stored), `quota_exceeded` (507). A request may take up to half an hour, for the largest asset on a slow card.
+
+**What is not proved here.** As for the state file, the tests stop writes and uploads at every point but cannot cut the power: T4 of the plan does. A file whose bytes the storage damaged after the rename is noticed by its size only, not its hash; the player checks every file of a publication before it activates it.
+
 ## Run it against a built player bundle
 
 From the repository root, with Node 22.18 or later:
@@ -65,7 +95,7 @@ TINNOX_SUPERVISOR_DATA_DIR=/tmp/supervisor-data \
 npm start -w @tinnox/player-supervisor
 ```
 
-Then open http://127.0.0.1:7421/. Until step 9 builds the device version of the player, the bundle is the browser player: it still keeps its state in the browser and registers its service worker, and nothing calls the state interface yet. `curl http://127.0.0.1:7421/local/health` answers `{"status":"ok"}`; `curl -H 'Host: localhost:7421' http://127.0.0.1:7421/` is refused with 421.
+Then open http://127.0.0.1:7421/. Until step 9 builds the device version of the player, the bundle is the browser player: it still keeps its state and media in the browser and registers its service worker, and nothing calls the state or asset interface yet. `curl http://127.0.0.1:7421/local/health` answers `{"status":"ok"}`; `curl -H 'Host: localhost:7421' http://127.0.0.1:7421/` is refused with 421.
 
 The supervisor writes one JSON object per line to stdout (`src/log.ts`): the route's name, the status and a refusal's code, never a URL, a header value or a body. `SIGTERM` or `SIGINT` stops it after open requests finish (at most five seconds).
 
@@ -78,3 +108,9 @@ The state file has three test files:
 - `src/file-state-store.test.ts` runs the `StateStore` contract suite of `@tinnox/player-state/testing`, which `apps/player-web/src/platform/idb-store.contract.test.ts` runs against the browser's IndexedDB store, and then what only the file has: the modes, the one writer, the heartbeat ceiling, and each kind of unreadable file.
 - `src/state-routes.test.ts` runs the same contract through real HTTP requests, and sends every refused request to every state route.
 - `src/state-file.fault.test.ts` stops a write, and fails it, at every step of the protocol and checks that the next start reads the old state or the new one; then it kills a writing child process with `SIGKILL`, 200 times by default. `TINNOX_STATE_KILLS=1000 npx vitest run --project unit apps/player-supervisor/src/state-file.fault.test.ts` runs the full count of the plan (about half a minute on a laptop).
+
+The media files have three:
+
+- `src/file-asset-store.test.ts` runs the `AssetStore` contract suite of `@tinnox/player-state/testing`, which `apps/player-web/src/platform/cache-assets.contract.browser.test.ts` runs against the browser's Cache Storage in headless Chromium (`npm run test:component`), and then what only the files have: a wrong hash, a wrong length, a transfer that stops, the temporary name, the reserve, the stores and the modes.
+- `src/asset-routes.test.ts` runs the same contract through real requests, then the ranges of a read, every refused upload, an upload whose connection drops, a hash that is not well formed on every route, and every refused request on every asset route.
+- `src/range.test.ts` holds the `Range` header to one range.

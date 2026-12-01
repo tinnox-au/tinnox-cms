@@ -1669,7 +1669,7 @@ export const DB_ENTRIES = {
 // implementation of a store runs (docs/linux-player-build-plan.md, step 7). It imports vitest, so
 // only a test file may import it; the player's bundle and the supervisor's source never load it.
 const PLAYER_STATE_TESTING_MESSAGE =
-  "@tinnox/player-state/testing is for test files only: it holds the contract suites of StateStore and imports vitest. Import the schemas, the interfaces and the route table from '@tinnox/player-state'.";
+  "@tinnox/player-state/testing is for test files only: it holds the contract suites of StateStore and AssetStore and imports vitest. Import the schemas and the interfaces from '@tinnox/player-state', and the route tables from its state-routes and asset-routes entries.";
 /** The ban on that entry for the non-test files of a workspace that may import the package. */
 function playerStateEntryPatterns(dir) {
   // A workspace that may not import @tinnox/player-state at all is told so by its layer row.

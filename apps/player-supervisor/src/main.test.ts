@@ -6,8 +6,17 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { contractRegistration } from '@tinnox/player-state/testing';
+import { assetStoreName } from '@tinnox/player-state/asset-routes';
+import {
+  CONTRACT_ORG_A as ORG,
+  CONTRACT_REGISTRATION_A as REGISTRATION,
+  blobOf,
+  contractAsset,
+  contractRegistration,
+} from '@tinnox/player-state/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loopbackAssetStore } from './asset-client.test-support.ts';
+import { MEDIA_DIR_NAME, PARTIAL_PREFIX } from './file-asset-store.ts';
 import { STATE_DIR_NAME } from './file-state-store.ts';
 import { bodyText, callStateRoute } from './state-client.test-support.ts';
 import { STATE_FILE, STATE_TEMP_FILE } from './state-file.ts';
@@ -89,7 +98,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
   it('serves on its port and stops cleanly on SIGTERM', async () => {
     const port = await freePort();
     const supervisor = start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(port) });
-    await supervisor.waitFor('state_opened');
+    await supervisor.waitFor('media_opened');
     const health = await request(port, {
       target: '/local/health',
       headers: [['Host', `127.0.0.1:${port}`]],
@@ -102,6 +111,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       'listening',
       'state_file_absent',
       'state_opened',
+      'media_opened',
       'request',
       'stopping',
       'stopped',
@@ -129,7 +139,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
 
     const nextPort = await freePort();
     const second = start({ ...env, TINNOX_SUPERVISOR_PORT: String(nextPort) });
-    await second.waitFor('state_opened');
+    await second.waitFor('media_opened');
     const got = await callStateRoute(nextPort, 'getRegistration', null);
     expect(JSON.parse(bodyText(got))).toEqual({ registration });
     second.kill('SIGTERM');
@@ -141,7 +151,41 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(log).not.toContain(data);
   });
 
-  it('stops a second supervisor on the same port before it touches the state directory', async () => {
+  it('keeps the media files across a restart, and removes an unfinished write at start', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const env = { ...dirs(), TINNOX_SUPERVISOR_DATA_DIR: data };
+    const store = assetStoreName(ORG, REGISTRATION);
+    const asset = await contractAsset(1, 50_000, 'video/mp4');
+
+    const port = await freePort();
+    const first = start({ ...env, TINNOX_SUPERVISOR_PORT: String(port) });
+    await first.waitFor('listening');
+    // Sent as soon as the port is open: the answer waits for the media directory.
+    await loopbackAssetStore(port, store).put(asset.sha256, asset.mediaType, blobOf(asset));
+    first.kill('SIGTERM');
+    expect(await first.exited).toBe(0);
+
+    const storeDir = join(data, MEDIA_DIR_NAME, store);
+    expect((await stat(join(data, MEDIA_DIR_NAME))).mode & 0o777).toBe(0o700);
+    // What a supervisor stopped in the middle of a write leaves.
+    const partial = `${PARTIAL_PREFIX}${asset.sha256}-0123456789ab`;
+    await writeFile(join(storeDir, partial), asset.bytes.subarray(0, 100));
+
+    const nextPort = await freePort();
+    const second = start({ ...env, TINNOX_SUPERVISOR_PORT: String(nextPort) });
+    await second.waitFor('media_opened');
+    expect(second.lines.join('\n')).toMatch(/"event":"media_partial_removed".*"files":1/);
+    expect(await readdir(storeDir)).toEqual([`${asset.sha256}.mp4`]);
+    const blob = await loopbackAssetStore(nextPort, store).getBlob(asset.sha256);
+    expect(new Uint8Array(await (blob ?? new Blob([])).arrayBuffer())).toEqual(asset.bytes);
+    second.kill('SIGTERM');
+    expect(await second.exited).toBe(0);
+    const log = [...first.lines, ...second.lines].join('\n');
+    expect(log).not.toContain(asset.sha256);
+    expect(log).not.toContain(ORG);
+  });
+
+  it('stops a second supervisor on the same port before it touches the state or media directory', async () => {
     const data = await mkdtemp(join(dir, 'data-'));
     const port = await freePort();
     const env = {
@@ -150,17 +194,23 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       TINNOX_SUPERVISOR_PORT: String(port),
     };
     const first = start(env);
-    await first.waitFor('state_opened');
+    await first.waitFor('media_opened');
     // What a second process would take for the leftover of a write, and remove, if it opened
     // the state directory: for the first one it could be a write under way.
     const underWay = join(data, STATE_DIR_NAME, STATE_TEMP_FILE);
     await writeFile(underWay, 'a write under way');
+    // The same for a media file being written.
+    const store = join(data, MEDIA_DIR_NAME, assetStoreName(ORG, REGISTRATION));
+    await mkdir(store);
+    await writeFile(join(store, `${PARTIAL_PREFIX}${'a'.repeat(64)}-1`), 'a write under way');
 
     const second = start(env);
     expect(await second.exited).toBe(1);
     expect(second.lines.join('\n')).toMatch(/"event":"start_failed".*"code":"EADDRINUSE"/);
     expect(second.lines.filter((line) => line.includes('"event":"state_'))).toEqual([]);
+    expect(second.lines.filter((line) => line.includes('"event":"media_'))).toEqual([]);
     expect(await readdir(join(data, STATE_DIR_NAME))).toEqual([STATE_TEMP_FILE]);
+    expect(await readdir(store)).toEqual([`${PARTIAL_PREFIX}${'a'.repeat(64)}-1`]);
 
     first.kill('SIGTERM');
     expect(await first.exited).toBe(0);

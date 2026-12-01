@@ -28,6 +28,7 @@ describe('loadConfig', () => {
       port: 7421,
       dataDir: '/data/supervisor',
       bundleDir: '/data/bundle/current',
+      mediaReserveBytes: 1024 * 1024 * 1024,
     });
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_PORT: '8080' }).port).toBe(8080);
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_HOST: '127.0.0.1' }).host).toBe('127.0.0.1');
@@ -61,6 +62,20 @@ describe('loadConfig', () => {
     expect(
       loadConfig({ ...DIRS, TINNOX_SUPERVISOR_BUNDLE_DIR: '/data//bundle/./x/' }).bundleDir,
     ).toBe('/data/bundle/x/');
+  });
+
+  it('takes the media reserve as a whole number of bytes', () => {
+    expect(
+      loadConfig({ ...DIRS, TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES: '0' }).mediaReserveBytes,
+    ).toBe(0);
+    expect(
+      loadConfig({ ...DIRS, TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES: '536870912' }).mediaReserveBytes,
+    ).toBe(536_870_912);
+    for (const reserve of ['', '-1', '1.5', '1e9', '512M', '1234567890123456']) {
+      expect(() => loadConfig({ ...DIRS, TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES: reserve })).toThrow(
+        /TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES must be a whole number of bytes/,
+      );
+    }
   });
 
   it('names the variable, not its value', () => {

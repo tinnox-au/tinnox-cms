@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./state-routes": "./src/state-routes.ts",
+    "./asset-routes": "./src/asset-routes.ts",
     "./testing": "./src/testing.test-support.ts"
   },
   "scripts": {

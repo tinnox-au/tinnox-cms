@@ -206,10 +206,11 @@ export async function startSupervisorServer(
       finish({ route: 'refused', status: 500, code: 'internal' });
     });
   });
-  // Bounds on a slow client. A route that takes a large body (step 8) may need a longer request
-  // timeout; it is set here, for every request, when that route arrives.
+  // Bounds on a slow client. The whole request may take up to half an hour: an asset of the
+  // largest size (2 GiB, step 8) is written to the device's storage while it arrives, and a
+  // microSD card may take that bytes at 20 MB/s or less. The page is the only client.
   server.headersTimeout = 10_000;
-  server.requestTimeout = 120_000;
+  server.requestTimeout = 30 * 60_000;
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);

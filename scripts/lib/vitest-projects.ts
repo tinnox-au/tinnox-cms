@@ -25,13 +25,17 @@ export const VITEST_PROJECT_FILES: Readonly<Record<VitestProject, ProjectFiles>>
       'apps/player-web/sw/**/*.test.ts',
       'scripts/**/*.test.ts',
     ],
-    exclude: ['**/node_modules/**', '**/*.integration.test.ts'],
+    exclude: ['**/node_modules/**', '**/*.integration.test.ts', '**/*.browser.test.ts'],
     setupFiles: [],
     globalSetup: [],
   },
   component: {
-    include: ['apps/portal/src/**/*.test.tsx'],
-    // Vitest's default excludes, which name nothing under apps/portal/src.
+    include: [
+      'apps/portal/src/**/*.test.tsx',
+      // The player's tests that need a real browser API Node does not have (Cache Storage).
+      'apps/player-web/src/**/*.browser.test.ts',
+    ],
+    // Vitest's default excludes, which name nothing under either directory.
     exclude: [],
     setupFiles: ['apps/portal/src/componentTests.setup.ts'],
     globalSetup: [],

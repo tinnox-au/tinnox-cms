@@ -199,8 +199,12 @@ const ROWS: readonly {
       ['@tinnox/player-supervisor', APP],
       ['@tinnox/player-state/testing', STATE_TESTING],
     ],
-    // The route table is for the device build's client (step 9).
-    allowed: ['@tinnox/player-state', '@tinnox/player-state/state-routes'],
+    // The route tables are for the device build's client (step 9).
+    allowed: [
+      '@tinnox/player-state',
+      '@tinnox/player-state/state-routes',
+      '@tinnox/player-state/asset-routes',
+    ],
   },
   {
     path: 'apps/player-web/src/platform/fixture.test.ts',
@@ -226,6 +230,7 @@ const ROWS: readonly {
     allowed: [
       '@tinnox/player-state',
       '@tinnox/player-state/state-routes',
+      '@tinnox/player-state/asset-routes',
       '@tinnox/contracts',
       'zod',
       'node:fs/promises',

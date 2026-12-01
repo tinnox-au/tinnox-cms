@@ -1,0 +1,184 @@
+// The asset interface of the loopback origin (docs/linux-player-build-plan.md, sections 2.3 and
+// 2.4): media bytes stored under their SHA-256, in one store per organisation and registration.
+// The supervisor builds its routes from this table and the device player builds its client from
+// it (step 9), so a path, a method or an answer cannot differ between the two. Imported as
+// '@tinnox/player-state/asset-routes', not from the package's root: the browser player has no use
+// for it (src/index.ts says why that matters).
+//
+// A store is named by assetStoreName(orgId, registrationId), as the browser player names its
+// media cache by mediaCacheName, so content never crosses an organisation or a registration: a
+// hash is only ever looked up in the store of the registration that asked.
+//
+// Answers. A JSON route answers 200 with its `response`. `read` answers the bytes: 200 for the
+// whole file, 206 for one range of it, 416 when the range lies outside it. Every other answer is a
+// JSON object { error: <code> } with one of ASSET_ERROR below; a store or a hash that is not
+// well formed is answered 400 `invalid_request` before anything is touched.
+//
+// Storing. `put` takes the bytes as the request body, the media type as its Content-Type and the
+// byte count the manifest declares in the query (`?bytes=<n>`). The supervisor hashes the bytes
+// while it writes them to a temporary file and keeps them under their final name only when the
+// count and the hash both match; otherwise it answers 422 and leaves no file.
+import { MEDIA_MIME_TYPES, MediaMimeTypeSchema } from '@tinnox/contracts';
+import { z } from 'zod';
+import { LOCAL_PATH_PREFIX } from './loopback.ts';
+
+/** Every route of the asset interface is under this prefix. */
+export const ASSET_PATH_PREFIX = `${LOCAL_PATH_PREFIX}assets/`;
+
+/** A SHA-256 as the manifest gives it: 64 lower-case hex digits. */
+export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
+export const Sha256Schema = z.string().regex(SHA256_PATTERN);
+
+const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+/** The name of a store: the organisation and the registration, two lower-case UUIDs. */
+export const ASSET_STORE_NAME_PATTERN = new RegExp(`^${UUID}_${UUID}$`);
+export const AssetStoreNameSchema = z.string().regex(ASSET_STORE_NAME_PATTERN);
+
+/**
+ * The store of one organisation and registration. A UUID names the same thing in either case, so
+ * the name is in lower case whatever case the ids arrive in.
+ */
+export function assetStoreName(orgId: string, registrationId: string): string {
+  const name = `${orgId.toLowerCase()}_${registrationId.toLowerCase()}`;
+  if (!ASSET_STORE_NAME_PATTERN.test(name)) {
+    throw new Error('an asset store is named by two UUIDs');
+  }
+  return name;
+}
+
+/** The media types a store keeps: those of a manifest. */
+export const ASSET_MEDIA_TYPES = MEDIA_MIME_TYPES;
+export const AssetMediaTypeSchema = MediaMimeTypeSchema;
+
+/** The query parameter of `put` that carries the byte count the manifest declares. */
+export const ASSET_BYTES_PARAM = 'bytes';
+
+export type AssetRouteMethod = 'GET' | 'PUT' | 'DELETE';
+
+export interface AssetRouteDefinition {
+  readonly method: AssetRouteMethod;
+  /** The path; `:store` and `:sha256` stand for a store name and a hash (assetRoutePath). */
+  readonly path: string;
+  /** The JSON body of a 200 answer; null for `read`, which answers the bytes. */
+  readonly response: z.ZodType | null;
+}
+
+/** The answer of a call that returns nothing. */
+const Done = z.object({}).strict();
+
+const path = (rest: string): string => `${ASSET_PATH_PREFIX}${rest}`;
+
+export const ASSET_ROUTES = {
+  /** The stores on the device, of every registration: for the purge at start (step 9). */
+  listStores: {
+    method: 'GET',
+    path: path('stores'),
+    response: z.object({ stores: z.array(AssetStoreNameSchema) }).strict(),
+  },
+  /** Removes a store and everything in it; nothing happens when there is none. */
+  deleteStore: {
+    method: 'DELETE',
+    path: path('stores/:store'),
+    response: Done,
+  },
+  /** AssetStore.list: the hashes in one store. */
+  list: {
+    method: 'GET',
+    path: path('stores/:store'),
+    response: z.object({ hashes: z.array(Sha256Schema) }).strict(),
+  },
+  /** AssetStore.has: whether a hash is stored, and with how many bytes. */
+  entry: {
+    method: 'GET',
+    path: path('stores/:store/:sha256/entry'),
+    response: z
+      .object({
+        entry: z
+          .object({
+            bytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+            mediaType: AssetMediaTypeSchema,
+          })
+          .strict()
+          .nullable(),
+      })
+      .strict(),
+  },
+  /** AssetStore.put: the body is the bytes (see the top of this file). */
+  put: {
+    method: 'PUT',
+    path: path('stores/:store/:sha256'),
+    response: Done,
+  },
+  /** AssetStore.getBlob: the bytes, with their media type, whole or one range of them. */
+  read: {
+    method: 'GET',
+    path: path('stores/:store/:sha256'),
+    response: null,
+  },
+  /** AssetStore.delete; nothing happens when the hash is not stored. */
+  delete: {
+    method: 'DELETE',
+    path: path('stores/:store/:sha256'),
+    response: Done,
+  },
+  /** AssetStore.estimate: bytes used by every store, and that plus what is free less a reserve. */
+  estimate: {
+    method: 'GET',
+    path: path('estimate'),
+    response: z
+      .object({
+        estimate: z
+          .object({
+            usage: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+            quota: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+          })
+          .strict()
+          .nullable(),
+      })
+      .strict(),
+  },
+} as const satisfies Record<string, AssetRouteDefinition>;
+
+export type AssetRouteName = keyof typeof ASSET_ROUTES;
+
+/** The body of a JSON route's 200 answer. */
+export type AssetResponse<K extends AssetRouteName> =
+  (typeof ASSET_ROUTES)[K]['response'] extends z.ZodType
+    ? z.infer<(typeof ASSET_ROUTES)[K]['response']>
+    : never;
+
+/** The path of a route for one store and hash. Throws for a name or a hash that is not well formed. */
+export function assetRoutePath(
+  name: AssetRouteName,
+  params: { readonly store?: string; readonly sha256?: string } = {},
+): string {
+  const template: string = ASSET_ROUTES[name].path;
+  if (template.includes(':store') && !ASSET_STORE_NAME_PATTERN.test(params.store ?? '')) {
+    throw new Error('not an asset store name');
+  }
+  if (template.includes(':sha256') && !SHA256_PATTERN.test(params.sha256 ?? '')) {
+    throw new Error('not a SHA-256');
+  }
+  return template.replace(':store', params.store ?? '').replace(':sha256', params.sha256 ?? '');
+}
+
+/** The codes of the answers that are not a 200 or a 206, with their status. */
+export const ASSET_ERROR = {
+  /** A store name, a hash, a byte count or a media type that is not well formed. */
+  invalid_request: 400,
+  /** `read` of a hash that is not stored. */
+  not_found: 404,
+  /** `read` with a range that lies outside the file. */
+  range_not_satisfiable: 416,
+  /** `put`: the body did not have the declared number of bytes. Nothing was stored. */
+  length_mismatch: 422,
+  /** `put`: the SHA-256 of the body is not the one in the path. Nothing was stored. */
+  hash_mismatch: 422,
+  /** `put`: storing it would leave less free space than the reserve. Nothing was stored. */
+  quota_exceeded: 507,
+} as const;
+
+export type AssetErrorCode = keyof typeof ASSET_ERROR;
+
+/** The body of every answer of the asset interface that is not a 200 or a 206. */
+export const AssetRouteErrorSchema = z.object({ error: z.string().max(64) }).strict();

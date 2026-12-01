@@ -2,13 +2,12 @@
  * The device's player supervisor (docs/linux-player-build-plan.md, sections 2.2 and 2.3).
  *
  * A Node service on the device that listens on 127.0.0.1 only and serves, on one origin, the
- * player bundle and its own interface under /local/: the health answer and the state interface
- * over the state file (step 7). The media files (step 8) add their routes to the list given to
- * startSupervisorServer.
+ * player bundle and its own interface under /local/: the health answer, the state interface over
+ * the state file (step 7) and the asset interface over the media files (step 8).
  *
- * The order at start matters: the supervisor listens first and opens the state directory second.
- * Only one process can hold the loopback port, so a second supervisor started by mistake stops
- * before it touches the directory, and the state file keeps its one writer.
+ * The order at start matters: the supervisor listens first and opens the state and media
+ * directories second. Only one process can hold the loopback port, so a second supervisor started
+ * by mistake stops before it touches either, and each keeps its one writer.
  *
  * The only reader of process.env in this workspace (ENV_READERS in eslint.config.js).
  */
@@ -16,7 +15,9 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
 import type { StateStore } from '@tinnox/player-state';
+import { assetRoutes } from './asset-routes.ts';
 import { loadConfig, type SupervisorConfig } from './config.ts';
+import { MEDIA_DIR_NAME, MediaDirectory } from './file-asset-store.ts';
 import { FileStateStore, STATE_DIR_NAME } from './file-state-store.ts';
 import { createLog } from './log.ts';
 import { startSupervisorServer } from './server.ts';
@@ -58,24 +59,44 @@ async function main(): Promise<void> {
   // A failure is handled below; this keeps a request that never came from leaving it unhandled.
   store.catch(() => undefined);
   const stateStore: Promise<StateStore> = store;
+  // The media directory the same way.
+  let mediaOpened: (media: MediaDirectory) => void = () => undefined;
+  let mediaFailed: (error: unknown) => void = () => undefined;
+  const media = new Promise<MediaDirectory>((resolve, reject) => {
+    mediaOpened = resolve;
+    mediaFailed = reject;
+  });
+  media.catch(() => undefined);
 
   const running = await startSupervisorServer({
     host: config.host,
     port: config.port,
     bundleDir: config.bundleDir,
     log,
-    routes: stateRoutes(stateStore),
+    routes: [...stateRoutes(stateStore), ...assetRoutes(media)],
   });
 
   const state = await FileStateStore.open(join(config.dataDir, STATE_DIR_NAME), { log }).catch(
     async (error: unknown) => {
       openFailed(error);
+      mediaFailed(error);
       await running.close().catch(() => undefined);
       throw error;
     },
   );
   opened(state);
   log('state_opened');
+  const mediaDirectory = await MediaDirectory.open(join(config.dataDir, MEDIA_DIR_NAME), {
+    log,
+    reserveBytes: config.mediaReserveBytes,
+  }).catch(async (error: unknown) => {
+    mediaFailed(error);
+    await running.close().catch(() => undefined);
+    await state.close().catch(() => undefined);
+    throw error;
+  });
+  mediaOpened(mediaDirectory);
+  log('media_opened');
 
   let stopping = false;
   const stop = (signal: string) => {

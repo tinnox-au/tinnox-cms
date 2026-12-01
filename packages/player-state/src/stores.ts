@@ -64,11 +64,21 @@ export interface StorageEstimate {
   readonly quota: number;
 }
 
-/** Media bytes keyed by SHA-256, private to one organisation and registration. */
+/**
+ * Media bytes keyed by SHA-256, private to one organisation and registration: Cache Storage in the
+ * browser (apps/player-web/src/platform/cache-assets.ts), files the supervisor writes on the device
+ * (apps/player-supervisor/src/file-asset-store.ts), a fake in unit tests. The contract suite of
+ * `@tinnox/player-state/testing` runs against the first two. Every method rejects a hash that is
+ * not 64 lower-case hex digits.
+ */
 export interface AssetStore {
   /** True only when an entry exists and has exactly `bytes` bytes. */
   has(sha256: string, bytes: number): Promise<boolean>;
-  /** Stores verified bytes. Throws PlayerFault `quota_exceeded` or `storage_error`. */
+  /**
+   * Stores verified bytes. In the player, throws PlayerFault `quota_exceeded` or
+   * `storage_error`. The device's store also checks the bytes against `sha256` and refuses a
+   * mismatch.
+   */
   put(sha256: string, mediaType: string, blob: Blob): Promise<void>;
   getBlob(sha256: string): Promise<Blob | null>;
   list(): Promise<string[]>;
