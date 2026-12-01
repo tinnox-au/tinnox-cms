@@ -771,18 +771,37 @@ const NO_RAW_SEC = [
 // D25: the database role is switched in one place, asDefiner in packages/db/src/definer.ts (the
 // '@tinnox/db/migrate' entry), which has its own block below. Matched in string and template
 // text that starts with the statement, or has it after a semicolon: SET ROLE, SET LOCAL ROLE,
-// SET SESSION ROLE, RESET ROLE, the same for SESSION AUTHORIZATION, and set_config('role', ...).
+// SET SESSION ROLE, RESET ROLE, the same for SESSION AUTHORIZATION and session_authorization,
+// the setting's name quoted or not (SET "role", SEC-8), and anywhere in the text
+// set_config('role', ...) and ALTER ROLE, USER or DATABASE ... SET role, which makes the switch
+// the default of later sessions; the name in any quoting sqlConstant (below) spells out (SEC-8).
 // So a sentence that mentions the statement (the messages of scripts/lib/migrations-check.ts) and
 // `UPDATE membership SET role = $2` pass. Only a string or the first text of a template starts a
 // statement: the text after an interpolation (`UPDATE ${TABLE} SET role = $2`) continues one, so
 // there the statement counts only after a semicolon. Tests are outside: they arrange data as the
-// definer. The incident scripts under scripts/*.sql are SQL and are not linted. Not seen: the
-// statement behind a SQL comment or inside a DO block, and text put together at run time. In the
-// API tinnox_app cannot take tinnox_definer, so those forms do nothing there; the offline tools
-// connect as tinnox_migrator, which can (SET TRUE, infra/postgres/init/01-roles.sh), so there
-// they are open: RES-103 in docs/security/controls.json.
-const ROLE_STATEMENT =
-  "\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+)(ROLE|SESSION\\s+AUTHORIZATION)\\b|\\bset_config\\s*\\(\\s*'(role|session_authorization)'";
+// definer. The incident scripts under scripts/*.sql are SQL and are not linted. In the API and
+// the offline tools, a set_config whose setting is not one plain quoted name (`'ro' || 'le'`,
+// `$1`, E'r\x6fle') is refused by OPAQUE_SET_CONFIG of NO_TRANSACTION_TEXT below (SEC-8). Not
+// seen: the statement behind a SQL comment or inside a DO block, a comment between the tokens of
+// a SET, the setting's name written with escapes in a SET or ALTER ... SET, and text put together
+// at run time; and, in packages/db/src and the rest of product code, a set_config whose name is
+// not plain. In the API tinnox_app cannot take tinnox_definer, so those forms do nothing there;
+// the offline tools connect as tinnox_migrator, which can (SET TRUE,
+// infra/postgres/init/01-roles.sh), so there they are open: RES-103 in docs/security/controls.json.
+/**
+ * A setting's name as a SQL string constant, in every quoting that spells it out (SEC-8): plain,
+ * E'...', U&'...', N'...' or dollar-quoted ($$...$$, $tag$...$tag$). A name written with escapes
+ * (E'app\x2eorg_id') is not matched.
+ */
+const sqlConstant = (name) => `(E|U&|N)?('${name}'|\\$\\w*\\$${name}\\$)`;
+/**
+ * A call to set_config, quoted or not, up to a constant in its first argument: anything but a
+ * comma may come before it (a bracket, a comment, CAST( or lower().
+ */
+const SET_CONFIG = '\\bset_config"?\\s*\\([^,]*';
+/** A role's or database's default for later sessions, up to the setting's name. */
+const ALTER_DEFAULT = '\\bALTER\\s+(ROLE|USER|DATABASE)\\b[^;]*\\bSET\\s+';
+const ROLE_STATEMENT = `\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+)((U&)?"(role|session_authorization)"|(ROLE|SESSION_AUTHORIZATION|SESSION\\s+AUTHORIZATION)\\b)|${SET_CONFIG}${sqlConstant('(role|session_authorization)')}|${ALTER_DEFAULT}(U&)?"?(role|session_authorization)\\b`;
 const NO_ROLE_SWITCH = [
   {
     selector: [
@@ -802,8 +821,8 @@ const NO_ROLE_SWITCH = [
 // (control matrix B4): this rule does, in API source and the offline tools; packages/db/src,
 // where run() is, is outside. Matched where a statement starts, as NO_ROLE_SWITCH is:
 //   - SET, SET LOCAL, SET SESSION or RESET of app.org_id, in any case and any quoting
-//     (`"app.org_id"`, `"app".org_id`, `app . "org_id"`), and anywhere in the text
-//     set_config('app.org_id' and an UPDATE of pg_settings that names 'app.org_id';
+//     (`"app.org_id"`, `"app".org_id`, `app . "org_id"`, `U&"app.org_id"`), and anywhere in the
+//     text set_config('app.org_id' and ALTER ROLE, USER or DATABASE ... SET app.org_id;
 //   - a transaction-control statement written in capitals, as every statement of this repository
 //     is (BEGIN, START TRANSACTION, COMMIT, END, ABORT, ROLLBACK, SAVEPOINT, RELEASE SAVEPOINT,
 //     SET TRANSACTION, PREPARE TRANSACTION), and the same in any case where it is the first
@@ -813,13 +832,38 @@ const NO_ROLE_SWITCH = [
 //     sent, so outside query() it counts only as the value of a constant in capitals
 //     (`const DONE = 'COMMIT'`), the form a statement is kept in; a literal type
 //     (`type Phase = 'COMMIT' | 'ROLLBACK'`), a comparison or a lower-case variable passes.
-// Tests are outside: they open and end transactions of their own to arrange data. Not seen: the
-// name of the setting passed as a parameter (`set_config($1, $2, true)`), a lower-case statement
-// kept in a variable, a bare word kept in a variable not named in capitals, the statement behind
-// a SQL comment or inside a DO block, and text put together at run time. AGENTS.md section 2
-// lists them for review.
-const ORG_STATEMENT =
-  '\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+)("app\\.org_id"|"?app"?\\s*\\.\\s*"?org_id\\b)|\\bset_config\\s*\\(\\s*\'app\\.org_id\'|\\bUPDATE\\s+("?pg_catalog"?\\s*\\.\\s*)?"?pg_settings\\b[\\s\\S]*\'app\\.org_id\'';
+//   - a set_config whose first argument is not one plain quoted name followed by its comma
+//     (OPAQUE_SET_CONFIG, SEC-8): a parameter (`set_config($1, $2, true)`), adjacent constants
+//     ('app'\n'.org_id'), a name computed in SQL ('app.' || 'org_id', coalesce(...)), escapes, a
+//     comment or a bracket all hide which setting it is. Every set_config of the tree names its
+//     setting so ('lock_timeout', 'audit_debt.owed'). A name the role rule reads (E'role') is left
+//     to it, so one string gets one message. Any UPDATE of pg_settings is refused for the same
+//     reason: it is set_config by another name, and nothing here needs it. Both are matched as a
+//     statement (set_config and its bracket, UPDATE pg_settings and its SET), so a sentence that
+//     mentions either (a message of scripts/lib/migrations-check.ts) passes.
+// Tests are outside: they open and end transactions of their own to arrange data. Not seen: a
+// lower-case statement kept in a variable, a bare word kept in a variable not named in capitals,
+// the statement behind a SQL comment or inside a DO block, a comment between the tokens of a SET,
+// the name written with escapes in a SET or ALTER ... SET (`SET LOCAL U&"app\002eorg_id"`), and
+// text put together at run time in TypeScript. AGENTS.md section 2 lists them for review.
+/** app.org_id as the name a SET statement takes, in any quoting. */
+const ORG_NAME = '(U&)?("app\\.org_id"|"?app"?\\s*\\.\\s*(U&)?"?org_id\\b)';
+/**
+ * Any call to set_config, quoted or not, except one whose first argument is a plain quoted name
+ * other than app.org_id followed by its comma, and one whose name NO_ROLE_SWITCH reads. A call is
+ * the name followed by its bracket, a comment (only those can stand between them) or the end of
+ * the text, so a sentence that mentions set_config passes. The slash is \x2f: an esquery regex cannot hold one.
+ */
+const OPAQUE_SET_CONFIG = `\\bset_config\\b(?="?\\s*(\\(|\\x2f\\*|--|$))(?!"?\\s*\\(\\s*'(?!app\\.org_id')[\\w.]+'\\s*,)(?!"?\\s*\\([^,]*${sqlConstant('(role|session_authorization)')})`;
+/**
+ * An UPDATE of pg_settings up to its SET (or a comment before it), after ONLY, `*` or an alias,
+ * so a sentence that mentions the statement passes. The end of the text counts as a SET, as it
+ * does after set_config above, since the rest may follow an interpolation
+ * (`UPDATE pg_settings ${alias} SET`).
+ */
+const UPDATE_PG_SETTINGS =
+  '\\bUPDATE\\s+(ONLY\\s+|ONLY\\s*\\(\\s*)?("?pg_catalog"?\\s*\\.\\s*)?"?pg_settings\\b"?\\s*\\)?\\s*(\\*\\s*)?((AS\\s+)?(U&)?("[^"]*"|\\w+)\\s*)?(SET\\b|\\x2f\\*|--|$)';
+const ORG_STATEMENT = `\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+)${ORG_NAME}|${OPAQUE_SET_CONFIG}|${ALTER_DEFAULT}${ORG_NAME}|${UPDATE_PG_SETTINGS}`;
 const TRANSACTION_STATEMENT =
   '\\s*(BEGIN(\\s*(;|$)|\\s+(WORK|TRANSACTION|READ|ISOLATION|NOT|DEFERRABLE)\\b)|START\\s+TRANSACTION\\b|(COMMIT|END|ABORT|ROLLBACK)(\\s*(;|$)|\\s+(WORK|TRANSACTION|AND|PREPARED|TO)\\b)|SAVEPOINT\\s+\\w|RELEASE\\s+SAVEPOINT\\b|SET\\s+(TRANSACTION|SESSION\\s+CHARACTERISTICS)\\b|PREPARE\\s+TRANSACTION\\b)';
 /** The statement given to query(), as a node of `type`. */
@@ -837,7 +881,7 @@ const NO_TRANSACTION_TEXT = [
       `TemplateElement:not(:first-child)[value.raw=/;${ORG_STATEMENT}/i]`,
     ].join(', '),
     message:
-      'Do not set app.org_id in SQL text (SEC-1): run() in packages/db/src/tx.ts sets the organisation of a transaction once, from the OrgId its opener took, and row-level security trusts it. Read with readOrg(ctx.db, orgId, fn) and change through changeAsOperator(ctx, request, fn) (apps/api/src/auth/permissions.ts), changeAsDevice, changeAsJob or changeOrgAsMigrator, each with the OrgId of a lookup of packages/db/src/sec.ts. Work in another organisation is a transaction of its own, opened after this one has returned.',
+      "Do not set app.org_id in SQL text (SEC-1): run() in packages/db/src/tx.ts sets the organisation of a transaction once, from the OrgId its opener took, and row-level security trusts it. Read with readOrg(ctx.db, orgId, fn) and change through changeAsOperator(ctx, request, fn) (apps/api/src/auth/permissions.ts), changeAsDevice, changeAsJob or changeOrgAsMigrator, each with the OrgId of a lookup of packages/db/src/sec.ts. Work in another organisation is a transaction of its own, opened after this one has returned. To set another setting, call set_config with its name as one plain quoted constant followed by its comma (`SELECT set_config('lock_timeout', $1, true)`), so this rule can read which setting it is; not with a parameter, an expression or an UPDATE of pg_settings.",
   },
   {
     selector: [
