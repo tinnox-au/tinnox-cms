@@ -59,13 +59,13 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-46 | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | Michael 1 Dec | #70 | 1 Dec |
 | CMS-47 | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | Michael 1 Dec | #70 | 1 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-46 | 1 Dec | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | #70 |
 | CMS-34 | 1 Dec | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | #69 |
 | CMS-33 | 1 Dec | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | #68 |
 | CMS-43 | 29 Nov | Yodeck gap analysis: read-only walkthrough of the Unlimited trial vs TINNOX CMS, gaps by area and proposed work packages | #55 |
@@ -393,6 +393,9 @@ from: CMS-32
 
 ### CMS-46
 from: CMS-33
+
+**Evidence**
+Pull request 70 merged with every CI check green, End-to-end included; the rendering spec's generator calls the player's layoutBoxes and the copy is deleted
 
 ### CMS-47
 from: CMS-33
