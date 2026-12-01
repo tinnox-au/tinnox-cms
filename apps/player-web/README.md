@@ -25,8 +25,10 @@ From the repository root (dependencies are already installed by `npm ci`):
 | `npx vitest run --project unit apps/player-web` | Unit tests of this app only. |
 
 Open the player as **`http://localhost:5174`**, not `http://127.0.0.1:5174`: the API
-allows exactly one CORS origin (`PLAYER_ORIGIN` in `.env`, default
-`http://localhost:5174`).
+allows the browser player exactly one CORS origin (`PLAYER_ORIGIN` in `.env`, default
+`http://localhost:5174`). The only other origin it can allow is the Linux device's
+loopback origin, and only when `PLAYER_DEVICE_ORIGIN` is set
+(`docs/linux-player-build-plan.md`, section 2.5).
 
 ### API address
 

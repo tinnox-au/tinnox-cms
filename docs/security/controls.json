@@ -925,7 +925,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:254",
+      "source": "apps/api/src/routes/player.ts:262",
       "controls": [
         "B11",
         "B5"
@@ -1414,7 +1414,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:599",
+      "source": "apps/api/src/routes/player.ts:607",
       "controls": [
         "B4",
         "B7"
@@ -2326,6 +2326,23 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.test.ts:350",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "RES-104"
+      ],
+      "reason": "The Linux device player keeps its device token (in the supervisor's state file) and its media (in files on the data partition) unencrypted at rest: they are readable by the supervisor's user only, but the Pi has no hardware key store, so whoever holds the device or its card can copy them, and a stolen device keeps its last content until it reconnects and is revoked. Encryption at rest, a limit on days offline and wiping a revoked device are phase 4 of the plan.",
+      "owner": "Michael",
+      "acceptedBy": "DEC-36 and docs/linux-player-build-plan.md section 2.4, decided by Michael on 2026-12-01 (section 3 of the plan)",
+      "acceptedOn": "2026-12-01",
+      "source": "docs/linux-player-build-plan.md:96",
+      "controls": [
+        "B6"
+      ],
+      "threats": [
+        "T8"
+      ],
       "reviewBy": "2027-02-26"
     }
   ]

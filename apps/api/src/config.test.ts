@@ -677,3 +677,85 @@ describe('[B5] TRUST_PROXY', () => {
     }
   });
 });
+
+describe('PLAYER_DEVICE_ORIGIN (docs/linux-player-build-plan.md, step 10)', () => {
+  // The device player's loopback origin. Written out, not imported: DEVICE_LOOPBACK_ORIGIN of
+  // @tinnox/player-state is outside the API's import boundary (IMPORT_LAYERS in eslint.config.js).
+  const device = 'http://127.0.0.1:7421';
+  const refusal =
+    'PLAYER_DEVICE_ORIGIN must be a loopback origin of the exact form http://127.0.0.1:<port>';
+
+  it('is null when unset or empty, so /player accepts the player origin alone', () => {
+    expect(loadConfig(development).playerDeviceOrigin).toBeNull();
+    expect(loadConfig(production).playerDeviceOrigin).toBeNull();
+    expect(
+      loadConfig({ ...development, PLAYER_DEVICE_ORIGIN: '  ' }).playerDeviceOrigin,
+    ).toBeNull();
+  });
+
+  it('accepts http://127.0.0.1:<port> in every mode, production included', () => {
+    for (const base of [development, { ...development, NODE_ENV: 'test' }, production]) {
+      expect(loadConfig({ ...base, PLAYER_DEVICE_ORIGIN: device }).playerDeviceOrigin).toBe(device);
+    }
+    for (const port of ['1', '7421', '65535']) {
+      const origin = `http://127.0.0.1:${port}`;
+      expect(loadConfig({ ...production, PLAYER_DEVICE_ORIGIN: origin }).playerDeviceOrigin).toBe(
+        origin,
+      );
+    }
+  });
+
+  it.each([
+    ['no port', 'http://127.0.0.1'],
+    ['the default port, which an Origin header leaves out', 'http://127.0.0.1:80'],
+    ['port 0', 'http://127.0.0.1:0'],
+    ['a port past 65535', 'http://127.0.0.1:65536'],
+    ['a port with a leading zero', 'http://127.0.0.1:07421'],
+    ['https', 'https://127.0.0.1:7421'],
+    ['the name localhost', 'http://localhost:7421'],
+    ['IPv6 loopback', 'http://[::1]:7421'],
+    ['another 127.x address', 'http://127.0.0.2:7421'],
+    ['another spelling of 127.0.0.1', 'http://127.1:7421'],
+    ['a public host', 'http://player.signage.example:7421'],
+    ['a trailing slash', 'http://127.0.0.1:7421/'],
+    ['a path', 'http://127.0.0.1:7421/player'],
+    ['a query', 'http://127.0.0.1:7421?x=1'],
+    ['credentials', 'http://user@127.0.0.1:7421'],
+    ['upper case', 'HTTP://127.0.0.1:7421'],
+    ['a list', 'http://127.0.0.1:7421,http://127.0.0.1:7422'],
+    ['a wildcard', 'http://127.0.0.1:*'],
+    ['the null origin', 'null'],
+  ])('refuses %s, in development and in production', (_label, value) => {
+    for (const base of [development, production]) {
+      expect(problems({ ...base, PLAYER_DEVICE_ORIGIN: value })).toEqual([
+        expect.stringContaining(refusal),
+      ]);
+    }
+  });
+
+  it('refuses the portal or the player origin', () => {
+    const loopback = {
+      ...development,
+      PORTAL_ORIGIN: 'http://127.0.0.1:5173',
+      PLAYER_ORIGIN: 'http://127.0.0.1:5174',
+      OIDC_REDIRECT_URI: 'http://127.0.0.1:5173/api/auth/callback',
+      OIDC_POST_LOGOUT_REDIRECT_URI: 'http://127.0.0.1:5173/',
+    };
+    expect(problems(loopback)).toEqual([]);
+    for (const name of ['PORTAL_ORIGIN', 'PLAYER_ORIGIN'] as const) {
+      expect(problems({ ...loopback, PLAYER_DEVICE_ORIGIN: loopback[name] }), name).toEqual([
+        'PLAYER_DEVICE_ORIGIN must differ from PORTAL_ORIGIN and PLAYER_ORIGIN',
+      ]);
+    }
+  });
+
+  it('leaves every other origin held to https in production', () => {
+    expect(
+      problems({
+        ...production,
+        PLAYER_DEVICE_ORIGIN: device,
+        PLAYER_ORIGIN: 'http://127.0.0.1:5174',
+      }),
+    ).toEqual(['PLAYER_ORIGIN must use https in production']);
+  });
+});

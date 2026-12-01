@@ -11,7 +11,7 @@ The protocol is plain HTTPS polling (plain HTTP only on loopback in development)
 | Base URL | `API_PUBLIC_ORIGIN` (development: `http://localhost:4000`). All paths start with `/player`. |
 | Bodies | JSON, `Content-Type: application/json`, UTF-8. Unknown fields are rejected (strict schemas). |
 | Body size | 256 KiB at most; `POST /player/heartbeat` 16 KiB at most. Larger: `413 payload_too_large`. |
-| CORS | `Access-Control-Allow-Origin` is sent only when `Origin` equals `PLAYER_ORIGIN`, and only for `/player/*`. No credentials mode. Allowed methods: GET, HEAD, POST, DELETE. Allowed request headers: `Authorization`, `Content-Type`, `If-None-Match`, `Range`, `If-Range`. Exposed response headers: `ETag`, `Content-Range`, `Accept-Ranges`, `Content-Length`, `Retry-After`. |
+| CORS | `Access-Control-Allow-Origin` is sent only when `Origin` equals `PLAYER_ORIGIN` or, when it is set, `PLAYER_DEVICE_ORIGIN`, and only for `/player/*`. `PLAYER_DEVICE_ORIGIN` is the Linux device player's loopback origin (`docs/linux-player-build-plan.md`, section 2.5): exactly `http://127.0.0.1:<port>`, in production too, and never the portal's or the player's origin; the API refuses to start with any other value. Both comparisons are exact string matches; no pattern, and no list taken from a request. No credentials mode. Allowed methods: GET, HEAD, POST, DELETE. Allowed request headers: `Authorization`, `Content-Type`, `If-None-Match`, `Range`, `If-Range`. Exposed response headers: `ETag`, `Content-Range`, `Accept-Ranges`, `Content-Length`, `Retry-After`. |
 | Caching | Every JSON response is `Cache-Control: no-store`, except the manifest (`private, no-cache`). Media is `private, max-age=31536000, immutable`. |
 | Errors | Every non-2xx response is `{"error":{"code","message","details"?,"requestId"}}` (`ApiErrorSchema`). Act on `code`; `message` is for people. |
 | Request id | Every response carries `X-Request-Id`. |
@@ -24,7 +24,7 @@ Three separate secrets exist. All are 32 random bytes, base64url (43 characters,
 | Secret | Who holds it | Sent as | Lifetime |
 |---|---|---|---|
 | Polling token | The player, during pairing only | `Authorization: Bearer` on `GET /player/pairing/:id` | Until the pairing session completes or expires (10 minutes) |
-| Device token | The player, in IndexedDB | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration | Until revoked. Never expires by itself in M0. |
+| Device token | The player, in IndexedDB; on the Linux device, in the supervisor's state file (not encrypted, RES-104) | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration | Until revoked. Never expires by itself in M0. |
 | Media URL signature | Inside a URL issued to the player | Query parameter `sig` | 300 seconds by default (`LIMIT_MEDIA_URL_TTL_SECONDS`) |
 
 The server stores only the SHA-256 of the polling token and of the device token. A device token is bound to one registration, which is bound to one display of one organisation. It is not a session cookie and gives no access to `/api/*`; an operator session gives no access to `/player/*`.

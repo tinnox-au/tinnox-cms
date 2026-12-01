@@ -14,12 +14,14 @@
  *     settings;
  *   - plain http origins are accepted only for loopback hosts;
  *   - portal and player must be different origins (D7);
+ *   - PLAYER_DEVICE_ORIGIN, when set, is exactly http://127.0.0.1:<port> and differs from the
+ *     portal and player origins; it is loopback http in production too, which is its purpose;
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
  * Extra rules when NODE_ENV=production:
  *   - no secret may be a development value (prefix "dev-") or a placeholder (SMTP_PASSWORD too);
- *   - issuer, origins and redirect URIs must be https;
+ *   - issuer, origins and redirect URIs must be https (PLAYER_DEVICE_ORIGIN excepted);
  *   - the development realm is refused;
  *   - an MFA evidence requirement (acr or amr) must be configured;
  *   - SMTP_HOST, when set, must be in REVIEWED_SMTP_HOSTS (DEC-13, D23 of the poteto pyramid plan).
@@ -62,6 +64,19 @@ const origin = z
       return false;
     }
   }, 'must be an origin such as https://host or http://localhost:4000 (no path, no trailing slash)');
+
+/**
+ * The device player's origin (docs/linux-player-build-plan.md, section 2.5): the page the Pi's
+ * supervisor serves on its own loopback address, http://127.0.0.1:<port>. Exactly that form: an
+ * IPv4 literal, http, an explicit port and nothing else, so no name, no other address, no https
+ * and no path. Port 80 is refused too: a browser leaves the default port out of its Origin header,
+ * so the setting would never match one character for character.
+ */
+const DEVICE_ORIGIN = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/;
+const deviceOrigin = z.string().refine((value) => {
+  const port = DEVICE_ORIGIN.exec(value)?.[1];
+  return port !== undefined && Number(port) <= 65535 && new URL(value).origin === value;
+}, 'must be a loopback origin of the exact form http://127.0.0.1:<port> (an IPv4 literal, http, an explicit port other than 80, no path, no trailing slash)');
 
 const httpUrl = z
   .string()
@@ -117,6 +132,11 @@ const EnvSchema = z.object({
   API_PUBLIC_ORIGIN: origin,
   PORTAL_ORIGIN: origin,
   PLAYER_ORIGIN: origin,
+  /**
+   * The device player's loopback origin, the second and last origin /player accepts through CORS
+   * (docs/linux-player-build-plan.md, section 2.5). Unset, /player accepts PLAYER_ORIGIN alone.
+   */
+  PLAYER_DEVICE_ORIGIN: deviceOrigin.optional(),
   SESSION_SECRET: secret,
   SESSION_TTL_SECONDS: intFromEnv(60, 86_400).default(28_800),
   SESSION_IDLE_TIMEOUT_SECONDS: intFromEnv(60, 86_400).default(1_800),
@@ -248,6 +268,8 @@ export interface AppConfig {
   readonly apiPublicOrigin: string;
   readonly portalOrigin: string;
   readonly playerOrigin: string;
+  /** The device player's loopback origin; null when PLAYER_DEVICE_ORIGIN is unset. */
+  readonly playerDeviceOrigin: string | null;
   readonly sessionSecret: string;
   readonly sessionTtlSeconds: number;
   readonly sessionIdleTimeoutSeconds: number;
@@ -429,6 +451,14 @@ export function loadConfig(
   if (e.PORTAL_ORIGIN === e.PLAYER_ORIGIN) {
     problems.push('PORTAL_ORIGIN and PLAYER_ORIGIN must be different origins');
   }
+  // Not in the https loop above: a page on the device's own loopback address is what this
+  // setting names, in production as anywhere (deviceOrigin holds it to that one form).
+  if (
+    e.PLAYER_DEVICE_ORIGIN !== undefined &&
+    (e.PLAYER_DEVICE_ORIGIN === e.PORTAL_ORIGIN || e.PLAYER_DEVICE_ORIGIN === e.PLAYER_ORIGIN)
+  ) {
+    problems.push('PLAYER_DEVICE_ORIGIN must differ from PORTAL_ORIGIN and PLAYER_ORIGIN');
+  }
 
   const redirect = new URL(e.OIDC_REDIRECT_URI);
   if (
@@ -551,6 +581,7 @@ export function loadConfig(
     apiPublicOrigin: e.API_PUBLIC_ORIGIN,
     portalOrigin: e.PORTAL_ORIGIN,
     playerOrigin: e.PLAYER_ORIGIN,
+    playerDeviceOrigin: e.PLAYER_DEVICE_ORIGIN ?? null,
     sessionSecret: e.SESSION_SECRET,
     sessionTtlSeconds: e.SESSION_TTL_SECONDS,
     sessionIdleTimeoutSeconds: e.SESSION_IDLE_TIMEOUT_SECONDS,
