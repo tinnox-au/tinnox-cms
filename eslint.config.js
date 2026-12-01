@@ -142,6 +142,9 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 //   build id, EAX-10), which is no API route;
 // - apps/portal/src/api/upload.ts: uploadMedia, the one XMLHttpRequest (it reports progress);
 // - apps/player-web/src/platform/api.ts: PlayerHttpApi, the player's transport;
+// - apps/player-web/src/platform/local-transport.ts: LocalTransport, the Linux device build's calls
+//   to its supervisor on the page's own origin (docs/linux-player-build-plan.md, step 9), with a
+//   deadline that covers the body; the browser build does not hold it (build/shell-plugin.mjs);
 // - apps/player-web/sw/deadline.ts: fetchWithDeadline. The service worker's fetch handler has to
 //   call fetch to answer a page and has no API client; this helper gives each of its fetches a
 //   deadline, and sw.ts calls it rather than fetch.
@@ -167,7 +170,7 @@ const NEW_TRANSPORT_MESSAGE =
   'Call the server through the API client (the api of apps/portal/src/api/index.ts; PlayerHttpApi in apps/player-web/src/platform/api.ts), which holds the deadline, the Retry-After holds and every retry decision (SCR-01, FCX-01, FCX-06). A push channel or a beacon is a new transport: have it reviewed first, then give its one file an entry in TRANSPORT_FILES (eslint.config.js).';
 const TRANSPORT_MESSAGES = {
   fetch:
-    "Call the server through the API client: in the portal the api of apps/portal/src/api/index.ts (and loadServedBuildId of apps/portal/src/api/servedBuild.ts for the served page's build id), in the player PlayerHttpApi (apps/player-web/src/platform/api.ts), and in the service worker fetchWithDeadline (apps/player-web/sw/deadline.ts). There every retry decision stays in one place (SCR-01), and the player's calls get a deadline that covers the body (FCX-01) and wait out Retry-After (FCX-06).",
+    "Call the server through the API client: in the portal the api of apps/portal/src/api/index.ts (and loadServedBuildId of apps/portal/src/api/servedBuild.ts for the served page's build id), in the player PlayerHttpApi (apps/player-web/src/platform/api.ts), and in the service worker fetchWithDeadline (apps/player-web/sw/deadline.ts); the device build reaches its supervisor through LocalTransport (apps/player-web/src/platform/local-transport.ts). There every retry decision stays in one place (SCR-01), and the player's calls get a deadline that covers the body (FCX-01) and wait out Retry-After (FCX-06).",
   XMLHttpRequest:
     'Send a file with uploadMedia (apps/portal/src/api/upload.ts), the one XMLHttpRequest, and every other request through the API client (apps/portal/src/api/client.ts; PlayerHttpApi in the player): a second transport would make its own retry decisions outside the client (SCR-01).',
   WebSocket: NEW_TRANSPORT_MESSAGE,
@@ -178,6 +181,7 @@ export const TRANSPORT_FILES = {
   'apps/portal/src/api/servedBuild.ts': ['fetch'],
   'apps/portal/src/api/upload.ts': ['XMLHttpRequest'],
   'apps/player-web/src/platform/api.ts': ['fetch'],
+  'apps/player-web/src/platform/local-transport.ts': ['fetch'],
   'apps/player-web/sw/deadline.ts': ['fetch'],
 };
 function noRawTransport(allowed = []) {
@@ -2664,6 +2668,8 @@ export default tseslint.config(
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      // the Linux device's player build (apps/player-web, VITE_PLAYER_PLATFORM=device)
+      'apps/player-web/dist-device/**',
       'data/**',
       'infra/.generated/**',
       '**/coverage/**',

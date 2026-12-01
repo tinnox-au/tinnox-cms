@@ -21,10 +21,11 @@ import {
   LOCAL_REQUEST_HEADER,
   LOCAL_REQUEST_HEADER_VALUE,
 } from '@tinnox/player-state';
+import { HEALTH_PATH } from '@tinnox/player-state/alive-route';
 import { ROUTE_METHODS, type RouteMethod } from './routes.ts';
 
 /** The one route a request may reach without LOCAL_REQUEST_HEADER: a GET of the health answer. */
-export const HEALTH_PATH = `${LOCAL_PATH_PREFIX}health`;
+export { HEALTH_PATH };
 
 /** The methods the bundle and the routes answer. HEAD is for the bundle only. */
 export type AcceptedMethod = RouteMethod | 'HEAD';

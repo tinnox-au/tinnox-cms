@@ -189,7 +189,7 @@ describe('same-origin requests to /local/', () => {
       ['Sec-Fetch-Site', 'same-origin'],
     ]);
     expect(response.status).toBe(200);
-    expect(JSON.parse(response.body)).toEqual({ status: 'ok' });
+    expect(JSON.parse(response.body)).toEqual({ status: 'ok', alive: null });
   });
 
   it.each([

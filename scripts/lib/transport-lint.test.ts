@@ -68,6 +68,7 @@ const TRANSPORT_PATHS = [
   'apps/portal/src/api/servedBuild.ts',
   'apps/portal/src/api/upload.ts',
   'apps/player-web/src/platform/api.ts',
+  'apps/player-web/src/platform/local-transport.ts',
   'apps/player-web/sw/deadline.ts',
 ] as const;
 
@@ -208,6 +209,28 @@ describe(
     });
   },
 );
+
+// The device build's transport to its supervisor (docs/linux-player-build-plan.md, step 9), a file
+// of TRANSPORT_FILES since then: it may call fetch, and nothing else is excused for it.
+describe('the device build’s transport to its supervisor', { timeout: 30_000 }, () => {
+  const path = 'apps/player-web/src/platform/local-transport.ts';
+
+  it('may use fetch', async () => {
+    expect(await flagged(path, 'export const send = (u: string) => fetch(u);')).toEqual([]);
+  });
+
+  it('may not use XMLHttpRequest, the global-object form of fetch, or web storage', async () => {
+    expect(await flagged(path, 'export const xhr = new XMLHttpRequest();')).toEqual([
+      expect.stringMatching(XHR),
+    ]);
+    expect(await flagged(path, "await window.fetch('/x');")).toEqual([
+      expect.stringMatching(FETCH),
+    ]);
+    expect(await flagged(path, "localStorage.setItem('a', 'b');")).toEqual([
+      expect.stringMatching(/Keep nothing in web storage/),
+    ]);
+  });
+});
 
 /** TRANSPORT_FILES as eslint.config.js exports it. */
 async function transportFiles(): Promise<Record<string, unknown>> {

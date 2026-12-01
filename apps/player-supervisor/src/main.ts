@@ -3,7 +3,8 @@
  *
  * A Node service on the device that listens on 127.0.0.1 only and serves, on one origin, the
  * player bundle and its own interface under /local/: the health answer, the state interface over
- * the state file (step 7) and the asset interface over the media files (step 8).
+ * the state file (step 7), the asset interface over the media files (step 8) and the page's alive
+ * report (step 9).
  *
  * The order at start matters: the supervisor listens first and opens the state and media
  * directories second. Only one process can hold the loopback port, so a second supervisor started
@@ -14,14 +15,14 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
-import type { StateStore } from '@tinnox/player-state';
+import { aliveRoute, AliveTracker } from './alive.ts';
 import { assetRoutes } from './asset-routes.ts';
 import { loadConfig, type SupervisorConfig } from './config.ts';
 import { MEDIA_DIR_NAME, MediaDirectory } from './file-asset-store.ts';
 import { FileStateStore, STATE_DIR_NAME } from './file-state-store.ts';
 import { createLog } from './log.ts';
 import { startSupervisorServer } from './server.ts';
-import { stateRoutes } from './state-routes.ts';
+import { stateResetRoute, stateRoutes } from './state-routes.ts';
 
 const log = createLog((line) => process.stdout.write(line));
 
@@ -58,7 +59,6 @@ async function main(): Promise<void> {
   });
   // A failure is handled below; this keeps a request that never came from leaving it unhandled.
   store.catch(() => undefined);
-  const stateStore: Promise<StateStore> = store;
   // The media directory the same way.
   let mediaOpened: (media: MediaDirectory) => void = () => undefined;
   let mediaFailed: (error: unknown) => void = () => undefined;
@@ -68,12 +68,20 @@ async function main(): Promise<void> {
   });
   media.catch(() => undefined);
 
+  // The page's alive reports, in memory only: the watchdog of step 12 will read them here.
+  const alive = new AliveTracker();
   const running = await startSupervisorServer({
     host: config.host,
     port: config.port,
     bundleDir: config.bundleDir,
     log,
-    routes: [...stateRoutes(stateStore), ...assetRoutes(media)],
+    routes: [
+      ...stateRoutes(store),
+      stateResetRoute(store),
+      ...assetRoutes(media),
+      aliveRoute(alive, log),
+    ],
+    alive,
   });
 
   const state = await FileStateStore.open(join(config.dataDir, STATE_DIR_NAME), { log }).catch(

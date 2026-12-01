@@ -27,7 +27,7 @@ describe('createRouter', () => {
   });
 
   it('finds a route by method and path, with its parameters', () => {
-    const router = createRouter([healthRoute, route('/local/assets/:sha256')]);
+    const router = createRouter([healthRoute(), route('/local/assets/:sha256')]);
     expect(router.match('GET', '/local/health')).toMatchObject({ kind: 'found', params: {} });
     expect(router.match('GET', '/local/assets/ab12')).toMatchObject({
       kind: 'found',

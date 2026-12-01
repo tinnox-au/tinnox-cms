@@ -364,4 +364,17 @@ export class FileStateStore implements StateStore {
   clearPairing(): Promise<void> {
     return this.#alone(() => this.#commit(without(this.#records, RECORD.pairing)));
   }
+
+  /**
+   * Not a method of StateStore: the device player's local reset (STATE_RESET_ROUTE). Removes
+   * every record, the heartbeat sequence and the previous generation of the file, which may hold
+   * the credential, so the next start finds no registration.
+   */
+  reset(): Promise<void> {
+    return this.#alone(async () => {
+      await this.#commit({}, DROP_PREVIOUS);
+      this.#seqLast = 0;
+      this.#seqCovered = 0;
+    });
+  }
 }

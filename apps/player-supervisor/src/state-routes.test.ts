@@ -12,6 +12,7 @@ import {
 import {
   STATE_PATH_PREFIX,
   STATE_REQUEST_MAX_BYTES,
+  STATE_RESET_ROUTE,
   STATE_ROUTES,
   StateRouteErrorSchema,
   type StateRouteName,
@@ -34,7 +35,7 @@ import {
   loopbackStateStore,
   sameOriginHeaders,
 } from './state-client.test-support.ts';
-import { stateRoutes } from './state-routes.ts';
+import { stateResetRoute, stateRoutes } from './state-routes.ts';
 import {
   captureLog,
   makeStateDirectory,
@@ -497,5 +498,72 @@ describe('the state routes', () => {
     expect(log).not.toContain(TOKEN);
     expect(log).not.toContain(contractPairing().pollingToken);
     expect(log).not.toContain(STATE_PATH_PREFIX);
+  });
+});
+
+describe('the reset route of the device player', () => {
+  let directory: StateDirectory;
+  let file: FileStateStore;
+  let server: RunningSupervisor;
+  let bundleDir: string;
+
+  beforeEach(async () => {
+    directory = await makeStateDirectory();
+    file = await directory.open();
+    bundleDir = await mkdtemp(join(tmpdir(), 'supervisor-state-bundle-'));
+    server = await startSupervisorServer({
+      host: '127.0.0.1',
+      port: 0,
+      bundleDir,
+      log: captureLog().log,
+      routes: [...stateRoutes(file), stateResetRoute(file)],
+      closeGraceMs: 100,
+    });
+    await file.replaceRegistration(REGISTRATION);
+    await file.putPairing(contractPairing());
+  });
+
+  afterEach(async () => {
+    await server.close();
+    await file.close();
+    await directory.remove();
+    await rm(bundleDir, { recursive: true, force: true });
+  });
+
+  const reset = (headers: readonly (readonly [string, string])[], body?: string) =>
+    request(server.port, {
+      method: STATE_RESET_ROUTE.method,
+      target: STATE_RESET_ROUTE.path,
+      headers,
+      ...(body === undefined ? {} : { body }),
+    });
+
+  it('removes every record, so the next start pairs again', async () => {
+    const response = await reset(sameOriginHeaders(server.port));
+    expect(response.status).toBe(200);
+    expect(JSON.parse(bodyText(response))).toEqual({});
+    expect(await snapshot(file)).toEqual({
+      registration: null,
+      active: null,
+      staging: null,
+      pairing: null,
+      errors: [],
+    });
+  });
+
+  it('sits behind the refusals of the loopback interface, and takes no body', async () => {
+    const before = await snapshot(file);
+    const withoutHeader = sameOriginHeaders(server.port).filter(
+      ([name]) => name !== LOCAL_REQUEST_HEADER,
+    );
+    expect((await reset(withoutHeader)).status).toBe(403);
+    const crossOrigin = await reset([
+      ['Host', `127.0.0.1:${server.port}`],
+      ['Origin', 'http://evil.example'],
+      [LOCAL_REQUEST_HEADER, '1'],
+    ]);
+    expect(crossOrigin.status).toBe(403);
+    expect((await reset(sameOriginHeaders(server.port), '{}')).status).toBe(413);
+    expect(await snapshot(file)).toEqual(before);
   });
 });

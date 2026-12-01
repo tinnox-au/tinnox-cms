@@ -321,6 +321,25 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(await directory.names()).toEqual([STATE_FILE]);
       expect(await readFile(join(directory.dir, STATE_FILE), 'utf8')).not.toContain(TOKEN);
     });
+
+    it('is removed by a local reset, which leaves no record for the next start', async () => {
+      await store.replaceRegistration(REGISTRATION);
+      await store.activate(REGISTRATION_ID, contractManifest(1), AT);
+      await store.putPairing(contractPairing());
+      await store.putErrors([contractError(1)]);
+      await store.reset();
+      expect(await directory.names()).toEqual([STATE_FILE]);
+      expect(await readFile(join(directory.dir, STATE_FILE), 'utf8')).not.toContain(TOKEN);
+      await reopen();
+      expect(await snapshot(store)).toEqual({
+        registration: null,
+        active: null,
+        staging: null,
+        pairing: null,
+        errors: [],
+      });
+      expect(await directory.recordsOnDisk()).toEqual({});
+    });
   });
 
   describe('the heartbeat sequence', () => {

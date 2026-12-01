@@ -11,6 +11,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { performance } from 'node:perf_hooks';
 import { DEVICE_LOOPBACK_HOST } from '@tinnox/player-state';
+import type { AliveTracker } from './alive.ts';
 import { BodyTooLarge, declaredBody, limitBody, readBody } from './body.ts';
 import { openBundleFile } from './bundle.ts';
 import { checkRequest, type Accepted, type Self } from './guard.ts';
@@ -31,8 +32,13 @@ export interface SupervisorServerOptions {
   readonly port: number;
   readonly bundleDir: string;
   readonly log: Log;
-  /** Routes beside the health answer (the state interface, step 7; the asset interface, step 8). */
+  /**
+   * Routes beside the health answer (the state interface, step 7; the asset interface, step 8;
+   * the alive report, step 9).
+   */
   readonly routes?: readonly LocalRoute[];
+  /** The page's last alive report, which the health answer shows; none in most tests. */
+  readonly alive?: AliveTracker;
   /** How long close() waits for open requests before it drops them. */
   readonly closeGraceMs?: number;
 }
@@ -171,7 +177,7 @@ export async function startSupervisorServer(
   options: SupervisorServerOptions,
 ): Promise<RunningSupervisor> {
   const { log } = options;
-  const router = createRouter([healthRoute, ...(options.routes ?? [])]);
+  const router = createRouter([healthRoute(options.alive ?? null), ...(options.routes ?? [])]);
   let self: Self | null = null;
 
   const server = createServer((req, res) => {

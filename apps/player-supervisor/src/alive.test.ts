@@ -1,0 +1,145 @@
+// The page's alive report (docs/linux-player-build-plan.md, step 9): POST /local/alive records
+// the time and the coarse state, and GET /local/health shows them. The watchdog that acts on them
+// is step 12.
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ALIVE_PATH, HEALTH_PATH, HealthResponseSchema } from '@tinnox/player-state/alive-route';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { aliveRoute, AliveTracker } from './alive.ts';
+import { startSupervisorServer, type RunningSupervisor } from './server.ts';
+import { sameOriginHeaders } from './state-client.test-support.ts';
+import { captureLog, type CapturedLog } from './state.test-support.ts';
+import { request, type RawResponse } from './test-http.test-support.ts';
+
+/** A wall clock and a monotonic clock the test moves by hand. */
+function manualClocks(): { now: () => Date; elapsed: () => number; advance(ms: number): void } {
+  let wall = Date.parse('2026-12-01T10:00:00.000Z');
+  let monotonic = 5_000;
+  return {
+    now: () => new Date(wall),
+    elapsed: () => monotonic,
+    advance: (ms) => {
+      wall += ms;
+      monotonic += ms;
+    },
+  };
+}
+
+describe('the alive report', () => {
+  let dir: string;
+  let server: RunningSupervisor;
+  let clocks: ReturnType<typeof manualClocks>;
+  let captured: CapturedLog;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'supervisor-alive-'));
+    clocks = manualClocks();
+    captured = captureLog();
+    const alive = new AliveTracker(clocks);
+    server = await startSupervisorServer({
+      host: '127.0.0.1',
+      port: 0,
+      bundleDir: dir,
+      log: captured.log,
+      routes: [aliveRoute(alive, captured.log)],
+      alive,
+      closeGraceMs: 100,
+    });
+  });
+
+  afterEach(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const report = (body: string, headers = sameOriginHeaders(server.port)): Promise<RawResponse> =>
+    request(server.port, {
+      method: 'POST',
+      target: ALIVE_PATH,
+      headers: [...headers, ['Content-Type', 'application/json']],
+      body,
+    });
+
+  async function health(): Promise<unknown> {
+    const response = await request(server.port, {
+      target: HEALTH_PATH,
+      headers: [['Host', `127.0.0.1:${server.port}`]],
+    });
+    expect(response.status).toBe(200);
+    return HealthResponseSchema.parse(JSON.parse(response.body));
+  }
+
+  it('shows no report in the health answer until the page has sent one', async () => {
+    expect(await health()).toEqual({ status: 'ok', alive: null });
+  });
+
+  it('records the time and the state, and the health answer shows how long ago', async () => {
+    const response = await report('{"state":"playing"}');
+    expect(response.status).toBe(200);
+    expect(JSON.parse(response.body)).toEqual({});
+    expect(await health()).toEqual({
+      status: 'ok',
+      alive: { state: 'playing', at: '2026-12-01T10:00:00.000Z', ageMs: 0 },
+    });
+
+    clocks.advance(12_345);
+    expect(await health()).toEqual({
+      status: 'ok',
+      alive: { state: 'playing', at: '2026-12-01T10:00:00.000Z', ageMs: 12_345 },
+    });
+
+    expect((await report('{"state":"idle"}')).status).toBe(200);
+    expect(await health()).toEqual({
+      status: 'ok',
+      alive: { state: 'idle', at: '2026-12-01T10:00:12.345Z', ageMs: 0 },
+    });
+  });
+
+  it('logs the state when it changes, not every report', async () => {
+    for (const state of ['pairing', 'pairing', 'idle', 'idle', 'playing']) {
+      expect((await report(JSON.stringify({ state }))).status).toBe(200);
+    }
+    const states = captured
+      .events()
+      .filter((event) => event.event === 'player_state')
+      .map((event) => event['state']);
+    expect(states).toEqual(['pairing', 'idle', 'playing']);
+  });
+
+  it.each([
+    ['not JSON', 'alive'],
+    ['a state that is not a phase', '{"state":"dancing"}'],
+    ['a field more', '{"state":"playing","registration":"x"}'],
+    ['no state', '{}'],
+  ])('refuses %s and records nothing', async (_name, body) => {
+    const response = await report(body);
+    expect(response.status).toBe(400);
+    expect(JSON.parse(response.body)).toEqual({ error: 'invalid_request' });
+    expect(await health()).toEqual({ status: 'ok', alive: null });
+  });
+
+  it('refuses a report without the header only the device’s own page can send', async () => {
+    const withoutHeader = sameOriginHeaders(server.port).filter(
+      ([name]) => name !== 'X-Tinnox-Local',
+    );
+    const response = await report('{"state":"playing"}', withoutHeader);
+    expect(response.status).toBe(403);
+    expect(await health()).toEqual({ status: 'ok', alive: null });
+  });
+
+  it('refuses a report from another origin', async () => {
+    const response = await report('{"state":"playing"}', [
+      ['Host', `127.0.0.1:${server.port}`],
+      ['Origin', 'http://evil.example'],
+      ['X-Tinnox-Local', '1'],
+    ]);
+    expect(response.status).toBe(403);
+    expect(await health()).toEqual({ status: 'ok', alive: null });
+  });
+
+  it('refuses a body larger than a report needs', async () => {
+    const response = await report(JSON.stringify({ state: 'playing', pad: 'x'.repeat(2_000) }));
+    expect(response.status).toBe(413);
+  });
+});

@@ -146,6 +146,19 @@ export const STATE_ROUTES = {
 
 export type StateRouteName = keyof typeof STATE_ROUTES;
 
+/**
+ * Not a method of StateStore: the device player's local reset (apps/player-web, the diagnostics
+ * panel). It removes every record and the previous generation of the file, so the next start
+ * finds no registration and pairs again, as the browser player does after deleting its database.
+ * The player removes its media stores itself, through the asset interface.
+ */
+export const STATE_RESET_ROUTE = {
+  method: 'POST',
+  path: path('reset'),
+  request: null,
+  response: Done,
+} as const satisfies StateRouteDefinition;
+
 /** The body a route takes; null for a route with none. */
 export type StateRequest<K extends StateRouteName> =
   (typeof STATE_ROUTES)[K]['request'] extends z.ZodType

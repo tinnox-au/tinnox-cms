@@ -10,6 +10,7 @@ import type { StateStore } from '@tinnox/player-state';
 import {
   STATE_INVALID_REQUEST,
   STATE_REQUEST_MAX_BYTES,
+  STATE_RESET_ROUTE,
   STATE_ROUTES,
   type StateRequest,
   type StateResponse,
@@ -117,4 +118,26 @@ export function stateRoutes(store: StateStore | PromiseLike<StateStore>): LocalR
   };
   // HANDLERS has an entry for every route of the table, and no other (its type says so).
   return (Object.keys(HANDLERS) as StateRouteName[]).map(route);
+}
+
+/** What the reset route needs of the store: FileStateStore.reset. */
+export interface ResettableState {
+  reset(): Promise<void>;
+}
+
+/**
+ * The device player's local reset (STATE_RESET_ROUTE): every record goes, with the previous
+ * generation of the file. Not one of stateRoutes, which has one route per StateStore method.
+ */
+export function stateResetRoute(store: ResettableState | PromiseLike<ResettableState>): LocalRoute {
+  return {
+    method: STATE_RESET_ROUTE.method,
+    path: STATE_RESET_ROUTE.path,
+    name: 'state_reset',
+    body: { kind: 'none' },
+    handle: async () => {
+      await (await store).reset();
+      return { status: 200, json: {} };
+    },
+  };
 }

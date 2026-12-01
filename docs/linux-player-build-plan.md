@@ -227,6 +227,6 @@ Build models follow difficulty; reviews go to a fresh agent that did not build t
 | The storage itself loses synced writes on a power cut (some microSD cards do) | T4 fails with a state file or media file missing | Rerun on eMMC (L5) before changing the design |
 | Chromium on the Lite system with a kiosk compositor behaves differently from the desktop of round 1 | T3 | Fall back to the desktop session started in kiosk mode, as round 1 did |
 | Two to four video zones overload the Pi | T1 | Limit video zones per device in the portal, or bring forward the phase 4 video item |
-| Reading a large video into memory through the loopback interface is slow or heavy | The e2e test of step 9 with a file of several hundred megabytes; T4's soak | Bring forward "video from a file address" from phase 4 |
+| Reading a large video into memory through the loopback interface is slow or heavy | T4's soak, with a video of several hundred megabytes in the publication, measured on the Pi (step 9's e2e test plays a small image: a measurement on a development machine says little about the Pi's memory) | Bring forward "video from a file address" from phase 4 |
 | Chromium degrades over weeks | T5 | The nightly restart of step 11 is the first answer |
 | The image grows into a custom operating system | Review of steps 2 to 4 against this plan | Anything not needed by T3 or T4 goes to phase 4 |

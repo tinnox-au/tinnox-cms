@@ -25,7 +25,7 @@
     "dev": "npm run infra:up && concurrently --kill-others-on-fail --names api,portal,player \"npm run dev -w @tinnox/api\" \"npm run dev -w @tinnox/portal\" \"npm run dev -w @tinnox/player-web\"",
     "start:built": "npm run infra:up && npm run build && concurrently --kill-others-on-fail --names api,portal,player \"npm run start -w @tinnox/api\" \"npm run preview -w @tinnox/portal\" \"npm run preview -w @tinnox/player-web\"",
     "otp": "node scripts/otp.mjs",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build --workspaces --if-present && npm run build:device -w @tinnox/player-web",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json && tsc -p tsconfig.json",
     "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings=0",
     "format": "prettier --write .",

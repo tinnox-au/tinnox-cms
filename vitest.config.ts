@@ -31,6 +31,9 @@ export default defineConfig({
         },
       },
       {
+        // The player's IndexedDB library, loaded by PlayerApp's test (apps/player-web): optimised
+        // before the run, or Vite reloads the page in the middle of it when it first meets it.
+        optimizeDeps: { include: ['idb'] },
         test: {
           name: 'component',
           include: [...VITEST_PROJECT_FILES.component.include],

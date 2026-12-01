@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
 
 const APP_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_DIR = resolve(APP_DIR, '..', '..');
 const DEFAULT_API_ORIGIN = 'http://localhost:4000';
 const HTML_PLACEHOLDER = '__API_ORIGIN__';
 const SW_PLACEHOLDER = '__TINNOX_SHELL_MANIFEST__';
@@ -44,6 +45,82 @@ export function resolveApiOrigin(mode) {
 
 function isLoopback(hostname) {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+/**
+ * The platform the bundle is built for (docs/linux-player-build-plan.md, step 9), from
+ * VITE_PLAYER_PLATFORM (process environment or apps/player-web/.env*): `browser` when it is unset,
+ * or `device` for the Linux device, whose supervisor serves the page and keeps its state and
+ * media. Anything else is refused.
+ */
+export function resolvePlayerPlatform(mode) {
+  const env = loadEnv(mode, APP_DIR, 'VITE_');
+  const value = env.VITE_PLAYER_PLATFORM ?? '';
+  if (value === '' || value === 'browser') return 'browser';
+  if (value === 'device') return 'device';
+  throw new Error('VITE_PLAYER_PLATFORM must be browser, device or unset');
+}
+
+/** Where each platform's build goes: the browser's stays in dist, which the web image copies. */
+export function outDirFor(platform) {
+  return platform === 'device' ? 'dist-device' : 'dist';
+}
+
+// The module the player's wiring imports its platform from, and the one the device build loads in
+// its place (src/platform/selected.ts says why).
+const SELECTED = join(APP_DIR, 'src', 'platform', 'selected.ts');
+const SELECTED_DEVICE = join(APP_DIR, 'src', 'platform', 'selected-device.ts');
+
+/** Swaps src/platform/selected.ts for selected-device.ts in the device build. */
+export function platformPlugin(platform) {
+  return {
+    name: 'tinnox-player-platform',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (platform !== 'device') return null;
+      const resolved = await this.resolve(source, importer, { ...options, skipSelf: true });
+      return resolved !== null && resolved.id === SELECTED ? SELECTED_DEVICE : null;
+    },
+  };
+}
+
+// The modules only one platform may hold, as repository paths (build checks below). The device
+// build's modules: its platform, its transport and stores, and the supervisor's route tables. The
+// browser build's: IndexedDB (idb-store.ts and the idb package), Cache Storage (cache-assets.ts),
+// the service worker's registration, and its platform.
+const DEVICE_ONLY_MODULES = [
+  /^apps\/player-web\/src\/platform\/(selected-device|device-[a-z-]+|local-transport)\.ts$/,
+  /^packages\/player-state\/src\/(state-routes|asset-routes|alive-route)\.ts$/,
+];
+const BROWSER_ONLY_MODULES = [
+  /^apps\/player-web\/src\/platform\/(selected|browser-platform|idb-store|cache-assets|sw-register)\.ts$/,
+  /(^|\/)node_modules\/idb\//,
+];
+
+/**
+ * Throws when a bundle built for `platform` holds a module only the other platform may hold, so
+ * the browser build provably carries no device code and the device build no IndexedDB, Cache
+ * Storage or service worker code. `moduleIds` are the absolute ids of every chunk's modules.
+ */
+export function assertPlatformModules(platform, moduleIds) {
+  const refused = platform === 'device' ? BROWSER_ONLY_MODULES : DEVICE_ONLY_MODULES;
+  const found = moduleIds
+    .map((id) =>
+      relative(REPO_DIR, id.split('?')[0] ?? id)
+        .split(sep)
+        .join('/'),
+    )
+    .filter((path) => refused.some((pattern) => pattern.test(path)));
+  if (found.length > 0) {
+    throw new Error(
+      `the ${platform} build must not hold ${found.join(', ')}: each build holds the code of its own platform only (src/platform/selected.ts)`,
+    );
+  }
+}
+
+/** The ids of the modules of every chunk of a bundle. */
+function bundleModuleIds(bundle) {
+  return Object.values(bundle).flatMap((item) => (item.type === 'chunk' ? item.moduleIds : []));
 }
 
 /**
@@ -95,8 +172,12 @@ function listFiles(dir, root = dir) {
   return out;
 }
 
-export function shellPlugin({ apiOrigin }) {
-  let outDir = join(APP_DIR, 'dist');
+/**
+ * The page's build checks and, for the browser, the service worker's file list. The device build
+ * has no service worker: its page is served by the supervisor on the device.
+ */
+export function shellPlugin({ apiOrigin, platform = 'browser' }) {
+  let outDir = join(APP_DIR, outDirFor(platform));
   let isBuild = false;
   // Set once the bundle passed generateBundle: a build that failed there writes nothing, and
   // closeBundle, which still runs, must not hide the failure behind a missing index.html.
@@ -116,7 +197,13 @@ export function shellPlugin({ apiOrigin }) {
       return html.replaceAll(HTML_PLACEHOLDER, apiOrigin);
     },
     generateBundle(_options, bundle) {
-      assertSelfContainedWorker(bundle[SW_FILE]);
+      assertPlatformModules(platform, bundleModuleIds(bundle));
+      if (platform === 'device') {
+        if (bundle[SW_FILE] !== undefined)
+          throw new Error(`the device build must not hold ${SW_FILE}`);
+      } else {
+        assertSelfContainedWorker(bundle[SW_FILE]);
+      }
       generated = true;
     },
     closeBundle() {
@@ -124,6 +211,7 @@ export function shellPlugin({ apiOrigin }) {
       const files = listFiles(outDir).filter((file) => file !== SW_FILE && !file.endsWith('.map'));
       if (!files.includes('index.html')) throw new Error('build produced no index.html');
       assertNoInlineScript(readFileSync(join(outDir, 'index.html'), 'utf8'));
+      if (platform === 'device') return;
       const hash = createHash('sha256');
       for (const file of files) {
         hash.update(file);

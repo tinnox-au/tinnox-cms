@@ -20,6 +20,7 @@ From the repository root (dependencies are already installed by `npm ci`):
 |---|---|
 | `npm run dev -w @tinnox/player-web` | Vite development server on `127.0.0.1:5174`. **No service worker**, so no offline reload. |
 | `npm run build -w @tinnox/player-web` | Production build into `apps/player-web/dist`, including `sw.js`. |
+| `npm run build:device -w @tinnox/player-web` | The Linux device's build into `apps/player-web/dist-device` (below, "The device build"). |
 | `npm run preview -w @tinnox/player-web` | Serves the build on `127.0.0.1:5174`. Use this to test offline reload. |
 | `npm run typecheck -w @tinnox/player-web` | Type check the page and the service worker. |
 | `npx vitest run --project unit apps/player-web` | Unit tests of this app only. |
@@ -117,6 +118,40 @@ not a guarantee.
 The device token is readable by any script running on the player origin. That is why the
 player is on its own origin, loads no third-party code, has a strict CSP and never
 builds HTML from strings.
+
+### The device build
+
+`VITE_PLAYER_PLATFORM=device` (`npm run build:device`; the root `npm run build` makes both)
+builds the same player for the Linux device of `docs/linux-player-build-plan.md` (step 9) into
+`dist-device`. The device's supervisor (`apps/player-supervisor`) serves it on its loopback origin
+and keeps everything durable; the browser profile holds nothing.
+
+- **Where it differs.** Only in the platform (`src/platform/platform.ts`), which the build picks:
+  `src/platform/selected.ts` is the browser's (IndexedDB, Cache Storage, service worker), and the
+  device build loads `src/platform/selected-device.ts` in its place (`platformPlugin` of
+  `build/shell-plugin.mjs`). The state is `DeviceStateStore` and the media `DeviceAssetStore`,
+  which call the supervisor's state and asset interfaces on the page's own origin through
+  `LocalTransport` (`src/platform/local-transport.ts`, a file of `TRANSPORT_FILES` in
+  `eslint.config.js`), from the route tables of `@tinnox/player-state`.
+- **What it does not do.** It registers no service worker, opens no IndexedDB and no Cache
+  Storage, and never falls back to them. When the supervisor cannot be reached at start, or its
+  first read (the registration) fails, the player shows "The player cannot reach its storage on
+  this device", with whether the supervisor did not answer or answered in a way the player does
+  not understand, and tries again every five seconds. The purge of other registrations' media,
+  the purge at pairing and the local reset go through the supervisor. The reset calls
+  `POST /local/state/reset` first, which removes the credential, and removes the media after it:
+  the page reloads after four seconds whether the reset has finished or not.
+- **The heartbeat.** `storagePersisted` is `true` (the supervisor's files cannot be evicted) and
+  the version is `player-device/<release>` instead of `player-web/<release>`, which tells the
+  two apart in `heartbeat_log`.
+- **Alive.** Every 10 seconds the page sends `POST /local/alive` with its phase; the supervisor
+  shows the last report in `GET /local/health`. While a fatal screen is up, or after start-up
+  failed, the page sends nothing, so that the watchdog (step 12 of the plan) restarts it.
+- **The proof that each build holds only its own platform.** The build fails when the browser
+  bundle holds a device module or the device bundle an IndexedDB, Cache Storage or service worker
+  module (`assertPlatformModules`, `build/shell-plugin.mjs`), and `src/build-checks.test.ts`
+  builds both and checks that the browser build is the same, byte for byte, with the flag unset
+  or set to `browser`.
 
 ### Sync and update
 

@@ -3,7 +3,7 @@
 The service that runs on a Linux player device beside the kiosk browser (`docs/linux-player-build-plan.md`, sections 2.2 and 2.3). It listens on `127.0.0.1` only and serves, on one origin (`http://127.0.0.1:7421` by default, `DEVICE_LOOPBACK_ORIGIN` of `@tinnox/player-state`):
 
 - the files of a built player bundle, with the player's security headers (`PLAYER_SECURITY_HEADERS`, held equal to the Vite server's by `apps/player-web/src/security-headers.test.ts`);
-- its own interface under `/local/`: `GET /local/health`, the state interface under `/local/state/` and the asset interface under `/local/assets/` (both below).
+- its own interface under `/local/`: `GET /local/health`, the state interface under `/local/state/`, the asset interface under `/local/assets/` and the page's alive report, `POST /local/alive` (all below).
 
 It refuses:
 
@@ -29,7 +29,7 @@ Read once from the environment at start (`src/config.ts`). A wrong value stops t
 
 The device's durable player state (plan section 2.4) is one file, `state/state.json` in the data directory, behind the `StateStore` interface of `@tinnox/player-state`: the registration with the device token, the active and staging versions, the pairing session, the stored errors and the ceiling of the heartbeat sequence. `src/file-state-store.ts` holds what the records mean; `src/state-file.ts` holds the format and the write.
 
-**The state interface.** One route per `StateStore` method, under `/local/state/`. The paths, the methods and the JSON bodies are the table `STATE_ROUTES` of `@tinnox/player-state/state-routes` (`packages/player-state/src/state-routes.ts`), which the device player's client reads too (step 9). A body that is not JSON or does not match its schema is answered `400 {"error":"invalid_request"}` and changes nothing; a failed write is answered `500`, after which the change may or may not have been applied and the next read says which. Every route is behind the refusals above.
+**The state interface.** One route per `StateStore` method, under `/local/state/`, and `POST /local/state/reset` (`STATE_RESET_ROUTE`), the device player's local reset, which removes every record and the previous generation of the file so the next start pairs again. The paths, the methods and the JSON bodies are the table `STATE_ROUTES` of `@tinnox/player-state/state-routes` (`packages/player-state/src/state-routes.ts`), which the device player's client reads too (step 9). A body that is not JSON or does not match its schema is answered `400 {"error":"invalid_request"}` and changes nothing; a failed write is answered `500`, after which the change may or may not have been applied and the next read says which. Every route is behind the refusals above.
 
 **One writer.** Every call, a read too, goes through one queue in the supervisor and runs alone. The supervisor listens before it opens the state directory, so a second supervisor started by mistake on the same port stops before it touches the directory. Two supervisors on different ports must never share a data directory.
 
@@ -83,6 +83,10 @@ Every other answer is a JSON object `{"error":"<code>"}`: `invalid_request` (400
 
 **What is not proved here.** As for the state file, the tests stop writes and uploads at every point but cannot cut the power: T4 of the plan does. A file whose bytes the storage damaged after the rename is noticed by its size only, not its hash; the player checks every file of a publication before it activates it.
 
+## The alive report
+
+The device player sends `POST /local/alive` with `{"state":"<phase>"}` every 10 seconds (`ALIVE_INTERVAL_MS` of `@tinnox/player-state/alive-route`); the state is one of the player's phases (`ALIVE_STATES`). The route is behind every refusal above, the local header included. The supervisor keeps the last report in memory only (`src/alive.ts`), writes a `player_state` log line when the state changes, and shows the report in the health answer: `{"status":"ok","alive":{"state":"playing","at":"<time>","ageMs":<n>}}`, where `at` is its wall clock and `ageMs` is measured on its monotonic clock. The health answer is the one route reachable without the local header, so it shows this coarse state and time and nothing about the registration or the content. Nothing acts on the report yet: the watchdog is step 12 of the plan.
+
 ## Run it against a built player bundle
 
 From the repository root, with Node 22.18 or later:
@@ -95,7 +99,9 @@ TINNOX_SUPERVISOR_DATA_DIR=/tmp/supervisor-data \
 npm start -w @tinnox/player-supervisor
 ```
 
-Then open http://127.0.0.1:7421/. Until step 9 builds the device version of the player, the bundle is the browser player: it still keeps its state and media in the browser and registers its service worker, and nothing calls the state or asset interface yet. `curl http://127.0.0.1:7421/local/health` answers `{"status":"ok"}`; `curl -H 'Host: localhost:7421' http://127.0.0.1:7421/` is refused with 421.
+For the device's own player, serve its build instead: `npm run build:device -w @tinnox/player-web` writes `apps/player-web/dist-device`, which keeps its state and media here and registers no service worker (`apps/player-web/README.md`, "The device build"). The API must accept the page's origin: `PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421` in its configuration.
+
+Then open http://127.0.0.1:7421/. `curl http://127.0.0.1:7421/local/health` answers `{"status":"ok","alive":null}` until the page has reported; `curl -H 'Host: localhost:7421' http://127.0.0.1:7421/` is refused with 421.
 
 The supervisor writes one JSON object per line to stdout (`src/log.ts`): the route's name, the status and a refusal's code, never a URL, a header value or a body. `SIGTERM` or `SIGINT` stops it after open requests finish (at most five seconds).
 
