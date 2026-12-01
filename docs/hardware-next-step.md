@@ -46,6 +46,8 @@ The HDMI route comes first because it needs no vendor API, no vendor account and
 
 For the first run the HDMI source can be the same laptop or PC that runs the M0 browser player, with its HDMI output connected to the controller. That tests the signal path and canvas mapping only. It says nothing about a dedicated player's reliability or decode performance, which is a separate later test on the chosen player hardware (`docs/decisions-2026-11.md` DEC-20, PROPOSED).
 
+Note, 2026-12-01: round 1 measured H.264 decode in Chromium on a Raspberry Pi 5 for one zone (`docs/hardware-test-pi5-round-1.md` section 11); two to four zones are test T1 of `docs/linux-player-build-plan.md` (DEC-36).
+
 ## 4. What to obtain and record before the test
 
 TINNOX supplies items 1 to 5 from one existing product package. Record facts by reading them off the device and its software, not from memory or a catalogue. Record who holds each login, never the secret itself.

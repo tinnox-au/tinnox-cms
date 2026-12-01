@@ -126,7 +126,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 
 | Step | Read | Why | Time |
 |---|---|---|---|
-| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 37 numbered decisions (DEC-01 to DEC-38; there is no DEC-36), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
+| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 38 numbered decisions (DEC-01 to DEC-38), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
 | 2 | [`docs/open-questions.md`](docs/open-questions.md), sections 2.1 and 6 | **What TINNOX still has to answer (Q13 to Q26), and what happens next.** Q13 (which vendor gave API access) and Q14 (which controller each product package uses) block the controller adapter work and the Huidu hardware order. Platform work can start without them. | 15 min |
 | 3 | [`docs/tinnox-mvp-spec.md`](docs/tinnox-mvp-spec.md), sections 1 to 4 | **What release 1 does and does not include**: purpose, the eight product principles, personas and scenarios, and the in-scope and out-of-scope tables. Sections 5 to 20 are detail you can skim. | 30 min |
 | 4 | [`docs/implementation-backlog.md`](docs/implementation-backlog.md), sections 0, 2 and 3 | **How it gets built, and in what order.** It covers the first milestone ("one display, one site, honest states"), a 5-phase plan of about 22 weeks for two to three engineers, and the main risks. Section 1 lists the epics (A to N) in detail. | 20 min |
@@ -162,7 +162,7 @@ flowchart LR
 
 | Document | What it is | Size |
 |---|---|---|
-| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-38), the page TINNOX approves | 100 lines |
+| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-38), the page TINNOX approves | 103 lines |
 | [`open-questions.md`](docs/open-questions.md) | Blockers, questions for TINNOX (Q1 to Q26 with answers so far), assumptions (A-numbers), things that need real hardware, and next actions | 142 lines |
 | [`gaps-and-first-steps.md`](docs/gaps-and-first-steps.md) | Review of 9 November 2026: first-two-weeks checklist, launch baseline for security and Australian compliance, what is deferred until a large buyer appears, hardware list, and inconsistencies in the pack | 184 lines |
 
@@ -171,9 +171,11 @@ flowchart LR
 | Document | What it is | Size |
 |---|---|---|
 | [`tinnox-mvp-spec.md`](docs/tinnox-mvp-spec.md) | The release-1 product specification: scope, workflows for the customer portal and TINNOX operations console, roles, scheduling and time zones, publishing states, player behaviour, media rules, API, commercial hooks | 504 lines |
-| [`architecture-and-hardware.md`](docs/architecture-and-hardware.md) | System design, the hardware questionnaire and compatibility matrix, LED integration routes, the pilot hardware, build versus Xibo versus white label, tech stack and running costs | 349 lines |
-| [`implementation-backlog.md`](docs/implementation-backlog.md) | Epics A to N with stories, priorities (P0, P1, P2) and sizes, the phase plan, and risks | 208 lines |
+| [`architecture-and-hardware.md`](docs/architecture-and-hardware.md) | System design, the hardware questionnaire and compatibility matrix, LED integration routes, the pilot hardware, build versus Xibo versus white label, tech stack and running costs, and the player runtime decided in DEC-36 (section 10) | 411 lines |
+| [`implementation-backlog.md`](docs/implementation-backlog.md) | Epics A to N with stories, priorities (P0, P1, P2) and sizes, the phase plan, and risks | 210 lines |
+| [`linux-player-build-plan.md`](docs/linux-player-build-plan.md) | The current plan for the Linux player (option A of DEC-36): evidence from the first Pi test, design, decisions L1 to L7, steps and tests by phase, model routing and risks. It supersedes Epic F of the backlog where they differ | 232 lines |
 | [`acceptance-tests.md`](docs/acceptance-tests.md) | The tests that define "done" for release 1, grouped by area (isolation, provisioning, media, scheduling, publishing, offline, updates, monitoring, Huidu, licensing) | 214 lines |
+| [`hardware-test-pi5-round-1.md`](docs/hardware-test-pi5-round-1.md) | Round 1 of the hardware tests (CMS-4): the browser player on a Raspberry Pi 5, its setup, checks R1 to R9 and a summary of the results | 356 lines |
 
 ### 3. Context: background you can consult as needed
 
@@ -224,7 +226,7 @@ The docs use a few conventions throughout. Once you know them, the documents rea
 
 | ID | Meaning | Defined in |
 |---|---|---|
-| DEC-01 to DEC-38 (no DEC-36) | Decisions | `decisions-2026-11.md` |
+| DEC-01 to DEC-38 | Decisions | `decisions-2026-11.md` |
 | Q1 to Q12 | Questions TINNOX has already answered | `open-questions.md` section 2 |
 | Q13 to Q26 | Open questions for TINNOX. **The same questions are also called Q-T1 to Q-T14** (Q-T1 = Q13, Q-T2 = Q14, and so on). | `open-questions.md` section 2.1 |
 | A1, A2, … | Assumptions | `open-questions.md` section 4 |

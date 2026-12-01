@@ -118,7 +118,7 @@ All items are HARDWARE-DEPENDENT/UNVERIFIED until the pilot tests them.
 
 - CM5 HDMI and EDID handshake with a Huidu T901 or VP sender and with a NovaStar sender or TB60 at the native package canvas, with and without a custom EDID.
 - NovaStar TB60 capacity per PrecisionX package (about 2.3 Mpx), and the input sizes Taurus accepts in synchronous mode (the TB40 listing documents 2048 px wide at most; THIRD PARTY).
-- Hardware video decode on CM5: mpv HEVC inside the kiosk session, and whether Chromium can be kept for layouts only. H.264 is software-decoded on the Pi 5 and CM5 (VERIFIED_FULL_PAGE, Pi docs).
+- Hardware video decode on CM5: mpv HEVC inside the kiosk session, and whether Chromium can be kept for layouts only. H.264 is software-decoded on the Pi 5 and CM5 (VERIFIED_FULL_PAGE, Pi docs). Note, 2026-12-01: under DEC-36 the Linux player plays H.264 in Chromium; one zone passed on a Pi 5 in round 1 (`hardware-test-pi5-round-1.md` section 11), and two to four zones and the CM5 are untested (test T1 of `linux-player-build-plan.md`).
 - Portrait 2160×3840 throughput on the RK3588 Android box.
 - Power-cut recovery with an overlay read-only root, repeated 20 times.
 - CM5 real-time clock: whether the backup cell charges once `dtparam=rtc_bbat_vchg` is set (charging is off by default on the Pi 5; the CM5 RTC is INFERRED from the shared PMIC design, R4).

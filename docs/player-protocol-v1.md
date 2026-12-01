@@ -159,7 +159,7 @@ stateDiagram-v2
 | Response | Meaning |
 |---|---|
 | `204` | Nothing is published to this display |
-| `200 {"manifest": Manifest}` with `ETag: "<publicationId>"` | The current (desired) publication, version 1, 2, 3 or 4 (below) |
+| `200 {"manifest": Manifest}` with `ETag: "<publicationId>"` | The current (desired) publication, version 1, 2, 3, 4 or 5 (below) |
 | `304` with the same `ETag` | `If-None-Match` named the current publication |
 | `401` | Credential revoked or invalid |
 
@@ -437,7 +437,7 @@ M0 negotiates on the server, at publish time, not with each device.
 - A player before `player-web/0.5.0` that receives v5 reports `manifest_unsupported_version` and keeps playing its last content, or its waiting slate when it has none; the same Overview hint applies. A 0.4.0 player retries it on its update backoff, not every 2 seconds. Reload every screen before the first layout push.
 - Version rule: a new manifest schema version is cut whenever a released player would reject the document. Players parse every version with strict objects, so any new field or item shape needs a new version. v2, v3 and v4 are frozen. v5 is frozen when `player-web/0.5.0` is released, so the next addition (dated events, layouts in schedules) is v6.
 
-A later LED route (a dedicated player over HDMI, or controller-native playback) gets its own profile and its own `route` id. Nothing in this protocol claims compatibility with any LED controller.
+A later LED route (a dedicated player over HDMI, or controller-native playback) gets its own profile and its own `route` id. Nothing in this protocol claims compatibility with any LED controller. Until then the Linux device player of DEC-36 pairs on the `browser` route and sends heartbeat version 1; its version, `player-device/<release>`, tells it apart (`docs/linux-player-build-plan.md` section 2.5).
 
 ## 10. Error codes a player must handle
 

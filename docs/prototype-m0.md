@@ -93,7 +93,7 @@ See `docs/hardware-next-step.md`.
 |---|---|---|
 | CDN | "CloudFront limited to the Australia price class" (DEC-13) | Incorrect: CloudFront has no Australia-only price class, and price classes are not a data-residency control. M0 uses private local storage; a later CDN needs its own data-flow review. |
 | Identity | Amazon Cognito (PROPOSED) | Local Keycloak for development; provider kept replaceable behind OIDC |
-| Player | Linux CM5 and Android players | Browser player only |
+| Player | Linux CM5 and Android players | Browser player only. Since 2026-12-01 the Linux player is this player's code in a device image with a supervisor (DEC-36, `docs/linux-player-build-plan.md`) |
 | Push channel | MQTT | HTTP polling with ETags |
 | Retention | 24 months and 7 years proposed | Not treated as a legal obligation. Only the heartbeat-history period is a setting so far (`LIMIT_HEARTBEAT_LOG_RETENTION_HOURS`); session and pairing periods are fixed in code, and audit events, publications and soft-deleted media have no purge. The periods need TINNOX input (operations checklist section 3). |
 | Roles | Owner, Admin, Editor, Viewer | One operator role in M0. Stage C (CMS-13, DEC-35): four nested roles, one per person; today's operators became Owners (migration 0013). |

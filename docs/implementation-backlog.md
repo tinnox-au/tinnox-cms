@@ -75,6 +75,8 @@ Exit criteria: acceptance tests PRV-01, PRV-05, MED-01, MED-02, MED-03, PL-01, S
 
 ### Epic F: Linux player (P0)
 
+Note, 2026-12-01: the current plan for the Linux player is `linux-player-build-plan.md` (option A of DEC-36), which supersedes the stories below where they differ; they stay as the round-2 record.
+
 | ID | Story | Size | Spec | Tests |
 |---|---|---|---|---|
 | F1 | Base image for CM5 (eMMC): Raspberry Pi OS Lite 64-bit, overlay read-only root, kiosk compositor, Chromium kiosk, mpv, watchdog, RTC backup-cell charging enabled (off by default on the Pi 5, VERIFIED_FULL_PAGE; the same on CM5 is INFERRED, R4), no inbound ports | M | 14 | OFF-03, OFF-04, OFF-08 |

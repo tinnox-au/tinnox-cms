@@ -1,8 +1,8 @@
 # Linux player for the Raspberry Pi: build plan (option A)
 
-Date: 2026-12-01. Tree: `27bb2a6` (`main`). Status: Michael decided L1 to L7 on 1 December 2026 (section 3). Nothing in this plan is built, and DEC-36 in the register is still a draft until step 1. Board card: CMS-42.
+Date: 2026-12-01. Tree: `27bb2a6` (`main`). Status: Michael decided L1 to L7 on 1 December 2026 (section 3), and DEC-36 is decided in the register (`docs/decisions-2026-11.md`). Board card: CMS-42.
 
-This plan builds the dedicated Linux player as option A of DEC-36: the existing browser player (`apps/player-web`) runs in a Chromium kiosk inside a TINNOX device image, and a small supervisor service on the device owns everything that must survive a power cut. DEC-36 itself is still a draft outside `main` (section 2), so step 1 of this plan is to decide and merge it.
+This plan builds the dedicated Linux player as option A of DEC-36: the existing browser player (`apps/player-web`) runs in a Chromium kiosk inside a TINNOX device image, and a small supervisor service on the device owns everything that must survive a power cut. DEC-36 is decided in the decisions register (`docs/decisions-2026-11.md`); step 1 of this plan recorded it there.
 
 ## How to read this page
 

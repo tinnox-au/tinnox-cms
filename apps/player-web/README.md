@@ -653,4 +653,6 @@ These are properties of running in a browser. None of them is solved here.
 
 A dedicated player (the later HDMI route in `docs/prototype-m0.md` section 8) is where
 start on boot, process supervision, guaranteed storage and display power control belong.
-Nothing in this app should be read as providing them.
+Nothing in this app should be read as providing them. For the Linux player that is the
+device image and the supervisor of DEC-36 (`docs/linux-player-build-plan.md`); the device
+build above is this app's part of it.
