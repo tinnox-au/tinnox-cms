@@ -925,7 +925,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:254",
+      "source": "apps/api/src/routes/player.ts:262",
       "controls": [
         "B11",
         "B5"
@@ -981,7 +981,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:587",
+      "source": "eslint.config.js:594",
       "controls": [
         "B4"
       ],
@@ -1145,7 +1145,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2440",
+      "source": "eslint.config.js:2505",
       "controls": [
         "B16"
       ],
@@ -1162,7 +1162,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2437",
+      "source": "eslint.config.js:2502",
       "controls": [
         "B4"
       ],
@@ -1179,7 +1179,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1252",
+      "source": "eslint.config.js:1259",
       "controls": [
         "B3"
       ],
@@ -1213,7 +1213,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:762",
+      "source": "eslint.config.js:769",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1224,7 +1224,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:794",
+      "source": "eslint.config.js:801",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1235,7 +1235,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1131",
+      "source": "eslint.config.js:1138",
       "controls": [
         "B4",
         "B16"
@@ -1254,7 +1254,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1139",
+      "source": "eslint.config.js:1146",
       "controls": [
         "B4"
       ],
@@ -1271,7 +1271,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1136",
+      "source": "eslint.config.js:1143",
       "controls": [
         "B4"
       ],
@@ -1288,7 +1288,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1186",
+      "source": "eslint.config.js:1193",
       "controls": [
         "B4"
       ],
@@ -1305,7 +1305,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1069",
+      "source": "eslint.config.js:1076",
       "controls": [
         "B11"
       ],
@@ -1322,7 +1322,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1091",
+      "source": "eslint.config.js:1098",
       "threats": [
         "T4"
       ],
@@ -1336,7 +1336,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1003",
+      "source": "eslint.config.js:1010",
       "controls": [
         "B4"
       ],
@@ -1353,7 +1353,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:325",
+      "source": "eslint.config.js:332",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1414,7 +1414,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:599",
+      "source": "apps/api/src/routes/player.ts:607",
       "controls": [
         "B4",
         "B7"
@@ -1666,7 +1666,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:278",
+      "source": "eslint.config.js:285",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1677,7 +1677,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2323",
+      "source": "eslint.config.js:2388",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1953,7 +1953,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1551",
+      "source": "eslint.config.js:1558",
       "reviewBy": "2027-02-26"
     },
     {
@@ -1964,7 +1964,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:162",
+      "source": "eslint.config.js:167",
       "controls": [
         "B9.2"
       ],
@@ -1981,7 +1981,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1517",
+      "source": "eslint.config.js:1524",
       "controls": [
         "B16"
       ],
@@ -1995,7 +1995,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1444",
+      "source": "eslint.config.js:1451",
       "reviewBy": "2027-02-26"
     },
     {
@@ -2326,6 +2326,23 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.test.ts:350",
+      "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "RES-104"
+      ],
+      "reason": "The Linux device player keeps its device token (in the supervisor's state file) and its media (in files on the data partition) unencrypted at rest: they are readable by the supervisor's user only, but the Pi has no hardware key store, so whoever holds the device or its card can copy them, and a stolen device keeps its last content until it reconnects and is revoked. Encryption at rest, a limit on days offline and wiping a revoked device are phase 4 of the plan.",
+      "owner": "Michael",
+      "acceptedBy": "DEC-36 in docs/decisions-2026-11.md (DECIDED by Michael on 2026-12-01; its Open list names this residual) and docs/linux-player-build-plan.md section 2.4",
+      "acceptedOn": "2026-12-01",
+      "source": "docs/linux-player-build-plan.md:96",
+      "controls": [
+        "B6"
+      ],
+      "threats": [
+        "T8"
+      ],
       "reviewBy": "2027-02-26"
     }
   ]

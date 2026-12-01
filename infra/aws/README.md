@@ -161,6 +161,7 @@ release is needed so the API reads its new one.
 | `api/OIDC_ISSUER`, `api/OIDC_CLIENT_ID` | plain | the `Issuer` and `ClientId` outputs |
 | `api/API_PUBLIC_ORIGIN`, `api/PORTAL_ORIGIN` | plain | the `PortalOrigin` output |
 | `api/PLAYER_ORIGIN` | plain | the `PlayerOrigin` output |
+| `api/PLAYER_DEVICE_ORIGIN` | plain | optional, not written by the script: the Linux device player's loopback origin, `http://127.0.0.1:7421` (`docs/linux-player-build-plan.md`, section 2.5). Put it by hand, as a plain `String`, before a device is tried against this environment; without it `/player` accepts the `PlayerOrigin` alone |
 | `api/OIDC_REDIRECT_URI` | plain | `<PortalOrigin>/api/auth/callback` |
 | `api/OIDC_POST_LOGOUT_REDIRECT_URI` | plain | `<PortalOrigin>/` |
 | `api/OIDC_MFA_AMR_VALUES` | plain | `mfa`, until a real token has been read (section 5) |

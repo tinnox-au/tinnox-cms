@@ -87,6 +87,29 @@
       "digest": "2c970b2f79e1d2c402094c981be137cf4e99f8646525c8e14780fd9b12ac1c94"
     },
     {
+      "id": "player-cors-device-any-origin",
+      "change": "The device origin's branch of the player routes' CORS allows every origin, whether PLAYER_DEVICE_ORIGIN is set or not",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "if (deviceOrigin !== null && origin === deviceOrigin) {",
+          "replace": "if (true) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-device-origin.integration.test.ts",
+          "title": "[B9.2] refuses the device origin when none is configured"
+        },
+        {
+          "file": "apps/api/test/player-device-origin.integration.test.ts",
+          "title": "[B9.2] refuses every third origin, with the device origin configured or not"
+        }
+      ],
+      "failedOn": "2026-12-01",
+      "digest": "9106edee75485b4df0af2dfc9e4cb2555aa2a6f3e4180ca4beb97d80625f1307"
+    },
+    {
       "id": "api-frames-allowed",
       "change": "The API stops sending X-Frame-Options",
       "edits": [

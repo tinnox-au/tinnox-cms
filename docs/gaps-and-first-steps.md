@@ -105,7 +105,7 @@ Secure boot and encrypted caches on players, an SBOM, SAST/DAST tooling beyond S
 Add these (NOT IN DOCS, except where a source is given):
 5. Yodeck's terms of service and the reverse-engineering boundary (section 6). The terms were never read (`open-questions.md` A12).
 6. Use of third-party reverse-engineered NovaStar LAN protocols in a commercial product (`open-questions.md` section 5).
-7. ffmpeg licensing (`architecture-and-hardware.md` section 8 says "confirm with counsel") and HEVC patent licensing, since DEC-22 chooses HEVC. (HEVC point is OUTSIDE KNOWLEDGE, unverified.)
+7. ffmpeg licensing (`architecture-and-hardware.md` section 8 says "confirm with counsel") and HEVC patent licensing, since DEC-22 chooses HEVC. (HEVC point is OUTSIDE KNOWLEDGE, unverified.) Note, 2026-12-01: DEC-22 is on hold; under DEC-36 the Linux player plays H.264.
 8. A data-processing agreement template for customers.
 9. Liability, indemnity and insurance in the customer contract. The pack does not mention them.
 
@@ -158,6 +158,8 @@ That large buyers commonly ask for these is OUTSIDE KNOWLEDGE, unverified. When 
 ## 7. Hardware to prepare
 
 Everything here is PROPOSED (DEC-20, DEC-21) and untested.
+
+Note, 2026-12-01: under DEC-36 (L5 of `linux-player-build-plan.md`) the Linux player is built and tested on a Raspberry Pi 5 first, and the CM5 kit is ordered when the power-cut test T4 fails on the Pi's microSD card or phase 3 of that plan starts, whichever comes first.
 
 | Item | Qty | Order when | Source |
 |---|---|---|---|

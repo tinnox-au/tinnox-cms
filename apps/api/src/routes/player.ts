@@ -6,7 +6,8 @@
  * player may read or report is limited to that display. Nothing a player sends
  * can authorise an operator action.
  *
- * Registered under the prefix /player with CORS limited to the player origin (D7).
+ * Registered under the prefix /player with CORS limited to the player origin (D7) and, when
+ * PLAYER_DEVICE_ORIGIN sets one, the device player's loopback origin.
  *
  * Pairing does not know its organisation when it starts, so create, poll and complete run in
  * changePreOrg, held to the route's entry in OTHER_ROUTE_AUDIT. What a player changes with its
@@ -121,9 +122,16 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
   const unscoped = poolAsTx(db);
 
   // D7: exactly the player origin, only under /player, no credentials (the device token
-  // travels in the Authorization header, never in a cookie).
+  // travels in the Authorization header, never in a cookie). The device player's loopback
+  // origin, when PLAYER_DEVICE_ORIGIN configures one, is the only other origin accepted, by the
+  // same exact comparison (docs/linux-player-build-plan.md, section 2.5).
+  const deviceOrigin = config.playerDeviceOrigin;
   await app.register(cors, {
     origin: (origin, callback) => {
+      if (deviceOrigin !== null && origin === deviceOrigin) {
+        callback(null, true);
+        return;
+      }
       callback(null, origin === config.playerOrigin);
     },
     methods: ['GET', 'HEAD', 'POST', 'DELETE'],

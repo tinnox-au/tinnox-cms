@@ -4,6 +4,7 @@
 **/test
 **/test-fixtures
 **/dist
+**/dist-device
 .env*
 .git
 data

@@ -42,6 +42,8 @@ const BROWSER_FILES = [
   'apps/player-web/**/*.ts',
   // The shared app renderer runs in both of them.
   'packages/app-render/src/**/*.ts',
+  // The stored-record schemas the player shares with its supervisor.
+  'packages/player-state/src/**/*.ts',
 ];
 // Web storage is readable by any script on the page and outlives the session (docs/dev-handoff.md,
 // security rules). The bare globals are no-restricted-globals; every other way in is a property
@@ -140,6 +142,9 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 //   build id, EAX-10), which is no API route;
 // - apps/portal/src/api/upload.ts: uploadMedia, the one XMLHttpRequest (it reports progress);
 // - apps/player-web/src/platform/api.ts: PlayerHttpApi, the player's transport;
+// - apps/player-web/src/platform/local-transport.ts: LocalTransport, the Linux device build's calls
+//   to its supervisor on the page's own origin (docs/linux-player-build-plan.md, step 9), with a
+//   deadline that covers the body; the browser build does not hold it (build/shell-plugin.mjs);
 // - apps/player-web/sw/deadline.ts: fetchWithDeadline. The service worker's fetch handler has to
 //   call fetch to answer a page and has no API client; this helper gives each of its fetches a
 //   deadline, and sw.ts calls it rather than fetch.
@@ -165,7 +170,7 @@ const NEW_TRANSPORT_MESSAGE =
   'Call the server through the API client (the api of apps/portal/src/api/index.ts; PlayerHttpApi in apps/player-web/src/platform/api.ts), which holds the deadline, the Retry-After holds and every retry decision (SCR-01, FCX-01, FCX-06). A push channel or a beacon is a new transport: have it reviewed first, then give its one file an entry in TRANSPORT_FILES (eslint.config.js).';
 const TRANSPORT_MESSAGES = {
   fetch:
-    "Call the server through the API client: in the portal the api of apps/portal/src/api/index.ts (and loadServedBuildId of apps/portal/src/api/servedBuild.ts for the served page's build id), in the player PlayerHttpApi (apps/player-web/src/platform/api.ts), and in the service worker fetchWithDeadline (apps/player-web/sw/deadline.ts). There every retry decision stays in one place (SCR-01), and the player's calls get a deadline that covers the body (FCX-01) and wait out Retry-After (FCX-06).",
+    "Call the server through the API client: in the portal the api of apps/portal/src/api/index.ts (and loadServedBuildId of apps/portal/src/api/servedBuild.ts for the served page's build id), in the player PlayerHttpApi (apps/player-web/src/platform/api.ts), and in the service worker fetchWithDeadline (apps/player-web/sw/deadline.ts); the device build reaches its supervisor through LocalTransport (apps/player-web/src/platform/local-transport.ts). There every retry decision stays in one place (SCR-01), and the player's calls get a deadline that covers the body (FCX-01) and wait out Retry-After (FCX-06).",
   XMLHttpRequest:
     'Send a file with uploadMedia (apps/portal/src/api/upload.ts), the one XMLHttpRequest, and every other request through the API client (apps/portal/src/api/client.ts; PlayerHttpApi in the player): a second transport would make its own retry decisions outside the client (SCR-01).',
   WebSocket: NEW_TRANSPORT_MESSAGE,
@@ -176,6 +181,7 @@ export const TRANSPORT_FILES = {
   'apps/portal/src/api/servedBuild.ts': ['fetch'],
   'apps/portal/src/api/upload.ts': ['XMLHttpRequest'],
   'apps/player-web/src/platform/api.ts': ['fetch'],
+  'apps/player-web/src/platform/local-transport.ts': ['fetch'],
   'apps/player-web/sw/deadline.ts': ['fetch'],
 };
 function noRawTransport(allowed = []) {
@@ -214,6 +220,7 @@ const ENV_READERS = [
   'apps/api/src/main.ts',
   'apps/api/src/alerts-once.ts',
   'apps/media-worker/src/main.ts',
+  'apps/player-supervisor/src/main.ts',
   'scripts/lib/env.ts',
 ];
 const PROCESS_ENV_MESSAGE =
@@ -1618,7 +1625,10 @@ export const IMPORT_LAYERS = {
   'apps/api': ['contracts', 'db', 'storage', 'domain', 'delivery'],
   'apps/media-worker': ['contracts'],
   'apps/portal': ['contracts', 'domain', 'app-render'],
-  'apps/player-web': ['contracts', 'domain', 'app-render'],
+  'packages/player-state': ['contracts'],
+  'apps/player-web': ['contracts', 'domain', 'app-render', 'player-state'],
+  // The device's supervisor (docs/linux-player-build-plan.md, step 6). Nothing imports it.
+  'apps/player-supervisor': ['contracts', 'player-state'],
   // Four app entries are open to tests, each a package.json export of its app: the API's test
   // harness; the portal's JSX-free route manifest (the accessibility spec keys its scans by it);
   // the player's information screens (step 35: the stackless scan shows them); and its
@@ -1658,6 +1668,18 @@ export const DB_ENTRIES = {
       '@tinnox/db/testing is for test files only. Outside a test, open the transaction with readOrg or changeOrg from @tinnox/db (an operator route calls changeAsOperator(ctx, request, fn) from apps/api/src/auth/permissions.ts), or with changePreOrg while a credential is still being resolved to its organisation (the files of PRE_ORG_CHANGE_FILES in eslint.config.js).',
   },
 };
+
+// The entry of @tinnox/player-state beside its root: the contract suites that every
+// implementation of a store runs (docs/linux-player-build-plan.md, step 7). It imports vitest, so
+// only a test file may import it; the player's bundle and the supervisor's source never load it.
+const PLAYER_STATE_TESTING_MESSAGE =
+  "@tinnox/player-state/testing is for test files only: it holds the contract suites of StateStore and AssetStore and imports vitest. Import the schemas and the interfaces from '@tinnox/player-state', and the route tables from its state-routes and asset-routes entries.";
+/** The ban on that entry for the non-test files of a workspace that may import the package. */
+function playerStateEntryPatterns(dir) {
+  // A workspace that may not import @tinnox/player-state at all is told so by its layer row.
+  if (!IMPORT_LAYERS[dir].includes('player-state')) return [];
+  return [{ regex: '^@tinnox/player-state/testing(/|$)', message: PLAYER_STATE_TESTING_MESSAGE }];
+}
 
 /** The packages a workspace may import values from, and the ones it takes types from only. */
 const valueLayers = (dir) => IMPORT_LAYERS[dir].filter((entry) => typeof entry === 'string');
@@ -2098,6 +2120,9 @@ function pgMessage(dir) {
   if (dir === 'apps/portal' || dir === 'apps/player-web') {
     return `Only packages/db talks to PostgreSQL, and ${dir} has no database connection. ${browserAppAlternative(dir)}`;
   }
+  if (dir === 'apps/player-supervisor') {
+    return 'Only packages/db talks to PostgreSQL. The player supervisor runs on the device and has no database: it keeps the player state and media in files under its data directory.';
+  }
   if (dir === 'apps/media-worker') {
     return 'Only packages/db talks to PostgreSQL. The media worker has no database: it takes jobs from the API and reports verdicts through the job directory (inbox and outbox, described in apps/media-worker/src/main.ts).';
   }
@@ -2163,6 +2188,7 @@ const IMPORT_FACETS = [
       },
       ...(dir === 'packages/db' ? [] : [{ regex: '^pg(/|$)', message: pgMessage(dir) }]),
       ...dbEntryPatterns(dir),
+      ...playerStateEntryPatterns(dir),
       // Step 26: API source reads no constraint name; the constraints option maps one.
       ...(dir === 'apps/api'
         ? [{ regex: '^@tinnox/db$', importNames: ['violatedConstraint'], message: CONSTRAINT_READ }]
@@ -2271,7 +2297,7 @@ const IMPORT_FACETS = [
   },
   {
     // Rule (f): browser source, without its tests and the Vite configuration (both run in Node).
-    only: ['apps/portal', 'apps/player-web', 'packages/app-render'],
+    only: ['apps/portal', 'apps/player-web', 'packages/app-render', 'packages/player-state'],
     files: BROWSER_FILES,
     ignores: [...TEST_FILES, '**/vite.config.ts'],
     patterns: [
@@ -2308,6 +2334,45 @@ const IMPORT_FACETS = [
         regex: '^(?!zod(/|$)|@tinnox/|\\./)',
         message:
           'packages/contracts holds schemas and types: it imports only zod and its own files. Put code that needs anything else in the package that uses it.',
+      },
+    ],
+  },
+  {
+    // Rule (e), for the stored-record package: it is bundled into the player and also run by its
+    // supervisor, so it holds schemas and interfaces and imports nothing else.
+    only: ['packages/player-state'],
+    files: ['packages/player-state/src/**'],
+    ignores: TEST_FILES,
+    patterns: [
+      {
+        regex: '^(?!zod(/|$)|@tinnox/|\\./)',
+        message:
+          'packages/player-state holds stored-record schemas and types: it imports only zod, @tinnox/contracts and its own files. Put code that needs anything else in the package that uses it.',
+      },
+    ],
+  },
+  {
+    // The device's supervisor (docs/linux-player-build-plan.md, step 6): Node built-ins, zod and
+    // its two packages, and no other run-time dependency. It serves the loopback interface and
+    // opens no connection: from node:http it takes createServer only (types are free), and no
+    // socket, DNS or TLS module, child process or worker.
+    only: ['apps/player-supervisor'],
+    files: ['apps/player-supervisor/src/**'],
+    ignores: TEST_FILES,
+    patterns: [
+      {
+        regex:
+          '^(?!zod(/|$)|@tinnox/|\\./|node:(fs|fs/promises|path|process|stream|stream/promises|url|crypto|os|events|util|timers|timers/promises|perf_hooks|buffer|http)$)',
+        allowTypeImports: true,
+        message:
+          'apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection and starts no process: a new module is decided in the pull request that needs it, here in eslint.config.js.',
+      },
+      {
+        regex: '^node:http$',
+        allowImportNames: ['createServer'],
+        allowTypeImports: true,
+        message:
+          'The supervisor serves on loopback and calls out to nothing: from node:http it takes createServer only.',
       },
     ],
   },
@@ -2603,6 +2668,8 @@ export default tseslint.config(
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      // the Linux device's player build (apps/player-web, VITE_PLAYER_PLATFORM=device)
+      'apps/player-web/dist-device/**',
       'data/**',
       'infra/.generated/**',
       '**/coverage/**',
@@ -2652,6 +2719,7 @@ export default tseslint.config(
     files: [
       'apps/api/**/*.ts',
       'apps/media-worker/**/*.ts',
+      'apps/player-supervisor/**/*.ts',
       'packages/**/*.ts',
       'scripts/**/*.ts',
       'tests/**/*.ts',
@@ -2720,6 +2788,15 @@ export default tseslint.config(
     // DEC-13, DEC-15: the global half of the outbound rule (the imports are in the generated
     // blocks above). No other no-restricted-globals block matches these files.
     files: OUTBOUND_SOURCES.map((dir) => `${dir}/src/**/*.ts`),
+    ignores: TEST_FILES,
+    rules: {
+      'no-restricted-globals': ['error', NO_OUTBOUND_GLOBALS],
+    },
+  },
+  {
+    // The same globals for the device's supervisor, which calls out to nothing (its imports are
+    // held by its facet above).
+    files: ['apps/player-supervisor/src/**/*.ts'],
     ignores: TEST_FILES,
     rules: {
       'no-restricted-globals': ['error', NO_OUTBOUND_GLOBALS],

@@ -18,7 +18,7 @@ import {
   type Target,
 } from '../../../scripts/lib/loopback-targets.ts';
 import { e2eMediaRoot, e2eUrls } from './database.ts';
-import { API_URL, MAILPIT_URL, PLAYER_URL, PORTAL_URL } from './urls.ts';
+import { API_URL, DEVICE_URL, MAILPIT_URL, PLAYER_URL, PORTAL_URL } from './urls.ts';
 
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const runDir = join(repoRoot, 'tests', '.run');
@@ -33,7 +33,7 @@ export const evidenceDir =
     : join(runDir, 'evidence');
 export const fixturesDir = join(repoRoot, 'apps', 'api', 'test-fixtures', 'out');
 
-export { API_URL, MAILPIT_URL, PLAYER_URL, PORTAL_URL };
+export { API_URL, DEVICE_URL, MAILPIT_URL, PLAYER_URL, PORTAL_URL };
 
 const pidFile = join(runDir, 'api.pid');
 const apiLog = join(runDir, 'api.log');
@@ -104,6 +104,8 @@ function fixedApiSettings(): Record<string, string> {
     API_PUBLIC_ORIGIN: API_URL,
     PORTAL_ORIGIN: PORTAL_URL,
     PLAYER_ORIGIN: PLAYER_URL,
+    // The device player of 18-device-player.spec.ts, served by its supervisor on loopback.
+    PLAYER_DEVICE_ORIGIN: DEVICE_URL,
     // Its own database and media directory (support/database.ts).
     DATABASE_URL: e2eUrls().app,
     MEDIA_ROOT: e2eMediaRoot,
