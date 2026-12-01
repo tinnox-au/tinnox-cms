@@ -2,9 +2,10 @@
 // (apps/player-web/src/platform/cache-assets.contract.browser.test.ts), then what only the files
 // have: the hash and length checks, the temporary file, the reserve, the stores of other
 // registrations and the modes (docs/linux-player-build-plan.md, step 8).
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ABSOLUTE } from '@tinnox/contracts';
 import { assetStoreName } from '@tinnox/player-state/asset-routes';
 import {
   blobOf,
@@ -223,6 +224,23 @@ describe('the media files', () => {
       expect(await namesIn()).toEqual([`${asset.sha256}.jpg`]);
       expect((await store.getBlob(asset.sha256))?.type).toBe('image/jpeg');
       expect(await store.list()).toEqual([asset.sha256]);
+    });
+  });
+
+  describe('a read', () => {
+    it('gives a Blob of a file of the largest size a manifest allows', async () => {
+      // A sparse file under a final name: 2 GiB long, almost no blocks on the disk.
+      const sha256 = 'a'.repeat(64);
+      await mkdir(join(dir, STORE_A), { recursive: true });
+      const path = join(dir, STORE_A, `${sha256}.mp4`);
+      await writeFile(path, '');
+      await truncate(path, ABSOLUTE.maxAssetBytes);
+
+      const blob = await media.store(STORE_A).getBlob(sha256);
+      expect(blob?.size).toBe(ABSOLUTE.maxAssetBytes);
+      expect(blob?.type).toBe('video/mp4');
+      const last = await blob?.slice(ABSOLUTE.maxAssetBytes - 2).arrayBuffer();
+      expect(new Uint8Array(last ?? new ArrayBuffer(1))).toEqual(new Uint8Array(2));
     });
   });
 

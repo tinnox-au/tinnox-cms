@@ -24,13 +24,12 @@
 // lists and deletes them; step 9 calls it at start and on pairing, as the browser player does with
 // its caches).
 import { createHash, randomBytes } from 'node:crypto';
-import type { ReadStream } from 'node:fs';
+import { openAsBlob, type ReadStream } from 'node:fs';
 import {
   chmod,
   mkdir,
   open,
   readdir,
-  readFile,
   rename,
   rm,
   stat,
@@ -292,11 +291,16 @@ export class FileAssetStore implements AssetStore {
     }
   }
 
+  /**
+   * AssetStore.getBlob. The Blob reads the file when its bytes are read, not now: a file of the
+   * largest size a manifest allows (2 GiB) is past what Node reads into memory in one call. The
+   * device player reads over HTTP (openRead); this serves the contract suite and the process.
+   */
   async getBlob(sha256: string): Promise<Blob | null> {
     const found = await this.#find(sha256);
     if (found === null) return null;
     try {
-      return new Blob([await readFile(found.path)], { type: found.mediaType });
+      return await openAsBlob(found.path, { type: found.mediaType });
     } catch (error) {
       if (codeOf(error) === 'ENOENT') return null;
       throw error;

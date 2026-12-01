@@ -80,7 +80,10 @@ export interface BundleFile {
  * Opens the bundle file a request path names, or returns null. The bundle directory is resolved
  * on each call, so it may be a link that a later step swaps to a new bundle. The file's own path
  * must resolve to itself, so no link anywhere inside the bundle is followed, and it is opened with
- * O_NOFOLLOW and must be a regular file.
+ * O_NOFOLLOW and must be a regular file. O_NONBLOCK makes the open of a named pipe return at once
+ * instead of waiting for a writer (and holding a thread of the file system's pool); it changes
+ * nothing for a regular file. A hard link to a file outside the bundle is not seen: it is the
+ * file itself, and only someone who can write to the bundle directory can make one.
  */
 export async function openBundleFile(bundleDir: string, path: string): Promise<BundleFile | null> {
   const segments = bundleSegments(path);
@@ -97,7 +100,10 @@ export async function openBundleFile(bundleDir: string, path: string): Promise<B
   if (resolved !== candidate(root) || !resolved.startsWith(root + sep)) return null;
   let handle: FileHandle;
   try {
-    handle = await open(resolved, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+    handle = await open(
+      resolved,
+      fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK,
+    );
   } catch {
     return null;
   }

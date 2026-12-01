@@ -1,8 +1,8 @@
 // The supervisor as the device starts it: a process with its configuration in the environment,
 // stopped by SIGTERM.
 import { spawn } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { connect, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +15,10 @@ import {
   contractRegistration,
 } from '@tinnox/player-state/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { loopbackAssetStore } from './asset-client.test-support.ts';
+import { loopbackAssetStore, putTarget } from './asset-client.test-support.ts';
 import { MEDIA_DIR_NAME, PARTIAL_PREFIX } from './file-asset-store.ts';
 import { STATE_DIR_NAME } from './file-state-store.ts';
-import { bodyText, callStateRoute } from './state-client.test-support.ts';
+import { bodyText, callStateRoute, sameOriginHeaders } from './state-client.test-support.ts';
 import { STATE_FILE, STATE_TEMP_FILE } from './state-file.ts';
 import { request } from './test-http.test-support.ts';
 
@@ -185,6 +185,71 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(log).not.toContain(ORG);
   });
 
+  it('leaves no partial file under a final name when killed in the middle of a media write', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const store = assetStoreName(ORG, REGISTRATION);
+    const storeDir = join(data, MEDIA_DIR_NAME, store);
+    const asset = await contractAsset(4, 2_000_000, 'video/mp4');
+    const names = () => readdir(storeDir).catch(() => [] as string[]);
+    // Killed with part of the body written, and once with all of it sent: then the write may or
+    // may not have finished, and a final name, if there is one, must hold the whole bytes.
+    for (const sent of [0.1, 0.5, 0.9, 1]) {
+      const port = await freePort();
+      const supervisor = start({
+        ...dirs(),
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_PORT: String(port),
+      });
+      await supervisor.waitFor('media_opened');
+      const socket = connect(port, '127.0.0.1');
+      socket.on('error', () => undefined);
+      const head = [
+        `PUT ${putTarget(store, asset.sha256, asset.bytes.length)} HTTP/1.1`,
+        ...sameOriginHeaders(port).map(([name, value]) => `${name}: ${value}`),
+        'Content-Type: video/mp4',
+        `Content-Length: ${asset.bytes.length}`,
+      ].join('\r\n');
+      socket.write(`${head}\r\n\r\n`);
+      const part = asset.bytes.subarray(0, Math.floor(asset.bytes.length * sent));
+      await new Promise<void>((resolve) => socket.write(part, () => resolve()));
+      if (sent < 1) {
+        // Wait until the supervisor is writing (the store is empty until then).
+        while ((await names()).length === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+        }
+      }
+      supervisor.kill('SIGKILL');
+      expect(await supervisor.exited).toBe(null);
+      socket.destroy();
+
+      for (const name of await names()) {
+        if (name.startsWith(PARTIAL_PREFIX)) continue;
+        expect(name, `killed after ${sent}`).toBe(`${asset.sha256}.mp4`);
+        expect(new Uint8Array(await readFile(join(storeDir, name)))).toEqual(asset.bytes);
+      }
+      if (sent < 1) {
+        expect(await names(), `killed after ${sent}`).not.toContain(`${asset.sha256}.mp4`);
+      }
+      // The next start removes what the killed write left.
+      const nextPort = await freePort();
+      const next = start({
+        ...dirs(),
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_PORT: String(nextPort),
+      });
+      await next.waitFor('media_opened');
+      expect((await names()).filter((name) => name.startsWith(PARTIAL_PREFIX))).toEqual([]);
+      if (sent < 1) {
+        expect(next.lines.join('\n')).toMatch(/"event":"media_partial_removed".*"files":1/);
+        expect(
+          await loopbackAssetStore(nextPort, store).has(asset.sha256, asset.bytes.length),
+        ).toBe(false);
+      }
+      next.kill('SIGTERM');
+      expect(await next.exited).toBe(0);
+    }
+  });
+
   it('stops a second supervisor on the same port before it touches the state or media directory', async () => {
     const data = await mkdtemp(join(dir, 'data-'));
     const port = await freePort();
@@ -237,6 +302,29 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(supervisor.lines.join('\n')).toMatch(
       /"event":"start_refused".*TINNOX_SUPERVISOR_HOST must be 127\.0\.0\.1 or unset/,
     );
+  });
+
+  it.each([
+    ['inside the bundle directory', 'bundle/data', 'bundle'],
+    ['the bundle directory itself', 'bundle', 'bundle'],
+    ['around the bundle directory', 'nested', 'nested/bundle'],
+    ['inside the bundle directory through a link', 'bundle-link/data', 'bundle'],
+  ])('refuses to start with the data directory %s', async (_, data, bundle) => {
+    await mkdir(join(dir, 'bundle', 'data'), { recursive: true });
+    await mkdir(join(dir, 'nested', 'bundle'), { recursive: true });
+    await symlink(join(dir, 'bundle'), join(dir, 'bundle-link')).catch(() => undefined);
+    const supervisor = start({
+      TINNOX_SUPERVISOR_DATA_DIR: join(dir, data),
+      TINNOX_SUPERVISOR_BUNDLE_DIR: join(dir, bundle),
+      TINNOX_SUPERVISOR_PORT: String(await freePort()),
+    });
+    expect(await supervisor.exited).toBe(1);
+    expect(supervisor.lines.join('\n')).toMatch(
+      /"event":"start_refused".*must not be the same directory or one inside the other/,
+    );
+    // Refused before it listens, and the log names no path.
+    expect(supervisor.lines).toHaveLength(1);
+    expect(supervisor.lines.join('\n')).not.toContain(dir);
   });
 
   it('refuses to start when the bundle directory does not exist', async () => {

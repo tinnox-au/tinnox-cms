@@ -12,8 +12,8 @@
  *
  * The only reader of process.env in this workspace (ENV_READERS in eslint.config.js).
  */
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { realpath, stat } from 'node:fs/promises';
+import { join, sep } from 'node:path';
 import process from 'node:process';
 import { aliveRoute, AliveTracker } from './alive.ts';
 import { assetRoutes } from './asset-routes.ts';
@@ -36,12 +36,30 @@ async function assertDirectory(path: string, variable: string): Promise<void> {
   if (!isDirectory) throw new Error(`${variable} does not name a directory`);
 }
 
+/**
+ * Refuses a data directory and a bundle directory that are the same or one inside the other, as
+ * their real paths. Every bundle file is served to any request with none of the /local/ refusals,
+ * so a data directory inside the bundle would hand out the state file (with the device token) and
+ * the media files; a bundle inside the data directory would serve whatever the data holds.
+ */
+async function assertSeparate(dataDir: string, bundleDir: string): Promise<void> {
+  const [data, bundle] = await Promise.all([realpath(dataDir), realpath(bundleDir)]);
+  const within = (inner: string, outer: string) =>
+    inner === outer || inner.startsWith(outer.endsWith(sep) ? outer : outer + sep);
+  if (within(data, bundle) || within(bundle, data)) {
+    throw new Error(
+      'TINNOX_SUPERVISOR_DATA_DIR and TINNOX_SUPERVISOR_BUNDLE_DIR must not be the same directory or one inside the other',
+    );
+  }
+}
+
 async function main(): Promise<void> {
   let config: SupervisorConfig;
   try {
     config = loadConfig(process.env);
     await assertDirectory(config.dataDir, 'TINNOX_SUPERVISOR_DATA_DIR');
     await assertDirectory(config.bundleDir, 'TINNOX_SUPERVISOR_BUNDLE_DIR');
+    await assertSeparate(config.dataDir, config.bundleDir);
   } catch (error) {
     // The messages name the variables and what they must be, never their values.
     log('start_refused', { reason: error instanceof Error ? error.message : 'unknown' });

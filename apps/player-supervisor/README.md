@@ -9,9 +9,16 @@ It refuses:
 
 - any request whose `Host` is not exactly `127.0.0.1:<port>` (DNS rebinding);
 - a `/local/` request with an `Origin` other than its own or a `Sec-Fetch-Site` other than `same-origin`, and every `/local/` request but `GET /local/health` without the header `X-Tinnox-Local: 1` (`LOCAL_REQUEST_HEADER`);
-- every `OPTIONS` request, every method but `GET`, `HEAD`, `PUT`, `POST` and `DELETE`, a body larger than its route allows, and any path outside the bundle directory or under `/local/` in it.
+- every `OPTIONS` request, every method but `GET`, `HEAD`, `PUT`, `POST` and `DELETE`, a body larger than its route allows, and any path outside the bundle directory or under `/local/` in it, and anything in the bundle that is not a regular file (a directory, a link, a named pipe).
 
 It never sends an `Access-Control-*` header. The refusals are in `src/guard.ts`; a route is added to the list given to `startSupervisorServer` (`src/server.ts`) and cannot skip them.
+
+**What the refusals do not cover.** They are written against a hostile web page in the kiosk browser (plan section 2.3), not against other programs on the device:
+
+- There is no caller authentication. `Origin` and `Sec-Fetch-Site` are checked only when a request has them, so any local process, under any user, that sends the right `Host` and `X-Tinnox-Local: 1` is accepted, and can read the state (the device token with it) and the media. The state file itself is readable by the supervisor's user only; the interface is not. This is a limit of the design: the device runs no other user's programs.
+- A hard link inside the bundle directory to a file outside it is served: it is that file. Only someone who can write to the bundle directory can make one, and on the device it is on the read-only root.
+- Answers Node sends before the supervisor's handler runs carry no security headers and pass no refusal: `100 Continue` to a request with `Expect: 100-continue` (a browser cannot send it), the `400` to a request Node cannot parse, and the `431` to headers that are too large. None has content.
+- A whole request may take half an hour (`requestTimeout`, for the largest upload on a slow card). The bound is the server's, so it applies to every request; the headers must still arrive within 10 seconds.
 
 ## Configuration
 
@@ -19,7 +26,7 @@ Read once from the environment at start (`src/config.ts`). A wrong value stops t
 
 | Variable | Default | What |
 |---|---|---|
-| `TINNOX_SUPERVISOR_DATA_DIR` | required | Absolute path of an existing directory. The state file lives in its `state/` directory and the media files in its `media/` directory, which the supervisor makes. It must be on a file system with hard links and an atomic rename (ext4 on the device) |
+| `TINNOX_SUPERVISOR_DATA_DIR` | required | Absolute path of an existing directory. The state file lives in its `state/` directory and the media files in its `media/` directory, which the supervisor makes. It must be on a file system with hard links and an atomic rename (ext4 on the device). It must not be the bundle directory, inside it or around it, compared by their real paths: every bundle file is served without the `/local/` refusals |
 | `TINNOX_SUPERVISOR_BUNDLE_DIR` | required | Absolute path of the built player bundle. It may be a link; it is resolved on each request |
 | `TINNOX_SUPERVISOR_PORT` | `7421` | The port on `127.0.0.1` |
 | `TINNOX_SUPERVISOR_HOST` | `127.0.0.1` | Only `127.0.0.1` is accepted; any other value stops the supervisor |
@@ -60,11 +67,11 @@ The device's media (plan sections 2.3 and 2.4) are plain files in the `media/` d
 
 **One store per registration.** A store is a directory named `<orgId>_<registrationId>` (`assetStoreName` of `@tinnox/player-state/asset-routes`, as the browser player names its media cache `mediaCacheName`). A hash is only ever looked up in the store the request names, so content never crosses an organisation or a registration. The supervisor deletes no store by itself: the player lists the stores and deletes every one but its own, at start and when it pairs, as the browser player does with its caches (step 9).
 
-**One file per hash.** A stored file is named `<sha256>.<png|jpg|mp4>`: the hash in lower-case hex and the extension of its media type, so the bytes and their type arrive in one rename. Its mode is 0400; the directories are 0700.
+**One file per hash.** A stored file is named `<sha256>.<png|jpg|mp4>`: the hash in lower-case hex and the extension of its media type, so the bytes and their type arrive in one rename. Its mode is 0400; the directories are 0700. When the same bytes are stored again with another media type, the new name is renamed in before the old one is removed; a supervisor stopped between the two leaves both names, with the same checked bytes, and a read may then send the older media type.
 
 **The write.** The bytes go to `.partial-<sha256>-<random>` in the store's directory while they are hashed and counted. Only when their count is the declared count and their SHA-256 is the one in the path is the file synced, renamed to its final name and the directory synced. A mismatch, a failed write or an upload that stops removes the temporary file at once; a start removes any that a stopped supervisor left (`media_partial_removed`, with the count). A final name therefore only ever holds whole, checked bytes. A delete is not synced: a power cut can bring back a deleted file, which is whole and which the player deletes again.
 
-**Free space.** A write is refused (`quota_exceeded`) before it starts when it would leave less free space than the reserve, and when the file system fills while it runs. The estimate's `usage` is the bytes of every store; its `quota` is that plus the free space less the reserve, so `quota - usage` is what the player may still download, as with the browser's estimate.
+**Free space.** A write is refused (`quota_exceeded`) before it starts when it would leave less free space than the reserve, and when the file system fills while it runs. The estimate's `usage` is the bytes of every store; its `quota` is that plus the free space less the reserve, so `quota - usage` is what the player may still download, as with the browser's estimate. The free space is read once, before a write starts, so two writes at the same time can each pass and together use the reserve; the player downloads one file at a time, and a file system that fills is still answered `quota_exceeded`.
 
 **The asset interface.** Under `/local/assets/`, from the table `ASSET_ROUTES` of `@tinnox/player-state/asset-routes`, which the device player's client reads too (step 9). Every route is behind the refusals above.
 
@@ -75,13 +82,13 @@ The device's media (plan sections 2.3 and 2.4) are plain files in the `media/` d
 | `GET /local/assets/stores/<store>` | The hashes in a store: `{"hashes":[...]}` |
 | `GET /local/assets/stores/<store>/<sha256>/entry` | `{"entry":{"bytes":n,"mediaType":"..."}}`, or `{"entry":null}` |
 | `PUT /local/assets/stores/<store>/<sha256>?bytes=<n>` | Stores the body. `Content-Type` is the media type (`image/jpeg`, `image/png` or `video/mp4`); `bytes` is the count the manifest declares, at most 2 GiB. A `Content-Length` other than `bytes` is refused before a byte is read; a larger body is refused with 413 by the size limit of the server |
-| `GET /local/assets/stores/<store>/<sha256>` | The bytes, with their media type and `Accept-Ranges: bytes`. One `Range` is served with 206; a range that starts past the end is answered 416 with `Content-Range: bytes */<size>`; several ranges, or one that cannot be read, get the whole file |
+| `GET /local/assets/stores/<store>/<sha256>` | The bytes, with their media type and `Accept-Ranges: bytes`. One `Range` is served with 206 (the unit `bytes` in any case); a range that starts past the end is answered 416 with `Content-Range: bytes */<size>`; several ranges, or one that cannot be read (a last byte before the first among them), get the whole file |
 | `DELETE /local/assets/stores/<store>/<sha256>` | Removes one file |
 | `GET /local/assets/estimate` | `{"estimate":{"usage":n,"quota":n}}`, or `{"estimate":null}` when the file system cannot say |
 
 Every other answer is a JSON object `{"error":"<code>"}`: `invalid_request` (400: a store name, a hash, a count or a media type that is not well formed), `not_found` (404), `range_not_satisfiable` (416), `length_mismatch` and `hash_mismatch` (422: nothing was stored), `quota_exceeded` (507). A request may take up to half an hour, for the largest asset on a slow card.
 
-**What is not proved here.** As for the state file, the tests stop writes and uploads at every point but cannot cut the power: T4 of the plan does. A file whose bytes the storage damaged after the rename is noticed by its size only, not its hash; the player checks every file of a publication before it activates it.
+**What is not proved here.** As for the state file, the tests stop writes and uploads at every point, and kill a supervisor in the middle of an upload, but cannot cut the power: T4 of the plan does. A file whose bytes the storage damaged after the rename is noticed by its size only, not its hash; the player checks every file of a publication before it activates it.
 
 ## The alive report
 
@@ -107,7 +114,7 @@ The supervisor writes one JSON object per line to stdout (`src/log.ts`): the rou
 
 ## Tests
 
-`npm test` runs `src/*.test.ts` in the unit project. `src/server.test.ts` starts a real server on a free port and sends each refused request byte for byte (`src/test-http.test-support.ts`); `src/main.test.ts` starts the process and stops it with `SIGTERM`.
+`npm test` runs `src/*.test.ts` in the unit project. `src/server.test.ts` starts a real server on a free port and sends each refused request byte for byte (`src/test-http.test-support.ts`); `src/main.test.ts` starts the process and stops it with `SIGTERM`; it also kills one with `SIGKILL` in the middle of a media upload, at several points, and checks that no final name holds part of a file and that the next start removes the temporary one.
 
 The state file has three test files:
 

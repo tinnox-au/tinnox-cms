@@ -214,7 +214,10 @@ export async function startSupervisorServer(
   });
   // Bounds on a slow client. The whole request may take up to half an hour: an asset of the
   // largest size (2 GiB, step 8) is written to the device's storage while it arrives, and a
-  // microSD card may take that bytes at 20 MB/s or less. The page is the only client.
+  // microSD card may take those bytes at 20 MB/s or less. The page is the only client. Node's bound
+  // is the server's, not a route's, so every request has it, a refused one too; that is accepted:
+  // the headers must still arrive within 10 seconds, the server is on the loopback address only,
+  // and the guard answers a request it refuses at once.
   server.headersTimeout = 10_000;
   server.requestTimeout = 30 * 60_000;
 

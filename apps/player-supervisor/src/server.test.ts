@@ -1,6 +1,7 @@
 // The loopback server's refusals, proved by real requests to a listening server
 // (docs/linux-player-build-plan.md, section 2.3; step 6). Every answer any test here receives is
 // also checked for Access-Control-* headers.
+import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -107,6 +108,8 @@ beforeAll(async () => {
   await symlink(join(dir, 'outside.txt'), join(real, 'link.js'));
   await symlink(join(dir, 'outside'), join(real, 'linked'));
   await symlink(join(real, 'index.html'), join(real, 'inside-link.html'));
+  // A named pipe: opening it for reading would wait for a writer that never comes.
+  execFileSync('mkfifo', [join(real, 'pipe.js')]);
   // The bundle directory itself is a link, as a later step may swap it to a new bundle.
   await symlink(real, join(dir, 'bundle'));
   server = await startSupervisorServer({
@@ -463,6 +466,14 @@ describe('the bundle', () => {
     expect(response.status).toBe(404);
     expect(response.body).not.toContain(SECRET);
   });
+
+  it('answers 404 for a named pipe at once, and goes on serving', async () => {
+    // More requests than the file system's thread pool has threads (four by default): each one
+    // that waited on the pipe would hold a thread, and the last request would never be answered.
+    const pipes = await Promise.all(Array.from({ length: 6 }, () => get('/pipe.js')));
+    expect(pipes.map((response) => response.status)).toEqual([404, 404, 404, 404, 404, 404]);
+    expect((await get('/index.html')).status).toBe(200);
+  }, 3_000);
 
   it('refuses a path that starts with two slashes', async () => {
     const response = await get('//etc/passwd');

@@ -13,6 +13,10 @@ describe('parseRange', () => {
       'bytes = 0-5',
       'bytes=a-5',
       'bytes=5-2',
+      'bytes=1-0',
+      // Invalid before it is past the end: still ignored, not 416.
+      'bytes=100-0',
+      'bytes=1000-5',
       'bytes=0x10-',
     ]) {
       expect(parseRange(header, 100), String(header)).toEqual({ kind: 'whole' });
@@ -26,6 +30,9 @@ describe('parseRange', () => {
     expect(parseRange('bytes=99-99', 100)).toEqual({ kind: 'part', start: 99, end: 99 });
     expect(parseRange('bytes=90-1000', 100)).toEqual({ kind: 'part', start: 90, end: 99 });
     expect(parseRange(' bytes=0-99 ', 100)).toEqual({ kind: 'part', start: 0, end: 99 });
+    // The unit is case-insensitive.
+    expect(parseRange('Bytes=0-1', 100)).toEqual({ kind: 'part', start: 0, end: 1 });
+    expect(parseRange('BYTES=-1', 100)).toEqual({ kind: 'part', start: 99, end: 99 });
     expect(parseRange(`bytes=0-${'9'.repeat(30)}`, 100)).toEqual({
       kind: 'part',
       start: 0,
