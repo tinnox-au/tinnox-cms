@@ -55,6 +55,7 @@ const UNIT_KIND: Readonly<Record<string, 'node' | 'browser' | 'development'>> = 
   'packages/db': 'node',
   'packages/delivery': 'node',
   'packages/domain': 'node',
+  'packages/player-state': 'browser',
   'packages/storage': 'node',
 };
 

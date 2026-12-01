@@ -42,6 +42,8 @@ const BROWSER_FILES = [
   'apps/player-web/**/*.ts',
   // The shared app renderer runs in both of them.
   'packages/app-render/src/**/*.ts',
+  // The stored-record schemas the player shares with its supervisor.
+  'packages/player-state/src/**/*.ts',
 ];
 // Web storage is readable by any script on the page and outlives the session (docs/dev-handoff.md,
 // security rules). The bare globals are no-restricted-globals; every other way in is a property
@@ -1618,7 +1620,8 @@ export const IMPORT_LAYERS = {
   'apps/api': ['contracts', 'db', 'storage', 'domain', 'delivery'],
   'apps/media-worker': ['contracts'],
   'apps/portal': ['contracts', 'domain', 'app-render'],
-  'apps/player-web': ['contracts', 'domain', 'app-render'],
+  'packages/player-state': ['contracts'],
+  'apps/player-web': ['contracts', 'domain', 'app-render', 'player-state'],
   // Four app entries are open to tests, each a package.json export of its app: the API's test
   // harness; the portal's JSX-free route manifest (the accessibility spec keys its scans by it);
   // the player's information screens (step 35: the stackless scan shows them); and its
@@ -2271,7 +2274,7 @@ const IMPORT_FACETS = [
   },
   {
     // Rule (f): browser source, without its tests and the Vite configuration (both run in Node).
-    only: ['apps/portal', 'apps/player-web', 'packages/app-render'],
+    only: ['apps/portal', 'apps/player-web', 'packages/app-render', 'packages/player-state'],
     files: BROWSER_FILES,
     ignores: [...TEST_FILES, '**/vite.config.ts'],
     patterns: [
@@ -2308,6 +2311,20 @@ const IMPORT_FACETS = [
         regex: '^(?!zod(/|$)|@tinnox/|\\./)',
         message:
           'packages/contracts holds schemas and types: it imports only zod and its own files. Put code that needs anything else in the package that uses it.',
+      },
+    ],
+  },
+  {
+    // Rule (e), for the stored-record package: it is bundled into the player and also run by its
+    // supervisor, so it holds schemas and interfaces and imports nothing else.
+    only: ['packages/player-state'],
+    files: ['packages/player-state/src/**'],
+    ignores: TEST_FILES,
+    patterns: [
+      {
+        regex: '^(?!zod(/|$)|@tinnox/|\\./)',
+        message:
+          'packages/player-state holds stored-record schemas and types: it imports only zod, @tinnox/contracts and its own files. Put code that needs anything else in the package that uses it.',
       },
     ],
   },

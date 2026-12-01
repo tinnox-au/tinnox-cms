@@ -178,6 +178,20 @@ const ROWS: readonly {
     allowed: ['@tinnox/contracts', 'uqr', './qr.ts'],
   },
   {
+    path: 'packages/player-state/src/fixture.ts',
+    forbidden: [
+      ['@tinnox/domain', /packages\/player-state may import only @tinnox\/contracts/],
+      ['@tinnox/app-render', /packages\/player-state may import only @tinnox\/contracts/],
+      ['react', /packages\/player-state holds stored-record schemas/],
+    ],
+    allowed: ['@tinnox/contracts', 'zod', './records.ts'],
+  },
+  {
+    path: 'apps/player-web/src/fixture.ts',
+    forbidden: [],
+    allowed: ['@tinnox/player-state'],
+  },
+  {
     path: 'packages/delivery/src/fixture.ts',
     forbidden: [
       ['@tinnox/db', /packages\/delivery may import only @tinnox\/contracts, @tinnox\/domain/],
