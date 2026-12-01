@@ -46,7 +46,7 @@ const HEAD = `
 const typedCase = (code: string) => ({ code: `${HEAD}${code}`, filename: FIXTURE });
 
 // The first typed case builds the TypeScript program for the fixture and packages/db.
-describe('with type information', { timeout: 30_000 }, () => {
+describe('[S19] with type information', { timeout: 30_000 }, () => {
   typed.run('sql-fragments (OTH-12)', rule, {
     valid: [
       {

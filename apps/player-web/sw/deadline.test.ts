@@ -34,7 +34,7 @@ function track<T>(
   return () => outcome;
 }
 
-describe('fetchWithDeadline (FCX-01)', () => {
+describe('[B9.2] fetchWithDeadline (FCX-01)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
   });

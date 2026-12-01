@@ -149,7 +149,7 @@ describe('layout rows', () => {
   });
 });
 
-describe('layout zones', () => {
+describe('[B4] layout zones', () => {
   it('hold positions 0 to 3, each once in a layout', async () => {
     const layoutId = await withOrg(pool, a.orgId, (tx) => newLayout(tx));
     expect(await insertZone({ layoutId, position: 0 })).toBe('no error');
@@ -207,7 +207,7 @@ describe('layout zones', () => {
   });
 });
 
-describe('grants of the runtime role', () => {
+describe('[B4] grants of the runtime role', () => {
   const tablePrivileges = async (table: string) => {
     const { rows } = await migrator.query<{ privilege_type: string }>(
       `SELECT privilege_type FROM information_schema.table_privileges

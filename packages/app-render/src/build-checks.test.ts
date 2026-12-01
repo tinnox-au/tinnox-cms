@@ -13,7 +13,7 @@ const FORBIDDEN = [
   'import(',
 ];
 
-describe('app-render build checks', () => {
+describe('[B9.2] app-render build checks', () => {
   it('draws without HTML strings, style attributes or network', () => {
     const dir = new URL('./', import.meta.url);
     const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));

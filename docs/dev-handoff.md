@@ -274,6 +274,8 @@ Run and passed on 2026-11-14 (macOS, Node 23.10, Docker 29.8): `npm ci`; `npm ru
 
 Written but not run: the GitHub Actions workflow (`.github/workflows/ci.yml`) has never executed; `npm run reset`; `npm run dev` and `npm run test:e2e` (nothing to run yet); the `media-worker` compose service (no Dockerfile yet); `infra/postgres/init/01-roles.sh` through the CI path (`docker cp` + `docker exec`).
 
+Added 2026-12-01: the GitHub Actions workflow named above has since run. The CI workflow runs on every push and pull request (on `main`, run [46419387277](https://github.com/tinnox-au/tinnox-cms/actions/runs/46419387277) passed). The browser suite runs through `.github/workflows/e2e.yml`, first on a schedule on `main` on 2026-11-29, and passed at its first attempt (run [46321597262](https://github.com/tinnox-au/tinnox-cms/actions/runs/46321597262)).
+
 Known gaps:
 
 - `tinnox_app` can set `app.org_id` to any organisation. Row-level security protects against a query that forgets its filter or runs outside `readOrg` or `changeOrg`; it does not protect against application code that passes the wrong organisation to `readOrg` or `changeOrg`.

@@ -293,6 +293,7 @@ export async function withoutOrg<T>(pool: Pool, fn: (tx: PreOrgTx) => Promise<T>
  * input. Call `enterOrg` once: nothing stops a second call, which would move the
  * transaction, and the handle the first call returned with it, to another
  * organisation.
+ * Kept as residual RES-07 in docs/security/controls.json (SEC-8 of the review of 2026-11-24).
  *
  * `opener` is for `changePreOrg` (./change.ts), as the one of `withOrg` is for `changeOrg`.
  * Not in the runtime entry (./index.ts), for the reason `withOrg` is not; tests reach it from

@@ -544,7 +544,7 @@ describe('the writes step 20 kept unaudited as built owe nothing, in their shape
   });
 });
 
-describe('whom the guard judges', () => {
+describe('whom the guard judges (RES-03)', () => {
   it('not tinnox_migrator, which arranges data for tests', async () => {
     await migrator.query('BEGIN');
     await migrator.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);

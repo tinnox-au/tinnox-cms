@@ -256,7 +256,103 @@ describe('signing in again after the sessions were ended', () => {
     expect(idp.begins.at(-1)).toBeUndefined();
   });
 
-  it('sends a sign-in authenticated before the cut-off back to the provider once', async () => {
+  // The cookie attributes were proven by the browser suite alone (control matrix B2 and S23):
+  // this reads them from the Set-Cookie lines the server sends, on every push. The test API runs
+  // on loopback http, where the cookies are not Secure, so it cannot see Secure go missing on an
+  // https origin: apps/api/src/auth/session.test.ts holds that case (SEC-6 of the group F review).
+  it('[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site', async () => {
+    const fresh = await addMember(org, 'viewer');
+    const sub = idp.sub;
+    idp.sub = fresh.oidcSub;
+    idp.authTime = nowSeconds();
+    try {
+      const begin = await fetch(`${t.url}/api/auth/login`, { redirect: 'manual' });
+      const login = { preAuth: setCookie(begin, t.config.loginCookieName) ?? '', state: idp.state };
+      const signedIn = await callback(login);
+      expect(signedIn.status).toBe(303);
+      for (const [response, name] of [
+        [begin, t.config.loginCookieName],
+        [signedIn, t.config.sessionCookieName],
+      ] as const) {
+        const line = response.headers
+          .getSetCookie()
+          .find((set) => set.startsWith(`${name}=`) && !set.startsWith(`${name}=;`));
+        expect(line, `${name} is set`).toBeDefined();
+        const attributes = (line ?? '')
+          .split(';')
+          .slice(1)
+          .map((attribute) => attribute.trim().toLowerCase());
+        expect(attributes, name).toEqual(
+          expect.arrayContaining(['httponly', 'samesite=lax', 'path=/']),
+        );
+        // Loopback development has no TLS; any https portal origin makes it Secure (config.ts).
+        expect(attributes.includes('secure'), name).toBe(t.config.secureCookies);
+      }
+    } finally {
+      idp.sub = sub;
+    }
+  });
+
+  // The login state is stored under a key that hashes the pre-auth cookie with the state
+  // (loginStateKey in apps/api/src/routes/auth.ts), so a callback completes only the sign-in
+  // its own browser started: a state lifted from another browser, or sent with no cookie, is
+  // refused (login CSRF). The other callback test sends only states this server never stored.
+  describe('a sign-in state belongs to the browser that started it (CTL-M1)', () => {
+    let sub = '';
+    beforeAll(async () => {
+      sub = idp.sub;
+      idp.sub = (await addMember(org, 'viewer')).oidcSub;
+    });
+    afterAll(() => {
+      idp.sub = sub;
+    });
+
+    /** A refused callback: back to the portal with the state reason, and no session. */
+    function expectRefused(response: Response, what: string): void {
+      expect(response.status, what).toBe(303);
+      expect(response.headers.get('location'), what).toBe(`${PORTAL_ORIGIN}/?authError=state`);
+      expect(setCookie(response, t.config.sessionCookieName) ?? '', what).toBe('');
+    }
+
+    /** The browser that started the sign-in still completes it: the refusal took nothing. */
+    async function expectCompletes(login: { preAuth: string; state: string }): Promise<void> {
+      const response = await callback(login);
+      expect(response.status).toBe(303);
+      expect(response.headers.get('location')).toBe(`${PORTAL_ORIGIN}/`);
+      expect(setCookie(response, t.config.sessionCookieName)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    }
+
+    it('[B1.2] refuses a sign-in state presented with another browser’s pre-auth cookie (CTL-M1)', async () => {
+      idp.authTime = nowSeconds();
+      const first = await startLogin();
+      const second = await startLogin();
+      expect(second.preAuth).not.toBe(first.preAuth);
+      expectRefused(
+        await callback({ preAuth: second.preAuth, state: first.state }),
+        "the first browser's state with the second browser's cookie",
+      );
+      expectRefused(
+        await callback({ preAuth: first.preAuth, state: second.state }),
+        "the second browser's state with the first browser's cookie",
+      );
+      await expectCompletes(first);
+      await expectCompletes(second);
+    });
+
+    it('[B1.2] refuses a sign-in state presented without a pre-auth cookie (CTL-M1)', async () => {
+      idp.authTime = nowSeconds();
+      const login = await startLogin();
+      expectRefused(
+        await fetch(`${t.url}/api/auth/callback?code=test&state=${login.state}`, {
+          redirect: 'manual',
+        }),
+        'the state with no cookie',
+      );
+      await expectCompletes(login);
+    });
+  });
+
+  it('[B1.2][S9] sends a sign-in authenticated before the cut-off back to the provider once', async () => {
     // A cut-off on a whole second, so the test knows the boundary exactly.
     cutOff = new Date(nowSeconds() * 1000);
     await arrangeAsDefiner('UPDATE public.membership SET sessions_valid_after = $2 WHERE id = $1', [
@@ -281,7 +377,7 @@ describe('signing in again after the sessions were ended', () => {
     forced = { preAuth: preAuth ?? '', state: idp.state };
   });
 
-  it('refuses the forced sign-in when the provider answers with the old authentication', async () => {
+  it('[B1.2] refuses the forced sign-in when the provider answers with the old authentication', async () => {
     const begins = idp.begins.length;
     const response = await callback(forced);
     expect(response.status).toBe(303);
@@ -318,7 +414,7 @@ describe('signing in again after the sessions were ended', () => {
     expect(idp.begins.slice(begins)).toEqual([undefined, { reauthenticate: true }]);
   });
 
-  it('refuses a removed member', async () => {
+  it('[B1.2] refuses a removed member', async () => {
     const removed = await addMember(org, 'editor');
     await asMigratorIn(org.orgId, (c) =>
       c.query('UPDATE membership SET removed_at = now() WHERE id = $1', [removed.membershipId]),
@@ -336,7 +432,7 @@ describe('signing in again after the sessions were ended', () => {
     }
   });
 
-  it('records a sign-in that waited past lock_timeout for the member row', async () => {
+  it('[B11] records a sign-in that waited past lock_timeout for the member row', async () => {
     const locked = await addMember(org, 'editor');
     const sub = idp.sub;
     idp.sub = locked.oidcSub;
@@ -373,7 +469,7 @@ describe('signing in again after the sessions were ended', () => {
     ['a serialization failure', '40001'],
     ['a statement timeout', '57014'],
   ])(
-    'records a sign-in ended by %s (%s) as member_locked and redirects with provider_unavailable',
+    '[B11] records a sign-in ended by %s (%s) as member_locked and redirects with provider_unavailable',
     async (_, sqlstate) => {
       const ended = await addMember(org, 'editor');
       const sub = idp.sub;

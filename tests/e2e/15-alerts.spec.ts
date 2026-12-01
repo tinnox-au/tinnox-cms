@@ -96,7 +96,7 @@ test.afterAll(async () => {
   await operator.context.close();
 });
 
-test('the Owner adds an alert address and its owner confirms it from the e-mail link', async ({
+test('[B17] the Owner adds an alert address and its owner confirms it from the e-mail link', async ({
   browser,
 }) => {
   const page = operator.page;
@@ -134,7 +134,7 @@ test('the Owner adds an alert address and its owner confirms it from the e-mail 
   await expect(row).toContainText('Confirmed');
 });
 
-test('the screen’s alert delay is set on its Alerts tab', async () => {
+test('[B17] the screen’s alert delay is set on its Alerts tab', async () => {
   const page = operator.page;
   await openScreenPage(page, displayId, 'alerts');
   const delay = page.getByTestId('screen-detail-alert-delay');
@@ -154,7 +154,7 @@ test('the screen’s alert delay is set on its Alerts tab', async () => {
   expect(stored).toMatchObject({ alertOfflineMinutes: 60, alertBackOnline: true });
 });
 
-test('a screen that stops reporting e-mails the address once, and again when it reports', async () => {
+test('[B17] a screen that stops reporting e-mails the address once, and again when it reports', async () => {
   test.setTimeout(420_000);
   await playerContext.setOffline(true);
   // Let a report already on its way land before the stored time is moved back.

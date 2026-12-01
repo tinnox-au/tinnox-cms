@@ -62,6 +62,7 @@ export function buildIdOfPage(html: string): string | null {
  * (a release rolled back looks the same); a tab on an older build than the server's is the case
  * that matters, and a tab on a newer one is rare and harmless to reload. Unknown on either side
  * is never a difference.
+ * A rollback shows the notice too: residual RES-61 in docs/security/controls.json.
  */
 export function isDifferentBuild(own: string | null, served: string | null): boolean {
   return own !== null && served !== null && own !== served;

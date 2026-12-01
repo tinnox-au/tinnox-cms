@@ -1,0 +1,673 @@
+{
+  "about": "The shortcut ledger (adoption plan section 5.3, step 48), read by npm run check:shortcuts (scripts/shortcuts.ts, rules in scripts/lib/shortcuts-check.ts). \"shortcuts\": one entry for each `// shortcut:` marker in code (every tracked file outside docs/ whose comment syntax is known: code, SQL, scripts, styles, workflows, pages, Dockerfiles, the Caddyfile, the root configs and the TypeScript configs; merged migrations included, which are never edited; where a comment starts is read as TypeScript, JavaScript and CSS read it), found by its file and the hash of the marker's text (the first 12 hex digits of the SHA-256 of the words after `shortcut:`, continuation comment lines joined, whitespace collapsed; the check prints the hash of a marker with no entry). A marker without an entry fails, an entry without its marker fails, and rewording a marker changes its hash, so the entry is read again. Each entry says what the limit is (\"what\"), why it is acceptable (\"why\"), who accepted it (\"acceptedBy\": the record or finding that accepted it, or \"unowned: ...\" where the tree does not say; \"owner\" and \"acceptedOn\" (YYYY-MM-DD) name the person and the day when a person accepted it) or, when the limit is also a residual of docs/security/controls.json, the finding id of that residual (\"residual\", whose reason or source names the entry's file; the register then holds who accepted it and the entry states no acceptance of its own, D26), where it is recorded (\"source\", a path or path:line), and what would remove it (\"removedBy\"). \"exclusions\": the named, dated exclusions in tests and the allow-list entries with reasons that group E added, each held by its residual in docs/security/controls.json, whose source is in the exclusion's file and whose reason or source line names it, or, for the reviewed transport allow-list (an allow-list with its reasons written beside it, no accepted limit), by the \"source\" line where those reasons name it; the check fails when the file no longer declares the name in code (a comment that mentions it does not count), the residual is gone or names another limit, or the source line no longer names it. A shortcut entry's \"source\" is only checked to be a file and line of the repository. An entry is not an acceptance: whether a limit is acceptable, and who may accept it, stays a review judgment (AGENTS.md, Code Review Rules, the paragraph on what a check enforces). \"unowned\" says that nobody is recorded, which is for Michael to settle.",
+  "shortcuts": [
+    {
+      "id": "SH-01",
+      "path": "apps/api/src/alerts.ts",
+      "hash": "e9815c2a84af",
+      "what": "The alert check sends its e-mails one at a time and does not retry a failed send.",
+      "why": "A failed send is logged without the address and counted, and sending in turn keeps delivery at most once; an organisation has at most 20 addresses.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c-alerts.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c-alerts.md:140",
+      "removedBy": "Queue and retry when a mail provider's limits or outages bite."
+    },
+    {
+      "id": "SH-02",
+      "path": "apps/api/src/alerts.ts",
+      "hash": "479e53f2addd",
+      "what": "An organisation's alert addresses are read with no LIMIT.",
+      "why": "The list is capped at MAX_ALERT_RECIPIENTS (20) when an address is added, so the read is bounded by the write.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c-alerts.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c-alerts.md:143",
+      "removedBy": "Add a LIMIT if the cap on addresses is ever raised."
+    },
+    {
+      "id": "SH-03",
+      "path": "apps/api/src/alerts.ts",
+      "hash": "449a8492b4c2",
+      "what": "One query per organisation reads every display, a deleted screen included (its open episode closes).",
+      "why": "The marker's own threshold is thousands of screens in one organisation; a deleted screen has no report and is no longer eligible, so closing its episode is correct.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c-alerts.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c-alerts.md:141",
+      "removedBy": "Page the query at thousands of screens."
+    },
+    {
+      "id": "SH-04",
+      "path": "apps/api/src/alerts.ts",
+      "hash": "c3df54adf3bb",
+      "what": "Alert settings and the active registration are read once per organisation per run; a change that commits during the run applies from the next run.",
+      "why": "At most one stray e-mail goes out on the old settings, and the episode then closes silently.",
+      "residual": "EAX-05",
+      "source": "docs/portal-v2/stage-c-alerts.md:139",
+      "removedBy": "Re-check settings and registration in the claim statement if one stray e-mail ever matters (join display and player_registration in the claim INSERT ... SELECT)."
+    },
+    {
+      "id": "SH-05",
+      "path": "apps/api/src/auth/permission-audit.ts",
+      "hash": "7934a4da9706",
+      "what": "The permission-denied audit throttle is held in memory, per API process.",
+      "why": "It only limits how many audit rows a refused member writes (two per member and window per process); the refusal itself is not throttled. Like the other rate limits of M0.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1819",
+      "removedBy": "Move the throttle to a shared store when the API runs as more than one process."
+    },
+    {
+      "id": "SH-06",
+      "path": "apps/api/src/media/pipeline.ts",
+      "hash": "a2433449d9e4",
+      "what": "A thumbnail the worker writes is trusted and not tied to the source bytes: a compromised worker could inject or copy up to 512 KiB of image bytes between organisations.",
+      "why": "The worker runs isolated and unprivileged (control B8) and the bytes are capped at 512 KiB; the marker and the slice 1 spec record the exposure and its upgrade.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:135",
+      "removedBy": "Run a per-job worker that sees only one job's files."
+    },
+    {
+      "id": "SH-07",
+      "path": "apps/api/src/routes/audit.ts",
+      "hash": "5f3b0ec2d5d5",
+      "what": "The Activity page filters by category, not by action, so an Editor sees every action of a category they may see.",
+      "why": "The category is the unit the role rules already use; the marker names pairing.lock as the action that would force a split.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1189",
+      "removedBy": "Split the filter by action if pairing.lock must leave the Editors' view."
+    },
+    {
+      "id": "SH-08",
+      "path": "apps/api/src/routes/layouts.ts",
+      "hash": "e716145b562c",
+      "what": "The layouts list has no pagination; it returns at most ABSOLUTE.maxListItems rows.",
+      "why": "The response is bounded by the schema cap (ABSOLUTE.maxListItems), so it cannot grow without limit.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2823",
+      "removedBy": "Page the list when an organisation has more layouts than the cap."
+    },
+    {
+      "id": "SH-09",
+      "path": "apps/api/src/routes/schedules.ts",
+      "hash": "6ad5cbf65c5d",
+      "what": "The schedules list has no pagination; it returns at most ABSOLUTE.maxListItems rows.",
+      "why": "The response is bounded by the schema cap (ABSOLUTE.maxListItems), so it cannot grow without limit.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1219",
+      "removedBy": "Page the list when an organisation has more schedules than the cap."
+    },
+    {
+      "id": "SH-10",
+      "path": "apps/api/src/routes/media.ts",
+      "hash": "9807c1c96f90",
+      "what": "Media uploaded before thumbnails existed, and every video, has no thumbnail; the original is served at the thumbnail URL for it.",
+      "why": "The original is served instead, a correct if heavier answer.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:265",
+      "removedBy": "Run a one-off backfill and add video poster frames (see the poster-frame limit in apps/media-worker/src/inspect.ts)."
+    },
+    {
+      "id": "SH-11",
+      "path": "apps/api/src/routes/media.ts",
+      "hash": "30952c449094",
+      "what": "A thumbnail's ETag is the sha256 of its media row, not of the thumbnail.",
+      "why": "A thumbnail is written once, so the media hash identifies its bytes for as long as it exists.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:128",
+      "removedBy": "Store a thumbnail hash if thumbnails are ever regenerated."
+    },
+    {
+      "id": "SH-12",
+      "path": "apps/api/src/routes/media.ts",
+      "hash": "841350175690",
+      "what": "An organisation's storage quota does not count its thumbnails.",
+      "why": "A thumbnail is at most 512 KiB and one per image, small against the media it belongs to.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:129",
+      "removedBy": "Count thumb bytes in the quota if they grow or become a cost."
+    },
+    {
+      "id": "SH-13",
+      "path": "apps/api/src/routes/members.ts",
+      "hash": "3343911a33c7",
+      "what": "The members list returns at most ABSOLUTE.maxListItems rows and has no paging.",
+      "why": "The response is bounded by the cap (10 000).",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1933",
+      "removedBy": "Page the list if an organisation gets near the cap."
+    },
+    {
+      "id": "SH-14",
+      "path": "apps/api/src/routes/members.ts",
+      "hash": "093dffb459e2",
+      "what": "The names list returns at most ABSOLUTE.maxListItems rows; a name past the cap shows as \"Person\".",
+      "why": "The response is bounded by the cap (10 000), and the fallback label names no one wrongly.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1202",
+      "removedBy": "Page the list if an organisation gets near the cap."
+    },
+    {
+      "id": "SH-15",
+      "path": "apps/api/src/routes/members.ts",
+      "hash": "b349dd52719a",
+      "what": "An organisation has at most 100 pending invites, counted under the membership lock.",
+      "why": "Invites are Admin and Owner actions inside one organisation, and the count is made under the lock the role check already took, so concurrent invites cannot pass the cap.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1873",
+      "removedBy": "Raise ABSOLUTE.maxPendingInvites (and page the invites list) when self-service sign-up (CMS-20) lands."
+    },
+    {
+      "id": "SH-16",
+      "path": "apps/api/src/routes/push.ts",
+      "hash": "5697ac76e94d",
+      "what": "A push refused part-way (role lowered, sessions ended or a screen deleted during the loop) answers 403, 401 or 404 without the per-screen results so far; the screens already pushed stay pushed and audited.",
+      "why": "Nothing is lost or hidden: each push is audited with its own publication.create row.",
+      "residual": "SCR-33",
+      "source": "docs/portal-v2/stage-c.md:1129",
+      "removedBy": "Return per-screen results with a 'refused' or 'gone' outcome if people ask what happened."
+    },
+    {
+      "id": "SH-17",
+      "path": "apps/media-worker/src/inspect.ts",
+      "hash": "418f39c197d2",
+      "what": "The worker makes no poster frame for a video.",
+      "why": "A video tile shows the original instead.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:151",
+      "removedBy": "Add an ffmpeg one-frame decode when video tiles need a still."
+    },
+    {
+      "id": "SH-18",
+      "path": "apps/player-web/src/app.ts",
+      "hash": "4d6ae601b27c",
+      "what": "The player's clock offset is the server time less the local time, without half the round trip.",
+      "why": "The error is at most the heartbeat round trip, small against the minute edges the player aligns to.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:156",
+      "removedBy": "Halve the round-trip time if minute edges must be exact."
+    },
+    {
+      "id": "SH-19",
+      "path": "apps/player-web/src/app.ts",
+      "hash": "e083f1b0f94b",
+      "what": "The player's clock offset is kept in memory only; after a reload offline it uses the device clock.",
+      "why": "A screen that reboots offline with a bad clock is the only case, and it plays with the device clock as before.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 2) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:610",
+      "removedBy": "Store the offset in IndexedDB if screens reboot offline with bad clocks."
+    },
+    {
+      "id": "SH-20",
+      "path": "apps/player-web/src/app.ts",
+      "hash": "99acc91953d9",
+      "what": "Heartbeat v1 reports the main zone only, so a band can play while the screen reports idle.",
+      "why": "The portal status is still true of the main content; the contract carries one state.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2532",
+      "removedBy": "Add a heartbeat v2 with per-zone state if support needs it."
+    },
+    {
+      "id": "SH-21",
+      "path": "apps/player-web/src/app.ts",
+      "hash": "f712671b912a",
+      "what": "The diagnostics row names the playlist of the first covering event, not the one on air after a fallback.",
+      "why": "The row above it (\"On screen ... item N\") says what is really showing.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1352",
+      "removedBy": "Derive the row from the item on screen if support needs it."
+    },
+    {
+      "id": "SH-22",
+      "path": "apps/player-web/src/core/errors.ts",
+      "hash": "1e19510d6482",
+      "what": "The player's error log dedupes only against the newest entry, so failures of two zones in turn can push older entries out.",
+      "why": "The log is a diagnostic aid and keeps the newest entries.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2535",
+      "removedBy": "Dedupe by code and asset if support reports it."
+    },
+    {
+      "id": "SH-23",
+      "path": "apps/player-web/src/core/playback.ts",
+      "hash": "e72118772c00",
+      "what": "A playlist starts at its first item (or a new shuffle) whenever it comes on; it does not resume where it was interrupted.",
+      "why": "Playback is correct, only repeated from the start.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1316",
+      "removedBy": "Add resume at the interrupted item (spec section 11 rule 11) together with priorities."
+    },
+    {
+      "id": "SH-24",
+      "path": "apps/player-web/src/core/playback.ts",
+      "hash": "8d329ce57018",
+      "what": "For manifests without a schedule (v1 to v3 and the v3 views of v5 zones) time rules are checked at item boundaries; an item may overrun an edge by its own length. A video is never cut.",
+      "why": "Cutting an image at an edge is possible only with a schedule; without one the overrun is bounded by one item.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1340",
+      "removedBy": "Wake the image hold at the next edge if long images are used with working hours."
+    },
+    {
+      "id": "SH-25",
+      "path": "apps/player-web/src/core/playback.ts",
+      "hash": "384dd37ca45e",
+      "what": "A retry restarts the playlist that was on air at its first item.",
+      "why": "Playback is correct, only repeated from the start.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1326",
+      "removedBy": "Keep the position when resume (spec section 11 rule 11) is built."
+    },
+    {
+      "id": "SH-26",
+      "path": "apps/player-web/src/core/playback.ts",
+      "hash": "78407f85d28e",
+      "what": "Minute alignment assumes whole-minute zone offsets.",
+      "why": "A zone with a second-level offset is not supported today, the marker's own condition.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1341",
+      "removedBy": "Poll every few seconds instead if a zone with a second-level offset is ever supported."
+    },
+    {
+      "id": "SH-27",
+      "path": "apps/player-web/src/core/time-rules.ts",
+      "hash": "8fb40c3c1401",
+      "what": "An edge inside the repeated DST fall-back hour is ambiguous: an event in the repeated hour plays twice, and one wholly inside the skipped hour does not play that day.",
+      "why": "It arises twice a year, for events inside the one-hour window at the change, and is recorded in the spec.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1304",
+      "removedBy": "Upgrade if reported."
+    },
+    {
+      "id": "SH-28",
+      "path": "apps/player-web/src/core/time-rules.ts",
+      "hash": "86570fc72b41",
+      "what": "A device clock that is wrong but not behind the publication picks the wrong event with no signal.",
+      "why": "The diagnostics overlay shows the corrected clock and the schedule pick, so the cause can be read on the device.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1563",
+      "removedBy": "Add time-sync gating (spec section 11 rule 7) with hardware players."
+    },
+    {
+      "id": "SH-29",
+      "path": "apps/player-web/src/core/zones.ts",
+      "hash": "17628b337092",
+      "what": "Zones adopt a new publication at their own next item: for up to one video old and new geometry share the screen (a later zone draws on top), or, on another canvas or rotation, the old zone is hidden until it adopts.",
+      "why": "The overlap lasts at most one video, and a zone planned for another canvas is hidden rather than placed at the wrong scale (the LYX-01 defect, fixed by layoutBoxes).",
+      "acceptedBy": "LYX-01 (round 4), decided in step 38 of the adoption plan under Michael's delegation of 2026-11-22 (DEC-38, docs/decisions-2026-11.md:52); the reworded limit is not recorded as accepted by a person",
+      "source": "docs/reviews/2026-11-18-layouts-round-4/README.md:27",
+      "removedBy": "Hand over atomically if operators notice."
+    },
+    {
+      "id": "SH-30",
+      "path": "apps/player-web/src/core/zones.ts",
+      "hash": "b1f03d184146",
+      "what": "Removing a zone cuts a video playing in it.",
+      "why": "The zone is gone from the new publication; the cut is visible only for the video that was on air.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2523",
+      "removedBy": "Hand over atomically if operators notice (the same change as the adoption limit above)."
+    },
+    {
+      "id": "SH-31",
+      "path": "apps/player-web/src/ui/screens.ts",
+      "hash": "bc1bee0d3ca7",
+      "what": "The pairing and slate screens are not rotated.",
+      "why": "Rotation arrives with a publication, which a screen showing these does not have.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:189",
+      "removedBy": "Rotate them when a screen can know its rotation before it has a publication."
+    },
+    {
+      "id": "SH-32",
+      "path": "apps/portal/src/features/apps/AppsPage.tsx",
+      "hash": "214e400fcf59",
+      "what": "The Apps list has no grid, bulk selection or pagination.",
+      "why": "The limit bites only past 100 apps, the marker's own threshold.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 2) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:803",
+      "removedBy": "Add them when an organisation has over 100 apps."
+    },
+    {
+      "id": "SH-33",
+      "path": "apps/portal/src/features/displays/detail/useAssignedPlaylist.ts",
+      "hash": "7e3fea9ce867",
+      "what": "With a schedule, the screen page's preview shows the default playlist only.",
+      "why": "Only the preview is affected; what plays is unchanged.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1415",
+      "removedBy": "Add a \"what plays at\" preview (SCH-08) with the week view."
+    },
+    {
+      "id": "SH-34",
+      "path": "apps/portal/src/features/displays/detail/useAssignedPlaylist.ts",
+      "hash": "8230499ef1ac",
+      "what": "With a layout, the screen page's preview shows the main zone's playlist only.",
+      "why": "Only the preview is affected; what plays is unchanged.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2647",
+      "removedBy": "Draw the zones on the screen page if operators ask."
+    },
+    {
+      "id": "SH-35",
+      "path": "apps/portal/src/features/displays/list/ScreensList.tsx",
+      "hash": "013c6da4862a",
+      "what": "In the Screens list, content cannot be removed from a screen with a schedule or a layout.",
+      "why": "Only the list is limited, and it never removes content silently.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2823",
+      "removedBy": "Send all three ids null and say \"Content removed\" if operators ask."
+    },
+    {
+      "id": "SH-36",
+      "path": "apps/portal/src/features/layouts/LayoutPreview.tsx",
+      "hash": "8a1682152011",
+      "what": "The layout preview draws zone outlines only, with no live content or 1:1 zoom.",
+      "why": "It shows the geometry the editor is changing.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2623",
+      "removedBy": "Add live content or zoom if operators ask."
+    },
+    {
+      "id": "SH-37",
+      "path": "apps/portal/src/features/layouts/LayoutsPage.tsx",
+      "hash": "4bca4cf97abc",
+      "what": "The Layouts list has no grid, bulk selection or pagination.",
+      "why": "The limit bites only past 100 layouts, the marker's own threshold.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2604",
+      "removedBy": "Add them when an organisation has over 100 layouts."
+    },
+    {
+      "id": "SH-38",
+      "path": "apps/portal/src/features/schedules/ScheduleEditor.tsx",
+      "hash": "2e195c0cddb3",
+      "what": "The schedule editor does not warn about an event that can never play because events above it cover its times.",
+      "why": "The event still saves and behaves as ordered; nothing plays wrongly.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1565",
+      "removedBy": "Add a week summary if operators report hidden events."
+    },
+    {
+      "id": "SH-39",
+      "path": "apps/portal/src/features/schedules/SchedulesPage.tsx",
+      "hash": "9f3ea2e41807",
+      "what": "The Schedules list has no grid, bulk selection or pagination.",
+      "why": "The limit bites only past 100 schedules, the marker's own threshold.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1378",
+      "removedBy": "Add them when an organisation has over 100 schedules."
+    },
+    {
+      "id": "SH-40",
+      "path": "apps/portal/src/features/settings/AlertsPage.tsx",
+      "hash": "b9e8bb9d7cf1",
+      "what": "The Settings, Alerts list is not paged or searched.",
+      "why": "It holds at most MAX_ALERT_RECIPIENTS (20) addresses.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c-alerts.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c-alerts.md:143",
+      "removedBy": "Page or search it if the cap on addresses is raised."
+    },
+    {
+      "id": "SH-41",
+      "path": "apps/portal/src/features/shared/PlaylistSelect.tsx",
+      "hash": "a9d3c2b020c2",
+      "what": "Playlist pickers are native selects that list every playlist.",
+      "why": "A native select works at the sizes in use; the marker's threshold is hundreds of playlists.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1398",
+      "removedBy": "Switch to PlaylistPickerDialog when organisations have hundreds of playlists."
+    },
+    {
+      "id": "SH-42",
+      "path": "apps/portal/src/features/users/InvitesCard.tsx",
+      "hash": "66e4009a890e",
+      "what": "An invite that expires while the Users page is open reads \"Waiting\" until the next refresh.",
+      "why": "Only the label is stale; the marker names a clock tick as the upgrade.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1933",
+      "removedBy": "Tick a clock in the card if people keep the page open."
+    },
+    {
+      "id": "SH-43",
+      "path": "apps/portal/src/features/users/InvitesCard.tsx",
+      "hash": "58e8bb228933",
+      "what": "The invites table is not paged.",
+      "why": "It holds at most ABSOLUTE.maxPendingInvites (100) rows.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1933",
+      "removedBy": "Page it like the people table if that cap is raised."
+    },
+    {
+      "id": "SH-44",
+      "path": "apps/portal/src/lib/layouts.ts",
+      "hash": "f5704577596c",
+      "what": "The layout editor offers one preset (a bottom band).",
+      "why": "It covers the layout the client asked for first; the API accepts any valid zone set.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2615",
+      "removedBy": "Add numeric x, y, width and height fields per zone and top and side presets when the client asks (question 1)."
+    },
+    {
+      "id": "SH-45",
+      "path": "apps/portal/src/session/AuthenticatedSession.tsx",
+      "hash": "d1f4aba8ee46",
+      "what": "Whether an editor is read-only is decided when it mounts, so a promotion shows only after the editor is opened again.",
+      "why": "A demotion ends the session, and the API refuses a write the role does not allow whatever the page shows.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1852",
+      "removedBy": "Follow the live value once editors can switch modes without losing drafts."
+    },
+    {
+      "id": "SH-46",
+      "path": "apps/portal/src/session/SessionContext.tsx",
+      "hash": "7f73bb1c265a",
+      "what": "The session refreshes on focus and visibility at most every 10 seconds, so a role change made elsewhere shows within that.",
+      "why": "A refused write also refreshes at once, and the API decides every request by the live role.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1181",
+      "removedBy": "Push role changes to the tab if it must be instant."
+    },
+    {
+      "id": "SH-47",
+      "path": "db/migrations/0013_roles_and_members.sql",
+      "hash": "ad6dc01430d9",
+      "what": "sec.session_revoke_membership counts a session past the idle timeout in sessionsEnded. Migration 0015 replaced the function; this comment stays because a merged migration is never edited.",
+      "why": "The count is only an audit figure; every live session is revoked either way.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:593",
+      "removedBy": "Pass the idle timeout in, as sec.session_by_id_hash takes it, if sessionsEnded must be exact."
+    },
+    {
+      "id": "SH-48",
+      "path": "db/migrations/0014_display_alerts.sql",
+      "hash": "f1811f6dcf92",
+      "what": "sec.display_alert_orgs returns every organisation on each run of the alert check.",
+      "why": "It returns organisation ids only, and one query per run is cheap at today's size.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c-alerts.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c-alerts.md:142",
+      "removedBy": "List only organisations with paired screens, or page, when there are thousands."
+    },
+    {
+      "id": "SH-49",
+      "path": "db/migrations/0015_session_revoke_locks_first.sql",
+      "hash": "ad6dc01430d9",
+      "what": "sec.session_revoke_membership counts a session past the idle timeout in sessionsEnded (the same limit as the comment in migration 0013, whose function this migration replaced).",
+      "why": "The count is only an audit figure; every live session is revoked either way.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1917",
+      "removedBy": "Pass the idle timeout in, as sec.session_by_id_hash takes it, if sessionsEnded must be exact (a new migration)."
+    },
+    {
+      "id": "SH-50",
+      "path": "packages/app-render/src/render.ts",
+      "hash": "9cd77e129c33",
+      "what": "The renderer does not warn when a QR module is under 2 canvas pixels.",
+      "why": "The code is still drawn; only scanning can fail.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 2) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/reviews/2026-11-17-frontend-round-2/README.md:156",
+      "removedBy": "Add a warning if codes fail to scan."
+    },
+    {
+      "id": "SH-51",
+      "path": "packages/app-render/src/render.ts",
+      "hash": "beaac5f72cd9",
+      "what": "The renderer's readability floor is 1/12 of the screen's short side.",
+      "why": "Text that does not fit shrinks below the floor to at most half of it and is reported through onOverflow; only text that does not fit even then is clipped (stage-b.md:519).",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 2) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:519",
+      "removedBy": "Tune per pixel pitch if reported."
+    },
+    {
+      "id": "SH-52",
+      "path": "packages/app-render/src/zone.ts",
+      "hash": "1727de781ae3",
+      "what": "A countdown target inside the skipped DST hour moves by an hour, and one inside the repeated hour is ambiguous.",
+      "why": "It happens twice a year for a target set inside the change.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 2) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:494",
+      "removedBy": "Upgrade if reported."
+    },
+    {
+      "id": "SH-53",
+      "path": "packages/contracts/src/members.ts",
+      "hash": "77731ebe8e0d",
+      "what": "The invite e-mail patterns copy text.ts's SINGLE_LINE and NO_DIRECTION_CONTROLS, which text.ts does not export.",
+      "why": "The spec records the copies, which refuse the same character sets as text.ts.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-c.md under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c.md:1919",
+      "removedBy": "Export and reuse them when text.ts next changes."
+    },
+    {
+      "id": "SH-54",
+      "path": "packages/domain/src/capability.ts",
+      "hash": "9a4615aee6d4",
+      "what": "A layout may put video in every zone (up to 8 video elements while items swap).",
+      "why": "The spec records up to 8 video elements at the ceiling and 4 with the preset, and the Pi-class lag as unverified pending runtime (stage-b.md:2827).",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2217",
+      "removedBy": "Add CapabilityProfile.maxVideoRegions if Pi-class players lag (AV4:56)."
+    },
+    {
+      "id": "SH-55",
+      "path": "packages/domain/src/capability.ts",
+      "hash": "2c4a18c8e126",
+      "what": "Every route is the browser route, which plays schedules, so the profile has no schedules flag.",
+      "why": "The only route that exists is the browser route.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1200",
+      "removedBy": "Add schedules to CapabilityProfile when a route that cannot evaluate them ships."
+    },
+    {
+      "id": "SH-56",
+      "path": "packages/domain/src/capability.ts",
+      "hash": "c40e12a345ba",
+      "what": "Every route is the browser route, which draws apps, so the profile has no apps flag.",
+      "why": "The only route that exists is the browser route.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 2) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:460",
+      "removedBy": "Add apps to CapabilityProfile when a route that cannot draw them ships."
+    },
+    {
+      "id": "SH-57",
+      "path": "packages/domain/src/delivery-state.ts",
+      "hash": "04226f106472",
+      "what": "An offline alert that comes due in the last minute before a screen closes is sent just after closing, because the check runs about once a minute.",
+      "why": "The e-mail is accurate: a screen that dies at 4:29 pm on a Friday is reported that afternoon. Pinned by a closing-boundary unit case (due at 17:00 is true).",
+      "acceptedBy": "Michael, 2026-11-21 (\"keep it\", review round 8 EAX-03), recorded in DEC-37 (docs/decisions-2026-11.md:51) and docs/reviews/2026-11-21-email-alerts-round-8/README.md:73",
+      "owner": "Michael",
+      "acceptedOn": "2026-11-21",
+      "source": "docs/decisions-2026-11.md:51",
+      "removedBy": "Hold such an alert until the next open moment instead if a late e-mail ever matters."
+    },
+    {
+      "id": "SH-58",
+      "path": "packages/domain/src/delivery-state.ts",
+      "hash": "5e279eb5adad",
+      "what": "offlineDue scans only the last 14 days (4032 steps); a delay that needs more working hours than that fires at the first open moment after 14 silent days.",
+      "why": "It bounds the cost to about 10 ms a screen, and delays above 48 hours are not offered.",
+      "acceptedBy": "unowned: the cap is the round 8 fix of EAX-02 (docs/reviews/2026-11-21-email-alerts-round-8/README.md:72) and is listed in the alerts spec; no person is recorded as accepting it",
+      "source": "docs/portal-v2/stage-c-alerts.md:137",
+      "removedBy": "Count whole weekly periods if delays ever grow past 48 hours."
+    },
+    {
+      "id": "SH-59",
+      "path": "packages/domain/src/delivery-state.ts",
+      "hash": "d96115f416ea",
+      "what": "The standing_by delivery state is also true for a moment between activation and the first item.",
+      "why": "The state is informational and clears on the first item.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:113",
+      "removedBy": "A heartbeat v2 state would make it exact."
+    },
+    {
+      "id": "SH-60",
+      "path": "packages/domain/src/layout.ts",
+      "hash": "29dc7682752e",
+      "what": "A playlist used in two zones of a layout is listed twice in the manifest.",
+      "why": "The manifest is still valid; only its size grows, within the item total.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 4) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:2273",
+      "removedBy": "Share a run by index if the item total bites."
+    },
+    {
+      "id": "SH-61",
+      "path": "packages/domain/src/manifest.ts",
+      "hash": "00921f9ba67e",
+      "what": "There is no per-player version negotiation: a v1 player keeps old content when v2 is needed.",
+      "why": "The only route is the browser route today, the marker's own condition.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:16",
+      "removedBy": "Add a schemaVersion signal on GET /player/manifest when a non-browser route ships."
+    },
+    {
+      "id": "SH-62",
+      "path": "packages/domain/src/manifest.ts",
+      "hash": "6e58a14dd3e1",
+      "what": "site.timezone is seed-only and length-checked; an invalid zone throws when a manifest at schemaVersion 2 or later is built.",
+      "why": "Sites are not editable, so the zone comes from the seed; what an unknown zone does, and that it is open, is recorded once, in RES-36.",
+      "residual": "RES-36",
+      "source": "docs/portal-v2/stage-b.md:100",
+      "removedBy": "Validate at site write when sites become editable."
+    },
+    {
+      "id": "SH-63",
+      "path": "packages/domain/src/sources.ts",
+      "hash": "06cc0682a284",
+      "what": "One item total covers all playlists of a schedule or a layout.",
+      "why": "The route maximum (200 by default) is the same limit a single playlist has.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1683",
+      "removedBy": "Give them their own limit if 200 proves tight."
+    },
+    {
+      "id": "SH-64",
+      "path": "packages/domain/src/sources.ts",
+      "hash": "0ac94643749d",
+      "what": "A display-level refusal (canvas, content rectangle) is repeated once per playlist.",
+      "why": "The browser route never raises one.",
+      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 3) under its ponytail rule; no person or review is recorded as accepting it",
+      "source": "docs/portal-v2/stage-b.md:1196",
+      "removedBy": "De-duplicate when a route that can ships."
+    }
+  ],
+  "exclusions": [
+    {
+      "id": "EX-01",
+      "file": "tests/e2e/17-rendering-properties.spec.ts",
+      "symbol": "TINY_ZONE",
+      "residual": "RES-64"
+    },
+    {
+      "id": "EX-02",
+      "file": "tests/e2e/17-rendering-properties.spec.ts",
+      "symbol": "MANY_LINE_FEEDS",
+      "residual": "RES-65"
+    },
+    {
+      "id": "EX-03",
+      "file": "scripts/lib/stylesheet-scan.ts",
+      "symbol": "ELLIPSIS_ALLOWED",
+      "residual": "RES-95"
+    },
+    {
+      "id": "EX-04",
+      "file": "eslint.config.js",
+      "symbol": "TRANSPORT_FILES",
+      "source": "eslint.config.js:135"
+    }
+  ]
+}

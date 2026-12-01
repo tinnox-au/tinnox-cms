@@ -19,6 +19,8 @@
 // stylesheet that is not tracked (a style a person pastes in). A multi-line clamp (`line-clamp`)
 // is a different mechanism and is not read here: <Truncate> cuts one line, and the three clamps
 // of today are left to the plan (step 42's build report).
+// Residuals in docs/security/controls.json: what is not seen (RES-75), and the three clamps with
+// the ELLIPSIS_ALLOWED entries (RES-95).
 
 /** One `property: value` of a stylesheet, with the selector it sits under. */
 export interface Declaration {

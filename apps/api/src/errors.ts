@@ -38,6 +38,8 @@ export class HttpError extends Error {
   }
 }
 
+// Some sites test a row count, destructure rows or compare a count before notFound(), which
+// found() did not take: residual RES-84 in docs/security/controls.json.
 export const notFound = (what = 'The requested item'): HttpError =>
   new HttpError('not_found', `${what} was not found.`);
 
@@ -238,6 +240,8 @@ export function registerErrorHandling(app: FastifyInstance): void {
       return;
     }
 
+    // A Node system error with a five-letter code (EPIPE) is logged whole here (BEH-7):
+    // residual RES-88 in docs/security/controls.json.
     request.log.error({ err: error }, 'unhandled error');
     send(request, reply, 500, 'internal_error', 'Something went wrong. Try again.');
   });

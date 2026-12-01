@@ -161,7 +161,7 @@ describe('loadConfig in development', () => {
   });
 });
 
-describe('loadConfig in production (D19)', () => {
+describe('[B3] loadConfig in production (D19)', () => {
   it('accepts a complete https configuration with real secrets', () => {
     const config = loadConfig(production);
     expect(config.secureCookies).toBe(true);
@@ -233,7 +233,9 @@ describe('loadConfig in production (D19)', () => {
     ['PORTAL_ORIGIN', 'http://localhost:5173'],
     ['PLAYER_ORIGIN', 'http://127.0.0.1:5174'],
     ['OIDC_ISSUER', 'http://localhost:8080/realms/operators'],
-  ])('refuses plain http for %s, loopback included', (name, value) => {
+    ['OIDC_REDIRECT_URI', 'http://api.signage.example/api/auth/callback'],
+    ['OIDC_POST_LOGOUT_REDIRECT_URI', 'http://portal.signage.example/'],
+  ])('[S26] refuses plain http for %s, loopback included', (name, value) => {
     expect(problems({ ...production, [name]: value }).join(' ')).toContain(
       `${name} must use https in production`,
     );
@@ -356,7 +358,7 @@ describe('e-mail (SMTP)', () => {
   });
 });
 
-describe('production mail host (D23, DEC-13)', () => {
+describe('[B17] production mail host (D23, DEC-13)', () => {
   const smtp = {
     ...production,
     MAIL_FROM: 'alerts@signage.example',
@@ -417,7 +419,7 @@ describe('production mail host (D23, DEC-13)', () => {
   });
 });
 
-describe('the allow-listed configuration input (D5, AG-1.9, AG-1.17)', () => {
+describe('[B4] the allow-listed configuration input (D5, AG-1.9, AG-1.17)', () => {
   // The names .env.example sets: what `npm run setup` writes into the root .env. Read line by
   // line: parseEnv of Node 23.10 takes a last commented line (`# NAME=value`) for a name.
   const documented = [
@@ -621,7 +623,7 @@ describe('DATABASE_URL start-up settings', () => {
   });
 });
 
-describe('TRUST_PROXY', () => {
+describe('[B5] TRUST_PROXY', () => {
   it('refuses "true" in every mode, because the client controls the leftmost X-Forwarded-For entry', () => {
     expect(problems({ ...development, TRUST_PROXY: 'true' }).join(' ')).toMatch(/TRUST_PROXY=true/);
     expect(problems({ ...production, TRUST_PROXY: 'true' }).join(' ')).toMatch(/TRUST_PROXY=true/);

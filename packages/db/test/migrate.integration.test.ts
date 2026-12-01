@@ -60,7 +60,7 @@ async function runWith(
   }
 }
 
-describe('migration history is checked before anything is applied', () => {
+describe('[B4] migration history is checked before anything is applied', () => {
   afterAll(async () => {
     const client = await migratorClient();
     try {
@@ -204,7 +204,7 @@ describe('the runner sends its own lock_timeout (AG-4.12)', () => {
   }, 60_000);
 });
 
-describe('the runner owns the schema invariants (plan section 3.3, EAX-12)', () => {
+describe('[B4] the runner owns the schema invariants (plan section 3.3, EAX-12)', () => {
   /** One query as tinnox_migrator on a connection of its own. */
   async function asMigrator<R extends pg.QueryResultRow>(text: string): Promise<R[]> {
     const client = await migratorClient();

@@ -125,6 +125,8 @@ export async function runDisplayAlerts(deps: DisplayAlertDeps): Promise<DisplayA
       // shortcut: one e-mail at a time and no retry; queue and retry when a provider's limits or outages bite.
       for (const { displayId, message } of outcome.outbox) {
         try {
+          // Read again here, not in one sendToRecipients (EAX-01): residual RES-82 in
+          // docs/security/controls.json.
           // An address removed since the claim gets nothing; one already handed to the
           // server cannot be recalled.
           const live = await readOrg(deps.db, orgId, (tx) =>

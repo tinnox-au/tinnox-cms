@@ -87,6 +87,7 @@ function drawApp(
  * and message "a" in a 16×16 zone of a 2092×16 canvas on a 192×96 window, a box of 1.468 px,
  * drew its line from -1.0 to 0.0 px with no overflow report. No text is legible in such a zone
  * whatever the fit does; the property holds from 24 px up.
+ * A dated exclusion: residual RES-64 in docs/security/controls.json.
  */
 const TINY_ZONE = { shortSideBelow: 24, since: '2026-11-30' } as const;
 const readableZoneArb = zoneArb.filter(
@@ -117,6 +118,7 @@ const MOST_LINE_FEEDS = Math.floor((APP_TEXT_LIMITS.body - 1) / 2);
  * The renderer shrinks no further than the last resort and reports the overflow instead (the
  * FCU-02 fix in docs/reviews/2026-11-17-frontend-round-2/README.md), and the zone property
  * below still draws such messages and requires that report.
+ * A dated exclusion: residual RES-65 in docs/security/controls.json.
  */
 const MANY_LINE_FEEDS = { from: 6, since: '2026-11-30' } as const;
 

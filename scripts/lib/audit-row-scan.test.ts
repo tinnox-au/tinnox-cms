@@ -27,7 +27,7 @@ const row = (fields: Partial<ScannedAuditRow>): ScannedAuditRow => ({
   ...fields,
 });
 
-describe('forbiddenShape', () => {
+describe('[B11][S10] forbiddenShape', () => {
   it.each([
     ['https://cdn.example/media/1', 'a URL'],
     ['postgres://tinnox_app@db/tinnox', 'a URL'],
@@ -72,7 +72,7 @@ describe('forbiddenShape', () => {
   });
 });
 
-describe('auditRowProblems', () => {
+describe('[B11][S10] auditRowProblems', () => {
   it('finds nothing in rows as the product writes them', () => {
     const rows = [
       row({ detail: { fields: ['assignedPlaylistId', 'name'], assignedPlaylistId: DISPLAY } }),

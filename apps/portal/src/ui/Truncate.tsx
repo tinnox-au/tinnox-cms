@@ -27,7 +27,8 @@ export type TruncateProps<Tag extends ElementType = 'span'> = TruncateOwn<Tag> &
  *
  * What `title` does: a pointer that rests on the text shows the whole of it. It does not help a
  * keyboard, a touch screen or a switch user, none of whom can hover, so it is the least this
- * component promises, not a complete answer. A screen reader needs nothing from it: the clip is
+ * component promises, not a complete answer (residual RES-62 in docs/security/controls.json).
+ * A screen reader needs nothing from it: the clip is
  * CSS only, so the whole text is in the page and is read in full. The element is no more
  * focusable than its text was (no tabindex is added, which would put a stop in the tab order
  * for every name); where the name is a link, the page it opens shows the name in full. The

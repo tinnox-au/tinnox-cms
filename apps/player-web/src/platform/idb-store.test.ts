@@ -46,7 +46,7 @@ describe('IdbStateStore (against fake-indexeddb)', () => {
     store.close();
   });
 
-  it('activation swaps the active version and removes the staging record together', async () => {
+  it('[B18] activation swaps the active version and removes the staging record together', async () => {
     const store = await open();
     await store.replaceRegistration(makeRegistration());
     const first = makeManifest([(await makeAsset(1)).asset]);
@@ -213,7 +213,7 @@ describe('IdbStateStore (against fake-indexeddb)', () => {
     store.close();
   });
 
-  it('wipe and destroy remove everything (local reset)', async () => {
+  it('[P8] wipe and destroy remove everything (local reset)', async () => {
     let store = await open();
     await store.replaceRegistration(makeRegistration());
     await store.wipe();

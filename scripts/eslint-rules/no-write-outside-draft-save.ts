@@ -19,6 +19,7 @@
 // file (`folders.createFolder(name)`: the wrapper itself is reported), `api[name]` with a name
 // computed at run time, a request sent through `apiClient.request` directly, and a busy flag set
 // by hand beside a write that does go through the hook.
+// Residual RES-68 in docs/security/controls.json.
 import { AST_NODE_TYPES, TSESLint, type TSESTree } from '@typescript-eslint/utils';
 import { createRule } from './create-rule.ts';
 

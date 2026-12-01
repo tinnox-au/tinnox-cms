@@ -347,6 +347,34 @@ describe('the role switch (D25)', { timeout: 30_000 }, () => {
     "'SET SESSION AUTHORIZATION postgres'",
     "'RESET SESSION AUTHORIZATION'",
     '"SELECT set_config(\'role\', $1, true)"',
+    // The name in every quoting that spells it out (SEC-8).
+    '"SELECT set_config(E\'role\', $1, true)"',
+    '"SELECT set_config(u&\'role\', $1, true)"',
+    '"SELECT set_config(($$role$$), $1, true)"',
+    '"SELECT set_config($r$session_authorization$r$, $1, true)"',
+    // Anything but a comma before the name, a quoted function name, and a session default.
+    '"SELECT set_config(CAST(\'role\' AS text), $1, true)"',
+    '"SELECT pg_catalog.\\"set_config\\"(/* c */ \'role\', $1, true)"',
+    "'ALTER ROLE tinnox_migrator SET role = tinnox_definer'",
+    '\'SET LOCAL "role" TO tinnox_definer\'',
+    '\'set u&"role" = tinnox_definer\'',
+    "'SET session_authorization = postgres'",
+    '\'ALTER USER CURRENT_USER IN DATABASE tinnox SET "role" TO tinnox_definer\'',
+    // Unicode-quoted, as SET u&"role" above (step 47 review).
+    '\'ALTER ROLE tinnox_migrator SET U&"role" TO tinnox_definer\'',
+    // A routine's SET clause switches the role for each call (step 47 review).
+    "'ALTER FUNCTION f() SET role = tinnox_definer'",
+    "'ALTER PROCEDURE p(int) SET ROLE TO tinnox_definer'",
+    // The statement's own grammar, in its quoting and with other actions before SET (step 47
+    // review, batch E).
+    '\'ALTER ROLE "a""b" IN DATABASE "t" SET role = tinnox_definer\'',
+    "'ALTER FUNCTION public.f(int, text) STRICT SECURITY INVOKER SET role = tinnox_definer'",
+    "'ALTER ROUTINE r SET role = tinnox_definer'",
+    // A name that only looks like a reserved word: quoted, or one that starts with it (step 47
+    // review, batch E).
+    '\'ALTER ROLE "and" SET role = tinnox_definer\'',
+    "'ALTER ROLE android SET role = tinnox_definer'",
+    "'ALTER ROLE ALL SET role = tinnox_definer'",
     '`SET LOCAL ROLE ${ROLE}`',
     '`SET LOCAL ROLE tinnox_definer`',
     '`SELECT 1 FROM ${TABLE}; SET LOCAL ROLE tinnox_definer`',
@@ -366,6 +394,23 @@ describe('the role switch (D25)', { timeout: 30_000 }, () => {
       'export const f = `UPDATE ${TABLE} SET role = $2 WHERE id = $1`;',
       'export const e = /^SET LOCAL ROLE\\b/;',
       '// SET LOCAL ROLE tinnox_definer',
+      // A routine's body may set the column before its own SET clause: the rule does not read a
+      // CREATE FUNCTION's SET clause, which it cannot tell from this (step 47 review).
+      "export const g = 'CREATE FUNCTION f(int) RETURNS void LANGUAGE sql AS $$ UPDATE membership SET role = $1 $$';",
+      "export const h = 'use ALTER ROLE to set role defaults';",
+      // A sentence that starts with the statement's words but not its grammar: one name then
+      // SET, or a routine's name or argument list then SET (step 47 review, batch E).
+      "export const i = 'Alter user records and set role to admin';",
+      "export const j = 'alter role x, then set role';",
+      "export const k = 'Alter function names to set session authorization headers';",
+      "export const l = 'ALTER ROLE x NOLOGIN -- then: UPDATE membership SET role = $1';",
+      // A reserved word cannot be an unquoted role's or database's name, so a sentence that joins
+      // two statements with one is no statement (must_fix of the step 47 review, batch E).
+      "export const m = 'alter user and set role';",
+      "export const n = 'ALTER ROLE and SET ROLE are refused';",
+      "export const o = 'ALTER USER or SET SESSION AUTHORIZATION';",
+      "export const p = 'Alter database then set role defaults';",
+      'export const r = `ALTER ROLE and SET ROLE are refused in ${place}`;',
     ].join('\n');
     expect(await flagged('scripts/lib/fixture.ts', code, SYNTAX)).toEqual([]);
   });
@@ -474,6 +519,79 @@ describe('organisation and transaction text (SEC-1)', { timeout: 30_000 }, () =>
     // pg_settings sets the session's value on the pooled connection.
     'await tx.query("UPDATE pg_settings SET setting = $1 WHERE name = \'app.org_id\'", [id]);',
     'export const q = "update pg_catalog.pg_settings set setting = $1 where name = \'app.org_id\'";',
+    // The name in every quoting that spells it out (SEC-8).
+    'await tx.query("SELECT set_config(E\'app.org_id\', $1, true)", [id]);',
+    'await tx.query("SELECT set_config(U&\'app.org_id\', $1, true)", [id]);',
+    'await tx.query("SELECT set_config(n\'APP.ORG_ID\', $1, true)", [id]);',
+    'await tx.query("SELECT set_config($$app.org_id$$, $1, true)", [id]);',
+    'await tx.query("SELECT set_config( ( $n$app.org_id$n$ ), $1, true)", [id]);',
+    'await tx.query(\'SET LOCAL U&"app.org_id" = $1\', [id]);',
+    'await tx.query("UPDATE pg_settings SET setting = $1 WHERE name = E\'app.org_id\'", [id]);',
+    // Anything but a comma before the name, a quoted function name, a session default, ONLY.
+    'await tx.query("SELECT set_config(lower(\'APP.ORG_ID\'), $1, true)", [id]);',
+    "await tx.query('SELECT \"set_config\"(/* c */ \\'app.org_id\\', $1, true)', [id]);",
+    "await tx.query('ALTER ROLE CURRENT_USER SET app.org_id = $1', [id]);",
+    'await tx.query(\'ALTER DATABASE tinnox SET "app"."org_id" TO DEFAULT\');',
+    'await tx.query("UPDATE ONLY pg_settings SET setting = $1 WHERE name = \'app.org_id\'", [id]);',
+    // A set_config whose setting is not one plain quoted name, and any UPDATE of pg_settings:
+    // a parameter, adjacent constants, a name computed in SQL, a comment, a name built in
+    // TypeScript (SEC-8 of the step 47 review).
+    'await tx.query("SELECT set_config($1, $2, true)", [name, id]);',
+    "await tx.query(\"SELECT set_config('app'\\n'.org_id', $1, true)\", [other]);",
+    "await tx.query(\"SELECT set_config('app.' || 'org_id', $1, true)\", [id]);",
+    'await tx.query("SELECT set_config(coalesce($2, \'app.org_id\'), $1, true)", [id, null]);',
+    'await tx.query("SELECT set_config/**/(\'app.org_id\', $1, true)", [id]);',
+    "await tx.query(`SELECT set_config('${name}', $1, true)`, [id]);",
+    'await tx.query("UPDATE pg_settings SET setting = $2 WHERE name = $1", [name, id]);',
+    // A call with a comment before its bracket, and UPDATE pg_settings with an alias, `*`, a
+    // bracket after ONLY or a comment before its SET: each is still the statement.
+    'await tx.query("SELECT set_config -- c\\n(\'app.org_id\', $1, true)", [id]);',
+    'await tx.query("UPDATE pg_settings AS s SET setting = $2 WHERE s.name = $1", [name, id]);',
+    'await tx.query("UPDATE pg_settings * SET setting = $2 WHERE name = $1", [name, id]);',
+    'await tx.query("UPDATE ONLY ( pg_settings ) SET setting = $2 WHERE name = $1", [name, id]);',
+    'await tx.query("UPDATE pg_settings /* c */ SET setting = $2 WHERE name = $1", [name, id]);',
+    'await tx.query("WITH n AS (SELECT 1) UPDATE pg_settings SET setting = $1", [id]);',
+    'await tx.query(\'UPDATE pg_settings AS "the row" SET setting = $1\', [id]);',
+    'await tx.query(`UPDATE pg_settings ${alias} SET setting = $1`, [id]);',
+    'await tx.query(`SELECT set_config${open}$1, $2, true)`, [name, id]);',
+    // The view's name Unicode-quoted with no escape, and a routine's SET clause, which sets the
+    // organisation for each call (step 47 review).
+    'await tx.query(\'UPDATE U&"pg_settings" SET setting = $1 WHERE name = $2\', [id, name]);',
+    'await tx.query(\'UPDATE pg_catalog.U&"pg_settings" SET setting = $1\', [id]);',
+    "await tx.query(\"CREATE FUNCTION public.f() RETURNS int LANGUAGE sql SET app.org_id = '1' AS 'SELECT 1'\");",
+    'await tx.query(\'CREATE OR REPLACE PROCEDURE p() LANGUAGE sql SET "app".org_id TO DEFAULT AS $$ SELECT 1 $$\');',
+    'await tx.query("ALTER FUNCTION f() SET app.org_id = \'1\'");',
+    'await tx.query("ALTER PROCEDURE p(int) SET app.org_id TO \'1\'");',
+    "await tx.query('ALTER ROUTINE r SET app.org_id FROM CURRENT');",
+    // An alias, schema or view with doubled quotes or UESCAPE, SET before an interpolation or a
+    // comment, a role with IN DATABASE, a routine with other actions before SET, and a name
+    // computed in a bracket or held in a column (step 47 review, batch E).
+    'await tx.query(\'UPDATE pg_settings AS "a""b" SET setting = $1 WHERE name = $2\', [id, name]);',
+    "await tx.query('UPDATE U&\"pg_settings\" UESCAPE \\'!\\' SET setting = $1 WHERE name = $2', [id, name]);",
+    "await tx.query('UPDATE pg_settings AS U&\"s\" UESCAPE \\'!\\' SET setting = $1 WHERE name = $2', [id, name]);",
+    'await tx.query(`UPDATE pg_settings s SET ${column} = $1 WHERE name = $2`, [id, name]);',
+    'await tx.query("UPDATE pg_settings SET -- the value\\n setting = $1 WHERE name = $2", [id, name]);',
+    'await tx.query("UPDATE pg_settings SET (setting) = ($1) WHERE name = $2", [id, name]);',
+    'await tx.query(\'ALTER ROLE "a""b" IN DATABASE tinnox SET app.org_id = $1\', [id]);',
+    'await tx.query("ALTER FUNCTION public.f(int) STRICT SET app.org_id = \'1\'");',
+    'await tx.query("SELECT set_config(name, value, true) FROM t", [id]);',
+    'await tx.query("SELECT set_config((SELECT \'app.org_id\'), $1, true)", [id]);',
+    'await tx.query("SELECT set_config(lower(\'APP.ORG_ID\'), $1, true)", [id]);',
+    'await tx.query(`SELECT set_config(${name}, $1, true)`, [id]);',
+    // Known costs: text that ends at the word before an interpolation may go on as a call there,
+    // a closed comment may stand before the bracket (the brief's choice for batch E), and a
+    // bracket with a comma or an inner bracket may be the call.
+    'export const note = `the app calls set_config ${n} times`;',
+    'export const note = `we update pg_settings as ${role}`;',
+    "export const note = 'set_config /* the function */ is refused';",
+    "export const note = 'set_config (see AGENTS.md, section 2)';",
+    "export const note = 'set_config (use run() instead)';",
+    // Main's rule read neither: its UPDATE pattern stopped at the first interpolation.
+    "await tx.query(`UPDATE pg_settings SET setting = ${value} WHERE name = 'app.org_id'`);",
+    "await tx.query(`UPDATE pg_settings AS ${alias} SET setting = $1 WHERE name = 'app.org_id'`, [id]);",
+    // The role's name hidden the same way: the role rule cannot read it, so this rule refuses it.
+    "await tx.query(\"SELECT set_config('ro'\\n'le', $1, true)\", [definer]);",
+    "await tx.query(\"SELECT set_config('ro' || 'le', $1, true)\", [definer]);",
   ])('flags the organisation set in %s', async (code) => {
     expect(await flagged('apps/api/src/routes/fixture.ts', code, SYNTAX)).toEqual([
       expect.stringMatching(ORG_TEXT),
@@ -504,6 +622,152 @@ describe('organisation and transaction text (SEC-1)', { timeout: 30_000 }, () =>
     ]);
   });
 
+  // Every form the rule on main refused (its patterns before the step 47 review rewrote them):
+  // each alternative of its SET, set_config and UPDATE pg_settings patterns, and each
+  // transaction word, in other case, spacing, quoting and aliases. Each was linted with main's
+  // eslint.config.js and with this one, as a route and as a script: main refused all of them, so
+  // this rule must too (must_fix of the step 47 review: no regression against main).
+  const ORG_SET_ON_MAIN = [
+    "await tx.query('SET app.org_id = $1', [id]);",
+    "await tx.query('SET LOCAL app.org_id = $1', [id]);",
+    "await tx.query('SET SESSION app.org_id = $1', [id]);",
+    "await tx.query('RESET app.org_id');",
+    "await tx.query('set local App.Org_Id to 1');",
+    "await tx.query('  \\n SET\\tLOCAL\\n app.org_id = $1', [id]);",
+    'await tx.query(\'SET LOCAL "app.org_id" = $1\', [id]);',
+    'await tx.query(\'SET "app"."org_id" = $1\', [id]);',
+    'await tx.query(\'SET app . "org_id" TO DEFAULT\');',
+    'await tx.query(\'reset "app" . org_id\');',
+    "await tx.query('SELECT 1; SET LOCAL app.org_id = $1', [id]);",
+    "await tx.query('SELECT 1;set app.org_id=1');",
+    "await tx.query(`SELECT ${COLUMNS}; SET LOCAL app.org_id = '1'`);",
+    'await tx.query(`SET LOCAL app.org_id = ${literal}`);',
+    'await tx.query("SELECT set_config(\'app.org_id\', $1, true)", [id]);',
+    'await tx.query("select SET_CONFIG ( \'app.org_id\' , $1, false)", [id]);',
+    'await tx.query("SELECT set_config(\\n  \'app.org_id\', $1, true)", [id]);',
+    'await tx.query("SELECT pg_catalog.set_config(\'app.org_id\', $1, true)", [id]);',
+    'await tx.query("SELECT id FROM t WHERE set_config(\'app.org_id\', $1, true) IS NOT NULL", [id]);',
+    "await tx.query(`SELECT set_config('app.org_id', ${value}, true)`);",
+    'export const q = "SELECT 1, set_config(\'app.org_id\', $1, true)";',
+    'await tx.query("UPDATE pg_settings SET setting = $1 WHERE name = \'app.org_id\'", [id]);',
+    'await tx.query("update pg_catalog.pg_settings set setting = $1 where name = \'app.org_id\'", [id]);',
+    "await tx.query('UPDATE \"pg_settings\" SET setting = $1 WHERE name = \\'app.org_id\\'', [id]);",
+    'await tx.query(\'UPDATE "pg_catalog"."pg_settings" SET setting = $1 WHERE name = \\\'app.org_id\\\'\', [id]);',
+    'await tx.query("UPDATE pg_catalog . pg_settings SET setting = $1 WHERE name = \'app.org_id\'", [id]);',
+    'await tx.query(\'UPDATE pg_settings AS "a""b" SET setting = $1 WHERE name = \\\'app.org_id\\\'\', [id]);',
+    "await tx.query('UPDATE pg_settings AS U&\"s\" UESCAPE \\'!\\' SET setting = $1 WHERE name = \\'app.org_id\\'', [id]);",
+    "await tx.query('UPDATE pg_settings AS \"x\" /* note */ SET setting = $1 WHERE name = \\'app.org_id\\'', [id]);",
+    'await tx.query("UPDATE pg_settings s SET setting = $1 WHERE s.name = \'app.org_id\'", [id]);',
+    'await tx.query("UPDATE pg_settings AS settings_row SET setting = $1 WHERE name = \'app.org_id\' RETURNING *", [id]);',
+    'await tx.query("UPDATE pg_settings\\n  SET setting = $1\\n  WHERE name = \'app.org_id\'", [id]);',
+    "await tx.query(\"UPDATE pg_settings -- the session's value\\n SET setting = $1 WHERE name = 'app.org_id'\", [id]);",
+    "await tx.query(\"UPDATE pg_settings SET setting = $1 FROM (SELECT 1) x WHERE name IN ('x', 'app.org_id')\", [id]);",
+    'await tx.query("WITH x AS (SELECT 1) UPDATE pg_settings SET setting = $1 WHERE name = \'app.org_id\'", [id]);',
+    'await tx.query("UPDATE pg_settings \\"x y\\" SET setting = $1 WHERE name = \'app.org_id\'");',
+    // Only main's form reads these: what follows the view is no one alias and no comment.
+    'await tx.query("UPDATE pg_settings AS x(y) SET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("UPDATE pg_settings \\"x\\" \\"y\\" SET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("UPDATE pg_settings AS s, t SET setting = $1 WHERE name = \'app.org_id\'");',
+    // Other case, spacing, quoting and comments, read by both forms.
+    'await tx.query("UPDATE pg_settings /* a */ AS /* b */ s SET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("UPDATE pg_settings\\tAS\\ts\\tSET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("UpDaTe Pg_Settings SeT setting = $1 WHERE name = \'APP.ORG_ID\'");',
+    'await tx.query("UPDATE \\"pg_catalog\\" . \\"pg_settings\\" s SET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("UPDATE pg_settings AS \\"set\\" SET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("UPDATE pg_settings AS s SET (setting) = ($1) WHERE name = \'app.org_id\'");',
+    'await tx.query("SELECT 1; UPDATE pg_settings SET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("UPDATE pg_settings\\nAS\\n\\"q\\"\\nSET setting = $1 WHERE name = \'app.org_id\'");',
+    'await tx.query("SELECT SET_CONFIG(\'APP.ORG_ID\', $1, TRUE)");',
+    'await tx.query("SELECT x.set_config(\'app.org_id\', $1, true)");',
+    'await tx.query("SELECT set_config(\'app.org_id\'::text, $1, true)");',
+    'await tx.query("SELECT\\tset_config\\t(\\t\'app.org_id\', $1, true)");',
+    'await tx.query("SET SESSION \\"app\\".\\"org_id\\" = $1");',
+    'await tx.query("SET \\"app\\" .org_id TO $1");',
+    'await tx.query("RESET   app . org_id");',
+    'await tx.query("SELECT 1 ;  SET app.org_id = 1");',
+    'await tx.query("SET app.org_id FROM CURRENT");',
+    // Main's set_config and SET alternatives in template text.
+    "await tx.query(`SELECT ${c} WHERE set_config('app.org_id', $1, true) IS NOT NULL`);",
+    "await tx.query(`SELECT ${c} FROM t; UPDATE pg_settings SET setting = $1 WHERE name = 'app.org_id'`);",
+  ];
+  const TRANSACTION_ON_MAIN = [
+    "await tx.query('BEGIN');",
+    "await tx.query('BEGIN;');",
+    "await tx.query('BEGIN WORK');",
+    "await tx.query('BEGIN TRANSACTION ISOLATION LEVEL SERIALIZABLE');",
+    "await tx.query('BEGIN READ ONLY');",
+    "await tx.query('BEGIN ISOLATION LEVEL REPEATABLE READ');",
+    "await tx.query('BEGIN NOT DEFERRABLE');",
+    "await tx.query('BEGIN DEFERRABLE');",
+    "await tx.query('START TRANSACTION');",
+    "await tx.query('COMMIT');",
+    "await tx.query('COMMIT WORK');",
+    "await tx.query('COMMIT TRANSACTION');",
+    "await tx.query('COMMIT AND CHAIN');",
+    'await tx.query("COMMIT PREPARED \'x\'");',
+    "await tx.query('END');",
+    "await tx.query('END TRANSACTION');",
+    "await tx.query('ABORT');",
+    "await tx.query('ABORT WORK');",
+    "await tx.query('ROLLBACK');",
+    "await tx.query('ROLLBACK TO SAVEPOINT a');",
+    "await tx.query('ROLLBACK TO a');",
+    'await tx.query("ROLLBACK PREPARED \'x\'");',
+    "await tx.query('SAVEPOINT a');",
+    "await tx.query('RELEASE SAVEPOINT a');",
+    "await tx.query('SET TRANSACTION READ WRITE');",
+    "await tx.query('SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY');",
+    'await tx.query("PREPARE TRANSACTION \'x\'");',
+    "await tx.query('UPDATE folder SET name = $1; COMMIT', [name]);",
+    "await tx.query('SELECT 1;ROLLBACK');",
+    'await tx.query(`UPDATE ${TABLE} SET name = $1; COMMIT`, [name]);',
+    'await tx.query(`BEGIN; SELECT ${COLUMNS}`);',
+    "export const DONE = 'COMMIT';",
+    'const ROLLBACK_SQL = `ROLLBACK;`;',
+    "export const phase = 'BEGIN READ ONLY';",
+    "export const step = 'SAVEPOINT before_move';",
+    "await tx.query('commit');",
+    'await tx.query(`rollback`);',
+    "await tx.query('begin isolation level serializable');",
+    "await tx.query('  Commit  ;');",
+    "await tx.query('end work');",
+    'await tx.query("BEGIN TRANSACTION");',
+    'await tx.query("Begin");',
+    'await tx.query("START  TRANSACTION READ ONLY");',
+    'await tx.query("COMMIT ;");',
+    'await tx.query("END WORK");',
+    'await tx.query("ABORT TRANSACTION");',
+    'await tx.query("ROLLBACK WORK");',
+    'await tx.query("ROLLBACK AND NO CHAIN");',
+    'await tx.query("release savepoint a");',
+    'await tx.query("set transaction read only");',
+    'await tx.query("SELECT 1; BEGIN");',
+    'await tx.query("SELECT 1;COMMIT;");',
+    'await tx.query("UPDATE t SET a = 1;\\nROLLBACK");',
+    'await tx.query("\\n  BEGIN\\n");',
+    'await tx.query("SELECT 1; END");',
+    'await tx.query("SELECT 1; ABORT;");',
+    "export const BEGIN_SQL = 'BEGIN TRANSACTION';",
+    "export const STEP = 'START TRANSACTION';",
+    'await tx.query(`SELECT ${c}; COMMIT`);',
+    'await tx.query(`BEGIN`);',
+  ];
+  const ROUTE_AND_SCRIPT = ['apps/api/src/routes/ops.ts', 'scripts/seed.ts'];
+
+  it.each(ROUTE_AND_SCRIPT.flatMap((path) => ORG_SET_ON_MAIN.map((code) => [path, code])))(
+    'flags in %s, as the rule on main did, the organisation set in %s',
+    async (path, code) => {
+      expect(await flagged(path, code, SYNTAX)).toEqual([expect.stringMatching(ORG_TEXT)]);
+    },
+  );
+
+  it.each(ROUTE_AND_SCRIPT.flatMap((path) => TRANSACTION_ON_MAIN.map((code) => [path, code])))(
+    'flags in %s, as the rule on main did, the transaction statement in %s',
+    async (path, code) => {
+      expect(await flagged(path, code, SYNTAX)).toEqual([expect.stringMatching(TX_TEXT)]);
+    },
+  );
+
   it('flags both a transaction statement and a role switch in one string', async () => {
     const code = "export const q = 'BEGIN; SET LOCAL ROLE tinnox_definer';";
     expect(await flagged('scripts/lib/fixture.ts', code, SYNTAX)).toEqual([
@@ -524,6 +788,12 @@ describe('organisation and transaction text (SEC-1)', { timeout: 30_000 }, () =>
       "export const f = 'the organisation is app.org_id, set by run()';",
       "// await tx.query('COMMIT');",
       'export const g = "SELECT setting FROM pg_settings WHERE name = \'app.org_id\'";',
+      'export const h = "SELECT current_setting(E\'app.org_id\', true)";',
+      // Every set_config of the tree names another setting as one plain quoted constant.
+      'export const k = "SELECT set_config(\'lock_timeout\', $1, false)";',
+      "export const l = `SELECT set_config('audit_debt.skipped_tables', $1, true),\n set_config( 'audit_debt.exempt_columns'\n, $2, true)`;",
+      "export const i = \"SELECT set_config('application_name', 'app.org_id', true)\";",
+      "export const j = 'ALTER ROLE tinnox_app SET search_path = public, pg_temp';",
       // A bare word that is no statement: a literal type, a value of it, a comparison, a note.
       "type Phase = 'COMMIT' | 'ROLLBACK';",
       "export const phase: Phase = 'COMMIT';",
@@ -533,6 +803,57 @@ describe('organisation and transaction text (SEC-1)', { timeout: 30_000 }, () =>
     ].join('\n');
     expect(await flagged('apps/api/src/routes/fixture.ts', code, SYNTAX)).toEqual([]);
   });
+
+  // A sentence that names set_config or UPDATE pg_settings is no call and no statement: a check
+  // message may say so (should_fix of the step 47 review's second round, and of its batch E: a
+  // string that ends at the word).
+  it.each(['scripts/lib/migrations-check.ts', 'apps/api/src/routes/ops.ts'])(
+    'leaves alone a sentence that mentions set_config or UPDATE pg_settings in %s',
+    async (path) => {
+      const code = [
+        "export const a = 'switches role by set_config, which this check does not read';",
+        "export const b = 'the pg_settings view is read here: UPDATE pg_settings is refused';",
+        // A string that ends at the word: only text before an interpolation continues there.
+        "export const c = 'the role is switched by set_config';",
+        "export const d = 'a call to set_config ' + 'is refused';",
+        'export const e = `the setting ${name} is set by set_config`;',
+        "export const f = 'never UPDATE pg_settings';",
+        "export const g = 'do not UPDATE pg_settings directly';",
+        // A routine's or role's SET clause counts only where a statement starts.
+        "export const h = 'use ALTER ROLE to set app.org_id defaults, never in run()';",
+        'export const i = "CREATE FUNCTION f() RETURNS int SET search_path = public AS \'SELECT 1\'";',
+        // A bracket of bare words after set_config, a SET with nothing it assigns, an open line
+        // comment, and a sentence that starts with a statement's words but not its grammar
+        // (must_fix and should_fix of the step 47 review, batch E).
+        "export const j = 'the organisation is set by set_config (packages/db/src/tx.ts)';",
+        "export const k = 'set_config (the function) sets a setting';",
+        "export const l = 'we call set_config(name) here';",
+        "export const m = 'an UPDATE pg_settings SET is refused';",
+        "export const n = 'UPDATE pg_settings and SET are both refused';",
+        "export const o = 'UPDATE pg_settings or set anything';",
+        "export const p = 'uses set_config -- not SET';",
+        "export const q = 'UPDATE pg_settings -- never';",
+        "export const r = 'alter role x, then set app.org_id';",
+        "export const s = 'create function f to set app.org_id';",
+        // A closed bracket after set_config that no call of three arguments has: an id, a
+        // hyphenated word, a path (must_fix of the step 47 review, batch E).
+        "export const t = 'the organisation is set once by set_config (SEC-1)';",
+        "export const u = 'set_config (RES-103)';",
+        "export const v = 'set_config (run-time only)';",
+        "export const w = 'set_config (read-only transactions too)';",
+        "export const x = 'set_config (see docs/security/control-matrix.md#b4)';",
+        "export const y = 'set_config(\u2026) is refused';",
+        "export const z = 'ALTER ROLE and SET app.org_id are refused';",
+        "export const a2 = 'update pg_settings to set x = 1';",
+        "export const b2 = 'update pg_settings then set name = value';",
+        // The same sentences before an interpolation: a reserved word is no alias there either.
+        'export const c2 = `update pg_settings to set ${name}`;',
+        'export const d2 = `UPDATE pg_settings and SET ${name} are refused`;',
+        'export const e2 = `we update pg_settings and set ${name} to its default`;',
+      ].join('\n');
+      expect(await flagged(path, code, SYNTAX)).toEqual([]);
+    },
+  );
 
   it.each(API_AND_SCRIPTS)('flags both in %s', async (path) => {
     const code = "await tx.query('RESET app.org_id'); await tx.query('ROLLBACK');";

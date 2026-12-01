@@ -145,7 +145,7 @@ describe('credential changes and their audit events', () => {
     expect(await actions('pairing.complete')).toBe(1);
   });
 
-  it('audits a refused completion together with the claim it ends, or commits neither (D3)', async () => {
+  it('[B11] audits a refused completion together with the claim it ends, or commits neither (D3)', async () => {
     const display = await createDisplay(alice, org);
     const claimer = await addMember(org, 'editor');
     const pairing = await newPairing(t);
@@ -185,7 +185,7 @@ describe('credential changes and their audit events', () => {
     ]);
   });
 
-  it('creates no pairing session when its audit event cannot be written (round 3, SCU-01)', async () => {
+  it('[B11] creates no pairing session when its audit event cannot be written (round 3, SCU-01)', async () => {
     const sessions = (): Promise<number> =>
       countAsDefiner('SELECT count(*) AS n FROM public.pairing_session', []);
     const before = await sessions();
@@ -201,7 +201,7 @@ describe('credential changes and their audit events', () => {
     expect(await unscopedAudit('pairing.create', pairing.pairingId)).toHaveLength(1);
   });
 
-  it('records a polling-token lockout once, in the same transaction as the lock (round 3, SCX-04)', async () => {
+  it('[B11] records a polling-token lockout once, in the same transaction as the lock (round 3, SCX-04)', async () => {
     const pairing = await newPairing(t);
     // Well-formed polling tokens that are not this pairing's.
     const wrong = (i: number): Promise<Response> =>

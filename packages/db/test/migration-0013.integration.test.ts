@@ -544,7 +544,7 @@ describe('display names', () => {
 describe('the last active Owner', () => {
   const lastOwner = { code: PG.restrict, constraint: 'membership_last_owner' };
 
-  it('cannot be demoted or removed, one change or several, concurrent or not', async () => {
+  it('[B16] cannot be demoted or removed, one change or several, concurrent or not (round 6, RCU-03)', async () => {
     const org = await createOrg(clients().migrator, 'Last owner');
     const first = org.membershipId;
     const editor = await addMember(org.orgId, 'editor');
@@ -679,7 +679,7 @@ describe('sessions and the cut-off', () => {
     other = await createOrg(clients().migrator, 'Sessions, other');
   });
 
-  it('sec.session_create records the first sign-in once and refuses unknown and removed members', async () => {
+  it('[B1.2] sec.session_create records the first sign-in once and refuses unknown and removed members', async () => {
     const member = await addMember(org.orgId, 'editor');
     expect(await signIn(member.oidcSub)).toMatchObject({
       outcome: 'created',
@@ -701,7 +701,7 @@ describe('sessions and the cut-off', () => {
     expect(await sessionByIdHash(db, refused.idHash, 1800)).toBeNull();
   });
 
-  it('sec.session_create asks for a new sign-in unless it was authenticated a whole second after the cut-off', async () => {
+  it('[B1.2] sec.session_create asks for a new sign-in unless it was authenticated a whole second after the cut-off', async () => {
     const member = await addMember(org.orgId, 'viewer');
     const [cut] = await asDefinerRows<{ at: Date }>(
       `UPDATE public.membership SET sessions_valid_after = now() - interval '1 hour'
@@ -809,7 +809,7 @@ describe('sessions and the cut-off', () => {
     });
   });
 
-  it('never moves the cut-off back', async () => {
+  it('[B2.2] never moves the cut-off back', async () => {
     const member = await addMember(org.orgId, 'editor');
     const [ahead] = await asDefinerRows<{ at: Date }>(
       `UPDATE public.membership SET sessions_valid_after = now() + interval '1 hour'
@@ -820,7 +820,7 @@ describe('sessions and the cut-off', () => {
     expect(await memberColumn(member.id, 'sessions_valid_after')).toEqual(ahead?.at);
   });
 
-  it('a revocation ends a sign-in that committed first', async () => {
+  it('[B2.2] a revocation ends a sign-in that committed first', async () => {
     const member = await addMember(org.orgId, 'editor');
     const session = await signIn(member.oidcSub);
     expect(session.outcome).toBe('created');
@@ -830,7 +830,7 @@ describe('sessions and the cut-off', () => {
     expect(await sessionByIdHash(db, session.idHash, 1800)).toBeNull();
   });
 
-  it('sec.session_revoke_membership ends one member of the current organisation only', async () => {
+  it('[B2.2] sec.session_revoke_membership ends one member of the current organisation only', async () => {
     const member = await addMember(org.orgId, 'editor');
     const colleague = await addMember(org.orgId, 'editor');
     const mine = [await signIn(member.oidcSub), await signIn(member.oidcSub)];

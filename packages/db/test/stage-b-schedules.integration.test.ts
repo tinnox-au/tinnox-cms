@@ -105,7 +105,7 @@ const insertEvent = (event: EventValues = {}) => asA(INSERT_EVENT, eventValues(e
 
 const SOFT_DELETE = 'UPDATE playlist SET deleted_at = now() WHERE id = $1';
 
-describe('schedule rows', () => {
+describe('[B4] schedule rows', () => {
   it('bounds the name and the description', async () => {
     expect(await insertSchedule()).toBe('no error');
     expect(await insertSchedule({ name: 'x'.repeat(120) })).toBe('no error');
@@ -224,7 +224,7 @@ describe('schedule events', () => {
   });
 });
 
-describe('grants of the runtime role', () => {
+describe('[B4] grants of the runtime role', () => {
   const tablePrivileges = async (table: string) => {
     const { rows } = await migrator.query<{ privilege_type: string }>(
       `SELECT privilege_type FROM information_schema.table_privileges

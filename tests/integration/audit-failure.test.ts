@@ -1032,7 +1032,7 @@ const casesOf = (action: AuditAction): readonly Case[] => {
   return 'through' in entry ? [entry] : entry;
 };
 
-describe('every audit action has a case, and every statement of a route has one (D3)', () => {
+describe('[B11] every audit action has a case, and every statement of a route has one (D3)', () => {
   it('has a case for every action of AUDIT_ACTIONS, and for nothing else', () => {
     for (const action of AUDIT_ACTIONS) {
       expect(
@@ -1060,8 +1060,11 @@ describe('every audit action has a case, and every statement of a route has one 
   });
 });
 
-describe('a change and its audit row have one outcome', () => {
+describe('[B11] a change and its audit row have one outcome', () => {
   for (const action of AUDIT_ACTIONS) {
+    // An action with no case is named by the test above; reading its case here would stop the
+    // whole file loading, and that test with it (step 46, mutation audit-action-without-case).
+    if (!Object.hasOwn(CASES, action)) continue;
     const entry = CASES[action];
 
     if (isMigrationOnly(entry)) {

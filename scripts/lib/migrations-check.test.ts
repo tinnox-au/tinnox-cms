@@ -420,6 +420,35 @@ describe('rule 4: text rules (AG-4.3, AG-4.8, AG-4.9, AG-4.10, AG-4.11)', () => 
     ).toEqual([]);
   });
 
+  it('reads space around the dot of a qualified name, and refuses any TRUNCATE ... CASCADE (SEC-9)', () => {
+    expect(
+      one(
+        [
+          'DELETE FROM public . audit_event;',
+          'UPDATE "public" .audit_event SET result = NULL;',
+          'GRANT UPDATE ON public. audit_event TO tinnox_app;',
+          'DELETE FROM u&"audit_event";',
+          'ALTER TABLE public\n  . audit_event DISABLE TRIGGER audit_event_no_update;',
+          // audit_event references organization, so this empties it without naming it.
+          'TRUNCATE public.organization CASCADE;',
+          'TRUNCATE TABLE ONLY public.display RESTART IDENTITY CASCADE;',
+          // Without CASCADE, PostgreSQL refuses to truncate a table that others reference.
+          'TRUNCATE public.organization;',
+          // PostgreSQL reads the table in brackets after ONLY (SEC-9 of the step 47 review).
+          'DELETE FROM ONLY (public.audit_event);',
+          'UPDATE ONLY ( audit_event ) SET result = NULL;',
+          'DELETE FROM ONLY(audit_event);',
+          '',
+        ].join('\n'),
+      ).map((f) => /:(\d+) /.exec(f)?.[1]),
+    ).toEqual(['3', '4', '5', '6', '7', '9', '10', '12', '13', '14']);
+    expect(
+      one(
+        `${AUDIT_EVENT_MARKER} retention, reviewed in the pull request\nTRUNCATE public.organization CASCADE;\n`,
+      ),
+    ).toEqual([]);
+  });
+
   it('keeps the quotes of a name with upper case, which PostgreSQL does not fold to audit_event (CHK-9)', () => {
     expect(
       one(

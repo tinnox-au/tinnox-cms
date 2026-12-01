@@ -387,11 +387,16 @@ function statements(code: string): Statement[] {
     const lead = /^\s*/.exec(part)?.[0] ?? '';
     // "audit_event" and audit_event name the same table, so quoting must not change a result
     // (CHK-9). Only a name PostgreSQL would fold to itself loses its quotes: "Audit_Event" is a
-    // different table from audit_event, so it keeps them and no rule below matches it.
+    // different table from audit_event, so it keeps them and no rule below matches it. So does a
+    // Unicode-quoted name without escapes (U&"audit_event"), and space around the dot of a
+    // qualified name is dropped: `public . audit_event` is the same table (SEC-9). A name written
+    // with escapes (U&"audit\005fevent") is not read.
     const text = part
       .trim()
       .replace(/\s+/g, ' ')
       .replace(/"([a-z_][a-z0-9_$]*)"/g, '$1')
+      .replace(/\bU&(?=[a-z_])/gi, '')
+      .replace(/ ?\. ?/g, '.')
       .toUpperCase();
     if (text !== '') result.push({ line: line + (lead.match(/\n/g)?.length ?? 0), text });
     line += part.match(/\n/g)?.length ?? 0;
@@ -409,12 +414,16 @@ const SEC_DDL =
  * append-only (CHK-2). A new trigger and a new column are allowed: 0004 adds the stamp trigger
  * and 0005 a generated column, and neither can rewrite a row. Like every text rule, this one sees
  * top-level statements only: a statement inside a DO block or a function body is out of its
- * reach, and step 6's catalogue test (AG-3.7) holds the trigger and the grants there.
+ * reach, and step 6's catalogue test (AG-3.7) holds the trigger and the grants there. Any
+ * TRUNCATE ... CASCADE counts: audit_event references organization, so `TRUNCATE organization
+ * CASCADE` empties it without naming it, and so would any later chain of references that reaches
+ * organization (SEC-9). The table may be bracketed after ONLY: `DELETE FROM ONLY (audit_event)`.
  */
 const AUDIT_EVENT_WRITE = [
-  /\bUPDATE (ONLY )?(PUBLIC\.)?AUDIT_EVENT\b/,
-  /\bDELETE FROM (ONLY )?(PUBLIC\.)?AUDIT_EVENT\b/,
+  /\bUPDATE (ONLY ?)?(\( ?)?(PUBLIC\.)?AUDIT_EVENT\b/,
+  /\bDELETE FROM (ONLY ?)?(\( ?)?(PUBLIC\.)?AUDIT_EVENT\b/,
   /^TRUNCATE\b.*(?<!")\bAUDIT_EVENT\b(?!")/,
+  /^TRUNCATE\b.*\bCASCADE\b/,
   /^GRANT .* ON (TABLE )?([A-Z0-9_$."]+, )*(PUBLIC\.)?AUDIT_EVENT\b/,
   /^GRANT .* ON ALL TABLES IN SCHEMA PUBLIC\b/,
   /^DROP TABLE\b.*(?<!")\bAUDIT_EVENT\b(?!")/,
@@ -513,7 +522,7 @@ export function checkSql(name: string, sql: string): string[] {
       add(
         'audit-event',
         s.line,
-        `grants on, writes to, drops, changes the owner of, or replaces, drops or disables a trigger of audit_event, which is append-only: tinnox_app keeps INSERT and SELECT only, and the audit_event_no_update trigger stays (AGENTS.md sections 1 and 3). If it is truly needed, put the comment line \`${AUDIT_EVENT_MARKER} <why>\` directly above the statement and say why in the pull request.`,
+        `grants on, writes to (a TRUNCATE ... CASCADE can empty it), drops, changes the owner of, or replaces, drops or disables a trigger of audit_event, which is append-only: tinnox_app keeps INSERT and SELECT only, and the audit_event_no_update trigger stays (AGENTS.md sections 1 and 3). If it is truly needed, put the comment line \`${AUDIT_EVENT_MARKER} <why>\` directly above the statement and say why in the pull request.`,
       );
     }
     const create = /^CREATE (UNLOGGED )?TABLE (IF NOT EXISTS )?(PUBLIC\.)?"?([A-Z0-9_]+)/.exec(

@@ -159,6 +159,7 @@ const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
 // worker's install precaches its shell with addAll, with no deadline; it serves no page) and
 // whose names no-restricted-properties cannot tell from a Set's add; and a request the browser
 // makes for markup (an image, a link, a form). Test files are outside the rule.
+// Residual RES-72 in docs/security/controls.json.
 // A transport the code does not use at all, refused in every browser file.
 const NEW_TRANSPORT_MESSAGE =
   'Call the server through the API client (the api of apps/portal/src/api/index.ts; PlayerHttpApi in apps/player-web/src/platform/api.ts), which holds the deadline, the Retry-After holds and every retry decision (SCR-01, FCX-01, FCX-06). A push channel or a beacon is a new transport: have it reviewed first, then give its one file an entry in TRANSPORT_FILES (eslint.config.js).';
@@ -274,6 +275,7 @@ const NO_RANDOM_IN_TESTS = [
 // call (or under `as` or `satisfies`; a computed `fc['assert']` counts), so a generator's own fields (`fc.record({ path: fc.string() })`) pass. The second entry
 // keeps the runner reachable as `fc`, the only name the first one sees (types may be imported by
 // name). Not seen: options held in a variable or spread from one.
+// Residual RES-47 in docs/security/controls.json.
 const FC_RUNNER_CALL =
   "CallExpression[callee.object.name='fc']:matches([callee.property.name=/^(assert|check|configureGlobal)$/], [callee.property.value=/^(assert|check|configureGlobal)$/])";
 const FC_REPLAY_PROPERTY =
@@ -320,6 +322,7 @@ const NO_FC_REPLAY = [
 // status (`Math.floor(status / 100)`), the status as text (`expect(String(status)).toMatch(/^4/)`),
 // a comparison compared again (`expect(status < 400 === false)`) and a negation by a named
 // constant (`.not.toBe(OK)`, left alone so `.not.toBe(previousStatus)` stays allowed).
+// Residual RES-28 in docs/security/controls.json.
 const RANGE_STATUS_MESSAGE =
   "Assert the exact status: expect(response.status).toBe(204), or for an error expectError(response, 'not_found') from apps/api/test/support.ts (also exported by tests/integration/support.ts), which checks the status and the error code. A range or a 'not 401' passes on a crash or a rate limit (RCX-03).";
 const STATUS_READ = (path) =>
@@ -581,6 +584,8 @@ const NO_SQL_FRAGMENT_CAST = [
 // follow a named type to its declaration, and refusing OrgId in every interface would refuse the
 // fields that rightly carry one (ServeObjectInput.orgId). AGENTS.md section 2 lists them for review. A
 // cast to `import('@tinnox/db').OrgId` is refused by consistent-type-imports instead.
+// Kept as residual RES-05 in docs/security/controls.json until a typed rule compares the brands
+// (CHK-2).
 const ORG_ID = ":matches([typeName.name='OrgId'], [typeName.right.name='OrgId'])";
 const TYPE_ONLY_CALL =
   ":matches([callee.name='expectTypeOf'], [callee.property.name=/^to(EqualTypeOf|MatchTypeOf|MatchObjectType|Extend)$/])";
@@ -753,7 +758,8 @@ const stringMatching = (regex) =>
 // its own block below.
 // Tests are outside: they call the functions raw to test them. The schema may be quoted and
 // spaced from the dot (`"sec" . session_revoke(`, CHK-10). Not seen: a name put together at run
-// time ('sec.' + name).
+// time ('sec.' + name), which nothing else refuses either.
+// Residual RES-102 in docs/security/controls.json.
 const NO_RAW_SEC = [
   {
     selector: stringMatching('/\\b"?sec"?\\s*\\.\\s*"?[a-z_][a-z0-9_]*"?\\s*\\(/i'),
@@ -765,15 +771,63 @@ const NO_RAW_SEC = [
 // D25: the database role is switched in one place, asDefiner in packages/db/src/definer.ts (the
 // '@tinnox/db/migrate' entry), which has its own block below. Matched in string and template
 // text that starts with the statement, or has it after a semicolon: SET ROLE, SET LOCAL ROLE,
-// SET SESSION ROLE, RESET ROLE, the same for SESSION AUTHORIZATION, and set_config('role', ...).
+// SET SESSION ROLE, RESET ROLE, the same for SESSION AUTHORIZATION and session_authorization,
+// the setting's name quoted or not (SET "role", SEC-8), and ALTER_DEFAULT (below): ALTER ROLE,
+// USER or DATABASE ... SET role, which makes the switch the default of later sessions, and ALTER
+// FUNCTION, PROCEDURE or ROUTINE ... SET role, which makes it on each call; and anywhere in the
+// text set_config('role', ...), the name in any quoting sqlConstant (below) spells out (SEC-8).
 // So a sentence that mentions the statement (the messages of scripts/lib/migrations-check.ts) and
 // `UPDATE membership SET role = $2` pass. Only a string or the first text of a template starts a
 // statement: the text after an interpolation (`UPDATE ${TABLE} SET role = $2`) continues one, so
 // there the statement counts only after a semicolon. Tests are outside: they arrange data as the
-// definer. The incident scripts under scripts/*.sql are SQL and are not linted. Not seen: the
-// statement behind a SQL comment or inside a DO block, and text put together at run time.
-const ROLE_STATEMENT =
-  "\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+)(ROLE|SESSION\\s+AUTHORIZATION)\\b|\\bset_config\\s*\\(\\s*'(role|session_authorization)'";
+// definer. The incident scripts under scripts/*.sql are SQL and are not linted. In the API and
+// the offline tools, a set_config whose setting is not one plain quoted name (`'ro' || 'le'`,
+// `$1`, E'r\x6fle') is refused by OPAQUE_SET_CONFIG of NO_TRANSACTION_TEXT below (SEC-8). Not
+// seen: the statement behind a SQL comment or inside a DO block, a comment between the tokens of
+// a SET or ALTER ... SET (`ALTER ROLE x /* c */ SET role = y`), a routine with no argument list
+// and another action before SET (`ALTER FUNCTION f SECURITY INVOKER SET role = y`, read as a
+// sentence), the setting's name written with escapes in a SET or ALTER ... SET, the SET clause of a
+// CREATE FUNCTION or PROCEDURE (a pattern cannot tell it from a body's `UPDATE membership SET
+// role = $1` before it), and text put together at run time; and, in packages/db/src and the rest
+// of product code, a set_config whose name is not plain. In the API tinnox_app cannot take
+// tinnox_definer, so those forms do nothing there; the offline tools connect as tinnox_migrator,
+// which can (SET TRUE, infra/postgres/init/01-roles.sh), so there they are open: RES-103 in
+// docs/security/controls.json.
+/**
+ * A setting's name as a SQL string constant, in every quoting that spells it out (SEC-8): plain,
+ * E'...', U&'...', N'...' or dollar-quoted ($$...$$, $tag$...$tag$). A name written with escapes
+ * (E'app\x2eorg_id') is not matched.
+ */
+const sqlConstant = (name) => `(E|U&|N)?('${name}'|\\$\\w*\\$${name}\\$)`;
+/**
+ * A call to set_config, quoted or not, up to a constant in its first argument: anything but a
+ * comma may come before it (a bracket, a comment, CAST( or lower().
+ */
+const SET_CONFIG = '\\bset_config"?\\s*\\([^,]*';
+/** One SQL name: a word, or quoted (doubled quotes, U& and its UESCAPE). */
+const SQL_IDENT = `((U&)?("[^"]*")+(\\s*UESCAPE\\s*'[^']*')?|\\w+)`;
+/** A name that may carry its schema. */
+const SQL_QNAME = `${SQL_IDENT}(\\s*\\.\\s*${SQL_IDENT})?`;
+/**
+ * A role's, database's or alias's name: SQL_IDENT, but not a reserved word of PostgreSQL that a
+ * sentence joins words with ('ALTER ROLE and SET ROLE are refused', 'update pg_settings to set
+ * x'), which unquoted cannot be one.
+ */
+const UNRESERVED_IDENT = `(?!(AND|OR|NOT|THEN|TO|WITH|FOR|FROM|ON|AS|WHEN|WHERE|USING|IN)\\b)${SQL_IDENT}`;
+/**
+ * A statement that gives a setting a value for later sessions (ALTER ROLE, USER or DATABASE ...
+ * SET) or for each call of a routine (ALTER FUNCTION, PROCEDURE or ROUTINE ... SET), up to the
+ * setting's name. It counts where a statement starts, as SET does, and only in the statement's
+ * own grammar: one name (a role's may take IN DATABASE and one more) then SET, or a routine's
+ * name then SET, or its argument list and other actions then SET. So a sentence passes that names
+ * the statement after other words ('use ALTER ROLE to set role defaults') or starts with it but
+ * not its grammar ('alter role x, then set role', 'Alter user records and set role to admin',
+ * 'ALTER ROLE and SET ROLE are refused', 'alter function names to set session authorization
+ * headers'). One that starts with the statement, one name that is no reserved word and SET is
+ * read as the statement ('alter user x set role y').
+ */
+const ALTER_DEFAULT = `ALTER\\s+((ROLE|USER)\\s+${UNRESERVED_IDENT}(\\s*\\bIN\\s+DATABASE\\s+${UNRESERVED_IDENT})?|DATABASE\\s+${UNRESERVED_IDENT}|(FUNCTION|PROCEDURE|ROUTINE)\\s+${SQL_QNAME}(\\s*\\([^;]*?\\)[^;]*?)?)\\s*\\bSET\\s+`;
+const ROLE_STATEMENT = `\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+|${ALTER_DEFAULT})((U&)?"(role|session_authorization)"|(ROLE|SESSION_AUTHORIZATION|SESSION\\s+AUTHORIZATION)\\b)|${SET_CONFIG}${sqlConstant('(role|session_authorization)')}`;
 const NO_ROLE_SWITCH = [
   {
     selector: [
@@ -792,9 +846,11 @@ const NO_ROLE_SWITCH = [
 // cannot refuse text sent on the handle that sets it again or ends the transaction early
 // (control matrix B4): this rule does, in API source and the offline tools; packages/db/src,
 // where run() is, is outside. Matched where a statement starts, as NO_ROLE_SWITCH is:
-//   - SET, SET LOCAL, SET SESSION or RESET of app.org_id, in any case and any quoting
-//     (`"app.org_id"`, `"app".org_id`, `app . "org_id"`), and anywhere in the text
-//     set_config('app.org_id' and an UPDATE of pg_settings that names 'app.org_id';
+//   - SET, SET LOCAL, SET SESSION or RESET of app.org_id, ALTER_DEFAULT (ALTER ROLE, USER,
+//     DATABASE, FUNCTION, PROCEDURE or ROUTINE ... SET app.org_id) and CREATE_ROUTINE_SET (a
+//     CREATE FUNCTION or PROCEDURE whose SET clause, before any semicolon, names it), in any case
+//     and any quoting (`"app.org_id"`, `"app".org_id`, `app . "org_id"`, `U&"app.org_id"`), and
+//     anywhere in the text set_config('app.org_id';
 //   - a transaction-control statement written in capitals, as every statement of this repository
 //     is (BEGIN, START TRANSACTION, COMMIT, END, ABORT, ROLLBACK, SAVEPOINT, RELEASE SAVEPOINT,
 //     SET TRANSACTION, PREPARE TRANSACTION), and the same in any case where it is the first
@@ -804,13 +860,83 @@ const NO_ROLE_SWITCH = [
 //     sent, so outside query() it counts only as the value of a constant in capitals
 //     (`const DONE = 'COMMIT'`), the form a statement is kept in; a literal type
 //     (`type Phase = 'COMMIT' | 'ROLLBACK'`), a comparison or a lower-case variable passes.
-// Tests are outside: they open and end transactions of their own to arrange data. Not seen: the
-// name of the setting passed as a parameter (`set_config($1, $2, true)`), a lower-case statement
-// kept in a variable, a bare word kept in a variable not named in capitals, the statement behind
-// a SQL comment or inside a DO block, and text put together at run time. AGENTS.md section 2
-// lists them for review.
-const ORG_STATEMENT =
-  '\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+)("app\\.org_id"|"?app"?\\s*\\.\\s*"?org_id\\b)|\\bset_config\\s*\\(\\s*\'app\\.org_id\'|\\bUPDATE\\s+("?pg_catalog"?\\s*\\.\\s*)?"?pg_settings\\b[\\s\\S]*\'app\\.org_id\'';
+//   - a set_config whose first argument is not one plain quoted name followed by its comma
+//     (OPAQUE_SET_CONFIG, SEC-8): a parameter (`set_config($1, $2, true)`), adjacent constants
+//     ('app'\n'.org_id'), a name computed in SQL ('app.' || 'org_id', coalesce(...)), escapes, a
+//     comment or a bracket all hide which setting it is. Every set_config of the tree names its
+//     setting so ('lock_timeout', 'audit_debt.owed'). A name the role rule reads (E'role') is left
+//     to it, so one string gets one message. Any UPDATE of pg_settings is refused for the same
+//     reason: it is set_config by another name, and nothing here needs it.
+// set_config counts where its bracket or a closed comment follows it, but not a bracket no call
+// of it can be (OPAQUE_SET_CONFIG). UPDATE pg_settings counts where a closed comment, or SET and
+// what it assigns, follows it after at most a bracket, `*` and one alias; or wherever a later
+// 'app.org_id' follows it, whatever the alias, as the rule read it before SEC-8
+// (UPDATE_PG_SETTINGS). Where text ends in set_config, or in UPDATE pg_settings, its AS or its
+// SET, just before an interpolation, the rest may follow (`UPDATE pg_settings ${alias} SET`), so
+// that counts too (OPEN_AT_INTERPOLATION); the end of a string or of a template's last text does
+// not. So a sentence that names either passes ('never UPDATE pg_settings', 'switched by
+// set_config', 'set_config (packages/db/src/tx.ts)', 'set_config (SEC-1)', 'an UPDATE pg_settings
+// SET is refused', 'uses set_config -- not SET'), but not one where a closed comment follows
+// set_config, or a bracket with a comma, quote, $, `*`, `--` or an inner bracket ('set_config (see
+// AGENTS.md, section 2)', 'set_config (use run() instead)'), nor one that ends at the word just
+// before an interpolation (`calls set_config ${n} times`).
+// Tests are outside: they open and end transactions of their own to arrange data. Not seen: a
+// lower-case statement kept in a variable, a bare word kept in a variable not named in capitals,
+// the statement behind a SQL comment, inside a DO block or in a routine's body, a comment between
+// the tokens of a SET, ALTER ... SET or UPDATE pg_settings, a routine with no argument list and
+// another action before SET (`ALTER FUNCTION f STRICT SET app.org_id = '1'`, which reads as a
+// sentence would), an UPDATE pg_settings whose alias is followed by an interpolation
+// (`UPDATE pg_settings s${rest}`), the name written with escapes in a SET or ALTER ... SET
+// (`SET LOCAL U&"app\002eorg_id"`), the SET clause of a CREATE FUNCTION or PROCEDURE after a
+// body that holds a semicolon, and text put together at run time in TypeScript. AGENTS.md
+// section 2 lists them for review, except a routine's body and a routine with no argument list.
+/** app.org_id as the name a SET statement takes, in any quoting. */
+const ORG_NAME = '(U&)?("app\\.org_id"|"?app"?\\s*\\.\\s*(U&)?"?org_id\\b)';
+/**
+ * A closed SQL comment: a block comment, or a line comment up to its newline, the only forms a
+ * statement can go on after. The slash is \x2f: an esquery regex cannot hold one.
+ */
+const SQL_COMMENT = '(\\x2f\\*[\\s\\S]*?\\*\\x2f|--[^\\n]*\\n)';
+/**
+ * Any call to set_config, quoted or not, except one whose first argument is a plain quoted name
+ * other than app.org_id followed by its comma, and one whose name NO_ROLE_SWITCH reads. A call is
+ * the name followed by its bracket or a closed comment (only those can stand between them), and
+ * not by a closed bracket that holds no comma, quote, $, `*`, `--` or inner bracket: a call of a
+ * function of three arguments needs a comma, and only a quote, a dollar quote, a comment or an
+ * inner bracket can hide a `)` before its end. So 'set_config (packages/db/src/tx.ts)',
+ * 'set_config (SEC-1)' and 'set_config(name)' in a sentence pass, and 'set_config (see AGENTS.md,
+ * section 2)' and 'set_config (use run() instead)' do not.
+ */
+const OPAQUE_SET_CONFIG = `\\bset_config\\b(?="?\\s*(\\(|${SQL_COMMENT}))(?!"?\\s*\\((?:[^,'"$()*-]|-(?!-))*\\))(?!"?\\s*\\(\\s*'(?!app\\.org_id')[\\w.]+'\\s*,)(?!"?\\s*\\([^,]*${sqlConstant('(role|session_authorization)')})`;
+/** UPDATE pg_settings, after ONLY and with any quoting of the schema and the view. */
+const PG_SETTINGS = `\\bUPDATE\\s+(ONLY\\s+|ONLY\\s*\\(\\s*)?((U&)?"?pg_catalog"?(\\s*UESCAPE\\s*'[^']*')?\\s*\\.\\s*)?(U&)?"?pg_settings\\b"?(\\s*UESCAPE\\s*'[^']*')?`;
+/**
+ * UPDATE pg_settings up to where its alias would end: a bracket, `*` and one alias that is no
+ * reserved word, so 'update pg_settings to set x = 1' is no statement.
+ */
+const PG_SETTINGS_ALIAS = `${PG_SETTINGS}\\s*\\)?\\s*(\\*\\s*)?((AS\\s+)?${UNRESERVED_IDENT}\\s*)?`;
+/**
+ * An UPDATE of pg_settings up to a closed comment or its SET clause after the alias, where SET is
+ * followed by what it assigns (`SET setting =`, `SET (setting) =`, or a closed comment); or up to
+ * a later 'app.org_id', the form the rule had before SEC-8, kept so that no alias it read is
+ * missed.
+ */
+const UPDATE_PG_SETTINGS = `${PG_SETTINGS_ALIAS}(${SQL_COMMENT}|SET\\s*(${SQL_COMMENT}|\\(\\s*${SQL_IDENT}\\s*[,)]|${SQL_IDENT}\\s*=))|${PG_SETTINGS}[\\s\\S]*'app\\.org_id'`;
+/**
+ * The text before an interpolation, ending in set_config, or in UPDATE pg_settings and its
+ * bracket, `*`, AS or SET (after an alias) and the bracket of SET's list, where the rest of the
+ * statement may follow: the end of other text does not count.
+ */
+const OPEN_AT_INTERPOLATION = `(\\bset_config"?|${PG_SETTINGS}\\s*\\)?\\s*(\\*\\s*)?(AS|((AS\\s+)?${UNRESERVED_IDENT}\\s*)?SET\\s*\\(?)?)\\s*$`;
+/**
+ * A CREATE FUNCTION or PROCEDURE, its name and bracket, up to the name in a SET clause before
+ * any semicolon, so also one after a body that has none, where a statement starts, as
+ * ALTER_DEFAULT; 'create function f to set app.org_id' has no bracket and passes. Only this rule
+ * reads it: a body before the clause may hold `UPDATE membership SET role = $1`, which the role
+ * rule cannot tell from `SET role`.
+ */
+const CREATE_ROUTINE_SET = `CREATE\\s+(OR\\s+REPLACE\\s+)?(FUNCTION|PROCEDURE)\\s+${SQL_QNAME}\\s*\\([^;]*\\bSET\\s+`;
+const ORG_STATEMENT = `\\s*(SET\\s+((LOCAL|SESSION)\\s+)?|RESET\\s+|${ALTER_DEFAULT}|${CREATE_ROUTINE_SET})${ORG_NAME}|${OPAQUE_SET_CONFIG}|${UPDATE_PG_SETTINGS}`;
 const TRANSACTION_STATEMENT =
   '\\s*(BEGIN(\\s*(;|$)|\\s+(WORK|TRANSACTION|READ|ISOLATION|NOT|DEFERRABLE)\\b)|START\\s+TRANSACTION\\b|(COMMIT|END|ABORT|ROLLBACK)(\\s*(;|$)|\\s+(WORK|TRANSACTION|AND|PREPARED|TO)\\b)|SAVEPOINT\\s+\\w|RELEASE\\s+SAVEPOINT\\b|SET\\s+(TRANSACTION|SESSION\\s+CHARACTERISTICS)\\b|PREPARE\\s+TRANSACTION\\b)';
 /** The statement given to query(), as a node of `type`. */
@@ -826,9 +952,10 @@ const NO_TRANSACTION_TEXT = [
       `Literal[value=/(^|;)${ORG_STATEMENT}/i]`,
       `TemplateElement:first-child[value.raw=/(^|;)${ORG_STATEMENT}/i]`,
       `TemplateElement:not(:first-child)[value.raw=/;${ORG_STATEMENT}/i]`,
+      `TemplateElement:not(:last-child)[value.raw=/${OPEN_AT_INTERPOLATION}/i]`,
     ].join(', '),
     message:
-      'Do not set app.org_id in SQL text (SEC-1): run() in packages/db/src/tx.ts sets the organisation of a transaction once, from the OrgId its opener took, and row-level security trusts it. Read with readOrg(ctx.db, orgId, fn) and change through changeAsOperator(ctx, request, fn) (apps/api/src/auth/permissions.ts), changeAsDevice, changeAsJob or changeOrgAsMigrator, each with the OrgId of a lookup of packages/db/src/sec.ts. Work in another organisation is a transaction of its own, opened after this one has returned.',
+      "Do not set app.org_id in SQL text (SEC-1): run() in packages/db/src/tx.ts sets the organisation of a transaction once, from the OrgId its opener took, and row-level security trusts it. Read with readOrg(ctx.db, orgId, fn) and change through changeAsOperator(ctx, request, fn) (apps/api/src/auth/permissions.ts), changeAsDevice, changeAsJob or changeOrgAsMigrator, each with the OrgId of a lookup of packages/db/src/sec.ts. Work in another organisation is a transaction of its own, opened after this one has returned. To set another setting, call set_config with its name as one plain quoted constant followed by its comma (`SELECT set_config('lock_timeout', $1, true)`), so this rule can read which setting it is; not with a parameter, an expression or an UPDATE of pg_settings.",
   },
   {
     selector: [
@@ -873,6 +1000,7 @@ const NO_SESSION_LOCK = [
 // (`code.startsWith('23')`) is refused too (CHK-2 of the group C review). Not seen: a code put
 // together at run time, kept in a constant of another package, written as a regular expression
 // (`/^23505$/`) or with escapes in a template (`\x323505`).
+// Residual RES-27 in docs/security/controls.json.
 const CONSTRAINT_READ =
   'Do not read the constraint of a database error in API source (step 26): add the constraint to CONSTRAINTS in packages/db/src/constraints.ts and map it in the constraints option of changeAsOperator(ctx, request, fn, { constraints: { name: () => error } }) (apps/api/src/auth/permissions.ts), which reads it through classifyDbError of @tinnox/db.';
 const SQLSTATE_MESSAGE =
@@ -938,6 +1066,7 @@ const NO_COMMIT_OUTCOME_TEST = [
 // name is refused wherever it is taken (CHK-3 of the group C review): an import (aliased too), a
 // re-export under another name, a property of a namespace or of a dynamic import, and a
 // destructured key. Not seen: a computed key (`db['isCommitOutcomeUnknown']`).
+// Residual RES-25 in docs/security/controls.json.
 const NO_COMMIT_OUTCOME_PREDICATE = [
   {
     selector: [
@@ -959,6 +1088,7 @@ const NO_COMMIT_OUTCOME_PREDICATE = [
 // Not seen: the same SQL written out, a computed or destructured name (`p['lockPublishKey']`,
 // `const { lockPublishKey } = p`), and a route that maps publication_idempotency in the
 // constraints option of changeAsOperator.
+// Residual RES-26 in docs/security/controls.json.
 const NO_HAND_KEYED_PUBLISH = [
   {
     selector: [
@@ -998,13 +1128,16 @@ const NO_HAND_KEYED_PUBLISH = [
 // step 23) holds that another organisation's id answers exactly like a never-issued id, so no 403
 // or other answer depends on a row the caller cannot see. Whether a 403 of auth/ is decided before
 // the lookup of the caller's own row it cannot tell, since neither of its ids finds a row: that
-// stays a review question (AGENTS.md section 2, D1). Not seen: a code held in a variable or chosen
-// by a condition (`new HttpError(code, ...)`), also when a subclass's constructor passes it on to
-// super(code, ...), HttpError reached through a namespace
-// (`new errors.HttpError(...)`), held in a variable (`const E = HttpError`) or built with
+// stays a review question (AGENTS.md section 2, D1); residual RES-21 in docs/security/controls.json.
+// Not seen: a code held in a variable or chosen by a condition (`new HttpError(code, ...)`), also
+// when a subclass's constructor passes it on to super(code, ...), HttpError reached through a
+// namespace (`new errors.HttpError(...)`), held in a variable (`const E = HttpError`) or built with
 // Reflect.construct, and a refusal built in auth/ under another name and imported elsewhere.
+// Residual RES-23 in docs/security/controls.json.
 const { STATUS_OF } = await import('./packages/contracts/src/errors.ts');
 const CODES_WITH_STATUS_403 = Object.keys(STATUS_OF).filter((code) => STATUS_OF[code] === 403);
+// Excused whole, so a new inline 403 in one of these files is held by review: residual RES-22 in
+// docs/security/controls.json.
 const API_403_BUILDERS = [
   'apps/api/src/auth/permissions.ts',
   'apps/api/src/auth/session.ts',
@@ -1050,6 +1183,7 @@ const NO_HTTP_ERROR_ALIAS = [
 // assigned to statusCode. Not seen: a status held in a variable or chosen by a condition
 // (`reply.code(ok ? 200 : 403)`), the form errors.ts's own send() and the readiness route
 // (routes/ops.ts) need.
+// Residual RES-24 in docs/security/controls.json.
 const NO_REPLY_ERROR_STATUS = [
   {
     selector: [
@@ -1115,6 +1249,7 @@ const COMMIT_OUTCOME_ANSWERERS = [
 // a host up by (`{ localhost: true }`) and a regular expression that names one
 // (`/^(localhost|127\.0\.0\.1)$/i`). Only the files in LOOPBACK_NAME_ALLOWED may. Not seen: a
 // prefix compared by equality (`host.slice(0, 4) === '127.'`) and text put together at run time.
+// Residual RES-19 in docs/security/controls.json.
 const LOOPBACK_TEXT = '/^(localhost|127\\.0\\.0\\.1|\\[?::1\\]?)$/i';
 const LOOPBACK_AFFIX = '/^(\\.?localhost|127\\.(0\\.0\\.1)?|\\[?::1\\]?)$/i';
 const NO_LOOPBACK_NAME = [
@@ -1305,6 +1440,8 @@ const NO_TEXT_KEYS = [
 // not exported, one that takes the member's fields one by one, and an unannotated function that
 // picks a fall-back by some test other than the displayName's ("Someone", chosen on `name === ''`). In users.ts the first two apply to everything but
 // memberLabel's own body (NO_PERSON_FALLBACK_BESIDE_MEMBER_LABEL).
+// Nor a switch on the displayName, an alias of it, or an optional chain as the test of a
+// conditional or an if. Residual RES-74 in docs/security/controls.json.
 const MEMBER_TYPE = '/^(MemberDto|MemberNameDto)$/';
 const MEMBER_PARAM = [
   "Identifier.params > TSTypeAnnotation > TSTypeLiteral > TSPropertySignature[key.name='displayName']",
@@ -1377,6 +1514,7 @@ const PERSON_NAME_FILE = 'apps/portal/src/lib/users.ts';
 // `!readOnly &&` is not shown to a Viewer at all), a sentence with no full stop, a sentence
 // behind a name that does not say so, and one chosen by a function that is passed the flag.
 // Button and menu labels and styling words do not end a sentence and pass.
+// Residual RES-73 in docs/security/controls.json.
 const ROLE_NAME = '/^(readOnly|mayAct)$/';
 const SENTENCE = '/[.!?]$/';
 const JSX_SENTENCE = '/[.!?]\\s*$/';
@@ -1410,6 +1548,7 @@ const NO_ROLE_TEXT = [
 // re-export stays open (PlaybackEvent, ZonePresenter). Not seen, and left to review: an import()
 // whose specifier is not a string literal, with what it loads (const { PlaybackLoop: L } = await
 // import(name)).
+// Residual RES-71 in docs/security/controls.json.
 const PLAYBACK_CLASS = '/^(PlaybackLoop|ZoneSet)$/';
 const PLAYBACK_MODULE = '/(^|\\/)(playback|zones)(\\.[cm]?[jt]s)?$/';
 const NO_LOOSE_PLAYBACK = [
@@ -1541,8 +1680,9 @@ function dbEntryPatterns(dir) {
 // leaves the list when its use is gone. The handle of poolAsTx has a query, which
 // tinnox/no-query-off-transaction refuses in these files. withoutOrg, which ran with no
 // organisation too, is no longer exported by @tinnox/db since step 20 (tinnox/no-legacy-transaction
-// refuses the name everywhere in these workspaces). Test files are outside the rule. Not seen: the
-// name taken from a dynamic import (`const { poolAsTx } = await import('@tinnox/db')`).
+// refuses the name everywhere in these workspaces). Test files are outside the rule. A dynamic
+// import of @tinnox/db with a string specifier is refused by NO_GATED_REEXPORT below (CHK-8 of
+// the group C review); one with another specifier is residual RES-15.
 export const UNSCOPED_HELPER_FILES = {
   'apps/api/src/auth/session.ts':
     'before the organisation is known: poolAsTx for sessionByIdHash, which resolves the session cookie to its member and organisation',
@@ -1582,9 +1722,10 @@ const CROSS_ORG_WRAPPERS = [
 // role guard let through, the device the credential check returned, the pool connectMigrator
 // checked), carries the audit statement of the route, job or command, and never hands the
 // permit out. A new kind of caller is a new entry here, decided in its pull request; a route,
-// a job or a tool never issues its own. Test files are outside the rule. Not seen: the names
-// taken from a dynamic import. The last entry is in packages/db, which the import rule does not
-// read: packages/db/src/entries.test.ts holds that no other file of the package issues a permit.
+// a job or a tool never issues its own. Test files are outside the rule. A dynamic import with a
+// string specifier is refused by NO_GATED_REEXPORT below; one with another specifier is residual
+// RES-15. The last entry is in packages/db, which the import rule does not read:
+// packages/db/src/entries.test.ts holds that no other file of the package issues a permit.
 export const WRITE_PERMIT_ISSUERS = {
   'apps/api/src/auth/permissions.ts':
     'the role guard: changeAsOperator issues the permit of an operator write from what permissionGuard resolved for the request, and checks the role again as the first statement of the change',
@@ -1603,9 +1744,10 @@ const PERMIT_MAKERS = ['issueWritePermit'];
 // AuditStatement where changeOrg takes a permit, and issueAuditStatement makes one from any
 // actions, so only the files whose helpers read a statement from its table may import it, each
 // with its reason. A route, a job or a tool never writes its own: a new table of statements is
-// a new entry here, decided in its pull request. Test files are outside the rule. Not seen: the
-// names taken from a dynamic import. The last entry is in packages/db, which the import rule does
-// not read: packages/db/src/entries.test.ts holds that no other file of the package makes one.
+// a new entry here, decided in its pull request. Test files are outside the rule. A dynamic
+// import with a string specifier is refused by NO_GATED_REEXPORT below; one with another
+// specifier is residual RES-15. The last entry is in packages/db, which the import rule does not
+// read: packages/db/src/entries.test.ts holds that no other file of the package makes one.
 export const STATEMENT_ISSUERS = {
   'apps/api/src/route-audit.ts':
     'the audit tables of the routes and the jobs: routeStatement reads the entry of a route in OTHER_ROUTE_AUDIT, jobStatement the row of a job in JOB_AUDIT, and refusalStatement the guards of a route with the actions of its row that D2 lets a refusal record on its own (ATTEMPT_AUDITED_ACTIONS: an upload)',
@@ -1620,7 +1762,8 @@ const STATEMENT_MAKERS = ['issueAuditStatement'];
 // with no role check and no credential, because a job has neither. Nothing in its arguments
 // proves the caller is a job, so only the two job files may import that module, each with its
 // reason; an operator route that reached for it would skip the role guard. Test files are
-// outside the rule. Not seen: a dynamic import.
+// outside the rule. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT
+// below; one with another specifier is residual RES-15.
 export const JOB_CHANGE_FILES = {
   'apps/api/src/alerts.ts':
     'the alert check: it runs on a timer with no request, enters every organisation that displayAlertOrgs names, and claims the offline and back-online transitions of its screens',
@@ -1635,7 +1778,8 @@ export const JOB_CHANGE_FILES = {
 // reason. withResolvedOrg, which it runs on, is no longer exported by @tinnox/db since step 20
 // (tinnox/no-legacy-transaction refuses the name everywhere in these workspaces). Inside these
 // files that misuse is left to review (alert-recipients.ts holds operator routes too). Test files
-// are outside the rule. Not seen: the name taken from a dynamic import.
+// are outside the rule. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT
+// below; one with another specifier is residual RES-15.
 export const PRE_ORG_CHANGE_FILES = {
   'apps/api/src/routes/auth.ts':
     'sign-in and sign-out: the identity, or the session being ended, is resolved to its member and organisation inside the transaction that records it, so no role has been checked yet',
@@ -1652,7 +1796,8 @@ const PRE_ORG_OPENERS = ['changePreOrg'];
 // so it turns any string into an OrgId. Only these offline tools may import it, each with its
 // reason; a tool that works on an organisation that exists reads its org_id through asDefiner.
 // The API cannot import the entry at all (DB_ENTRIES), and test files, which this leaves alone,
-// have testOrgId. Not seen: the name taken from a dynamic import.
+// have testOrgId. A dynamic import with a string specifier is refused by NO_GATED_REEXPORT
+// below; one with another specifier is residual RES-15.
 export const NEW_ORG_ID_FILES = {
   'scripts/lib/provision.ts':
     'org-create makes a new customer organisation, and gives it a fresh id before its first row is written',
@@ -2173,6 +2318,9 @@ const IMPORT_FACETS = [
     // loaders that take a specifier the rule cannot read are banned outright: node:module
     // (createRequire), the file system (readFileSync of another file) here, and a computed
     // import() by NO_COMPUTED_IMPORT.
+    // Not seen: process.getBuiltinModule and a computed require(name); residual RES-48 in
+    // docs/security/controls.json. A require() of a literal is held by the repository test of
+    // scripts/lib/import-boundaries-lint.test.ts, which lints it as a static import here.
     only: ['packages/db'],
     files: SEEDER_FILES,
     paths: SEEDER_BANNED_MODULES,
@@ -2284,6 +2432,10 @@ function importBoundaryBlocks() {
 // rules' importNames see only a static import, so `const { poolAsTx } = await import('@tinnox/db')`
 // would pass them. Nothing in the tree needs any of these. Not seen: a name passed on as a value
 // (`export const open = poolAsTx`).
+// Residual RES-18 in docs/security/controls.json.
+// Also not seen: an import() whose specifier is not a string literal (`import(name)`), which the
+// import rules of the six allow-lists do not see either.
+// Residual RES-15 in docs/security/controls.json.
 const GATED_NAMES = [
   ...UNSCOPED_HELPERS,
   ...CROSS_ORG_WRAPPERS,

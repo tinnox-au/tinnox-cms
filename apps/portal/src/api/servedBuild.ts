@@ -1,6 +1,8 @@
 import { buildIdOfPage } from '../lib/buildId.ts';
 import type { FetchLike } from './client.ts';
 
+// The build id is read from the page, with no API header for it: residual RES-96 in
+// docs/security/controls.json.
 /** The page every address of the portal answers with, which carries the build id. */
 const PORTAL_PAGE = '/';
 

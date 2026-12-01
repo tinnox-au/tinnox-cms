@@ -48,6 +48,8 @@ export interface PushContextValue {
   /**
    * How many screens have changes waiting. `null` while it is not known (the plan has not
    * been read yet); the button then shows no badge.
+   * While polls fail it keeps the last count with no mark (FE-9): residual RES-99 in
+   * docs/security/controls.json.
    */
   readonly pendingCount: number | null;
   /**

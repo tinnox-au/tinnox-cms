@@ -1,5 +1,6 @@
 import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig } from 'vitest/config';
+import { VITEST_PROJECT_FILES } from './scripts/lib/vitest-projects.ts';
 import { componentAxeCommands } from './tests/support/component-axe.ts';
 
 /**
@@ -11,6 +12,8 @@ import { componentAxeCommands } from './tests/support/component-axe.ts';
  * - integration: needs PostgreSQL from infra/docker-compose.yml. `npm run test:integration`
  *   Files run one at a time because they share one test database.
  * Browser end-to-end tests are Playwright tests under tests/e2e (`npm run test:e2e`).
+ * The files each project runs are listed in scripts/lib/vitest-projects.ts, which check:controls
+ * and npm run mutations read too.
  */
 export default defineConfig({
   test: {
@@ -23,22 +26,15 @@ export default defineConfig({
         test: {
           name: 'unit',
           environment: 'node',
-          include: [
-            'packages/*/src/**/*.test.ts',
-            'packages/*/test/**/*.test.ts',
-            'apps/*/src/**/*.test.ts',
-            // The player's service worker sits beside src (it is built as its own script).
-            'apps/player-web/sw/**/*.test.ts',
-            'scripts/**/*.test.ts',
-          ],
-          exclude: ['**/node_modules/**', '**/*.integration.test.ts'],
+          include: [...VITEST_PROJECT_FILES.unit.include],
+          exclude: [...VITEST_PROJECT_FILES.unit.exclude],
         },
       },
       {
         test: {
           name: 'component',
-          include: ['apps/portal/src/**/*.test.tsx'],
-          setupFiles: ['./apps/portal/src/componentTests.setup.ts'],
+          include: [...VITEST_PROJECT_FILES.component.include],
+          setupFiles: VITEST_PROJECT_FILES.component.setupFiles.map((path) => `./${path}`),
           browser: {
             enabled: true,
             provider: playwright(),
@@ -54,16 +50,11 @@ export default defineConfig({
         test: {
           name: 'integration',
           environment: 'node',
-          include: [
-            'packages/*/test/**/*.integration.test.ts',
-            'apps/*/test/**/*.integration.test.ts',
-            'tests/integration/**/*.test.ts',
-          ],
-          exclude: ['**/node_modules/**'],
-          globalSetup: ['./scripts/vitest-integration-setup.ts'],
-          // Keeps the audit-debt guard installed for every file and fails a test with the
-          // guard's message when it refused a commit (adoption plan section 2.1 C).
-          setupFiles: ['./scripts/vitest-integration-file-setup.ts'],
+          include: [...VITEST_PROJECT_FILES.integration.include],
+          exclude: [...VITEST_PROJECT_FILES.integration.exclude],
+          globalSetup: VITEST_PROJECT_FILES.integration.globalSetup.map((path) => `./${path}`),
+          // The audit-debt guard for every file (scripts/lib/vitest-projects.ts says why).
+          setupFiles: VITEST_PROJECT_FILES.integration.setupFiles.map((path) => `./${path}`),
           fileParallelism: false,
           testTimeout: 30_000,
           hookTimeout: 60_000,

@@ -108,7 +108,7 @@ describe('Retry-After gate generators: self-checks', () => {
   });
 });
 
-describe('PlayerHttpApi: properties (FCX-06, step 43)', { timeout: 30_000 }, () => {
+describe('[B9.2] PlayerHttpApi: properties (FCX-06, step 43)', { timeout: 30_000 }, () => {
   afterEach(() => {
     vi.useRealTimers();
   });

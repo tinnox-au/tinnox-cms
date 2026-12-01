@@ -36,7 +36,7 @@ function providerWith(metadata: Partial<oidc.ServerMetadata>) {
   return createIdentityProvider(config);
 }
 
-describe('endSessionUrl', () => {
+describe('[S24] endSessionUrl', () => {
   beforeEach(() => {
     vi.mocked(oidc.discovery).mockReset();
   });

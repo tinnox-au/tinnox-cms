@@ -315,7 +315,7 @@ describe('a deleted display is final', () => {
   });
 });
 
-describe('pairing a deleted display', () => {
+describe('[B6] pairing a deleted display', () => {
   it('a claim is refused as display_not_found, and the code stays pending', async () => {
     const display = await newDisplay();
     await deleteDisplay(display);

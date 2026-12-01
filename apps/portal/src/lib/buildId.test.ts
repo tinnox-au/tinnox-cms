@@ -40,7 +40,7 @@ describe('the build id (EAX-10)', () => {
     expect(isBuildId('ABCDEF012345')).toBe(false);
   });
 
-  it('calls two different ids a different build, and never a missing one', () => {
+  it('calls two different ids a different build, and never a missing one (RES-61)', () => {
     expect(isDifferentBuild('aaaaaaaaaaaa', 'bbbbbbbbbbbb')).toBe(true);
     expect(isDifferentBuild('aaaaaaaaaaaa', 'aaaaaaaaaaaa')).toBe(false);
     expect(isDifferentBuild(null, 'bbbbbbbbbbbb')).toBe(false);

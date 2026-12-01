@@ -251,6 +251,8 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
             // that marked a session, because the run cannot tell (it returns no row count) and
             // the write is not audited, as built at step 20 and open on CMS-36. It is
             // "may have marked", not "marked".
+            // The unaudited 429 and 503 refusals are residual RES-02 in
+            // docs/security/controls.json.
             return { value: created, audit: unaudited('pairing_expired_by_time') };
           }
           return {
@@ -593,6 +595,8 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
       if (check === 'bad_signature') throw mediaUrlInvalid();
       if (check === 'expired') throw mediaUrlExpired();
 
+      // A `reg` of another organisation answers 404 below, an unknown one 401; only a holder of
+      // the signing secret can make the first (residual RES-33 in docs/security/controls.json).
       const device = await deviceByRegistrationId(unscoped, claims.registrationId);
       if (device === null) {
         throw new HttpError('device_revoked', 'This device registration is no longer valid.');

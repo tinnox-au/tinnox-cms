@@ -5,6 +5,8 @@
 //   npm run db:seed -- --second-org  also a second organisation with its own Owner, used by
 //                                    cross-organisation isolation tests and manual checks
 //   add --test to target the integration-test database
+// Nothing checks that the target is a development or test database: residual RES-11 in
+// docs/security/controls.json.
 //
 // How a person gets access: there is no self-registration and no automatic
 // provisioning at sign-in. A membership row links an identity-provider subject

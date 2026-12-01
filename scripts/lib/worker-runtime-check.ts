@@ -261,6 +261,7 @@ export function dockerfileUser(text: string): string | null {
 // that starts with a variable and ends in the file name of a declared compose file is taken as
 // that file), and a regular expression literal
 // holding a quote or two slashes, which can make it misread the rest of a file.
+// Residual RES-50 in docs/security/controls.json.
 
 // The worker image: by its name, or by the variables that hold it (TINNOX_WORKER_IMAGE in the
 // scripts and tests, WORKER_IMAGE on a deployed server).

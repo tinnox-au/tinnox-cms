@@ -175,7 +175,7 @@ describe('organisation isolation through the API', () => {
     await t.close();
   });
 
-  it('answers every read of another organisation’s object like an unknown id', async () => {
+  it('[B4][P4] answers every read of another organisation’s object like an unknown id', async () => {
     const unknown = randomUUID();
     const paths = (ids: {
       displayId: string;
@@ -296,7 +296,7 @@ describe('organisation isolation through the API', () => {
     }
   });
 
-  it('keeps lists, storage totals and the audit trail to the caller’s organisation', async () => {
+  it('[B4] keeps lists, storage totals and the audit trail to the caller’s organisation', async () => {
     for (const path of [
       '/api/sites',
       '/api/displays',
@@ -384,7 +384,7 @@ describe('organisation isolation through the API', () => {
   });
 
   // After the audit check above: the Viewer's refusals are audited with the Viewer's id.
-  it('refuses a role the same way for its own, another organisation’s and an unknown id', async () => {
+  it('[B16] refuses a role the same way for its own, another organisation’s and an unknown id', async () => {
     const viewer = await signIn(t, await addMember(orgB, 'viewer'));
     const answers = [];
     for (const id of [b.displayId, a.displayId, randomUUID()]) {
@@ -407,7 +407,7 @@ describe('organisation isolation through the API', () => {
     ).toBe('Isolation display');
   });
 
-  it('answers a change to another organisation’s member or invite like an unknown id', async () => {
+  it('[B4] answers a change to another organisation’s member, invite or alert address like an unknown id', async () => {
     const unknown = randomUUID();
     const changes = (
       memberId: string,
@@ -456,7 +456,7 @@ describe('organisation isolation through the API', () => {
     expect(recipients.items.map((item) => item.id)).toEqual([a.recipientId]);
   });
 
-  it('refuses every mutation of another organisation’s object and leaves it unchanged', async () => {
+  it('[B4] refuses every mutation of another organisation’s object and leaves it unchanged', async () => {
     const snapshot = async (): Promise<Record<string, string>> => ({
       display: await (await alice.fetch(`/api/displays/${a.displayId}`)).text(),
       playlist: await (await alice.fetch(`/api/playlists/${a.playlistId}`)).text(),
@@ -754,7 +754,7 @@ describe('organisation isolation through the API', () => {
     b = { ...b, player: await pairPlayer(t, bob, b.displayId) };
   });
 
-  it('gives a player of one organisation nothing from another organisation', async () => {
+  it('[B7] gives a player of one organisation nothing from another organisation', async () => {
     // Its manifest is its own display's.
     const manifest = (await (
       await fetch(`${t.url}/player/manifest`, { headers: b.player.headers })
@@ -831,7 +831,7 @@ describe('organisation isolation through the API', () => {
     expect(ownStatus.active).toBeNull();
   });
 
-  it('ignores organisation ids supplied in the request', async () => {
+  it('[B4] ignores organisation ids supplied in the request', async () => {
     const withQuery = await bob.fetch(`/api/displays?orgId=${orgA.orgId}`);
     const text = await withQuery.text();
     expect(text).not.toContain(a.displayId);
@@ -860,7 +860,7 @@ describe('organisation isolation through the API', () => {
    * role refusal comes before the lookup is held by lint (NO_API_403 and the ban on importing
    * ROLE_REFUSALS outside apps/api/src/auth/, in eslint.config.js), not by this test.
    */
-  it('answers another organisation’s id exactly like an id that was never issued, on every route (D1)', async () => {
+  it('[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)', async () => {
     interface Ids {
       readonly siteId: string;
       readonly displayId: string;
@@ -1506,7 +1506,7 @@ describe('organisation isolation through the API', () => {
     expect(pairing).toEqual({ status: 'claimed', failed_attempts: 1 });
   });
 
-  it('holds at the database: the runtime role sees nothing without a context and only its own rows with one', async () => {
+  it('[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one', async () => {
     // Both organisations have a row in every tenant table, heartbeat log included, and an open
     // alert episode once both screens have been silent past the 30-minute default.
     expect((await sendHeartbeat(t, b.player, heartbeatBody(b.displayId, Date.now()))).status).toBe(

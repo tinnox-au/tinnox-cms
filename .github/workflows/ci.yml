@@ -42,6 +42,19 @@ jobs:
       # .cursor/BUGBOT.md generated from AGENTS.md, document paths, decision ranges, pinned
       # actions and images, and no undated hand-typed counts in live text (scripts/check-docs.ts).
       - run: npm run check:docs
+      # docs/security/controls.json: every row of the control matrix, every threat of the threat
+      # model answered by a control, manual verifications and accepted residuals in date, and
+      # new review rounds' kept findings registered (scripts/controls.ts, D26); the control ids in
+      # test titles, and for each tagged test a recorded mutation that still applies
+      # (docs/security/mutations.json, plan section 4.8; the runs are npm run mutations, by
+      # hand, since they need the database); and each "ci-step" control's command run by a step
+      # of this file that no `if:` or `continue-on-error` skips. No database. It prints the
+      # review dates due within 30 days as a warning annotation and in the job summary.
+      - run: npm run check:controls
+      # docs/shortcuts.json: every `// shortcut:` marker in code has an entry saying what the
+      # limit is, why it is acceptable, who accepted it and what would remove it, and every entry
+      # still has its marker (scripts/shortcuts.ts, plan section 5.3). No database.
+      - run: npm run check:shortcuts
       # Merged migrations are append-only and numbered (scripts/check-migrations.ts, D12): on a
       # pull request or branch it compares db/migrations with the merge-base of HEAD and
       # origin/main, on main it reads HEAD's first-parent history; plus names, text rules and
@@ -97,8 +110,11 @@ jobs:
       # PKCE, password and one-time code, auth_time and the forced re-sign-in after prompt=login
       # (SCR-25), the MFA probe, and the provisioning reader holding view-users only (SCR-22).
       # It reads .env and infra/.generated from npm run setup and prints no secret. It waits
-      # for the next 30-second one-time code once, so it takes up to about a minute.
-      - run: npm run verify:oidc
+      # for the next 30-second one-time code once, so it takes up to about a minute. The name
+      # carries the control id it proves (docs/security/controls.json, B1.1), and check:controls
+      # fails when that control's command is not this step's.
+      - name: 'Real Keycloak sign-in: password and one-time code [B1.1]'
+        run: npm run verify:oidc
         timeout-minutes: 3
       - run: npm run fixtures
       # The vitest global setup rebuilds tinnox_test from db/migrations before the tests run.

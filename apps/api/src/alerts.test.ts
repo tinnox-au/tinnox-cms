@@ -15,7 +15,7 @@ const footer =
   'You receive this because this address is on the alert list of Acme Pty Ltd in TINNOX CMS. ' +
   'To stop, ask an Admin of that organisation to remove it.';
 
-describe('alert e-mails', () => {
+describe('[B17] alert e-mails', () => {
   it("gives times in the site's zone, and UTC for an unknown zone", () => {
     expect(siteTime(at, 'Australia/Melbourne')).toBe('21 Nov 2026, 3:04 pm (Australia/Melbourne)');
     expect(siteTime(at, 'Mars/Olympus_Mons')).toBe('2026-11-21T04:04:00.000Z');

@@ -128,6 +128,7 @@ export function judgeScan(
           `axe ran ${rule}, which the ${profile} profile disables: check that the scan passes axeRunOptions('${profile}') from scripts/lib/a11y-rules.ts to axe`,
       ),
   ];
+  // Printed, never failed (TST-10, card CMS-6): residual RES-52 in docs/security/controls.json.
   // The first node of each rule, so someone looking into a growing count knows where to start.
   const incomplete = result.incomplete.map(
     (rule) =>

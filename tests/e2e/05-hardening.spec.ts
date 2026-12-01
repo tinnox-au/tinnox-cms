@@ -23,7 +23,7 @@ test.afterAll(async () => {
   await operator.context.close();
 });
 
-test('a player whose clock is 11 minutes fast shows one pairing code, keeps it and pairs', async ({
+test('[B5] a player whose clock is 11 minutes fast shows one pairing code, keeps it and pairs', async ({
   browser,
 }) => {
   test.setTimeout(120_000);
@@ -71,7 +71,7 @@ test('a player whose clock is 11 minutes fast shows one pairing code, keeps it a
   }
 });
 
-test('portal and player pages refuse to be framed and are not content-sniffed', async ({
+test('[B9.1][S25.2] portal and player pages refuse to be framed and are not content-sniffed', async ({
   request,
 }) => {
   for (const url of [`${PORTAL_URL}/`, `${PORTAL_URL}/displays`, `${PLAYER_URL}/`]) {

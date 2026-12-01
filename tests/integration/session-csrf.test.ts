@@ -25,6 +25,7 @@ import {
   createPlaylist,
   createSchedule,
   layoutZones,
+  pairPlayer,
   PLAYER_ORIGIN,
   PORTAL_ORIGIN,
   readyImage,
@@ -211,7 +212,7 @@ describe('operator session, CSRF and origin checks', () => {
         !Object.hasOwn(NOT_OPERATOR, route) && patternOf(route).startsWith(`${API_PREFIX}/`),
     );
 
-  it('classifies every route the application registers (OTH-14)', () => {
+  it('[B4] classifies every route the application registers (OTH-14)', () => {
     const routes = registeredRoutes(t.app);
     const unclassified = routes
       .filter(
@@ -235,7 +236,7 @@ describe('operator session, CSRF and origin checks', () => {
     ).toEqual(OPERATOR_ROUTE_PATTERNS.map(([method, pattern]) => `${method} ${pattern}`).sort());
   });
 
-  it("refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)", async () => {
+  it("[B2.2][S16] refuses every operator route without a session, its token or the portal Origin, whatever the id: never issued, own or another organisation's (OTH-14, DEC-35, SEC-3)", async () => {
     const other = await signIn(t, org);
     const unknown = randomUUID();
     const routes = operatorRoutes();
@@ -369,7 +370,11 @@ describe('operator session, CSRF and origin checks', () => {
 
   // Every route held by a device credential, with a session cookie, its token and the portal
   // Origin in place of the credential.
-  it('refuses a device credential on operator routes and a session cookie on player routes', async () => {
+  it('[B14] refuses a device credential on operator routes and a session cookie on player routes', async () => {
+    // A real player that has just used its credential (204: nothing published yet), so a route
+    // that took the session cookie for a device would have one to answer as.
+    const player = await pairPlayer(t, operator, (await createDisplay(operator, org, 'B14')).id);
+    expect((await fetch(`${t.url}/player/manifest`, { headers: player.headers })).status).toBe(204);
     const device = Object.entries(NOT_OPERATOR).filter(([, c]) => c.class === 'device');
     expect(device.length).toBeGreaterThan(3);
     for (const [route] of device) {
@@ -383,13 +388,17 @@ describe('operator session, CSRF and origin checks', () => {
       });
       expect(response.status, `${route}: ${CLASSES.device}`).toBe(401);
     }
-    const asBearer = await fetch(`${t.url}/api/displays`, {
-      headers: { authorization: `Bearer ${randomBytes(32).toString('base64url')}` },
-    });
-    expect(asBearer.status).toBe(401);
+    // The paired player's own credential and a made-up one, on an operator route.
+    for (const authorization of [
+      player.headers['authorization'] ?? '',
+      `Bearer ${randomBytes(32).toString('base64url')}`,
+    ]) {
+      const asBearer = await fetch(`${t.url}/api/displays`, { headers: { authorization } });
+      expect(asBearer.status).toBe(401);
+    }
   });
 
-  it('requires the CSRF token of this session on every state-changing request', async () => {
+  it('[B2.2][P4] requires the CSRF token of this session on every state-changing request', async () => {
     const other = await signIn(t, org);
     const body = JSON.stringify({ name: 'Renamed without token' });
     const base = {
@@ -430,7 +439,7 @@ describe('operator session, CSRF and origin checks', () => {
     expect(display.name).toBe('Test display');
   });
 
-  it('requires the exact portal Origin on every state-changing request, even with a valid token', async () => {
+  it('[B2.2] requires the exact portal Origin on every state-changing request, even with a valid token', async () => {
     const send = (headers: Record<string, string>): Promise<Response> =>
       fetch(`${t.url}/api/displays/${displayId}`, {
         method: 'PATCH',
@@ -481,7 +490,7 @@ describe('operator session, CSRF and origin checks', () => {
     ).toBeGreaterThanOrEqual(refused.length);
   });
 
-  it('never grants cross-origin access to the operator API', async () => {
+  it('[B9.2] never grants cross-origin access to the operator API', async () => {
     for (const origin of ['https://attacker.example', PLAYER_ORIGIN, PORTAL_ORIGIN]) {
       const preflight = await fetch(`${t.url}/api/displays`, {
         method: 'OPTIONS',
@@ -500,7 +509,7 @@ describe('operator session, CSRF and origin checks', () => {
     }
   });
 
-  it('allows CORS on player routes for the player origin only, never with credentials', async () => {
+  it('[B9.2] allows CORS on player routes for the player origin only, never with credentials', async () => {
     const allowed = await fetch(`${t.url}/player/manifest`, {
       method: 'OPTIONS',
       headers: {
@@ -531,7 +540,7 @@ describe('operator session, CSRF and origin checks', () => {
     }
   });
 
-  it('sends hardening headers and never caches API answers', async () => {
+  it('[B9.2][S25.1] sends hardening headers and never caches API answers', async () => {
     const response = await operator.fetch('/api/displays');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('x-frame-options')).toBe('DENY');
@@ -554,7 +563,7 @@ describe('operator session, CSRF and origin checks', () => {
     expect(form.status).toBe(415);
   });
 
-  it('ends a session at sign-out, at its absolute expiry and after the idle timeout', async () => {
+  it('[B2.2][S23.2][S24] ends a session at sign-out, at its absolute expiry and after the idle timeout', async () => {
     const signedOut = await signIn(t, org);
     expect((await signedOut.fetch('/api/displays')).status).toBe(200);
     // Sign-out itself is CSRF-protected.
@@ -586,7 +595,7 @@ describe('operator session, CSRF and origin checks', () => {
     expect((await operator.fetch('/api/displays')).status).toBe(200);
   });
 
-  it('refuses sign-in callbacks that do not belong to a sign-in this server started', async () => {
+  it('[B1.2] refuses sign-in callbacks that do not belong to a sign-in this server started', async () => {
     for (const query of [
       '',
       '?code=abc&state=' + randomBytes(32).toString('base64url'),

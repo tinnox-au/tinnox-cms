@@ -558,7 +558,7 @@ describe('alerts: the application against the model', () => {
     ]);
   });
 
-  it('D22: a pending address dies when the member who added it is removed or signed out everywhere, its link’s lookup still knows it, and one added after the cut-off confirms', async () => {
+  it('D22: a pending address dies when the member who added it is removed or signed out everywhere, its link’s lookup still knows it, and one added after the cut-off confirms (RES-38)', async () => {
     await runAgainstModel([
       add(0),
       add(1),

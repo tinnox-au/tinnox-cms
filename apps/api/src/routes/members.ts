@@ -543,6 +543,8 @@ export function registerMemberRoutes(app: FastifyInstance, ctx: AppContext): voi
             },
           },
           async () => {
+            // Copied in scripts/lib/provision.ts; one trigger would hold both (SCR-05): residual
+            // RES-81 in docs/security/controls.json.
             // A removed member's name is allowed: a person who comes back keeps their row and name.
             const nameUsed = await tx.query(
               `SELECT 1 FROM membership

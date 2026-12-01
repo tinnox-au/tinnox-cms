@@ -56,6 +56,8 @@ export type ApiErrorCode = z.infer<typeof ApiErrorCodeSchema>;
  * bad_request. eslint.config.js reads the 403 codes
  * from this table for its lint of API source, so a new 403 code is covered there as soon as it is
  * added here.
+ * It ships in both browser bundles, which read none of it (CLI-4): residual RES-86 in
+ * docs/security/controls.json.
  */
 export const STATUS_OF = Object.freeze({
   bad_request: 400,

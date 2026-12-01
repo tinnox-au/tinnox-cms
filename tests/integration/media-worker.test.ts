@@ -83,7 +83,7 @@ describe('upload validation by the isolated worker', () => {
     return { id: media.id, ...(await waitForVerdict(t, operator, media.id)) };
   }
 
-  it('accepts JPEG, PNG and H.264 MP4 and records what the files really are', async () => {
+  it('[B8] accepts JPEG, PNG and H.264 MP4 and records what the files really are', async () => {
     const jpeg = await verdictFor('landscape.jpg');
     const png = await verdictFor('portrait.png');
     const mp4 = await verdictFor('h264.mp4');
@@ -175,7 +175,7 @@ describe('upload validation by the isolated worker', () => {
     expect(await readdir(join(t.jobsDir, 'inbox'))).not.toContain('logo.svg');
   });
 
-  it('treats a hostile file name as a label only', async () => {
+  it('[B7] treats a hostile file name as a label only', async () => {
     const names = [
       '../../../etc/passwd.png',
       '..\\..\\windows\\system32\\evil.png',
@@ -215,7 +215,7 @@ describe('upload validation by the isolated worker', () => {
     expect(existsSync(join(process.cwd(), 'pwned'))).toBe(false);
   });
 
-  it('retries a job once after the worker died mid-inspection, and rejects a file that killed it twice', async () => {
+  it('[B8] retries a job once after the worker died mid-inspection, and rejects a file that killed it twice', async () => {
     // Pause the worker, queue two valid files, and leave the crash markers an earlier
     // worker would have left: one interrupted attempt (old empty marker) and two.
     stopWorker();
@@ -246,7 +246,7 @@ describe('upload validation by the isolated worker', () => {
     expect(rejected).toMatchObject({ status: 'failed', errorCode: 'inspection_failed' });
   });
 
-  it('does not publish media that failed or is still being checked', async () => {
+  it('[B8] does not publish media that failed or is still being checked', async () => {
     const display = await createDisplay(operator, org);
     const ready = await verdictFor('landscape.jpg');
     const failed = await verdictFor('hevc.mp4');

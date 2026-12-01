@@ -67,7 +67,7 @@ function clients(): { level: LevelDatabase; migrator: pg.Client; pool: Pool } {
   return { level, migrator, pool };
 }
 
-describe('migration 0014 on a database that already holds displays', () => {
+describe('[B17] migration 0014 on a database that already holds displays', () => {
   it('is applied on top of 0013, once', async () => {
     const later = (await readdir(MIGRATIONS)).filter((n) => n.endsWith('.sql') && n > TARGET);
     expect(upgrade.alreadyApplied).toHaveLength(13);
@@ -90,7 +90,7 @@ describe('migration 0014 on a database that already holds displays', () => {
   });
 });
 
-describe('grants', () => {
+describe('[B17] grants', () => {
   const tablePrivileges = async (table: string, grantee: string) => {
     const { rows } = await clients().migrator.query<{ privilege_type: string }>(
       `SELECT privilege_type FROM information_schema.table_privileges
@@ -150,7 +150,7 @@ describe('grants', () => {
   });
 });
 
-describe('sec.* functions', () => {
+describe('[B17] sec.* functions', () => {
   it('list organisation ids for the alert check, and nothing else', async () => {
     const ids = await displayAlertOrgs(poolAsTx(databaseOn(clients().pool)));
     // Every organisation of every level before 0014, these two among them.
@@ -183,7 +183,7 @@ describe('sec.* functions', () => {
   });
 });
 
-describe('alert address shape', () => {
+describe('[B17] alert address shape', () => {
   it('refuses name, group, list and quoted forms the mailer would deliver elsewhere', async () => {
     const { pool: app } = clients();
     for (const email of [

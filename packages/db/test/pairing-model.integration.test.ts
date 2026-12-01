@@ -424,7 +424,7 @@ const CLAIMED = 'claimed replaced=none cancelled=[]';
 const CANCELLED = 'not_claimable (collection refused: the claim was cancelled or never made)';
 
 describe('pairing model: generator self-checks', () => {
-  it('reaches every answer and every boundary of the protocol within a sample, on the model alone', () => {
+  it('reaches every answer and every boundary of the protocol within a sample, on the model alone (RES-39)', () => {
     const answers = new Map<string, number>();
     for (const commands of fc.sample(commandsArb, 3000)) {
       const model = new PairingModel();
@@ -477,6 +477,7 @@ describe('pairing model: generator self-checks', () => {
     ]) {
       expect(answers.get(wanted) ?? 0, wanted).toBeGreaterThan(0);
     }
+    // Residual RES-39 in docs/security/controls.json.
     // One rule no sequence reaches: a claim revokes the display's player and cancels its older
     // claims, so a claim that is still collectable never meets a player. sec.pairing_complete
     // checks it all the same (0010), for a claim from before that migration; the orders of two

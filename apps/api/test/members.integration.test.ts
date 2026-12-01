@@ -82,7 +82,7 @@ const patch = (body: unknown): RequestInit & { json: unknown } => ({ method: 'PA
 const post = (body?: unknown): RequestInit & { json?: unknown } =>
   body === undefined ? { method: 'POST' } : { method: 'POST', json: body };
 
-describe('people routes', () => {
+describe('[B16] people routes', () => {
   let t: TestApp;
   let org: TestOrg;
   let admin: TestOrg;
@@ -397,7 +397,7 @@ describe('people routes', () => {
     expect((await asAdmin.fetch(`/api/invites/${randomUUID()}/cancel`, post())).status).toBe(404);
   });
 
-  it('changes roles within the rank rule and ends the sessions of a demoted member', async () => {
+  it('[S9] changes roles within the rank rule and ends the sessions of a demoted member', async () => {
     const target = await member('viewer');
     const asTarget = await signIn(t, target);
     const promoted = await asAdmin.fetch(
@@ -669,7 +669,7 @@ describe('people routes', () => {
     expect(freed.status).toBe(200);
   });
 
-  it('removes a member, ends their sessions and cancels the invites they sent', async () => {
+  it('[B2.2][S9] removes a member, ends their sessions and cancels the invites they sent', async () => {
     const leaver = await member('admin', 'Ari Admin');
     const asLeaver = await signIn(t, leaver);
     const pending = await invite(asLeaver, 'Vic Invitee', 'vic@example.com', 'viewer');
@@ -715,7 +715,7 @@ describe('people routes', () => {
     });
   });
 
-  it('signs a member out everywhere and asks for a fresh sign-in', async () => {
+  it('[B2.2][S9] signs a member out everywhere and asks for a fresh sign-in', async () => {
     const target = await member('editor');
     const asTarget = await signIn(t, target);
     const response = await asAdmin.fetch(`/api/members/${target.membershipId}/sign-out`, post());
@@ -740,7 +740,7 @@ describe('people routes', () => {
   });
 });
 
-describe('people refusals with the permission-denied throttle at its default', () => {
+describe('[B16] people refusals with the permission-denied throttle at its default', () => {
   let t: TestApp;
 
   beforeAll(async () => {

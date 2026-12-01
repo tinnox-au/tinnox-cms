@@ -192,7 +192,7 @@ describe('api client: session and CSRF', () => {
     expect(header(posts[1], HEADERS.idempotencyKey)).toBe('key-0123456789abcdef');
   });
 
-  it('never resends after csrf_failed when the session now belongs to another member', async () => {
+  it('[B9.2] never resends after csrf_failed when the session now belongs to another member', async () => {
     for (const other of [{ member: OTHER_MEMBER }, { member: OTHER_MEMBER, org: OTHER_ORG }]) {
       let sessions = 0;
       const { client, calls, onSessionChanged, onUnauthenticated } = harness((call) => {

@@ -14,6 +14,7 @@
 // eslint.config.js) everywhere but here. Not seen: `as never`, a value typed `any`, and a spread
 // of a patch with a field written beside it (`{ ...patch, name }`), as for the other brands of
 // the repository (AGENTS.md section 2).
+// Residual RES-67 in docs/security/controls.json.
 
 /** The brand: declared, never created, so nothing at run time carries it into a request body. */
 declare const CHANGED: unique symbol;

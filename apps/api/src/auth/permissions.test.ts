@@ -83,7 +83,7 @@ const EXPECTED_ROUTES = [
   'DELETE /api/alert-recipients/:id',
 ];
 
-describe('ROUTE_PERMISSIONS', () => {
+describe('[B16] ROUTE_PERMISSIONS', () => {
   it('has exactly the 63 routes of the build specs, each pattern a ROUTES value', () => {
     expect(EXPECTED_ROUTES).toHaveLength(63);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());

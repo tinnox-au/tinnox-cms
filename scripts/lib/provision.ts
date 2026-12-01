@@ -423,6 +423,8 @@ function parseRole(value: string): Role | null {
 }
 
 /** 23505 from 0001's UNIQUE (oidc_sub): one organisation per person, removed rows included. */
+// Its own literal and violatedConstraint, not the registry's answer: residual RES-83 in
+// docs/security/controls.json.
 const SUBJECT_TAKEN = 'membership_oidc_sub_key';
 
 /**

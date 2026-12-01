@@ -67,7 +67,7 @@ describe('DELETE /api/displays/:id', () => {
     );
   const overview = (): Promise<{ displays: { total: number } }> => json(alice, '/api/overview');
 
-  it('deletes a screen: gone from the list, the statuses, the push plan and the overview; the row is kept', async () => {
+  it('[B11] deletes a screen: gone from the list, the statuses, the push plan and the overview; the row is kept', async () => {
     const tag = await alice.fetch('/api/tags', {
       method: 'POST',
       json: { scope: 'display', name: `Lobby ${randomUUID().slice(0, 8)}` },
@@ -227,7 +227,7 @@ describe('DELETE /api/displays/:id', () => {
     expect(await usage()).toEqual([]);
   });
 
-  it('lets an Editor delete and refuses a Viewer before looking the screen up', async () => {
+  it('[B16] lets an Editor delete and refuses a Viewer before looking the screen up', async () => {
     const viewer = await signIn(t, await addMember(orgA, 'viewer'));
     const editor = await signIn(t, await addMember(orgA, 'editor'));
     const display = await createDisplay(alice, orgA, 'Role screen');
@@ -238,7 +238,7 @@ describe('DELETE /api/displays/:id', () => {
     expect((await remove(editor, display.id)).status).toBe(204);
   });
 
-  it('answers 404 for an unknown screen and for a screen of another organisation', async () => {
+  it('[B4] answers 404 for an unknown screen and for a screen of another organisation', async () => {
     const display = await createDisplay(alice, orgA, 'Still here');
     for (const id of [display.id, randomUUID()]) {
       const error = await expectError(await remove(bob, id), 'not_found');

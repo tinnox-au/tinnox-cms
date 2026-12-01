@@ -307,6 +307,8 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
    * the display: what it plays stays its current publication until a push (decision
    * P2-05). A display has at most one of the three: assigning one takes the others
    * off the display.
+   * No version precondition: same-field edits are last-writer-wins (D24; residual RES-55 in
+   * docs/security/controls.json).
    */
   app.patch(ROUTES.displayPattern, async (request): Promise<DisplayDto> => {
     const session = operatorOf(request);

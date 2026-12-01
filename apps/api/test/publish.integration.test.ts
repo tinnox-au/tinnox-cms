@@ -237,7 +237,7 @@ describe('publishing', () => {
     ).rejects.toMatchObject({ code: '42501' });
   });
 
-  it('refuses to publish media that is not ready, with a reason per item', async () => {
+  it('[B8] refuses to publish media that is not ready, with a reason per item', async () => {
     const display = await createDisplay(alice, orgA);
     const ready = await readyImage(t, alice);
     const upload = await uploadBytes(alice, await pngBytes());
@@ -264,7 +264,7 @@ describe('publishing', () => {
     expect(status.desired).toBeNull();
   });
 
-  it('gives no access across organisations through any publishing or media route', async () => {
+  it('[B4] gives no access across organisations through any publishing or media route', async () => {
     const displayA = await createDisplay(alice, orgA);
     const imageA = await readyImage(t, alice);
     const playlistA = await playlistWith(alice, [imageA.id]);

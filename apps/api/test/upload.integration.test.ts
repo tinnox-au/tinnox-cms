@@ -101,7 +101,7 @@ describe('upload limits and validation results', () => {
     return buffer;
   }
 
-  it('cuts an oversized upload off while receiving and leaves nothing behind', async () => {
+  it('[B8] cuts an oversized upload off while receiving and leaves nothing behind', async () => {
     const before = await mediaCount();
 
     // 1. Declared size above the limit: refused before the body is read.
@@ -176,7 +176,7 @@ describe('upload limits and validation results', () => {
     expect(await listDir(join(t.jobsDir, 'outbox'))).toEqual([]);
   });
 
-  it('refuses content that is not JPEG, PNG or MP4 whatever it is called', async () => {
+  it('[B8][S18] refuses content that is not JPEG, PNG or MP4 whatever it is called', async () => {
     const before = await mediaCount();
     const cases: [string, Buffer][] = [
       ['photo.jpg', Buffer.from('just text pretending to be a photo')],
@@ -198,7 +198,7 @@ describe('upload limits and validation results', () => {
     expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
   });
 
-  it('never uses the uploaded file name as a path', async () => {
+  it('[B7] never uses the uploaded file name as a path', async () => {
     const response = await uploadBytes(
       operator,
       await pngBytes(),
@@ -261,7 +261,7 @@ describe('upload limits and validation results', () => {
     expect(await get(id)).toMatchObject({ status: 'ready' });
   });
 
-  it('serves an image thumbnail as JPEG, ignores a bad one and deletes both objects', async () => {
+  it('[B8] serves an image thumbnail as JPEG, ignores a bad one and deletes both objects', async () => {
     const outbox = join(t.jobsDir, 'outbox');
     const storage = await LocalObjectStorage.create({ root: t.mediaRoot });
     const keysOf = async (id: string) =>
@@ -355,7 +355,7 @@ describe('upload limits and validation results', () => {
     await operator.fetch(`/api/media/${video.id}`, { method: 'DELETE' });
   });
 
-  it('fails media safely when the worker result is malformed, forged or inconsistent', async () => {
+  it('[B8] fails media safely when the worker result is malformed, forged or inconsistent', async () => {
     const outbox = join(t.jobsDir, 'outbox');
     const cases: [string, (id: string) => Promise<void>, string][] = [
       ['not JSON', (id) => actAsWorker(t, '{"schemaVersion":1,', id), 'inspection_failed'],
@@ -449,7 +449,7 @@ describe('upload limits and validation results', () => {
     expect(stored).toBe(0);
   });
 
-  it('sweeps orphaned quarantine files while running, not only at start-up after an hour', async () => {
+  it('[B8] sweeps orphaned quarantine files while running, not only at start-up after an hour', async () => {
     // Left behind by a crash mid-upload or mid-job: no media row and no upload in progress.
     const oldPart = join(t.jobsDir, 'inbox', `${randomUUID()}.part`);
     const oldVerdict = join(t.jobsDir, 'outbox', `${randomUUID()}.started`);
@@ -475,7 +475,7 @@ describe('upload limits and validation results', () => {
     expect((await get(media.id)).status).toBe('ready');
   });
 
-  it('never sweeps the files of a pending job, however long the queue is (round 3, SCX-02)', async () => {
+  it('[B8] never sweeps the files of a pending job, however long the queue is (round 3, SCX-02)', async () => {
     /** Adds rows waiting for validation, older than any upload of this test. */
     const queue = (count: number): Promise<void> =>
       withOrg(t.testSql('adds media rows waiting for validation'), org.orgId, async (tx) => {
@@ -683,7 +683,7 @@ describe('upload limits and validation results', () => {
     }
   });
 
-  it('keeps validated media whose commit went through when the answer to COMMIT was lost (round 3, SCX-03)', async () => {
+  it('[B8] keeps validated media whose commit went through when the answer to COMMIT was lost (round 3, SCX-03)', async () => {
     const { media } = await uploadPng();
     // With a thumbnail: the ready row names two stored objects, and both must be kept.
     const jpeg = await sharp(await pngBytes(8, 4))
@@ -738,7 +738,7 @@ describe('upload limits and validation results', () => {
     expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
   });
 
-  it('keeps the bytes of an upload whose row was committed when the answer to COMMIT was lost (round 3, SCX-03)', async () => {
+  it('[B8] keeps the bytes of an upload whose row was committed when the answer to COMMIT was lost (round 3, SCX-03)', async () => {
     const lossy = await startTestApp(
       {
         LIMIT_MAX_UPLOAD_BYTES: String(UPLOAD_LIMIT),
@@ -974,7 +974,7 @@ describe('upload limits and validation results', () => {
     }
   });
 
-  it('times a job out when the worker never answers, and survives an API restart', async () => {
+  it('[B8] times a job out when the worker never answers, and survives an API restart', async () => {
     // "Restart": a second pipeline over the same directories and database, as a new API process would create.
     const { media: beforeRestart } = await uploadPng();
     const storage = await LocalObjectStorage.create({ root: t.mediaRoot });

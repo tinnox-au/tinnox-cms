@@ -576,6 +576,8 @@ export function SignOutDialog({ member, onClose, onChanged, onDone }: MemberConf
       },
       (reason: unknown) => {
         state.setBusy(false);
+        // Its three confirms word their notices by hand, not through WriteErrorNotice: residual
+        // RES-97 in docs/security/controls.json.
         // The answer may be lost after the server ended the sessions: never say it did not.
         if (isOutcomeUnknown(reason)) {
           state.setNotice({

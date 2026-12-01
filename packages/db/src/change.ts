@@ -9,6 +9,9 @@
  * and then sends COMMIT. So the audit row of a change cannot land on another transaction, and a
  * change that records nothing has to say so with `unaudited(reason)`, which a reviewer can
  * search for.
+ * An attempt whose transaction rolled back (a 503 on a lock timeout, or a 500) therefore writes
+ * no audit row; only sign-in writes a failure row after a rollback: residual RES-34 in
+ * docs/security/controls.json.
  *
  * `changeOrg` also takes a `WritePermit`, which only the thing that judged the caller issues
  * (lint keeps `issueWritePermit` to the files of WRITE_PERMIT_ISSUERS in eslint.config.js):
@@ -94,6 +97,8 @@ export function unaudited(reason: UnauditedReason): Unaudited {
  */
 const GIVEN_BY = {
   nothing_changed: 'any',
+  // Any change may give it; only the integration guard would see a false one: residual RES-10
+  // in docs/security/controls.json.
   idempotent_replay: 'any',
   telemetry: 'stated',
   counter_under_threshold: 'granted',

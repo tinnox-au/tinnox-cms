@@ -589,7 +589,7 @@ describe.each(ROWS)('$row.name ($file)', ({ row }) => {
   const moved = row.patch?.movedUnder;
   if (row.patch !== undefined && moved !== undefined && 'reread' in moved) {
     const sends = row.patch.sends;
-    it('EAX-07, D24 (BEH-1): once `saved` has moved under the unsaved draft, a PATCH still sends only what its change touched', async () => {
+    it('EAX-07, D24 (BEH-1, RES-56): once `saved` has moved under the unsaved draft, a PATCH still sends only what its change touched', async () => {
       const { screen } = await open(row);
       await changeAndSave(row, screen);
       const [first] = held.all();
