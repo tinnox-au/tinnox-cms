@@ -54,13 +54,13 @@ None.
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
-| CMS-47 | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | Michael 1 Dec | - | 1 Dec |
 
 ## In review
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-46 | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | Michael 1 Dec | #70 | 1 Dec |
+| CMS-47 | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | Michael 1 Dec | #70 | 1 Dec |
 
 ## Done, last 14 days
 
