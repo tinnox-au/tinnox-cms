@@ -109,6 +109,7 @@ npm run infra:up && npm run db:migrate && npm run db:seed -- --second-org
 | `apps/media-worker` | Upload inspection in a container with no network, read-only root, non-root user, CPU/memory/PID limits |
 | `apps/portal` | Operator portal (React, Vite) |
 | `apps/player-web` | Browser player (TypeScript, service worker, IndexedDB and Cache Storage) |
+| `apps/player-supervisor` | The service on a Linux player device: serves the player bundle and its own interface on `127.0.0.1` only (`docs/linux-player-build-plan.md`) |
 | `packages/*` | Shared contracts (zod schemas), domain rules, delivery port, storage, database helpers |
 | `db/migrations` | PostgreSQL schema with forced row-level security |
 | `tests/` | Integration, security-boundary and end-to-end tests |

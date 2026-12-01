@@ -216,6 +216,7 @@ const ENV_READERS = [
   'apps/api/src/main.ts',
   'apps/api/src/alerts-once.ts',
   'apps/media-worker/src/main.ts',
+  'apps/player-supervisor/src/main.ts',
   'scripts/lib/env.ts',
 ];
 const PROCESS_ENV_MESSAGE =
@@ -1622,6 +1623,8 @@ export const IMPORT_LAYERS = {
   'apps/portal': ['contracts', 'domain', 'app-render'],
   'packages/player-state': ['contracts'],
   'apps/player-web': ['contracts', 'domain', 'app-render', 'player-state'],
+  // The device's supervisor (docs/linux-player-build-plan.md, step 6). Nothing imports it.
+  'apps/player-supervisor': ['contracts', 'player-state'],
   // Four app entries are open to tests, each a package.json export of its app: the API's test
   // harness; the portal's JSX-free route manifest (the accessibility spec keys its scans by it);
   // the player's information screens (step 35: the stackless scan shows them); and its
@@ -2101,6 +2104,9 @@ function pgMessage(dir) {
   if (dir === 'apps/portal' || dir === 'apps/player-web') {
     return `Only packages/db talks to PostgreSQL, and ${dir} has no database connection. ${browserAppAlternative(dir)}`;
   }
+  if (dir === 'apps/player-supervisor') {
+    return 'Only packages/db talks to PostgreSQL. The player supervisor runs on the device and has no database: it keeps the player state and media in files under its data directory.';
+  }
   if (dir === 'apps/media-worker') {
     return 'Only packages/db talks to PostgreSQL. The media worker has no database: it takes jobs from the API and reports verdicts through the job directory (inbox and outbox, described in apps/media-worker/src/main.ts).';
   }
@@ -2325,6 +2331,31 @@ const IMPORT_FACETS = [
         regex: '^(?!zod(/|$)|@tinnox/|\\./)',
         message:
           'packages/player-state holds stored-record schemas and types: it imports only zod, @tinnox/contracts and its own files. Put code that needs anything else in the package that uses it.',
+      },
+    ],
+  },
+  {
+    // The device's supervisor (docs/linux-player-build-plan.md, step 6): Node built-ins, zod and
+    // its two packages, and no other run-time dependency. It serves the loopback interface and
+    // opens no connection: from node:http it takes createServer only (types are free), and no
+    // socket, DNS or TLS module, child process or worker.
+    only: ['apps/player-supervisor'],
+    files: ['apps/player-supervisor/src/**'],
+    ignores: TEST_FILES,
+    patterns: [
+      {
+        regex:
+          '^(?!zod(/|$)|@tinnox/|\\./|node:(fs|fs/promises|path|process|stream|stream/promises|url|crypto|os|events|util|timers|timers/promises|perf_hooks|buffer|http)$)',
+        allowTypeImports: true,
+        message:
+          'apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection and starts no process: a new module is decided in the pull request that needs it, here in eslint.config.js.',
+      },
+      {
+        regex: '^node:http$',
+        allowImportNames: ['createServer'],
+        allowTypeImports: true,
+        message:
+          'The supervisor serves on loopback and calls out to nothing: from node:http it takes createServer only.',
       },
     ],
   },
@@ -2669,6 +2700,7 @@ export default tseslint.config(
     files: [
       'apps/api/**/*.ts',
       'apps/media-worker/**/*.ts',
+      'apps/player-supervisor/**/*.ts',
       'packages/**/*.ts',
       'scripts/**/*.ts',
       'tests/**/*.ts',
@@ -2737,6 +2769,15 @@ export default tseslint.config(
     // DEC-13, DEC-15: the global half of the outbound rule (the imports are in the generated
     // blocks above). No other no-restricted-globals block matches these files.
     files: OUTBOUND_SOURCES.map((dir) => `${dir}/src/**/*.ts`),
+    ignores: TEST_FILES,
+    rules: {
+      'no-restricted-globals': ['error', NO_OUTBOUND_GLOBALS],
+    },
+  },
+  {
+    // The same globals for the device's supervisor, which calls out to nothing (its imports are
+    // held by its facet above).
+    files: ['apps/player-supervisor/src/**/*.ts'],
     ignores: TEST_FILES,
     rules: {
       'no-restricted-globals': ['error', NO_OUTBOUND_GLOBALS],

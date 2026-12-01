@@ -14,6 +14,7 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/media-worker/package.json apps/media-worker/
 COPY apps/portal/package.json apps/portal/
+COPY apps/player-supervisor/package.json apps/player-supervisor/
 COPY apps/player-web/package.json apps/player-web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/

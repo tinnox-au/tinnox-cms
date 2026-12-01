@@ -111,6 +111,10 @@ const BROWSER =
   /This file is bundled for the browser, where Node modules do not exist\. Call the API/;
 const DOMAIN = /packages\/domain is pure: it imports only @tinnox\/contracts .* as parameters/;
 const CONTRACTS = /packages\/contracts holds schemas and types: it imports only zod/;
+const SUPERVISOR =
+  /apps\/player-supervisor imports only Node built-ins it needs on the device .* It opens no connection and starts no process/;
+const SUPERVISOR_HTTP =
+  /The supervisor serves on loopback .*from node:http it takes createServer only/;
 const ROUTE = /A route file imports no other route file \(D6\)\. Move the shared code to a module/;
 const OUTSIDE_ROUTES =
   /Only apps\/api\/src\/app\.ts imports from routes\/ \(D6\)\. Import the shared/;
@@ -188,8 +192,39 @@ const ROWS: readonly {
   },
   {
     path: 'apps/player-web/src/fixture.ts',
-    forbidden: [],
+    // Nothing imports the device's supervisor: it is an app.
+    forbidden: [['@tinnox/player-supervisor', APP]],
     allowed: ['@tinnox/player-state'],
+  },
+  {
+    path: 'apps/player-supervisor/src/fixture.ts',
+    forbidden: [
+      [
+        '@tinnox/domain',
+        /apps\/player-supervisor may import only @tinnox\/contracts, @tinnox\/player-state from/,
+      ],
+      ['@tinnox/player-web', APP],
+      ['node:net', SUPERVISOR],
+      ['node:child_process', SUPERVISOR],
+      ['node:dns', SUPERVISOR],
+      ['undici', SUPERVISOR],
+      ['react', SUPERVISOR],
+      ['node:http', SUPERVISOR_HTTP],
+    ],
+    allowed: [
+      '@tinnox/player-state',
+      '@tinnox/contracts',
+      'zod',
+      'node:fs/promises',
+      'node:stream',
+      './guard.ts',
+    ],
+  },
+  {
+    // Its tests send real requests, so they may use any Node module.
+    path: 'apps/player-supervisor/src/fixture.test.ts',
+    forbidden: [['@tinnox/domain', /apps\/player-supervisor may import only/]],
+    allowed: ['vitest', 'node:net', 'node:child_process', './test-http.test-support.ts'],
   },
   {
     path: 'packages/delivery/src/fixture.ts',
@@ -339,6 +374,19 @@ describe('import boundaries, one row per workspace (section 3.1)', { timeout: 30
       expect(await flagged(row.path, row.allowed.map(importOf).join('\n'))).toEqual([]);
     });
   }
+
+  it('lets the device supervisor take createServer and the types of node:http, and nothing else', async () => {
+    const path = 'apps/player-supervisor/src/server.ts';
+    expect(
+      await flagged(
+        path,
+        "import { createServer, type IncomingMessage } from 'node:http';\nimport type { Server } from 'node:http';",
+      ),
+    ).toEqual([]);
+    expect(await flagged(path, "import { createServer, request } from 'node:http';")).toEqual([
+      expect.stringMatching(SUPERVISOR_HTTP),
+    ]);
+  });
 
   it('sees re-exports and type-only imports too', async () => {
     const code = [

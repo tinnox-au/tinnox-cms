@@ -1,0 +1,246 @@
+// The loopback server: one origin for the player bundle and the supervisor's own interface
+// (docs/linux-player-build-plan.md, section 2.3).
+//
+// Each request goes through the same steps, in this order:
+//   1. checkRequest (guard.ts): Host, request target, method, and for /local/ the same-origin
+//      checks. A refusal is answered at once.
+//   2. /local/: the route table (routes.ts), then the route's body policy (body.ts), then its
+//      handler. Anything else: a file of the bundle (bundle.ts), GET or HEAD, with no body.
+//   3. The answer goes out through reply.ts, which adds the security headers.
+// A route never sees the raw request or response, so no route can skip a step.
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { performance } from 'node:perf_hooks';
+import { DEVICE_LOOPBACK_HOST } from '@tinnox/player-state';
+import { BodyTooLarge, declaredBody, limitBody, readBody } from './body.ts';
+import { openBundleFile } from './bundle.ts';
+import { checkRequest, type Accepted, type Self } from './guard.ts';
+import { healthRoute } from './health.ts';
+import type { Log, LogFields } from './log.ts';
+import { sendEmpty, sendError, sendJson, sendStream } from './reply.ts';
+import {
+  createRouter,
+  type LocalRequest,
+  type LocalResponse,
+  type LocalRoute,
+  type Router,
+} from './routes.ts';
+
+export interface SupervisorServerOptions {
+  readonly host: typeof DEVICE_LOOPBACK_HOST;
+  /** The port to listen on; 0 lets the system choose one (tests). */
+  readonly port: number;
+  readonly bundleDir: string;
+  readonly log: Log;
+  /** Routes beside the health answer (the state interface, step 7; the asset interface, step 8). */
+  readonly routes?: readonly LocalRoute[];
+  /** How long close() waits for open requests before it drops them. */
+  readonly closeGraceMs?: number;
+}
+
+export interface RunningSupervisor {
+  readonly port: number;
+  readonly origin: string;
+  /** Stops accepting connections, lets open requests finish within the grace time, then drops them. */
+  close(): Promise<void>;
+}
+
+/** The methods a log line names; any other is logged as `other`, so no request text reaches the log. */
+const LOGGED_METHODS = new Set(['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'OPTIONS']);
+
+interface Outcome {
+  /** The route's name, `bundle`, or `refused`. */
+  readonly route: string;
+  readonly status: number;
+  readonly code?: string;
+}
+
+/** The header lookup a route gets: one value, or undefined when missing or repeated. */
+function headerOf(req: IncomingMessage): (name: string) => string | undefined {
+  return (name) => {
+    const values = req.headersDistinct[name.toLowerCase()];
+    return values?.length === 1 ? values[0] : undefined;
+  };
+}
+
+async function sendResponse(
+  res: ServerResponse,
+  response: LocalResponse,
+  close: boolean,
+): Promise<void> {
+  if ('json' in response) sendJson(res, response.status, response.json, { close });
+  else if ('stream' in response) {
+    await sendStream(res, response.status, response.headers ?? {}, response.stream);
+  } else sendEmpty(res, response.status, { close });
+}
+
+async function handleLocal(
+  req: IncomingMessage,
+  res: ServerResponse,
+  accepted: Accepted,
+  router: Router,
+  log: Log,
+): Promise<Outcome> {
+  const match = router.match(accepted.method, accepted.path);
+  if (match.kind === 'not_found') {
+    sendError(res, 404, 'not_found', { close: true });
+    return { route: 'refused', status: 404, code: 'not_found' };
+  }
+  if (match.kind === 'wrong_method') {
+    sendError(res, 405, 'method_refused', { close: true });
+    return { route: 'refused', status: 405, code: 'method_refused' };
+  }
+  const { route, params } = match;
+  const declared = declaredBody(req);
+  const policy = route.body;
+  const tooLarge = (): Outcome => {
+    sendError(res, 413, 'body_too_large', { close: true });
+    return { route: route.name, status: 413, code: 'body_too_large' };
+  };
+  if (policy.kind === 'none' && declared.kind !== 'none') return tooLarge();
+  if (policy.kind !== 'none' && declared.kind === 'length' && declared.bytes > policy.maxBytes) {
+    return tooLarge();
+  }
+
+  let body: Buffer | null = null;
+  try {
+    if (policy.kind === 'buffered') body = await readBody(req, policy.maxBytes);
+  } catch (error) {
+    if (error instanceof BodyTooLarge) return tooLarge();
+    throw error;
+  }
+  const request: LocalRequest = {
+    // A route is found only for its own method, which is one of ROUTE_METHODS.
+    method: route.method,
+    params,
+    query: accepted.query,
+    header: headerOf(req),
+    body,
+    stream: policy.kind === 'stream' ? limitBody(req, policy.maxBytes) : null,
+  };
+  let response: LocalResponse;
+  try {
+    response = await route.handle(request);
+  } catch (error) {
+    if (error instanceof BodyTooLarge) return tooLarge();
+    log('route_failed', {
+      route: route.name,
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+    sendError(res, 500, 'internal', { close: true });
+    return { route: route.name, status: 500, code: 'internal' };
+  }
+  await sendResponse(res, response, !req.complete);
+  return { route: route.name, status: response.status };
+}
+
+async function handleBundle(
+  req: IncomingMessage,
+  res: ServerResponse,
+  accepted: Accepted,
+  bundleDir: string,
+): Promise<Outcome> {
+  if (accepted.method !== 'GET' && accepted.method !== 'HEAD') {
+    sendError(res, 405, 'method_refused', { close: true });
+    return { route: 'refused', status: 405, code: 'method_refused' };
+  }
+  if (declaredBody(req).kind !== 'none') {
+    sendError(res, 413, 'body_too_large', { close: true });
+    return { route: 'bundle', status: 413, code: 'body_too_large' };
+  }
+  const file = await openBundleFile(bundleDir, accepted.path);
+  if (file === null) {
+    sendError(res, 404, 'not_found');
+    return { route: 'bundle', status: 404, code: 'not_found' };
+  }
+  await sendStream(
+    res,
+    200,
+    {
+      'Content-Type': file.contentType,
+      'Content-Length': String(file.size),
+      // The bundle changes only when the device is updated; the browser asks again each time.
+      'Cache-Control': 'no-cache',
+    },
+    file.handle.createReadStream(),
+    accepted.method === 'HEAD',
+  );
+  return { route: 'bundle', status: 200 };
+}
+
+export async function startSupervisorServer(
+  options: SupervisorServerOptions,
+): Promise<RunningSupervisor> {
+  const { log } = options;
+  const router = createRouter([healthRoute, ...(options.routes ?? [])]);
+  let self: Self | null = null;
+
+  const server = createServer((req, res) => {
+    const started = performance.now();
+    const method = req.method ?? '';
+    const finish = (outcome: Outcome) => {
+      const fields: LogFields = {
+        method: LOGGED_METHODS.has(method) ? method : 'other',
+        route: outcome.route,
+        status: outcome.status,
+        ms: Math.round(performance.now() - started),
+        ...(outcome.code === undefined ? {} : { code: outcome.code }),
+      };
+      log('request', fields);
+    };
+    const handle = async (): Promise<Outcome> => {
+      // The server answers only once it listens, so self is known here.
+      if (self === null) throw new Error('the server is not listening yet');
+      const decision = checkRequest(method, req.url ?? '', req.headersDistinct, self);
+      if (decision.kind === 'refused') {
+        sendError(res, decision.status, decision.code, { close: true });
+        return { route: 'refused', status: decision.status, code: decision.code };
+      }
+      return decision.local
+        ? handleLocal(req, res, decision, router, log)
+        : handleBundle(req, res, decision, options.bundleDir);
+    };
+    handle().then(finish, (error: unknown) => {
+      log('request_failed', { error: error instanceof Error ? error.name : 'unknown' });
+      if (!res.headersSent) sendError(res, 500, 'internal', { close: true });
+      else res.destroy();
+      finish({ route: 'refused', status: 500, code: 'internal' });
+    });
+  });
+  // Bounds on a slow client. A route that takes a large body (step 8) may need a longer request
+  // timeout; it is set here, for every request, when that route arrives.
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 120_000;
+
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen({ host: options.host, port: options.port, exclusive: true }, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (typeof address !== 'object' || address === null || address.address !== DEVICE_LOOPBACK_HOST) {
+    server.close();
+    throw new Error(`the supervisor must listen on ${DEVICE_LOOPBACK_HOST} only`);
+  }
+  const host = `${DEVICE_LOOPBACK_HOST}:${address.port}`;
+  self = { host, origin: `http://${host}` };
+  log('listening', { port: address.port });
+
+  const graceMs = options.closeGraceMs ?? 5_000;
+  return {
+    port: address.port,
+    origin: self.origin,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => server.closeAllConnections(), graceMs);
+        timer.unref();
+        server.close((error) => {
+          clearTimeout(timer);
+          if (error === undefined) resolve();
+          else reject(error);
+        });
+        server.closeIdleConnections();
+      }),
+  };
+}
