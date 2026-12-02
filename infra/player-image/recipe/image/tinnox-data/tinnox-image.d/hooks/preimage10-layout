@@ -1,0 +1,51 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* and LAYER_* variables come from rpi-image-gen
+# Draws this build's identifiers, then writes from them the three places that name the
+# partitions: the genimage configuration, /etc/fstab and the kernel's root= argument
+# (a cmdline.d fragment for linux-base, which writes cmdline.txt after this hook).
+
+set -euo pipefail
+
+fs=$1
+out=$2
+
+# The MBR disk signature: eight hex digits, not all zero. PARTUUID is <signature>-0<n>.
+sig=''
+while [[ -z $sig || $sig == 00000000 ]]; do
+   sig=$(uuidgen | cut -c1-8)
+done
+sig=${sig,,}
+boot_id=$(uuidgen | cut -c1-8)
+boot_id=${boot_id^^}
+root_uuid=$(uuidgen)
+data_uuid=$(uuidgen)
+
+sed \
+   -e "s|<IMAGE_NAME>|$IGconf_image_name|g" \
+   -e "s|<IMAGE_SUFFIX>|$IGconf_image_suffix|g" \
+   -e "s|<DISK_SIGNATURE>|0x$sig|g" \
+   -e "s|<SECTOR_SIZE>|$IGconf_device_sector_size|g" \
+   -e "s|<BOOT_VOLUME_ID>|$boot_id|g" \
+   -e "s|<BOOT_SIZE>|$IGconf_image_boot_part_size|g" \
+   -e "s|<ROOT_UUID>|$root_uuid|g" \
+   -e "s|<ROOT_SIZE>|$IGconf_image_root_part_size|g" \
+   -e "s|<DATA_UUID>|$data_uuid|g" \
+   -e "s|<DATA_SIZE>|$IGconf_image_data_part_size|g" \
+   "$LAYER_DIR/genimage.cfg.in" > "$out/genimage.cfg"
+
+# /data: nosuid and nodev, as it only ever holds data. x-systemd.growfs grows the file system
+# to its partition when mounted; tinnox-grow-data.service grows the partition first.
+# Step 4 makes / read-only here.
+cat > "$fs/etc/fstab" << EOF
+# The TINNOX player image (infra/player-image). Partitions by PARTUUID: disk signature 0x$sig.
+PARTUUID=$sig-02  /               ext4  rw,relatime,errors=remount-ro,commit=30  0  1
+PARTUUID=$sig-01  /boot/firmware  vfat  defaults,rw,noatime,errors=remount-ro    0  2
+PARTUUID=$sig-03  /data           ext4  rw,noatime,nosuid,nodev,x-systemd.growfs  0  2
+EOF
+
+mkdir -p "$LAYER_WORKDIR/for/linux-base/cmdline.d"
+echo "-root=* root=PARTUUID=$sig-02" > "$LAYER_WORKDIR/for/linux-base/cmdline.d/50-root"
+
+printf 'DISK_SIGNATURE=0x%s\nROOT_UUID=%s\nDATA_UUID=%s\n' "$sig" "$root_uuid" "$data_uuid" \
+   > "$out/layout.env"
+echo "tinnox: layout with disk signature 0x$sig"

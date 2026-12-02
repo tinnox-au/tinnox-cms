@@ -1,0 +1,22 @@
+# The test build (L4): key-only SSH for one public key, mDNS, and Wi-Fi from a local file.
+# Never installed at a customer's site.
+
+include:
+  file: tinnox-common.yaml
+
+tinnox:
+  variant: test
+
+image:
+  name: tinnox-player-test
+
+device:
+  # The account has no password, so sudo without one is the only way to administer a test
+  # device over SSH. The field build has no sudo at all.
+  user1sudo: nopasswd
+
+ssh:
+  pubkey_only: y
+
+layer:
+  access: tinnox-test-access

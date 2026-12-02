@@ -1,0 +1,40 @@
+# What both builds of the TINNOX player image share (infra/player-image/README.md).
+# tinnox-test.yaml and tinnox-field.yaml include this file and add what differs (L4).
+
+device:
+  # A Raspberry Pi 5 booting from a microSD card. The CM5 (step 17) is another device layer
+  # (rpi-cm5) and its storage type, here and nowhere else.
+  layer: rpi5
+  storage_type: sd
+  # build.sh sets the host name (TINNOX_HOSTNAME); step 14 gives each device its own.
+  user1: tinnox
+
+image:
+  layer: tinnox-image
+  boot_part_size: 512M
+  root_part_size: 3G
+  # The data partition grows to fill the card at boot (tinnox-grow-data.service).
+  data_part_size: 512M
+  # The provisioning description (IDP) is for Raspberry Pi's factory tools: step 17 decides
+  # whether the CM5 needs it.
+  idp_enable: n
+
+deploy:
+  compression: none
+
+# rpi-image-gen's SBOM step installs its scanner (syft) by piping a script from
+# get.anchore.io into sh at build time: a download from outside the sources this build
+# allows (README.md, section 10). The package manifest beside each image stays.
+sbom:
+  enable: n
+
+locale:
+  timezone: Australia/Sydney
+
+ieee80211:
+  regdom: AU
+
+layer:
+  base: tinnox-base
+  # Step 3 adds the kiosk session layer here, step 4 the hardening layer and step 11 the
+  # supervisor layer: each one a layer under ../layer/, named in this section.

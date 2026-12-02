@@ -16,6 +16,11 @@ infra/.generated/
 # the same path as a link: a worktree links it from the main checkout for the browser suite
 infra/.generated
 
+# player device images and their local inputs (infra/player-image/README.md): built images,
+# the Wi-Fi file and anything else kept beside them, never committed
+infra/player-image/out/
+infra/player-image/local/
+
 # test artefacts
 coverage/
 test-results/

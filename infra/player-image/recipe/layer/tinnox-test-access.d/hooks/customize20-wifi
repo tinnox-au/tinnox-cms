@@ -1,0 +1,56 @@
+#!/bin/bash
+# Writes one NetworkManager profile from the Wi-Fi file build.sh hands in (test build only).
+# The file is read line by line, never run: `KEY=value`, the value being everything after the
+# first `=`, with no quoting. The name and the password reach nmcli as arguments only; they
+# are not printed, and they end up in the image, mode 0600, as on any device that joins a
+# network.
+
+set -euo pipefail
+umask 077
+
+chroot=$1
+file=${IGconf_tinnox_wifi_file:-}
+if [[ -z $file ]]; then
+   echo "tinnox: no Wi-Fi file, no Wi-Fi profile"
+   exit 0
+fi
+[[ -r $file ]] || { echo "tinnox: cannot read the Wi-Fi file $file" >&2; exit 1; }
+
+ssid=''
+password=''
+while IFS= read -r line || [[ -n $line ]]; do
+   line=${line%$'\r'}
+   case $line in
+      '' | '#'*) continue ;;
+      WIFI_SSID=*) ssid=${line#WIFI_SSID=} ;;
+      WIFI_PASSWORD=*) password=${line#WIFI_PASSWORD=} ;;
+      *) echo "tinnox: Wi-Fi file: a line that is not WIFI_SSID= or WIFI_PASSWORD=" >&2; exit 1 ;;
+   esac
+done < "$file"
+
+# The placeholders of wifi.env.example, which must be replaced.
+if [[ $ssid == 'your-network-name' || $password == 'your-wifi-password' ]]; then
+   echo "tinnox: Wi-Fi file: replace the placeholders of wifi.env.example" >&2
+   exit 1
+fi
+ssid_bytes=$(printf '%s' "$ssid" | wc -c)
+if (( ssid_bytes < 1 || ssid_bytes > 32 )); then
+   echo "tinnox: Wi-Fi file: WIFI_SSID must be 1 to 32 bytes" >&2
+   exit 1
+fi
+if ! [[ $password =~ ^[[:print:]]{8,63}$ || $password =~ ^[0-9a-fA-F]{64}$ ]]; then
+   echo "tinnox: Wi-Fi file: WIFI_PASSWORD must be 8 to 63 printable characters (WPA2)" >&2
+   exit 1
+fi
+
+profile=/etc/NetworkManager/system-connections/tinnox-wifi.nmconnection
+# nmcli --offline prints the keyfile; a known NetworkManager bug can print warnings on stdout.
+chroot "$chroot" nmcli --offline connection add type wifi ifname wlan0 con-name tinnox-wifi \
+   ssid "$ssid" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$password" \
+   connection.autoconnect-retries 0 \
+   | grep -v '^Warning' > "$chroot$profile.tmp"
+grep -q '^\[wifi-security\]' "$chroot$profile.tmp" ||
+   { echo "tinnox: nmcli did not write a Wi-Fi profile" >&2; rm -f "$chroot$profile.tmp"; exit 1; }
+install -m 0600 -o root -g root "$chroot$profile.tmp" "$chroot$profile"
+rm -f "$chroot$profile.tmp"
+echo "tinnox: Wi-Fi profile tinnox-wifi written"
