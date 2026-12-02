@@ -32,6 +32,7 @@ import {
   softDeleteDisplay,
   pairingClaim,
   readOrg,
+  unaudited,
   type AuditInput,
   type OrgReadTx,
 } from '@tinnox/db';
@@ -427,7 +428,13 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
           );
         }
         const tags = tagIds ?? tagChanges;
-        if (tags !== undefined) await updateTags(tx, 'display', id, tags);
+        const tagsChanged = tags !== undefined && (await updateTags(tx, 'display', id, tags));
+        // A patch of tags alone that changed no tag wrote no row: nothing to audit.
+        if (Object.keys(columns).length === 0 && !tagsChanged) {
+          const unchanged = await loadDisplay(tx, id);
+          if (unchanged === null) throw new Error('locked display is not visible');
+          return { value: toDisplayDto(unchanged), audit: unaudited('nothing_changed') };
+        }
 
         // The values written, in lower case as the database stores them: one spelling per
         // object in the trail. A key is recorded when the patch named it, and also when

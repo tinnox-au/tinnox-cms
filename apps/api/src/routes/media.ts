@@ -21,7 +21,14 @@ import {
   type MediaUploadResponse,
   type MediaUsageResponse,
 } from '@tinnox/contracts';
-import { readOrg, settle, withCountedLimit, type Change, type OrgReadTx } from '@tinnox/db';
+import {
+  readOrg,
+  settle,
+  unaudited,
+  withCountedLimit,
+  type Change,
+  type OrgReadTx,
+} from '@tinnox/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { abandonBody, changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
 import { recordRefusal } from '../auth/refusal.ts';
@@ -410,10 +417,15 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
           );
         }
         const tags = patch.tagIds ?? patch.tagChanges;
-        if (tags !== undefined) await updateTags(tx, 'media', id, tags);
+        const tagsChanged = tags !== undefined && (await updateTags(tx, 'media', id, tags));
 
         const row = await loadMediaRow(tx, id);
         if (row === null) throw new Error('updated media item is not visible');
+        // A patch of tags alone that changed no tag wrote no row: nothing to audit.
+        const onlyTags = Object.keys(patch).every((k) => k === 'tagIds' || k === 'tagChanges');
+        if (onlyTags && !tagsChanged) {
+          return { value: toMediaDto(row), audit: unaudited('nothing_changed') };
+        }
         return {
           value: toMediaDto(row),
           audit: {

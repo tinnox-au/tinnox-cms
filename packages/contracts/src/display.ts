@@ -169,8 +169,10 @@ export type DisplayCreateInput = z.input<typeof DisplayCreateSchema>;
  * `PATCH /api/displays/:id`: partial update, at least one field.
  * - When `canvas` or `contentRect` changes, the API must re-check the combined
  *   result with `CanvasSpecSchema` before saving.
- * - `tagIds`: the complete new set of display tags. Alternatively, `tagChanges` lists ids to add and remove. An unknown tag, or a tag of
- *   the media scope, answers 404.
+ * - `tagIds`: the complete new set of display tags. Alternatively, `tagChanges` lists ids to
+ *   add and remove. An unknown tag to set or add, or one of the media scope, answers 404; a
+ *   tag to remove that is unknown matches nothing. A patch of tags alone that changes no tag
+ *   writes nothing and no audit row.
  * - `assignedPlaylistId`: null removes the assignment. An unknown or deleted
  *   playlist answers 404. Nothing reaches the display until a push.
  * - `assignedScheduleId`: an unknown schedule answers 404.

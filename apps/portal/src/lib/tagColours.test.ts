@@ -1,7 +1,6 @@
-import { TAG_COLOURS, type TagColour, type TagDto } from '@tinnox/contracts';
+import { TAG_COLOURS, TagChangesSchema, type TagColour, type TagDto } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  tagDeltaForItem,
   findTagByName,
   matchesTagFilter,
   MAX_TAGS_PER_ITEM,
@@ -14,6 +13,7 @@ import {
   TAG_COLOUR_LABELS,
   tagColourLabel,
   tagCoverage,
+  tagDelta,
   tagNameProblem,
   tagsById,
   tagStateWithChanges,
@@ -162,24 +162,19 @@ describe('editing the tags of several items', () => {
     expect(NO_TAG_CHANGES.remove.size).toBe(0);
   });
 
-  it('sends the chosen additions and removals without reading the item for a bounded edit', async () => {
+  it('sends the chosen additions and removals as they are, the same for every item', () => {
     const changes: TagChanges = { add: new Set([PROMO.id]), remove: new Set([FOYER.id]) };
-    expect(
-      await tagDeltaForItem(changes, () => Promise.reject(new Error('unexpected read'))),
-    ).toEqual({
-      add: [PROMO.id],
-      remove: [FOYER.id],
-    });
+    expect(tagDelta(changes)).toEqual({ add: [PROMO.id], remove: [FOYER.id] });
   });
 
-  it('limits a large bulk removal to each item’s live tags on every attempt', async () => {
-    const ids = Array.from({ length: MAX_TAGS_PER_ITEM + 1 }, (_, n) => String(n));
-    const changes: TagChanges = { add: new Set(), remove: new Set(ids) };
-    let tagIds = ['1', 'kept'];
-    const readItem = () => Promise.resolve({ tagIds });
-    expect(await tagDeltaForItem(changes, readItem)).toEqual({ add: [], remove: ['1'] });
-    tagIds = ['kept', '50'];
-    expect(await tagDeltaForItem(changes, readItem)).toEqual({ add: [], remove: ['50'] });
+  it('sends a removal of more tags than one item may carry whole, without reading the item', () => {
+    const ids = Array.from(
+      { length: MAX_TAGS_PER_ITEM + 1 },
+      (_, n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    );
+    const delta = tagDelta({ add: new Set(), remove: new Set(ids) });
+    expect(delta).toEqual({ add: [], remove: ids });
+    expect(TagChangesSchema.safeParse(delta).success).toBe(true);
   });
 
   it('knows the limit of tags on one item', () => {

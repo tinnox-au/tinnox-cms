@@ -16,7 +16,7 @@ import {
 import {
   NO_TAG_CHANGES,
   tagCoverage,
-  tagDeltaForItem,
+  tagDelta,
   tagStateWithChanges,
   toggleTagChange,
   type TagChanges,
@@ -132,21 +132,23 @@ export function TagsDialog({
       const already = value.earlier === null ? 0 : value.earlier.done.length;
       const total = already + value.jobs.length;
       setProgress({ finished: already, total });
+      // patchOf is the only maker of the PATCH methods' ChangedFields (lib/patchOf.ts); the
+      // delta is relative to the item as the API holds it, so its base is "no change".
+      const patch = patchOf(
+        { tagChanges: { add: [], remove: [] } },
+        { tagChanges: tagDelta(draft.changes) },
+      );
       const attempt = await runInSequence(
         value.jobs,
-        async (item): Promise<unknown> => {
-          const tagChanges = await tagDeltaForItem(draft.changes, () =>
-            scope === 'media' ? api.getMedia(item.id) : api.getDisplay(item.id),
-          );
-          return sendChanges(
-            patchOf({ tagChanges: { add: [], remove: [] } }, { tagChanges }),
+        (item): Promise<unknown> =>
+          sendChanges(
+            patch,
             (change) =>
               scope === 'media'
                 ? api.patchMedia(item.id, change)
                 : api.patchDisplay(item.id, change),
             item,
-          );
-        },
+          ),
         (finished) => {
           setProgress({ finished: already + finished, total });
         },

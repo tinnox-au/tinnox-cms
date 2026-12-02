@@ -12,7 +12,7 @@ import { matchesSearch } from './listView.ts';
 /**
  * Tags as the portal shows and edits them: colour names, ordering, lookups, the "+N" summary
  * of a row, searching the picker, and the arithmetic of editing the tags of several items at
- * once.
+ * once. Pure functions, no DOM.
  */
 
 /** The colour names an operator reads next to the swatches. */
@@ -209,18 +209,11 @@ export function toggleTagChange(
 }
 
 /**
- * An item can carry at most 50 tags, but a selection can span many more. For a
- * larger removal, read just this item's live tags to bound its PATCH payload.
+ * What a PATCH sends for the operator's choices: the same for every item, applied by the API
+ * under the item's lock. A removal the item does not carry matches nothing there.
  */
-export async function tagDeltaForItem(
-  changes: TagChanges,
-  readItem: () => Promise<{ readonly tagIds: readonly string[] }>,
-): Promise<TagDelta> {
-  const remove =
-    changes.remove.size <= ABSOLUTE.maxTagsPerItem
-      ? [...changes.remove]
-      : (await readItem()).tagIds.filter((id) => changes.remove.has(id));
-  return { add: [...changes.add], remove };
+export function tagDelta(changes: TagChanges): TagDelta {
+  return { add: [...changes.add], remove: [...changes.remove] };
 }
 
 /** The most tags one item may carry. */

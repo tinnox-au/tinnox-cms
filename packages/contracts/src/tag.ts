@@ -94,9 +94,22 @@ export const TagIdsInputSchema = TagIdsSchema.refine(
 );
 export type TagIds = z.infer<typeof TagIdsSchema>;
 
+/**
+ * Tags to take off one item. Bounded by the organisation's ceiling of tags (`POST /api/tags`
+ * refuses more than `ABSOLUTE.maxListItems`), not by the tags one item may carry: a bulk edit
+ * removes every tag the operator unticked across the selection, and an id the item does not
+ * carry matches no row.
+ */
+const TagRemovalsSchema = z
+  .array(TagIdSchema)
+  .max(ABSOLUTE.maxListItems)
+  .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, {
+    message: 'a tag may be listed only once',
+  });
+
 /** A PATCH may replace the whole set or apply just the operator's choices. */
 export const TagChangesSchema = z
-  .object({ add: TagIdsInputSchema, remove: TagIdsInputSchema })
+  .object({ add: TagIdsInputSchema, remove: TagRemovalsSchema })
   .strict()
   .refine(
     ({ add, remove }) => {

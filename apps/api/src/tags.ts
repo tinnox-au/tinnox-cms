@@ -27,43 +27,46 @@ export const UNKNOWN_TAG = {
 
 /**
  * Replaces the tags or applies the requested additions and removals in
- * the caller's transaction. The caller has locked the item. A tag that does not
- * exist in this organisation, or belongs to the other scope, answers 404, the
- * same as an id that was never issued.
+ * the caller's transaction. The caller has locked the item. A tag to set or add that does not
+ * exist in this organisation, or belongs to the other scope, answers 404, the same as an id
+ * that was never issued. A tag to remove is not checked: one that is unknown, of the other
+ * scope or of another organisation matches no row, so removing a tag deleted meanwhile is not
+ * an error. Answers whether a row of the join table was deleted or inserted.
  */
 export async function updateTags(
   tx: OrgTx,
   scope: TagScope,
   targetId: string,
   update: string[] | TagDelta,
-): Promise<void> {
+): Promise<boolean> {
   const join = TAG_JOIN[scope];
   const replace = Array.isArray(update);
   const add = replace ? update : update.add;
-  const named = replace ? update : [...add, ...update.remove];
-  if (named.length > 0) {
+  if (add.length > 0) {
     const known = await tx.query<{ n: string }>(
       `SELECT count(*) AS n FROM tag
        WHERE org_id = app_org_id() AND scope = $1 AND id = ANY($2::uuid[])`,
-      [scope, named],
+      [scope, add],
     );
-    if (bigintToNumber(known.rows[0]?.n ?? 0) !== named.length) throw notFound('The tag');
+    if (bigintToNumber(known.rows[0]?.n ?? 0) !== add.length) throw notFound('The tag');
   }
   const remove = replace ? sql`NOT (tag_id = ANY($2::uuid[]))` : sql`tag_id = ANY($2::uuid[])`;
-  await tx.query(
+  const deleted = await tx.query(
     `DELETE FROM ${join.table}
      WHERE ${join.target} = $1 AND org_id = app_org_id() AND ${remove}`,
     [targetId, replace ? update : update.remove],
   );
+  let inserted = 0;
   if (add.length > 0) {
-    await tx.query(
+    const result = await tx.query(
       `INSERT INTO ${join.table} (${join.target}, tag_id, org_id)
        SELECT $1, t.tag_id, app_org_id() FROM unnest($2::uuid[]) AS t(tag_id)
        ON CONFLICT DO NOTHING`,
       [targetId, add],
     );
+    inserted = result.rowCount ?? 0;
   }
-  if (!replace && add.length > 0) {
+  if (!replace && inserted > 0) {
     const count = await tx.query<{ n: string }>(
       `SELECT count(*) AS n FROM ${join.table} WHERE ${join.target} = $1 AND org_id = app_org_id()`,
       [targetId],
@@ -75,4 +78,5 @@ export async function updateTags(
       );
     }
   }
+  return (deleted.rowCount ?? 0) + inserted > 0;
 }

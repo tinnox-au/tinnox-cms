@@ -146,8 +146,10 @@ export type MediaUploadResponse = z.infer<typeof MediaUploadResponseSchema>;
  * - `defaultDurationMs`: images only, and within the configured image duration
  *   limits; the API answers 400 `validation_failed` otherwise.
  * - `folderId`: null moves the item to the root. An unknown folder answers 404.
- * - `tagIds`: the complete new set of media tags. Alternatively, `tagChanges` lists ids to add and remove. An unknown tag, or a tag of
- *   the display scope, answers 404.
+ * - `tagIds`: the complete new set of media tags. Alternatively, `tagChanges` lists ids to
+ *   add and remove. An unknown tag to set or add, or one of the display scope, answers 404; a
+ *   tag to remove that is unknown matches nothing. A patch of tags alone that changes no tag
+ *   writes nothing and no audit row.
  * - `availableFrom` and `availableUntil`: sent together; null removes that side
  *   of the window; from must be before until when both are set.
  */
