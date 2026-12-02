@@ -1274,8 +1274,8 @@
           "title": "[S24] the sign-out catch-all says what happened, in its answer and its log line (CX-01)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "39aa5ccec5c4fa79c3ed61e974d590fbe8328fa482734f469a3fd7dc039b92a1"
+      "failedOn": "2026-12-02",
+      "digest": "89cf59a10ec850d87ad7f839c4859ca7843cb89e406a7803b6d96f0142e617ad"
     },
     {
       "id": "media-head-size-lost",

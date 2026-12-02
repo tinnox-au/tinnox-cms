@@ -457,11 +457,12 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
    * token the fallback got back, as after any sign-out; and the 401 of a session that is no
    * longer live when another request had ended it (Michael, 29 Nov 2026). Every other failure
    * keeps the answer it had.
-   * A 500 there ends the local session and leaves the provider's live: residual RES-35 in
+   * A 500 after the fallback ends the local session leaves the provider's live: residual RES-35 in
    * docs/security/controls.json.
    */
   async function afterFailedSignOut(
     request: FastifyRequest,
+    reply: FastifyReply,
     session: Pick<OperatorSession, 'idHash' | 'membershipId' | 'orgId'>,
     error: unknown,
     failed: { readonly unconfirmed: boolean; readonly lockTimeout: boolean },
@@ -480,6 +481,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         return { found: 'failed' as const };
       },
     );
+    // Keep the browser credential for a retry while the session may still be live.
+    if (fallback.found !== 'failed') clearSessionCookie(ctx, reply);
     switch (fallback.found) {
       case 'ended':
         request.log.error(
@@ -511,8 +514,6 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     { config: authRateLimit, preHandler: requireOperator(ctx) },
     async (request, reply): Promise<LogoutResponse> => {
       const session = operatorOf(request);
-      // The browser forgets the session whatever happens next.
-      clearSessionCookie(ctx, reply);
       // One transaction: the revocation and its audit event commit together.
       const statement = routeStatement(request);
       const first = await settle(
@@ -538,10 +539,11 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       let revoked;
       switch (first.end) {
         case 'committed':
+          clearSessionCookie(ctx, reply);
           revoked = first.value;
           break;
         case 'rolled_back': {
-          const after = await afterFailedSignOut(request, session, first.error, {
+          const after = await afterFailedSignOut(request, reply, session, first.error, {
             unconfirmed: false,
             lockTimeout: isLockTimeout(first.failure),
           });
@@ -549,7 +551,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
           throw after.error;
         }
         case 'unknown': {
-          const after = await afterFailedSignOut(request, session, first.unconfirmed, {
+          const after = await afterFailedSignOut(request, reply, session, first.unconfirmed, {
             unconfirmed: true,
             lockTimeout: false,
           });

@@ -1553,44 +1553,45 @@ describe('[S24] the sign-out catch-all says what happened, in its answer and its
     expectLinesName(from, leaving);
   });
 
-  // The one real wait of lock_timeout kept among these cases: the fallback's, which the harness
-  // cannot reach (above). The guard's lookup below waits for real too, for the same reason.
-  // The cookie is cleared before the transaction, so the retry this 503 invites answers 401
-  // (SEC-6 of the review of 2026-11-29): residual RES-41 in docs/security/controls.json.
-  it('a lock timeout, and the fallback times out too: 503 service_unavailable with retry-after 2, as every other write answers a lock timeout; the session is still live and the log line says it may be (RES-41)', async () => {
-    const leaving = await signedIn('Stella Still-Active');
-    const mark = await newestAuditRow();
-    const from = logs.lines.length;
-    const held = faults.hold(AT_REVOKE);
-    const fault = faults.arm({ mode: 'lock-timeout', at: AT_REVOKE });
-    const signingOut = leaving.signOut();
-    await reachedBefore(held, signingOut, 'the sign-out');
-    let response: Response | undefined;
-    await whileSessionRowIsHeld(leaving.idHash, async () => {
-      held.release();
-      expect((await fault.delivered).sqlstate).toBe('55P03');
-      // The row is not let go while the route runs: the fallback waits out lock_timeout (5 s).
-      response = await signingOut;
-    });
-    if (response === undefined) throw new Error('no answer');
-    expect(response.headers.get('retry-after')).toBe('2');
-    await expectError(response, 'service_unavailable');
-    expect(await leaving.live()).toBe(1);
-    expect(await auditRowsAfter(mark)).toEqual([]);
-    expect(signOutLines(from)).toEqual([
-      '50 sign-out could not end the session either',
-      `50 ${STILL_ACTIVE}`,
-    ]);
-    expectLinesName(from, leaving);
-    // PINNED, a finding (Low): the browser's cookie is cleared before the transaction, in every
-    // case, so this browser cannot "try again", although the session is still live on the
-    // server until it expires or is ended some other way.
-    expect(setCookie(response, t.config.sessionCookieName)).toBe('');
-    const still = (await (await leaving.session.fetch('/api/session')).json()) as {
-      authenticated: boolean;
-    };
-    expect(still.authenticated).toBe(true);
-  });
+  it.each([
+    { mode: 'lock-timeout', sqlstate: '55P03', code: 'service_unavailable', retryAfter: '2' },
+    { mode: 'database-error', sqlstate: '23001', code: 'internal_error', retryAfter: null },
+  ] as const)(
+    'keeps the browser cookie after $mode and a failed fallback so a retry can end the live session',
+    async ({ mode, sqlstate, code, retryAfter }) => {
+      const leaving = await signedIn(`Still active after ${mode}`);
+      const mark = await newestAuditRow();
+      const from = logs.lines.length;
+      const held = faults.hold(AT_REVOKE);
+      const fault = faults.arm(faultOf(mode, AT_REVOKE, undefined));
+      const signingOut = leaving.signOut();
+      await reachedBefore(held, signingOut, 'the sign-out');
+      let response: Response | undefined;
+      await whileSessionRowIsHeld(leaving.idHash, async () => {
+        held.release();
+        expect((await fault.delivered).sqlstate).toBe(sqlstate);
+        // The row is not let go while the route runs: the fallback waits out lock_timeout (5 s).
+        response = await signingOut;
+      });
+      if (response === undefined) throw new Error('no answer');
+      expect(response.headers.get('retry-after')).toBe(retryAfter);
+      await expectError(response, code);
+      expect(await leaving.live()).toBe(1);
+      expect(await auditRowsAfter(mark)).toEqual([]);
+      expect(signOutLines(from)).toEqual([
+        '50 sign-out could not end the session either',
+        `50 ${STILL_ACTIVE}`,
+      ]);
+      expectLinesName(from, leaving);
+      expect(setCookie(response, t.config.sessionCookieName)).toBeNull();
+      const retry = await leaving.signOut();
+      expect(retry.status).toBe(200);
+      expect(setCookie(retry, t.config.sessionCookieName)).toBe('');
+      expect(await leaving.live()).toBe(0);
+      expect(await auditRowsAfter(mark)).toEqual(['auth.logout:success']);
+      await expectError(await leaving.session.fetch('/api/displays'), 'unauthenticated');
+    },
+  );
 
   // PINNED, a finding (Low), not decided: the guard's session lookup records activity on the
   // session row (sec.session_by_id_hash), outside any transaction of the route. When another

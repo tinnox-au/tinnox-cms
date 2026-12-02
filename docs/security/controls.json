@@ -1543,35 +1543,13 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1600",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1601",
       "controls": [
         "B2.2"
       ],
       "guard": {
         "file": "apps/api/test/commit-outcome.integration.test.ts",
         "title": "pins: a request whose session row is held past lock_timeout at the session lookup answers 500 internal_error, before the route runs (RES-40)"
-      },
-      "reviewBy": "2027-02-26"
-    },
-    {
-      "findings": [
-        "RES-41"
-      ],
-      "reason": "Sign-out clears the cookie before its transaction, so the retry its 503 invites answers 401 and the session stays live until it idles out or is ended another way. Michael decides (SEC-6 of the group D review).",
-      "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
-      "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1559",
-      "controls": [
-        "B2.2",
-        "S24"
-      ],
-      "threats": [
-        "T10"
-      ],
-      "guard": {
-        "file": "apps/api/test/commit-outcome.integration.test.ts",
-        "title": "a lock timeout, and the fallback times out too: 503 service_unavailable with retry-after 2, as every other write answers a lock timeout; the session is still live and the log line says it may be (RES-41)"
       },
       "reviewBy": "2027-02-26"
     },
