@@ -2,7 +2,8 @@
 # shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
 # Fails the build when the file system does not match its variant (L4): the field build has
 # no SSH server, no mDNS responder, no Wi-Fi profile and no sudo grant; the test build has
-# key-only SSH with at least one key. Step 4 proves the field build with a port scan.
+# key-only SSH with at least one key. Step 4 proves the field build with a port scan. On both,
+# no automatic login and nothing that updates the bootloader by itself.
 #
 # The sudo program itself stays on the field build: rpi-eeprom needs raspi-utils, which needs
 # raspinfo, which needs sudo. What is checked is that nobody may use it.
@@ -30,6 +31,45 @@ for dir in "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system"; do
       fail "a getty unit or drop-in under ${dir#"$fs"} logs in automatically"
    fi
 done
+
+# Both builds: nothing updates the bootloader (EEPROM) without a person (README.md section 13).
+# rpi-image-gen's switch is off; rpi-eeprom-update.service is masked and wanted by nothing; nothing
+# started without a person names an EEPROM tool or installs packages; and no update is
+# staged at the top of the boot partition, where the ROM and the bootloader look for one.
+[[ ${IGconf_rpisec_eepromupd:-} == n ]] ||
+   fail "rpi-image-gen's bootloader update switch (rpisec.eepromupd) is not n"
+unit=rpi-eeprom-update.service
+[[ $(readlink "$fs/etc/systemd/system/$unit" || true) == /dev/null ]] || fail "$unit is not masked"
+wanted=$(find "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system" \
+   \( -path '*.wants/*' -o -path '*.requires/*' -o -path '*.upholds/*' \) -name 'rpi-eeprom-update*')
+[[ -z $wanted ]] || fail "$unit is enabled: ${wanted//$fs/}"
+# Where something started without a person lives: units, generators, cron, rc.local, udev
+# rules, kernel and NetworkManager hooks, and the script folders a unit may start (/usr/libexec,
+# /usr/local, /opt). grep -r skips the symbolic links it meets (the mask, the .wants links); the
+# package's own unit file is the one that may name the tool. Not seen: a script under /usr/bin
+# or /usr/sbin started by a unit, or a tool named in a computed form; a reviewer reads those.
+auto=("$fs/etc/systemd" "$fs/usr/lib/systemd" "$fs/usr/local" "$fs/usr/libexec" "$fs/opt"
+   "$fs"/etc/cron* "$fs/var/spool/cron" "$fs/etc/rc.local" "$fs/etc/kernel"
+   "$fs/etc/NetworkManager/dispatcher.d" "$fs/etc/udev" "$fs/usr/lib/udev")
+runs=$(grep -rlsE 'rpi-eeprom-(update|config|ab)|flashrom' "${auto[@]}" || true)
+runs=$(grep -vxF "$fs/usr/lib/systemd/system/$unit" <<< "$runs" || true)
+# flashrom's own udev rules only give its programmers' USB devices to a group; they run nothing.
+rules=$fs/usr/lib/udev/rules.d/60-flashrom.rules
+if [[ -f $rules ]] && ! grep -qE '(^|[,[:space:]])(RUN|PROGRAM|IMPORT)' "$rules"; then
+   runs=$(grep -vxF "$rules" <<< "$runs" || true)
+fi
+[[ -z $runs ]] || fail "something runs an EEPROM tool by itself: ${runs//$fs/}"
+for f in /usr/bin/unattended-upgrade /usr/libexec/packagekitd; do
+   [[ ! -e $fs$f ]] || fail "$f is installed: it installs packages by itself"
+done
+# A command line, not prose: comments and units' Description= and Documentation= lines are
+# left out (apt-daily-upgrade.timer's description reads "Daily apt upgrade and clean activities").
+installs=$(grep -rIsE '\<apt(-get)?([[:space:]]+-[^[:space:]]+)*[[:space:]]+(install|upgrade|full-upgrade|dist-upgrade)\>' \
+   "${auto[@]}" | grep -vE '^[^:]*:[[:space:]]*(#|Description=|Documentation=)' | cut -d: -f1 | sort -u || true)
+[[ -z $installs ]] || fail "something installs packages by itself: ${installs//$fs/}"
+staged=$(find "$fs/boot/firmware" -maxdepth 1 -type f \
+   \( -iname 'pieeprom*' -o -iname 'recovery*' -o -iname 'vl805*' \))
+[[ -z $staged ]] || fail "a bootloader update is staged on the boot partition: ${staged//$fs/}"
 
 case $IGconf_tinnox_variant in
    field)

@@ -176,6 +176,23 @@ docker run --rm --privileged --name "$container" \
       echo "Wi-Fi profiles (names only):"
       debugfs -R "ls /etc/NetworkManager/system-connections" "$root" 2>/dev/null \
         | tr -s " " "\n" | grep "\.nmconnection$" || echo "  none"
+      echo
+      # The image never updates the bootloader (README.md section 13): the updater unit masked and
+      # wanted by nothing, and no update staged where the bootloader looks for one (the top of
+      # the boot partition).
+      echo "== bootloader (EEPROM) updates"
+      units=$(mktemp -d)
+      debugfs -R "rdump /etc/systemd/system $units" "$root" > /dev/null 2>&1
+      if [ "$(readlink "$units/system/rpi-eeprom-update.service")" = /dev/null ]; then
+        echo "rpi-eeprom-update.service: masked"
+      else
+        echo "rpi-eeprom-update.service: not masked"
+      fi
+      wanted=$(cd "$units/system" && find . \( -path "*.wants/*" -o -path "*.requires/*" \) -name "rpi-eeprom-update*" | sed "s|^\./||")
+      echo "rpi-eeprom-update.service enabled by: ${wanted:-none}"
+      rm -rf "$units"
+      staged=$(mdir -i "$image@@$(start 0)" -/ -b :: | grep -iE "^::/(pieeprom|recovery|vl805)[^/]*$" || true)
+      echo "staged bootloader update on the boot partition: ${staged:-none}"
     } > /out/inspection.txt
     (cd /out && sha256sum "$(basename "$image")" > "$(basename "$image").sha256")
   ' &

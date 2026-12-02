@@ -30,3 +30,10 @@
 mmdebstrap:
   packages:
     - wpasupplicant
+  customize-hooks:
+    # No bootloader update without a person (README.md section 13). rpisec.eepromupd: n in
+    # tinnox-common.yaml leaves the unit disabled; the mask makes an enable by anything later
+    # (the rpi-eeprom package's postinst on an upgrade) do nothing. That postinst's
+    # `deb-systemd-helper unmask` removes only a mask deb-systemd-helper made itself.
+    # rpi-eeprom-update and rpi-eeprom-config stay, for a person to run.
+    - ln -sfn /dev/null "$1/etc/systemd/system/rpi-eeprom-update.service"
