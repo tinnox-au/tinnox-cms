@@ -117,15 +117,23 @@ docker run --rm --privileged --name "$container" \
   --volume "$staging:/out" \
   --env "VARIANT=$variant" \
   --env "OVERRIDES=$overrides" \
+  --env "OWNER=$(id -u):$(id -g)" \
   "$builder" bash -c '
     set -euo pipefail
     work=/work/$VARIANT
     # The tools rpi-image-gen builds for itself are kept between builds; the file system, the
     # image and its outputs never are, whether the build succeeds or not.
     clean() { rm -rf "$work"/chroot-* "$work"/image-* "$work"/deploy-*; }
+    # On Linux, what this container writes to /out belongs to root on the host. Hand it to whoever
+    # started the build, whether the build succeeds or not, so the host can restrict the test
+    # image and move or remove the files. Docker Desktop on a Mac maps the owner by itself.
+    finish() {
+      clean
+      chown -R "$OWNER" /out || echo "build.sh: could not hand /out to $OWNER" >&2
+    }
     mkdir -p "$work"
     clean
-    trap clean EXIT
+    trap finish EXIT
     # shellcheck disable=SC2086 # OVERRIDES is a list of key=value words without spaces
     ./rpi-image-gen build -S /opt/tinnox-recipe -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES
     # Nothing may come from PyPI (the Dockerfile makes pip index-free): its HTTP cache stays empty.
