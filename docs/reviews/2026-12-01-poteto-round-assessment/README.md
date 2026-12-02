@@ -5,7 +5,7 @@ Both reviewers worked read-only. The twenty-two merges under review end at [PR #
 
 ## Status
 
-This assessment is [docs-only PR #71](https://github.com/tinnox-au/tinnox-cms/pull/71). PRA-01 through PRA-06 are implemented on `fix/poteto-assessment`, unmerged to `main` at the time of this note. Branch head: `57a308bff94a3792fac532e73665e3f251db27db`. The commits, oldest first:
+This assessment is [docs-only PR #71](https://github.com/tinnox-au/tinnox-cms/pull/71). PRA-01 through PRA-06 are implemented on `fix/poteto-assessment`, unmerged to `main` at the time of this note. Branch head: `7c03fd73ae3b10af5acfca75a1c9ddb285fe13e4`. The commits, oldest first:
 
 - `a73a509ee76c0235ccc71fdd0aec8b5a24396994` fix(PRA-01): apply bulk tag edits to the locked item
 - `83192cac72faad7bbf1921b0c624348feb228a7d` fix(PRA-02): guide unconfirmed players through pairing again
@@ -13,6 +13,10 @@ This assessment is [docs-only PR #71](https://github.com/tinnox-au/tinnox-cms/pu
 - `be60e61f67226cc03502cf333d8a903483530d9c` fix(PRA-04): report stated upload refusals accurately
 - `773eef73aa33f11268ece9dd010e3b5d1b8eaf45` fix(PRA-05): show editedFrom in the draft-save diagnostic
 - `57a308bff94a3792fac532e73665e3f251db27db` fix(PRA-06): stagger control and residual review deadlines
+- `1fda5a7933fd729e8a29c0c92bb41abaa7a5c815` docs(PRA-07..09): release notes for the Poteto fixes
+- `688e28dfed42063f678bb55f4a966bb3733f16bf` fix(PRA-03, PRA-04): sign-out comment reads; a refused upload keeps Retry-After
+- `8630bc6548ec50cba7eaee5b645668a27b0c6d69` fix(PRA-01): a tag change that changes nothing writes no audit row; removing an unknown tag does nothing
+- `7c03fd73ae3b10af5acfca75a1c9ddb285fe13e4` fix(PRA-06): review dates in four batches by area, none brought forward
 
 PRA-02 uses the narrower recovery in SEC-8 / D9. Collection stays single-use. Only the token hash is stored, so a later poll cannot recover the token. After a lost response to the collecting poll, a later poll reports `consumed`. The API and player tell the operator to pair the same screen again, and the player requests a fresh code. PRA-07 through PRA-09 remain release and operator steps outside those six commits.
 
@@ -58,6 +62,20 @@ The overwrite window may have started earlier. Before #66, Alerts already diffed
 | PRA-04 | Low | An upload 503 `service_unavailable` is treated as an unknown outcome | `apps/portal/src/api/upload.ts:94` |
 | PRA-05 | Low | The lint message still says `base` instead of `editedFrom`, and can teach the PATCH overwrite again | `scripts/eslint-rules/no-write-outside-draft-save.ts:74`, `no-write-outside-draft-save.test.ts:21` (existing pin to update) |
 | PRA-06 | Medium | 103 entries fall overdue from 00:00 UTC on 27 February (11:00 Melbourne). On the same UTC clock, S6 turns the job red from 13 February and B15 from 22 February 2027. A residual's `reviewBy` may be set at most 90 days ahead | `docs/security/controls.json` (S6 at `:281`), `scripts/lib/controls-check.ts:981` |
+
+**Outcomes.** The fixes are on `fix/poteto-assessment`, unmerged to `main` at the time of this note.
+
+| ID | Reviewers | Our severity | Outcome |
+|---|---|---|---|
+| PRA-01 | Medium | Medium | Fixed in `apps/api/src/tags.ts` and the tags dialog: a save sends the tags to add and remove, applied under the item's lock |
+| PRA-02 | Medium | Low | Fixed in `apps/player-web/src/app.ts` and the route comment: the player says it received no registration and asks for pairing with the new code |
+| PRA-03 | Medium | Low | Fixed in `apps/api/src/routes/auth.ts`: the cookie is cleared once the session has ended |
+| PRA-04 | Low | Low | Fixed in `apps/portal/src/api/upload.ts`: a stated API refusal is reported as refused |
+| PRA-05 | Low | Low | Fixed in the lint message and its pinned test |
+| PRA-06 | Medium | Medium | Fixed in `docs/security/controls.json`: the residuals of 26 February are reviewed by area on four dates |
+| PRA-07 | Rollout check | Rollout check | Fixed in section 8.1 of `docs/security/operations-and-release-checklist.md` |
+| PRA-08 | Rollout check | Rollout check | Fixed in section 8.1 of `docs/security/operations-and-release-checklist.md` |
+| PRA-09 | Rollout check | Rollout check | Fixed in section 8.1 of `docs/security/operations-and-release-checklist.md` |
 
 ## Rollout traps
 
