@@ -5,7 +5,8 @@
 #   infra/player-image/build.sh field
 #
 # test   key-only SSH for the public key TINNOX_SSH_PUBKEY names (required), mDNS, and a
-#        Wi-Fi profile from TINNOX_WIFI_FILE (default: local/wifi.env here, if it exists).
+#        Wi-Fi profile from TINNOX_WIFI_FILE (default: local/wifi.env here, if it exists;
+#        `none` for no profile whatever local/wifi.env holds, as ci.sh builds).
 # field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant.
 # TINNOX_HOSTNAME sets the host name (default tinnox-player).
 #
@@ -15,7 +16,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 64
 }
 
@@ -85,7 +86,9 @@ if [ "$variant" = test ]; then
   overrides="$overrides IGconf_ssh_pubkey_user1=/run/tinnox-input/authorized_keys"
 
   wifi=${TINNOX_WIFI_FILE:-$here/local/wifi.env}
-  if [ -f "$wifi" ]; then
+  if [ "$wifi" = none ]; then
+    echo "build.sh: TINNOX_WIFI_FILE=none: the image will have Ethernet only"
+  elif [ -f "$wifi" ]; then
     cp "$wifi" "$inputs/wifi.env"
     overrides="$overrides IGconf_tinnox_wifi_file=/run/tinnox-input/wifi.env"
     echo "build.sh: Wi-Fi profile from $wifi"
@@ -114,15 +117,23 @@ docker run --rm --privileged --name "$container" \
   --volume "$staging:/out" \
   --env "VARIANT=$variant" \
   --env "OVERRIDES=$overrides" \
+  --env "OWNER=$(id -u):$(id -g)" \
   "$builder" bash -c '
     set -euo pipefail
     work=/work/$VARIANT
     # The tools rpi-image-gen builds for itself are kept between builds; the file system, the
     # image and its outputs never are, whether the build succeeds or not.
     clean() { rm -rf "$work"/chroot-* "$work"/image-* "$work"/deploy-*; }
+    # On Linux, what this container writes to /out belongs to root on the host. Hand it to whoever
+    # started the build, whether the build succeeds or not, so the host can restrict the test
+    # image and move or remove the files. Docker Desktop on a Mac maps the owner by itself.
+    finish() {
+      clean
+      chown -R "$OWNER" /out || echo "build.sh: could not hand /out to $OWNER" >&2
+    }
     mkdir -p "$work"
     clean
-    trap clean EXIT
+    trap finish EXIT
     # shellcheck disable=SC2086 # OVERRIDES is a list of key=value words without spaces
     ./rpi-image-gen build -S /opt/tinnox-recipe -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES
     # Nothing may come from PyPI (the Dockerfile makes pip index-free): its HTTP cache stays empty.
