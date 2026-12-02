@@ -1,6 +1,6 @@
 // The page's alive report (docs/linux-player-build-plan.md, step 9): POST /local/alive records
-// the time and the coarse state, and GET /local/health shows them. The watchdog that acts on them
-// is step 12.
+// the time and the coarse state, and GET /local/health shows them. The watchdog (step 12) hears of
+// each accepted report, and of nothing else.
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,12 +31,18 @@ describe('the alive report', () => {
   let server: RunningSupervisor;
   let clocks: ReturnType<typeof manualClocks>;
   let captured: CapturedLog;
+  /** The reports the watchdog heard of. */
+  let heard: number;
 
   beforeEach(async () => {
     dir = await mkdtemp(join(tmpdir(), 'supervisor-alive-'));
     clocks = manualClocks();
     captured = captureLog();
     const alive = new AliveTracker(clocks);
+    heard = 0;
+    alive.onReport(() => {
+      heard += 1;
+    });
     server = await startSupervisorServer({
       host: '127.0.0.1',
       port: 0,
@@ -126,6 +132,7 @@ describe('the alive report', () => {
     const response = await report('{"state":"playing"}', withoutHeader);
     expect(response.status).toBe(403);
     expect(await health()).toEqual({ status: 'ok', alive: null });
+    expect(heard).toBe(0);
   });
 
   it('refuses a report from another origin', async () => {
@@ -136,10 +143,20 @@ describe('the alive report', () => {
     ]);
     expect(response.status).toBe(403);
     expect(await health()).toEqual({ status: 'ok', alive: null });
+    expect(heard).toBe(0);
   });
 
   it('refuses a body larger than a report needs', async () => {
     const response = await report(JSON.stringify({ state: 'playing', pad: 'x'.repeat(2_000) }));
     expect(response.status).toBe(413);
+    expect(heard).toBe(0);
+  });
+
+  it('tells the watchdog of each accepted report, and of no refused one', async () => {
+    expect((await report('{"state":"playing"}')).status).toBe(200);
+    expect((await report('{"state":"playing"}')).status).toBe(200);
+    expect((await report('{"state":"dancing"}')).status).toBe(400);
+    expect((await report('not json')).status).toBe(400);
+    expect(heard).toBe(2);
   });
 });

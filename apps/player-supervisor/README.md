@@ -31,6 +31,9 @@ Read once from the environment at start (`src/config.ts`). A wrong value stops t
 | `TINNOX_SUPERVISOR_PORT` | `7421` | The port on `127.0.0.1` |
 | `TINNOX_SUPERVISOR_HOST` | `127.0.0.1` | Only `127.0.0.1` is accepted; any other value stops the supervisor |
 | `TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES` | `1073741824` (1 GiB) | The free space the media files must leave on the data partition, for the state file, the log and the browser profile. A whole number of bytes |
+| `TINNOX_SUPERVISOR_LOG_DIR` | `log` in the data directory | Absolute path of the persistent log's directory (the watchdog, below). Made with mode 0700 if it is missing; one that cannot be made does not stop the supervisor. It must not be the bundle directory, inside it or around it |
+| `TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND` | unset: off | The command the watchdog runs to restart the browser, as a JSON array of strings: an absolute program, then at most 15 arguments, for example `["/usr/bin/systemctl","restart","tinnox-kiosk.service"]`. Unset, the watchdog restarts nothing and logs what it would have done |
+| `TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND` | unset: off | The same for a device restart, for example `["/usr/bin/systemctl","reboot"]`. Refused without the browser command: the ladder would count three browser restarts that never ran and restart the device at the fourth silence |
 
 ## The player state
 
@@ -103,7 +106,39 @@ Every other answer is a JSON object `{"error":"<code>"}`: `invalid_request` (400
 
 ## The alive report
 
-The device player sends `POST /local/alive` with `{"state":"<phase>"}` every 10 seconds (`ALIVE_INTERVAL_MS` of `@tinnox/player-state/alive-route`); the state is one of the player's phases (`ALIVE_STATES`). The route is behind every refusal above, the local header included. The supervisor keeps the last report in memory only (`src/alive.ts`), writes a `player_state` log line when the state changes, and shows the report in the health answer: `{"status":"ok","alive":{"state":"playing","at":"<time>","ageMs":<n>}}`, where `at` is its wall clock and `ageMs` is measured on its monotonic clock. The health answer is the one route reachable without the local header, so it shows this coarse state and time and nothing about the registration or the content. Nothing acts on the report yet: the watchdog is step 12 of the plan.
+The device player sends `POST /local/alive` with `{"state":"<phase>"}` every 10 seconds (`ALIVE_INTERVAL_MS` of `@tinnox/player-state/alive-route`); the state is one of the player's phases (`ALIVE_STATES`). The route is behind every refusal above, the local header included. The supervisor keeps the last report in memory only (`src/alive.ts`), writes a `player_state` log line when the state changes, and shows the report in the health answer: `{"status":"ok","alive":{"state":"playing","at":"<time>","ageMs":<n>}}`, where `at` is its wall clock and `ageMs` is measured on its monotonic clock. The health answer is the one route reachable without the local header, so it shows this coarse state and time and nothing about the registration or the content. Each accepted report also reaches the watchdog (below); a refused one does not.
+
+## The watchdog
+
+Step 12 of the plan, acceptance test OFF-08 (`src/watchdog.ts`). It acts on the page's alive reports and on nothing else the page sends: no route, header or body changes it, and the reports sit behind every refusal of `src/guard.ts`.
+
+**The ladder.** Times are on the supervisor's monotonic clock, never the wall clock.
+
+| When | What the watchdog does |
+|---|---|
+| The watchdog starts (after the state and media directories are open), or a restart it asked for has settled | Gives the browser 120 s (`START_GRACE_MS`) before a missing report counts. The first report of a run is never counted from the boot, the process start or a wall-clock time |
+| No report for 60 s (`SILENCE_MS`), once the grace is over | Restarts the browser (`watchdog_silence`, then `watchdog_browser_restart`) |
+| A silence after three browser restarts in ten minutes, while armed | Disarms, writes the disarm to the data partition and waits for it, writes the `watchdog_device_restart` line and waits for it (at most 5 s), then restarts the device |
+| The same while not armed, or when the disarm cannot be written within 5 s | Restarts the browser instead, with `deviceRestartHeld: "not_armed"` or `"store_failed"` on the line |
+| An hour of reports with no gap of 60 s, in one run of the supervisor (`REARM_MS`) | Arms again and writes it (`watchdog_rearmed`; `watchdog_rearm_failed` when the write fails, and it tries again after another hour) |
+
+A frozen page's restart is asked 60 s after its last report (the tick adds up to 1 s), so 50 to 61 s after it froze, or at the end of the 120 s grace if it froze inside it; how long Chromium then takes to show the player again is measured on the device (the freeze test). The device run of that test (OFF-08) needs the ladder armed first: the player plays for an hour since its last boot, with no gap of 60 s in its reports, before the renderer is frozen; earlier, the watchdog only ever restarts the browser (`deviceRestartHeld: "not_armed"`).
+
+**The bound.** The watchdog asks for at most one device restart per re-arm, and a re-arm needs an hour of alive reports with no silence, in one run of the supervisor. So between two device restarts it asks for, the player has reported for at least an hour, and a device that has never done so (a new one included) is never restarted by it: on a device that never reaches an hour of reports, the ladder only ever restarts the browser. `src/watchdog.test.ts` drives 24 random days of frozen, flaky, healthy and fatal pages, failing and half-failing writes of the flag, damaged and deleted flags, failing restart commands, and restarts of the supervisor and the device, and checks the bound at every device restart.
+
+**The armed flag.** `watchdog/ladder.json` in the data directory, beside `state/`, written as the state file is (a temporary file, synced, renamed, the directory synced; mode 0600, directory 0700). Only the exact armed file reads as armed: a missing file, a file that does not parse, and any other content read as not armed, so a lost or damaged flag gives fewer device restarts, never more. It has no lock: like the state file, it needs one supervisor per data directory (R7-5), or two could each spend the same arming on a device restart. It holds no time. Writes are applied in the order asked, so a slow write of "armed" never lands after a later "disarmed". The limit: a storage that loses a synced write in a power cut could bring back an "armed" flag the ladder had just replaced; that is the storage question of T4, as for the state file.
+
+**N2, a page on a fatal screen.** It sends one `booting` report and then nothing, by design (`PlayerPlatform.start`). The watchdog restarts its browser about every two minutes for as long as it lasts, and logs each restart; after the one device restart it may have spent, it holds every further one (`deviceRestartHeld: "not_armed"`), because such a page never reports for an hour. The browser restarts go on at the same pace: nothing backs them off.
+
+**The actions.** Each is the configured argv run with `execFile`: no shell, an empty environment, the output buffered up to 64 KiB and never read (`src/restart-command.ts`, the one file of the supervisor that lint lets start a process, and only through `execFile`). Nothing the page sent is ever part of a command. The watchdog does not wait for a command; one still running after 30 s is killed, a second ask while one runs is refused as `busy`, and a command that fails writes `watchdog_action_failed` with `reason` (`exit`, `signal`, `timeout`, `output` for one killed for writing more than 64 KiB, `spawn`, `busy`) and the exit code, signal or system code. None of this stops the watchdog or the server. Unset, an action is off: the watchdog runs the same ladder, writes `"action":"off"` on each restart line and runs nothing. That is the default for a laptop, the tests and the end-to-end run in CI.
+
+**The persistent log.** `watchdog.log` in the log directory: one JSON object per line with `time` (wall clock), `elapsedMs` (monotonic clock of this run: it starts again at each boot) and the event's fields, which are short codes and numbers; never a token, a registration, a path or content. Each line is synced. After the file is opened (it may be new) or rotated, the directory is synced once too, so the new file's name survives a power cut with its first line. Before a line would take the file past 256 KiB it is renamed to `watchdog.log.1` (replacing the one before), so the log never holds more than about 512 KiB. Every event also goes to the journal. A log that cannot be written stops nothing: the trouble is written once to the journal (`watchdog_log_failed` with the system's code, `watchdog_log_recovered` when a line succeeds again). Events: `watchdog_started` (with `armed` and why not), `watchdog_silence`, `watchdog_browser_restart`, `watchdog_device_restart`, `watchdog_rearmed`, `watchdog_rearm_failed`, `watchdog_action_failed`, `watchdog_stopped`.
+
+**At a stop.** The watchdog stops first: its timer ends and it decides nothing more, so a page whose reports fail while the server closes is not restarted. A restart already decided but not yet asked (one waiting for the disarm or its line) is cancelled; a disarm already written stays, which only means fewer device restarts. That takes no time, so the port is released as soon as before (finding R7-5 is unchanged: a supervisor must still not start on the same data directory until the one before it has exited). The last lines are written after the state file is closed, before `stopped`; the wait for them is bounded at 5 s, and a log still stuck after that writes `watchdog_log_close_timed_out`, then `stopped`, and the process exits without it.
+
+**What step 11 must wire.** The two commands in the supervisor unit's environment, for example `TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND=["/usr/bin/systemctl","restart","<kiosk unit>"]` and `TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND=["/usr/bin/systemctl","reboot"]`, and the permission for the supervisor's user to run exactly those two (a polkit rule for `org.freedesktop.systemd1.manage-units` limited to the kiosk unit and the restart verb, and `org.freedesktop.login1.reboot`, or a sudoers line naming the two exact commands, then with `/usr/bin/sudo` as the program). The kiosk unit's stop timeout should be short, so a restart of a frozen Chromium settles well inside the 30 s a command may run. `TINNOX_SUPERVISOR_LOG_DIR` on the persistent log directory of step 4, if it is not `log` in the data directory.
+
+**Not built.** OFF-08 ends with "raises an alert": the server learns of a restart only through heartbeat version 2, which is deferred to phase 4 (plan section 2.5), so the watchdog raises none; a person reads the persistent log. The health answer does not show the ladder's state.
 
 ## Run it against a built player bundle
 
@@ -121,7 +156,7 @@ For the device's own player, serve its build instead: `npm run build:device -w @
 
 Then open http://127.0.0.1:7421/. `curl http://127.0.0.1:7421/local/health` answers `{"status":"ok","alive":null}` until the page has reported; `curl -H 'Host: localhost:7421' http://127.0.0.1:7421/` is refused with 421.
 
-The supervisor writes one JSON object per line to stdout (`src/log.ts`): the route's name, the status and a refusal's code, never a URL, a header value or a body. `SIGTERM` or `SIGINT` stops it after open requests finish (at most five seconds).
+The supervisor writes one JSON object per line to stdout (`src/log.ts`): the route's name, the status and a refusal's code, never a URL, a header value or a body. `SIGTERM` or `SIGINT` stops it after open requests finish (at most five seconds). With no restart command configured, the watchdog writes its events to `log/watchdog.log` in the data directory and restarts nothing.
 
 ## Tests
 
@@ -133,6 +168,8 @@ The state file has four test files:
 - `src/state-routes.test.ts` runs the same contract through real HTTP requests, and sends every refused request to every state route.
 - `src/state-file.fault.test.ts` stops a write, and fails it, at every step of the protocol and checks that the next start reads the old state or the new one.
 - `src/state-file.kill.test.ts` kills a writing child process (`src/state-kill.test-support.ts`) with `SIGKILL` at random moments and checks after each kill that the state file parses and holds the last change the child was told was stored or the one after it. `npm test` kills 200 times, which keeps the unit run short. The plan's full count (step 7: 1,000 killed writes) is `npm run test:state-kills` from the repository root, which is `TINNOX_STATE_KILLS=1000 npx vitest run --project unit apps/player-supervisor/src/state-file.kill.test.ts` (about half a minute on a laptop). No CI job runs the full count: run it by hand after a change to `src/state-file.ts` or `src/file-state-store.ts`, and write the run down here. Last run: 1 December 2026, on a macOS laptop (APFS), after the review fixes to both files: 1,000 kills, passed in 24 seconds.
+
+The watchdog has four: `src/watchdog.test.ts` (the ladder on a fake clock, the watchdog with its store, actions and log held in memory, and the random runs of the bound), `src/watchdog-store.test.ts` (the flag on disk), `src/event-log.test.ts` (the persistent log, its bound and its failures) and `src/restart-command.test.ts` (the commands, run as Node with a short script: no test restarts anything).
 
 The media files have three:
 
