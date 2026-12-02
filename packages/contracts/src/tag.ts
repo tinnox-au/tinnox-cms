@@ -93,3 +93,16 @@ export const TagIdsInputSchema = TagIdsSchema.refine(
   { message: 'a tag may be listed only once' },
 );
 export type TagIds = z.infer<typeof TagIdsSchema>;
+
+/** A PATCH may replace the whole set or apply just the operator's choices. */
+export const TagChangesSchema = z
+  .object({ add: TagIdsInputSchema, remove: TagIdsInputSchema })
+  .strict()
+  .refine(
+    ({ add, remove }) => {
+      const ids = [...add, ...remove];
+      return ids.length > 0 && new Set(ids.map((id) => id.toLowerCase())).size === ids.length;
+    },
+    { message: 'choose at least one tag and give each tag only one action' },
+  );
+export type TagDelta = z.infer<typeof TagChangesSchema>;

@@ -33,7 +33,7 @@ import { MEDIA_COLUMNS, toMediaDto, usedBytes, type MediaRow } from '../media/ro
 import { serveObject } from '../media/serve.ts';
 import { sniffMediaType } from '../media/sniff.ts';
 import { displayNameFromUpload } from '../media/upload-name.ts';
-import { replaceTags, UNKNOWN_TAG } from '../tags.ts';
+import { updateTags, UNKNOWN_TAG } from '../tags.ts';
 
 /** The folder or a tag of a media change was deleted between the check and the write. */
 const FOLDER_OR_TAG_GONE = {
@@ -409,7 +409,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
             [id, patch.availableFrom, patch.availableUntil ?? null],
           );
         }
-        if (patch.tagIds !== undefined) await replaceTags(tx, 'media', id, patch.tagIds);
+        const tags = patch.tagIds ?? patch.tagChanges;
+        if (tags !== undefined) await updateTags(tx, 'media', id, tags);
 
         const row = await loadMediaRow(tx, id);
         if (row === null) throw new Error('updated media item is not visible');

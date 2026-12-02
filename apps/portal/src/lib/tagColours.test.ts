@@ -1,7 +1,7 @@
 import { TAG_COLOURS, type TagColour, type TagDto } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  applyTagChanges,
+  tagDeltaForItem,
   findTagByName,
   matchesTagFilter,
   MAX_TAGS_PER_ITEM,
@@ -162,20 +162,24 @@ describe('editing the tags of several items', () => {
     expect(NO_TAG_CHANGES.remove.size).toBe(0);
   });
 
-  it('builds the complete new tag list of each item and leaves untouched tags alone', () => {
+  it('sends the chosen additions and removals without reading the item for a bounded edit', async () => {
     const changes: TagChanges = { add: new Set([PROMO.id]), remove: new Set([FOYER.id]) };
-    expect(lists.map((current) => applyTagChanges(current, changes))).toEqual([
-      [PROMO.id],
-      [PROMO.id],
-      [AISLE.id, PROMO.id],
-    ]);
+    expect(
+      await tagDeltaForItem(changes, () => Promise.reject(new Error('unexpected read'))),
+    ).toEqual({
+      add: [PROMO.id],
+      remove: [FOYER.id],
+    });
   });
 
-  it('answers null for an item the changes do not touch, so no request is sent for it', () => {
-    const changes: TagChanges = { add: new Set([FOYER.id]), remove: new Set([AISLE2.id]) };
-    expect(applyTagChanges([FOYER.id, PROMO.id], changes)).toBeNull();
-    expect(applyTagChanges([FOYER.id], NO_TAG_CHANGES)).toBeNull();
-    expect(applyTagChanges([], NO_TAG_CHANGES)).toBeNull();
+  it('limits a large bulk removal to each item’s live tags on every attempt', async () => {
+    const ids = Array.from({ length: MAX_TAGS_PER_ITEM + 1 }, (_, n) => String(n));
+    const changes: TagChanges = { add: new Set(), remove: new Set(ids) };
+    let tagIds = ['1', 'kept'];
+    const readItem = () => Promise.resolve({ tagIds });
+    expect(await tagDeltaForItem(changes, readItem)).toEqual({ add: [], remove: ['1'] });
+    tagIds = ['kept', '50'];
+    expect(await tagDeltaForItem(changes, readItem)).toEqual({ add: [], remove: ['50'] });
   });
 
   it('knows the limit of tags on one item', () => {

@@ -5,13 +5,14 @@ import {
   TagNameSchema,
   type TagColour,
   type TagDto,
+  type TagDelta,
 } from '@tinnox/contracts';
 import { matchesSearch } from './listView.ts';
 
 /**
  * Tags as the portal shows and edits them: colour names, ordering, lookups, the "+N" summary
  * of a row, searching the picker, and the arithmetic of editing the tags of several items at
- * once. Pure functions, no DOM.
+ * once.
  */
 
 /** The colour names an operator reads next to the swatches. */
@@ -208,21 +209,18 @@ export function toggleTagChange(
 }
 
 /**
- * The new complete tag list of one item, or null when the changes leave it as it is (no
- * request is needed). The order of the kept tags does not change; added tags go last.
+ * An item can carry at most 50 tags, but a selection can span many more. For a
+ * larger removal, read just this item's live tags to bound its PATCH payload.
  */
-export function applyTagChanges(current: readonly string[], changes: TagChanges): string[] | null {
-  const next = current.filter((id) => !changes.remove.has(id));
-  const carried = new Set(next);
-  for (const id of changes.add) {
-    if (!carried.has(id)) {
-      carried.add(id);
-      next.push(id);
-    }
-  }
-  const unchanged =
-    next.length === current.length && next.every((id, index) => id === current[index]);
-  return unchanged ? null : next;
+export async function tagDeltaForItem(
+  changes: TagChanges,
+  readItem: () => Promise<{ readonly tagIds: readonly string[] }>,
+): Promise<TagDelta> {
+  const remove =
+    changes.remove.size <= ABSOLUTE.maxTagsPerItem
+      ? [...changes.remove]
+      : (await readItem()).tagIds.filter((id) => changes.remove.has(id));
+  return { add: [...changes.add], remove };
 }
 
 /** The most tags one item may carry. */

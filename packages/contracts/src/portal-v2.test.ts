@@ -318,6 +318,14 @@ describe('tags', () => {
     const lower = '00000000-0000-4000-8000-00000000000a';
     expect(ok(TagIdsInputSchema, [lower, lower.toUpperCase()])).toBe(false);
     expect(ok(TagIdsInputSchema, ['summer-sale'])).toBe(false);
+    for (const schema of [MediaPatchSchema, DisplayPatchSchema]) {
+      expect(ok(schema, { tagChanges: { add: [U(1)], remove: [] } })).toBe(true);
+      expect(ok(schema, { tagChanges: { add: [lower], remove: [lower.toUpperCase()] } })).toBe(
+        false,
+      );
+      expect(ok(schema, { tagChanges: { add: [], remove: [] } })).toBe(false);
+      expect(ok(schema, { tagIds: [], tagChanges: { add: [U(1)], remove: [] } })).toBe(false);
+    }
     expect(ok(TagIdSchema, U(1))).toBe(true);
     expect(ok(FolderIdSchema, 'folder-1')).toBe(false);
   });

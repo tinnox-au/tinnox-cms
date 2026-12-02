@@ -4,7 +4,7 @@ import { isRoleRefusal } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { useAtOpening, useOpening } from '../../hooks/useOpening.ts';
-import { bulkWords, isWriteUnconfirmed } from '../../lib/writeFailure.ts';
+import { isWriteUnconfirmed } from '../../lib/writeFailure.ts';
 import { patchOf, sendChanges } from '../../lib/patchOf.ts';
 import {
   bulkFailureTitle,
@@ -14,9 +14,9 @@ import {
   type BulkOutcome,
 } from '../../lib/bulkOutcome.ts';
 import {
-  applyTagChanges,
   NO_TAG_CHANGES,
   tagCoverage,
+  tagDeltaForItem,
   tagStateWithChanges,
   toggleTagChange,
   type TagChanges,
@@ -56,14 +56,7 @@ export interface TagsDialogProps {
   readonly testId?: string;
 }
 
-interface Job {
-  readonly item: TagsDialogItem;
-  readonly tagIds: readonly string[];
-  /** For the failure list. */
-  readonly name: string;
-}
-
-type TagsOutcome = BulkOutcome<Job, unknown>;
+type TagsOutcome = BulkOutcome<TagsDialogItem, unknown>;
 
 /** A run in which some items were not saved: they are listed, with "Try again" for them. */
 interface FailedRun {
@@ -80,7 +73,7 @@ interface TagsDraft {
 
 /** What one press of "Save tags" or "Try again" sends. */
 interface TagsRun {
-  readonly jobs: readonly Job[];
+  readonly jobs: readonly TagsDialogItem[];
   /** The run whose failed items are tried again; null for a first run. */
   readonly earlier: TagsOutcome | null;
 }
@@ -101,20 +94,9 @@ const hasChanges = (draft: TagsDraft) => draft.changes.add.size + draft.changes.
 
 const NOUNS: { readonly [K in TagScope]: string } = { media: 'file', display: 'screen' };
 
-/** What else happened in a run that had failures: what was saved and what needed no change. */
-function failureNote(doneCount: number, untouchedCount: number, noun: string): string {
-  const parts: string[] = [];
-  if (doneCount > 0)
-    parts.push(`${countOf(doneCount, noun)} ${doneCount === 1 ? 'was' : 'were'} updated`);
-  if (untouchedCount > 0) {
-    parts.push(`${countOf(untouchedCount, noun)} needed no change`);
-  }
-  return parts.length === 0 ? 'Nothing was changed.' : `${parts.join('; ')}.`;
-}
-
 /**
  * Edits the tags of one or many media items or screens and saves them: one request per
- * changed item, one after another. Used by row menus ("Edit tags") and bulk actions
+ * selected item, one after another. Used by row menus ("Edit tags") and bulk actions
  * ("Add tags"). New tags can be created in it.
  *
  * When every item was saved the dialog closes and reports with a toast. When some were not,
@@ -146,21 +128,25 @@ export function TagsDialog({
     isDirty: hasChanges,
     guard: 'pending',
     subject,
-    save: async ({ value }: Submitted<readonly TagsDialogItem[], TagsDraft, TagsRun>) => {
+    save: async ({ draft, value }: Submitted<readonly TagsDialogItem[], TagsDraft, TagsRun>) => {
       const already = value.earlier === null ? 0 : value.earlier.done.length;
       const total = already + value.jobs.length;
       setProgress({ finished: already, total });
       const attempt = await runInSequence(
         value.jobs,
-        (job): Promise<unknown> =>
-          sendChanges(
-            patchOf({ tagIds: [...job.item.tagIds] }, { tagIds: [...job.tagIds] }),
-            (patch) =>
+        async (item): Promise<unknown> => {
+          const tagChanges = await tagDeltaForItem(draft.changes, () =>
+            scope === 'media' ? api.getMedia(item.id) : api.getDisplay(item.id),
+          );
+          return sendChanges(
+            patchOf({ tagChanges: { add: [], remove: [] } }, { tagChanges }),
+            (change) =>
               scope === 'media'
-                ? api.patchMedia(job.item.id, patch)
-                : api.patchDisplay(job.item.id, patch),
-            job.item,
-          ),
+                ? api.patchMedia(item.id, change)
+                : api.patchDisplay(item.id, change),
+            item,
+          );
+        },
         (finished) => {
           setProgress({ finished: already + finished, total });
         },
@@ -179,7 +165,7 @@ export function TagsDialog({
       // An item whose answer was lost may have changed too: the page reads its list again.
       const unsure = attempt.failed.some((failure) => isWriteUnconfirmed(failure.error));
       if (attempt.done.length > 0 || unsure) {
-        onSaved?.(attempt.done.map((done) => done.item.item.id));
+        onSaved?.(attempt.done.map((done) => done.item.id));
       }
       if (outcome.failed.length > 0) return;
       const only = draft.items.length === 1 ? draft.items[0] : undefined;
@@ -222,16 +208,7 @@ export function TagsDialog({
 
   const save = () => {
     if (locked) return;
-    const jobs: Job[] = [];
-    for (const item of edited) {
-      const tagIds = applyTagChanges(item.tagIds, changes);
-      if (tagIds !== null) jobs.push({ item, tagIds, name: item.name });
-    }
-    if (jobs.length === 0) {
-      onClose();
-      return;
-    }
-    form.submit({ jobs, earlier: null });
+    form.submit({ jobs: edited, earlier: null });
   };
 
   // A refusal by role is the same for every item and every retry: only Close is left.
@@ -299,15 +276,22 @@ export function TagsDialog({
       <div className="tx-stack">
         {showFailed ? (
           <BulkFailures
-            words={bulkWords(
-              bulkFailureTitle(failed.outcome.failed.length, failed.total, noun, 'updated'),
-              `${noun}s`,
-            )}
-            failures={failed.outcome.failed.map((failure) => ({
-              item: { name: failure.item.name },
-              error: failure.error,
-            }))}
-            note={failureNote(failed.outcome.done.length, edited.length - failed.total, noun)}
+            words={{
+              refused: bulkFailureTitle(
+                failed.outcome.failed.length,
+                failed.total,
+                noun,
+                'updated',
+              ),
+              unconfirmed: 'Some changes could not be confirmed',
+              reread: 'Try again to apply your tag choices to the listed items.',
+            }}
+            failures={failed.outcome.failed}
+            note={
+              failed.outcome.done.length > 0
+                ? `Tags saved for ${countOf(failed.outcome.done.length, noun)}.`
+                : undefined
+            }
           />
         ) : (
           <TagChecklist

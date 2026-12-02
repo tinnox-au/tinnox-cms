@@ -110,6 +110,29 @@ describe('media details, tags and folders', () => {
   }
 
   describe('PATCH /api/media/:id', () => {
+    it('keeps another session’s tags when a client loses its PATCH response and retries', async () => {
+      const colleague = await signIn(t, orgA);
+      const image = await readyImage(t, alice);
+      const tag = async (name: string) => (await createTag(alice, 'media', unique(name))).id;
+      const one = await tag('one');
+      const two = await tag('two');
+      const three = await tag('three');
+      const four = await tag('four');
+      const add = (id: string) => ({ tagChanges: { add: [id], remove: [] } });
+      expect((await patchMedia(alice, image.id, { tagIds: [one, two] })).status).toBe(200);
+      // The first save committed, but the client never received its body.
+      expect((await patchMedia(alice, image.id, add(four))).status).toBe(200);
+      expect((await patchMedia(colleague, image.id, add(three))).status).toBe(200);
+      expect((await patchMedia(alice, image.id, add(four))).status).toBe(200);
+      expect((await getMedia(alice, image.id)).tagIds.sort()).toEqual(
+        [one, two, three, four].sort(),
+      );
+      expect(
+        (await patchMedia(alice, image.id, { tagChanges: { add: [], remove: [one] } })).status,
+      ).toBe(200);
+      expect((await getMedia(alice, image.id)).tagIds.sort()).toEqual([two, three, four].sort());
+    });
+
     it('starts every media item with its file name, no description, folder or tags', async () => {
       const image = await readyImage(t, alice);
       const dto = await getMedia(alice, image.id);
