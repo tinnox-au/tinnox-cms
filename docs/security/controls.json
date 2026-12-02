@@ -1,5 +1,5 @@
 {
-  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\" (a test that a Vitest project runs on every push whose title starts with [id], as [B2.2] does; each such test has the change that must make it fail in docs/security/mutations.json), \"ci-step\" (with \"step\", one line of the `run:` of a step of .github/workflows/ci.yml, or of the workflow \"workflow\" names, that runs on every pull request: no `if:` or `continue-on-error` on the step or its job; a step whose name carries [id] runs the \"step\" of control id; scripts/lib/controls-check.ts lists the dated exceptions in CI_STEP_EXCEPTIONS), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart), \"e2e-only\" (proven only by the browser suite: carried by a spec of tests/e2e and by no Vitest test, with \"owner\", \"lastRun\" and \"reviewBy\" at most 90 days apart), or \"none\" (with \"owner\" and \"reason\"; it covers no threat until something proves it). \"residuals\": what review rounds accepted, or left open with an owner, and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file a Vitest project runs and the exact title of a test, or of a describe block that holds one, that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. The source is never a line of a register, and a residual cited in code has its source there; every register id (RES-NN) cited in a file is a residual here, so a residual leaves only with the lines that cite it. The register's first review date 2027-01-11 is named here, and check:controls keeps this sentence true; it warns, without failing, about every review date due within 30 days, and fails the day after a date passes (tests/README.md, \"Review dates\"). \"acceptedBy\" says who accepted the residual and where that is recorded, or who left it open and where; it never says that a person accepted what no record shows they accepted, and an entry that section 7 of the adoption plan (\"Still needs Michael\") still lists as undecided says \"open: plan section 7 item N\" there and keeps a review date beside its guard, so that a guard alone never brings it back to its owner. The documented residuals of review rounds 1 to 3 that carry no finding id (round 1 section 6, round 2 section 6 and its \"Not changed\" line, round 3 section 6) were documented, not accepted, by those rounds and are not registered: they stay in docs/security/threat-model.md and in the gap cells of docs/security/control-matrix.md until section 5 item 1 of that matrix names who accepts risk. The line between a residual and a decision (D26): a behaviour that a decision of docs/decisions-2026-11.md states in its own text (DEC-37 states EAX-03, \"keep it\") is a decision, goes there instead and is cited there with its round and finding id; a limit of how the code is checked or built, a behaviour that no decision states, or a departure from a rule that a decision states (RES-33 departs from the equal answer of DEC-38) is a residual here, and its reason says so where a decision is near (SCR-24, SCR-26, SCR-35, EAX-04, RES-33). Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
+  "about": "The controls register (adoption plan section 5.2, D26), read by npm run check:controls (scripts/controls.ts). \"controls\": one entry per row of docs/security/control-matrix.md, by its id (a row split into parts uses B2.1, B2.2), with the threat ids of docs/security/threat-model.md it covers and its proof: \"test\" (a test that a Vitest project runs on every push whose title starts with [id], as [B2.2] does; each such test has the change that must make it fail in docs/security/mutations.json), \"ci-step\" (with \"step\", one line of the `run:` of a step of .github/workflows/ci.yml, or of the workflow \"workflow\" names, that runs on every pull request: no `if:` or `continue-on-error` on the step or its job; a step whose name carries [id] runs the \"step\" of control id; scripts/lib/controls-check.ts lists the dated exceptions in CI_STEP_EXCEPTIONS), \"manual\" (with \"owner\", \"lastVerified\" and \"reviewBy\", at most 90 days apart), \"e2e-only\" (proven only by the browser suite: carried by a spec of tests/e2e and by no Vitest test, with \"owner\", \"lastRun\" and \"reviewBy\" at most 90 days apart), or \"none\" (with \"owner\" and \"reason\"; it covers no threat until something proves it). \"residuals\": what review rounds accepted, or left open with an owner, and did not fix, kept apart so that a residual never counts as cover for a threat. Each has \"findings\" (ids its source line carries), \"reason\", \"owner\", \"acceptedBy\", \"acceptedOn\", \"source\" (path:line of the record that accepts it, or of a comment carrying its id where the residual lives), optionally \"controls\", \"threats\" and \"round\" (the folder under docs/reviews/ of the round its finding came from, when the source is not in it), and a \"guard\" (a test file a Vitest project runs and the exact title of a test, or of a describe block that holds one, that carries one of its ids) or a \"reviewBy\" date at most 90 days ahead. The source is never a line of a register, and a residual cited in code has its source there; every register id (RES-NN) cited in a file is a residual here, so a residual leaves only with the lines that cite it. The register's first review date 2027-02-12 is named here, and check:controls keeps this sentence true; it warns, without failing, about every review date due within 30 days, and fails the day after a date passes (tests/README.md, \"Review dates\"). \"acceptedBy\" says who accepted the residual and where that is recorded, or who left it open and where; it never says that a person accepted what no record shows they accepted, and an entry that section 7 of the adoption plan (\"Still needs Michael\") still lists as undecided says \"open: plan section 7 item N\" there and keeps a review date beside its guard, so that a guard alone never brings it back to its owner. The documented residuals of review rounds 1 to 3 that carry no finding id (round 1 section 6, round 2 section 6 and its \"Not changed\" line, round 3 section 6) were documented, not accepted, by those rounds and are not registered: they stay in docs/security/threat-model.md and in the gap cells of docs/security/control-matrix.md until section 5 item 1 of that matrix names who accepts risk. The line between a residual and a decision (D26): a behaviour that a decision of docs/decisions-2026-11.md states in its own text (DEC-37 states EAX-03, \"keep it\") is a decision, goes there instead and is cited there with its round and finding id; a limit of how the code is checked or built, a behaviour that no decision states, or a departure from a rule that a decision states (RES-33 departs from the equal answer of DEC-38) is a residual here, and its reason says so where a decision is near (SCR-24, SCR-26, SCR-35, EAX-04, RES-33). Residuals registered from the reviews of groups B to E and the plan's \"Not given a step\" list carry a register id, RES-NN, because those reviews reuse their finding ids (SEC-1, FE-5) for different findings. An id is listed once per review round (a residual's round is its \"round\", or the folder of its source), and a round's Accepted or No change id counts only through a residual of that round.",
   "controls": [
     {
       "id": "B1.1",
@@ -99,7 +99,7 @@
       "proof": "e2e-only",
       "owner": "Michael",
       "lastRun": "2026-11-29",
-      "reviewBy": "2027-02-19"
+      "reviewBy": "2027-02-26"
     },
     {
       "id": "B9.2",
@@ -157,7 +157,7 @@
       "proof": "manual",
       "owner": "Michael",
       "lastVerified": "2026-11-23",
-      "reviewBy": "2027-01-21"
+      "reviewBy": "2027-02-21"
     },
     {
       "id": "B16",
@@ -278,7 +278,7 @@
       "proof": "manual",
       "owner": "Michael",
       "lastVerified": "2026-11-14",
-      "reviewBy": "2027-01-11"
+      "reviewBy": "2027-02-12"
     },
     {
       "id": "S7",
@@ -633,7 +633,7 @@
         "file": "apps/portal/src/features/media/library/useUploadQueue.test.tsx",
         "title": "the upload queue (UTX-04, D21)"
       },
-      "reviewBy": "2027-02-02"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -644,7 +644,7 @@
       "acceptedBy": "the PR 29 review (deferred to the screen-reader pass)",
       "acceptedOn": "2026-11-19",
       "source": "docs/reviews/2026-11-19-pr29-review/README.md:24",
-      "reviewBy": "2027-02-09"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -662,7 +662,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-01-12"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -679,7 +679,7 @@
       "threats": [
         "T11"
       ],
-      "reviewBy": "2027-01-12"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -693,7 +693,7 @@
       "threats": [
         "T14"
       ],
-      "reviewBy": "2027-01-12"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -714,7 +714,7 @@
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "equal catalogue/grants.json, privilege by privilege (AG-1.6, AG-1.18, SCR-27)"
       },
-      "reviewBy": "2027-01-13"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -731,7 +731,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-01-28"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -748,7 +748,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-01-13"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -765,7 +765,7 @@
       "threats": [
         "T11"
       ],
-      "reviewBy": "2027-01-13"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -803,7 +803,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-01-14"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -814,7 +814,7 @@
       "acceptedBy": "the stage C review (a known residual)",
       "acceptedOn": "2026-11-20",
       "source": "docs/reviews/2026-11-20-stage-c-review/README.md:79",
-      "reviewBy": "2027-02-10"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -868,7 +868,7 @@
       "controls": [
         "B17"
       ],
-      "reviewBy": "2027-02-03"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -883,7 +883,7 @@
         "file": "apps/portal/src/hooks/useNewerBuild.test.tsx",
         "title": "useNewerBuild (EAX-10)"
       },
-      "reviewBy": "2027-02-10"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -894,7 +894,7 @@
       "acceptedBy": "Michael (round 8 outcome)",
       "acceptedOn": "2026-11-21",
       "source": "docs/reviews/2026-11-21-email-alerts-round-8/README.md:65",
-      "reviewBy": "2027-02-18"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -915,7 +915,7 @@
         "file": "packages/db/src/audit-debt-guard.test.ts",
         "title": "let through only the shape of the writes step 20 kept unaudited as built (open on CMS-36, RES-01)"
       },
-      "reviewBy": "2027-01-29"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -934,7 +934,7 @@
         "T12",
         "T15"
       ],
-      "reviewBy": "2027-01-14"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -971,7 +971,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-01-29"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -988,7 +988,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-14"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1022,7 +1022,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-15"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1039,7 +1039,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-15"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1056,7 +1056,7 @@
       "threats": [
         "T8"
       ],
-      "reviewBy": "2027-01-15"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1073,7 +1073,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-01-29"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1090,7 +1090,7 @@
       "threats": [
         "T16"
       ],
-      "reviewBy": "2027-01-18"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1104,7 +1104,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-19"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1118,7 +1118,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-19"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1135,7 +1135,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-18"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1152,7 +1152,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-01-18"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1169,7 +1169,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-19"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1186,7 +1186,7 @@
       "threats": [
         "T16"
       ],
-      "reviewBy": "2027-01-19"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1203,7 +1203,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-01"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1214,7 +1214,7 @@
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
       "source": "eslint.config.js:769",
-      "reviewBy": "2027-01-19"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1225,7 +1225,7 @@
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
       "source": "eslint.config.js:801",
-      "reviewBy": "2027-01-20"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1244,7 +1244,7 @@
         "T2",
         "T17"
       ],
-      "reviewBy": "2027-01-20"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1261,7 +1261,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-20"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1278,7 +1278,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-21"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1295,7 +1295,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-21"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1312,7 +1312,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-01"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1326,7 +1326,7 @@
       "threats": [
         "T4"
       ],
-      "reviewBy": "2027-02-22"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1343,7 +1343,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-22"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1354,7 +1354,7 @@
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
       "source": "eslint.config.js:332",
-      "reviewBy": "2027-02-22"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1365,7 +1365,7 @@
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
       "source": "apps/api/src/auth/permissions.ts:552",
-      "reviewBy": "2027-02-03"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1376,7 +1376,7 @@
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
       "source": "packages/db/test/catalogue/never-mapped.ts:13",
-      "reviewBy": "2027-02-03"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1404,7 +1404,7 @@
       "controls": [
         "B11"
       ],
-      "reviewBy": "2027-02-01"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1423,7 +1423,7 @@
         "T2",
         "T4"
       ],
-      "reviewBy": "2027-01-22"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1440,7 +1440,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-02"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1450,7 +1450,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:460",
+      "source": "apps/api/src/routes/auth.ts:461",
       "controls": [
         "S24",
         "B2.2"
@@ -1458,7 +1458,7 @@
       "threats": [
         "T10"
       ],
-      "reviewBy": "2027-01-22"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1473,7 +1473,7 @@
         "file": "packages/domain/src/schedule.property.test.ts",
         "title": "unknown zone: a schedule that needs version 4 is planned, then buildManifest throws (RES-36)"
       },
-      "reviewBy": "2027-02-22"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1551,7 +1551,7 @@
         "file": "apps/api/test/commit-outcome.integration.test.ts",
         "title": "pins: a request whose session row is held past lock_timeout at the session lookup answers 500 internal_error, before the route runs (RES-40)"
       },
-      "reviewBy": "2027-01-25"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1620,7 +1620,7 @@
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
       "source": "apps/api/test/races.integration.test.ts:1160",
-      "reviewBy": "2027-02-04"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1630,11 +1630,11 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:533",
+      "source": "apps/api/src/routes/media.ts:545",
       "controls": [
         "B7"
       ],
-      "reviewBy": "2027-02-04"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1645,7 +1645,7 @@
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
       "source": "eslint.config.js:285",
-      "reviewBy": "2027-02-23"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1656,7 +1656,7 @@
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
       "source": "eslint.config.js:2417",
-      "reviewBy": "2027-02-23"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1670,7 +1670,7 @@
       "threats": [
         "T7"
       ],
-      "reviewBy": "2027-02-23"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1687,7 +1687,7 @@
       "threats": [
         "T1"
       ],
-      "reviewBy": "2027-02-04"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1704,7 +1704,7 @@
       "threats": [
         "T13"
       ],
-      "reviewBy": "2027-02-05"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1733,7 +1733,7 @@
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-01-25"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1743,11 +1743,11 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
-      "source": "apps/api/src/routes/displays.ts:310",
+      "source": "apps/api/src/routes/displays.ts:311",
       "controls": [
         "B11"
       ],
-      "reviewBy": "2027-02-02"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1762,7 +1762,7 @@
         "file": "apps/portal/src/draftSaves.test.tsx",
         "title": "EAX-07, D24 (BEH-1, RES-56): once `saved` has moved under the unsaved draft, a PATCH still sends only what its change touched"
       },
-      "reviewBy": "2027-02-10"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1777,7 +1777,7 @@
         "file": "apps/portal/src/hooks/useDraftSave.test.tsx",
         "title": "BEH-2, RES-57: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from"
       },
-      "reviewBy": "2027-02-11"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1802,7 +1802,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/hooks/useReread.ts:11",
-      "reviewBy": "2027-02-11"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1813,7 +1813,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/lib/writeFailure.ts:193",
-      "reviewBy": "2027-02-11"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1838,7 +1838,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/ui/Truncate.tsx:30",
-      "reviewBy": "2027-02-12"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1852,7 +1852,7 @@
       "controls": [
         "B9.2"
       ],
-      "reviewBy": "2027-02-05"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1863,7 +1863,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "tests/e2e/17-rendering-properties.spec.ts:121",
-      "reviewBy": "2027-02-24"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1877,7 +1877,7 @@
       "threats": [
         "T15"
       ],
-      "reviewBy": "2027-02-12"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1888,7 +1888,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/lib/patchOf.ts:17",
-      "reviewBy": "2027-02-12"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1910,7 +1910,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/eslint-rules/write-error-notice.ts:32",
-      "reviewBy": "2027-02-25"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1921,7 +1921,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/eslint-rules/no-read-in-effect.ts:23",
-      "reviewBy": "2027-02-25"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1932,7 +1932,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "eslint.config.js:1558",
-      "reviewBy": "2027-02-25"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1949,7 +1949,7 @@
       "threats": [
         "T15"
       ],
-      "reviewBy": "2027-02-05"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1963,7 +1963,7 @@
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-01-25"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1974,7 +1974,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "eslint.config.js:1451",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1985,7 +1985,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.ts:22",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1996,7 +1996,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/dialogs.a11y.test.tsx:121",
-      "reviewBy": "2027-02-15"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2007,7 +2007,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/draftSaves.test-support.tsx:184",
-      "reviewBy": "2027-02-15"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2018,7 +2018,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/lib/guidance.test.ts:59",
-      "reviewBy": "2027-02-15"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2029,7 +2029,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/viewerTexts.test.tsx:189",
-      "reviewBy": "2027-02-16"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2040,7 +2040,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.test.ts:338",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2054,7 +2054,7 @@
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-01-27"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2071,7 +2071,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-08"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2082,7 +2082,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "scripts/lib/provision.ts:426",
-      "reviewBy": "2027-02-08"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2099,7 +2099,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-01-27"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2110,7 +2110,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "packages/contracts/src/responses.ts:14",
-      "reviewBy": "2027-03-01"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2121,7 +2121,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "packages/contracts/src/errors.ts:59",
-      "reviewBy": "2027-03-01"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2132,7 +2132,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "apps/api/test/response-contract.ts:113",
-      "reviewBy": "2027-02-08"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2146,7 +2146,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-09"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2160,7 +2160,7 @@
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-01-27"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2174,7 +2174,7 @@
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-01-28"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2185,7 +2185,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-29, from group D)",
       "acceptedOn": "2026-11-29",
       "source": "packages/domain/src/schedule.test-support.ts:2",
-      "reviewBy": "2027-03-01"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2202,7 +2202,7 @@
       "threats": [
         "T1"
       ],
-      "reviewBy": "2027-02-09"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2213,7 +2213,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/pages.a11y.test.tsx:14",
-      "reviewBy": "2027-02-16"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2227,7 +2227,7 @@
       "threats": [
         "T15"
       ],
-      "reviewBy": "2027-02-16"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2238,7 +2238,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.ts:23",
-      "reviewBy": "2027-03-02"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2249,7 +2249,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/api/servedBuild.ts:4",
-      "reviewBy": "2027-02-17"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2260,7 +2260,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/features/users/UsersPage.tsx:580",
-      "reviewBy": "2027-02-17"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2271,7 +2271,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/ui/Avatar.tsx:18",
-      "reviewBy": "2027-02-17"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2282,7 +2282,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/features/push/PushContext.tsx:51",
-      "reviewBy": "2027-02-18"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2293,7 +2293,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/pageScans.test-support.tsx:399",
-      "reviewBy": "2027-02-18"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2304,7 +2304,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.test.ts:350",
-      "reviewBy": "2027-03-02"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2321,7 +2321,7 @@
       "threats": [
         "T8"
       ],
-      "reviewBy": "2027-01-28"
+      "reviewBy": "2027-02-19"
     }
   ]
 }
