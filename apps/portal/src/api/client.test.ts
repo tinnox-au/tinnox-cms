@@ -592,7 +592,16 @@ describe('how an upload ends (UTX-04, D21)', () => {
     expect(ended(unsupported)).toBe('refused unsupported_media_type');
   });
 
-  it('UTX-04: settles unknown for status 0, any 5xx and an unreadable 2xx: the file may be stored', () => {
+  it('reports an API lock timeout as refused and a proxy 503 or a lost response as unknown', () => {
+    const busy = JSON.stringify(
+      apiErrorBody('service_unavailable', 'The upload was refused. Try again.'),
+    );
+    expect(ended(load(503, busy))).toBe('refused service_unavailable');
+    expect(ended(load(503, '<html>Service unavailable</html>'))).toBe('unknown invalid_response');
+    expect(ended(load(0, busy))).toBe('unknown network_error');
+  });
+
+  it('UTX-04: settles unknown for a lost response, an unexplained 5xx and an unreadable 2xx', () => {
     expect(ended(load(0, ''))).toBe('unknown network_error');
     expect(ended(settleUpload({ kind: 'error' }))).toBe('unknown network_error');
     expect(
