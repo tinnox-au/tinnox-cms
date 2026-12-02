@@ -91,7 +91,7 @@ Rules the supervisor must hold, because other content may one day share the brow
 
 ### 2.4 Durable state
 
-- **State file.** One small file holding the registration (with the device token), the active and staging records, the pairing session, the heartbeat sequence and the stored errors. Every change writes a new file, syncs it, renames it over the old one and syncs the directory. A reader therefore sees the old state or the new one, never half of each. The file is readable by the supervisor's user only.
+- **State file.** One small file holding the registration (with the device token), the active and staging records, the pairing session, the heartbeat sequence, the stored errors and, from step 16, the player's clock (the last known good time and the server clock offset). Every change writes a new file, syncs it, renames it over the old one and syncs the directory. A reader therefore sees the old state or the new one, never half of each. The file is readable by the supervisor's user only.
 - **Media files.** One directory per registration, one file per SHA-256, written to a temporary name, synced and renamed. Replacing the registration removes every other directory, which keeps today's rule that content never crosses an organisation or a registration.
 - **What is not protected.** The token and the media are not encrypted at rest; the Pi has no hardware key store. A stolen device keeps its last content until it reconnects and is revoked. This is recorded as residual RES-104 in step 10 and addressed in phase 4.
 

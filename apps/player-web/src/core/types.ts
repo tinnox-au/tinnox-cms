@@ -9,12 +9,16 @@ import {
 // which the device supervisor shares. They are re-exported so the player's imports stay as they were.
 export {
   ActiveVersionSchema,
+  CLOCK_MAX_MS,
+  CLOCK_MIN_MS,
+  ClockRecordSchema,
   PairingRecordSchema,
   RegistrationRecordSchema,
   StagingRecordSchema,
   StoredErrorsSchema,
   type ActiveVersion,
   type AssetStore,
+  type ClockRecord,
   type PairingRecord,
   type RegistrationRecord,
   type StagingRecord,

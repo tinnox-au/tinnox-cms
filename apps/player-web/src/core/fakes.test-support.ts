@@ -19,6 +19,7 @@ import { AbortedError, PlayerFault, RevokedError } from './errors.ts';
 import type {
   ActiveVersion,
   AssetStore,
+  ClockRecord,
   DeviceApi,
   ManifestFetchResult,
   MediaResponse,
@@ -233,6 +234,7 @@ export class MemoryStateStore implements StateStore {
   seq = 0;
   errors: PlayerError[] = [];
   pairing: PairingRecord | null = null;
+  clock: ClockRecord | null = null;
   /** Methods that throw when called. */
   readonly failing = new Set<StoreMethod>();
   /** Number of putStaging calls allowed before it starts failing; null = never fails by count. */
@@ -316,6 +318,14 @@ export class MemoryStateStore implements StateStore {
   }
   async clearPairing(): Promise<void> {
     this.pairing = null;
+  }
+  async getClock(): Promise<ClockRecord | null> {
+    this.#guard('getClock');
+    return this.clock;
+  }
+  async putClock(record: ClockRecord): Promise<void> {
+    this.#guard('putClock');
+    this.clock = record;
   }
 }
 

@@ -75,3 +75,36 @@ export const PairingRecordSchema = z
 export type PairingRecord = z.infer<typeof PairingRecordSchema>;
 
 export const StoredErrorsSchema = z.array(PlayerErrorSchema).max(50);
+
+/**
+ * The earliest time a correct clock can read: 1 January 2026, before this code was written. The
+ * player's clock never reads earlier (apps/player-web/src/core/clock.ts), and a server time or a
+ * stored clock before it is refused.
+ */
+export const CLOCK_MIN_MS = Date.UTC(2026, 0, 1);
+/** The latest time the player believes a server or a stored clock: 1 January 2100. */
+export const CLOCK_MAX_MS = Date.UTC(2100, 0, 1);
+
+/**
+ * What the player keeps of its clock (OFF-06), so a restart with no network and a wrong device
+ * clock still plays schedules at about the right time. Written by the player at most every
+ * CLOCK_SAVE_INTERVAL_MS while it runs, and when a server time is first accepted or moves
+ * (apps/player-web/src/core/clock.ts says what each field means and when it is written).
+ */
+export const ClockRecordSchema = z
+  .object({
+    /**
+     * The last known good time, in ms since the epoch: a time the true time had certainly
+     * reached when the record was written (a server time carried forward by the monotonic
+     * clock, never the device clock). The player's clock never reads earlier after a restart.
+     */
+    floorMs: z.number().int().min(CLOCK_MIN_MS).max(CLOCK_MAX_MS),
+    /**
+     * Server time less this device's clock, in ms, from the last accepted server time (0 when
+     * there has been none). Used after a restart only while it is small (the device clock was
+     * right but for drift); see clock.ts.
+     */
+    offsetMs: z.number().int().min(-CLOCK_MAX_MS).max(CLOCK_MAX_MS),
+  })
+  .strict();
+export type ClockRecord = z.infer<typeof ClockRecordSchema>;

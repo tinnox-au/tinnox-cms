@@ -1,12 +1,20 @@
 // PlayerApp's start-up and local reset with a platform the test controls (src/platform/platform.ts),
 // so the paths that only the device build takes in real use run here too: a storage that cannot
 // be opened at first, the retry behind the fatal screen, the alive state while it is shown, and the
-// reset (docs/linux-player-build-plan.md, step 9). It runs in the component project, in headless
-// Chromium, because PlayerApp needs a real DOM.
+// reset (docs/linux-player-build-plan.md, step 9), and the player's clock wired to the store and
+// the heartbeat (step 16, OFF-06). It runs in the component project, in headless Chromium, because
+// PlayerApp needs a real DOM.
 import { contractRegistration } from '@tinnox/player-state/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  EVERY_DAY,
+  makeAppItem,
+  makeManifestV4,
+  MemoryAssetStore,
+  MemoryStateStore,
+} from './core/fakes.test-support.ts';
 import type { PlayerPhase } from './core/machine.ts';
-import type { RegistrationRecord, StateStore } from './core/types.ts';
+import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
 import type { OpenFailure, PlayerPlatform, PlayerStorage } from './platform/platform.ts';
 
 // The API origin is written into the bundle by the build (vite.config.ts); there is no build here.
@@ -43,6 +51,8 @@ function fakeState(reads: (() => Promise<RegistrationRecord | null>)[]): StateSt
     getPairing: () => Promise.resolve(null),
     putPairing: unused,
     clearPairing: unused,
+    getClock: () => Promise.resolve(null),
+    putClock: unused,
   };
 }
 
@@ -56,6 +66,7 @@ interface FakePlatform extends PlayerPlatform {
 function fakePlatform(options: {
   readonly opens: (() => Promise<StateStore>)[];
   readonly retryMs: number | null;
+  readonly assets?: MemoryAssetStore;
 }): FakePlatform {
   let opens = 0;
   let wipes = 0;
@@ -66,7 +77,8 @@ function fakePlatform(options: {
     state,
     persisted: true,
     assetsFor: () => {
-      throw new Error('not used in this test');
+      if (options.assets === undefined) throw new Error('not used in this test');
+      return options.assets;
     },
     purgeMedia: () => Promise.resolve(),
     estimate: () => Promise.resolve(null),
@@ -102,7 +114,11 @@ function fakePlatform(options: {
   };
 }
 
-function mount(platform: PlayerPlatform, reload: () => void = () => undefined) {
+function mount(
+  platform: PlayerPlatform,
+  reload: () => void = () => undefined,
+  clocks: { readonly wallClock?: Clock; readonly monotonicClock?: Clock } = {},
+) {
   const root = (id: string): HTMLElement => {
     const element = document.createElement('div');
     element.id = id;
@@ -116,12 +132,14 @@ function mount(platform: PlayerPlatform, reload: () => void = () => undefined) {
     platform,
     acquireLeadership: () => Promise.resolve('unguarded'),
     reload,
+    ...clocks,
   });
-  return { app, screen };
+  return { app, screen, diagnostics };
 }
 
 afterEach(() => {
   document.body.replaceChildren();
+  vi.unstubAllGlobals();
 });
 
 describe('PlayerApp start-up', () => {
@@ -224,5 +242,126 @@ describe('PlayerApp local reset', () => {
     });
     expect(platform.wipes).toBe(1);
     expect(app.phase).toBe('resetting');
+  });
+});
+
+describe('PlayerApp clock (OFF-06)', () => {
+  it('starts offline from the stored clock record with the device clock at 2001, then writes the server time', async () => {
+    const Y2001 = Date.UTC(2001, 0, 1, 12, 0, 0);
+    // Monday 16 November 2026, 11:30 in Melbourne: inside the 09:00 to 17:00 playlist.
+    const FLOOR = Date.UTC(2026, 10, 16, 0, 30, 0);
+    // The device was off for two hours: what the server says, once it answers.
+    const TRUE_TIME = FLOOR + 2 * 60 * 60_000;
+    const manifest = makeManifestV4(
+      [{ items: [makeAppItem()] }, { items: [makeAppItem()] }],
+      [{ playlist: 1, days: EVERY_DAY, start: '09:00', end: '17:00' }],
+    );
+    const state = new MemoryStateStore();
+    state.active = { manifest, activatedAt: '2026-11-14T02:00:00.000Z' };
+    state.clock = { floorMs: FLOOR, offsetMs: 300 };
+
+    // The server: no new manifest, and heartbeat answers held until the test lets them through.
+    let letThrough: () => void = () => undefined;
+    const online = new Promise<void>((resolve) => {
+      letThrough = resolve;
+    });
+    const heartbeats: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL): Promise<Response> => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith('/player/heartbeat')) {
+        await online;
+        const serverTime = new Date(TRUE_TIME).toISOString();
+        heartbeats.push(serverTime);
+        return Response.json({
+          accepted: true,
+          ignoredReason: null,
+          desiredPublicationId: manifest.publicationId,
+          serverTime,
+          nextHeartbeatInMs: 1_000,
+        });
+      }
+      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      return new Response(null, { status: 404 });
+    });
+
+    const platform = fakePlatform({
+      retryMs: null,
+      opens: [() => Promise.resolve(state)],
+      assets: new MemoryAssetStore(),
+    });
+    // The monotonic clock stands still, so the floor reads exactly the stored time.
+    const { app, diagnostics } = mount(platform, undefined, {
+      wallClock: { now: () => Y2001 },
+      monotonicClock: { now: () => 1_000 },
+    });
+    diagnostics.hidden = true;
+    await app.boot();
+    app.toggleDiagnostics();
+
+    const row = (label: string): string | null | undefined =>
+      [...diagnostics.querySelectorAll('dt')].find((dt) => dt.textContent === label)
+        ?.nextElementSibling?.textContent;
+    await vi.waitFor(() => {
+      expect(row('Last known good time')).toContain(new Date(FLOOR).toISOString());
+    });
+    expect(row('Schedule picks')).toContain('playlist 2 of 2');
+    expect(row('Clock')).toContain('last known good time');
+    expect(state.clock).toEqual({ floorMs: FLOOR, offsetMs: 300 });
+
+    // The network comes back: the first answer is held, the second agrees and is written.
+    letThrough();
+    await vi.waitFor(
+      () => {
+        expect(state.clock).toEqual({ floorMs: TRUE_TIME, offsetMs: TRUE_TIME - Y2001 });
+      },
+      { timeout: 10_000 },
+    );
+    expect(heartbeats.length).toBeGreaterThanOrEqual(2);
+    // The panel refreshes every second.
+    await vi.waitFor(
+      () => {
+        expect(row('Clock')).toContain('trusted: server time');
+      },
+      { timeout: 3_000 },
+    );
+    expect(row('Last known good time')).toContain(new Date(TRUE_TIME).toISOString());
+    await app.reset();
+  });
+
+  it('writes the floor every interval while it runs, and when the page goes', async () => {
+    const FLOOR = Date.UTC(2026, 10, 16, 0, 30, 0);
+    const MINUTE = 60_000;
+    const writes: unknown[] = [];
+    const state: StateStore = {
+      ...fakeState([() => Promise.resolve(REVOKED)]),
+      getClock: () => Promise.resolve({ floorMs: FLOOR, offsetMs: 0 }),
+      putClock: (record) => {
+        writes.push(record);
+        return Promise.resolve();
+      },
+    };
+    let monoMs = 0;
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    try {
+      const platform = fakePlatform({ retryMs: null, opens: [() => Promise.resolve(state)] });
+      const { app } = mount(platform, undefined, {
+        wallClock: { now: () => Date.UTC(2001, 0, 1) },
+        monotonicClock: { now: () => monoMs },
+      });
+      await app.boot();
+      monoMs += 15 * MINUTE;
+      vi.advanceTimersByTime(15 * MINUTE);
+      await vi.waitFor(() => {
+        expect(writes).toEqual([{ floorMs: FLOOR + 15 * MINUTE, offsetMs: 0 }]);
+      });
+      monoMs += MINUTE;
+      dispatchEvent(new Event('pagehide'));
+      await vi.waitFor(() => {
+        expect(writes).toHaveLength(2);
+      });
+      expect(writes[1]).toEqual({ floorMs: FLOOR + 16 * MINUTE, offsetMs: 0 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

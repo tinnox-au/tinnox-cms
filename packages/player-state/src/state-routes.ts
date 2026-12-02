@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 import {
   ActiveVersionSchema,
+  ClockRecordSchema,
   PairingRecordSchema,
   RegistrationRecordSchema,
   StagingRecordSchema,
@@ -145,6 +146,18 @@ export const STATE_ROUTES = {
     method: 'DELETE',
     path: path('pairing'),
     request: null,
+    response: Done,
+  },
+  getClock: {
+    method: 'GET',
+    path: path('clock'),
+    request: null,
+    response: z.object({ clock: ClockRecordSchema.nullable() }).strict(),
+  },
+  putClock: {
+    method: 'PUT',
+    path: path('clock'),
+    request: z.object({ clock: ClockRecordSchema }).strict(),
     response: Done,
   },
   // One entry per method of StateStore, and no other: a method added to the interface fails to

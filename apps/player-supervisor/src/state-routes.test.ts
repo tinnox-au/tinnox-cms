@@ -19,6 +19,7 @@ import {
   type StateRouteName,
 } from '@tinnox/player-state/state-routes';
 import {
+  contractClock,
   contractManifest,
   contractPairing,
   contractRegistration,
@@ -71,6 +72,8 @@ const VALID_BODY: Readonly<Record<StateRouteName, unknown>> = {
   getPairing: null,
   putPairing: { pairing: contractPairing() },
   clearPairing: null,
+  getClock: null,
+  putClock: { clock: contractClock() },
 };
 
 interface Running {
@@ -360,6 +363,8 @@ describe('the state routes', () => {
         ['replaceRegistration', { registration: { ...REGISTRATION, deviceToken: 'short' } }],
         ['putStaging', { staging: { ...contractStaging(contractManifest(2)), phase: 'new' } }],
         ['putPairing', { pairing: { ...contractPairing(), pollIntervalMs: 1 } }],
+        ['putClock', { clock: { ...contractClock(), floorMs: Date.UTC(2001, 0, 1) } }],
+        ['putClock', { clock: { ...contractClock(), offsetMs: 0.5 } }],
         ['putErrors', { errors: [{ code: 'network_error' }] }],
         ['markRevoked', { at: 'yesterday' }],
         ['nextHeartbeatSeq', { nowMs: '1800000000000' }],
@@ -517,6 +522,8 @@ describe('the state routes', () => {
       'state_get_pairing',
       'state_put_pairing',
       'state_clear_pairing',
+      'state_get_clock',
+      'state_put_clock',
       'state_replace_registration',
     ]);
     expect(requests.at(-1)).toMatchObject({ status: 400 });

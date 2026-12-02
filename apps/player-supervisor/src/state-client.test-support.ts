@@ -96,5 +96,9 @@ export function loopbackStateStore(port: number): StateStore {
     clearPairing: async () => {
       await call('clearPairing', null);
     },
+    getClock: async () => (await call('getClock', null)).clock,
+    putClock: async (clock) => {
+      await call('putClock', { clock });
+    },
   };
 }
