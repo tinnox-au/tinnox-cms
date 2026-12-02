@@ -169,6 +169,8 @@ describe('IdbStateStore (against fake-indexeddb)', () => {
       tx.objectStore('kv').put({ registrationId: 'not-a-uuid' }, 'registration');
       tx.objectStore('kv').put({ manifest: { schemaVersion: 99 } }, 'activeVersion');
       tx.objectStore('kv').put('NaN', 'heartbeatSeq');
+      // A device without a clock battery: a floor in 2001 is refused, as a corrupt one is.
+      tx.objectStore('kv').put({ floorMs: Date.UTC(2001, 0, 1), offsetMs: 0 }, 'clock');
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(new Error('write failed'));
     });
@@ -177,6 +179,7 @@ describe('IdbStateStore (against fake-indexeddb)', () => {
     expect(await reopened.getRegistration()).toBeNull();
     expect(await reopened.getActive()).toBeNull();
     expect(await reopened.nextHeartbeatSeq(5)).toBe(5);
+    expect(await reopened.getClock()).toBeNull();
     reopened.close();
   });
 

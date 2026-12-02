@@ -1,7 +1,7 @@
 // POST /local/alive: the device player reports every ALIVE_INTERVAL_MS that it still runs, and
 // in which coarse state (@tinnox/player-state/alive-route). The supervisor keeps the last report
-// in memory only and shows it in the health answer (health.ts). The watchdog of step 12 of
-// docs/linux-player-build-plan.md reads the same tracker and acts when the reports stop.
+// in memory only and shows it in the health answer (health.ts), and tells the watchdog of step 12
+// of docs/linux-player-build-plan.md (watchdog.ts) that a report arrived: it acts when they stop.
 //
 // The route sits behind every refusal of guard.ts, the custom header included, so only a script
 // of the device's own page can report. The state is logged on a change only: a report every ten
@@ -29,6 +29,7 @@ const SYSTEM_CLOCKS: AliveClocks = { now: () => new Date(), elapsed: () => perfo
 /** The last report of the page. */
 export class AliveTracker {
   readonly #clocks: AliveClocks;
+  #listener: (() => void) | null = null;
   #last: { readonly state: AliveState; readonly at: string; readonly elapsed: number } | null =
     null;
 
@@ -44,7 +45,13 @@ export class AliveTracker {
       at: this.#clocks.now().toISOString(),
       elapsed: this.#clocks.elapsed(),
     };
+    this.#listener?.();
     return changed;
+  }
+
+  /** Calls `listener` at every report from now on (the watchdog); one listener at a time. */
+  onReport(listener: () => void): void {
+    this.#listener = listener;
   }
 
   /** The last report and how long ago it arrived; null until the page has reported once. */

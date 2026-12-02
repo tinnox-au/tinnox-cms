@@ -173,23 +173,13 @@
     },
     {
       "id": "SH-18",
-      "path": "apps/player-web/src/app.ts",
+      "path": "apps/player-web/src/core/clock.ts",
       "hash": "4d6ae601b27c",
       "what": "The player's clock offset is the server time less the local time, without half the round trip.",
       "why": "The error is at most the heartbeat round trip, small against the minute edges the player aligns to.",
       "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
       "source": "docs/portal-v2/stage-b.md:156",
       "removedBy": "Halve the round-trip time if minute edges must be exact."
-    },
-    {
-      "id": "SH-19",
-      "path": "apps/player-web/src/app.ts",
-      "hash": "e083f1b0f94b",
-      "what": "The player's clock offset is kept in memory only; after a reload offline it uses the device clock.",
-      "why": "A screen that reboots offline with a bad clock is the only case, and it plays with the device clock as before.",
-      "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 2) under its ponytail rule; no person or review is recorded as accepting it",
-      "source": "docs/portal-v2/stage-b.md:610",
-      "removedBy": "Store the offset in IndexedDB if screens reboot offline with bad clocks."
     },
     {
       "id": "SH-20",

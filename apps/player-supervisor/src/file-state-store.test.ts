@@ -16,6 +16,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+  contractClock,
   contractError,
   contractManifest,
   contractPairing,
@@ -819,6 +820,39 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(await directory.recordsOnDisk()).toMatchObject({ later: { a: 1 } });
       await store.replaceRegistration(REGISTRATION);
       expect(await directory.recordsOnDisk()).toEqual({ registration: REGISTRATION });
+    });
+
+    it('reads a file written before the clock record existed, with no clock and nothing else lost', async () => {
+      // What a device in the field holds when it first runs step 16: no migration runs.
+      await plant({ registration: REGISTRATION, errors: [contractError(1)] });
+      expect(captured.names()).toEqual([]);
+      expect(await store.getClock()).toBeNull();
+      expect(await store.getRegistration()).toEqual(REGISTRATION);
+      await store.putClock(contractClock());
+      await reopen();
+      expect(await store.getClock()).toEqual(contractClock());
+      expect(await store.getErrors()).toEqual([contractError(1)]);
+    });
+
+    it('treats a clock record that is out of range or corrupt as none, and keeps the rest', async () => {
+      for (const clock of [
+        { floorMs: Date.UTC(2001, 0, 1), offsetMs: 0 },
+        { floorMs: 'soon', offsetMs: 0 },
+        { floorMs: Date.UTC(2026, 10, 14), offsetMs: 1e300 },
+      ]) {
+        await plant({ registration: REGISTRATION, clock });
+        expect(captured.events()).toEqual([
+          expect.objectContaining({ event: 'state_record_unreadable', record: 'clock' }),
+        ]);
+        expect(await store.getClock()).toBeNull();
+        expect(await store.getRegistration()).toEqual(REGISTRATION);
+      }
+      // The next write of the player replaces it.
+      await store.putClock(contractClock());
+      captured.lines.length = 0;
+      await reopen();
+      expect(captured.names()).toEqual([]);
+      expect(await store.getClock()).toEqual(contractClock());
     });
 
     it('treats an unusable registration as none, as IdbStateStore does', async () => {

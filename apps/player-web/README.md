@@ -106,7 +106,7 @@ response is lost, or the registration cannot be stored, the player starts a new 
 
 | Where | What | Notes |
 |---|---|---|
-| IndexedDB `tinnox-player`, store `kv` | `registration` (ids, display, device token), `activeVersion`, `stagingVersion`, `heartbeatSeq`, `errors`, `pairing` | Every record is validated with a zod schema when read; a record that does not match is treated as absent. |
+| IndexedDB `tinnox-player`, store `kv` | `registration` (ids, display, device token), `activeVersion`, `stagingVersion`, `heartbeatSeq`, `errors`, `pairing`, `clock` (the last known good time and the server clock offset, see "Clock and time rules") | Every record is validated with a zod schema when read; a record that does not match is treated as absent. |
 | Cache Storage `tinnox-media-v1:<orgId>:<registrationId>` | Media bytes, one entry per SHA-256 | Written by the page only after length and digest are verified. Keys are synthetic same-origin URLs that are never requested from the network. |
 | Cache Storage `tinnox-player-shell-<build hash>` | `index.html`, script, stylesheet | Written by the service worker. No customer content. |
 
@@ -223,9 +223,15 @@ state cannot be read, nothing is deleted.
 Since `player-web/0.2.0` the player accepts manifest v1 and v2 (`docs/player-protocol-v1.md`
 §5). A stored v1 record still loads after the upgrade.
 
-The clock used for time rules is `Date.now()` plus an offset: `serverTime` of each
-heartbeat reply minus the local time when it arrived, 0 until the first reply. Round-trip
-time is ignored. `core/time-rules.ts` (pure) turns that time into the wall clock of the
+The clock used for time rules is `core/clock.ts` (since step 16 of
+`docs/linux-player-build-plan.md`, acceptance test OFF-06): `Date.now()` plus an offset
+(`serverTime` of an accepted heartbeat reply minus the local time when it arrived;
+round-trip time is ignored), measured again at every accepted reply. A reply is accepted
+only when it agrees with the one before it, so one wrong reply moves nothing. Before any
+reply is accepted, the clock reads the later of the device clock (plus the stored offset
+when it is at most 5 minutes) and a floor, the last known good time carried forward by the
+monotonic clock; a device clock outside 2026 to 2100 is not used. Within a run the clock
+never steps back by 30 s or less. `core/time-rules.ts` (pure) turns that time into the wall clock of the
 manifest's `timeZone` (one `Intl.DateTimeFormat` per zone) and decides which items may play:
 
 - v1: every item.
@@ -239,11 +245,21 @@ manifest's `timeZone` (one `Intl.DateTimeFormat` per zone) and decides which ite
 The rules are checked at item boundaries, so an item can run past an edge by its own
 length (v1 to v3; a v4 manifest is checked on the minute, see "Schedules" below); with
 nothing playable the loop looks again every `idleRecheckMs`. Diagnostics show
-"Time zone", "Local time there", "Clock offset", "Schedule picks" and "Rotation".
+"Time zone", "Local time there", "Clock" (trusted server time, or estimated from the last
+known good time or from the device clock), "Clock offset", "Last known good time",
+"Corrected at first server time", "Schedule picks" and "Rotation".
 
 The same corrected clock drives the Clock, Date and Countdown apps (manifest v3). The
-offset is kept only in memory: while the page runs offline the last offset is used, and
-after a reload without network the device clock is used until the first heartbeat reply.
+floor and the offset are stored in the `clock` record (in the browser, IndexedDB; on the
+device, the supervisor's state file) when a reply is first accepted, when the offset moves
+by more than 30 s, otherwise every 15 minutes while the page runs, and, best effort, when
+the page is hidden or unloaded. A restart whose stored record already matches writes nothing
+at the first reply. After a reload
+without network and with a clock that went back (a device without a clock battery after a
+power cut), the clock starts from the stored floor, not from the device clock: it lags the
+true time by however long the device was off, and corrects when replies come. A clock that
+is ahead is believed until then. The rules, the bounds and the reasons are at the top of
+`core/clock.ts`.
 
 ### Schedules (manifest v4)
 

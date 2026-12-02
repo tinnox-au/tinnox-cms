@@ -1,5 +1,11 @@
 import type { Manifest, PlayerError } from '@tinnox/contracts';
-import type { ActiveVersion, PairingRecord, RegistrationRecord, StagingRecord } from './records.ts';
+import type {
+  ActiveVersion,
+  ClockRecord,
+  PairingRecord,
+  RegistrationRecord,
+  StagingRecord,
+} from './records.ts';
 
 /**
  * Durable player state: IndexedDB in the browser (apps/player-web/src/platform/idb-store.ts), a
@@ -17,14 +23,14 @@ export interface StateStore {
   /**
    * Stores a new registration and, in the same transaction, removes every
    * trace of the previous one (active and staging versions, pairing session,
-   * heartbeat sequence, errors). Rejects, and changes nothing, when the record does not match
+   * heartbeat sequence, errors). The clock is the device's, not the registration's: it stays. Rejects, and changes nothing, when the record does not match
    * RegistrationRecordSchema.
    */
   replaceRegistration(registration: RegistrationRecord): Promise<void>;
   /**
    * Drops the credential, both versions and the pairing session, and marks the registration
-   * revoked at `at`. A registration that is already revoked keeps its first time. The errors and
-   * the heartbeat sequence stay. With no registration stored there is still none afterwards.
+   * revoked at `at`. A registration that is already revoked keeps its first time. The errors, the
+   * heartbeat sequence and the clock stay. With no registration stored there is still none afterwards.
    */
   markRevoked(at: string): Promise<void>;
 
@@ -57,6 +63,18 @@ export interface StateStore {
   putPairing(record: PairingRecord): Promise<void>;
   /** Removes the pairing session; nothing happens when there is none. */
   clearPairing(): Promise<void>;
+
+  /**
+   * The player's clock record (OFF-06); null when none is stored, as in a store written before
+   * the record existed. The store keeps what it is given: whether a floor may move back is the
+   * player's rule (apps/player-web/src/core/clock.ts), not the store's.
+   */
+  getClock(): Promise<ClockRecord | null>;
+  /**
+   * Replaces the clock record. Rejects, and changes nothing, when it does not match
+   * ClockRecordSchema.
+   */
+  putClock(record: ClockRecord): Promise<void>;
 }
 
 export interface StorageEstimate {
