@@ -25,7 +25,7 @@ infra/player-image/build.sh field
 | Setting | Build | What |
 |---|---|---|
 | `TINNOX_SSH_PUBKEY` | test, required | Path of the one public key that may log in, as user `tinnox`. A private key is refused |
-| `TINNOX_WIFI_FILE` | test, optional | The Wi-Fi file (section 4). Default `infra/player-image/local/wifi.env` when it exists; without one the image has Ethernet only |
+| `TINNOX_WIFI_FILE` | test, optional | The Wi-Fi file (section 4). Default `infra/player-image/local/wifi.env` when it exists; without one the image has Ethernet only. `none` means no Wi-Fi profile even when that file exists (what `ci.sh` uses) |
 | `TINNOX_HOSTNAME` | both, optional | Host name, default `tinnox-player`; the test build answers at `<hostname>.local` |
 
 A build took between 60 and 90 seconds on the Mac (2 December 2026); the first one also builds the builder image, about a minute more. It prints the partition table, `/etc/fstab`, `cmdline.txt` and the variant's checks, read back from the finished image file.
@@ -121,10 +121,11 @@ The account has no password on either build, so it cannot log in at the console.
 | `build.sh` | The one entry command: builds the builder image, runs rpi-image-gen in it, copies out and inspects the result |
 | `Dockerfile` | The builder: `debian:trixie` by digest, rpi-image-gen at a pinned commit, its host packages |
 | `recipe/` | rpi-image-gen's source directory (`-S`): `config/` (the two builds and what they share), `layer/` (`tinnox-base`, `tinnox-test-access`) and `image/` (the disk layout) |
+| `ci.sh` | The CI entry command (section 12): both builds, their checks and the release packaging; the workflow wraps it |
 | `wifi.env.example` | The form of the Wi-Fi file |
 
 - **Step 3 (kiosk), step 4 (hardening), step 11 (supervisor):** each adds a layer under `recipe/layer/` and names it in the `layer:` section of `recipe/config/tinnox-common.yaml`. Step 4 changes the root's line in the `/etc/fstab` that `recipe/image/tinnox-data/tinnox-image.d/hooks/preimage10-layout` writes. Step 3 should check the root's free space (section 6) once Chromium is in.
-- **Step 13 (CI):** rpi-image-gen's own CI builds on GitHub's `ubuntu-24.04-arm` runners, natively. `build.sh` needs only Docker there; whether a privileged container is allowed on those runners is unverified. The outputs to publish are the `.img` (compressed), its SHA-256 and the `manifest`.
+- **Step 13 (CI):** built; section 12. `ci.sh` wraps `build.sh` for `.github/workflows/player-image.yml`. Step 11 adds its folders to the workflow's `paths:` when they enter the image.
 - **Step 14 (first boot):** a host name per device and Wi-Fi from a file on the boot partition replace `TINNOX_HOSTNAME` and the build-time Wi-Fi file.
 - **Step 17 (CM5):** `device.layer: rpi-cm5` and its storage type in `tinnox-common.yaml`; rpi-image-gen has the device layer. The CM5 uses the same BCM2712 kernel. The IDP description for Raspberry Pi's provisioning tools is switched off (`idp_enable: n`) and can be switched on there.
 - **Phase 4 (operating-system updates with two system partitions):** rpi-image-gen ships an A/B layout, `image-rota`: GPT, two boot and two system slots, one persistent partition, slot switching with the Pi's `tryboot`. This layout does not rule it out, because everything that must survive is already on a separate data partition. Moving a device to it means flashing it once: the partitions cannot be rearranged on a card in the field. The flash also wipes `/data`, so the device loses its pairing and media and must be paired again.
@@ -167,3 +168,84 @@ Its limits, accepted:
 ## 11. Why the container is privileged
 
 `mmdebstrap` builds the root file system in a chroot and mounts `/proc`, `/sys` and `/dev` inside it, in a private mount namespace; that needs `CAP_SYS_ADMIN`. rpi-image-gen also runs as an ordinary user through `podman unshare`, which needs user namespaces instead; inside a container running as root it calls its tools directly. The container mounts no host device and uses no loop device; it sees the Docker volume, the recipe (read-only), the two input files (read-only) and the output folder.
+
+## 12. Images from CI (step 13)
+
+`.github/workflows/player-image.yml` builds the images on GitHub's arm64 runners and publishes them as the files of a GitHub release. Everything it does but checkout, the artifact steps and the final `gh release create` is `ci.sh` here, so the same command runs on the Mac:
+
+```sh
+infra/player-image/ci.sh check
+```
+
+That is the pull-request job. It ran in full on the Mac on 2 December 2026 (both builds, the checks and the packaging). **Nothing of the workflow has run on GitHub yet**, and no release has been made: section 12.5 lists what only GitHub can show.
+
+### 12.1 What runs when
+
+| Event | What happens | What is kept |
+|---|---|---|
+| A pull request that changes `infra/player-image/` or the workflow file | `ci.sh check`: both builds, the test one with a key made in the job whose private half is deleted before the build starts, so nobody can log in to it. The build's own variant check (section 7), then `ci.sh`'s reading of the inspection: SSH and mDNS present or absent as the build says, the grow unit present, no Wi-Fi profile. Then the release packaging as a dry run | The description only, for 7 days: manifests, inspections, checksums, the draft notes and the file listing. No image |
+| Actions > Player image > Run workflow, on any branch | The same as a pull request | The same |
+| A tag `player-image-v<version>` | Waits for the owner's approval in the deployment environment `player-image-release`, once the settings of section 12.2 are applied (until then nothing waits). Then `ci.sh release`: refuses a commit that is not on `main`; the field build, and the test build only when the environment's variable `PLAYER_IMAGE_TEST_PUBKEY` is set; the same checks and packaging. Then a second job creates a draft release for the tag | A draft release, not public until the owner publishes it |
+
+The pull-request job uses no secret, no variable and no write permission, so a pull request from a fork runs the same and reaches nothing. It still runs privileged Docker builds on our runners and uploads an artifact under this repository's runs, so set Settings > Actions > General > "Require approval for all external contributors" (a setting, not in git; not yet confirmed set): an outside contributor's run then waits for a maintainer, however many of their pull requests were merged. Only the release job, which runs for a tag only, may write (`contents: write`); the job that builds holds no write token. The workflow never uses `pull_request_target`. Step 11 adds the supervisor's and the player's folders to the workflow's `paths:` when they enter the image; until then a change to them starts no image build.
+
+### 12.2 Publishing an image (the owner)
+
+Once, before the first tag (settings, not in git; none is confirmed set yet). The workflow's own checks live in the tagged commit's copy of the workflow, which an unmerged branch can change, so these are the controls that hold:
+
+- A tag ruleset (Settings > Rules > Rulesets) on `refs/tags/player-image-v*`: only the owner (or admins) may create a matching tag, and nobody may update or delete one.
+- The deployment environment `player-image-release` (Settings > Environments; GitHub creates it unprotected on the first run that names it): the owner as required reviewer, and deployment tags limited to `player-image-v*`.
+
+Then, for each image:
+
+1. Optional, for a test image too: set the variable `PLAYER_IMAGE_TEST_PUBKEY` of the environment `player-image-release` (Settings > Environments > player-image-release > Environment variables) to **one** SSH public key line, for example the contents of an `id_ed25519.pub`. A public key is not a secret, but its comment (often a user and host name) becomes public in the image and in the release notes; edit the comment first if that matters. Leave the variable unset for the field image only. Keep it off the repository's own variables: an environment variable is used only after the owner approves the run, a repository variable by any tag run.
+2. Tag a commit that is on `main` and push the tag: `git tag -a player-image-v0.1.0 -m "Player image 0.1.0" <commit>` and `git push origin player-image-v0.1.0`. The version after `player-image-v` must start with a digit and hold only letters, digits, dots and hyphens.
+3. Approve the run (Actions > Player image > Review deployments), after checking that the tag names the commit you meant. The build refuses a commit that is not on `main`, and the release job refuses a tag moved since the build started.
+4. A draft release appears under Releases, named "Player image player-image-v0.1.0", visible only to the repository's writers. Check the notes (the commit, and for a test image the key's fingerprint), download an image and boot it on the Pi (T3). Then publish the draft (not as the latest release); until then nothing is public.
+
+A tag gets one release: a second run for a tag that has one, a draft included, fails before `gh release create`. To rebuild, push a new tag. Package versions float (section 10), so two tags on the same commit can give different images; the manifest in each release is the record.
+
+### 12.3 What a release holds
+
+Per image built, with `<label>` the tag:
+
+| File | What |
+|---|---|
+| `tinnox-player-<variant>-<label>.img.gz` | The image, compressed with gzip |
+| `tinnox-player-<variant>-<label>.img.gz.sha256` | The SHA-256 of the compressed file, in the format `shasum -c` and `sha256sum -c` read |
+| `tinnox-player-<variant>-<label>.manifest.txt` | Every package and its exact version |
+| `tinnox-player-<variant>-<label>.inspection.txt` | What `build.sh` read from the finished image (partition table, `/etc/fstab`, `cmdline.txt`, the variant's checks) |
+| `SHA256SUMS` | The SHA-256 of every file above |
+
+The release notes give the commit, the build time, each image's compressed size and both checksums (compressed, and the image after decompression), and for the test image the fingerprint of the authorised key. Their claims of no key, password or sudo grant in the field image are held by the build's variant check (`postbuild10-check-variant`, section 7), which fails the build otherwise; `ci.sh` itself reads only SSH, mDNS, the grow unit and the Wi-Fi profiles from the inspection. On a pull request the commit is GitHub's merge commit of it, which exists only on GitHub; the notes then also name the pull request's head. gzip rather than xz: Raspberry Pi Imager opens a `.img.gz` as it is, and a stock Mac can pipe it into `dd` with its own `gunzip`; macOS has no `xz` command. `ci.sh` checks that each `.img.gz` decompresses to exactly the image `build.sh` checked.
+
+**The repository is public, so every release file is public.** Exactly what each image holds:
+
+- **Field image:** no SSH server, no mDNS responder, no Wi-Fi profile, no authorised key, no password on any account and no sudo grant. Nobody can log in to it, at the console or over the network. It holds nothing secret.
+- **Test image** (only when `PLAYER_IMAGE_TEST_PUBKEY` is set): the SSH server with password login off, the one public key from the variable (comment included) for user `tinnox`, `sudo` without a password for that user, and the mDNS responder (`tinnox-player.local`). No Wi-Fi profile and no private key. Whoever holds the private key matching the variable has root on any device running it; anyone else cannot log in. It is for development on our own network, over Ethernet, never for a site.
+- Both: the host name `tinnox-player`, the time zone `Australia/Sydney`, and nothing else of ours. Images from CI never hold a Wi-Fi profile, whatever the runner has: `ci.sh` builds with `TINNOX_WIFI_FILE=none` and fails if the inspection lists a profile.
+
+**Network without Wi-Fi.** Read from the field image built on 2 December 2026, not yet seen on a Pi: both images take an address over Ethernet with DHCP. NetworkManager is enabled and manages `eth0` with the automatic wired connection it makes for an Ethernet port that has no profile: `/etc/NetworkManager/NetworkManager.conf` has no `no-auto-default`, the image has no `/etc/network/interfaces` naming `eth0` (`[ifupdown] managed=false` applies only to ports listed there), and `conf.d` holds only Debian's `no-mac-addr-change.conf`. The files `/etc/systemd/network/01-eth0.network` and `02-wlan0.network` that rpi-image-gen writes do nothing, because `systemd-networkd` is not enabled. So a test image from CI is reached with a cable at `tinnox-player.local` (mDNS on the same network) or at the address the DHCP server gave it; without a cable it has no network until step 14 brings Wi-Fi from a file on the boot partition.
+
+### 12.4 Flashing a downloaded image
+
+Check the download, then write it (macOS; find the card's number `N` as in section 3, steps 2 and 3):
+
+```sh
+shasum -a 256 -c tinnox-player-field-player-image-v0.1.0.img.gz.sha256
+diskutil unmountDisk /dev/diskN
+gunzip -c tinnox-player-field-player-image-v0.1.0.img.gz | sudo dd of=/dev/rdiskN bs=4m
+diskutil eject /dev/diskN
+```
+
+On Linux: `sha256sum -c` instead of `shasum -a 256 -c`, and `gunzip -c ... | sudo dd of=/dev/sdX bs=4M conv=fsync`. Raspberry Pi Imager takes the `.img.gz` as it is ("Choose OS", "Use custom"); answer **No** to OS customisation (section 3). Do not use the `.sha256` to check the card: it is the checksum of the compressed file; the notes give the image's own.
+
+### 12.5 What only GitHub can show (unverified)
+
+- That a privileged container runs on `ubuntu-24.04-arm` and the build passes there, and how long it takes (the Mac: 60 to 90 seconds a build plus compression).
+- That the runner image has `gh` (the release job runs on `ubuntu-24.04`, where GitHub lists it), and that `gh release create --verify-tag` with the job's token creates the release.
+- That `actions/checkout` with `fetch-depth: 0` on a tag push leaves the tag and `origin/main` in the clone, which `ci.sh release` needs to check the tag is on HEAD and HEAD on `main`. If it does not, the build fails and nothing is published.
+- That `gh release list` with the job's token lists drafts (the check for a second release of a tag), and that `gh api .../commits/<tag>` gives the tagged commit.
+- That the runner has the disk for both builds: two sparse 4.3 GB images, two compressed images of about 300 MB, the Docker builder and its work volume. `build.sh` copies the images out with `cp --sparse=always`; whether they stay sparse on the runner's file system is not known. `ci.sh` prints `df -h` before each build, so a run that ends with "No space left on device" shows how much there was.
+- That a pull request from a fork gets the run (a first-time contributor's run waits for approval under the repository's settings).
+- T3: that a downloaded image boots on the Pi. Step 13 is done when a tagged image passes it.

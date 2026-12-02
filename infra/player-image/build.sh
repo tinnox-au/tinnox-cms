@@ -5,7 +5,8 @@
 #   infra/player-image/build.sh field
 #
 # test   key-only SSH for the public key TINNOX_SSH_PUBKEY names (required), mDNS, and a
-#        Wi-Fi profile from TINNOX_WIFI_FILE (default: local/wifi.env here, if it exists).
+#        Wi-Fi profile from TINNOX_WIFI_FILE (default: local/wifi.env here, if it exists;
+#        `none` for no profile whatever local/wifi.env holds, as ci.sh builds).
 # field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant.
 # TINNOX_HOSTNAME sets the host name (default tinnox-player).
 #
@@ -15,7 +16,7 @@
 set -euo pipefail
 
 usage() {
-  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 64
 }
 
@@ -85,7 +86,9 @@ if [ "$variant" = test ]; then
   overrides="$overrides IGconf_ssh_pubkey_user1=/run/tinnox-input/authorized_keys"
 
   wifi=${TINNOX_WIFI_FILE:-$here/local/wifi.env}
-  if [ -f "$wifi" ]; then
+  if [ "$wifi" = none ]; then
+    echo "build.sh: TINNOX_WIFI_FILE=none: the image will have Ethernet only"
+  elif [ -f "$wifi" ]; then
     cp "$wifi" "$inputs/wifi.env"
     overrides="$overrides IGconf_tinnox_wifi_file=/run/tinnox-input/wifi.env"
     echo "build.sh: Wi-Fi profile from $wifi"
