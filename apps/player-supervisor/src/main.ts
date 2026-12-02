@@ -105,6 +105,18 @@ async function withinWait(promise: Promise<unknown>): Promise<boolean> {
 }
 
 async function main(): Promise<void> {
+  // The signal handlers come first: until a process has one, a SIGTERM or SIGINT kills it at once,
+  // in the middle of opening the stores. A signal before there is anything to stop is remembered
+  // and acted on once the stop below exists; a start that fails first exits 1 all the same.
+  let stopNow: ((signal: string) => void) | null = null;
+  let asked: string | null = null;
+  const onSignal = (signal: string) => {
+    if (stopNow) stopNow(signal);
+    else asked ??= signal;
+  };
+  process.on('SIGTERM', () => onSignal('SIGTERM'));
+  process.on('SIGINT', () => onSignal('SIGINT'));
+
   let config: SupervisorConfig;
   try {
     config = loadConfig(process.env);
@@ -184,8 +196,8 @@ async function main(): Promise<void> {
     log(event, fields);
     return eventLog.append(event, fields);
   };
-  // Opened after the signal handlers below are in place, so a stop that comes while it reads its
-  // flag is not missed.
+  // Opened after the stop below is in place, so a stop that comes while it reads its flag is not
+  // missed.
   let watchdog: Watchdog | null = null;
 
   let stopping = false;
@@ -218,8 +230,6 @@ async function main(): Promise<void> {
         },
       );
   };
-  process.on('SIGTERM', () => stop('SIGTERM'));
-  process.on('SIGINT', () => stop('SIGINT'));
 
   const opening = Watchdog.open({
     elapsed: () => performance.now(),
@@ -236,6 +246,10 @@ async function main(): Promise<void> {
     alive.onReport(() => opened.report());
     opened.start();
   });
+  // Installed once `opening` exists, which the stop waits for. A signal remembered during start
+  // stops now: the watchdog, still opening, is stopped as it opens (above).
+  stopNow = stop;
+  if (asked !== null) stop(asked);
   await opening;
 }
 

@@ -122,6 +122,20 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     ]);
   });
 
+  it('stops in order on a SIGTERM sent while it starts, at its first log line', async () => {
+    const supervisor = start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(await freePort()) });
+    // Before the state and media directories are open. Earlier than its first line a test cannot
+    // aim: a signal before Node has run main.ts at all gets the default action, whatever main does.
+    await supervisor.waitFor('listening');
+    supervisor.kill('SIGTERM');
+    expect(await supervisor.exited).toBe(0);
+    const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
+    // Remembered until there is something to stop, then stopped as any other stop.
+    expect(events.indexOf('stopping')).toBeGreaterThan(events.indexOf('media_opened'));
+    expect(events.at(-1)).toBe('stopped');
+    expect(events).not.toContain('start_failed');
+  });
+
   it('writes the watchdog events to the persistent log, which only its user can read', async () => {
     const data = await mkdtemp(join(dir, 'data-'));
     const supervisor = start({
@@ -348,6 +362,22 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     expect(events).toEqual(['listening', 'start_failed']);
     expect(supervisor.lines.join('\n')).not.toContain(data);
+  });
+
+  it('still fails a start that fails after a SIGTERM came, and exits', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    await writeFile(join(data, STATE_DIR_NAME), 'not a directory');
+    const supervisor = start({
+      ...dirs(),
+      TINNOX_SUPERVISOR_DATA_DIR: data,
+      TINNOX_SUPERVISOR_PORT: String(await freePort()),
+    });
+    await supervisor.waitFor('listening');
+    supervisor.kill('SIGTERM');
+    // The signal remembered during the start neither hides the failure nor keeps the process up.
+    expect(await supervisor.exited).toBe(1);
+    const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
+    expect(events).toEqual(['listening', 'start_failed']);
   });
 
   it('refuses to start on any address but the loopback one', async () => {
