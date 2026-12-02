@@ -16,6 +16,8 @@ import {
 } from '@tinnox/player-state/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loopbackAssetStore, putTarget } from './asset-client.test-support.ts';
+import { DEFAULT_LOG_DIR_NAME } from './config.ts';
+import { EVENT_LOG_FILE } from './event-log.ts';
 import { MEDIA_DIR_NAME, PARTIAL_PREFIX } from './file-asset-store.ts';
 import { STATE_DIR_NAME } from './file-state-store.ts';
 import { bodyText, callStateRoute, sameOriginHeaders } from './state-client.test-support.ts';
@@ -112,10 +114,62 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       'state_file_absent',
       'state_opened',
       'media_opened',
+      'watchdog_started',
       'request',
       'stopping',
+      'watchdog_stopped',
       'stopped',
     ]);
+  });
+
+  it('writes the watchdog events to the persistent log, which only its user can read', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const supervisor = start({
+      ...dirs(),
+      TINNOX_SUPERVISOR_DATA_DIR: data,
+      TINNOX_SUPERVISOR_PORT: String(await freePort()),
+    });
+    await supervisor.waitFor('watchdog_started');
+    supervisor.kill('SIGTERM');
+    expect(await supervisor.exited).toBe(0);
+    // Not configured: the watchdog would only log what it would have done.
+    expect(supervisor.lines.join('\n')).toMatch(
+      /"event":"watchdog_started","armed":false,"notArmedReason":"absent","browserAction":"off","deviceAction":"off"/,
+    );
+    const logDir = join(data, DEFAULT_LOG_DIR_NAME);
+    expect((await stat(logDir)).mode & 0o777).toBe(0o700);
+    expect((await stat(join(logDir, EVENT_LOG_FILE))).mode & 0o777).toBe(0o600);
+    const lines = (await readFile(join(logDir, EVENT_LOG_FILE), 'utf8')).trim().split('\n');
+    expect(lines.map((line) => (JSON.parse(line) as { event: string }).event)).toEqual([
+      'watchdog_started',
+      'watchdog_stopped',
+    ]);
+    const first = JSON.parse(lines[0] ?? '{}') as { time?: unknown; elapsedMs?: unknown };
+    expect(typeof first.time).toBe('string');
+    expect(typeof first.elapsedMs).toBe('number');
+  });
+
+  it('refuses a log directory in the bundle directory, and a restart command that is not an argv', async () => {
+    const inBundle = start({
+      ...dirs(),
+      TINNOX_SUPERVISOR_LOG_DIR: join(dir, 'bundle', 'log'),
+      TINNOX_SUPERVISOR_PORT: String(await freePort()),
+    });
+    expect(await inBundle.exited).toBe(1);
+    expect(inBundle.lines.join('\n')).toMatch(
+      /"event":"start_refused".*TINNOX_SUPERVISOR_LOG_DIR must not be the bundle directory/,
+    );
+    expect(inBundle.lines).toHaveLength(1);
+
+    const shell = start({
+      ...dirs(),
+      TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND: 'systemctl restart kiosk; reboot',
+    });
+    expect(await shell.exited).toBe(1);
+    expect(shell.lines.join('\n')).toMatch(
+      /"event":"start_refused".*TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND must be a JSON array of strings/,
+    );
+    expect(shell.lines.join('\n')).not.toContain('reboot');
   });
 
   it('keeps the player state in a file only its user can read, across a restart', async () => {

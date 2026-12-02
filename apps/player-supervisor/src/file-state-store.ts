@@ -37,11 +37,13 @@
 import { UtcTimestampSchema, type Manifest, type PlayerError } from '@tinnox/contracts';
 import {
   ActiveVersionSchema,
+  ClockRecordSchema,
   PairingRecordSchema,
   RegistrationRecordSchema,
   StagingRecordSchema,
   StoredErrorsSchema,
   type ActiveVersion,
+  type ClockRecord,
   type PairingRecord,
   type RegistrationRecord,
   type StagingRecord,
@@ -64,7 +66,11 @@ export const STATE_DIR_NAME = 'state';
 /** How far past the number that needs it the ceiling of the heartbeat sequence is written. */
 export const HEARTBEAT_SEQ_RESERVE = 60 * 60 * 1000;
 
-/** The names of the records in the file. The first five are IdbStateStore's keys. */
+/**
+ * The names of the records in the file. The first five and `clock` are IdbStateStore's keys. A
+ * file written before a record existed simply does not hold it, and the record reads as absent:
+ * adding one needs no change of the format.
+ */
 const RECORD = {
   registration: 'registration',
   active: 'activeVersion',
@@ -73,6 +79,8 @@ const RECORD = {
   pairing: 'pairing',
   /** No heartbeat number above this was ever handed out. */
   seqReserved: 'heartbeatSeqReserved',
+  /** The player's clock (OFF-06); added by step 16 of the plan. */
+  clock: 'clock',
 } as const;
 
 /** The records that are checked against a shared schema when the file is read. */
@@ -82,6 +90,7 @@ const RECORD_SCHEMAS: readonly (readonly [string, z.ZodType])[] = [
   [RECORD.staging, StagingRecordSchema],
   [RECORD.errors, StoredErrorsSchema],
   [RECORD.pairing, PairingRecordSchema],
+  [RECORD.clock, ClockRecordSchema],
 ];
 
 const KEEP_PREVIOUS: WriteOptions = { dropPrevious: false };
@@ -280,8 +289,15 @@ export class FileStateStore implements StateStore {
     return this.#alone(async () => {
       const record = RegistrationRecordSchema.parse(registration);
       // Nothing of the registration before it stays: not a record, not the heartbeat sequence,
-      // and not the previous generation of the file.
-      await this.#commit({ [RECORD.registration]: record }, DROP_PREVIOUS);
+      // and not the previous generation of the file. The clock is the device's, not the
+      // registration's, and stays when it is usable.
+      const clock = this.#get(RECORD.clock, ClockRecordSchema);
+      await this.#commit(
+        clock === null
+          ? { [RECORD.registration]: record }
+          : { [RECORD.registration]: record, [RECORD.clock]: clock },
+        DROP_PREVIOUS,
+      );
       this.#seqLast = 0;
       this.#seqCovered = 0;
     });
@@ -401,6 +417,22 @@ export class FileStateStore implements StateStore {
 
   clearPairing(): Promise<void> {
     return this.#alone(() => this.#commit(without(this.#records, RECORD.pairing)));
+  }
+
+  getClock(): Promise<ClockRecord | null> {
+    return this.#alone(async () => this.#get(RECORD.clock, ClockRecordSchema));
+  }
+
+  /**
+   * One write of the whole file, like any change: the player calls it rarely (at most every
+   * CLOCK_SAVE_INTERVAL_MS of apps/player-web/src/core/clock.ts, and when a server time is first
+   * accepted or moves), not at every heartbeat.
+   */
+  putClock(record: ClockRecord): Promise<void> {
+    return this.#alone(async () => {
+      const clock = ClockRecordSchema.parse(record);
+      await this.#commit({ ...this.#records, [RECORD.clock]: clock });
+    });
   }
 
   /**

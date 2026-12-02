@@ -19,6 +19,7 @@ import {
 } from '@tinnox/player-state/state-routes';
 import type {
   ActiveVersion,
+  ClockRecord,
   PairingRecord,
   RegistrationRecord,
   StagingRecord,
@@ -108,6 +109,14 @@ export class DeviceStateStore implements StateStore {
 
   async clearPairing(): Promise<void> {
     await this.#call('clearPairing', null);
+  }
+
+  async getClock(): Promise<ClockRecord | null> {
+    return (await this.#call('getClock', null)).clock;
+  }
+
+  async putClock(clock: ClockRecord): Promise<void> {
+    await this.#call('putClock', { clock });
   }
 
   /**

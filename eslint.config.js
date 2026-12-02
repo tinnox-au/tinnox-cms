@@ -2166,6 +2166,41 @@ const NO_COMPUTED_IMPORT = [
   { selector: "ImportExpression[source.type!='Literal']", message: SEEDER_LOADER_MESSAGE },
 ];
 
+// The one file of the player supervisor that starts a process: the watchdog's restart commands
+// (docs/linux-player-build-plan.md, step 12).
+const SUPERVISOR_PROCESS_FILE = 'apps/player-supervisor/src/restart-command.ts';
+
+/** The supervisor's import patterns; `process` allows execFile of node:child_process. */
+function supervisorPatterns(process) {
+  const builtins = `fs|fs/promises|path|process|stream|stream/promises|url|crypto|os|events|util|timers|timers/promises|perf_hooks|buffer|http${process ? '|child_process' : ''}`;
+  return [
+    {
+      regex: `^(?!zod(/|$)|@tinnox/|\\./|node:(${builtins})$)`,
+      allowTypeImports: true,
+      message:
+        'apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection and starts no process but the restart commands of src/restart-command.ts: a new module is decided in the pull request that needs it, here in eslint.config.js.',
+    },
+    {
+      regex: '^node:http$',
+      allowImportNames: ['createServer'],
+      allowTypeImports: true,
+      message:
+        'The supervisor serves on loopback and calls out to nothing: from node:http it takes createServer only.',
+    },
+    ...(process
+      ? [
+          {
+            regex: '^node:child_process$',
+            allowImportNames: ['execFile'],
+            allowTypeImports: true,
+            message:
+              'The restart commands run a fixed argv with no shell: from node:child_process take execFile only.',
+          },
+        ]
+      : []),
+  ];
+}
+
 // Extra patterns for a subset of the files: each facet adds its patterns (or the patterns it
 // gives for the workspace) to the workspace's own, and its `paths`, if any.
 // `only` and `except` name the workspaces a facet can touch, and facets of one `group` match
@@ -2355,26 +2390,20 @@ const IMPORT_FACETS = [
     // The device's supervisor (docs/linux-player-build-plan.md, step 6): Node built-ins, zod and
     // its two packages, and no other run-time dependency. It serves the loopback interface and
     // opens no connection: from node:http it takes createServer only (types are free), and no
-    // socket, DNS or TLS module, child process or worker.
+    // socket, DNS or TLS module, child process or worker, but the one file below.
     only: ['apps/player-supervisor'],
+    group: 'supervisor',
     files: ['apps/player-supervisor/src/**'],
-    ignores: TEST_FILES,
-    patterns: [
-      {
-        regex:
-          '^(?!zod(/|$)|@tinnox/|\\./|node:(fs|fs/promises|path|process|stream|stream/promises|url|crypto|os|events|util|timers|timers/promises|perf_hooks|buffer|http)$)',
-        allowTypeImports: true,
-        message:
-          'apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection and starts no process: a new module is decided in the pull request that needs it, here in eslint.config.js.',
-      },
-      {
-        regex: '^node:http$',
-        allowImportNames: ['createServer'],
-        allowTypeImports: true,
-        message:
-          'The supervisor serves on loopback and calls out to nothing: from node:http it takes createServer only.',
-      },
-    ],
+    ignores: [...TEST_FILES, SUPERVISOR_PROCESS_FILE],
+    patterns: supervisorPatterns(false),
+  },
+  {
+    // ...except the watchdog's restart commands (step 12): execFile only, with an argv from the
+    // configuration and no shell, in that one file.
+    only: ['apps/player-supervisor'],
+    group: 'supervisor',
+    files: [SUPERVISOR_PROCESS_FILE],
+    patterns: supervisorPatterns(true),
   },
   {
     // D13, step 34: a seeder of the migrate-forward chain is plain SQL valid at its own level. A

@@ -17,10 +17,14 @@ import {
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ActiveVersionSchema,
+  CLOCK_MAX_MS,
+  CLOCK_MIN_MS,
+  ClockRecordSchema,
   PairingRecordSchema,
   RegistrationRecordSchema,
   StagingRecordSchema,
   StoredErrorsSchema,
+  type ClockRecord,
   type PairingRecord,
   type RegistrationRecord,
   type StagingRecord,
@@ -167,6 +171,11 @@ export function contractError(n: number): PlayerError {
   };
 }
 
+/** A clock record that matches ClockRecordSchema; `n` makes it different. */
+export function contractClock(n = 0, overrides: Partial<ClockRecord> = {}): ClockRecord {
+  return { floorMs: Date.UTC(2026, 10, 14, 3, 0, n), offsetMs: -1_250 + n, ...overrides };
+}
+
 const AT = '2026-11-14T03:02:00.000Z';
 const LATER = '2026-11-14T04:00:00.000Z';
 
@@ -216,6 +225,7 @@ export function describeStateStoreContract(
       expect(() => StagingRecordSchema.parse(contractStaging(contractManifest(1)))).not.toThrow();
       expect(() => PairingRecordSchema.parse(contractPairing())).not.toThrow();
       expect(() => StoredErrorsSchema.parse([contractError(1)])).not.toThrow();
+      expect(() => ClockRecordSchema.parse(contractClock())).not.toThrow();
       expect(() =>
         ActiveVersionSchema.parse({ manifest: contractManifest(1), activatedAt: AT }),
       ).not.toThrow();
@@ -227,6 +237,8 @@ export function describeStateStoreContract(
       expect(await store.getStaging()).toBeNull();
       expect(await store.getPairing()).toBeNull();
       expect(await store.getErrors()).toEqual([]);
+      // A store written before the clock record existed reads the same way: no clock.
+      expect(await store.getClock()).toBeNull();
     });
 
     describe('the registration', () => {
@@ -242,6 +254,7 @@ export function describeStateStoreContract(
         await registeredAndPlaying();
         await store.putPairing(contractPairing());
         await store.putErrors([contractError(1)]);
+        await store.putClock(contractClock());
         const before = await store.nextHeartbeatSeq(1_800_000_000_000);
 
         const other = contractRegistration({
@@ -256,6 +269,8 @@ export function describeStateStoreContract(
         expect(await store.getStaging()).toBeNull();
         expect(await store.getPairing()).toBeNull();
         expect(await store.getErrors()).toEqual([]);
+        // The clock is the device's, not the registration's.
+        expect(await store.getClock()).toEqual(contractClock());
         // The heartbeat sequence starts again: nothing of the old one holds the new one up.
         const after = await store.nextHeartbeatSeq(5);
         expect(after).toBeLessThan(before);
@@ -266,6 +281,7 @@ export function describeStateStoreContract(
         expect(await store.getStaging()).toBeNull();
         expect(await store.getPairing()).toBeNull();
         expect(await store.getErrors()).toEqual([]);
+        expect(await store.getClock()).toEqual(contractClock());
       });
 
       it('refuses a record that does not match its schema, and changes nothing', async () => {
@@ -298,12 +314,14 @@ export function describeStateStoreContract(
         expect(await store.getActive()).toBeNull();
       });
 
-      it('keeps the errors and the heartbeat sequence', async () => {
+      it('keeps the errors, the heartbeat sequence and the clock', async () => {
         await store.replaceRegistration(contractRegistration());
         await store.putErrors([contractError(1)]);
+        await store.putClock(contractClock());
         const before = await store.nextHeartbeatSeq(1_800_000_000_000);
         await store.markRevoked(LATER);
         expect(await store.getErrors()).toEqual([contractError(1)]);
+        expect(await store.getClock()).toEqual(contractClock());
         expect(await store.nextHeartbeatSeq(5)).toBeGreaterThan(before);
       });
 
@@ -501,10 +519,68 @@ export function describeStateStoreContract(
       });
     });
 
+    describe('the clock', () => {
+      it('is stored, replaced and read back after a restart', async () => {
+        await store.putClock(contractClock(1));
+        expect(await store.getClock()).toEqual(contractClock(1));
+        // The store keeps what it is given, a floor earlier than the one before included: the
+        // player decides whether its clock may go back (apps/player-web/src/core/clock.ts).
+        const earlier = contractClock(0, { floorMs: CLOCK_MIN_MS, offsetMs: 0 });
+        await store.putClock(earlier);
+        await restart();
+        expect(await store.getClock()).toEqual(earlier);
+        const extremes = { floorMs: CLOCK_MAX_MS, offsetMs: -CLOCK_MAX_MS };
+        await store.putClock(extremes);
+        await restart();
+        expect(await store.getClock()).toEqual(extremes);
+      });
+
+      it('leaves every other record alone, and is left alone by them', async () => {
+        await registeredAndPlaying();
+        await store.putErrors([contractError(1)]);
+        await store.putPairing(contractPairing());
+        await store.putClock(contractClock(2));
+        expect(await store.getRegistration()).toEqual(contractRegistration());
+        expect((await store.getActive())?.manifest).toEqual(contractManifest(1));
+        expect((await store.getStaging())?.manifest).toEqual(contractManifest(2));
+        expect(await store.getPairing()).toEqual(contractPairing());
+        expect(await store.getErrors()).toEqual([contractError(1)]);
+
+        await store.nextHeartbeatSeq(1_800_000_000_000);
+        await store.clearPairing();
+        await store.putErrors([]);
+        expect(await store.activate(REGISTRATION_A, contractManifest(3), LATER)).toBe(true);
+        await store.clearStaging();
+        expect(await store.getClock()).toEqual(contractClock(2));
+      });
+
+      it('refuses a record that does not match its schema, and changes nothing', async () => {
+        await store.putClock(contractClock(3));
+        const invalid: readonly unknown[] = [
+          // Before any time a correct clock reads: what a device without a clock battery shows.
+          { floorMs: Date.UTC(2001, 0, 1), offsetMs: 0 },
+          { floorMs: CLOCK_MAX_MS + 1, offsetMs: 0 },
+          { floorMs: Date.UTC(2026, 10, 14) + 0.5, offsetMs: 0 },
+          { floorMs: Date.UTC(2026, 10, 14), offsetMs: CLOCK_MAX_MS + 1 },
+          { floorMs: Date.UTC(2026, 10, 14), offsetMs: Number.NaN },
+          { floorMs: '2026-11-14T00:00:00.000Z', offsetMs: 0 },
+          { floorMs: Date.UTC(2026, 10, 14) },
+          { ...contractClock(), extra: true },
+        ];
+        for (const record of invalid) {
+          await expect(store.putClock(unchecked<ClockRecord>(record))).rejects.toThrow();
+        }
+        expect(await store.getClock()).toEqual(contractClock(3));
+        await restart();
+        expect(await store.getClock()).toEqual(contractClock(3));
+      });
+    });
+
     it('reads everything back together after a restart', async () => {
       await registeredAndPlaying();
       await store.putPairing(contractPairing());
       await store.putErrors([contractError(1)]);
+      await store.putClock(contractClock());
       const seq = await store.nextHeartbeatSeq(1_800_000_000_000);
       await restart();
       expect(await store.getRegistration()).toEqual(contractRegistration());
@@ -512,6 +588,7 @@ export function describeStateStoreContract(
       expect(await store.getStaging()).toEqual(contractStaging(contractManifest(2)));
       expect(await store.getPairing()).toEqual(contractPairing());
       expect(await store.getErrors()).toEqual([contractError(1)]);
+      expect(await store.getClock()).toEqual(contractClock());
       expect(await store.nextHeartbeatSeq(1_800_000_000_000)).toBeGreaterThan(seq);
     });
 

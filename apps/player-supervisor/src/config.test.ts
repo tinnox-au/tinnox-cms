@@ -29,6 +29,9 @@ describe('loadConfig', () => {
       dataDir: '/data/supervisor',
       bundleDir: '/data/bundle/current',
       mediaReserveBytes: 1024 * 1024 * 1024,
+      logDir: '/data/supervisor/log',
+      restartBrowserCommand: null,
+      restartDeviceCommand: null,
     });
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_PORT: '8080' }).port).toBe(8080);
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_HOST: '127.0.0.1' }).host).toBe('127.0.0.1');
@@ -76,6 +79,76 @@ describe('loadConfig', () => {
         /TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES must be a whole number of bytes/,
       );
     }
+  });
+
+  it('takes the log directory as an absolute path', () => {
+    expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_LOG_DIR: '/data/log/' }).logDir).toBe(
+      '/data/log/',
+    );
+    expect(() => loadConfig({ ...DIRS, TINNOX_SUPERVISOR_LOG_DIR: 'log' })).toThrow(
+      /TINNOX_SUPERVISOR_LOG_DIR must be an absolute path/,
+    );
+  });
+
+  it('takes each restart command as a JSON array: an absolute program and its arguments', () => {
+    const config = loadConfig({
+      ...DIRS,
+      TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND:
+        '["/usr/bin/systemctl","restart","tinnox-kiosk.service"]',
+      TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND: '["/usr/bin/systemctl","reboot"]',
+    });
+    expect(config.restartBrowserCommand).toEqual([
+      '/usr/bin/systemctl',
+      'restart',
+      'tinnox-kiosk.service',
+    ]);
+    expect(config.restartDeviceCommand).toEqual(['/usr/bin/systemctl', 'reboot']);
+    for (const name of [
+      'TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND',
+      'TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND',
+    ]) {
+      const cases: readonly (readonly [string, string])[] = [
+        ['/usr/bin/systemctl reboot', 'must be a JSON array of strings'],
+        ['', 'must be a JSON array of strings'],
+        ['[]', ''],
+        ['"/usr/bin/systemctl"', 'must be a JSON array of strings'],
+        ['["systemctl","reboot"]', 'must start with an absolute program path'],
+        ['["/usr/bin/systemctl",""]', ''],
+        ['["/usr/bin/systemctl",1]', ''],
+        ['["/usr/bin/systemctl","re\\u0000boot"]', 'must not hold a NUL'],
+        [JSON.stringify(Array<string>(17).fill('/bin/true')), ''],
+      ];
+      for (const [value, problem] of cases) {
+        let message = '';
+        try {
+          loadConfig({ ...DIRS, [name]: value });
+        } catch (error) {
+          message = error instanceof Error ? error.message : '';
+        }
+        expect(message, value).toContain(name);
+        expect(message, value).toContain(problem);
+        if (value.length > 2) expect(message, value).not.toContain(value);
+      }
+    }
+  });
+
+  it('refuses a device restart command with no browser restart command', () => {
+    const device = '["/usr/bin/systemctl","reboot"]';
+    expect(() => loadConfig({ ...DIRS, TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND: device })).toThrow(
+      'TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND needs TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND as well',
+    );
+    let message = '';
+    try {
+      loadConfig({ ...DIRS, TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND: device });
+    } catch (error) {
+      message = error instanceof Error ? error.message : '';
+    }
+    expect(message).not.toContain('systemctl');
+    const browserOnly = loadConfig({
+      ...DIRS,
+      TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND: '["/usr/bin/systemctl","restart","kiosk"]',
+    });
+    expect(browserOnly.restartDeviceCommand).toBeNull();
   });
 
   it('names the variable, not its value', () => {

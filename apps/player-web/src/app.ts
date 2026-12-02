@@ -7,6 +7,7 @@ import {
 } from '@tinnox/contracts';
 import { API_ORIGIN, IS_PRODUCTION_BUILD } from './config.ts';
 import { backoffDelay, type BackoffPolicy } from './core/backoff.ts';
+import { CLOCK_SAVE_INTERVAL_MS, PlayerClock, type ClockSource } from './core/clock.ts';
 import { describeError, ErrorLog, sanitiseMessage, toPlayerError } from './core/errors.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './core/retry-after.ts';
 import { HeartbeatLoop, type HeartbeatSnapshot } from './core/heartbeat.ts';
@@ -22,8 +23,14 @@ import type { PlaybackEvent } from './core/playback.ts';
 import { PlaybackSession } from './core/session.ts';
 import { SyncLoop } from './core/sync.ts';
 import { coveringSlices } from './core/time-rules.ts';
-import { sleep, systemClock } from './core/timing.ts';
-import type { PairingRecord, RegistrationRecord, StagingRecord, StateStore } from './core/types.ts';
+import { monotonicClock, sleep, systemClock } from './core/timing.ts';
+import type {
+  Clock,
+  PairingRecord,
+  RegistrationRecord,
+  StagingRecord,
+  StateStore,
+} from './core/types.ts';
 import { PlayerHttpApi } from './platform/api.ts';
 import { acquireLeadership, type LeadershipMode } from './platform/leader.ts';
 import { probeAsset, sha256Hex } from './platform/media.ts';
@@ -59,6 +66,9 @@ export interface PlayerEnvironment {
   readonly platform: PlayerPlatform;
   readonly acquireLeadership: (onWaiting: () => void) => Promise<LeadershipMode>;
   readonly reload: () => void;
+  /** The device clock and a monotonic one, which the player's clock reads (core/clock.ts). */
+  readonly wallClock: Clock;
+  readonly monotonicClock: Clock;
 }
 
 const PAGE_ENVIRONMENT: PlayerEnvironment = {
@@ -67,6 +77,8 @@ const PAGE_ENVIRONMENT: PlayerEnvironment = {
   reload: () => {
     location.reload();
   },
+  wallClock: systemClock,
+  monotonicClock,
 };
 
 /** Everything that exists only while the player is registered. Dropped as a whole. */
@@ -83,6 +95,13 @@ interface Session {
   staging: StagingRecord | null;
   rendering: { publicationId: string; itemIndex: number } | null;
 }
+
+/** The diagnostics' words for where the clock's time comes from (core/clock.ts). */
+const CLOCK_SOURCE_TEXT: Readonly<Record<ClockSource, string>> = {
+  server: 'trusted: server time',
+  floor: 'estimated: last known good time plus running time (no server time yet)',
+  device: "estimated: this device's clock (no server time yet)",
+};
 
 function bytes(value: number): string {
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(0)} KiB`;
@@ -111,9 +130,12 @@ export class PlayerApp {
   #pairingCode: PairingRecord | null = null;
   #persisted: boolean | null = null;
   #leadership: LeadershipMode | 'waiting' = 'waiting';
-  /** Server time minus local time, from the last heartbeat response; working hours read this clock. */
-  // shortcut: offset ignores round-trip time; halve RTT if minute edges must be exact.
-  #clockOffsetMs = 0;
+  /**
+   * What schedules, working hours and the presenter read: the device clock corrected by the
+   * heartbeat's server time, never behind the last known good time (core/clock.ts, OFF-06).
+   * Replaced at boot by one that starts from the stored clock record.
+   */
+  #clock: PlayerClock;
   #revokedDisplayName: string | null = null;
   #reloading = false;
   /**
@@ -130,6 +152,11 @@ export class PlayerApp {
   ) {
     this.#environment = { ...PAGE_ENVIRONMENT, ...environment };
     this.#platform = this.#environment.platform;
+    this.#clock = new PlayerClock(
+      null,
+      this.#environment.wallClock,
+      this.#environment.monotonicClock,
+    );
     this.#stage = stage;
     this.#screens = new Screens(screenRoot);
     this.#diagnostics = new Diagnostics(
@@ -187,6 +214,21 @@ export class PlayerApp {
     this.#store = store;
     this.#persisted = storage.persisted;
     this.#errors = new ErrorLog(await store.getErrors().catch(() => []));
+    // A store without the record (a first start, or one written before it existed) or one that
+    // cannot be read starts the clock as a first start does.
+    this.#clock = new PlayerClock(
+      await store.getClock().catch(() => null),
+      this.#environment.wallClock,
+      this.#environment.monotonicClock,
+    );
+    setInterval(() => {
+      this.#saveClock();
+    }, CLOCK_SAVE_INTERVAL_MS);
+    // A stop the page sees (a reload, a browser closed for a reboot) writes the floor, best
+    // effort: the write may not land before the page goes (core/clock.ts, OFF-06).
+    addEventListener('pagehide', () => {
+      this.#saveClock(true);
+    });
 
     addEventListener('online', () => {
       this.#session?.sync.wake();
@@ -196,6 +238,7 @@ export class PlayerApp {
       this.#session?.heartbeat.notifyChange();
     });
     document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.#saveClock(true);
       if (document.visibilityState === 'visible') {
         this.#session?.sync.wake();
         this.#session?.heartbeat.notifyChange();
@@ -291,6 +334,16 @@ export class PlayerApp {
     setTimeout(() => {
       this.#environment.reload();
     }, STORAGE_LOST_RELOAD_MS);
+  }
+
+  /**
+   * Writes the clock record when one is due (core/clock.ts says when; `force` when the page is
+   * hidden or going). Failure is retried.
+   */
+  #saveClock(force = false): void {
+    const store = this.#store;
+    if (store === null) return;
+    void this.#clock.save((record) => store.putClock(record), force);
   }
 
   #report(error: PlayerError): void {
@@ -475,8 +528,7 @@ export class PlayerApp {
     const { signal } = abort;
     const assets = storage.assetsFor(registration);
     const deviceApi = this.#api.forDevice(deviceToken);
-    // shortcut: clock offset is not persisted; store it in idb if screens reboot offline with bad clocks.
-    const clock = { now: () => Date.now() + this.#clockOffsetMs };
+    const clock = { now: () => this.#clock.now() };
     const getBlob = (sha256: string): Promise<Blob | null> => assets.getBlob(sha256);
     const stage = new DomStage(this.#stage);
     const displayName = registration.display.name;
@@ -563,7 +615,17 @@ export class PlayerApp {
       signal,
       onRevoked,
       onResponse: (response) => {
-        this.#clockOffsetMs = Date.parse(response.serverTime) - Date.now();
+        const before = this.#clock.status;
+        if (this.#clock.observe(response.serverTime)) {
+          const after = this.#clock.status;
+          if (!before.trusted && after.correctionMs !== null) {
+            // OFF-06: the drift of the estimate the player ran on until now.
+            console.info(
+              `player: clock set from server time, ${(after.correctionMs / 1000).toFixed(1)} s from the estimate (${before.source})`,
+            );
+          }
+          this.#saveClock();
+        }
         void store
           .getActive()
           .then((active) => {
@@ -772,7 +834,8 @@ export class PlayerApp {
       const facts = manifest === null ? null : manifestV2Facts(manifest);
       const timeZone = facts?.timeZone ?? null;
       // One instant for "Local time there" and "Schedule picks".
-      const correctedNow = Date.now() + this.#clockOffsetMs;
+      const correctedNow = this.#clock.now();
+      const clock = this.#clock.status;
       const there = timeZone === null ? null : localWallClock(correctedNow, timeZone);
       // What the events ask for at the corrected clock, so "wrong content at 9" can be told
       // apart from a wrong clock or zone on the device; "On screen" says what is really showing.
@@ -812,7 +875,18 @@ export class PlayerApp {
               ? '—'
               : (there?.stamp.replace('T', ' ') ?? 'zone unknown to this browser'),
           ],
-          ['Clock offset', `${(this.#clockOffsetMs / 1000).toFixed(1)} s from server time`],
+          ['Clock', CLOCK_SOURCE_TEXT[clock.source]],
+          [
+            'Clock offset',
+            clock.offsetMs === null
+              ? 'not known yet'
+              : `${(clock.offsetMs / 1000).toFixed(1)} s from server time${clock.trusted ? '' : ' (stored at the last run)'}`,
+          ],
+          ['Last known good time', new Date(clock.floorMs).toISOString()],
+          [
+            'Corrected at first server time',
+            clock.correctionMs === null ? '—' : `by ${(clock.correctionMs / 1000).toFixed(1)} s`,
+          ],
           ['Schedule picks', schedulePicks],
           [
             'On screen',

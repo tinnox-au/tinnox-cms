@@ -65,6 +65,11 @@ const HANDLERS: Handlers = {
     await store.clearPairing();
     return {};
   },
+  getClock: async (store) => ({ clock: await store.getClock() }),
+  putClock: async (store, { clock }) => {
+    await store.putClock(clock);
+    return {};
+  },
 };
 
 const INVALID: LocalResponse = { status: 400, json: { error: STATE_INVALID_REQUEST } };
