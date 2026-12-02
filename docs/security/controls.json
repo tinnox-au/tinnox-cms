@@ -1543,7 +1543,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1592",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1600",
       "controls": [
         "B2.2"
       ],
@@ -1561,7 +1561,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1551",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1559",
       "controls": [
         "B2.2",
         "S24"
@@ -2114,7 +2114,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/errors.ts:42",
+      "source": "apps/api/src/errors.ts:43",
       "controls": [
         "B4"
       ],
@@ -2164,7 +2164,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/errors.ts:244",
+      "source": "apps/api/src/errors.ts:253",
       "threats": [
         "T12"
       ],

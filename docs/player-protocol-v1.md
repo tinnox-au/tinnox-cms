@@ -75,7 +75,7 @@ No body, no credential. Response `201` (`PairingCreateResponseSchema`):
 |---|---|---|
 | `200 {"status":"pending","expiresAt"}` | Not claimed yet | Keep polling |
 | `200 {"status":"claimed", deviceToken, registrationId, orgId, display:{id,name,canvas,contentRect}}` | Claimed. **Returned exactly once.** | Store the token, registration id, org id and display; start syncing |
-| `200 {"status":"consumed"}` | The token was already handed out; or the claim ended before this collection: it was cancelled between this poll and the collection, or the member who claimed the code has since been removed from the organisation or had their sessions ended (removal, a lower role, sign out everywhere), which a later return of that member does not undo | If the player has no token, start a new pairing |
+| `200 {"status":"consumed"}` | The token was already handed out; or the claim ended before this collection: it was cancelled between this poll and the collection, or the member who claimed the code has since been removed from the organisation or had their sessions ended (removal, a lower role, sign out everywhere), which a later return of that member does not undo | If the collection response was lost, the player has no token. Show a fresh code and ask the operator to pair the same screen again. |
 | `200 {"status":"expired"}` | The code expired unclaimed, or its claim was cancelled before the player collected it (a newer code was claimed for the display, or the operator revoked the display's player) | Start a new pairing |
 | `404 not_found` | Unknown id, wrong polling token, missing header, or locked session. Deliberately indistinguishable. | Start a new pairing |
 

@@ -1011,13 +1011,21 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
         code: pairing.code,
       });
       if (claim.status !== 200) throw new Error(`claim failed: ${String(claim.status)}`);
-      return change(
-        () =>
-          fetch(`${t.url}/player/pairing/${pairing.pairingId}`, {
-            headers: { authorization: `Bearer ${pairing.pollingToken}` },
-          }),
-        () => countOf('player_registration', 'display_id', display.id),
-      );
+      const poll = () =>
+        fetch(`${t.url}/player/pairing/${pairing.pairingId}`, {
+          headers: { authorization: `Bearer ${pairing.pollingToken}` },
+        });
+      return {
+        send: poll,
+        state: () => countOf('player_registration', 'display_id', display.id),
+        afterUnknown: async () => {
+          const consumed = await poll();
+          expect(consumed.status).toBe(200);
+          expect(await consumed.json()).toEqual({ status: 'consumed' });
+          const replacement = await pairPlayer(t, owner, display.id);
+          expect((await asPlayer(replacement, 'GET', '/player/manifest')).status).toBe(204);
+        },
+      };
     },
     answers: { 'lost-commit-answer': FAILED },
     audits: ['pairing.complete:success'],
