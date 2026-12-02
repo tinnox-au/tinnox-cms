@@ -592,6 +592,19 @@ describe('how an upload ends (UTX-04, D21)', () => {
     expect(ended(unsupported)).toBe('refused unsupported_media_type');
   });
 
+  it('keeps the Retry-After of a refused API 503', () => {
+    const body = JSON.stringify(apiErrorBody('service_unavailable', 'Try again.'));
+    const outcome = settleUpload({
+      kind: 'load',
+      status: 503,
+      body,
+      requestId: null,
+      retryAfter: '2',
+    });
+    expect(outcome.kind).toBe('refused');
+    expect(outcome.kind === 'refused' ? outcome.error.retryAfterMs : null).toBe(2000);
+  });
+
   it('reports an API lock timeout as refused and a proxy 503 or a lost response as unknown', () => {
     const busy = JSON.stringify(
       apiErrorBody('service_unavailable', 'The upload was refused. Try again.'),

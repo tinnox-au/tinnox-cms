@@ -35,6 +35,8 @@ export type UploadEnd =
       readonly status: number;
       readonly body: string;
       readonly requestId: string | null;
+      /** The `Retry-After` header, if the response had one. */
+      readonly retryAfter?: string | null;
     }
   | { readonly kind: 'error' }
   | { readonly kind: 'abort'; readonly bodySent: boolean };
@@ -68,9 +70,9 @@ export function settleUpload(end: UploadEnd): UploadOutcome {
       }),
     };
   }
-  const { status, body, requestId } = end;
+  const { status, body, requestId, retryAfter = null } = end;
   if (status >= 400 && status < 500) {
-    return { kind: 'refused', error: errorFromResponse(status, body, requestId) };
+    return { kind: 'refused', error: errorFromResponse(status, body, requestId, retryAfter) };
   }
   if (status >= 200 && status < 300) {
     let json: unknown;
@@ -94,7 +96,7 @@ export function settleUpload(end: UploadEnd): UploadOutcome {
   }
   // A proxy failure or a lost response can arrive after the file was stored.
   if (status === 0) return { kind: 'unknown', error: LOST };
-  const error = errorFromResponse(status, body, requestId);
+  const error = errorFromResponse(status, body, requestId, retryAfter);
   if (status >= 500 && !isWriteUnconfirmed(error)) return { kind: 'refused', error };
   return { kind: 'unknown', error };
 }
@@ -141,6 +143,7 @@ export function uploadMedia(
         status: xhr.status,
         body: xhr.responseText,
         requestId: xhr.getResponseHeader(HEADERS.requestId),
+        retryAfter: xhr.getResponseHeader('Retry-After'),
       });
       if (outcome.kind === 'refused' && outcome.error.status === 401) {
         client.notifyUnauthenticated();

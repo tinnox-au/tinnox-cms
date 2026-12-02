@@ -457,8 +457,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
    * token the fallback got back, as after any sign-out; and the 401 of a session that is no
    * longer live when another request had ended it (Michael, 29 Nov 2026). Every other failure
    * keeps the answer it had.
-   * A 500 after the fallback ends the local session leaves the provider's live: residual RES-35 in
-   * docs/security/controls.json.
+   * When the fallback ends the local session and the answer is a 500, the identity provider's
+   * session stays live (RES-35 in docs/security/controls.json).
    */
   async function afterFailedSignOut(
     request: FastifyRequest,
