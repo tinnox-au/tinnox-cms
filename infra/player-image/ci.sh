@@ -123,6 +123,10 @@ for variant in $variants; do
       'absent   /etc/ssh/sshd_config.d/01pubkey-only.conf'
   fi
   expect "$variant" 'present  /usr/lib/systemd/system/tinnox-grow-data.service'
+  # The image never updates the bootloader by itself (README.md section 13).
+  expect "$variant" 'rpi-eeprom-update.service: masked' \
+    'rpi-eeprom-update.service enabled by: none' \
+    'staged bootloader update on the boot partition: none'
   # No Wi-Fi profile: the line after the heading is "  none".
   awk 'next_line { ok = ($0 == "  none"); next_line = 0; seen = 1 }
        /^Wi-Fi profiles/ { next_line = 1 }

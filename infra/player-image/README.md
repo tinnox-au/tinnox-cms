@@ -51,11 +51,12 @@ Writing a whole disk needs administrator rights, so you run these yourself; `bui
 Below, `<variant>` is `test` or `field`.
 
 1. Check the image: `cd infra/player-image/out/<variant> && shasum -a 256 -c tinnox-player-<variant>.img.sha256`.
-2. Find the card. Run `diskutil list` **before** inserting it and again **after**: the card is the new disk, marked `(external, physical)`, about the card's size (a little under 64 GB for a 64 GB card). Note its number `N` from `/dev/diskN`. If you are not sure, stop: the next steps erase that disk.
-3. `diskutil unmountDisk /dev/diskN`
-4. `sudo dd if=tinnox-player-<variant>.img of=/dev/rdiskN bs=4m` (the `r` makes it much faster; press Ctrl+T to see progress). About 4 GB is written.
-5. macOS cannot read the Linux partitions and offers to **Initialize** the disk: choose **Ignore** or **Eject**, never Initialize, which would erase the card.
-6. `diskutil eject /dev/diskN`
+2. Find the card. Run `diskutil list` **before** inserting it and again **after**: the card is the disk that appeared: the `/dev/diskN` heading itself, with no `s` after the number (`disk5s1` is a partition) and not one marked `(synthesized)` or `(disk image)`. In a Mac's built-in card slot it is marked `(internal, physical)`, in a USB card reader `(external, physical)`. Never pick a disk by the word internal or external alone: the Mac's own disk is internal too.
+3. Confirm it: `diskutil info /dev/diskN` shows `Whole: Yes` (a partition shows `No` and has no `Device / Media Name` line), `Device / Media Name: Built In SDXC Reader` and `Protocol: Secure Digital` in the built-in slot (in a USB reader, the reader's name and `Protocol: USB`), `Removable Media: Removable`, and a `Disk Size` that matches the card (a little under its printed size: 127.8 GB for a 128 GB card). If anything differs or you are not sure, stop: the next steps erase that disk.
+4. `diskutil unmountDisk /dev/diskN`
+5. `sudo dd if=tinnox-player-<variant>.img of=/dev/rdiskN bs=4m` (the `r` makes it much faster; press Ctrl+T to see progress). About 4 GB is written.
+6. macOS may mount the card's first partition as a `BOOT` volume, or say it cannot read the disk and offer to **Initialize** it: choose **Ignore** or **Eject**, never Initialize, which would erase the card. A `BOOT` volume is normal.
+7. `diskutil eject /dev/diskN`
 
 Raspberry Pi Imager works too ("Choose OS", "Use custom", the `.img` file). Answer **No** when it offers to apply OS customisation: the image does not use Imager's first-boot settings.
 
@@ -71,7 +72,7 @@ The file is read line by line, never run as a script, and only its path is a bui
 
 ## 5. Check it on the Pi
 
-Not yet done (status above). Insert the card, connect HDMI, power on.
+Not yet done (status above). Before swapping the card, note the bootloader version on the card the Pi runs now: `vcgencmd bootloader_version` (section 13). Then insert the new card, connect HDMI, power on.
 
 Test build, from the Mac:
 
@@ -82,8 +83,9 @@ Test build, from the Mac:
 5. **The grow ran.** `systemctl status tinnox-grow-data.service` is `active (exited)`, and `journalctl -b -u tinnox-grow-data -u systemd-growfs@data` shows the partition and the file system grown. After a restart it says the partition already reaches the end.
 6. **`/data` is writable and survives a restart.** `sudo sh -c 'date > /data/probe'`, then `sudo reboot`, then `cat /data/probe` shows the time, and `sudo rm /data/probe`.
 7. **Nothing failed.** `systemctl --failed` lists nothing; `timedatectl` shows `Australia/Sydney` and a synchronised clock.
+8. **The bootloader version is the same as before the card was swapped.** `vcgencmd bootloader_version` gives the date noted above, also after a restart; `systemctl is-enabled rpi-eeprom-update` says `masked`.
 
-Field build: it should boot to the same login prompt, where nobody can log in (no password, no SSH). With an Ethernet cable, `nc -vz <its address> 22` is refused. The port scan of L4 is step 4's.
+Field build: it should boot to the same login prompt, where nobody can log in (no password, no SSH). With an Ethernet cable, `nc -vz <its address> 22` is refused. The port scan of L4 is step 4's. Its bootloader version cannot be read while it runs: boot the test card again afterwards and check step 8.
 
 Report anything that differs, with a photo of the screen if it does not reach the login prompt.
 
@@ -112,7 +114,7 @@ Report anything that differs, with a photo of the screen if it does not reach th
 
 The account has no password on either build, so it cannot log in at the console. On the test build, sudo without a password is the only way to administer the device over SSH. On the field build the `sudo` program is present (Raspberry Pi's EEPROM updater needs it through `raspi-utils`), but nobody may use it.
 
-`recipe/layer/tinnox-base.d/hooks/postbuild10-check-variant` fails the build when a field build has an SSH server, an mDNS responder, a network profile or a sudo grant, or when a test build lacks key-only SSH and a key. On both builds it also fails unless the password fields of `root` and `tinnox` in `/etc/shadow` are locked (`!` or `*`) and no getty unit or drop-in has `--autologin`. Step 4 does the real hardening of the field build and proves it with a port scan.
+`recipe/layer/tinnox-base.d/hooks/postbuild10-check-variant` fails the build when a field build has an SSH server, an mDNS responder, a network profile or a sudo grant, or when a test build lacks key-only SSH and a key. On both builds it also fails unless the password fields of `root` and `tinnox` in `/etc/shadow` are locked (`!` or `*`) and no getty unit or drop-in has `--autologin`, and when anything could update the bootloader by itself (section 13). Step 4 does the real hardening of the field build and proves it with a port scan.
 
 ## 8. How the recipe is laid out, and where later steps attach
 
@@ -183,7 +185,7 @@ That is the pull-request job. It ran in full on the Mac on 2 December 2026 (both
 
 | Event | What happens | What is kept |
 |---|---|---|
-| A pull request that changes `infra/player-image/` or the workflow file | `ci.sh check`: both builds, the test one with a key made in the job whose private half is deleted before the build starts, so nobody can log in to it. The build's own variant check (section 7), then `ci.sh`'s reading of the inspection: SSH and mDNS present or absent as the build says, the grow unit present, no Wi-Fi profile. Then the release packaging as a dry run | The description only, for 7 days: manifests, inspections, checksums, the draft notes and the file listing. No image |
+| A pull request that changes `infra/player-image/` or the workflow file | `ci.sh check`: both builds, the test one with a key made in the job whose private half is deleted before the build starts, so nobody can log in to it. The build's own variant check (section 7), then `ci.sh`'s reading of the inspection: SSH and mDNS present or absent as the build says, the grow unit present, no Wi-Fi profile, the bootloader updater masked and nothing staged (section 13). Then the release packaging as a dry run | The description only, for 7 days: manifests, inspections, checksums, the draft notes and the file listing. No image |
 | Actions > Player image > Run workflow, on any branch | The same as a pull request | The same |
 | A tag `player-image-v<version>` | Waits for the owner's approval in the deployment environment `player-image-release`, once the settings of section 12.2 are applied (until then nothing waits). Then `ci.sh release`: refuses a commit that is not on `main`; the field build, and the test build only when the environment's variable `PLAYER_IMAGE_TEST_PUBKEY` is set; the same checks and packaging. Then a second job creates a draft release for the tag | A draft release, not public until the owner publishes it |
 
@@ -214,16 +216,16 @@ Per image built, with `<label>` the tag:
 | `tinnox-player-<variant>-<label>.img.gz` | The image, compressed with gzip |
 | `tinnox-player-<variant>-<label>.img.gz.sha256` | The SHA-256 of the compressed file, in the format `shasum -c` and `sha256sum -c` read |
 | `tinnox-player-<variant>-<label>.manifest.txt` | Every package and its exact version |
-| `tinnox-player-<variant>-<label>.inspection.txt` | What `build.sh` read from the finished image (partition table, `/etc/fstab`, `cmdline.txt`, the variant's checks) |
+| `tinnox-player-<variant>-<label>.inspection.txt` | What `build.sh` read from the finished image (partition table, `/etc/fstab`, `cmdline.txt`, the variant's checks, the bootloader updater) |
 | `SHA256SUMS` | The SHA-256 of every file above |
 
-The release notes give the commit, the build time, each image's compressed size and both checksums (compressed, and the image after decompression), and for the test image the fingerprint of the authorised key. Their claims of no key, password or sudo grant in the field image are held by the build's variant check (`postbuild10-check-variant`, section 7), which fails the build otherwise; `ci.sh` itself reads only SSH, mDNS, the grow unit and the Wi-Fi profiles from the inspection. On a pull request the commit is GitHub's merge commit of it, which exists only on GitHub; the notes then also name the pull request's head. gzip rather than xz: Raspberry Pi Imager opens a `.img.gz` as it is, and a stock Mac can pipe it into `dd` with its own `gunzip`; macOS has no `xz` command. `ci.sh` checks that each `.img.gz` decompresses to exactly the image `build.sh` checked.
+The release notes give the commit, the build time, each image's compressed size and both checksums (compressed, and the image after decompression), and for the test image the fingerprint of the authorised key. Their claims of no key, password or sudo grant in the field image are held by the build's variant check (`postbuild10-check-variant`, section 7), which fails the build otherwise; `ci.sh` itself reads only SSH, mDNS, the grow unit, the Wi-Fi profiles and the bootloader lines from the inspection. On a pull request the commit is GitHub's merge commit of it, which exists only on GitHub; the notes then also name the pull request's head. gzip rather than xz: Raspberry Pi Imager opens a `.img.gz` as it is, and a stock Mac can pipe it into `dd` with its own `gunzip`; macOS has no `xz` command. `ci.sh` checks that each `.img.gz` decompresses to exactly the image `build.sh` checked.
 
 **The repository is public, so every release file is public.** Exactly what each image holds:
 
 - **Field image:** no SSH server, no mDNS responder, no Wi-Fi profile, no authorised key, no password on any account and no sudo grant. Nobody can log in to it, at the console or over the network. It holds nothing secret.
 - **Test image** (only when `PLAYER_IMAGE_TEST_PUBKEY` is set): the SSH server with password login off, the one public key from the variable (comment included) for user `tinnox`, `sudo` without a password for that user, and the mDNS responder (`tinnox-player.local`). No Wi-Fi profile and no private key. Whoever holds the private key matching the variable has root on any device running it; anyone else cannot log in. It is for development on our own network, over Ethernet, never for a site.
-- Both: the host name `tinnox-player`, the time zone `Australia/Sydney`, and nothing else of ours. Images from CI never hold a Wi-Fi profile, whatever the runner has: `ci.sh` builds with `TINNOX_WIFI_FILE=none` and fails if the inspection lists a profile.
+- Both: the host name `tinnox-player`, the time zone `Australia/Sydney`, and nothing else of ours. Neither updates the Pi's bootloader (section 13). Images from CI never hold a Wi-Fi profile, whatever the runner has: `ci.sh` builds with `TINNOX_WIFI_FILE=none` and fails if the inspection lists a profile.
 
 **Network without Wi-Fi.** Read from the field image built on 2 December 2026, not yet seen on a Pi: both images take an address over Ethernet with DHCP. NetworkManager is enabled and manages `eth0` with the automatic wired connection it makes for an Ethernet port that has no profile: `/etc/NetworkManager/NetworkManager.conf` has no `no-auto-default`, the image has no `/etc/network/interfaces` naming `eth0` (`[ifupdown] managed=false` applies only to ports listed there), and `conf.d` holds only Debian's `no-mac-addr-change.conf`. The files `/etc/systemd/network/01-eth0.network` and `02-wlan0.network` that rpi-image-gen writes do nothing, because `systemd-networkd` is not enabled. So a test image from CI is reached with a cable at `tinnox-player.local` (mDNS on the same network) or at the address the DHCP server gave it; without a cable it has no network until step 14 brings Wi-Fi from a file on the boot partition.
 
@@ -238,7 +240,14 @@ gunzip -c tinnox-player-field-player-image-v0.1.0.img.gz | sudo dd of=/dev/rdisk
 diskutil eject /dev/diskN
 ```
 
-On Linux: `sha256sum -c` instead of `shasum -a 256 -c`, and `gunzip -c ... | sudo dd of=/dev/sdX bs=4M conv=fsync`. Raspberry Pi Imager takes the `.img.gz` as it is ("Choose OS", "Use custom"); answer **No** to OS customisation (section 3). Do not use the `.sha256` to check the card: it is the checksum of the compressed file; the notes give the image's own.
+On Linux, check with `sha256sum -c` instead of `shasum -a 256 -c`, then:
+
+1. Find the card. Run `lsblk -d -o NAME,SIZE,TRAN,RM,MODEL` **before** inserting it and again **after**: the card is the whole disk that appeared, `/dev/<disk>`. In a built-in slot it is `mmcblk0` (or another `mmcblkN`); in a USB reader it is an `sdX` with `TRAN` `usb` and `RM` `1`. Its `SIZE` matches the card (a little under its printed size). Never guess `sda`: it is often the computer's own disk. If anything differs or you are not sure, stop: the next steps erase that disk.
+2. Unmount whatever the desktop mounted from it: `sudo umount /dev/<disk>*` (an error for a partition that was not mounted is fine). `lsblk /dev/<disk>` must then show no `MOUNTPOINTS`.
+3. `gunzip -c tinnox-player-field-player-image-v0.1.0.img.gz | sudo dd of=/dev/<disk> bs=4M conv=fsync status=progress`, writing the whole disk (`/dev/mmcblk0`, `/dev/sdb`), never a partition (`mmcblk0p1`, `sdb1`).
+4. `sudo eject /dev/<disk>` before removing the card.
+
+Raspberry Pi Imager takes the `.img.gz` as it is ("Choose OS", "Use custom"); answer **No** to OS customisation (section 3). Do not use the `.sha256` to check the card: it is the checksum of the compressed file; the notes give the image's own.
 
 ### 12.5 What only GitHub can show (unverified)
 
@@ -249,3 +258,30 @@ On Linux: `sha256sum -c` instead of `shasum -a 256 -c`, and `gunzip -c ... | sud
 - That the runner has the disk for both builds: two sparse 4.3 GB images, two compressed images of about 300 MB, the Docker builder and its work volume. `build.sh` copies the images out with `cp --sparse=always`; whether they stay sparse on the runner's file system is not known. `ci.sh` prints `df -h` before each build, so a run that ends with "No space left on device" shows how much there was.
 - That a pull request from a fork gets the run (a first-time contributor's run waits for approval under the repository's settings).
 - T3: that a downloaded image boots on the Pi. Step 13 is done when a tagged image passes it.
+
+## 13. The bootloader (EEPROM)
+
+**The image never updates the Pi's bootloader by itself**, on either build, at the first boot or later (the owner's decision, 2 December 2026). The hardware test Pi keeps its bootloader of 11 May 2026 on purpose: it is the baseline of the power-cut test T2 (CMS-44). A bootloader change is a deliberate act by a person, until the owner decides otherwise.
+
+What the recipe does, and what holds it:
+
+- rpi-image-gen's own switch is off (`rpisec: eepromupd: n` in `recipe/config/tinnox-common.yaml`), so `rpi-eeprom-update.service`, which runs `rpi-eeprom-update -s -a` at every boot on Raspberry Pi OS, is not enabled.
+- `tinnox-base` also masks that unit (a link to `/dev/null` in `/etc/systemd/system`). An upgrade of the `rpi-eeprom` package runs a postinst that may enable the unit again and calls `deb-systemd-helper unmask`, which removes only a mask it made itself; a masked unit does not start, whatever enables it.
+- Nothing else would: the image has no unattended upgrades and no PackageKit, so the `apt-daily` timers can at most refresh package lists and never install; nothing that starts without a person names an EEPROM tool or runs `apt`/`apt-get` install or upgrade (units and generators, cron, `rc.local`, udev rules, kernel and NetworkManager hooks, and scripts under `/usr/libexec`, `/usr/local` and `/opt`); and nothing is staged at the top of the boot partition (`pieeprom.upd`, `pieeprom.sig`, `recovery.bin`, `vl805.*`), which the ROM or the bootloader would apply at the next boot whatever the system does.
+- `postbuild10-check-variant` fails the build if any of that is not so, and the inspection prints three lines for it that `ci.sh` requires for both builds. What the hook does not see, and a reviewer checks: a script under `/usr/bin` or `/usr/sbin` that a unit starts and that calls an EEPROM tool, and a tool named in a computed form.
+
+The packages stay, so a person can read and change the bootloader: `rpi-eeprom` (`rpi-eeprom-update`, `rpi-eeprom-config`) and `vcgencmd`.
+
+**Reading the version** (test build, over SSH): `vcgencmd bootloader_version` prints the date of the running bootloader; `sudo rpi-eeprom-update` prints it beside the newest one the image's package holds, and changes nothing. `rpi-eeprom-config` prints its configuration.
+
+**Updating it on purpose** (test build only; the field build has no login). Note the version and save the configuration first (`vcgencmd bootloader_version`, `rpi-eeprom-config > eeprom-config-before.txt`), and record the change with T2's results, since it moves the baseline:
+
+```sh
+sudo rpi-eeprom-update -a       # the newest release the image's package holds
+sudo reboot
+vcgencmd bootloader_version
+```
+
+On a Pi 5, `rpi-eeprom-update` writes the EEPROM at once by default (with `flashrom`, or into the other half when A/B updates are on); do not cut the power until it has finished. `sudo rpi-eeprom-update -f <file>` installs one chosen image from `/usr/lib/firmware/raspberrypi/bootloader-2712/` and keeps the current configuration; do not add `-d`, which also replaces the configuration (boot order, power-off behaviour, any setting from step 17) with the one inside that file. `-a` keeps the configuration too. And `sudo rpi-eeprom-config --edit` changes the configuration (for example for automatic power-on, step 17). The mask does not stop these commands; it stops only the unit. `sudo rpi-eeprom-update -r` removes an update staged on the boot partition and so cancels it.
+
+Sources (2 December 2026): Raspberry Pi's documentation, "Raspberry Pi bootloader configuration" and "Automatic updates" (raspberrypi.com/documentation/computers/raspberry-pi.html), which gives `sudo systemctl mask rpi-eeprom-update` to turn automatic updates off; the README of github.com/raspberrypi/rpi-eeprom; and, for what is in this image, the `rpi-eeprom-update` script, the unit and the package scripts of `rpi-eeprom` 28.40-1 read from the built image, and rpi-image-gen's `layer/rpi/device/family-secpolicy-base.yaml` at the pinned commit.

@@ -28,6 +28,13 @@ deploy:
 sbom:
   enable: n
 
+# The image never updates the Pi's bootloader (EEPROM) by itself, on either build (owner's
+# decision of 2 December 2026, README.md section 13): rpi-image-gen's own switch, which leaves
+# the rpi-eeprom-update unit disabled. tinnox-base masks the unit too, and its postbuild check
+# fails the build if either is undone.
+rpisec:
+  eepromupd: n
+
 locale:
   timezone: Australia/Sydney
 
