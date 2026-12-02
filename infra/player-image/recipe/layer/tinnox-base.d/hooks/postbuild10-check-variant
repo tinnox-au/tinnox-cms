@@ -1,0 +1,61 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Fails the build when the file system does not match its variant (L4): the field build has
+# no SSH server, no mDNS responder, no Wi-Fi profile and no sudo grant; the test build has
+# key-only SSH with at least one key. Step 4 proves the field build with a port scan.
+#
+# The sudo program itself stays on the field build: rpi-eeprom needs raspi-utils, which needs
+# raspinfo, which needs sudo. What is checked is that nobody may use it.
+
+set -euo pipefail
+
+fs=$1
+fail() {
+   echo "tinnox: $IGconf_tinnox_variant build: $*" >&2
+   exit 1
+}
+
+# Both builds: no password login and no automatic login. root and the device user have a
+# locked or empty-and-disabled password field (`!` or `*` first), and no getty unit or drop-in
+# logs anyone in by itself.
+for account in root "$IGconf_device_user1"; do
+   field=$(awk -F: -v a="$account" '$1 == a { print $2 }' "$fs/etc/shadow")
+   case $field in
+      '!'* | '*'*) ;;
+      *) fail "the account $account has a usable password" ;;
+   esac
+done
+for dir in "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system"; do
+   if grep -rlsF -e '--autologin' "$dir" | grep -q 'getty'; then
+      fail "a getty unit or drop-in under ${dir#"$fs"} logs in automatically"
+   fi
+done
+
+case $IGconf_tinnox_variant in
+   field)
+      [[ ! -e $fs/usr/sbin/sshd ]] || fail "an SSH server is installed"
+      [[ ! -e $fs/usr/sbin/avahi-daemon ]] || fail "an mDNS responder is installed"
+      # A grant is a rule line in sudoers or sudoers.d other than Debian's two (root, and the
+      # sudo group), or a member of the sudo group.
+      for f in "$fs/etc/sudoers" "$fs/etc/sudoers.d"/*; do
+         [[ -f $f ]] || continue
+         if grep -Ev '^[[:space:]]*(#|$|Defaults|@includedir|@include)' "$f" |
+            grep -Ev '^(root|%sudo)[[:space:]]+ALL=\(ALL:ALL\)[[:space:]]+ALL$' | grep -q .; then
+            fail "a sudo grant in ${f#"$fs"}"
+         fi
+      done
+      grep -Eq '^sudo:[^:]*:[^:]*:.+' "$fs/etc/group" && fail "the sudo group has members"
+      if compgen -G "$fs/etc/NetworkManager/system-connections/*" > /dev/null; then
+         fail "a network profile is installed"
+      fi
+      ;;
+   test)
+      [[ -x $fs/usr/sbin/sshd ]] || fail "no SSH server"
+      grep -qx 'PasswordAuthentication no' "$fs/etc/ssh/sshd_config.d/01pubkey-only.conf" ||
+         fail "SSH is not key-only"
+      keys="$fs/home/$IGconf_device_user1/.ssh/authorized_keys"
+      [[ -s $keys ]] || fail "no authorised SSH key"
+      ;;
+esac
+
+echo "tinnox: $IGconf_tinnox_variant build checked"

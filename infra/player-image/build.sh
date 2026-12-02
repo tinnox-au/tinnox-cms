@@ -1,0 +1,186 @@
+#!/usr/bin/env bash
+# Builds the TINNOX player image for a Raspberry Pi 5, inside Docker (README.md here).
+#
+#   TINNOX_SSH_PUBKEY=~/.ssh/id_ed25519.pub infra/player-image/build.sh test
+#   infra/player-image/build.sh field
+#
+# test   key-only SSH for the public key TINNOX_SSH_PUBKEY names (required), mDNS, and a
+#        Wi-Fi profile from TINNOX_WIFI_FILE (default: local/wifi.env here, if it exists).
+# field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant.
+# TINNOX_HOSTNAME sets the host name (default tinnox-player).
+#
+# The image and what describes it go to out/<variant>/ here, which git ignores. rpi-image-gen's
+# host tools stay in the Docker volume tinnox-player-image-work (`docker volume rm` frees it).
+# Runs on macOS's own bash 3.2 and needs nothing but Docker; it never asks for sudo.
+set -euo pipefail
+
+usage() {
+  sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 64
+}
+
+here=$(cd "$(dirname "$0")" && pwd)
+variant=${1:-}
+case $variant in
+  test | field) ;;
+  *) usage ;;
+esac
+
+builder=tinnox-player-image-builder
+volume=tinnox-player-image-work
+hostname=${TINNOX_HOSTNAME:-tinnox-player}
+if ! printf '%s' "$hostname" | grep -Eq '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'; then
+  echo "build.sh: TINNOX_HOSTNAME must be lower-case letters, digits and hyphens" >&2
+  exit 64
+fi
+# The repository commit the recipe came from, marked -dirty when the working tree differs.
+version=$(git -C "$here" describe --always --dirty --abbrev=12 2>/dev/null || date -u +%Y%m%d%H%M%S)
+
+out="$here/out/$variant"
+# The build writes here and is moved to $out only when it succeeded, so a failed build keeps
+# the last good image.
+staging="$here/out/.$variant.new"
+container="tinnox-player-image-$variant-$$"
+mkdir -p "$here/out"
+# What the container reads from the Mac: the public key and the Wi-Fi file, copied here so
+# that only these two files are shared with it, read-only.
+inputs=$(mktemp -d "$here/out/.inputs.XXXXXX")
+chmod 700 "$inputs"
+
+# On any exit (success, failure, Ctrl+C): stop the container if it still runs, remove what it
+# left in the work volume (the file system holds the Wi-Fi password and the key), the inputs
+# and an unfinished build.
+ran=no
+cleanup() {
+  trap - EXIT INT TERM
+  if [ "$ran" = yes ]; then
+    docker rm -f "$container" > /dev/null 2>&1 || true
+    # The container's own cleanup does not run when it is killed.
+    docker run --rm --volume "$volume:/work" --env "VARIANT=$variant" "$builder" \
+      bash -c 'rm -rf /work/"$VARIANT"/chroot-* /work/"$VARIANT"/image-* /work/"$VARIANT"/deploy-*' \
+      > /dev/null 2>&1 || true
+  fi
+  rm -rf "$inputs" "$staging"
+}
+trap cleanup EXIT
+trap 'echo "build.sh: interrupted" >&2; exit 130' INT
+trap 'exit 143' TERM
+
+overrides="IGconf_artefact_version=$version IGconf_device_hostname=$hostname"
+if [ "$variant" = test ]; then
+  key=${TINNOX_SSH_PUBKEY:-}
+  if [ -z "$key" ] || [ ! -f "$key" ]; then
+    echo "build.sh: the test build needs TINNOX_SSH_PUBKEY, the path of an SSH public key" >&2
+    exit 64
+  fi
+  if grep -q 'PRIVATE KEY' "$key"; then
+    echo "build.sh: $key is a private key; give the .pub file" >&2
+    exit 64
+  fi
+  if ! grep -Eq '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh.com|sk-ecdsa-sha2-nistp256@openssh.com) ' "$key"; then
+    echo "build.sh: $key does not look like an SSH public key" >&2
+    exit 64
+  fi
+  cp "$key" "$inputs/authorized_keys"
+  overrides="$overrides IGconf_ssh_pubkey_user1=/run/tinnox-input/authorized_keys"
+
+  wifi=${TINNOX_WIFI_FILE:-$here/local/wifi.env}
+  if [ -f "$wifi" ]; then
+    cp "$wifi" "$inputs/wifi.env"
+    overrides="$overrides IGconf_tinnox_wifi_file=/run/tinnox-input/wifi.env"
+    echo "build.sh: Wi-Fi profile from $wifi"
+  elif [ -n "${TINNOX_WIFI_FILE:-}" ]; then
+    echo "build.sh: TINNOX_WIFI_FILE names $wifi, which does not exist" >&2
+    exit 64
+  else
+    echo "build.sh: no Wi-Fi file ($here/local/wifi.env): the image will have Ethernet only"
+  fi
+fi
+
+started=$(date +%s)
+echo "build.sh: building the builder image $builder"
+docker build --quiet --tag "$builder" - < "$here/Dockerfile" > /dev/null
+
+rm -rf "$staging"
+mkdir -p "$staging"
+echo "build.sh: building the $variant image $version"
+# In the background with `wait`, so that Ctrl+C runs the cleanup at once: bash runs a trap
+# only after its foreground command ends, and the container ignores the interrupt.
+ran=yes
+docker run --rm --privileged --name "$container" \
+  --volume "$volume:/work" \
+  --volume "$here/recipe:/opt/tinnox-recipe:ro" \
+  --volume "$inputs:/run/tinnox-input:ro" \
+  --volume "$staging:/out" \
+  --env "VARIANT=$variant" \
+  --env "OVERRIDES=$overrides" \
+  "$builder" bash -c '
+    set -euo pipefail
+    work=/work/$VARIANT
+    # The tools rpi-image-gen builds for itself are kept between builds; the file system, the
+    # image and its outputs never are, whether the build succeeds or not.
+    clean() { rm -rf "$work"/chroot-* "$work"/image-* "$work"/deploy-*; }
+    mkdir -p "$work"
+    clean
+    trap clean EXIT
+    # shellcheck disable=SC2086 # OVERRIDES is a list of key=value words without spaces
+    ./rpi-image-gen build -S /opt/tinnox-recipe -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES
+    # Nothing may come from PyPI (the Dockerfile makes pip index-free): its HTTP cache stays empty.
+    if find "$work" -path "*pip-cache/http*" -type f | grep -q .; then
+      echo "build.sh: pip downloaded something" >&2
+      exit 1
+    fi
+    deploy=$(echo "$work"/deploy-*)
+    image=$(echo "$deploy"/*.img)
+    [ -f "$image" ] || { echo "build.sh: no image in $deploy" >&2; exit 1; }
+    cp --sparse=always "$deploy"/* /out/
+    cp "$work"/image-*/layout.env /out/
+
+    # What the image holds, read from the image file itself.
+    image=/out/$(basename "$image")
+    start() { sfdisk --json "$image" | python3 -c "import json,sys; print(json.load(sys.stdin)[\"partitiontable\"][\"partitions\"][$1][\"start\"] * 512)"; }
+    root="$image?offset=$(start 1)"
+    data="$image?offset=$(start 2)"
+    {
+      echo "== partition table"
+      sfdisk --list "$image"
+      echo
+      echo "== /etc/fstab"
+      debugfs -R "cat /etc/fstab" "$root" 2>/dev/null
+      echo
+      echo "== cmdline.txt"
+      mtype -i "$image@@$(start 0)" ::cmdline.txt
+      echo
+      echo "== file systems"
+      for p in root data; do
+        eval "dev=\$$p"
+        debugfs -R stats "$dev" 2>/dev/null | grep -E "^(Filesystem volume name|Filesystem UUID|Block count|Block size):"
+      done
+      echo
+      echo "== variant $VARIANT"
+      for f in /usr/sbin/sshd /usr/sbin/avahi-daemon /usr/bin/sudo /etc/ssh/sshd_config.d/01pubkey-only.conf \
+               /usr/lib/systemd/system/tinnox-grow-data.service /etc/systemd/system/data.mount.wants/tinnox-grow-data.service; do
+        if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
+      done
+      echo "Wi-Fi profiles (names only):"
+      debugfs -R "ls /etc/NetworkManager/system-connections" "$root" 2>/dev/null \
+        | tr -s " " "\n" | grep "\.nmconnection$" || echo "  none"
+    } > /out/inspection.txt
+    (cd /out && sha256sum "$(basename "$image")" > "$(basename "$image").sha256")
+  ' &
+wait $!
+ran=no
+
+# The test image holds the Wi-Fi password: readable by its owner only.
+if [ "$variant" = test ]; then
+  chmod 600 "$staging"/*.img
+fi
+rm -rf "$out"
+mv "$staging" "$out"
+
+elapsed=$(($(date +%s) - started))
+echo
+cat "$out/inspection.txt"
+echo
+echo "build.sh: done in $((elapsed / 60)) min $((elapsed % 60)) s. In $out:"
+ls -lh "$out"

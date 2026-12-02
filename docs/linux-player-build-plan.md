@@ -278,3 +278,9 @@ Built on branch `feat/linux-player` on 1 December 2026, each step reviewed by a 
 | N2 | A page stuck on a fatal screen stops reporting by design, so the watchdog will restart and then reboot it for a fault the supervisor keeps returning. Step 12's row now says so | Step 12 |
 | B-6 (port 80) | The supervisor accepts port 80, which the API's `PLAYER_DEVICE_ORIGIN` refuses (an `Origin` header leaves the default port out). A change to the supervisor's configuration, outside fix group C; step 11's row now says to keep the port 7421 or set the API to match | Step 11 |
 | N1 (unclosed store) | In the browser build, the `IdbStateStore` opened on an attempt whose first read failed is never closed; the page is on a fatal screen that only a reload ends, so nothing uses it | No step: an observation |
+
+## 8. As built: step 2
+
+Built on branch `feat/linux-player-image` on 2 December 2026; the recipe and the record of the tool choice are in `infra/player-image/README.md`. The tool is rpi-image-gen, pinned by commit. Both builds were built and inspected on the Mac; neither has booted on the Pi yet, so the step's "the Pi boots the image" is still open.
+
+**Where the plan proved wrong.** Sections 1 and 2.2 say the image is Raspberry Pi OS Lite. It is not that image: rpi-image-gen builds it from the same Debian and Raspberry Pi archives, kernel and firmware, with its own package list. What Raspberry Pi OS adds on top is absent unless a step adds it: `raspberrypi-sys-mods`, the first-boot user wizard, Raspberry Pi Imager's OS customisation and the first-boot root resize. Step 3 should expect a Lite-like system, not Lite itself (risk table, second row).

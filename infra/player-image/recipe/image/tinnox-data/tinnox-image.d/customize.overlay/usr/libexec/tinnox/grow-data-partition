@@ -1,0 +1,28 @@
+#!/bin/sh
+# Grows the data partition (the one /etc/fstab mounts at /data, the last on its disk) to the
+# end of the disk. tinnox-grow-data.service runs it at every boot before /data is mounted;
+# once the partition fills the disk, growpart changes nothing. The file system follows when
+# /data is mounted (x-systemd.growfs in /etc/fstab).
+
+set -eu
+
+source=$(findmnt --fstab --noheadings --output SOURCE --mountpoint /data)
+case $source in
+   PARTUUID=*) link=/dev/disk/by-partuuid/${source#PARTUUID=} ;;
+   *) echo "grow-data-partition: /data is not named by PARTUUID in /etc/fstab: $source" >&2; exit 1 ;;
+esac
+udevadm wait --timeout=60 "$link"
+
+part=$(readlink -f "$link")
+sys=$(readlink -f "/sys/class/block/${part#/dev/}")
+number=$(cat "$sys/partition")
+disk=/dev/$(basename "$(dirname "$sys")")
+
+# growpart exits 0 when it grew the partition, 1 when there was nothing to grow, 2 on error.
+status=0
+growpart "$disk" "$number" || status=$?
+case $status in
+   0) echo "grow-data-partition: $part now reaches the end of $disk" ;;
+   1) echo "grow-data-partition: $part already reaches the end of $disk" ;;
+   *) echo "grow-data-partition: growpart $disk $number failed ($status)" >&2; exit "$status" ;;
+esac
