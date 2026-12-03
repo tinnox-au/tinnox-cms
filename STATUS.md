@@ -385,6 +385,9 @@ from: CMS-42
 ### CMS-55
 from: CMS-42
 
+**Notes**
+- 3 Dec: The design is docs/linux-player-update-design.md, status PROPOSED. U1, U2 (keys) and U4 (hosting) come first. Step 15's code waits on these.
+
 ### CMS-56
 from: CMS-42
 
