@@ -1,0 +1,17 @@
+[Unit]
+Description=Make the directories the read-only root binds from /data
+Documentation=file:/usr/lib/tmpfiles.d/tinnox-hardening.conf
+# Before the two bind mounts of /etc/fstab (the journal and timesyncd's clock file, README.md
+# section 16.2), which require this unit (x-systemd.requires=). A missing source would fail the
+# bind mount and, with it, systemd-timesyncd, whose state directory requires that mount. Runs
+# only once /data is mounted; makes nothing that is already there.
+DefaultDependencies=no
+Requires=data.mount
+After=data.mount
+Before=local-fs.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/systemd-tmpfiles --create /usr/lib/tmpfiles.d/tinnox-hardening.conf

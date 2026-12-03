@@ -47,9 +47,17 @@ tinnox:
   # changes this line to http://127.0.0.1:7421/ (the supervisor); step 14 writes the file
   # per device at first boot.
   player_url: https://player.test.tinnox-one.com.au/
+  # Step 4's switches (README.md section 16.8): y or n, each one piece of the hardening.
+  hardening_overlay: y
+  hardening_bootro: y
+  hardening_watchdog: y
+  hardening_firewall: y
+  hardening_sandbox: y
 
 layer:
   base: tinnox-base
   kiosk: tinnox-kiosk
-  # Step 4 adds the hardening layer here and step 11 the supervisor layer: each one a layer
-  # under ../layer/, named in this section.
+  # Step 4 (README.md section 16): the read-only root, the watchdog, the firewall, the logs.
+  # Its switches are hardening_* in the tinnox: section above, all y by default.
+  hardening: tinnox-hardening
+  # Step 11 adds the supervisor layer: a layer under ../layer/, named in this section.

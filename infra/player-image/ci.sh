@@ -144,6 +144,48 @@ for variant in $variants; do
     '  graphical.target.wants/tinnox-compositor.service'
   grep -Eq '^TINNOX_PLAYER_URL=(https://|http://(127\.0\.0\.1|\[::1\])[:/])' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image has no valid player address"
+  # The hardening of step 4 (README.md section 16), all switches on: the read-only root and the
+  # initramfs that sets it up, the boot partition read-only, the journal and the clock on /data,
+  # no machine identity in the image, the hardware watchdog, the journal's caps, the sandbox and
+  # the firewall loaded at boot with inbound dropped.
+  expect "$variant" 'read-only root: overlayroot=tmpfs:recurse=0' \
+    'initramfs on the boot partition: the root file system /boot/initrd.img (same SHA-256)' \
+    'boot partition: defaults,ro,noatime,errors=remount-ro' \
+    'bind mount: /data/log/journal on /var/log/journal (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service)' \
+    'bind mount: /data/system/timesync on /var/lib/systemd/timesync (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service)' \
+    '/etc/machine-id size: 0' \
+    'system.conf.d/50-tinnox-watchdog.conf: RuntimeWatchdogSec=15s' \
+    'journald.conf.d/50-tinnox-journal.conf: SystemMaxUse=64M' \
+    'journald.conf.d/50-tinnox-journal.conf: SystemKeepFree=256M' \
+    'journald.conf.d/50-tinnox-journal.conf: RuntimeMaxUse=32M' \
+    'tinnox-browser.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
+    'tinnox-compositor.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
+    '  type filter hook input priority filter; policy drop;' \
+    '  sysinit.target.wants/nftables.service' \
+    '  sysinit.target.wants/tinnox-journal-trim.service' \
+    'sysctl.d/50-tinnox-panic.conf: kernel.panic = 10' 'sysctl.d/50-tinnox-kernel.conf: kernel.sysrq = 0' \
+    'sysctl.d/50-tinnox-kernel.conf: kernel.dmesg_restrict = 1' \
+    'sysctl.d/50-tinnox-network.conf: net.ipv4.conf.*.accept_redirects = 0' \
+    'sysctl.d/50-tinnox-network.conf: net.ipv4.conf.*.secure_redirects = 0' \
+    'sysctl.d/50-tinnox-network.conf: net.ipv6.conf.*.accept_redirects = 0' \
+    '  icmp type redirect drop' '  icmpv6 type mld-listener-query ip6 saddr fe80::/10 accept' \
+    'user@kiosk.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
+    '  icmp type echo-request accept' \
+    '  meta nfproto ipv4 udp sport 67 udp dport 68 accept' \
+    'policy ComponentUpdatesEnabled: false' 'policy SafeBrowsingProtectionLevel: 0' \
+    'policy NetworkPredictionOptions: 2' 'policy DnsOverHttpsMode: "off"' 'policy BackgroundModeEnabled: false'
+  # A failure before systemd runs restarts the board (panic=10 on the kernel command line).
+  awk '/^== cmdline.txt/ { getline; found = 1; ok = (" " $0 " " ~ / panic=10 /) } END { exit !(found && ok) }' \
+    "$here/out/$variant/inspection.txt" || fail "the $variant image's kernel command line lacks panic=10"
+  if [ "$variant" = test ]; then
+    expect test '  add rule inet tinnox input tcp dport 22 accept' '  add rule inet tinnox input udp dport 5353 accept'
+  else
+    # The field build's firewall has no additions: the line after the heading is "  none".
+    awk 'next_line { ok = ($0 == "  none"); next_line = 0; seen = 1 }
+         /^firewall additions/ { next_line = 1 }
+         END { exit !(seen && ok) }' \
+      "$here/out/field/inspection.txt" || fail "the field image's firewall lets something in"
+  fi
   # The image never updates the bootloader by itself (README.md section 13).
   expect "$variant" 'rpi-eeprom-update.service: masked' \
     'rpi-eeprom-update.service enabled by: none' \

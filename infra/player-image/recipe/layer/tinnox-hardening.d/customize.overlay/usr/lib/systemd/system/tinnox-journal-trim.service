@@ -1,0 +1,19 @@
+[Unit]
+Description=Keep the journal of at most three machine identities on /data
+Documentation=file:/usr/libexec/tinnox/trim-journal
+# journald caps and cleans only the directory of the current machine identity. If the identity
+# ever changes from boot to boot (README.md section 16.2: a board without a serial number), the
+# old directories would pile up on /data. This removes all but the current one and the two most
+# recently changed others, before journald starts writing to /data.
+DefaultDependencies=no
+RequiresMountsFor=/var/log/journal
+After=local-fs.target
+Before=systemd-journal-flush.service sysinit.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tinnox/trim-journal
+
+[Install]
+WantedBy=sysinit.target

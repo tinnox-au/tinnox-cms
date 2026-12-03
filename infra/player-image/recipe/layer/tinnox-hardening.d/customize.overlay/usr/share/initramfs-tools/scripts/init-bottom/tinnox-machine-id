@@ -1,0 +1,54 @@
+#!/bin/sh
+# The machine identity under the read-only root (infra/player-image/README.md, section 16.2).
+#
+# Under overlayroot the image's empty /etc/machine-id would make systemd draw a new identity at
+# every boot: the journal on /data would start a new directory each boot, which journald never
+# cleans, and the network would see a new DHCPv6 identity. This script, run in the initramfs
+# right after overlayroot, writes an identity derived from the board's serial number (which the
+# Raspberry Pi firmware puts in the device tree) into the overlay, so it is the same at every
+# boot of the same board, written nowhere on the card, and never the same on two boards: the
+# first 32 hex digits of SHA-256("tinnox-machine-id:" + serial).
+#
+# It does nothing, and systemd draws a random identity as before, when the overlay is not in
+# use, when the root beneath it already holds an identity (one kept while the overlay was off),
+# or when there is no serial number. It never stops the boot: every failure exits 0.
+PREREQ="overlayroot"
+prereqs() { echo "$PREREQ"; }
+case ${1:-} in
+prereqs)
+	prereqs
+	exit 0
+	;;
+esac
+
+# Each outcome is one line in the kernel's log, which the journal keeps
+# (journalctl -b -k | grep tinnox-machine-id).
+say() {
+	echo "tinnox-machine-id: $1"
+	echo "<6>tinnox-machine-id: $1" > /dev/kmsg 2> /dev/null || true
+}
+
+root=${rootmnt:-/root}
+if [ ! -d "$root/media/root-ro/etc" ]; then
+	say "no overlay; systemd keeps the machine identity"
+	exit 0
+fi
+if [ -s "$root/media/root-ro/etc/machine-id" ]; then
+	say "the root holds a machine identity; it is used"
+	exit 0
+fi
+serial_file=/proc/device-tree/serial-number
+serial=''
+[ -r "$serial_file" ] && serial=$(tr -d '\000\n' < "$serial_file" 2> /dev/null)
+if [ -z "$serial" ]; then
+	say "no serial number in the device tree; systemd draws a new identity at each boot"
+	exit 0
+fi
+id=$(printf 'tinnox-machine-id:%s' "$serial" | sha256sum 2> /dev/null | cut -c1-32)
+case $id in
+'' | *[!0-9a-f]* | 00000000000000000000000000000000) exit 0 ;;
+esac
+[ ${#id} -eq 32 ] || exit 0
+printf '%s\n' "$id" > "$root/etc/machine-id" 2> /dev/null || exit 0
+say "machine identity from the board's serial number"
+exit 0

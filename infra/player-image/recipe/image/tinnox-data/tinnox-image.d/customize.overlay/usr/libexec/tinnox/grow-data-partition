@@ -22,7 +22,14 @@ disk=/dev/$(basename "$(dirname "$sys")")
 status=0
 growpart "$disk" "$number" || status=$?
 case $status in
-   0) echo "grow-data-partition: $part now reaches the end of $disk" ;;
+   0)
+      # Writing the table makes udev take the partition's device away and bring it back
+      # (seen in QEMU, 3 December 2026). Wait until it is back, so that the check of /data's file
+      # system, ordered after this unit, finds it (README.md section 16.9).
+      udevadm settle --timeout=60 || true
+      udevadm wait --timeout=60 "$link"
+      echo "grow-data-partition: $part now reaches the end of $disk"
+      ;;
    1) echo "grow-data-partition: $part already reaches the end of $disk" ;;
    *) echo "grow-data-partition: growpart $disk $number failed ($status)" >&2; exit "$status" ;;
 esac

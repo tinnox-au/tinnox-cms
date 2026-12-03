@@ -1,0 +1,16 @@
+#!/bin/sh
+# Removes the journal directories of other machine identities from /var/log/journal (on /data,
+# README.md section 16.4), all but the two most recently changed. Run at boot by
+# tinnox-journal-trim.service, before journald writes there. A directory name is a machine
+# identity: 32 hex digits; nothing else in the directory is touched.
+set -eu
+dir=/var/log/journal
+current=$(cat /etc/machine-id 2> /dev/null || true)
+[ -d "$dir" ] || exit 0
+# Newest first; the current identity is kept whatever its age.
+find "$dir" -mindepth 1 -maxdepth 1 -type d -regextype posix-extended -regex '.*/[0-9a-f]{32}' \
+  -printf '%T@ %f\n' | sort -rn | cut -d' ' -f2 | grep -vxF "$current" | tail -n +3 |
+  while read -r old; do
+    echo "trim-journal: removing the journal of an earlier machine identity, $old"
+    rm -rf -- "${dir:?}/$old"
+  done

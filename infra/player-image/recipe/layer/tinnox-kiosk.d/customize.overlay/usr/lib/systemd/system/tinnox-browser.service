@@ -20,5 +20,5 @@ ExecStart=/usr/libexec/tinnox/kiosk-browser
 Restart=always
 RestartSec=1
 TimeoutStopSec=10
-# No sandboxing options yet (NoNewPrivileges=, ProtectSystem= and the like): none has been
-# shown to leave the kiosk working on the Pi. They are listed for step 4 (README.md 14.7).
+# Sandboxing: the hardening layer's drop-in, tinnox-browser.service.d/50-tinnox-sandbox.conf
+# (step 4, README.md section 16.6), with what it leaves out and why.

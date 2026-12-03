@@ -8,9 +8,11 @@
 #  check the kiosk over SSH (grim, wlr-randr, iw). And, through the kernel
 #  command line (tinnox-test-access.d/for/linux-base/cmdline.d/60-brcmfmac-no-sae),
 #  brcmfmac.feature_disable=0x2000000: the Pi's Wi-Fi driver without WPA3 (SAE),
-#  which this chip sometimes cannot send (README.md section 15). Test build only.
+#  which this chip sometimes cannot send (README.md section 15). And, for
+#  step 4 (README.md section 16): SSH host keys kept on /data, and the two
+#  holes in the firewall for SSH and mDNS. Test build only.
 # X-Env-Layer-Version: 1.0.0
-# X-Env-Layer-Requires: openssh-server,network-manager
+# X-Env-Layer-Requires: openssh-server,network-manager,tinnox-hardening
 #
 # X-Env-VarPrefix: tinnox
 #
@@ -32,3 +34,13 @@ mmdebstrap:
     - grim
     - wlr-randr
     - iw
+  customize-hooks:
+    # SSH host keys on /data (README.md section 16.2), made at the first boot.
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-ssh-hostkeys
+    - install -d -m 0700 "$1/data/system/ssh" "$1/data/system/ssh/etc" "$1/data/system/ssh/etc/ssh"
+    # SSH and mDNS through the firewall, when it is on (README.md section 16.5).
+    - |-
+      set -eu
+      if [ -d "$1/etc/tinnox/nftables.d" ]; then
+        install -m 0644 "$1/usr/share/tinnox/nftables-test.nft" "$1/etc/tinnox/nftables.d/test.nft"
+      fi
