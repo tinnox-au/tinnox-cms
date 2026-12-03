@@ -295,7 +295,7 @@ for key in sorted(policy):
       rm -rf "$dd"
       for u in tinnox-compositor tinnox-browser tinnox-supervisor tinnox-ssh-hostkeys; do
         debugfs -R "cat /usr/lib/systemd/system/$u.service" "$root" 2>/dev/null |
-          grep -E "^(Requires=tinnox-data-dirs.service|After=.*tinnox-data-dirs.service|RequiresMountsFor=)" | sed "s|^|$u.service: |" || true
+          grep -E "^((Wants|Requires)=tinnox-data-dirs.service|After=.*tinnox-data-dirs.service|RequiresMountsFor=)" | sed "s|^|$u.service: |" || true
       done
       td=$(mktemp -d)
       for t in /etc/tmpfiles.d /usr/lib/tmpfiles.d; do debugfs -R "rdump $t $td" "$root" > /dev/null 2>&1; done
@@ -310,12 +310,55 @@ for key in sorted(policy):
       owner=$(printf "%s\n" "$st" | sed -n "s/^User: *\([0-9]*\).*/\1/p" | head -n 1)
       if [ -n "$owner" ] && [ "$owner" = "$kiosk_uid" ]; then owner=kiosk; fi
       echo "data /kiosk: mode ${mode:-missing}, owner ${owner:-missing}"
-      # Key presses (README.md section 14.8): ignored by the compositor unless kiosk_keys is y.
-      if debugfs -R "cat /usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules" "$root" 2>/dev/null |
-        grep -qxF "ENV{ID_INPUT_KEY}==\"1\", ENV{LIBINPUT_IGNORE_DEVICE}=\"1\""; then
-        echo "kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules)"
+      # Key presses (README.md section 14.8): every device with keys shut off (libinput, the
+      # kernel, logind) unless kiosk_keys is y; logind acts on no key but the Power key, and
+      # Ctrl+Alt+Del restarts nothing.
+      rule=$(debugfs -R "cat /usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules" "$root" 2>/dev/null || true)
+      keys=ignored
+      for line in "ENV{ID_INPUT_KEY}!=\"1\", ENV{ID_INPUT_KEYBOARD}!=\"1\", GOTO=\"tinnox_kiosk_no_keys_end\"" \
+        "KERNEL==\"event*\", ENV{LIBINPUT_IGNORE_DEVICE}=\"1\"" \
+        "DEVPATH==\"/devices/platform/pwr_button/*\", GOTO=\"tinnox_kiosk_no_keys_end\"" \
+        "KERNEL==\"event*\", TAG-=\"power-switch\"" "KERNEL==\"input*\", ATTR{inhibited}=\"1\""; do
+        printf "%s\n" "$rule" | grep -qxF "$line" || keys=reach
+      done
+      if [ "$keys" = ignored ]; then
+        echo "kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)"
       else
         echo "kiosk key presses: reach the kiosk"
+      fi
+      debugfs -R "cat /usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf" "$root" 2>/dev/null |
+        grep -E "^Handle[A-Za-z]*Key[A-Za-z]*=" | sed "s|^|logind: |" || true
+      if [ "$(debugfs -R "stat /etc/systemd/system/ctrl-alt-del.target" "$root" 2>/dev/null | grep -o "Fast link dest: \"[^\"]*\"")" = "Fast link dest: \"/dev/null\"" ]; then
+        echo "ctrl-alt-del.target: masked"
+      else
+        echo "ctrl-alt-del.target: not masked"
+      fi
+      debugfs -R "cat /usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" "$root" 2>/dev/null |
+        grep "^CtrlAltDelBurstAction=" | sed "s|^|system.conf.d/50-tinnox-kiosk.conf: |" || true
+      debugfs -R "cat /usr/lib/systemd/system/tinnox-compositor.service" "$root" 2>/dev/null |
+        grep "^ExecStartPre=" | sed "s|^|tinnox-compositor.service: |" || true
+      # The pointer (README.md section 14.9): not drawn unless kiosk_pointer is y.
+      cursor=$(debugfs -R "cat /usr/share/tinnox/cursors/tinnox-none/cursors/default" "$root" 2>/dev/null | od -An -tx1 -v | tr -d " \n")
+      if debugfs -R "cat /usr/share/tinnox/labwc/environment" "$root" 2>/dev/null | grep -qx "XCURSOR_THEME=tinnox-none" &&
+        debugfs -R "cat /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-no-pointer.conf" "$root" 2>/dev/null |
+        grep -qx "Environment=XCURSOR_PATH=/usr/share/tinnox/cursors XCURSOR_THEME=tinnox-none" &&
+        [ "$cursor" = 586375721000000000000100010000000200fdff180000001c000000240000000200fdff1800000001000000010000000100000000000000000000000000000000000000 ]; then
+        echo "kiosk pointer: not drawn (cursor theme tinnox-none, one transparent pixel)"
+      else
+        echo "kiosk pointer: drawn"
+      fi
+      echo
+      # Network profiles keep trying for ever (README.md section 15).
+      echo "== network"
+      debugfs -R "cat /usr/lib/NetworkManager/conf.d/50-tinnox-connect-forever.conf" "$root" 2>/dev/null |
+        grep -E "^(autoconnect-retries-default|connection\.auth-retries)=" | sed "s|^|NetworkManager: |" || true
+      debugfs -R "cat /usr/lib/systemd/system/NetworkManager.service.d/50-tinnox-known-profiles.conf" "$root" 2>/dev/null |
+        grep "^ExecStartPre=" | sed "s|^|NetworkManager.service.d: |" || true
+      # The backstop for a blocked Wi-Fi profile (README.md section 15.1).
+      if debugfs -R "stat /etc/systemd/system/multi-user.target.wants/tinnox-wifi-backstop.service" "$root" 2>/dev/null | grep -q "^Inode:"; then
+        echo "tinnox-wifi-backstop.service: enabled"
+      else
+        echo "tinnox-wifi-backstop.service: not enabled"
       fi
       echo
       # The hardening of step 4 (README.md section 16): the read-only root on the kernel command

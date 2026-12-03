@@ -7,9 +7,10 @@ Documentation=file:/usr/lib/tinnox/supervisor/BUILD-INFO
 # answers (kiosk-browser) and the page retries its storage every five seconds, so the kiosk does
 # not require it: a supervisor restart never restarts the browser, and the reverse.
 # Its directories on /data are made by tinnox-data-dirs.service once /data is mounted (README.md
-# section 14, the fault found on the Pi on 3 December 2026).
+# section 14, the fault found on the Pi on 3 December 2026). Wanted, not required, as the kiosk's
+# units: one failing data-dirs.d line must not stop the supervisor and its watchdog.
 RequiresMountsFor=/data /data/supervisor /data/log/supervisor
-Requires=tinnox-data-dirs.service
+Wants=tinnox-data-dirs.service
 After=tinnox-data-dirs.service
 Before=tinnox-compositor.service tinnox-browser.service
 # Never give up, as the kiosk units: a supervisor that keeps failing is tried again every 5 s.

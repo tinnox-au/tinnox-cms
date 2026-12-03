@@ -196,8 +196,8 @@ for variant in $variants; do
   expect "$variant" 'read-only root: overlayroot=tmpfs:recurse=0' \
     'initramfs on the boot partition: the root file system /boot/initrd.img (same SHA-256)' \
     'boot partition: defaults,ro,noatime,errors=remount-ro' \
-    'bind mount: /data/log/journal on /var/log/journal (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service)' \
-    'bind mount: /data/system/timesync on /var/lib/systemd/timesync (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service)' \
+    'bind mount: /data/log/journal on /var/log/journal (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service)' \
+    'bind mount: /data/system/timesync on /var/lib/systemd/timesync (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service)' \
     '/etc/machine-id size: 0' \
     'system.conf.d/50-tinnox-watchdog.conf: RuntimeWatchdogSec=15s' \
     'journald.conf.d/50-tinnox-journal.conf: SystemMaxUse=64M' \
@@ -232,9 +232,10 @@ for variant in $variants; do
       "$here/out/field/inspection.txt" || fail "the field image's firewall lets something in"
   fi
   # Every directory under /data that a unit needs is made on the mounted /data by
-  # tinnox-data-dirs.service, which those units require, never by systemd-tmpfiles-setup, and
-  # nothing is left on the root under the mount point (README.md section 14.8); no key press
-  # reaches the kiosk.
+  # tinnox-data-dirs.service, which those units want (never require), never by
+  # systemd-tmpfiles-setup, and nothing is left on the root under the mount point (README.md
+  # section 14.8); no key press reaches the kiosk, logind or the console, and Ctrl+Alt+Del
+  # restarts nothing; a blocked Wi-Fi profile is brought up again (15.1).
   expect "$variant" 'tinnox-data-dirs.service: RequiresMountsFor=/data' \
     'tinnox-data-dirs.service: ExecStartPre=/usr/bin/mountpoint -q /data' \
     "tinnox-data-dirs.service: ExecStart=/bin/sh -c 'exec /usr/bin/systemd-tmpfiles --create /usr/lib/tinnox/data-dirs.d/*.conf'" \
@@ -244,17 +245,26 @@ for variant in $variants; do
     'data-dirs.d/tinnox-supervisor.conf: d /data/log/supervisor 0700 tinnox-supervisor tinnox-supervisor -' \
     'data-dirs.d/tinnox-hardening.conf: d /data/log/journal 2755 root systemd-journal -' \
     'data-dirs.d/tinnox-hardening.conf: d /data/system/timesync 0755 systemd-timesync systemd-timesync -' \
-    'tinnox-compositor.service: RequiresMountsFor=/data' 'tinnox-compositor.service: Requires=tinnox-data-dirs.service' \
+    'tinnox-compositor.service: RequiresMountsFor=/data' 'tinnox-compositor.service: Wants=tinnox-data-dirs.service' \
     'tinnox-compositor.service: After=tinnox-data-dirs.service' \
-    'tinnox-browser.service: RequiresMountsFor=/data' 'tinnox-browser.service: Requires=tinnox-data-dirs.service' \
+    'tinnox-browser.service: RequiresMountsFor=/data' 'tinnox-browser.service: Wants=tinnox-data-dirs.service' \
     'tinnox-browser.service: After=tinnox-data-dirs.service' \
     'tinnox-supervisor.service: RequiresMountsFor=/data /data/supervisor /data/log/supervisor' \
-    'tinnox-supervisor.service: Requires=tinnox-data-dirs.service' 'tinnox-supervisor.service: After=tinnox-data-dirs.service' \
+    'tinnox-supervisor.service: Wants=tinnox-data-dirs.service' 'tinnox-supervisor.service: After=tinnox-data-dirs.service' \
     'tmpfiles.d lines under /data: none' 'root partition /data (under the mount point): empty' \
-    'data /kiosk: mode 0700, owner kiosk' 'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules)'
+    'data /kiosk: mode 0700, owner kiosk' \
+    'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)' \
+    'logind: HandlePowerKey=poweroff' 'logind: HandlePowerKeyLongPress=ignore' 'logind: HandleRebootKey=ignore' \
+    'logind: HandleRebootKeyLongPress=ignore' 'logind: HandleSuspendKey=ignore' 'logind: HandleSuspendKeyLongPress=ignore' \
+    'logind: HandleHibernateKey=ignore' 'logind: HandleHibernateKeyLongPress=ignore' \
+    'ctrl-alt-del.target: masked' 'system.conf.d/50-tinnox-kiosk.conf: CtrlAltDelBurstAction=none' \
+    'tinnox-compositor.service: ExecStartPre=-+/usr/bin/chvt 1' 'tinnox-wifi-backstop.service: enabled' \
+    'kiosk pointer: not drawn (cursor theme tinnox-none, one transparent pixel)' \
+    'NetworkManager: autoconnect-retries-default=0' 'NetworkManager: connection.auth-retries=0' \
+    'NetworkManager.service.d: ExecStartPre=-/usr/libexec/tinnox/nm-known-profiles'
   if [ "$variant" = test ]; then
     expect test 'data-dirs.d/tinnox-ssh-hostkeys.conf: d /data/system/ssh/etc/ssh 0700 root root -' \
-      'tinnox-ssh-hostkeys.service: Requires=tinnox-data-dirs.service' \
+      'tinnox-ssh-hostkeys.service: Wants=tinnox-data-dirs.service' \
       'tinnox-ssh-hostkeys.service: After=local-fs.target tinnox-data-dirs.service'
   fi
   # The image never updates the bootloader by itself (README.md section 13).

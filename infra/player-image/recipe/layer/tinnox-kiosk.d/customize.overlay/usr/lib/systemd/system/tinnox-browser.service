@@ -14,9 +14,12 @@ StartLimitIntervalSec=0
 
 # The kiosk's home and player.conf are on /data, made by tinnox-data-dirs.service once /data is
 # mounted, at every boot (README.md section 14; the first boot on the Pi on 3 December 2026
-# found /data/kiosk missing when systemd-tmpfiles-setup made it before the mount).
+# found /data/kiosk missing when systemd-tmpfiles-setup made it before the mount). Wants=, not
+# Requires=: one failing line of any data-dirs.d file must not keep the sign dark for the whole
+# boot (it starts after the unit whatever its result, and the directories made at earlier boots
+# are still there).
 RequiresMountsFor=/data
-Requires=tinnox-data-dirs.service
+Wants=tinnox-data-dirs.service
 After=tinnox-data-dirs.service
 
 [Service]

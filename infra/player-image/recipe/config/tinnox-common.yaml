@@ -53,9 +53,14 @@ tinnox:
   # decides which environment a device talks to.
   api_origin: https://app.test.tinnox-one.com.au
   # Key presses reach the kiosk (README.md section 14.8): n, so a keyboard plugged in cannot open
-  # a tab or window over the player. y only for a product that needs a keyboard or a barcode
-  # scanner: the owner's decision.
+  # a tab or window over the player, switch the console or power the device off. y only for a
+  # product that needs a keyboard or a barcode scanner: the owner's decision, and the field build
+  # refuses it (a change to the build guard, reviewed).
   kiosk_keys: n
+  # A pointer is drawn on the kiosk (README.md section 14.9): n, so a mouse moved over the sign
+  # shows nothing (input still works). y only for a product that needs a visible pointer: the
+  # owner's decision.
+  kiosk_pointer: n
   # Step 11's switches (README.md section 17.7): y or n.
   url_allowlist: y
   watchdog_actions: y

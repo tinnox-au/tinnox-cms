@@ -56,12 +56,14 @@ PARTUUID=$sig-03  /data           ext4  rw,noatime,nosuid,nodev,x-systemd.growfs
 EOF
 if [[ -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]]; then
    # What the read-only root keeps on /data (README.md section 16.2): the journal of the last
-   # boots and timesyncd's clock file. tinnox-data-dirs.service makes their sources first.
-   # nofail: a failed bind leaves the path on the root (in RAM under the overlay) instead of
-   # stopping the boot.
+   # boots and timesyncd's clock file. tinnox-data-dirs.service makes their sources first:
+   # ordered after it (x-systemd.after), not requiring it, so that a failure of one of its lines
+   # still leaves the journal on /data, where the reason is kept (the units that use /data pull
+   # it in). nofail: a failed bind leaves the path on the root (in RAM under the overlay) instead
+   # of stopping the boot.
    cat >> "$fs/etc/fstab" << EOF
-/data/log/journal      /var/log/journal           none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service  0  0
-/data/system/timesync  /var/lib/systemd/timesync  none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service  0  0
+/data/log/journal      /var/log/journal           none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service  0  0
+/data/system/timesync  /var/lib/systemd/timesync  none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service  0  0
 EOF
 fi
 

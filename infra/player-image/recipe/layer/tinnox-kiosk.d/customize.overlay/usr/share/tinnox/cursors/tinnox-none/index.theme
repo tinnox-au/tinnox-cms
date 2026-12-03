@@ -1,0 +1,7 @@
+# The kiosk's cursor theme: every cursor is one transparent pixel, so no pointer is drawn on the
+# sign (README.md section 14.9). The images are written by the kiosk layer's build hook; the build
+# switch tinnox.kiosk_pointer: y leaves the theme out. It inherits nothing, so a name it lacks
+# never falls back to a visible cursor.
+[Icon Theme]
+Name=tinnox-none
+Comment=No visible pointer

@@ -22,14 +22,25 @@
 #
 # X-Env-Var-kiosk_keys: n
 # X-Env-Var-kiosk_keys-Desc: Whether key presses reach the kiosk. With n
-#  (the default) every keyboard, barcode scanner, media or system key
-#  device and HDMI-CEC remote is ignored by the compositor (a udev rule
-#  sets LIBINPUT_IGNORE_DEVICE; README.md section 14.8); mice and touch
-#  screens still work. y is for a product that needs a keyboard or a
-#  scanner: the owner's decision.
+#  (the default) every input device with keys (keyboard, barcode scanner,
+#  media or system keys, HDMI-CEC remote, a pointer with keys) is shut
+#  off by a udev rule: ignored by libinput, inhibited in the kernel and
+#  not watched by logind (README.md section 14.8); mice and touch screens
+#  without keys still work. y is for a product that needs a keyboard or a
+#  scanner, the owner's decision; the field build refuses it.
 # X-Env-Var-kiosk_keys-Required: n
 # X-Env-Var-kiosk_keys-Valid: bool
 # X-Env-Var-kiosk_keys-Set: y
+#
+# X-Env-Var-kiosk_pointer: n
+# X-Env-Var-kiosk_pointer-Desc: Whether a pointer is drawn on the kiosk.
+#  With n (the default) the compositor and Chromium use a cursor theme
+#  whose every cursor is transparent (README.md section 14.9), so moving
+#  a mouse shows nothing; mouse and touch input still work. y is for a
+#  product that needs a visible pointer: the owner's decision.
+# X-Env-Var-kiosk_pointer-Required: n
+# X-Env-Var-kiosk_pointer-Valid: bool
+# X-Env-Var-kiosk_pointer-Set: y
 # METAEND
 ---
 mmdebstrap:
@@ -65,6 +76,53 @@ mmdebstrap:
     - |-
       if igconf isy tinnox_kiosk_keys; then
         rm -f "$1/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules"
+      fi
+    # Ctrl+Alt+Del never restarts a sign, on either build and whatever kiosk_keys says (README.md
+    # section 14.8): the target systemd starts for it is masked, and so is the burst of seven
+    # presses (system.conf.d/50-tinnox-kiosk.conf). The kernel's handler still sends the signal
+    # whenever a keyboard reaches it.
+    - ln -sfn /dev/null "$1/etc/systemd/system/ctrl-alt-del.target"
+    # The Wi-Fi backstop (README.md section 15.1): a profile that NetworkManager has blocked is
+    # brought up again.
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-wifi-backstop
+    # No pointer is drawn unless kiosk_pointer is y (README.md section 14.9): the cursor theme
+    # tinnox-none, every cursor of which is one transparent pixel, for labwc (its environment
+    # file) and Chromium (a drop-in of tinnox-browser.service). Pointer and touch input still work.
+    # The one image is written here; every cursor name a client or the compositor asks for is a
+    # link to it, so no name falls back to a visible cursor.
+    - |-
+      theme="$1/usr/share/tinnox/cursors/tinnox-none"
+      if igconf isy tinnox_kiosk_pointer; then
+        rm -rf "$1/usr/share/tinnox/cursors" "$1/usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-no-pointer.conf"
+        sed -i '/^XCURSOR_/d' "$1/usr/share/tinnox/labwc/environment"
+      else
+        install -d -m 0755 "$theme/cursors"
+        # An Xcursor file: the header (magic, header size, version, one entry), the table of
+        # contents (an image of nominal size 24 at byte 28), and the image (1 x 1, hot spot 0,0,
+        # one ARGB pixel of 0: fully transparent).
+        python3 -c '
+      import struct, sys
+      image = struct.pack("<9I", 36, 0xFFFD0002, 24, 1, 1, 1, 0, 0, 0) + struct.pack("<I", 0)
+      head = b"Xcur" + struct.pack("<3I", 16, 0x10000, 1) + struct.pack("<3I", 0xFFFD0002, 24, 28)
+      open(sys.argv[1], "wb").write(head + image)
+      ' "$theme/cursors/default"
+        chmod 0644 "$theme/cursors/default"
+        # The names of the cursor-shape protocol (CSS) and the older X names labwc, wlroots and
+        # Chromium use.
+        for name in left_ptr arrow top_left_arrow context-menu help question_arrow whats_this \
+          pointer hand hand1 hand2 pointing_hand progress left_ptr_watch half-busy wait watch \
+          cell plus crosshair cross tcross text xterm ibeam vertical-text alias link dnd-link \
+          copy dnd-copy move dnd-move fleur no-drop dnd-none not-allowed forbidden crossed_circle \
+          circle grab openhand grabbing closedhand dnd-ask all-scroll all-resize size_all \
+          e-resize right_side n-resize top_side ne-resize top_right_corner nw-resize \
+          top_left_corner s-resize bottom_side se-resize bottom_right_corner sw-resize \
+          bottom_left_corner w-resize left_side ew-resize sb_h_double_arrow h_double_arrow \
+          size_hor ns-resize sb_v_double_arrow v_double_arrow size_ver nesw-resize size_bdiag \
+          fd_double_arrow nwse-resize size_fdiag bd_double_arrow col-resize split_h \
+          row-resize split_v zoom-in zoom-out pirate X_cursor x-cursor right_ptr center_ptr \
+          draft_large draft_small; do
+          ln -sfn default "$theme/cursors/$name"
+        done
       fi
     - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-compositor
     # tty1 is the kiosk's. A login prompt there (which nobody can use: no account has a

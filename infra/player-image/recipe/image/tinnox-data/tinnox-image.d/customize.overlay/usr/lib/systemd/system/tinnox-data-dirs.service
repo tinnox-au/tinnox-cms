@@ -8,8 +8,10 @@ Documentation=file:/usr/lib/tinnox/data-dirs.d
 # SSH host keys). They are not in /usr/lib/tmpfiles.d, so systemd-tmpfiles-setup.service never
 # makes them: on the Pi on 3 December 2026 it ran before /data was mounted at the first boot and
 # made /data/kiosk on the root, under the mount point, and Chromium found no home on the real
-# /data. The units that use these directories (the kiosk, the supervisor, the bind mounts of
-# /etc/fstab) require this one and start after it.
+# /data. The units that use these directories (the kiosk, the supervisor, the test build's SSH
+# host keys) want this one and start after it, and the bind mounts of /etc/fstab are ordered after
+# it (x-systemd.after=); none requires it (README 14.8). It has no [Install]: only those units'
+# Wants= pull it into the boot.
 DefaultDependencies=no
 RequiresMountsFor=/data
 Before=local-fs.target shutdown.target
