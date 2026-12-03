@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 60
+next_id: 61
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -71,6 +71,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-60 | 3 Dec | CI once per pull request and never cancelled on main; secret scan on every push; board-only pushes skip full CI; supervisor signal tests fixed (#80, #82) | #81 |
 | CMS-53 | 3 Dec | Device image never updates the Pi bootloader by itself; flashing steps corrected for the built-in card slot | #76 |
 | CMS-52 | 3 Dec | Device images built in CI, with a draft release on a player-image tag (plan step 13) | #75 |
 | CMS-51 | 3 Dec | Linux player: clock survives a restart with no network; watchdog ladder in the supervisor (plan steps 16, 12) | #74 |
