@@ -198,6 +198,51 @@ debug=$(grep -rlsE -- 'remote-debugging-(port|pipe|address)' \
    "$fs/usr/share/tinnox" "$fs/data" || true)
 [[ -z $debug ]] || fail "something gives Chromium a remote debugging port: ${debug//$fs/}"
 
+# Both builds: every directory under /data that a unit needs is made by tinnox-data-dirs.service on
+# the mounted /data at every boot (README.md section 14.8), and the units that use them require it.
+# Never by systemd-tmpfiles-setup.service: it can run before /data is mounted, as on the Pi's first
+# boot on 3 December 2026, and make the directory on the root under the mount point.
+dirs_unit=$fs/usr/lib/systemd/system/tinnox-data-dirs.service
+[[ -f $dirs_unit ]] || fail "no tinnox-data-dirs.service"
+for line in 'RequiresMountsFor=/data' 'ExecStartPre=/usr/bin/mountpoint -q /data' \
+   "ExecStart=/bin/sh -c 'exec /usr/bin/systemd-tmpfiles --create /usr/lib/tinnox/data-dirs.d/*.conf'"; do
+   grep -qxF -- "$line" "$dirs_unit" || fail "tinnox-data-dirs.service lacks $line"
+done
+early=$(grep -rlsE '^[^#]*[[:space:]]/data([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" || true)
+[[ -z $early ]] || fail "systemd-tmpfiles-setup would make something under /data, perhaps before it is mounted: ${early//$fs/}"
+declare -A data_needs=([tinnox-compositor]='/data/kiosk /data/tinnox' [tinnox-browser]='/data/kiosk /data/tinnox')
+[[ ! -f $fs/usr/lib/systemd/system/tinnox-supervisor.service ]] ||
+   data_needs[tinnox-supervisor]='/data/supervisor /data/log/supervisor'
+[[ ! -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]] ||
+   data_needs[tinnox-journal-and-clock]='/data/log/journal /data/system/timesync'
+for unit in "${!data_needs[@]}"; do
+   for d in ${data_needs[$unit]}; do
+      grep -qsE "^d $d [0-7]{4} [a-z-]+ [a-z-]+ -\$" "$fs"/usr/lib/tinnox/data-dirs.d/*.conf ||
+         fail "/usr/lib/tinnox/data-dirs.d does not make $d (for $unit)"
+   done
+   [[ $unit == tinnox-journal-and-clock ]] && continue
+   file=$fs/usr/lib/systemd/system/$unit.service
+   if ! grep -qx 'Requires=tinnox-data-dirs.service' "$file" || ! grep -qx 'After=tinnox-data-dirs.service' "$file" ||
+      ! grep -qE '^RequiresMountsFor=/data( |$)' "$file"; then
+      fail "$unit.service does not require and follow tinnox-data-dirs.service with RequiresMountsFor=/data"
+   fi
+done
+[[ $(stat -c '%u %a' "$fs/data/kiosk") == "$(chroot "$fs" id -u kiosk) 700" ]] || fail "/data/kiosk is not in the image as the kiosk user's, mode 0700"
+
+# Both builds: no key presses reach the kiosk unless kiosk_keys is y (README.md section 14.8).
+keys_rule=$fs/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules
+if igconf isy tinnox_kiosk_keys; then
+   [[ ! -e $keys_rule ]] || fail "kiosk_keys is y but the rule that ignores keyboards is there"
+else
+   if ! grep -qxF 'ENV{ID_INPUT_KEYBOARD}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"' "$keys_rule" ||
+      ! grep -qxF 'ENV{ID_INPUT_KEY}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"' "$keys_rule"; then
+      fail "kiosk_keys is n but no udev rule makes the compositor ignore keyboards"
+   fi
+   # Nothing named after it may undo it (udev applies the files in the order of their names).
+   undo=$(grep -lsE 'LIBINPUT_IGNORE_DEVICE[}]?(=|:=)"?0' "$fs"/etc/udev/rules.d/*.rules "$fs"/usr/lib/udev/rules.d/*.rules || true)
+   [[ -z $undo ]] || fail "a udev rule turns LIBINPUT_IGNORE_DEVICE off: ${undo//$fs/}"
+fi
+
 # Both builds: the hardening of step 4 (README.md section 16), piece by piece as its switches
 # say. The kernel command line (overlayroot=) is checked by late/preimage90-check-cmdline and
 # /etc/fstab by the inspection, since both are written after this hook.
@@ -235,8 +280,6 @@ done
 # locked root account), in a drop-in or a unit anywhere systemd reads one.
 force=$(grep -rlsIF 'SYSTEMD_SULOGIN_FORCE' "$fs/etc/systemd" "$fs/usr/lib/systemd" "$fs/run" || true)
 [[ -z $force ]] || fail "something sets SYSTEMD_SULOGIN_FORCE: ${force//$fs/}"
-# The bind mounts' sources are made before the mounts (16.2).
-[[ -f $fs/usr/lib/systemd/system/tinnox-data-dirs.service ]] || fail "no tinnox-data-dirs.service"
 # Never a machine identity or a random seed in the image: every device flashed from it would
 # share them (README.md 16.2). An empty /etc/machine-id, as rpi-image-gen leaves it, is not a
 # first boot to systemd ("uninitialized" would be, at every boot under the overlay).

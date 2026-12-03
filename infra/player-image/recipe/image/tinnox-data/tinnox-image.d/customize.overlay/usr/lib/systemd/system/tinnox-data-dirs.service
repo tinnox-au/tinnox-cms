@@ -1,0 +1,23 @@
+[Unit]
+Description=Make the directories the player keeps on /data
+Documentation=file:/usr/lib/tinnox/data-dirs.d
+# Every directory under /data that a unit needs, made on the mounted /data at every boot, the
+# first included, and their owner and mode put right (infra/player-image/README.md sections 14
+# and 16.2): one tmpfiles file per layer in /usr/lib/tinnox/data-dirs.d (the kiosk's home and
+# /data/tinnox, the journal and clock sources, the supervisor's directories, the test build's
+# SSH host keys). They are not in /usr/lib/tmpfiles.d, so systemd-tmpfiles-setup.service never
+# makes them: on the Pi on 3 December 2026 it ran before /data was mounted at the first boot and
+# made /data/kiosk on the root, under the mount point, and Chromium found no home on the real
+# /data. The units that use these directories (the kiosk, the supervisor, the bind mounts of
+# /etc/fstab) require this one and start after it.
+DefaultDependencies=no
+RequiresMountsFor=/data
+Before=local-fs.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Never on the root under the mount point: fails if /data is not a mount.
+ExecStartPre=/usr/bin/mountpoint -q /data
+ExecStart=/bin/sh -c 'exec /usr/bin/systemd-tmpfiles --create /usr/lib/tinnox/data-dirs.d/*.conf'

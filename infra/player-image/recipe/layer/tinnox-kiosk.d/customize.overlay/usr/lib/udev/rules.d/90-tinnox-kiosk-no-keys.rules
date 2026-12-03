@@ -1,0 +1,24 @@
+# The kiosk takes no key presses (infra/player-image/README.md section 14.8). On the Pi on
+# 3 December 2026 a USB keyboard opened a new tab or window over the player (Ctrl+T, Ctrl+N), which
+# stayed until the browser was restarted. Every input device that has keys and is not a mouse,
+# touch screen, touchpad or tablet (keyboards, barcode scanners, a keyboard's media and
+# system keys, HDMI-CEC remote controls) is marked for libinput to ignore: labwc never opens it, so
+# no key from it reaches the compositor or Chromium. Mice and touch screens keep working. Applied
+# when a device is added, so a keyboard plugged in later is ignored too.
+#
+# The build switch tinnox.kiosk_keys: y leaves this file out (a product with a keyboard or a
+# barcode scanner); that is the owner's decision.
+#
+# Not seen: a device that is a keyboard and a pointer on the same event node (some wireless
+# combined receivers). Its keys still reach the kiosk; the second layer is the browser's policy
+# (README.md 14.8).
+ACTION=="remove", GOTO="tinnox_kiosk_no_keys_end"
+SUBSYSTEM!="input", GOTO="tinnox_kiosk_no_keys_end"
+KERNEL!="event*", GOTO="tinnox_kiosk_no_keys_end"
+ENV{ID_INPUT_MOUSE}=="1", GOTO="tinnox_kiosk_no_keys_end"
+ENV{ID_INPUT_TOUCHSCREEN}=="1", GOTO="tinnox_kiosk_no_keys_end"
+ENV{ID_INPUT_TOUCHPAD}=="1", GOTO="tinnox_kiosk_no_keys_end"
+ENV{ID_INPUT_TABLET}=="1", GOTO="tinnox_kiosk_no_keys_end"
+ENV{ID_INPUT_KEYBOARD}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+ENV{ID_INPUT_KEY}=="1", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+LABEL="tinnox_kiosk_no_keys_end"

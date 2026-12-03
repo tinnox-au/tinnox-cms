@@ -3,7 +3,8 @@ Description=Make the test build's SSH host keys on /data
 Documentation=file:/etc/ssh/sshd_config.d/02-tinnox-hostkeys.conf
 # Once per device: ssh-keygen -A makes only the key types that are missing. On /data, so the
 # device keeps its host keys across restarts on the read-only root (README.md section 16.2).
-After=local-fs.target systemd-tmpfiles-setup.service
+Requires=tinnox-data-dirs.service
+After=local-fs.target tinnox-data-dirs.service
 Before=ssh.service
 RequiresMountsFor=/data
 

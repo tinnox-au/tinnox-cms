@@ -19,6 +19,17 @@
 # X-Env-Var-player_url-Required: y
 # X-Env-Var-player_url-Valid: regex:^(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$
 # X-Env-Var-player_url-Set: y
+#
+# X-Env-Var-kiosk_keys: n
+# X-Env-Var-kiosk_keys-Desc: Whether key presses reach the kiosk. With n
+#  (the default) every keyboard, barcode scanner, media or system key
+#  device and HDMI-CEC remote is ignored by the compositor (a udev rule
+#  sets LIBINPUT_IGNORE_DEVICE; README.md section 14.8); mice and touch
+#  screens still work. y is for a product that needs a keyboard or a
+#  scanner: the owner's decision.
+# X-Env-Var-kiosk_keys-Required: n
+# X-Env-Var-kiosk_keys-Valid: bool
+# X-Env-Var-kiosk_keys-Set: y
 # METAEND
 ---
 mmdebstrap:
@@ -39,7 +50,7 @@ mmdebstrap:
     # SSH key and no supplementary group. Its device access is the seat's: logind gives the
     # user of the active session on seat0 access to the display, GPU and input device nodes
     # (ACLs on the nodes udev tags uaccess) while that session is active. Its home is on
-    # /data, where systemd-tmpfiles makes it at every boot (tinnox-kiosk.conf).
+    # /data, made below and by tinnox-data-dirs.service at every boot (data-dirs.d/tinnox-kiosk.conf).
     - chroot "$1" useradd --system --user-group --home-dir /data/kiosk --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX kiosk session' kiosk
     # The one configuration file: the player address, on /data so that it survives a
     # read-only root (step 4) and step 14 can write it at first boot. The data partition is
@@ -47,6 +58,14 @@ mmdebstrap:
     - install -d -m 0755 "$1/data/tinnox"
     - printf '%s\n' '# The address the kiosk opens (infra/player-image/README.md, section 14).' "TINNOX_PLAYER_URL=$IGconf_tinnox_player_url" > "$1/data/tinnox/player.conf"
     - chmod 0644 "$1/data/tinnox/player.conf"
+    # Its home on /data, so that it is on the data partition at the first boot;
+    # tinnox-data-dirs.service makes it again on the mounted /data at every boot (README.md 14).
+    - chroot "$1" install -d -m 0700 -o kiosk -g kiosk /data/kiosk
+    # No key presses reach the kiosk unless kiosk_keys is y (README.md section 14.8).
+    - |-
+      if igconf isy tinnox_kiosk_keys; then
+        rm -f "$1/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules"
+      fi
     - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-compositor
     # tty1 is the kiosk's. A login prompt there (which nobody can use: no account has a
     # password) would be a second start job for the same terminal at boot, which the

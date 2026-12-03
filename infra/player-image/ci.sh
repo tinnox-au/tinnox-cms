@@ -231,6 +231,32 @@ for variant in $variants; do
          END { exit !(seen && ok) }' \
       "$here/out/field/inspection.txt" || fail "the field image's firewall lets something in"
   fi
+  # Every directory under /data that a unit needs is made on the mounted /data by
+  # tinnox-data-dirs.service, which those units require, never by systemd-tmpfiles-setup, and
+  # nothing is left on the root under the mount point (README.md section 14.8); no key press
+  # reaches the kiosk.
+  expect "$variant" 'tinnox-data-dirs.service: RequiresMountsFor=/data' \
+    'tinnox-data-dirs.service: ExecStartPre=/usr/bin/mountpoint -q /data' \
+    "tinnox-data-dirs.service: ExecStart=/bin/sh -c 'exec /usr/bin/systemd-tmpfiles --create /usr/lib/tinnox/data-dirs.d/*.conf'" \
+    'data-dirs.d/tinnox-kiosk.conf: d /data/tinnox 0755 root root -' \
+    'data-dirs.d/tinnox-kiosk.conf: d /data/kiosk 0700 kiosk kiosk -' \
+    'data-dirs.d/tinnox-supervisor.conf: d /data/supervisor 0700 tinnox-supervisor tinnox-supervisor -' \
+    'data-dirs.d/tinnox-supervisor.conf: d /data/log/supervisor 0700 tinnox-supervisor tinnox-supervisor -' \
+    'data-dirs.d/tinnox-hardening.conf: d /data/log/journal 2755 root systemd-journal -' \
+    'data-dirs.d/tinnox-hardening.conf: d /data/system/timesync 0755 systemd-timesync systemd-timesync -' \
+    'tinnox-compositor.service: RequiresMountsFor=/data' 'tinnox-compositor.service: Requires=tinnox-data-dirs.service' \
+    'tinnox-compositor.service: After=tinnox-data-dirs.service' \
+    'tinnox-browser.service: RequiresMountsFor=/data' 'tinnox-browser.service: Requires=tinnox-data-dirs.service' \
+    'tinnox-browser.service: After=tinnox-data-dirs.service' \
+    'tinnox-supervisor.service: RequiresMountsFor=/data /data/supervisor /data/log/supervisor' \
+    'tinnox-supervisor.service: Requires=tinnox-data-dirs.service' 'tinnox-supervisor.service: After=tinnox-data-dirs.service' \
+    'tmpfiles.d lines under /data: none' 'root partition /data (under the mount point): empty' \
+    'data /kiosk: mode 0700, owner kiosk' 'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules)'
+  if [ "$variant" = test ]; then
+    expect test 'data-dirs.d/tinnox-ssh-hostkeys.conf: d /data/system/ssh/etc/ssh 0700 root root -' \
+      'tinnox-ssh-hostkeys.service: Requires=tinnox-data-dirs.service' \
+      'tinnox-ssh-hostkeys.service: After=local-fs.target tinnox-data-dirs.service'
+  fi
   # The image never updates the bootloader by itself (README.md section 13).
   expect "$variant" 'rpi-eeprom-update.service: masked' \
     'rpi-eeprom-update.service enabled by: none' \

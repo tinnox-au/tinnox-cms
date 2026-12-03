@@ -280,7 +280,43 @@ for key in sorted(policy):
         debugfs -R "cat /usr/lib/systemd/system/$f/50-tinnox-supervisor.conf" "$root" 2>/dev/null | grep "^SocketBindDeny=" |
           sed "s|^|$(echo "$f" | sed "s/@[0-9]*/@kiosk/"): |" || true
       done
-      debugfs -R "cat /usr/lib/tmpfiles.d/tinnox-supervisor.conf" "$root" 2>/dev/null | grep -E "^d " | sed "s|^|tmpfiles.d/tinnox-supervisor.conf: |" || true
+      echo
+      # The directories on /data (README.md section 14.8): made by tinnox-data-dirs.service on the
+      # mounted /data at every boot, which the units that use them require; none by
+      # systemd-tmpfiles-setup, and nothing left on the root under the mount point.
+      echo "== /data directories"
+      debugfs -R "cat /usr/lib/systemd/system/tinnox-data-dirs.service" "$root" 2>/dev/null |
+        grep -E "^(RequiresMountsFor|ExecStartPre|ExecStart)=" | sed "s|^|tinnox-data-dirs.service: |" || true
+      dd=$(mktemp -d)
+      debugfs -R "rdump /usr/lib/tinnox/data-dirs.d $dd" "$root" > /dev/null 2>&1
+      for f in "$dd"/data-dirs.d/*.conf; do
+        if [ -f "$f" ]; then grep -E "^d " "$f" | sed "s|^|data-dirs.d/$(basename "$f"): |" || true; fi
+      done
+      rm -rf "$dd"
+      for u in tinnox-compositor tinnox-browser tinnox-supervisor tinnox-ssh-hostkeys; do
+        debugfs -R "cat /usr/lib/systemd/system/$u.service" "$root" 2>/dev/null |
+          grep -E "^(Requires=tinnox-data-dirs.service|After=.*tinnox-data-dirs.service|RequiresMountsFor=)" | sed "s|^|$u.service: |" || true
+      done
+      td=$(mktemp -d)
+      for t in /etc/tmpfiles.d /usr/lib/tmpfiles.d; do debugfs -R "rdump $t $td" "$root" > /dev/null 2>&1; done
+      early=$(cat "$td"/tmpfiles.d/* 2>/dev/null | grep -E "^[^#]*[[:space:]]/data([/[:space:]]|\$)" || true)
+      rm -rf "$td"
+      echo "tmpfiles.d lines under /data: ${early:-none}"
+      hidden=$(debugfs -R "ls /data" "$root" 2>/dev/null | tr -s " " "\n" | grep -vxE "|\.|\.\.|\([0-9]+\)|[0-9]+" || true)
+      echo "root partition /data (under the mount point): ${hidden:-empty}"
+      kiosk_uid=$(printf "%s\n" "$passwd" | awk -F: "\$1 == \"kiosk\" { print \$3 }")
+      st=$(debugfs -R "stat /kiosk" "$data" 2>/dev/null)
+      mode=$(printf "%s\n" "$st" | sed -n "s/.*Mode: *\([0-7]*\).*/\1/p" | head -n 1)
+      owner=$(printf "%s\n" "$st" | sed -n "s/^User: *\([0-9]*\).*/\1/p" | head -n 1)
+      if [ -n "$owner" ] && [ "$owner" = "$kiosk_uid" ]; then owner=kiosk; fi
+      echo "data /kiosk: mode ${mode:-missing}, owner ${owner:-missing}"
+      # Key presses (README.md section 14.8): ignored by the compositor unless kiosk_keys is y.
+      if debugfs -R "cat /usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules" "$root" 2>/dev/null |
+        grep -qxF "ENV{ID_INPUT_KEY}==\"1\", ENV{LIBINPUT_IGNORE_DEVICE}=\"1\""; then
+        echo "kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules)"
+      else
+        echo "kiosk key presses: reach the kiosk"
+      fi
       echo
       # The hardening of step 4 (README.md section 16): the read-only root on the kernel command
       # line and in the initramfs the firmware loads (the build checks that initramfs holds

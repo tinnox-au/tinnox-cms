@@ -6,8 +6,11 @@ Documentation=file:/usr/lib/tinnox/supervisor/BUILD-INFO
 # (apps/player-supervisor/README.md). It starts before the kiosk; the browser waits until the port
 # answers (kiosk-browser) and the page retries its storage every five seconds, so the kiosk does
 # not require it: a supervisor restart never restarts the browser, and the reverse.
-RequiresMountsFor=/data/supervisor /data/log/supervisor
-After=systemd-tmpfiles-setup.service
+# Its directories on /data are made by tinnox-data-dirs.service once /data is mounted (README.md
+# section 14, the fault found on the Pi on 3 December 2026).
+RequiresMountsFor=/data /data/supervisor /data/log/supervisor
+Requires=tinnox-data-dirs.service
+After=tinnox-data-dirs.service
 Before=tinnox-compositor.service tinnox-browser.service
 # Never give up, as the kiosk units: a supervisor that keeps failing is tried again every 5 s.
 StartLimitIntervalSec=0

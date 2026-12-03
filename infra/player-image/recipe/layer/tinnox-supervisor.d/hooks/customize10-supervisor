@@ -36,7 +36,7 @@ find "$fs/usr/share/tinnox/player" -type d -exec chmod 0755 {} +
 find "$fs/usr/share/tinnox/player" -type f -exec chmod 0644 {} +
 
 # The data partition is made from the image's /data: the directories exist at the first boot, and
-# tinnox-supervisor.conf (tmpfiles) makes them again, with this owner and mode, at every boot.
+# tinnox-data-dirs.service (usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf) makes them again, with this owner and mode, at every boot.
 uid=$(chroot "$fs" id -u tinnox-supervisor)
 gid=$(chroot "$fs" id -g tinnox-supervisor)
 install -d -m 0755 "$fs/data/log"

@@ -52,6 +52,10 @@ tinnox:
   # PortalOrigin of infra/aws/environment.yml). No production origin in the recipe: step 14
   # decides which environment a device talks to.
   api_origin: https://app.test.tinnox-one.com.au
+  # Key presses reach the kiosk (README.md section 14.8): n, so a keyboard plugged in cannot open
+  # a tab or window over the player. y only for a product that needs a keyboard or a barcode
+  # scanner: the owner's decision.
+  kiosk_keys: n
   # Step 11's switches (README.md section 17.7): y or n.
   url_allowlist: y
   watchdog_actions: y

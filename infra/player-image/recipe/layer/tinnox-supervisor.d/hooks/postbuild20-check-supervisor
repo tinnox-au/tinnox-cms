@@ -148,14 +148,14 @@ groups=$(awk -F: -v u=$user '$4 ~ "(^|,)" u "(,|$)" { print $1 }' "$fs/etc/group
 named=$(grep -rlsw -e "$user" "$fs/etc/sudoers" "$fs/etc/sudoers.d" "$fs/etc/polkit-1" "$fs/usr/share/polkit-1" || true)
 [[ -z $named ]] || fail "a sudo or polkit rule names $user: ${named//$fs/}"
 
-# Its directories on /data: its own, mode 0700, in the image and at every boot (tmpfiles).
+# Its directories on /data: its own, mode 0700, in the image and at every boot (tinnox-data-dirs).
 for d in /data/supervisor /data/log/supervisor; do
    [[ $(stat -c '%u %a' "$fs$d") == "$uid 700" ]] || fail "$d is not $user's with mode 0700"
-   grep -qx "d $d 0700 $user $user -" "$fs/usr/lib/tmpfiles.d/tinnox-supervisor.conf" ||
-      fail "tmpfiles does not make $d with mode 0700 for $user"
+   grep -qx "d $d 0700 $user $user -" "$fs/usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf" ||
+      fail "tinnox-data-dirs does not make $d with mode 0700 for $user"
 done
-others=$(grep -rlsE '^[^#]*[[:space:]]/data/(supervisor|log/supervisor)([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" |
-   grep -vxF "$fs/usr/lib/tmpfiles.d/tinnox-supervisor.conf" || true)
+others=$(grep -rlsE '^[^#]*[[:space:]]/data/(supervisor|log/supervisor)([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/lib/tinnox/data-dirs.d" |
+   grep -vxF "$fs/usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf" || true)
 [[ -z $others ]] || fail "another tmpfiles file touches the supervisor's directories: ${others//$fs/}"
 
 # The unit: enabled, as this user, the bundle and the data where they are, on 127.0.0.1:7421 only,
