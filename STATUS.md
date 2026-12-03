@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 56
+next_id: 57
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -43,6 +43,7 @@ None.
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | proposed | - | 2 Dec |
 | CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before player updates are built (plan step 15) | proposed | - | 3 Dec |
+| CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the plan says): choose | proposed | - | 3 Dec |
 
 ## To do
 
@@ -377,4 +378,7 @@ from: CMS-42
 from: CMS-42
 
 ### CMS-55
+from: CMS-42
+
+### CMS-56
 from: CMS-42
