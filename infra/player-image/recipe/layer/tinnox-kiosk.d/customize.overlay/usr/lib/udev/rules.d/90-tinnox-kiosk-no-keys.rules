@@ -12,8 +12,11 @@
 # - No power-switch tag (which 70-power-switch.rules gives every device with keys): logind does
 #   not watch it, so a keyboard's or a TV remote's Power, Sleep or Reboot key does nothing.
 #
-# The board's own power button (/devices/platform/pwr_button) is ignored by libinput only:
-# logind still powers the device off when it is pressed (README.md 14.8). Mice and touch screens
+# The board's own power button (/devices/platform/pwr_button) follows the build switch
+# tinnox.power_button (README.md 14.8). With poweroff (the test build) the DEVPATH line below
+# excepts it after libinput's mark, so logind still watches it and powers the device off when it
+# is pressed. With ignore (the field build) the build deletes that line, so the button is shut
+# off like every other device with keys. Mice and touch screens
 # with no keys on their node keep working; a node with both loses its pointer too. Applied when a
 # device is added, so a keyboard plugged in later is shut off too; before udev has applied it at
 # boot, the kernel's handler is live (README.md 14.8).

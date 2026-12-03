@@ -254,7 +254,7 @@ for variant in $variants; do
     'tmpfiles.d lines under /data: none' 'root partition /data (under the mount point): empty' \
     'data /kiosk: mode 0700, owner kiosk' \
     'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)' \
-    'logind: HandlePowerKey=poweroff' 'logind: HandlePowerKeyLongPress=ignore' 'logind: HandleRebootKey=ignore' \
+    'logind: HandlePowerKeyLongPress=ignore' 'logind: HandleRebootKey=ignore' \
     'logind: HandleRebootKeyLongPress=ignore' 'logind: HandleSuspendKey=ignore' 'logind: HandleSuspendKeyLongPress=ignore' \
     'logind: HandleHibernateKey=ignore' 'logind: HandleHibernateKeyLongPress=ignore' \
     'ctrl-alt-del.target: masked' 'system.conf.d/50-tinnox-kiosk.conf: CtrlAltDelBurstAction=none' \
@@ -262,6 +262,16 @@ for variant in $variants; do
     'kiosk pointer: not drawn (cursor theme tinnox-none, one transparent pixel)' \
     'NetworkManager: autoconnect-retries-default=0' 'NetworkManager: connection.auth-retries=0' \
     'NetworkManager.service.d: ExecStartPre=-/usr/libexec/tinnox/nm-known-profiles'
+  # The board's own power button (power_button, README.md section 14.8): it powers the test build
+  # off, for the bench; the field build ignores it (decision of 4 December 2026, delegated by the
+  # owner), since a field sign switched off by one press stays dark until someone visits.
+  if [ "$variant" = test ]; then
+    expect test 'logind: HandlePowerKey=poweroff' \
+      'board power button: powers the device off (logind HandlePowerKey=poweroff, the button watched)'
+  else
+    expect field 'logind: HandlePowerKey=ignore' \
+      'board power button: ignored (logind HandlePowerKey=ignore, HandlePowerKeyLongPress=ignore; shut off like every device with keys)'
+  fi
   if [ "$variant" = test ]; then
     expect test 'data-dirs.d/tinnox-ssh-hostkeys.conf: d /data/system/ssh/etc/ssh 0700 root root -' \
       'tinnox-ssh-hostkeys.service: Wants=tinnox-data-dirs.service' \

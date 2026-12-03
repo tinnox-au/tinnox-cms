@@ -6,6 +6,9 @@ include:
 
 tinnox:
   variant: test
+  # The board's own power button powers the device off cleanly, for the bench (README.md
+  # section 14.8). The field build ignores it.
+  power_button: poweroff
 
 image:
   name: tinnox-player-test

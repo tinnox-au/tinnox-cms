@@ -7,6 +7,13 @@ include:
 
 tinnox:
   variant: field
+  # The board's own power button powers nothing off (README.md section 14.8; decision of 4 December
+  # 2026, delegated by the owner): a sign nobody visits must not be one press from dark, since a
+  # Pi 5 stays off until its button is pressed again (whether a power cycle also starts it is not
+  # established: CMS-44, T2 of docs/linux-player-build-plan.md, open). The build guard refuses
+  # poweroff here. Holding the button still forces the firmware's hard power-off, and a short
+  # press still starts a Pi 5 from standby (the firmware does that; this setting does not change it).
+  power_button: ignore
 
 image:
   name: tinnox-player-field

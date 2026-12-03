@@ -32,6 +32,19 @@
 # X-Env-Var-kiosk_keys-Valid: bool
 # X-Env-Var-kiosk_keys-Set: y
 #
+# X-Env-Var-power_button:
+# X-Env-Var-power_button-Desc: What the board's own power button does:
+#  poweroff (logind powers the device off cleanly) or ignore (logind
+#  ignores its short and long press, and with kiosk_keys n the udev rule
+#  also takes it off logind's list and inhibits it in the kernel, as every
+#  other device with keys). Set by each build: ignore on the field build,
+#  which refuses poweroff, and poweroff on the test build (README.md
+#  section 14.8). Holding the button still forces the firmware's hard
+#  power-off.
+# X-Env-Var-power_button-Required: y
+# X-Env-Var-power_button-Valid: keywords:poweroff,ignore
+# X-Env-Var-power_button-Set: y
+#
 # X-Env-Var-kiosk_pointer: n
 # X-Env-Var-kiosk_pointer-Desc: Whether a pointer is drawn on the kiosk.
 #  With n (the default) the compositor and Chromium use a cursor theme
@@ -76,6 +89,17 @@ mmdebstrap:
     - |-
       if igconf isy tinnox_kiosk_keys; then
         rm -f "$1/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules"
+      fi
+    # The board's own power button (README.md section 14.8): with power_button ignore, logind ignores
+    # the Power key's short press as it already ignores its long press, and the rule above (when it
+    # is there) no longer excepts the button, so it is shut off like every other device with keys.
+    - |-
+      if [ "$IGconf_tinnox_power_button" = ignore ]; then
+        sed -i 's/^HandlePowerKey=poweroff$/HandlePowerKey=ignore/' "$1/usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf"
+        rule="$1/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules"
+        if [ -e "$rule" ]; then
+          sed -i '/^DEVPATH=="\/devices\/platform\/pwr_button\/\*", GOTO="tinnox_kiosk_no_keys_end"$/d' "$rule"
+        fi
       fi
     # Ctrl+Alt+Del never restarts a sign, on either build and whatever kiosk_keys says (README.md
     # section 14.8): the target systemd starts for it is masked, and so is the burst of seven

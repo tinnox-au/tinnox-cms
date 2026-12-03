@@ -57,6 +57,8 @@ tinnox:
   # product that needs a keyboard or a barcode scanner: the owner's decision, and the field build
   # refuses it (a change to the build guard, reviewed).
   kiosk_keys: n
+  # What the board's own power button does (README.md section 14.8) is power_button, set by each
+  # build: ignore in tinnox-field.yaml, poweroff in tinnox-test.yaml.
   # A pointer is drawn on the kiosk (README.md section 14.9): n, so a mouse moved over the sign
   # shows nothing (input still works). y only for a product that needs a visible pointer: the
   # owner's decision.

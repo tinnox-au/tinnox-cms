@@ -104,9 +104,18 @@ if ! grep -qx 'NAutoVTs=0' "$logind" || ! grep -qx 'ReserveVT=0' "$logind"; then
    fail "logind may start login prompts on other virtual terminals (NAutoVTs, ReserveVT)"
 fi
 # No key restarts, suspends or hibernates a sign through logind, and only the Power key (the
-# board's button, with kiosk_keys n) powers it off (README.md section 14.8). No other logind
-# configuration may set these: another drop-in in any folder, or logind.conf itself.
-for line in HandlePowerKey=poweroff HandlePowerKeyLongPress=ignore HandleRebootKey=ignore HandleRebootKeyLongPress=ignore \
+# board's button, with kiosk_keys n) powers it off, and only when power_button is poweroff: the
+# test build. The field build ignores the board's button (README.md section 14.8; decision of 4
+# December 2026, delegated by the owner): a field sign switched off by one press stays dark until
+# someone visits. No other logind configuration may set these: another drop-in in any folder, or
+# logind.conf itself.
+case ${IGconf_tinnox_power_button:-} in
+   poweroff | ignore) ;;
+   *) fail "power_button is '${IGconf_tinnox_power_button:-}', not poweroff or ignore" ;;
+esac
+[[ $IGconf_tinnox_variant != field || $IGconf_tinnox_power_button == ignore ]] ||
+   fail "power_button is $IGconf_tinnox_power_button; the board's power button must not power a field device off"
+for line in "HandlePowerKey=$IGconf_tinnox_power_button" HandlePowerKeyLongPress=ignore HandleRebootKey=ignore HandleRebootKeyLongPress=ignore \
    HandleSuspendKey=ignore HandleSuspendKeyLongPress=ignore HandleHibernateKey=ignore HandleHibernateKeyLongPress=ignore; do
    grep -qx "$line" "$logind" || fail "logind's drop-in lacks $line"
 done
@@ -270,14 +279,21 @@ if igconf isy tinnox_kiosk_keys; then
    [[ $IGconf_tinnox_variant != field ]] || fail "kiosk_keys is y; the field build takes no key presses"
    [[ ! -e $keys_rule ]] || fail "kiosk_keys is y but the rule that ignores keyboards is there"
 else
+   # The board's power button is excepted (still watched by logind) only when power_button is
+   # poweroff; with ignore it is shut off like every other device with keys.
+   button='
+DEVPATH=="/devices/platform/pwr_button/*", GOTO="tinnox_kiosk_no_keys_end"'
+   [[ $IGconf_tinnox_power_button == poweroff ]] || button=''
    expected='ACTION=="remove", GOTO="tinnox_kiosk_no_keys_end"
 SUBSYSTEM!="input", GOTO="tinnox_kiosk_no_keys_end"
 ENV{ID_INPUT_KEY}!="1", ENV{ID_INPUT_KEYBOARD}!="1", GOTO="tinnox_kiosk_no_keys_end"
-KERNEL=="event*", ENV{LIBINPUT_IGNORE_DEVICE}="1"
-DEVPATH=="/devices/platform/pwr_button/*", GOTO="tinnox_kiosk_no_keys_end"
+KERNEL=="event*", ENV{LIBINPUT_IGNORE_DEVICE}="1"'"$button"'
 KERNEL=="event*", TAG-="power-switch"
 KERNEL=="input*", ATTR{inhibited}="1"
 LABEL="tinnox_kiosk_no_keys_end"'
+   if [[ $IGconf_tinnox_variant == field ]] && grep -Evs '^[[:space:]]*#' "$keys_rule" | grep -q 'pwr_button'; then
+      fail "90-tinnox-kiosk-no-keys.rules excepts the board's power button, so logind would power a field device off"
+   fi
    [[ $(grep -Ev '^[[:space:]]*(#|$)' "$keys_rule" 2> /dev/null || true) == "$expected" ]] ||
       fail "kiosk_keys is n but 90-tinnox-kiosk-no-keys.rules is not exactly the rule that shuts keyboards off"
    for dir in etc/udev run/udev usr/local/lib/udev; do

@@ -317,7 +317,6 @@ for key in sorted(policy):
       keys=ignored
       for line in "ENV{ID_INPUT_KEY}!=\"1\", ENV{ID_INPUT_KEYBOARD}!=\"1\", GOTO=\"tinnox_kiosk_no_keys_end\"" \
         "KERNEL==\"event*\", ENV{LIBINPUT_IGNORE_DEVICE}=\"1\"" \
-        "DEVPATH==\"/devices/platform/pwr_button/*\", GOTO=\"tinnox_kiosk_no_keys_end\"" \
         "KERNEL==\"event*\", TAG-=\"power-switch\"" "KERNEL==\"input*\", ATTR{inhibited}=\"1\""; do
         printf "%s\n" "$rule" | grep -qxF "$line" || keys=reach
       done
@@ -326,8 +325,24 @@ for key in sorted(policy):
       else
         echo "kiosk key presses: reach the kiosk"
       fi
-      debugfs -R "cat /usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf" "$root" 2>/dev/null |
-        grep -E "^Handle[A-Za-z]*Key[A-Za-z]*=" | sed "s|^|logind: |" || true
+      logind_keys=$(debugfs -R "cat /usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf" "$root" 2>/dev/null |
+        grep -E "^Handle[A-Za-z]*Key[A-Za-z]*=" || true)
+      printf "%s\n" "$logind_keys" | sed "/^\$/d; s|^|logind: |"
+      # The power button of the board (power_button; README.md section 14.8): it powers the device
+      # off when logind watches it (the rule excepts it, or there is no rule) and acts on its press.
+      excepted=n
+      if [ -z "$rule" ] || printf "%s\n" "$rule" | grep -qxF "DEVPATH==\"/devices/platform/pwr_button/*\", GOTO=\"tinnox_kiosk_no_keys_end\""; then
+        excepted=y
+      fi
+      short=$(printf "%s\n" "$logind_keys" | sed -n "s/^HandlePowerKey=//p")
+      long=$(printf "%s\n" "$logind_keys" | sed -n "s/^HandlePowerKeyLongPress=//p")
+      if [ "$short" = ignore ] && [ "$long" = ignore ] && [ "$excepted" = n ] && [ "$keys" = ignored ]; then
+        echo "board power button: ignored (logind HandlePowerKey=ignore, HandlePowerKeyLongPress=ignore; shut off like every device with keys)"
+      elif [ "$short" = poweroff ] && [ "$long" = ignore ] && [ "$excepted" = y ]; then
+        echo "board power button: powers the device off (logind HandlePowerKey=poweroff, the button watched)"
+      else
+        echo "board power button: other (HandlePowerKey=${short:-unset}, HandlePowerKeyLongPress=${long:-unset}, watched by logind: $excepted)"
+      fi
       if [ "$(debugfs -R "stat /etc/systemd/system/ctrl-alt-del.target" "$root" 2>/dev/null | grep -o "Fast link dest: \"[^\"]*\"")" = "Fast link dest: \"/dev/null\"" ]; then
         echo "ctrl-alt-del.target: masked"
       else
