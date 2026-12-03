@@ -373,8 +373,8 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
       }
 
       // The device token exists in clear only in this response; the database gets its hash.
-      // One transaction: the registration and its audit event commit together, and a failure
-      // leaves the pairing claimed, so the player's next poll can still collect.
+      // A rollback leaves the claim collectable. If collection commits and its response is
+      // lost, a later poll returns consumed and the screen must pair again (SEC-8, D9).
       const deviceToken = randomToken();
       const paired = await changePreOrg(db, statement, async (pre, enterOrg) => {
         const done = await pairingComplete(pre, {

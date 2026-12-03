@@ -5,15 +5,16 @@ import {
   ROUTES,
   type MediaDto,
 } from '@tinnox/contracts';
+import { isWriteUnconfirmed } from '../lib/writeFailure.ts';
 import { ApiRequestError, errorFromResponse, isRoleRefusal, type ApiClient } from './client.ts';
 
 /**
  * How one upload ended (UTX-04; adoption plan step 41a, D21). Never a rejected promise: the
  * queue switches on `kind`.
  * - `uploaded`: the server stored the file and said so.
- * - `refused`: the server answered 4xx, or the upload was never sent (no session): nothing was
+ * - `refused`: the server refused the upload (a 4xx or a stated API outcome), or there was no session. Nothing was
  *   stored.
- * - `unknown`: no answer (status 0), any 5xx (500 `commit_outcome_unknown` among them), a 2xx
+ * - `unknown`: no answer (status 0), a 5xx with no stated outcome (500 `commit_outcome_unknown` among them), a 2xx
  *   the portal could not read, or a cancel after the whole body was sent. The server may have
  *   stored the file: the queue counts it "unconfirmed", never "not uploaded", and does not send
  *   it again by itself. An upload has no Idempotency-Key yet, so a second send after a lost
@@ -34,6 +35,8 @@ export type UploadEnd =
       readonly status: number;
       readonly body: string;
       readonly requestId: string | null;
+      /** The `Retry-After` header, if the response had one. */
+      readonly retryAfter?: string | null;
     }
   | { readonly kind: 'error' }
   | { readonly kind: 'abort'; readonly bodySent: boolean };
@@ -67,9 +70,9 @@ export function settleUpload(end: UploadEnd): UploadOutcome {
       }),
     };
   }
-  const { status, body, requestId } = end;
+  const { status, body, requestId, retryAfter = null } = end;
   if (status >= 400 && status < 500) {
-    return { kind: 'refused', error: errorFromResponse(status, body, requestId) };
+    return { kind: 'refused', error: errorFromResponse(status, body, requestId, retryAfter) };
   }
   if (status >= 200 && status < 300) {
     let json: unknown;
@@ -91,9 +94,11 @@ export function settleUpload(end: UploadEnd): UploadOutcome {
       }),
     };
   }
-  // No status (0), a 5xx, or anything else a proxy may answer: the file may be stored.
+  // A proxy failure or a lost response can arrive after the file was stored.
   if (status === 0) return { kind: 'unknown', error: LOST };
-  return { kind: 'unknown', error: errorFromResponse(status, body, requestId) };
+  const error = errorFromResponse(status, body, requestId, retryAfter);
+  if (status >= 500 && !isWriteUnconfirmed(error)) return { kind: 'refused', error };
+  return { kind: 'unknown', error };
 }
 
 /**
@@ -138,6 +143,7 @@ export function uploadMedia(
         status: xhr.status,
         body: xhr.responseText,
         requestId: xhr.getResponseHeader(HEADERS.requestId),
+        retryAfter: xhr.getResponseHeader('Retry-After'),
       });
       if (outcome.kind === 'refused' && outcome.error.status === 401) {
         client.notifyUnauthenticated();

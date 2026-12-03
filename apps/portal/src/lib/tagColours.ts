@@ -5,6 +5,7 @@ import {
   TagNameSchema,
   type TagColour,
   type TagDto,
+  type TagDelta,
 } from '@tinnox/contracts';
 import { matchesSearch } from './listView.ts';
 
@@ -208,21 +209,11 @@ export function toggleTagChange(
 }
 
 /**
- * The new complete tag list of one item, or null when the changes leave it as it is (no
- * request is needed). The order of the kept tags does not change; added tags go last.
+ * What a PATCH sends for the operator's choices: the same for every item, applied by the API
+ * under the item's lock. A removal the item does not carry matches nothing there.
  */
-export function applyTagChanges(current: readonly string[], changes: TagChanges): string[] | null {
-  const next = current.filter((id) => !changes.remove.has(id));
-  const carried = new Set(next);
-  for (const id of changes.add) {
-    if (!carried.has(id)) {
-      carried.add(id);
-      next.push(id);
-    }
-  }
-  const unchanged =
-    next.length === current.length && next.every((id, index) => id === current[index]);
-  return unchanged ? null : next;
+export function tagDelta(changes: TagChanges): TagDelta {
+  return { add: [...changes.add], remove: [...changes.remove] };
 }
 
 /** The most tags one item may carry. */

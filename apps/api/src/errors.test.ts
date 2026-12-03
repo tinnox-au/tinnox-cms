@@ -2,7 +2,7 @@
  * The error handler's answer to a COMMIT the database did not confirm (review round 3, SCX-03;
  * adoption plan step 24, D9), on a bare Fastify instance with the handler of every API route.
  */
-import { API_ERROR_CODES, ApiErrorSchema, STATUS_OF } from '@tinnox/contracts';
+import { API_ERROR_CODES, ApiErrorSchema, ROUTES, STATUS_OF } from '@tinnox/contracts';
 import { CommitOutcomeUnknownError } from '@tinnox/db';
 import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import pg from 'pg';
@@ -32,7 +32,10 @@ afterEach(async () => {
 });
 
 /** An app whose one address throws `error` for every method, and the lines it logs. */
-async function throwing(error: () => Error): Promise<{ app: FastifyInstance; logs: string[] }> {
+async function throwing(
+  error: () => Error,
+  url = '/thing',
+): Promise<{ app: FastifyInstance; logs: string[] }> {
   const logs: string[] = [];
   const logger: FastifyBaseLogger = createLogger('info', false, {
     write: (line) => logs.push(line),
@@ -41,7 +44,7 @@ async function throwing(error: () => Error): Promise<{ app: FastifyInstance; log
   registerErrorHandling(instance);
   instance.route({
     method: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE'],
-    url: '/thing',
+    url,
     exposeHeadRoute: false,
     handler: () => Promise.reject(error()),
   });
@@ -85,6 +88,15 @@ describe('a COMMIT the database did not confirm (SCX-03, D9)', () => {
       expect(response.headers['cache-control']).toBe('no-store');
     },
   );
+
+  it('explains how to recover a pairing whose collecting poll was not confirmed', async () => {
+    const { app } = await throwing(unknown, ROUTES.playerPairingPollPattern);
+    const response = await app.inject({ method: 'GET', url: ROUTES.playerPairingPoll('screen') });
+    expect(response.statusCode).toBe(500);
+    expect(ApiErrorSchema.parse(response.json()).error.message).toMatch(
+      /pair the screen again with a new code/,
+    );
+  });
 
   it('logs the name and SQLSTATE of the cause only, never its message (D9)', async () => {
     const { app, logs } = await throwing(

@@ -32,6 +32,7 @@ import {
   softDeleteDisplay,
   pairingClaim,
   readOrg,
+  unaudited,
   type AuditInput,
   type OrgReadTx,
 } from '@tinnox/db';
@@ -42,7 +43,7 @@ import { perMinute, type AppContext } from '../context.ts';
 import { accept, iso, refuse, type Decision } from '../db-helpers.ts';
 import { contentRectOf, loadStatusViews } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
-import { replaceTags, UNKNOWN_TAG } from '../tags.ts';
+import { updateTags, UNKNOWN_TAG } from '../tags.ts';
 
 interface DisplayRow {
   id: string;
@@ -389,7 +390,7 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
         const after = assignmentAfter(current, patch);
 
         // A change of tags alone leaves the row, and so its updated_at, as it is.
-        const { tagIds, ...columns } = patch;
+        const { tagIds, tagChanges, ...columns } = patch;
         if (Object.keys(columns).length > 0) {
           // Stringified, as node-postgres would send a JS array as a PostgreSQL
           // array; null stays SQL NULL (always on), never the jsonb 'null'.
@@ -426,7 +427,14 @@ export function registerDisplayRoutes(app: FastifyInstance, ctx: AppContext): vo
             ],
           );
         }
-        if (tagIds !== undefined) await replaceTags(tx, 'display', id, tagIds);
+        const tags = tagIds ?? tagChanges;
+        const tagsChanged = tags !== undefined && (await updateTags(tx, 'display', id, tags));
+        // A patch of tags alone that changed no tag wrote no row: nothing to audit.
+        if (Object.keys(columns).length === 0 && !tagsChanged) {
+          const unchanged = await loadDisplay(tx, id);
+          if (unchanged === null) throw new Error('locked display is not visible');
+          return { value: toDisplayDto(unchanged), audit: unaudited('nothing_changed') };
+        }
 
         // The values written, in lower case as the database stores them: one spelling per
         // object in the trail. A key is recorded when the patch named it, and also when

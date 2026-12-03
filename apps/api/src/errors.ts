@@ -5,6 +5,7 @@
 import {
   apiError,
   HEADERS,
+  ROUTES,
   STATUS_OF,
   type ApiErrorCode,
   type ApiErrorDetail,
@@ -202,6 +203,14 @@ export function registerErrorHandling(app: FastifyInstance): void {
       );
       if (STATE_CHANGING_METHODS.has(request.method)) {
         send(request, reply, 500, 'commit_outcome_unknown', COMMIT_OUTCOME_UNKNOWN_MESSAGE);
+      } else if (request.routeOptions.url === ROUTES.playerPairingPollPattern) {
+        send(
+          request,
+          reply,
+          500,
+          'internal_error',
+          'Pairing could not be confirmed. If the code has been consumed, pair the screen again with a new code.',
+        );
       } else {
         send(request, reply, 500, 'internal_error', 'Something went wrong. Try again.');
       }

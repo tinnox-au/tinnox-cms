@@ -4,7 +4,7 @@
 // reset (docs/linux-player-build-plan.md, step 9), and the player's clock wired to the store and
 // the heartbeat (step 16, OFF-06). It runs in the component project, in headless Chromium, because
 // PlayerApp needs a real DOM.
-import { contractRegistration } from '@tinnox/player-state/testing';
+import { contractPairing, contractRegistration } from '@tinnox/player-state/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EVERY_DAY,
@@ -143,6 +143,49 @@ afterEach(() => {
 });
 
 describe('PlayerApp start-up', () => {
+  it('shows how to pair again alongside the replacement code after a consumed poll', async () => {
+    const state = new MemoryStateStore();
+    state.registration = null;
+    const first = contractPairing({ localExpiresAtMs: Date.now() + 60_000 });
+    state.pairing = first;
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith(first.pairingId))
+        return Promise.resolve(Response.json({ status: 'consumed' }));
+      if (url.endsWith('/player/pairing'))
+        return Promise.resolve(
+          Response.json({
+            pairingId: crypto.randomUUID(),
+            code: 'WXYZ2345',
+            pollingToken: 'q'.repeat(43),
+            expiresAt,
+            expiresInSeconds: 60,
+            pollIntervalMs: 1000,
+          }),
+        );
+      return Promise.resolve(Response.json({ status: 'pending', expiresAt }));
+    });
+    const { app, screen } = mount(
+      fakePlatform({ retryMs: null, opens: [() => Promise.resolve(state)] }),
+    );
+    try {
+      await app.boot();
+      await vi.waitFor(
+        () => {
+          expect(
+            screen.querySelector('[data-testid="pairing-code"]')?.textContent,
+            screen.textContent ?? '',
+          ).toBe('WXYZ-2345');
+        },
+        { timeout: 8_000 },
+      );
+      expect(screen.textContent).toContain('Pair the screen again with the new code.');
+    } finally {
+      await app.reset();
+    }
+  }, 12_000);
+
   it('shows a fatal screen and tries again until the storage opens and its first read answers', async () => {
     const seen: { screen: string; alive: PlayerPhase | null }[] = [];
     let platform: FakePlatform | null = null;

@@ -1,7 +1,6 @@
-import { TAG_COLOURS, type TagColour, type TagDto } from '@tinnox/contracts';
+import { TAG_COLOURS, TagChangesSchema, type TagColour, type TagDto } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
 import {
-  applyTagChanges,
   findTagByName,
   matchesTagFilter,
   MAX_TAGS_PER_ITEM,
@@ -14,6 +13,7 @@ import {
   TAG_COLOUR_LABELS,
   tagColourLabel,
   tagCoverage,
+  tagDelta,
   tagNameProblem,
   tagsById,
   tagStateWithChanges,
@@ -162,20 +162,19 @@ describe('editing the tags of several items', () => {
     expect(NO_TAG_CHANGES.remove.size).toBe(0);
   });
 
-  it('builds the complete new tag list of each item and leaves untouched tags alone', () => {
+  it('sends the chosen additions and removals as they are, the same for every item', () => {
     const changes: TagChanges = { add: new Set([PROMO.id]), remove: new Set([FOYER.id]) };
-    expect(lists.map((current) => applyTagChanges(current, changes))).toEqual([
-      [PROMO.id],
-      [PROMO.id],
-      [AISLE.id, PROMO.id],
-    ]);
+    expect(tagDelta(changes)).toEqual({ add: [PROMO.id], remove: [FOYER.id] });
   });
 
-  it('answers null for an item the changes do not touch, so no request is sent for it', () => {
-    const changes: TagChanges = { add: new Set([FOYER.id]), remove: new Set([AISLE2.id]) };
-    expect(applyTagChanges([FOYER.id, PROMO.id], changes)).toBeNull();
-    expect(applyTagChanges([FOYER.id], NO_TAG_CHANGES)).toBeNull();
-    expect(applyTagChanges([], NO_TAG_CHANGES)).toBeNull();
+  it('sends a removal of more tags than one item may carry whole, without reading the item', () => {
+    const ids = Array.from(
+      { length: MAX_TAGS_PER_ITEM + 1 },
+      (_, n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`,
+    );
+    const delta = tagDelta({ add: new Set(), remove: new Set(ids) });
+    expect(delta).toEqual({ add: [], remove: ids });
+    expect(TagChangesSchema.safeParse(delta).success).toBe(true);
   });
 
   it('knows the limit of tags on one item', () => {
