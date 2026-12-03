@@ -6,7 +6,7 @@
  * dialogs than its entry scans. The e2e sweep
  * opens four of these dialogs in the full app (tests/e2e/11-accessibility.spec.ts); this table
  * opens each with fixture props, in its first state, so a screen reader's view of every dialog
- * is checked on every push.
+ * is checked in the CI quality job.
  */
 import type {
   AlertRecipientDto,

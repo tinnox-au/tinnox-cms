@@ -4,7 +4,7 @@
 // that test fails, and the day a run saw it fail. A test that still passes with its safeguard
 // taken out proves nothing (UTX-02, RCX-03, RCU-03, EAX-11): each fix of rounds 5 to 8 was
 // proved by such a run, done by hand. This file holds the record's rules, which check:controls
-// runs on every push without a database, and the pure parts of the runner, `npm run mutations`
+// runs in full CI without a database, and the pure parts of the runner, `npm run mutations`
 // (scripts/mutations.ts), which applies a mutation, runs its tests and puts the code back. The
 // runs themselves need the integration database, so they are a recorded proof, run by hand.
 //
@@ -425,7 +425,7 @@ const ROLE_LINE = /^[ \t]*(?:SET[ \t]+LOCAL[ \t]+ROLE[ \t]+\w+|RESET[ \t]+ROLE)[
  * The SQL of a function change: the last definition of the function in `source` (a migration
  * file), as CREATE OR REPLACE with `find` replaced, run as the role the migration ran it as (its
  * own role lines, copied), so owner and grants stay. Read from the file, not from a database: the
- * runner needs none to build it, and check:controls holds the same text on every push.
+ * runner needs none to build it, and check:controls holds the same text in full CI.
  */
 export function functionMigration(
   source: string,
