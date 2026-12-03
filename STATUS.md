@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 57
+next_id: 58
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -44,6 +44,7 @@ None.
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | proposed | - | 2 Dec |
 | CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before player updates are built (plan step 15) | proposed | - | 3 Dec |
 | CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the plan says): choose | proposed | - | 3 Dec |
+| CMS-57 | Device Wi-Fi: WPA3 login fails at random on the Pi's chip. Choose Ethernet default, a per-device setting or a recovery; check the tender packs | proposed | - | 3 Dec |
 
 ## To do
 
@@ -381,4 +382,7 @@ from: CMS-42
 from: CMS-42
 
 ### CMS-56
+from: CMS-42
+
+### CMS-57
 from: CMS-42
