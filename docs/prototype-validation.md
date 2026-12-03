@@ -13,7 +13,7 @@ This page records what was **run**, with the real outcome. Anything not run says
 | Docker | Engine 29.8.0, Compose 5.5.1 (Docker Desktop) |
 | PostgreSQL | 17.12 (`postgres:17.12-alpine3.24`, pinned by digest), host port 54330 (54329 is taken on this machine) |
 | Keycloak | 26.8.2 (`start-dev`, realm `tinnox-dev` imported from the generated file; container recreated after the review fixes to import the `tinnox browser` flow) |
-| Media worker | `tinnox-cms-media-worker:m0`, Node 24.22.3 on Alpine 3.24, Alpine package `ffmpeg=8.1.3-r0` (pinned exactly since the review fixes; the image was rebuilt) |
+| Media worker | `tinnox-cms-media-worker:m0`, Node 24.22.3 on Alpine 3.24, Alpine package `ffmpeg=8.1.4-r0` (pinned exactly since the review fixes; the image was rebuilt) |
 | Browser for E2E | Playwright 1.65.1 with its Chromium 159.0.8154.6 (headless) |
 | Main libraries | Fastify 5.12.8, React 19.3.1, Vite 8.3.8, TypeScript 6.0.3, pg 8.23.1, zod 4.6.7, vitest 5.1.0 |
 
