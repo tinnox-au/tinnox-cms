@@ -361,7 +361,8 @@ export class PlayerApp {
     this.#pairingAbort = abort;
     const { signal } = abort;
     let failures = 0;
-    let note: string | null = null;
+    let requestError: string | null = null;
+    let pairingNote: string | null = null;
     let retryAfterMs: number | null = null;
 
     while (!signal.aborted) {
@@ -373,7 +374,7 @@ export class PlayerApp {
         record = null;
       }
       if (record === null) {
-        this.#screens.unpaired(note);
+        this.#screens.unpaired(requestError ?? pairingNote);
         if (failures > 0) {
           try {
             await sleep(
@@ -401,7 +402,7 @@ export class PlayerApp {
           if (signal.aborted) return;
           failures += 1;
           retryAfterMs = retryAfterMsOf(err);
-          note = `Could not get a pairing code (${sanitiseMessage(describeError(err))}). Trying again.`;
+          requestError = `Could not get a pairing code (${sanitiseMessage(describeError(err))}). Trying again.`;
           continue;
         }
       }
@@ -409,13 +410,14 @@ export class PlayerApp {
       this.#pairingCode = record;
       this.#machine.dispatch({ type: 'PAIRING_CODE_ISSUED' });
       const startedAt = Date.now();
-      const outcome = await this.#awaitClaim(record, signal);
+      const outcome = await this.#awaitClaim(record, signal, pairingNote);
       this.#pairingCode = null;
       if (outcome.kind === 'paired' || signal.aborted) return;
 
       await store.clearPairing().catch(() => undefined);
       this.#machine.dispatch({ type: 'PAIRING_LOST' });
-      note = outcome.note;
+      requestError = null;
+      pairingNote = outcome.note ?? pairingNote;
       failures = Date.now() - startedAt < PAIRING_SHORT_LIVED_MS ? failures + 1 : 0;
     }
   }
@@ -423,11 +425,16 @@ export class PlayerApp {
   async #awaitClaim(
     record: PairingRecord,
     signal: AbortSignal,
+    pairingNote: string | null,
   ): Promise<{ kind: 'paired' } | { kind: 'lost'; note: string | null }> {
     const deadlineMs = record.localExpiresAtMs;
     let note: string | null = null;
     const paint = (): void => {
-      this.#screens.pairing(record.code, pairingSecondsLeft(deadlineMs, Date.now()), note);
+      this.#screens.pairing(
+        record.code,
+        pairingSecondsLeft(deadlineMs, Date.now()),
+        note ?? pairingNote,
+      );
     };
     paint();
     const ticker = setInterval(paint, 1_000);
@@ -469,6 +476,12 @@ export class PlayerApp {
           return {
             kind: 'lost',
             note: 'Pairing succeeded but this browser could not store the registration. Please pair again.',
+          };
+        }
+        if (result.status === 'consumed') {
+          return {
+            kind: 'lost',
+            note: 'This player did not receive a registration. Pair the screen again with the new code.',
           };
         }
         if (result.status !== 'pending') return { kind: 'lost', note: null };

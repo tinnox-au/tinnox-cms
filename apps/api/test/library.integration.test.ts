@@ -110,6 +110,101 @@ describe('media details, tags and folders', () => {
   }
 
   describe('PATCH /api/media/:id', () => {
+    it('keeps another session’s tags when a client loses its PATCH response and retries', async () => {
+      const colleague = await signIn(t, orgA);
+      const image = await readyImage(t, alice);
+      const tag = async (name: string) => (await createTag(alice, 'media', unique(name))).id;
+      const one = await tag('one');
+      const two = await tag('two');
+      const three = await tag('three');
+      const four = await tag('four');
+      const add = (id: string) => ({ tagChanges: { add: [id], remove: [] } });
+      expect((await patchMedia(alice, image.id, { tagIds: [one, two] })).status).toBe(200);
+      // The first save committed, but the client never received its body.
+      expect((await patchMedia(alice, image.id, add(four))).status).toBe(200);
+      expect((await patchMedia(colleague, image.id, add(three))).status).toBe(200);
+      expect((await patchMedia(alice, image.id, add(four))).status).toBe(200);
+      expect((await getMedia(alice, image.id)).tagIds.sort()).toEqual(
+        [one, two, three, four].sort(),
+      );
+      expect(
+        (await patchMedia(alice, image.id, { tagChanges: { add: [], remove: [one] } })).status,
+      ).toBe(200);
+      expect((await getMedia(alice, image.id)).tagIds.sort()).toEqual([two, three, four].sort());
+    });
+
+    it('writes no audit row and answers 200 for a tag-only PATCH that changes nothing', async () => {
+      const image = await readyImage(t, alice);
+      const one = (await createTag(alice, 'media', unique('kept'))).id;
+      const absent = (await createTag(alice, 'media', unique('absent'))).id;
+      const updates = async () =>
+        (await auditEvents(alice, '&category=media')).filter(
+          (e) => e.action === 'media.update' && e.objectId === image.id,
+        );
+      expect((await patchMedia(alice, image.id, { tagIds: [one] })).status).toBe(200);
+      expect(await updates()).toHaveLength(1);
+      for (const json of [{ tagChanges: { add: [one], remove: [absent] } }, { tagIds: [one] }]) {
+        const response = await patchMedia(alice, image.id, json);
+        expect(response.status).toBe(200);
+        expect(MediaDtoSchema.parse(await response.json()).tagIds).toEqual([one]);
+      }
+      expect(await updates()).toHaveLength(1);
+      // Another key in the same patch is a change of the item: audited as before.
+      const named = await patchMedia(alice, image.id, {
+        name: 'Renamed',
+        tagChanges: { add: [one], remove: [] },
+      });
+      expect(named.status).toBe(200);
+      expect(await updates()).toHaveLength(2);
+    });
+
+    it('writes one audit row for a tagChanges PATCH that changes a tag', async () => {
+      const image = await readyImage(t, alice);
+      const one = (await createTag(alice, 'media', unique('one'))).id;
+      const updates = async () =>
+        (await auditEvents(alice, '&category=media')).filter(
+          (e) => e.action === 'media.update' && e.objectId === image.id,
+        );
+      const response = await patchMedia(alice, image.id, {
+        tagChanges: { add: [one], remove: [] },
+      });
+      expect(response.status).toBe(200);
+      expect(await updates()).toEqual([
+        expect.objectContaining({ result: 'success', detail: { fields: ['tagChanges'] } }),
+      ]);
+      expect(
+        (await patchMedia(alice, image.id, { tagChanges: { add: [], remove: [one] } })).status,
+      ).toBe(200);
+      expect(await updates()).toHaveLength(2);
+    });
+
+    it('answers 200 and keeps the tags when tagChanges removes an unknown, deleted or foreign tag', async () => {
+      const image = await readyImage(t, alice);
+      const kept = (await createTag(alice, 'media', unique('kept'))).id;
+      const gone = (await createTag(alice, 'media', unique('gone'))).id;
+      const displayTag = (await createTag(alice, 'display', unique('screen'))).id;
+      const foreign = (await createTag(bob, 'media', unique('foreign'))).id;
+      expect((await patchMedia(alice, image.id, { tagIds: [kept, gone] })).status).toBe(200);
+      // Deleted meanwhile, by a colleague: the removal the dialog still holds now names nothing.
+      expect((await alice.fetch(`/api/tags/${gone}`, { method: 'DELETE' })).status).toBe(204);
+      for (const id of [randomUUID(), gone, displayTag, foreign]) {
+        const response = await patchMedia(alice, image.id, {
+          tagChanges: { add: [], remove: [id] },
+        });
+        expect(response.status, id).toBe(200);
+        expect(MediaDtoSchema.parse(await response.json()).tagIds).toEqual([kept]);
+      }
+      // The other organisation's tag is still on nothing of ours, and still its own.
+      expect((await listTags(bob, '?scope=media')).map((tag) => tag.id)).toContain(foreign);
+      // An addition is still checked: unknown and foreign ids answer the same 404.
+      for (const id of [randomUUID(), foreign]) {
+        const response = await patchMedia(alice, image.id, {
+          tagChanges: { add: [id], remove: [] },
+        });
+        expect(response.status, id).toBe(404);
+      }
+    });
+
     it('starts every media item with its file name, no description, folder or tags', async () => {
       const image = await readyImage(t, alice);
       const dto = await getMedia(alice, image.id);
@@ -577,6 +672,32 @@ describe('media details, tags and folders', () => {
       expect((await alice.fetch(`/api/tags/${displayTag.id}`, { method: 'DELETE' })).status).toBe(
         404,
       );
+    });
+
+    it('audits a display tagChanges PATCH only when it changes a tag, and ignores an unknown removal', async () => {
+      const display = await createDisplay(alice, orgA, unique('Delta display'));
+      const tag = (await createTag(alice, 'display', unique('Lobby'))).id;
+      const patchDisplay = async (json: unknown) => {
+        const response = await alice.fetch(`/api/displays/${display.id}`, {
+          method: 'PATCH',
+          json,
+        });
+        expect(response.status).toBe(200);
+        return ((await response.json()) as { tagIds: string[] }).tagIds;
+      };
+      const updates = async () =>
+        (await auditEvents(alice, '&category=display')).filter(
+          (e) => e.action === 'display.update' && e.objectId === display.id,
+        );
+      expect(await patchDisplay({ tagChanges: { add: [tag], remove: [] } })).toEqual([tag]);
+      expect(await updates()).toHaveLength(1);
+      expect(await patchDisplay({ tagChanges: { add: [tag], remove: [randomUUID()] } })).toEqual([
+        tag,
+      ]);
+      expect(await patchDisplay({ tagIds: [tag] })).toEqual([tag]);
+      expect(await updates()).toHaveLength(1);
+      expect(await patchDisplay({ name: unique('Renamed'), tagIds: [tag] })).toEqual([tag]);
+      expect(await updates()).toHaveLength(2);
     });
 
     it('does not count media that was deleted but is kept for a publication', async () => {

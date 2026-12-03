@@ -18,7 +18,7 @@ import {
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { PlaylistRefSchema } from './refs.ts';
-import { TagIdsInputSchema, TagIdsSchema } from './tag.ts';
+import { TagChangesSchema, TagIdsInputSchema, TagIdsSchema } from './tag.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
 
 /** Delivery routes known to the product. Only `browser` exists in M0. */
@@ -169,8 +169,10 @@ export type DisplayCreateInput = z.input<typeof DisplayCreateSchema>;
  * `PATCH /api/displays/:id`: partial update, at least one field.
  * - When `canvas` or `contentRect` changes, the API must re-check the combined
  *   result with `CanvasSpecSchema` before saving.
- * - `tagIds`: the complete new set of display tags. An unknown tag, or a tag of
- *   the media scope, answers 404.
+ * - `tagIds`: the complete new set of display tags. Alternatively, `tagChanges` lists ids to
+ *   add and remove. An unknown tag to set or add, or one of the media scope, answers 404; a
+ *   tag to remove that is unknown matches nothing. A patch of tags alone that changes no tag
+ *   writes nothing and no audit row.
  * - `assignedPlaylistId`: null removes the assignment. An unknown or deleted
  *   playlist answers 404. Nothing reaches the display until a push.
  * - `assignedScheduleId`: an unknown schedule answers 404.
@@ -192,11 +194,15 @@ export const DisplayPatchSchema = z
     alertOfflineMinutes: AlertOfflineMinutesSchema.nullable().optional(),
     alertBackOnline: z.boolean().optional(),
     tagIds: TagIdsInputSchema.optional(),
+    tagChanges: TagChangesSchema.optional(),
     assignedPlaylistId: PlaylistIdSchema.nullable().optional(),
     assignedScheduleId: ScheduleIdSchema.nullable().optional(),
     assignedLayoutId: LayoutIdSchema.nullable().optional(),
   })
   .strict()
+  .refine((p) => p.tagIds === undefined || p.tagChanges === undefined, {
+    message: 'choose either tagIds or tagChanges',
+  })
   .refine((p) => Object.keys(p).length > 0, { message: 'at least one field is required' })
   // Each id is a string, null or absent: two strings name two kinds of content.
   .superRefine((p, ctx) => {

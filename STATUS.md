@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 49
+next_id: 61
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -15,7 +15,11 @@ reviewed: never
 
 ## You decide
 
-None.
+| Id | Decision | With | Since |
+|---|---|---|---|
+| CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before player updates are built (plan step 15) | - | 3 Dec |
+| CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the plan says): choose | - | 3 Dec |
+| CMS-57 | Device Wi-Fi: WPA3 login fails at random on the Pi's chip. Choose Ethernet default, a per-device setting or a recovery; check the tender packs | - | 3 Dec |
 
 ## Waiting on others
 
@@ -40,21 +44,24 @@ None.
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
 | CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | proposed | - | 25 Nov |
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | proposed | - | 25 Nov |
-| CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | proposed | - | 26 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
-| CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | proposed | - | 2 Dec |
 
 ## To do
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
+| CMS-58 | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | Michael 3 Dec | - | 3 Dec |
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
+| CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 3 Dec |
+| CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | Michael 3 Dec | - | 3 Dec |
 
 ## In progress
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
+| CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
+| CMS-54 | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | Michael 3 Dec | - | 3 Dec |
 
 ## In review
 
@@ -64,6 +71,12 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-60 | 3 Dec | CI once per pull request and never cancelled on main; secret scan on every push; board-only pushes skip full CI; supervisor signal tests fixed (#80, #82) | #81 |
+| CMS-53 | 3 Dec | Device image never updates the Pi bootloader by itself; flashing steps corrected for the built-in card slot | #76 |
+| CMS-52 | 3 Dec | Device images built in CI, with a draft release on a player-image tag (plan step 13) | #75 |
+| CMS-51 | 3 Dec | Linux player: clock survives a restart with no network; watchdog ladder in the supervisor (plan steps 16, 12) | #74 |
+| CMS-50 | 3 Dec | Linux image recipe with a separate /data partition; booted and checked on the Pi 5 on 2 Dec (plan step 2) | #73 |
+| CMS-49 | 3 Dec | Linux player: supervisor, state file, media files, device player build and the API's device origin (plan steps 1, 5 to 10) | #72 |
 | CMS-47 | 1 Dec | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | #70 |
 | CMS-46 | 1 Dec | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | #70 |
 | CMS-34 | 1 Dec | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | #69 |
@@ -86,11 +99,6 @@ None.
 | CMS-12 | 19 Nov | Fix the confirmed PR 29 review findings (logout URL fallback, upload poll retry, sign-out e2e check, plan and control wording) | #30 |
 | CMS-11 | 19 Nov | Fix the gaps from the 2026-11-19 manual user test (sign-out notice, upload summary, Apps note, test plan corrections) | #29 |
 | CMS-9 | 19 Nov | Review picomatch audit exception GHSA-fc5q-39xc-vjpf: upgrade if fixed, else renew or remove (CI fails once its date passes) | #29 |
-| CMS-10 | 18 Nov | Upgrade typescript-eslint to 8.73.0, clearing the moderate minimatch advisory GHSA-g3hv-75wg-m249 | #23 |
-| CMS-8 | 18 Nov | CI audit gate: dated exception for picomatch GHSA-fc5q-39xc-vjpf (high, development tooling only, no fixed release); every other high or critical still blocks | #22 |
-| CMS-7 | 18 Nov | Backup check: pass valid databases with no publications, fail only empty ones, add an automated test | #21 |
-| CMS-5 | 18 Nov | Backend review round 1: decide and fix the two medium findings (CX-01 audit with credential changes, CU-01 backup check with apps) | #19 |
-| CMS-2 | 18 Nov | Layouts (stage B): split a screen into zones, each with its own content | #25 |
 
 ## Parked
 
@@ -101,15 +109,6 @@ None.
 None.
 
 ## Cards
-
-### CMS-2
-
-**Notes**
-- 18 Nov: 18 Nov: built on feat/stage-b-layouts (uncommitted): spec in stage-b.md slice 4; migration 0011, manifest v5, player 0.5.0; typecheck, lint, unit, component, integration and the full e2e suite (incl. new 12 and 13) pass. Multi-agent review blocked by the weekly usage limit until 22 Nov
-- 18 Nov: five-lens adversarial review done: no Critical or High; one Medium (player garbage collection across zones) and five Low fixed; all checks and the full e2e suite pass again. Still uncommitted on feat/stage-b-layouts
-
-**Evidence**
-merged to main; CI green; full e2e suite (132 tests) passed on the merged tree
 
 ### CMS-4
 
@@ -136,31 +135,11 @@ merged to main; CI green; full e2e suite (132 tests) passed on the merged tree
 **Evidence**
 Round 1 run 26-28 Nov on the stage 0 test site: setup, R1-R5, R7-R9 pass; R6 power cuts fail (2 of 5 needed a site visit). Report: https://claude.ai/artifact/JadWJ7VHzjPtu2vfVBDEUB
 
-### CMS-5
-
-**Evidence**
-PR #19 merged after CI passed (quality, integration, secret scan); CX-01 logout exception stays accepted; npm run backup:verify not yet run on the CU-01 change
-
-**Notes**
-- 18 Nov: 18 Nov: backup:verify run on realistic dev data (portal API, real sign-ins, paired players). App-only: merged script passes, pre-fix fails only on the CU-01 check. With media: both pass. Open: section c still fails a database with no publications; no automated test.
-- 18 Nov: The open items above (no-publication false failure, no automated test) were closed by CMS-7, PR #21.
-
 ### CMS-6
 from: CMS-1
 
 **Notes**
 - 29 Nov: From the poteto group D review (29 Nov): small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice. axe also cannot decide contrast on some scans; see plan section 6.5.
-
-### CMS-7
-from: CMS-5
-
-**Evidence**
-PR #21 merged with CI green; the backup-check integration test runs in CI; backup:verify passes on realistic dev data
-
-### CMS-8
-
-**Evidence**
-PR 22 merged to main 18 Nov with CI green, audit step included (picomatch allowed until 18 Dec; any other high or critical still fails)
 
 ### CMS-9
 due: 18 Dec 2026
@@ -368,6 +347,7 @@ from: CMS-4
 - 26 Nov: Offline removal: a revoked or stolen offline device keeps its last content until it reconnects; consider encryption at rest and an optional max-days-offline rule.
 - 26 Nov: A player plan revision (DEC-36, PROPOSED 21 Nov) sits uncommitted in the main checkout on branch docs/player-runtime-plan.
 - 27 Nov: 27 Nov, CMS-4 R6: a power cut wiped the browser player's IndexedDB (pairing) and media cache; Chromium recreated an empty store, so the screen needed re-pairing. 2 of 5 cuts needed a site visit.
+- 3 Dec: Plan: docs/linux-player-build-plan.md. Done: CMS-49 to CMS-53. In progress: CMS-54. To do: CMS-58, CMS-59, CMS-48. Decisions: CMS-55, CMS-56, CMS-57. Hardware: CMS-44.
 
 ### CMS-43
 
@@ -380,6 +360,7 @@ from: CMS-4
 **Notes**
 - 29 Nov: 27 Nov, R6 cut 3: after replugging, steady red LED, no HDMI signal for 90 s+, until the power button was pressed; then normal boot. Bootloader config default; 5V rail 5.14 V; journal not kept across boots.
 - 29 Nov: Next: repeat 20+ cuts logging PSU model and replug timing; on CM5 hardware check the auto power-on option. Report: https://claude.ai/artifact/JadWJ7VHzjPtu2vfVBDEUB
+- 3 Dec: Related: the device image never updates the bootloader (CMS-53), so the 11 May 2026 bootloader stays the baseline for hardware test T2.
 
 ### CMS-45
 due: 19 Dec 2026
@@ -398,4 +379,36 @@ from: CMS-33
 Pull request 70 merged with every CI check green, End-to-end included; the new scans run in the component suite and what stays unscanned is in RES-93
 
 ### CMS-48
+from: CMS-42
+
+### CMS-54
+from: CMS-42
+
+**Notes**
+- 3 Dec: Three stacked local branches until the first boot on the Pi: feat/linux-player-kiosk, feat/linux-player-hardening, feat/linux-player-supervisor-image. Pairing on the last waits on CMS-58.
+- 3 Dec: Checks for the device: infra/player-image/README.md, the check lists of the kiosk, hardening and supervisor sections.
+- 3 Dec: All three steps are committed on their local branches, and a test image of each is built for the first boot: step 3, step 4, step 11.
+
+### CMS-55
+from: CMS-42
+
+**Notes**
+- 3 Dec: The design is docs/linux-player-update-design.md, status PROPOSED. U1, U2 (keys) and U4 (hosting) come first. Step 15's code waits on these.
+
+### CMS-56
+from: CMS-42
+
+**Notes**
+- 3 Dec: As built: Debian 13's Node 20, which is past end of life upstream, so fixes depend on Debian's backports. Reasons and alternatives: infra/player-image/README.md section 17.
+
+### CMS-57
+from: CMS-42
+
+**Notes**
+- 3 Dec: As built: the test build turns the chip's WPA3 login off (WPA2 only); the field build keeps the driver default. Evidence and trade-off: infra/player-image/README.md section 15.
+
+### CMS-58
+from: CMS-42
+
+### CMS-59
 from: CMS-42

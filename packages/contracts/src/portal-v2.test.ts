@@ -318,8 +318,30 @@ describe('tags', () => {
     const lower = '00000000-0000-4000-8000-00000000000a';
     expect(ok(TagIdsInputSchema, [lower, lower.toUpperCase()])).toBe(false);
     expect(ok(TagIdsInputSchema, ['summer-sale'])).toBe(false);
+    for (const schema of [MediaPatchSchema, DisplayPatchSchema]) {
+      expect(ok(schema, { tagChanges: { add: [U(1)], remove: [] } })).toBe(true);
+      expect(ok(schema, { tagChanges: { add: [lower], remove: [lower.toUpperCase()] } })).toBe(
+        false,
+      );
+      expect(ok(schema, { tagChanges: { add: [], remove: [] } })).toBe(false);
+      expect(ok(schema, { tagIds: [], tagChanges: { add: [U(1)], remove: [] } })).toBe(false);
+    }
     expect(ok(TagIdSchema, U(1))).toBe(true);
     expect(ok(FolderIdSchema, 'folder-1')).toBe(false);
+  });
+
+  it('bounds tagChanges removals by the organisation’s tags, and additions by one item’s', () => {
+    const ids = (n: number) => Array.from({ length: n }, (_, i) => U(i + 1));
+    const removals = (n: number) => ({ tagChanges: { add: [], remove: ids(n) } });
+    for (const schema of [MediaPatchSchema, DisplayPatchSchema]) {
+      expect(ok(schema, removals(ABSOLUTE.maxTagsPerItem + 1))).toBe(true);
+      expect(ok(schema, removals(ABSOLUTE.maxListItems))).toBe(true);
+      expect(ok(schema, removals(ABSOLUTE.maxListItems + 1))).toBe(false);
+      expect(ok(schema, { tagChanges: { add: [], remove: [U(1), U(1)] } })).toBe(false);
+      const additions = ids(ABSOLUTE.maxTagsPerItem + 1);
+      expect(ok(schema, { tagChanges: { add: additions.slice(1), remove: [] } })).toBe(true);
+      expect(ok(schema, { tagChanges: { add: additions, remove: [] } })).toBe(false);
+    }
   });
 });
 
