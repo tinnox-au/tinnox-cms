@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  labwc for the TINNOX kiosk session (tinnox-compositor.service, which starts labwc with
+  this directory as its only configuration). One window today: Chromium, full screen.
+  labwc does not blank the screen or turn the display off by itself (it has no idle
+  timeout; that would take swayidle, which the image does not have).
+-->
+<labwc_config>
+  <core>
+    <gap>0</gap>
+  </core>
+  <!--
+    No key or mouse binding at all. labwc loads its defaults (window switching, close, a
+    root menu with Exit) when no binding is defined, so one that does nothing is defined.
+  -->
+  <keyboard>
+    <keybind key="XF86_Sleep">
+      <action name="None" />
+    </keybind>
+  </keyboard>
+  <mouse>
+    <context name="Root">
+      <mousebind button="Right" action="Press">
+        <action name="None" />
+      </mousebind>
+    </context>
+  </mouse>
+  <windowRules>
+    <!-- No title bar or border; the pointer hidden when a window appears (it shows again
+         only if a mouse is plugged in and moved; the player's page hides it over itself). -->
+    <windowRule identifier="*" serverDecoration="no" />
+    <windowRule identifier="*">
+      <action name="HideCursor" />
+    </windowRule>
+  </windowRules>
+</labwc_config>

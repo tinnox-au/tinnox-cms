@@ -116,13 +116,34 @@ for variant in $variants; do
   if [ "$variant" = test ]; then
     TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
     expect test 'present  /usr/sbin/sshd' 'present  /usr/sbin/avahi-daemon' \
-      'present  /etc/ssh/sshd_config.d/01pubkey-only.conf'
+      'present  /etc/ssh/sshd_config.d/01pubkey-only.conf' \
+      'Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2000000)'
   else
     "$here/build.sh" field
     expect field 'absent   /usr/sbin/sshd' 'absent   /usr/sbin/avahi-daemon' \
-      'absent   /etc/ssh/sshd_config.d/01pubkey-only.conf'
+      'absent   /etc/ssh/sshd_config.d/01pubkey-only.conf' \
+      'Wi-Fi WPA3 (SAE): driver default'
+    ! grep -q 'brcmfmac.feature_disable' "$here/out/field/inspection.txt" ||
+      fail "the field image's kernel command line turns the Wi-Fi driver's WPA3 off"
   fi
   expect "$variant" 'present  /usr/lib/systemd/system/tinnox-grow-data.service'
+  # Both builds have the kiosk session, enabled at boot, with no remote debugging port
+  # (README.md section 14).
+  expect "$variant" 'present  /usr/bin/chromium' 'present  /usr/bin/labwc' \
+    'present  /usr/lib/systemd/system/tinnox-compositor.service' \
+    'present  /usr/lib/systemd/system/tinnox-browser.service' \
+    'present  /etc/systemd/system/graphical.target.wants/tinnox-compositor.service' \
+    'present  /etc/chromium/policies/managed/tinnox-kiosk.json' \
+    'Chromium policy: valid JSON' \
+    'policy RemoteDebuggingAllowed: false' 'policy DeveloperToolsAvailability: 2' \
+    'policy URLBlocklist: ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "view-source:*"]' \
+    'policy AllowFileSelectionDialogs: false' 'policy PrintingEnabled: false' \
+    'policy DownloadRestrictions: 3' 'policy ExtensionInstallBlocklist: ["*"]' \
+    'policy IncognitoModeAvailability: 1' 'policy BrowserGuestModeEnabled: false' \
+    'policy BrowserAddPersonEnabled: false' 'policy TaskManagerEndProcessEnabled: false' \
+    '  graphical.target.wants/tinnox-compositor.service'
+  grep -Eq '^TINNOX_PLAYER_URL=(https://|http://(127\.0\.0\.1|\[::1\])[:/])' "$here/out/$variant/inspection.txt" ||
+    fail "the $variant image has no valid player address"
   # The image never updates the bootloader by itself (README.md section 13).
   expect "$variant" 'rpi-eeprom-update.service: masked' \
     'rpi-eeprom-update.service enabled by: none' \

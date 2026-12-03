@@ -1,0 +1,141 @@
+#!/bin/sh
+# Starts Chromium full screen on the player address, as the user kiosk, inside the labwc
+# session of tinnox-compositor.service. Run by tinnox-browser.service, which restarts it
+# when Chromium exits (infra/player-image/README.md, section 14).
+#
+# The address is the line TINNOX_PLAYER_URL=<address> of /data/tinnox/player.conf, read
+# line by line and never run; if there are several, the last one wins (the image holds one).
+# It must be https, or http to 127.0.0.1 or [::1] (the
+# supervisor of step 11). When the file or the address is missing or not valid, the reason
+# goes to the journal and the screen says that the player is not set up; nothing else is
+# opened.
+#
+# Step 11: the address becomes http://127.0.0.1:7421/ (tinnox.player_url in
+# recipe/config/tinnox-common.yaml), and the profile below is deleted before each start.
+set -eu
+
+conf=/data/tinnox/player.conf
+profile=/data/kiosk/chromium
+
+log() { # priority (3 error, 6 info), message: to the journal through stderr
+  printf '<%s>kiosk-browser: %s\n' "$1" "$2" >&2
+}
+
+url=''
+problem=''
+if [ ! -r "$conf" ]; then
+  problem="$conf is missing or not readable"
+else
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=$(printf '%s' "$line" | tr -d '\r')
+    case $line in
+      '' | '#'*) ;;
+      TINNOX_PLAYER_URL=*) url=${line#TINNOX_PLAYER_URL=} ;;
+      *) problem="$conf has a line that is not TINNOX_PLAYER_URL= or a comment" ;;
+    esac
+  done < "$conf"
+  if [ -z "$problem" ]; then
+    if [ -z "$url" ]; then
+      problem="$conf has no TINNOX_PLAYER_URL"
+    elif ! printf '%s\n' "$url" | grep -Eqx \
+      '(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?'; then
+      problem="TINNOX_PLAYER_URL in $conf is not https, or http to 127.0.0.1 or [::1], or holds a character not allowed"
+    fi
+  fi
+fi
+
+if [ -n "$problem" ]; then
+  log 3 "the player is not set up: $problem"
+  # Fixed text only: nothing read from the file reaches the page.
+  page='<!doctype html><html lang="en"><meta charset="utf-8"><title>TINNOX player</title><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#f2f4f3;font:3vh sans-serif;text-align:center"><div><p style="font-size:5vh">This player is not set up</p><p>The player address in /data/tinnox/player.conf is missing or not valid.</p><p>The reason is in the journal: journalctl -u tinnox-browser</p></div>'
+  url="data:text/html;base64,$(printf '%s' "$page" | base64 -w 0)"
+else
+  log 6 "opening $url"
+fi
+
+# The runtime directory logind made for the compositor's session (a tmpfs, emptied when
+# the session ends).
+XDG_RUNTIME_DIR=/run/user/$(id -u)
+WAYLAND_DISPLAY=wayland-0
+export XDG_RUNTIME_DIR WAYLAND_DISPLAY
+
+# The compositor's socket. At boot the browser starts with the compositor, before logind has
+# made the runtime directory, so this comes before anything is written there. After a
+# compositor restart the runtime directory can outlive the old session, with the dead
+# compositor's socket file still in it: only a socket that a live process is listening on
+# counts. /proc/net/unix lists exactly those (flag 00010000: listening), whatever the clock
+# says; the device has no clock battery and the time steps forward once NTP has it.
+socket=$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY
+listening() {
+  awk -v path="$socket" '$NF == path && $4 == "00010000" { found = 1 } END { exit !found }' \
+    /proc/net/unix
+}
+tries=0
+until [ -S "$socket" ] && listening; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 300 ]; then
+    log 3 "no Wayland socket of a running compositor at $socket after 30 s"
+    exit 1
+  fi
+  sleep 0.1
+done
+
+# The crash-loop brake. A run shorter than 60 s counts as a quick exit; after three in a
+# row, wait 30 s before each further start. One run of a minute or more ends it.
+starts=$XDG_RUNTIME_DIR/kiosk-browser.starts
+last=0
+quick=0
+if [ -r "$starts" ]; then
+  read -r last quick < "$starts" || true
+  case "$last$quick" in *[!0-9]* | '') last=0 quick=0 ;; esac
+fi
+if [ $(($(date +%s) - last)) -lt 60 ]; then
+  quick=$((quick + 1))
+else
+  quick=0
+fi
+if [ "$quick" -ge 3 ]; then
+  log 4 "Chromium ran less than a minute $quick times in a row; waiting 30 s before starting it"
+  sleep 30
+fi
+# Best effort: a brake that cannot write its counter must not keep Chromium from starting.
+printf '%s %s\n' "$(date +%s)" "$quick" 2> /dev/null > "$starts" ||
+  log 4 "cannot write $starts; the crash-loop brake is off for this start"
+
+# Chromium itself, not Debian's /usr/bin/chromium: that wrapper sources every file in
+# /etc/chromium.d, where Raspberry Pi's build turns on remote extensions
+# (--enable-remote-extensions, --load-extension) and any package could add a flag. The flags
+# it would add that matter here are given below: --use-angle=gles (its default on this build),
+# --enable-gpu-rasterization, --disable-pings and --media-router=0 (Debian's default-flags), and
+# --disable-dev-shm-usage when /dev/shm has less than 3.8 GB free (its dev-shm check).
+shm=''
+if [ "$(findmnt -bnr -o avail -T /dev/shm 2> /dev/null || echo 0)" -lt 4080218931 ]; then
+  shm=--disable-dev-shm-usage
+fi
+# No remote debugging port on any build (L4), and no extensions; the managed policy in
+# /etc/chromium/policies/managed/tinnox-kiosk.json refuses both as well.
+# No Google API keys: without them Chromium shows a "Google API keys are missing" bar, and the
+# wrapper's /etc/chromium.d/apikeys is not read here. The kiosk uses no Google service.
+GOOGLE_API_KEY=no
+GOOGLE_DEFAULT_CLIENT_ID=no
+GOOGLE_DEFAULT_CLIENT_SECRET=no
+export GOOGLE_API_KEY GOOGLE_DEFAULT_CLIENT_ID GOOGLE_DEFAULT_CLIENT_SECRET
+# shellcheck disable=SC2086 # $shm is one flag or nothing
+exec /usr/lib/chromium/chromium \
+  --ozone-platform=wayland \
+  --use-angle=gles \
+  --enable-gpu-rasterization \
+  --disable-pings \
+  --media-router=0 \
+  --disable-extensions \
+  $shm \
+  --kiosk \
+  --noerrdialogs \
+  --no-first-run \
+  --no-default-browser-check \
+  --password-store=basic \
+  --disable-session-crashed-bubble \
+  --hide-crash-restore-bubble \
+  --check-for-update-interval=31536000 \
+  --user-data-dir="$profile" \
+  "$url"

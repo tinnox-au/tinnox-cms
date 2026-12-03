@@ -3,7 +3,8 @@
 # Fails the build when the file system does not match its variant (L4): the field build has
 # no SSH server, no mDNS responder, no Wi-Fi profile and no sudo grant; the test build has
 # key-only SSH with at least one key. Step 4 proves the field build with a port scan. On both,
-# no automatic login and nothing that updates the bootloader by itself.
+# no automatic login, nothing that updates the bootloader by itself, and the kiosk session of
+# step 3 with no remote debugging port.
 #
 # The sudo program itself stays on the field build: rpi-eeprom needs raspi-utils, which needs
 # raspinfo, which needs sudo. What is checked is that nobody may use it.
@@ -71,6 +72,109 @@ staged=$(find "$fs/boot/firmware" -maxdepth 1 -type f \
    \( -iname 'pieeprom*' -o -iname 'recovery*' -o -iname 'vl805*' \))
 [[ -z $staged ]] || fail "a bootloader update is staged on the boot partition: ${staged//$fs/}"
 
+# Both builds: the kiosk session (step 3, README.md section 14). The user kiosk has no
+# password, no login shell, no group but its own and no SSH key; the compositor is enabled at
+# boot and pulls in the browser; the player address is valid; and nothing gives Chromium a
+# remote debugging port, which its managed policy refuses as well.
+kiosk_entry=$(awk -F: '$1 == "kiosk"' "$fs/etc/passwd")
+[[ -n $kiosk_entry ]] || fail "no kiosk user"
+[[ $(cut -d: -f6,7 <<< "$kiosk_entry") == /data/kiosk:/usr/sbin/nologin ]] ||
+   fail "the kiosk user's home or shell is not /data/kiosk and /usr/sbin/nologin"
+case $(awk -F: '$1 == "kiosk" { print $2 }' "$fs/etc/shadow") in
+   '!'* | '*'*) ;;
+   *) fail "the kiosk user has a usable password" ;;
+esac
+groups=$(awk -F: '$4 ~ /(^|,)kiosk(,|$)/ { print $1 }' "$fs/etc/group")
+[[ -z $groups ]] || fail "the kiosk user is in other groups: $groups"
+[[ ! -e $fs/data/kiosk/.ssh ]] || fail "the kiosk user has an .ssh directory"
+[[ -L $fs/etc/systemd/system/graphical.target.wants/tinnox-compositor.service ]] ||
+   fail "tinnox-compositor.service is not enabled"
+grep -qx 'Wants=tinnox-browser.service.*' "$fs/usr/lib/systemd/system/tinnox-compositor.service" ||
+   fail "tinnox-compositor.service does not pull in tinnox-browser.service"
+# No login prompt enabled on a virtual terminal or a serial port, by a link anywhere (tty1 is
+# the kiosk's); logind starts none on demand and keeps none in reserve (M3 of the step 3
+# review).
+gettys=$(find "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system" \
+   \( -path '*.wants/*' -o -path '*.requires/*' -o -path '*.upholds/*' \) \
+   \( -name 'getty@*' -o -name 'autovt@*' -o -name 'serial-getty@*' \) 2> /dev/null || true)
+[[ -z $gettys ]] || fail "a login prompt is enabled: ${gettys//$fs/}"
+logind=$fs/usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf
+if ! grep -qx 'NAutoVTs=0' "$logind" || ! grep -qx 'ReserveVT=0' "$logind"; then
+   fail "logind may start login prompts on other virtual terminals (NAutoVTs, ReserveVT)"
+fi
+grep -qx 'XKB_DEFAULT_OPTIONS=srvrkeys:none' "$fs/usr/share/tinnox/labwc/environment" ||
+   fail "labwc keeps the Ctrl+Alt+F1 to F12 virtual terminal switch"
+default=$(readlink "$fs/etc/systemd/system/default.target" || readlink "$fs/usr/lib/systemd/system/default.target" || true)
+[[ ${default##*/} == graphical.target ]] || fail "the default target is not graphical.target"
+url_re='(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?'
+if [[ $(grep -c '^TINNOX_PLAYER_URL=' "$fs/data/tinnox/player.conf" || true) != 1 ]] ||
+   ! grep -Eqx "TINNOX_PLAYER_URL=$url_re" "$fs/data/tinnox/player.conf"; then
+   fail "/data/tinnox/player.conf does not hold one valid TINNOX_PLAYER_URL"
+fi
+# Chromium's managed and recommended policies (H1 and M1 of the step 3 review). Chromium
+# ignores a file that is not valid JSON, so every file is parsed; tinnox-kiosk.json must set
+# each key below to exactly its value, and no other file may set any of them.
+python3 - "$fs/etc/chromium/policies" << 'EOF' || fail "Chromium's policy is not as required (above)"
+import json, os, sys
+root = sys.argv[1]
+want = {
+    "RemoteDebuggingAllowed": False,
+    "DeveloperToolsAvailability": 2,
+    "URLBlocklist": ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*",
+                     "devtools://*", "view-source:*"],
+    "AllowFileSelectionDialogs": False,
+    "PrintingEnabled": False,
+    "DownloadRestrictions": 3,
+    "ExtensionInstallBlocklist": ["*"],
+    "BlockExternalExtensions": True,
+    "IncognitoModeAvailability": 1,
+    "BrowserGuestModeEnabled": False,
+    "BrowserAddPersonEnabled": False,
+    "TaskManagerEndProcessEnabled": False,
+    "AllowDinosaurEasterEgg": False,
+    "ExternalProtocolDialogShowAlwaysOpenCheckbox": False,
+}
+ours = os.path.join(root, "managed", "tinnox-kiosk.json")
+bad = []
+for kind in ("managed", "recommended"):
+    folder = os.path.join(root, kind)
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        path = os.path.join(folder, name)
+        try:
+            with open(path) as f:
+                policy = json.load(f)
+            if not isinstance(policy, dict):
+                raise ValueError("not an object")
+        except ValueError as e:
+            bad.append(f"/etc/chromium/policies/{kind}/{name} is not a valid policy file: {e}")
+            continue
+        if path == ours:
+            for key, value in want.items():
+                if key not in policy:
+                    bad.append(f"{name} lacks {key}")
+                elif policy[key] != value or type(policy[key]) is not type(value):
+                    bad.append(f"{name} sets {key} to {policy[key]!r}, not {value!r}")
+        else:
+            for key in sorted(set(policy) & set(want)):
+                bad.append(f"/etc/chromium/policies/{kind}/{name} also sets {key}")
+if not os.path.isfile(ours):
+    bad.append("no /etc/chromium/policies/managed/tinnox-kiosk.json")
+for line in bad:
+    print("tinnox: " + line, file=sys.stderr)
+sys.exit(1 if bad else 0)
+EOF
+# Chromium is started directly, not through Debian's /usr/bin/chromium, which sources
+# /etc/chromium.d (remote extensions on Raspberry Pi's build).
+grep -q '^exec /usr/lib/chromium/chromium ' "$fs/usr/libexec/tinnox/kiosk-browser" ||
+   fail "kiosk-browser does not start /usr/lib/chromium/chromium directly"
+# Where a flag could be given to Chromium: its own flag files and wrapper, the units and
+# scripts that start it, the kiosk's configuration, and the kiosk's home and configuration on
+# /data.
+debug=$(grep -rlsE -- 'remote-debugging-(port|pipe|address)' \
+   "$fs/etc" "$fs/usr/bin/chromium" "$fs/usr/lib/systemd" "$fs/usr/libexec" "$fs/usr/local" \
+   "$fs/usr/share/tinnox" "$fs/data" || true)
+[[ -z $debug ]] || fail "something gives Chromium a remote debugging port: ${debug//$fs/}"
+
 case $IGconf_tinnox_variant in
    field)
       [[ ! -e $fs/usr/sbin/sshd ]] || fail "an SSH server is installed"
@@ -88,6 +192,66 @@ case $IGconf_tinnox_variant in
       if compgen -G "$fs/etc/NetworkManager/system-connections/*" > /dev/null; then
          fail "a network profile is installed"
       fi
+      # No inbound port (L4). Two static checks; step 4's port scan is the proof. First, no
+      # socket unit anywhere listens on anything but a path (a port number or an address is
+      # a network listener). Second, what starts at boot is exactly this list, as read from
+      # the field build of 2 December 2026 (step 3), none of which listens on the network: a unit
+      # enabled by a new package or layer fails the build until a reviewer has judged it and
+      # added it here.
+      net=$(grep -lsE '^[[:space:]]*Listen(Stream|Datagram|SequentialPacket)=[[:space:]]*[^/@[:space:]]' \
+         "$fs"/etc/systemd/system/*.socket "$fs"/usr/lib/systemd/system/*.socket || true)
+      [[ -z $net ]] || fail "a socket unit listens on the network: ${net//$fs/}"
+      # Masks and drop-ins on the list: the getty templates and the bootloader updater
+      # (masked by this recipe), Debian's console-setup drop-in (a ConditionPathIsReadWrite=)
+      # and rpi-image-gen's getty@tty1 drop-in (TTYVTDisallocate=no, for a getty that is
+      # masked here anyway).
+      allowed='autovt@.service
+console-setup.service.d/readonly.conf
+data.mount.wants/tinnox-grow-data.service
+getty@.service
+getty@tty1.service.d/noclear.conf
+rpi-eeprom-update.service
+serial-getty@.service
+graphical.target.wants/tinnox-compositor.service
+multi-user.target.wants/NetworkManager.service
+multi-user.target.wants/console-setup.service
+multi-user.target.wants/e2scrub_reap.service
+multi-user.target.wants/remote-fs.target
+multi-user.target.wants/wpa_supplicant.service
+network-online.target.wants/NetworkManager-wait-online.service
+sysinit.target.wants/keyboard-setup.service
+sysinit.target.wants/systemd-pstore.service
+sysinit.target.wants/systemd-timesyncd.service
+timers.target.wants/apt-daily-upgrade.timer
+timers.target.wants/apt-daily.timer
+timers.target.wants/dpkg-db-backup.timer
+timers.target.wants/e2scrub_all.timer
+timers.target.wants/fstrim.timer'
+      # Also every drop-in under /etc/systemd/system (a drop-in can give a listed unit another
+      # command), every unit masked there, and what the user managers start (/etc/systemd/user).
+      enabled=$( (cd "$fs/etc/systemd/system" &&
+         find . \( -path '*.wants/*' -o -path '*.requires/*' -o -path '*.upholds/*' -o -path '*.d/*' \) -print \
+         -o -path './*' ! -path './*/*' -lname /dev/null -print | sed 's|^\./||'
+         [[ ! -d $fs/etc/systemd/user ]] || (cd "$fs/etc/systemd/user" && find . \( -type l -o -type f \) |
+            sed 's|^\./|user/|')) | sort)
+      extra=$(comm -23 <(printf '%s\n' "$enabled") <(printf '%s\n' "$allowed" | sort) || true)
+      [[ -z $extra ]] || fail "a unit not on the field build's list is enabled: $(tr '\n' ' ' <<< "$extra")"
+      # No login prompt at all: the getty templates masked (the serial console's too, which
+      # systemd's generator would start for console=serial0).
+      for unit in getty@.service autovt@.service serial-getty@.service; do
+         [[ $(readlink "$fs/etc/systemd/system/$unit" || true) == /dev/null ]] || fail "$unit is not masked"
+      done
+      # The Wi-Fi driver keeps WPA3 (README.md section 15): no modprobe configuration turns off
+      # its SAE feature (bit 25, 0x2000000) either, in any form of line (options, install with a
+      # modprobe command, softdep); the kernel command line is checked by
+      # late/preimage90-check-cmdline. Raspberry Pi's own /usr/lib/modprobe.d/rpi-brcmfmac.conf
+      # sets feature_disable=0x282000, which leaves bit 25 alone.
+      while IFS= read -r value; do
+         if (((value & 0x2000000) != 0)); then
+            fail "a modprobe configuration turns off the Wi-Fi driver's WPA3 (feature_disable=$value)"
+         fi
+      done < <(grep -rhosE 'feature_disable=(0[xX][0-9a-fA-F]+|[0-9]+)' "$fs/etc/modprobe.d" "$fs/usr/lib/modprobe.d" |
+         cut -d= -f2 || true)
       ;;
    test)
       [[ -x $fs/usr/sbin/sshd ]] || fail "no SSH server"

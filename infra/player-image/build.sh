@@ -161,6 +161,12 @@ docker run --rm --privileged --name "$container" \
       echo
       echo "== cmdline.txt"
       mtype -i "$image@@$(start 0)" ::cmdline.txt
+      # WPA3 (SAE) in the Wi-Fi driver: off on the test build only (README.md section 15).
+      if mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -qx "brcmfmac.feature_disable=0x2000000"; then
+        echo "Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2000000)"
+      else
+        echo "Wi-Fi WPA3 (SAE): driver default"
+      fi
       echo
       echo "== file systems"
       for p in root data; do
@@ -170,12 +176,43 @@ docker run --rm --privileged --name "$container" \
       echo
       echo "== variant $VARIANT"
       for f in /usr/sbin/sshd /usr/sbin/avahi-daemon /usr/bin/sudo /etc/ssh/sshd_config.d/01pubkey-only.conf \
-               /usr/lib/systemd/system/tinnox-grow-data.service /etc/systemd/system/data.mount.wants/tinnox-grow-data.service; do
+               /usr/lib/systemd/system/tinnox-grow-data.service /etc/systemd/system/data.mount.wants/tinnox-grow-data.service \
+               /usr/bin/chromium /usr/bin/labwc /usr/lib/systemd/system/tinnox-compositor.service \
+               /usr/lib/systemd/system/tinnox-browser.service /etc/systemd/system/graphical.target.wants/tinnox-compositor.service \
+               /etc/chromium/policies/managed/tinnox-kiosk.json; do
         if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
       done
       echo "Wi-Fi profiles (names only):"
       debugfs -R "ls /etc/NetworkManager/system-connections" "$root" 2>/dev/null \
         | tr -s " " "\n" | grep "\.nmconnection$" || echo "  none"
+      echo
+      # The kiosk session (README.md section 14): the address it opens, the Chromium managed
+      # policy, the units enabled at boot and the space left on the
+      # fixed-size root.
+      echo "== kiosk"
+      debugfs -R "cat /tinnox/player.conf" "$data" 2>/dev/null | grep "^TINNOX_PLAYER_URL=" || echo "TINNOX_PLAYER_URL: none"
+      # The managed policy, parsed: Chromium ignores a file that is not valid JSON.
+      debugfs -R "cat /etc/chromium/policies/managed/tinnox-kiosk.json" "$root" 2>/dev/null | python3 -c "
+import json, sys
+try:
+    policy = json.load(sys.stdin)
+except ValueError:
+    print(\"Chromium policy: not valid JSON\")
+    sys.exit(0)
+print(\"Chromium policy: valid JSON\")
+for key in sorted(policy):
+    print(\"policy \" + key + \": \" + json.dumps(policy[key]))
+"
+      stats=$(debugfs -R stats "$root" 2>/dev/null)
+      free=$(printf "%s\n" "$stats" | sed -n "s/^Free blocks: *//p")
+      reserved=$(printf "%s\n" "$stats" | sed -n "s/^Reserved block count: *//p")
+      bsize=$(printf "%s\n" "$stats" | sed -n "s/^Block size: *//p")
+      echo "root file system: $(( (free - reserved) * bsize / 1048576 )) MiB free of $(( $(printf "%s\n" "$stats" | sed -n "s/^Block count: *//p") * bsize / 1048576 )) MiB"
+      echo "units enabled in /etc/systemd/system:"
+      units=$(mktemp -d)
+      debugfs -R "rdump /etc/systemd/system $units" "$root" > /dev/null 2>&1
+      (cd "$units/system" && find . \( -path "*.wants/*" -o -path "*.requires/*" -o -path "*.upholds/*" \) | sed "s|^\./|  |" | sort)
+      rm -rf "$units"
       echo
       # The image never updates the bootloader (README.md section 13): the updater unit masked and
       # wanted by nothing, and no update staged where the bootloader looks for one (the top of

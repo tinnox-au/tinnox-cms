@@ -1,0 +1,4 @@
+# The environment of labwc in the kiosk session (tinnox-compositor.service). srvrkeys:none
+# removes the XKB server keys, among them Ctrl+Alt+F1 to F12, which switch virtual terminals:
+# a USB keyboard then cannot move the screen away from the kiosk that way.
+XKB_DEFAULT_OPTIONS=srvrkeys:none

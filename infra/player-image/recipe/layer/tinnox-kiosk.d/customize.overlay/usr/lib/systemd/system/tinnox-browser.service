@@ -1,0 +1,24 @@
+[Unit]
+Description=TINNOX kiosk: Chromium full screen on the player address
+Documentation=file:/usr/libexec/tinnox/kiosk-browser
+# Runs inside the compositor's session and stops with it; tinnox-compositor.service pulls it
+# in again when it starts. Step 12's watchdog restarts the browser with
+# `systemctl restart tinnox-browser.service`.
+BindsTo=tinnox-compositor.service
+After=tinnox-compositor.service
+# Never give up. A crash loop is slowed down by kiosk-browser itself (after three runs in a
+# row shorter than a minute, it waits 30 s before each start), not by systemd: systemd's
+# RestartSteps= never sets its delay back after a long run, so a device that had a few
+# crashes over weeks would wait the longest delay after every later one.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=kiosk
+Environment=HOME=/data/kiosk
+ExecStart=/usr/libexec/tinnox/kiosk-browser
+Restart=always
+RestartSec=1
+TimeoutStopSec=10
+# No sandboxing options yet (NoNewPrivileges=, ProtectSystem= and the like): none has been
+# shown to leave the kiosk working on the Pi. They are listed for step 4 (README.md 14.7).

@@ -1,0 +1,63 @@
+# METABEGIN
+# X-Env-Layer-Name: tinnox-kiosk
+# X-Env-Layer-Category: app
+# X-Env-Layer-Desc: The kiosk session (step 3 of the Linux player plan): the
+#  labwc compositor on the display as the unprivileged user kiosk, and
+#  Chromium full screen on the player address, each a systemd unit that is
+#  restarted when it exits. The address is read from one file on /data
+#  (/data/tinnox/player.conf), which this layer writes with player_url.
+#  Both builds of L4 use it.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: tinnox-base
+#
+# X-Env-VarPrefix: tinnox
+#
+# X-Env-Var-player_url:
+# X-Env-Var-player_url-Desc: The address Chromium opens, written to
+#  /data/tinnox/player.conf: https, or http to 127.0.0.1 or [::1] only.
+#  The kiosk-browser script checks the same rule at every start.
+# X-Env-Var-player_url-Required: y
+# X-Env-Var-player_url-Valid: regex:^(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$
+# X-Env-Var-player_url-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    - chromium
+    - labwc
+    # pam_systemd registers the compositor's session with logind, which hands it the
+    # display and the input devices of seat0.
+    - libpam-systemd
+    # The image has no fonts otherwise; the player asks for system-ui, then Arial
+    # (Liberation Sans is metric-compatible) and Liberation Mono.
+    - fonts-dejavu-core
+    - fonts-liberation
+  customize-hooks:
+    # The kiosk user: a system account with no password (`!`), no login shell, no sudo, no
+    # SSH key and no supplementary group. Its device access is the seat's: logind gives the
+    # user of the active session on seat0 access to the display, GPU and input device nodes
+    # (ACLs on the nodes udev tags uaccess) while that session is active. Its home is on
+    # /data, where systemd-tmpfiles makes it at every boot (tinnox-kiosk.conf).
+    - chroot "$1" useradd --system --user-group --home-dir /data/kiosk --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX kiosk session' kiosk
+    # The one configuration file: the player address, on /data so that it survives a
+    # read-only root (step 4) and step 14 can write it at first boot. The data partition is
+    # made from this directory (recipe/image/tinnox-data/genimage.cfg.in).
+    - install -d -m 0755 "$1/data/tinnox"
+    - printf '%s\n' '# The address the kiosk opens (infra/player-image/README.md, section 14).' "TINNOX_PLAYER_URL=$IGconf_tinnox_player_url" > "$1/data/tinnox/player.conf"
+    - chmod 0644 "$1/data/tinnox/player.conf"
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-compositor
+    # tty1 is the kiosk's. A login prompt there (which nobody can use: no account has a
+    # password) would be a second start job for the same terminal at boot, which the
+    # compositor's Conflicts= resolves only by dropping one of the two.
+    - rm -f "$1/etc/systemd/system/getty.target.wants/getty@tty1.service"
+    # The field build has no login prompt anywhere: the getty templates are masked, so neither a
+    # virtual terminal (getty@, autovt@) nor the serial console (serial-getty@, which systemd's
+    # getty generator would start for console=serial0 on the kernel command line) shows one.
+    # The kernel keeps writing its messages to the serial port, which reads nothing. The test
+    # build keeps them, for a person at the bench with a serial cable.
+    - |-
+      if [ "$IGconf_tinnox_variant" = field ]; then
+        for unit in getty@.service autovt@.service serial-getty@.service; do
+          ln -sfn /dev/null "$1/etc/systemd/system/$unit"
+        done
+      fi
