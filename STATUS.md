@@ -388,6 +388,9 @@ from: CMS-42
 ### CMS-56
 from: CMS-42
 
+**Notes**
+- 3 Dec: As built: Debian 13's Node 20, which is past end of life upstream, so fixes depend on Debian's backports. Reasons and alternatives: infra/player-image/README.md section 17.
+
 ### CMS-57
 from: CMS-42
 
