@@ -391,6 +391,9 @@ from: CMS-42
 ### CMS-57
 from: CMS-42
 
+**Notes**
+- 3 Dec: As built: the test build turns the chip's WPA3 login off (WPA2 only); the field build keeps the driver default. Evidence and trade-off: infra/player-image/README.md section 15.
+
 ### CMS-58
 from: CMS-42
 
