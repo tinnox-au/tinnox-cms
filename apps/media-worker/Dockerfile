@@ -31,9 +31,9 @@ FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9
 # ffprobe ships in Alpine's ffmpeg package. Pinned to the exact build: ffprobe parses
 # untrusted uploads, so a rebuild must not silently pick up another parser version.
 # Alpine drops superseded package builds from its mirrors, so this line fails to build
-# once 8.1.3-r0 is replaced: update it deliberately (security fixes) and re-run the
+# once 8.1.4-r0 is replaced: update it deliberately (security fixes) and re-run the
 # worker integration tests.
-RUN apk add --no-cache 'ffmpeg=8.1.3-r0' \
+RUN apk add --no-cache 'ffmpeg=8.1.4-r0' \
  && addgroup -S -g 10001 worker \
  && adduser -S -D -H -u 10001 -G worker -s /sbin/nologin worker \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
