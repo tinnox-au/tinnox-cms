@@ -151,7 +151,14 @@ docker run --rm --privileged --name "$container" \
     clean
     trap finish EXIT
     # shellcheck disable=SC2086 # OVERRIDES is a list of key=value words without spaces
-    ./rpi-image-gen build -S /opt/tinnox-recipe -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES
+    # The recipe as the image sees it: owned by root and writable by root only, whatever the
+    # checkout gave it. A CI runner checks files out group-writable, and the recipe copies its
+    # overlay files into the image with the modes it finds.
+    recipe=$(mktemp -d /tmp/tinnox-recipe.XXXXXX)
+    cp -R /opt/tinnox-recipe/. "$recipe"/
+    chown -R 0:0 "$recipe"
+    chmod -R go-w "$recipe"
+    ./rpi-image-gen build -S "$recipe" -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES
     # Nothing may come from PyPI (the Dockerfile makes pip index-free): its HTTP cache stays empty.
     if find "$work" -path "*pip-cache/http*" -type f | grep -q .; then
       echo "build.sh: pip downloaded something" >&2

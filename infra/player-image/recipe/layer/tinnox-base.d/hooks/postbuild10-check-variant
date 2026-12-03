@@ -636,4 +636,15 @@ timers.target.wants/tinnox-browser-nightly.timer'
       ;;
 esac
 
+# What the recipe itself installs belongs to root and only root may write it, whatever machine
+# built the image: a CI runner checks the recipe out as its own user and group-writable, and an
+# overlay file copied as it is would be another user's in the image (seen on GitHub's runner on
+# 4 December 2026; build.sh now hands rpi-image-gen a root-owned copy of the recipe).
+foreign=$(find "$fs/usr/lib/tinnox" "$fs/usr/libexec/tinnox" "$fs/usr/share/tinnox" \
+   "$fs/usr/lib/systemd" "$fs/usr/lib/udev/rules.d" "$fs/usr/lib/NetworkManager" \
+   "$fs/usr/lib/sysctl.d" "$fs/usr/lib/tmpfiles.d" "$fs/etc/chromium" "$fs/etc/pam.d" \
+   "$fs/etc/systemd" "$fs/etc/nftables.conf" \
+   \( ! -user 0 -o ! -group 0 -o \( ! -type l -perm /022 \) \) 2> /dev/null | sed "s|^$fs||" | head -5)
+[[ -z $foreign ]] || fail "not root's, or writable by group or others: $foreign"
+
 echo "tinnox: $IGconf_tinnox_variant build checked"
