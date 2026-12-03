@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 54
+next_id: 55
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -55,6 +55,7 @@ None.
 |---|---|---|---|---|
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
+| CMS-54 | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | Michael 3 Dec | - | 3 Dec |
 
 ## In review
 
@@ -369,4 +370,7 @@ from: CMS-33
 Pull request 70 merged with every CI check green, End-to-end included; the new scans run in the component suite and what stays unscanned is in RES-93
 
 ### CMS-48
+from: CMS-42
+
+### CMS-54
 from: CMS-42
