@@ -213,6 +213,12 @@ check(replay.status === 400, 'an authorization code cannot be redeemed twice');
 // 5. Forced re-authentication (prompt=login, sent after a removal, demotion or sign-out
 //    everywhere): with the Keycloak session above still alive, the password and a fresh one-time
 //    code are asked for again, and the new ID token's auth_time is later.
+//    auth_time is in whole seconds, so the re-authentication starts in a later second than the
+//    first sign-in's: when the first one ended just after a one-time-code step began, the wait
+//    for a fresh code below is no wait at all, and both would carry the same auth_time.
+while (Math.floor(Date.now() / 1000) <= claims.auth_time) {
+  await new Promise((resolve) => setTimeout(resolve, 100));
+}
 const reVerifier = randomBytes(32).toString('base64url');
 const reChallenge = createHash('sha256').update(reVerifier).digest('base64url');
 const reLogin = await request(
