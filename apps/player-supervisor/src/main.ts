@@ -116,6 +116,7 @@ async function main(): Promise<void> {
   };
   process.on('SIGTERM', () => onSignal('SIGTERM'));
   process.on('SIGINT', () => onSignal('SIGINT'));
+  process.send?.('signal_handlers_ready');
 
   let config: SupervisorConfig;
   try {

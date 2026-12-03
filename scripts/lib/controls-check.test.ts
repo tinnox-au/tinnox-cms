@@ -446,7 +446,7 @@ describe('residuals: source, guard or review date (D26)', () => {
     ]);
     for (const file of [spec, script]) {
       expect(guarded(file)).toEqual([
-        `docs/security/controls.json: residual CX-01: guard file ${file} is run by no Vitest project, so its test fails nothing on a push: move the guard into a test file a project of vitest.config.ts runs (the lists are in scripts/lib/vitest-projects.ts)`,
+        `docs/security/controls.json: residual CX-01: guard file ${file} is run by no Vitest project, so its test fails nothing in full CI: move the guard into a test file a project of vitest.config.ts runs (the lists are in scripts/lib/vitest-projects.ts)`,
       ]);
     }
   });
@@ -765,7 +765,7 @@ describe('control ids in test titles (step 46)', () => {
         'apps/portal/src/build-checks.test.ts': "it('[B9.1] headers', () => {});\n",
       }),
     ).toEqual([
-      'docs/security/controls.json: e2e-only control B9.1 is carried by apps/portal/src/build-checks.test.ts:1, which a Vitest project runs on every push: make its proof "test" and drop lastRun and reviewBy',
+      'docs/security/controls.json: e2e-only control B9.1 is carried by apps/portal/src/build-checks.test.ts:1, which a Vitest project runs in full CI: make its proof "test" and drop lastRun and reviewBy',
     ]);
   });
 

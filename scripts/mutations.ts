@@ -3,7 +3,7 @@
 // back. A mutation is proved when every one of its tests passes without it (a baseline run of
 // the same files, once per file) and fails with it; a test that still passes, or that already
 // failed, proves nothing about that safeguard. The record's rules are in
-// scripts/lib/mutations-check.ts and check:controls holds them on every push; the runs need the
+// scripts/lib/mutations-check.ts and check:controls holds them in full CI; the runs need the
 // integration database (as `npm run test:integration` does), so they are a recorded proof, run
 // by hand and dated.
 //   npm run mutations -- <id> [<id> ...]   run these mutations

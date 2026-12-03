@@ -1717,7 +1717,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'form',
       name: 'the tags dialog: saving the tags',
-      patch: { sends: ['tagIds'], movedUnder: HELD_AT_OPENING },
+      patch: { sends: ['tagChanges'], movedUnder: HELD_AT_OPENING },
       path: '/screens',
       at: '/screens',
       element: () => <TagsDialogHost />,
@@ -1731,7 +1731,7 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       // "Save tags", until the failure list replaces it with "Try again".
       saveButton: (screen) =>
         either(screen.getByTestId('screens-tags-save'), screen.getByTestId('screens-tags-retry')),
-      answer: (args) => ({ ...DISPLAY, tagIds: bodyOf(args, 1)['tagIds'] }),
+      answer: () => ({ ...DISPLAY, tagIds: [...DISPLAY.tagIds, FOYER_TAG.id] }),
       // A change to save, or a failed screen to try again.
       unsaved: (screen) =>
         offered(screen.getByTestId('screens-tags-save')) ||
