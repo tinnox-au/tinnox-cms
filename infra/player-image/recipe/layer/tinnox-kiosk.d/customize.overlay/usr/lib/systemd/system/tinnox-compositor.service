@@ -1,0 +1,37 @@
+[Unit]
+Description=TINNOX kiosk: the labwc compositor on the display
+Documentation=file:/usr/libexec/tinnox/kiosk-browser
+# A login session on tty1 and seat0 for the user kiosk, with no display manager: PAM
+# (tinnox-kiosk) and pam_systemd register it with logind, which gives the compositor the
+# display and the input devices. Chromium is tinnox-browser.service, which this unit pulls
+# in, also when it is restarted.
+Wants=tinnox-browser.service dbus.socket systemd-logind.service
+After=systemd-user-sessions.service systemd-logind.service dbus.socket getty@tty1.service
+Conflicts=getty@tty1.service
+ConditionPathExists=/dev/tty1
+# Never give up: a compositor that keeps failing is retried every few seconds.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=kiosk
+PAMName=tinnox-kiosk
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labwc
+# Its own configuration directory, so nothing in /etc/xdg/labwc or a home directory applies.
+ExecStart=/usr/bin/labwc --config-dir /usr/share/tinnox/labwc
+Restart=always
+RestartSec=2
+# No sandboxing options yet (NoNewPrivileges=, ProtectSystem= and the like): none has been
+# shown to leave the kiosk working on the Pi. They are listed for step 4 (README.md 14.7).
+
+[Install]
+WantedBy=graphical.target

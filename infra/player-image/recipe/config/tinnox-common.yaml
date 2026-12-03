@@ -41,7 +41,15 @@ locale:
 ieee80211:
   regdom: AU
 
+tinnox:
+  # The address the kiosk opens (step 3, README.md section 14), written to
+  # /data/tinnox/player.conf: in phase 1 the browser player of the test environment. Step 11
+  # changes this line to http://127.0.0.1:7421/ (the supervisor); step 14 writes the file
+  # per device at first boot.
+  player_url: https://player.test.tinnox-one.com.au/
+
 layer:
   base: tinnox-base
-  # Step 3 adds the kiosk session layer here, step 4 the hardening layer and step 11 the
-  # supervisor layer: each one a layer under ../layer/, named in this section.
+  kiosk: tinnox-kiosk
+  # Step 4 adds the hardening layer here and step 11 the supervisor layer: each one a layer
+  # under ../layer/, named in this section.

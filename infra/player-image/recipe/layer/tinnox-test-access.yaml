@@ -3,8 +3,12 @@
 # X-Env-Layer-Category: app
 # X-Env-Layer-Desc: Remote access for the test build only (L4): the SSH
 #  server, key-only, with the public key build.sh hands in; an mDNS responder
-#  so the device answers at <hostname>.local; and, when build.sh hands in a
-#  Wi-Fi file, one NetworkManager profile for that network.
+#  so the device answers at <hostname>.local; when build.sh hands in a
+#  Wi-Fi file, one NetworkManager profile for that network; and the tools to
+#  check the kiosk over SSH (grim, wlr-randr, iw). And, through the kernel
+#  command line (tinnox-test-access.d/for/linux-base/cmdline.d/60-brcmfmac-no-sae),
+#  brcmfmac.feature_disable=0x2000000: the Pi's Wi-Fi driver without WPA3 (SAE),
+#  which this chip sometimes cannot send (README.md section 15). Test build only.
 # X-Env-Layer-Version: 1.0.0
 # X-Env-Layer-Requires: openssh-server,network-manager
 #
@@ -23,3 +27,8 @@
 mmdebstrap:
   packages:
     - avahi-daemon
+    # To check the kiosk over SSH (README.md section 14): grim takes a screenshot of the
+    # compositor, wlr-randr lists its outputs, iw reads Wi-Fi power saving.
+    - grim
+    - wlr-randr
+    - iw

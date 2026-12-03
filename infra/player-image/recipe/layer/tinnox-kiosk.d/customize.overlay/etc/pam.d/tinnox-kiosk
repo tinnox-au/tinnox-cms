@@ -1,0 +1,11 @@
+# The kiosk session that tinnox-compositor.service opens for the user kiosk on tty1. Nobody
+# logs in through it: systemd opens the session without authenticating, and any attempt to
+# authenticate through this service is refused. pam_systemd registers the session with
+# logind (seat0), which makes /run/user/<uid> and hands the compositor the display and input.
+auth     required  pam_deny.so
+account  required  pam_unix.so
+password required  pam_deny.so
+session  required  pam_loginuid.so
+session  required  pam_limits.so
+session  required  pam_unix.so
+session  required  pam_systemd.so

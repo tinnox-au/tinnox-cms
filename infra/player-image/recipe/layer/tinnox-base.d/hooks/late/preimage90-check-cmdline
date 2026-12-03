@@ -1,0 +1,36 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Fails the build when the kernel command line does not match its variant (README.md section
+# 15): the test build turns off the Wi-Fi driver's WPA3 (SAE) feature with
+# brcmfmac.feature_disable=0x2000000, the field build must not. A late preimage hook, because
+# linux-base assembles the command line from every layer's cmdline.d fragments in its own late
+# preimage hook, after postbuild10-check-variant has run, and the Raspberry Pi device layer's
+# late hook then installs it as /boot/firmware/cmdline.txt.
+
+set -euo pipefail
+
+fs=$1
+cmdline=$fs/boot/firmware/cmdline.txt
+fail() {
+   echo "tinnox: $IGconf_tinnox_variant build: $*" >&2
+   exit 1
+}
+
+[[ -s $cmdline ]] || fail "no kernel command line at /boot/firmware/cmdline.txt"
+read -ra args < "$cmdline"
+option=''
+for arg in "${args[@]}"; do
+   case $arg in
+      brcmfmac.feature_disable=*) option=$arg ;;
+   esac
+done
+case $IGconf_tinnox_variant in
+   test)
+      [[ $option == brcmfmac.feature_disable=0x2000000 ]] ||
+         fail "the kernel command line lacks brcmfmac.feature_disable=0x2000000"
+      ;;
+   field)
+      [[ -z $option ]] || fail "the kernel command line has $option, which turns WPA3 off"
+      ;;
+esac
+echo "tinnox: $IGconf_tinnox_variant kernel command line checked"
