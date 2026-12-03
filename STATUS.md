@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 50
+next_id: 51
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-50 | 3 Dec | Linux image recipe with a separate /data partition; booted and checked on the Pi 5 on 2 Dec (plan step 2) | #73 |
 | CMS-49 | 3 Dec | Linux player: supervisor, state file, media files, device player build and the API's device origin (plan steps 1, 5 to 10) | #72 |
 | CMS-47 | 1 Dec | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | #70 |
 | CMS-46 | 1 Dec | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | #70 |
