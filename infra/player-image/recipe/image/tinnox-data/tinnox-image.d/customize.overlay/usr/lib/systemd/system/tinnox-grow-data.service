@@ -1,10 +1,11 @@
 [Unit]
 Description=Grow the TINNOX data partition to the end of its disk
 Documentation=file:/usr/libexec/tinnox/grow-data-partition
-# Early boot, before /data is mounted. It is not ordered against the check of /data's file
-# system (that unit is named after the per-build PARTUUID): the check reads the file system,
-# growpart only rewrites the partition's entry in the table, and the file system grows only
-# once mounted. If this fails, /data is still mounted, at the size it had.
+# Early boot, before /data is mounted. The check of /data's file system comes after this unit
+# (a drop-in that preimage10-layout writes, since that unit is named after the per-build
+# PARTUUID): writing the table makes udev take the partition's device away and bring it back,
+# which fails a check running at that moment (README.md section 16.9). The file system grows
+# only once mounted. If this fails, /data is still mounted, at the size it had.
 DefaultDependencies=no
 Before=data.mount local-fs.target shutdown.target
 After=systemd-udevd.service

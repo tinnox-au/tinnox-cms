@@ -113,7 +113,11 @@ if [ "$(findmnt -bnr -o avail -T /dev/shm 2> /dev/null || echo 0)" -lt 408021893
   shm=--disable-dev-shm-usage
 fi
 # No remote debugging port on any build (L4), and no extensions; the managed policy in
-# /etc/chromium/policies/managed/tinnox-kiosk.json refuses both as well.
+# /etc/chromium/policies/managed/tinnox-kiosk.json refuses both as well. No traffic of Chromium's
+# own in the background (step 4, README.md section 16.5): no background networking (variations,
+# safe browsing and other service updates, prefetches) and no component updates; the policy
+# turns off component updates, Safe Browsing, network prediction, DNS over HTTPS and background
+# mode as well.
 # No Google API keys: without them Chromium shows a "Google API keys are missing" bar, and the
 # wrapper's /etc/chromium.d/apikeys is not read here. The kiosk uses no Google service.
 GOOGLE_API_KEY=no
@@ -128,6 +132,8 @@ exec /usr/lib/chromium/chromium \
   --disable-pings \
   --media-router=0 \
   --disable-extensions \
+  --disable-background-networking \
+  --disable-component-update \
   $shm \
   --kiosk \
   --noerrdialogs \

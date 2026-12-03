@@ -33,18 +33,67 @@ sed \
    -e "s|<DATA_SIZE>|$IGconf_image_data_part_size|g" \
    "$LAYER_DIR/genimage.cfg.in" > "$out/genimage.cfg"
 
+# The switches of the tinnox-hardening layer (README.md section 16): on when the layer set them
+# to y. A build without that layer gets none of them.
+on() { igconf isy "$1"; }
+boot_opts=defaults,rw,noatime,errors=remount-ro
+if on tinnox_hardening_bootro; then
+   # Read-only: nothing at run time writes the boot partition (the kernel's and initramfs's
+   # hooks run only when packages change). A person remounts it rw to change cmdline.txt.
+   boot_opts=defaults,ro,noatime,errors=remount-ro
+fi
+
 # /data: nosuid and nodev, as it only ever holds data. x-systemd.growfs grows the file system
 # to its partition when mounted; tinnox-grow-data.service grows the partition first.
-# Step 4 makes / read-only here.
+# The root's line stays rw: under overlayroot the overlay replaces it (README.md 16.1), and with
+# the overlay off (overlayroot=disabled) the root is writable, which is how a change is made to
+# last on a test device.
 cat > "$fs/etc/fstab" << EOF
 # The TINNOX player image (infra/player-image). Partitions by PARTUUID: disk signature 0x$sig.
 PARTUUID=$sig-02  /               ext4  rw,relatime,errors=remount-ro,commit=30  0  1
-PARTUUID=$sig-01  /boot/firmware  vfat  defaults,rw,noatime,errors=remount-ro    0  2
+PARTUUID=$sig-01  /boot/firmware  vfat  $boot_opts  0  2
 PARTUUID=$sig-03  /data           ext4  rw,noatime,nosuid,nodev,x-systemd.growfs  0  2
+EOF
+if [[ -f $fs/usr/lib/tmpfiles.d/tinnox-hardening.conf ]]; then
+   # What the read-only root keeps on /data (README.md section 16.2): the journal of the last
+   # boots and timesyncd's clock file. tinnox-data-dirs.service makes their sources first.
+   # nofail: a failed bind leaves the path on the root (in RAM under the overlay) instead of
+   # stopping the boot.
+   cat >> "$fs/etc/fstab" << EOF
+/data/log/journal      /var/log/journal           none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service  0  0
+/data/system/timesync  /var/lib/systemd/timesync  none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service  0  0
+EOF
+fi
+
+# The check of /data's file system waits for the grow of its partition. Writing the partition
+# table makes udev take the partition's device away and bring it back; a check running at that
+# moment fails, and /data, local-fs.target and the boot with it end in emergency mode (once in
+# two first boots in QEMU, 3 December 2026; README.md section 16.9). The check's unit is named
+# after this build's PARTUUID, hence a drop-in written here.
+fsck_dropin="$fs/usr/lib/systemd/system/systemd-fsck@dev-disk-by\\x2dpartuuid-$sig\\x2d03.service.d"
+mkdir -p "$fsck_dropin"
+cat > "$fsck_dropin/50-tinnox-after-grow.conf" << EOF
+# Written by infra/player-image (preimage10-layout): check /data only after its partition grew.
+[Unit]
+After=tinnox-grow-data.service
 EOF
 
 mkdir -p "$LAYER_WORKDIR/for/linux-base/cmdline.d"
 echo "-root=* root=PARTUUID=$sig-02" > "$LAYER_WORKDIR/for/linux-base/cmdline.d/50-root"
+if [[ -f $fs/usr/lib/tmpfiles.d/tinnox-hardening.conf ]]; then
+   # A failure before systemd runs restarts the board after 10 s (README.md section 16.3):
+   # initramfs-tools' panic() then restarts instead of opening a root shell on the console, and
+   # an early kernel panic restarts instead of halting (kernel.panic=10 applies only once
+   # systemd-sysctl has run).
+   echo "-panic=* panic=10" > "$LAYER_WORKDIR/for/linux-base/cmdline.d/54-panic"
+fi
+if on tinnox_hardening_overlay; then
+   # The read-only root (README.md section 16.1): overlayroot's initramfs script mounts the root
+   # read-only under a RAM overlay. recurse=0 leaves the other lines of /etc/fstab as they are;
+   # without it, /data would be overlaid in RAM too. Off without a rebuild: overlayroot=disabled
+   # in cmdline.txt.
+   echo "-overlayroot=* overlayroot=tmpfs:recurse=0" > "$LAYER_WORKDIR/for/linux-base/cmdline.d/55-overlayroot"
+fi
 
 printf 'DISK_SIGNATURE=0x%s\nROOT_UUID=%s\nDATA_UUID=%s\n' "$sig" "$root_uuid" "$data_uuid" \
    > "$out/layout.env"

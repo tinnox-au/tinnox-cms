@@ -1,0 +1,135 @@
+# METABEGIN
+# X-Env-Layer-Name: tinnox-hardening
+# X-Env-Layer-Category: app
+# X-Env-Layer-Desc: Hardening of the TINNOX player image (step 4 of the
+#  Linux player plan, README.md section 16): a read-only root through
+#  Debian's overlayroot (a RAM overlay on the root, as Raspberry Pi OS's
+#  raspi-config sets it up), a read-only boot partition, the hardware
+#  watchdog driven by systemd, an nftables rule set that drops what comes in
+#  unasked, the journal capped in memory and on /data, the clock and the
+#  machine identity kept across restarts, and the kiosk units' sandboxing.
+#  Each piece has a switch below; the overlay, the boot partition and the
+#  persistent bind mounts are written by recipe/image/tinnox-data's layout
+#  hook, which reads the same switches. Both builds of L4 use it.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: tinnox-base,tinnox-kiosk
+#
+# X-Env-VarPrefix: tinnox
+#
+# X-Env-Var-hardening_overlay: y
+# X-Env-Var-hardening_overlay-Desc: The root file system read-only under a
+#  RAM overlay (overlayroot=tmpfs:recurse=0 on the kernel command line).
+#  Off at run time: overlayroot=disabled in cmdline.txt.
+# X-Env-Var-hardening_overlay-Required: n
+# X-Env-Var-hardening_overlay-Valid: bool
+# X-Env-Var-hardening_overlay-Set: y
+#
+# X-Env-Var-hardening_bootro: y
+# X-Env-Var-hardening_bootro-Desc: The boot partition mounted read-only.
+# X-Env-Var-hardening_bootro-Required: n
+# X-Env-Var-hardening_bootro-Valid: bool
+# X-Env-Var-hardening_bootro-Set: y
+#
+# X-Env-Var-hardening_watchdog: y
+# X-Env-Var-hardening_watchdog-Desc: systemd drives the hardware watchdog
+#  (RuntimeWatchdogSec=15s). Off at run time: systemd.watchdog_sec=off in
+#  cmdline.txt.
+# X-Env-Var-hardening_watchdog-Required: n
+# X-Env-Var-hardening_watchdog-Valid: bool
+# X-Env-Var-hardening_watchdog-Set: y
+#
+# X-Env-Var-hardening_firewall: y
+# X-Env-Var-hardening_firewall-Desc: The nftables rule set (inbound dropped
+#  but replies, DHCP and ICMP; SSH and mDNS on the test build). Off at run
+#  time: systemd.mask=nftables.service in cmdline.txt.
+# X-Env-Var-hardening_firewall-Required: n
+# X-Env-Var-hardening_firewall-Valid: bool
+# X-Env-Var-hardening_firewall-Set: y
+#
+# X-Env-Var-hardening_sandbox: y
+# X-Env-Var-hardening_sandbox-Desc: The kiosk units' sandboxing drop-ins
+#  (NoNewPrivileges= and the kernel protections; README.md 16.6).
+# X-Env-Var-hardening_sandbox-Required: n
+# X-Env-Var-hardening_sandbox-Valid: bool
+# X-Env-Var-hardening_sandbox-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    # The read-only root: Debian's overlayroot, the package Raspberry Pi OS's raspi-config
+    # installs for its overlay file system (README.md 16.1). Its initramfs hook adds the overlay
+    # module and its init-bottom script.
+    - overlayroot
+    # overlayroot's initramfs script runs grep, head and other commands that only busybox
+    # provides in an initramfs (initramfs-tools copies it in with BUSYBOX=auto, as on Raspberry
+    # Pi OS). Without it the script fails and the root stays writable: seen in QEMU on
+    # 3 December 2026 (README.md 16.9).
+    - busybox
+    - nftables
+  customize-hooks:
+    # The switches: a piece that is off loses its files here.
+    - |-
+      set -eu
+      if ! igconf isy tinnox_hardening_watchdog; then
+        rm -f "$1/usr/lib/systemd/system.conf.d/50-tinnox-watchdog.conf"
+      fi
+      if ! igconf isy tinnox_hardening_sandbox; then
+        rm -f "$1/usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-sandbox.conf" \
+          "$1/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-sandbox.conf"
+      fi
+    # The kiosk user's own service manager (user@<uid>.service, which pam_systemd starts for its
+    # session) gets no new privileges either, so nothing the kiosk user starts through it
+    # (systemd-run --user, a user unit) can gain privileges through a setuid program (README.md
+    # 16.6). Scoped to the kiosk user's uid, which useradd chose in tinnox-kiosk; the test build's
+    # account and its sudo are not affected.
+    - |-
+      set -eu
+      if igconf isy tinnox_hardening_sandbox; then
+        uid=$(chroot "$1" id -u kiosk)
+        install -d "$1/usr/lib/systemd/system/user@$uid.service.d"
+        printf '%s\n' '# The service manager of the kiosk user (infra/player-image/README.md, section 16.6).' \
+          '[Service]' 'NoNewPrivileges=yes' 'RestrictSUIDSGID=yes' \
+          > "$1/usr/lib/systemd/system/user@$uid.service.d/50-tinnox-sandbox.conf"
+      fi
+    # The firewall: our rule set replaces Debian's empty example, and nftables.service loads it
+    # at boot, before the network (network-pre.target). The test build adds its two holes in
+    # /etc/tinnox/nftables.d (tinnox-test-access).
+    - |-
+      set -eu
+      if igconf isy tinnox_hardening_firewall; then
+        install -m 0644 "$1/usr/share/tinnox/nftables.conf" "$1/etc/nftables.conf"
+        install -d -m 0755 "$1/etc/tinnox/nftables.d"
+        $BDEBSTRAP_HOOKS/enable-units "$1" nftables
+      fi
+    # What is kept on /data (README.md 16.2): the persistent journal (/data/log/journal, bound
+    # on /var/log/journal) and timesyncd's clock file (/data/system/timesync, bound on
+    # /var/lib/systemd/timesync), made here so that the data partition has them at the first
+    # boot; tinnox-hardening.conf makes them again at boot if they go missing. The clock file
+    # starts at the image's build time, as rpi-image-gen's timesyncd layer set it on the root.
+    - |-
+      set -eu
+      install -d -m 0755 "$1/data/log" "$1/data/system"
+      install -d -m 2755 -o root -g "$(chroot "$1" getent group systemd-journal | cut -d: -f3)" "$1/data/log/journal"
+      uid=$(chroot "$1" id -u systemd-timesync)
+      gid=$(chroot "$1" id -g systemd-timesync)
+      install -d -m 0755 -o "$uid" -g "$gid" "$1/data/system/timesync"
+      if [ -e "$1/var/lib/systemd/timesync/clock" ]; then
+        install -m 0644 -o "$uid" -g "$gid" /dev/null "$1/data/system/timesync/clock"
+        touch -r "$1/var/lib/systemd/timesync/clock" "$1/data/system/timesync/clock"
+      fi
+    # The machine identity: derived in the initramfs from the board's serial number and written
+    # into the overlay at every boot (scripts/init-bottom/tinnox-machine-id, README.md 16.2). The
+    # image keeps the empty /etc/machine-id rpi-image-gen leaves, which is not a "first boot" to
+    # systemd. No random seed is carried in the image: every device would start from the same
+    # one. tinnox-journal-trim bounds the journal on /data should the identity ever change.
+    - rm -f "$1/var/lib/systemd/random-seed"
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-journal-trim
+    # Nothing downloads package lists or keeps package backups by itself: with the root in RAM
+    # it would cost memory and a download every day for nothing, and the image never installs
+    # by itself (README.md section 13). Masked, so that a package upgrade cannot enable them.
+    - |-
+      set -eu
+      for unit in apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer; do
+        rm -f "$1/etc/systemd/system/timers.target.wants/$unit"
+        ln -sfn /dev/null "$1/etc/systemd/system/$unit"
+      done

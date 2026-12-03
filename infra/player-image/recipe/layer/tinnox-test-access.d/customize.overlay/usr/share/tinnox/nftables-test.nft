@@ -1,0 +1,5 @@
+# The test build's holes in the firewall (README.md section 16.5): SSH (key-only) and mDNS, so
+# that the device answers at <hostname>.local. Installed as /etc/tinnox/nftables.d/test.nft,
+# which /etc/nftables.conf includes after its own table.
+add rule inet tinnox input tcp dport 22 accept
+add rule inet tinnox input udp dport 5353 accept

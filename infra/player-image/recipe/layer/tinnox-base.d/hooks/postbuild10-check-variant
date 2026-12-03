@@ -2,9 +2,10 @@
 # shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
 # Fails the build when the file system does not match its variant (L4): the field build has
 # no SSH server, no mDNS responder, no Wi-Fi profile and no sudo grant; the test build has
-# key-only SSH with at least one key. Step 4 proves the field build with a port scan. On both,
-# no automatic login, nothing that updates the bootloader by itself, and the kiosk session of
-# step 3 with no remote debugging port.
+# key-only SSH with at least one key. On both, no automatic login, nothing that updates the
+# bootloader by itself, the kiosk session of step 3 with no remote debugging port, and the
+# hardening of step 4 as its switches say (README.md section 16). The port scan of step 4 is the
+# proof of the field build's surface.
 #
 # The sudo program itself stays on the field build: rpi-eeprom needs raspi-utils, which needs
 # raspinfo, which needs sudo. What is checked is that nobody may use it.
@@ -133,6 +134,12 @@ want = {
     "TaskManagerEndProcessEnabled": False,
     "AllowDinosaurEasterEgg": False,
     "ExternalProtocolDialogShowAlwaysOpenCheckbox": False,
+    # No traffic of Chromium's own in the background (step 4, README.md section 16.5).
+    "ComponentUpdatesEnabled": False,
+    "SafeBrowsingProtectionLevel": 0,
+    "NetworkPredictionOptions": 2,
+    "DnsOverHttpsMode": "off",
+    "BackgroundModeEnabled": False,
 }
 ours = os.path.join(root, "managed", "tinnox-kiosk.json")
 bad = []
@@ -167,6 +174,9 @@ EOF
 # /etc/chromium.d (remote extensions on Raspberry Pi's build).
 grep -q '^exec /usr/lib/chromium/chromium ' "$fs/usr/libexec/tinnox/kiosk-browser" ||
    fail "kiosk-browser does not start /usr/lib/chromium/chromium directly"
+for flag in --disable-background-networking --disable-component-update; do
+   grep -qxF -- "  $flag \\" "$fs/usr/libexec/tinnox/kiosk-browser" || fail "kiosk-browser does not give Chromium $flag"
+done
 # Where a flag could be given to Chromium: its own flag files and wrapper, the units and
 # scripts that start it, the kiosk's configuration, and the kiosk's home and configuration on
 # /data.
@@ -175,10 +185,170 @@ debug=$(grep -rlsE -- 'remote-debugging-(port|pipe|address)' \
    "$fs/usr/share/tinnox" "$fs/data" || true)
 [[ -z $debug ]] || fail "something gives Chromium a remote debugging port: ${debug//$fs/}"
 
+# Both builds: the hardening of step 4 (README.md section 16), piece by piece as its switches
+# say. The kernel command line (overlayroot=) is checked by late/preimage90-check-cmdline and
+# /etc/fstab by the inspection, since both are written after this hook.
+on() { igconf isy "$1"; }
+# The field build has every piece: a switch set to n is for a test image only (16.8).
+if [[ $IGconf_tinnox_variant == field ]]; then
+   for piece in overlay bootro watchdog firewall sandbox; do
+      on "tinnox_hardening_$piece" || fail "hardening_$piece is not y; the field build has every piece of step 4"
+   done
+fi
+# The kernel settings of step 4 (16.3, 16.5, 16.6), and nothing in /etc that changes them.
+declare -A sysctls=([kernel.panic]=10 [kernel.sysrq]=0 [kernel.dmesg_restrict]=1
+   ['net.ipv4.conf.*.accept_redirects']=0 ['net.ipv4.conf.*.secure_redirects']=0
+   ['net.ipv6.conf.*.accept_redirects']=0)
+for key in "${!sysctls[@]}"; do
+   grep -qxF "$key = ${sysctls[$key]}" "$fs"/usr/lib/sysctl.d/50-tinnox-*.conf ||
+      fail "/usr/lib/sysctl.d does not set $key = ${sysctls[$key]}"
+   # systemd-sysctl applies the files in the order of their names, the later winning; a file
+   # named before ours (systemd's 50-default.conf sets kernel.sysrq) is overridden by it.
+   for f in "$fs"/etc/sysctl.conf "$fs"/etc/sysctl.d/*.conf "$fs"/usr/lib/sysctl.d/*.conf; do
+      [[ -f $f ]] || continue
+      name=${f##*/}
+      [[ $f != "$fs/etc/sysctl.conf" ]] || name=99-sysctl.conf
+      [[ $name == 50-tinnox-* || ! $name > 50-tinnox- ]] && [[ $f != "$fs"/etc/* || $name != 50-tinnox-* ]] && continue
+      # The key as written, or any form of it that names one interface (eth0, all, default)
+      # or another glob.
+      pattern=${key//./[./]}
+      pattern=${pattern//\*/[^.\/=[:space:]]+}
+      if grep -qsE "^[[:space:]]*-?${pattern}[[:space:]]*=" "$f"; then
+         fail "${f#"$fs"} sets $key after step 4's setting"
+      fi
+   done
+done
+# No emergency or rescue shell without a password (SYSTEMD_SULOGIN_FORCE lets sulogin in with a
+# locked root account), in a drop-in or a unit anywhere systemd reads one.
+force=$(grep -rlsIF 'SYSTEMD_SULOGIN_FORCE' "$fs/etc/systemd" "$fs/usr/lib/systemd" "$fs/run" || true)
+[[ -z $force ]] || fail "something sets SYSTEMD_SULOGIN_FORCE: ${force//$fs/}"
+# The bind mounts' sources are made before the mounts (16.2).
+[[ -f $fs/usr/lib/systemd/system/tinnox-data-dirs.service ]] || fail "no tinnox-data-dirs.service"
+# Never a machine identity or a random seed in the image: every device flashed from it would
+# share them (README.md 16.2). An empty /etc/machine-id, as rpi-image-gen leaves it, is not a
+# first boot to systemd ("uninitialized" would be, at every boot under the overlay).
+[[ -f $fs/etc/machine-id && ! -s $fs/etc/machine-id ]] || fail "/etc/machine-id is not an empty file"
+[[ ! -e $fs/var/lib/dbus/machine-id || -L $fs/var/lib/dbus/machine-id ]] ||
+   fail "/var/lib/dbus/machine-id holds an identity"
+[[ ! -e $fs/var/lib/systemd/random-seed ]] || fail "the image carries a random seed"
+[[ -L $fs/etc/systemd/system/sysinit.target.wants/tinnox-journal-trim.service ]] ||
+   fail "tinnox-journal-trim.service is not enabled"
+# Nothing refreshes package lists or backs up the package database by itself (16.7).
+for unit in apt-daily.timer apt-daily-upgrade.timer dpkg-db-backup.timer; do
+   [[ $(readlink "$fs/etc/systemd/system/$unit" || true) == /dev/null ]] || fail "$unit is not masked"
+done
+if on tinnox_hardening_overlay; then
+   # overlayroot in the initramfs the firmware loads, with the overlay module; its own
+   # configuration leaves the choice to the kernel command line.
+   initrd=$(find "$fs/boot" -maxdepth 1 -name 'initrd.img-*' | head -n 1)
+   [[ -n $initrd ]] || fail "no initramfs in /boot"
+   cmp -s "$initrd" "$fs/boot/firmware/initramfs_2712" ||
+      fail "/boot/firmware/initramfs_2712 is not ${initrd#"$fs"}"
+   contents=$(chroot "$fs" lsinitramfs "${initrd#"$fs"}") || fail "cannot list ${initrd#"$fs"}"
+   grep -qx 'usr/scripts/init-bottom/overlayroot\|scripts/init-bottom/overlayroot' <<< "$contents" ||
+      fail "the initramfs has no overlayroot script"
+   grep -Eq '(^|/)overlay\.ko(\.[a-z]+)?$' <<< "$contents" || fail "the initramfs has no overlay module"
+   # overlayroot's script runs grep and head, which an initramfs has only from busybox.
+   grep -Eq '^(usr/)?bin/busybox$' <<< "$contents" || fail "the initramfs has no busybox (overlayroot needs its grep)"
+   grep -qx 'overlayroot=""' "$fs/etc/overlayroot.conf" ||
+      fail "/etc/overlayroot.conf sets overlayroot itself; the kernel command line must decide"
+   [[ ! -e $fs/etc/overlayroot.local.conf ]] || fail "/etc/overlayroot.local.conf exists"
+   # The machine identity, from the board's serial number, written into the overlay (16.2).
+   grep -qx 'scripts/init-bottom/tinnox-machine-id' <<< "$contents" ||
+      fail "the initramfs has no tinnox-machine-id script"
+   grep -Eq '^(usr/)?s?bin/sha256sum$' <<< "$contents" || fail "the initramfs has no sha256sum (tinnox-machine-id needs it)"
+fi
+journald=$fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
+for line in Storage=auto SystemMaxUse=64M SystemKeepFree=256M RuntimeMaxUse=32M; do
+   grep -qx "$line" "$journald" || fail "the journal's configuration lacks $line"
+done
+# journald reads /etc after /usr/lib: nothing there may change where or how much it keeps.
+others=$(grep -rlsE '^[[:space:]]*(Storage|SystemMaxUse|SystemKeepFree|SystemMaxFileSize|RuntimeMaxUse)=' \
+   "$fs/etc/systemd/journald.conf" "$fs/etc/systemd/journald.conf.d" || true)
+[[ -z $others ]] || fail "something in /etc changes the journal's storage or caps: ${others//$fs/}"
+[[ -d $fs/data/log/journal &&
+   $(stat -c '%g' "$fs/data/log/journal") == "$(chroot "$fs" getent group systemd-journal | cut -d: -f3)" ]] ||
+   fail "/data/log/journal is missing or not the systemd-journal group's"
+[[ $(stat -c '%u' "$fs/data/system/timesync") == "$(chroot "$fs" id -u systemd-timesync)" ]] ||
+   fail "/data/system/timesync is missing or not systemd-timesync's"
+watchdog=$fs/usr/lib/systemd/system.conf.d/50-tinnox-watchdog.conf
+if on tinnox_hardening_watchdog; then
+   grep -qx 'RuntimeWatchdogSec=15s' "$watchdog" || fail "the hardware watchdog is not RuntimeWatchdogSec=15s"
+   # Anything else that sets it would decide instead (systemd reads /etc after /usr/lib).
+   others=$(grep -rlsE '^[[:space:]]*RuntimeWatchdogSec=' "$fs/etc/systemd/system.conf" "$fs/etc/systemd/system.conf.d" \
+      "$fs/usr/lib/systemd/system.conf.d" | grep -vxF "$watchdog" || true)
+   [[ -z $others ]] || fail "something else sets RuntimeWatchdogSec=: ${others//$fs/}"
+else
+   [[ ! -e $watchdog ]] || fail "the watchdog is switched off but its configuration is installed"
+fi
+if on tinnox_hardening_firewall; then
+   cmp -s "$fs/etc/nftables.conf" "$fs/usr/share/tinnox/nftables.conf" || fail "/etc/nftables.conf is not the TINNOX rule set"
+   [[ -L $fs/etc/systemd/system/sysinit.target.wants/nftables.service ]] || fail "nftables.service is not enabled"
+   # Its rule lines are exactly these (README.md 16.5), comments and blank lines aside; on the test
+   # build the one added file holds exactly SSH and mDNS, on the field build there is none.
+   expected='flush ruleset
+table inet tinnox {
+chain input {
+type filter hook input priority filter; policy drop;
+icmp type redirect drop
+ct state established,related accept
+ct state invalid drop
+iif lo accept
+icmp type echo-request accept
+icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request } accept
+icmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+icmpv6 type mld-listener-query ip6 saddr fe80::/10 accept
+meta nfproto ipv4 udp sport 67 udp dport 68 accept
+ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+}
+chain forward {
+type filter hook forward priority filter; policy drop;
+}
+chain output {
+type filter hook output priority filter; policy accept;
+}
+}
+include "/etc/tinnox/nftables.d/*.nft"'
+   rules() { sed -e 's/#.*//' -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' "$@" | grep -v '^$' || true; }
+   [[ $(rules "$fs/etc/nftables.conf") == "$expected" ]] ||
+      fail "the firewall's rules are not the reviewed list: $(diff <(printf '%s\n' "$expected") <(rules "$fs/etc/nftables.conf") | tr '\n' ' ')"
+   added=$(find "$fs/etc/tinnox/nftables.d" -mindepth 1 2> /dev/null | sed "s|^$fs||" | sort | tr '\n' ' ')
+   if [[ $IGconf_tinnox_variant == test ]]; then
+      [[ $added == '/etc/tinnox/nftables.d/test.nft ' ]] || fail "the test build's firewall additions are not test.nft alone: $added"
+      [[ $(rules "$fs/etc/tinnox/nftables.d/test.nft") == 'add rule inet tinnox input tcp dport 22 accept
+add rule inet tinnox input udp dport 5353 accept' ]] || fail "the test build's firewall additions are not SSH and mDNS alone"
+   else
+      [[ -z $added ]] || fail "the firewall has added rules: $added"
+   fi
+   # The rule set as nft itself reads it, with what the build adds to it (the kernel of the
+   # build host checks it and keeps nothing: -c).
+   chroot "$fs" nft -c -f /etc/nftables.conf || fail "nft does not accept /etc/nftables.conf (above)"
+fi
+kiosk_uid=$(chroot "$fs" id -u kiosk)
+for unit in tinnox-browser tinnox-compositor "user@$kiosk_uid"; do
+   sandbox=$fs/usr/lib/systemd/system/$unit.service.d/50-tinnox-sandbox.conf
+   if on tinnox_hardening_sandbox; then
+      grep -qx 'NoNewPrivileges=yes' "$sandbox" || fail "$unit.service is not sandboxed (NoNewPrivileges=yes)"
+   else
+      [[ ! -e $sandbox ]] || fail "the sandbox is switched off but $unit.service still has it"
+   fi
+done
+
 case $IGconf_tinnox_variant in
    field)
       [[ ! -e $fs/usr/sbin/sshd ]] || fail "an SSH server is installed"
       [[ ! -e $fs/usr/sbin/avahi-daemon ]] || fail "an mDNS responder is installed"
+      # No other program whose job is to listen on the network (README.md 16.5): a resolver
+      # with LLMNR and mDNS, DNS and DHCP servers, an NTP server, a mail server, remote
+      # desktops and screen sharing, printing, RPC, SNMP, web servers, Raspberry Pi Connect.
+      # (systemd-networkd is part of Debian's systemd package; it is not enabled, which the list
+      # below holds.)
+      for f in /usr/lib/systemd/systemd-resolved /usr/sbin/dnsmasq \
+         /usr/sbin/chronyd /usr/sbin/ntpd /usr/sbin/exim4 /usr/sbin/postfix /usr/sbin/xrdp /usr/bin/wayvnc \
+         /usr/sbin/cupsd /usr/sbin/rpcbind /usr/sbin/snmpd /usr/sbin/nginx /usr/sbin/lighttpd /usr/sbin/apache2 \
+         /usr/bin/rpi-connect /usr/sbin/in.telnetd /usr/sbin/inetd /usr/sbin/xinetd /usr/sbin/smbd; do
+         [[ ! -e $fs$f ]] || fail "$f is installed: a program that listens on the network"
+      done
       # A grant is a rule line in sudoers or sudoers.d other than Debian's two (root, and the
       # sudo group), or a member of the sudo group.
       for f in "$fs/etc/sudoers" "$fs/etc/sudoers.d"/*; do
@@ -201,11 +371,16 @@ case $IGconf_tinnox_variant in
       net=$(grep -lsE '^[[:space:]]*Listen(Stream|Datagram|SequentialPacket)=[[:space:]]*[^/@[:space:]]' \
          "$fs"/etc/systemd/system/*.socket "$fs"/usr/lib/systemd/system/*.socket || true)
       [[ -z $net ]] || fail "a socket unit listens on the network: ${net//$fs/}"
-      # Masks and drop-ins on the list: the getty templates and the bootloader updater
-      # (masked by this recipe), Debian's console-setup drop-in (a ConditionPathIsReadWrite=)
-      # and rpi-image-gen's getty@tty1 drop-in (TTYVTDisallocate=no, for a getty that is
-      # masked here anyway).
-      allowed='autovt@.service
+      # Masks and drop-ins on the list: the getty templates, the bootloader updater and the apt
+      # and dpkg timers (masked by this recipe), Debian's console-setup drop-in (a
+      # ConditionPathIsReadWrite=) and rpi-image-gen's getty@tty1 drop-in (TTYVTDisallocate=no,
+      # for a getty that is masked here anyway). Step 4 added nftables.service (loads the
+      # firewall, opens nothing) and tinnox-journal-trim.service (README.md 16.4), and
+      # took the apt and dpkg timers off.
+      allowed='apt-daily-upgrade.timer
+apt-daily.timer
+autovt@.service
+dpkg-db-backup.timer
 console-setup.service.d/readonly.conf
 data.mount.wants/tinnox-grow-data.service
 getty@.service
@@ -220,11 +395,10 @@ multi-user.target.wants/remote-fs.target
 multi-user.target.wants/wpa_supplicant.service
 network-online.target.wants/NetworkManager-wait-online.service
 sysinit.target.wants/keyboard-setup.service
+sysinit.target.wants/nftables.service
 sysinit.target.wants/systemd-pstore.service
 sysinit.target.wants/systemd-timesyncd.service
-timers.target.wants/apt-daily-upgrade.timer
-timers.target.wants/apt-daily.timer
-timers.target.wants/dpkg-db-backup.timer
+sysinit.target.wants/tinnox-journal-trim.service
 timers.target.wants/e2scrub_all.timer
 timers.target.wants/fstrim.timer'
       # Also every drop-in under /etc/systemd/system (a drop-in can give a listed unit another
@@ -259,6 +433,12 @@ timers.target.wants/fstrim.timer'
          fail "SSH is not key-only"
       keys="$fs/home/$IGconf_device_user1/.ssh/authorized_keys"
       [[ -s $keys ]] || fail "no authorised SSH key"
+      # Step 4 (README.md 16.2): the host keys on /data. SSH and mDNS through the firewall are
+      # checked with the firewall's rules above.
+      grep -qx 'HostKey /data/system/ssh/etc/ssh/ssh_host_ed25519_key' "$fs/etc/ssh/sshd_config.d/02-tinnox-hostkeys.conf" ||
+         fail "the SSH host keys are not kept on /data"
+      [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-ssh-hostkeys.service ]] ||
+         fail "tinnox-ssh-hostkeys.service is not enabled"
       ;;
 esac
 

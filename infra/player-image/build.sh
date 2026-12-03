@@ -214,6 +214,47 @@ for key in sorted(policy):
       (cd "$units/system" && find . \( -path "*.wants/*" -o -path "*.requires/*" -o -path "*.upholds/*" \) | sed "s|^\./|  |" | sort)
       rm -rf "$units"
       echo
+      # The hardening of step 4 (README.md section 16): the read-only root on the kernel command
+      # line and in the initramfs the firmware loads (the build checks that initramfs holds
+      # overlayroot; this checks it is the one on the boot partition), the boot partition and
+      # the bind mounts of /etc/fstab, the watchdog, the journal, the firewall and the sandbox.
+      echo "== hardening"
+      cmdline=$(mtype -i "$image@@$(start 0)" ::cmdline.txt)
+      overlay=$(printf "%s\n" "$cmdline" | tr -s " " "\n" | grep "^overlayroot=" || true)
+      echo "read-only root: ${overlay:-none}"
+      initrd=$(debugfs -R "ls -p /boot" "$root" 2>/dev/null | tr "/" "\n" | grep -m1 "^initrd.img-" || true)
+      boot_sum=$(mtype -i "$image@@$(start 0)" ::initramfs_2712 | sha256sum | cut -d" " -f1)
+      root_sum=$(debugfs -R "cat /boot/$initrd" "$root" 2>/dev/null | sha256sum | cut -d" " -f1)
+      if [ -n "$initrd" ] && [ "$boot_sum" = "$root_sum" ]; then
+        echo "initramfs on the boot partition: the root file system /boot/initrd.img (same SHA-256)"
+      else
+        echo "initramfs on the boot partition: differs from the root file system /boot/initrd.img"
+      fi
+      fstab=$(debugfs -R "cat /etc/fstab" "$root" 2>/dev/null)
+      echo "boot partition: $(printf "%s\n" "$fstab" | awk "\$2 == \"/boot/firmware\" { print \$4 }")"
+      printf "%s\n" "$fstab" | awk "\$3 == \"none\" { print \"bind mount: \" \$1 \" on \" \$2 \" (\" \$4 \")\" }"
+      machine_id=$(debugfs -R "stat /etc/machine-id" "$root" 2>/dev/null | sed -n "s/.*Size: *\([0-9]*\).*/\1/p" | head -n 1)
+      echo "/etc/machine-id size: ${machine_id:-missing}"
+      for f in /usr/lib/systemd/system.conf.d/50-tinnox-watchdog.conf /usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf \
+               /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-sandbox.conf \
+               /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-sandbox.conf; do
+        debugfs -R "cat $f" "$root" 2>/dev/null | grep -E "^[A-Za-z]+=" | sed "s|^|$(basename "$(dirname "$f")")/$(basename "$f"): |"
+      done
+      for f in 50-tinnox-panic.conf 50-tinnox-kernel.conf 50-tinnox-network.conf; do
+        debugfs -R "cat /usr/lib/sysctl.d/$f" "$root" 2>/dev/null | grep -E "^[a-z]" | sed "s|^|sysctl.d/$f: |"
+      done
+      kiosk_uid=$(debugfs -R "cat /etc/passwd" "$root" 2>/dev/null | awk -F: "\$1 == \"kiosk\" { print \$3 }")
+      debugfs -R "cat /usr/lib/systemd/system/user@$kiosk_uid.service.d/50-tinnox-sandbox.conf" "$root" 2>/dev/null |
+        grep -E "^[A-Za-z]+=" | sed "s|^|user@kiosk.service.d/50-tinnox-sandbox.conf: |"
+      echo "firewall (/etc/nftables.conf, every line but comments and blank lines):"
+      debugfs -R "cat /etc/nftables.conf" "$root" 2>/dev/null | sed -e "s/#.*//" -e "s/^[[:space:]]*//" -e "s/[[:space:]]*\$//" | grep -v "^\$" | sed "s/^/  /" || echo "  none"
+      echo "firewall additions (/etc/tinnox/nftables.d):"
+      adds=$(mktemp -d)
+      debugfs -R "rdump /etc/tinnox $adds" "$root" > /dev/null 2>&1
+      find "$adds/tinnox/nftables.d" -type f 2>/dev/null | sort | while read -r f; do echo "  file ${f#"$adds"/tinnox/nftables.d/}"; done
+      cat "$adds"/tinnox/nftables.d/* 2>/dev/null | sed -e "s/#.*//" -e "s/^[[:space:]]*//" | grep -v "^\$" | sed "s/^/  /" || echo "  none"
+      rm -rf "$adds"
+      echo
       # The image never updates the bootloader (README.md section 13): the updater unit masked and
       # wanted by nothing, and no update staged where the bootloader looks for one (the top of
       # the boot partition).
