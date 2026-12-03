@@ -82,6 +82,8 @@ Integration tests by file:
 
 Added 2026-12-01: the CI row above stays as it was written on 2026-11-16. The end-to-end job has since run in GitHub Actions, through `.github/workflows/e2e.yml` on every pull request and nightly on `main`: its first scheduled run on `main`, on 2026-11-29, passed at its first attempt (run [46321597262](https://github.com/tinnox-au/tinnox-cms/actions/runs/46321597262)). It is not a required check yet (D14).
 
+2026-12-03. Full CI runs on every pull request and every push to `main` that changes a file other than `STATUS.md`. Every branch push runs the secret scan.
+
 ## 4. Browser end-to-end run
 
 Playwright with Chromium. The operator and the player run in **separate browser contexts**. Since the review fixes the run uses its own database, `tinnox_e2e_test` (rebuilt from the migrations and seed at the start), and `tests/.run/media`; the development database received no rows from it (checked: its newest display predates the run). Playwright builds the portal and the player and serves the production builds with `vite preview` on 5173 and 5174, because the player's service worker exists only in a build. It also starts and stops the API on 4000. The operator signs in through the real Keycloak form with the generated password and a TOTP code computed from the generated secret. Faults are injected only with Playwright request interception on the player's media downloads, and with the context's offline switch.

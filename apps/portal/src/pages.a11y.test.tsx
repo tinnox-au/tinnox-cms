@@ -4,8 +4,8 @@
  * frame (the session gate's provider, the shell with its navigation drawer, the page) and in
  * light and dark, with the rule set, allow-list and verdict of the e2e scans (a11y.test-support.ts).
  * The e2e sweep (tests/e2e/11-accessibility.spec.ts) scans the same pages at 1280 x 900 against
- * the real stack; this file needs no stack, so it runs on every push, and the frame's width is a
- * phone's (measured below, not assumed).
+ * the real stack; this file needs no stack and runs in the CI quality job at a phone width
+ * (measured below, not assumed).
  *
  * Which pages exist is read from the route manifest (`PAGE_ROUTES`), not written here: a page
  * added to routes.manifest.ts without an entry in PAGE_SCANS fails typecheck, and fails the

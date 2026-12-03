@@ -34,7 +34,7 @@
 //     a row of the decisions register.
 //   - (step 46) a test proves a control by carrying its id in brackets at the start of its
 //     title, "[B2.2] title"; every id a title carries is a control of the register; a "test"
-//     control is carried by a test that a Vitest project runs on every push, and one carried
+//     control is carried by a test that a Vitest project runs in full CI, and one carried
 //     only by the browser suite is "e2e-only"; an "e2e-only" control is carried by a spec of the
 //     browser suite and by no Vitest test, and its last passing run is at most 90 days before
 //     its review date, which has not passed. The mutation that must fail each of those tests is
@@ -508,7 +508,7 @@ export interface CiStepException {
  * The ci-step controls whose `step` is not yet a command a workflow runs, each with the day and
  * the reason; an entry the rule no longer needs fails, so the list cannot outlive its reason.
  * Empty since batch B of the group F review fixes made S14, whose `step` named the workflow
- * file, a manual control: that the workflow runs on every push is looked up, not run.
+ * file, a manual control. Its owner checks the CI and push secret scan triggers in Actions.
  */
 export const CI_STEP_EXCEPTIONS: readonly CiStepException[] = [];
 
@@ -830,8 +830,8 @@ function where(titles: readonly TaggedTitle[]): string {
 /**
  * The tag and e2e-only rules (section 5.2): every id a title carries is a control, in a file a
  * Vitest project or the browser suite runs; a "test" control is carried by a Vitest test, which
- * runs on every push; a control carried only by the
- * browser suite is "e2e-only", carried by a spec and by no Vitest test, with a last run at most
+ * runs in full CI; a control carried only by the browser suite is "e2e-only", carried by a
+ * spec and by no Vitest test, with a last run at most
  * 90 days before a review date that has not passed; a "none" control, which nothing proves, is
  * carried by no test.
  * @param today YYYY-MM-DD in UTC
@@ -883,7 +883,7 @@ export function checkTags(
     const label = `${CONTROLS_PATH}: e2e-only control ${control.id}`;
     if (vitest.length > 0) {
       findings.push(
-        `${label} is carried by ${where(vitest)}, which a Vitest project runs on every push: make its proof "test" and drop lastRun and reviewBy`,
+        `${label} is carried by ${where(vitest)}, which a Vitest project runs in full CI: make its proof "test" and drop lastRun and reviewBy`,
       );
     } else if (browser.length === 0) {
       findings.push(
@@ -1042,7 +1042,7 @@ function checkGuard(label: string, residual: Residual, guard: Guard, repo: Repo)
   const findings: string[] = [];
   if (projectOf(guard.file) === undefined) {
     findings.push(
-      `${label}: guard file ${guard.file} is run by no Vitest project, so its test fails nothing on a push: move the guard into a test file a project of vitest.config.ts runs (the lists are in scripts/lib/vitest-projects.ts)`,
+      `${label}: guard file ${guard.file} is run by no Vitest project, so its test fails nothing in full CI: move the guard into a test file a project of vitest.config.ts runs (the lists are in scripts/lib/vitest-projects.ts)`,
     );
   } else if (!testTitles(guard.file, content).some((t) => t.title === guard.title)) {
     findings.push(
@@ -1567,7 +1567,7 @@ function reviewDates(register: Register): { date: string; entry: string }[] {
 /**
  * The review dates that fall due within WARN_DAYS of today (today included, as a date passes
  * only the day after it), grouped by date, earliest first. check:controls prints them without
- * failing, so a day on which many entries fall due is seen a month before it fails every push.
+ * failing, so owners see upcoming reviews a month before an overdue entry fails full CI.
  * @param today YYYY-MM-DD in UTC, as the rules count days
  */
 export function dueSoon(register: Register, today: string, within = WARN_DAYS): DueDay[] {
