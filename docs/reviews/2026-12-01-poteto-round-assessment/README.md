@@ -5,7 +5,7 @@ Both reviewers worked read-only. The twenty-two merges under review end at [PR #
 
 ## Status
 
-This assessment is [docs-only PR #71](https://github.com/tinnox-au/tinnox-cms/pull/71). PRA-01 through PRA-06 are implemented on `fix/poteto-assessment`, unmerged to `main` at the time of this note. Branch head: `7c03fd73ae3b10af5acfca75a1c9ddb285fe13e4`. The commits, oldest first:
+This assessment is [docs-only PR #71](https://github.com/tinnox-au/tinnox-cms/pull/71). PRA-01 through PRA-09 were fixed on `fix/poteto-assessment`, merged to `main` by [PR #78](https://github.com/tinnox-au/tinnox-cms/pull/78) (`22c84ab`, 3 December 2026). Branch head before the merge of `main`: `7c03fd73ae3b10af5acfca75a1c9ddb285fe13e4`. The commits, oldest first:
 
 - `a73a509ee76c0235ccc71fdd0aec8b5a24396994` fix(PRA-01): apply bulk tag edits to the locked item
 - `83192cac72faad7bbf1921b0c624348feb228a7d` fix(PRA-02): guide unconfirmed players through pairing again
@@ -63,7 +63,7 @@ The overwrite window may have started earlier. Before #66, Alerts already diffed
 | PRA-05 | Low | The lint message still says `base` instead of `editedFrom`, and can teach the PATCH overwrite again | `scripts/eslint-rules/no-write-outside-draft-save.ts:74`, `no-write-outside-draft-save.test.ts:21` (existing pin to update) |
 | PRA-06 | Medium | 103 entries fall overdue from 00:00 UTC on 27 February (11:00 Melbourne). On the same UTC clock, S6 turns the job red from 13 February and B15 from 22 February 2027. A residual's `reviewBy` may be set at most 90 days ahead | `docs/security/controls.json` (S6 at `:281`), `scripts/lib/controls-check.ts:981` |
 
-**Outcomes.** The fixes are on `fix/poteto-assessment`, unmerged to `main` at the time of this note.
+**Outcomes.** The fixes reached `main` in [PR #78](https://github.com/tinnox-au/tinnox-cms/pull/78).
 
 | ID | Reviewers | Our severity | Outcome |
 |---|---|---|---|
