@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 51
+next_id: 52
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-51 | 3 Dec | Linux player: clock survives a restart with no network; watchdog ladder in the supervisor (plan steps 16, 12) | #74 |
 | CMS-50 | 3 Dec | Linux image recipe with a separate /data partition; booted and checked on the Pi 5 on 2 Dec (plan step 2) | #73 |
 | CMS-49 | 3 Dec | Linux player: supervisor, state file, media files, device player build and the API's device origin (plan steps 1, 5 to 10) | #72 |
 | CMS-47 | 1 Dec | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | #70 |
