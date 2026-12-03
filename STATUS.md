@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 58
+next_id: 59
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -46,6 +46,7 @@ None.
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | proposed | - | 25 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | proposed | - | 2 Dec |
+| CMS-58 | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | proposed | - | 3 Dec |
 
 ## To do
 
@@ -386,4 +387,7 @@ from: CMS-42
 from: CMS-42
 
 ### CMS-57
+from: CMS-42
+
+### CMS-58
 from: CMS-42
