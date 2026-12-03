@@ -27,7 +27,7 @@ import {
   lockPublishKey,
   type LockOn,
 } from './publishing.ts';
-import { replaceTags } from './tags.ts';
+import { updateTags } from './tags.ts';
 
 describe('the handle a read helper takes (SCR-34)', () => {
   it('is the read-only one, so readOrg can call it, and a change can too', () => {
@@ -84,14 +84,14 @@ describe('the handle a read helper takes (SCR-34)', () => {
     expectTypeOf(lockPublishKey).parameter(0).toEqualTypeOf<OrgTx>();
     expectTypeOf(lockDisplayForPublish).parameter(0).toEqualTypeOf<OrgTx>();
     expectTypeOf(createPublication).parameter(0).toEqualTypeOf<OrgTx>();
-    expectTypeOf(replaceTags).parameter(0).toEqualTypeOf<OrgTx>();
+    expectTypeOf(updateTags).parameter(0).toEqualTypeOf<OrgTx>();
     const cases = async (db: Database): Promise<void> => {
       // @ts-expect-error an advisory lock for a publication belongs to the change that publishes
       await readOrg(db, ORG, (tx) => lockPublishKey(tx, 'a-display-id', 'a-key'));
       // @ts-expect-error FOR NO KEY UPDATE on the display
       await readOrg(db, ORG, (tx) => lockDisplayForPublish(tx, 'a-display-id'));
       // @ts-expect-error a DELETE and an INSERT of tag links
-      await readOrg(db, ORG, (tx) => replaceTags(tx, 'media', 'a-media-id', []));
+      await readOrg(db, ORG, (tx) => updateTags(tx, 'media', 'a-media-id', []));
     };
     expect(cases).toBeTypeOf('function');
   });

@@ -25,6 +25,9 @@ describe('the files each Vitest project runs (step 46)', { timeout: 30_000 }, ()
     expect(projectOf('packages/db/test/rls.integration.test.ts')).toBe('integration');
     expect(projectOf('apps/api/test/commit-outcome.integration.test.ts')).toBe('integration');
     expect(projectOf('apps/portal/src/ui/Banner.test.tsx')).toBe('component');
+    expect(projectOf('apps/player-web/src/platform/cache-assets.contract.browser.test.ts')).toBe(
+      'component',
+    );
     expect(projectOf('apps/portal/src/api/client.test.ts')).toBe('unit');
     expect(projectOf('packages/db/test/tx.test.ts')).toBe('unit');
     expect(projectOf('scripts/lib/audit-row-scan.test.ts')).toBe('unit');

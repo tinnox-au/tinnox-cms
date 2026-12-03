@@ -14,11 +14,13 @@ COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/media-worker/package.json apps/media-worker/
 COPY apps/portal/package.json apps/portal/
+COPY apps/player-supervisor/package.json apps/player-supervisor/
 COPY apps/player-web/package.json apps/player-web/
 COPY packages/contracts/package.json packages/contracts/
 COPY packages/db/package.json packages/db/
 COPY packages/delivery/package.json packages/delivery/
 COPY packages/domain/package.json packages/domain/
+COPY packages/player-state/package.json packages/player-state/
 COPY packages/storage/package.json packages/storage/
 COPY tests/package.json tests/
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
@@ -29,9 +31,9 @@ FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9
 # ffprobe ships in Alpine's ffmpeg package. Pinned to the exact build: ffprobe parses
 # untrusted uploads, so a rebuild must not silently pick up another parser version.
 # Alpine drops superseded package builds from its mirrors, so this line fails to build
-# once 8.1.3-r0 is replaced: update it deliberately (security fixes) and re-run the
+# once 8.1.4-r0 is replaced: update it deliberately (security fixes) and re-run the
 # worker integration tests.
-RUN apk add --no-cache 'ffmpeg=8.1.3-r0' \
+RUN apk add --no-cache 'ffmpeg=8.1.4-r0' \
  && addgroup -S -g 10001 worker \
  && adduser -S -D -H -u 10001 -G worker -s /sbin/nologin worker \
  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \

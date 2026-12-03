@@ -1,0 +1,450 @@
+// The device's durable player state (docs/linux-player-build-plan.md, section 2.4): the
+// StateStore of @tinnox/player-state over one file that state-file.ts replaces atomically. It
+// holds the same named records as the browser's IdbStateStore and gives the same answers; the
+// contract suite of @tinnox/player-state/testing runs against both.
+//
+// One writer. Every call, a read too, goes through one queue in this process and runs alone, so
+// a change sees the result of every change before it and a read never sees half of one. The
+// supervisor is the only process that opens the directory: main.ts opens the store only once it
+// holds the loopback port, which a second supervisor cannot take.
+//
+// Records are checked twice. A record given to a put must match its shared schema or the call
+// rejects and changes nothing. A record read from the file that no longer matches (a file written
+// by a newer build, then a return to this one) reads as absent, as in IdbStateStore, and stays
+// in the file until a change replaces it; at start each such record is logged by name and a copy
+// of the file is kept aside, once for each distinct content of those records.
+//
+// The heartbeat sequence. The player asks for a number every 15 seconds or so. Writing and
+// syncing the file each time would wear the storage for nothing, so the file holds a reserved
+// ceiling instead of the last number: numbers up to the ceiling are handed out from memory, and
+// only a number past it writes the file, with a ceiling HEARTBEAT_SEQ_RESERVE further on. After
+// a restart the sequence continues above the ceiling, so it is above every number ever handed
+// out, written or not. A new ceiling is written twice in a row before any number under it leaves:
+// the second write makes the previous generation hold it too, so a start that falls back to that
+// generation (state-file.ts) is still above every number handed out.
+//
+// The cost is a jump: after a restart the numbers run ahead of the clock by at most the reserve,
+// then count by one until the clock passes them. The server only compares them, so a jump means
+// nothing to it. Numbers come from the clock in milliseconds, so the reserve is a time: two small
+// writes an hour, and two after each restart, instead of one every heartbeat.
+//
+// The jumps add up. A restart that comes before the clock has passed the numbers starts above a
+// ceiling that was already ahead, and writes one a reserve further on: a supervisor restarted
+// every few minutes runs about one reserve further ahead of the clock each time. That is harmless
+// while the file lives, and a new registration starts the sequence again. It would matter only if
+// the ceiling were lost and the registration kept: the numbers from the clock would then be below
+// the last one the server took for as long as the lead was.
+import { UtcTimestampSchema, type Manifest, type PlayerError } from '@tinnox/contracts';
+import {
+  ActiveVersionSchema,
+  ClockRecordSchema,
+  PairingRecordSchema,
+  RegistrationRecordSchema,
+  StagingRecordSchema,
+  StoredErrorsSchema,
+  type ActiveVersion,
+  type ClockRecord,
+  type PairingRecord,
+  type RegistrationRecord,
+  type StagingRecord,
+  type StateStore,
+} from '@tinnox/player-state';
+import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
+import type { z } from 'zod';
+import type { Log } from './log.ts';
+import {
+  encodeStateFile,
+  StateFile,
+  type StateRecords,
+  type WriteOptions,
+  type WriteStepHook,
+} from './state-file.ts';
+
+/** The directory of the state file, inside the supervisor's data directory. */
+export const STATE_DIR_NAME = 'state';
+
+/** How far past the number that needs it the ceiling of the heartbeat sequence is written. */
+export const HEARTBEAT_SEQ_RESERVE = 60 * 60 * 1000;
+
+/**
+ * The names of the records in the file. The first five and `clock` are IdbStateStore's keys. A
+ * file written before a record existed simply does not hold it, and the record reads as absent:
+ * adding one needs no change of the format.
+ */
+const RECORD = {
+  registration: 'registration',
+  active: 'activeVersion',
+  staging: 'stagingVersion',
+  errors: 'errors',
+  pairing: 'pairing',
+  /** No heartbeat number above this was ever handed out. */
+  seqReserved: 'heartbeatSeqReserved',
+  /** The player's clock (OFF-06); added by step 16 of the plan. */
+  clock: 'clock',
+} as const;
+
+/** The records that are checked against a shared schema when the file is read. */
+const RECORD_SCHEMAS: readonly (readonly [string, z.ZodType])[] = [
+  [RECORD.registration, RegistrationRecordSchema],
+  [RECORD.active, ActiveVersionSchema],
+  [RECORD.staging, StagingRecordSchema],
+  [RECORD.errors, StoredErrorsSchema],
+  [RECORD.pairing, PairingRecordSchema],
+  [RECORD.clock, ClockRecordSchema],
+];
+
+const KEEP_PREVIOUS: WriteOptions = { dropPrevious: false };
+const DROP_PREVIOUS: WriteOptions = { dropPrevious: true };
+
+export interface FileStateStoreOptions {
+  readonly log: Log;
+  /** The clock for the name of a file kept aside. */
+  readonly now?: () => Date;
+  /** HEARTBEAT_SEQ_RESERVE unless a test names another; 0 writes the file for every number. */
+  readonly heartbeatSeqReserve?: number;
+  /** For the fault tests (state-file.ts). */
+  readonly onWriteStep?: WriteStepHook;
+}
+
+function parseOrNull<S extends z.ZodType>(schema: S, value: unknown): z.infer<S> | null {
+  if (value === undefined || value === null) return null;
+  const parsed = schema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+const isSeq = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+const reservedOf = (records: StateRecords): number => {
+  const stored = records[RECORD.seqReserved];
+  return isSeq(stored) ? stored : 0;
+};
+
+/** `records` without the named ones. */
+function without(records: StateRecords, ...names: readonly string[]): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(records).filter(([name]) => !names.includes(name)));
+}
+
+export class FileStateStore implements StateStore {
+  readonly #file: StateFile;
+  readonly #log: Log;
+  readonly #reserve: number;
+  /** The records as the file holds them: each is checked against its schema when it is read. */
+  #records: StateRecords = {};
+  /** The records as text, to notice a change that changes nothing. */
+  #text = '{}';
+  /** The last heartbeat number handed out, by this process or any before it. */
+  #seqLast = 0;
+  /**
+   * Numbers up to this one may be handed out without a write: the state file and its previous
+   * generation both hold a ceiling at or above it.
+   */
+  #seqCovered = 0;
+  /**
+   * A write failed: the file holds the old state or the new one, and must be read again. That
+   * read comes from the system's cache; after a failed sync it can show a change the storage
+   * does not hold (the README says what that means for the log).
+   */
+  #unsure = false;
+  #closed = false;
+  #queue: Promise<void> = Promise.resolve();
+
+  private constructor(file: StateFile, options: FileStateStoreOptions) {
+    this.#file = file;
+    this.#log = options.log;
+    this.#reserve = options.heartbeatSeqReserve ?? HEARTBEAT_SEQ_RESERVE;
+    if (!isSeq(this.#reserve)) throw new Error('heartbeatSeqReserve must be a whole number');
+  }
+
+  /**
+   * Opens the state in `dir`, which is made if it is missing (its parent must exist). A state
+   * file that cannot be read is kept aside and logged, and the previous generation is used when
+   * there is one (state-file.ts); the store never starts empty without a log line that says why.
+   */
+  static async open(dir: string, options: FileStateStoreOptions): Promise<FileStateStore> {
+    const file = await StateFile.open(dir, {
+      log: options.log,
+      ...(options.now === undefined ? {} : { now: options.now }),
+      ...(options.onWriteStep === undefined ? {} : { onWriteStep: options.onWriteStep }),
+    });
+    const store = new FileStateStore(file, options);
+    await store.#load();
+    // Above every number a process before this one handed out; the first number asked for
+    // writes a new ceiling.
+    store.#seqLast = reservedOf(store.#records);
+    store.#seqCovered = store.#seqLast;
+
+    const unusable: string[] = [];
+    for (const [name, schema] of RECORD_SCHEMAS) {
+      const value = store.#records[name];
+      if (value === undefined || value === null || schema.safeParse(value).success) continue;
+      // The name only: a record may hold the device token.
+      options.log('state_record_unreadable', { record: name });
+      unusable.push(name);
+    }
+    if (unusable.length > 0) {
+      // The record stays in the file until a change replaces it, so every start finds it again:
+      // one copy for each distinct content of the unusable records, not one for each start.
+      const records = store.#records;
+      await file.keepCopy((kept) =>
+        unusable.every((name) => JSON.stringify(kept[name]) === JSON.stringify(records[name])),
+      );
+    }
+    return store;
+  }
+
+  /** Reads the file into memory, at start and after a failed write. */
+  async #load(): Promise<void> {
+    const loaded = await this.#file.load();
+    if (loaded.source === 'previous') {
+      // Write the recovered state back as the state file, so the next start reads it there.
+      try {
+        await this.#file.write(encodeStateFile(loaded.records), KEEP_PREVIOUS);
+      } catch (error) {
+        // A full or failing data partition must not cost the device its state: the records are
+        // in memory and still in the previous generation, so the store goes on, reads answer,
+        // and the player can free space. The next change that is written makes the state file;
+        // until one is, each start falls back the same way.
+        this.#logWriteFailed(error);
+      }
+    }
+    this.#records = loaded.records;
+    this.#text = JSON.stringify(loaded.records);
+    // Which generations hold the ceiling is not known after a failed write: the next number
+    // writes it again.
+    this.#seqCovered = this.#seqLast;
+  }
+
+  /** Runs `task` alone, after every call made before it. */
+  #alone<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.#queue.then(async () => {
+      if (this.#closed) throw new Error('the state store is closed');
+      if (this.#unsure) {
+        await this.#load();
+        this.#unsure = false;
+      }
+      return task();
+    });
+    this.#queue = result.then(
+      () => undefined,
+      () => undefined,
+    );
+    return result;
+  }
+
+  /**
+   * Replaces the records, in the file first and in memory once the file is written. A change
+   * that changes nothing is not written, unless `always` says so or the previous generation is
+   * to be dropped.
+   */
+  async #commit(
+    records: StateRecords,
+    options: WriteOptions = KEEP_PREVIOUS,
+    always = false,
+  ): Promise<void> {
+    const text = JSON.stringify(records);
+    // Nothing to write, and nothing to wear the storage for.
+    if (!always && !options.dropPrevious && text === this.#text) return;
+    try {
+      await this.#file.write(encodeStateFile(records), options);
+    } catch (error) {
+      this.#unsure = true;
+      this.#logWriteFailed(error);
+      throw error;
+    }
+    this.#records = records;
+    this.#text = text;
+  }
+
+  /** The system's error code only (ENOSPC, EIO): a message could hold a path. */
+  #logWriteFailed(error: unknown): void {
+    const code =
+      error instanceof Error && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : null;
+    this.#log('state_write_failed', {
+      error: error instanceof Error ? error.name : 'unknown',
+      code,
+    });
+  }
+
+  #get<S extends z.ZodType>(name: string, schema: S): z.infer<S> | null {
+    return parseOrNull(schema, this.#records[name]);
+  }
+
+  /** Lets the calls already made finish; every later call rejects. */
+  async close(): Promise<void> {
+    const closed = this.#queue.then(() => {
+      this.#closed = true;
+    });
+    this.#queue = closed;
+    await closed;
+  }
+
+  getRegistration(): Promise<RegistrationRecord | null> {
+    return this.#alone(async () => this.#get(RECORD.registration, RegistrationRecordSchema));
+  }
+
+  replaceRegistration(registration: RegistrationRecord): Promise<void> {
+    return this.#alone(async () => {
+      const record = RegistrationRecordSchema.parse(registration);
+      // Nothing of the registration before it stays: not a record, not the heartbeat sequence,
+      // and not the previous generation of the file. The clock is the device's, not the
+      // registration's, and stays when it is usable.
+      const clock = this.#get(RECORD.clock, ClockRecordSchema);
+      await this.#commit(
+        clock === null
+          ? { [RECORD.registration]: record }
+          : { [RECORD.registration]: record, [RECORD.clock]: clock },
+        DROP_PREVIOUS,
+      );
+      this.#seqLast = 0;
+      this.#seqCovered = 0;
+    });
+  }
+
+  markRevoked(at: string): Promise<void> {
+    return this.#alone(async () => {
+      const revokedAt = UtcTimestampSchema.parse(at);
+      const current = this.#get(RECORD.registration, RegistrationRecordSchema);
+      const rest = without(
+        this.#records,
+        RECORD.registration,
+        RECORD.active,
+        RECORD.staging,
+        RECORD.pairing,
+      );
+      const revoked: RegistrationRecord | null =
+        current === null
+          ? null
+          : { ...current, deviceToken: null, revokedAt: current.revokedAt ?? revokedAt };
+      // The previous generation still holds the credential and the content: it goes too.
+      await this.#commit(
+        revoked === null ? rest : { [RECORD.registration]: revoked, ...rest },
+        DROP_PREVIOUS,
+      );
+    });
+  }
+
+  getActive(): Promise<ActiveVersion | null> {
+    return this.#alone(async () => this.#get(RECORD.active, ActiveVersionSchema));
+  }
+
+  getStaging(): Promise<StagingRecord | null> {
+    return this.#alone(async () => this.#get(RECORD.staging, StagingRecordSchema));
+  }
+
+  putStaging(record: StagingRecord): Promise<void> {
+    return this.#alone(async () => {
+      const staging = StagingRecordSchema.parse(record);
+      await this.#commit({ ...this.#records, [RECORD.staging]: staging });
+    });
+  }
+
+  clearStaging(): Promise<void> {
+    return this.#alone(() => this.#commit(without(this.#records, RECORD.staging)));
+  }
+
+  activate(registrationId: string, manifest: Manifest, at: string): Promise<boolean> {
+    return this.#alone(async () => {
+      const active = ActiveVersionSchema.parse({ manifest, activatedAt: at });
+      const registration = this.#get(RECORD.registration, RegistrationRecordSchema);
+      if (
+        registration === null ||
+        registration.registrationId !== registrationId ||
+        registration.revokedAt !== null ||
+        registration.display.id !== active.manifest.displayId
+      ) {
+        return false;
+      }
+      // One write: either the new version is active and the staging record is gone, or nothing
+      // changed.
+      await this.#commit({ ...without(this.#records, RECORD.staging), [RECORD.active]: active });
+      return true;
+    });
+  }
+
+  nextHeartbeatSeq(nowMs: number): Promise<number> {
+    return this.#alone(async () => {
+      // A number no clock gives is refused, not followed: the sequence never goes back, so it
+      // would stay there. The route refuses the same values before they reach this.
+      if (!Number.isFinite(nowMs) || nowMs < 0 || nowMs > HEARTBEAT_NOW_MAX_MS) {
+        throw new RangeError('nowMs must be a time in milliseconds');
+      }
+      // Only a file that holds such a ceiling gets here (the clock is bounded above). Rejecting
+      // keeps the promise that no number is handed out twice; a new registration starts again.
+      if (this.#seqLast >= Number.MAX_SAFE_INTEGER) {
+        throw new RangeError('the heartbeat sequence cannot go higher');
+      }
+      // From the clock, above every number before it: still increases if the clock steps back.
+      const next = Math.max(this.#seqLast + 1, Math.floor(nowMs));
+      if (next > this.#seqCovered) {
+        // The ceiling is in the file, and in its previous generation, before the number leaves
+        // this function: the first write puts it in the file, the second writes the same
+        // records again, which makes the first the previous generation.
+        const ceiling = Math.min(next + this.#reserve, Number.MAX_SAFE_INTEGER);
+        const raised = { ...this.#records, [RECORD.seqReserved]: ceiling };
+        await this.#commit(raised, KEEP_PREVIOUS, true);
+        await this.#commit(raised, KEEP_PREVIOUS, true);
+        this.#seqCovered = ceiling;
+      }
+      this.#seqLast = next;
+      return next;
+    });
+  }
+
+  getErrors(): Promise<PlayerError[]> {
+    return this.#alone(async () => this.#get(RECORD.errors, StoredErrorsSchema) ?? []);
+  }
+
+  putErrors(errors: readonly PlayerError[]): Promise<void> {
+    return this.#alone(async () => {
+      const stored = StoredErrorsSchema.parse([...errors]);
+      await this.#commit({ ...this.#records, [RECORD.errors]: stored });
+    });
+  }
+
+  getPairing(): Promise<PairingRecord | null> {
+    return this.#alone(async () => this.#get(RECORD.pairing, PairingRecordSchema));
+  }
+
+  putPairing(record: PairingRecord): Promise<void> {
+    return this.#alone(async () => {
+      const pairing = PairingRecordSchema.parse(record);
+      await this.#commit({ ...this.#records, [RECORD.pairing]: pairing });
+    });
+  }
+
+  clearPairing(): Promise<void> {
+    return this.#alone(() => this.#commit(without(this.#records, RECORD.pairing)));
+  }
+
+  getClock(): Promise<ClockRecord | null> {
+    return this.#alone(async () => this.#get(RECORD.clock, ClockRecordSchema));
+  }
+
+  /**
+   * One write of the whole file, like any change: the player calls it rarely (at most every
+   * CLOCK_SAVE_INTERVAL_MS of apps/player-web/src/core/clock.ts, and when a server time is first
+   * accepted or moves), not at every heartbeat.
+   */
+  putClock(record: ClockRecord): Promise<void> {
+    return this.#alone(async () => {
+      const clock = ClockRecordSchema.parse(record);
+      await this.#commit({ ...this.#records, [RECORD.clock]: clock });
+    });
+  }
+
+  /**
+   * Not a method of StateStore: the device player's local reset (STATE_RESET_ROUTE). Removes
+   * every record, the heartbeat sequence and the previous generation of the file, which may hold
+   * the credential, so the next start finds no registration.
+   */
+  reset(): Promise<void> {
+    return this.#alone(async () => {
+      await this.#commit({}, DROP_PREVIOUS);
+      this.#seqLast = 0;
+      this.#seqCovered = 0;
+    });
+  }
+}

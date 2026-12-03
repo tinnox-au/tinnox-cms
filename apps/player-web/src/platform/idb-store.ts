@@ -3,11 +3,13 @@ import { deleteDB, openDB, type IDBPDatabase, type OpenDBCallbacks } from 'idb';
 import type { z } from 'zod';
 import {
   ActiveVersionSchema,
+  ClockRecordSchema,
   PairingRecordSchema,
   RegistrationRecordSchema,
   StagingRecordSchema,
   StoredErrorsSchema,
   type ActiveVersion,
+  type ClockRecord,
   type PairingRecord,
   type RegistrationRecord,
   type StagingRecord,
@@ -25,6 +27,8 @@ const KEYS = {
   seq: 'heartbeatSeq',
   errors: 'errors',
   pairing: 'pairing',
+  /** Added for OFF-06 (step 16 of the Linux player plan); a database without it reads as none. */
+  clock: 'clock',
 } as const;
 
 /** Why the open connection stopped being usable. */
@@ -121,7 +125,11 @@ export class IdbStateStore implements StateStore {
   async replaceRegistration(registration: RegistrationRecord): Promise<void> {
     const record = RegistrationRecordSchema.parse(registration);
     const tx = this.#db.transaction(KV, 'readwrite');
-    await Promise.all([tx.store.clear(), tx.store.put(record, KEYS.registration), tx.done]);
+    // The clock is the device's, not the registration's: it stays (StateStore says so).
+    const clock = parseOrNull(ClockRecordSchema, await tx.store.get(KEYS.clock));
+    const writes: Promise<unknown>[] = [tx.store.clear(), tx.store.put(record, KEYS.registration)];
+    if (clock !== null) writes.push(tx.store.put(clock, KEYS.clock));
+    await Promise.all([...writes, tx.done]);
   }
 
   async markRevoked(at: string): Promise<void> {
@@ -213,5 +221,13 @@ export class IdbStateStore implements StateStore {
 
   async clearPairing(): Promise<void> {
     await this.#db.delete(KV, KEYS.pairing);
+  }
+
+  async getClock(): Promise<ClockRecord | null> {
+    return parseOrNull(ClockRecordSchema, await this.#db.get(KV, KEYS.clock));
+  }
+
+  async putClock(record: ClockRecord): Promise<void> {
+    await this.#db.put(KV, ClockRecordSchema.parse(record), KEYS.clock);
   }
 }

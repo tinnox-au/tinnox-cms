@@ -18,16 +18,17 @@
     "14-roles.spec.ts": 7,
     "15-alerts.spec.ts": 3,
     "16-screen-delete.spec.ts": 4,
-    "17-rendering-properties.spec.ts": 8
+    "17-rendering-properties.spec.ts": 8,
+    "18-device-player.spec.ts": 2
   },
   "layout": {
     "09-review-round-2.spec.ts": 10,
     "17-rendering-properties.spec.ts": 8
   },
   "vitest": {
-    "unit": 6137,
-    "component (chromium)": 1275,
-    "integration": 1264,
-    "api-integration": 553
+    "unit": 7052,
+    "component (chromium)": 1291,
+    "integration": 1275,
+    "api-integration": 576
   }
 }

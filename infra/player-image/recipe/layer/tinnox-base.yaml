@@ -1,0 +1,39 @@
+# METABEGIN
+# X-Env-Layer-Name: tinnox-base
+# X-Env-Layer-Category: suite
+# X-Env-Layer-Desc: The TINNOX player's operating system without a desktop:
+#  Debian 13 (trixie) arm64 with the Raspberry Pi archive, kernel and
+#  firmware, as Raspberry Pi OS 64-bit is made, with NetworkManager for
+#  Ethernet and Wi-Fi as on Raspberry Pi OS. Both builds of L4 use it.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: debian-trixie-arm64-multi-minbase,
+#  rpi-debian-trixie,
+#  rpi-misc-utils,
+#  rpi-essential-base,
+#  rpi-misc-skel,
+#  systemd-min,
+#  systemd-timesyncd,
+#  network-manager,
+#  wireless-regulatory
+#
+# X-Env-VarPrefix: tinnox
+#
+# X-Env-Var-variant:
+# X-Env-Var-variant-Desc: Which build of L4 this is: test (key-only SSH)
+#  or field (no inbound port). Checked after the build by
+#  postbuild10-check-variant.
+# X-Env-Var-variant-Required: y
+# X-Env-Var-variant-Valid: keywords:test,field
+# X-Env-Var-variant-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    - wpasupplicant
+  customize-hooks:
+    # No bootloader update without a person (README.md section 13). rpisec.eepromupd: n in
+    # tinnox-common.yaml leaves the unit disabled; the mask makes an enable by anything later
+    # (the rpi-eeprom package's postinst on an upgrade) do nothing. That postinst's
+    # `deb-systemd-helper unmask` removes only a mask deb-systemd-helper made itself.
+    # rpi-eeprom-update and rpi-eeprom-config stay, for a person to run.
+    - ln -sfn /dev/null "$1/etc/systemd/system/rpi-eeprom-update.service"

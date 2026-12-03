@@ -176,6 +176,8 @@ Route numbers are kept from the first round so other documents stay valid. The t
 
 ## 6. Recommended pilot hardware combination (answers Q10)
 
+Note, 2026-12-01: where this section names mpv for video or a native Linux player, it is superseded by section 10 (DEC-36): the Linux player is the browser player in a Chromium kiosk, with a supervisor on the device.
+
 PROPOSED, based on R4 as amended by R99 C1 (NovaStar) and C3 (on-site agent or VPN baseline). Every hardware claim stays HARDWARE-DEPENDENT/UNVERIFIED until the pilot runs it.
 
 **Recommendation for Q10: three player types, in this order of preference.**
@@ -274,6 +276,8 @@ The bridge **conflicts with the B+ support-access default** (`research/round2/R2
 
 ## 8. Platform stack and running costs (PROPOSED)
 
+Note, 2026-12-01: where this section names mpv for video or a native Linux player, it is superseded by section 10 (DEC-36): the Linux player is the browser player in a Chromium kiosk, with a supervisor on the device.
+
 Licences were read from the projects' repositories. AWS Sydney and Melbourne unit prices come from the AWS machine-readable price list (VERIFIED_FULL_PAGE, files published October and November 2026). Google Cloud Sydney prices were read from cloud.google.com (VERIFIED_FULL_PAGE). Other vendors' prices came through search snippets and are THIRD PARTY. Hosting follows `research/round2/R3-au-hosting-compliance.md`.
 
 | Layer | Choice | Licence | Alternative | Reason |
@@ -347,3 +351,65 @@ The TINNOX question list from the round-2 critic (`research/round2/R99-critic.md
 - **Q23 (Q-T11):** pixel resolutions for StructuraSign and DuraBlaze, and the NovaStar model per PrecisionX size.
 
 Hardware-only unknowns, settled by the pilot (HARDWARE-DEPENDENT/UNVERIFIED): whether a Huidu card dials out through `SetSDKTcpServer` behind carrier NAT; HDMI-in on Huidu A7/A8; the CM5 EDID handshake with Huidu T901/VP and NovaStar TB60 at the native canvas; Taurus sync-mode accepted input sizes; mpv HEVC in the kiosk session on CM5; thermal behaviour in a sun-loaded Australian cabinet; RK3588 4K portrait playback and silent update with Play Protect; Huidu codec and font limits for pushed media; what HDPlayer schedules do after the HTTP API is enabled; factory-reset behaviour of a written key.
+
+## 10. Player runtime (DEC-36, decided 2026-12-01)
+
+Sections 6 and 8 were written on 2026-11-03, before any player code existed. This section records the player that exists, the runtime TINNOX chose for the dedicated players on 2026-12-01 (DEC-36), the video evidence from the first hardware test and what is still open. Where it differs from sections 6 or 8, this section is newer; they stay as the round-2 record. The steps that build the Linux player, their order and their pass conditions are in `linux-player-build-plan.md`.
+
+### 10.1 What exists today
+
+One player code base, `apps/player-web` (release 0.5.0), built two ways: the browser build (`player-web/0.5.0` in the heartbeat) and the device build for the Linux player (`player-device/0.5.0`). Both implement the player protocol (`player-protocol-v1.md`, manifest versions 1 to 5, heartbeat version 1).
+
+| Layer | Where | Runs on | Used by |
+|---|---|---|---|
+| Wire contract and message schemas | `packages/contracts` | Any JavaScript runtime | The API and both player builds |
+| Business rules, including geometry and the publish-time capability check | `packages/domain` | Any JavaScript runtime | The server and the player |
+| App renderer (clock, date, countdown, ticker, text, QR code) | `packages/app-render` | A web engine (DOM, SVG, Web Animations) | The portal preview and both player builds |
+| Player core: state machine, sync, staged and verified downloads, activation, heartbeat, playback order, time rules, zones | `apps/player-web/src/core` | Any JavaScript runtime; it reaches the device only through ports (`StateStore`, `AssetStore`, `DeviceApi`, `Clock`, `Sleep`, the presenters), and its unit tests run in Node with fakes | Both player builds |
+| Stored records, the `StateStore` and `AssetStore` interfaces, the loopback origin and the route tables of the supervisor's state and asset interfaces, and one contract test suite per interface | `packages/player-state` | Any JavaScript runtime | The player and the supervisor |
+| Platform shared by both builds: HTTP client for `/player/*`, one-tab guard, hashing and decode probes | `apps/player-web/src/platform` | A browser | Both player builds |
+| Browser storage: IndexedDB state, Cache Storage media, the service worker's offline shell | `apps/player-web/src/platform` (`selected.ts`), `apps/player-web/sw` | A browser | The browser build only |
+| Device storage: `DeviceStateStore` and `DeviceAssetStore`, which call the supervisor on the page's own origin; no service worker; an alive report every 10 seconds | `apps/player-web/src/platform` (`selected-device.ts`), built by `npm run build:device -w @tinnox/player-web` | Chromium on the device | The device build only |
+| Presenter, status screens, diagnostics | `apps/player-web/src/ui` | A browser | Both player builds |
+| Supervisor: a server on `127.0.0.1` only that serves the device build with the player's security headers, the state file (atomic writes, one writer), the media files (hashed while written, one directory per registration, free space less a reserve) and the last alive report, and refuses a foreign `Host` and any cross-origin request | `apps/player-supervisor` (its README describes each part) | Node on the device | The Linux player |
+| Device origin on the API: `/player` accepts `PLAYER_DEVICE_ORIGIN`, the device's loopback origin, as a second exact-match CORS origin | `apps/api/src/config.ts`, `apps/api/src/routes/player.ts` | Server | The Linux player |
+| Delivery-route port and registry, with one route `browser` (capability profile version 2: JPEG, PNG, MP4 with H.264, no audio, up to four zones) | `packages/delivery` | Server | Both player builds: the device pairs on the `browser` route |
+
+Not built yet (steps of the build plan): the device image, the kiosk session and its hardening (`infra/player-image/`, steps 2 to 4 and 11), the watchdog that acts on the alive report (step 12), images from CI, first-boot setup, remote player updates, the clock and the CM5 (phase 3).
+
+The server, the database and the portal do not depend on the kind of player, with these exceptions, all still true:
+- `browser` is the only route id (`packages/contracts/src/display.ts` and the `display.route` CHECK of migration 0001).
+- Uploads accept H.264 video only (`SUPPORTED_VIDEO_CODECS`), for every route. Nothing transcodes, and there are no renditions.
+- The heartbeat has one browser-shaped field, `player.storagePersisted`. The device build always sends `true`: the supervisor's files cannot be evicted.
+- The server keeps the player's version only in the sampled heartbeat history (`heartbeat_log`), not on the display. That is where `player-device/` tells the Linux player apart.
+
+**What the browser player on its own is for.** Development, automated and manual tests, demonstrations and supervised pilots. Not unattended customer sites: it does not start after a power cut, the operating system can suspend it and the browser may evict its storage (`apps/player-web/README.md`, "Browser limits"). Round 1 showed the last point on real hardware (10.3).
+
+### 10.2 The decision: option A, not option B
+
+| | **Option A: one web runtime inside native shells (decided)** | **Option B: a native player per operating system (the round-2 plan of section 8; not taken)** |
+|---|---|---|
+| Linux (Pi 5 now, CM5 later) | A Chromium kiosk in a TINNOX image loads the device build from a supervisor on the device. The supervisor, in TypeScript on Node, owns all durable state; Chromium's profile is thrown away at every start. Later: a watchdog, remote updates, the clock | A Node supervisor, Chromium for layouts and mpv for video zones |
+| Android box | A device-owner app hosting the same bundle in a WebView. Not started: no customer has asked | A Kotlin app with Media3, a WebView for layouts and its own schedule engine (backlog I2) |
+| Each protocol change (a new manifest or heartbeat version) | Written once, in the shared player code | Written once per player |
+| Main risk | Video decode in Chromium on the Pi (10.3) | Two or three implementations of the same rules drift apart |
+
+Why durable state moved out of the browser: in round 1 Chromium decided by itself whether the player's media may be evicted, and after one power cut its storage folder for the player was gone (10.3). So under option A nothing the device must keep is left to the browser, and the power-cut test (T4 of the build plan) proves the result rather than deciding the design.
+
+The round-2 effort figures (section 6: about 6 to 10 engineer-weeks for the CM5 image, 3 to 5 for the Android app) predate the player code. Most of the CM5 figure is the image, updates, signing and the kiosk session, which option A does not remove; it removes most of backlog stories F2 to F4 and I2, which the shared player code already covers (INFERRED).
+
+### 10.3 Video: what round 1 showed and what is open
+
+- The Pi 5 and CM5 have no H.264 hardware decoder; the Pi documentation puts H.264 1080p60 at about 50 to 60 % CPU (VERIFIED_FULL_PAGE). Chromium on the Pi does not use the hardware HEVC decoder (section 6). This is why DEC-22 proposed HEVC renditions and section 6 proposed mpv.
+- Round 1 (CMS-4, 26 to 28 November 2026; `hardware-test-pi5-round-1.md` section 11) ran today's browser player unchanged in Chromium on a Pi 5 8 GB. H.264 in one zone passed at every size up to 4K: at most 0.19 % dropped frames, a peak of 58.2 °C, no throttling. A 29.5-hour run dropped 0.033 % of frames, and memory in use went from 935 MB to 973 MB with no sign of creep.
+- So under option A video plays in Chromium as H.264, and DEC-22 (HEVC renditions) is on hold.
+- Open: two, three and four video zones (test T1 of the build plan, which records the largest layout that passes if it fails); the CM5 itself; heat in a cabinet; video of several hundred megabytes read through the supervisor (T4's soak). mpv for video zones, or playing video from a file address, comes back only if T1 fails or a customer needs 4K or HEVC on the CM5 (phase 4 of the plan).
+
+### 10.4 Still open
+
+- The device image and everything on it (phase 1 and steps 11 and 12 of the build plan); all statements about Raspberry Pi OS Lite, the kiosk compositor and image tools are unverified until step 2.
+- The Pi's power-on after a cut (CMS-44, test T2), and 20 power cuts with no network (T4).
+- The CM5 with eMMC, its clock battery and the handshake with an LED sender (step 17), ordered as DEC-36 L5 says.
+- Player updates without a visit, signed (step 15); the control matrix's row on signed executables and updates becomes relevant then.
+- The device token and media are not encrypted at rest (RES-104 in `security/controls.json`); a stolen device keeps its last content until it reconnects and is revoked.
+- A heartbeat version 2 (platform, version, temperature, throttling) and a delivery route of the device's own, with its migration; the Android shell; device commands. Each has its own plan (phase 4).

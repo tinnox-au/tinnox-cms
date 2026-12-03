@@ -1,0 +1,22 @@
+[Unit]
+Description=Grow the TINNOX data partition to the end of its disk
+Documentation=file:/usr/libexec/tinnox/grow-data-partition
+# Early boot, before /data is mounted. It is not ordered against the check of /data's file
+# system (that unit is named after the per-build PARTUUID): the check reads the file system,
+# growpart only rewrites the partition's entry in the table, and the file system grows only
+# once mounted. If this fails, /data is still mounted, at the size it had.
+DefaultDependencies=no
+Before=data.mount local-fs.target shutdown.target
+After=systemd-udevd.service
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# growpart writes temporary files; this early the root may still be read-only and /tmp is
+# not yet mounted.
+Environment=TMPDIR=/run
+ExecStart=/usr/libexec/tinnox/grow-data-partition
+
+[Install]
+WantedBy=data.mount

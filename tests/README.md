@@ -165,6 +165,21 @@ own tests are `apps/api/test/display-delete.integration.test.ts`; `cross-org.tes
 `audit-failure.test.ts`, `roles-matrix.test.ts` and `pairing-and-credentials.test.ts` gained
 its cases, and the database's are `packages/db/test/migration-0017.integration.test.ts`.
 
+The Linux device player (`docs/linux-player-build-plan.md`, step 9) added
+`e2e/18-device-player.spec.ts`: it builds the device player (`npm run build:device`), starts a real
+supervisor process (`apps/player-supervisor`) that serves it on `DEVICE_URL`
+(`http://127.0.0.1:5175`, `e2e/support/urls.ts`) over a temporary data directory, pairs, publishes
+and plays, and checks that the browser keeps no database, cache or service worker and that the
+media and the state are the supervisor's files. Then it stops the supervisor, the browser context
+and the API, starts the supervisor and a fresh context again with the API still down, and checks
+that the screen is still paired and playing; the API is started again at the end.
+`support/device.ts` builds and starts both; the e2e API takes the device origin as
+`PLAYER_DEVICE_ORIGIN` (`e2eApiEnvironment`). The supervisor's log goes to `tests/.run/supervisor.log`.
+That setting is in `fixedApiSettings` (`support/stack.ts`), so every spec now runs the API with it
+set, not only this one. The API with it unset, as on `main`, is covered by the integration tests:
+`integration/session-csrf.test.ts` and the unconfigured app of
+`apps/api/test/player-device-origin.integration.test.ts`.
+
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
 service and is run by the stackless layout config as well as the full suite. Every method of
@@ -308,7 +323,7 @@ against the `"layout"` counts.
 
 ### Review dates
 
-Manual and e2e-only controls and residuals without a guard have a `reviewBy` date, at most 90 days ahead (D26). `npm run check:controls` fails the day after a date passes (the UTC day, as CI counts), on every branch at once, whatever the change. From 30 days before, it prints each date that falls due with its entries, without failing, and in CI writes them as a warning annotation and a section of the quality job's summary. Many entries share one date, so read the warning when it appears: the owner reviews each entry (decides again whether a residual stays, verifies a manual control again, finds a passing browser run for an e2e-only one) and sets a new date at most 90 days ahead, or gives the residual a guard test, which needs no date. A residual that adoption plan section 7 still lists as undecided (its `acceptedBy` says "open: plan section 7 item N") keeps its `reviewBy` beside its guard, so that it comes back to its owner: when that date passes, decide again and set a new one; do not delete it, which would hide the open marking. The check does not yet require this, so keep it by hand. The register's `about` text names the first review date, and the check keeps it true.
+Manual and e2e-only controls and residuals without a guard have a `reviewBy` date, at most 90 days ahead (D26). `npm run check:controls` fails the day after a date passes (the UTC day, as CI counts), on every branch at once, whatever the change. From 30 days before, it prints each date that falls due with its entries, without failing, and in CI writes them as a warning annotation and a section of the quality job's summary. The reviews are staggered. For each date in the warning, the owner reviews each entry (decides again whether a residual stays, verifies a manual control again, finds a passing browser run for an e2e-only one) and sets a new date at most 90 days ahead, or gives the residual a guard test, which needs no date. A residual that adoption plan section 7 still lists as undecided (its `acceptedBy` says "open: plan section 7 item N") keeps its `reviewBy` beside its guard, so that it comes back to its owner: when that date passes, decide again and set a new one; do not delete it, which would hide the open marking. The check does not yet require this, so keep it by hand. The register's `about` text names the first review date, and the check keeps it true.
 
 ## End-to-end in CI
 

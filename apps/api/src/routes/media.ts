@@ -21,7 +21,14 @@ import {
   type MediaUploadResponse,
   type MediaUsageResponse,
 } from '@tinnox/contracts';
-import { readOrg, settle, withCountedLimit, type Change, type OrgReadTx } from '@tinnox/db';
+import {
+  readOrg,
+  settle,
+  unaudited,
+  withCountedLimit,
+  type Change,
+  type OrgReadTx,
+} from '@tinnox/db';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { abandonBody, changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
 import { recordRefusal } from '../auth/refusal.ts';
@@ -33,7 +40,7 @@ import { MEDIA_COLUMNS, toMediaDto, usedBytes, type MediaRow } from '../media/ro
 import { serveObject } from '../media/serve.ts';
 import { sniffMediaType } from '../media/sniff.ts';
 import { displayNameFromUpload } from '../media/upload-name.ts';
-import { replaceTags, UNKNOWN_TAG } from '../tags.ts';
+import { updateTags, UNKNOWN_TAG } from '../tags.ts';
 
 /** The folder or a tag of a media change was deleted between the check and the write. */
 const FOLDER_OR_TAG_GONE = {
@@ -409,10 +416,16 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
             [id, patch.availableFrom, patch.availableUntil ?? null],
           );
         }
-        if (patch.tagIds !== undefined) await replaceTags(tx, 'media', id, patch.tagIds);
+        const tags = patch.tagIds ?? patch.tagChanges;
+        const tagsChanged = tags !== undefined && (await updateTags(tx, 'media', id, tags));
 
         const row = await loadMediaRow(tx, id);
         if (row === null) throw new Error('updated media item is not visible');
+        // A patch of tags alone that changed no tag wrote no row: nothing to audit.
+        const onlyTags = Object.keys(patch).every((k) => k === 'tagIds' || k === 'tagChanges');
+        if (onlyTags && !tagsChanged) {
+          return { value: toMediaDto(row), audit: unaudited('nothing_changed') };
+        }
         return {
           value: toMediaDto(row),
           audit: {

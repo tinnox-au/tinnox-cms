@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 48
+next_id: 49
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -42,6 +42,7 @@ None.
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | proposed | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | proposed | - | 26 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
+| CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | proposed | - | 2 Dec |
 
 ## To do
 
@@ -90,7 +91,6 @@ None.
 | CMS-7 | 18 Nov | Backup check: pass valid databases with no publications, fail only empty ones, add an automated test | #21 |
 | CMS-5 | 18 Nov | Backend review round 1: decide and fix the two medium findings (CX-01 audit with credential changes, CU-01 backup check with apps) | #19 |
 | CMS-2 | 18 Nov | Layouts (stage B): split a screen into zones, each with its own content | #25 |
-| CMS-1 | 17 Nov | Schedules (stage B slice 3): choose which playlist a screen shows by day and time | #13 |
 
 ## Parked
 
@@ -101,11 +101,6 @@ None.
 None.
 
 ## Cards
-
-### CMS-1
-
-**Evidence**
-Merged 17 Nov; CI green (lint, types, unit, component, integration 314, secret scan); full browser suite 100/100 before the merge with main
 
 ### CMS-2
 
@@ -401,3 +396,6 @@ from: CMS-33
 
 **Evidence**
 Pull request 70 merged with every CI check green, End-to-end included; the new scans run in the component suite and what stays unscanned is in RES-93
+
+### CMS-48
+from: CMS-42

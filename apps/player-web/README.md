@@ -20,13 +20,16 @@ From the repository root (dependencies are already installed by `npm ci`):
 |---|---|
 | `npm run dev -w @tinnox/player-web` | Vite development server on `127.0.0.1:5174`. **No service worker**, so no offline reload. |
 | `npm run build -w @tinnox/player-web` | Production build into `apps/player-web/dist`, including `sw.js`. |
+| `npm run build:device -w @tinnox/player-web` | The Linux device's build into `apps/player-web/dist-device` (below, "The device build"). |
 | `npm run preview -w @tinnox/player-web` | Serves the build on `127.0.0.1:5174`. Use this to test offline reload. |
 | `npm run typecheck -w @tinnox/player-web` | Type check the page and the service worker. |
 | `npx vitest run --project unit apps/player-web` | Unit tests of this app only. |
 
 Open the player as **`http://localhost:5174`**, not `http://127.0.0.1:5174`: the API
-allows exactly one CORS origin (`PLAYER_ORIGIN` in `.env`, default
-`http://localhost:5174`).
+allows the browser player exactly one CORS origin (`PLAYER_ORIGIN` in `.env`, default
+`http://localhost:5174`). The only other origin it can allow is the Linux device's
+loopback origin, and only when `PLAYER_DEVICE_ORIGIN` is set
+(`docs/linux-player-build-plan.md`, section 2.5).
 
 ### API address
 
@@ -103,7 +106,7 @@ response is lost, or the registration cannot be stored, the player starts a new 
 
 | Where | What | Notes |
 |---|---|---|
-| IndexedDB `tinnox-player`, store `kv` | `registration` (ids, display, device token), `activeVersion`, `stagingVersion`, `heartbeatSeq`, `errors`, `pairing` | Every record is validated with a zod schema when read; a record that does not match is treated as absent. |
+| IndexedDB `tinnox-player`, store `kv` | `registration` (ids, display, device token), `activeVersion`, `stagingVersion`, `heartbeatSeq`, `errors`, `pairing`, `clock` (the last known good time and the server clock offset, see "Clock and time rules") | Every record is validated with a zod schema when read; a record that does not match is treated as absent. |
 | Cache Storage `tinnox-media-v1:<orgId>:<registrationId>` | Media bytes, one entry per SHA-256 | Written by the page only after length and digest are verified. Keys are synthetic same-origin URLs that are never requested from the network. |
 | Cache Storage `tinnox-player-shell-<build hash>` | `index.html`, script, stylesheet | Written by the service worker. No customer content. |
 
@@ -115,6 +118,40 @@ not a guarantee.
 The device token is readable by any script running on the player origin. That is why the
 player is on its own origin, loads no third-party code, has a strict CSP and never
 builds HTML from strings.
+
+### The device build
+
+`VITE_PLAYER_PLATFORM=device` (`npm run build:device`; the root `npm run build` makes both)
+builds the same player for the Linux device of `docs/linux-player-build-plan.md` (step 9) into
+`dist-device`. The device's supervisor (`apps/player-supervisor`) serves it on its loopback origin
+and keeps everything durable; the browser profile holds nothing.
+
+- **Where it differs.** Only in the platform (`src/platform/platform.ts`), which the build picks:
+  `src/platform/selected.ts` is the browser's (IndexedDB, Cache Storage, service worker), and the
+  device build loads `src/platform/selected-device.ts` in its place (`platformPlugin` of
+  `build/shell-plugin.mjs`). The state is `DeviceStateStore` and the media `DeviceAssetStore`,
+  which call the supervisor's state and asset interfaces on the page's own origin through
+  `LocalTransport` (`src/platform/local-transport.ts`, a file of `TRANSPORT_FILES` in
+  `eslint.config.js`), from the route tables of `@tinnox/player-state`.
+- **What it does not do.** It registers no service worker, opens no IndexedDB and no Cache
+  Storage, and never falls back to them. When the supervisor cannot be reached at start, or its
+  first read (the registration) fails, the player shows "The player cannot reach its storage on
+  this device", with whether the supervisor did not answer or answered in a way the player does
+  not understand, and tries again every five seconds. The purge of other registrations' media,
+  the purge at pairing and the local reset go through the supervisor. The reset calls
+  `POST /local/state/reset` first, which removes the credential, and removes the media after it:
+  the page reloads after four seconds whether the reset has finished or not.
+- **The heartbeat.** `storagePersisted` is `true` (the supervisor's files cannot be evicted) and
+  the version is `player-device/<release>` instead of `player-web/<release>`, which tells the
+  two apart in `heartbeat_log`.
+- **Alive.** Every 10 seconds the page sends `POST /local/alive` with its phase; the supervisor
+  shows the last report in `GET /local/health`. While a fatal screen is up, or after start-up
+  failed, the page sends nothing, so that the watchdog (step 12 of the plan) restarts it.
+- **The proof that each build holds only its own platform.** The build fails when the browser
+  bundle holds a device module or the device bundle an IndexedDB, Cache Storage or service worker
+  module (`assertPlatformModules`, `build/shell-plugin.mjs`), and `src/build-checks.test.ts`
+  builds both and checks that the browser build is the same, byte for byte, with the flag unset
+  or set to `browser`.
 
 ### Sync and update
 
@@ -186,9 +223,15 @@ state cannot be read, nothing is deleted.
 Since `player-web/0.2.0` the player accepts manifest v1 and v2 (`docs/player-protocol-v1.md`
 §5). A stored v1 record still loads after the upgrade.
 
-The clock used for time rules is `Date.now()` plus an offset: `serverTime` of each
-heartbeat reply minus the local time when it arrived, 0 until the first reply. Round-trip
-time is ignored. `core/time-rules.ts` (pure) turns that time into the wall clock of the
+The clock used for time rules is `core/clock.ts` (since step 16 of
+`docs/linux-player-build-plan.md`, acceptance test OFF-06): `Date.now()` plus an offset
+(`serverTime` of an accepted heartbeat reply minus the local time when it arrived;
+round-trip time is ignored), measured again at every accepted reply. A reply is accepted
+only when it agrees with the one before it, so one wrong reply moves nothing. Before any
+reply is accepted, the clock reads the later of the device clock (plus the stored offset
+when it is at most 5 minutes) and a floor, the last known good time carried forward by the
+monotonic clock; a device clock outside 2026 to 2100 is not used. Within a run the clock
+never steps back by 30 s or less. `core/time-rules.ts` (pure) turns that time into the wall clock of the
 manifest's `timeZone` (one `Intl.DateTimeFormat` per zone) and decides which items may play:
 
 - v1: every item.
@@ -202,11 +245,21 @@ manifest's `timeZone` (one `Intl.DateTimeFormat` per zone) and decides which ite
 The rules are checked at item boundaries, so an item can run past an edge by its own
 length (v1 to v3; a v4 manifest is checked on the minute, see "Schedules" below); with
 nothing playable the loop looks again every `idleRecheckMs`. Diagnostics show
-"Time zone", "Local time there", "Clock offset", "Schedule picks" and "Rotation".
+"Time zone", "Local time there", "Clock" (trusted server time, or estimated from the last
+known good time or from the device clock), "Clock offset", "Last known good time",
+"Corrected at first server time", "Schedule picks" and "Rotation".
 
 The same corrected clock drives the Clock, Date and Countdown apps (manifest v3). The
-offset is kept only in memory: while the page runs offline the last offset is used, and
-after a reload without network the device clock is used until the first heartbeat reply.
+floor and the offset are stored in the `clock` record (in the browser, IndexedDB; on the
+device, the supervisor's state file) when a reply is first accepted, when the offset moves
+by more than 30 s, otherwise every 15 minutes while the page runs, and, best effort, when
+the page is hidden or unloaded. A restart whose stored record already matches writes nothing
+at the first reply. After a reload
+without network and with a clock that went back (a device without a clock battery after a
+power cut), the clock starts from the stored floor, not from the device clock: it lags the
+true time by however long the device was off, and corrects when replies come. A clock that
+is ahead is believed until then. The rules, the bounds and the reasons are at the top of
+`core/clock.ts`.
 
 ### Schedules (manifest v4)
 
@@ -565,8 +618,11 @@ both reset paths; replacement of an expired code. That run is evidence that thes
 work in one browser on one day. It was not run against the real API, and it is not
 repeated by CI until the Playwright tests exist.
 
-No long-running soak has been done. "Can run for days" is a design property (bounded
-state, released resources) that has not been measured.
+One soak has been run by hand: round 1 on a Raspberry Pi 5 ran this player for 29.5 hours
+with 0.033 % dropped frames and no memory creep (26 to 28 November 2026;
+`docs/hardware-test-pi5-round-1.md`, section 11). "Can run for weeks" is still a design
+property (bounded state, released resources) that has not been measured; the 30-day run is
+test T5 of `docs/linux-player-build-plan.md`.
 
 ## Browser limits
 
@@ -616,4 +672,6 @@ These are properties of running in a browser. None of them is solved here.
 
 A dedicated player (the later HDMI route in `docs/prototype-m0.md` section 8) is where
 start on boot, process supervision, guaranteed storage and display power control belong.
-Nothing in this app should be read as providing them.
+Nothing in this app should be read as providing them. For the Linux player that is the
+device image and the supervisor of DEC-36 (`docs/linux-player-build-plan.md`); the device
+build above is this app's part of it.

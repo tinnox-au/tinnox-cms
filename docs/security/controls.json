@@ -633,7 +633,7 @@
         "file": "apps/portal/src/features/media/library/useUploadQueue.test.tsx",
         "title": "the upload queue (UTX-04, D21)"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -644,7 +644,7 @@
       "acceptedBy": "the PR 29 review (deferred to the screen-reader pass)",
       "acceptedOn": "2026-11-19",
       "source": "docs/reviews/2026-11-19-pr29-review/README.md:24",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -662,7 +662,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -679,7 +679,7 @@
       "threats": [
         "T11"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -693,7 +693,7 @@
       "threats": [
         "T14"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -714,7 +714,7 @@
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "equal catalogue/grants.json, privilege by privilege (AG-1.6, AG-1.18, SCR-27)"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -731,7 +731,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -748,7 +748,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -765,7 +765,7 @@
       "threats": [
         "T11"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -803,7 +803,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -814,7 +814,7 @@
       "acceptedBy": "the stage C review (a known residual)",
       "acceptedOn": "2026-11-20",
       "source": "docs/reviews/2026-11-20-stage-c-review/README.md:79",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -868,7 +868,7 @@
       "controls": [
         "B17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -883,7 +883,7 @@
         "file": "apps/portal/src/hooks/useNewerBuild.test.tsx",
         "title": "useNewerBuild (EAX-10)"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -894,7 +894,7 @@
       "acceptedBy": "Michael (round 8 outcome)",
       "acceptedOn": "2026-11-21",
       "source": "docs/reviews/2026-11-21-email-alerts-round-8/README.md:65",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-03-01"
     },
     {
       "findings": [
@@ -915,7 +915,7 @@
         "file": "packages/db/src/audit-debt-guard.test.ts",
         "title": "let through only the shape of the writes step 20 kept unaudited as built (open on CMS-36, RES-01)"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -925,7 +925,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:254",
+      "source": "apps/api/src/routes/player.ts:262",
       "controls": [
         "B11",
         "B5"
@@ -934,7 +934,7 @@
         "T12",
         "T15"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -971,7 +971,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -981,14 +981,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:587",
+      "source": "eslint.config.js:594",
       "controls": [
         "B4"
       ],
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1022,7 +1022,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1039,7 +1039,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1056,7 +1056,7 @@
       "threats": [
         "T8"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1073,7 +1073,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1090,7 +1090,7 @@
       "threats": [
         "T16"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1104,7 +1104,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1118,7 +1118,7 @@
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1135,7 +1135,7 @@
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1145,14 +1145,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2440",
+      "source": "eslint.config.js:2534",
       "controls": [
         "B16"
       ],
       "threats": [
         "T17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1162,14 +1162,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2437",
+      "source": "eslint.config.js:2531",
       "controls": [
         "B4"
       ],
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1179,14 +1179,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1252",
+      "source": "eslint.config.js:1259",
       "controls": [
         "B3"
       ],
       "threats": [
         "T16"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1203,7 +1203,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1213,8 +1213,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:762",
-      "reviewBy": "2027-02-26"
+      "source": "eslint.config.js:769",
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1224,8 +1224,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:794",
-      "reviewBy": "2027-02-26"
+      "source": "eslint.config.js:801",
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1235,7 +1235,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1131",
+      "source": "eslint.config.js:1138",
       "controls": [
         "B4",
         "B16"
@@ -1244,7 +1244,7 @@
         "T2",
         "T17"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1254,14 +1254,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1139",
+      "source": "eslint.config.js:1146",
       "controls": [
         "B4"
       ],
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1271,14 +1271,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1136",
+      "source": "eslint.config.js:1143",
       "controls": [
         "B4"
       ],
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1288,14 +1288,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1186",
+      "source": "eslint.config.js:1193",
       "controls": [
         "B4"
       ],
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1305,14 +1305,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1069",
+      "source": "eslint.config.js:1076",
       "controls": [
         "B11"
       ],
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1322,11 +1322,11 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1091",
+      "source": "eslint.config.js:1098",
       "threats": [
         "T4"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1336,14 +1336,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1003",
+      "source": "eslint.config.js:1010",
       "controls": [
         "B4"
       ],
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1353,8 +1353,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:325",
-      "reviewBy": "2027-02-26"
+      "source": "eslint.config.js:332",
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1364,8 +1364,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:551",
-      "reviewBy": "2027-02-26"
+      "source": "apps/api/src/auth/permissions.ts:552",
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1376,7 +1376,7 @@
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
       "source": "packages/db/test/catalogue/never-mapped.ts:13",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1404,7 +1404,7 @@
       "controls": [
         "B11"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1414,7 +1414,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:599",
+      "source": "apps/api/src/routes/player.ts:607",
       "controls": [
         "B4",
         "B7"
@@ -1423,7 +1423,7 @@
         "T2",
         "T4"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1440,7 +1440,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1450,7 +1450,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:460",
+      "source": "apps/api/src/routes/auth.ts:461",
       "controls": [
         "S24",
         "B2.2"
@@ -1458,7 +1458,7 @@
       "threats": [
         "T10"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1473,7 +1473,7 @@
         "file": "packages/domain/src/schedule.property.test.ts",
         "title": "unknown zone: a schedule that needs version 4 is planned, then buildManifest throws (RES-36)"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1543,7 +1543,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1592",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1601",
       "controls": [
         "B2.2"
       ],
@@ -1551,29 +1551,7 @@
         "file": "apps/api/test/commit-outcome.integration.test.ts",
         "title": "pins: a request whose session row is held past lock_timeout at the session lookup answers 500 internal_error, before the route runs (RES-40)"
       },
-      "reviewBy": "2027-02-26"
-    },
-    {
-      "findings": [
-        "RES-41"
-      ],
-      "reason": "Sign-out clears the cookie before its transaction, so the retry its 503 invites answers 401 and the session stays live until it idles out or is ended another way. Michael decides (SEC-6 of the group D review).",
-      "owner": "Michael",
-      "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
-      "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1551",
-      "controls": [
-        "B2.2",
-        "S24"
-      ],
-      "threats": [
-        "T10"
-      ],
-      "guard": {
-        "file": "apps/api/test/commit-outcome.integration.test.ts",
-        "title": "a lock timeout, and the fallback times out too: 503 service_unavailable with retry-after 2, as every other write answers a lock timeout; the session is still live and the log line says it may be (RES-41)"
-      },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1642,7 +1620,7 @@
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
       "source": "apps/api/test/races.integration.test.ts:1160",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1652,11 +1630,11 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:532",
+      "source": "apps/api/src/routes/media.ts:545",
       "controls": [
         "B7"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1666,8 +1644,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:278",
-      "reviewBy": "2027-02-26"
+      "source": "eslint.config.js:285",
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1677,8 +1655,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2323",
-      "reviewBy": "2027-02-26"
+      "source": "eslint.config.js:2417",
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1692,7 +1670,7 @@
       "threats": [
         "T7"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1709,7 +1687,7 @@
       "threats": [
         "T1"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1726,7 +1704,7 @@
       "threats": [
         "T13"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1741,7 +1719,7 @@
         "file": "scripts/lib/a11y-rules.test.ts",
         "title": "lists the rules axe could not decide with the first node of each, without failing (RES-52)"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1755,7 +1733,7 @@
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1765,11 +1743,11 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 26",
       "acceptedOn": "2026-11-30",
-      "source": "apps/api/src/routes/displays.ts:310",
+      "source": "apps/api/src/routes/displays.ts:311",
       "controls": [
         "B11"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -1784,7 +1762,7 @@
         "file": "apps/portal/src/draftSaves.test.tsx",
         "title": "EAX-07, D24 (BEH-1, RES-56): once `saved` has moved under the unsaved draft, a PATCH still sends only what its change touched"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1799,7 +1777,7 @@
         "file": "apps/portal/src/hooks/useDraftSave.test.tsx",
         "title": "BEH-2, RES-57: the re-read after a lost answer fails: nothing is recognised, and the next save still names the version it was edited from"
       },
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1824,7 +1802,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/hooks/useReread.ts:11",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1835,7 +1813,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6; open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/lib/writeFailure.ts:193",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1860,7 +1838,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/ui/Truncate.tsx:30",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1874,7 +1852,7 @@
       "controls": [
         "B9.2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1885,7 +1863,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "tests/e2e/17-rendering-properties.spec.ts:121",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1899,7 +1877,7 @@
       "threats": [
         "T15"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1910,7 +1888,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/lib/patchOf.ts:17",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -1921,7 +1899,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/eslint-rules/no-write-outside-draft-save.ts:22",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1932,7 +1910,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/eslint-rules/write-error-notice.ts:32",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1943,7 +1921,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/eslint-rules/no-read-in-effect.ts:23",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1953,8 +1931,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1551",
-      "reviewBy": "2027-02-26"
+      "source": "eslint.config.js:1558",
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1964,14 +1942,14 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:162",
+      "source": "eslint.config.js:167",
       "controls": [
         "B9.2"
       ],
       "threats": [
         "T15"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1981,11 +1959,11 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1517",
+      "source": "eslint.config.js:1524",
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -1995,8 +1973,8 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1444",
-      "reviewBy": "2027-02-26"
+      "source": "eslint.config.js:1451",
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2007,7 +1985,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.ts:22",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2018,7 +1996,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/dialogs.a11y.test.tsx:121",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2029,7 +2007,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/draftSaves.test-support.tsx:184",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2040,7 +2018,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/lib/guidance.test.ts:59",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2051,7 +2029,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/viewerTexts.test.tsx:189",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2062,7 +2040,7 @@
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.test.ts:338",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2076,7 +2054,7 @@
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2093,7 +2071,7 @@
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2104,7 +2082,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "scripts/lib/provision.ts:426",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2114,14 +2092,14 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/errors.ts:42",
+      "source": "apps/api/src/errors.ts:43",
       "controls": [
         "B4"
       ],
       "threats": [
         "T2"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2132,7 +2110,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "packages/contracts/src/responses.ts:14",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2143,7 +2121,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "packages/contracts/src/errors.ts:59",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2154,7 +2132,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
       "source": "apps/api/test/response-contract.ts:113",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2164,11 +2142,11 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/errors.ts:244",
+      "source": "apps/api/src/errors.ts:253",
       "threats": [
         "T12"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2178,11 +2156,11 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:257",
+      "source": "apps/api/src/auth/permissions.ts:258",
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2192,11 +2170,11 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:257",
+      "source": "apps/api/src/auth/permissions.ts:258",
       "controls": [
         "B16"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2207,7 +2185,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-29, from group D)",
       "acceptedOn": "2026-11-29",
       "source": "packages/domain/src/schedule.test-support.ts:2",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2224,7 +2202,7 @@
       "threats": [
         "T1"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-15"
     },
     {
       "findings": [
@@ -2235,7 +2213,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/pages.a11y.test.tsx:14",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2249,7 +2227,7 @@
       "threats": [
         "T15"
       ],
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2260,7 +2238,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.ts:23",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
     },
     {
       "findings": [
@@ -2271,7 +2249,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/api/servedBuild.ts:4",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2282,7 +2260,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/features/users/UsersPage.tsx:580",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2293,7 +2271,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/ui/Avatar.tsx:18",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2304,7 +2282,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review); open: plan section 7 item 28",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/features/push/PushContext.tsx:51",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2315,7 +2293,7 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "apps/portal/src/pageScans.test-support.tsx:399",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-19"
     },
     {
       "findings": [
@@ -2326,7 +2304,24 @@
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
       "source": "scripts/lib/stylesheet-scan.test.ts:350",
-      "reviewBy": "2027-02-26"
+      "reviewBy": "2027-02-24"
+    },
+    {
+      "findings": [
+        "RES-104"
+      ],
+      "reason": "The Linux device player keeps its device token (in the supervisor's state file) and its media (in files on the data partition) unencrypted at rest: they are readable by the supervisor's user only, but the Pi has no hardware key store, so whoever holds the device or its card can copy them, and a stolen device keeps its last content until it reconnects and is revoked. Encryption at rest, a limit on days offline and wiping a revoked device are phase 4 of the plan.",
+      "owner": "Michael",
+      "acceptedBy": "DEC-36 in docs/decisions-2026-11.md (DECIDED by Michael on 2026-12-01; its Open list names this residual) and docs/linux-player-build-plan.md section 2.4",
+      "acceptedOn": "2026-12-01",
+      "source": "docs/linux-player-build-plan.md:96",
+      "controls": [
+        "B6"
+      ],
+      "threats": [
+        "T8"
+      ],
+      "reviewBy": "2027-02-19"
     }
   ]
 }

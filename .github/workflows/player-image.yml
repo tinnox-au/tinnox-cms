@@ -1,0 +1,159 @@
+# Builds the Raspberry Pi player images (infra/player-image/, step 13 of
+# docs/linux-player-build-plan.md) and publishes them as the files of a GitHub release.
+# Everything but checkout, the artifact steps and the release call is infra/player-image/ci.sh,
+# which runs the same on a Mac: `infra/player-image/ci.sh check` is this pull-request job
+# (infra/player-image/README.md, section 12).
+#
+# - A pull request that changes the recipe or this file builds both builds of L4, checks them,
+#   and packages them exactly as a release would: compressed, checksummed, listed, with notes.
+#   It keeps only the description (manifests, inspections, checksums, notes) for 7 days and
+#   publishes no image. The test build gets a key made in the job whose private half is deleted
+#   before the build, so nobody can log in to it. No secret, no variable and no write
+#   permission, so a pull request from a fork runs the same and reaches nothing.
+#   Step 11 adds the supervisor (apps/player-supervisor/) and the player's device bundle to the
+#   paths below when they enter the image.
+# - Actions > Player image > Run workflow runs the same check on any branch, and publishes nothing.
+# - A tag player-image-v<version> (the owner's to push) builds the field image, and the test
+#   image only when the variable PLAYER_IMAGE_TEST_PUBKEY of the deployment environment
+#   player-image-release holds one SSH public key line, the key that may log in to it. A public
+#   key is not a secret; which key it is, and whether a test image is built at all, is the
+#   owner's choice. Once the owner has set the environment's required reviewer (README section
+#   12.2; until then GitHub creates it unprotected and nothing waits), the build waits there for
+#   that approval. It refuses a commit that is not on main. A second job, the only one with a
+#   write permission, creates a draft release with gh and the job's own token; the owner
+#   publishes it after checking it and booting the image (T3). The build job runs privileged
+#   Docker and downloads packages, so it holds no write token. These checks live in the tagged
+#   commit's own copy of this file, so the controls that hold are outside git: the tag ruleset
+#   and the environment's reviewer and tag policy (infra/player-image/README.md, section 12.2).
+# - The repository is public, and so are release files and these artifacts. No image, key or
+#   Wi-Fi profile is in git, and no image from here has a Wi-Fi profile. Nothing is signed: the
+#   factory image is unsigned.
+# - The runners are arm64, like the Pi, so the build is native (as rpi-image-gen's own CI).
+name: Player image
+
+on:
+  pull_request:
+    paths:
+      - 'infra/player-image/**'
+      - '.github/workflows/player-image.yml'
+  push:
+    tags:
+      - 'player-image-v*'
+  workflow_dispatch:
+
+permissions: {}
+
+# One run per event and pull request, branch or tag, the newest winning; a tag's push run is
+# never cancelled, and a run by hand on a tag is in a group of its own, so it cannot cancel it.
+concurrency:
+  group: player-image-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+jobs:
+  check:
+    name: Build both images and package them (dry run)
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, check and package both images
+        run: infra/player-image/ci.sh check
+        env:
+          # A pull request's checkout is GitHub's merge of it into its base; the notes name the head.
+          TINNOX_CHECK_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+      # The images stay on the runner. What is kept names the throwaway key by its fingerprint
+      # only, and holds no image.
+      - name: Keep the description (manifests, inspections, checksums, notes)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: player-image-description-${{ github.run_attempt }}
+          path: infra/player-image/out/ci/metadata/
+          retention-days: 7
+          if-no-files-found: warn
+
+  build-release:
+    name: Build the release images
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/player-image-v') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    # Once the environment has its required reviewer (README section 12.2), the owner approves
+    # the run here before anything of the tag runs, and the test key, a variable of this
+    # environment, is used only after that approval. Until then nothing waits.
+    environment: player-image-release
+    permissions:
+      contents: read
+    env:
+      TINNOX_RELEASE_TAG: ${{ github.ref_name }}
+      TINNOX_RELEASE_PUBKEY: ${{ vars.PLAYER_IMAGE_TEST_PUBKEY }}
+    steps:
+      # The whole history and origin/main, so ci.sh can refuse a commit that is not on main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # ci.sh refuses a tag that is not on the checked-out commit, a commit not on origin/main
+      # and a changed tree.
+      - name: Build, check and package the images
+        run: infra/player-image/ci.sh release
+      # Handed to the release job only; one day, since the release holds the same files.
+      - name: Hand the release files to the release job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: player-image-release
+          path: |
+            infra/player-image/out/ci/release/
+            infra/player-image/out/ci/notes.md
+          retention-days: 1
+          if-no-files-found: error
+
+  release:
+    name: Publish the release (as a draft)
+    needs: build-release
+    # The same condition as build-release, so this job never runs without it, whatever is
+    # later added to it.
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/player-image-v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: player-image-release
+          path: dist
+      # Written once: a second run for a tag that has a release, a draft included, fails here.
+      # The tag must still name the commit build-release built: one moved since is refused.
+      # A draft is not public; the owner publishes it after T3. --latest=false keeps a device
+      # image from becoming the repository's "latest" release.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::the tag $TAG now names $tagged, not the built commit $GITHUB_SHA"
+            exit 1
+          fi
+          # Listed first, so a failing gh stops the step (bash -e) instead of reading as no release.
+          existing=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq '.[].tagName')
+          if printf '%s\n' "$existing" | grep -qxF -- "$TAG"; then
+            echo "::error::the tag $TAG already has a release (perhaps a draft)"
+            exit 1
+          fi
+          cd dist
+          ls -l release
+          gh release create "$TAG" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --latest=false \
+            --title "Player image $TAG" \
+            --notes-file notes.md

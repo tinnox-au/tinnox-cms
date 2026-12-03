@@ -11,7 +11,7 @@ The protocol is plain HTTPS polling (plain HTTP only on loopback in development)
 | Base URL | `API_PUBLIC_ORIGIN` (development: `http://localhost:4000`). All paths start with `/player`. |
 | Bodies | JSON, `Content-Type: application/json`, UTF-8. Unknown fields are rejected (strict schemas). |
 | Body size | 256 KiB at most; `POST /player/heartbeat` 16 KiB at most. Larger: `413 payload_too_large`. |
-| CORS | `Access-Control-Allow-Origin` is sent only when `Origin` equals `PLAYER_ORIGIN`, and only for `/player/*`. No credentials mode. Allowed methods: GET, HEAD, POST, DELETE. Allowed request headers: `Authorization`, `Content-Type`, `If-None-Match`, `Range`, `If-Range`. Exposed response headers: `ETag`, `Content-Range`, `Accept-Ranges`, `Content-Length`, `Retry-After`. |
+| CORS | `Access-Control-Allow-Origin` is sent only when `Origin` equals `PLAYER_ORIGIN` or, when it is set, `PLAYER_DEVICE_ORIGIN`, and only for `/player/*`. `PLAYER_DEVICE_ORIGIN` is the Linux device player's loopback origin (`docs/linux-player-build-plan.md`, section 2.5): exactly `http://127.0.0.1:<port>`, in production too, and never the portal's, the player's or the API's own origin; the API refuses to start with any other value. Both comparisons are exact string matches; no pattern, and no list taken from a request. No credentials mode. Allowed methods: GET, HEAD, POST, DELETE. Allowed request headers: `Authorization`, `Content-Type`, `If-None-Match`, `Range`, `If-Range`. Exposed response headers: `ETag`, `Content-Range`, `Accept-Ranges`, `Content-Length`, `Retry-After`. |
 | Caching | Every JSON response is `Cache-Control: no-store`, except the manifest (`private, no-cache`). Media is `private, max-age=31536000, immutable`. |
 | Errors | Every non-2xx response is `{"error":{"code","message","details"?,"requestId"}}` (`ApiErrorSchema`). Act on `code`; `message` is for people. |
 | Request id | Every response carries `X-Request-Id`. |
@@ -24,7 +24,7 @@ Three separate secrets exist. All are 32 random bytes, base64url (43 characters,
 | Secret | Who holds it | Sent as | Lifetime |
 |---|---|---|---|
 | Polling token | The player, during pairing only | `Authorization: Bearer` on `GET /player/pairing/:id` | Until the pairing session completes or expires (10 minutes) |
-| Device token | The player, in IndexedDB | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration | Until revoked. Never expires by itself in M0. |
+| Device token | The player, in IndexedDB; on the Linux device, in the supervisor's state file (not encrypted, RES-104) | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration | Until revoked. Never expires by itself in M0. |
 | Media URL signature | Inside a URL issued to the player | Query parameter `sig` | 300 seconds by default (`LIMIT_MEDIA_URL_TTL_SECONDS`) |
 
 The server stores only the SHA-256 of the polling token and of the device token. A device token is bound to one registration, which is bound to one display of one organisation. It is not a session cookie and gives no access to `/api/*`; an operator session gives no access to `/player/*`.
@@ -75,7 +75,7 @@ No body, no credential. Response `201` (`PairingCreateResponseSchema`):
 |---|---|---|
 | `200 {"status":"pending","expiresAt"}` | Not claimed yet | Keep polling |
 | `200 {"status":"claimed", deviceToken, registrationId, orgId, display:{id,name,canvas,contentRect}}` | Claimed. **Returned exactly once.** | Store the token, registration id, org id and display; start syncing |
-| `200 {"status":"consumed"}` | The token was already handed out; or the claim ended before this collection: it was cancelled between this poll and the collection, or the member who claimed the code has since been removed from the organisation or had their sessions ended (removal, a lower role, sign out everywhere), which a later return of that member does not undo | If the player has no token, start a new pairing |
+| `200 {"status":"consumed"}` | The token was already handed out; or the claim ended before this collection: it was cancelled between this poll and the collection, or the member who claimed the code has since been removed from the organisation or had their sessions ended (removal, a lower role, sign out everywhere), which a later return of that member does not undo | If the collection response was lost, the player has no token. Show a fresh code and ask the operator to pair the same screen again. |
 | `200 {"status":"expired"}` | The code expired unclaimed, or its claim was cancelled before the player collected it (a newer code was claimed for the display, or the operator revoked the display's player) | Start a new pairing |
 | `404 not_found` | Unknown id, wrong polling token, missing header, or locked session. Deliberately indistinguishable. | Start a new pairing |
 
@@ -159,7 +159,7 @@ stateDiagram-v2
 | Response | Meaning |
 |---|---|
 | `204` | Nothing is published to this display |
-| `200 {"manifest": Manifest}` with `ETag: "<publicationId>"` | The current (desired) publication, version 1, 2, 3 or 4 (below) |
+| `200 {"manifest": Manifest}` with `ETag: "<publicationId>"` | The current (desired) publication, version 1, 2, 3, 4 or 5 (below) |
 | `304` with the same `ETag` | `If-None-Match` named the current publication |
 | `401` | Credential revoked or invalid |
 
@@ -437,7 +437,7 @@ M0 negotiates on the server, at publish time, not with each device.
 - A player before `player-web/0.5.0` that receives v5 reports `manifest_unsupported_version` and keeps playing its last content, or its waiting slate when it has none; the same Overview hint applies. A 0.4.0 player retries it on its update backoff, not every 2 seconds. Reload every screen before the first layout push.
 - Version rule: a new manifest schema version is cut whenever a released player would reject the document. Players parse every version with strict objects, so any new field or item shape needs a new version. v2, v3 and v4 are frozen. v5 is frozen when `player-web/0.5.0` is released, so the next addition (dated events, layouts in schedules) is v6.
 
-A later LED route (a dedicated player over HDMI, or controller-native playback) gets its own profile and its own `route` id. Nothing in this protocol claims compatibility with any LED controller.
+A later LED route (a dedicated player over HDMI, or controller-native playback) gets its own profile and its own `route` id. Nothing in this protocol claims compatibility with any LED controller. Until then the Linux device player of DEC-36 pairs on the `browser` route and sends heartbeat version 1; its version, `player-device/<release>`, tells it apart (`docs/linux-player-build-plan.md` section 2.5).
 
 ## 10. Error codes a player must handle
 

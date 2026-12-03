@@ -5,8 +5,9 @@ import {
   type PairingPollResponse,
   type PlayerError,
 } from '@tinnox/contracts';
-import { API_ORIGIN, IS_PRODUCTION_BUILD, PLAYER_VERSION } from './config.ts';
+import { API_ORIGIN, IS_PRODUCTION_BUILD } from './config.ts';
 import { backoffDelay, type BackoffPolicy } from './core/backoff.ts';
+import { CLOCK_SAVE_INTERVAL_MS, PlayerClock, type ClockSource } from './core/clock.ts';
 import { describeError, ErrorLog, sanitiseMessage, toPlayerError } from './core/errors.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './core/retry-after.ts';
 import { HeartbeatLoop, type HeartbeatSnapshot } from './core/heartbeat.ts';
@@ -22,20 +23,25 @@ import type { PlaybackEvent } from './core/playback.ts';
 import { PlaybackSession } from './core/session.ts';
 import { SyncLoop } from './core/sync.ts';
 import { coveringSlices } from './core/time-rules.ts';
-import { sleep, systemClock } from './core/timing.ts';
-import type { PairingRecord, RegistrationRecord, StagingRecord } from './core/types.ts';
+import { monotonicClock, sleep, systemClock } from './core/timing.ts';
+import type {
+  Clock,
+  PairingRecord,
+  RegistrationRecord,
+  StagingRecord,
+  StateStore,
+} from './core/types.ts';
 import { PlayerHttpApi } from './platform/api.ts';
-import {
-  CacheAssetStore,
-  deleteAllMediaCaches,
-  mediaCacheName,
-  requestPersistence,
-  storageEstimate,
-} from './platform/cache-assets.ts';
-import { IdbStateStore } from './platform/idb-store.ts';
 import { acquireLeadership, type LeadershipMode } from './platform/leader.ts';
 import { probeAsset, sha256Hex } from './platform/media.ts';
-import { registerShellWorker, shellCacheStatus } from './platform/sw-register.ts';
+import type {
+  MediaOwner,
+  OpenStage,
+  PlayerPlatform,
+  PlayerStorage,
+  StorageLoss,
+} from './platform/platform.ts';
+import { selectedPlatform } from './platform/selected.ts';
 import { Diagnostics, type DiagnosticsModel } from './ui/diagnostics.ts';
 import { DomPresenter, FADE_MS } from './ui/presenter.ts';
 import { Screens } from './ui/screens.ts';
@@ -55,6 +61,26 @@ const WAITING_TEXT = 'Waiting for content';
 const FAULT_TEXT =
   'The published content cannot be played in this browser. The problem has been reported.';
 
+/** What PlayerApp takes from the page. The defaults are the real ones; tests pass their own. */
+export interface PlayerEnvironment {
+  readonly platform: PlayerPlatform;
+  readonly acquireLeadership: (onWaiting: () => void) => Promise<LeadershipMode>;
+  readonly reload: () => void;
+  /** The device clock and a monotonic one, which the player's clock reads (core/clock.ts). */
+  readonly wallClock: Clock;
+  readonly monotonicClock: Clock;
+}
+
+const PAGE_ENVIRONMENT: PlayerEnvironment = {
+  platform: selectedPlatform,
+  acquireLeadership,
+  reload: () => {
+    location.reload();
+  },
+  wallClock: systemClock,
+  monotonicClock,
+};
+
 /** Everything that exists only while the player is registered. Dropped as a whole. */
 interface Session {
   readonly registration: RegistrationRecord;
@@ -70,33 +96,67 @@ interface Session {
   rendering: { publicationId: string; itemIndex: number } | null;
 }
 
+/** The diagnostics' words for where the clock's time comes from (core/clock.ts). */
+const CLOCK_SOURCE_TEXT: Readonly<Record<ClockSource, string>> = {
+  server: 'trusted: server time',
+  floor: 'estimated: last known good time plus running time (no server time yet)',
+  device: "estimated: this device's clock (no server time yet)",
+};
+
 function bytes(value: number): string {
   if (value < 1024 * 1024) return `${(value / 1024).toFixed(0)} KiB`;
   if (value < 1024 * 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(1)} MiB`;
   return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GiB`;
 }
 
-/** Wires the state machine, storage, network loops, renderer and screens together. */
+/**
+ * Wires the state machine, storage, network loops, renderer and screens together. Where the state
+ * and the media are kept is the platform's (src/platform/platform.ts): the browser's IndexedDB and
+ * Cache Storage, or the Linux device's supervisor, chosen when the bundle is built.
+ */
 export class PlayerApp {
   readonly #stage: HTMLElement;
   readonly #screens: Screens;
   readonly #diagnostics: Diagnostics;
   readonly #api = new PlayerHttpApi(API_ORIGIN);
+  readonly #platform: PlayerPlatform;
+  readonly #environment: PlayerEnvironment;
   readonly #machine: PlayerMachine;
-  #store: IdbStateStore | null = null;
+  #storage: PlayerStorage | null = null;
+  #store: StateStore | null = null;
   #errors = new ErrorLog();
   #session: Session | null = null;
   #pairingAbort: AbortController | null = null;
   #pairingCode: PairingRecord | null = null;
   #persisted: boolean | null = null;
   #leadership: LeadershipMode | 'waiting' = 'waiting';
-  /** Server time minus local time, from the last heartbeat response; working hours read this clock. */
-  // shortcut: offset ignores round-trip time; halve RTT if minute edges must be exact.
-  #clockOffsetMs = 0;
+  /**
+   * What schedules, working hours and the presenter read: the device clock corrected by the
+   * heartbeat's server time, never behind the last known good time (core/clock.ts, OFF-06).
+   * Replaced at boot by one that starts from the stored clock record.
+   */
+  #clock: PlayerClock;
   #revokedDisplayName: string | null = null;
   #reloading = false;
+  /**
+   * The page cannot go on by itself: a fatal screen is up, or start-up failed. The device's alive
+   * reports stop meanwhile, so that its watchdog restarts the browser (PlayerPlatform.start).
+   */
+  #stuck = false;
 
-  constructor(stage: HTMLElement, screenRoot: HTMLElement, diagnosticsRoot: HTMLElement) {
+  constructor(
+    stage: HTMLElement,
+    screenRoot: HTMLElement,
+    diagnosticsRoot: HTMLElement,
+    environment: Partial<PlayerEnvironment> = {},
+  ) {
+    this.#environment = { ...PAGE_ENVIRONMENT, ...environment };
+    this.#platform = this.#environment.platform;
+    this.#clock = new PlayerClock(
+      null,
+      this.#environment.wallClock,
+      this.#environment.monotonicClock,
+    );
     this.#stage = stage;
     this.#screens = new Screens(screenRoot);
     this.#diagnostics = new Diagnostics(
@@ -129,30 +189,46 @@ export class PlayerApp {
   }
 
   async boot(): Promise<void> {
+    try {
+      await this.#boot();
+    } catch (err) {
+      // index.ts says so on screen; the page cannot recover by itself.
+      this.#stuck = true;
+      throw err;
+    }
+  }
+
+  async #boot(): Promise<void> {
     this.#screens.starting('Starting…');
-    this.#leadership = await acquireLeadership(() => {
+    this.#leadership = await this.#environment.acquireLeadership(() => {
       this.#machine.dispatch({ type: 'LEADERSHIP_WAITING' });
       this.#screens.standby();
     });
-    void registerShellWorker(IS_PRODUCTION_BUILD);
+    this.#platform.start({ phase: () => (this.#stuck ? null : this.#machine.phase) });
 
-    let store: IdbStateStore;
-    try {
-      store = await IdbStateStore.open(undefined, {
-        onConnectionLost: (reason) => {
-          this.#onStorageLost(reason);
-        },
-      });
-    } catch (err) {
-      this.#screens.fatal(
-        'This browser will not store player data',
-        `The player needs IndexedDB and Cache Storage. Private or restricted browsing modes often block them. (${sanitiseMessage(describeError(err))})`,
-      );
-      return;
-    }
+    const opened = await this.#openStorage();
+    if (opened === null) return;
+    const { storage, registration } = opened;
+    const store = storage.state;
+    this.#storage = storage;
     this.#store = store;
-    this.#persisted = await requestPersistence();
+    this.#persisted = storage.persisted;
     this.#errors = new ErrorLog(await store.getErrors().catch(() => []));
+    // A store without the record (a first start, or one written before it existed) or one that
+    // cannot be read starts the clock as a first start does.
+    this.#clock = new PlayerClock(
+      await store.getClock().catch(() => null),
+      this.#environment.wallClock,
+      this.#environment.monotonicClock,
+    );
+    setInterval(() => {
+      this.#saveClock();
+    }, CLOCK_SAVE_INTERVAL_MS);
+    // A stop the page sees (a reload, a browser closed for a reboot) writes the floor, best
+    // effort: the write may not land before the page goes (core/clock.ts, OFF-06).
+    addEventListener('pagehide', () => {
+      this.#saveClock(true);
+    });
 
     addEventListener('online', () => {
       this.#session?.sync.wake();
@@ -162,13 +238,13 @@ export class PlayerApp {
       this.#session?.heartbeat.notifyChange();
     });
     document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') this.#saveClock(true);
       if (document.visibilityState === 'visible') {
         this.#session?.sync.wake();
         this.#session?.heartbeat.notifyChange();
       }
     });
 
-    const registration = await store.getRegistration();
     if (registration === null) {
       // Not registered: nothing cached may remain from any earlier registration.
       await this.#purgeMedia(null);
@@ -183,21 +259,49 @@ export class PlayerApp {
       this.#screens.revoked(registration.display.name, () => void this.reset());
       return;
     }
-    await this.#purgeMedia(mediaCacheName(registration.orgId, registration.registrationId));
+    await this.#purgeMedia(registration);
     this.#machine.dispatch({ type: 'REGISTRATION_LOADED' });
     this.#startSession(registration, registration.deviceToken);
   }
 
-  /** Deletes every media cache except `keep`. Failure is recorded, never fatal. */
-  async #purgeMedia(keep: string | null): Promise<void> {
+  /**
+   * Opens the platform's storage and reads the registration from it: the first read is part of
+   * the open, because on the device it is the first call to the supervisor that can fail (the
+   * supervisor may still be starting, or restart in between). When either fails, says so on
+   * screen, and tries again when the platform says that can help; never falls back to another
+   * storage. Null when the player cannot run.
+   */
+  async #openStorage(): Promise<{
+    storage: PlayerStorage;
+    registration: RegistrationRecord | null;
+  } | null> {
+    for (;;) {
+      let stage: OpenStage = 'open';
+      try {
+        const storage = await this.#platform.openStorage({
+          onLost: (reason) => {
+            this.#onStorageLost(reason);
+          },
+        });
+        stage = 'read';
+        const registration = await storage.state.getRegistration();
+        this.#stuck = false;
+        return { storage, registration };
+      } catch (err) {
+        const failure = this.#platform.openFailure(err, stage);
+        this.#screens.fatal(failure.title, failure.detail);
+        this.#stuck = true;
+        if (failure.retryMs === null) return null;
+        // The message stays on screen while the player waits; what opens next replaces it.
+        await sleep(failure.retryMs);
+      }
+    }
+  }
+
+  /** Deletes the media of every registration except `keep`. Failure is recorded, never fatal. */
+  async #purgeMedia(keep: MediaOwner | null): Promise<void> {
     try {
-      if (keep === null) {
-        await deleteAllMediaCaches(caches);
-        return;
-      }
-      for (const name of await caches.keys()) {
-        if (name.startsWith('tinnox-media-') && name !== keep) await caches.delete(name);
-      }
+      await this.#storage?.purgeMedia(keep);
     } catch (err) {
       this.#report(
         toPlayerError(err, {
@@ -216,7 +320,7 @@ export class PlayerApp {
    * Stop everything and reload; the next start reopens the database (whatever its
    * version) and resumes from the cache, or pairs again if the data is gone.
    */
-  #onStorageLost(reason: 'blocking' | 'terminated'): void {
+  #onStorageLost(reason: StorageLoss): void {
     if (this.#machine.phase === 'resetting' || this.#reloading) return;
     this.#reloading = true;
     console.warn(`player: storage connection lost (${reason}); restarting`);
@@ -224,11 +328,22 @@ export class PlayerApp {
     const session = this.#session;
     this.#session = null;
     session?.abort.abort();
+    this.#storage = null;
     this.#store = null;
     this.#screens.starting('Player storage was closed by the browser. Restarting…');
     setTimeout(() => {
-      location.reload();
+      this.#environment.reload();
     }, STORAGE_LOST_RELOAD_MS);
+  }
+
+  /**
+   * Writes the clock record when one is due (core/clock.ts says when; `force` when the page is
+   * hidden or going). Failure is retried.
+   */
+  #saveClock(force = false): void {
+    const store = this.#store;
+    if (store === null) return;
+    void this.#clock.save((record) => store.putClock(record), force);
   }
 
   #report(error: PlayerError): void {
@@ -246,7 +361,8 @@ export class PlayerApp {
     this.#pairingAbort = abort;
     const { signal } = abort;
     let failures = 0;
-    let note: string | null = null;
+    let requestError: string | null = null;
+    let pairingNote: string | null = null;
     let retryAfterMs: number | null = null;
 
     while (!signal.aborted) {
@@ -258,7 +374,7 @@ export class PlayerApp {
         record = null;
       }
       if (record === null) {
-        this.#screens.unpaired(note);
+        this.#screens.unpaired(requestError ?? pairingNote);
         if (failures > 0) {
           try {
             await sleep(
@@ -286,7 +402,7 @@ export class PlayerApp {
           if (signal.aborted) return;
           failures += 1;
           retryAfterMs = retryAfterMsOf(err);
-          note = `Could not get a pairing code (${sanitiseMessage(describeError(err))}). Trying again.`;
+          requestError = `Could not get a pairing code (${sanitiseMessage(describeError(err))}). Trying again.`;
           continue;
         }
       }
@@ -294,13 +410,14 @@ export class PlayerApp {
       this.#pairingCode = record;
       this.#machine.dispatch({ type: 'PAIRING_CODE_ISSUED' });
       const startedAt = Date.now();
-      const outcome = await this.#awaitClaim(record, signal);
+      const outcome = await this.#awaitClaim(record, signal, pairingNote);
       this.#pairingCode = null;
       if (outcome.kind === 'paired' || signal.aborted) return;
 
       await store.clearPairing().catch(() => undefined);
       this.#machine.dispatch({ type: 'PAIRING_LOST' });
-      note = outcome.note;
+      requestError = null;
+      pairingNote = outcome.note ?? pairingNote;
       failures = Date.now() - startedAt < PAIRING_SHORT_LIVED_MS ? failures + 1 : 0;
     }
   }
@@ -308,11 +425,16 @@ export class PlayerApp {
   async #awaitClaim(
     record: PairingRecord,
     signal: AbortSignal,
+    pairingNote: string | null,
   ): Promise<{ kind: 'paired' } | { kind: 'lost'; note: string | null }> {
     const deadlineMs = record.localExpiresAtMs;
     let note: string | null = null;
     const paint = (): void => {
-      this.#screens.pairing(record.code, pairingSecondsLeft(deadlineMs, Date.now()), note);
+      this.#screens.pairing(
+        record.code,
+        pairingSecondsLeft(deadlineMs, Date.now()),
+        note ?? pairingNote,
+      );
     };
     paint();
     const ticker = setInterval(paint, 1_000);
@@ -356,6 +478,12 @@ export class PlayerApp {
             note: 'Pairing succeeded but this browser could not store the registration. Please pair again.',
           };
         }
+        if (result.status === 'consumed') {
+          return {
+            kind: 'lost',
+            note: 'This player did not receive a registration. Pair the screen again with the new code.',
+          };
+        }
         if (result.status !== 'pending') return { kind: 'lost', note: null };
         paint();
         await sleep(record.pollIntervalMs, signal).catch(() => undefined);
@@ -370,7 +498,8 @@ export class PlayerApp {
     claim: Extract<PairingPollResponse, { status: 'claimed' }>,
   ): Promise<boolean> {
     const store = this.#store;
-    if (store === null) return false;
+    const storage = this.#storage;
+    if (store === null || storage === null) return false;
     const registration: RegistrationRecord = {
       registrationId: claim.registrationId,
       orgId: claim.orgId,
@@ -386,7 +515,7 @@ export class PlayerApp {
     };
     try {
       // A registration change never inherits cached media, whichever organisation it came from.
-      await deleteAllMediaCaches(caches);
+      await storage.purgeMedia(null);
       await store.replaceRegistration(registration);
     } catch (err) {
       console.error(
@@ -406,17 +535,13 @@ export class PlayerApp {
 
   #startSession(registration: RegistrationRecord, deviceToken: string): void {
     const store = this.#store;
-    if (store === null) return;
+    const storage = this.#storage;
+    if (store === null || storage === null) return;
     const abort = new AbortController();
     const { signal } = abort;
-    const assets = new CacheAssetStore(
-      caches,
-      mediaCacheName(registration.orgId, registration.registrationId),
-      location.origin,
-    );
+    const assets = storage.assetsFor(registration);
     const deviceApi = this.#api.forDevice(deviceToken);
-    // shortcut: clock offset is not persisted; store it in idb if screens reboot offline with bad clocks.
-    const clock = { now: () => Date.now() + this.#clockOffsetMs };
+    const clock = { now: () => this.#clock.now() };
     const getBlob = (sha256: string): Promise<Blob | null> => assets.getBlob(sha256);
     const stage = new DomStage(this.#stage);
     const displayName = registration.display.name;
@@ -503,7 +628,17 @@ export class PlayerApp {
       signal,
       onRevoked,
       onResponse: (response) => {
-        this.#clockOffsetMs = Date.parse(response.serverTime) - Date.now();
+        const before = this.#clock.status;
+        if (this.#clock.observe(response.serverTime)) {
+          const after = this.#clock.status;
+          if (!before.trusted && after.correctionMs !== null) {
+            // OFF-06: the drift of the estimate the player ran on until now.
+            console.info(
+              `player: clock set from server time, ${(after.correctionMs / 1000).toFixed(1)} s from the estimate (${before.source})`,
+            );
+          }
+          this.#saveClock();
+        }
         void store
           .getActive()
           .then((active) => {
@@ -593,7 +728,7 @@ export class PlayerApp {
       playerState,
       staging: session.staging,
       errors: this.#errors.list(),
-      version: PLAYER_VERSION,
+      version: this.#platform.version,
       storagePersisted: this.#persisted,
       online: navigator.onLine,
     };
@@ -625,9 +760,8 @@ export class PlayerApp {
 
   /**
    * Local reset. Removes the registration (with the device credential), all player
-   * state in IndexedDB and every media cache of this origin, then reloads into the
-   * unpaired state. The service worker and its cache of static player files stay:
-   * they hold no customer content and keep the player loadable offline.
+   * state and every media store of the platform (PlayerStorage.wipe), then reloads into
+   * the unpaired state.
    */
   async reset(): Promise<void> {
     if (!this.#machine.dispatch({ type: 'RESET_REQUESTED' })) return;
@@ -645,22 +779,12 @@ export class PlayerApp {
     if (session !== null) await session.release();
 
     const wipe = async (): Promise<void> => {
-      try {
-        await deleteAllMediaCaches(caches);
-      } catch (err) {
-        console.error('player: cache removal failed', sanitiseMessage(describeError(err)));
-      }
-      try {
-        // Empty the records first: this works even if deleting the database is delayed.
-        await this.#store?.wipe();
-        await IdbStateStore.destroy(this.#store);
-      } catch (err) {
-        console.error('player: state removal failed', sanitiseMessage(describeError(err)));
-      }
+      await this.#storage?.wipe();
     };
     await Promise.race([wipe(), sleep(WIPE_TIMEOUT_MS)]);
+    this.#storage = null;
     this.#store = null;
-    location.reload();
+    this.#environment.reload();
   }
 
   // ─────────────────────────── diagnostics ───────────────────────────
@@ -668,7 +792,7 @@ export class PlayerApp {
   async #diagnosticsModel(): Promise<DiagnosticsModel> {
     const session = this.#session;
     const store = this.#store;
-    const estimate = await storageEstimate();
+    const estimate = (await this.#storage?.estimate()) ?? null;
     const active = store === null ? null : await store.getActive().catch(() => null);
     const sections: { title: string; rows: (readonly [string, string])[] }[] = [];
 
@@ -676,19 +800,12 @@ export class PlayerApp {
       title: 'Player',
       rows: [
         ['State', this.#machine.phase],
-        ['Build', `${PLAYER_VERSION}${IS_PRODUCTION_BUILD ? '' : ' (development server)'}`],
+        ['Build', `${this.#platform.version}${IS_PRODUCTION_BUILD ? '' : ' (development server)'}`],
         ['API', API_ORIGIN],
         ['Network', navigator.onLine ? 'browser reports online' : 'browser reports offline'],
         ['Single-tab guard', this.#leadership],
-        ['Offline shell', shellCacheStatus()],
-        [
-          'Persistent storage',
-          this.#persisted === null
-            ? 'not available'
-            : this.#persisted
-              ? 'granted'
-              : 'not granted (browser may evict)',
-        ],
+        ['Offline shell', this.#platform.shellStatus()],
+        ['Persistent storage', this.#platform.describePersistence(this.#persisted)],
         [
           'Storage use',
           estimate === null
@@ -730,7 +847,8 @@ export class PlayerApp {
       const facts = manifest === null ? null : manifestV2Facts(manifest);
       const timeZone = facts?.timeZone ?? null;
       // One instant for "Local time there" and "Schedule picks".
-      const correctedNow = Date.now() + this.#clockOffsetMs;
+      const correctedNow = this.#clock.now();
+      const clock = this.#clock.status;
       const there = timeZone === null ? null : localWallClock(correctedNow, timeZone);
       // What the events ask for at the corrected clock, so "wrong content at 9" can be told
       // apart from a wrong clock or zone on the device; "On screen" says what is really showing.
@@ -770,7 +888,18 @@ export class PlayerApp {
               ? '—'
               : (there?.stamp.replace('T', ' ') ?? 'zone unknown to this browser'),
           ],
-          ['Clock offset', `${(this.#clockOffsetMs / 1000).toFixed(1)} s from server time`],
+          ['Clock', CLOCK_SOURCE_TEXT[clock.source]],
+          [
+            'Clock offset',
+            clock.offsetMs === null
+              ? 'not known yet'
+              : `${(clock.offsetMs / 1000).toFixed(1)} s from server time${clock.trusted ? '' : ' (stored at the last run)'}`,
+          ],
+          ['Last known good time', new Date(clock.floorMs).toISOString()],
+          [
+            'Corrected at first server time',
+            clock.correctionMs === null ? '—' : `by ${(clock.correctionMs / 1000).toFixed(1)} s`,
+          ],
           ['Schedule picks', schedulePicks],
           [
             'On screen',

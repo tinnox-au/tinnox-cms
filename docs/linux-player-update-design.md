@@ -1,0 +1,370 @@
+# Linux player: updates without a visit (design for step 15)
+
+Status: **PROPOSED, awaiting the owner's decisions** (U1 to U12, section 1). Nothing here is built, and nothing is in the decisions register until Michael answers. Tree: `ef1bc70` (`feat/linux-player-watchdog-clock`), with step 12 (the watchdog ladder) and step 16 (the clock) as built. Plan: `docs/linux-player-build-plan.md`, step 15. Acceptance tests: UPD-02, UPD-03 and UPD-04 of `docs/acceptance-tests.md`.
+
+## 0. Summary
+
+- A **release** is one signed set of files: the device bundle and the supervisor together.
+- The **launcher** is a small fixed program in the image. It picks the release to run and takes a bad one back.
+- A **trial** is the first run of a new release, before it is confirmed.
+- **Unverified** marks a statement nobody ran or read in a primary source; section 12 lists them. Paths that do not exist yet are proposals.
+
+**The design in one paragraph.** A release is a directory of files with one signed manifest. The supervisor downloads a new release in the background, checks its signature and every hash, and puts it beside the running one on `/data`. Inside the update window it asks the launcher to try it. The launcher, which is in the image and never updates, checks the release again, starts it and waits for a verdict. Four alive reports from the new bundle, in a healthy state, confirm it. A clear failure brings the previous release back within two minutes. Nothing is replaced in place: a start runs one whole, checked release directory, or another one.
+
+**What the plan's row does not say.**
+
+1. A device flashed without the launcher cannot be updated by this design. When the launcher enters the image is decision U9.
+2. The supervisor makes outbound requests for the first time. Until now it only listened on loopback.
+3. The row's done-when cannot be met inside this step: the alert of UPD-03 and all of UPD-01 and UPD-05 are server work (U7, U10), and UPD-04 and the black time of UPD-02 need the device (U12).
+
+**What two reviews changed.** A confirmed release that crashes at every start is now taken back by the launcher. A trial counts only reports that the new bundle sent. A network drop, a power cut or a fault of the device itself no longer marks a release bad. Key rotation and the choice of release no longer hang on an unsigned file on the file host. The registration is kept safe from a trial that drops it.
+
+**Without the SD card.** Pieces 1 to 11 of section 11 are built and verified on a laptop. The card is needed only for the image (piece 12) and the hardware runs (piece 13).
+
+## 1. Decisions for Michael
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| U1 | Who holds the release signing key, and where does signing happen? | (a) A GitHub Actions environment secret; each signing run needs Michael's approval. (b) Michael signs by hand, key on a hardware token. (c) A key in a cloud key service that never leaves it (cost not estimated) | **(a) now, (c) before the first site nobody visits.** (a) needs nothing new and can be undone: the roots rotate the release key with no visit. The factory release in the image stays unsigned and is trusted by its place on the read-only root, so step 13's workflow holds no key. Answering "never (c)" lets the launcher drop P-256 |
+| U2 | Who holds the root keys? They are in the image and cannot change without flashing | (a) One root, Michael's, offline. (b) Two roots, either one enough. (c) Three roots, any two needed | **(c).** With (a) a lost key ends rotation. With (b) a leak of either key, the stored backup included, lets its holder lock the fleet out. (c) survives one loss and one leak; the price is two tokens at hand a few times in the product's life |
+| U3 | Is the supervisor updated together with the bundle? | (a) One release holds both. (b) The bundle only. (c) Each with its own version | **(a).** They share strict schemas, so (c) needs a table of which pairs work, and (b) leaves a supervisor fault, the updater's own included, to a visit |
+| U4 | Where are the release files hosted, and may they be public? | (a) Release files of the GitHub repository. (b) A TINNOX bucket behind a TINNOX hostname (cost not estimated). (c) Through the API, with the device token | **(b).** A hostname TINNOX owns can be moved; an address at GitHub written into devices cannot. Public files mean each environment's API origin is public in the bundle, as the browser player's bundle already makes it. Whether the repository is public is not assumed here |
+| U5 | May the download run outside the window? | (a) Yes; only the switch waits. (b) No | **(a).** UPD-02 asks for it, and the release is ready when the window opens |
+| U6 | Do the test site and production have separate release keys? | (a) Yes; each key record names the environments it may sign for. (b) One key; the `environment` field alone separates them | **(a).** A test release then cannot install on a production device even when a build sets the wrong environment |
+| U7 | When is the server side built: channels, pinning and the rollback alert? UPD-01, UPD-05 and the alert of UPD-03 cannot pass without it | (a) A step of its own right after this one. (b) With heartbeat version 2 in phase 4 | **(a).** Until then no display can be pinned and a rollback raises no alert |
+| U8 | When is a release marked bad for good on a device? | (a) After one clear failure (a failed verdict, or the new supervisor exits or hangs), once the restored release has shown the device itself is healthy. Network drops, power cuts and device faults only defer, ten times at most. (b) After three clear failures on three nights | **(a).** A clear failure is up to two minutes of a broken screen; repeating it helps nobody, and the mark no longer comes from causes outside the release |
+| U9 | The launcher must be in the image before a device can be updated. Hold field flashing, or reflash? | (a) Steps 11 and 13 grow: no device is flashed for a site until the launcher, the trust files and the layout of section 2 are in the image. (b) Step 11 stays as planned; supervised pilot devices (L6) are flashed now and flashed again once, by hand | **(b) for the supervised pilot, (a) for any site nobody visits.** Step 11 and T4 then do not wait for this design. A reflash loses the pairing, which a supervised site can redo |
+| U10 | How does a device learn which release to run? | (a) A new route in player protocol version 1, `GET /player/update`, answered per display with the device token. DEC-36 deferred changes to the player contract; this adds a route and changes none. (b) One static pointer file per channel on the file host until heartbeat version 2 | **(a) before any unattended site.** With (b) whoever can write the bucket picks the release for the whole fleet and can hold back a key rotation, and the updater has no time it can trust (section 5.3). (b) is fit for the bench only, as a residual with an owner and a date |
+| U11 | Does the launcher run as the supervisor's user? | (a) Yes, with the closures of section 2 and a recorded residual: a taken-over supervisor can change what runs until the next restart and can choose among signed releases. (b) A user of its own that owns the releases; the launcher then needs the right to start a process as another user | **(a).** The launcher is the one part that can never be fixed without a visit, so it stays as small as it can be. (b) comes back with the phase 4 image |
+| U12 | The row says "UPD-02, UPD-03 and UPD-04 pass". Accept an amended done-when? | (a) This step is done when the "this step" column of section 10 passes on a laptop; the hardware column closes with T4's card, the server column with U7. (b) Keep the row; the step stays open until all three | **(a).** Otherwise the step is closed on simulated tests while the row claims more, or stays open for months |
+
+## 2. What an update is, and where it lives
+
+**One unit (U3).** A release holds `bundle/` (the device build of `apps/player-web`) and `supervisor/`, built to plain JavaScript that imports only its own files and `node:` modules. A build check refuses any other import, and `supervisor/package.json` is in the manifest, so Node looks nowhere outside the release (**unverified**: today the supervisor runs its TypeScript source).
+
+| Path | What | Who writes |
+|---|---|---|
+| `/opt/tinnox/launcher/`, `/opt/tinnox/trust/` | The launcher (one file, `node:` modules only), the root public keys and the first key set. Read-only root | The image |
+| `/opt/tinnox/factory/` | The release the image was built with, in the same shape as any other; unsigned (U1) | The image |
+| `/data/releases/<sequence>-<hash12>/` | One installed release: `release.json`, `bundle/`, `supervisor/`. Files 0444, never changed after the rename | The supervisor, once |
+| `/data/releases/.staging-<random>/`, `.trash-<random>/` | A release being put together; a directory on its way out | The supervisor; the launcher |
+| `/data/update/selection.json` | Current, previous and trial release, each release's counts, the last result, the stored-state level | The launcher only |
+| `/data/update/marks.json` | The confirmed releases, the bad releases and the floor. Values only grow: read as the highest floor and the union of the lists over both generations of the file | The launcher only |
+| `/data/update/request.json`, `verdict.json` | Two one-way notes from the supervisor to the launcher | The supervisor |
+| `/data/update/keyset.json`, `download/<manifestHash>/` | The newest key set; the files of one download | The supervisor |
+| `/data/player/` | The supervisor's data directory as built: `state/`, `media/`, `watchdog/`, `log/` | The supervisor |
+
+- The data directory is `/data/player`, not `/data`: `main.ts` refuses a bundle directory inside the data directory. Step 11 must set it so.
+- At most three releases stay on `/data` (current, previous, one waiting), each at most 64 MiB. With a download and a staging tree that is 256 MiB at most. Step 11 raises `TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES` by that much, so update files never use the room kept for the state file.
+- `selection.json` and `marks.json` use the state file's format and write: two lines with a checksum, a previous generation, a synced rename.
+
+**What never updates.** Node, the systemd units, the launcher, the root public keys, the factory release, the product name. They change only with a new image (phase 4).
+
+**How the running release is chosen.** The supervisor's unit starts the launcher; the launcher starts the supervisor as its child, with an environment that holds only the named `TINNOX_` settings. At each start the launcher:
+
+1. reads the selection and the marks, and logs `data_mount_unsafe` when `/proc/self/mounts` shows `/data` without ext4, `data=ordered` and barriers (it still starts);
+2. removes the two notes, and records a trial left in the selection as cut off (section 7.2);
+3. checks the current release whole: the signature and the key's limits (section 3.3), then every file. The tree is walked with `lstat`; only directories and regular files pass; each file is opened with `O_NOFOLLOW`; its size and SHA-256 must match; no file may be unlisted; the directory's name must match its own manifest;
+4. starts it. If it fails the check, the launcher writes the selection with that release marked `damaged`, renames its tree to `.trash-*` and tries the previous release, then the factory release. A candidate whose `state.reads` lacks the level the selection records is skipped. The factory release is checked for damage only and runs whatever the result: there is nothing after it.
+
+- **Repair.** A damaged current release stays the target: the running supervisor fetches it again by sequence and hash. If only the factory release is left and it cannot read the stored level, it starts in repair mode: it does not open the state store, shows a holding page, fetches the damaged release from the file host (no token is needed, U4) and exits. Without this a factory release too old for the state shows the pairing screen on a paired device.
+- **A release that keeps ending.** The launcher asks `GET /local/health` every 10 s; no answer for 60 s is a hang, and the child is killed. Three ends in a row, each within 10 minutes of its start, with no request and no stop signal, demote the current release: the previous one runs, then the factory release, and nothing is marked bad. A demoted release is tried again as a trial at the next window; a second demotion marks it bad. This is the only rollback after confirmation.
+- **If both generations of the selection are lost,** the launcher runs the highest release named confirmed in the marks that passes the check. If the marks are gone too, it starts the highest sequence that passes the check as a trial judged on rules 1 and 2 of section 7.1, with the factory release behind it.
+- **The unit** (step 11): `Restart=always`, a `RestartSec` of a few seconds, `StartLimitIntervalSec=0`, started before the kiosk, and a second path that starts the factory supervisor when the launcher cannot run at all (**unverified**).
+- A trial starts only when a running supervisor asks, or in the lost-marks case above.
+
+**Why the supervisor can be replaced safely.** The new supervisor is not its own judge of last resort. The launcher watches the child, holds a fixed limit of 120 s on a trial, and is the only writer of the selection and the marks.
+
+**What the launcher does not protect against (U11).** It runs as the supervisor's user. A supervisor that was taken over can rewrite a release's files after the start check (they are served from the disk until the next start, which notices), can write the selection and choose among signed releases, and can delete the marks to lower the floor. It cannot make unsigned code start at boot. That attacker already holds the device token (RES-104). This becomes a residual with an owner and a date in piece 11.
+
+## 3. The manifest and the keys
+
+### 3.1 Fields
+
+```json
+{ "format": "tinnox-player-release", "formatVersion": 1, "critical": [],
+  "product": "player-device-linux", "environment": "https://api.example.test",
+  "sequence": 12, "version": "0.5.0", "issuedAt": "2026-12-10T03:00:00Z",
+  "minSequence": 9, "state": { "reads": [1], "writes": 1 },
+  "requires": { "node": "22.18", "launcher": 1 }, "totalBytes": 1456789,
+  "files": [ { "path": "bundle/index.html", "bytes": 1042, "sha256": "…" } ] }
+```
+
+| Field | Rule on the device |
+|---|---|
+| `product`, `environment` | Must equal the image's product and the device's environment (step 14), and be among those the signing key may sign for. The environment is the API origin written into the bundle at build time |
+| `sequence` | A whole number, higher for every later release. Must lie in the signing key's range. It orders releases; `version` is for people |
+| `minSequence` | Releases below it are withdrawn. At most the release's own `sequence` |
+| `state` | The stored-state level this release writes, and the levels it reads (section 7.3) |
+| `requires` | The lowest Node version and the launcher protocol. A release the image cannot run is refused |
+| `critical` | Names of fields a reader must understand. An unknown name there refuses the release; any other unknown field is ignored |
+| `files`, `totalBytes` | Every file: relative paths under `bundle/` or `supervisor/`, each segment matching `FILE_SEGMENT` of `bundle.ts`, no duplicates, at most 200 files and 64 MiB. `totalBytes` must equal the sum |
+
+`issuedAt` is for people and is never compared with a clock. A `formatVersion` other than 1 is refused. The trial's time limit is fixed in the launcher, not a field: the release under test does not set its own limit.
+
+### 3.2 The signed bytes
+
+There is no canonical form. The device never writes the manifest again; it checks the bytes it was given.
+
+- `release.json` is two lines, each ended by one line feed, and nothing after the second. Line 1 is the envelope, at most 4 KiB, read with a strict schema: `{"format":"tinnox-player-release-envelope","version":1,"bytes":<n>,"signatures":[{"keyId":"…","sig":"<base64>"}]}`. Line 2 is the manifest, exactly `bytes` long and at most 256 KiB.
+- **The signed message is the ASCII text `tinnox-player-release-v1`, a line feed, then the bytes of line 2.** A key set uses the prefix `tinnox-player-keyset-v1`, so one is never taken for the other.
+- **Verify first, parse second.** Only the envelope is read before a signature over line 2 has passed.
+- **The manifest hash** is the SHA-256 of line 2. A release signed again after a rotation keeps its hash, so the bad list still matches it.
+- **Signatures:** four at most, no key identifier twice, unknown identifiers skipped. To install, one must verify under an active key. To start, an active or retired key will do. A revoked key never counts.
+- **Duplicate keys** in the JSON are refused by the signing tool, and a CI test reads every published manifest for them. The device's `JSON.parse` keeps the last one and cannot notice.
+- **The pointer and a directory's name are hints.** Every decision (the floor, the bad list, the key's limits, the state levels) is made on the fields of a verified line 2.
+
+### 3.3 Algorithm, keys and rotation
+
+- **Algorithm: Ed25519**, with `crypto.verify(null, message, key, signature)`: 64-byte signatures, 32-byte keys, nothing to choose. The key's record names its algorithm; a signature never does. Whether the launcher also accepts `ecdsa-p256-sha256` (64-byte signatures, `dsaEncoding: 'ieee-p1363'`) for a cloud key service is pending U1.
+- **Key identifier:** the first 16 hex characters of the SHA-256 of the raw public key.
+
+| Key | Signs | Private half | On the device |
+|---|---|---|---|
+| Root (U2) | Key sets only | Offline; used a few times in the product's life | Public halves in the image |
+| Release (one active, one spare) | Releases | Where signing happens (U1) | Listed in the key set |
+
+- **A key set** is a signed two-line file like a release: at most 64 KiB and 16 keys. It holds a version, a `minSequence` (a floor the roots can raise without a release), the roots it revokes, and the key records. Each record has the key, its algorithm, its status (`active`, `retired` or `revoked`), the range of sequences it may sign, and the products and environments it may sign for (U6).
+- **Which set the device uses:** the highest version signed by enough roots (U2), from the image or `/data/update/keyset.json`. A new set must be at most 64 versions above the one held; a device further behind steps through the published sets.
+- **Rotation.** The pointer from the API (U10) names the lowest key set version the device must hold. A device below it fetches the set from the file host and installs nothing until it has it. So the file host alone cannot hold a rotation back; it can only stop updates.
+- **Retired and revoked.** A retired key installs nothing new, but a release it signed still starts: a rotation must not take the running release away. A revoked key (one that leaked) is refused at install and at start, and the launcher falls back. TINNOX therefore ships a release under the new key before it revokes the old one.
+- **Ranges bound a leaked key.** A release key cannot sign a sequence, or raise the floor, past the end of its range. The next key's range starts above it.
+- **How the public keys reach the device.** In the image, committed in git as public keys under `infra/player-image/trust/`. The development build trusts a development root only; a build check refuses a field image that lists it.
+
+## 4. Threats
+
+| Threat | Answer | What remains |
+|---|---|---|
+| Forged or altered package | The signature covers the manifest; the manifest names every file's size and SHA-256. Checked at download, on the staged tree and at every start | A leaked key (below) |
+| Compromised or spoofed file host | It is not trusted. Addresses are built from the device's configured base. Every redirect is refused (`redirect: 'manual'`), for the pointer, the key set and the files. The release and the key set version are named by the API (U10) | It can withhold. Under U10 (b) it also chooses among signed releases above the floor and can hold back a rotation |
+| Replay of an old release | The floor is the highest of the key set's `minSequence` and the `minSequence` of every confirmed release. The device installs nothing below it. Moving down above the floor is pinning (UPD-05) | Older signed releases above the floor stay installable by whoever names the target |
+| Withheld updates | The device reports its release in every heartbeat (section 7.4) | Noticed by the server, not the device |
+| A mix of two versions | A release directory gets its name by one rename of a whole, checked tree. A supervisor serves only its own `bundle/`. Between the new supervisor's start and the browser restart the old page still runs: `/local/` answers 503 to it, and its reports are not counted (section 7.1) | The old page shows its last content for some seconds |
+| Signed for another product or environment | Both are inside the signed bytes and must be among those the key may sign for (U6, pending) | The channel is not in the package: every signed release is one TINNOX was willing to run in the field |
+| Leaked release key | The roots sign a key set that revokes it; the API tells devices to fetch it | A device the attacker reaches first, with the pointer under their control too, runs their code within the key's range |
+| Leaked or lost root | Under U2 (c) one leak or one loss is survived, and a key set can revoke a root | Two leaked roots: a new image, by hand |
+| Wrong device clock | No check uses the device clock, and there is no expiry field. The window uses the API's time (section 5.3) | TLS needs a clock inside the certificate's dates. Step 16 keeps a floor for the page's clock, not for the system clock; step 4's time sync is not built (**unverified**) |
+| Full data partition | Free space is checked before a download; update files have their own 256 MiB. Every file is written beside its target and renamed. A selection write that fails after a healthy trial is tried again every 10 s; the child keeps running and nothing is marked | With no space for the selection no trial starts |
+| Hostile page, or any local process | The updater has no route that takes input. `GET /local/update/status` is read-only and behind `guard.ts`. Reports must name the release that sent them (section 7.1) | Any local process that sends the local header can report as the page (R6-3), so it can make a trial pass or fail. It cannot choose what is installed |
+| Supervisor output to the network | The pointer is at most 16 KiB and parsed strictly. The device token goes only to the API origin, never on a request to the file host | New outbound surface; a new threat in the threat model (piece 11) |
+
+## 5. Download
+
+### 5.1 Steps
+
+1. **Check.** Two minutes after start, then every 60 minutes, give or take 10. While a release waits: also when the window opens and every 15 minutes inside it. Fetch the pointer (section 9).
+2. **Manifest.** Fetch `release.json` into memory and verify it. A bad signature ends here: `update_rejected`, nothing installed, reported (UPD-03, first case).
+3. **Decide,** on the verified fields. Refused: a release marked bad, below the floor, outside its key's limits, with `requires` not met, with state levels that do not fit (section 7.3), or with too little free space. The intact current release is nothing to do; a damaged one is a repair. A target whose directory exists and passes the check is already staged; one that fails the check is renamed to `.trash-*` first.
+4. **Files.** One at a time, into `download/<manifestHash>/<sha256>.part`. The file is synced every 4 MiB and the synced length written beside it; after a restart it is cut back to that length and continued with `Range`. The body is cut off at the declared size. At full length the file is hashed: a match is synced and renamed to `<sha256>`; a mismatch is deleted (UPD-03, truncation).
+5. **Stage.** Section 6.
+
+### 5.2 Bounds and retries
+
+| Bound | Value |
+|---|---|
+| Rate | 512 KiB/s at most, so media downloads keep the line |
+| Stall | No byte for 60 s ends the request |
+| Retry after any failure | 5 minutes, doubling to 6 hours; finished files are kept |
+| Hash failures for one manifest | After 3, wait the full 6 hours. A mismatch on a file that was continued after a restart is not counted: that is the card, not the host |
+
+### 5.3 The window, and which clock
+
+- **The window gates the switch, not the download** (U5). Default 02:00 to 05:00 local, from the device's configuration (step 14). A site that is powered off at night sets another window.
+- **No time zone, no switch.** With no time zone configured, or one `Intl` does not know, the device never switches and says so in its status and its log. It does not fall back to UTC, which is midday in Australia.
+- **The time is the API's.** The supervisor takes `Date` from its own pointer answer from the API (not cached: `Cache-Control: no-store`, no `Age`) and carries it on its monotonic clock. That is the server whose time the page's clock follows (step 16), so the page and the updater agree. It is not the file host's `Date`: a cache in front of a static host can send a time that is hours old.
+- **Trusted, not estimated.** Step 16 stores a floor and an offset so that the page has an estimated clock before the first server answer. An estimate is enough to play a schedule; it is not enough to switch. With no pointer answer in this run of the supervisor there is no trial. A device with no network cannot fetch an update either.
+- **Spacing.** The next attempt comes no sooner than 20 hours after the last, on that time. If the time reads earlier than the last attempt, the 20 hours start again from now, so the device is never stuck. The totals are held by counts (section 7.2), not by a clock.
+- Under U10 (b) there is no API answer and no trusted time: one more reason for (a).
+
+## 6. Install and swap
+
+Every write uses the state file's pattern: write a new file, sync it, rename it, sync the directory. The update code reaches the file system through one small set of functions, so a test can record every operation (section 10).
+
+**Stage (the supervisor, in the background).**
+
+| # | Operation |
+|---|---|
+| D1 | Each file: append to `<sha256>.part`; at full length hash it, `fsync`, rename to `<sha256>`, `fsync` the directory |
+| D2 | `mkdir releases/.staging-<random>` and its directories |
+| D3 | Hard-link each finished file to its path in the staging tree; mode 0444 |
+| D4 | Write `release.json` there: new file, `fsync` |
+| D5 | `fsync` every directory of the tree, deepest first |
+| D6 | Check the staging tree from the disk with the launcher's own function |
+| D7 | `rename` the staging tree to `releases/<sequence>-<hash12>`, a name the decide step made free; `fsync` `releases/`. Then remove the download directory |
+
+**Switch (in the window).**
+
+| # | Who | Operation |
+|---|---|---|
+| S1 | Supervisor | Hard-link the state file to `state.json.before-trial`. Write `request.json`: the release, whether a registration is stored and its identifier, whether an active publication is stored, the page's last alive state, the records it could not read. Close the state store, exit |
+| S2 | Launcher | Read the request. Check the release whole, its counts, the bad list, the floor and the state levels. Write the selection with the trial. Remove the request |
+| S3 | Launcher | Start the new supervisor. It restarts the browser before its watchdog starts, and answers `/local/` (all but the health route) with 503 until that restart has settled |
+| S4 | New supervisor | Write `verdict.json`: confirmed, failed or inconclusive (section 7) |
+| S5 | Launcher | Confirmed: write the marks (the release, the floor), then the selection: current becomes previous, the new release current. Otherwise: write the selection with the result |
+| S6 | Launcher | Not confirmed: stop the child (`SIGTERM`, `SIGKILL` after 10 s) and start the current release, which restarts the browser, puts a lost registration back and is judged in its turn (section 7.2). Only then is a release marked bad, in the marks first |
+
+A directory leaves `releases/` in two moves: a rename to `.trash-<random>` once the selection no longer names it and the child has started, then a delete in the background. The launcher deletes any `.trash-*` at start, so a half-deleted tree never sits under a final name.
+
+**A power cut between any two steps (UPD-04).**
+
+| Cut during | On the disk | The next start runs | Counted |
+|---|---|---|---|
+| D1 to D6 | Partial files, perhaps a staging tree | The current release. The staging tree is removed; finished files are kept and the download goes on | No |
+| D7 | The release under its final name, or not | The current release. A release that passes the check is waiting; one that does not is removed | No |
+| S1 | A request, or none | The current release. The launcher drops any request it finds at start | No |
+| S2 | The old selection or the new | The current release. A trial in the new selection is recorded as cut off | Only with the new selection |
+| S3, S4 | A trial in the selection | The current release, which puts a lost registration back. The trial comes again at the next window | A deferral |
+| S5 | The marks and the selection, each old or new | Old selection: as S3, even when the marks already say confirmed. New: the new release | As recorded |
+| S6 | The selection names the current release | The current release | As recorded |
+
+**Why it is never half-installed.** Two things, and the second does not depend on the first. A release directory appears under its final name only by one rename of a synced tree. And the launcher checks every file against the signed manifest at every start, so a tree the storage did not keep whole is noticed and another release runs. The check reads a few megabytes; its time on the card is **unverified**.
+
+## 7. Health and rollback
+
+### 7.1 What "reports alive" means
+
+The release builder writes the release's sequence into the bundle, and the page sends it in every alive report. The supervisor knows its own sequence from the launcher. A report with another sequence is answered 409 and reaches neither the trial nor the watchdog. So a counted report comes from this release's bundle, and the 503 of step S3 means it was loaded after the restart the supervisor ordered. This adds one field, and a reason for `idle`, to the strict `AliveRequestSchema`.
+
+A trial is **confirmed** when all three hold within 100 s of the supervisor's start:
+
+1. **The state.** The supervisor read, with its own schemas, every record the old supervisor could read. If the request says a registration was stored, it reads a registration with the same identifier. It exits at once otherwise. This comes from the supervisor's own store, whatever the page reports.
+2. **The reports.** Four counted reports in a row were healthy (30 s), by the table below.
+3. **The network.** The API answered one pointer request of its own (a 401 counts), so the release can still reach the next one.
+
+| What the old supervisor recorded | Healthy states for the new page |
+|---|---|
+| Paired, the page was `playing` | `playing`. `idle` only with the reason "nothing is due now" and the active record unchanged in the store |
+| Paired, the page was `idle` | `idle`, `playing` |
+| Paired, the page was `faulted` or silent for 30 s | `playing`, `idle`; `faulted` only after `faulted` |
+| Not paired | `unpaired`, `pairing`, `idle`, `playing` |
+| A revoked registration | `revoked`, `unpaired`, `pairing` |
+
+- **A paired device must stay paired.** `unpaired` and `pairing` on a paired device fail the trial. So does a registration that disappears or changes during it.
+- **`revoked` on a paired device** is healthy only when the supervisor's own pointer request was answered 401: the server refuses the token, seen by the supervisor and not by the page. Otherwise the trial fails. A real revocation loses nothing: the old release meets it at its next sync.
+- **The registration is put back.** A supervisor started after a trial that was not confirmed compares its registration with `state.json.before-trial`. If it is gone or changed, it writes the old record back, then removes the copy. Only the registration: the old publication's media may be gone. A token the server did revoke is refused anyway.
+- `booting`, `standby` and `resetting` are never healthy. A page on a fatal screen sends one `booting` and then nothing, so it fails.
+
+### 7.2 How a trial ends
+
+| Ending | Seen by | Result |
+|---|---|---|
+| Confirmed | Verdict | The release is current; the one before it is kept as previous |
+| 100 s pass without rule 1 or 2, or the browser restart fails | Verdict `failed` | Rolled back. **Bad** once the restored release passes rules 1 and 2 in its own 100 s; otherwise `environment`, a deferral |
+| The new supervisor exits, or gives no verdict in 120 s (the launcher's fixed limit) | The launcher, as its parent | The same |
+| Only rule 3 is missing (the network dropped) | Verdict `inconclusive` | Rolled back; a deferral |
+| Power cut | The next start finds the trial and no stop signal | A deferral |
+| The launcher was stopped in a trial (`SIGTERM`: an orderly restart, which only the release on trial can have ordered at that hour) | The launcher | A deferral; the second one marks the release bad |
+
+- **Bad is for good on that device** (U8). The sequence and manifest hash go into the marks and the directory is removed. The fix is a new release with a new sequence.
+- **A deferral** costs one night. After ten the release rests until the pointer names another target.
+- **UPD-03's two minutes.** A clear failure is known at 100 s, a hang at 120 s; the old supervisor starts within seconds and restarts the browser.
+- **After confirmation** the only automatic rollback is the launcher's demotion of a release whose supervisor keeps ending (section 2). A confirmed release whose page misbehaves later is the ladder's to handle, and TINNOX pins the display back (U7).
+
+### 7.3 Stored state: the rule that keeps a rollback safe
+
+The danger: the new release writes something the old one cannot read. The old supervisor reads such a record as absent, and for the registration that is a pairing screen on a paired device.
+
+- **The level covers every byte the supervisor keeps:** the records of `state.json` (the `clock` record of step 16 among them), the layout of `media/`, `watchdog/ladder.json` (step 12), and its own files under `/data/update`.
+- **The rule.** A release may write only what the release it replaces can read. A change of format takes two releases: the first learns to read the new form and still writes the old; the second writes it.
+- **Held on the device.** The supervisor, and again the launcher, compare the two manifests: the new `state.writes` must be in the current release's `state.reads`, and the other way round. Otherwise the target is refused (`state_incompatible`) and the server must offer the release in between first. The launcher records the level of the release it last ran, and uses it for every fallback (section 2).
+- **Held in CI.** A test pins a fingerprint of every stored-record schema, the state file's format version, the media store's layout constants and the ladder file's encoding to the level number. A change without a new level fails.
+
+### 7.4 The watchdog, the log and the report, as built in step 12
+
+| Case | What happens |
+|---|---|
+| The ladder inside a trial | The watchdog gives the browser 120 s from its own start (`START_GRACE_MS`), longer than the trial. It acts only when a page reported and then fell silent for 60 s, and that browser restart comes too late to change the verdict. Three browser restarts cannot fit, so the ladder as built cannot restart the device in a trial. A release may change its own ladder; the `SIGTERM` row of section 7.2 covers that |
+| The restart the updater orders | `main.ts` starts the watchdog last. The supervisor runs the same `commandAction` before that, so the restart is not in the ladder's count and the start grace covers it. `watchdog.ts` does not change |
+| After a switch or a rollback | Each run starts with no browser restarts counted (`ladderStart`). The armed flag is on the disk and stays as it was |
+| The bound on device restarts | Unchanged. The updater never restarts the device. A switch ends the supervisor's run, so the hour of reports that re-arms the ladder starts again |
+| A page of another release left alive (the browser restart failed) | Its reports are answered 409 and do not reach the watchdog, which restarts the browser after the grace. A supervisor that restarts alone keeps its page: the sequence is the same |
+| The persistent log | Update events go to `update.log` beside `watchdog.log`, through the same `EventLog` (it needs a file name option), with the same rule: codes and numbers, never a token or a path. The launcher writes to the journal and the selection; the supervisor copies the last result into the log at its start |
+
+**The report.** The heartbeat's `player.version` becomes `player-device/<version> r<sequence>`, followed after a result by one code and a sequence: `f13` (failed, rolled back), `i13` (cut off), `e13` (a device fault), `d13` (demoted), `x13` (rejected). The API takes any string of at most 40 characters there (`packages/contracts/src/player.ts`). The page reads it from `GET /local/update/status` and sends it in every heartbeat until the next result, so it needs no acknowledgement and does not depend on the page's error buffer. The alert is server work (U7), as OFF-08's alert already is.
+
+## 8. UPD-02: under 30 s of black, and when
+
+- **Download and staging** run while the page plays. They touch no file a running release reads.
+- **The switch** happens in the window, at the first moment its conditions hold: a release is waiting, a pointer answer arrived in the last 15 minutes, 20 hours have passed since the last attempt. UPD-02 accepts "between playlist items or within the window"; this design uses the window.
+
+| Phase | Screen | Estimate (**unverified** on the Pi) |
+|---|---|---|
+| Old supervisor exits, new one starts (S1 to S3) | The old page keeps playing from memory; its `/local/` calls fail | 2 to 7 s, not black |
+| Browser restart | Black | 3 to 10 s (round 1: 3 s; step 3 allows 10 s) |
+| New page starts and shows its first item | Black, then content | A few seconds |
+
+- A failed trial costs more: up to 120 s of a broken page, then one more browser restart. That is inside the window by design.
+- The nightly browser restart of step 11 should sit in the same window (**unverified**: step 11 is not built).
+
+## 9. What the server side must provide (not built in this step)
+
+| Need | Interface | Pending |
+|---|---|---|
+| Files | A static `https` host with `Range`: `<base>/<product>/<sequence>/release.json`, `<base>/<product>/<sequence>/<sha256>` for each file, `<base>/<product>/keyset-<version>` | U4 |
+| The pointer | One small JSON answer: `{"product", "target": {"sequence", "manifestSha256"} or null, "keysetVersion"}`. Not signed: it names a signed release. From the API, per display, with the device token and `Cache-Control: no-store` | U10 |
+| Channels and pinning (UPD-01, UPD-05) | The server decides which release a display gets. The device knows no channel | U7 |
+| Seeing the result | The version string of section 7.4. A proper field and the alert belong to U7 or heartbeat version 2 | U7 |
+
+A device with no token, unpaired or revoked, gets no pointer under U10 (a) and so no update until it is paired. Whether the API answers a request with no `Origin` header (the supervisor is not a browser) is **unverified**; the CORS block of `apps/api/src/routes/player.ts` only decides headers.
+
+## 10. Tests, and what passes where
+
+| Criterion | This step, on a laptop | Waits for the card | Server work |
+|---|---|---|---|
+| UPD-02: background download, switch in the window | Yes: the device build in headless Chromium against real launcher and supervisor processes and a fake host | The black time; the real time zone | |
+| UPD-03: bad signature, truncation | Yes | | |
+| UPD-03: crash on start, restored within 2 minutes, reported | Yes, with shortened limits; the report is the version string | The real 100 s with Chromium on the Pi | The alert (U7) |
+| UPD-04: never half-installed | Simulated only (below) | The power cuts | |
+| UPD-04: state reported | Yes: `i<sequence>` in the version string | | |
+| UPD-01, UPD-05, UPD-06 | UPD-06 by the level test of section 7.3 | | UPD-01, UPD-05 (U7) |
+
+- **Unit:** a changed byte in the manifest or the signature; a wrong, retired or revoked key; a key outside its range, product or environment; a second line end; a critical field; a link or a pipe in the tree.
+- **Process tests** with a real launcher and real supervisors, limits shortened by configuration: a bundle that never reports; the pairing screen on a paired device; a page that revokes itself; a supervisor that exits at start, one that listens and then hangs, one that exits at minute 5 of every run; a browser restart that never happens; a network that drops in the trial.
+- **The selection logic** is a pure function from the selection, the marks, the request, the verdict and the child's ending to the next files and the release to run: one table test per row of sections 2, 6 and 7.2.
+- **Crash consistency.** `SIGKILL` leaves the page cache whole, so it cannot show a missing `fsync`. A test build records every file operation of D1 to S6 and, at each cut point, rebuilds the disk from what was synced only, also with unsynced renames dropped; the launcher's choice must then be a whole old or new release. Kill tests as `state-file.kill.test.ts` stay (200 in CI, 1,000 by hand).
+- **On hardware, later:** a debug build that stops at step N, with the power pulled at each N, not at three coarse moments.
+
+Not simulated: power, the card, systemd, the Pi's speed.
+
+## 11. Build breakdown
+
+| # | Piece | Where (proposed) | Care | Build | Card |
+|---|---|---|---|---|---|
+| 1 | Release format: envelope, verify first then parse, key sets and roots, key limits, the whole-tree check. `node:` modules only | `apps/player-supervisor/src/update/release.ts` | **Hardest.** Frozen in the launcher | Fable, high | No |
+| 2 | Selection, marks and the pure selection logic | `…/update/selection.ts` | **Hardest.** Frozen too | Fable, high | No |
+| 3 | The launcher process: choose, check, start and watch the child, the notes, the limits, demotion, repair mode | `apps/player-supervisor/src/launcher/` | **Hardest.** Small on purpose; a lint rule holds its imports to pieces 1 and 2 | Fable, high | No |
+| 4 | Signing tool and release builder: the self-contained supervisor build and its import check, the manifest, a signature from a key given at run time. Tests make their keys as they run; no key in git | `scripts/` | Ordinary; the format's only writer | Opus | No |
+| 5 | Staging D1 to D7, the file-operation layer and the crash-consistency tests | `…/update/stage.ts` | Hard: copies the state file's discipline | Fable | No |
+| 6 | Download: pointer, `Range`, checkpoints, bounds, retries, the fake host | `…/update/download.ts` | Ordinary, many edge cases | Opus | No |
+| 7 | The schedule: the window, the trusted time, the conditions, the request | `…/update/schedule.ts` | Ordinary | Opus | No |
+| 8 | The trial: the sequence on reports, the 503 gate, the health rules, the verdict, the registration copy | `…/update/trial.ts` | Hard: the rules that save a visit | Fable | No |
+| 9 | Status route, the alive fields, the version string | `apps/player-supervisor`, `packages/player-state`, `apps/player-web` | Ordinary | Opus | No |
+| 10 | The state-level fingerprint test | `packages/player-state` | Small | Sonnet | No |
+| 11 | Documents: the supervisor README, the plan's section 7, a threat in the threat model, the control matrix, residuals for the limits named here | `docs/` | Ordinary | Opus | No |
+| 12 | The image: the launcher unit, the trust files, the factory release, `/data/player`, the mount options | `infra/player-image/`, with steps 11 and 13 (U9) | Wiring | Sonnet | Yes |
+| 13 | Hardware runs: the black time, the power cuts at each step | The Pi | Hands-on | Sonnet collects the logs | Yes |
+
+- **Order:** 1, 2, 3, then 4 and 5, then 6 and 7 side by side, then 8, 9, 10, 11.
+- **Reviews** go to a fresh agent on Opus. Pieces 1 to 3 get a second one on Fable before anything is built on them, with one question above all: what in here can never be fixed without a visit?
+- **Before any of it:** U1 to U3, U6 and U11 shape pieces 1 to 3. The other answers can come while those are built.
+
+**Left out, on purpose.** The operating system and Node (phase 4). Encryption (RES-104). Delta updates. The server side (U7, U10). Switching at an item boundary. A rollback after confirmation for anything but a supervisor that keeps ending.
+
+## 12. What this design relies on, and what is unverified
+
+**Read for this page:** the plan, UPD-01 to UPD-07 and OFF-06 and OFF-08 of the acceptance tests, the supervisor as built with steps 12 and 16 (its README, `main.ts`, `alive.ts`, `watchdog.ts`, `restart-command.ts`, `event-log.ts`), `packages/player-state` (the alive route), the top of `apps/player-web/src/core/clock.ts`, DEC-36 and RES-104. **Run** on a laptop (Node 23.10, macOS): Ed25519 and P-256 signing and verifying with `node:crypto`, a link refused by `O_NOFOLLOW`, `JSON.parse` on duplicate keys; for the draft, `fs.statfs`, a directory rename and a directory sync. **Not run:** nothing here was built; nothing ran on a Pi, on Linux, under systemd or on Node 22.18. Steps 2 to 4, 11, 13 and 14 do not exist yet.
+
+| Relies on | Status |
+|---|---|
+| `/data` is ext4 with `data=ordered`, barriers on and no long `commit=`: a rename is atomic, and a synced file under a synced directory survives a power cut | A dependency on step 2. The storage must honour the flush; only T4 and the UPD-04 hardware runs show it |
+| Every start checks the release whole | Makes the row above a second line of defence, not the only one |
+| The unit settings of section 2, and systemd stopping the whole control group | **Unverified**; step 11 is not built |
+| The launcher stays running as the supervisor's parent | One more idle Node process. Its memory on the Pi is **unverified** |
+| Node 22.18 on the Pi: `node:crypto` as above, `fs.statfs`, `fetch` with `Range` and `redirect: 'manual'`, `Intl` with time zones | Run in part on Node 23.10 on macOS; `fetch` was not run at all |
+| The supervisor builds to plain JavaScript with no outside import | **Unverified** |
+| The API's pointer answer carries a `Date` that no cache rewrote | **Unverified**; the route does not exist (U10) |
+| A static host serves `Range`; a cloud key service offers Ed25519 | **Unverified** for any host or service named in U1 and U4 |
+| Step 14 gives the device its environment, time zone and update settings | **Unverified**; not built. The API origin is written into the bundle, so each environment needs its own release |
+| The old page keeps playing while its `/local/` calls fail for some seconds | **Unverified**; step 9's adapters were not read for it |
+| 100 s is enough for a healthy trial on the Pi, and the black time is under 30 s | **Unverified**; measured on the device |
+| A final write of the clock before the supervisor's own restarts | Not built (the supervisor README, "The clock"): after a switch the page's stored floor can be up to 15 minutes old. The updater's own time does not use it |

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { repoRoot } from './env.ts';
@@ -209,7 +209,12 @@ describe('parseWorkflowYaml (step 36)', () => {
   });
 
   it('reads every workflow of the repository', () => {
-    for (const name of ['ci.yml', 'deploy.yml', 'e2e.yml']) {
+    // Every file of the folder, so a new workflow is read without being listed here.
+    const names = readdirSync(join(repoRoot, '.github', 'workflows')).filter((name) =>
+      /\.ya?ml$/.test(name),
+    );
+    expect(names).toContain('ci.yml');
+    for (const name of names) {
       const workflow = mapOf(
         parseWorkflowYaml(readFileSync(join(repoRoot, '.github', 'workflows', name), 'utf8')),
       );

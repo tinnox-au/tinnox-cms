@@ -1,0 +1,12 @@
+# The field build (L4): no SSH server, no mDNS responder, no Wi-Fi profile, no sudo, and an
+# account with no password. Step 4 closes the remaining inbound ports and proves it with a
+# port scan; step 14 brings Wi-Fi from a first-boot configuration file.
+
+include:
+  file: tinnox-common.yaml
+
+tinnox:
+  variant: field
+
+image:
+  name: tinnox-player-field

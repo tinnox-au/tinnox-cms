@@ -1,0 +1,25 @@
+# METABEGIN
+# X-Env-Layer-Name: tinnox-test-access
+# X-Env-Layer-Category: app
+# X-Env-Layer-Desc: Remote access for the test build only (L4): the SSH
+#  server, key-only, with the public key build.sh hands in; an mDNS responder
+#  so the device answers at <hostname>.local; and, when build.sh hands in a
+#  Wi-Fi file, one NetworkManager profile for that network.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: openssh-server,network-manager
+#
+# X-Env-VarPrefix: tinnox
+#
+# X-Env-Var-wifi_file:
+# X-Env-Var-wifi_file-Desc: Path, inside the build container, of the Wi-Fi
+#  file (infra/player-image/wifi.env.example shows its form). Empty for no
+#  Wi-Fi profile. Only the path is a build variable: the name and password
+#  never appear in the build's printed environment.
+# X-Env-Var-wifi_file-Required: n
+# X-Env-Var-wifi_file-Valid: string-or-empty
+# X-Env-Var-wifi_file-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    - avahi-daemon
