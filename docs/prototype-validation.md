@@ -13,7 +13,7 @@ This page records what was **run**, with the real outcome. Anything not run says
 | Docker | Engine 29.8.0, Compose 5.5.1 (Docker Desktop) |
 | PostgreSQL | 17.12 (`postgres:17.12-alpine3.24`, pinned by digest), host port 54330 (54329 is taken on this machine) |
 | Keycloak | 26.8.2 (`start-dev`, realm `tinnox-dev` imported from the generated file; container recreated after the review fixes to import the `tinnox browser` flow) |
-| Media worker | `tinnox-cms-media-worker:m0`, Node 24.22.3 on Alpine 3.24, Alpine package `ffmpeg=8.1.3-r0` (pinned exactly since the review fixes; the image was rebuilt) |
+| Media worker | `tinnox-cms-media-worker:m0`, Node 24.22.3 on Alpine 3.24, Alpine package `ffmpeg=8.1.4-r0` (pinned exactly since the review fixes; the image was rebuilt) |
 | Browser for E2E | Playwright 1.65.1 with its Chromium 159.0.8154.6 (headless) |
 | Main libraries | Fastify 5.12.8, React 19.3.1, Vite 8.3.8, TypeScript 6.0.3, pg 8.23.1, zod 4.6.7, vitest 5.1.0 |
 
@@ -81,6 +81,8 @@ Integration tests by file:
 | `tests/integration/session-csrf.test.ts` | 9/9 | Unauthenticated access, device token versus cookie separation, CSRF token, exact Origin, CORS for the operator API and for player routes, hardening headers, sign-out, absolute and idle expiry, forged callbacks |
 
 Added 2026-12-01: the CI row above stays as it was written on 2026-11-16. The end-to-end job has since run in GitHub Actions, through `.github/workflows/e2e.yml` on every pull request and nightly on `main`: its first scheduled run on `main`, on 2026-11-29, passed at its first attempt (run [46321597262](https://github.com/tinnox-au/tinnox-cms/actions/runs/46321597262)). It is not a required check yet (D14).
+
+2026-12-03. Full CI runs on every pull request and every push to `main` that changes a file other than `STATUS.md`. Every branch push runs the secret scan.
 
 ## 4. Browser end-to-end run
 

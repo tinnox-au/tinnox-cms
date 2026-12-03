@@ -257,7 +257,7 @@ describe('signing in again after the sessions were ended', () => {
   });
 
   // The cookie attributes were proven by the browser suite alone (control matrix B2 and S23):
-  // this reads them from the Set-Cookie lines the server sends, on every push. The test API runs
+  // the CI integration job now reads them from the Set-Cookie lines the server sends. The test API runs
   // on loopback http, where the cookies are not Secure, so it cannot see Secure go missing on an
   // https origin: apps/api/src/auth/session.test.ts holds that case (SEC-6 of the group F review).
   it('[B2.1][S23.1] sets the pre-auth and session cookies HttpOnly and SameSite=Lax for the whole site', async () => {

@@ -51,21 +51,33 @@ async function freePort(): Promise<number> {
 
 interface Started {
   readonly lines: string[];
-  readonly exited: Promise<number | null>;
+  readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
   /** Resolves when a line with this event has been written. */
   waitFor(event: string): Promise<void>;
   kill(signal: NodeJS.Signals): void;
 }
 
-function start(env: Record<string, string>): Started {
-  const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', MAIN], {
-    // Only what the test names: the supervisor reads nothing else.
-    env: { PATH: process.env['PATH'] ?? '', ...env },
-    stdio: ['ignore', 'pipe', 'pipe'],
+async function start(
+  env: Record<string, string>,
+  { holdStartupUntilSigterm = false } = {},
+): Promise<Started> {
+  const args = ['--disable-warning=ExperimentalWarning'];
+  if (holdStartupUntilSigterm) {
+    args.push('--import', new URL('./startup-signal.test-support.ts', import.meta.url).href);
+  }
+  const child = spawn(process.execPath, [...args, MAIN], {
+    // Each file run starts many copies of the same program under the test's time limit.
+    env: {
+      PATH: process.env['PATH'] ?? '',
+      NODE_COMPILE_CACHE: join(dir, 'compile-cache'),
+      ...env,
+    },
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   const lines: string[] = [];
   const waiting: { event: string; resolve: () => void }[] = [];
   let buffered = '';
+  if (!child.stdout) throw new Error('supervisor stdout must be piped');
   child.stdout.setEncoding('utf8');
   child.stdout.on('data', (chunk: string) => {
     buffered += chunk;
@@ -78,16 +90,32 @@ function start(env: Record<string, string>): Started {
       end = buffered.indexOf('\n');
     }
   });
-  const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
+  const exited: Started['exited'] = new Promise((resolve) => {
+    // The event assertions also need every line from the child's stdout.
+    child.once('close', (code, signal) => resolve({ code, signal }));
+  });
+  const ready = new Promise<unknown>((resolve) => child.once('message', resolve));
+  expect(await Promise.race([ready, exited])).toBe('signal_handlers_ready');
   return {
     lines,
     exited,
     waitFor: (event) =>
-      new Promise((resolve) => {
-        if (lines.some((line) => line.includes(`"event":"${event}"`))) resolve();
-        else waiting.push({ event, resolve });
-      }),
-    kill: (signal) => child.kill(signal),
+      Promise.race([
+        new Promise<void>((resolve) => {
+          if (lines.some((line) => line.includes(`"event":"${event}"`))) resolve();
+          else waiting.push({ event, resolve });
+        }),
+        exited.then(({ code, signal }) => {
+          throw new Error(`Supervisor closed before ${event} (code ${code}, signal ${signal})`);
+        }),
+      ]),
+    kill: (signal) => {
+      if (!child.kill(signal)) {
+        throw new Error(
+          `Could not send ${signal} (code ${child.exitCode}, signal ${child.signalCode})`,
+        );
+      }
+    },
   };
 }
 
@@ -99,15 +127,15 @@ const dirs = () => ({
 describe('the supervisor process', { timeout: 20_000 }, () => {
   it('serves on its port and stops cleanly on SIGTERM', async () => {
     const port = await freePort();
-    const supervisor = start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(port) });
-    await supervisor.waitFor('media_opened');
+    const supervisor = await start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(port) });
+    await supervisor.waitFor('watchdog_started');
     const health = await request(port, {
       target: '/local/health',
       headers: [['Host', `127.0.0.1:${port}`]],
     });
     expect(health.status).toBe(200);
     supervisor.kill('SIGTERM');
-    expect(await supervisor.exited).toBe(0);
+    expect(await supervisor.exited).toEqual({ code: 0, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     expect(events).toEqual([
       'listening',
@@ -123,12 +151,14 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
   });
 
   it('stops in order on a SIGTERM sent while it starts, at its first log line', async () => {
-    const supervisor = start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(await freePort()) });
-    // Before the state and media directories are open. Earlier than its first line a test cannot
-    // aim: a signal before Node has run main.ts at all gets the default action, whatever main does.
+    const supervisor = await start(
+      { ...dirs(), TINNOX_SUPERVISOR_PORT: String(await freePort()) },
+      { holdStartupUntilSigterm: true },
+    );
+    // The port is held, and neither the state nor the media directory has opened.
     await supervisor.waitFor('listening');
     supervisor.kill('SIGTERM');
-    expect(await supervisor.exited).toBe(0);
+    expect(await supervisor.exited).toEqual({ code: 0, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     // Remembered until there is something to stop, then stopped as any other stop.
     expect(events.indexOf('stopping')).toBeGreaterThan(events.indexOf('media_opened'));
@@ -138,14 +168,14 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
 
   it('writes the watchdog events to the persistent log, which only its user can read', async () => {
     const data = await mkdtemp(join(dir, 'data-'));
-    const supervisor = start({
+    const supervisor = await start({
       ...dirs(),
       TINNOX_SUPERVISOR_DATA_DIR: data,
       TINNOX_SUPERVISOR_PORT: String(await freePort()),
     });
     await supervisor.waitFor('watchdog_started');
     supervisor.kill('SIGTERM');
-    expect(await supervisor.exited).toBe(0);
+    expect(await supervisor.exited).toEqual({ code: 0, signal: null });
     // Not configured: the watchdog would only log what it would have done.
     expect(supervisor.lines.join('\n')).toMatch(
       /"event":"watchdog_started","armed":false,"notArmedReason":"absent","browserAction":"off","deviceAction":"off"/,
@@ -164,22 +194,22 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
   });
 
   it('refuses a log directory in the bundle directory, and a restart command that is not an argv', async () => {
-    const inBundle = start({
+    const inBundle = await start({
       ...dirs(),
       TINNOX_SUPERVISOR_LOG_DIR: join(dir, 'bundle', 'log'),
       TINNOX_SUPERVISOR_PORT: String(await freePort()),
     });
-    expect(await inBundle.exited).toBe(1);
+    expect(await inBundle.exited).toEqual({ code: 1, signal: null });
     expect(inBundle.lines.join('\n')).toMatch(
       /"event":"start_refused".*TINNOX_SUPERVISOR_LOG_DIR must not be the bundle directory/,
     );
     expect(inBundle.lines).toHaveLength(1);
 
-    const shell = start({
+    const shell = await start({
       ...dirs(),
       TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND: 'systemctl restart kiosk; reboot',
     });
-    expect(await shell.exited).toBe(1);
+    expect(await shell.exited).toEqual({ code: 1, signal: null });
     expect(shell.lines.join('\n')).toMatch(
       /"event":"start_refused".*TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND must be a JSON array of strings/,
     );
@@ -192,13 +222,13 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     const registration = contractRegistration();
 
     const port = await freePort();
-    const first = start({ ...env, TINNOX_SUPERVISOR_PORT: String(port) });
+    const first = await start({ ...env, TINNOX_SUPERVISOR_PORT: String(port) });
     await first.waitFor('listening');
     // Sent as soon as the port is open: the answer waits for the state to be read.
     const put = await callStateRoute(port, 'replaceRegistration', { registration });
     expect(put.status).toBe(200);
     first.kill('SIGTERM');
-    expect(await first.exited).toBe(0);
+    expect(await first.exited).toEqual({ code: 0, signal: null });
 
     const stateDir = join(data, STATE_DIR_NAME);
     expect(await readdir(stateDir)).toEqual([STATE_FILE]);
@@ -206,12 +236,12 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect((await stat(join(stateDir, STATE_FILE))).mode & 0o777).toBe(0o600);
 
     const nextPort = await freePort();
-    const second = start({ ...env, TINNOX_SUPERVISOR_PORT: String(nextPort) });
+    const second = await start({ ...env, TINNOX_SUPERVISOR_PORT: String(nextPort) });
     await second.waitFor('media_opened');
     const got = await callStateRoute(nextPort, 'getRegistration', null);
     expect(JSON.parse(bodyText(got))).toEqual({ registration });
     second.kill('SIGTERM');
-    expect(await second.exited).toBe(0);
+    expect(await second.exited).toEqual({ code: 0, signal: null });
     // Nothing of the state is in the log: not the token, not the directory.
     const log = [...first.lines, ...second.lines].join('\n');
     expect(registration.deviceToken).toHaveLength(43);
@@ -226,12 +256,12 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     const asset = await contractAsset(1, 50_000, 'video/mp4');
 
     const port = await freePort();
-    const first = start({ ...env, TINNOX_SUPERVISOR_PORT: String(port) });
+    const first = await start({ ...env, TINNOX_SUPERVISOR_PORT: String(port) });
     await first.waitFor('listening');
     // Sent as soon as the port is open: the answer waits for the media directory.
     await loopbackAssetStore(port, store).put(asset.sha256, asset.mediaType, blobOf(asset));
     first.kill('SIGTERM');
-    expect(await first.exited).toBe(0);
+    expect(await first.exited).toEqual({ code: 0, signal: null });
 
     const storeDir = join(data, MEDIA_DIR_NAME, store);
     expect((await stat(join(data, MEDIA_DIR_NAME))).mode & 0o777).toBe(0o700);
@@ -240,14 +270,14 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     await writeFile(join(storeDir, partial), asset.bytes.subarray(0, 100));
 
     const nextPort = await freePort();
-    const second = start({ ...env, TINNOX_SUPERVISOR_PORT: String(nextPort) });
+    const second = await start({ ...env, TINNOX_SUPERVISOR_PORT: String(nextPort) });
     await second.waitFor('media_opened');
     expect(second.lines.join('\n')).toMatch(/"event":"media_partial_removed".*"files":1/);
     expect(await readdir(storeDir)).toEqual([`${asset.sha256}.mp4`]);
     const blob = await loopbackAssetStore(nextPort, store).getBlob(asset.sha256);
     expect(new Uint8Array(await (blob ?? new Blob([])).arrayBuffer())).toEqual(asset.bytes);
     second.kill('SIGTERM');
-    expect(await second.exited).toBe(0);
+    expect(await second.exited).toEqual({ code: 0, signal: null });
     const log = [...first.lines, ...second.lines].join('\n');
     expect(log).not.toContain(asset.sha256);
     expect(log).not.toContain(ORG);
@@ -263,7 +293,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     // may not have finished, and a final name, if there is one, must hold the whole bytes.
     for (const sent of [0.1, 0.5, 0.9, 1]) {
       const port = await freePort();
-      const supervisor = start({
+      const supervisor = await start({
         ...dirs(),
         TINNOX_SUPERVISOR_DATA_DIR: data,
         TINNOX_SUPERVISOR_PORT: String(port),
@@ -287,7 +317,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
         }
       }
       supervisor.kill('SIGKILL');
-      expect(await supervisor.exited).toBe(null);
+      expect(await supervisor.exited).toEqual({ code: null, signal: 'SIGKILL' });
       socket.destroy();
 
       for (const name of await names()) {
@@ -300,7 +330,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       }
       // The next start removes what the killed write left.
       const nextPort = await freePort();
-      const next = start({
+      const next = await start({
         ...dirs(),
         TINNOX_SUPERVISOR_DATA_DIR: data,
         TINNOX_SUPERVISOR_PORT: String(nextPort),
@@ -314,7 +344,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
         ).toBe(false);
       }
       next.kill('SIGTERM');
-      expect(await next.exited).toBe(0);
+      expect(await next.exited).toEqual({ code: 0, signal: null });
     }
   });
 
@@ -326,7 +356,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       TINNOX_SUPERVISOR_DATA_DIR: data,
       TINNOX_SUPERVISOR_PORT: String(port),
     };
-    const first = start(env);
+    const first = await start(env);
     await first.waitFor('media_opened');
     // What a second process would take for the leftover of a write, and remove, if it opened
     // the state directory: for the first one it could be a write under way.
@@ -337,8 +367,9 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     await mkdir(store);
     await writeFile(join(store, `${PARTIAL_PREFIX}${'a'.repeat(64)}-1`), 'a write under way');
 
-    const second = start(env);
-    expect(await second.exited).toBe(1);
+    const second = await start(env);
+    await expect(second.waitFor('listening')).rejects.toThrow('closed before listening');
+    expect(await second.exited).toEqual({ code: 1, signal: null });
     expect(second.lines.join('\n')).toMatch(/"event":"start_failed".*"code":"EADDRINUSE"/);
     expect(second.lines.filter((line) => line.includes('"event":"state_'))).toEqual([]);
     expect(second.lines.filter((line) => line.includes('"event":"media_'))).toEqual([]);
@@ -346,19 +377,19 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(await readdir(store)).toEqual([`${PARTIAL_PREFIX}${'a'.repeat(64)}-1`]);
 
     first.kill('SIGTERM');
-    expect(await first.exited).toBe(0);
+    expect(await first.exited).toEqual({ code: 0, signal: null });
   });
 
   it('stops when the state directory cannot be used, and says so', async () => {
     const data = await mkdtemp(join(dir, 'data-'));
     // A file where the state directory should be.
     await writeFile(join(data, STATE_DIR_NAME), 'not a directory');
-    const supervisor = start({
+    const supervisor = await start({
       ...dirs(),
       TINNOX_SUPERVISOR_DATA_DIR: data,
       TINNOX_SUPERVISOR_PORT: String(await freePort()),
     });
-    expect(await supervisor.exited).toBe(1);
+    expect(await supervisor.exited).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     expect(events).toEqual(['listening', 'start_failed']);
     expect(supervisor.lines.join('\n')).not.toContain(data);
@@ -367,22 +398,25 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
   it('still fails a start that fails after a SIGTERM came, and exits', async () => {
     const data = await mkdtemp(join(dir, 'data-'));
     await writeFile(join(data, STATE_DIR_NAME), 'not a directory');
-    const supervisor = start({
-      ...dirs(),
-      TINNOX_SUPERVISOR_DATA_DIR: data,
-      TINNOX_SUPERVISOR_PORT: String(await freePort()),
-    });
+    const supervisor = await start(
+      {
+        ...dirs(),
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_PORT: String(await freePort()),
+      },
+      { holdStartupUntilSigterm: true },
+    );
     await supervisor.waitFor('listening');
     supervisor.kill('SIGTERM');
     // The signal remembered during the start neither hides the failure nor keeps the process up.
-    expect(await supervisor.exited).toBe(1);
+    expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     expect(events).toEqual(['listening', 'start_failed']);
   });
 
   it('refuses to start on any address but the loopback one', async () => {
-    const supervisor = start({ ...dirs(), TINNOX_SUPERVISOR_HOST: '0.0.0.0' });
-    expect(await supervisor.exited).toBe(1);
+    const supervisor = await start({ ...dirs(), TINNOX_SUPERVISOR_HOST: '0.0.0.0' });
+    expect(await supervisor.exited).toEqual({ code: 1, signal: null });
     expect(supervisor.lines.join('\n')).toMatch(
       /"event":"start_refused".*TINNOX_SUPERVISOR_HOST must be 127\.0\.0\.1 or unset/,
     );
@@ -397,12 +431,12 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     await mkdir(join(dir, 'bundle', 'data'), { recursive: true });
     await mkdir(join(dir, 'nested', 'bundle'), { recursive: true });
     await symlink(join(dir, 'bundle'), join(dir, 'bundle-link')).catch(() => undefined);
-    const supervisor = start({
+    const supervisor = await start({
       TINNOX_SUPERVISOR_DATA_DIR: join(dir, data),
       TINNOX_SUPERVISOR_BUNDLE_DIR: join(dir, bundle),
       TINNOX_SUPERVISOR_PORT: String(await freePort()),
     });
-    expect(await supervisor.exited).toBe(1);
+    expect(await supervisor.exited).toEqual({ code: 1, signal: null });
     expect(supervisor.lines.join('\n')).toMatch(
       /"event":"start_refused".*must not be the same directory or one inside the other/,
     );
@@ -412,11 +446,11 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
   });
 
   it('refuses to start when the bundle directory does not exist', async () => {
-    const supervisor = start({
+    const supervisor = await start({
       ...dirs(),
       TINNOX_SUPERVISOR_BUNDLE_DIR: join(dir, 'missing'),
     });
-    expect(await supervisor.exited).toBe(1);
+    expect(await supervisor.exited).toEqual({ code: 1, signal: null });
     expect(supervisor.lines.join('\n')).toMatch(
       /"event":"start_refused".*TINNOX_SUPERVISOR_BUNDLE_DIR does not name a directory/,
     );

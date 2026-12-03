@@ -3,14 +3,20 @@ name: CI
 on:
   workflow_dispatch:
   push:
-    branches: ['**']
+    branches: [main]
+    # A push that changes nothing but the status board runs the secret scan
+    # (secret-scan.yml) and not this workflow. Any other file in the push, and
+    # this workflow runs in full.
+    paths-ignore: ['STATUS.md']
   pull_request:
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels its older run. A push to main and a
+# run by hand each have a group of their own, so nothing cancels them.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -58,11 +64,9 @@ jobs:
       # Merged migrations are append-only and numbered (scripts/check-migrations.ts, D12): on a
       # pull request or branch it compares db/migrations with the merge-base of HEAD and
       # origin/main, on main it reads HEAD's first-parent history; plus names, text rules and
-      # db/upgrade-tests.json. Until a ruleset on main requires this job (Michael's to create),
-      # a failure here reports but does not block a merge. Main takes merge commits or squash
-      # merges only, no fast-forward push and no rebase merge: those put a branch's own revisions
-      # of its new migration on the first-parent history, which this check then reports (CHK-1).
-      # The repository setting that enforces this is Michael's to make.
+      # db/upgrade-tests.json. The main ruleset (id 28037660, active since 2026-11-25) requires
+      # this job and allows merge commits or squash merges only. A fast-forward or rebase merge
+      # would put a branch's own migration revisions on main's first-parent history (CHK-1).
       - run: npm run check:migrations
       - run: npm run typecheck
       - run: npm test

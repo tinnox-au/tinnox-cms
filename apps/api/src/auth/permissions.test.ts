@@ -212,7 +212,7 @@ describe('display PATCH fields', () => {
     expect(Object.keys(DISPLAY_PATCH_KEYS).sort()).toEqual(
       Object.keys(DisplayPatchSchema.shape).sort(),
     );
-    expect(Object.keys(DISPLAY_PATCH_KEYS)).toHaveLength(13);
+    expect(Object.keys(DISPLAY_PATCH_KEYS)).toHaveLength(14);
     for (const field of Object.keys(DisplayPatchSchema.shape)) {
       expect(displayPatchKeys([field])).toHaveLength(1);
     }
@@ -220,6 +220,7 @@ describe('display PATCH fields', () => {
 
   it('maps fields to keys, unique and in PERMISSION_KEYS order', () => {
     expect(displayPatchKeys(['name', 'description', 'tagIds'])).toEqual(['screen.details']);
+    expect(displayPatchKeys(['tagChanges'])).toEqual(['screen.details']);
     expect(displayPatchKeys(['workingHours'])).toEqual(['screen.hours']);
     expect(displayPatchKeys(['alertOfflineMinutes', 'alertBackOnline'])).toEqual(['screen.alerts']);
     expect(displayPatchKeys(['rotation', 'canvas', 'contentRect', 'defaultFit'])).toEqual([
