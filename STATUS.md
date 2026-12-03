@@ -15,7 +15,9 @@ reviewed: never
 
 ## You decide
 
-None.
+| Id | Decision | With | Since |
+|---|---|---|---|
+| CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before player updates are built (plan step 15) | - | 3 Dec |
 
 ## Waiting on others
 
@@ -42,7 +44,6 @@ None.
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | proposed | - | 25 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | proposed | - | 2 Dec |
-| CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before player updates are built (plan step 15) | proposed | - | 3 Dec |
 | CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the plan says): choose | proposed | - | 3 Dec |
 | CMS-57 | Device Wi-Fi: WPA3 login fails at random on the Pi's chip. Choose Ethernet default, a per-device setting or a recovery; check the tender packs | proposed | - | 3 Dec |
 
