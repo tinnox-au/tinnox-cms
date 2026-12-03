@@ -385,6 +385,7 @@ from: CMS-42
 
 **Notes**
 - 3 Dec: Three stacked local branches until the first boot on the Pi: feat/linux-player-kiosk, feat/linux-player-hardening, feat/linux-player-supervisor-image. Pairing on the last waits on CMS-58.
+- 3 Dec: Checks for the device: infra/player-image/README.md, the check lists of the kiosk, hardening and supervisor sections.
 
 ### CMS-55
 from: CMS-42
