@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 49
+next_id: 50
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-49 | 3 Dec | Linux player: supervisor, state file, media files, device player build and the API's device origin (plan steps 1, 5 to 10) | #72 |
 | CMS-47 | 1 Dec | Accessibility scans for portal states nobody scans: notices in dialogs, Viewer and Editor pages, phone-width selection bar (FE-10, plan 6.6) | #70 |
 | CMS-46 | 1 Dec | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | #70 |
 | CMS-34 | 1 Dec | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | #69 |
