@@ -136,7 +136,7 @@ for variant in $variants; do
     'present  /etc/chromium/policies/managed/tinnox-kiosk.json' \
     'Chromium policy: valid JSON' \
     'policy RemoteDebuggingAllowed: false' 'policy DeveloperToolsAvailability: 2' \
-    'policy URLBlocklist: ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "view-source:*"]' \
+    'policy URLBlocklist: ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*", "devtools://*", "view-source:*", "*"]' \
     'policy AllowFileSelectionDialogs: false' 'policy PrintingEnabled: false' \
     'policy DownloadRestrictions: 3' 'policy ExtensionInstallBlocklist: ["*"]' \
     'policy IncognitoModeAvailability: 1' 'policy BrowserGuestModeEnabled: false' \
@@ -144,6 +144,51 @@ for variant in $variants; do
     '  graphical.target.wants/tinnox-compositor.service'
   grep -Eq '^TINNOX_PLAYER_URL=(https://|http://(127\.0\.0\.1|\[::1\])[:/])' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image has no valid player address"
+  # The supervisor and the device player of step 11, with step 12's watchdog actions (README.md
+  # section 17): the files, built for the test environment's API (images from CI never talk to
+  # another; step 14 chooses the environment), the kiosk on the supervisor's address with the
+  # allowlist, the unit as its own user on 127.0.0.1:7421 only, filtered to loopback, its
+  # directories on /data its own with mode 0700, the two path units and the nightly restart.
+  api=https://app.test.tinnox-one.com.au
+  expect "$variant" 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' \
+    'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
+    'present  /usr/bin/node' 'present  /usr/lib/tinnox/supervisor/supervisor.mjs' \
+    'present  /usr/lib/tinnox/supervisor/BUILD-INFO' 'present  /usr/share/tinnox/player/index.html' \
+    'present  /usr/lib/systemd/system/tinnox-supervisor.service' \
+    'present  /etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service' \
+    'present  /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf' \
+    'present  /etc/systemd/system/paths.target.wants/tinnox-watchdog-browser.path' \
+    'present  /etc/systemd/system/paths.target.wants/tinnox-watchdog-reboot.path' \
+    'present  /etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer' \
+    'present  /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-supervisor.conf' \
+    "build-info api_origin: $api" 'supervisor.mjs in the image: the SHA-256 of BUILD-INFO' \
+    "player connect-src 'self' $api" \
+    'tinnox-supervisor.service: User=tinnox-supervisor' \
+    'tinnox-supervisor.service: Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1' \
+    'tinnox-supervisor.service: Environment=TINNOX_SUPERVISOR_PORT=7421' \
+    'tinnox-supervisor.service: Environment=TINNOX_SUPERVISOR_DATA_DIR=/data/supervisor' \
+    'tinnox-supervisor.service: ExecStart=/usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs' \
+    'tinnox-supervisor.service: IPAddressDeny=any' 'tinnox-supervisor.service: IPAddressAllow=localhost' \
+    'tinnox-supervisor.service: SocketBindAllow=ipv4:tcp:7421' 'tinnox-supervisor.service: SocketBindDeny=any' \
+    'tinnox-supervisor.service: ProtectSystem=strict' 'tinnox-supervisor.service: NoNewPrivileges=yes' \
+    'tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: Environment='"'"'TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND=["/usr/bin/touch","/run/tinnox-watchdog/restart-browser"]'"'" \
+    'tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: Environment='"'"'TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND=["/usr/bin/touch","/run/tinnox-watchdog/restart-device"]'"'" \
+    'tinnox-watchdog-browser.path: PathExists=/run/tinnox-watchdog/restart-browser' \
+    'tinnox-watchdog-browser.service: ExecStart=/usr/bin/systemctl restart tinnox-browser.service' \
+    'tinnox-watchdog-reboot.path: PathExists=/run/tinnox-watchdog/restart-device' \
+    'tinnox-watchdog-reboot.service: ExecStart=/usr/bin/systemctl --no-block reboot' \
+    'tinnox-browser-nightly.timer: OnCalendar=*-*-* 03:30:00' \
+    'user tinnox-supervisor: other groups: none' \
+    'data /supervisor: mode 0700, owner tinnox-supervisor' 'data /log/supervisor: mode 0700, owner tinnox-supervisor' \
+    '  multi-user.target.wants/tinnox-supervisor.service' \
+    '  paths.target.wants/tinnox-watchdog-browser.path' '  paths.target.wants/tinnox-watchdog-reboot.path' \
+    '  timers.target.wants/tinnox-browser-nightly.timer'
+  grep -Eq '^nodejs package: (2[0-9]|[3-9][0-9])\.' "$here/out/$variant/inspection.txt" ||
+    fail "the $variant image has no nodejs package of version 20 or later"
+  expect "$variant" 'user tinnox-supervisor: uid 942, home /nonexistent, shell /usr/sbin/nologin' \
+    'tinnox-watchdog-browser.service: TimeoutStartSec=60' 'tinnox-watchdog-reboot.service: TimeoutStartSec=60' \
+    'tinnox-browser.service.d: SocketBindDeny=tcp:7421' 'tinnox-compositor.service.d: SocketBindDeny=tcp:7421' \
+    'user@kiosk.service.d: SocketBindDeny=tcp:7421'
   # The hardening of step 4 (README.md section 16), all switches on: the read-only root and the
   # initramfs that sets it up, the boot partition read-only, the journal and the clock on /data,
   # no machine identity in the image, the hardware watchdog, the journal's caps, the sandbox and

@@ -43,10 +43,19 @@ ieee80211:
 
 tinnox:
   # The address the kiosk opens (step 3, README.md section 14), written to
-  # /data/tinnox/player.conf: in phase 1 the browser player of the test environment. Step 11
-  # changes this line to http://127.0.0.1:7421/ (the supervisor); step 14 writes the file
-  # per device at first boot.
-  player_url: https://player.test.tinnox-one.com.au/
+  # /data/tinnox/player.conf: since step 11 the supervisor's page on the device (README.md
+  # section 17). Its port is the supervisor's (7421), which the API's PLAYER_DEVICE_ORIGIN must
+  # name too. Step 14 writes the file per device at first boot.
+  player_url: http://127.0.0.1:7421/
+  # The CMS API the device player talks to (step 11, README.md section 17.2): written into the
+  # player bundle and its Content-Security-Policy when build.sh builds it. The test environment's API (API_PUBLIC_ORIGIN of the deployment, the
+  # PortalOrigin of infra/aws/environment.yml). No production origin in the recipe: step 14
+  # decides which environment a device talks to.
+  api_origin: https://app.test.tinnox-one.com.au
+  # Step 11's switches (README.md section 17.7): y or n.
+  url_allowlist: y
+  watchdog_actions: y
+  browser_nightly_restart: y
   # Step 4's switches (README.md section 16.8): y or n, each one piece of the hardening.
   hardening_overlay: y
   hardening_bootro: y
@@ -60,4 +69,7 @@ layer:
   # Step 4 (README.md section 16): the read-only root, the watchdog, the firewall, the logs.
   # Its switches are hardening_* in the tinnox: section above, all y by default.
   hardening: tinnox-hardening
-  # Step 11 adds the supervisor layer: a layer under ../layer/, named in this section.
+  # Step 11 (README.md section 17): the supervisor, the device player and the watchdog's actions.
+  # build.sh builds the supervisor and the player from this repository first
+  # (build-device-app.sh). Its switches are in the tinnox: section above.
+  supervisor: tinnox-supervisor

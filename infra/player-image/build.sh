@@ -9,14 +9,18 @@
 #        `none` for no profile whatever local/wifi.env holds, as ci.sh builds).
 # field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant.
 # TINNOX_HOSTNAME sets the host name (default tinnox-player).
+# Both builds carry the supervisor and the device player, built first from this repository by
+# build-device-app.sh for tinnox.api_origin in recipe/config/tinnox-common.yaml (README.md
+# section 17); that needs Node 22.18 or later and `npm ci` done at the repository root.
 #
 # The image and what describes it go to out/<variant>/ here, which git ignores. rpi-image-gen's
 # host tools stay in the Docker volume tinnox-player-image-work (`docker volume rm` frees it).
-# Runs on macOS's own bash 3.2 and needs nothing but Docker; it never asks for sudo.
+# Runs on macOS's own bash 3.2 and needs Docker, and Node with the repository's node_modules for
+# the supervisor and the player; it never asks for sudo.
 set -euo pipefail
 
 usage() {
-  sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 64
 }
 
@@ -101,6 +105,18 @@ if [ "$variant" = test ]; then
 fi
 
 started=$(date +%s)
+# The supervisor and the device player (step 11, README.md section 17.1), from this working tree
+# with the repository's own toolchain, for the API origin of the recipe (17.2). The container
+# gets them read-only with the other inputs, and the layer tinnox-supervisor installs them.
+api_origin=$(sed -n 's/^  api_origin: *//p' "$here/recipe/config/tinnox-common.yaml")
+if [ "$(printf '%s\n' "$api_origin" | grep -c .)" != 1 ]; then
+  echo "build.sh: recipe/config/tinnox-common.yaml must have one tinnox.api_origin line" >&2
+  exit 64
+fi
+echo "build.sh: building the supervisor and the device player for $api_origin"
+"$here/build-device-app.sh" "$inputs/app" "$api_origin"
+overrides="$overrides IGconf_tinnox_app_dir=/run/tinnox-input/app"
+
 echo "build.sh: building the builder image $builder"
 docker build --quiet --tag "$builder" - < "$here/Dockerfile" > /dev/null
 
@@ -213,6 +229,58 @@ for key in sorted(policy):
       debugfs -R "rdump /etc/systemd/system $units" "$root" > /dev/null 2>&1
       (cd "$units/system" && find . \( -path "*.wants/*" -o -path "*.requires/*" -o -path "*.upholds/*" \) | sed "s|^\./|  |" | sort)
       rm -rf "$units"
+      echo
+      # The supervisor and the device player of step 11 (README.md section 17): the files, what
+      # they were built from and for, the unit and its user, the directories on /data, the
+      # watchdog actions of step 12 and the nightly browser restart.
+      echo "== supervisor"
+      for f in /usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs /usr/lib/tinnox/supervisor/BUILD-INFO \
+               /usr/share/tinnox/player/index.html /usr/lib/systemd/system/tinnox-supervisor.service \
+               /etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service \
+               /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf \
+               /etc/systemd/system/paths.target.wants/tinnox-watchdog-browser.path \
+               /etc/systemd/system/paths.target.wants/tinnox-watchdog-reboot.path \
+               /etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer \
+               /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-supervisor.conf; do
+        if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
+      done
+      echo "nodejs package: $(awk "\$1 == \"nodejs\" { print \$2 }" /out/manifest)"
+      info=$(debugfs -R "cat /usr/lib/tinnox/supervisor/BUILD-INFO" "$root" 2>/dev/null)
+      printf "%s\n" "$info" | sed -n "/^files:\$/q;s/^/build-info /p" || true
+      mjs_sum=$(debugfs -R "cat /usr/lib/tinnox/supervisor/supervisor.mjs" "$root" 2>/dev/null | sha256sum | cut -d" " -f1)
+      if printf "%s\n" "$info" | grep -qx "$mjs_sum  supervisor/supervisor.mjs"; then
+        echo "supervisor.mjs in the image: the SHA-256 of BUILD-INFO"
+      else
+        echo "supervisor.mjs in the image: differs from BUILD-INFO"
+      fi
+      echo "player $(debugfs -R "cat /usr/share/tinnox/player/index.html" "$root" 2>/dev/null | grep -o "connect-src[^;\"]*" | head -n 1 || true)"
+      debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service" "$root" 2>/dev/null |
+        grep -E "^(User|Group|Environment|ExecStart|Restart|KillMode|TimeoutStopSec|ProtectSystem|ReadWritePaths|NoNewPrivileges|RestrictAddressFamilies|IPAddressDeny|IPAddressAllow|SocketBindAllow|SocketBindDeny)=" |
+        sed "s|^|tinnox-supervisor.service: |" || true
+      debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf" "$root" 2>/dev/null |
+        grep -E "^[A-Za-z]+=" | sed "s|^|tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: |" || true
+      for f in tinnox-watchdog-browser.path tinnox-watchdog-browser.service tinnox-watchdog-reboot.path tinnox-watchdog-reboot.service \
+               tinnox-browser-nightly.timer tinnox-browser-nightly.service; do
+        debugfs -R "cat /usr/lib/systemd/system/$f" "$root" 2>/dev/null | grep -E "^(PathExists|Unit|ExecStartPre|ExecStart|User|TimeoutStartSec|OnCalendar|Persistent)=" | sed "s|^|$f: |" || true
+      done
+      passwd=$(debugfs -R "cat /etc/passwd" "$root" 2>/dev/null)
+      sv_uid=$(printf "%s\n" "$passwd" | awk -F: "\$1 == \"tinnox-supervisor\" { print \$3 }")
+      printf "%s\n" "$passwd" | awk -F: "\$1 == \"tinnox-supervisor\" { print \"user tinnox-supervisor: uid \" \$3 \", home \" \$6 \", shell \" \$7 }"
+      sv_groups=$(debugfs -R "cat /etc/group" "$root" 2>/dev/null | awk -F: "\$4 ~ /(^|,)tinnox-supervisor(,|\$)/ { print \$1 }" | tr "\n" " " || true)
+      echo "user tinnox-supervisor: other groups: ${sv_groups:-none}"
+      for d in /supervisor /log/supervisor; do
+        st=$(debugfs -R "stat $d" "$data" 2>/dev/null)
+        mode=$(printf "%s\n" "$st" | sed -n "s/.*Mode: *\([0-7]*\).*/\1/p" | head -n 1)
+        owner=$(printf "%s\n" "$st" | sed -n "s/^User: *\([0-9]*\).*/\1/p" | head -n 1)
+        if [ -n "$owner" ] && [ "$owner" = "$sv_uid" ]; then owner=tinnox-supervisor; fi
+        echo "data $d: mode ${mode:-missing}, owner ${owner:-missing}"
+      done
+      kiosk_uid=$(printf "%s\n" "$passwd" | awk -F: "\$1 == \"kiosk\" { print \$3 }")
+      for f in tinnox-browser.service.d tinnox-compositor.service.d "user@$kiosk_uid.service.d"; do
+        debugfs -R "cat /usr/lib/systemd/system/$f/50-tinnox-supervisor.conf" "$root" 2>/dev/null | grep "^SocketBindDeny=" |
+          sed "s|^|$(echo "$f" | sed "s/@[0-9]*/@kiosk/"): |" || true
+      done
+      debugfs -R "cat /usr/lib/tmpfiles.d/tinnox-supervisor.conf" "$root" 2>/dev/null | grep -E "^d " | sed "s|^|tmpfiles.d/tinnox-supervisor.conf: |" || true
       echo
       # The hardening of step 4 (README.md section 16): the read-only root on the kernel command
       # line and in the initramfs the firmware loads (the build checks that initramfs holds

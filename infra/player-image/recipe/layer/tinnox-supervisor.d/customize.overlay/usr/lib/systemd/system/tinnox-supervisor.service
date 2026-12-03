@@ -1,0 +1,81 @@
+[Unit]
+Description=TINNOX player supervisor: the loopback page, the state, the media and the watchdog
+Documentation=file:/usr/lib/tinnox/supervisor/BUILD-INFO
+# Step 11 (infra/player-image/README.md, section 17). The supervisor serves the player bundle and
+# its own interface on 127.0.0.1:7421 only, and keeps the state file and the media files on /data
+# (apps/player-supervisor/README.md). It starts before the kiosk; the browser waits until the port
+# answers (kiosk-browser) and the page retries its storage every five seconds, so the kiosk does
+# not require it: a supervisor restart never restarts the browser, and the reverse.
+RequiresMountsFor=/data/supervisor /data/log/supervisor
+After=systemd-tmpfiles-setup.service
+Before=tinnox-compositor.service tinnox-browser.service
+# Never give up, as the kiosk units: a supervisor that keeps failing is tried again every 5 s.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=tinnox-supervisor
+Group=tinnox-supervisor
+# The port and the address of the device origin. The API's PLAYER_DEVICE_ORIGIN must name the same
+# port (http://127.0.0.1:7421, finding B-6), and the kiosk's address in /data/tinnox/player.conf
+# too. The supervisor refuses any host but 127.0.0.1.
+Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1
+Environment=TINNOX_SUPERVISOR_PORT=7421
+Environment=TINNOX_SUPERVISOR_BUNDLE_DIR=/usr/share/tinnox/player
+Environment=TINNOX_SUPERVISOR_DATA_DIR=/data/supervisor
+Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/log/supervisor
+# The watchdog's restart commands are in tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+# (step 12); without that drop-in the watchdog only logs what it would have done.
+ExecStart=/usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs
+Restart=always
+RestartSec=5
+# One supervisor per data directory (finding R7-5). systemd runs one instance of a unit: a restart,
+# by Restart= or by hand, starts the new process only once every process of the old one has exited,
+# so the state writes that finish after the port is released never meet a second supervisor. The
+# supervisor stops within about ten seconds (open requests five, its log five); after 20 s systemd
+# kills what is left, and the state file is then the old state or the new one (its atomic write).
+KillMode=control-group
+TimeoutStopSec=20
+# Chromium is the first to go when memory runs out, not the watchdog.
+OOMScoreAdjust=-500
+UMask=0077
+
+# Sandboxing. The supervisor touches no hardware and reaches nothing but the loopback interface,
+# so these are safe without a device to try them on (README.md section 17.3).
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/data/supervisor /data/log/supervisor
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+KeyringMode=private
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# AF_UNIX for the journal and the pipes to a restart command; AF_INET for 127.0.0.1.
+RestrictAddressFamilies=AF_UNIX AF_INET
+# Loopback only, whatever the process tries: packets to or from any other address are dropped
+# (a cgroup filter, independent of the firewall, which fails open), and a bind() is allowed on
+# TCP port 7421 only.
+IPAddressDeny=any
+IPAddressAllow=localhost
+SocketBindAllow=ipv4:tcp:7421
+SocketBindDeny=any
+# Left out: MemoryDenyWriteExecute= (V8's compiler writes code), PrivateNetwork= (the browser must
+# reach the loopback port), PrivateUsers= (the files on /data belong to this user).
+
+[Install]
+WantedBy=multi-user.target

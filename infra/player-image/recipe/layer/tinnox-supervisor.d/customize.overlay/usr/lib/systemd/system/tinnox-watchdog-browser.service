@@ -1,0 +1,13 @@
+[Unit]
+Description=TINNOX watchdog: restart the browser
+Documentation=file:/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+# Started by tinnox-watchdog-browser.path when the supervisor's watchdog asks (step 12). One fixed
+# command and no input: the request file is removed first, so a request made while this runs
+# starts it again once it has finished.
+
+[Service]
+Type=oneshot
+# A restart that hangs is ended; the browser's own stop timeout is 10 s.
+TimeoutStartSec=60
+ExecStartPre=/usr/bin/rm -f /run/tinnox-watchdog/restart-browser
+ExecStart=/usr/bin/systemctl restart tinnox-browser.service

@@ -19,6 +19,7 @@ import {
   dueWarnings,
   firstReviewDate,
   matrixIds,
+  PENDING_ACCEPTANCE,
   readRegister,
   taggedTitles,
   testTitles,
@@ -202,6 +203,26 @@ describe('the register reads (D26)', () => {
       'docs/security/controls.json: residual #1 needs "findings": the ids its source line carries (a finding id such as CX-01, or a decision, card or rule name), one word each',
       'docs/security/controls.json: residual CX-01 needs "owner", "acceptedBy", "acceptedOn", "source": why it is kept, who owns it, who accepted it and on which day, and the path:line of the record that accepts it or of a comment carrying its id where it lives',
       'docs/security/controls.json: residual CX-01 has a "guard" without a "file" and a "title": name the test file and the exact title of the test or describe block that fails when the residual grows',
+    ]);
+  });
+});
+
+describe("a residual pending the owner's acceptance", () => {
+  const pending = {
+    ...RESIDUAL,
+    acceptedBy: `${PENDING_ACCEPTANCE}: recorded by a step for his decision`,
+  };
+
+  it('needs no acceptedOn, and is read with none', () => {
+    const { acceptedOn: _day, ...withoutDay } = pending;
+    const { register: read, findings } = readRegister({ controls: [], residuals: [withoutDay] });
+    expect(findings).toEqual([]);
+    expect(read.residuals[0]?.acceptedOn).toBe('');
+  });
+
+  it('refuses an acceptedOn, which would read as an acceptance that did not happen', () => {
+    expect(readRegister({ controls: [], residuals: [pending] }).findings).toEqual([
+      `docs/security/controls.json: residual CX-01 has "acceptedOn" while "acceptedBy" says "${PENDING_ACCEPTANCE}": leave "acceptedOn" out until the owner accepts it, then give that day and who accepted it`,
     ]);
   });
 });

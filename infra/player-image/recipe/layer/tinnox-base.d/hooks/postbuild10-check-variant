@@ -114,15 +114,22 @@ if [[ $(grep -c '^TINNOX_PLAYER_URL=' "$fs/data/tinnox/player.conf" || true) != 
 fi
 # Chromium's managed and recommended policies (H1 and M1 of the step 3 review). Chromium
 # ignores a file that is not valid JSON, so every file is parsed; tinnox-kiosk.json must set
-# each key below to exactly its value, and no other file may set any of them.
-python3 - "$fs/etc/chromium/policies" << 'EOF' || fail "Chromium's policy is not as required (above)"
+# each key below to exactly its value, and no other file may set any of them. With step 11's
+# address allowlist (README.md 17.5) the blocklist ends with "*" and the allowlist is exactly the
+# supervisor's origin and data: (the "not set up" page); without it there is no allowlist.
+allowlist=''
+if igconf isy tinnox_url_allowlist 2> /dev/null; then
+   allowlist=yes
+fi
+python3 - "$fs/etc/chromium/policies" "$allowlist" << 'EOF' || fail "Chromium's policy is not as required (above)"
 import json, os, sys
-root = sys.argv[1]
+root, api = sys.argv[1], sys.argv[2]
+blocked = ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*",
+           "devtools://*", "view-source:*"]
 want = {
     "RemoteDebuggingAllowed": False,
     "DeveloperToolsAvailability": 2,
-    "URLBlocklist": ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*",
-                     "devtools://*", "view-source:*"],
+    "URLBlocklist": blocked + ["*"] if api else blocked,
     "AllowFileSelectionDialogs": False,
     "PrintingEnabled": False,
     "DownloadRestrictions": 3,
@@ -141,7 +148,11 @@ want = {
     "DnsOverHttpsMode": "off",
     "BackgroundModeEnabled": False,
 }
+if api:
+    want["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"]
 ours = os.path.join(root, "managed", "tinnox-kiosk.json")
+# Without the allowlist no file may set one (it would only open more, with nothing blocked).
+never = set() if api else {"URLAllowlist"}
 bad = []
 for kind in ("managed", "recommended"):
     folder = os.path.join(root, kind)
@@ -161,8 +172,10 @@ for kind in ("managed", "recommended"):
                     bad.append(f"{name} lacks {key}")
                 elif policy[key] != value or type(policy[key]) is not type(value):
                     bad.append(f"{name} sets {key} to {policy[key]!r}, not {value!r}")
+            for key in sorted(set(policy) & never):
+                bad.append(f"{name} sets {key}")
         else:
-            for key in sorted(set(policy) & set(want)):
+            for key in sorted(set(policy) & (set(want) | never | {"URLAllowlist"})):
                 bad.append(f"/etc/chromium/policies/{kind}/{name} also sets {key}")
 if not os.path.isfile(ours):
     bad.append("no /etc/chromium/policies/managed/tinnox-kiosk.json")
@@ -376,7 +389,9 @@ case $IGconf_tinnox_variant in
       # ConditionPathIsReadWrite=) and rpi-image-gen's getty@tty1 drop-in (TTYVTDisallocate=no,
       # for a getty that is masked here anyway). Step 4 added nftables.service (loads the
       # firewall, opens nothing) and tinnox-journal-trim.service (README.md 16.4), and
-      # took the apt and dpkg timers off.
+      # took the apt and dpkg timers off. Step 11 added tinnox-supervisor.service (listens on
+      # 127.0.0.1:7421 only, held by postbuild20-check-supervisor), the two watchdog path units
+      # and the nightly browser restart (README.md 17).
       allowed='apt-daily-upgrade.timer
 apt-daily.timer
 autovt@.service
@@ -388,19 +403,23 @@ getty@tty1.service.d/noclear.conf
 rpi-eeprom-update.service
 serial-getty@.service
 graphical.target.wants/tinnox-compositor.service
+multi-user.target.wants/tinnox-supervisor.service
 multi-user.target.wants/NetworkManager.service
 multi-user.target.wants/console-setup.service
 multi-user.target.wants/e2scrub_reap.service
 multi-user.target.wants/remote-fs.target
 multi-user.target.wants/wpa_supplicant.service
 network-online.target.wants/NetworkManager-wait-online.service
+paths.target.wants/tinnox-watchdog-browser.path
+paths.target.wants/tinnox-watchdog-reboot.path
 sysinit.target.wants/keyboard-setup.service
 sysinit.target.wants/nftables.service
 sysinit.target.wants/systemd-pstore.service
 sysinit.target.wants/systemd-timesyncd.service
 sysinit.target.wants/tinnox-journal-trim.service
 timers.target.wants/e2scrub_all.timer
-timers.target.wants/fstrim.timer'
+timers.target.wants/fstrim.timer
+timers.target.wants/tinnox-browser-nightly.timer'
       # Also every drop-in under /etc/systemd/system (a drop-in can give a listed unit another
       # command), every unit masked there, and what the user managers start (/etc/systemd/user).
       enabled=$( (cd "$fs/etc/systemd/system" &&

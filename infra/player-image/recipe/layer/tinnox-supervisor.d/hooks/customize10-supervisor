@@ -1,0 +1,68 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Installs what build-device-app.sh built from this repository (step 11, README.md section 17.1):
+# the supervisor at /usr/lib/tinnox/supervisor and the device player at /usr/share/tinnox/player,
+# both owned by root and read-only to everyone else, after checking every file against the
+# SHA-256 in BUILD-INFO and the origin it was built for. Then the supervisor's directories on /data
+# (17.3) and the kiosk's address allowlist (17.5).
+
+set -euo pipefail
+
+fs=$1
+fail() {
+   echo "tinnox: supervisor: $*" >&2
+   exit 1
+}
+
+app=${IGconf_tinnox_app_dir:-}
+origin=${IGconf_tinnox_api_origin:-}
+[[ -n $app && -f $app/BUILD-INFO ]] || fail "no BUILD-INFO in the app directory '$app' (build.sh builds it)"
+grep -qxF "api_origin: $origin" "$app/BUILD-INFO" ||
+   fail "the supervisor and player were built for another API origin than tinnox.api_origin ($origin)"
+# Every file is listed with its SHA-256, and nothing else is there.
+listed=$(sed -n '/^files:$/,$p' "$app/BUILD-INFO" | tail -n +2)
+(cd "$app" && sha256sum --check --quiet --strict <<< "$listed") || fail "a file differs from BUILD-INFO"
+present=$(cd "$app" && find supervisor player ! -type d | LC_ALL=C sort)
+[[ $present == "$(awk '{ print $2 }' <<< "$listed" | LC_ALL=C sort)" ]] ||
+   fail "the app directory holds files that BUILD-INFO does not list, or links"
+
+install -d -m 0755 "$fs/usr/lib/tinnox" "$fs/usr/lib/tinnox/supervisor" "$fs/usr/share/tinnox"
+install -m 0644 -o 0 -g 0 "$app/supervisor/supervisor.mjs" "$fs/usr/lib/tinnox/supervisor/supervisor.mjs"
+install -m 0644 -o 0 -g 0 "$app/BUILD-INFO" "$fs/usr/lib/tinnox/supervisor/BUILD-INFO"
+rm -rf "$fs/usr/share/tinnox/player"
+cp -R "$app/player" "$fs/usr/share/tinnox/player"
+chown -R 0:0 "$fs/usr/share/tinnox/player"
+find "$fs/usr/share/tinnox/player" -type d -exec chmod 0755 {} +
+find "$fs/usr/share/tinnox/player" -type f -exec chmod 0644 {} +
+
+# The data partition is made from the image's /data: the directories exist at the first boot, and
+# tinnox-supervisor.conf (tmpfiles) makes them again, with this owner and mode, at every boot.
+uid=$(chroot "$fs" id -u tinnox-supervisor)
+gid=$(chroot "$fs" id -g tinnox-supervisor)
+install -d -m 0755 "$fs/data/log"
+install -d -m 0700 -o "$uid" -g "$gid" "$fs/data/supervisor" "$fs/data/log/supervisor"
+
+# The address allowlist (README.md 17.5): every address blocked but the supervisor's origin and
+# data: addresses. Chromium reads URLBlocklist from one file only, so the kiosk's own policy file
+# gets "*" at the end of its list of blocked schemes, which stays as it is. data: is for
+# kiosk-browser's fixed "not set up" page, which "*" blocks too; a page cannot open a data:
+# address itself (Chromium refuses a top-level data: navigation that a page starts, and the
+# player's policy refuses data: frames). The API origin is not on it: the policy filters what
+# Chromium navigates to, and the player only fetches from the API, which its own
+# Content-Security-Policy limits to that origin (both tried with the image's Chromium,
+# 3 December 2026).
+if igconf isy tinnox_url_allowlist; then
+   python3 - "$fs/etc/chromium/policies/managed/tinnox-kiosk.json" << 'EOF'
+import json, sys
+path = sys.argv[1]
+with open(path) as f:
+    policy = json.load(f)
+if "*" not in policy["URLBlocklist"]:
+    policy["URLBlocklist"].append("*")
+policy["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"]
+with open(path, "w") as f:
+    json.dump(policy, f, indent=2)
+    f.write("\n")
+EOF
+fi
+echo "tinnox: supervisor and device player installed for $origin"

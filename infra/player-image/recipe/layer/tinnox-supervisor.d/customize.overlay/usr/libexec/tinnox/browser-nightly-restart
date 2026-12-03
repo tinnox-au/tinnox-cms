@@ -1,0 +1,17 @@
+#!/bin/sh
+# Restarts the kiosk browser once a night (tinnox-browser-nightly.timer, 03:30 local time; step 11,
+# infra/player-image/README.md section 17.5): weeks of one Chromium process may degrade (risk table
+# of the plan), and a restart costs a few seconds of a dark screen at a quiet hour. The page comes
+# back from the supervisor with its pairing and media; the profile is deleted at the start.
+#
+# Only between 03:00 and 03:59 by the device clock. The device has no clock battery: after a power
+# cut with no network the clock starts at the last time it saw, and when NTP later moves it
+# forward past 03:30 systemd may fire the timer at once, in the day; this check skips that.
+set -eu
+hour=$(date +%H)
+if [ "$hour" != 03 ]; then
+  echo "browser-nightly-restart: the clock says $(date +%H:%M), not between 03:00 and 03:59; no restart"
+  exit 0
+fi
+echo "browser-nightly-restart: restarting tinnox-browser.service"
+exec /usr/bin/systemctl restart tinnox-browser.service

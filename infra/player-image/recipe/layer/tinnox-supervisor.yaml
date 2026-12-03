@@ -1,0 +1,92 @@
+# METABEGIN
+# X-Env-Layer-Name: tinnox-supervisor
+# X-Env-Layer-Category: app
+# X-Env-Layer-Desc: The player supervisor and the device player (step 11
+#  of the Linux player plan, README.md section 17): Debian's Node, the
+#  supervisor bundled into one file and the device build of the player,
+#  both built by build.sh from this repository, a system user of its own,
+#  its unit on 127.0.0.1:7421 before the kiosk, its directories on /data,
+#  the kiosk's address allowlist, the nightly browser restart, and the
+#  watchdog's two actions (step 12) through root's path units. Both builds
+#  of L4 use it.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: tinnox-base,tinnox-kiosk
+#
+# X-Env-VarPrefix: tinnox
+#
+# X-Env-Var-api_origin:
+# X-Env-Var-api_origin-Desc: The origin of the CMS API the device player
+#  talks to, written into the bundle and its Content-Security-Policy by
+#  build-device-app.sh: https only, no path.
+# X-Env-Var-api_origin-Required: y
+# X-Env-Var-api_origin-Valid: regex:^https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$
+# X-Env-Var-api_origin-Set: y
+#
+# X-Env-Var-app_dir:
+# X-Env-Var-app_dir-Desc: Where build.sh hands in, inside the build
+#  container, what build-device-app.sh built: supervisor/, player/ and
+#  BUILD-INFO. Set by build.sh, not in a configuration file.
+# X-Env-Var-app_dir-Required: y
+# X-Env-Var-app_dir-Valid: dir
+# X-Env-Var-app_dir-Set: y
+#
+# X-Env-Var-url_allowlist: y
+# X-Env-Var-url_allowlist-Desc: Chromium may navigate to the supervisor's
+#  origin and data: addresses only (URLBlocklist * with a URLAllowlist of
+#  the two). The field build refuses n.
+# X-Env-Var-url_allowlist-Required: n
+# X-Env-Var-url_allowlist-Valid: bool
+# X-Env-Var-url_allowlist-Set: y
+#
+# X-Env-Var-watchdog_actions: y
+# X-Env-Var-watchdog_actions-Desc: The supervisor's watchdog restarts the
+#  browser and the device (step 12). With n it only logs what it would
+#  have done.
+# X-Env-Var-watchdog_actions-Required: n
+# X-Env-Var-watchdog_actions-Valid: bool
+# X-Env-Var-watchdog_actions-Set: y
+#
+# X-Env-Var-browser_nightly_restart: y
+# X-Env-Var-browser_nightly_restart-Desc: Chromium is restarted every
+#  night at 03:30 local time (tinnox-browser-nightly.timer).
+# X-Env-Var-browser_nightly_restart-Required: n
+# X-Env-Var-browser_nightly_restart-Valid: bool
+# X-Env-Var-browser_nightly_restart-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    # Debian 13's Node (20.19 on 3 December 2026), kept up to date by Debian's security archive.
+    # The supervisor is bundled for it by build-device-app.sh (README.md section 17.1).
+    - nodejs
+  customize-hooks:
+    # The supervisor's own system user: no password, no login shell, no home, no group but its
+    # own, and not the kiosk's. It owns /data/supervisor and /data/log/supervisor (mode 0700), so
+    # the kiosk user cannot read the state file or the media.
+    # Its number is fixed (942, user and group), so the files on /data stay its own whatever
+    # else a later image installs (README.md 17.3); the build fails if 942 is taken.
+    - chroot "$1" groupadd --system --gid 942 tinnox-supervisor
+    - chroot "$1" useradd --system --uid 942 --gid tinnox-supervisor --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX player supervisor' tinnox-supervisor
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-supervisor
+    # The kiosk user's own service manager (user@<uid>.service, started by its session) may not
+    # take the supervisor's port either (RES-105, README.md 17.3); the two kiosk units get the
+    # same from tinnox-supervisor.d's drop-ins.
+    - |-
+      set -eu
+      uid=$(chroot "$1" id -u kiosk)
+      install -d "$1/usr/lib/systemd/system/user@$uid.service.d"
+      printf '%s\n' '# The kiosk user may not take the supervisor port (infra/player-image/README.md, section 17.3).' \
+        '[Service]' 'SocketBindDeny=tcp:7421' > "$1/usr/lib/systemd/system/user@$uid.service.d/50-tinnox-supervisor.conf"
+    # The switches (README.md section 17.7): a piece that is off is not enabled, or loses its file.
+    - |-
+      set -eu
+      if igconf isy tinnox_watchdog_actions; then
+        $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-watchdog-browser.path tinnox-watchdog-reboot.path
+      else
+        rm -f "$1/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf"
+      fi
+    - |-
+      set -eu
+      if igconf isy tinnox_browser_nightly_restart; then
+        $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-browser-nightly.timer
+      fi

@@ -32,6 +32,8 @@ mmdebstrap:
     # (Liberation Sans is metric-compatible) and Liberation Mono.
     - fonts-dejavu-core
     - fonts-liberation
+    # kiosk-browser asks the supervisor's health check before Chromium starts (step 11).
+    - wget
   customize-hooks:
     # The kiosk user: a system account with no password (`!`), no login shell, no sudo, no
     # SSH key and no supplementary group. Its device access is the seat's: logind gives the

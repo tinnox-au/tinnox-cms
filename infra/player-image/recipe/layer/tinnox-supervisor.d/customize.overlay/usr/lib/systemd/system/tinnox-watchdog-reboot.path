@@ -1,0 +1,13 @@
+[Unit]
+Description=TINNOX watchdog: the supervisor asks for a device restart
+Documentation=file:/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+# Step 12 (infra/player-image/README.md, section 17.4). The supervisor's ladder asks for at most
+# one device restart per hour of alive reports (apps/player-supervisor/README.md, "The watchdog").
+# Off at run time without a rebuild: systemd.mask=tinnox-watchdog-reboot.path in cmdline.txt.
+
+[Path]
+PathExists=/run/tinnox-watchdog/restart-device
+Unit=tinnox-watchdog-reboot.service
+
+[Install]
+WantedBy=paths.target

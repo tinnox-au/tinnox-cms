@@ -1,0 +1,12 @@
+[Unit]
+Description=TINNOX watchdog: restart the device
+Documentation=file:/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+# Started by tinnox-watchdog-reboot.path when the supervisor's watchdog asks (step 12). The request
+# file is in /run, which a restart empties, so a request is acted on once.
+
+[Service]
+Type=oneshot
+TimeoutStartSec=60
+ExecStartPre=/usr/bin/rm -f /run/tinnox-watchdog/restart-device
+# Queued, not waited for: this unit then finishes at once and is stopped with the rest.
+ExecStart=/usr/bin/systemctl --no-block reboot

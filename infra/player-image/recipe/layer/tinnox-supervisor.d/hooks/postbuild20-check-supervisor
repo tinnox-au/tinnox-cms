@@ -1,0 +1,258 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Fails the build when the supervisor and the device player of step 11 (README.md section 17) are
+# not as reviewed, on both builds: Node runs the bundle; the files are root's and match
+# BUILD-INFO, which names the recipe's API origin; the player's policy names that origin; the
+# supervisor's own user owns its directories on /data and nobody else may read them; its unit
+# listens on 127.0.0.1:7421 only, before the kiosk, and the kiosk opens that address; the
+# address allowlist, the watchdog's actions and the nightly restart as their switches say; and
+# nothing gives the supervisor's user a privilege (no sudo, no polkit rule, no capability).
+
+set -euo pipefail
+
+fs=$1
+fail() {
+   echo "tinnox: $IGconf_tinnox_variant build: supervisor: $*" >&2
+   exit 1
+}
+on() { igconf isy "$1"; }
+origin=$IGconf_tinnox_api_origin
+user=tinnox-supervisor
+units=$fs/usr/lib/systemd/system
+
+# The field build has the address allowlist: without it, a link or a new window on the screen
+# could open any site (README.md 17.5).
+if [[ $IGconf_tinnox_variant == field ]] && ! on tinnox_url_allowlist; then
+   fail "url_allowlist is not y; the field build has the address allowlist"
+fi
+
+# Node, and the bundle parses with it (the image's own Node, run in the image's root: the build
+# host and the Pi are both arm64).
+[[ -x $fs/usr/bin/node ]] || fail "no /usr/bin/node"
+version=$(chroot "$fs" /usr/bin/node --version) || fail "the image's Node does not run"
+[[ $version =~ ^v(2[0-9]|[3-9][0-9])\. ]] || fail "the image's Node is $version; the bundle is built for 20.19 or later"
+chroot "$fs" /usr/bin/node --check /usr/lib/tinnox/supervisor/supervisor.mjs || fail "Node $version cannot parse supervisor.mjs"
+echo "tinnox: supervisor runs on Node $version"
+
+# Run it (M-1 of the step 11 review): parsing proves no API. The bundle starts with the image's
+# Node, in the image's root, as the supervisor's user and with its unit's environment, but on a
+# temporary data directory and another port; it must listen, open its state and media and answer
+# health, and build-smoke.mjs takes every route family, then a restart must keep the state and
+# the asset. Nothing of it stays in the image. (Run after the user and unit checks below.)
+smoke_run() {
+   local tmp port=17421 log env_lines name value line i
+   tmp=$(mktemp -d "$fs/tmp/tinnox-smoke.XXXXXX")
+   chmod 0755 "$tmp"
+   install -d -m 0700 -o "$uid" -g "$gid" "$tmp/data" "$tmp/log"
+   install -m 0644 "${LAYER_DOTD:-$(dirname "$0")/..}/build-smoke.mjs" "$tmp/build-smoke.mjs"
+   # On any exit, a failure included: no supervisor left running, /proc unmounted.
+   smoke_pid=''
+   smoke_proc=''
+   if ! mountpoint -q "$fs/proc"; then
+      mount -t proc proc "$fs/proc"
+      smoke_proc=yes
+   fi
+   trap 'if [[ -n $smoke_pid ]]; then kill -KILL "$smoke_pid" 2> /dev/null; wait "$smoke_pid" 2> /dev/null; fi; if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi' EXIT
+   # The unit's and the drop-in's Environment= lines, with the data, log and port replaced.
+   local -a env=()
+   env_lines=$(cat "$unit" "$actions" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e "s/'\$//" || true)
+   while IFS= read -r line; do
+      name=${line%%=*} value=${line#*=}
+      case $name in
+         TINNOX_SUPERVISOR_DATA_DIR) value=${tmp#"$fs"}/data ;;
+         TINNOX_SUPERVISOR_LOG_DIR) value=${tmp#"$fs"}/log ;;
+         TINNOX_SUPERVISOR_PORT) value=$port ;;
+      esac
+      env+=("$name=$value")
+   done <<< "$env_lines"
+   start_supervisor() { # each run writes its own log
+      log=$tmp/supervisor-$1.log
+      chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --clear-groups env -i "${env[@]}" \
+         /usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs >> "$log" 2>&1 &
+      smoke_pid=$!
+      for ((i = 0; i < 300; i++)); do
+         grep -q '"event":"media_opened"' "$log" && return 0
+         kill -0 "$smoke_pid" 2> /dev/null || break
+         sleep 0.1
+      done
+      cat "$log" >&2
+      fail "the bundle did not start on Node $version (above)"
+   }
+   stop_supervisor() {
+      local pid=$smoke_pid
+      smoke_pid=''
+      kill -TERM "$pid"
+      wait "$pid" || { cat "$log" >&2; fail "the supervisor did not stop cleanly on SIGTERM (above)"; }
+   }
+   start_supervisor 1
+   for event in listening state_opened; do
+      grep -q "\"event\":\"$event\"" "$log" || fail "the supervisor did not log $event"
+   done
+   chroot "$fs" /usr/bin/node "${tmp#"$fs"}/build-smoke.mjs" "$port" write || { stop_supervisor; fail "the smoke run on Node $version failed (above)"; }
+   stop_supervisor
+   grep -q '"event":"stopped"' "$log" || fail "the supervisor did not log stopped"
+   start_supervisor 2
+   chroot "$fs" /usr/bin/node "${tmp#"$fs"}/build-smoke.mjs" "$port" read || { stop_supervisor; fail "the state or the asset did not survive a restart (above)"; }
+   stop_supervisor
+   if grep -q '"event":"\(start_failed\|start_refused\|state_write_failed\|stop_failed\)"' "$tmp"/supervisor-*.log; then
+      cat "$tmp"/supervisor-*.log >&2
+      fail "the supervisor logged a failure (above)"
+   fi
+   rm -rf -- "$tmp"
+   if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi
+   smoke_proc=''
+   echo "tinnox: supervisor started, served every route family and kept its state across a restart on Node $version"
+}
+
+# The files: root's, nobody else may write them, each as BUILD-INFO lists it, and BUILD-INFO was
+# built for the recipe's origin.
+info=$fs/usr/lib/tinnox/supervisor/BUILD-INFO
+[[ -f $info ]] || fail "no /usr/lib/tinnox/supervisor/BUILD-INFO"
+grep -qxF "api_origin: $origin" "$info" || fail "BUILD-INFO does not name the API origin $origin"
+while read -r sum path; do
+   case $path in
+      supervisor/supervisor.mjs) file=$fs/usr/lib/tinnox/supervisor/supervisor.mjs ;;
+      player/*) file=$fs/usr/share/tinnox/$path ;;
+      *) fail "BUILD-INFO lists $path" ;;
+   esac
+   [[ -f $file && ! -L $file ]] || fail "${file#"$fs"} is missing or not a file"
+   [[ $(sha256sum < "$file" | cut -d' ' -f1) == "$sum" ]] || fail "${file#"$fs"} differs from BUILD-INFO"
+done < <(sed -n '/^files:$/,$p' "$info" | tail -n +2)
+extra=$(cd "$fs/usr/share/tinnox" && find player ! -type d | LC_ALL=C sort |
+   comm -23 - <(sed -n '/^files:$/,$p' "$info" | tail -n +2 | awk '{ print $2 }' | grep '^player/' | LC_ALL=C sort))
+[[ -z $extra ]] || fail "the player directory holds what BUILD-INFO does not list: $extra"
+bad=$(find "$fs/usr/lib/tinnox" "$fs/usr/share/tinnox/player" \( ! -user 0 -o -perm /022 \) | sed "s|^$fs||")
+[[ -z $bad ]] || fail "not root's, or writable by others: $bad"
+[[ -z $(find "$fs/usr/share/tinnox/player" -name '*.map') ]] || fail "the player holds source maps"
+# The origin as a literal: its dots are not "any character".
+origin_re=${origin//./\\.}
+grep -Eq "connect-src 'self' ${origin_re}[;\" ]" "$fs/usr/share/tinnox/player/index.html" ||
+   fail "the player's Content-Security-Policy does not allow exactly 'self' and $origin to connect"
+
+# The user: a system account with no password, no login shell, no home and no group but its own;
+# the kiosk is not in its group.
+entry=$(awk -F: -v u=$user '$1 == u' "$fs/etc/passwd")
+[[ -n $entry ]] || fail "no user $user"
+IFS=: read -r _ _ uid gid _ home shell <<< "$entry"
+[[ $uid == 942 && $gid == 942 ]] || fail "$user is not uid and gid 942 (it is $uid:$gid)"
+[[ $home == /nonexistent && $shell == /usr/sbin/nologin ]] || fail "$user has the home $home or the shell $shell"
+case $(awk -F: -v u=$user '$1 == u { print $2 }' "$fs/etc/shadow") in
+   '!'* | '*'*) ;;
+   *) fail "$user has a usable password" ;;
+esac
+groups=$(awk -F: -v u=$user '$4 ~ "(^|,)" u "(,|$)" { print $1 }' "$fs/etc/group")
+[[ -z $groups ]] || fail "$user is in other groups: $groups"
+[[ $(awk -F: -v g="$gid" '$3 == g { print $1 ":" $4 }' "$fs/etc/group") == "$user:" ]] ||
+   fail "the group of $user is not its own, or has members"
+# No privilege for it anywhere: no sudo rule and no polkit rule names it.
+named=$(grep -rlsw -e "$user" "$fs/etc/sudoers" "$fs/etc/sudoers.d" "$fs/etc/polkit-1" "$fs/usr/share/polkit-1" || true)
+[[ -z $named ]] || fail "a sudo or polkit rule names $user: ${named//$fs/}"
+
+# Its directories on /data: its own, mode 0700, in the image and at every boot (tmpfiles).
+for d in /data/supervisor /data/log/supervisor; do
+   [[ $(stat -c '%u %a' "$fs$d") == "$uid 700" ]] || fail "$d is not $user's with mode 0700"
+   grep -qx "d $d 0700 $user $user -" "$fs/usr/lib/tmpfiles.d/tinnox-supervisor.conf" ||
+      fail "tmpfiles does not make $d with mode 0700 for $user"
+done
+others=$(grep -rlsE '^[^#]*[[:space:]]/data/(supervisor|log/supervisor)([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" |
+   grep -vxF "$fs/usr/lib/tmpfiles.d/tinnox-supervisor.conf" || true)
+[[ -z $others ]] || fail "another tmpfiles file touches the supervisor's directories: ${others//$fs/}"
+
+# The unit: enabled, as this user, the bundle and the data where they are, on 127.0.0.1:7421 only,
+# filtered to loopback, ordered before the kiosk, and nothing in /etc that changes it.
+unit=$units/tinnox-supervisor.service
+[[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service ]] || fail "tinnox-supervisor.service is not enabled"
+for line in User=$user Group=$user Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1 Environment=TINNOX_SUPERVISOR_PORT=7421 \
+   Environment=TINNOX_SUPERVISOR_BUNDLE_DIR=/usr/share/tinnox/player Environment=TINNOX_SUPERVISOR_DATA_DIR=/data/supervisor \
+   Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/log/supervisor \
+   'ExecStart=/usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs' Restart=always KillMode=control-group \
+   NoNewPrivileges=yes CapabilityBoundingSet= ProtectSystem=strict 'ReadWritePaths=/data/supervisor /data/log/supervisor' \
+   IPAddressDeny=any IPAddressAllow=localhost SocketBindAllow=ipv4:tcp:7421 SocketBindDeny=any \
+   'RestrictAddressFamilies=AF_UNIX AF_INET' 'Before=tinnox-compositor.service tinnox-browser.service'; do
+   grep -qxF -- "$line" "$unit" || fail "tinnox-supervisor.service lacks the line $line"
+done
+# Each of these once: a second Environment= of the same name, or a second User=, would decide.
+for key in User Group ExecStart IPAddressAllow SocketBindAllow ReadWritePaths; do
+   [[ $(grep -c "^$key=" "$unit") == 1 ]] || fail "tinnox-supervisor.service sets $key= more than once"
+done
+for name in HOST PORT BUNDLE_DIR DATA_DIR LOG_DIR; do
+   [[ $(grep -c "TINNOX_SUPERVISOR_$name=" "$unit") == 1 ]] || fail "tinnox-supervisor.service sets TINNOX_SUPERVISOR_$name more than once"
+done
+dropins=$(find "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system" \
+   \( -path '*/tinnox-supervisor.service.d/*' -o -name tinnox-supervisor.service \) ! -path '*.wants/*' |
+   sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
+expected='/usr/lib/systemd/system/tinnox-supervisor.service '
+if on tinnox_watchdog_actions; then
+   expected="$expected/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf "
+fi
+[[ $dropins == "$expected" ]] || fail "the supervisor's unit and drop-ins are not the reviewed ones: $dropins"
+grep -qx 'After=tinnox-supervisor.service' "$units/tinnox-browser.service.d/50-tinnox-supervisor.conf" ||
+   fail "tinnox-browser.service does not start after the supervisor"
+# The kiosk user's units and its service manager may not bind the supervisor's port (R6-3, RES-105).
+kiosk_uid=$(awk -F: '$1 == "kiosk" { print $3 }' "$fs/etc/passwd")
+for f in tinnox-browser.service.d tinnox-compositor.service.d "user@$kiosk_uid.service.d"; do
+   grep -qx 'SocketBindDeny=tcp:7421' "$units/$f/50-tinnox-supervisor.conf" ||
+      fail "${f%.d} may bind the supervisor's port (no SocketBindDeny=tcp:7421)"
+done
+others=$(grep -rlsE '^[[:space:]]*SocketBind(Allow|Deny)=' "$fs/etc/systemd" "$units"/tinnox-browser.service.d "$units"/tinnox-compositor.service.d "$units/user@$kiosk_uid.service.d" "$units"/user@.service.d |
+   grep -v '/50-tinnox-supervisor.conf$' || true)
+[[ -z $others ]] || fail "another file sets SocketBind for the kiosk: ${others//$fs/}"
+# Nothing would let the packets of 127.0.0.0/8 arrive from the network (the kernel's martian
+# filter: route_localnet is 0 unless a file sets it).
+localnet=$(grep -rlsE '^[[:space:]]*-?net[./]ipv4[./]conf[./][^=]*route_localnet[[:space:]]*=[[:space:]]*[^0[:space:]]' \
+   "$fs/etc/sysctl.conf" "$fs/etc/sysctl.d" "$fs/usr/lib/sysctl.d" || true)
+[[ -z $localnet ]] || fail "something sets route_localnet: ${localnet//$fs/}"
+
+# The kiosk opens the supervisor's page, on the same port (finding B-6), waits for its health check
+# and gives Chromium a profile and a capped cache in RAM (README.md 17.5).
+grep -qx 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' "$fs/data/tinnox/player.conf" ||
+   fail "the kiosk's address is not http://127.0.0.1:7421/"
+browser=$fs/usr/libexec/tinnox/kiosk-browser
+[[ -x $fs/usr/bin/wget ]] || fail "no /usr/bin/wget for kiosk-browser's health check"
+# shellcheck disable=SC2016,SC1003 # the lines as kiosk-browser has them
+for line in '  profile=$XDG_RUNTIME_DIR/chromium' '  cache=$XDG_RUNTIME_DIR/chromium-cache' '  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config' \
+   '  until health && sleep 1 && health; do' '  deadline=$(($(uptime_s) + 60))' '      "http://127.0.0.1:$port/local/health"' \
+   '  ${cache:+"--disk-cache-dir=$cache" --disk-cache-size=33554432} \'; do
+   grep -qxF -- "$line" "$browser" || fail "kiosk-browser lacks the line: $line"
+done
+
+# The address allowlist is held whole by the base check (postbuild10-check-variant).
+
+# The watchdog's actions (step 12, README.md 17.4): two fixed argv that only create a file in the
+# supervisor's runtime directory, and two path units of root's that run one fixed command each.
+actions=$units/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+if on tinnox_watchdog_actions; then
+   for line in RuntimeDirectory=tinnox-watchdog RuntimeDirectoryMode=0700 \
+      "Environment='TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND=[\"/usr/bin/touch\",\"/run/tinnox-watchdog/restart-browser\"]'" \
+      "Environment='TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND=[\"/usr/bin/touch\",\"/run/tinnox-watchdog/restart-device\"]'"; do
+      grep -qxF -- "$line" "$actions" || fail "the watchdog's actions lack the line $line"
+   done
+   [[ $(grep -c '^[A-Za-z]' "$actions") == 4 ]] || fail "the watchdog's actions drop-in has more than its four lines"
+   for pair in browser:'systemctl restart tinnox-browser.service' reboot:'systemctl --no-block reboot'; do
+      name=${pair%%:*} command=${pair#*:}
+      file=device
+      [[ $name == reboot ]] || file=browser
+      [[ -L $fs/etc/systemd/system/paths.target.wants/tinnox-watchdog-$name.path ]] || fail "tinnox-watchdog-$name.path is not enabled"
+      grep -qx "PathExists=/run/tinnox-watchdog/restart-$file" "$units/tinnox-watchdog-$name.path" ||
+         fail "tinnox-watchdog-$name.path does not watch /run/tinnox-watchdog/restart-$file"
+      if [[ $(grep -cE '^(Exec[A-Za-z]*|User|Environment[A-Za-z]*)=' "$units/tinnox-watchdog-$name.service") != 2 ]] ||
+         ! grep -qx 'TimeoutStartSec=60' "$units/tinnox-watchdog-$name.service" ||
+         ! grep -qx "ExecStartPre=/usr/bin/rm -f /run/tinnox-watchdog/restart-$file" "$units/tinnox-watchdog-$name.service" ||
+         ! grep -qx "ExecStart=/usr/bin/$command" "$units/tinnox-watchdog-$name.service"; then
+         fail "tinnox-watchdog-$name.service is not the reviewed rm and $command"
+      fi
+   done
+else
+   [[ ! -e $actions ]] || fail "watchdog_actions is n but the actions drop-in is installed"
+   [[ ! -e $fs/etc/systemd/system/paths.target.wants/tinnox-watchdog-reboot.path ]] || fail "watchdog_actions is n but the reboot path is enabled"
+fi
+if on tinnox_browser_nightly_restart; then
+   [[ -L $fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer ]] || fail "tinnox-browser-nightly.timer is not enabled"
+   grep -qx 'OnCalendar=\*-\*-\* 03:30:00' "$units/tinnox-browser-nightly.timer" || fail "the nightly restart is not at 03:30"
+else
+   [[ ! -e $fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer ]] || fail "browser_nightly_restart is n but its timer is enabled"
+fi
+
+smoke_run
+
+echo "tinnox: $IGconf_tinnox_variant build: supervisor checked"
