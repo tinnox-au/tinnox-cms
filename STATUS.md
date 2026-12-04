@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 62
+next_id: 63
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -45,6 +45,7 @@ None.
 | CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | proposed | - | 25 Nov |
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | proposed | - | 25 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
+| CMS-62 | Device image cannot play large video: Chromium's profile is in RAM and fails on big media. Put the profile back on /data | proposed | - | 4 Dec |
 
 ## To do
 
@@ -396,4 +397,7 @@ from: CMS-42
 Parameter set and main released to test on 4 Dec; the API answers the device origin and the Pi shows a pairing code
 
 ### CMS-59
+from: CMS-42
+
+### CMS-62
 from: CMS-42
