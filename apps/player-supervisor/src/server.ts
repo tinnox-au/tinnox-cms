@@ -8,13 +8,22 @@
 //      handler. Anything else: a file of the bundle (bundle.ts), GET or HEAD, with no body.
 //   3. The answer goes out through reply.ts, which adds the security headers.
 // A route never sees the raw request or response, so no route can skip a step.
+//
+// Two options of step 15 (docs/linux-player-update-design.md, sections 2 and 6):
+//   - `starting`: while it says true, every /local/ request but GET /local/health is answered 503
+//     after the refusals of step 1, before any route. A supervisor on trial restarts the browser
+//     first (S3), so a report it counts comes from a page loaded after that restart; the launcher
+//     still gets its health answer.
+//   - `page`: a fixed page served in place of the bundle, at `/` and `/index.html` (repair mode's
+//     holding page); every other bundle path is 404.
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { performance } from 'node:perf_hooks';
+import { Readable } from 'node:stream';
 import { DEVICE_LOOPBACK_HOST } from '@tinnox/player-state';
 import type { AliveTracker } from './alive.ts';
 import { BodyTooLarge, declaredBody, limitBody, readBody } from './body.ts';
 import { openBundleFile } from './bundle.ts';
-import { checkRequest, type Accepted, type Self } from './guard.ts';
+import { checkRequest, HEALTH_PATH, type Accepted, type Self } from './guard.ts';
 import { healthRoute } from './health.ts';
 import type { Log, LogFields } from './log.ts';
 import { sendEmpty, sendError, sendJson, sendStream } from './reply.ts';
@@ -41,6 +50,10 @@ export interface SupervisorServerOptions {
   readonly alive?: AliveTracker;
   /** How long close() waits for open requests before it drops them. */
   readonly closeGraceMs?: number;
+  /** True while /local/ (but the health answer) is answered 503 (see the top of this file). */
+  readonly starting?: () => boolean;
+  /** A fixed HTML page served in place of the bundle (see the top of this file). */
+  readonly page?: string;
 }
 
 export interface RunningSupervisor {
@@ -144,6 +157,7 @@ async function handleBundle(
   res: ServerResponse,
   accepted: Accepted,
   bundleDir: string,
+  page: Buffer | null,
 ): Promise<Outcome> {
   if (accepted.method !== 'GET' && accepted.method !== 'HEAD') {
     sendError(res, 405, 'method_refused', { close: true });
@@ -152,6 +166,20 @@ async function handleBundle(
   if (declaredBody(req).kind !== 'none') {
     sendError(res, 413, 'body_too_large', { close: true });
     return { route: 'bundle', status: 413, code: 'body_too_large' };
+  }
+  if (page !== null) {
+    if (accepted.path !== '/' && accepted.path !== '/index.html') {
+      sendError(res, 404, 'not_found');
+      return { route: 'page', status: 404, code: 'not_found' };
+    }
+    await sendStream(
+      res,
+      200,
+      { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(page.length) },
+      Readable.from([page]),
+      accepted.method === 'HEAD',
+    );
+    return { route: 'page', status: 200 };
   }
   const file = await openBundleFile(bundleDir, accepted.path);
   if (file === null) {
@@ -178,6 +206,7 @@ export async function startSupervisorServer(
 ): Promise<RunningSupervisor> {
   const { log } = options;
   const router = createRouter([healthRoute(options.alive ?? null), ...(options.routes ?? [])]);
+  const page = options.page === undefined ? null : Buffer.from(options.page, 'utf8');
   let self: Self | null = null;
 
   const server = createServer((req, res) => {
@@ -201,9 +230,17 @@ export async function startSupervisorServer(
         sendError(res, decision.status, decision.code, { close: true });
         return { route: 'refused', status: decision.status, code: decision.code };
       }
+      if (
+        decision.local &&
+        options.starting?.() === true &&
+        !(decision.method === 'GET' && decision.path === HEALTH_PATH)
+      ) {
+        sendError(res, 503, 'starting', { close: true });
+        return { route: 'refused', status: 503, code: 'starting' };
+      }
       return decision.local
         ? handleLocal(req, res, decision, router, log)
-        : handleBundle(req, res, decision, options.bundleDir);
+        : handleBundle(req, res, decision, options.bundleDir, page);
     };
     handle().then(finish, (error: unknown) => {
       log('request_failed', { error: error instanceof Error ? error.name : 'unknown' });

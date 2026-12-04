@@ -53,6 +53,7 @@ import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
 import type { z } from 'zod';
 import type { Log } from './log.ts';
 import {
+  decodeStateFile,
   encodeStateFile,
   StateFile,
   type StateRecords,
@@ -123,6 +124,36 @@ const reservedOf = (records: StateRecords): number => {
 /** `records` without the named ones. */
 function without(records: StateRecords, ...names: readonly string[]): Record<string, unknown> {
   return Object.fromEntries(Object.entries(records).filter(([name]) => !names.includes(name)));
+}
+
+/**
+ * A state file kept aside before an update's trial (`state.json.before-trial`, design 7.1), read
+ * with this build's schemas: what an update's trial and the release restored after it compare
+ * their own state with.
+ */
+export interface StateCopy {
+  /** The registration it holds; null when it holds none, or one this build cannot read. */
+  readonly registration: RegistrationRecord | null;
+  /** The ceiling of the heartbeat sequence it holds (0 for none). */
+  readonly seqReserved: number;
+  /** The records it holds that do not match this build's schemas, by name. */
+  readonly unreadable: readonly string[];
+}
+
+/** The records of a state file's bytes as this build reads them; null when the file is unreadable. */
+export function readStateCopy(bytes: Uint8Array): StateCopy | null {
+  const decoded = decodeStateFile(bytes);
+  if (decoded.kind !== 'records') return null;
+  const { records } = decoded;
+  const unreadable = RECORD_SCHEMAS.filter(([name, schema]) => {
+    const value = records[name];
+    return value !== undefined && value !== null && !schema.safeParse(value).success;
+  }).map(([name]) => name);
+  return {
+    registration: parseOrNull(RegistrationRecordSchema, records[RECORD.registration]),
+    seqReserved: reservedOf(records),
+    unreadable,
+  };
 }
 
 export class FileStateStore implements StateStore {
@@ -300,6 +331,37 @@ export class FileStateStore implements StateStore {
       );
       this.#seqLast = 0;
       this.#seqCovered = 0;
+    });
+  }
+
+  /**
+   * Not a method of StateStore: puts back the registration an update's trial lost or changed
+   * (docs/linux-player-update-design.md, section 7.1), from the copy kept before it. Only the
+   * registration: the other records stay as they are when the registration is the same one, and go
+   * when it is another one or none, as they belong to it (the clock stays). The heartbeat ceiling
+   * is the higher of the two, so no number handed out under the old registration comes again. The
+   * previous generation is dropped: it holds the state that is being undone.
+   */
+  restoreRegistration(copy: StateCopy): Promise<void> {
+    return this.#alone(async () => {
+      if (copy.registration === null) throw new Error('the copy holds no registration');
+      const registration = RegistrationRecordSchema.parse(copy.registration);
+      const current = this.#get(RECORD.registration, RegistrationRecordSchema);
+      const ceiling = Math.max(reservedOf(this.#records), copy.seqReserved);
+      const clock = this.#get(RECORD.clock, ClockRecordSchema);
+      const kept =
+        current !== null && current.registrationId === registration.registrationId
+          ? without(this.#records, RECORD.registration, RECORD.seqReserved)
+          : clock === null
+            ? {}
+            : { [RECORD.clock]: clock };
+      await this.#commit(
+        { ...kept, [RECORD.registration]: registration, [RECORD.seqReserved]: ceiling },
+        DROP_PREVIOUS,
+      );
+      // As at a start: the next number asked for writes a new ceiling above this one.
+      this.#seqLast = Math.max(this.#seqLast, ceiling);
+      this.#seqCovered = this.#seqLast;
     });
   }
 

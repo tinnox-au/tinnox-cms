@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ALIVE_PATH, HEALTH_PATH, HealthResponseSchema } from '@tinnox/player-state/alive-route';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { aliveRoute, AliveTracker } from './alive.ts';
+import { aliveRoute, AliveTracker, type AliveReport } from './alive.ts';
 import { startSupervisorServer, type RunningSupervisor } from './server.ts';
 import { sameOriginHeaders } from './state-client.test-support.ts';
 import { captureLog, type CapturedLog } from './state.test-support.ts';
@@ -158,5 +158,75 @@ describe('the alive report', () => {
     expect((await report('{"state":"dancing"}')).status).toBe(400);
     expect((await report('not json')).status).toBe(400);
     expect(heard).toBe(2);
+  });
+});
+
+describe('the alive report of a release (step 15)', () => {
+  let dir: string;
+  let server: RunningSupervisor;
+  let captured: CapturedLog;
+  let heard: number;
+  let counted: AliveReport[];
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), 'supervisor-alive-'));
+    captured = captureLog();
+    const alive = new AliveTracker();
+    heard = 0;
+    counted = [];
+    alive.onReport(() => {
+      heard += 1;
+    });
+    server = await startSupervisorServer({
+      host: '127.0.0.1',
+      port: 0,
+      bundleDir: dir,
+      log: captured.log,
+      routes: [
+        aliveRoute(alive, captured.log, {
+          sequence: 13,
+          onReport: (one) => counted.push(one),
+        }),
+      ],
+      alive,
+      closeGraceMs: 100,
+    });
+  });
+
+  afterEach(async () => {
+    await server.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const report = (body: unknown): Promise<RawResponse> =>
+    request(server.port, {
+      method: 'POST',
+      target: ALIVE_PATH,
+      headers: [...sameOriginHeaders(server.port), ['Content-Type', 'application/json']],
+      body: JSON.stringify(body),
+    });
+
+  it('counts a report of its own sequence, with the idle reason', async () => {
+    expect((await report({ state: 'playing', sequence: 13 })).status).toBe(200);
+    expect((await report({ state: 'idle', sequence: 13, reason: 'nothing_due' })).status).toBe(200);
+    expect(heard).toBe(2);
+    expect(counted).toEqual([
+      { state: 'playing', reason: null },
+      { state: 'idle', reason: 'nothing_due' },
+    ]);
+  });
+
+  it('answers 409 to a report of another sequence, or of none, and tells nobody', async () => {
+    for (const body of [{ state: 'playing', sequence: 12 }, { state: 'playing' }]) {
+      const response = await report(body);
+      expect(response.status).toBe(409);
+      expect(JSON.parse(response.body)).toEqual({ error: 'other_release' });
+    }
+    expect(heard).toBe(0);
+    expect(counted).toEqual([]);
+    // Logged once a run, with the sequence the page sent: a number, never the body.
+    expect(captured.events().filter((e) => e.event === 'alive_other_release')).toEqual([
+      expect.objectContaining({ sequence: 12 }),
+    ]);
   });
 });

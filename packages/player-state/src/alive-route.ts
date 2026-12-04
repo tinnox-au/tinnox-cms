@@ -7,7 +7,10 @@
 import { z } from 'zod';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 
-/** POST: the page is alive. The body is AliveRequestSchema; the answer is `{}`. */
+/**
+ * POST: the page is alive. The body is AliveRequestSchema; the answer is `{}`, or 409 for a report
+ * of another release than the supervisor's.
+ */
 export const ALIVE_PATH = `${LOCAL_PATH_PREFIX}alive`;
 
 /** GET: the supervisor is up, and when the page last said it was alive. */
@@ -38,7 +41,33 @@ export const ALIVE_STATES = [
 ] as const;
 export type AliveState = (typeof ALIVE_STATES)[number];
 
-export const AliveRequestSchema = z.object({ state: z.enum(ALIVE_STATES) }).strict();
+/** The one reason an `idle` report may give: the page has content, and nothing is due now. */
+export const ALIVE_IDLE_REASONS = ['nothing_due'] as const;
+export type AliveIdleReason = (typeof ALIVE_IDLE_REASONS)[number];
+
+/** The highest release sequence (MAX_SEQUENCE of the release format). */
+export const ALIVE_SEQUENCE_MAX = 999_999_999_999_999;
+
+/**
+ * A report. Two fields are optional, so a page of an older build still reports
+ * (docs/linux-player-update-design.md, section 7.1):
+ * - `sequence`: the release the page's bundle belongs to (`release-info.json` of the bundle). A
+ *   supervisor that knows its own release's sequence answers a report with another one, or with
+ *   none, 409, and neither its watchdog nor an update's trial counts it;
+ * - `reason`: why an `idle` page shows nothing, for the trial's table of healthy states. Only
+ *   with `idle`.
+ */
+export const AliveRequestSchema = z
+  .object({
+    state: z.enum(ALIVE_STATES),
+    sequence: z.number().int().min(1).max(ALIVE_SEQUENCE_MAX).optional(),
+    reason: z.enum(ALIVE_IDLE_REASONS).optional(),
+  })
+  .strict()
+  .refine((report) => report.reason === undefined || report.state === 'idle', {
+    path: ['reason'],
+    message: 'only an idle report gives a reason',
+  });
 export type AliveRequest = z.infer<typeof AliveRequestSchema>;
 
 /** The answer of the alive route. */

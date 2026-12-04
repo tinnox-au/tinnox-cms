@@ -138,6 +138,8 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(await supervisor.exited).toEqual({ code: 0, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     expect(events).toEqual([
+      // Started without the launcher of step 15: the updater says once that it is off.
+      'update_off',
       'listening',
       'state_file_absent',
       'state_opened',
@@ -391,7 +393,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     });
     expect(await supervisor.exited).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
-    expect(events).toEqual(['listening', 'start_failed']);
+    expect(events).toEqual(['update_off', 'listening', 'start_failed']);
     expect(supervisor.lines.join('\n')).not.toContain(data);
   });
 
@@ -411,7 +413,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     // The signal remembered during the start neither hides the failure nor keeps the process up.
     expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
-    expect(events).toEqual(['listening', 'start_failed']);
+    expect(events).toEqual(['update_off', 'listening', 'start_failed']);
   });
 
   it('refuses to start on any address but the loopback one', async () => {

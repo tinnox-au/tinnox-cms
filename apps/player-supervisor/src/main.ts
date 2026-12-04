@@ -8,6 +8,10 @@
  * browser, and then the device, when the page's reports stop, and writes each event to the
  * persistent log.
  *
+ * Under the launcher of step 15 (docs/linux-player-update-design.md) it also runs the updater
+ * (updater.ts): the trial of a new release, the download and the schedule, or repair mode. A
+ * supervisor started without the launcher runs as before.
+ *
  * The order at start matters: the supervisor listens first and opens the state and media
  * directories second. Only one process can hold the loopback port, so a second supervisor started
  * by mistake stops before it touches either, and each keeps its one writer.
@@ -18,7 +22,7 @@ import { mkdir, realpath, stat } from 'node:fs/promises';
 import { join, sep } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import process from 'node:process';
-import { aliveRoute, AliveTracker } from './alive.ts';
+import { aliveRoute, AliveTracker, type AliveReport } from './alive.ts';
 import { assetRoutes } from './asset-routes.ts';
 import { loadConfig, type SupervisorConfig } from './config.ts';
 import { MEDIA_DIR_NAME, MediaDirectory } from './file-asset-store.ts';
@@ -28,6 +32,24 @@ import { createLog } from './log.ts';
 import { commandAction } from './restart-command.ts';
 import { startSupervisorServer } from './server.ts';
 import { stateResetRoute, stateRoutes } from './state-routes.ts';
+import { UPDATE_LOG_NAME } from './update/download.ts';
+import { unreadableRecords } from './update/schedule.ts';
+import { removeStateCopy, type TrialJudge } from './update/trial.ts';
+import {
+  createJudge,
+  HOLDING_PAGE,
+  readFileBase,
+  readUpdateEnvironment,
+  releaseDirOf,
+  releaseSequenceOf,
+  restartForJudge,
+  settleCopyAtStart,
+  startRepair,
+  startUpdates,
+  trialBaseline,
+  type Recorder,
+  type RunningUpdates,
+} from './updater.ts';
 import { WAIT_MS, Watchdog, type WatchdogRecorder } from './watchdog.ts';
 import { FileLadderStore, LADDER_DIR_NAME } from './watchdog-store.ts';
 
@@ -132,6 +154,54 @@ async function main(): Promise<void> {
     return;
   }
 
+  // The updater (updater.ts): its settings from the launcher, its own log, update.log.
+  const update = readUpdateEnvironment(process.env);
+  const updateLog = new EventLog(config.logDir, { log, name: UPDATE_LOG_NAME });
+  const record: Recorder = (event, fields = {}) => {
+    log(event, fields);
+    updateLog.append(event, fields).catch(() => undefined);
+  };
+  const settings = update.kind === 'on' ? update.settings : null;
+  if (update.kind === 'off') {
+    log('update_off', { reason: update.reason, setting: update.name ?? null });
+  }
+  const releaseDir = releaseDirOf(config.bundleDir);
+  const fileBase = settings === null ? null : await readFileBase(releaseDir);
+  if (settings !== null && fileBase === null) record('update_off', { reason: 'no_release_config' });
+
+  if (settings?.repair === true) {
+    // Repair mode: a holding page, no state store, no media, no watchdog.
+    const holding = await startSupervisorServer({
+      host: config.host,
+      port: config.port,
+      bundleDir: config.bundleDir,
+      log,
+      page: HOLDING_PAGE,
+    });
+    const repair = startRepair({
+      settings,
+      fileBase,
+      mediaReserveBytes: config.mediaReserveBytes,
+      record,
+    });
+    let leaving = false;
+    const leave = (signal: string) => {
+      if (leaving) return;
+      leaving = true;
+      log('stopping', { signal });
+      void repair
+        .stop()
+        .then(() => holding.close())
+        .then(() => withinWait(updateLog.close()))
+        .then(() => log('stopped'));
+    };
+    stopNow = leave;
+    if (asked !== null) leave(asked);
+    // The request is written: the launcher starts the repaired release when this one ends.
+    if (await repair.done) leave('repair');
+    return;
+  }
+
   // The routes get the store as a promise: it is opened only once the port is held (see the top
   // of this file), and a request that arrives before then waits for it.
   let opened: (store: FileStateStore) => void = () => undefined;
@@ -151,8 +221,14 @@ async function main(): Promise<void> {
   });
   media.catch(() => undefined);
 
+  // A supervisor on trial, or restored after one, restarts the browser before its watchdog
+  // starts, and until that has settled answers /local/ (but the health answer) 503 (S3).
+  const judged = settings !== null && settings.judge !== 'none';
+  let starting = judged;
+  let judge: TrialJudge | null = null;
+
   // The page's alive reports, in memory only; the watchdog hears of each from the tracker once it
-  // runs (below).
+  // runs (below), and a judge of each counted one.
   const alive = new AliveTracker();
   const running = await startSupervisorServer({
     host: config.host,
@@ -163,12 +239,20 @@ async function main(): Promise<void> {
       ...stateRoutes(store),
       stateResetRoute(store),
       ...assetRoutes(media),
-      aliveRoute(alive, log),
+      aliveRoute(alive, log, {
+        sequence: releaseSequenceOf(process.env),
+        onReport: (report: AliveReport) => judge?.report(report),
+      }),
     ],
     alive,
+    starting: () => starting,
   });
 
-  const state = await FileStateStore.open(join(config.dataDir, STATE_DIR_NAME), { log }).catch(
+  // The records the store cannot read are logged by name as it opens: collected for the trial's
+  // rule 1 and the request of step S1.
+  const unreadable = unreadableRecords(log);
+  const stateDir = join(config.dataDir, STATE_DIR_NAME);
+  const state = await FileStateStore.open(stateDir, { log: unreadable.log }).catch(
     async (error: unknown) => {
       openFailed(error);
       mediaFailed(error);
@@ -176,6 +260,36 @@ async function main(): Promise<void> {
       throw error;
     },
   );
+
+  if (settings !== null) {
+    // Before the page can read the state: a registration a failed trial lost is put back first.
+    const copied =
+      settings.judge === 'trial'
+        ? null
+        : await settleCopyAtStart({ settings, stateDir, store: state, record });
+    if (judged) {
+      judge = createJudge({
+        settings,
+        baseline: settings.judge === 'trial' ? await trialBaseline(settings.updateDir) : copied,
+        store: state,
+        unreadable: unreadable.names(),
+        releaseDir,
+        fileBase,
+        record,
+      });
+      if (!(await judge.start()) && settings.judge === 'trial') {
+        // Rule 1 failed: the trial exits at once, before it writes anything (design 7.1).
+        const refused = new Error('the trial failed its state rule');
+        openFailed(refused);
+        mediaFailed(refused);
+        await running.close().catch(() => undefined);
+        await state.close().catch(() => undefined);
+        await withinWait(updateLog.close());
+        process.exitCode = 1;
+        return;
+      }
+    }
+  }
   opened(state);
   log('state_opened');
   const mediaDirectory = await MediaDirectory.open(join(config.dataDir, MEDIA_DIR_NAME), {
@@ -190,16 +304,27 @@ async function main(): Promise<void> {
   mediaOpened(mediaDirectory);
   log('media_opened');
 
+  // One action for the browser restart, shared with the watchdog: the restart of S3 runs before
+  // the watchdog starts, so it is not in the ladder's count and the start grace covers it, and a
+  // second ask while one runs is refused as busy.
+  const restartBrowser =
+    config.restartBrowserCommand && commandAction(config.restartBrowserCommand);
+  if (judged) {
+    if (!(await restartForJudge(restartBrowser, record))) judge?.restartFailed();
+    starting = false;
+  }
+
   // The watchdog starts last: the browser's grace before its first report counts from here.
   // Each event goes to the journal and to the persistent log; neither can stop the watchdog.
   const eventLog = new EventLog(config.logDir, { log });
-  const record: WatchdogRecorder = (event, fields) => {
+  const watchdogRecord: WatchdogRecorder = (event, fields) => {
     log(event, fields);
     return eventLog.append(event, fields);
   };
   // Opened after the stop below is in place, so a stop that comes while it reads its flag is not
   // missed.
   let watchdog: Watchdog | null = null;
+  let updates: RunningUpdates | null = null;
 
   let stopping = false;
   const stop = (signal: string) => {
@@ -209,15 +334,18 @@ async function main(): Promise<void> {
     // The watchdog first: a page whose reports fail while the server closes is not restarted.
     // Stopping it takes no time, so the port is released as soon as before (finding R7-5).
     watchdog?.stop();
+    judge?.stop();
+    const updatesStopped = updates?.stop() ?? Promise.resolve();
     // Open requests finish first, and with them the writes they asked for.
     Promise.resolve()
       .then(() => running.close())
       .then(() => state.close())
       .then(() => opening)
       .then(() => watchdog?.settled())
+      .then(() => updatesStopped)
       // Bounded like the watchdog's own steps: a log stuck on a stalled partition does not keep
       // the process from writing `stopped` and exiting.
-      .then(() => withinWait(eventLog.close()))
+      .then(() => withinWait(Promise.all([eventLog.close(), updateLog.close()])))
       .then(
         (logClosed) => {
           if (!logClosed) log('watchdog_log_close_timed_out');
@@ -235,9 +363,9 @@ async function main(): Promise<void> {
   const opening = Watchdog.open({
     elapsed: () => performance.now(),
     store: new FileLadderStore(join(config.dataDir, LADDER_DIR_NAME)),
-    restartBrowser: config.restartBrowserCommand && commandAction(config.restartBrowserCommand),
+    restartBrowser,
     restartDevice: config.restartDeviceCommand && commandAction(config.restartDeviceCommand),
-    record,
+    record: watchdogRecord,
   }).then((opened) => {
     watchdog = opened;
     if (stopping) {
@@ -247,10 +375,43 @@ async function main(): Promise<void> {
     alive.onReport(() => opened.report());
     opened.start();
   });
+
+  // The download and the schedule: once this supervisor's own verdict is written when it is
+  // judged, so a trial never asks for another, and a key set's longer trial is not cut by the
+  // first check.
+  const startDownloads = async () => {
+    if (judge !== null && settings?.judge === 'trial' && judge.verdict()?.result === 'confirmed') {
+      // A confirmed trial removes its copy of the state (design 7.1).
+      await removeStateCopy(stateDir).then(
+        () => record('update_state_copy_removed', { reason: 'confirmed' }),
+        (error: unknown) =>
+          record('update_state_copy_failed', {
+            step: 'remove',
+            error: error instanceof Error ? error.name : 'unknown',
+          }),
+      );
+    }
+    if (stopping || settings === null || fileBase === null) return;
+    updates = startUpdates({
+      settings,
+      fileBase,
+      mediaReserveBytes: config.mediaReserveBytes,
+      store: state,
+      unreadable: () => unreadable.names(),
+      alive,
+      stateDir,
+      // Step S1 has closed the store: the launcher reads the request once this process ends.
+      exit: () => stop('update'),
+      record,
+    });
+  };
+
   // Installed once `opening` exists, which the stop waits for. A signal remembered during start
   // stops now: the watchdog, still opening, is stopped as it opens (above).
   stopNow = stop;
   if (asked !== null) stop(asked);
+  if (judge === null) void startDownloads();
+  else void judge.done().then(startDownloads);
   await opening;
 }
 
