@@ -1,0 +1,25 @@
+# TINNOX player: the setup of one device (infra/player-image/README.md, section 18).
+#
+# To use it, copy this file on the card's BOOT volume to tinnox-setup.txt, remove the # before
+# each line you want, and put your values after the "=". Every line is optional: with no file at
+# all the device uses Ethernet, takes its name from its serial number and keeps Sydney time.
+# The device reads the file at every start; to change a setting, edit the file and restart it.
+#
+# One KEY=value per line, the value being everything after the "=", with no quotes and no space
+# around the "=". If the file breaks a rule, none of it is used and the screen says so.
+#
+# The device's name on the network: letters, digits and hyphens, at most 63.
+#TINNOX_DEVICE_NAME=lobby-screen-1
+#
+# The environment the card is meant for. This image talks to one environment only; if this line
+# names another, the screen says so instead of showing a pairing code.
+#TINNOX_ENVIRONMENT=test
+#
+# The time zone, a name of the tz database.
+#TINNOX_TIMEZONE=Australia/Perth
+#
+# A Wi-Fi network, WPA2 or WPA3 personal: its name and password (8 to 63 characters). Ethernet
+# works without these lines, and is used first when both are connected. Anyone who has this card
+# can read the password, as on any device that joins a network.
+#WIFI_SSID=your-network-name
+#WIFI_PASSWORD=your-wifi-password

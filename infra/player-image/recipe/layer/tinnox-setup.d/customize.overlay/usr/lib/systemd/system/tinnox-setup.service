@@ -1,0 +1,33 @@
+[Unit]
+Description=TINNOX device setup: name, time zone, Wi-Fi and environment from tinnox-setup.txt
+Documentation=file:/usr/libexec/tinnox/device-setup
+# Step 14 (infra/player-image/README.md, section 18). At every boot, once the local file systems
+# (the boot partition, where the installer's file is, and /data) are mounted, and before anything
+# that uses what it sets: NetworkManager (the name it sends, the Wi-Fi profile), the supervisor and
+# the kiosk (which reads the setup's status before it opens the player). What it writes is in RAM,
+# but the kiosk's address on /data when that is missing.
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target NetworkManager.service tinnox-supervisor.service tinnox-compositor.service tinnox-browser.service shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/tinnox/device-setup
+# It sets the host name (CAP_SYS_ADMIN, in the system's own UTS namespace: no ProtectHostname=)
+# through /proc/sys/kernel/hostname (no ProtectKernelTunables=), and writes /etc under the overlay,
+# /run and /data/tinnox.
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=sysinit.target

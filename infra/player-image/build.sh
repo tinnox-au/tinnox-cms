@@ -387,6 +387,30 @@ for key in sorted(policy):
         echo "tinnox-wifi-backstop.service: not enabled"
       fi
       echo
+      # The device setup of step 14 (README.md section 18): the unit at every boot before
+      # NetworkManager, the supervisor and the kiosk; the environment the image talks to and the
+      # address it writes when /data has none; the example on the boot partition and never a
+      # setup file in the image itself.
+      echo "== device setup"
+      if debugfs -R "stat /etc/systemd/system/sysinit.target.wants/tinnox-setup.service" "$root" 2>/dev/null | grep -q "^Inode:"; then
+        echo "tinnox-setup.service: enabled"
+      else
+        echo "tinnox-setup.service: not enabled"
+      fi
+      debugfs -R "cat /usr/lib/systemd/system/tinnox-setup.service" "$root" 2>/dev/null |
+        grep -E "^(After|Before|ExecStart|DefaultDependencies)=" | sed "s|^|tinnox-setup.service: |" || true
+      echo "image environment: $(debugfs -R "cat /usr/lib/tinnox/environment" "$root" 2>/dev/null || true)"
+      debugfs -R "cat /usr/lib/tinnox/player.conf" "$root" 2>/dev/null | grep "^TINNOX_PLAYER_URL=" |
+        sed "s|^|setup default address: |" || echo "setup default address: none"
+      bootfiles=$(mdir -i "$image@@$(start 0)" -/ -b :: 2>/dev/null || true)
+      if printf "%s\n" "$bootfiles" | grep -qx "::/tinnox-setup.example.txt"; then
+        echo "boot partition tinnox-setup.example.txt: present"
+      else
+        echo "boot partition tinnox-setup.example.txt: absent"
+      fi
+      shipped=$(printf "%s\n" "$bootfiles" | grep -ix "::/tinnox-setup.txt" || true)
+      echo "boot partition tinnox-setup.txt: ${shipped:-none}"
+      echo
       # The hardening of step 4 (README.md section 16): the read-only root on the kernel command
       # line and in the initramfs the firmware loads (the build checks that initramfs holds
       # overlayroot; this checks it is the one on the boot partition), the boot partition and

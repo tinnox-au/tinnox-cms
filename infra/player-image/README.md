@@ -2,9 +2,9 @@
 
 The image a Raspberry Pi 5 player boots: step 2 of `docs/linux-player-build-plan.md` (L4 for the two builds). One command on the Mac builds it inside Docker with Raspberry Pi's [rpi-image-gen](https://github.com/raspberrypi/rpi-image-gen); the result is a raw disk image to write to a microSD card.
 
-**Status, 3 December 2026.** Both builds were built and inspected on an Apple silicon Mac (Docker Desktop 29.8): partition table, `/etc/fstab`, `cmdline.txt`, file systems, and what each build holds. Step 2's test image booted on the hardware test Pi and passed its first-boot checks (section 5) on 2 December 2026. The image with the kiosk of step 3 has not been flashed yet (section 14). The hardening of step 4 was booted in QEMU only, not yet on a Pi (section 16). The supervisor and the device player of step 11 were run in QEMU and in a container with the image's own Chromium, not yet on a Pi (section 17).
+**Status, 3 December 2026.** Both builds were built and inspected on an Apple silicon Mac (Docker Desktop 29.8): partition table, `/etc/fstab`, `cmdline.txt`, file systems, and what each build holds. Step 2's test image booted on the hardware test Pi and passed its first-boot checks (section 5) on 2 December 2026. The image with the kiosk of step 3 has not been flashed yet (section 14). The hardening of step 4 was booted in QEMU only, not yet on a Pi (section 16). The supervisor and the device player of step 11 were run in QEMU and in a container with the image's own Chromium, not yet on a Pi (section 17). The device setup of step 14 was built and checked on 4 December 2026, and its script run in a container, not yet on a Pi (section 18).
 
-What it is today: Debian 13 (trixie) arm64 with the Raspberry Pi archive, kernel and firmware, no desktop, NetworkManager, three partitions, and the kiosk session of step 3: labwc and Chromium full screen on the player address, started at boot with nothing typed (section 14). And the hardening of step 4 (section 16): a read-only root under a RAM overlay, the hardware watchdog, a firewall, the journal and the clock kept on `/data`. And since step 11 (section 17) the player supervisor on `127.0.0.1:7421`, which serves the device build of the player that Chromium opens and keeps the pairing and the media on `/data`, with step 12's watchdog able to restart the browser and the device.
+What it is today: Debian 13 (trixie) arm64 with the Raspberry Pi archive, kernel and firmware, no desktop, NetworkManager, three partitions, and the kiosk session of step 3: labwc and Chromium full screen on the player address, started at boot with nothing typed (section 14). And the hardening of step 4 (section 16): a read-only root under a RAM overlay, the hardware watchdog, a firewall, the journal and the clock kept on `/data`. And since step 11 (section 17) the player supervisor on `127.0.0.1:7421`, which serves the device build of the player that Chromium opens and keeps the pairing and the media on `/data`, with step 12's watchdog able to restart the browser and the device. And since step 14 (section 18) the device setup: an installer's `tinnox-setup.txt` on the card's `BOOT` volume gives a device its name, time zone and Wi-Fi at every boot, and confirms its environment.
 
 ## 1. Prerequisites
 
@@ -27,7 +27,7 @@ infra/player-image/build.sh field
 |---|---|---|
 | `TINNOX_SSH_PUBKEY` | test, required | Path of the one public key that may log in, as user `tinnox`. A private key is refused |
 | `TINNOX_WIFI_FILE` | test, optional | The Wi-Fi file (section 4). Default `infra/player-image/local/wifi.env` when it exists; without one the image has Ethernet only. `none` means no Wi-Fi profile even when that file exists (what `ci.sh` uses) |
-| `TINNOX_HOSTNAME` | both, optional | Host name, default `tinnox-player`; the test build answers at `<hostname>.local` |
+| `TINNOX_HOSTNAME` | both, optional | The image's host name, default `tinnox-player`. Since step 14 a device uses it only when its `tinnox-setup.txt` names none and the board has no serial number: each device takes `tinnox-<serial>` or the installer's name (section 18), and the test build answers at `<that name>.local` |
 
 The API the device player talks to is not a setting of `build.sh` but one line of the recipe, `tinnox.api_origin` in `recipe/config/tinnox-common.yaml` (the test environment's, section 17.2).
 
@@ -71,13 +71,13 @@ The Pi has no Ethernet cable today, so the test build joins one Wi-Fi network:
 2. Put your network name and password in `local/wifi.env` (git ignores `local/`).
 3. Build the test image again.
 
-The file is read line by line, never run as a script, and only its path is a build variable, so the name and password do not appear in the build's printed output. The profile is WPA2 personal, the country is `AU`. The field build ignores the file: step 14 brings Wi-Fi from a first-boot configuration.
+The file is read line by line, never run as a script, and only its path is a build variable, so the name and password do not appear in the build's printed output. The profile is WPA2 personal, the country is `AU`. The field build ignores the file. Since step 14 both builds also take Wi-Fi from the installer's `tinnox-setup.txt` on the card's `BOOT` volume, at every boot (section 18): no rebuild for another network.
 
 ## 5. Check it on the Pi
 
 Done once, for step 2's test image, on 2 December 2026. Before swapping the card, note the bootloader version on the card the Pi runs now: `vcgencmd bootloader_version` (section 13). Then insert the new card, connect HDMI, power on.
 
-Test build, from the Mac:
+Test build, from the Mac (an image with step 14 answers at `tinnox-<serial>.local` instead, unless the card's `tinnox-setup.txt` says `TINNOX_DEVICE_NAME=tinnox-player`: section 18.2):
 
 1. **It boots.** Within a minute or two the screen shows a text console and `tinnox-player login:`. No desktop; that is expected.
 2. **It is on the network.** `ping tinnox-player.local`
@@ -111,7 +111,8 @@ Report anything that differs, with a photo of the screen if it does not reach th
 |---|---|---|
 | SSH server | Key-only, for the one key given; no root login | Not installed |
 | mDNS (`<hostname>.local`) | Yes (avahi) | Not installed |
-| Wi-Fi profile | From the Wi-Fi file, if given | None |
+| Wi-Fi profile in the image | From the Wi-Fi file, if given | None |
+| Wi-Fi, name and time zone at each boot (step 14) | From the card's `tinnox-setup.txt`, if there is one (section 18) | The same |
 | Wi-Fi WPA3 (SAE) | Off in the driver, WPA2 only (section 15) | Driver default |
 | Account `tinnox` | No password; `sudo` without a password | No password; no sudo grant |
 | Use | Development, on our own network | Sites; never with SSH |
@@ -135,7 +136,7 @@ The account has no password on either build, so it cannot log in at the console.
 - **Step 4 (hardening):** built; the layer `tinnox-hardening` (section 16). Its kernel command line and `/etc/fstab` lines are written by `recipe/image/tinnox-data/tinnox-image.d/hooks/preimage10-layout`.
 - **Step 11 (supervisor), with step 12's actions:** built; the layer `tinnox-supervisor` and `build-device-app.sh` (section 17).
 - **Step 13 (CI):** built; section 12. `ci.sh` wraps `build.sh` for `.github/workflows/player-image.yml`. Since step 11 the workflow also runs for the supervisor's, the player's and their packages' folders, and installs Node and the repository's packages before `ci.sh`.
-- **Step 14 (first boot):** a host name per device and Wi-Fi from a file on the boot partition replace `TINNOX_HOSTNAME` and the build-time Wi-Fi file.
+- **Step 14 (first boot):** built; the layer `tinnox-setup` (section 18): a name per device and Wi-Fi from `tinnox-setup.txt` on the boot partition, at every boot. `TINNOX_HOSTNAME` and the test build's Wi-Fi file stay, as the image's fallback name and a bench convenience.
 - **Step 17 (CM5):** `device.layer: rpi-cm5` and its storage type in `tinnox-common.yaml`; rpi-image-gen has the device layer. The CM5 uses the same BCM2712 kernel. The IDP description for Raspberry Pi's provisioning tools is switched off (`idp_enable: n`) and can be switched on there.
 - **Phase 4 (operating-system updates with two system partitions):** rpi-image-gen ships an A/B layout, `image-rota`: GPT, two boot and two system slots, one persistent partition, slot switching with the Pi's `tryboot`. This layout does not rule it out, because everything that must survive is already on a separate data partition. Moving a device to it means flashing it once: the partitions cannot be rearranged on a card in the field. The flash also wipes `/data`, so the device loses its pairing and media and must be paired again.
 
@@ -232,9 +233,9 @@ The release notes give the commit, the build time, each image's compressed size 
 
 - **Field image:** no SSH server, no mDNS responder, no Wi-Fi profile, no authorised key, no password on any account and no sudo grant, and a firewall that drops every unasked inbound packet but DHCP replies and ICMP (section 16.5). Nobody can log in to it, at the console or over the network. It holds nothing secret.
 - **Test image** (only when `PLAYER_IMAGE_TEST_PUBKEY` is set): the SSH server with password login off, the one public key from the variable (comment included) for user `tinnox`, `sudo` without a password for that user, and the mDNS responder (`tinnox-player.local`). No Wi-Fi profile and no private key. Whoever holds the private key matching the variable has root on any device running it; anyone else cannot log in. It is for development on our own network, over Ethernet, never for a site.
-- Both: the host name `tinnox-player`, the time zone `Australia/Sydney`, the player address `http://127.0.0.1:7421/` (the supervisor on the device, section 17), the supervisor and the device player built from the tagged commit for the test environment's API `https://app.test.tinnox-one.com.au` (section 17.2, written in `BUILD-INFO` and the inspection), and nothing else of ours. Neither holds a pairing or a device token: a device pairs at its first start. Neither updates the Pi's bootloader (section 13). Images from CI never hold a Wi-Fi profile, whatever the runner has: `ci.sh` builds with `TINNOX_WIFI_FILE=none` and fails if the inspection lists a profile.
+- Both: the host name `tinnox-player`, which a device replaces at boot with `tinnox-<serial>` or its installer's name (section 18), the time zone `Australia/Sydney`, the player address `http://127.0.0.1:7421/` (the supervisor on the device, section 17), the supervisor and the device player built from the tagged commit for the test environment's API `https://app.test.tinnox-one.com.au` (section 17.2, written in `BUILD-INFO` and the inspection), and nothing else of ours. Neither holds a pairing or a device token: a device pairs at its first start. Neither updates the Pi's bootloader (section 13). Images from CI never hold a Wi-Fi profile, whatever the runner has: `ci.sh` builds with `TINNOX_WIFI_FILE=none` and fails if the inspection lists a profile.
 
-**Network without Wi-Fi.** Read from the field image built on 2 December 2026, not yet seen on a Pi: both images take an address over Ethernet with DHCP. NetworkManager is enabled and manages `eth0` with the automatic wired connection it makes for an Ethernet port that has no profile: `/etc/NetworkManager/NetworkManager.conf` has no `no-auto-default`, the image has no `/etc/network/interfaces` naming `eth0` (`[ifupdown] managed=false` applies only to ports listed there), and `conf.d` holds only Debian's `no-mac-addr-change.conf`. The files `/etc/systemd/network/01-eth0.network` and `02-wlan0.network` that rpi-image-gen writes do nothing, because `systemd-networkd` is not enabled. So a test image from CI is reached with a cable at `tinnox-player.local` (mDNS on the same network) or at the address the DHCP server gave it; without a cable it has no network until step 14 brings Wi-Fi from a file on the boot partition.
+**Network without Wi-Fi.** Read from the field image built on 2 December 2026, not yet seen on a Pi: both images take an address over Ethernet with DHCP. NetworkManager is enabled and manages `eth0` with the automatic wired connection it makes for an Ethernet port that has no profile: `/etc/NetworkManager/NetworkManager.conf` has no `no-auto-default`, the image has no `/etc/network/interfaces` naming `eth0` (`[ifupdown] managed=false` applies only to ports listed there), and `conf.d` holds only Debian's `no-mac-addr-change.conf`. The files `/etc/systemd/network/01-eth0.network` and `02-wlan0.network` that rpi-image-gen writes do nothing, because `systemd-networkd` is not enabled. So a test image from CI is reached with a cable at `tinnox-player.local` (mDNS on the same network) or at the address the DHCP server gave it; without a cable it has no network until a `tinnox-setup.txt` with Wi-Fi lines is put on its `BOOT` volume (section 18). Since step 14 its mDNS name is `tinnox-<serial>.local`, or the setup file's name.
 
 ### 12.4 Flashing a downloaded image
 
@@ -329,11 +330,12 @@ TINNOX_PLAYER_URL=http://127.0.0.1:7421/
 
 (Step 3 shipped `https://player.test.tinnox-one.com.au/`, the browser player of the test environment; step 11 changed the line, section 17.5.)
 
-- It is on `/data`, so it survives a read-only root (step 4), and step 14 can write it at first boot. The image writes it from `tinnox.player_url` in `recipe/config/tinnox-common.yaml`; the data partition is made from the image's `/data` directory.
+- It is on `/data`, so it survives a read-only root (step 4); since step 14 the device setup writes it again from the image's copy when it is missing (section 18.2). The image writes it from `tinnox.player_url` in `recipe/config/tinnox-common.yaml`; the data partition is made from the image's `/data` directory.
 - It is read line by line, never run: blank lines and `#` comments are skipped, any other line is an error. If there are several `TINNOX_PLAYER_URL` lines, the last one wins; the build allows only one in the image.
 - The address must be `https://` with a lower-case host name, or `http://` to `127.0.0.1` or `[::1]` only (step 11's supervisor), with an optional port and a path of letters, digits and `._~%/-`: no query, no user name, no other characters. The same rule is checked when the image is built (rpi-image-gen's validation of `player_url`, and the build guard) and at every start of the browser.
+- Since step 14 the same page, with its own sentence, comes up when the device setup refused the installer's `tinnox-setup.txt` (section 18.1).
 - When the file or the address is missing or not valid, `kiosk-browser` writes the reason to the journal (`journalctl -u tinnox-browser`) and Chromium shows a fixed page, "This player is not set up", that names the file; nothing read from the file reaches that page. After changing the file: `sudo systemctl restart tinnox-browser`.
-- The image's default is the supervisor's page, which talks to the API origin built into the device bundle: the test environment's (section 17.2). No production address is in the recipe; step 14 decides which environment a device talks to.
+- The image's default is the supervisor's page, which talks to the API origin built into the device bundle: the test environment's (section 17.2). No production address is in the recipe; an image talks to one environment, which an installer's `tinnox-setup.txt` can only confirm (section 18.4).
 
 ### 14.3 Size
 
@@ -408,7 +410,7 @@ And look at the panel: the pairing page, full screen, no cursor, no bar or bubbl
 - **Step 11 (supervisor):** built (section 17): the allowlist, the address `http://127.0.0.1:7421/`, `tinnox-browser.service` after the supervisor's unit and unable to bind its port, and `kiosk-browser` waiting for the supervisor's health check and giving Chromium a new, empty profile on `/data` at each start when the address is on `127.0.0.1` (in RAM until CMS-62, 17.5).
 - **Step 12 (watchdog):** built (section 17.4): the supervisor asks for `systemctl restart tinnox-browser.service` through a path unit of root's, never by running it. A watchdog restart does not count towards the brake unless it comes within a minute of the last start.
 - **Step 4 (hardening), the kiosk units:** built in part: `NoNewPrivileges=yes` and the kernel-facing protections are in drop-ins; `ProtectSystem=`, `PrivateTmp=` and `ProtectHome=` are left out (`ProtectHome=` would hide `/run/user`, where the compositor's socket is). Section 16.6 says what and why.
-- **Step 14 (first boot):** write `/data/tinnox/player.conf` (14.2) before `tinnox-browser.service` starts; the Wi-Fi profiles it writes get power saving off and endless retries from the NetworkManager drop-ins. A Wi-Fi profile it adds while NetworkManager is running is marked "connected before" only at NetworkManager's next start (section 15): write it before NetworkManager starts, or restart NetworkManager after writing it.
+- **Step 14 (first boot):** built (section 18), as foreseen here: `tinnox-setup.service` runs before NetworkManager and the kiosk, writes `/data/tinnox/player.conf` (14.2) when it is missing, and its Wi-Fi profile is in place before NetworkManager starts. Its Wi-Fi profile gets power saving off and endless retries from the NetworkManager drop-ins, and is marked "connected before" because it is written before NetworkManager starts (a profile added while NetworkManager runs is marked only at its next start, section 15).
 
 ### 14.8 Found on the Pi on 3 December 2026: the first boot, and a USB keyboard
 
@@ -470,7 +472,7 @@ and `wpa_supplicant` keeps timing out ("Authentication with ... timed out") for 
 
 **Where it is.** The test build only: a fragment in `recipe/layer/tinnox-test-access.d/for/linux-base/cmdline.d/`, which rpi-image-gen's `linux-base` adds to `cmdline.txt`. The build fails if the test image's kernel command line lacks it or the field image's has it (`recipe/layer/tinnox-base.d/hooks/late/preimage90-check-cmdline`); the inspection prints `Wi-Fi WPA3 (SAE): off (...)` or `driver default` under `cmdline.txt`, and `ci.sh` requires the right one for each build. The field build keeps the driver's default: WPA3 when the network offers it, with the fault above.
 
-**Open for step 14** (owner's decision; whether a tender requires WPA3 has not been checked):
+**Open, board card CMS-57** (owner's decision; whether a tender requires WPA3 has not been checked). Step 14 (section 18.3) built Wi-Fi from the installer's file with the driver's default and none of these:
 
 - Ethernet by default on sites, which avoids the question.
 - A per-device setting in step 14's first-boot configuration: WPA2 only, for a site whose network offers both, chosen by whoever installs the device.
@@ -566,14 +568,14 @@ sudo reboot                                   # the root is now writable; revers
 
 | What | Where | How |
 |---|---|---|
-| The player's address | `/data/tinnox/player.conf` | Already on `/data` (step 3) |
+| The player's address | `/data/tinnox/player.conf` | Already on `/data` (step 3); written again from the image's copy when missing (step 14, section 18.2) |
 | Chromium's profile, the kiosk's home | `/data/kiosk` | Already on `/data` (step 3) |
 | The journal of the last boots | `/data/log/journal`, bound on `/var/log/journal` | `/etc/fstab` line `bind,nofail`, after `tinnox-data-dirs.service` has made the directory (16.4) |
 | `timesyncd`'s clock file | `/data/system/timesync`, bound on `/var/lib/systemd/timesync` | `/etc/fstab` line `bind,nofail`, after `tinnox-data-dirs.service` (16.3). The source must exist: `timesyncd`'s state directory makes it require the bind mount, so a missing source would stop it. `tinnox-data-dirs.service` runs `systemd-tmpfiles` on `/usr/lib/tinnox/data-dirs.d/*.conf` (the hardening layer's file among them) once `/data` is mounted, and both bind mounts are ordered after it (since 3 December 2026 it makes every directory under `/data` that a unit needs; since 4 December they no longer require it, so that a failed line still leaves the journal on `/data`, section 14.8) |
 | The machine identity (`/etc/machine-id`) | Nowhere: derived at every boot | `scripts/init-bottom/tinnox-machine-id` in the initramfs: the first 32 hex digits of SHA-256 of `tinnox-machine-id:` and the board's serial number (from the device tree, which the Pi's firmware fills in), written into the overlay before systemd starts |
 | SSH host keys (test build) | `/data/system/ssh/etc/ssh/` | `tinnox-ssh-hostkeys.service` runs `ssh-keygen -A -f /data/system/ssh` (makes only missing keys); `sshd_config.d/02-tinnox-hostkeys.conf` lists them first, then the keys rpi-image-gen's unit makes in RAM at every boot, which serve only if `/data`'s are missing |
 | NetworkManager's state, DHCP leases, its `secret_key` | RAM (forgotten) | Consequences: a new DHCP request at each boot (the IPv4 address normally stays the same, as the client identifier is the MAC address), a new IPv6 privacy address at each boot. A setting changed with `nmcli` lasts until the restart |
-| Wi-Fi profiles | The root (`/etc/NetworkManager/system-connections`), read-only | The test build's profile is in the image. **Step 14** must write its first-boot Wi-Fi profile somewhere that lasts: a NetworkManager keyfile directory on `/data` (`[keyfile] path=` in a `conf.d` file) |
+| Wi-Fi profiles | The test build's in the root (`/etc/NetworkManager/system-connections`), read-only; since step 14 the installer's in RAM (`/run/NetworkManager/system-connections`) | The test build's profile is in the image. The setup of step 14 writes its profile from `tinnox-setup.txt` on the boot partition at every boot, so nothing of it needs to last but that file (section 18.2); this row had foreseen a keyfile directory on `/data` |
 
 Why the machine identity is derived and not stored: the image ships an empty `/etc/machine-id` (which systemd does not treat as a first boot), so under the overlay systemd would draw a new identity at every boot. The journal on `/data` would then start a new directory per boot, which journald never cleans (it caps only the current identity's directory): `/data` could fill. Storing the identity on `/data` comes too late (systemd reads it before `/data` is mounted), and writing it once to the root beneath the overlay was tried in QEMU and rejected: the root could not be made read-only again afterwards ("mount point is busy"), so it stayed writable for the rest of that boot. Deriving it writes nothing, gives the same identity at every boot of a board and a different one on every board, and survives a reflash. The serial number is not a secret (it is printed in `/proc/cpuinfo`); the identity is a hash of it with a fixed prefix.
 
@@ -741,7 +743,7 @@ Both builds carry the player supervisor (`apps/player-supervisor`) and the devic
 
 `tinnox.api_origin` in `recipe/config/tinnox-common.yaml`, one line: **`https://app.test.tinnox-one.com.au`**, the test environment's API. Where it comes from: the deployment's `API_PUBLIC_ORIGIN`, which `infra/aws/README.md` says is the stack's `PortalOrigin` output, whose host is `PortalHostName` in `infra/aws/environment.yml` ("Host name of the portal and the API", default `app.test.tinnox-one.com.au`), as in the build example of `infra/deploy/Dockerfile.web`; the `test` deployment environment's variable `API_PUBLIC_ORIGIN` holds the same value (read on 3 December 2026). No production origin is in the recipe.
 
-It goes into the player's bundle and its Content-Security-Policy (`connect-src 'self' https://app.test.tinnox-one.com.au`) and `BUILD-INFO`; the kiosk's allowlist does not need it (17.5). `build-device-app.sh` checks the policy, the layer hook refuses a `BUILD-INFO` built for another origin, the build guard checks both, and `ci.sh` requires the test origin, so no image from CI talks to another environment. Another environment is one line here and a new image: the origin is in the bundle, so one image serves one environment until step 14 decides how a device chooses (one bundle per environment in the image, or one image per environment).
+It goes into the player's bundle and its Content-Security-Policy (`connect-src 'self' https://app.test.tinnox-one.com.au`) and `BUILD-INFO`; the kiosk's allowlist does not need it (17.5). `build-device-app.sh` checks the policy, the layer hook refuses a `BUILD-INFO` built for another origin, the build guard checks both, and `ci.sh` requires the test origin, so no image from CI talks to another environment. Another environment is one line here, its name beside it (`tinnox.environment`) and a new image: the origin is in the bundle, so one image serves one environment. Step 14 named it and made an installer's file confirm it (section 18.4); whether a later image carries one bundle per environment stays open (17.11).
 
 **The device cannot pair until the test API accepts its origin.** The API must run a build with step 10 (current `main`) and `PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421` in its configuration; that is a server setting for the owner, not part of the image. Until then the browser refuses the API's answers (CORS), and the screen shows "This screen is not paired", "Requesting a pairing code…" and "Could not get a pairing code (…). Trying again.", retrying with its usual back-off; the supervisor and the page run normally otherwise (17.8: with no network the page reached `unpaired` and reported alive). The supervisor keeps its default port 7421, which is the port of that setting (finding B-6); the build guard requires the kiosk's address on the same port.
 
@@ -876,4 +878,106 @@ Flash the **test** image built from this branch with your key and Wi-Fi (16.10, 
 - **Setting `PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421` on the test API** (17.2), before the device can pair.
 - **The hour of the nightly restart** (03:30), and whether a device that is offline with a wrong clock should restart at all (today it does, at 03:30 by its own clock).
 - **RES-105** (finding R6-3, 17.3): pending the owner's acceptance (its `acceptedBy` says so and it has no `acceptedOn` until then): accept the residual as recorded (no caller authentication on loopback; the port closed to the kiosk user's units), with its review date, or ask for a caller authentication between the page and the supervisor.
-- **One image per environment** (17.2): step 14 decides whether an image carries a bundle per environment.
+- **One image per environment** (17.2): or an image that carries a bundle per environment, chosen by the installer's file. Step 14 left it open and built for the one environment that exists (section 18.4); production also needs its API origin first (CMS-37).
+
+## 18. The device setup (step 14)
+
+An installer sets a device up by writing one file, `tinnox-setup.txt`, on the card's `BOOT` volume after flashing it: the device's name, its time zone, one Wi-Fi network, and the environment the card is meant for. At every boot `tinnox-setup.service` reads it and applies it, in RAM, before NetworkManager, the supervisor and the kiosk start. With no file the device still works: Ethernet, a name from its serial number, Sydney time. The layer is `recipe/layer/tinnox-setup` (files under `tinnox-setup.d/`).
+
+**Status, 4 December 2026.** Both builds built and checked with `ci.sh check`; the setup script was run in a Debian 13 container with NetworkManager's `nmcli` and the time zone database (18.6). **Nothing of step 14 has run on a Raspberry Pi or booted in QEMU** (no QEMU on the Mac that built it): 18.7 lists the checks for the Pi.
+
+### 18.1 What the installer does
+
+1. Flash the card (section 3, or 12.4 for a downloaded image).
+2. On the Mac or PC, open the card's `BOOT` volume, copy `tinnox-setup.example.txt` to `tinnox-setup.txt`, and remove the `#` in front of each line wanted, with the right value after the `=`. Any plain-text editor: TextEdit in plain-text mode, Notepad (its byte-order mark and Windows line ends are accepted), `nano`.
+3. Eject the card, put it in the device, power on.
+
+| Key | What | Rule | Without it |
+|---|---|---|---|
+| `TINNOX_DEVICE_NAME` | The device's name on the network: sent to the DHCP server (a router's list of clients shows it), `<name>.local` on the test build, the journal's host name | Letters, digits and hyphens, 1 to 63, not starting or ending with a hyphen; upper case is taken as lower case | `tinnox-` and the last eight hex digits of the board's serial number (`tinnox-1a2b3c4d`), so two devices from one image never share a name; the image's name (`tinnox-player`, `TINNOX_HOSTNAME`) only on a board with no serial number |
+| `TINNOX_ENVIRONMENT` | The environment the installer means the card for | A word; must be the image's (`test` today, 18.4) | Not checked: the image's environment |
+| `TINNOX_TIMEZONE` | The device's time zone: its clock, its logs, the nightly browser restart at 03:30 (17.5) | A zone of the tz database in the image, such as `Australia/Perth` | `Australia/Sydney` |
+| `WIFI_SSID`, `WIFI_PASSWORD` | One Wi-Fi network, WPA2 or WPA3 personal | Both or neither; a name of 1 to 32 bytes; a password of 8 to 63 printable ASCII characters, or the 64 hex digits of a pre-computed key | Ethernet only |
+
+One `KEY=value` per line, the value everything after the first `=` with no quotes and no space around the `=`; blank lines and lines starting with `#` are skipped; each key at most once; an empty value counts as not given. **A file that breaks any rule is not used at all**: the screen shows "This player is not set up" with "The setup file tinnox-setup.txt on the card is not valid", and `journalctl -u tinnox-setup` names the line or the key at fault (never a value). A file that names another environment shows the same heading with a sentence saying so. Fixed text only: nothing from the file reaches the page.
+
+**To change a device:** edit the file on its card and restart it; it follows the file at every boot. Removing a line removes the setting at the next boot.
+
+### 18.2 What happens at boot
+
+`tinnox-setup.service` (oneshot, in `sysinit.target`, `DefaultDependencies=no`) starts once the local file systems are mounted (the boot partition, where the file is, and `/data`) and is ordered before `sysinit.target`, `NetworkManager.service`, the supervisor and both kiosk units. `/usr/libexec/tinnox/device-setup`:
+
+1. Reads the file line by line, never runs it, and decides: `none` (no file), `valid`, `invalid` or `environment`. It writes that word to `/run/tinnox/setup-status`, which `kiosk-browser` reads before the player address (14.2): `invalid` or `environment` gives the page of 18.1 instead of the player; any other word, or no status at all (the unit did not run), opens the player as before. For `invalid` and `environment` nothing of the file is applied; the device goes on with what it would have without a file.
+2. **The name** into the kernel (`/proc/sys/kernel/hostname`), `/etc/hostname` and the `127.0.1.1` line of `/etc/hosts`, all in RAM under the overlay (16.1). NetworkManager starts afterwards and sends it with its DHCP requests. The serial number is the one the machine identity uses (16.2): the firmware puts it in the device tree, and it is not secret.
+3. **The time zone**, when the file names one: `/etc/localtime` and `/etc/timezone` in RAM. systemd follows the change of `/etc/localtime`, so the timers run on local time. The time zone database is the image's own package (`tzdata`, added to the layer's packages), so an unknown zone is refused, not guessed.
+4. **Wi-Fi**: one NetworkManager profile, `tinnox-setup-wifi`, in `/run/NetworkManager/system-connections` (RAM, root's, mode 0600), written by `nmcli --offline` with the interface `wlan0`, key management `wpa-psk` and `autoconnect-retries=0`. NetworkManager reads `/run` as it reads `/etc`; `nm-known-profiles` marks the profile as connected before and the image's drop-ins keep it trying for ever and with power saving off (14.1, 15.1); the backstop brings it up again if it is blocked (15.1). The profile is made again at each boot from the file, so it has a new uuid each time, which nothing keeps. Ethernet stays NetworkManager's automatic wired connection (12.3): with both connected, Ethernet's route comes first (NetworkManager's default metrics, 100 against 600).
+5. **The kiosk's address**: `/data/tinnox/player.conf` is written from the image's copy (`/usr/lib/tinnox/player.conf`, the same line as the data partition's) when it is missing, on the mounted `/data` only, through a temporary file, `sync` and a rename. An address that is there is left alone, so a test device pointed elsewhere by hand (17.7) stays so.
+
+**Why at every boot and not once.** The file stays the device's setup: a technician changes a device by editing its card, and a device whose `/data` was lost still has its name and Wi-Fi. Nothing is written to the boot partition at run time (a FAT file system, which a power cut during a write can damage), nothing of the setup is kept on `/data` but the address, and there is no state that can drift from the file. Section 16.2 had foreseen a Wi-Fi profile on `/data`; a profile in RAM made from the file at each boot needs nothing to last.
+
+**The test build** keeps its build-time Wi-Fi file (section 4) and `TINNOX_HOSTNAME`; the setup file works on it too, and a profile from each may stand side by side. **Its address on the bench changes**: an image with step 14 answers at `tinnox-<serial>.local`, not `tinnox-player.local`, unless the card's `tinnox-setup.txt` says `TINNOX_DEVICE_NAME=tinnox-player`. The commands of sections 5, 14.6, 16.10 and 17.9 use `tinnox-player.local`.
+
+### 18.3 The Wi-Fi password
+
+- **On the card, in plain text**, on the FAT boot partition, as it is on `/data` on any device that joins a network: anyone who holds the card can read it (physical access is not defended against, 16.12). A network whose password must not leave the site's staff is set up by them.
+- **Not readable on the running device but by root.** The boot partition is now mounted `umask=0077` on both builds (`recipe/image/tinnox-data/tinnox-image.d/hooks/preimage10-layout`): the kiosk's user (Chromium) and the supervisor's cannot read it. Nothing but root read it before.
+- **Never printed.** The journal gets the line number or the key at fault, never a value but a validated name, environment or zone; `device-setup --check` prints only the lengths of the network name and the password. The build runs it with a planted password and fails if the password appears in what it prints.
+- **Through `nmcli`'s arguments**, as the test build's hook does at build time. The setup runs before `sysinit.target`, before any user's process exists that could read another process's arguments.
+- **WPA3.** The profile lets NetworkManager use WPA3 (SAE) when the network and the driver offer it: on the field build the driver keeps its default, with the Pi 5 chip's random SAE fault (section 15). **Not decided here (CMS-57):** a per-device "WPA2 only" key, or a recovery from an endless SAE failure. If the owner picks the per-device key, it is one more line of this file and one more `nmcli` setting.
+
+### 18.4 The environment
+
+The device player talks to the API origin built into its bundle (17.2), so an image talks to one environment. The recipe names it beside the origin: `tinnox.environment: test` with `tinnox.api_origin: https://app.test.tinnox-one.com.au`. The setup layer's build check holds the list of environments and their origins (today `test` only) and fails a build whose pair is not on it; the name goes into the image (`/usr/lib/tinnox/environment`). An installer's `TINNOX_ENVIRONMENT` can only confirm it: a card meant for production in a test image shows the page of 18.1 and never a pairing code that the production portal would not know.
+
+**Not decided here (README 17.11):** whether a later image carries a bundle per environment and the file chooses among them, or there is one image per environment. Step 14 builds for what exists: there is no production origin to put in an image yet (board card CMS-37, the first production release), and the build refuses any environment without one. When there is one, the second line of the list and a second image (or a second bundle) are the change.
+
+### 18.5 Checks
+
+- **The build** (`recipe/layer/tinnox-setup.d/hooks/postbuild30-check-setup`, both builds): the environment is on the list with the recipe's origin, and the image's environment and default address files say so (the address the same as the data partition's `player.conf`); `tinnox-setup.service` enabled in `sysinit.target`, running `device-setup`, after `local-fs.target` and before `sysinit.target`, NetworkManager, the supervisor and the kiosk, with no drop-in anywhere and no `ProtectHostname=`, `ProtectKernelTunables=` or `PrivateNetwork=` (each would keep it from setting the name); the example on the boot partition and no `tinnox-setup.txt` in any case (one in the image would give every card the same name and Wi-Fi); and the reader, run in the image's own root, accepting the example (valid, setting nothing) and a full file with a byte-order mark and Windows line ends, and refusing an unknown key, a space before the `=`, a line with no `=`, a repeated key, a name with a leading hyphen, an underscore or 64 characters, an unknown zone, a path out of the zone directory, a zone-directory file that is not a zone, a network name without a password and the reverse, a short password, a 33-byte network name, a non-ASCII password, and another environment (`result: environment`). The field build's list of units it enables gains `sysinit.target.wants/tinnox-setup.service` (14.6).
+- **The inspection** (`== device setup`) prints whether the unit is enabled, its `DefaultDependencies=`, `After=`, `Before=` and `ExecStart=` lines, the image's environment, the default address, and whether the boot partition holds the example and a setup file, read from the image file itself; the boot partition's mount line is in the `== hardening` section. **`ci.sh`** requires each of them for both builds: enabled, the four lines as above, `image environment: test`, the supervisor's address, the example present, `boot partition tinnox-setup.txt: none`, and `boot partition: defaults,ro,noatime,umask=0077,errors=remount-ro`.
+- **What the checks cannot see:** that systemd on the Pi orders the unit as written (the first boot on the Pi, 18.7), that NetworkManager there takes the profile in `/run` and sends the name, and anything an installer's editor does to a file beyond a byte-order mark and Windows line ends (a file saved as UTF-16 is refused as not valid).
+
+### 18.6 What was shown without a device
+
+In a `debian:trixie` container (privileged, for the host name) with `network-manager`, `tzdata` and the script as built, 4 December 2026:
+
+- No file: status `none`, exit 0, `/data/tinnox/player.conf` written from the image's copy on a fresh `/data` (a tmpfs mount, so `mountpoint` held).
+- A full file with Windows line ends (`TINNOX_DEVICE_NAME=Lobby-1`, `Australia/Perth`, a network name with `;`, `\` and spaces, a password with a leading and a trailing space, `;` and `\`): status `valid`, exit 0; the host name `lobby-1` in the kernel, `/etc/hostname` and `127.0.1.1` of `/etc/hosts`; `/etc/localtime` a link to `Australia/Perth` and `date` in AWST; the profile `/run/NetworkManager/system-connections/tinnox-setup-wifi.nmconnection`, root's, mode 0600, with `[wifi-security]`, `key-mgmt=wpa-psk`, `autoconnect-retries=0`, `interface-name=wlan0` and the name and password escaped by `nmcli` as NetworkManager's keyfile writer does.
+- `TINNOX_ENVIRONMENT=prod` with a network: status `environment`, no profile left in `/run`, nothing applied. A password with no network name: status `invalid`, the journal line names the rule, not the password.
+- An address already in `/data/tinnox/player.conf` (`https://example.com/`): left as it was.
+- **The build guard, on planted faults** (each planted in a copy of the field image's root built from this tree, then `postbuild30-check-setup` run on it): the environment `production`, an `api_origin` of another host, a `tinnox-setup.txt` and a `TINNOX-SETUP.TXT` in the image, the example removed, the unit not enabled, a drop-in in `/etc`, `ProtectHostname=yes` in the unit, the unit no longer ordered before NetworkManager, a reader that accepts unknown keys, one that prints the password, one that skips the zone check, one that ignores the environment, the image's environment file saying `prod`, and a default address that differs from the data partition's: each failed the build; the tree as built passed. A reader that skips only the zone name's pattern passed, rightly: the two other zone tests (inside the zone directory, a time zone file) still refused every planted zone.
+- `ci.sh check` passed with both builds on the Mac (4 December 2026). Its first run failed in the new guard, which found a fault: the image's bash 5.2 refused a quote inside `${...:-...}` in the reader's `--check` output (the Mac's bash 3.2 had accepted it); fixed.
+- The first run of the full file found one fault, fixed: renaming a new `/etc/hostname` over the old one fails where the file is a mount point (as in a container); both files are now written in place, which costs nothing since they are made again at every boot.
+
+### 18.7 Checks on the Pi, in order
+
+On the test build (SSH), with a card flashed from an image of this branch and, on its `BOOT` volume, a `tinnox-setup.txt` with `TINNOX_DEVICE_NAME=tinnox-player` (to keep the bench address), `TINNOX_TIMEZONE=Australia/Perth` and the bench's `WIFI_SSID` and `WIFI_PASSWORD`, built with `TINNOX_WIFI_FILE=none` so that only the setup's profile exists:
+
+```sh
+systemctl status tinnox-setup                    # active (exited), no error
+journalctl -b -u tinnox-setup                    # applying ..., device name tinnox-player, time zone ..., Wi-Fi profile ...
+cat /run/tinnox/setup-status                     # valid
+hostname; timedatectl                            # tinnox-player; Australia/Perth (AWST)
+nmcli -f NAME,DEVICE,FILENAME connection show    # tinnox-setup-wifi  wlan0  /run/NetworkManager/system-connections/...
+sudo -u kiosk ls /boot/firmware                  # Permission denied
+systemctl list-timers tinnox-browser-nightly     # next run at 03:30 local (AWST)
+systemctl --failed                               # nothing
+```
+
+Then:
+
+1. **The done-when of step 14: two devices from one image.** Flash two cards from the same image file, each with a `tinnox-setup.txt` holding only the Wi-Fi lines (or none, with Ethernet), boot both: two different names (`tinnox-` and each board's serial; the router's client list, or `avahi-browse -at` on the test build), both showing a pairing code that the test portal accepts. Only one Pi 5 is on the bench (CMS-44): the second device is the same Pi with the second card, compared by name; a second board is needed for the two at once.
+2. **The pages.** A line `TINNOX_NAME=x` on the card: the screen says the setup file is not valid, and `journalctl -u tinnox-setup` names line and keys. Then `TINNOX_ENVIRONMENT=production`: the screen says another environment. Then the file corrected: the player again.
+3. **Wi-Fi only, with no cable**, and Wi-Fi with a cable: the device pairs and plays in both; `ip route` lists Ethernet first when both are up.
+4. **The address**: `sudo rm /data/tinnox/player.conf && sudo reboot`: the file is back (`journalctl -b -u tinnox-setup`: "wrote /data/tinnox/player.conf"), the player on screen.
+5. **The field image**, with the cable and a setup file with only a name: the router lists that name; with the Wi-Fi lines and no cable: it joins (its WPA3 as section 15 says).
+6. **With no `tinnox-setup.txt`**: status `none`, the name `tinnox-<serial>`, Sydney time, Ethernet only.
+
+### 18.8 Not covered, and decisions for the owner
+
+- **CMS-57** (18.3): a per-device WPA2-only setting or an SAE recovery. Not built; the setup uses the driver's default.
+- **One image per environment, or a bundle per environment** (18.4, 17.11), and the production origin (CMS-37) before any production image.
+- **The update window and other update settings** that `docs/linux-player-update-design.md` expects from step 14 (its U5): they wait on CMS-55 (step 15); each is a key of this file when decided.
+- **Not supported:** a hidden network, an open network, enterprise Wi-Fi (802.1X), a static address, a proxy, more than one network, a Wi-Fi country other than `AU` (the image's `regdom`). A site that needs one is a later change to this file's keys.
+- **The name is not shown in the portal**: the heartbeat does not carry it (heartbeat version 2, phase 4 of the plan).
+- **Physical access**: whoever holds the card can read the Wi-Fi password and change the device's setup, as they could already change `cmdline.txt` (16.12).

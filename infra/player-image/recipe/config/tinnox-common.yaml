@@ -6,7 +6,9 @@ device:
   # (rpi-cm5) and its storage type, here and nowhere else.
   layer: rpi5
   storage_type: sd
-  # build.sh sets the host name (TINNOX_HOSTNAME); step 14 gives each device its own.
+  # build.sh sets the image's host name (TINNOX_HOSTNAME). Since step 14 each device takes its own
+  # at every boot (README.md section 18): the installer's TINNOX_DEVICE_NAME, else one from the
+  # board's serial number; the image's name is left only to a board with neither.
   user1: tinnox
 
 image:
@@ -45,13 +47,17 @@ tinnox:
   # The address the kiosk opens (step 3, README.md section 14), written to
   # /data/tinnox/player.conf: since step 11 the supervisor's page on the device (README.md
   # section 17). Its port is the supervisor's (7421), which the API's PLAYER_DEVICE_ORIGIN must
-  # name too. Step 14 writes the file per device at first boot.
+  # name too. The setup of step 14 writes it again when it is missing (README.md section 18).
   player_url: http://127.0.0.1:7421/
   # The CMS API the device player talks to (step 11, README.md section 17.2): written into the
   # player bundle and its Content-Security-Policy when build.sh builds it. The test environment's API (API_PUBLIC_ORIGIN of the deployment, the
-  # PortalOrigin of infra/aws/environment.yml). No production origin in the recipe: step 14
-  # decides which environment a device talks to.
+  # PortalOrigin of infra/aws/environment.yml). No production origin in the recipe: one image
+  # talks to one environment (README.md section 18.4).
   api_origin: https://app.test.tinnox-one.com.au
+  # The name of that environment (step 14, README.md section 18.4). The setup layer's build check
+  # knows the origin of each environment and refuses any other pair; an installer's
+  # TINNOX_ENVIRONMENT that names another one stops the device at a page that says so.
+  environment: test
   # Key presses reach the kiosk (README.md section 14.8): n, so a keyboard plugged in cannot open
   # a tab or window over the player, switch the console or power the device off. y only for a
   # product that needs a keyboard or a barcode scanner: the owner's decision, and the field build
@@ -84,3 +90,6 @@ layer:
   # build.sh builds the supervisor and the player from this repository first
   # (build-device-app.sh). Its switches are in the tinnox: section above.
   supervisor: tinnox-supervisor
+  # Step 14 (README.md section 18): the device's name, time zone, Wi-Fi and environment from
+  # tinnox-setup.txt on the card's BOOT partition, at every boot.
+  setup: tinnox-setup

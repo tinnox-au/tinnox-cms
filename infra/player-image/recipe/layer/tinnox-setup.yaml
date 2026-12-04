@@ -1,0 +1,39 @@
+# METABEGIN
+# X-Env-Layer-Name: tinnox-setup
+# X-Env-Layer-Category: app
+# X-Env-Layer-Desc: The device setup (step 14 of the Linux player plan,
+#  README.md section 18): at every boot tinnox-setup.service reads
+#  tinnox-setup.txt, which an installer writes on the card's BOOT
+#  partition, and gives the device its name (else one from the board's
+#  serial number), its time zone and one Wi-Fi network, all in RAM, and
+#  checks that the card is meant for the environment the image talks to.
+#  It writes the kiosk's address on /data when that is missing. The image
+#  carries tinnox-setup.example.txt on the BOOT partition, never a
+#  tinnox-setup.txt. Both builds of L4 use it.
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Requires: tinnox-base,tinnox-kiosk,tinnox-supervisor
+#
+# X-Env-VarPrefix: tinnox
+#
+# X-Env-Var-environment:
+# X-Env-Var-environment-Desc: The environment whose API the device player
+#  talks to (api_origin), as a word: test. The setup's build check knows
+#  the origin of each environment and refuses any other pair; the
+#  installer's TINNOX_ENVIRONMENT must name the same one.
+# X-Env-Var-environment-Required: y
+# X-Env-Var-environment-Valid: regex:^[a-z]{1,32}$
+# X-Env-Var-environment-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    # The time zones TINNOX_TIMEZONE may name.
+    - tzdata
+  customize-hooks:
+    # What the setup compares the installer's file with: the image's environment, and the kiosk's
+    # address the image ships, which it writes to /data/tinnox/player.conf when that is missing.
+    - install -d -m 0755 "$1/usr/lib/tinnox"
+    - printf '%s\n' "$IGconf_tinnox_environment" > "$1/usr/lib/tinnox/environment"
+    - printf '%s\n' '# The address the kiosk opens (infra/player-image/README.md, section 14).' "TINNOX_PLAYER_URL=$IGconf_tinnox_player_url" > "$1/usr/lib/tinnox/player.conf"
+    - chmod 0644 "$1/usr/lib/tinnox/environment" "$1/usr/lib/tinnox/player.conf"
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-setup

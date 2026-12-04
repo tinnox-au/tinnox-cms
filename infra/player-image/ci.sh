@@ -146,9 +146,10 @@ for variant in $variants; do
     fail "the $variant image has no valid player address"
   # The supervisor and the device player of step 11, with step 12's watchdog actions (README.md
   # section 17): the files, built for the test environment's API (images from CI never talk to
-  # another; step 14 chooses the environment), the kiosk on the supervisor's address with the
-  # allowlist, the unit as its own user on 127.0.0.1:7421 only, filtered to loopback, its
-  # directories on /data its own with mode 0700, the two path units and the nightly restart.
+  # another; the setup of step 14 names it, README.md 18.4), the kiosk on the supervisor's
+  # address with the allowlist, the unit as its own user on 127.0.0.1:7421 only, filtered to
+  # loopback, its directories on /data its own with mode 0700, the two path units and the
+  # nightly restart.
   api=https://app.test.tinnox-one.com.au
   expect "$variant" 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' \
     'kiosk-browser loopback profile=/data/kiosk/chromium' \
@@ -197,7 +198,7 @@ for variant in $variants; do
   # the firewall loaded at boot with inbound dropped.
   expect "$variant" 'read-only root: overlayroot=tmpfs:recurse=0' \
     'initramfs on the boot partition: the root file system /boot/initrd.img (same SHA-256)' \
-    'boot partition: defaults,ro,noatime,errors=remount-ro' \
+    'boot partition: defaults,ro,noatime,umask=0077,errors=remount-ro' \
     'bind mount: /data/log/journal on /var/log/journal (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service)' \
     'bind mount: /data/system/timesync on /var/lib/systemd/timesync (bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service)' \
     '/etc/machine-id size: 0' \
@@ -264,6 +265,16 @@ for variant in $variants; do
     'kiosk pointer: not drawn (cursor theme tinnox-none, one transparent pixel)' \
     'NetworkManager: autoconnect-retries-default=0' 'NetworkManager: connection.auth-retries=0' \
     'NetworkManager.service.d: ExecStartPre=-/usr/libexec/tinnox/nm-known-profiles'
+  # The device setup of step 14 (README.md section 18): run at every boot before NetworkManager,
+  # the supervisor and the kiosk; the image is for the test environment and writes the supervisor's
+  # address when /data has none; the boot partition carries the example and no setup file of its
+  # own, and is root's only (the hardening section's boot partition line, above).
+  expect "$variant" 'tinnox-setup.service: enabled' '  sysinit.target.wants/tinnox-setup.service' \
+    'tinnox-setup.service: DefaultDependencies=no' 'tinnox-setup.service: After=local-fs.target' \
+    'tinnox-setup.service: Before=sysinit.target NetworkManager.service tinnox-supervisor.service tinnox-compositor.service tinnox-browser.service shutdown.target' \
+    'tinnox-setup.service: ExecStart=/usr/libexec/tinnox/device-setup' \
+    'image environment: test' 'setup default address: TINNOX_PLAYER_URL=http://127.0.0.1:7421/' \
+    'boot partition tinnox-setup.example.txt: present' 'boot partition tinnox-setup.txt: none'
   # The board's own power button (power_button, README.md section 14.8): it powers the test build
   # off, for the bench; the field build ignores it (decision of 4 December 2026, delegated by the
   # owner), since a field sign switched off by one press stays dark until someone visits.
