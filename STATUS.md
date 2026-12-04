@@ -63,14 +63,13 @@ None.
 
 ## In review
 
-| Id | Card | Agreed | PR | Since |
-|---|---|---|---|---|
-| CMS-62 | Device image cannot play large video: Chromium's profile is in RAM and fails on big media. Put the profile back on /data | Michael 4 Dec | #88 | 4 Dec |
+None.
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
 | CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
 | CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
 | CMS-54 | 4 Dec | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | #86 |
@@ -405,7 +404,6 @@ from: CMS-42
 
 ### CMS-62
 from: CMS-42
-urgent: Michael 4 Dec
 
 **Notes**
 - 4 Dec: Found on the Pi on 4 Dec: paired and downloaded 4 files, then stayed on Waiting for content; the page logged media read: the supervisor cannot be reached.
