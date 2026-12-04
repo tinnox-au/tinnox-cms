@@ -402,3 +402,6 @@ from: CMS-42
 ### CMS-62
 from: CMS-42
 urgent: Michael 4 Dec
+
+**Notes**
+- 4 Dec: Found on the Pi on 4 Dec: paired and downloaded 4 files, then stayed on Waiting for content; the page logged media read: the supervisor cannot be reached.
