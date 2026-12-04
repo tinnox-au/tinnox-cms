@@ -40,6 +40,7 @@ import {
   copyLastResultToLog,
   createJudge,
   HOLDING_PAGE,
+  ladderSettingsOf,
   readFileBase,
   readLastResult,
   readReleaseVersion,
@@ -278,72 +279,79 @@ async function main(): Promise<void> {
     alive,
     starting: () => starting,
   });
-  await copyLastResult();
 
   // The records the store cannot read are logged by name as it opens: collected for the trial's
   // rule 1 and the request of step S1.
   const unreadable = unreadableRecords(log);
   const stateDir = join(config.dataDir, STATE_DIR_NAME);
-  const state = await FileStateStore.open(stateDir, { log: unreadable.log }).catch(
-    async (error: unknown) => {
-      openFailed(error);
-      mediaFailed(error);
-      await running.close().catch(() => undefined);
-      throw error;
-    },
-  );
-
-  if (settings !== null) {
-    // Before the page can read the state: a registration a failed trial lost is put back first.
-    const copied =
-      settings.judge === 'trial'
-        ? null
-        : await settleCopyAtStart({ settings, stateDir, store: state, record });
-    if (judged) {
-      judge = createJudge({
-        settings,
-        baseline: settings.judge === 'trial' ? await trialBaseline(settings.updateDir) : copied,
-        store: state,
-        unreadable: unreadable.names(),
-        releaseDir,
-        fileBase,
-        record,
-      });
-      if (!(await judge.start()) && settings.judge === 'trial') {
-        // Rule 1 failed: the trial exits at once, before it writes anything (design 7.1).
-        const refused = new Error('the trial failed its state rule');
-        openFailed(refused);
-        mediaFailed(refused);
-        await running.close().catch(() => undefined);
-        await state.close().catch(() => undefined);
-        await withinWait(updateLog.close());
-        process.exitCode = 1;
-        return;
-      }
-    }
-  }
-  opened(state);
-  log('state_opened');
-  const mediaDirectory = await MediaDirectory.open(join(config.dataDir, MEDIA_DIR_NAME), {
-    log,
-    reserveBytes: config.mediaReserveBytes,
-  }).catch(async (error: unknown) => {
-    mediaFailed(error);
-    await running.close().catch(() => undefined);
-    await state.close().catch(() => undefined);
-    throw error;
-  });
-  mediaOpened(mediaDirectory);
-  log('media_opened');
-
   // One action for the browser restart, shared with the watchdog: the restart of S3 runs before
   // the watchdog starts, so it is not in the ladder's count and the start grace covers it, and a
   // second ask while one runs is refused as busy.
   const restartBrowser =
     config.restartBrowserCommand && commandAction(config.restartBrowserCommand);
-  if (judged) {
-    if (!(await restartForJudge(restartBrowser, record))) judge?.restartFailed();
-    starting = false;
+  let stateOpen: FileStateStore | null = null;
+  let state: FileStateStore;
+  // Everything from here to the watchdog: a failure closes the server and the store and ends the
+  // start, so the launcher sees the process end. A supervisor left listening with its gate closed
+  // and no watchdog would answer the launcher's health check and show a dead screen.
+  try {
+    await copyLastResult();
+    state = await FileStateStore.open(stateDir, { log: unreadable.log });
+    stateOpen = state;
+
+    if (settings !== null) {
+      // Before the page can read the state: a registration a failed trial lost is put back first.
+      const copied =
+        settings.judge === 'trial'
+          ? null
+          : await settleCopyAtStart({ settings, stateDir, store: state, record });
+      if (judged) {
+        judge = createJudge({
+          settings,
+          baseline: settings.judge === 'trial' ? await trialBaseline(settings.updateDir) : copied,
+          store: state,
+          unreadable: unreadable.names(),
+          releaseDir,
+          fileBase,
+          record,
+        });
+        if (!(await judge.start()) && settings.judge === 'trial') {
+          // Rule 1 failed: the trial exits at once, before it writes anything (design 7.1).
+          const refused = new Error('the trial failed its state rule');
+          openFailed(refused);
+          mediaFailed(refused);
+          await running.close().catch(() => undefined);
+          await state.close().catch(() => undefined);
+          await withinWait(updateLog.close());
+          process.exitCode = 1;
+          return;
+        }
+      }
+    }
+    opened(state);
+    log('state_opened');
+    const mediaDirectory = await MediaDirectory.open(join(config.dataDir, MEDIA_DIR_NAME), {
+      log,
+      reserveBytes: config.mediaReserveBytes,
+    });
+    mediaOpened(mediaDirectory);
+    log('media_opened');
+
+    if (judged) {
+      // On a device the command only touches a file and returns at once; a path unit restarts the
+      // browser after it. So the gate lasts milliseconds, and the guard against the old page's
+      // reports is the sequence check of the alive route (409), not the gate.
+      if (!(await restartForJudge(restartBrowser, record))) judge?.restartFailed();
+      starting = false;
+    }
+  } catch (error) {
+    openFailed(error);
+    mediaFailed(error);
+    judge?.stop();
+    await running.close().catch(() => undefined);
+    await stateOpen?.close().catch(() => undefined);
+    await withinWait(updateLog.close());
+    throw error;
   }
 
   // The watchdog starts last: the browser's grace before its first report counts from here.
@@ -397,6 +405,8 @@ async function main(): Promise<void> {
     restartBrowser,
     restartDevice: config.restartDeviceCommand && commandAction(config.restartDeviceCommand),
     record: watchdogRecord,
+    // A judged run: the start grace covers the trial's whole healthy window (design 7.4).
+    settings: ladderSettingsOf(settings),
   }).then((opened) => {
     watchdog = opened;
     if (stopping) {
@@ -409,9 +419,14 @@ async function main(): Promise<void> {
 
   // The download and the schedule: once this supervisor's own verdict is written when it is
   // judged, so a trial never asks for another, and a key set's longer trial is not cut by the
-  // first check.
+  // first check. A trial starts them only on a written `confirmed`: any other result, or a
+  // verdict no write took, ends with the launcher stopping it. A restored release starts them
+  // after its written verdict, whatever the result: it is the release that runs on.
   const startDownloads = async () => {
-    if (judge !== null && settings?.judge === 'trial' && judge.verdict()?.result === 'confirmed') {
+    const written = judge?.written() ?? null;
+    if (judge !== null && written === null) return;
+    if (settings?.judge === 'trial' && written?.result !== 'confirmed') return;
+    if (settings?.judge === 'trial') {
       // A confirmed trial removes its copy of the state (design 7.1).
       await removeStateCopy(stateDir).then(
         () => record('update_state_copy_removed', { reason: 'confirmed' }),
@@ -452,4 +467,7 @@ main().catch((error: unknown) => {
     error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;
   log('start_failed', { error: error instanceof Error ? error.name : 'unknown', code });
   process.exitCode = 1;
+  // What the start opened is closed. A request still on its way (the judge's first pointer
+  // request) would keep the process for up to its deadline: the launcher must see an end now.
+  setTimeout(() => process.exit(), WAIT_MS).unref();
 });

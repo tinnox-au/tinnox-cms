@@ -96,6 +96,8 @@ const RECORD_SCHEMAS: readonly (readonly [string, z.ZodType])[] = [
 
 const KEEP_PREVIOUS: WriteOptions = { dropPrevious: false };
 const DROP_PREVIOUS: WriteOptions = { dropPrevious: true };
+/** DROP_PREVIOUS, and the copy kept before an update's trial goes too (state-file.ts). */
+const DROP_PREVIOUS_AND_COPY: WriteOptions = { dropPrevious: true, dropBeforeTrial: true };
 
 export interface FileStateStoreOptions {
   readonly log: Log;
@@ -323,14 +325,15 @@ export class FileStateStore implements StateStore {
     return this.#alone(async () => {
       const record = RegistrationRecordSchema.parse(registration);
       // Nothing of the registration before it stays: not a record, not the heartbeat sequence,
-      // and not the previous generation of the file. The clock is the device's, not the
-      // registration's, and stays when it is usable.
+      // not the previous generation of the file, and not the copy kept before an update's trial
+      // (a pairing the server issued is not undone by a rollback). The clock is the device's,
+      // not the registration's, and stays when it is usable.
       const clock = this.#get(RECORD.clock, ClockRecordSchema);
       await this.#commit(
         clock === null
           ? { [RECORD.registration]: record }
           : { [RECORD.registration]: record, [RECORD.clock]: clock },
-        DROP_PREVIOUS,
+        DROP_PREVIOUS_AND_COPY,
       );
       this.#seqLast = 0;
       this.#seqCovered = 0;
@@ -343,7 +346,9 @@ export class FileStateStore implements StateStore {
    * registration: the other records stay as they are when the registration is the same one, and go
    * when it is another one or none, as they belong to it (the clock stays). The heartbeat ceiling
    * is the higher of the two, so no number handed out under the old registration comes again. The
-   * previous generation is dropped: it holds the state that is being undone.
+   * previous generation is dropped: it holds the state that is being undone. The copy is kept: a
+   * put-back cut off at any step leaves it for the next start, and settleStateCopy (trial.ts)
+   * removes it once this write has committed.
    */
   restoreRegistration(copy: StateCopy): Promise<void> {
     return this.#alone(async () => {
@@ -383,7 +388,10 @@ export class FileStateStore implements StateStore {
         current === null
           ? null
           : { ...current, deviceToken: null, revokedAt: current.revokedAt ?? revokedAt };
-      // The previous generation still holds the credential and the content: it goes too.
+      // The previous generation still holds the credential and the content: it goes too. The
+      // copy kept before an update's trial stays: the page marks a revoke on any 401, one its own
+      // bug caused included, and the release restored after a failed trial puts the copy's
+      // registration back (design 7.1). A token the server did revoke is refused again.
       await this.#commit(
         revoked === null ? rest : { [RECORD.registration]: revoked, ...rest },
         DROP_PREVIOUS,
@@ -503,11 +511,12 @@ export class FileStateStore implements StateStore {
   /**
    * Not a method of StateStore: the device player's local reset (STATE_RESET_ROUTE). Removes
    * every record, the heartbeat sequence and the previous generation of the file, which may hold
-   * the credential, so the next start finds no registration.
+   * the credential, so the next start finds no registration. A person at the screen asked for it:
+   * the copy kept before an update's trial goes too, so a failed trial does not undo the reset.
    */
   reset(): Promise<void> {
     return this.#alone(async () => {
-      await this.#commit({}, DROP_PREVIOUS);
+      await this.#commit({}, DROP_PREVIOUS_AND_COPY);
       this.#seqLast = 0;
       this.#seqCovered = 0;
     });

@@ -19,6 +19,8 @@
 //     the first check, and a supervisor being judged does not ask for another trial;
 //   - repair mode (TINNOX_UPDATE_REPAIR=1, design section 2 "Repair"): no state store, a holding
 //     page, the repair target fetched with no token, staged, asked for, and the process exits.
+//     A target the download refuses or rejects gives way to the next confirmed release of the
+//     marks (design 13), highest first.
 //
 // And in every mode, the status route's facts (src/update-status.ts): the running release, the
 // launcher's last result, and what the downloader and the schedule say. At its start the
@@ -31,10 +33,16 @@ import type { AliveTracker } from './alive.ts';
 import { readStateCopy, type FileStateStore } from './file-state-store.ts';
 import type { LogFields } from './log.ts';
 import { STATE_FILE_MAX_BYTES } from './state-file.ts';
-import type { RestartAction } from './watchdog.ts';
+import {
+  LADDER_SETTINGS,
+  START_GRACE_MS,
+  type LadderSettings,
+  type RestartAction,
+} from './watchdog.ts';
 import { Downloader, RUNNING_STATE } from './update/download.ts';
 import { systemClock } from './update/http.ts';
 import { writeRequest, writeVerdict } from './update/notes.ts';
+import { KEYSET_FILE, loadTrust, TRIAL_LIMITS } from './update/keyset.ts';
 import { fetchPointer, type PointerResult } from './update/pointer.ts';
 import { readReleaseConfig, RELEASE_CONFIG_FILE } from './update/release-config.ts';
 import {
@@ -53,10 +61,11 @@ import {
   type TrialStateStore,
   type TrustedTime,
 } from './update/schedule.ts';
-import { readSelection } from './update/selection-files.ts';
+import { readMarks, readSelection } from './update/selection-files.ts';
 import {
   FACTORY,
   repairTarget,
+  sameKey,
   type Baseline,
   type LastResult,
   type ReleaseKey,
@@ -352,6 +361,23 @@ export async function settleCopyAtStart(parts: {
   return found.kind === 'read' ? baselineOfCopy(found.copy) : null;
 }
 
+/** How far the trial's verdict limit lies beyond its healthy window (keyset.ts: 20 s). */
+const TRIAL_MARGIN_MS = TRIAL_LIMITS.verdictLimitMs - TRIAL_LIMITS.healthyWithinMs;
+
+/**
+ * The watchdog's settings. In a judged run its start grace is at least the trial's healthy window
+ * and its margin, so the ladder cannot act inside a trial a key set made longer (design 7.4
+ * assumes 100 s, inside the 120 s grace). The same grace follows each browser restart the ladder
+ * asks in that run.
+ */
+export function ladderSettingsOf(settings: UpdateSettings | null): LadderSettings {
+  if (settings === null || settings.judge === 'none') return LADDER_SETTINGS;
+  return {
+    ...LADDER_SETTINGS,
+    startGraceMs: Math.max(START_GRACE_MS, settings.healthyWithinMs + TRIAL_MARGIN_MS),
+  };
+}
+
 /** The browser restart of step S3, with the watchdog's own action: not in its ladder's count. */
 export async function restartForJudge(
   restart: RestartAction | null,
@@ -539,30 +565,72 @@ export interface RunningRepair {
 }
 
 /**
- * Fetches the repair target (repairTarget of the selection) with no token, stages it and asks
- * for it. Held, and logged once, when there is no target, no file host, or the download refuses
- * it: the holding page stays, and the launcher's own rules decide what runs next.
+ * The releases repair mode tries, in order: the repair target (repairTarget of the selection),
+ * then every confirmed release of the marks, highest first (design 13: in repair mode a request
+ * for any confirmed release starts it as current). The decide step refuses one marked bad or
+ * below the floor.
+ */
+export async function repairCandidates(updateDir: string): Promise<readonly ReleaseKey[]> {
+  const selection = await selectionOrNull(updateDir);
+  const marks = await readMarks(updateDir).then(
+    (read) => read.marks,
+    () => null,
+  );
+  const target = selection === null ? null : repairTarget(selection);
+  const confirmed = [...(marks?.confirmed ?? [])]
+    .map((mark) => mark.release)
+    .sort((a, b) => b.sequence - a.sequence);
+  const candidates: ReleaseKey[] = [];
+  for (const key of target === null ? confirmed : [target, ...confirmed]) {
+    if (!candidates.some((seen) => sameKey(seen, key))) candidates.push(key);
+  }
+  return candidates;
+}
+
+/**
+ * The highest key set version the device holds: the image's or /data/update/keyset.json,
+ * whichever loadTrust takes (the downloader's own reading). The launcher keeps no other record of
+ * a version, and neither do the selection and the marks. 1 when neither reads.
+ */
+export async function heldKeySetVersion(settings: UpdateSettings): Promise<number> {
+  const trust = await loadTrust({
+    trustDir: settings.trustDir,
+    dataKeySetPath: join(settings.updateDir, KEYSET_FILE),
+  }).catch(() => null);
+  return trust?.ok === true ? trust.keySet.version : 1;
+}
+
+/** What one candidate's download came to. */
+type RepairOutcome = 'staged' | 'refused' | 'rejected' | 'stopped';
+
+/**
+ * Fetches the repair target with no token, stages it and asks for it. A target the download
+ * refuses (the decide step) or rejects (the signature or the key, as when a lost keyset.json held
+ * the key that signed it) gives way to the next candidate (repairCandidates); a failure on the way
+ * (the network) is retried by the downloader. Held, and logged once, when there is no candidate
+ * left or no file host: the holding page stays, and the launcher's own rules decide what runs next.
  */
 export function startRepair(parts: RepairParts): RunningRepair {
   const { settings, record } = parts;
-  let staged: () => void = () => undefined;
-  const stagedNow = new Promise<void>((resolve) => {
-    staged = resolve;
-  });
   let downloader: Downloader | null = null;
   let stopped = false;
   let stop: () => void = () => undefined;
-  const stopping = new Promise<void>((resolve) => {
-    stop = resolve;
+  const stopping = new Promise<RepairOutcome>((resolve) => {
+    stop = () => resolve('stopped');
   });
+  /** The candidate being worked on, and how to settle its outcome. */
+  let current: { readonly sequence: number; readonly settle: (o: RepairOutcome) => void } | null =
+    null;
   const run = async (): Promise<boolean> => {
-    const selection = await selectionOrNull(settings.updateDir);
-    const target = selection === null ? null : repairTarget(selection);
-    if (target === null || parts.fileBase === null) {
-      record('update_repair_held', { reason: target === null ? 'no_target' : 'no_file_host' });
+    const candidates = await repairCandidates(settings.updateDir);
+    if (candidates.length === 0 || parts.fileBase === null) {
+      record('update_repair_held', {
+        reason: candidates.length === 0 ? 'no_target' : 'no_file_host',
+      });
       return false;
     }
-    record('update_repair_started', { sequence: target.sequence });
+    // The version the device holds: no newer key set is asked for, as nothing names one.
+    const keysetVersion = await heldKeySetVersion(settings);
     const fetching = new Downloader({
       fileBase: parts.fileBase,
       apiOrigin: settings.environment,
@@ -573,24 +641,50 @@ export function startRepair(parts: RepairParts): RunningRepair {
       releasesDir: settings.releasesDir,
       running: { key: settings.release, state: RUNNING_STATE },
       keepFreeBytes: keepFreeBytesOf(parts.mediaReserveBytes),
+      repairMode: true,
       record: (event, fields) => {
         record(event, fields);
-        if (event === 'update_staged') staged();
+        const outcome: RepairOutcome | null =
+          event === 'update_staged'
+            ? 'staged'
+            : event === 'update_refused'
+              ? 'refused'
+              : event === 'update_rejected'
+                ? 'rejected'
+                : null;
+        if (outcome !== null && current !== null && fields?.['sequence'] === current.sequence) {
+          current.settle(outcome);
+        }
       },
       // No token: the file host needs none (U4), and repair mode opens no state store.
       token: async () => null,
     });
     downloader = fetching;
-    // Key set version 1: the device holds at least that, so no newer set is fetched first.
-    fetching.offer({ product: settings.product, target, keysetVersion: 1 });
-    await Promise.race([stagedNow, stopping]);
-    if (stopped) return false;
-    const waiting = fetching.waiting();
-    if (waiting === null) return false;
+    for (const target of candidates) {
+      if (stopped) return false;
+      // The release this process runs is not fetched again (the downloader has nothing to do).
+      if (sameKey(target, settings.release)) continue;
+      const outcome = new Promise<RepairOutcome>((resolve) => {
+        current = { sequence: target.sequence, settle: resolve };
+      });
+      record('update_repair_started', { sequence: target.sequence, keysetVersion });
+      fetching.offer({ product: settings.product, target, keysetVersion });
+      const came = await Promise.race([outcome, stopping]);
+      current = null;
+      if (came === 'stopped' || stopped) return false;
+      if (came === 'staged') {
+        const waiting = fetching.waiting();
+        if (waiting === null) return false;
+        await fetching.stop();
+        await writeRequest(settings.updateDir, { release: waiting.key, baseline: REPAIR_BASELINE });
+        record('update_repair_requested', { sequence: waiting.key.sequence });
+        return true;
+      }
+      record('update_repair_next', { sequence: target.sequence, outcome: came });
+    }
     await fetching.stop();
-    await writeRequest(settings.updateDir, { release: waiting.key, baseline: REPAIR_BASELINE });
-    record('update_repair_requested', { sequence: waiting.key.sequence });
-    return true;
+    record('update_repair_held', { reason: 'no_release_left' });
+    return false;
   };
   const done = run().catch((error: unknown) => {
     record('update_repair_failed', { error: error instanceof Error ? error.name : 'unknown' });

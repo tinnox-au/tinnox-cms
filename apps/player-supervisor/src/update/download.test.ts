@@ -914,6 +914,31 @@ describe('the decide step', () => {
       { kind: 'install', repair: true },
     ],
     [
+      'installs a confirmed release in repair mode on the recorded level only',
+      { state: { reads: [5], writes: 5 } },
+      {
+        selection: { ...EMPTY_SELECTION, level: 5 },
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+        repairMode: true,
+      },
+      { kind: 'install', repair: true },
+    ],
+    [
+      'judges a confirmed release against the running one outside repair mode',
+      { state: { reads: [5], writes: 5 } },
+      {
+        selection: { ...EMPTY_SELECTION, level: 5 },
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+      },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'refuses in repair mode a release never confirmed, and one the level forbids',
+      { state: { reads: [5], writes: 5 } },
+      { selection: { ...EMPTY_SELECTION, level: 5 }, repairMode: true },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
       'refuses a repair the recorded level forbids',
       {},
       { selection: { ...EMPTY_SELECTION, current: key, level: 3 } },

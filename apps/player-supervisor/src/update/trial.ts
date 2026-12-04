@@ -8,17 +8,25 @@
 //      could read, and, when the old one had a registration, one with the same identifier. Judged
 //      once, as the store opens: a trial that fails it writes `failed` and exits at once, before it
 //      writes anything.
-//   2. The reports. Four counted reports in a row were healthy, by the table below. A report is
-//      counted only when it comes from this release's page (alive.ts answers another sequence
-//      409) after the browser restart the supervisor ordered (the start gate, server.ts).
-//   3. The network. The API answered one pointer request of the supervisor's own: a pointer, a
-//      401 or a 404 (the route is not built yet, U10). A failure on the way is no answer. And the
-//      release's own file host (supervisor/release-config.json) served this release's
+//   2. The reports. At least four counted reports in a row were healthy, by the table below, at
+//      the moment the last rule is met: a report that is not healthy starts the run again, also
+//      after four. A report is counted only when it comes from this release's page (alive.ts
+//      answers another sequence 409) after the browser restart the supervisor ordered (the start
+//      gate, server.ts; on a device the restart command returns at once and a path unit restarts
+//      the browser later, so the gate lasts milliseconds and the sequence check is the guard).
+//   3. The network. The API answered one pointer request of the supervisor's own with a pointer:
+//      every trial of all three rules exists because the release before it got one, so the route
+//      is there, and a 404 or a failure on the way is no answer. A 401 counts only on a revoked
+//      device: the row is `revoked`, or the page reported `revoked` (the server refused the
+//      token); otherwise it is the release's own fault as likely as the server's, and no answer.
+//      And the release's own file host (supervisor/release-config.json) served this release's
 //      release.json, byte for byte the one on the disk: a release built with a wrong file host
 //      would otherwise be confirmed and never update again.
-// At the end of the window, with rules 1 and 2: no API answer is `inconclusive` (the network
-// dropped, a deferral); an API answer and no good answer from the file host is `failed`
-// (`file_host`). Rule 1 or 2 missing: `failed`. So is a browser restart that failed.
+// At the end of the window, with rules 1 and 2: an API answer and a definite answer from the file
+// host that it does not hold this release (other bytes, or a 404, 403 or 410) is `failed`
+// (`file_host`). Anything else short of rule 3 is `inconclusive` (the network dropped, the file
+// host is down or overloaded: a deferral, the old release runs on). Rule 1 or 2 missing: `failed`.
+// So is a browser restart that failed.
 //
 // The table of healthy states, by what the old supervisor recorded (its baseline):
 //   paired, page playing           playing; idle only with the reason nothing_due and the active
@@ -31,8 +39,8 @@
 // booting, standby and resetting are never healthy. On a paired device `unpaired` or `pairing`
 // fails the trial at once, and so does a registration that disappears or changes its identifier.
 // `revoked` on a paired device is healthy only once the supervisor's own pointer request was
-// answered 401: the server refuses the token. Any other answer first fails the trial; before any
-// answer the report is not healthy.
+// answered 401: the server refuses the token. A pointer first (the server took the token) fails
+// the trial; before either the report is not healthy.
 //
 // The restored release (judge `restored`) is judged on rules 1 and 2 the same way and writes its
 // own verdict: the launcher marks the failed trial bad only when the release before it shows the
@@ -45,7 +53,9 @@
 // after a trial that was not confirmed compares its registration with the copy's: gone, or
 // another one, and it writes the old record back (FileStateStore.restoreRegistration). Then the
 // copy goes. Only the registration: the old publication's media may be gone. A confirmed trial
-// removes the copy itself.
+// removes the copy itself. A new registration the server issued and a person's local reset during
+// the trial remove it too (the store's write), so neither is undone; a revoke does not, as the page
+// marks one on any 401, one its own bug caused included.
 import { lstat, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RegistrationRecord } from '@tinnox/player-state';
@@ -125,8 +135,8 @@ const HEALTHY: Readonly<Record<Row, ReadonlySet<AliveState>>> = {
 export interface ReportFacts {
   /** The supervisor's own pointer request was answered 401. */
   readonly refused: boolean;
-  /** It was answered at all (a pointer, a 401, a 404). */
-  readonly answered: boolean;
+  /** It was answered with a pointer: the server took the token. */
+  readonly accepted: boolean;
   /** The active record is as it was when the judge started. */
   readonly activeUnchanged: boolean;
 }
@@ -141,7 +151,7 @@ export function judgeReport(row: Row, report: AliveReport, facts: ReportFacts): 
     if (state === 'unpaired' || state === 'pairing') return { fail: 'unpaired' };
     if (state === 'revoked') {
       if (facts.refused) return 'healthy';
-      return facts.answered ? { fail: 'revoked' } : 'not_healthy';
+      return facts.accepted ? { fail: 'revoked' } : 'not_healthy';
     }
     if (row === 'paired_playing' && state === 'idle') {
       return report.reason === 'nothing_due' && facts.activeUnchanged ? 'healthy' : 'not_healthy';
@@ -231,8 +241,12 @@ export interface TrialJudgeParts {
   readonly timers?: JudgeTimers;
 }
 
-/** True when the API itself answered (rule 3). */
-const isAnswer = (result: PointerResult): boolean => result.kind !== 'failed';
+/** The pointer requests stop once one of these came: the API answers them the same again. */
+const isFinal = (result: PointerResult): boolean =>
+  result.kind === 'pointer' || result.kind === 'refused';
+
+/** The file host's answers that it does not hold this release: rule 3 fails on them. */
+const DEFINITE_FILE_HOST: ReadonlySet<FileHostCheck> = new Set(['differs', 'missing']);
 
 export class TrialJudge {
   readonly #parts: TrialJudgeParts;
@@ -244,12 +258,18 @@ export class TrialJudge {
   #active = 'null';
   #run = 0;
   #counted = 0;
-  #reportsHold = false;
-  #answered = false;
+  /** The API answered with a pointer. */
+  #accepted = false;
+  /** The API answered 401. */
   #refused = false;
-  #fileHost = false;
+  /** A counted report said `revoked`. */
+  #sawRevoked = false;
+  /** The file host's last answer; null before the first. */
+  #fileHost: FileHostCheck | null = null;
   #fileHostTimer: unknown = null;
   #verdict: Verdict | null = null;
+  /** The verdict, once the write of it succeeded. */
+  #written: Verdict | null = null;
   #stopped = false;
   #deadline: unknown = null;
   #pointerTimer: unknown = null;
@@ -266,9 +286,14 @@ export class TrialJudge {
     });
   }
 
-  /** The verdict, once written (or given up on); null before. */
+  /** The verdict, once settled (written or given up on); null before. */
   verdict(): Verdict | null {
     return this.#verdict;
+  }
+
+  /** The verdict, once it is written; null before, and when every write failed. */
+  written(): Verdict | null {
+    return this.#written;
   }
 
   /** Resolves once a verdict is settled, or the judge stopped. */
@@ -358,13 +383,12 @@ export class TrialJudge {
     const once = () => {
       this.#fileHostTimer = null;
       void ask().then((check) => {
-        if (check === 'verified') {
-          this.#enqueue(async () => {
-            this.#fileHost = true;
-            this.#parts.log('update_judge_file_host', { check });
-            await this.#check();
-          });
-        } else if (this.#verdict === null && !this.#stopped) {
+        this.#enqueue(async () => {
+          if (check !== this.#fileHost) this.#parts.log('update_judge_file_host', { check });
+          this.#fileHost = check;
+          await this.#check();
+        });
+        if (check !== 'verified' && this.#verdict === null && !this.#stopped) {
           this.#fileHostTimer = this.#timers.set(once, this.#every());
         }
       });
@@ -378,7 +402,7 @@ export class TrialJudge {
       this.#pointerTimer = null;
       void this.#parts.askPointer().then((result) => {
         this.#enqueue(() => this.#onPointer(result));
-        if (!isAnswer(result) && this.#verdict === null && !this.#stopped) {
+        if (!isFinal(result) && this.#verdict === null && !this.#stopped) {
           this.#pointerTimer = this.#timers.set(ask, every);
         }
       });
@@ -387,11 +411,23 @@ export class TrialJudge {
   }
 
   async #onPointer(result: PointerResult): Promise<void> {
-    if (!isAnswer(result)) return;
-    if (!this.#answered) this.#parts.log('update_judge_answered', { answer: result.kind });
-    this.#answered = true;
+    if (result.kind === 'failed') return;
+    if (!this.#accepted && !this.#refused) {
+      this.#parts.log('update_judge_answered', { answer: result.kind });
+    }
+    if (result.kind === 'pointer') this.#accepted = true;
     if (result.kind === 'refused') this.#refused = true;
     await this.#check();
+  }
+
+  /** Rule 3's half from the API (see the top of this file). */
+  #apiAnswered(): boolean {
+    return this.#accepted || (this.#refused && (this.#row === 'revoked' || this.#sawRevoked));
+  }
+
+  /** Rule 2 at this moment. */
+  #reportsHold(): boolean {
+    return this.#run >= HEALTHY_IN_A_ROW;
   }
 
   async #onReport(report: AliveReport): Promise<void> {
@@ -409,31 +445,34 @@ export class TrialJudge {
         : true;
     const judged = judgeReport(this.#row, report, {
       refused: this.#refused,
-      answered: this.#answered,
+      accepted: this.#accepted,
       activeUnchanged,
     });
     if (typeof judged === 'object') {
       await this.#settle('failed', judged.fail);
       return;
     }
+    if (report.state === 'revoked') this.#sawRevoked = true;
     this.#counted += 1;
     this.#run = judged === 'healthy' ? this.#run + 1 : 0;
-    if (this.#run >= HEALTHY_IN_A_ROW) this.#reportsHold = true;
     await this.#check();
   }
 
   async #check(): Promise<void> {
-    if (this.#reportsHold && (!this.#needsNetwork || (this.#answered && this.#fileHost))) {
+    if (!this.#reportsHold()) return;
+    if (!this.#needsNetwork || (this.#apiAnswered() && this.#fileHost === 'verified')) {
       await this.#settle('confirmed', null);
     }
   }
 
   async #atDeadline(): Promise<void> {
-    if (this.#reportsHold) {
-      // Only rule 3 is missing. With no answer from the API the network dropped: not the
-      // release's fault, and not proof of its health. With the API answering, the release's own
-      // file host did not serve it: a release that could never update again.
-      if (this.#answered) await this.#settle('failed', 'file_host');
+    if (this.#reportsHold()) {
+      // Only rule 3 is missing. With the API answering and the release's own file host saying it
+      // does not hold this release, it could never update again: failed. Anything else (no
+      // answer from the API, a file host that is down, slow or overloaded) is not the release's
+      // fault, and not proof of its health: a deferral.
+      const definite = this.#fileHost !== null && DEFINITE_FILE_HOST.has(this.#fileHost);
+      if (this.#apiAnswered() && definite) await this.#settle('failed', 'file_host');
       else await this.#settle('inconclusive', null);
       return;
     }
@@ -450,6 +489,7 @@ export class TrialJudge {
     for (let attempt = 1; ; attempt += 1) {
       try {
         await this.#parts.writeVerdict(verdict);
+        this.#written = verdict;
         break;
       } catch (error) {
         log('update_verdict_write_failed', {
@@ -469,8 +509,15 @@ export class TrialJudge {
 // ---------------------------------------------------------------------------------------------
 // The release's own file host (rule 3).
 
-/** What one request to the file host showed. Only `verified` counts. */
-export type FileHostCheck = 'verified' | 'differs' | 'status' | 'unreachable';
+/**
+ * What one request to the file host showed. Only `verified` counts. `differs` (other bytes) and
+ * `missing` (404, 403 or 410) say the host does not hold this release; `status` (another status:
+ * a 5xx, a 429) and `unreachable` (no answer, a stall, a deadline) say nothing about the release.
+ */
+export type FileHostCheck = 'verified' | 'differs' | 'missing' | 'status' | 'unreachable';
+
+/** The statuses that say the file host does not hold the file. */
+const MISSING_STATUSES: ReadonlySet<number> = new Set([403, 404, 410]);
 
 export interface FileHostParts {
   /** The file host's base URL, from supervisor/release-config.json. */
@@ -498,7 +545,7 @@ export async function verifyFileHost(parts: FileHostParts): Promise<FileHostChec
     });
     if (answer.status !== 200) {
       answer.discard();
-      return 'status';
+      return MISSING_STATUSES.has(answer.status) ? 'missing' : 'status';
     }
     const bytes = await readBody(answer, maxSignedFileBytes(RELEASE_KIND));
     const own = await readFile(join(parts.releaseDir, RELEASE_FILE));
@@ -556,7 +603,8 @@ export async function removeStateCopy(stateDir: string): Promise<void> {
 /**
  * At the start of a supervisor that is not itself on trial: puts the copy's registration back
  * when it is gone or another one, then removes the copy. A put-back that cannot be written keeps
- * the copy, so the next start tries again. Never throws: a fault is logged.
+ * the copy (the put-back's write does not remove it, file-state-store.ts), so the next start tries
+ * again. Never throws: a fault is logged.
  */
 export async function settleStateCopy(parts: CopyParts): Promise<CopyFound> {
   const { stateDir, store, log } = parts;

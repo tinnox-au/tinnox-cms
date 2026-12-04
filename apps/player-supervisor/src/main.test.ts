@@ -60,12 +60,16 @@ interface Started {
 
 async function start(
   env: Record<string, string>,
-  { holdStartupUntilSigterm = false } = {},
+  {
+    holdStartupUntilSigterm = false,
+    preload = null,
+  }: { holdStartupUntilSigterm?: boolean; preload?: string | null } = {},
 ): Promise<Started> {
   const args = ['--disable-warning=ExperimentalWarning'];
   if (holdStartupUntilSigterm) {
     args.push('--import', new URL('./startup-signal.test-support.ts', import.meta.url).href);
   }
+  if (preload !== null) args.push('--import', new URL(preload, import.meta.url).href);
   const child = spawn(process.execPath, [...args, MAIN], {
     // Each file run starts many copies of the same program under the test's time limit.
     env: {
@@ -436,6 +440,36 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     expect(events).toEqual(['update_off', 'listening', 'start_failed']);
+  });
+
+  it('ends a judged start that fails after the port is held: no listening supervisor without a watchdog', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const update = await mkdtemp(join(dir, 'update-'));
+    const supervisor = await start(
+      {
+        ...dirs(),
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_PORT: String(await freePort()),
+        // A restored release, as the launcher starts one after a failed trial.
+        TINNOX_RELEASE_ID: 'factory',
+        TINNOX_UPDATE_DIR: update,
+        TINNOX_UPDATE_RELEASES_DIR: update,
+        TINNOX_UPDATE_TRUST_DIR: update,
+        TINNOX_UPDATE_PRODUCT: 'player-device-linux',
+        TINNOX_UPDATE_ENVIRONMENT: 'http://127.0.0.1:9',
+        TINNOX_UPDATE_JUDGE: 'restored',
+        TINNOX_UPDATE_REPAIR: '0',
+        TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+      },
+      { preload: './judge-start-fault.test-support.ts' },
+    );
+    // The launcher sees the end, and starts something else.
+    expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 1, signal: null });
+    const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
+    expect(events).toContain('listening');
+    expect(events.at(-1)).toBe('start_failed');
+    expect(events).not.toContain('watchdog_started');
+    expect(supervisor.lines.at(-1)).toContain('"code":"EIO"');
   });
 
   it('refuses to start on any address but the loopback one', async () => {

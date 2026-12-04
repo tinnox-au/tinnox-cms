@@ -18,8 +18,9 @@
 //   1. write the new bytes to state.json.tmp, a new file;
 //   2. sync it, so its bytes are on the storage before any name points at them;
 //   3. keep the current file as state.json.previous (a hard link, renamed into place), or, for
-//      a change that drops a registration or its credential, remove state.json.previous (and
-//      state.json.before-trial, an update's copy of the state before its trial);
+//      a change that drops a registration or its credential, remove state.json.previous (and,
+//      for a new registration or a local reset, state.json.before-trial, an update's copy of the
+//      state before its trial);
 //   4. rename state.json.tmp over state.json: one step for the file system, so a reader finds
 //      the old file or the new one under that name, never a mix and never nothing;
 //   5. sync the directory, so the rename itself is on the storage.
@@ -57,7 +58,7 @@ export const STATE_TEMP_SUFFIX = '.tmp';
 export const STATE_TEMP_FILE = `${STATE_FILE}${STATE_TEMP_SUFFIX}`;
 /**
  * The state file kept by an update before its trial (src/update/schedule.ts, step S1, which holds
- * the same name as BEFORE_TRIAL_FILE). A write that drops the previous generation removes it.
+ * the same name as BEFORE_TRIAL_FILE). A write with `dropBeforeTrial` removes it.
  */
 export const STATE_BEFORE_TRIAL_FILE = `${STATE_FILE}.before-trial`;
 const PREVIOUS_TEMP_FILE = `${STATE_PREVIOUS_FILE}${STATE_TEMP_SUFFIX}`;
@@ -197,6 +198,14 @@ export interface WriteOptions {
    * removed instead of kept, so a later fallback cannot bring back what this change drops.
    */
   readonly dropPrevious: boolean;
+  /**
+   * With `dropPrevious`: the update's copy of the state before its trial goes too, so the release
+   * restored after a failed trial does not put back the registration this change drops. True for
+   * a new registration the server issued and for a person's local reset; false for a revoke (the
+   * page marks one on any 401, also one its own bug caused, and a token the server did revoke is
+   * refused anyway) and for the put-back itself, which the copy must outlive (design 7.1).
+   */
+  readonly dropBeforeTrial?: boolean;
 }
 
 export interface LoadedState {
@@ -444,13 +453,15 @@ export class StateFile {
       if (options.dropPrevious) {
         // Before the rename: a process that stops between the two leaves the old state with no
         // previous generation, never the new state beside a generation it meant to drop.
-        // The copy an update keeps before its trial goes too (STATE_BEFORE_TRIAL_FILE): a revoke,
+        // The copy an update keeps before its trial goes too when asked (STATE_BEFORE_TRIAL_FILE):
         // a new registration or a local reset during a trial must not be undone by the release
         // restored after it, which puts the copy's registration back.
         await this.#step('remove-previous', async () => {
           await rm(previousTemp, { force: true });
           await rm(previous, { force: true });
-          await rm(this.#path(STATE_BEFORE_TRIAL_FILE), { force: true });
+          if (options.dropBeforeTrial === true) {
+            await rm(this.#path(STATE_BEFORE_TRIAL_FILE), { force: true });
+          }
         });
       } else if (this.#current) {
         // A second name for the current file, renamed into place: state.json is never missing

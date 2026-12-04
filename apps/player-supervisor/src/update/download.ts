@@ -160,6 +160,11 @@ export interface DownloadConfig {
   readonly running: RunningRelease;
   /** The room on the partition that is not the update's (stage.ts, checkSpace). */
   readonly keepFreeBytes: number;
+  /**
+   * The factory release in repair mode (updater.ts, startRepair): it opened no state, so a release
+   * confirmed before is judged on the recorded level only, as the launcher judges the request.
+   */
+  readonly repairMode?: boolean;
 }
 
 export interface DownloadDeps extends DownloadConfig {
@@ -187,6 +192,8 @@ export interface DecideFacts {
   readonly running: RunningRelease;
   /** The `minSequence` of the key set held. */
   readonly keySetFloor: number;
+  /** Repair mode: see DownloadConfig. */
+  readonly repairMode?: boolean;
 }
 
 /**
@@ -217,6 +224,15 @@ export function decideDownload(
       : { kind: 'install', repair: true };
   }
   if (key.sequence < floor) return { kind: 'refused', reason: 'below_floor' };
+  // Repair mode: a release confirmed before starts as current, not as a trial, and the release
+  // that asks for it wrote nothing (the launcher's restore, selection.ts). The recorded level only.
+  const confirmed =
+    sameKey(key, selection.demoted) || marks.confirmed.some((mark) => sameKey(mark.release, key));
+  if (facts.repairMode === true && confirmed) {
+    return unreadable
+      ? { kind: 'refused', reason: 'state_incompatible' }
+      : { kind: 'install', repair: true };
+  }
   if (unreadable || !statesCompatible(facts.running.state, manifest.state)) {
     return { kind: 'refused', reason: 'state_incompatible' };
   }
@@ -509,6 +525,7 @@ async function attempt(
       marks: marks.marks,
       running: deps.running,
       keySetFloor: keySet.minSequence,
+      ...(deps.repairMode === true ? { repairMode: true } : {}),
     });
   };
 

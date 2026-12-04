@@ -6,14 +6,24 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { startFakeHost, type FakeHost } from './update/fake-host.test-support.ts';
 import { readRequest } from './update/notes.ts';
-import { TEST_ENVIRONMENT, TEST_PRODUCT } from './update/release.test-support.ts';
+import {
+  keySetBody,
+  makeKey,
+  releaseManifest,
+  signKeySet,
+  signRelease,
+  TEST_ENVIRONMENT,
+  TEST_PRODUCT,
+} from './update/release.test-support.ts';
 import { releaseConfigBytes } from './update/release-config.ts';
-import { writeSelection } from './update/selection-files.ts';
-import { cleanup, makeDevice, type Device } from './update/stage.test-support.ts';
+import { writeMarks, writeSelection } from './update/selection-files.ts';
+import { cleanup, makeDevice, nextFiles, type Device } from './update/stage.test-support.ts';
 import { UPDATE_BUDGET_BYTES } from './update/stage.ts';
+import { LADDER_SETTINGS, START_GRACE_MS } from './watchdog.ts';
 import {
   JOURNAL_KEEP_FREE_BYTES,
   keepFreeBytesOf,
+  ladderSettingsOf,
   REPAIR_BASELINE,
   startRepair,
   type UpdateSettings,
@@ -111,6 +121,34 @@ describe('the launcher settings', () => {
   });
 });
 
+describe("the watchdog's start grace", () => {
+  const settingsOf = (env: Record<string, string>): UpdateSettings => {
+    const read = readUpdateEnvironment(env);
+    if (read.kind !== 'on') throw new Error('the settings do not read');
+    return read.settings;
+  };
+
+  it("covers a judged run's healthy window and its margin, and is as built otherwise", () => {
+    expect(ladderSettingsOf(null)).toBe(LADDER_SETTINGS);
+    expect(ladderSettingsOf(settingsOf({ ...LAUNCHED, TINNOX_UPDATE_JUDGE: 'none' }))).toBe(
+      LADDER_SETTINGS,
+    );
+    // The design's 100 s window: the grace as built, 120 s.
+    expect(ladderSettingsOf(settingsOf(LAUNCHED)).startGraceMs).toBe(START_GRACE_MS);
+    // A key set's 500 s window, for a trial and for the release restored after one.
+    for (const judge of ['trial', 'restored']) {
+      const longer = ladderSettingsOf(
+        settingsOf({
+          ...LAUNCHED,
+          TINNOX_UPDATE_JUDGE: judge,
+          TINNOX_UPDATE_HEALTHY_WITHIN_MS: '500000',
+        }),
+      );
+      expect(longer).toEqual({ ...LADDER_SETTINGS, startGraceMs: 520_000 });
+    }
+  });
+});
+
 describe("the release's file host", () => {
   const made: string[] = [];
   afterEach(async () => {
@@ -142,32 +180,43 @@ describe('repair mode', () => {
     host = null;
   });
 
+  const repairSettings = (on: Device): UpdateSettings => ({
+    releaseId: 'factory',
+    release: null,
+    updateDir: on.updateDir,
+    releasesDir: on.paths.releasesDir,
+    trustDir: on.trustDir,
+    product: TEST_PRODUCT,
+    environment: TEST_ENVIRONMENT,
+    judge: 'none',
+    rules: null,
+    repair: true,
+    healthyWithinMs: 100_000,
+  });
+
+  /** The current release (13) damaged and trashed; the factory release runs in repair mode. */
+  async function damagedCurrent(on: Device): Promise<void> {
+    await writeSelection(on.updateDir, {
+      ...on.initialSelection,
+      current: on.next.key,
+      currentDamaged: true,
+    });
+  }
+
+  type Recorded = { event: string; fields: Record<string, unknown> };
+  const recorder =
+    (into: Recorded[]) =>
+    (event: string, fields: Record<string, unknown> = {}) =>
+      into.push({ event, fields });
+
   it('fetches the damaged current release with no token, stages it, and asks for it', async () => {
     device = await makeDevice();
     host = await startFakeHost();
     await host.publishRelease(device.next);
-    // The current release was damaged and trashed; the factory release runs in repair mode.
-    await writeSelection(device.updateDir, {
-      ...device.initialSelection,
-      current: device.next.key,
-      currentDamaged: true,
-    });
-    const settings: UpdateSettings = {
-      releaseId: 'factory',
-      release: null,
-      updateDir: device.updateDir,
-      releasesDir: device.paths.releasesDir,
-      trustDir: device.trustDir,
-      product: TEST_PRODUCT,
-      environment: TEST_ENVIRONMENT,
-      judge: 'none',
-      rules: null,
-      repair: true,
-      healthyWithinMs: 100_000,
-    };
+    await damagedCurrent(device);
     const events: string[] = [];
     const repair = startRepair({
-      settings,
+      settings: repairSettings(device),
       fileBase: host.fileBase,
       mediaReserveBytes: 0,
       record: (event) => events.push(event),
@@ -188,6 +237,101 @@ describe('repair mode', () => {
     );
     // No request reached the API, and none carried a token.
     expect(host.requests.every((r) => r.server === 'files' && r.authorization === null)).toBe(true);
+  });
+
+  it('offers the highest key set version the device holds, not 1', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await damagedCurrent(device);
+    const [first, second] = device.trust.rootKeys;
+    await writeFile(
+      join(device.updateDir, 'keyset.json'),
+      signKeySet(keySetBody({ version: 4, keys: [{ key: device.trust.releaseKey }] }), [
+        first!,
+        second!,
+      ]),
+    );
+    const seen: Recorded[] = [];
+    const repair = startRepair({
+      settings: repairSettings(device),
+      fileBase: host.fileBase,
+      mediaReserveBytes: 0,
+      record: recorder(seen),
+    });
+    expect(await repair.done).toBe(true);
+    expect(seen.find((r) => r.event === 'update_repair_started')?.fields).toEqual({
+      sequence: 13,
+      keysetVersion: 4,
+    });
+    expect(seen.find((r) => r.event === 'update_target')?.fields).toMatchObject({
+      keysetVersion: 4,
+    });
+  });
+
+  it('gives way to the next confirmed release when the target is rejected (its key set was lost)', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    // Release 13 as the file host holds it: signed by a key the device no longer knows.
+    const published = host.pathOf(TEST_PRODUCT, '13');
+    await mkdir(published, { recursive: true });
+    await writeFile(
+      join(published, 'release.json'),
+      signRelease(releaseManifest(nextFiles(), { sequence: 13 }), [makeKey()]),
+    );
+    // Release 12, confirmed, is gone from the disk too, and on the file host.
+    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+    await host.publishRelease(device.old);
+    await damagedCurrent(device);
+    const seen: Recorded[] = [];
+    const repair = startRepair({
+      settings: repairSettings(device),
+      fileBase: host.fileBase,
+      mediaReserveBytes: 0,
+      record: recorder(seen),
+    });
+    expect(await repair.done).toBe(true);
+    expect(seen.map((r) => r.event)).toEqual(
+      expect.arrayContaining(['update_rejected', 'update_repair_next', 'update_repair_requested']),
+    );
+    expect(seen.find((r) => r.event === 'update_repair_next')?.fields).toEqual({
+      sequence: 13,
+      outcome: 'rejected',
+    });
+    expect(await readRequest(device.updateDir)).toEqual({
+      kind: 'note',
+      note: { release: device.old.key, baseline: REPAIR_BASELINE },
+    });
+  });
+
+  it('gives way to the next on a refusal, and holds once none is left: no endless wait', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await damagedCurrent(device);
+    // Both candidates are marked bad: the decide step refuses each.
+    await writeMarks(device.updateDir, {
+      ...device.initialMarks,
+      bad: [device.next.key, device.old.key],
+    });
+    const seen: Recorded[] = [];
+    const repair = startRepair({
+      settings: repairSettings(device),
+      fileBase: host.fileBase,
+      mediaReserveBytes: 0,
+      record: recorder(seen),
+    });
+    expect(await repair.done).toBe(false);
+    expect(
+      seen.filter((r) => r.event.startsWith('update_repair')).map((r) => [r.event, r.fields]),
+    ).toEqual([
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      ['update_repair_next', { sequence: 13, outcome: 'refused' }],
+      ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
+      ['update_repair_next', { sequence: 12, outcome: 'refused' }],
+      ['update_repair_held', { reason: 'no_release_left' }],
+    ]);
+    expect(await readRequest(device.updateDir)).toEqual({ kind: 'none' });
   });
 
   it('holds when the selection names nothing to repair', async () => {

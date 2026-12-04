@@ -65,7 +65,7 @@ const report = (state: AliveState, reason: AliveReport['reason'] = null): AliveR
   reason,
 });
 
-const FACTS = { refused: false, answered: false, activeUnchanged: true };
+const FACTS = { refused: false, accepted: false, activeUnchanged: true };
 
 describe('the row of the table', () => {
   it.each<[string, Baseline | null, RegistrationRecord | null, Row]>([
@@ -141,12 +141,13 @@ describe('the table of healthy states', () => {
 
   it('takes revoked on a paired device only after the API refused the token', () => {
     const revoked = report('revoked');
-    expect(judgeReport('paired_idle', revoked, { ...FACTS, answered: true, refused: true })).toBe(
-      'healthy',
-    );
-    expect(judgeReport('paired_idle', revoked, { ...FACTS, answered: true })).toEqual({
+    expect(judgeReport('paired_idle', revoked, { ...FACTS, refused: true })).toBe('healthy');
+    // A pointer: the server took the token.
+    expect(judgeReport('paired_idle', revoked, { ...FACTS, accepted: true })).toEqual({
       fail: 'revoked',
     });
+    // A 404 says nothing of the token.
+    expect(judgeReport('paired_idle', revoked, FACTS)).toBe('not_healthy');
   });
 });
 
@@ -220,7 +221,13 @@ interface Rig {
   readonly log: ReturnType<typeof captureLog>;
 }
 
+const POINTER: PointerResult = {
+  kind: 'pointer',
+  pointer: { product: 'player-device-linux', target: null, keysetVersion: 1 },
+  time: null,
+};
 const NOT_OFFERED: PointerResult = { kind: 'not_offered', time: null };
+const REFUSED: PointerResult = { kind: 'refused', time: null };
 const NETWORK: PointerResult = { kind: 'failed', reason: 'network', status: null };
 
 function rig(parts: Partial<TrialJudgeParts> = {}, start: Partial<Rig> = {}): Rig {
@@ -233,7 +240,7 @@ function rig(parts: Partial<TrialJudgeParts> = {}, start: Partial<Rig> = {}): Ri
     timers,
     verdicts,
     store,
-    pointer: NOT_OFFERED,
+    pointer: POINTER,
     fileHost: 'verified',
     writeFails: 0,
     log,
@@ -286,6 +293,27 @@ describe('the judge', () => {
     expect(HEALTHY_IN_A_ROW).toBe(4);
   });
 
+  it('needs the four in a row at the moment rule 3 is met: a later bad report clears them', async () => {
+    const on = rig({}, { fileHost: 'unreachable' });
+    await on.judge.start();
+    await reports(on, 'playing', 'playing', 'playing', 'playing', 'booting');
+    on.fileHost = 'verified';
+    await on.timers.advance(100);
+    expect(on.verdicts).toEqual([]);
+    await reports(on, 'playing', 'playing', 'playing');
+    expect(on.verdicts).toEqual([]);
+    await reports(on, 'playing');
+    expect(on.verdicts.map((v) => v.result)).toEqual(['confirmed']);
+  });
+
+  it('fails on reports when the run of healthy ones was broken before the deadline', async () => {
+    const on = rig({}, { fileHost: 'unreachable' });
+    await on.judge.start();
+    await reports(on, 'playing', 'playing', 'playing', 'playing', 'faulted');
+    await on.timers.advance(1_000);
+    expect(on.verdicts).toEqual([{ release: KEY, result: 'failed', reason: 'reports' }]);
+  });
+
   it('starts the count again after a report that is not healthy', async () => {
     const on = rig();
     await on.judge.start();
@@ -305,12 +333,35 @@ describe('the judge', () => {
     expect(on.verdicts.map((v) => v.result)).toEqual(['confirmed']);
   });
 
-  it('fails with file_host when the API answers and the file host never serves this release', async () => {
-    const on = rig({}, { fileHost: 'differs' });
+  it.each<FileHostCheck>(['differs', 'missing'])(
+    'fails with file_host when the API answers and the file host says %s',
+    async (fileHost) => {
+      const on = rig({}, { fileHost });
+      await on.judge.start();
+      await reports(on, 'playing', 'playing', 'playing', 'playing');
+      await on.timers.advance(1_000);
+      expect(on.verdicts).toEqual([{ release: KEY, result: 'failed', reason: 'file_host' }]);
+    },
+  );
+
+  it.each<FileHostCheck>(['status', 'unreachable'])(
+    'is inconclusive when the file host only says %s: an outage, not the release',
+    async (fileHost) => {
+      const on = rig({}, { fileHost });
+      await on.judge.start();
+      await reports(on, 'playing', 'playing', 'playing', 'playing');
+      await on.timers.advance(1_000);
+      expect(on.verdicts).toEqual([{ release: KEY, result: 'inconclusive', reason: null }]);
+    },
+  );
+
+  it('judges the file host by its last answer: a 404 that turned into an outage defers', async () => {
+    const on = rig({}, { fileHost: 'missing' });
     await on.judge.start();
     await reports(on, 'playing', 'playing', 'playing', 'playing');
+    on.fileHost = 'unreachable';
     await on.timers.advance(1_000);
-    expect(on.verdicts).toEqual([{ release: KEY, result: 'failed', reason: 'file_host' }]);
+    expect(on.verdicts.map((v) => v.result)).toEqual(['inconclusive']);
   });
 
   it('is inconclusive when only the network is missing: no answer from the API', async () => {
@@ -323,11 +374,42 @@ describe('the judge', () => {
     expect(on.verdicts).toEqual([{ release: KEY, result: 'inconclusive', reason: null }]);
   });
 
-  it('counts a 401 as an answer of the API', async () => {
-    const on = rig({}, { pointer: { kind: 'refused', time: null } });
+  it('takes only a pointer as the API answer: a 404 alone is inconclusive', async () => {
+    const on = rig({}, { pointer: NOT_OFFERED });
     await on.judge.start();
     await reports(on, 'playing', 'playing', 'playing', 'playing');
+    expect(on.verdicts).toEqual([]);
+    await on.timers.advance(1_000);
+    expect(on.verdicts).toEqual([{ release: KEY, result: 'inconclusive', reason: null }]);
+  });
+
+  it('asks again after a 404, and takes a pointer that comes later', async () => {
+    const on = rig({}, { pointer: NOT_OFFERED });
+    await on.judge.start();
+    await reports(on, 'playing', 'playing', 'playing', 'playing');
+    on.pointer = POINTER;
+    await on.timers.advance(100);
     expect(on.verdicts.map((v) => v.result)).toEqual(['confirmed']);
+  });
+
+  it('takes a 401 as the API answer only on a revoked device', async () => {
+    // A paired page that keeps playing: the 401 may be the release's own fault.
+    const paired = rig({}, { pointer: REFUSED });
+    await paired.judge.start();
+    await reports(paired, 'playing', 'playing', 'playing', 'playing');
+    await paired.timers.advance(1_000);
+    expect(paired.verdicts.map((v) => v.result)).toEqual(['inconclusive']);
+
+    // The device was revoked before the trial.
+    const revokedRow = rig({ baseline: baseline({ alive: 'revoked' }) }, { pointer: REFUSED });
+    revokedRow.store.registration = {
+      ...REG,
+      deviceToken: null,
+      revokedAt: '2026-12-01T00:00:00.000Z',
+    };
+    await revokedRow.judge.start();
+    await reports(revokedRow, 'revoked', 'revoked', 'revoked', 'revoked');
+    expect(revokedRow.verdicts.map((v) => v.result)).toEqual(['confirmed']);
   });
 
   it('fails when the reports do not hold in the window, failed rather than inconclusive', async () => {
@@ -374,7 +456,7 @@ describe('the judge', () => {
     expect(changed.verdicts.map((v) => v.reason)).toEqual(['registration_lost']);
   });
 
-  it('takes revoked on a paired device after a 401, and fails it after another answer', async () => {
+  it('takes revoked on a paired device after a 401, and fails it after a pointer', async () => {
     const refused = rig({}, { pointer: { kind: 'refused', time: null } });
     await refused.judge.start();
     // The registration was marked revoked by the page: same identifier, so still kept.
@@ -390,6 +472,12 @@ describe('the judge', () => {
     await answered.judge.start();
     await reports(answered, 'revoked');
     expect(answered.verdicts).toEqual([{ release: KEY, result: 'failed', reason: 'revoked' }]);
+
+    // A 404 says nothing of the token: not healthy, and not a failure by itself.
+    const notOffered = rig({}, { pointer: NOT_OFFERED });
+    await notOffered.judge.start();
+    await reports(notOffered, 'revoked');
+    expect(notOffered.verdicts).toEqual([]);
   });
 
   it('takes idle after playing with nothing_due only while the active record is unchanged', async () => {
@@ -440,10 +528,22 @@ describe('the judge', () => {
     const on = rig({}, { writeFails: 2 });
     await on.judge.start();
     await reports(on, 'playing', 'playing', 'playing', 'playing');
+    expect(on.judge.written()).toBeNull();
     await on.timers.advance(500);
     await on.timers.advance(500);
     expect(on.verdicts.map((v) => v.result)).toEqual(['confirmed']);
     expect(on.log.names().filter((n) => n === 'update_verdict_write_failed')).toHaveLength(2);
+    expect(on.judge.written()).toEqual({ release: KEY, result: 'confirmed', reason: null });
+  });
+
+  it('says a verdict no write took was never written', async () => {
+    const on = rig({}, { writeFails: 10 });
+    await on.judge.start();
+    await reports(on, 'playing', 'playing', 'playing', 'playing');
+    for (let i = 0; i < 4; i += 1) await on.timers.advance(500);
+    await on.judge.done();
+    expect(on.judge.verdict()?.result).toBe('confirmed');
+    expect(on.judge.written()).toBeNull();
   });
 
   it('ignores everything after its verdict', async () => {
@@ -501,11 +601,22 @@ describe("the release's own file host", () => {
     );
   });
 
-  it('is not verified by a 404 or a host that does not answer', async () => {
-    const fileBase = await host(() => ({ status: 404, body: '' }));
+  it('tells a definite 404, 403 or 410 from another status and from no answer', async () => {
+    let status = 404;
+    const fileBase = await host(() => ({ status, body: '' }));
     const dir = await releaseDir('manifest\n');
     const parts = { product: 'player-device-linux', sequence: 13, releaseDir: dir };
-    expect(await verifyFileHost({ ...parts, fileBase })).toBe('status');
+    for (const [given, check] of [
+      [404, 'missing'],
+      [403, 'missing'],
+      [410, 'missing'],
+      [500, 'status'],
+      [503, 'status'],
+      [429, 'status'],
+    ] as const) {
+      status = given;
+      expect(await verifyFileHost({ ...parts, fileBase })).toBe(check);
+    }
     expect(await verifyFileHost({ ...parts, fileBase: 'http://127.0.0.1:1/files' })).toBe(
       'unreachable',
     );
@@ -601,20 +712,69 @@ describe('the copy of the state before the trial', () => {
     expect(events).toEqual([expect.objectContaining({ reason: 'confirmed' })]);
   });
 
-  it('never puts back a registration a local reset or a revoke dropped during the trial', async () => {
-    for (const drop of ['reset', 'revoke'] as const) {
+  it('never puts back a registration a local reset or a new pairing dropped during the trial', async () => {
+    const ISSUED = '3a1c9e47-5b2d-4f60-9c8e-1d7a2b4c6e05';
+    for (const drop of ['reset', 'pairing'] as const) {
       const dir = await withCopy({ registration: REG });
       const trial = await FileStateStore.open(dir, { log: () => undefined });
       if (drop === 'reset') await trial.reset();
-      else await trial.markRevoked('2026-12-01T00:00:00.000Z');
+      else await trial.replaceRegistration(registration(ISSUED));
       await trial.close();
-      // The store's write that drops the previous generation took the copy with it.
+      // The store's write took the copy with it.
       expect(await readdir(dir)).not.toContain(BEFORE_TRIAL_FILE);
       const { found, after } = await settle(dir);
       expect(found).toEqual({ kind: 'none' });
-      expect(after?.deviceToken ?? null).toBeNull();
+      expect(after?.registrationId ?? null).toBe(drop === 'reset' ? null : ISSUED);
     }
   });
+
+  it('puts back a registration the page marked revoked during the trial (a 401 of its own bug)', async () => {
+    const dir = await withCopy({ registration: REG, errors: [] });
+    const trial = await FileStateStore.open(dir, { log: () => undefined });
+    await trial.markRevoked('2026-12-01T00:00:00.000Z');
+    await trial.close();
+    // A revoke keeps the copy, though it drops the previous generation.
+    expect(await readdir(dir)).toContain(BEFORE_TRIAL_FILE);
+    const { found, after, events, names } = await settle(dir);
+    expect(found.kind).toBe('read');
+    expect(after).toEqual(REG);
+    expect(events[0]).toMatchObject({ event: 'update_registration_put_back', reason: 'changed' });
+    expect(names).not.toContain(BEFORE_TRIAL_FILE);
+  });
+
+  it.each([
+    ['remove-previous', 'after'],
+    ['rename', 'before'],
+    ['sync-directory', 'before'],
+  ] as const)(
+    'keeps the copy when the put-back fails at %s (%s the step), and the next start puts it back',
+    async (failAt, failWhen) => {
+      const dir = await withCopy({ registration: REG });
+      await trialWrites(dir, {});
+      const log = captureLog();
+      const failing = await FileStateStore.open(dir, {
+        log: () => undefined,
+        onWriteStep: (step, when) => {
+          if (step === failAt && when === failWhen) throw new Error('cut');
+        },
+      });
+      await settleStateCopy({
+        stateDir: dir,
+        store: failing,
+        readCopy: readStateCopy,
+        confirmed: false,
+        log: log.log,
+      });
+      await failing.close();
+      expect(log.events()).toEqual([
+        expect.objectContaining({ event: 'update_state_copy_failed', step: 'put_back' }),
+      ]);
+      expect(await readdir(dir)).toContain(BEFORE_TRIAL_FILE);
+      const { after, names } = await settle(dir);
+      expect(after).toEqual(REG);
+      expect(names).not.toContain(BEFORE_TRIAL_FILE);
+    },
+  );
 
   it('removes a copy it cannot read, and puts nothing back', async () => {
     const dir = await withCopy({ registration: REG });
