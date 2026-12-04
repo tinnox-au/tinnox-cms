@@ -1,74 +1,150 @@
 #!/bin/bash
 # shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
-# Fails the build when the supervisor and the device player of step 11 (README.md section 17) are
-# not as reviewed, on both builds: Node runs the bundle; the files are root's and match
-# BUILD-INFO, which names the recipe's API origin; the player's policy names that origin; the
-# supervisor's own user owns its directories on /data and nobody else may read them; its unit
-# listens on 127.0.0.1:7421 only, before the kiosk, and the kiosk opens that address; the
-# address allowlist, the watchdog's actions and the nightly restart as their switches say; and
-# nothing gives the supervisor's user a privilege (no sudo, no polkit rule, no capability).
+# Fails the build when the supervisor and the device player of step 11 (README.md section 17), and
+# the launcher, the trust files and the factory release of step 15 (section 19), are not as
+# reviewed, on both builds: the image check (the release tool's image-check.mjs, the device's own
+# readers on the image's Node) passes the trust files and the factory release, and a field build's
+# roots hold no development root unless trust_development_root is y (which needs one); everything
+# under /opt/tinnox is root's and nobody else may write
+# it, and nothing of step 11's separate copies is left; the player's policy names the recipe's
+# origin; the supervisor's own user owns its directories on /data and nobody else may read them;
+# its unit starts the launcher with exactly the reviewed settings (no test limits anywhere, no data
+# or bundle directory), stops it alone (KillMode=mixed), may write /data as one mount (so staging
+# can link between /data/update and /data/releases) where nothing but its own directories is its
+# or writable by it, listens on 127.0.0.1:7421 only, before the kiosk, and the kiosk opens that
+# address; the address allowlist, the watchdog's actions and the
+# nightly restart as their switches say; nothing gives the supervisor's user a privilege (no sudo,
+# no polkit rule, no capability); and the launcher, run from the image as its unit runs it, starts
+# the factory release, which serves every route family and keeps its state across a restart.
 
 set -euo pipefail
-
 fs=$1
 fail() {
    echo "tinnox: $IGconf_tinnox_variant build: supervisor: $*" >&2
    exit 1
 }
 on() { igconf isy "$1"; }
+variant=$IGconf_tinnox_variant
 origin=$IGconf_tinnox_api_origin
+app=$IGconf_tinnox_app_dir
 user=tinnox-supervisor
+product=player-device-linux
 units=$fs/usr/lib/systemd/system
+unit=$units/tinnox-supervisor.service
+actions=$units/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
 
 # The field build has the address allowlist: without it, a link or a new window on the screen
 # could open any site (README.md 17.5).
-if [[ $IGconf_tinnox_variant == field ]] && ! on tinnox_url_allowlist; then
+if [[ $variant == field ]] && ! on tinnox_url_allowlist; then
    fail "url_allowlist is not y; the field build has the address allowlist"
 fi
 
-# Node, and the bundle parses with it (the image's own Node, run in the image's root: the build
-# host and the Pi are both arm64).
+# Node, and the launcher and the factory release's supervisor parse with it (the image's own
+# Node, run in the image's root: the build host and the Pi are both arm64).
 [[ -x $fs/usr/bin/node ]] || fail "no /usr/bin/node"
 version=$(chroot "$fs" /usr/bin/node --version) || fail "the image's Node does not run"
-[[ $version =~ ^v(2[0-9]|[3-9][0-9])\. ]] || fail "the image's Node is $version; the bundle is built for 20.19 or later"
-chroot "$fs" /usr/bin/node --check /usr/lib/tinnox/supervisor/supervisor.mjs || fail "Node $version cannot parse supervisor.mjs"
-echo "tinnox: supervisor runs on Node $version"
+[[ $version =~ ^v(2[0-9]|[3-9][0-9])\. ]] || fail "the image's Node is $version; the launcher and the release are built for 20.19 or later"
+for f in /opt/tinnox/launcher/launcher.mjs /opt/tinnox/factory/supervisor/main.js; do
+   [[ -f $fs$f && ! -L $fs$f ]] || fail "$f is missing or not a file"
+   chroot "$fs" /usr/bin/node --check "$f" || fail "Node $version cannot parse $f"
+done
+echo "tinnox: the launcher and the factory supervisor parse on Node $version"
 
-# Run it (M-1 of the step 11 review): parsing proves no API. The bundle starts with the image's
-# Node, in the image's root, as the supervisor's user and with its unit's environment, but on a
-# temporary data directory and another port; it must listen, open its state and media and answer
-# health, and build-smoke.mjs takes every route family, then a restart must keep the state and
-# the asset. Nothing of it stays in the image. (Run after the user and unit checks below.)
+# The trust files and the factory release, with the device's own readers on the image's Node
+# (README.md 19.4): the roots read, and hold no development root on the field build unless the
+# switch trust_development_root is y (RES-110), which BUILD-INFO records and which needs one;
+# the key set counts under them and admits a release key for this product and origin; the factory
+# release passes the launcher's own check, unsigned, for this product and origin, on this Node.
+# image-check.mjs is the release tool's bundle (scripts/player-release/image-check.ts); it is not
+# installed.
+[[ -f $app/image-check.mjs ]] || fail "no image-check.mjs in the app directory (build.sh builds it)"
+trust_dev=n
+if on tinnox_trust_development_root; then trust_dev=y; fi
+check_dir=$(mktemp -d "$fs/tmp/tinnox-image-check.XXXXXX")
+install -m 0644 "$app/image-check.mjs" "$check_dir/image-check.mjs"
+if ! out=$(chroot "$fs" /usr/bin/node "${check_dir#"$fs"}/image-check.mjs" /opt/tinnox/trust /opt/tinnox/factory "$product" "$origin" "$variant" "$trust_dev" 2>&1); then
+   rm -rf -- "$check_dir"
+   printf '%s\n' "$out" >&2
+   fail "the image check refused the trust files or the factory release (above)"
+fi
+rm -rf -- "$check_dir"
+printf '%s\n' "$out"
+[[ $(tail -n 1 <<< "$out") == 'image-check: ok' ]] || fail "the image check did not end with ok"
+
+# Everything under /opt/tinnox: root's, nobody else may write it, files 0644 and directories 0755;
+# the trust directory exactly the two files; the launcher and the trust files those build.sh handed
+# in, as BUILD-INFO records them; BUILD-INFO built for the recipe's origin.
+for d in /opt /opt/tinnox; do
+   [[ $(stat -c '%u %g %a' "$fs$d") == '0 0 755' ]] || fail "$d is not root's with mode 0755"
+done
+bad=$(find "$fs/opt/tinnox" \( ! -user 0 -o ! -group 0 -o \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \) \) | sed "s|^$fs||")
+[[ -z $bad ]] || fail "not root's, not 0644 or 0755, or not a file or a directory: $bad"
+[[ $(cd "$fs/opt/tinnox" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ') == './BUILD-INFO ./factory ./launcher ./trust ' ]] ||
+   fail "/opt/tinnox holds other things than BUILD-INFO, factory/, launcher/ and trust/"
+[[ $(cd "$fs/opt/tinnox/trust" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './keyset.json ./roots.json ' ]] ||
+   fail "/opt/tinnox/trust holds other files than roots.json and keyset.json"
+[[ $(cd "$fs/opt/tinnox/launcher" && find . -mindepth 1) == './launcher.mjs' ]] ||
+   fail "/opt/tinnox/launcher holds other files than launcher.mjs"
+cmp -s "$app/launcher.mjs" "$fs/opt/tinnox/launcher/launcher.mjs" || fail "the launcher in the image is not the one build.sh built"
+for f in trust/roots.json trust/keyset.json; do
+   cmp -s "$app/$f" "$fs/opt/tinnox/$f" || fail "/opt/tinnox/$f is not the one build.sh was given"
+done
+info=$fs/opt/tinnox/BUILD-INFO
+grep -qxF "api_origin: $origin" "$info" || fail "BUILD-INFO does not name the API origin $origin"
+[[ $(grep -c '^trust_development_root: ' "$info") == 1 ]] && grep -qxF "trust_development_root: $trust_dev" "$info" ||
+   fail "BUILD-INFO does not record trust_development_root: $trust_dev once"
+for f in launcher/launcher.mjs trust/roots.json trust/keyset.json; do
+   grep -qxF "image: $(cd "$fs/opt/tinnox" && sha256sum "$f")" "$info" || fail "BUILD-INFO does not record the SHA-256 of $f"
+done
+[[ -z $(find "$fs/opt/tinnox/factory" -name '*.map') ]] || fail "the factory release holds source maps"
+# The origin as a literal: its dots are not "any character".
+origin_re=${origin//./\\.}
+grep -Eq "connect-src 'self' ${origin_re}[;\" ]" "$fs/opt/tinnox/factory/bundle/index.html" ||
+   fail "the factory player's Content-Security-Policy does not allow exactly 'self' and $origin to connect"
+# One copy of the supervisor and the player: step 11's are gone.
+for f in /usr/lib/tinnox/supervisor /usr/share/tinnox/player; do
+   [[ ! -e $fs$f ]] || fail "$f is still in the image; the factory release is the one copy"
+done
+
+# Run it (M-1 of the step 11 review): parsing proves no API. The launcher starts with the image's
+# Node, in the image's root, as the supervisor's user and with its unit's environment and the PATH
+# systemd gives a service, but on a temporary data root and another port. It must check the
+# factory release, find it whole and start it; the supervisor must listen, open its state and
+# media, and build-smoke.mjs takes every route family and the update status; then the launcher
+# stops on SIGTERM, stopping its child, and started again the state and the asset are still there.
+# Nothing of it stays in the image. (Run after the user and unit checks below.)
 smoke_run() {
    local tmp port=17421 log env_lines name value line i
    tmp=$(mktemp -d "$fs/tmp/tinnox-smoke.XXXXXX")
    chmod 0755 "$tmp"
-   install -d -m 0700 -o "$uid" -g "$gid" "$tmp/data" "$tmp/log"
+   install -d -m 0700 -o "$uid" -g "$gid" "$tmp/data"
    install -m 0644 "${LAYER_DOTD:-$(dirname "$0")/..}/build-smoke.mjs" "$tmp/build-smoke.mjs"
-   # On any exit, a failure included: no supervisor left running, /proc unmounted.
+   # On any exit, a failure included: no launcher or supervisor left running, /proc unmounted.
    smoke_pid=''
    smoke_proc=''
    if ! mountpoint -q "$fs/proc"; then
       mount -t proc proc "$fs/proc"
       smoke_proc=yes
    fi
-   trap 'if [[ -n $smoke_pid ]]; then kill -KILL "$smoke_pid" 2> /dev/null; wait "$smoke_pid" 2> /dev/null; fi; if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi' EXIT
-   # The unit's and the drop-in's Environment= lines, with the data, log and port replaced.
-   local -a env=()
+   # The launcher's child is found by its command line (the container has no pkill).
+   trap 'if [[ -n $smoke_pid ]]; then kill -KILL "$smoke_pid" 2> /dev/null; wait "$smoke_pid" 2> /dev/null; fi; for p in /proc/[0-9]*; do if grep -qsF /opt/tinnox/factory/supervisor/main.js "$p/cmdline"; then kill -KILL "${p#/proc/}" 2> /dev/null || true; fi; done; if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi' EXIT
+   # The unit's and the drop-in's Environment= lines, with the data root, the log and the port
+   # replaced.
+   local -a env=(PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin)
    env_lines=$(cat "$unit" "$actions" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e "s/'\$//" || true)
    while IFS= read -r line; do
       name=${line%%=*} value=${line#*=}
       case $name in
-         TINNOX_SUPERVISOR_DATA_DIR) value=${tmp#"$fs"}/data ;;
-         TINNOX_SUPERVISOR_LOG_DIR) value=${tmp#"$fs"}/log ;;
+         TINNOX_LAUNCHER_DATA_ROOT) value=${tmp#"$fs"}/data ;;
+         TINNOX_SUPERVISOR_LOG_DIR) value=${tmp#"$fs"}/data/player/log ;;
          TINNOX_SUPERVISOR_PORT) value=$port ;;
       esac
       env+=("$name=$value")
    done <<< "$env_lines"
-   start_supervisor() { # each run writes its own log
-      log=$tmp/supervisor-$1.log
+   start_launcher() { # each run writes its own log
+      log=$tmp/launcher-$1.log
       chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --clear-groups env -i "${env[@]}" \
-         /usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs >> "$log" 2>&1 &
+         /usr/bin/node /opt/tinnox/launcher/launcher.mjs >> "$log" 2>&1 &
       smoke_pid=$!
       for ((i = 0; i < 300; i++)); do
          grep -q '"event":"media_opened"' "$log" && return 0
@@ -76,58 +152,37 @@ smoke_run() {
          sleep 0.1
       done
       cat "$log" >&2
-      fail "the bundle did not start on Node $version (above)"
+      fail "the launcher did not start the factory release on Node $version (above)"
    }
-   stop_supervisor() {
+   stop_launcher() {
       local pid=$smoke_pid
       smoke_pid=''
       kill -TERM "$pid"
-      wait "$pid" || { cat "$log" >&2; fail "the supervisor did not stop cleanly on SIGTERM (above)"; }
+      wait "$pid" || { cat "$log" >&2; fail "the launcher did not stop cleanly on SIGTERM (above)"; }
+      grep -q '"event":"child_exited","code":0' "$log" || { cat "$log" >&2; fail "the launcher's child did not stop cleanly (above)"; }
    }
-   start_supervisor 1
-   for event in listening state_opened; do
-      grep -q "\"event\":\"$event\"" "$log" || fail "the supervisor did not log $event"
+   start_launcher 1
+   for event in '"event":"launcher_started"' '"event":"keyset_in_use","source":"image"' \
+      '"event":"release_checked","sequence":[0-9]*,"factory":true,"result":"ok"' \
+      '"event":"child_started","sequence":[0-9]*,"factory":true,"judge":"none","repair":false' \
+      '"event":"listening"' '"event":"state_opened"'; do
+      grep -q "$event" "$log" || { cat "$log" >&2; fail "the launcher or the supervisor did not log $event (above)"; }
    done
-   chroot "$fs" /usr/bin/node "${tmp#"$fs"}/build-smoke.mjs" "$port" write || { stop_supervisor; fail "the smoke run on Node $version failed (above)"; }
-   stop_supervisor
-   grep -q '"event":"stopped"' "$log" || fail "the supervisor did not log stopped"
-   start_supervisor 2
-   chroot "$fs" /usr/bin/node "${tmp#"$fs"}/build-smoke.mjs" "$port" read || { stop_supervisor; fail "the state or the asset did not survive a restart (above)"; }
-   stop_supervisor
-   if grep -q '"event":"\(start_failed\|start_refused\|state_write_failed\|stop_failed\)"' "$tmp"/supervisor-*.log; then
-      cat "$tmp"/supervisor-*.log >&2
-      fail "the supervisor logged a failure (above)"
+   chroot "$fs" /usr/bin/node "${tmp#"$fs"}/build-smoke.mjs" "$port" write || { stop_launcher; fail "the smoke run on Node $version failed (above)"; }
+   stop_launcher
+   grep -q '"event":"stopped","code":0' "$log" || fail "the launcher did not log stopped"
+   start_launcher 2
+   chroot "$fs" /usr/bin/node "${tmp#"$fs"}/build-smoke.mjs" "$port" read || { stop_launcher; fail "the state or the asset did not survive a restart (above)"; }
+   stop_launcher
+   if grep -q '"event":"\(start_failed\|start_refused\|state_write_failed\|stop_failed\|launcher_failed\|release_damaged\|repair_mode\|test_limits_in_force\|setting_not_passed\)"' "$tmp"/launcher-*.log; then
+      cat "$tmp"/launcher-*.log >&2
+      fail "the launcher or the supervisor logged a failure (above)"
    fi
    rm -rf -- "$tmp"
    if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi
    smoke_proc=''
-   echo "tinnox: supervisor started, served every route family and kept its state across a restart on Node $version"
+   echo "tinnox: the launcher started the factory release, which served every route family and kept its state across a restart on Node $version"
 }
-
-# The files: root's, nobody else may write them, each as BUILD-INFO lists it, and BUILD-INFO was
-# built for the recipe's origin.
-info=$fs/usr/lib/tinnox/supervisor/BUILD-INFO
-[[ -f $info ]] || fail "no /usr/lib/tinnox/supervisor/BUILD-INFO"
-grep -qxF "api_origin: $origin" "$info" || fail "BUILD-INFO does not name the API origin $origin"
-while read -r sum path; do
-   case $path in
-      supervisor/supervisor.mjs) file=$fs/usr/lib/tinnox/supervisor/supervisor.mjs ;;
-      player/*) file=$fs/usr/share/tinnox/$path ;;
-      *) fail "BUILD-INFO lists $path" ;;
-   esac
-   [[ -f $file && ! -L $file ]] || fail "${file#"$fs"} is missing or not a file"
-   [[ $(sha256sum < "$file" | cut -d' ' -f1) == "$sum" ]] || fail "${file#"$fs"} differs from BUILD-INFO"
-done < <(sed -n '/^files:$/,$p' "$info" | tail -n +2)
-extra=$(cd "$fs/usr/share/tinnox" && find player ! -type d | LC_ALL=C sort |
-   comm -23 - <(sed -n '/^files:$/,$p' "$info" | tail -n +2 | awk '{ print $2 }' | grep '^player/' | LC_ALL=C sort))
-[[ -z $extra ]] || fail "the player directory holds what BUILD-INFO does not list: $extra"
-bad=$(find "$fs/usr/lib/tinnox" "$fs/usr/share/tinnox/player" \( ! -user 0 -o -perm /022 \) | sed "s|^$fs||")
-[[ -z $bad ]] || fail "not root's, or writable by others: $bad"
-[[ -z $(find "$fs/usr/share/tinnox/player" -name '*.map') ]] || fail "the player holds source maps"
-# The origin as a literal: its dots are not "any character".
-origin_re=${origin//./\\.}
-grep -Eq "connect-src 'self' ${origin_re}[;\" ]" "$fs/usr/share/tinnox/player/index.html" ||
-   fail "the player's Content-Security-Policy does not allow exactly 'self' and $origin to connect"
 
 # The user: a system account with no password, no login shell, no home and no group but its own;
 # the kiosk is not in its group.
@@ -149,35 +204,94 @@ named=$(grep -rlsw -e "$user" "$fs/etc/sudoers" "$fs/etc/sudoers.d" "$fs/etc/pol
 [[ -z $named ]] || fail "a sudo or polkit rule names $user: ${named//$fs/}"
 
 # Its directories on /data: its own, mode 0700, in the image and at every boot (tinnox-data-dirs).
-for d in /data/supervisor /data/log/supervisor; do
+# Step 11's /data/supervisor and /data/log/supervisor are gone (README.md 19.3).
+dirs_conf=$fs/usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf
+for d in /data/releases /data/update /data/player; do
    [[ $(stat -c '%u %a' "$fs$d") == "$uid 700" ]] || fail "$d is not $user's with mode 0700"
-   grep -qx "d $d 0700 $user $user -" "$fs/usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf" ||
-      fail "tinnox-data-dirs does not make $d with mode 0700 for $user"
+   grep -qx "d $d 0700 $user $user -" "$dirs_conf" || fail "tinnox-data-dirs does not make $d with mode 0700 for $user"
 done
-others=$(grep -rlsE '^[^#]*[[:space:]]/data/(supervisor|log/supervisor)([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/lib/tinnox/data-dirs.d" |
-   grep -vxF "$fs/usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf" || true)
+[[ $(grep -c '^d ' "$dirs_conf") == 3 ]] || fail "tinnox-supervisor.conf makes more than its three directories"
+others=$(grep -rlsE '^[^#]*[[:space:]]/data/(releases|update|player|supervisor|log/supervisor)([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/lib/tinnox/data-dirs.d" |
+   grep -vxF "$dirs_conf" || true)
 [[ -z $others ]] || fail "another tmpfiles file touches the supervisor's directories: ${others//$fs/}"
+for d in /data/supervisor /data/log/supervisor; do
+   [[ ! -e $fs$d ]] || fail "$d is still in the image; the supervisor's data directory is /data/player"
+done
+# The unit may write all of /data (one mount, below): the modes keep this user to its three
+# directories. /data is root's and nobody else's to write, and nothing else on it is this user's,
+# its group's to write, or anyone's to write (README.md 19.2).
+[[ $(stat -c '%u %g %a' "$fs/data") == '0 0 755' ]] || fail "/data is not root's with mode 0755"
+writable=$(find "$fs/data" -mindepth 1 \( -path "$fs/data/releases" -o -path "$fs/data/update" -o -path "$fs/data/player" \) -prune \
+   -o ! -type l \( -user "$uid" -o -group "$gid" -o -perm -0002 \) -print | sed "s|^$fs||")
+[[ -z $writable ]] || fail "on /data, $user could write more than its three directories: $writable"
 
-# The unit: enabled, as this user, the bundle and the data where they are, on 127.0.0.1:7421 only,
-# filtered to loopback, ordered before the kiosk, and nothing in /etc that changes it.
-unit=$units/tinnox-supervisor.service
+# The unit: enabled, as this user, starting the launcher with exactly the reviewed settings, the
+# stop signal to the launcher alone, never giving up, on 127.0.0.1:7421 only, ordered before the
+# kiosk, and nothing in /etc that changes it.
 [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service ]] || fail "tinnox-supervisor.service is not enabled"
-for line in User=$user Group=$user Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1 Environment=TINNOX_SUPERVISOR_PORT=7421 \
-   Environment=TINNOX_SUPERVISOR_BUNDLE_DIR=/usr/share/tinnox/player Environment=TINNOX_SUPERVISOR_DATA_DIR=/data/supervisor \
-   Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/log/supervisor \
-   'ExecStart=/usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs' Restart=always KillMode=control-group \
-   NoNewPrivileges=yes CapabilityBoundingSet= ProtectSystem=strict 'ReadWritePaths=/data/supervisor /data/log/supervisor' \
-   IPAddressDeny=any IPAddressAllow=localhost SocketBindAllow=ipv4:tcp:7421 SocketBindDeny=any \
-   'RestrictAddressFamilies=AF_UNIX AF_INET' 'Before=tinnox-compositor.service tinnox-browser.service'; do
+for line in User=$user Group=$user 'ExecStart=/usr/bin/node /opt/tinnox/launcher/launcher.mjs' \
+   Environment=TINNOX_LAUNCHER_DATA_ROOT=/data Environment=TINNOX_LAUNCHER_TRUST_DIR=/opt/tinnox/trust \
+   Environment=TINNOX_LAUNCHER_FACTORY_DIR=/opt/tinnox/factory Environment=TINNOX_LAUNCHER_PRODUCT=$product \
+   Environment=TINNOX_LAUNCHER_ENVIRONMENT=$origin \
+   Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1 Environment=TINNOX_SUPERVISOR_PORT=7421 \
+   Environment=TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES=1342177280 Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/player/log \
+   Restart=always RestartSec=5 StartLimitIntervalSec=0 KillMode=mixed TimeoutStopSec=30 \
+   NoNewPrivileges=yes CapabilityBoundingSet= ProtectSystem=strict ReadWritePaths=/data \
+   'RequiresMountsFor=/data /data/releases /data/update /data/player' \
+   SocketBindAllow=ipv4:tcp:7421 SocketBindDeny=any \
+   'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6' 'Before=tinnox-compositor.service tinnox-browser.service'; do
    grep -qxF -- "$line" "$unit" || fail "tinnox-supervisor.service lacks the line $line"
 done
-# Each of these once: a second Environment= of the same name, or a second User=, would decide.
-for key in User Group ExecStart IPAddressAllow SocketBindAllow ReadWritePaths; do
+# Each of these once: a second line of the same key, or a second Environment= of the same name,
+# would decide (a later ProtectSystem=no, TimeoutStopSec=5, or an empty SocketBindDeny= that
+# resets the list).
+for key in User Group ExecStart KillMode Restart RestartSec StartLimitIntervalSec TimeoutStopSec \
+   NoNewPrivileges CapabilityBoundingSet ProtectSystem ReadWritePaths SocketBindAllow SocketBindDeny \
+   RestrictAddressFamilies; do
    [[ $(grep -c "^$key=" "$unit") == 1 ]] || fail "tinnox-supervisor.service sets $key= more than once"
 done
-for name in HOST PORT BUNDLE_DIR DATA_DIR LOG_DIR; do
-   [[ $(grep -c "TINNOX_SUPERVISOR_$name=" "$unit") == 1 ]] || fail "tinnox-supervisor.service sets TINNOX_SUPERVISOR_$name more than once"
+# One writable mount for /data/releases and /data/update (README.md 19.2): systemd makes a mount of
+# each path these settings name, and the kernel refuses a link or a rename between two mounts
+# (EXDEV), so staging (a hard link from update/download into releases) would fail for every update.
+# So no entry names either directory or anything in them, one entry holds both, and nothing else
+# mounts a path under /data for the unit.
+rw=$(sed -n 's/^ReadWritePaths=//p' "$unit")
+holds_both=n
+for path in $rw; do
+   path=${path#-}
+   path=${path%/}
+   case $path/ in
+      /data/releases/* | /data/update/*) fail "ReadWritePaths= names $path as a mount of its own: staging links from /data/update into /data/releases, which two mounts refuse (EXDEV)" ;;
+   esac
+   case /data/releases/ in "$path"/*) case /data/update/ in "$path"/*) holds_both=y ;; esac ;; esac
 done
+[[ $holds_both == y ]] || fail "no ReadWritePaths= entry holds both /data/releases and /data/update"
+mounts=$(grep -hE '^(BindPaths|BindReadOnlyPaths|ReadOnlyPaths|InaccessiblePaths|TemporaryFileSystem|ExecPaths|NoExecPaths)=.*/data' "$unit" "$actions" 2> /dev/null || true)
+[[ -z $mounts ]] || fail "tinnox-supervisor.service mounts a path under /data apart: $mounts"
+! grep -q '^ReadWritePaths=' "$actions" 2> /dev/null || fail "the watchdog's drop-in sets ReadWritePaths="
+# The settings the launcher gets, in the unit and its drop-in together, are exactly these names:
+# no test limits (RES-111), no data or bundle directory (the launcher sets those), no other Node.
+names=$(cat "$unit" "$actions" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
+expected='TINNOX_LAUNCHER_DATA_ROOT TINNOX_LAUNCHER_ENVIRONMENT TINNOX_LAUNCHER_FACTORY_DIR TINNOX_LAUNCHER_PRODUCT TINNOX_LAUNCHER_TRUST_DIR '
+if on tinnox_watchdog_actions; then
+   expected="${expected}TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND "
+else
+   expected="${expected}TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT "
+fi
+[[ $names == "$expected" ]] || fail "the launcher's settings are '$names', not the reviewed '$expected'"
+! grep -qE '^(EnvironmentFile|PassEnvironment|UnsetEnvironment)=' "$unit" "$actions" 2> /dev/null ||
+   fail "tinnox-supervisor.service takes settings from elsewhere (EnvironmentFile= or PassEnvironment=)"
+# Step 11's packet filter to loopback would keep the updater from the API and the file host
+# (README.md 19.2, RES-113); the firewall's output chain limits what this user sends instead
+# (postbuild10-check-variant holds its rules). Only IPAddressDeny=multicast may narrow it here.
+filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" 2> /dev/null | grep -vx 'IPAddressDeny=multicast' || true)
+[[ -z $filters ]] ||
+   fail "tinnox-supervisor.service filters packets ($filters), which could keep the updater from the network"
+# Test limits nowhere systemd or a script could hand them to the launcher: units, drop-ins, the
+# manager's DefaultEnvironment, environment.d, /etc/environment, scripts, /data (RES-111).
+limits=$(grep -rlsF TINNOX_LAUNCHER_TEST_LIMITS "$fs/etc" "$fs/usr/lib/systemd" "$fs/usr/lib/environment.d" \
+   "$fs/usr/local" "$fs/usr/libexec" "$fs/usr/lib/tinnox" "$fs/data" || true)
+[[ -z $limits ]] || fail "TINNOX_LAUNCHER_TEST_LIMITS is set somewhere: ${limits//$fs/}"
 dropins=$(find "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system" \
    \( -path '*/tinnox-supervisor.service.d/*' -o -name tinnox-supervisor.service \) ! -path '*.wants/*' |
    sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
@@ -226,7 +340,6 @@ ram=$(grep -nE '^[^#]*(profile|cache|XDG_CONFIG_HOME|user-data-dir|disk-cache-di
 
 # The watchdog's actions (step 12, README.md 17.4): two fixed argv that only create a file in the
 # supervisor's runtime directory, and two path units of root's that run one fixed command each.
-actions=$units/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
 if on tinnox_watchdog_actions; then
    for line in RuntimeDirectory=tinnox-watchdog RuntimeDirectoryMode=0700 \
       "Environment='TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND=[\"/usr/bin/touch\",\"/run/tinnox-watchdog/restart-browser\"]'" \
@@ -261,4 +374,4 @@ fi
 
 smoke_run
 
-echo "tinnox: $IGconf_tinnox_variant build: supervisor checked"
+echo "tinnox: $IGconf_tinnox_variant build: supervisor, launcher, trust files and factory release checked"

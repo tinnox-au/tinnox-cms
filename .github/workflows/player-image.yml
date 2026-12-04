@@ -32,7 +32,10 @@
 #   and the environment's reviewer and tag policy (infra/player-image/README.md, section 12.2).
 # - The repository is public, and so are release files and these artifacts. No image, key or
 #   Wi-Fi profile is in git, and no image from here has a Wi-Fi profile. Nothing is signed: the
-#   factory image is unsigned.
+#   factory image is unsigned, and so is the factory release in it (U1). Since step 15 a tag's
+#   images trust the committed infra/player-image/trust/ and the environment's file host
+#   (PLAYER_IMAGE_FILE_HOST); a pull request's trust throwaway roots whose private keys are
+#   deleted in the job, and a placeholder host (infra/player-image/README.md, section 19).
 # - The runners are arm64, like the Pi, so the build is native (as rpi-image-gen's own CI).
 name: Player image
 
@@ -49,6 +52,9 @@ on:
       - 'packages/contracts/**'
       - 'packages/domain/**'
       - 'packages/app-render/**'
+      # The release tool, which builds the factory release, the launcher and the image check
+      # since step 15 (infra/player-image/README.md, section 19).
+      - 'scripts/player-release/**'
       - 'package.json'
       - 'package-lock.json'
       - '.nvmrc'
@@ -114,6 +120,12 @@ jobs:
     env:
       TINNOX_RELEASE_TAG: ${{ github.ref_name }}
       TINNOX_RELEASE_PUBKEY: ${{ vars.PLAYER_IMAGE_TEST_PUBKEY }}
+      # The file host the factory release downloads releases from (U4; README section 19.1). Unset,
+      # ci.sh refuses to build: an image never carries a placeholder host.
+      TINNOX_FILE_HOST: ${{ vars.PLAYER_IMAGE_FILE_HOST }}
+      # The factory release's sequence (README section 19.1): unset, ci.sh refuses to build, so
+      # that "r1" never names two different trees.
+      TINNOX_FACTORY_SEQUENCE: ${{ vars.PLAYER_IMAGE_FACTORY_SEQUENCE }}
     steps:
       # The whole history and origin/main, so ci.sh can refuse a commit that is not on main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

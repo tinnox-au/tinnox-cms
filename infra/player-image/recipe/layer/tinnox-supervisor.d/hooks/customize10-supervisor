@@ -1,10 +1,16 @@
 #!/bin/bash
 # shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
-# Installs what build-device-app.sh built from this repository (step 11, README.md section 17.1):
-# the supervisor at /usr/lib/tinnox/supervisor and the device player at /usr/share/tinnox/player,
-# both owned by root and read-only to everyone else, after checking every file against the
-# SHA-256 in BUILD-INFO and the origin it was built for. Then the supervisor's directories on /data
-# (17.3) and the kiosk's address allowlist (17.5).
+# Installs what build.sh built from this repository (steps 11 and 15, README.md sections 17.1 and
+# 19.1), owned by root and read-only to everyone else, on the read-only root:
+#   /opt/tinnox/factory/            the factory release: the release tool's tree, unsigned (U1)
+#   /opt/tinnox/launcher/launcher.mjs  the launcher, one file
+#   /opt/tinnox/trust/roots.json, keyset.json  the build's trust files, never made here
+#   /opt/tinnox/BUILD-INFO          how the factory release was built, the launcher's and the trust
+#                                   files' SHA-256, and the switch trust_development_root
+# after checking that the factory release was built for the recipe's API origin and that nothing
+# else is in the directory build.sh handed in. The build guard (postbuild20-check-supervisor) then
+# checks all of it with the device's own readers on the image's Node. Then the API origin in the
+# launcher's unit, the directories on /data (17.3, 19.3) and the kiosk's address allowlist (17.5).
 
 set -euo pipefail
 
@@ -16,31 +22,54 @@ fail() {
 
 app=${IGconf_tinnox_app_dir:-}
 origin=${IGconf_tinnox_api_origin:-}
-[[ -n $app && -f $app/BUILD-INFO ]] || fail "no BUILD-INFO in the app directory '$app' (build.sh builds it)"
-grep -qxF "api_origin: $origin" "$app/BUILD-INFO" ||
-   fail "the supervisor and player were built for another API origin than tinnox.api_origin ($origin)"
-# Every file is listed with its SHA-256, and nothing else is there.
-listed=$(sed -n '/^files:$/,$p' "$app/BUILD-INFO" | tail -n +2)
-(cd "$app" && sha256sum --check --quiet --strict <<< "$listed") || fail "a file differs from BUILD-INFO"
-present=$(cd "$app" && find supervisor player ! -type d | LC_ALL=C sort)
-[[ $present == "$(awk '{ print $2 }' <<< "$listed" | LC_ALL=C sort)" ]] ||
-   fail "the app directory holds files that BUILD-INFO does not list, or links"
+[[ -n $app && -d $app ]] || fail "no app directory '$app' (build.sh builds it)"
+# Exactly what build.sh puts there: no link, nothing else.
+present=$(cd "$app" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ')
+[[ $present == './factory ./factory.BUILD-INFO ./image-check.mjs ./launcher.mjs ./trust ' ]] ||
+   fail "the app directory holds '$present', not factory/, factory.BUILD-INFO, image-check.mjs, launcher.mjs and trust/"
+[[ -z $(find "$app" -type l) ]] || fail "the app directory holds a link"
+[[ $(cd "$app/trust" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './keyset.json ./roots.json ' ]] ||
+   fail "trust/ holds other files than roots.json and keyset.json"
+grep -qxF "api_origin: $origin" "$app/factory.BUILD-INFO" ||
+   fail "the factory release was built for another API origin than tinnox.api_origin ($origin)"
+grep -qE '^release: sequence [0-9]+, manifest [0-9a-f]{64}$' "$app/factory.BUILD-INFO" ||
+   fail "factory.BUILD-INFO has no release line (the release tool's build writes it)"
 
-install -d -m 0755 "$fs/usr/lib/tinnox" "$fs/usr/lib/tinnox/supervisor" "$fs/usr/share/tinnox"
-install -m 0644 -o 0 -g 0 "$app/supervisor/supervisor.mjs" "$fs/usr/lib/tinnox/supervisor/supervisor.mjs"
-install -m 0644 -o 0 -g 0 "$app/BUILD-INFO" "$fs/usr/lib/tinnox/supervisor/BUILD-INFO"
-rm -rf "$fs/usr/share/tinnox/player"
-cp -R "$app/player" "$fs/usr/share/tinnox/player"
-chown -R 0:0 "$fs/usr/share/tinnox/player"
-find "$fs/usr/share/tinnox/player" -type d -exec chmod 0755 {} +
-find "$fs/usr/share/tinnox/player" -type f -exec chmod 0644 {} +
+# Nothing of step 11's layout stays: the factory release is the image's one copy of the supervisor
+# and the player.
+rm -rf "$fs/usr/lib/tinnox/supervisor" "$fs/usr/share/tinnox/player"
+install -d -m 0755 -o 0 -g 0 "$fs/opt/tinnox" "$fs/opt/tinnox/launcher" "$fs/opt/tinnox/trust"
+rm -rf "$fs/opt/tinnox/factory"
+cp -R "$app/factory" "$fs/opt/tinnox/factory"
+chown -R 0:0 "$fs/opt/tinnox/factory"
+find "$fs/opt/tinnox/factory" -type d -exec chmod 0755 {} +
+find "$fs/opt/tinnox/factory" -type f -exec chmod 0644 {} +
+install -m 0644 -o 0 -g 0 "$app/launcher.mjs" "$fs/opt/tinnox/launcher/launcher.mjs"
+install -m 0644 -o 0 -g 0 "$app/trust/roots.json" "$fs/opt/tinnox/trust/roots.json"
+install -m 0644 -o 0 -g 0 "$app/trust/keyset.json" "$fs/opt/tinnox/trust/keyset.json"
+# The switch that lets a field build trust a development root (README.md 19.4, RES-110), so the
+# inspection and anyone on the device can read it.
+trust_dev=n
+if igconf isy tinnox_trust_development_root; then trust_dev=y; fi
+{
+   cat "$app/factory.BUILD-INFO"
+   (cd "$fs/opt/tinnox" && sha256sum launcher/launcher.mjs trust/roots.json trust/keyset.json) | sed 's/^/image: /'
+   echo "trust_development_root: $trust_dev"
+} > "$fs/opt/tinnox/BUILD-INFO"
+chown 0:0 "$fs/opt/tinnox/BUILD-INFO"
+chmod 0644 "$fs/opt/tinnox/BUILD-INFO"
+
+# The launcher's environment: the device's API origin (the unit carries a placeholder).
+unit=$fs/usr/lib/systemd/system/tinnox-supervisor.service
+[[ $(grep -c '@TINNOX_API_ORIGIN@' "$unit") == 1 ]] || fail "tinnox-supervisor.service has no single @TINNOX_API_ORIGIN@"
+sed -i "s|@TINNOX_API_ORIGIN@|$origin|" "$unit"
 
 # The data partition is made from the image's /data: the directories exist at the first boot, and
-# tinnox-data-dirs.service (usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf) makes them again, with this owner and mode, at every boot.
+# tinnox-data-dirs.service (usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf) makes them again,
+# with this owner and mode, at every boot.
 uid=$(chroot "$fs" id -u tinnox-supervisor)
 gid=$(chroot "$fs" id -g tinnox-supervisor)
-install -d -m 0755 "$fs/data/log"
-install -d -m 0700 -o "$uid" -g "$gid" "$fs/data/supervisor" "$fs/data/log/supervisor"
+install -d -m 0700 -o "$uid" -g "$gid" "$fs/data/releases" "$fs/data/update" "$fs/data/player"
 
 # The address allowlist (README.md 17.5): every address blocked but the supervisor's origin and
 # data: addresses. Chromium reads URLBlocklist from one file only, so the kiosk's own policy file
@@ -65,4 +94,4 @@ with open(path, "w") as f:
     f.write("\n")
 EOF
 fi
-echo "tinnox: supervisor and device player installed for $origin"
+echo "tinnox: launcher, factory release and trust files installed for $origin"

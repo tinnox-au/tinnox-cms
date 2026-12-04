@@ -71,9 +71,9 @@ out=$(chroot "$fs" /usr/libexec/tinnox/device-setup --check /boot/firmware/tinno
 grep -qx 'result: valid' <<< "$out" && grep -qx 'wifi: none' <<< "$out" && grep -qx 'name: (from the serial number)' <<< "$out" ||
    fail "the example file is not a valid setup that sets nothing: $out"
 out=$(check valid $'\xef\xbb\xbf# a byte-order mark and Windows line ends\r' 'TINNOX_DEVICE_NAME=Lobby-1'$'\r' \
-   "TINNOX_ENVIRONMENT=$environment" 'TINNOX_TIMEZONE=Australia/Perth' 'WIFI_SSID=Planted network' \
-   'WIFI_PASSWORD=planted-password with spaces')
-for line in 'name: lobby-1' "environment: $environment" 'timezone: Australia/Perth' \
+   "TINNOX_ENVIRONMENT=$environment" 'TINNOX_TIMEZONE=Australia/Perth' 'TINNOX_UPDATE_WINDOW=22:30-01:30' \
+   'WIFI_SSID=Planted network' 'WIFI_PASSWORD=planted-password with spaces')
+for line in 'name: lobby-1' "environment: $environment" 'timezone: Australia/Perth' 'update window: 22:30-01:30' \
    'wifi: a profile, 15 bytes of network name and 28 characters of password'; do
    grep -qxF "$line" <<< "$out" || fail "device-setup did not read the full planted file as expected ('$line'): $out"
 done
@@ -88,6 +88,71 @@ check invalid 'TINNOX_DEVICE_NAME=a234567890123456789012345678901234567890123456
 check invalid 'TINNOX_TIMEZONE=Mars/Olympus' > /dev/null
 check invalid 'TINNOX_TIMEZONE=../../../etc/passwd' > /dev/null
 check invalid 'TINNOX_TIMEZONE=leapseconds' > /dev/null
+# UTC under each of its names in the image is refused, saying so (README.md 19.5): the supervisor
+# reads such a zone as none and would never switch to an update.
+for zone in UTC Etc/UTC Etc/UCT Etc/Universal Etc/Zulu GMT Etc/GMT Etc/GMT+0 Etc/GMT-0 Etc/GMT0 Etc/Greenwich; do
+   if [[ -e $fs/usr/share/zoneinfo/$zone ]]; then
+      grep -q '^reason: TINNOX_TIMEZONE is UTC' <<< "$(check invalid "TINNOX_TIMEZONE=$zone")" ||
+         fail "device-setup does not say that $zone is UTC"
+   fi
+done
+[[ -e $fs/usr/share/zoneinfo/Etc/UTC && -e $fs/usr/share/zoneinfo/Etc/GMT ]] ||
+   fail "the image has no Etc/UTC or Etc/GMT, which device-setup compares a zone with"
+# The image's own zone (locale.timezone of tinnox-common.yaml), which a device without
+# TINNOX_TIMEZONE keeps, is a local one that device-setup would take: never UTC under any name.
+default_zone=$(readlink "$fs/etc/localtime" || true)
+default_zone=${default_zone#*zoneinfo/}
+[[ -n $default_zone && -f $fs/usr/share/zoneinfo/$default_zone ]] ||
+   fail "/etc/localtime does not name a zone of /usr/share/zoneinfo"
+printf '%s\n' "TINNOX_TIMEZONE=$default_zone" > "$tmp/zone.txt"
+out=$(chroot "$fs" /usr/libexec/tinnox/device-setup --check "/tmp/${tmp##*/}/zone.txt" || true)
+grep -qx 'result: valid' <<< "$out" ||
+   fail "the image's own time zone $default_zone is UTC or not a zone device-setup takes: the updates would never switch"
+# The update window (README.md 19.5): HH:MM-HH:MM, at least 30 minutes, across midnight allowed.
+grep -qx 'update window: (the default, 02:00-05:00)' <<< "$(check valid 'TINNOX_DEVICE_NAME=lobby')" ||
+   fail "device-setup does not say the default update window"
+grep -qx 'update window: 23:45-00:15' <<< "$(check valid 'TINNOX_UPDATE_WINDOW=23:45-00:15')" ||
+   fail "device-setup does not take a 30-minute window across midnight"
+check invalid 'TINNOX_UPDATE_WINDOW=23:45-00:14' > /dev/null
+check invalid 'TINNOX_UPDATE_WINDOW=02:00-02:00' > /dev/null
+check invalid 'TINNOX_UPDATE_WINDOW=2:00-05:00' > /dev/null
+check invalid 'TINNOX_UPDATE_WINDOW=24:00-01:00' > /dev/null
+check invalid 'TINNOX_UPDATE_WINDOW=02:00' > /dev/null
+check invalid 'TINNOX_UPDATE_WINDOW=02:00 - 05:00' > /dev/null
+check invalid 'TINNOX_UPDATE_WINDOW=02:00-05:00' 'TINNOX_UPDATE_WINDOW=03:00-05:00' > /dev/null
+# It writes the window where the supervisor reads it, in its format, and removes it otherwise.
+setup=$fs/usr/libexec/tinnox/device-setup
+for line in 'update_dir=/data/update' 'window_file=$update_dir/window.json' \
+   '      json=$(printf '"'"'{"version":1,"start":"%s","end":"%s"}'"'"' "${window%-*}" "${window#*-}")' \
+   '      if rm -f "$window_file" && sync "$update_dir"; then'; do
+   grep -qxF -- "$line" "$setup" || fail "device-setup lacks the line: $line"
+done
+# Its window code, run as it is in the image on a directory of its own, with what the supervisor
+# could leave in /data/update planted in the file's place: a FIFO (a read would hold the boot) and
+# a link (here to a FIFO; to /dev/urandom a read would fill the memory). It must replace either
+# with the window within 10 s, and leave a correct file alone (review of piece 12, L1).
+block=$(awk '/^if mountpoint -q \/data; then$/ { f = 1 } f { print } f && /^fi$/ { exit }' "$setup")
+[[ $(tail -n 1 <<< "$block") == fi ]] || fail "device-setup has no window block to run"
+run_window() { # the planted file's kind (fifo, link, file, none); prints the file after the run
+   local dir=$tmp/window
+   rm -rf "$dir"
+   mkdir -p "$dir/update"
+   case $1 in
+      fifo) mkfifo "$dir/update/window.json" ;;
+      link) mkfifo "$dir/endless" && ln -s "/tmp/${tmp##*/}/window/endless" "$dir/update/window.json" ;;
+      file) printf '%s\n' '{"version":1,"start":"01:00","end":"04:00"}' > "$dir/update/window.json" ;;
+   esac
+   chroot "$fs" timeout 10 bash -c 'mountpoint() { return 0; }; log() { printf "%s\n" "$2" >&2; }
+      rc=0 window=01:00-04:00 update_dir=$1 window_file=$1/window.json
+      eval "$2"; exit $rc' window "/tmp/${tmp##*/}/window/update" "$block" ||
+      fail "device-setup's window code did not finish with a planted $1 (it read what it should not)"
+   [[ -f $dir/update/window.json && ! -L $dir/update/window.json ]] || fail "a planted $1 is not replaced by the window file"
+   cat "$dir/update/window.json"
+}
+for kind in fifo link file none; do
+   [[ $(run_window "$kind") == '{"version":1,"start":"01:00","end":"04:00"}' ]] ||
+      fail "device-setup did not write the window over a planted $kind"
+done
 check invalid 'WIFI_SSID=Planted network' > /dev/null
 check invalid 'WIFI_PASSWORD=planted-password' > /dev/null
 check invalid 'WIFI_SSID=Planted network' 'WIFI_PASSWORD=short' > /dev/null

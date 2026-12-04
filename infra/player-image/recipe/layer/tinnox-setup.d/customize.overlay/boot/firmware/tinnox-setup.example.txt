@@ -15,8 +15,12 @@
 # names another, the screen says so instead of showing a pairing code.
 #TINNOX_ENVIRONMENT=test
 #
-# The time zone, a name of the tz database.
+# The time zone, a name of the tz database, where the screen is; not UTC.
 #TINNOX_TIMEZONE=Australia/Perth
+#
+# The hours a new player release may start, in local time: at least 30 minutes, and it may cross
+# midnight. Without this line, 02:00 to 05:00.
+#TINNOX_UPDATE_WINDOW=02:00-05:00
 #
 # A Wi-Fi network, WPA2 or WPA3 personal: its name and password (8 to 63 characters). Ethernet
 # works without these lines, and is used first when both are connected. Anyone who has this card

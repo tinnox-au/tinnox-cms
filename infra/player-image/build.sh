@@ -1,26 +1,33 @@
 #!/usr/bin/env bash
 # Builds the TINNOX player image for a Raspberry Pi 5, inside Docker (README.md here).
 #
-#   TINNOX_SSH_PUBKEY=~/.ssh/id_ed25519.pub infra/player-image/build.sh test
-#   infra/player-image/build.sh field
+#   TINNOX_SSH_PUBKEY=~/.ssh/id_ed25519.pub TINNOX_FILE_HOST=https://... infra/player-image/build.sh test
+#   TINNOX_FILE_HOST=https://... infra/player-image/build.sh field
 #
 # test   key-only SSH for the public key TINNOX_SSH_PUBKEY names (required), mDNS, and a
 #        Wi-Fi profile from TINNOX_WIFI_FILE (default: local/wifi.env here, if it exists;
 #        `none` for no profile whatever local/wifi.env holds, as ci.sh builds).
-# field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant.
+# field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant, and no development
+#        root unless TINNOX_TRUST_DEVELOPMENT_ROOT=y (the pilot's images, README.md 19.4).
 # TINNOX_HOSTNAME sets the host name (default tinnox-player).
-# Both builds carry the supervisor and the device player, built first from this repository by
-# build-device-app.sh for tinnox.api_origin in recipe/config/tinnox-common.yaml (README.md
-# section 17); that needs Node 22.18 or later and `npm ci` done at the repository root.
+# Both builds carry the launcher, the trust files and the factory release (README.md section 19):
+# the release tool (scripts/player-release) builds the factory release for tinnox.api_origin in
+# recipe/config/tinnox-common.yaml and TINNOX_FILE_HOST (required: the https base its supervisor
+# downloads releases from), as sequence TINNOX_FACTORY_SEQUENCE (default 1), and bundles the
+# launcher; the trust files, roots.json and keyset.json, come from TINNOX_TRUST_DIR (default
+# trust/ here) and are never made by this script. TINNOX_TRUST_DEVELOPMENT_ROOT (y or n, default
+# n) is the switch tinnox.trust_development_root: y lets a field build trust a development root,
+# and is refused when the roots list none. That needs Node 22.18 or later and `npm ci` done at the
+# repository root.
 #
 # The image and what describes it go to out/<variant>/ here, which git ignores. rpi-image-gen's
 # host tools stay in the Docker volume tinnox-player-image-work (`docker volume rm` frees it).
 # Runs on macOS's own bash 3.2 and needs Docker, and Node with the repository's node_modules for
-# the supervisor and the player; it never asks for sudo.
+# the release tool; it never asks for sudo.
 set -euo pipefail
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 64
 }
 
@@ -105,16 +112,69 @@ if [ "$variant" = test ]; then
 fi
 
 started=$(date +%s)
-# The supervisor and the device player (step 11, README.md section 17.1), from this working tree
-# with the repository's own toolchain, for the API origin of the recipe (17.2). The container
-# gets them read-only with the other inputs, and the layer tinnox-supervisor installs them.
+# The release tool's settings (README.md section 19.1), checked before anything is built.
+repo=$(cd "$here/../.." && pwd)
+file_host=${TINNOX_FILE_HOST:-}
+if [ -z "$file_host" ]; then
+  echo "build.sh: TINNOX_FILE_HOST must name the https base the device downloads releases from (README.md 19.1)" >&2
+  exit 64
+fi
+factory_sequence=${TINNOX_FACTORY_SEQUENCE:-1}
+if ! printf '%s' "$factory_sequence" | grep -Eq '^[1-9][0-9]{0,14}$'; then
+  echo "build.sh: TINNOX_FACTORY_SEQUENCE must be a whole number from 1" >&2
+  exit 64
+fi
+trust=${TINNOX_TRUST_DIR:-$here/trust}
+for f in roots.json keyset.json; do
+  if [ ! -f "$trust/$f" ] || [ -L "$trust/$f" ]; then
+    echo "build.sh: no $f in $trust. The trust files are an input of the build, never made by it:" >&2
+    echo "  set TINNOX_TRUST_DIR to a directory with roots.json and keyset.json (README.md 19.4 and trust/README.md)," >&2
+    echo "  or, for an image that can never take an update, make throwaway ones with make-throwaway-trust.sh" >&2
+    exit 64
+  fi
+done
 api_origin=$(sed -n 's/^  api_origin: *//p' "$here/recipe/config/tinnox-common.yaml")
 if [ "$(printf '%s\n' "$api_origin" | grep -c .)" != 1 ]; then
   echo "build.sh: recipe/config/tinnox-common.yaml must have one tinnox.api_origin line" >&2
   exit 64
 fi
-echo "build.sh: building the supervisor and the device player for $api_origin"
-"$here/build-device-app.sh" "$inputs/app" "$api_origin"
+# The firewall lets the supervisor's user reach TCP 443 and the API origin's port only (README.md
+# 16.5): a file host on another port could never be reached.
+api_port=$(printf '%s\n' "$api_origin" | sed -n 's|^https://[^/:]*:\([0-9][0-9]*\)$|\1|p')
+host_port=$(printf '%s\n' "$file_host" | sed -n 's|^[a-z]*://[^/:]*:\([0-9][0-9]*\)\(/.*\)\{0,1\}$|\1|p')
+if [ -n "$host_port" ] && [ "$host_port" != 443 ] && [ "$host_port" != "${api_port:-443}" ]; then
+  echo "build.sh: TINNOX_FILE_HOST names port $host_port; the device's firewall lets the supervisor reach 443 and the API's port only" >&2
+  exit 64
+fi
+trust_development_root=${TINNOX_TRUST_DEVELOPMENT_ROOT:-n}
+case $trust_development_root in
+  y | n) ;;
+  *)
+    echo "build.sh: TINNOX_TRUST_DEVELOPMENT_ROOT must be y or n" >&2
+    exit 64
+    ;;
+esac
+overrides="$overrides IGconf_tinnox_trust_development_root=$trust_development_root"
+
+# The factory release (the supervisor and the device player as one release tree, unsigned: U1),
+# the launcher and the image check, from this working tree with the repository's own toolchain,
+# for the API origin of the recipe (17.2). The container gets them read-only with the trust files
+# and the other inputs, and the layer tinnox-supervisor installs them (README.md 19.1).
+tool() {
+  (cd "$repo" && node_modules/.bin/tsx scripts/player-release/main.ts "$@")
+}
+app=$inputs/app
+mkdir "$app" "$app/trust"
+echo "build.sh: building the factory release $factory_sequence for $api_origin, files from $file_host"
+tool build --origin "$api_origin" --file-host "$file_host" --sequence "$factory_sequence" --min-sequence 0 \
+  --version "$version" --out "$app/factory"
+tool sign "$app/factory" --unsigned
+tool launcher --out "$app/launcher.mjs"
+tool image-check --out "$app/image-check.mjs"
+cp "$trust/roots.json" "$trust/keyset.json" "$app/trust/"
+# The image check on this machine first, so a wrong trust file stops the build before the image
+# does; the build guard runs it again in the image, on the image's own Node.
+node "$app/image-check.mjs" "$app/trust" "$app/factory" player-device-linux "$api_origin" "$variant" "$trust_development_root"
 overrides="$overrides IGconf_tinnox_app_dir=/run/tinnox-input/app"
 
 echo "build.sh: building the builder image $builder"
@@ -241,12 +301,15 @@ for key in sorted(policy):
       (cd "$units/system" && find . \( -path "*.wants/*" -o -path "*.requires/*" -o -path "*.upholds/*" \) | sed "s|^\./|  |" | sort)
       rm -rf "$units"
       echo
-      # The supervisor and the device player of step 11 (README.md section 17): the files, what
-      # they were built from and for, the unit and its user, the directories on /data, the
-      # watchdog actions of step 12 and the nightly browser restart.
+      # The supervisor and the device player of step 11 (README.md section 17), started by the
+      # launcher of step 15 (section 19): the files, what they were built from and for, the unit
+      # and its user, the directories on /data, the watchdog actions of step 12 and the nightly
+      # browser restart.
       echo "== supervisor"
-      for f in /usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs /usr/lib/tinnox/supervisor/BUILD-INFO \
-               /usr/share/tinnox/player/index.html /usr/lib/systemd/system/tinnox-supervisor.service \
+      for f in /usr/bin/node /opt/tinnox/launcher/launcher.mjs /opt/tinnox/BUILD-INFO /opt/tinnox/trust/roots.json \
+               /opt/tinnox/trust/keyset.json /opt/tinnox/factory/release.json /opt/tinnox/factory/supervisor/main.js \
+               /opt/tinnox/factory/supervisor/release-config.json /opt/tinnox/factory/bundle/index.html \
+               /usr/lib/tinnox/supervisor /usr/share/tinnox/player /usr/lib/systemd/system/tinnox-supervisor.service \
                /etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service \
                /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf \
                /etc/systemd/system/paths.target.wants/tinnox-watchdog-browser.path \
@@ -256,17 +319,20 @@ for key in sorted(policy):
         if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
       done
       echo "nodejs package: $(awk "\$1 == \"nodejs\" { print \$2 }" /out/manifest)"
-      info=$(debugfs -R "cat /usr/lib/tinnox/supervisor/BUILD-INFO" "$root" 2>/dev/null)
+      info=$(debugfs -R "cat /opt/tinnox/BUILD-INFO" "$root" 2>/dev/null)
       printf "%s\n" "$info" | sed -n "/^files:\$/q;s/^/build-info /p" || true
-      mjs_sum=$(debugfs -R "cat /usr/lib/tinnox/supervisor/supervisor.mjs" "$root" 2>/dev/null | sha256sum | cut -d" " -f1)
-      if printf "%s\n" "$info" | grep -qx "$mjs_sum  supervisor/supervisor.mjs"; then
-        echo "supervisor.mjs in the image: the SHA-256 of BUILD-INFO"
-      else
-        echo "supervisor.mjs in the image: differs from BUILD-INFO"
-      fi
-      echo "player $(debugfs -R "cat /usr/share/tinnox/player/index.html" "$root" 2>/dev/null | grep -o "connect-src[^;\"]*" | head -n 1 || true)"
+      printf "%s\n" "$info" | grep -E "^release: " | sed "s/^/build-info /" || true
+      for f in launcher/launcher.mjs trust/roots.json trust/keyset.json; do
+        sum=$(debugfs -R "cat /opt/tinnox/$f" "$root" 2>/dev/null | sha256sum | cut -d" " -f1)
+        if printf "%s\n" "$info" | grep -qx "image: $sum  $f"; then
+          echo "$f in the image: the SHA-256 of BUILD-INFO"
+        else
+          echo "$f in the image: differs from BUILD-INFO"
+        fi
+      done
+      echo "player $(debugfs -R "cat /opt/tinnox/factory/bundle/index.html" "$root" 2>/dev/null | grep -o "connect-src[^;\"]*" | head -n 1 || true)"
       debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service" "$root" 2>/dev/null |
-        grep -E "^(User|Group|Environment|ExecStart|Restart|KillMode|TimeoutStopSec|ProtectSystem|ReadWritePaths|NoNewPrivileges|RestrictAddressFamilies|IPAddressDeny|IPAddressAllow|SocketBindAllow|SocketBindDeny)=" |
+        grep -E "^(User|Group|Environment|EnvironmentFile|PassEnvironment|ExecStart|Restart|RestartSec|StartLimitIntervalSec|KillMode|TimeoutStopSec|ProtectSystem|ReadWritePaths|NoNewPrivileges|RestrictAddressFamilies|IPAddressDeny|IPAddressAllow|SocketBindAllow|SocketBindDeny)=" |
         sed "s|^|tinnox-supervisor.service: |" || true
       debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf" "$root" 2>/dev/null |
         grep -E "^[A-Za-z]+=" | sed "s|^|tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: |" || true
@@ -279,7 +345,7 @@ for key in sorted(policy):
       printf "%s\n" "$passwd" | awk -F: "\$1 == \"tinnox-supervisor\" { print \"user tinnox-supervisor: uid \" \$3 \", home \" \$6 \", shell \" \$7 }"
       sv_groups=$(debugfs -R "cat /etc/group" "$root" 2>/dev/null | awk -F: "\$4 ~ /(^|,)tinnox-supervisor(,|\$)/ { print \$1 }" | tr "\n" " " || true)
       echo "user tinnox-supervisor: other groups: ${sv_groups:-none}"
-      for d in /supervisor /log/supervisor; do
+      for d in /releases /update /player /supervisor /log/supervisor; do
         st=$(debugfs -R "stat $d" "$data" 2>/dev/null)
         mode=$(printf "%s\n" "$st" | sed -n "s/.*Mode: *\([0-7]*\).*/\1/p" | head -n 1)
         owner=$(printf "%s\n" "$st" | sed -n "s/^User: *\([0-9]*\).*/\1/p" | head -n 1)
@@ -291,6 +357,83 @@ for key in sorted(policy):
         debugfs -R "cat /usr/lib/systemd/system/$f/50-tinnox-supervisor.conf" "$root" 2>/dev/null | grep "^SocketBindDeny=" |
           sed "s|^|$(echo "$f" | sed "s/@[0-9]*/@kiosk/"): |" || true
       done
+      echo
+      # The updates of step 15 (README.md section 19): the trust files and the factory release read
+      # from the image file itself, every factory file checked against its manifest here again (the
+      # build guard checked it with the code of the device itself), and the data partition as the launcher
+      # wants it for a rename that survives a power cut (ext4 with a journal, ordered data, barriers).
+      echo "== updates"
+      upd=$(mktemp -d)
+      debugfs -R "rdump /opt/tinnox $upd" "$root" > /dev/null 2>&1
+      origin=$(printf "%s\n" "$info" | sed -n "s/^api_origin: //p")
+      python3 - "$upd/tinnox" "$origin" << "PYEOF" || echo "updates: the files could not be read"
+import hashlib, json, os, sys
+top, origin = sys.argv[1], sys.argv[2]
+def two_lines(path):
+    data = open(path, "rb").read()
+    parts = data.split(b"\n")
+    if len(parts) != 3 or parts[2] != b"":
+        raise SystemExit(path + " is not two lines")
+    return json.loads(parts[0]), json.loads(parts[1]), parts[1]
+roots = json.load(open(os.path.join(top, "trust", "roots.json")))
+development = sum(1 for root in roots["roots"] if root["development"])
+print("trust roots: %d, threshold %d, development roots: %d" % (len(roots["roots"]), roots["threshold"], development))
+envelope, keyset, _ = two_lines(os.path.join(top, "trust", "keyset.json"))
+active = [k for k in keyset["keys"] if k["status"] == "active" and "player-device-linux" in k["products"] and origin in k["environments"]]
+print("trust key set: version %d, %d keys, %d active for player-device-linux and the image origin, %d signatures" % (keyset["version"], len(keyset["keys"]), len(active), len(envelope["signatures"])))
+envelope, manifest, line2 = two_lines(os.path.join(top, "factory", "release.json"))
+print("factory release: product %s, environment %s, sequence %d, %d signatures" % (manifest["product"], manifest["environment"], manifest["sequence"], len(envelope["signatures"])))
+print("factory manifest: %s" % hashlib.sha256(line2).hexdigest())
+listed = {f["path"]: f for f in manifest["files"]}
+found, problems = set(), []
+for base, dirs, files in os.walk(os.path.join(top, "factory")):
+    for name in files:
+        path = os.path.relpath(os.path.join(base, name), os.path.join(top, "factory"))
+        if path == "release.json":
+            continue
+        found.add(path)
+        entry = listed.get(path)
+        data = open(os.path.join(base, name), "rb").read()
+        if entry is None:
+            problems.append("unlisted " + path)
+        elif len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            problems.append("differs " + path)
+problems += ["missing " + path for path in sorted(set(listed) - found)]
+if problems:
+    print("factory tree in the image: " + ", ".join(problems[:5]))
+else:
+    print("factory tree in the image: every file as its manifest says (%d files)" % len(listed))
+PYEOF
+      rm -rf "$upd"
+      # The switch that lets a field image trust a development root (README.md 19.4, RES-110).
+      echo "build switch trust_development_root: $(printf "%s\n" "$info" | sed -n "s/^trust_development_root: //p" | head -n 1)"
+      manifest_sum=$(debugfs -R "cat /opt/tinnox/factory/release.json" "$root" 2>/dev/null | sed -n 2p | tr -d "\n" | sha256sum | cut -d" " -f1)
+      if printf "%s\n" "$info" | grep -qE "^release: sequence [0-9]+, manifest $manifest_sum\$"; then
+        echo "factory manifest in BUILD-INFO: yes"
+      else
+        echo "factory manifest in BUILD-INFO: no"
+      fi
+      data_line=$(debugfs -R "cat /etc/fstab" "$root" 2>/dev/null | awk "\$2 == \"/data\" { print \$3 \" \" \$4 }")
+      echo "data mount: ${data_line:-none}"
+      data_stats=$(debugfs -R stats "$data" 2>/dev/null)
+      features=$(printf "%s\n" "$data_stats" | sed -n "s/^Filesystem features: *//p")
+      defaults=$(printf "%s\n" "$data_stats" | sed -n "s/^Default mount options: *//p")
+      echo "data file system features: $features"
+      echo "data file system default mount options: $defaults"
+      # What the launcher looks for at every start (apps/player-supervisor/src/launcher/disk.ts):
+      # ext4, no data=writeback, no nobarrier or barrier=0; and a journal, without fast_commit,
+      # whose fsync of a file does not cover the rename around it.
+      unsafe=""
+      case " ${data_line%% *} " in " ext4 ") ;; *) unsafe="$unsafe not-ext4" ;; esac
+      case ",${data_line#* }," in *,data=writeback,* | *,nobarrier,* | *,barrier=0,*) unsafe="$unsafe options" ;; esac
+      case " $defaults " in *" journal_data_writeback "* | *" nobarrier "*) unsafe="$unsafe defaults" ;; esac
+      case " $features " in *" has_journal "*) ;; *) unsafe="$unsafe no-journal" ;; esac
+      case " $features " in *" fast_commit "*) unsafe="$unsafe fast_commit" ;; esac
+      if [ -z "$unsafe" ]; then
+        echo "data partition for the launcher: safe (ext4 with a journal, ordered data, barriers on, no fast_commit)"
+      else
+        echo "data partition for the launcher: unsafe ($unsafe )"
+      fi
       echo
       # The directories on /data (README.md section 14.8): made by tinnox-data-dirs.service on the
       # mounted /data at every boot, which the units that use them require; none by
@@ -445,6 +588,15 @@ for key in sorted(policy):
         grep -E "^[A-Za-z]+=" | sed "s|^|user@kiosk.service.d/50-tinnox-sandbox.conf: |"
       echo "firewall (/etc/nftables.conf, every line but comments and blank lines):"
       debugfs -R "cat /etc/nftables.conf" "$root" 2>/dev/null | sed -e "s/#.*//" -e "s/^[[:space:]]*//" -e "s/[[:space:]]*\$//" | grep -v "^\$" | sed "s/^/  /" || echo "  none"
+      # What the user tinnox-supervisor may send (README.md 16.5 and 19.2): the output chain for uid 942.
+      fw=$(debugfs -R "cat /etc/nftables.conf" "$root" 2>/dev/null | sed -e "s/#.*//" -e "s/^[[:space:]]*//" -e "s/[[:space:]]*\$//" | grep -v "^\$" || true)
+      fw_port=$(printf "%s\n" "$fw" | sed -n "s/^define tinnox_api_port = //p")
+      if printf "%s\n" "$fw" | grep -qx "meta skuid 942 jump supervisor_out" &&
+        printf "%s\n" "$fw" | tr "\n" "|" | grep -qF "|chain supervisor_out {|oif lo accept|udp dport 53 accept|tcp dport 53 accept|tcp dport 443 accept|tcp dport \$tinnox_api_port accept|counter drop|}|"; then
+        echo "firewall out for tinnox-supervisor (uid 942): loopback, port 53, TCP 443 and the API port ${fw_port:-none}; the rest dropped and counted"
+      else
+        echo "firewall out for tinnox-supervisor (uid 942): not as reviewed"
+      fi
       echo "firewall additions (/etc/tinnox/nftables.d):"
       adds=$(mktemp -d)
       debugfs -R "rdump /etc/tinnox $adds" "$root" > /dev/null 2>&1

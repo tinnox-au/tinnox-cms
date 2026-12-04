@@ -1,56 +1,80 @@
 [Unit]
-Description=TINNOX player supervisor: the loopback page, the state, the media and the watchdog
-Documentation=file:/usr/lib/tinnox/supervisor/BUILD-INFO
-# Step 11 (infra/player-image/README.md, section 17). The supervisor serves the player bundle and
-# its own interface on 127.0.0.1:7421 only, and keeps the state file and the media files on /data
-# (apps/player-supervisor/README.md). It starts before the kiosk; the browser waits until the port
-# answers (kiosk-browser) and the page retries its storage every five seconds, so the kiosk does
-# not require it: a supervisor restart never restarts the browser, and the reverse.
+Description=TINNOX player supervisor, started by the launcher: the loopback page, the state, the media, the watchdog and the updates
+Documentation=file:/opt/tinnox/BUILD-INFO
+# Steps 11 and 15 (infra/player-image/README.md, sections 17 and 19). The unit starts the launcher,
+# which is frozen into the image: it picks the release to run (an installed one under
+# /data/releases, else the factory release in /opt/tinnox/factory), checks it whole, and starts that
+# release's supervisor as its child, which serves the player on 127.0.0.1:7421 only and keeps the
+# state file and the media files in /data/player (apps/player-supervisor/README.md). It starts
+# before the kiosk; the browser waits until the port answers (kiosk-browser) and the page retries
+# its storage every five seconds, so the kiosk does not require it: a supervisor restart never
+# restarts the browser, and the reverse.
 # Its directories on /data are made by tinnox-data-dirs.service once /data is mounted (README.md
 # section 14, the fault found on the Pi on 3 December 2026). Wanted, not required, as the kiosk's
 # units: one failing data-dirs.d line must not stop the supervisor and its watchdog.
-RequiresMountsFor=/data /data/supervisor /data/log/supervisor
+RequiresMountsFor=/data /data/releases /data/update /data/player
 Wants=tinnox-data-dirs.service
 After=tinnox-data-dirs.service
 Before=tinnox-compositor.service tinnox-browser.service
-# Never give up, as the kiosk units: a supervisor that keeps failing is tried again every 5 s.
+# Never give up, as the kiosk units: a launcher that keeps failing is tried again every 5 s. The
+# launcher itself never exits for a fault of the device (it falls back to the factory release and
+# spaces its child's starts from 2 to 60 s), so this is for a fault of the launcher (README.md 19.2).
 StartLimitIntervalSec=0
 
 [Service]
 Type=simple
 User=tinnox-supervisor
 Group=tinnox-supervisor
-# The port and the address of the device origin. The API's PLAYER_DEVICE_ORIGIN must name the same
-# port (http://127.0.0.1:7421, finding B-6), and the kiosk's address in /data/tinnox/player.conf
-# too. The supervisor refuses any host but 127.0.0.1.
+# The launcher's settings (apps/player-supervisor/src/launcher/config.ts). The environment is the
+# device's API origin; customize10-supervisor writes it from tinnox.api_origin. No test limits:
+# the build refuses the launcher's test limits anywhere in the image (RES-111).
+Environment=TINNOX_LAUNCHER_DATA_ROOT=/data
+Environment=TINNOX_LAUNCHER_TRUST_DIR=/opt/tinnox/trust
+Environment=TINNOX_LAUNCHER_FACTORY_DIR=/opt/tinnox/factory
+Environment=TINNOX_LAUNCHER_PRODUCT=player-device-linux
+Environment=TINNOX_LAUNCHER_ENVIRONMENT=@TINNOX_API_ORIGIN@
+# What the launcher passes on to the supervisor. It sets the data directory (/data/player) and the
+# bundle directory (the release's bundle/) itself. The port and the address of the device origin:
+# the API's PLAYER_DEVICE_ORIGIN must name the same port (http://127.0.0.1:7421, finding B-6), and
+# the kiosk's address in /data/tinnox/player.conf too. The supervisor refuses any host but
+# 127.0.0.1. The media reserve is step 11's 1 GiB and the 256 MiB the update files may take
+# (three releases, a download and a staging tree; design section 2): 1280 MiB.
 Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1
 Environment=TINNOX_SUPERVISOR_PORT=7421
-Environment=TINNOX_SUPERVISOR_BUNDLE_DIR=/usr/share/tinnox/player
-Environment=TINNOX_SUPERVISOR_DATA_DIR=/data/supervisor
-Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/log/supervisor
+Environment=TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES=1342177280
+Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/player/log
 # The watchdog's restart commands are in tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
 # (step 12); without that drop-in the watchdog only logs what it would have done.
-ExecStart=/usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs
+ExecStart=/usr/bin/node /opt/tinnox/launcher/launcher.mjs
 Restart=always
 RestartSec=5
-# One supervisor per data directory (finding R7-5). systemd runs one instance of a unit: a restart,
-# by Restart= or by hand, starts the new process only once every process of the old one has exited,
-# so the state writes that finish after the port is released never meet a second supervisor. The
-# supervisor stops within about ten seconds (open requests five, its log five); after 20 s systemd
-# kills what is left, and the state file is then the old state or the new one (its atomic write).
-KillMode=control-group
-TimeoutStopSec=20
+# The stop signal goes to the launcher only, which stops its child and records a trial that was
+# running as stopped (a deferral), never as failed: with control-group, systemd would signal the
+# child too, and a child's end seen before the launcher's own signal reads as a failed trial
+# (docs/linux-player-update-design.md, section 13). One launcher per data directory (R7-5):
+# systemd runs one instance of a unit, and a restart starts the new process only once every process
+# of the old one has exited, children included. The launcher gives its child 10 s after SIGTERM,
+# then SIGKILL and 10 s more; after 30 s systemd kills what is left, and every file is then the old
+# state or the new one (their atomic writes).
+KillMode=mixed
+TimeoutStopSec=30
 # Chromium is the first to go when memory runs out, not the watchdog.
 OOMScoreAdjust=-500
 UMask=0077
 
-# Sandboxing. The supervisor touches no hardware and reaches nothing but the loopback interface,
-# so these are safe without a device to try them on (README.md section 17.3).
+# Sandboxing. The supervisor touches no hardware; it listens on the loopback interface only, and
+# since step 15 it makes outbound HTTPS requests to the API and the file host (README.md 19.2).
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
 ProtectSystem=strict
-ReadWritePaths=/data/supervisor /data/log/supervisor
+# One writable mount for all of /data, never one entry per directory: systemd makes each entry a
+# mount of its own, and the kernel refuses a hard link or a rename between two mounts (EXDEV), even
+# of one file system. Staging links every file of /data/update/download into /data/releases (D3),
+# so separate entries would make every update fail (review of piece 12, C1; the build refuses them,
+# README.md 19.2). The modes keep this user to its own three directories: /data is root's 0755,
+# and nothing else on it is this user's or writable by it (the build checks the image's /data).
+ReadWritePaths=/data
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
@@ -69,17 +93,20 @@ KeyringMode=private
 RemoveIPC=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-# AF_UNIX for the journal and the pipes to a restart command; AF_INET for 127.0.0.1.
-RestrictAddressFamilies=AF_UNIX AF_INET
-# Loopback only, whatever the process tries: packets to or from any other address are dropped
-# (a cgroup filter, independent of the firewall, which fails open), and a bind() is allowed on
-# TCP port 7421 only.
-IPAddressDeny=any
-IPAddressAllow=localhost
+# AF_UNIX for the journal and the pipes to a restart command; AF_INET for 127.0.0.1, the API and
+# the file host; AF_INET6 for an API or file host reached over IPv6.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# A bind() is allowed on TCP port 7421 only, whatever the process tries. Until step 15 the unit
+# also dropped every packet to or from an address other than loopback (IPAddressDeny=any): the
+# updater must reach the API and the file host, so that filter is gone (RES-113). The listener
+# stays loopback-only by the supervisor's own bind address and, while the firewall is loaded, by
+# its input chain; the firewall's output chain lets this user send only on the loopback interface,
+# to port 53 (names) and to TCP 443 or the API's port (README.md 16.5, 17.3 and 19.2).
 SocketBindAllow=ipv4:tcp:7421
 SocketBindDeny=any
 # Left out: MemoryDenyWriteExecute= (V8's compiler writes code), PrivateNetwork= (the browser must
-# reach the loopback port), PrivateUsers= (the files on /data belong to this user).
+# reach the loopback port, and the updater the network), PrivateUsers= (the files on /data belong
+# to this user).
 
 [Install]
 WantedBy=multi-user.target

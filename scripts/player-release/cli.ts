@@ -5,6 +5,7 @@ import { delimiter } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildRelease, IMAGE_NODE, PRODUCT } from './build.ts';
 import { ToolError, writeNewFile } from './common.ts';
+import { buildImageCheck, buildLauncher } from './image.ts';
 import { generateKeyFile, readKeyFiles } from './keys.ts';
 import { publishKeySet, publishRelease } from './publish.ts';
 import { signRelease } from './sign.ts';
@@ -42,7 +43,14 @@ export const USAGE = `npm run player-release -- <command> [options]
       tree, and prints the public key and its key id.
 
   publish --base <dir> [--tree <signed tree>]... [--keyset <key set>]... [--product <name>]
-      Copies signed releases and key sets into the file host's layout under <base>.`;
+      Copies signed releases and key sets into the file host's layout under <base>.
+
+  launcher --out <new file>
+      Bundles the launcher into one file for the device image's Node; it may load Node 20.19's
+      built-ins and nothing else (infra/player-image/README.md section 19).
+
+  image-check --out <new file>
+      Bundles the image build's check of its trust files and factory release, the same way.`;
 
 type Env = Readonly<Record<string, string | undefined>>;
 
@@ -202,6 +210,16 @@ async function publish(args: string[], out: (line: string) => void): Promise<voi
   }
 }
 
+async function bundled(
+  args: string[],
+  out: (line: string) => void,
+  what: string,
+  make: (file: string) => Promise<string>,
+): Promise<void> {
+  const { values } = parseArgs({ args, options: { out: { type: 'string' } } });
+  out(`wrote the ${what} to ${await make(required(values.out, 'out'))}`);
+}
+
 /** Runs one command. Returns the exit code; a refusal is printed as one line on `err`. */
 export async function run(
   argv: readonly string[],
@@ -229,6 +247,12 @@ export async function run(
         break;
       case 'publish':
         await publish(args, out);
+        break;
+      case 'launcher':
+        await bundled(args, out, 'launcher', buildLauncher);
+        break;
+      case 'image-check':
+        await bundled(args, out, 'image check', buildImageCheck);
         break;
       default:
         err(USAGE);

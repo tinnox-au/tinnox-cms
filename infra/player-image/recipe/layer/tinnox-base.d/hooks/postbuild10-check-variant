@@ -246,7 +246,7 @@ early=$(grep -rlsE '^[^#]*[[:space:]]/data([/[:space:]]|$)' "$fs/etc/tmpfiles.d"
 [[ -z $early ]] || fail "systemd-tmpfiles-setup would make something under /data, perhaps before it is mounted: ${early//$fs/}"
 declare -A data_needs=([tinnox-compositor]='/data/kiosk /data/tinnox' [tinnox-browser]='/data/kiosk /data/tinnox')
 [[ ! -f $fs/usr/lib/systemd/system/tinnox-supervisor.service ]] ||
-   data_needs[tinnox-supervisor]='/data/supervisor /data/log/supervisor'
+   data_needs[tinnox-supervisor]='/data/releases /data/update /data/player'
 [[ ! -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]] ||
    data_needs[tinnox-journal-and-clock]='/data/log/journal /data/system/timesync'
 for unit in "${!data_needs[@]}"; do
@@ -469,8 +469,12 @@ if on tinnox_hardening_firewall; then
    cmp -s "$fs/etc/nftables.conf" "$fs/usr/share/tinnox/nftables.conf" || fail "/etc/nftables.conf is not the TINNOX rule set"
    [[ -L $fs/etc/systemd/system/sysinit.target.wants/nftables.service ]] || fail "nftables.service is not enabled"
    # Its rule lines are exactly these (README.md 16.5), comments and blank lines aside; on the test
-   # build the one added file holds exactly SSH and mDNS, on the field build there is none.
+   # build the one added file holds exactly SSH and mDNS, on the field build there is none. The
+   # supervisor's user sends only on loopback, to port 53 and to TCP 443 or the API origin's port
+   # (19.2, RES-113).
+   api_port=$(sed -n 's|^https://[^/:]*:\([0-9][0-9]*\)$|\1|p' <<< "$IGconf_tinnox_api_origin")
    expected='flush ruleset
+define tinnox_api_port = '"${api_port:-443}"'
 table inet tinnox {
 chain input {
 type filter hook input priority filter; policy drop;
@@ -490,6 +494,15 @@ type filter hook forward priority filter; policy drop;
 }
 chain output {
 type filter hook output priority filter; policy accept;
+meta skuid 942 jump supervisor_out
+}
+chain supervisor_out {
+oif lo accept
+udp dport 53 accept
+tcp dport 53 accept
+tcp dport 443 accept
+tcp dport $tinnox_api_port accept
+counter drop
 }
 }
 include "/etc/tinnox/nftables.d/*.nft"'
@@ -642,7 +655,7 @@ esac
 # built the image: a CI runner checks the recipe out as its own user and group-writable, and an
 # overlay file copied as it is would be another user's in the image (seen on GitHub's runner on
 # 4 December 2026; build.sh now hands rpi-image-gen a root-owned copy of the recipe).
-foreign=$(find "$fs/usr/lib/tinnox" "$fs/usr/libexec/tinnox" "$fs/usr/share/tinnox" \
+foreign=$(find "$fs/usr/lib/tinnox" "$fs/usr/libexec/tinnox" "$fs/usr/share/tinnox" "$fs/opt/tinnox" \
    "$fs/usr/lib/systemd" "$fs/usr/lib/udev/rules.d" "$fs/usr/lib/NetworkManager" \
    "$fs/usr/lib/sysctl.d" "$fs/usr/lib/tmpfiles.d" "$fs/etc/chromium" "$fs/etc/pam.d" \
    "$fs/etc/systemd" "$fs/etc/nftables.conf" \

@@ -2,13 +2,14 @@
 # X-Env-Layer-Name: tinnox-supervisor
 # X-Env-Layer-Category: app
 # X-Env-Layer-Desc: The player supervisor and the device player (step 11
-#  of the Linux player plan, README.md section 17): Debian's Node, the
-#  supervisor bundled into one file and the device build of the player,
-#  both built by build.sh from this repository, a system user of its own,
-#  its unit on 127.0.0.1:7421 before the kiosk, its directories on /data,
-#  the kiosk's address allowlist, the nightly browser restart, and the
-#  watchdog's two actions (step 12) through root's path units. Both builds
-#  of L4 use it.
+#  of the Linux player plan, README.md section 17) and their updates (step
+#  15, section 19): Debian's Node; the launcher, the trust files and the
+#  factory release (the supervisor and the device build of the player in
+#  one release tree), all built by build.sh from this repository; a system
+#  user of its own; its unit, which starts the launcher, on 127.0.0.1:7421
+#  before the kiosk; its directories on /data; the kiosk's address
+#  allowlist, the nightly browser restart, and the watchdog's two actions
+#  (step 12) through root's path units. Both builds of L4 use it.
 # X-Env-Layer-Version: 1.0.0
 # X-Env-Layer-Requires: tinnox-base,tinnox-kiosk
 #
@@ -24,8 +25,10 @@
 #
 # X-Env-Var-app_dir:
 # X-Env-Var-app_dir-Desc: Where build.sh hands in, inside the build
-#  container, what build-device-app.sh built: supervisor/, player/ and
-#  BUILD-INFO. Set by build.sh, not in a configuration file.
+#  container, what it built and was given: factory/ and factory.BUILD-INFO
+#  (the release tool's build), launcher.mjs and image-check.mjs (its
+#  launcher and image-check), and trust/ (roots.json and keyset.json, from
+#  TINNOX_TRUST_DIR). Set by build.sh, not in a configuration file.
 # X-Env-Var-app_dir-Required: y
 # X-Env-Var-app_dir-Valid: dir
 # X-Env-Var-app_dir-Set: y
@@ -52,6 +55,17 @@
 # X-Env-Var-browser_nightly_restart-Required: n
 # X-Env-Var-browser_nightly_restart-Valid: bool
 # X-Env-Var-browser_nightly_restart-Set: y
+#
+# X-Env-Var-trust_development_root: n
+# X-Env-Var-trust_development_root-Desc: A field build may trust a
+#  development root (RES-110): the pilot's images, until the hardware
+#  roots exist (README.md 19.4). The image check refuses y when the trust
+#  files list no development root, and a field build refuses a development
+#  root unless it is y. The inspection and the release notes say so.
+#  build.sh sets it from TINNOX_TRUST_DEVELOPMENT_ROOT.
+# X-Env-Var-trust_development_root-Required: n
+# X-Env-Var-trust_development_root-Valid: bool
+# X-Env-Var-trust_development_root-Set: y
 # METAEND
 ---
 mmdebstrap:
@@ -61,8 +75,9 @@ mmdebstrap:
     - nodejs
   customize-hooks:
     # The supervisor's own system user: no password, no login shell, no home, no group but its
-    # own, and not the kiosk's. It owns /data/supervisor and /data/log/supervisor (mode 0700), so
-    # the kiosk user cannot read the state file or the media.
+    # own, and not the kiosk's. It owns /data/releases, /data/update and /data/player (mode 0700),
+    # so the kiosk user cannot read the state file or the media. The launcher runs as this user
+    # too (U11 of docs/linux-player-update-design.md).
     # Its number is fixed (942, user and group), so the files on /data stay its own whatever
     # else a later image installs (README.md 17.3); the build fails if 942 is taken.
     - chroot "$1" groupadd --system --gid 942 tinnox-supervisor

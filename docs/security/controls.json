@@ -2389,7 +2389,7 @@
       "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-03 by step 11 of docs/linux-player-build-plan.md (section 7, finding R6-3, deferred to step 11 to be recorded); not accepted by anyone yet",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:191",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:305",
       "controls": [
         "B6"
       ],
@@ -2471,11 +2471,11 @@
       "findings": [
         "RES-110"
       ],
-      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build check that refuses a development root in a field image is piece 12 of the update design, not built; nothing yet keeps such an image out of the field.",
+      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything.",
       "owner": "Michael",
-      "acceptedBy": "recorded in DEC-39 (pull request 90, open when this was written) as a refinement of U2 agreed with Michael on 2026-12-04; the build check it relies on is not built",
+      "acceptedBy": "recorded in DEC-39 (pull request 90, open when this was written) as a refinement of U2 agreed with Michael on 2026-12-04; the build check it relies on is built (piece 12 of step 15, 2026-12-05), and its switch for the pilot's field images was added by that piece's fix round, which no record shows Michael accepted",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:412",
+      "source": "scripts/player-release/image-check.ts:74",
       "controls": [
         "B19.1"
       ],
@@ -2488,11 +2488,11 @@
       "findings": [
         "RES-111"
       ],
-      "reason": "On an image whose roots hold a development root (every pilot image, RES-110), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and a healthy window shorter than the design's also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it; piece 12 is to refuse the variable in every built image (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
+      "reason": "On an image whose roots hold a development root (every pilot image, RES-110), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and a healthy window shorter than the design's also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it, and every image build refuses the variable in the unit, its drop-ins, the manager's environment and the kernel command line (infra/player-image/README.md 19.7), so it is left to whoever can write the root (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
       "owner": "Michael",
       "acceptedBy": "left open by the review of pieces 1 to 3 of step 15 (2026-12-04) for piece 12: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:413",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:273",
       "controls": [
         "B19.1"
       ],
@@ -2511,6 +2511,24 @@
       "acceptedOn": "2026-12-05",
       "source": "docs/linux-player-update-design.md:414",
       "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-113"
+      ],
+      "reason": "Since step 15 the Linux device's supervisor unit no longer drops packets to or from addresses other than loopback (IPAddressDeny=any with IPAddressAllow=localhost, which step 11 showed in QEMU to keep a supervisor bound to every address off the network), because the updater must reach the API and the file host. A supervisor that binds 0.0.0.0:7421 (its bind address is code in an updatable release since step 15) is kept off the network only by the firewall's input chain, which fails open when its rules do not load (infra/player-image/README.md 16.12): the bind filter limits the port, not the address, and the martian filter drops only packets addressed to 127.0.0.0/8. Outbound, the firewall's output chain limits the supervisor's user (uid 942) to the loopback interface, port 53 and TCP 443 or the API origin's port, so a supervisor that was taken over can still reach any host on those ports, and anything while the firewall is not loaded. A separate fetcher frozen into the image, with the supervisor back under the packet filter, would close the first two (M1 of the review of piece 12 of step 15).",
+      "owner": "Michael",
+      "acceptedBy": "left open by the fix round of piece 12 of step 15 (2026-12-05), which narrowed the egress and recorded the rest: no record shows that anyone accepted it",
+      "acceptedOn": "2026-12-05",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-supervisor.service:101",
+      "controls": [
+        "B6"
+      ],
+      "threats": [
+        "T8",
         "T18"
       ],
       "reviewBy": "2027-03-04"
