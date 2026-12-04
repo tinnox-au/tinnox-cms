@@ -3,16 +3,22 @@
 // Everything the supervisor keeps on /data is described below as plain data, and a SHA-256 of each
 // description is pinned. A release names the level it writes (state-level.ts); a rollback is safe
 // only while that number means the same bytes. So a change to a stored record, the state file's
-// format, the media layout, the ladder file or a file of the update directory fails here until the
-// level is raised and the pin is updated in the same change.
+// format, the media layout, the ladder file, a file of the update directory or a release
+// directory's name fails here until the level is raised and the new levels get their own pins in
+// the same change. The notes (request.json, verdict.json) are pinned with them: the launcher that
+// reads them never updates.
 //
 // What this does not see: a change of how a format is read or written that leaves the bytes of the
 // samples below and the schemas as they are (for example a new rule inside a hand-written reader
 // such as parseWindow on an input the samples do not use). Add the sample when you change one.
+// The JSON Schema of a record leaves out every refinement (zod's `.refine`, `.superRefine` and
+// `.transform`), and the manifest's checks are all refinements: so each stored schema is also run
+// over fixed records, one manifest of each version and a near miss for each refinement, and what
+// it answers is pinned (`recordProbes`). A new refinement needs its near miss here.
 import { createHash } from 'node:crypto';
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   ActiveVersionSchema,
   ClockRecordSchema,
@@ -28,6 +34,7 @@ import {
   contractManifest,
   contractPairing,
   contractRegistration,
+  contractScheduledManifest,
   contractStaging,
 } from '@tinnox/player-state/testing';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -42,25 +49,61 @@ import {
   LADDER_DIR_NAME,
   LADDER_FILE,
 } from '../watchdog-store.ts';
-import { ATTEMPT_FILE, parseWindow, WINDOW_FILE, writeLastAttempt } from './schedule.ts';
+import { realFileOps } from './fs-ops.ts';
+import { KEYSET_FILE } from './keyset.ts';
+import {
+  encodeRequest,
+  encodeVerdict,
+  readRequestBody,
+  readVerdictBody,
+  REQUEST_FILE,
+  VERDICT_FILE,
+} from './notes.ts';
+import { releaseDirectoryName } from './release.ts';
+import {
+  ATTEMPT_FILE,
+  BEFORE_TRIAL_FILE,
+  parseWindow,
+  WINDOW_FILE,
+  writeLastAttempt,
+} from './schedule.ts';
 import { encodeRecordFile } from './selection-files.ts';
-import { PART_SUFFIX, SYNCED_SUFFIX, updatePaths } from './stage.ts';
+import { FACTORY, releaseId, sequenceOfId, type Baseline, type Verdict } from './selection.ts';
+import {
+  fetchFile,
+  PART_SUFFIX,
+  STAGING_PREFIX,
+  SYNCED_SUFFIX,
+  TRASH_PREFIX,
+  updatePaths,
+  type FileSource,
+} from './stage.ts';
 import { STATE_READS, STATE_WRITES } from './state-level.ts';
 
 /**
- * The pinned fingerprints, for state level 1. Change one only with a new level in state-level.ts:
- * a format change takes two releases (the first reads the new level and still writes the old one).
+ * The pinned fingerprints, by the levels a release writes and reads (state-level.ts). An entry is
+ * never edited once a release with those levels has shipped: a format change takes two releases
+ * (the first reads the new level and still writes the old one), and each gets its own entry here,
+ * so a change that edits an existing entry stands out in review.
  */
-const PINNED_LEVEL = 1;
-const PINS: Readonly<Record<string, string>> = {
-  records: '8eba9e42d8929c9f4176791bf7ae894384e70f6a50092df632278dcea8f0d6d5',
-  stateFile: 'fc7a5a3863d51397e0efc780ee91e0e93bbc76588a227cfe5b1bb358241c3b7f',
-  media: 'f7cadbbe3a438eb9bde5cf6d70988d3813278f6a0404b6b00c2a8bbfb02eec86',
-  ladder: 'a6396bd9fe0ebb8abb6663eaec9674b637eb7d64b28f6822d44381714e5da012',
-  attempt: '68eef9d5c686a4c05436ef6b8eb417bfdd0c6856bbb3722dc094fb6bd3c5ed1a',
-  downloadLayout: '5dbca22538ed9a1cff324cdadc53b4f961866d901cdc511ad4c1ad9c760299f3',
-  windowFormat: '76d235f43c11c91e744bb50bb60046f080ccbde69b48fddcaf611d793c522afd',
+const PINS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  'writes 1, reads 1': {
+    records: '8eba9e42d8929c9f4176791bf7ae894384e70f6a50092df632278dcea8f0d6d5',
+    recordProbes: 'b586572cea4cfc9885a21823d4021a9a38ae7498c92f40dc18dcf856fb16d33f',
+    stateFile: '154f8ed30c36fa820de076d76259907eef0f31cf6e585b78ed1c12fd0c3db906',
+    media: 'f7cadbbe3a438eb9bde5cf6d70988d3813278f6a0404b6b00c2a8bbfb02eec86',
+    ladder: 'a6396bd9fe0ebb8abb6663eaec9674b637eb7d64b28f6822d44381714e5da012',
+    attempt: '68eef9d5c686a4c05436ef6b8eb417bfdd0c6856bbb3722dc094fb6bd3c5ed1a',
+    downloadLayout: '2e4dfcb35aca88b04b1b6c21672d6cc746f1ddcffef7c061bf32289cda1a2b39',
+    releaseNames: '5867f33f373c8994bc902c10757eddd6628f7ea012f226e899420d8249c9ff12',
+    notes: '3b8cc751e483c587c2c65fb56ceefc6856cd77da8e81cd8e8ed5133a4fb210d4',
+    windowFormat: '76d235f43c11c91e744bb50bb60046f080ccbde69b48fddcaf611d793c522afd',
+  },
 };
+
+/** The key of PINS for a release that writes `writes` and reads `reads`. */
+const levelsOf = (writes: number, reads: readonly number[]): string =>
+  `writes ${writes}, reads ${[...reads].sort((a, b) => a - b).join(' ')}`;
 
 /** JSON with every object's keys sorted, so a description has one text. */
 function stable(value: unknown): string {
@@ -99,12 +142,22 @@ async function tree(root: string, below = ''): Promise<string[]> {
   return found;
 }
 
-/** The names of the records the state file holds once every kind of record has been written. */
-async function recordNames(): Promise<string[]> {
+/** Quotes, a backslash, a control character and line separators: the state file's escaping. */
+const ESCAPED_NAME = 'Foyer "Nord" \\ – \u0007\u2028\u2029 大堂';
+
+/**
+ * The state file once every kind of record has been written through the store: the names of its
+ * records, and its bytes.
+ */
+async function writtenStateFile(): Promise<{ names: string[]; bytes: string }> {
   const directory = await makeStateDirectory();
   try {
     const store = await directory.open();
-    await store.replaceRegistration(contractRegistration());
+    const registration = contractRegistration();
+    await store.replaceRegistration({
+      ...registration,
+      display: { ...registration.display, name: ESCAPED_NAME },
+    });
     await store.activate(
       contractRegistration().registrationId,
       contractManifest(1),
@@ -116,7 +169,10 @@ async function recordNames(): Promise<string[]> {
     await store.putClock(contractClock());
     await store.nextHeartbeatSeq(1_800_000_000_000);
     await store.close();
-    return Object.keys((await directory.recordsOnDisk()) ?? {}).sort();
+    return {
+      names: Object.keys((await directory.recordsOnDisk()) ?? {}).sort(),
+      bytes: (await readFile(join(directory.dir, STATE_FILE))).toString('utf8'),
+    };
   } finally {
     await directory.remove();
   }
@@ -133,7 +189,7 @@ async function describeRecords(): Promise<unknown> {
     clock: ClockRecordSchema,
   };
   return {
-    names: await recordNames(),
+    names: (await writtenStateFile()).names,
     schemas: Object.fromEntries(
       Object.entries(schemas).map(([name, schema]) => [
         name,
@@ -143,12 +199,203 @@ async function describeRecords(): Promise<unknown> {
   };
 }
 
-/** The state file's header (format name and version) and its file names, from the encoder. */
-function describeStateFile(): unknown {
-  const bytes = encodeStateFile({}).toString('utf8');
+// ---------------------------------------------------------------------------------------------
+// The refinements of the stored records, by probe.
+
+type Probe = readonly [name: string, value: unknown];
+
+const APP_ID = 'e5f6a7b8-0000-4000-8000-000000000001';
+const textApp = (heading: string, body: string) => ({
+  kind: 'app',
+  appId: APP_ID,
+  durationMs: 10_000,
+  content: {
+    type: 'text',
+    settings: { heading, body, textColour: '#ffffff', backgroundColour: '#000000' },
+  },
+});
+const HOURS = [{ start: '09:00', end: '17:00' }, null, null, null, null, null, null];
+
+/** One manifest of each version, from the contract fixtures; every one the schema takes. */
+type Fields = Record<string, unknown>;
+
+function manifestsByVersion(): Readonly<Record<'v1' | 'v2' | 'v3' | 'v4' | 'v5', Fields>> {
+  const v1: Record<string, unknown> = { ...contractManifest(1) };
+  const v4: Record<string, unknown> = { ...contractScheduledManifest(1) };
+  const { schedule: _schedule, ...v4Body } = v4;
+  const windowed = (v4['assets'] as Record<string, unknown>[]).map((asset, index) =>
+    index === 0
+      ? { ...asset, availableFrom: '2026-12-01T09:00', availableUntil: '2026-12-31T17:00' }
+      : asset,
+  );
+  const v2 = { ...v4Body, schemaVersion: 2, workingHours: HOURS, assets: windowed.slice(0, 1) };
+  const v3 = { ...v2, schemaVersion: 3, assets: [...windowed.slice(0, 1), textApp('Menu', '')] };
+  const v5 = {
+    ...v4Body,
+    schemaVersion: 5,
+    zones: [
+      {
+        rect: { x: 0, y: 0, width: 1920, height: 880 },
+        count: 1,
+        transition: 'cut',
+        shuffle: false,
+      },
+      {
+        rect: { x: 0, y: 880, width: 1920, height: 200 },
+        count: 1,
+        transition: 'fade',
+        shuffle: true,
+      },
+    ],
+  };
+  return { v1, v2, v3, v4, v5 };
+}
+
+/** For each refinement a manifest passes through, a record that only it refuses. */
+function manifestNearMisses(): Probe[] {
+  const { v1, v2, v3, v4, v5 } = manifestsByVersion();
+  const at = <T extends Record<string, unknown>>(base: T, changes: Record<string, unknown>) => ({
+    ...base,
+    ...changes,
+  });
+  const assets1 = v1['assets'] as Record<string, unknown>[];
+  const asset2 = (v2['assets'] as Record<string, unknown>[])[0] ?? {};
+  const schedule = v4['schedule'] as { playlists: unknown[]; events: Record<string, unknown>[] };
+  const event = schedule.events[0] ?? {};
+  const withEvent = (changes: Record<string, unknown>) =>
+    at(v4, { schedule: { ...schedule, events: [{ ...event, ...changes }] } });
+  const zones = v5['zones'] as Record<string, unknown>[];
+  const [main, band] = zones;
+  return [
+    [
+      'v1 content rectangle past the canvas',
+      at(v1, { contentRect: { x: 10, y: 0, width: 1920, height: 1080 } }),
+    ],
+    [
+      'v1 repeated asset with other bytes',
+      at(v1, { assets: [...assets1, { ...assets1[0], bytes: 1 }] }),
+    ],
+    [
+      'v2 window that ends before it starts',
+      at(v2, {
+        assets: [
+          { ...asset2, availableFrom: '2026-12-31T17:00', availableUntil: '2026-12-01T09:00' },
+        ],
+      }),
+    ],
+    [
+      'v2 date that does not exist',
+      at(v2, { assets: [{ ...asset2, availableFrom: '2026-02-30T09:00' }] }),
+    ],
+    [
+      'v2 working day that ends before it starts',
+      at(v2, { workingHours: [{ start: '17:00', end: '09:00' }, ...HOURS.slice(1)] }),
+    ],
+    ['v2 no working day open', at(v2, { workingHours: HOURS.map(() => null) })],
+    ['v3 text app with neither heading nor message', at(v3, { assets: [textApp('', '')] })],
+    ['v3 text app trimmed', at(v3, { assets: [textApp(' Menu ', '')] })],
+    ['v4 event on no day', withEvent({ days: [false, false, false, false, false, false, false] })],
+    ['v4 event starting at 24:00', withEvent({ start: '24:00' })],
+    ['v4 event ending at 00:00', withEvent({ end: '00:00' })],
+    ['v4 event ending as it starts', withEvent({ start: '09:00', end: '09:00' })],
+    ['v4 event naming no playlist', withEvent({ playlist: 2 })],
+    [
+      'v4 playlist counts that miss an asset',
+      at(v4, {
+        schedule: {
+          ...schedule,
+          playlists: [
+            { count: 1, transition: 'cut', shuffle: false },
+            { count: 2, transition: 'fade', shuffle: true },
+          ],
+        },
+      }),
+    ],
+    ['v4 first playlist unlike the top level', at(v4, { transition: 'fade' })],
+    ['v5 zone counts that miss an asset', at(v5, { zones: [{ ...main, count: 2 }, band] })],
+    ['v5 first zone unlike the top level', at(v5, { shuffle: true })],
+    [
+      'v5 zone past the content rectangle',
+      at(v5, { zones: [main, { ...band, rect: { x: 0, y: 900, width: 1920, height: 200 } }] }),
+    ],
+    [
+      'v5 zones that overlap',
+      at(v5, { zones: [main, { ...band, rect: { x: 0, y: 800, width: 1920, height: 200 } }] }),
+    ],
+  ];
+}
+
+/** What a schema answers for a probe: taken or not, what it gives, and the codes of its issues. */
+function probe(schema: z.ZodType, value: unknown): unknown {
+  const parsed = schema.safeParse(value);
+  return parsed.success
+    ? { success: true, data: parsed.data }
+    : { success: false, issues: parsed.error.issues.map(({ code, path }) => ({ code, path })) };
+}
+
+/** Each stored schema over its records: the fixtures, and for the manifest each near miss. */
+function recordProbes(): Record<string, Probe[]> {
+  const manifests: Probe[] = [...Object.entries(manifestsByVersion()), ...manifestNearMisses()];
+  const registration = contractRegistration();
   return {
-    files: [STATE_DIR_NAME, STATE_FILE, STATE_PREVIOUS_FILE],
-    encodedEmpty: bytes,
+    registration: [
+      ['fixture', registration],
+      ['revoked', { ...registration, deviceToken: null, revokedAt: '2026-11-14T04:00:00.000Z' }],
+      // No refinement joins the content rectangle to the canvas here: pinned, so adding one shows.
+      [
+        'content rectangle past the canvas',
+        {
+          ...registration,
+          display: {
+            ...registration.display,
+            contentRect: { x: 10, y: 0, width: 1920, height: 1080 },
+          },
+        },
+      ],
+    ],
+    activeVersion: manifests.map(([name, manifest]) => [
+      name,
+      { manifest, activatedAt: '2026-11-14T03:02:00.000Z' },
+    ]),
+    stagingVersion: manifests.map(([name, manifest]) => [
+      name,
+      { ...contractStaging(contractManifest(1)), manifest, assetsTotal: 1 },
+    ]),
+    errors: [['fixture', [contractError(1), contractError(2)]]],
+    pairing: [['fixture', contractPairing()]],
+    clock: [['fixture', contractClock()]],
+  };
+}
+
+const STORED_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
+  registration: RegistrationRecordSchema,
+  activeVersion: ActiveVersionSchema,
+  stagingVersion: StagingRecordSchema,
+  errors: StoredErrorsSchema,
+  pairing: PairingRecordSchema,
+  clock: ClockRecordSchema,
+};
+
+function describeRecordProbes(): unknown {
+  return Object.fromEntries(
+    Object.entries(recordProbes()).map(([name, probes]) => {
+      const schema = STORED_SCHEMAS[name];
+      if (schema === undefined) throw new Error(`no schema for ${name}`);
+      return [name, probes.map(([label, value]) => [label, probe(schema, value)])];
+    }),
+  );
+}
+
+/**
+ * The state file: its names (the copy step S1 keeps before a trial among them), the header of an
+ * empty file, and the bytes of one the store wrote with every kind of record, escapes included.
+ */
+async function describeStateFile(): Promise<unknown> {
+  const written = await writtenStateFile();
+  return {
+    files: [STATE_DIR_NAME, STATE_FILE, STATE_PREVIOUS_FILE, BEFORE_TRIAL_FILE],
+    encodedEmpty: encodeStateFile({}).toString('utf8'),
+    written: written.bytes,
   };
 }
 
@@ -212,16 +459,103 @@ async function describeAttempt(): Promise<unknown> {
   };
 }
 
-/** The download directory: its place and the names of a part, a finished file and the record. */
-function describeDownloadLayout(): unknown {
+/**
+ * The update directory: the place of the download and of the key set the downloader accepted, the
+ * names of a part and of its synced-length record, the record's content as a cut download writes
+ * it, and how a record is read (the offset the next attempt continues from).
+ */
+async function describeDownloadLayout(): Promise<unknown> {
   const paths = updatePaths('/data');
+  const dir = await scratch();
+  const content = Buffer.from('0123456789');
+  const sha256 = createHash('sha256').update(content).digest('hex');
+  const file = { path: 'bundle/probe', bytes: content.length, sha256 };
+  const part = join(dir, `${sha256}${PART_SUFFIX}`);
+  const record = join(dir, `${sha256}${SYNCED_SUFFIX}`);
+  // A download that stops after 4 bytes: the part is synced and its length recorded.
+  const cut: FileSource = async function* () {
+    yield await Promise.resolve(content.subarray(0, 4));
+  };
+  await fetchFile(realFileOps, dir, file, cut);
+  const written = await readFile(record, 'latin1');
+  const resumedFrom: Record<string, number> = {};
+  for (const text of ['4\n', '6\n', '7\n', '04\n', '4', ' 4\n', '-1\n', '4\n\n']) {
+    await writeFile(part, content.subarray(0, 6));
+    await writeFile(record, text, 'latin1');
+    let from = -1;
+    const nothing: FileSource = async function* (_file, offset) {
+      from = offset;
+      yield* await Promise.resolve([]);
+    };
+    await fetchFile(realFileOps, dir, file, nothing);
+    resumedFrom[JSON.stringify(text)] = from;
+  }
   return {
     releasesDir: paths.releasesDir,
     downloadRoot: paths.downloadRoot,
+    keySet: join(dirname(paths.downloadRoot), KEYSET_FILE),
     partSuffix: PART_SUFFIX,
     syncedSuffix: SYNCED_SUFFIX,
-    // `<sha256>.synced` holds a decimal length and a line feed (stage.ts, SYNCED_RECORD).
     example: [`${paths.downloadRoot}/<manifestHash>/<sha256>${PART_SUFFIX}`],
+    synced: written,
+    resumedFrom,
+  };
+}
+
+/** The names under releases/: an installed release, a stage in progress, a tree being removed. */
+function describeReleaseNames(): unknown {
+  const key = { sequence: 13, manifestHash: '0123456789abcdef'.repeat(4) };
+  return {
+    installed: releaseDirectoryName(key.sequence, key.manifestHash),
+    id: releaseId(key),
+    factory: [FACTORY, releaseId(null)],
+    stagingPrefix: STAGING_PREFIX,
+    trashPrefix: TRASH_PREFIX,
+    read: [
+      '13-0123456789ab',
+      '013-0123456789ab',
+      '13-0123456789AB',
+      '13-0123456789a',
+      'factory',
+    ].map((name) => [name, sequenceOfId(name)]),
+  };
+}
+
+/**
+ * request.json and verdict.json: written by one release's supervisor, read by the launcher, which
+ * never updates. The bytes of each kind, and how the reader takes near misses.
+ */
+function describeNotes(): unknown {
+  const release = { sequence: 13, manifestHash: '0123456789abcdef'.repeat(4) };
+  const baseline: Baseline = {
+    registration: { stored: true, id: contractRegistration().registrationId },
+    publication: { stored: true },
+    alive: 'playing',
+    unreadable: ['clock'],
+  };
+  const verdicts: Verdict[] = [
+    { release, result: 'confirmed', reason: null },
+    { release, result: 'failed', reason: 'reports' },
+    { release, result: 'inconclusive', reason: null },
+    { release: FACTORY, result: 'confirmed', reason: null },
+  ];
+  return {
+    names: [REQUEST_FILE, VERDICT_FILE],
+    request: encodeRequest({ release, baseline }).toString('utf8'),
+    verdicts: verdicts.map((verdict) => encodeVerdict(verdict).toString('utf8')),
+    readRequest: [
+      { critical: [], release, baseline, later: 1 },
+      { critical: ['later'], release, baseline, later: 1 },
+      { critical: [], release },
+    ].map((value) => readRequestBody(value)),
+    readVerdict: [
+      { critical: [], release, result: 'confirmed', reason: null, later: 1 },
+      { critical: [], release, result: 'confirmed' },
+      { critical: [], release, result: 'failed', reason: null },
+      { critical: [], release, result: 'inconclusive', reason: 'revoked' },
+      { critical: ['later'], release, result: 'confirmed', reason: null },
+      { critical: [], release: 'factory', result: 'confirmed', reason: null },
+    ].map((value) => readVerdictBody(value)),
   };
 }
 
@@ -243,34 +577,87 @@ function describeWindowFormat(): unknown {
 }
 
 const RAISE =
-  'raise the level in apps/player-supervisor/src/update/state-level.ts (a format change takes two releases, design 7.3), then update the pin';
+  'raise the level in apps/player-supervisor/src/update/state-level.ts (a format change takes two releases, design 7.3), then add the pins of the new levels as a new entry of PINS';
 
 async function descriptions(): Promise<Record<string, unknown>> {
   return {
     records: await describeRecords(),
-    stateFile: describeStateFile(),
+    recordProbes: describeRecordProbes(),
+    stateFile: await describeStateFile(),
     media: await describeMedia(),
     ladder: describeLadder(),
     attempt: await describeAttempt(),
-    downloadLayout: describeDownloadLayout(),
+    downloadLayout: await describeDownloadLayout(),
+    releaseNames: describeReleaseNames(),
+    notes: describeNotes(),
     windowFormat: describeWindowFormat(),
   };
 }
 
+/** The pins of the levels this code writes and reads; undefined when there are none yet. */
+const currentPins = (): Readonly<Record<string, string>> | undefined =>
+  PINS[levelsOf(STATE_WRITES, STATE_READS)];
+
 describe('the stored-state level', () => {
-  it('is the level the pins were made for', () => {
-    expect(STATE_WRITES, `the pins are for level ${PINNED_LEVEL}: ${RAISE}`).toBe(PINNED_LEVEL);
-    expect(STATE_READS).toContain(PINNED_LEVEL);
+  it('has pins for the levels it writes and reads', () => {
+    const key = levelsOf(STATE_WRITES, STATE_READS);
+    expect(
+      currentPins(),
+      `no pins for "${key}": add an entry for these levels to PINS (never edit the entry of levels a release shipped with)`,
+    ).toBeDefined();
+    for (const name of Object.keys(PINS))
+      expect(name).toMatch(/^writes [1-9][0-9]*, reads [0-9 ]+$/);
   });
 
   it('pins every stored format', async () => {
+    const pins = currentPins() ?? {};
     const found = await descriptions();
-    expect(Object.keys(found).sort()).toEqual(Object.keys(PINS).sort());
+    expect(Object.keys(found).sort()).toEqual(Object.keys(pins).sort());
     for (const [name, description] of Object.entries(found)) {
       expect(fingerprint(description), `the stored format "${name}" changed: ${RAISE}`).toBe(
-        PINS[name],
+        pins[name],
       );
     }
+  });
+
+  it('takes every fixture and refuses each near miss by its refinement alone', () => {
+    const misses = new Set(manifestNearMisses().map(([name]) => name));
+    for (const [name, probes] of Object.entries(recordProbes())) {
+      const schema = STORED_SCHEMAS[name];
+      expect(schema, name).toBeDefined();
+      for (const [label, value] of probes) {
+        const parsed = schema?.safeParse(value);
+        const refusedBy = parsed?.success === false ? parsed.error.issues.map((i) => i.code) : [];
+        if (misses.has(label) && label !== 'v3 text app trimmed') {
+          // Only a custom issue: the record is right in every other way, so the probe sees the
+          // refinement and nothing else.
+          expect(refusedBy.length, `${name}: ${label}`).toBeGreaterThan(0);
+          expect(new Set(refusedBy), `${name}: ${label}`).toEqual(new Set(['custom']));
+        } else {
+          expect(refusedBy, `${name}: ${label}`).toEqual([]);
+        }
+      }
+    }
+  });
+
+  it('sees a refinement that the JSON Schema leaves out', () => {
+    // A release that adds a check to the stored manifest, here at least two assets.
+    const stricter = ActiveVersionSchema.extend({
+      manifest: ActiveVersionSchema.shape.manifest.refine((m) => m.assets.length > 1),
+    });
+    const json = (schema: z.ZodType) =>
+      fingerprint(z.toJSONSchema(schema, { unrepresentable: 'any', io: 'output' }));
+    expect(json(stricter)).toBe(json(ActiveVersionSchema));
+    const probes = recordProbes()['activeVersion'] ?? [];
+    const answers = (schema: z.ZodType) =>
+      fingerprint(probes.map(([label, value]) => [label, probe(schema, value)]));
+    expect(answers(stricter)).not.toBe(answers(ActiveVersionSchema));
+  });
+
+  it('keys the pins by both levels: a release that only widens what it reads gets its own entry', () => {
+    expect(levelsOf(1, [1])).toBe('writes 1, reads 1');
+    expect(levelsOf(1, [2, 1])).toBe('writes 1, reads 1 2');
+    expect(levelsOf(1, [1, 2])).not.toBe(levelsOf(1, [1]));
   });
 
   it('sees a change of one schema', async () => {

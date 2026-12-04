@@ -89,6 +89,7 @@ import { readMarks, readSelection } from './selection-files.ts';
 import {
   EMPTY_MARKS,
   EMPTY_SELECTION,
+  higherLevel,
   isBad,
   repairTarget,
   sameKey,
@@ -209,7 +210,9 @@ export function decideDownload(
   const key: ReleaseKey = { sequence: manifest.sequence, manifestHash };
   const selection = facts.selection ?? EMPTY_SELECTION;
   const marks = facts.marks ?? EMPTY_MARKS;
-  const level = selection.level;
+  // The launcher judges by the higher of the two (selection.ts): a selection it could not rewrite
+  // may be older than the marks, and in repair mode the release that asks wrote neither.
+  const level = higherLevel(selection.level, marks.level);
   const unreadable = level !== null && !manifest.state.reads.includes(level);
   const floor = Math.max(marks.floor, facts.keySetFloor);
   if (isBad(marks, key)) return { kind: 'refused', reason: 'bad' };

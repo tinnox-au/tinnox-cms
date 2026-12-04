@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { lstat, readFile, symlink, writeFile } from 'node:fs/promises';
+import { lstat, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -18,8 +18,10 @@ import {
   assembleRelease,
   buildInfoPath,
   isLoopbackHost,
+  RELEASE_META_NAME,
   REPO_ROOT,
   SUPERVISOR_ESBUILD_FLAGS,
+  withReleaseMeta,
 } from './build.ts';
 import { sha256Hex } from './common.ts';
 import {
@@ -60,18 +62,25 @@ describe('assembleRelease', () => {
       'bundle/assets/app.js',
       'bundle/assets/fonts/body.woff2',
       'bundle/index.html',
-      'bundle/release-info.json',
       'supervisor/main.js',
       'supervisor/package.json',
       'supervisor/release-config.json',
     ]);
     expect(manifest.totalBytes).toBe(manifest.files.reduce((sum, file) => sum + file.bytes, 0));
-    expect(built).toMatchObject({ files: 7, totalBytes: manifest.totalBytes, fileBase: FILE_BASE });
+    expect(built).toMatchObject({ files: 6, totalBytes: manifest.totalBytes, fileBase: FILE_BASE });
     // The file host is in the tree, so the manifest lists it and a signature covers it.
     expect(readReleaseConfig(await readFile(join(built.dir, RELEASE_CONFIG_PATH)))).toBe(FILE_BASE);
     expect(read.manifestHash).toBe(built.manifestHash);
-    expect(JSON.parse(await readFile(join(built.dir, 'bundle/release-info.json'), 'utf8'))).toEqual(
-      { sequence: 7 },
+    // The page names its release before its <title>, and the manifest lists the page with it.
+    const page = await readFile(join(built.dir, 'bundle/index.html'), 'utf8');
+    expect(page).toBe(
+      (PLAYER_FILES['index.html'] ?? '').replace(
+        '<title>',
+        '<meta name="tinnox-release" content="7" /><title>',
+      ),
+    );
+    expect(manifest.files.find((file) => file.path === 'bundle/index.html')?.bytes).toBe(
+      Buffer.byteLength(page),
     );
     expect(await readFile(join(built.dir, 'supervisor/package.json'), 'utf8')).toBe(
       '{"type":"module"}\n',
@@ -127,8 +136,34 @@ describe('assembleRelease', () => {
     ).rejects.toThrow(/bundle\/assets\/\.vite breaks the path rule/);
   });
 
-  it('refuses a player build that already holds release-info.json', async () => {
-    const inputs = await buildInputs({ ...PLAYER_FILES, 'release-info.json': '{}' });
+  it('refuses a player page that already names a release, or has no single title, and removes what it wrote', async () => {
+    const page = PLAYER_FILES['index.html'] ?? '';
+    for (const [given, refusal] of [
+      [withReleaseMeta(page, 3), /already holds tinnox-release/],
+      [page.replace('<title>player</title>', ''), /no single <title>/],
+      [page.replace('</title>', '</title><title>again</title>'), /no single <title>/],
+    ] as const) {
+      const inputs = await buildInputs({ ...PLAYER_FILES, 'index.html': given });
+      await expect(
+        assembleRelease({
+          ...inputs,
+          environment: ORIGIN,
+          fileBase: FILE_BASE,
+          sequence: 1,
+          version: '1',
+          minSequence: 0,
+        }),
+      ).rejects.toThrow(refusal);
+      expect(await exists(inputs.outDir)).toBe(false);
+    }
+  });
+
+  it('never writes the sequence through a link in place of the page', async () => {
+    const inputs = await buildInputs();
+    const outside = join(dirname(inputs.playerDir), 'outside.html');
+    await writeFile(outside, PLAYER_FILES['index.html'] ?? '');
+    await rm(join(inputs.playerDir, 'index.html'));
+    await symlink(outside, join(inputs.playerDir, 'index.html'));
     await expect(
       assembleRelease({
         ...inputs,
@@ -138,7 +173,20 @@ describe('assembleRelease', () => {
         version: '1',
         minSequence: 0,
       }),
-    ).rejects.toThrow(/already holds bundle\/release-info\.json/);
+    ).rejects.toThrow(/bundle\/index\.html is not a file/);
+    expect(await readFile(outside, 'utf8')).toBe(PLAYER_FILES['index.html']);
+  });
+
+  it('writes the meta element by the name the page reads', async () => {
+    // The page's name is in @tinnox/player-state/update-route, which this tool may not import.
+    const route = await readFile(
+      join(REPO_ROOT, 'packages/player-state/src/update-route.ts'),
+      'utf8',
+    );
+    expect(route).toContain(`export const RELEASE_META_NAME = '${RELEASE_META_NAME}';`);
+    expect(withReleaseMeta('<!doctype html><title>t</title>', 13)).toBe(
+      `<!doctype html><meta name="${RELEASE_META_NAME}" content="13" /><title>t</title>`,
+    );
   });
 
   it('refuses a player built for another origin, or with no connect-src, as build-device-app.sh does', async () => {

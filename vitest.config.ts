@@ -5,7 +5,9 @@ import { componentAxeCommands } from './tests/support/component-axe.ts';
 
 /**
  * Three projects:
- * - unit: pure tests, no services. `npm test`
+ * - unit: pure tests, no services. `npm test`. One file drives the device player in headless
+ *   Chromium (apps/player-supervisor/src/update/device-update.process.test.ts), so it needs
+ *   `npx playwright install chromium` once too.
  * - component: portal components rendered in headless Chromium (the portal relies on browser
  *   features such as the popover attribute, so no simulated DOM). `npm run test:component`;
  *   needs `npx playwright install chromium` once.

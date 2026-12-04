@@ -1,9 +1,10 @@
-// The updater's status answer and the bundle's release-info.json
+// The updater's status answer and the release's meta element in the bundle's page
 // (docs/linux-player-update-design.md, sections 4, 7.1 and 7.4): strict, codes and numbers only.
 import { describe, expect, it } from 'vitest';
 import {
+  readReleaseMeta,
+  RELEASE_META_NAME,
   RELEASE_SEQUENCE_MAX,
-  ReleaseInfoSchema,
   UPDATE_STATUS_PATH,
   UpdateStatusResponseSchema,
   type UpdateStatusResponse,
@@ -87,11 +88,27 @@ describe('UpdateStatusResponseSchema', () => {
   });
 });
 
-describe('ReleaseInfoSchema', () => {
+describe('the release meta element', () => {
   it('takes exactly the sequence the release builder writes', () => {
-    expect(ReleaseInfoSchema.parse({ sequence: 7 })).toEqual({ sequence: 7 });
-    for (const body of [{}, { sequence: 0 }, { sequence: '7' }, { sequence: 7, version: '1' }]) {
-      expect(ReleaseInfoSchema.safeParse(body).success).toBe(false);
+    expect(RELEASE_META_NAME).toBe('tinnox-release');
+    expect(readReleaseMeta('7')).toBe(7);
+    expect(readReleaseMeta(String(RELEASE_SEQUENCE_MAX))).toBe(RELEASE_SEQUENCE_MAX);
+    for (const content of [
+      null,
+      undefined,
+      '',
+      '0',
+      '07',
+      '-7',
+      '+7',
+      ' 7',
+      '7 ',
+      '7.0',
+      '1e3',
+      'x',
+    ]) {
+      expect(readReleaseMeta(content), String(content)).toBeNull();
     }
+    expect(readReleaseMeta(String(RELEASE_SEQUENCE_MAX + 1))).toBeNull();
   });
 });

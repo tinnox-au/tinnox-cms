@@ -939,6 +939,22 @@ describe('the decide step', () => {
       { kind: 'refused', reason: 'state_incompatible' },
     ],
     [
+      'judges the level by the marks when they record a higher one than the selection, in repair mode too',
+      { state: { reads: [1], writes: 1 } },
+      {
+        selection: { ...EMPTY_SELECTION, level: null },
+        marks: { ...EMPTY_MARKS, level: 5, confirmed: [{ release: key, minSequence: 1 }] },
+        repairMode: true,
+      },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'judges an ordinary release by the marks’ higher level',
+      { state: { reads: [1], writes: 1 } },
+      { selection: { ...EMPTY_SELECTION, level: 1 }, marks: { ...EMPTY_MARKS, level: 2 } },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
       'refuses a repair the recorded level forbids',
       {},
       { selection: { ...EMPTY_SELECTION, current: key, level: 3 } },

@@ -2,9 +2,10 @@
 // tests): a real launcher (`node src/launcher/main.ts`), the real supervisor built once by esbuild
 // with the release builder's options into signed releases, a fake file host and API
 // (fake-host.test-support.ts; the API answers a pointer, as it does to every device a trial of all
-// three rules runs on), and a fake page in this process. The page loads its bundle's
-// release-info.json, as the device build does (piece 9), sends alive reports with that sequence
-// and the local headers, and loads the bundle again each time the browser restart command runs.
+// three rules runs on), and a fake page in this process. The page loads its bundle's index.html
+// and takes the release's sequence from its meta element, as the device build does (piece 9),
+// sends alive reports with that sequence and the local headers, and loads the page again each time
+// the browser restart command runs.
 // That command only touches a marker file and returns at once, as the device's does (a path unit
 // restarts the browser after it): the start gate lasts milliseconds, and what keeps the old page's
 // reports out is the sequence check (409). Limits are shortened by the launcher's test
@@ -27,6 +28,7 @@ import type { RegistrationRecord } from '@tinnox/player-state';
 import type { AliveState } from '@tinnox/player-state/alive-route';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { STATE_ROUTES } from '@tinnox/player-state/state-routes';
+import { readReleaseMeta, RELEASE_META_NAME } from '@tinnox/player-state/update-route';
 import { FileStateStore, STATE_DIR_NAME } from '../file-state-store.ts';
 import { encodeStateFile, STATE_FILE } from '../state-file.ts';
 import {
@@ -63,6 +65,8 @@ import { readMarks, readSelection } from './selection-files.ts';
 import type { Baseline, ReleaseKey } from './selection.ts';
 
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
+/** The release's meta element in a page, as a browser would find it. */
+const META = new RegExp(`<meta name="${RELEASE_META_NAME}" content="([^"]*)"`);
 
 /**
  * The release builder's esbuild options (SUPERVISOR_ESBUILD_FLAGS of scripts/player-release/
@@ -208,8 +212,8 @@ async function device(options: { readonly apiReachable?: boolean } = {}): Promis
 
 /** The files of a release of the real supervisor. */
 const realFiles = (on: Device, sequence: number): TestFiles => ({
-  'bundle/index.html': '<!doctype html><title>player</title>',
-  'bundle/release-info.json': `${JSON.stringify({ sequence })}\n`,
+  // As the release builder writes it (scripts/player-release/build.ts, withReleaseMeta).
+  'bundle/index.html': `<!doctype html><meta name="${RELEASE_META_NAME}" content="${String(sequence)}" /><title>player</title>`,
   'supervisor/main.js': built,
   'supervisor/package.json': '{"type":"module"}\n',
   'supervisor/release-config.json': releaseConfigBytes(on.host.fileBase) ?? '',
@@ -299,8 +303,8 @@ interface Sent {
 }
 
 /**
- * The browser and the device player in it: loads release-info.json at its start and after each
- * browser restart (the marker), and reports every 100 ms what `behave` says for its sequence. A
+ * The browser and the device player in it: loads its page at its start and after each browser
+ * restart (the marker), takes the sequence from the page's meta element, and reports every 100 ms what `behave` says for its sequence. A
  * reload comes `staleMs` after the restart, so a report of the old page reaches the new supervisor.
  * On the page of `revokeOn` it first marks the registration revoked through the state route, as
  * the device player does on any 401 of the API (apps/player-web/src/app.ts).
@@ -349,9 +353,10 @@ class FakePage {
       if (this.#sequence === null || marker !== this.#loadedMarker) {
         this.#restartSeen ??= Date.now();
         if (this.#sequence === null || Date.now() - this.#restartSeen >= this.staleMs) {
-          const info = await this.#call('GET', '/release-info.json', null);
-          if (info?.status === 200) {
-            this.#sequence = (JSON.parse(info.body) as { sequence: number }).sequence;
+          const page = await this.#call('GET', '/index.html', null);
+          const content = META.exec(page?.body ?? '')?.[1];
+          if (page?.status === 200 && content !== undefined) {
+            this.#sequence = readReleaseMeta(content);
             this.#loadedMarker = marker;
             this.#restartSeen = null;
           }

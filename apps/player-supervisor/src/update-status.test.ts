@@ -277,10 +277,25 @@ describe('GET /local/update/status', () => {
       last: { result: 'confirmed', sequence: 13, reason: null },
     });
     expect((await read()).last).toEqual({ result: 'confirmed', sequence: 13 });
-    // A selection that cannot be read: no result, still an answer.
+    // A selection that cannot be read: 503, so the page keeps its version string (an answer
+    // without `last` would drop the result's letter). Nothing of the file is in the answer.
     await writeFile(join(updateDir, 'selection.json'), 'damaged');
     await rm(join(updateDir, 'selection.json.previous'), { force: true });
-    expect(await read()).toMatchObject({ updater: 'on', last: null, waiting: { sequence: 14 } });
+    const unreadable = await get(port);
+    expect(unreadable.status).toBe(503);
+    expect(JSON.parse(unreadable.body)).toEqual({ error: 'selection_unreadable' });
+    // Read again once the launcher writes it.
+    await writeSelection(updateDir, {
+      ...EMPTY_SELECTION,
+      last: { result: 'failed', sequence: 14, reason: 'reports' },
+    });
+    expect((await read()).last).toEqual({ result: 'failed', sequence: 14 });
+  });
+
+  it('reads no result, and no fault, where there is no selection at all (no launcher)', async () => {
+    const updateDir = await tempDir('supervisor-status-none-');
+    expect(await readLastResult(updateDir)).toBeNull();
+    expect(await readLastResult(join(updateDir, 'missing'))).toBeNull();
   });
 
   it('answers in repair mode, with the repair download once it runs', async () => {

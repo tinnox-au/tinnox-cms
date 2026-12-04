@@ -7,8 +7,7 @@
 // It is a transport file of TRANSPORT_FILES (eslint.config.js), as PlayerHttpApi is for the API:
 // the only player code beside it that calls fetch. Every call here:
 // - goes to the page's own origin and nowhere else (mode 'same-origin', and the path must start
-//   with LOCAL_PATH_PREFIX, or be the bundle's release-info.json), with no cookie, no cache and
-//   no redirect followed;
+//   with LOCAL_PATH_PREFIX), with no cookie, no cache and no redirect followed;
 // - carries LOCAL_REQUEST_HEADER, which the supervisor requires and which a page of another
 //   origin cannot send;
 // - has a deadline that covers reading the answer, as the API client's calls do (FCX-01).
@@ -20,7 +19,6 @@ import {
   LOCAL_REQUEST_HEADER,
   LOCAL_REQUEST_HEADER_VALUE,
 } from '@tinnox/player-state';
-import { RELEASE_INFO_PATH } from '@tinnox/player-state/update-route';
 import { AbortedError, PlayerFault } from '../core/errors.ts';
 import type { FetchLike } from './api.ts';
 
@@ -187,15 +185,6 @@ export class LocalTransport {
   }
 
   /**
-   * Reads the bundle's release-info.json (@tinnox/player-state/update-route): the one file of the
-   * bundle the player reads through here, for the release its alive reports name. Any status is
-   * answered; an answer that is not JSON (a development server's page) is a `shape` fault.
-   */
-  async releaseInfo(options: LocalRequestOptions = {}): Promise<LocalJsonAnswer> {
-    return this.json('release info', 'GET', RELEASE_INFO_PATH, null, options);
-  }
-
-  /**
    * One call. The deadline starts with the request and covers `consume`, which reads the body;
    * the timer is cleared on every path out. A caller's signal aborts the same call.
    */
@@ -206,7 +195,7 @@ export class LocalTransport {
     options: LocalRequestOptions,
     consume: (response: Response) => Promise<T>,
   ): Promise<T> {
-    if (!path.startsWith(LOCAL_PATH_PREFIX) && path !== RELEASE_INFO_PATH) {
+    if (!path.startsWith(LOCAL_PATH_PREFIX)) {
       throw new LocalFault('status', `${what}: not a path of the supervisor`);
     }
     const timeoutMs = options.timeoutMs ?? LOCAL_JSON_TIMEOUT_MS;

@@ -8,7 +8,9 @@
 //
 // The page builds the heartbeat's version string from `release.sequence` and `last` (device
 // build, apps/player-web/src/platform/device-platform.ts). `last` is read from the selection at
-// every request, because the launcher writes it while this supervisor runs (a verdict).
+// every request, because the launcher writes it while this supervisor runs (a verdict). A
+// selection that cannot be read answers 503, not a status without `last`: the page keeps the
+// string it has, where an answer with no result would drop the result's letter.
 import {
   STATUS_CODE,
   STATUS_ZONE,
@@ -21,7 +23,7 @@ import {
   type UpdaterMode,
   type UpdateStatusResponse,
 } from '@tinnox/player-state/update-route';
-import type { LocalRoute } from './routes.ts';
+import type { LocalResponse, LocalRoute } from './routes.ts';
 import type {
   DownloadPhase,
   DownloadStatus,
@@ -49,10 +51,16 @@ export interface UpdateStatusSource {
   readonly updater: UpdaterMode;
   /** The running release as the launcher named it, and the version of its manifest. */
   readonly release: { readonly sequence: number | null; readonly version: string | null };
-  /** The launcher's last result; null when there is none or the selection cannot be read. */
+  /** The launcher's last result; null when there is none. Rejects when it cannot be read. */
   readLast(): Promise<LastResult | null>;
   progress(): UpdateProgress | null;
 }
+
+/** The answer while the selection cannot be read. */
+const SELECTION_UNREADABLE: LocalResponse = {
+  status: 503,
+  json: { error: 'selection_unreadable' },
+};
 
 /** A code as it was, or `other` when it is not a short code. */
 const codeOf = (value: string): string => (STATUS_CODE.test(value) ? value : 'other');
@@ -108,7 +116,12 @@ export function updateStatusRoute(source: UpdateStatusSource): LocalRoute {
     name: 'update_status',
     body: { kind: 'none' },
     handle: async () => {
-      const last = await source.readLast().catch(() => null);
+      let last: LastResult | null;
+      try {
+        last = await source.readLast();
+      } catch {
+        return SELECTION_UNREADABLE;
+      }
       const json = UpdateStatusResponseSchema.parse(
         buildUpdateStatus(source, last, source.progress()),
       );

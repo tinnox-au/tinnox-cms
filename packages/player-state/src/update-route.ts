@@ -3,9 +3,11 @@
 // page reads it for the heartbeat's version string; a person can read it on the device. It holds
 // codes and numbers only: never a path, a URL, a host or a token.
 //
-// Also the bundle's release-info.json, which the release builder writes into the bundle
-// (scripts/player-release/build.ts): the page reads its own release's sequence from it and sends
-// it in every alive report (alive-route.ts).
+// Also the release's sequence in the bundle's own page: the release builder
+// (scripts/player-release/build.ts) writes it into index.html as a meta element, and the page
+// reads it from the document it was loaded as, with no request, and sends it in every alive report
+// (alive-route.ts). A request for it could be answered by another release's supervisor after a
+// switch, and a passing failure of one could leave a healthy page with no sequence.
 //
 // Imported as '@tinnox/player-state/update-route', not from the package's root: its schemas are
 // built when the module loads, and the browser player, which calls no supervisor, must not carry
@@ -17,19 +19,27 @@ import { LOCAL_PATH_PREFIX } from './loopback.ts';
 export const UPDATE_STATUS_PATH = `${LOCAL_PATH_PREFIX}update/status`;
 
 /**
- * The bundle file that names the release the bundle belongs to; absent from a bundle that is not
- * a release's (a development build, or today's unit).
+ * The name of the meta element that names the release a bundle's page belongs to:
+ * `<meta name="tinnox-release" content="<sequence>">`. Absent from a page that is not a release's
+ * (a development build, or today's unit). scripts/player-release/build.ts writes the same name; its
+ * test holds the two equal.
  */
-export const RELEASE_INFO_PATH = '/release-info.json';
+export const RELEASE_META_NAME = 'tinnox-release';
 
 /** The highest release sequence (MAX_SEQUENCE of the release format). */
 export const RELEASE_SEQUENCE_MAX = 999_999_999_999_999;
 
 const SequenceSchema = z.number().int().min(1).max(RELEASE_SEQUENCE_MAX);
 
-/** release-info.json: `{"sequence":<n>}`. */
-export const ReleaseInfoSchema = z.object({ sequence: SequenceSchema }).strict();
-export type ReleaseInfo = z.infer<typeof ReleaseInfoSchema>;
+/** The meta element's content: a sequence in decimal, no sign, no leading zero, no space. */
+const RELEASE_META_CONTENT = /^[1-9][0-9]{0,14}$/;
+
+/** The sequence a page's meta element names; null when there is none or it is not a sequence. */
+export function readReleaseMeta(content: string | null | undefined): number | null {
+  if (typeof content !== 'string' || !RELEASE_META_CONTENT.test(content)) return null;
+  const parsed = SequenceSchema.safeParse(Number(content));
+  return parsed.success ? parsed.data : null;
+}
 
 /** A short code, as the updater logs them: never a path or a URL. */
 export const STATUS_CODE = /^[a-z0-9_]{1,64}$/;

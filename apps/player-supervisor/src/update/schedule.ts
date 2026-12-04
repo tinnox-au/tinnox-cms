@@ -77,6 +77,19 @@ export const CHECK_EVERY_MS = 60 * MINUTE_MS;
 export const CHECK_SPREAD_MS = 10 * MINUTE_MS;
 /** While a release waits: a check this often inside the window. */
 export const WINDOW_CHECK_MS = 15 * MINUTE_MS;
+
+/**
+ * The two waits a test may shorten: the first check and the checks inside the window. Only the
+ * launcher's test limits shorten them (updater.ts, scheduleTimesOf); a device runs these.
+ */
+export interface ScheduleTimes {
+  readonly firstCheckMs: number;
+  readonly windowCheckMs: number;
+}
+export const SCHEDULE_TIMES: ScheduleTimes = {
+  firstCheckMs: FIRST_CHECK_MS,
+  windowCheckMs: WINDOW_CHECK_MS,
+};
 /** A pointer answer older than this is not enough to switch (section 8). */
 export const POINTER_FRESH_MS = 15 * MINUTE_MS;
 /** No attempt sooner than this after the last, on the API's time. */
@@ -406,6 +419,8 @@ export interface WakeInput {
   readonly zone: ZoneRead;
   readonly window: WindowRead;
   readonly pointer: TrustedTime | null;
+  /** WINDOW_CHECK_MS unless the launcher's test limits shortened it. */
+  readonly windowCheckMs?: number;
 }
 
 /**
@@ -415,12 +430,13 @@ export interface WakeInput {
  */
 export function nextWake(input: WakeInput): number {
   const { elapsed, nextCheck, waiting, zone, window, pointer } = input;
+  const windowCheckMs = input.windowCheckMs ?? WINDOW_CHECK_MS;
   if (!waiting || zone.kind !== 'zone' || window.kind !== 'window' || pointer === null) {
     return nextCheck;
   }
   const now = trustedNow(pointer, elapsed);
   if (inWindow(now, zone.zone, window.window)) {
-    return Math.min(nextCheck, elapsed + WINDOW_CHECK_MS);
+    return Math.min(nextCheck, elapsed + windowCheckMs);
   }
   const opening = nextOpening(now, zone.zone, window.window);
   if (opening === null) return nextCheck;
@@ -623,6 +639,8 @@ export interface ScheduleParts {
   readonly timers?: ScheduleTimers;
   readonly systemZone?: () => string | undefined;
   readonly readSelection?: (updateDir: string) => Promise<Selection | null>;
+  /** SCHEDULE_TIMES unless the launcher's test limits shortened them. */
+  readonly times?: ScheduleTimes;
 }
 
 /** For the status route: why the device does not switch now. */
@@ -646,6 +664,7 @@ export class UpdateSchedule {
   readonly #random: () => number;
   readonly #timers: ScheduleTimers;
   readonly #zone: ZoneRead;
+  readonly #times: ScheduleTimes;
   #timer: unknown = null;
   #nextCheck = 0;
   #running = false;
@@ -658,13 +677,14 @@ export class UpdateSchedule {
     this.#elapsed = parts.elapsed ?? (() => performance.now());
     this.#random = parts.random ?? Math.random;
     this.#timers = parts.timers ?? SYSTEM_TIMERS;
+    this.#times = parts.times ?? SCHEDULE_TIMES;
     // Read once: the process keeps the zone it started with.
     this.#zone = resolveZone((parts.systemZone ?? systemZone)());
   }
 
   /** The first check comes FIRST_CHECK_MS from now. */
   start(): void {
-    this.#nextCheck = this.#elapsed() + FIRST_CHECK_MS;
+    this.#nextCheck = this.#elapsed() + this.#times.firstCheckMs;
     this.#arm(this.#nextCheck);
   }
 
@@ -719,6 +739,7 @@ export class UpdateSchedule {
         zone: this.#zone,
         window: this.#window ?? { kind: 'window', window: DEFAULT_WINDOW, source: 'default' },
         pointer: facts.pointer,
+        windowCheckMs: this.#times.windowCheckMs,
       }),
     );
   }

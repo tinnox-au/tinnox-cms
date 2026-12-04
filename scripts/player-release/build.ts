@@ -3,7 +3,8 @@
 // what it built into a release tree:
 //
 //   <out>/bundle/                    the device build of apps/player-web for one API origin, source
-//                                    maps removed, with release-info.json {"sequence":<n>} added
+//                                    maps removed, with <meta name="tinnox-release" content="<n>">
+//                                    written into index.html before its <title>
 //   <out>/supervisor/main.js         the supervisor, one ES module from esbuild for the image's Node
 //   <out>/supervisor/package.json    {"type":"module"}, so Node loads main.js as an ES module and
 //                                    looks nowhere outside the release
@@ -49,8 +50,32 @@ const DEVICE_BUILD = join(REPO_ROOT, 'infra', 'player-image', 'build-device-app.
 export const PRODUCT = 'player-device-linux';
 /** The Node of the image: Debian trixie's nodejs, the esbuild target of build-device-app.sh. */
 export const IMAGE_NODE = '20.19';
-/** The file the page reads its release's sequence from (piece 9). */
-export const RELEASE_INFO = 'bundle/release-info.json';
+/**
+ * The page the release's sequence is written into, and the name of its meta element (piece 9):
+ * the page reads it from the document it was loaded as, with no request (RELEASE_META_NAME of
+ * @tinnox/player-state/update-route, which this tool may not import; build.test.ts holds the two
+ * equal).
+ */
+export const RELEASE_PAGE = 'bundle/index.html';
+export const RELEASE_META_NAME = 'tinnox-release';
+
+/**
+ * The player's page with the release's meta element before its <title>. Refused when the page
+ * already names a release, or has no single <title> to put it before.
+ */
+export function withReleaseMeta(page: string, sequence: number): string {
+  if (page.includes(RELEASE_META_NAME)) {
+    throw new ToolError(`the player's page already holds ${RELEASE_META_NAME}`);
+  }
+  const at = page.indexOf('<title>');
+  if (at === -1 || page.includes('<title>', at + 1)) {
+    throw new ToolError(
+      "the player's page has no single <title> to put the release's sequence before",
+    );
+  }
+  const meta = `<meta name="${RELEASE_META_NAME}" content="${String(sequence)}" />`;
+  return `${page.slice(0, at)}${meta}${page.slice(at)}`;
+}
 
 /** The esbuild options build-device-app.sh builds the supervisor with (a test holds the two equal). */
 export const SUPERVISOR_ESBUILD_FLAGS = [
@@ -240,10 +265,19 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
       force: false,
       verbatimSymlinks: true,
     });
-    const info = join(dir, ...RELEASE_INFO.split('/'));
-    if (await pathExists(info))
-      throw new ToolError(`the player build already holds ${RELEASE_INFO}`);
-    await writeFile(info, `${JSON.stringify({ sequence: input.sequence })}\n`);
+    // Before the files are listed, so the manifest lists the page as it is and a signature
+    // covers the sequence in it.
+    const page = join(dir, ...RELEASE_PAGE.split('/'));
+    // A link would be written through, outside the tree; the tree check refuses one only later.
+    if (
+      !(await lstat(page).then(
+        (info) => info.isFile(),
+        () => false,
+      ))
+    ) {
+      throw new ToolError(`${RELEASE_PAGE} is not a file`);
+    }
+    await writeFile(page, withReleaseMeta(await readFile(page, 'utf8'), input.sequence));
     await mkdir(join(dir, 'supervisor'));
     await cp(input.supervisorFile, join(dir, ...SUPERVISOR_ENTRY.split('/')));
     await writeFile(join(dir, 'supervisor', 'package.json'), '{"type":"module"}\n');

@@ -16,17 +16,17 @@
 //      the browser later, so the gate lasts milliseconds and the sequence check is the guard).
 //   3. The network. The API answered one pointer request of the supervisor's own with a pointer:
 //      every trial of all three rules exists because the release before it got one, so the route
-//      is there, and a 404 or a failure on the way is no answer. A 401 counts only on a revoked
-//      device: the row is `revoked`, or the page reported `revoked` (the server refused the
-//      token); otherwise it is the release's own fault as likely as the server's, and no answer.
+//      is there, and a 404 or a failure on the way is no answer. A 401 counts only on a device
+//      revoked before the trial (the row is `revoked`). On a paired device it is the release's own
+//      fault as likely as the server's: no answer, and the judge asks again.
 //      And the release's own file host (supervisor/release-config.json) served this release's
 //      release.json, byte for byte the one on the disk: a release built with a wrong file host
 //      would otherwise be confirmed and never update again.
 // At the end of the window, with rules 1 and 2: an API answer and a definite answer from the file
-// host that it does not hold this release (other bytes, or a 404, 403 or 410) is `failed`
+// host that it does not hold this release (other bytes, or a 404 or 410) is `failed`
 // (`file_host`). Anything else short of rule 3 is `inconclusive` (the network dropped, the file
-// host is down or overloaded: a deferral, the old release runs on). Rule 1 or 2 missing: `failed`.
-// So is a browser restart that failed.
+// host is down, overloaded or refuses every request with 403: a deferral, the old release runs
+// on). Rule 1 or 2 missing: `failed`. So is a browser restart that failed.
 //
 // The table of healthy states, by what the old supervisor recorded (its baseline):
 //   paired, page playing           playing; idle only with the reason nothing_due and the active
@@ -38,9 +38,12 @@
 //   a revoked registration         revoked, unpaired, pairing
 // booting, standby and resetting are never healthy. On a paired device `unpaired` or `pairing`
 // fails the trial at once, and so does a registration that disappears or changes its identifier.
-// `revoked` on a paired device is healthy only once the supervisor's own pointer request was
-// answered 401: the server refuses the token. A pointer first (the server took the token) fails
-// the trial; before either the report is not healthy.
+// `revoked` on a paired device never confirms the trial. With a pointer, before or after it (the
+// server took the token the supervisor read), it fails it: the page's own fault. With a 401, or
+// at the end of the window, it is `inconclusive`: a token the server revoked and a token path
+// this release broke for the page and the supervisor alike look the same from here. The copy
+// below keeps the registration, so the release restored after it puts the token back; a token the
+// server did revoke is refused again at its next request (design 7.1).
 //
 // The restored release (judge `restored`) is judged on rules 1 and 2 the same way and writes its
 // own verdict: the launcher marks the failed trial bad only when the release before it shows the
@@ -55,7 +58,7 @@
 // copy goes. Only the registration: the old publication's media may be gone. A confirmed trial
 // removes the copy itself. A new registration the server issued and a person's local reset during
 // the trial remove it too (the store's write), so neither is undone; a revoke does not, as the page
-// marks one on any 401, one its own bug caused included.
+// marks one on any 401, one its own bug caused included, and a trial with one is not confirmed.
 import { lstat, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RegistrationRecord } from '@tinnox/player-state';
@@ -133,15 +136,14 @@ const HEALTHY: Readonly<Record<Row, ReadonlySet<AliveState>>> = {
 
 /** What the judge knows beside the report. */
 export interface ReportFacts {
-  /** The supervisor's own pointer request was answered 401. */
-  readonly refused: boolean;
-  /** It was answered with a pointer: the server took the token. */
+  /** The supervisor's own pointer request was answered with a pointer: the server took the token. */
   readonly accepted: boolean;
   /** The active record is as it was when the judge started. */
   readonly activeUnchanged: boolean;
 }
 
-export type ReportJudgement = 'healthy' | 'not_healthy' | { readonly fail: string };
+/** `revoked`: a paired device's page says `revoked`; the trial can no longer be confirmed. */
+export type ReportJudgement = 'healthy' | 'not_healthy' | 'revoked' | { readonly fail: string };
 
 /** One counted report, by the table and its rules (see the top of this file). */
 export function judgeReport(row: Row, report: AliveReport, facts: ReportFacts): ReportJudgement {
@@ -149,10 +151,7 @@ export function judgeReport(row: Row, report: AliveReport, facts: ReportFacts): 
   if (NEVER_HEALTHY.has(state)) return 'not_healthy';
   if (isPairedRow(row)) {
     if (state === 'unpaired' || state === 'pairing') return { fail: 'unpaired' };
-    if (state === 'revoked') {
-      if (facts.refused) return 'healthy';
-      return facts.accepted ? { fail: 'revoked' } : 'not_healthy';
-    }
+    if (state === 'revoked') return facts.accepted ? { fail: 'revoked' } : 'revoked';
     if (row === 'paired_playing' && state === 'idle') {
       return report.reason === 'nothing_due' && facts.activeUnchanged ? 'healthy' : 'not_healthy';
     }
@@ -241,9 +240,13 @@ export interface TrialJudgeParts {
   readonly timers?: JudgeTimers;
 }
 
-/** The pointer requests stop once one of these came: the API answers them the same again. */
-const isFinal = (result: PointerResult): boolean =>
-  result.kind === 'pointer' || result.kind === 'refused';
+/**
+ * The pointer requests stop once one of these came: the API answers them the same again. A 401 is
+ * final only on a revoked row, where it is the answer; on another one a passing refusal must not
+ * end the asking before a pointer comes.
+ */
+const isFinal = (result: PointerResult, row: Row): boolean =>
+  result.kind === 'pointer' || (result.kind === 'refused' && row === 'revoked');
 
 /** The file host's answers that it does not hold this release: rule 3 fails on them. */
 const DEFINITE_FILE_HOST: ReadonlySet<FileHostCheck> = new Set(['differs', 'missing']);
@@ -262,7 +265,7 @@ export class TrialJudge {
   #accepted = false;
   /** The API answered 401. */
   #refused = false;
-  /** A counted report said `revoked`. */
+  /** A paired device's page reported `revoked`: no confirmation any more (see the top). */
   #sawRevoked = false;
   /** The file host's last answer; null before the first. */
   #fileHost: FileHostCheck | null = null;
@@ -402,7 +405,7 @@ export class TrialJudge {
       this.#pointerTimer = null;
       void this.#parts.askPointer().then((result) => {
         this.#enqueue(() => this.#onPointer(result));
-        if (!isFinal(result) && this.#verdict === null && !this.#stopped) {
+        if (!isFinal(result, this.#row) && this.#verdict === null && !this.#stopped) {
           this.#pointerTimer = this.#timers.set(ask, every);
         }
       });
@@ -412,17 +415,25 @@ export class TrialJudge {
 
   async #onPointer(result: PointerResult): Promise<void> {
     if (result.kind === 'failed') return;
-    if (!this.#accepted && !this.#refused) {
+    // Each kind of answer once: a 401 on a paired row may be followed by a pointer.
+    if (!this.#accepted && !(this.#refused && result.kind === 'refused')) {
       this.#parts.log('update_judge_answered', { answer: result.kind });
     }
     if (result.kind === 'pointer') this.#accepted = true;
     if (result.kind === 'refused') this.#refused = true;
+    if (this.#sawRevoked) {
+      // The server took the token the page says was refused: the page's fault. A 401 too: the
+      // judge can learn nothing more. A 404 says nothing of the token: the window runs on.
+      if (this.#accepted) await this.#settle('failed', 'revoked');
+      else if (this.#refused) await this.#settle('inconclusive', null);
+      return;
+    }
     await this.#check();
   }
 
   /** Rule 3's half from the API (see the top of this file). */
   #apiAnswered(): boolean {
-    return this.#accepted || (this.#refused && (this.#row === 'revoked' || this.#sawRevoked));
+    return this.#accepted || (this.#refused && this.#row === 'revoked');
   }
 
   /** Rule 2 at this moment. */
@@ -443,29 +454,37 @@ export class TrialJudge {
       report.state === 'idle' && this.#row === 'paired_playing'
         ? JSON.stringify((await store.getActive()) ?? null) === this.#active
         : true;
-    const judged = judgeReport(this.#row, report, {
-      refused: this.#refused,
-      accepted: this.#accepted,
-      activeUnchanged,
-    });
+    const judged = judgeReport(this.#row, report, { accepted: this.#accepted, activeUnchanged });
     if (typeof judged === 'object') {
       await this.#settle('failed', judged.fail);
       return;
     }
-    if (report.state === 'revoked') this.#sawRevoked = true;
     this.#counted += 1;
+    if (judged === 'revoked') {
+      if (!this.#sawRevoked) this.#parts.log('update_judge_revoked', { refused: this.#refused });
+      this.#sawRevoked = true;
+      this.#run = 0;
+      // After a 401 nothing more can come: the page has dropped the token, and the server refused
+      // the supervisor's. A verdict carries no reason but `failed`'s (notes.ts): the log says why.
+      if (this.#refused) await this.#settle('inconclusive', null);
+      return;
+    }
     this.#run = judged === 'healthy' ? this.#run + 1 : 0;
     await this.#check();
   }
 
   async #check(): Promise<void> {
-    if (!this.#reportsHold()) return;
+    if (this.#sawRevoked || !this.#reportsHold()) return;
     if (!this.#needsNetwork || (this.#apiAnswered() && this.#fileHost === 'verified')) {
       await this.#settle('confirmed', null);
     }
   }
 
   async #atDeadline(): Promise<void> {
+    if (this.#sawRevoked) {
+      await this.#settle('inconclusive', null);
+      return;
+    }
     if (this.#reportsHold()) {
       // Only rule 3 is missing. With the API answering and the release's own file host saying it
       // does not hold this release, it could never update again: failed. Anything else (no
@@ -511,13 +530,15 @@ export class TrialJudge {
 
 /**
  * What one request to the file host showed. Only `verified` counts. `differs` (other bytes) and
- * `missing` (404, 403 or 410) say the host does not hold this release; `status` (another status:
- * a 5xx, a 429) and `unreachable` (no answer, a stall, a deadline) say nothing about the release.
+ * `missing` (404 or 410) say the host does not hold this release; `status` (another status: a
+ * 5xx, a 429, a 403) and `unreachable` (no answer, a stall, a deadline) say nothing about the
+ * release. A 403 is a status: a bucket policy or a CDN that refuses every object answers it for a
+ * release it holds, and that would mark every release on trial that night bad for good.
  */
 export type FileHostCheck = 'verified' | 'differs' | 'missing' | 'status' | 'unreachable';
 
 /** The statuses that say the file host does not hold the file. */
-const MISSING_STATUSES: ReadonlySet<number> = new Set([403, 404, 410]);
+const MISSING_STATUSES: ReadonlySet<number> = new Set([404, 410]);
 
 export interface FileHostParts {
   /** The file host's base URL, from supervisor/release-config.json. */

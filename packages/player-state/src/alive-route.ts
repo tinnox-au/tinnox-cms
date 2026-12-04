@@ -51,7 +51,7 @@ export const ALIVE_SEQUENCE_MAX = 999_999_999_999_999;
 /**
  * A report. Two fields are optional, so a page of an older build still reports
  * (docs/linux-player-update-design.md, section 7.1):
- * - `sequence`: the release the page's bundle belongs to (`release-info.json` of the bundle). A
+ * - `sequence`: the release the page's bundle belongs to (the meta element of its index.html). A
  *   supervisor that knows its own release's sequence answers a report with another one, or with
  *   none, 409, and neither its watchdog nor an update's trial counts it;
  * - `reason`: why an `idle` page shows nothing, for the trial's table of healthy states. Only

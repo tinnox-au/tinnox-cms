@@ -69,9 +69,11 @@ jobs:
       # would put a branch's own migration revisions on main's first-parent history (CHK-1).
       - run: npm run check:migrations
       - run: npm run typecheck
+      # Chromium before the unit tests: one of them drives the device player in headless Chromium
+      # through a whole update (apps/player-supervisor/src/update/device-update.process.test.ts).
+      - run: npx playwright install --with-deps chromium
       - run: npm test
       # Portal components render in real Chromium (the portal relies on the popover attribute).
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:component
       # The browser checks that need no running service (tests/playwright.layout.config.ts: the
       # player's information screens, their layout and their axe scans, and the app renderer,

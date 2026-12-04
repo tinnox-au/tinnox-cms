@@ -12,8 +12,9 @@
 //   the supervisor cannot be reached at start, the player says so and tries again.
 //
 // Updates (docs/linux-player-update-design.md, sections 7.1 and 7.4). The page reads its own
-// release's sequence from the bundle's release-info.json and names it in every alive report, so
-// the supervisor counts only reports of its own release's page. A supervisor of another release
+// release's sequence from the meta element the release builder wrote into its index.html, in the
+// document it was loaded as and with no request, and names it in every alive report, so the
+// supervisor counts only reports of its own release's page. A supervisor of another release
 // answers 409: this page is left over from before a switch, so it stops reporting and waits for
 // the browser restart (the supervisor's, or its watchdog's), with no retry. The heartbeat's version
 // string carries the release and the launcher's last result, read from GET /local/update/status.
@@ -24,7 +25,8 @@ import {
   type AliveState,
 } from '@tinnox/player-state/alive-route';
 import {
-  ReleaseInfoSchema,
+  readReleaseMeta,
+  RELEASE_META_NAME,
   UPDATE_STATUS_PATH,
   UpdateStatusResponseSchema,
   type LastResultCode,
@@ -94,35 +96,22 @@ export function deviceVersion(sequence: number | null, last: UpdateStatusRespons
   return withResult.length > HEARTBEAT_VERSION_MAX ? release : withResult;
 }
 
-/**
- * The sequence of the release the page's bundle belongs to, from release-info.json; null when the
- * bundle has none (a development build: no file, or a server's page in its place). Throws when
- * the supervisor did not answer, so the caller asks again.
- */
-async function readReleaseSequence(transport: LocalTransport): Promise<number | null> {
-  let answer;
-  try {
-    answer = await transport.releaseInfo({ timeoutMs: ALIVE_TIMEOUT_MS });
-  } catch (error) {
-    if (error instanceof LocalFault && error.failure === 'shape') return null;
-    throw error;
-  }
-  if (answer.status === 404) return null;
-  if (answer.status !== 200) throw new LocalFault('status', `release info: HTTP ${answer.status}`);
-  const parsed = ReleaseInfoSchema.safeParse(answer.json);
-  return parsed.success ? parsed.data.sequence : null;
+/** What the page's release is read from: the document it was loaded as (a Document is one). */
+export interface PageDocument {
+  querySelector(selector: string): { getAttribute(name: string): string | null } | null;
 }
 
-/** The page's release, read once; asked again at the next call after a read that failed. */
-export function pageRelease(transport: LocalTransport): () => Promise<number | null> {
-  let known: Promise<number | null> | null = null;
-  return () => {
-    known ??= readReleaseSequence(transport).catch((error: unknown) => {
-      known = null;
-      throw error;
-    });
-    return known;
-  };
+/**
+ * The sequence of the release the page's bundle belongs to, from the meta element the release
+ * builder wrote into index.html (@tinnox/player-state/update-route); null when the page has none
+ * (a development build). Read from the loaded document, never from the supervisor: the page that
+ * runs is the one it names, whichever supervisor answers on the port, and nothing can fail.
+ */
+export function pageRelease(
+  document: PageDocument | undefined = globalThis.document,
+): number | null {
+  const meta = document?.querySelector(`meta[name="${RELEASE_META_NAME}"]`) ?? null;
+  return readReleaseMeta(meta?.getAttribute('content'));
 }
 
 /** The timers of the page's reports; the tests give their own. */
@@ -203,8 +192,7 @@ export function aliveReportOf(
  * release. A report that fails is dropped: the next one follows on time, and the supervisor's
  * watchdog (step 12) acts only when reports stop for much longer than one interval. While `phase`
  * is null the page is stuck (a fatal screen, or a start-up that failed) and nothing is sent, so
- * that the watchdog sees it and restarts the browser. The release is read before the first
- * report, and again before the next while the supervisor gives no answer.
+ * that the watchdog sees it and restarts the browser.
  *
  * A 409 says the supervisor runs another release: this page is left over from before a switch.
  * It reports nothing more, so it is not counted alive, and waits for the browser restart.
@@ -213,13 +201,11 @@ export function startAliveReports(
   transport: LocalTransport,
   page: PageContext,
   timers: PageTimers = PAGE_TIMERS,
-  release: () => Promise<number | null> = pageRelease(transport),
+  sequence: number | null = pageRelease(),
 ): void {
   let sending = false;
   let retired = false;
   const send = async (): Promise<void> => {
-    const sequence = await release();
-    // The phase now, after the read: a page that got stuck meanwhile sends nothing.
     const now = page.phase();
     if (now === null) return;
     const answer = await transport.json(
@@ -259,14 +245,13 @@ export function startAliveReports(
  */
 export function startStatusReads(
   transport: LocalTransport,
-  release: () => Promise<number | null>,
+  own: number | null,
   onVersion: (version: string) => void,
   timers: PageTimers = PAGE_TIMERS,
 ): void {
   let reading = false;
   let read = false;
   const readOnce = async (): Promise<void> => {
-    const own = await release().catch(() => null);
     let status: UpdateStatusResponse | null = null;
     try {
       const answer = await transport.json('update status', 'GET', UPDATE_STATUS_PATH, null);
@@ -318,8 +303,9 @@ function describeOpenFault(error: unknown): string {
 export function createDevicePlatform(
   transport: LocalTransport,
   timers: PageTimers = PAGE_TIMERS,
+  document: PageDocument | undefined = globalThis.document,
 ): PlayerPlatform {
-  const release = pageRelease(transport);
+  const release = pageRelease(document);
   let version = DEVICE_PLAYER_VERSION;
   return {
     get version() {

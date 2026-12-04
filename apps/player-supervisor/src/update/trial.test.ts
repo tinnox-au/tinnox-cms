@@ -65,7 +65,7 @@ const report = (state: AliveState, reason: AliveReport['reason'] = null): AliveR
   reason,
 });
 
-const FACTS = { refused: false, accepted: false, activeUnchanged: true };
+const FACTS = { accepted: false, activeUnchanged: true };
 
 describe('the row of the table', () => {
   it.each<[string, Baseline | null, RegistrationRecord | null, Row]>([
@@ -113,8 +113,8 @@ describe('the table of healthy states', () => {
     if (paired && (state === 'unpaired' || state === 'pairing')) {
       expect(judged).toEqual({ fail: 'unpaired' });
     } else if (paired && state === 'revoked') {
-      // Before any pointer answer: not healthy, not yet a failure.
-      expect(judged).toBe('not_healthy');
+      // Never healthy, and not a failure with no pointer.
+      expect(judged).toBe('revoked');
     } else {
       expect(judged).toBe(HEALTHY[row].includes(state) ? 'healthy' : 'not_healthy');
     }
@@ -123,7 +123,7 @@ describe('the table of healthy states', () => {
   it('never counts booting, standby or resetting', () => {
     for (const row of Object.keys(HEALTHY) as Row[]) {
       for (const state of ['booting', 'standby', 'resetting'] as const) {
-        expect(judgeReport(row, report(state), { ...FACTS, refused: true })).toBe('not_healthy');
+        expect(judgeReport(row, report(state), { ...FACTS, accepted: true })).toBe('not_healthy');
       }
     }
   });
@@ -139,15 +139,20 @@ describe('the table of healthy states', () => {
     ).toBe('not_healthy');
   });
 
-  it('takes revoked on a paired device only after the API refused the token', () => {
+  it('never takes revoked on a paired device, and fails it after a pointer', () => {
     const revoked = report('revoked');
-    expect(judgeReport('paired_idle', revoked, { ...FACTS, refused: true })).toBe('healthy');
-    // A pointer: the server took the token.
-    expect(judgeReport('paired_idle', revoked, { ...FACTS, accepted: true })).toEqual({
-      fail: 'revoked',
-    });
-    // A 404 says nothing of the token.
-    expect(judgeReport('paired_idle', revoked, FACTS)).toBe('not_healthy');
+    for (const row of [
+      'paired_playing',
+      'paired_idle',
+      'paired_faulted',
+      'paired_silent',
+    ] as const) {
+      expect(judgeReport(row, revoked, FACTS)).toBe('revoked');
+      // A pointer: the server took the token the supervisor read.
+      expect(judgeReport(row, revoked, { ...FACTS, accepted: true })).toEqual({ fail: 'revoked' });
+    }
+    // On a device revoked before the trial it is what the page should show.
+    expect(judgeReport('revoked', revoked, FACTS)).toBe('healthy');
   });
 });
 
@@ -456,28 +461,84 @@ describe('the judge', () => {
     expect(changed.verdicts.map((v) => v.reason)).toEqual(['registration_lost']);
   });
 
-  it('takes revoked on a paired device after a 401, and fails it after a pointer', async () => {
-    const refused = rig({}, { pointer: { kind: 'refused', time: null } });
+  it('never confirms revoked on a paired device, even after a 401: inconclusive, or failed after a pointer', async () => {
+    // A release whose token path is broken for the page and the supervisor alike: both get 401.
+    // The page marks the registration revoked (same identifier, so still kept) and reports it.
+    const refused = rig({}, { pointer: REFUSED });
     await refused.judge.start();
-    // The registration was marked revoked by the page: same identifier, so still kept.
+    await reports(refused, 'playing', 'playing', 'playing');
     refused.store.registration = {
       ...REG,
       deviceToken: null,
       revokedAt: '2026-12-01T00:00:00.000Z',
     };
+    await reports(refused, 'revoked');
+    // Settled at once after the 401: later reports and the deadline change nothing.
+    expect(refused.verdicts).toEqual([{ release: KEY, result: 'inconclusive', reason: null }]);
+    expect(refused.log.names()).toContain('update_judge_revoked');
     await reports(refused, 'revoked', 'revoked', 'revoked', 'revoked');
-    expect(refused.verdicts.map((v) => v.result)).toEqual(['confirmed']);
+    await refused.timers.advance(1_000);
+    expect(refused.verdicts).toHaveLength(1);
 
+    // A pointer before the report: the server took the token.
     const answered = rig();
     await answered.judge.start();
     await reports(answered, 'revoked');
     expect(answered.verdicts).toEqual([{ release: KEY, result: 'failed', reason: 'revoked' }]);
 
-    // A 404 says nothing of the token: not healthy, and not a failure by itself.
-    const notOffered = rig({}, { pointer: NOT_OFFERED });
-    await notOffered.judge.start();
-    await reports(notOffered, 'revoked');
-    expect(notOffered.verdicts).toEqual([]);
+    // A pointer after it (the request was on its way): failed too.
+    const late = rig({}, { pointer: NETWORK });
+    await late.judge.start();
+    await reports(late, 'revoked');
+    expect(late.verdicts).toEqual([]);
+    late.pointer = POINTER;
+    await late.timers.advance(100);
+    expect(late.verdicts).toEqual([{ release: KEY, result: 'failed', reason: 'revoked' }]);
+
+    // A 401 after it: inconclusive.
+    const lateRefusal = rig({}, { pointer: NETWORK });
+    await lateRefusal.judge.start();
+    await reports(lateRefusal, 'revoked');
+    lateRefusal.pointer = REFUSED;
+    await lateRefusal.timers.advance(100);
+    expect(lateRefusal.verdicts.map((v) => v.result)).toEqual(['inconclusive']);
+
+    // No answer, or only a 404, to the end of the window: inconclusive, not a failure of the
+    // reports, however few were healthy.
+    for (const pointer of [NOT_OFFERED, NETWORK]) {
+      const on = rig({}, { pointer });
+      await on.judge.start();
+      await reports(
+        on,
+        'playing',
+        'revoked',
+        'revoked',
+        'playing',
+        'playing',
+        'playing',
+        'playing',
+      );
+      await on.timers.advance(999);
+      expect(on.verdicts).toEqual([]);
+      await on.timers.advance(1);
+      expect(on.verdicts).toEqual([{ release: KEY, result: 'inconclusive', reason: null }]);
+    }
+  });
+
+  it('asks again after a 401 on a paired device, and takes a pointer that comes later', async () => {
+    const on = rig({}, { pointer: REFUSED });
+    await on.judge.start();
+    await reports(on, 'playing', 'playing', 'playing', 'playing');
+    expect(on.verdicts).toEqual([]);
+    on.pointer = POINTER;
+    await on.timers.advance(100);
+    expect(on.verdicts.map((v) => v.result)).toEqual(['confirmed']);
+    expect(
+      on.log
+        .events()
+        .filter((e) => e.event === 'update_judge_answered')
+        .map((e) => e['answer']),
+    ).toEqual(['refused', 'pointer']);
   });
 
   it('takes idle after playing with nothing_due only while the active record is unchanged', async () => {
@@ -601,15 +662,16 @@ describe("the release's own file host", () => {
     );
   });
 
-  it('tells a definite 404, 403 or 410 from another status and from no answer', async () => {
+  it('tells a definite 404 or 410 from another status (a 403 among them) and from no answer', async () => {
     let status = 404;
     const fileBase = await host(() => ({ status, body: '' }));
     const dir = await releaseDir('manifest\n');
     const parts = { product: 'player-device-linux', sequence: 13, releaseDir: dir };
     for (const [given, check] of [
       [404, 'missing'],
-      [403, 'missing'],
       [410, 'missing'],
+      // A bucket policy or a CDN that refuses every object: no answer about this release.
+      [403, 'status'],
       [500, 'status'],
       [503, 'status'],
       [429, 'status'],

@@ -3,8 +3,9 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
-import { startFakeHost, type FakeHost } from './update/fake-host.test-support.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { HASH_FAILURES_BEFORE_LONG_WAIT } from './update/download.ts';
+import { startFakeHost, VirtualClock, type FakeHost } from './update/fake-host.test-support.ts';
 import { readRequest } from './update/notes.ts';
 import {
   keySetBody,
@@ -25,7 +26,11 @@ import {
   keepFreeBytesOf,
   ladderSettingsOf,
   REPAIR_BASELINE,
+  REPAIR_RETRY_MS,
+  repairOutcomeOf,
   startRepair,
+  TEST_SCHEDULE,
+  testScheduleOf,
   type UpdateSettings,
   readFileBase,
   readUpdateEnvironment,
@@ -146,6 +151,29 @@ describe("the watchdog's start grace", () => {
       );
       expect(longer).toEqual({ ...LADDER_SETTINGS, startGraceMs: 520_000 });
     }
+  });
+});
+
+describe("the schedule's test mode", () => {
+  const settingsOf = (healthyWithinMs: string): UpdateSettings => {
+    const read = readUpdateEnvironment({
+      ...LAUNCHED,
+      TINNOX_UPDATE_JUDGE: 'none',
+      TINNOX_UPDATE_HEALTHY_WITHIN_MS: healthyWithinMs,
+    });
+    if (read.kind !== 'on') throw new Error('the settings do not read');
+    return read.settings;
+  };
+
+  it("is on only under a healthy window shorter than the design's, which only the launcher's test limits give", () => {
+    expect(testScheduleOf(settingsOf('100000'))).toBeNull();
+    // A key set may only lengthen the window.
+    expect(testScheduleOf(settingsOf('500000'))).toBeNull();
+    expect(testScheduleOf(settingsOf('99999'))).toBe(TEST_SCHEDULE);
+    expect(TEST_SCHEDULE).toEqual({
+      times: { firstCheckMs: 10_000, windowCheckMs: 5_000 },
+      zone: 'Australia/Brisbane',
+    });
   });
 });
 
@@ -304,7 +332,10 @@ describe('repair mode', () => {
     });
   });
 
-  it('gives way to the next on a refusal, and holds once none is left: no endless wait', async () => {
+  const repairEvents = (seen: readonly Recorded[]) =>
+    seen.filter((r) => r.event.startsWith('update_repair')).map((r) => [r.event, r.fields]);
+
+  it('gives way to the next on a refusal, and tries the list again after a long wait once none is left', async () => {
     device = await makeDevice();
     host = await startFakeHost();
     await host.publishRelease(device.next);
@@ -315,23 +346,120 @@ describe('repair mode', () => {
       bad: [device.next.key, device.old.key],
     });
     const seen: Recorded[] = [];
+    const clock = new VirtualClock({ holdSleeps: true });
     const repair = startRepair({
       settings: repairSettings(device),
       fileBase: host.fileBase,
       mediaReserveBytes: 0,
       record: recorder(seen),
+      clock,
     });
-    expect(await repair.done).toBe(false);
-    expect(
-      seen.filter((r) => r.event.startsWith('update_repair')).map((r) => [r.event, r.fields]),
-    ).toEqual([
+    const onePass = [
       ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
       ['update_repair_next', { sequence: 13, outcome: 'refused' }],
       ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
       ['update_repair_next', { sequence: 12, outcome: 'refused' }],
-      ['update_repair_held', { reason: 'no_release_left' }],
-    ]);
+      ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
+    ];
+    await vi.waitFor(() => expect(repairEvents(seen)).toEqual(onePass));
+    expect(REPAIR_RETRY_MS).toBe(6 * 60 * 60_000);
+    clock.advance(REPAIR_RETRY_MS - 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(repairEvents(seen)).toEqual(onePass);
+    clock.advance(1);
+    await vi.waitFor(() => expect(repairEvents(seen)).toEqual([...onePass, ...onePass]));
+    // A stop ends the wait: nothing is asked for.
+    await repair.stop();
+    expect(await repair.done).toBe(false);
     expect(await readRequest(device.updateDir)).toEqual({ kind: 'none' });
+  });
+
+  it('gives way to the next when the host does not hold the release, and finds it on the next round', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await damagedCurrent(device);
+    // Neither 13 nor 12 is on the host, and 12 is gone from the disk too.
+    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+    const seen: Recorded[] = [];
+    const clock = new VirtualClock({ holdSleeps: true });
+    const repair = startRepair({
+      settings: repairSettings(device),
+      fileBase: host.fileBase,
+      mediaReserveBytes: 0,
+      record: recorder(seen),
+      clock,
+      // The rate cap's sleeps would wait for the held clock.
+      rateBytesPerSecond: Number.POSITIVE_INFINITY,
+    });
+    await vi.waitFor(() =>
+      expect(repairEvents(seen)).toEqual([
+        ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+        ['update_repair_next', { sequence: 13, outcome: 'not_found' }],
+        ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
+        ['update_repair_next', { sequence: 12, outcome: 'not_found' }],
+        ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
+      ]),
+    );
+    // The host holds 12 again by the next round.
+    await host.publishRelease(device.old);
+    clock.advance(REPAIR_RETRY_MS);
+    expect(await repair.done).toBe(true);
+    expect(await readRequest(device.updateDir)).toEqual({
+      kind: 'note',
+      note: { release: device.old.key, baseline: REPAIR_BASELINE },
+    });
+  });
+
+  it('gives way to the next once the target failed its hash as often as the long wait allows', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    const file = device.next.release.manifest.files[1]?.sha256 ?? '';
+    host.fault({ kind: 'corrupt', offset: 5000 }, { match: (path) => path.endsWith(file) });
+    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+    await host.publishRelease(device.old);
+    await damagedCurrent(device);
+    const seen: Recorded[] = [];
+    const repair = startRepair({
+      settings: repairSettings(device),
+      fileBase: host.fileBase,
+      mediaReserveBytes: 0,
+      record: recorder(seen),
+      // The downloader's waits between attempts pass at once.
+      clock: new VirtualClock(),
+      rateBytesPerSecond: Number.POSITIVE_INFINITY,
+    });
+    expect(await repair.done).toBe(true);
+    expect(
+      seen.filter((r) => r.event === 'update_failed').map((r) => r.fields['hashFailures']),
+    ).toEqual([1, 2, 3]);
+    expect(seen.find((r) => r.event === 'update_repair_next')?.fields).toEqual({
+      sequence: 13,
+      outcome: 'hash_failures',
+    });
+    expect(await readRequest(device.updateDir)).toEqual({
+      kind: 'note',
+      note: { release: device.old.key, baseline: REPAIR_BASELINE },
+    });
+  });
+
+  it('takes as giving way only a missing release.json and hash failures at the long wait', () => {
+    expect(repairOutcomeOf('update_failed', { step: 'manifest', reason: 'not_found' })).toBe(
+      'not_found',
+    );
+    // A file the host lacks, a 5xx, the network: the downloader tries again.
+    expect(repairOutcomeOf('update_failed', { step: 'file', reason: 'not_found' })).toBeNull();
+    expect(repairOutcomeOf('update_failed', { step: 'manifest', reason: 'status' })).toBeNull();
+    expect(repairOutcomeOf('update_failed', { step: 'file', reason: 'network' })).toBeNull();
+    for (let count = 1; count <= HASH_FAILURES_BEFORE_LONG_WAIT + 1; count += 1) {
+      expect(
+        repairOutcomeOf('update_failed', {
+          step: 'file',
+          reason: 'hash_mismatch',
+          hashFailures: count,
+        }),
+      ).toBe(count >= HASH_FAILURES_BEFORE_LONG_WAIT ? 'hash_failures' : null);
+    }
   });
 
   it('holds when the selection names nothing to repair', async () => {

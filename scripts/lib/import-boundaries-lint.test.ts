@@ -112,9 +112,9 @@ const BROWSER =
 const DOMAIN = /packages\/domain is pure: it imports only @tinnox\/contracts .* as parameters/;
 const CONTRACTS = /packages\/contracts holds schemas and types: it imports only zod/;
 const SUPERVISOR =
-  /apps\/player-supervisor imports only Node built-ins it needs on the device .* It opens no connection and starts no process/;
+  /apps\/player-supervisor imports only Node built-ins it needs on the device .* It opens no connection but the updater.s GET of src\/update\/http\.ts .*and starts no process but/;
 const SUPERVISOR_HTTP =
-  /The supervisor serves on loopback .*from node:http it takes createServer only/;
+  /The supervisor serves on loopback, and calls out only through the updater.s GET .*from node:http it takes createServer only/;
 const STATE_TESTING = /@tinnox\/player-state\/testing is for test files only/;
 const ROUTE = /A route file imports no other route file \(D6\)\. Move the shared code to a module/;
 const OUTSIDE_ROUTES =

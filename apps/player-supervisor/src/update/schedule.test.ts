@@ -43,6 +43,7 @@ import {
   regularDelay,
   requestTrial,
   resolveZone,
+  SCHEDULE_TIMES,
   STATE_FILE_NAME,
   unreadableRecords,
   UpdateSchedule,
@@ -50,6 +51,7 @@ import {
   WINDOW_FILE,
   writeLastAttempt,
   type ScheduleFacts,
+  type ScheduleTimes,
   type SwitchInput,
   type TrialStateStore,
   type UpdateWindow,
@@ -504,6 +506,7 @@ describe('UpdateSchedule', () => {
     readonly requestOk?: boolean;
     /** Whether a check gets a pointer answer from the API; true by default. */
     readonly pointer?: boolean;
+    readonly times?: ScheduleTimes;
   }
 
   function make(options: Options = {}) {
@@ -530,6 +533,7 @@ describe('UpdateSchedule', () => {
       random: () => 0.5,
       timers: manual.timers,
       systemZone: () => ('zone' in options ? options.zone : SYDNEY),
+      ...(options.times === undefined ? {} : { times: options.times }),
     });
     /** Fires the armed timer at its time and waits for the next one, or for the switch. */
     const fire = async (times = 1) => {
@@ -584,6 +588,26 @@ describe('UpdateSchedule', () => {
     ]);
     expect(schedule.status().state).toBe('switching');
     expect(manual.armedAt()).toBeNull();
+  });
+
+  it("takes the test limits' first check and window checks when given them", async () => {
+    const times: ScheduleTimes = { firstCheckMs: 10_000, windowCheckMs: 5_000 };
+    const { schedule, manual, requested, fire } = make({ requestOk: false, times });
+    facts = { waiting: R13, pointer: null };
+    schedule.start();
+    expect(manual.armedAt()).toBe(10_000);
+    // 23:00:10, 00:00:10 and 01:00:10: regular checks, then the opening, as with the design's
+    // times.
+    await fire(3);
+    expect(manual.armedAt()).toBe(3 * HOUR + OPENING_MARGIN_MS);
+    await fire();
+    expect(requested).toHaveLength(1);
+    // Inside the window: 5 s on, not 15 minutes.
+    expect(manual.armedAt()).toBe(3 * HOUR + OPENING_MARGIN_MS + 5_000);
+    expect(SCHEDULE_TIMES).toEqual({
+      firstCheckMs: FIRST_CHECK_MS,
+      windowCheckMs: WINDOW_CHECK_MS,
+    });
   });
 
   it('a failed request: the attempt stands, and every later check that night holds', async () => {
