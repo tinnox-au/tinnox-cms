@@ -405,3 +405,4 @@ urgent: Michael 4 Dec
 
 **Notes**
 - 4 Dec: Found on the Pi on 4 Dec: paired and downloaded 4 files, then stayed on Waiting for content; the page logged media read: the supervisor cannot be reached.
+- 4 Dec: Cause shown by experiment: the supervisor serves the 58 MB video fine; with the profile on /data it plays in 12 s. Removing the cache cap alone did not help.
