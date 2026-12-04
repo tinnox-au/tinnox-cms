@@ -30,37 +30,54 @@
 // that sync leaves the tree under its final name or not (design 6, row D7); the launcher checks
 // every release it starts in any case.
 //
-// The decide step's part (section 5.1, step 3): a target directory that exists and passes the
-// check is already staged; one that fails is renamed to `.trash-*` and removed. One that could not
-// be read (an I/O error) is left alone: the device's trouble, not the release's (design 13).
+// The decide step's part (section 5.1, step 3): a target directory that exists is checked as the
+// launcher checks a release it starts (launcher/facts.ts, purpose `start`). One that passes is
+// already staged. Only damage moves it to `.trash-*`: a failure after a signature verified, in its
+// files or its signed manifest (the launcher's DAMAGE rule). Any other failure (a read error, a key
+// retired or unknown to the key set held, this image's product or environment) is the device's or
+// the key set's, not the release's (design 13): the directory is kept.
 //
-// The space (design section 2): at most three releases of at most 64 MiB, a download and a staging
-// tree, 256 MiB in all. The staging tree shares the download's inodes, so the budget is the bytes
-// of every distinct file under releases/ and the download directory, counted once per inode.
+// Superseded releases (design section 2): before the space is counted, every release directory
+// that is not the target, not the running release, and not named by either generation of the
+// selection (current, previous, trial, demoted, pending) is renamed to `.trash-*` and removed. The
+// launcher removes only what its selection or marks name, so a target that was staged and then
+// replaced by a newer one would otherwise hold its space for good. When a generation of the
+// selection cannot be read, nothing is removed: what it names is not known.
+//
+// The space (design section 2): at most three releases of at most 64 MiB each with its
+// release.json, a download and a staging tree. The staging tree shares the download's inodes, so
+// the budget is the bytes of every distinct file under releases/ and the download directory,
+// counted once per inode; a part counts only the bytes the resume rule keeps.
 import { createHash, randomBytes } from 'node:crypto';
-import { join } from 'node:path';
-import {
-  entryOf,
-  errorCode,
-  removeTree,
-  unlessMissing,
-  type EntryInfo,
-  type FileOps,
-} from './fs-ops.ts';
+import { dirname, join } from 'node:path';
+import { entryOf, removeTree, unlessMissing, type EntryInfo, type FileOps } from './fs-ops.ts';
 import {
   MAX_RELEASE_BYTES,
+  maxSignedFileBytes,
   RELEASE_FILE,
+  RELEASE_KIND,
   releaseDirectoryName,
   type ReleaseContext,
   type ReleaseFile,
   type ReleaseManifest,
 } from './release.ts';
+import {
+  PREVIOUS_SUFFIX,
+  readGeneration,
+  readSelectionBody,
+  SELECTION_FILE,
+  SELECTION_MAX_BYTES,
+} from './selection-files.ts';
+import { releaseId, sameKey, sequenceOfId, type ReleaseKey, type Selection } from './selection.ts';
 import { checkReleaseTree, type TreeRefusal } from './tree-check.ts';
 
 /** A part is synced, and its length recorded, after this many new bytes (design 5.1, step 4). */
 export const PART_SYNC_BYTES = 4 * 1024 * 1024;
-/** Three releases, a download and a staging tree that shares the download's files (section 2). */
-export const UPDATE_BUDGET_BYTES = 4 * MAX_RELEASE_BYTES;
+/**
+ * Three releases and a download, each at most 64 MiB of files and its release.json; the staging
+ * tree shares the download's files (section 2).
+ */
+export const UPDATE_BUDGET_BYTES = 4 * (MAX_RELEASE_BYTES + maxSignedFileBytes(RELEASE_KIND));
 
 export const STAGING_PREFIX = '.staging-';
 export const TRASH_PREFIX = '.trash-';
@@ -75,6 +92,8 @@ const RELEASE_MODE = 0o444;
 const HASH_CHUNK_BYTES = 1024 * 1024;
 /** The record of a synced length: a decimal number and a line feed. */
 const SYNCED_RECORD = /^(0|[1-9][0-9]{0,15})\n$/;
+/** The format of selection.json (selection-files.ts), for its previous generation. */
+const SELECTION_FORMAT = 'tinnox-player-selection';
 
 /** Where staging works, under the data root. */
 export interface UpdatePaths {
@@ -120,13 +139,57 @@ export type TargetState =
   | { readonly kind: 'free' }
   /** The release is installed and passes the check. Nothing to do. */
   | { readonly kind: 'staged' }
-  /** A directory is there and could not be read now. It is kept; try again later. */
+  /**
+   * A directory is there that could not be read now, or fails the check for a reason that is not
+   * the release's damage (the key set held, the image). It is kept; try again later.
+   */
   | { readonly kind: 'unreadable' };
 
 /**
+ * The refusals that, after a signature verified, are the release's own damage: the same set as
+ * DAMAGE in launcher/facts.ts (stage.test.ts holds the two equal). Only these move a target that
+ * is already there to the trash.
+ */
+export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
+  'size_mismatch',
+  'hash_mismatch',
+  'missing',
+  'unlisted',
+  'not_regular',
+  'name_mismatch',
+  'manifest',
+  'format_version',
+  'critical',
+  'min_sequence',
+  'state',
+  'requires',
+  'files',
+  'total_bytes',
+]);
+
+/** Renames each of `names` in releases/ to `.trash-*`, syncs releases/ once, then removes them. */
+async function trashReleases(
+  fs: FileOps,
+  paths: UpdatePaths,
+  names: readonly string[],
+  random: () => string,
+): Promise<void> {
+  if (names.length === 0) return;
+  const trashed: string[] = [];
+  for (const name of names) {
+    const trash = join(paths.releasesDir, `${TRASH_PREFIX}${random()}`);
+    await fs.rename(join(paths.releasesDir, name), trash);
+    trashed.push(trash);
+  }
+  await fs.syncDirectory(paths.releasesDir);
+  for (const trash of trashed) await removeTree(fs, trash);
+}
+
+/**
  * The final name of a release, made free (design 5.1, step 3). A directory there that passes the
- * check is already staged; one that fails is renamed to `.trash-*`, releases/ synced, and then
- * removed. Never call it for the release that runs: the caller has already found that intact.
+ * launcher's check is already staged; one that is damaged is renamed to `.trash-*`, releases/
+ * synced, and then removed; any other is kept. Never call it for the release that runs
+ * (installRelease refuses that).
  */
 export async function prepareTarget(
   fs: FileOps,
@@ -144,14 +207,65 @@ export async function prepareTarget(
     return { kind: 'unreadable' };
   }
   if (entry === null) return { kind: 'free' };
-  const tree = await checkReleaseTree(dir, { ...context, purpose: 'install' });
-  if (tree.ok && tree.manifestHash === release.manifestHash) return { kind: 'staged' };
-  if (!tree.ok && tree.reason === 'io') return { kind: 'unreadable' };
-  const trash = join(paths.releasesDir, `${TRASH_PREFIX}${random()}`);
-  await fs.rename(dir, trash);
-  await fs.syncDirectory(paths.releasesDir);
-  await removeTree(fs, trash);
+  // As the launcher checks a release it starts: a key retired since the release was signed still
+  // counts, so a release re-signed after a rotation (design 3.2) keeps the copy it has.
+  const tree = await checkReleaseTree(dir, { ...context, purpose: 'start' });
+  if (tree.ok) {
+    // Another manifest under this name passes as the launcher sees it: not damage, kept.
+    return tree.manifestHash === release.manifestHash ? { kind: 'staged' } : { kind: 'unreadable' };
+  }
+  if (!tree.signed || !TARGET_DAMAGE.has(tree.reason)) return { kind: 'unreadable' };
+  await trashReleases(fs, paths, [name], random);
   return { kind: 'free' };
+}
+
+/** The releases one generation of the selection names. */
+function namedBy(selection: Selection): ReleaseKey[] {
+  const keys = [selection.current, selection.previous, selection.demoted];
+  keys.push(selection.trial?.release ?? null, selection.trial?.from ?? null);
+  keys.push(selection.pending?.release ?? null);
+  return keys.filter((key): key is ReleaseKey => key !== null);
+}
+
+/**
+ * The names under releases/ that either generation of the selection names, or null when a
+ * generation is there and cannot be read (then what it names is not known).
+ */
+async function namedReleases(updateDir: string): Promise<Set<string> | null> {
+  const path = join(updateDir, SELECTION_FILE);
+  const names = new Set<string>();
+  for (const file of [path, `${path}${PREVIOUS_SUFFIX}`]) {
+    const generation = await readGeneration(file, SELECTION_FORMAT, SELECTION_MAX_BYTES);
+    if (generation.kind === 'absent') continue;
+    const selection = generation.kind === 'read' ? readSelectionBody(generation.value) : null;
+    if (selection === null) return null;
+    for (const key of namedBy(selection)) names.add(releaseId(key));
+    if (selection.ends !== null) names.add(selection.ends.release);
+  }
+  return names;
+}
+
+/**
+ * Removes every release directory that a newer target replaced (design section 2): one that is
+ * not `target`, not `running`, and not named by either generation of the selection. Nothing is
+ * removed when a generation cannot be read. Returns the names removed.
+ */
+export async function removeSuperseded(
+  fs: FileOps,
+  paths: UpdatePaths,
+  target: ReleaseKey,
+  running: ReleaseKey | null,
+  random: () => string = randomName,
+): Promise<string[]> {
+  const named = await namedReleases(dirname(paths.downloadRoot));
+  if (named === null) return [];
+  named.add(releaseId(target));
+  if (running !== null) named.add(releaseId(running));
+  const names = (await fs.readdir(paths.releasesDir))
+    .filter((name) => sequenceOfId(name) !== null && !named.has(name))
+    .sort();
+  await trashReleases(fs, paths, names, random);
+  return names;
 }
 
 export interface SpaceCheck {
@@ -181,6 +295,31 @@ async function treeBytes(fs: FileOps, dir: string, seen: Set<number>): Promise<n
 }
 
 /**
+ * The bytes of the release a download directory holds for the next attempt, each inode once: a
+ * part counts only what the resume rule keeps of it (its recorded length, or nothing), since the
+ * rest is cut off. The records of synced lengths (a few bytes each) are not the release's.
+ */
+async function downloadBytes(fs: FileOps, dir: string, seen: Set<number>): Promise<number> {
+  const entry = await entryOf(fs, dir);
+  if (entry?.kind !== 'directory') return treeBytes(fs, dir, seen);
+  let total = 0;
+  for (const name of await fs.readdir(dir)) {
+    if (name.endsWith(SYNCED_SUFFIX) || name.endsWith(`${SYNCED_SUFFIX}${TEMP_SUFFIX}`)) continue;
+    const path = join(dir, name);
+    const part = name.endsWith(PART_SUFFIX) ? await entryOf(fs, path) : null;
+    if (part?.kind !== 'file') {
+      total += await treeBytes(fs, path, seen);
+      continue;
+    }
+    if (seen.has(part.ino)) continue;
+    seen.add(part.ino);
+    const record = `${path.slice(0, -PART_SUFFIX.length)}${SYNCED_SUFFIX}`;
+    total += keptLength(part.size, await recordedLength(fs, record));
+  }
+  return total;
+}
+
+/**
  * The free-space check before a download (design sections 2 and 5.1). The bytes still to fetch
  * are the release's less what its download directory already holds. They must fit in the update
  * budget beside every file under releases/ (other downloads are removed before this one starts,
@@ -195,7 +334,7 @@ export async function checkSpace(
 ): Promise<SpaceCheck> {
   const seen = new Set<number>();
   const installed = await treeBytes(fs, paths.releasesDir, seen);
-  const here = await treeBytes(fs, downloadDirOf(paths, release.manifestHash), seen);
+  const here = await downloadBytes(fs, downloadDirOf(paths, release.manifestHash), seen);
   const total = release.manifest.totalBytes + release.bytes.byteLength;
   const needBytes = Math.max(0, total - here);
   const usedBytes = installed + here;
@@ -253,22 +392,31 @@ export interface FetchOptions {
   readonly syncEveryBytes?: number;
 }
 
-/** The length recorded beside a part, or 0 when there is no record that reads. */
+/**
+ * The length recorded beside a part, or 0 when there is no record that reads: none, one that is
+ * not a regular file (a directory, a link), one that cannot be read, or one that does not parse.
+ * A record lost this way only costs the part's progress.
+ */
 async function recordedLength(fs: FileOps, record: string): Promise<number> {
   try {
+    if ((await entryOf(fs, record))?.kind !== 'file') return 0;
     const bytes = await fs.read(record, 0, 32);
     const match = SYNCED_RECORD.exec(bytes.toString('latin1'));
     return match === null ? 0 : Number(match[1]);
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return 0;
-    throw error;
+  } catch {
+    return 0;
   }
 }
+
+/** The bytes of a part the resume rule keeps: its recorded length when it holds that much. */
+const keptLength = (size: number, recorded: number): number =>
+  recorded > 0 && size >= recorded ? recorded : 0;
 
 /** Records `length` as synced: a new file, synced, renamed over the record, the directory synced. */
 async function writeRecord(fs: FileOps, dir: string, record: string, length: number) {
   const temp = `${record}${TEMP_SUFFIX}`;
-  await unlessMissing(() => fs.unlink(temp));
+  // Whatever holds the name (a file, a directory, a link) goes: links are not followed.
+  await removeTree(fs, temp);
   await fs.createFile(temp, Buffer.from(`${length}\n`, 'latin1'), DOWNLOAD_MODE);
   await fs.syncFile(temp);
   await fs.rename(temp, record);
@@ -283,9 +431,10 @@ async function resumePart(fs: FileOps, part: string, record: string): Promise<nu
   const entry = await entryOf(fs, part);
   if (entry !== null && entry.kind !== 'file') await removeTree(fs, part);
   const recorded = await recordedLength(fs, record);
-  if (entry === null || entry.kind !== 'file' || entry.size < recorded || recorded === 0) {
+  if (entry === null || entry.kind !== 'file' || keptLength(entry.size, recorded) === 0) {
     // From nothing: a record left from before would claim bytes this part does not hold yet.
-    await unlessMissing(() => fs.unlink(record));
+    // A record that is not a regular file is removed whole.
+    await removeTree(fs, record);
     if (entry?.kind === 'file') await fs.unlink(part);
     await fs.createFile(part, new Uint8Array(0), DOWNLOAD_MODE);
     return 0;
@@ -362,13 +511,13 @@ export async function fetchFile(
 
   if ((await hashOf(fs, part, file.bytes)) !== file.sha256) {
     await unlessMissing(() => fs.unlink(part));
-    await unlessMissing(() => fs.unlink(record));
+    await removeTree(fs, record);
     return { ok: false, reason: 'hash_mismatch', resumed };
   }
   await fs.syncFile(part);
   await fs.rename(part, finished);
   await fs.syncDirectory(dir);
-  await unlessMissing(() => fs.unlink(record));
+  await removeTree(fs, record);
   return { ok: true, resumed };
 }
 
@@ -385,6 +534,11 @@ export type StageResult =
        */
       readonly reason: TreeRefusal | 'missing_download' | 'target_exists' | 'wrong_release';
       readonly file?: number;
+      /**
+       * D6 found a downloaded file damaged (its size or hash) after D1 had checked it: the card
+       * changed it, not the host (design 5.2). The file was deleted, to be fetched again.
+       */
+      readonly card?: true;
     };
 
 /** Removes `.staging-*` trees an earlier stage left (a supervisor that stopped in D2 to D6). */
@@ -478,6 +632,7 @@ export async function stageRelease(
     const failed = tree.file === undefined ? undefined : manifest.files[tree.file];
     if (failed !== undefined && FILE_DAMAGE.has(tree.reason)) {
       await unlessMissing(() => fs.unlink(join(download, failed.sha256)));
+      return { ok: false, reason: tree.reason, file: tree.file, card: true };
     }
     return tree.file === undefined
       ? { ok: false, reason: tree.reason }
@@ -519,6 +674,11 @@ export interface InstallDeps {
   /** The key set held now, this image's product and environment (purpose is set here). */
   readonly context: ReleaseContext;
   readonly source: FileSource;
+  /**
+   * The release that runs now (null: the factory release). It is never installed over and never
+   * removed as superseded.
+   */
+  readonly running: ReleaseKey | null;
   /** The room on the partition that is not the update's (checkSpace). */
   readonly keepFreeBytes: number;
   readonly syncEveryBytes?: number;
@@ -550,6 +710,12 @@ export async function installRelease(
 ): Promise<InstallResult> {
   const { fs, paths, context, source } = deps;
   const random = deps.random ?? randomName;
+  const key: ReleaseKey = {
+    sequence: release.manifest.sequence,
+    manifestHash: release.manifestHash,
+  };
+  if (sameKey(key, deps.running))
+    throw new Error('stage: the running release is never installed over');
   const target = await prepareTarget(fs, paths, release, context, random);
   if (target.kind === 'unreadable') return target;
   if (target.kind === 'staged') {
@@ -557,6 +723,7 @@ export async function installRelease(
     await removeDownload(fs, paths, release.manifestHash);
     return { kind: 'staged', already: true };
   }
+  await removeSuperseded(fs, paths, key, deps.running, random);
   const space = await checkSpace(fs, paths, release, deps.keepFreeBytes);
   if (!space.ok) return { kind: 'no_space', space };
   const dir = await prepareDownload(fs, paths, release.manifestHash);

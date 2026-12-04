@@ -13,7 +13,18 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { realFileOps, type FileOps } from './fs-ops.ts';
+import { realFileOps, type EntryInfo, type FileOps } from './fs-ops.ts';
+import { readRoots, verifyKeySet } from './keyset.ts';
+import { keySetBody, makeKey, rootsJson, signKeySet, signRelease } from './release.test-support.ts';
+import {
+  MAX_RELEASE_BYTES,
+  maxSignedFileBytes,
+  RELEASE_KIND,
+  verifyRelease,
+  type ReleaseContext,
+} from './release.ts';
+import { writeSelection } from './selection-files.ts';
+import { EMPTY_SELECTION } from './selection.ts';
 import { checkReleaseTree } from './tree-check.ts';
 import {
   checkSpace,
@@ -25,16 +36,21 @@ import {
   prepareTarget,
   stageRelease,
   SYNCED_SUFFIX,
+  TARGET_DAMAGE,
   UPDATE_BUDGET_BYTES,
   type FileSource,
+  type VerifiedReleaseFile,
 } from './stage.ts';
 import {
   cleanup,
   makeDevice,
+  nextFiles,
   patterned,
+  signedRelease,
   sourceOf,
   type Device,
   type SourceLog,
+  type TestRelease,
 } from './stage.test-support.ts';
 
 const devices: Device[] = [];
@@ -48,11 +64,47 @@ async function device(): Promise<Device> {
   return made;
 }
 
-const install = (dev: Device, source: FileSource, fs: FileOps = realFileOps) =>
+const install = (
+  dev: Device,
+  source: FileSource,
+  fs: FileOps = realFileOps,
+  release: TestRelease = dev.next,
+  running = dev.old.key,
+) =>
   installRelease(
-    { fs, paths: dev.paths, context: dev.context, source, keepFreeBytes: 0, syncEveryBytes: 4096 },
-    dev.next.release,
+    {
+      fs,
+      paths: dev.paths,
+      context: dev.context,
+      source,
+      running,
+      keepFreeBytes: 0,
+      syncEveryBytes: 4096,
+    },
+    release.release,
   );
+
+/**
+ * Key set version 2 of the device's roots: the device's release key with `status` (or left out
+ * when null), and a new active key. Returns the context that holds it and the new key.
+ */
+function rotated(dev: Device, status: 'retired' | null) {
+  const second = makeKey();
+  const keys = [
+    { key: second },
+    ...(status === null ? [] : [{ key: dev.trust.releaseKey, status }]),
+  ];
+  const bytes = signKeySet(keySetBody({ version: 2, keys }), [
+    dev.trust.rootKeys[0]!,
+    dev.trust.rootKeys[1]!,
+  ]);
+  const roots = readRoots(rootsJson(dev.trust.rootKeys, 2));
+  if (!roots.ok) throw new Error('the roots do not read');
+  const keySet = verifyKeySet(bytes, roots.roots, dev.trust.keySet);
+  if (!keySet.ok) throw new Error(`key set 2 does not verify: ${keySet.reason}`);
+  const context: ReleaseContext = { ...dev.context, keySet: keySet.keySet };
+  return { context, second };
+}
 
 const finalDir = (dev: Device) => join(dev.paths.releasesDir, dev.next.id);
 
@@ -156,12 +208,84 @@ describe('installRelease', () => {
         paths: dev.paths,
         context: dev.context,
         source: sourceOf(dev.next),
+        running: dev.old.key,
         keepFreeBytes: Number.MAX_SAFE_INTEGER,
       },
       dev.next.release,
     );
     expect(tooFull).toMatchObject({ kind: 'no_space', space: { reason: 'free_space' } });
     expect(await readdir(dev.paths.releasesDir)).toEqual([dev.old.id]);
+  });
+
+  it('never installs over the running release, and leaves it as it is', async () => {
+    const dev = await device();
+    const log: SourceLog = { requests: [] };
+    await expect(
+      install(dev, sourceOf(dev.old, { log }), realFileOps, dev.old, dev.old.key),
+    ).rejects.toThrow('running release');
+    expect(await readdir(dev.paths.releasesDir)).toEqual([dev.old.id]);
+    expect(log.requests).toEqual([]);
+  });
+});
+
+describe('installRelease, superseded releases', () => {
+  const release14 = (dev: Device): TestRelease =>
+    signedRelease(dev.trust, 14, { ...nextFiles(), 'bundle/index.html': '<title>14</title>' });
+
+  it('removes a staged release a newer target replaced, and keeps the current one', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const r14 = release14(dev);
+    expect(await install(dev, sourceOf(r14), realFileOps, r14)).toEqual({
+      kind: 'staged',
+      already: false,
+    });
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, r14.id].sort());
+  });
+
+  it('keeps every release either generation of the selection names', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const r14 = release14(dev);
+    // The previous generation names 13 as demoted; the file itself names only 12.
+    await writeSelection(dev.updateDir, { ...dev.initialSelection, demoted: dev.next.key });
+    await writeSelection(dev.updateDir, dev.initialSelection);
+    expect((await install(dev, sourceOf(r14), realFileOps, r14)).kind).toBe('staged');
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual(
+      [dev.old.id, dev.next.id, r14.id].sort(),
+    );
+  });
+
+  it('keeps the running release when the selection does not name it', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    await writeSelection(dev.updateDir, { ...EMPTY_SELECTION, current: dev.old.key });
+    await writeSelection(dev.updateDir, { ...EMPTY_SELECTION, current: dev.old.key });
+    const r14 = release14(dev);
+    expect((await install(dev, sourceOf(r14), realFileOps, r14, dev.next.key)).kind).toBe('staged');
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual(
+      [dev.old.id, dev.next.id, r14.id].sort(),
+    );
+  });
+
+  it('removes nothing while a generation of the selection cannot be read', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    await writeFile(join(dev.updateDir, 'selection.json'), 'damaged\n');
+    const r14 = release14(dev);
+    expect((await install(dev, sourceOf(r14), realFileOps, r14)).kind).toBe('staged');
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual(
+      [dev.old.id, dev.next.id, r14.id].sort(),
+    );
+  });
+
+  it('leaves names that are not releases to the launcher', async () => {
+    const dev = await device();
+    await mkdir(join(dev.paths.releasesDir, 'lost+found'));
+    expect((await install(dev, sourceOf(dev.next))).kind).toBe('staged');
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual(
+      [dev.old.id, dev.next.id, 'lost+found'].sort(),
+    );
   });
 });
 
@@ -185,6 +309,45 @@ describe('prepareTarget, the decide step', () => {
     expect(await readdir(dev.paths.releasesDir)).toEqual([dev.old.id]);
     // Installed again from nothing.
     expect(await install(dev, sourceOf(dev.next))).toEqual({ kind: 'staged', already: false });
+  });
+
+  it('finds a release staged whose key was retired since, signed again by a new key', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const { context, second } = rotated(dev, 'retired');
+    // The same manifest (line 2), signed again: the same manifest hash (design 3.2).
+    const line2 = Buffer.from(dev.next.release.bytes).toString('utf8').split('\n')[1] ?? '';
+    const bytes = signRelease(line2, [second]);
+    const verified = verifyRelease(bytes, { ...context, purpose: 'install' });
+    if (!verified.ok) throw new Error(`the re-signed release does not verify: ${verified.reason}`);
+    expect(verified.manifestHash).toBe(dev.next.release.manifestHash);
+    const resigned: VerifiedReleaseFile = {
+      bytes,
+      manifest: verified.manifest,
+      manifestHash: verified.manifestHash,
+    };
+    expect(await prepareTarget(realFileOps, dev.paths, resigned, context)).toEqual({
+      kind: 'staged',
+    });
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
+  });
+
+  it('keeps a target whose signature no key of the key set held verifies', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const { context } = rotated(dev, null);
+    expect(await prepareTarget(realFileOps, dev.paths, dev.next.release, context)).toEqual({
+      kind: 'unreadable',
+    });
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
+  });
+
+  it('trashes on the same reasons as the launcher (launcher/facts.ts, DAMAGE)', async () => {
+    const source = await readFile(new URL('../launcher/facts.ts', import.meta.url), 'utf8');
+    const block = /const DAMAGE[^[]*\[([^\]]*)\]/.exec(source)?.[1] ?? '';
+    const names = [...block.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    expect(names.length).toBeGreaterThan(0);
+    expect([...TARGET_DAMAGE].sort()).toEqual(names.sort());
   });
 
   it('keeps a target it cannot read', async () => {
@@ -231,6 +394,65 @@ describe('checkSpace', () => {
     const space = await checkSpace(huge, dev.paths, dev.next.release, 0);
     expect(space).toMatchObject({ ok: false, reason: 'budget' });
     expect(space.usedBytes).toBeGreaterThan(UPDATE_BUDGET_BYTES);
+  });
+});
+
+describe('checkSpace, the budget', () => {
+  it('is four releases at their largest, each with its release.json', () => {
+    expect(UPDATE_BUDGET_BYTES).toBe(4 * (MAX_RELEASE_BYTES + maxSignedFileBytes(RELEASE_KIND)));
+  });
+
+  it('takes a fourth release at the largest beside three at the largest', async () => {
+    const dev = await device();
+    const each = MAX_RELEASE_BYTES + maxSignedFileBytes(RELEASE_KIND);
+    // releases/ holds three files, one per release, each a whole release at the largest.
+    const entries = new Map<string, EntryInfo>([
+      [dev.paths.releasesDir, { kind: 'directory', size: 0, ino: 1 }],
+      ...[2, 3, 4].map((ino): [string, EntryInfo] => [
+        join(dev.paths.releasesDir, String(ino)),
+        { kind: 'file', size: each, ino },
+      ]),
+    ]);
+    const synthetic: FileOps = {
+      ...realFileOps,
+      lstat: async (path) => {
+        const entry = entries.get(path);
+        if (entry === undefined) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+        return entry;
+      },
+      readdir: async () => ['2', '3', '4'],
+      freeBytes: async () => Number.MAX_SAFE_INTEGER,
+    };
+    const largest: VerifiedReleaseFile = {
+      bytes: new Uint8Array(maxSignedFileBytes(RELEASE_KIND)),
+      manifest: { ...dev.next.release.manifest, totalBytes: MAX_RELEASE_BYTES },
+      manifestHash: dev.next.release.manifestHash,
+    };
+    expect(await checkSpace(synthetic, dev.paths, largest, 0)).toMatchObject({
+      ok: true,
+      needBytes: each,
+      usedBytes: 3 * each,
+    });
+    const larger = { ...largest, bytes: new Uint8Array(maxSignedFileBytes(RELEASE_KIND) + 1) };
+    expect(await checkSpace(synthetic, dev.paths, larger, 0)).toMatchObject({
+      ok: false,
+      reason: 'budget',
+    });
+  });
+
+  it('counts of a part only what its record keeps', async () => {
+    const dev = await device();
+    const dir = await prepareDownload(realFileOps, dev.paths, dev.next.release.manifestHash);
+    const file = bigFile(dev);
+    await writeFile(join(dir, `${file.sha256}${PART_SUFFIX}`), patterned(6000, 13));
+    await writeFile(join(dir, `${file.sha256}${SYNCED_SUFFIX}`), '4096\n');
+    const total = dev.next.release.manifest.totalBytes + dev.next.release.bytes.length;
+    const kept = await checkSpace(realFileOps, dev.paths, dev.next.release, 0);
+    expect(kept.needBytes).toBe(total - 4096);
+    // With no record, nothing of the part is kept.
+    await rm(join(dir, `${file.sha256}${SYNCED_SUFFIX}`));
+    const none = await checkSpace(realFileOps, dev.paths, dev.next.release, 0);
+    expect(none.needBytes).toBe(total);
   });
 });
 
@@ -353,6 +575,67 @@ describe('fetchFile, D1', () => {
     expect((await lstat(join(dir, empty.sha256))).size).toBe(0);
   });
 
+  it('takes a record that is a directory as no record, and removes it', async () => {
+    const dev = await device();
+    const dir = await partDir(dev);
+    const file = bigFile(dev);
+    const record = join(dir, `${file.sha256}${SYNCED_SUFFIX}`);
+    await writeFile(join(dir, `${file.sha256}${PART_SUFFIX}`), patterned(5000, 13));
+    await mkdir(join(record, 'inside'), { recursive: true });
+    const log: SourceLog = { requests: [] };
+    expect(await fetchFile(realFileOps, dir, file, sourceOf(dev.next, { log }))).toEqual({
+      ok: true,
+      resumed: false,
+    });
+    expect(log.requests).toEqual([{ sha256: file.sha256, offset: 0 }]);
+    expect((await readdir(dir)).sort()).toEqual([file.sha256]);
+  });
+
+  it('takes a record that is a link as no record, and never follows it', async () => {
+    const dev = await device();
+    const dir = await partDir(dev);
+    const file = bigFile(dev);
+    const outside = join(dev.base, 'outside-record');
+    await writeFile(outside, '4096\n');
+    await writeFile(join(dir, `${file.sha256}${PART_SUFFIX}`), patterned(5000, 13));
+    await symlink(outside, join(dir, `${file.sha256}${SYNCED_SUFFIX}`));
+    const log: SourceLog = { requests: [] };
+    expect((await fetchFile(realFileOps, dir, file, sourceOf(dev.next, { log }))).ok).toBe(true);
+    expect(log.requests).toEqual([{ sha256: file.sha256, offset: 0 }]);
+    expect(await readFile(outside, 'latin1')).toBe('4096\n');
+  });
+
+  it('takes a record whose read fails as no record', async () => {
+    const dev = await device();
+    const dir = await partDir(dev);
+    const file = bigFile(dev);
+    const record = join(dir, `${file.sha256}${SYNCED_SUFFIX}`);
+    await writeFile(join(dir, `${file.sha256}${PART_SUFFIX}`), patterned(5000, 13));
+    await writeFile(record, '4096\n');
+    const failing: FileOps = {
+      ...realFileOps,
+      read: async (path, position, length) => {
+        if (path === record) throw Object.assign(new Error('io'), { code: 'EIO' });
+        return realFileOps.read(path, position, length);
+      },
+    };
+    const log: SourceLog = { requests: [] };
+    expect((await fetchFile(failing, dir, file, sourceOf(dev.next, { log }))).ok).toBe(true);
+    expect(log.requests).toEqual([{ sha256: file.sha256, offset: 0 }]);
+  });
+
+  it('removes a temporary record that is a directory before it writes one', async () => {
+    const dev = await device();
+    const dir = await partDir(dev);
+    const file = bigFile(dev);
+    await mkdir(join(dir, `${file.sha256}${SYNCED_SUFFIX}.tmp`, 'inside'), { recursive: true });
+    const result = await fetchFile(realFileOps, dir, file, stoppingAfter(dev, 6500), {
+      syncEveryBytes: 4096,
+    });
+    expect(result).toEqual({ ok: false, reason: 'incomplete', resumed: false });
+    expect(await readFile(join(dir, `${file.sha256}${SYNCED_SUFFIX}`), 'latin1')).toBe('6500\n');
+  });
+
   it('never writes through a link put in place of the part', async () => {
     const dev = await device();
     const dir = await partDir(dev);
@@ -400,10 +683,12 @@ describe('stageRelease, D2 to D7', () => {
     await rm(join(dir, page.sha256));
     await writeFile(join(dir, page.sha256), '<!doctype html><title>99</title>');
     const result = await stageRelease(realFileOps, dev.paths, dev.next.release, dev.context);
+    // The card's damage, not the host's (design 5.2): download.ts does not count it.
     expect(result).toEqual({
       ok: false,
       reason: 'hash_mismatch',
       file: dev.next.release.manifest.files.indexOf(page),
+      card: true,
     });
     expect(await readdir(dev.paths.releasesDir)).toEqual([dev.old.id]);
     expect(await readdir(dir)).not.toContain(page.sha256);

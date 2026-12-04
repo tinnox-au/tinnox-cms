@@ -6,6 +6,11 @@
 //   - the launcher's choice at its start (selection.ts fed with the facts of src/launcher/facts.ts,
 //     as the launcher makes it) starts the current release, whole;
 //   - a release under the new release's final name is whole: never half-installed (UPD-04);
+//   - what was made durable before the cut is still there (design 6, rows D1 to D7): every
+//     finished download whose rename and the directory sync right after it came before the cut,
+//     unless the release is installed; the release itself once the rename that installs it and the
+//     sync of releases/ after it came before the cut (so a stage that returned `staged` survives
+//     every later cut); and a damaged tree moved to the trash stays out of the final name;
 //   - after the launcher's start removes the leftovers, a stage resumed from that disk finishes,
 //     fetches no finished file again, and continues each part from its recorded length.
 // Steps S1 to S6 write through node:fs in the frozen code (notes.ts, selection-files.ts), whose
@@ -17,7 +22,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { listLeftovers, removeTree as launcherRemoveTree } from '../launcher/disk.ts';
 import { realFileOps, type FileOps } from './fs-ops.ts';
-import { materialize, RecordingFileOps, VARIANTS } from './fs-ops.test-support.ts';
+import { materialize, RecordingFileOps, VARIANTS, type Op } from './fs-ops.test-support.ts';
 import { encodeRequest, encodeVerdict, REQUEST_FILE, VERDICT_FILE } from './notes.ts';
 import {
   encodeMarks,
@@ -125,6 +130,36 @@ interface Tally {
 /** The page of the damaged tree the second case puts under the new release's name. */
 const DAMAGED = 'damaged';
 
+/**
+ * Where in a recorded stage each thing became durable, as stage.ts promises it: a rename, then
+ * the sync of its directory as the very next operation. A cut at or after `index + 2` must find it.
+ */
+interface Durable {
+  /** Each finished download (its SHA-256): the index of its rename from `.part`. */
+  readonly finished: ReadonlyMap<string, number>;
+  /** The rename of the staging tree to the release's final name (D7). */
+  readonly installed: number;
+  /** The rename of a damaged tree under the final name to `.trash-*`, or -1. */
+  readonly trashed: number;
+}
+
+function durableIn(dev: Device, ops: readonly Op[]): Durable {
+  const download = `update/download/${dev.next.release.manifestHash}/`;
+  const target = `releases/${dev.next.id}`;
+  const finished = new Map<string, number>();
+  let installed = -1;
+  let trashed = -1;
+  for (const [index, op] of ops.entries()) {
+    if (op.kind !== 'rename') continue;
+    if (op.from.startsWith(download) && op.from.endsWith(PART_SUFFIX)) {
+      finished.set(op.to.slice(download.length), index);
+    }
+    if (op.to === target) installed = index;
+    if (op.from === target && op.to.startsWith('releases/.trash-')) trashed = index;
+  }
+  return { finished, installed, trashed };
+}
+
 /** Records one whole install from the device's disk as it is, then checks every cut of it. */
 async function everyCut(
   dev: Device,
@@ -139,6 +174,7 @@ async function everyCut(
       paths: dev.paths,
       context: dev.context,
       source: sourceOf(dev.next, { chunk: 1500 }),
+      running: dev.old.key,
       keepFreeBytes: 0,
       syncEveryBytes: 4096,
       random: () => `${label}${(names += 1)}`.padStart(16, '0'),
@@ -146,6 +182,10 @@ async function everyCut(
     dev.next.release,
   );
   expect(result).toEqual({ kind: 'staged', already: false });
+  const durable = durableIn(dev, rec.ops);
+  expect(durable.installed).toBeGreaterThan(0);
+  expect(durable.finished.size).toBeGreaterThan(0);
+  if (damagedBefore) expect(durable.trashed).toBeGreaterThanOrEqual(0);
   const tally: Tally = {
     cuts: 0,
     newWhole: 0,
@@ -166,6 +206,7 @@ async function everyCut(
         `${label} cut ${cut} of ${rec.ops.length} (${variant})`,
         tally,
         damagedBefore,
+        { cut, durable },
       );
       await rm(root, { recursive: true, force: true });
       tally.cuts += 1;
@@ -174,12 +215,16 @@ async function everyCut(
   return { ops: rec.ops.length, tally };
 }
 
+/** True once the operation at `index` and the sync right after it came before the cut. */
+const durableAt = (index: number, cut: number): boolean => index >= 0 && cut >= index + 2;
+
 async function checkCut(
   dev: Device,
   root: string,
   where: string,
   tally: Tally,
   damagedBefore: boolean,
+  at: { cut: number; durable: Durable },
 ): Promise<void> {
   const releases = join(root, 'releases');
   // The launcher's choice: the current release, whole.
@@ -192,16 +237,32 @@ async function checkCut(
   // Under its final name the new release is whole, or it is not there. The one exception is a
   // damaged tree that was there before the stage began, until the decide step moves it away.
   const target = join(releases, dev.next.id);
+  const installed = (await exists(target)) && (await whole(dev, root, dev.next.id));
   if (await exists(target)) {
-    if (await whole(dev, root, dev.next.id)) {
+    if (installed) {
       tally.newWhole += 1;
     } else {
       expect(damagedBefore, `${where}: a release half-installed`).toBe(true);
       expect(await readFile(join(target, 'bundle', 'index.html'), 'utf8'), where).toBe(DAMAGED);
+      expect(
+        durableAt(at.durable.trashed, at.cut),
+        `${where}: the damaged tree came back after its move to the trash was synced`,
+      ).toBe(false);
       tally.damaged += 1;
     }
   } else {
     tally.newAbsent += 1;
+  }
+  // What was durable before the cut is there.
+  if (durableAt(at.durable.installed, at.cut)) {
+    expect(installed, `${where}: the installed release was lost`).toBe(true);
+  }
+  const finishedBefore = await finishedOn(dev, root);
+  if (!installed) {
+    for (const [sha256, index] of at.durable.finished) {
+      if (!durableAt(index, at.cut)) continue;
+      expect(finishedBefore.has(sha256), `${where}: a finished download was lost`).toBe(true);
+    }
   }
   if ((await namesIn(releases)).some((name) => name.startsWith('.staging-'))) tally.staging += 1;
 
@@ -217,6 +278,7 @@ async function checkCut(
       paths,
       context: dev.context,
       source: sourceOf(dev.next, { log }),
+      running: dev.old.key,
       keepFreeBytes: 0,
     },
     dev.next.release,
@@ -323,6 +385,7 @@ describe('a power cut in S1 to S6, each file old or new', () => {
         paths: dev.paths,
         context: dev.context,
         source: sourceOf(dev.next),
+        running: dev.old.key,
         keepFreeBytes: 0,
       },
       dev.next.release,
