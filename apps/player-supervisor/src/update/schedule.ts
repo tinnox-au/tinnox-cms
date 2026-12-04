@@ -16,6 +16,10 @@
 //     Its `Date`, carried on the monotonic clock, is the only time used here: not the system
 //     clock, not the page's estimate (step 16), not a file host's `Date`;
 //   - on that time, the device is inside the window;
+//   - on that time, no trial could still run at the image's nightly browser restart (03:30 local,
+//     NIGHTLY_RESTART): not from the longest trial and a margin before it until 03:31. The
+//     restart knows nothing of a trial, and a black screen in the middle of one could fail a
+//     good release for good (U8);
 //   - 20 hours have passed since the last attempt, on that time. A time earlier than the last
 //     attempt starts the 20 hours again from now, so a clock that jumped is never a dead end.
 // The attempt is written before the request (attempt.json, below), so a request that fails, or a
@@ -33,8 +37,10 @@
 // The file is read at every check, so a change needs no restart.
 //
 // Step S1 (`requestTrial`): hard-link the state file to `state.json.before-trial` for the trial's
-// registration check (section 7.1), write `request.json` with the baseline, close the state store
-// and exit. The launcher does the rest.
+// registration check (section 7.1), read the baseline from that copy, write `request.json` with
+// it, close the state store and exit. The launcher does the rest. The baseline comes from the
+// copy's own bytes, not from the store: a store write between two reads would otherwise leave the
+// request's baseline and the copy holding different registrations.
 //
 // Two parts, like the watchdog: pure functions that take the time, the zone and the facts as
 // arguments (`decideSwitch`, `nextWake`, the window), and `UpdateSchedule`, which feeds them the
@@ -44,6 +50,7 @@ import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { AliveRecord } from '@tinnox/player-state/alive-route';
 import type { Log, LogFields } from '../log.ts';
+import { TRIAL_LIMIT_FACTOR, TRIAL_LIMITS } from './keyset.ts';
 import { writeRequest as writeRequestNote } from './notes.ts';
 import {
   encodeRecordFile,
@@ -82,6 +89,18 @@ export const ATTEMPT_SPACING_MS = 20 * 60 * MINUTE_MS;
 export const OPENING_MARGIN_MS = 5_000;
 /** A page whose last report is older than this is `silent` in the baseline (section 7.1). */
 export const SILENT_AFTER_MS = 30_000;
+/**
+ * The image's nightly browser restart, in minutes of the local day: `tinnox-browser-nightly.timer`
+ * (OnCalendar 03:30, infra/player-image/README.md, "The nightly restart"). Piece 12 holds the two
+ * equal.
+ */
+export const NIGHTLY_RESTART = 3 * 60 + 30;
+/** The longest trial: the launcher's verdict limit at the most a key set may raise it (design 13). */
+export const LONGEST_TRIAL_MS = TRIAL_LIMITS.verdictLimitMs * TRIAL_LIMIT_FACTOR;
+/** Before it: the time from the request to the trial's start, and clocks a little apart. */
+export const NIGHTLY_MARGIN_MS = 2 * MINUTE_MS;
+/** After it: the restart itself, which takes a few seconds. */
+export const NIGHTLY_AFTER_MS = MINUTE_MS;
 
 // ---------------------------------------------------------------------------------------------
 // The time zone.
@@ -204,6 +223,21 @@ export async function readWindow(updateDir: string): Promise<WindowRead> {
   }
 }
 
+const DAY_MS = DAY_MINUTES * MINUTE_MS;
+
+/**
+ * True when a trial asked for at `ms` could still run at the nightly restart: from
+ * LONGEST_TRIAL_MS and NIGHTLY_MARGIN_MS before 03:30 local time up to NIGHTLY_AFTER_MS after.
+ */
+export function nearNightlyRestart(ms: number, zone: string): boolean {
+  // Zones today are whole minutes off UTC, so the seconds are the UTC ones.
+  const local = localMinute(ms, zone) * MINUTE_MS + (((ms % MINUTE_MS) + MINUTE_MS) % MINUTE_MS);
+  const restart = NIGHTLY_RESTART * MINUTE_MS;
+  const before = (restart - local + DAY_MS) % DAY_MS;
+  const after = (local - restart + DAY_MS) % DAY_MS;
+  return before <= LONGEST_TRIAL_MS + NIGHTLY_MARGIN_MS || after < NIGHTLY_AFTER_MS;
+}
+
 export function inWindow(ms: number, zone: string, window: UpdateWindow): boolean {
   const minute = localMinute(ms, zone);
   return window.start < window.end
@@ -311,6 +345,8 @@ export type HoldReason =
   | 'no_trusted_time'
   | 'pointer_stale'
   | 'outside_window'
+  /** A trial could still run at the nightly browser restart (NIGHTLY_RESTART). */
+  | 'nightly_restart'
   | 'spacing'
   /** The time reads earlier than the last attempt, or that attempt could not be read. */
   | 'attempt_reset';
@@ -351,6 +387,7 @@ export function decideSwitch(input: SwitchInput): SwitchDecision {
   const now = trustedNow(pointer, elapsed);
   if (!Number.isSafeInteger(Math.floor(now)) || now < 0) return hold('no_trusted_time');
   if (!inWindow(now, zone.zone, window.window)) return hold('outside_window');
+  if (nearNightlyRestart(now, zone.zone)) return hold('nightly_restart');
   const at = Math.floor(now);
   if (lastAttempt.kind === 'unreadable' || (lastAttempt.kind === 'at' && lastAttempt.at > at)) {
     return { kind: 'hold', reason: 'attempt_reset', resetAttempt: at };
@@ -399,11 +436,19 @@ export const regularDelay = (random: number): number =>
 // ---------------------------------------------------------------------------------------------
 // Step S1.
 
-/** What step S1 needs of the state store (FileStateStore). */
+/** What step S1 needs of the state store (FileStateStore): only to close it. */
 export interface TrialStateStore {
-  getRegistration(): Promise<{ readonly registrationId: string } | null>;
-  getActive(): Promise<unknown>;
   close(): Promise<void>;
+}
+
+/** What the baseline takes of a kept state file (StateCopy of file-state-store.ts). */
+export interface CopyFacts {
+  /** The registration it holds, as this build reads it; null for none. */
+  readonly registration: { readonly registrationId: string } | null;
+  /** It holds an active publication this build reads. */
+  readonly active: boolean;
+  /** The records it holds that this build cannot read, by name. */
+  readonly unreadable: readonly string[];
 }
 
 /**
@@ -436,6 +481,11 @@ export interface TrialRequestParts {
   readonly unreadable: readonly string[];
   /** The page's last report (AliveTracker). */
   readonly alive: { last(): AliveRecord | null };
+  /**
+   * Reads a kept state file's bytes with the store's own schemas (readStateCopy of
+   * file-state-store.ts); null when they cannot be read.
+   */
+  readonly readCopy: (bytes: Uint8Array) => CopyFacts | null;
   /** The state file's directory: `<data dir>/state`. */
   readonly stateDir: string;
   readonly updateDir: string;
@@ -446,28 +496,41 @@ export interface TrialRequestParts {
   readonly writeRequest?: (dir: string, request: TrialRequest) => Promise<void>;
 }
 
-/** What the old supervisor recorded, for the trial's rule 1 and its table (section 7.1). */
-export async function readBaselineOf(
-  store: TrialStateStore,
+/**
+ * What the old supervisor recorded, for the trial's rule 1 and its table (section 7.1): the kept
+ * copy's facts (null when there is no state file), the page's last report, and the records the
+ * store could not read when it opened.
+ */
+export function baselineOf(
+  copy: CopyFacts | null,
   unreadable: readonly string[],
-  alive: { last(): AliveRecord | null },
-): Promise<Baseline> {
-  const registration = await store.getRegistration();
-  const active = await store.getActive();
-  const last = alive.last();
+  last: AliveRecord | null,
+): Baseline {
+  const registration = copy?.registration ?? null;
   return {
     registration: {
       stored: registration !== null,
       id: registration === null ? null : registration.registrationId,
     },
-    publication: { stored: active !== null && active !== undefined },
+    publication: { stored: copy?.active ?? false },
     alive: last === null || last.ageMs > SILENT_AFTER_MS ? 'silent' : last.state,
-    unreadable: [...new Set(unreadable)],
+    unreadable: [...new Set([...unreadable, ...(copy?.unreadable ?? [])])],
   };
 }
 
-/** `state.json` kept as `state.json.before-trial`: a second name, put in place by a rename. */
-async function keepStateBeforeTrial(stateDir: string): Promise<void> {
+/** A kept copy whose bytes the store's schemas cannot read: no baseline can be had from it. */
+class CopyUnreadable extends Error {
+  constructor() {
+    super('the kept state file cannot be read');
+    this.name = 'CopyUnreadable';
+  }
+}
+
+/**
+ * `state.json` kept as `state.json.before-trial`: a second name, put in place by a rename. True
+ * when there was a state file to keep.
+ */
+async function keepStateBeforeTrial(stateDir: string): Promise<boolean> {
   const temp = join(stateDir, BEFORE_TRIAL_TEMP);
   const kept = join(stateDir, BEFORE_TRIAL_FILE);
   await rm(temp, { force: true });
@@ -478,10 +541,11 @@ async function keepStateBeforeTrial(stateDir: string): Promise<void> {
     // No state file: nothing to put back after the trial, and no copy of an older one may stay.
     await rm(kept, { force: true });
     await syncDirectory(stateDir);
-    return;
+    return false;
   }
   await rename(temp, kept);
   await syncDirectory(stateDir);
+  return true;
 }
 
 /**
@@ -492,11 +556,19 @@ async function keepStateBeforeTrial(stateDir: string): Promise<void> {
 export async function requestTrial(parts: TrialRequestParts): Promise<boolean> {
   const { release, store, stateDir, updateDir, log } = parts;
   const write = parts.writeRequest ?? writeRequestNote;
-  let step = 'baseline';
+  let step = 'keep_state';
   try {
-    const baseline = await readBaselineOf(store, parts.unreadable, parts.alive);
-    step = 'keep_state';
-    await keepStateBeforeTrial(stateDir);
+    const last = parts.alive.last();
+    const kept = await keepStateBeforeTrial(stateDir);
+    // The copy is one inode that no store write changes (each write renames a new file over
+    // state.json), so a baseline read from it is the state the trial is judged against.
+    step = 'baseline';
+    let copy: CopyFacts | null = null;
+    if (kept) {
+      copy = parts.readCopy(await readFile(join(stateDir, BEFORE_TRIAL_FILE)));
+      if (copy === null) throw new CopyUnreadable();
+    }
+    const baseline = baselineOf(copy, parts.unreadable, last);
     step = 'request';
     await write(updateDir, { release, baseline });
   } catch (error) {

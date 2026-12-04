@@ -79,7 +79,7 @@ const FORMAT_VERSION = 1;
 /** The header is about 150 bytes; a first line longer than this is not one. */
 const HEADER_MAX_BYTES = 512;
 /** Far above any real state (two manifests of at most a few megabytes each). */
-const STATE_FILE_MAX_BYTES = 64 * 1024 * 1024;
+export const STATE_FILE_MAX_BYTES = 64 * 1024 * 1024;
 const NEWLINE = 0x0a;
 
 /** The records of the state file, by name. This module does not look inside them. */

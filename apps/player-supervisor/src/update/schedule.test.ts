@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import type { AliveRecord } from '@tinnox/player-state/alive-route';
 import { contractManifest, contractRegistration } from '@tinnox/player-state/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FileStateStore } from '../file-state-store.ts';
+import { FileStateStore, readStateCopy } from '../file-state-store.ts';
 import { encodeStateFile, STATE_FILE } from '../state-file.ts';
 import { captureLog } from '../state.test-support.ts';
 import { readRequest, writeRequest } from './notes.ts';
@@ -30,6 +30,9 @@ import {
   FIRST_CHECK_MS,
   inWindow,
   localMinute,
+  LONGEST_TRIAL_MS,
+  nearNightlyRestart,
+  NIGHTLY_RESTART,
   nextOpening,
   nextWake,
   OPENING_MARGIN_MS,
@@ -293,6 +296,47 @@ describe('decideSwitch', () => {
     ['resting', { selection: counted(R13, 10) }, 'resting'],
   ])('%s: hold (%s)', (_what, changes, reason) => {
     expect(decide(changes)).toEqual({ kind: 'hold', reason });
+  });
+
+  describe('the nightly browser restart at 03:30', () => {
+    // The API's time is `text` (UTC) at the moment of the decision.
+    const at = (text: string, zone: ZoneRead = ZONE) =>
+      decide({ zone, pointer: { dateMs: utc(text) - MINUTE, receivedAt: RECEIVED } });
+
+    it('is 03:30, and the longest trial is five verdict limits', () => {
+      expect(NIGHTLY_RESTART).toBe(3 * 60 + 30);
+      expect(LONGEST_TRIAL_MS).toBe(5 * 120_000);
+    });
+
+    it('holds from the longest trial and two minutes before it until 03:31, local time', () => {
+      // Sydney in June is UTC+10: 03:30 local is 17:30 UTC the day before.
+      expect(at('2026-06-10T17:17:59').kind).toBe('switch');
+      expect(at('2026-06-10T17:18:00')).toEqual({ kind: 'hold', reason: 'nightly_restart' });
+      expect(at('2026-06-10T17:30:00')).toEqual({ kind: 'hold', reason: 'nightly_restart' });
+      expect(at('2026-06-10T17:30:59')).toEqual({ kind: 'hold', reason: 'nightly_restart' });
+      expect(at('2026-06-10T17:31:00').kind).toBe('switch');
+    });
+
+    it("follows the device's zone and daylight saving", () => {
+      // Perth is UTC+8 all year: 03:25 there is 19:25 UTC; 02:25 there is 18:25 UTC, which is
+      // 04:25 in Sydney, past its restart.
+      const perth: ZoneRead = { kind: 'zone', zone: PERTH };
+      expect(at('2026-06-10T19:25:00', perth)).toEqual({ kind: 'hold', reason: 'nightly_restart' });
+      expect(at('2026-06-10T18:25:00', perth).kind).toBe('switch');
+      expect(at('2026-06-10T18:25:00').kind).toBe('switch');
+      // Sydney in January is UTC+11: 03:25 local is 16:25 UTC.
+      expect(nearNightlyRestart(utc('2026-01-10T16:25:00'), SYDNEY)).toBe(true);
+      expect(nearNightlyRestart(utc('2026-01-10T17:25:00'), SYDNEY)).toBe(false);
+    });
+
+    it('holds before the attempt is spent', () => {
+      expect(
+        decide({
+          pointer: { dateMs: utc('2026-06-10T17:20:00') - MINUTE, receivedAt: RECEIVED },
+          lastAttempt: { kind: 'none' },
+        }),
+      ).toEqual({ kind: 'hold', reason: 'nightly_restart' });
+    });
   });
 
   it('a pointer answer exactly 15 minutes old is still enough', () => {
@@ -679,6 +723,7 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: unreadable.names(),
       alive: playing,
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit,
@@ -719,6 +764,7 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: unreadable.names(),
       alive: { last: () => ({ state: 'playing', at: ALIVE_AT, ageMs: 30_001 }) },
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit: () => undefined,
@@ -747,6 +793,7 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: unreadable.names(),
       alive: { last: () => null },
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit: () => undefined,
@@ -764,6 +811,7 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: unreadable.names(),
       alive: playing,
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit: () => seen.push('exit'),
@@ -791,6 +839,7 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: unreadable.names(),
       alive: playing,
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit: () => undefined,
@@ -809,6 +858,7 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: unreadable.names(),
       alive: playing,
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit: () => undefined,
@@ -831,6 +881,7 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: unreadable.names(),
       alive: playing,
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit,
@@ -853,14 +904,6 @@ describe('requestTrial (step S1)', () => {
     await mkdir(stateDir);
     const calls: string[] = [];
     const store: TrialStateStore = {
-      getRegistration: async () => {
-        calls.push('registration');
-        return null;
-      },
-      getActive: async () => {
-        calls.push('active');
-        return null;
-      },
       close: async () => {
         calls.push('close');
       },
@@ -870,13 +913,70 @@ describe('requestTrial (step S1)', () => {
       store,
       unreadable: ['clock', 'clock'],
       alive: playing,
+      readCopy: readStateCopy,
       stateDir,
       updateDir,
       exit: () => calls.push('exit'),
       log: () => undefined,
     });
-    expect(calls).toEqual(['registration', 'active', 'close', 'exit']);
+    expect(calls).toEqual(['close', 'exit']);
     const request = await readRequest(updateDir);
     expect(request.kind === 'note' && request.note.baseline.unreadable).toEqual(['clock']);
+  });
+
+  it('the baseline is the copy: a store write while S1 runs cannot split them', async () => {
+    const { store, unreadable } = await storeWith({ registration: REGISTRATION });
+    // A store whose read of the publication is followed at once by a write of one, as a
+    // publication that activates while S1 runs.
+    const racing = Object.assign(Object.create(store) as FileStateStore, {
+      getActive: async () => {
+        const active = await store.getActive();
+        await store.activate(REGISTRATION.registrationId, contractManifest(1), ALIVE_AT);
+        return active;
+      },
+      close: () => store.close(),
+    });
+    const ok = await requestTrial({
+      release: R13,
+      store: racing,
+      unreadable: unreadable.names(),
+      alive: playing,
+      readCopy: readStateCopy,
+      stateDir,
+      updateDir,
+      exit: () => undefined,
+      log: () => undefined,
+    });
+    expect(ok).toBe(true);
+    const copy = readStateCopy(await readFile(join(stateDir, BEFORE_TRIAL_FILE)));
+    const request = await readRequest(updateDir);
+    expect(request.kind === 'note' && request.note.baseline).toMatchObject({
+      registration: { stored: true, id: copy?.registration?.registrationId },
+      publication: { stored: copy?.active },
+    });
+  });
+
+  it('a copy the store cannot read: no request, and the store stays open', async () => {
+    const { store, unreadable, captured } = await storeWith({ registration: REGISTRATION });
+    const exit = vi.fn();
+    const ok = await requestTrial({
+      release: R13,
+      store,
+      unreadable: unreadable.names(),
+      alive: playing,
+      readCopy: () => null,
+      stateDir,
+      updateDir,
+      exit,
+      log: captured.log,
+    });
+    expect(ok).toBe(false);
+    expect(exit).not.toHaveBeenCalled();
+    expect(captured.events().at(-1)).toEqual(
+      expect.objectContaining({ event: 'update_request_failed', step: 'baseline' }),
+    );
+    expect(await readRequest(updateDir)).toEqual({ kind: 'none' });
+    expect(await store.getRegistration()).toEqual(REGISTRATION);
+    await store.close();
   });
 });

@@ -12,7 +12,10 @@
 //      cannot hold a rotation back.
 //   2. `release.json`, into memory (at most 4 KiB + 256 KiB), verified for install (release.ts).
 //      A file that fails is `rejected`: nothing is installed (UPD-03, the first case). It must
-//      be the release the pointer named, by sequence and manifest hash.
+//      be the release the pointer named, by sequence and manifest hash. When the release already
+//      sits under its final name and passes the launcher's check (as prepareTarget judges it,
+//      stage.ts), its own `release.json` on the disk is used instead and the host is not asked:
+//      a pointer back to a release still installed works while the file host is down or wrong.
 //   3. The decide step, on the verified fields: refused when marked bad, below the floor, or with
 //      state levels that do not fit both ways against the running release and the recorded level
 //      (7.3). The key's limits and `requires` are verifyRelease's. The intact running release is
@@ -23,10 +26,21 @@
 //      Free space is checked there too (checkSpace).
 //
 // The bounds (5.2): at most RATE_BYTES_PER_SECOND per request, so media downloads keep the line;
-// no byte for 60 s ends a request (http.ts); after any failure, try again in 5 minutes, doubling
-// to 6 hours, with finished files kept. After the third hash failure of one manifest, every
-// further one waits the full 6 hours. A mismatch on a file continued from an earlier part is not
-// counted: that is the card, not the host.
+// no byte for 60 s ends a request, and so does its total deadline, 60 s plus the time its bytes
+// take at 16 KiB/s (http.ts); after any failure, try again in 5 minutes, doubling to 6 hours, with
+// finished files kept. After the third hash failure of one manifest, every further one waits the
+// full 6 hours. A mismatch on a file continued from an earlier part is not counted: that is the
+// card, not the host.
+//
+// The wait belongs to the manifest, not to the job: the downloader remembers the last
+// BACKOFF_ENTRIES manifests of this run, with their failures. A job for a manifest it worked on
+// before, while another target came between, counts one more failure and waits as a retry would
+// (unless the release is already installed under its final name). An API that flips between two
+// targets therefore does not fetch a whole release again every hour.
+//
+// A 404 from the pointer route (no updates offered) clears the waiting release, as a pointer
+// with no target would: the device does not switch to what an earlier answer named. A 401 does
+// not (the trial's revoked rule needs the device to keep what it has, design 7.1).
 //
 // The host is not trusted (design section 4). Every address is built from the configured base
 // and verified values only; every redirect is refused; no token is ever sent to it. A host that
@@ -38,10 +52,11 @@
 // step, a reason code and numbers: never a URL, a token or a path from /data.
 import { join } from 'node:path';
 import type { LogFields } from '../log.ts';
-import { errorCode, realFileOps, unlessMissing, type FileOps } from './fs-ops.ts';
+import { entryOf, errorCode, realFileOps, unlessMissing, type FileOps } from './fs-ops.ts';
 import {
   HttpFailure,
   baseOf,
+  deadlineFor,
   httpGet,
   readBody,
   systemClock,
@@ -85,6 +100,7 @@ import {
   downloadDirOf,
   installRelease,
   PART_SUFFIX,
+  removeDownload,
   SYNCED_SUFFIX,
   type FileSource,
   type InstallResult,
@@ -92,6 +108,7 @@ import {
   type VerifiedReleaseFile,
 } from './stage.ts';
 import { STATE_READS, STATE_WRITES } from './state-level.ts';
+import { checkReleaseTree } from './tree-check.ts';
 
 /** At most this many bytes a second on any request (design 5.2). */
 export const RATE_BYTES_PER_SECOND = 512 * 1024;
@@ -100,6 +117,8 @@ export const RETRY_FIRST_MS = 5 * 60_000;
 export const RETRY_MAX_MS = 6 * 60 * 60_000;
 /** From this many hash failures of one manifest on, each waits RETRY_MAX_MS. */
 export const HASH_FAILURES_BEFORE_LONG_WAIT = 3;
+/** The manifests whose failures the downloader remembers across jobs: the latest worked on. */
+export const BACKOFF_ENTRIES = 8;
 /** The persistent log's name: `update.log` beside `watchdog.log` (design 7.4, event-log.ts). */
 export const UPDATE_LOG_NAME = 'update';
 
@@ -286,9 +305,10 @@ interface Context {
   readonly signal: AbortSignal;
 }
 
-const getOptions = (context: Context, headers?: Record<string, string>) => ({
+const getOptions = (context: Context, bytes: number, headers?: Record<string, string>) => ({
   clock: context.clock,
   signal: context.signal,
+  deadlineMs: deadlineFor(bytes),
   ...(context.deps.stallMs === undefined ? {} : { stallMs: context.deps.stallMs }),
   ...(headers === undefined ? {} : { headers }),
 });
@@ -300,7 +320,7 @@ type Whole =
 /** A small file of the host into memory: release.json or a key set. */
 async function fetchWhole(context: Context, segments: string[], maxBytes: number): Promise<Whole> {
   try {
-    const answer = await httpGet(urlUnder(context.base, segments), getOptions(context));
+    const answer = await httpGet(urlUnder(context.base, segments), getOptions(context, maxBytes));
     if (answer.status !== 200) {
       answer.discard();
       return { ok: false, reason: answer.status === 404 ? 'not_found' : 'status', rejected: false };
@@ -381,7 +401,11 @@ function fileSource(
     const url = urlUnder(context.base, [context.deps.product, String(sequence), file.sha256]);
     const answer = await httpGet(
       url,
-      getOptions(context, offset > 0 ? { range: `bytes=${offset}-` } : undefined),
+      getOptions(
+        context,
+        file.bytes - offset,
+        offset > 0 ? { range: `bytes=${offset}-` } : undefined,
+      ),
     );
     const refuse = (code: FileAnswerRefused['code']) => {
       answer.discard();
@@ -460,6 +484,49 @@ async function attempt(
   if (target === null) return { kind: 'nothing', reason: 'no_target' };
   if (sameKey(target, deps.running.key)) return { kind: 'nothing', reason: 'already_current' };
 
+  const releaseContext: ReleaseContext = {
+    keySet,
+    purpose: 'install',
+    product: deps.product,
+    environment: deps.environment,
+    ...(deps.nodeVersion === undefined ? {} : { nodeVersion: deps.nodeVersion }),
+  };
+  const paths: UpdatePaths = {
+    releasesDir: deps.releasesDir,
+    downloadRoot: join(deps.updateDir, 'download'),
+  };
+  const finalDir = join(
+    deps.releasesDir,
+    releaseDirectoryName(target.sequence, target.manifestHash),
+  );
+  const decide = async (manifest: ReleaseManifest): Promise<DownloadDecision> => {
+    const [selection, marks] = await Promise.all([
+      readSelection(deps.updateDir),
+      readMarks(deps.updateDir),
+    ]);
+    return decideDownload(manifest, target.manifestHash, {
+      selection: selection.selection,
+      marks: marks.marks,
+      running: deps.running,
+      keySetFloor: keySet.minSequence,
+    });
+  };
+
+  // Already under its final name and whole, as the launcher checks a release it starts (and as
+  // installRelease's prepareTarget would find it): the manifest on the disk, the host not asked.
+  const onDisk = await checkReleaseTree(finalDir, { ...releaseContext, purpose: 'start' });
+  if (
+    onDisk.ok &&
+    onDisk.manifestHash === target.manifestHash &&
+    onDisk.manifest.sequence === target.sequence
+  ) {
+    const decision = await decide(onDisk.manifest);
+    if (decision.kind === 'refused') return { kind: 'refused', target, reason: decision.reason };
+    // A cut after D7 can leave the download behind (installRelease does the same).
+    await removeDownload(fs, paths, target.manifestHash);
+    return { kind: 'staged', target, dir: finalDir, already: true, repair: decision.repair };
+  }
+
   // Step 2: release.json, verified.
   const whole = await fetchWhole(
     context,
@@ -471,13 +538,6 @@ async function attempt(
       ? { kind: 'rejected', target, step: 'manifest', reason: whole.reason }
       : failed(target, 'manifest', whole.reason);
   }
-  const releaseContext: ReleaseContext = {
-    keySet,
-    purpose: 'install',
-    product: deps.product,
-    environment: deps.environment,
-    ...(deps.nodeVersion === undefined ? {} : { nodeVersion: deps.nodeVersion }),
-  };
   const verified = verifyRelease(whole.bytes, releaseContext);
   if (!verified.ok) return { kind: 'rejected', target, step: 'manifest', reason: verified.reason };
   if (
@@ -489,16 +549,7 @@ async function attempt(
   }
 
   // Step 3: the decide step.
-  const [selection, marks] = await Promise.all([
-    readSelection(deps.updateDir),
-    readMarks(deps.updateDir),
-  ]);
-  const decision = decideDownload(verified.manifest, verified.manifestHash, {
-    selection: selection.selection,
-    marks: marks.marks,
-    running: deps.running,
-    keySetFloor: keySet.minSequence,
-  });
+  const decision = await decide(verified.manifest);
   if (decision.kind === 'refused') return { kind: 'refused', target, reason: decision.reason };
 
   // Steps 4 and 5: the files and the stage.
@@ -506,10 +557,6 @@ async function attempt(
     bytes: whole.bytes,
     manifest: verified.manifest,
     manifestHash: verified.manifestHash,
-  };
-  const paths: UpdatePaths = {
-    releasesDir: deps.releasesDir,
-    downloadRoot: join(deps.updateDir, 'download'),
   };
   const downloadDir = downloadDirOf(paths, release.manifestHash);
   // The file the source was last asked for: the one a thrown failure belongs to.
@@ -551,7 +598,7 @@ async function attempt(
       if (error instanceof HttpFailure) return failed(target, 'file', error.code, indexOf(file));
       throw error;
     }
-    return outcomeOf(result, target, decision.repair, deps.releasesDir, release);
+    return outcomeOf(result, target, decision.repair, finalDir);
   }
 }
 
@@ -559,18 +606,11 @@ function outcomeOf(
   result: InstallResult,
   target: ReleaseKey,
   repair: boolean,
-  releasesDir: string,
-  release: VerifiedReleaseFile,
+  dir: string,
 ): AttemptOutcome {
   switch (result.kind) {
     case 'staged':
-      return {
-        kind: 'staged',
-        target,
-        dir: join(releasesDir, releaseDirectoryName(target.sequence, release.manifestHash)),
-        already: result.already,
-        repair,
-      };
+      return { kind: 'staged', target, dir, already: result.already, repair };
     case 'unreadable':
       return failed(target, 'stage', 'unreadable');
     case 'no_space':
@@ -637,6 +677,16 @@ interface Job {
   done: Promise<void>;
 }
 
+/** What the downloader remembers of one manifest across its jobs, in this run. */
+interface Backoff {
+  /** Failed attempts, and jobs started again after another target came between. */
+  failures: number;
+  /** Hash mismatches on a file fetched from its start. */
+  hashFailures: number;
+  /** On the updater clock: no attempt before this. */
+  retryAt: number;
+}
+
 const samePointer = (a: UpdatePointer, b: UpdatePointer): boolean =>
   a.keysetVersion === b.keysetVersion && sameKey(a.target, b.target);
 
@@ -656,8 +706,8 @@ export class Downloader {
   #job: Job | null = null;
   #status: DownloadStatus = { phase: 'idle', target: null, retryAt: null, last: null };
   #waiting: WaitingRelease | null = null;
-  /** Hash failures by manifest hash, for this run. */
-  readonly #hashFailures = new Map<string, number>();
+  /** By manifest hash, the latest BACKOFF_ENTRIES worked on, oldest first. */
+  readonly #backoff = new Map<string, Backoff>();
   /** The last pointer outcome logged, so a repeated one is not logged every hour. */
   #pointerLogged: string | null = null;
   #notOfferedLogged = false;
@@ -687,6 +737,10 @@ export class Downloader {
     });
     this.#notePointer(result);
     if (result.kind === 'pointer') this.offer(result.pointer);
+    // No updates offered: nothing waits any more. The key set version asks for no key set.
+    if (result.kind === 'not_offered') {
+      this.offer({ product: this.#deps.product, target: null, keysetVersion: 1 });
+    }
     return result;
   }
 
@@ -772,11 +826,72 @@ export class Downloader {
     else this.#record('update_pointer_failed', { reason: result.reason, status: result.status });
   }
 
+  /**
+   * The record of `hash`, made the newest; a new one when there is none (the oldest is then
+   * forgotten past BACKOFF_ENTRIES). `known`: it was there before.
+   */
+  #backoffOf(hash: string): { readonly backoff: Backoff; readonly known: boolean } {
+    const before = this.#backoff.get(hash);
+    this.#backoff.delete(hash);
+    const backoff = before ?? { failures: 0, hashFailures: 0, retryAt: 0 };
+    this.#backoff.set(hash, backoff);
+    for (const oldest of this.#backoff.keys()) {
+      if (this.#backoff.size <= BACKOFF_ENTRIES) break;
+      this.#backoff.delete(oldest);
+    }
+    return { backoff, known: before !== undefined };
+  }
+
+  /** True when `target` is under its final name in releases/: it needs nothing of the host. */
+  async #installed(target: ReleaseKey): Promise<boolean> {
+    const name = releaseDirectoryName(target.sequence, target.manifestHash);
+    try {
+      return (
+        (await entryOf(this.#deps.fs ?? realFileOps, join(this.#deps.releasesDir, name))) !== null
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /** Waits until `at` on the updater clock, as `retrying`; false when the job was stopped. */
+  async #waitUntil(job: Job, at: number): Promise<boolean> {
+    const delay = at - this.#clock.now();
+    if (delay <= 0) return true;
+    this.#set(job, { phase: 'retrying', retryAt: at });
+    try {
+      await this.#clock.sleep(delay, job.controller.signal);
+    } catch {
+      return false;
+    }
+    return !job.controller.signal.aborted;
+  }
+
   async #run(job: Job): Promise<void> {
     const { pointer } = job;
     const { signal } = job.controller;
     const sequence = pointer.target?.sequence ?? null;
-    let failures = 0;
+    const record = pointer.target === null ? null : this.#backoffOf(pointer.target.manifestHash);
+    const backoff = record?.backoff ?? { failures: 0, hashFailures: 0, retryAt: 0 };
+    if (
+      record?.known === true &&
+      pointer.target !== null &&
+      !(await this.#installed(pointer.target))
+    ) {
+      // Worked on before in this run, and another target came between: fetching it again counts
+      // as a failure, so a pointer that flips waits longer each time.
+      backoff.failures += 1;
+      backoff.retryAt = Math.max(
+        backoff.retryAt,
+        this.#clock.now() + retryDelay(backoff.failures, false),
+      );
+      this.#record('update_backoff', {
+        sequence,
+        failures: backoff.failures,
+        retryInMs: Math.max(0, backoff.retryAt - this.#clock.now()),
+      });
+    }
+    if (signal.aborted || !(await this.#waitUntil(job, backoff.retryAt))) return;
     for (;;) {
       if (signal.aborted) return;
       this.#set(job, { phase: 'working', retryAt: null });
@@ -809,15 +924,14 @@ export class Downloader {
           return;
         case 'rejected':
         case 'failed': {
-          failures += 1;
+          backoff.failures += 1;
           let longWait = false;
-          if (outcome.kind === 'failed' && outcome.hashFailure && pointer.target !== null) {
-            const hash = pointer.target.manifestHash;
-            const count = (this.#hashFailures.get(hash) ?? 0) + 1;
-            this.#hashFailures.set(hash, count);
-            longWait = count >= HASH_FAILURES_BEFORE_LONG_WAIT;
+          if (outcome.kind === 'failed' && outcome.hashFailure) {
+            backoff.hashFailures += 1;
+            longWait = backoff.hashFailures >= HASH_FAILURES_BEFORE_LONG_WAIT;
           }
-          const delay = retryDelay(failures, longWait);
+          const delay = retryDelay(backoff.failures, longWait);
+          backoff.retryAt = this.#clock.now() + delay;
           const fields: Record<string, string | number | boolean | null> = {
             sequence,
             step: outcome.step,
@@ -826,22 +940,11 @@ export class Downloader {
           };
           if (outcome.kind === 'failed') {
             fields['file'] = outcome.file;
-            if (outcome.hashFailure) {
-              fields['hashFailures'] =
-                this.#hashFailures.get(pointer.target?.manifestHash ?? '') ?? 0;
-            }
+            if (outcome.hashFailure) fields['hashFailures'] = backoff.hashFailures;
           }
           this.#record(outcome.kind === 'rejected' ? 'update_rejected' : 'update_failed', fields);
-          this.#set(job, {
-            phase: 'retrying',
-            retryAt: this.#clock.now() + delay,
-            last: { result: outcome.kind, sequence, reason: outcome.reason },
-          });
-          try {
-            await this.#clock.sleep(delay, signal);
-          } catch {
-            return;
-          }
+          this.#set(job, { last: { result: outcome.kind, sequence, reason: outcome.reason } });
+          if (!(await this.#waitUntil(job, backoff.retryAt))) return;
         }
       }
     }

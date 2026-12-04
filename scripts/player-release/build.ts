@@ -130,18 +130,43 @@ function checkInput(input: ManifestInput): void {
 export interface TreeInput extends ManifestInput {
   /**
    * The file host's base URL (https, or http on loopback for tests; a path allowed; no query,
-   * fragment or user), written into supervisor/release-config.json in its one form.
+   * fragment or user), written into supervisor/release-config.json in its one form. http or a
+   * loopback host only when the API origin is on loopback too.
    */
   readonly fileBase: string;
 }
 
-/** supervisor/release-config.json for `fileBase`, and the base in its one form; or a refusal. */
-function releaseConfigOf(fileBase: string): { base: string; bytes: Buffer } {
+/** A name or address of this machine: `localhost` and its subdomains, 127.0.0.0/8, ::1. */
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    /^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/.test(host) ||
+    host === '[::1]'
+  );
+}
+
+/**
+ * supervisor/release-config.json for `fileBase`, and the base in its one form; or a refusal. The
+ * base is signed into the release and cannot be changed on a device, so a test host is refused
+ * in a release for a real API: http or a loopback host only with a loopback `origin`.
+ */
+function releaseConfigOf(fileBase: string, origin: string): { base: string; bytes: Buffer } {
   const base = fileBaseOf(fileBase);
   const bytes = base === null ? null : releaseConfigBytes(base);
   if (base === null || bytes === null) {
     throw new ToolError(
       `the file host must be https://<host>[:port][/path], or http on loopback, with no query, fragment or user; it is '${fileBase}'`,
+    );
+  }
+  const url = new URL(base);
+  if (
+    (url.protocol !== 'https:' || isLoopbackHost(url.hostname)) &&
+    !isLoopbackHost(new URL(origin).hostname)
+  ) {
+    throw new ToolError(
+      `the file host '${base}' is http or on loopback, which only a release for a loopback API origin may use; the origin is '${origin}'`,
     );
   }
   return { base, bytes };
@@ -195,7 +220,7 @@ export interface BuiltRelease {
  */
 export async function assembleRelease(input: AssembleInput): Promise<BuiltRelease> {
   checkInput(input);
-  const config = releaseConfigOf(input.fileBase);
+  const config = releaseConfigOf(input.fileBase, input.environment);
   await checkPlayerOrigin(input.playerDir, input.environment);
   const dir = resolve(input.outDir);
   const buildInfo = buildInfoPath(dir);
@@ -275,7 +300,7 @@ export interface BuildInput extends TreeInput {
  */
 export async function buildRelease(input: BuildInput): Promise<BuiltRelease> {
   checkInput(input);
-  releaseConfigOf(input.fileBase);
+  releaseConfigOf(input.fileBase, input.environment);
   const work = await mkdtemp(join(tmpdir(), 'tinnox-release-'));
   try {
     const built = join(work, 'out');

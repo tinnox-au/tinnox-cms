@@ -17,8 +17,24 @@
 //
 // A 404 means no updates are offered (the route is not built yet, U10); a 401 means the token is
 // refused, which still counts as an answer from the API (design 7.1, rule 3). Both carry the time.
+// A 404's `Date` is kept as trusted time: it is the API's own answer, under the same `no-store`
+// and no-`Age` rule, so its clock is the one a pointer would carry. It cannot cause a switch on
+// its own: the downloader clears the waiting release on a 404 (download.ts), and the schedule
+// switches only to a waiting release. What it still does is keep the time fresh for a trial's
+// rule 3 and for the window's place, on a device whose API offers nothing today.
+//
+// The request has a total deadline of about a minute (http.ts, deadlineFor), so an API that
+// trickles its answer cannot hold the check, and the schedule behind it, for longer.
 import { OpaqueTokenSchema } from '@tinnox/contracts';
-import { httpGet, HttpFailure, originOf, readBody, urlUnder, type UpdateClock } from './http.ts';
+import {
+  deadlineFor,
+  httpGet,
+  HttpFailure,
+  originOf,
+  readBody,
+  urlUnder,
+  type UpdateClock,
+} from './http.ts';
 import { hasExactly, isPlainObject, isWhole, MAX_SEQUENCE, PRODUCT } from './release.ts';
 import type { ReleaseKey } from './selection.ts';
 
@@ -170,6 +186,7 @@ export async function fetchPointer(request: PointerRequest): Promise<PointerResu
     const answer = await httpGet(url, {
       clock: request.clock,
       headers: { authorization: `Bearer ${request.token}`, accept: 'application/json' },
+      deadlineMs: deadlineFor(POINTER_MAX_BYTES),
       ...(request.signal === undefined ? {} : { signal: request.signal }),
       ...(request.stallMs === undefined ? {} : { stallMs: request.stallMs }),
     });

@@ -53,7 +53,7 @@ import type { AliveState } from '@tinnox/player-state/alive-route';
 import type { AliveReport } from '../alive.ts';
 import type { StateCopy } from '../file-state-store.ts';
 import type { Log } from '../log.ts';
-import { httpGet, readBody, systemClock, urlUnder, type UpdateClock } from './http.ts';
+import { deadlineFor, httpGet, readBody, systemClock, urlUnder, type UpdateClock } from './http.ts';
 import type { PointerResult } from './pointer.ts';
 import { maxSignedFileBytes, RELEASE_FILE, RELEASE_KIND } from './release.ts';
 import { BEFORE_TRIAL_FILE } from './schedule.ts';
@@ -493,6 +493,7 @@ export async function verifyFileHost(parts: FileHostParts): Promise<FileHostChec
     const url = urlUnder(parts.fileBase, [parts.product, String(parts.sequence), RELEASE_FILE]);
     const answer = await httpGet(url, {
       clock: parts.clock ?? systemClock,
+      deadlineMs: deadlineFor(maxSignedFileBytes(RELEASE_KIND)),
       ...(parts.stallMs === undefined ? {} : { stallMs: parts.stallMs }),
     });
     if (answer.status !== 200) {

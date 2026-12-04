@@ -1,8 +1,10 @@
 // The pointer (pointer.ts): its strict read, the trusted time from `Date`, and the request to the
 // API with the device token, against the fake API of fake-host.test-support.ts.
+import { createServer, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
-import { baseOf, originOf } from './http.ts';
+import { baseOf, deadlineFor, originOf, STALL_MS } from './http.ts';
 import { fetchPointer, parseHttpDate, POINTER_MAX_BYTES, readPointer } from './pointer.ts';
 import { TEST_PRODUCT } from './release.test-support.ts';
 
@@ -194,5 +196,47 @@ describe('fetchPointer', () => {
     });
     expect(result).toMatchObject({ kind: 'failed', reason: 'network' });
     host = await startFakeHost();
+  });
+
+  it('ends an answer that trickles one byte inside each stall limit at its deadline', async () => {
+    // A server that sends the headers, then one byte whenever the test says.
+    let response: ServerResponse | null = null;
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+      res.write('{');
+      response = res;
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const pending = Symbol('pending');
+    let settled: unknown = pending;
+    void fetchPointer({
+      apiOrigin: `http://127.0.0.1:${port}`,
+      token: TOKEN,
+      product: TEST_PRODUCT,
+      clock,
+    }).then((result) => (settled = result));
+    const realWait = () => new Promise((resolve) => setTimeout(resolve, 50));
+    try {
+      while (response === null) await realWait();
+      await realWait();
+      const deadline = deadlineFor(POINTER_MAX_BYTES);
+      // A byte every 50 s keeps the stall limit away; the deadline still ends it.
+      for (let at = 0; at + 50_000 < deadline; at += 50_000) {
+        clock.advance(50_000);
+        (response as ServerResponse).write(' ');
+        await realWait();
+        expect(settled).toBe(pending);
+      }
+      // The last byte came at 50 s, so the stall limit would end it only at 50 s + STALL_MS.
+      expect(50_000 + STALL_MS).toBeGreaterThan(100_000);
+      clock.advance(50_000);
+      await realWait();
+      expect(settled).toEqual({ kind: 'failed', reason: 'deadline', status: null });
+    } finally {
+      (response as ServerResponse | null)?.destroy();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

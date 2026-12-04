@@ -136,6 +136,8 @@ export interface StateCopy {
   readonly registration: RegistrationRecord | null;
   /** The ceiling of the heartbeat sequence it holds (0 for none). */
   readonly seqReserved: number;
+  /** It holds an active publication this build reads (an update's baseline, schedule.ts). */
+  readonly active: boolean;
   /** The records it holds that do not match this build's schemas, by name. */
   readonly unreadable: readonly string[];
 }
@@ -152,6 +154,7 @@ export function readStateCopy(bytes: Uint8Array): StateCopy | null {
   return {
     registration: parseOrNull(RegistrationRecordSchema, records[RECORD.registration]),
     seqReserved: reservedOf(records),
+    active: parseOrNull(ActiveVersionSchema, records[RECORD.active]) !== null,
     unreadable,
   };
 }

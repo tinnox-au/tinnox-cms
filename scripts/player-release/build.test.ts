@@ -14,7 +14,13 @@ import {
 } from '@tinnox/player-supervisor/update/release-config';
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
-import { assembleRelease, buildInfoPath, REPO_ROOT, SUPERVISOR_ESBUILD_FLAGS } from './build.ts';
+import {
+  assembleRelease,
+  buildInfoPath,
+  isLoopbackHost,
+  REPO_ROOT,
+  SUPERVISOR_ESBUILD_FLAGS,
+} from './build.ts';
 import { sha256Hex } from './common.ts';
 import {
   buildInputs,
@@ -194,10 +200,15 @@ describe('assembleRelease', () => {
   });
 
   it('writes the file host in its one form, and refuses one that is not a base URL', async () => {
-    const inputs = await buildInputs();
+    // A test host on loopback, for an API on loopback.
+    const loopbackOrigin = 'https://localhost:8443';
+    const inputs = await buildInputs({
+      ...PLAYER_FILES,
+      'index.html': playerPage(loopbackOrigin),
+    });
     const built = await assembleRelease({
       ...inputs,
-      environment: ORIGIN,
+      environment: loopbackOrigin,
       fileBase: 'http://127.0.0.1:9000/host/',
       sequence: 1,
       version: '1',
@@ -227,6 +238,33 @@ describe('assembleRelease', () => {
       ).rejects.toThrow(`the file host must be https://<host>[:port][/path]`);
       expect(await exists(other.outDir)).toBe(false);
     }
+  });
+
+  it('refuses an http or loopback file host in a release for an API that is not on loopback', async () => {
+    for (const fileBase of [
+      'http://127.0.0.1:9000/host',
+      'http://localhost:9000',
+      'http://[::1]:9000',
+      'https://127.0.0.1/host',
+      'https://127.0.0.2',
+      'https://localhost/host',
+      'https://files.localhost',
+    ]) {
+      const inputs = await buildInputs();
+      await expect(
+        assembleRelease({
+          ...inputs,
+          environment: ORIGIN,
+          fileBase,
+          sequence: 1,
+          version: '1',
+          minSequence: 0,
+        }),
+      ).rejects.toThrow('which only a release for a loopback API origin may use');
+      expect(await exists(inputs.outDir)).toBe(false);
+    }
+    expect(isLoopbackHost('files.example.test')).toBe(false);
+    expect(isLoopbackHost('127.example.test')).toBe(false);
   });
 
   it('refuses a supervisor that imports a package', async () => {
