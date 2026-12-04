@@ -398,6 +398,7 @@ from: CMS-42
 - 4 Dec: Step 14 (first-boot setup) in review, PR 89: name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card. ci.sh check passed; not yet run on the Pi (README 18.7). Waits on CMS-57, CMS-55 and the per-environment image choice.
 - 4 Dec: Step 14 merged (PR 89). Next: the step 14 checks on the Pi (infra/player-image/README.md 18.7). Step 15 unblocked by CMS-55; step 17 and T1 to T5 open.
 - 4 Dec: Step 15 started: PR 90 records the update design's decisions (DEC-39, documents only). Pieces 1 and 2 (release format, selection) built on branch claude/cms-59-step15-launcher-core, not pushed; the launcher (piece 3) and the reviews of 1 to 3 are next.
+- 4 Dec: Step 15: PRs 91 (frozen core), 92 (release tool, staging) and 93 (download, schedule) open, stacked, each reviewed and fixed. Piece 8 (trial, wiring) in build; then 9 to 11, image (12) and hardware (13).
 
 ### CMS-62
 from: CMS-42
