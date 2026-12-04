@@ -407,3 +407,4 @@ urgent: Michael 4 Dec
 - 4 Dec: Found on the Pi on 4 Dec: paired and downloaded 4 files, then stayed on Waiting for content; the page logged media read: the supervisor cannot be reached.
 - 4 Dec: Cause shown by experiment: the supervisor serves the 58 MB video fine; with the profile on /data it plays in 12 s. Removing the cache cap alone did not help.
 - 4 Dec: Plan 1: in kiosk-browser, keep the profile and cache on /data/kiosk for the loopback address too, emptied at each start; drop the RAM profile and XDG_CONFIG_HOME move.
+- 4 Dec: Plan 2: guard, inspection, ci.sh and README 17.5, 17.10 to match; record the SD write cost that the RAM profile was meant to avoid as an open point.
