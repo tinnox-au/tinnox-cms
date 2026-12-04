@@ -64,14 +64,13 @@ None.
 
 ## In review
 
-| Id | Card | Agreed | PR | Since |
-|---|---|---|---|---|
-| CMS-54 | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | Michael 3 Dec | #86 | 4 Dec |
+None.
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-54 | 4 Dec | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | #86 |
 | CMS-60 | 3 Dec | CI once per pull request and never cancelled on main; secret scan on every push; board-only pushes skip full CI; supervisor signal tests fixed (#80, #82) | #81 |
 | CMS-53 | 3 Dec | Device image never updates the Pi bootloader by itself; flashing steps corrected for the built-in card slot | #76 |
 | CMS-52 | 3 Dec | Device images built in CI, with a draft release on a player-image tag (plan step 13) | #75 |
@@ -366,6 +365,9 @@ from: CMS-42
 - 3 Dec: Three stacked local branches until the first boot on the Pi: feat/linux-player-kiosk, feat/linux-player-hardening, feat/linux-player-supervisor-image. Pairing on the last waits on CMS-58.
 - 3 Dec: Checks for the device: infra/player-image/README.md, the check lists of the kiosk, hardening and supervisor sections.
 - 3 Dec: All three steps are committed on their local branches, and a test image of each is built for the first boot: step 3, step 4, step 11.
+
+**Evidence**
+Steps 3, 4 and 11 merged (PRs 84, 85, 86); booted and checked on the Pi 5 on 3 Dec; pairing waits on CMS-58
 
 ### CMS-55
 from: CMS-42
