@@ -45,12 +45,12 @@ None.
 | CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | proposed | - | 25 Nov |
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | proposed | - | 25 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
-| CMS-62 | Device image cannot play large video: Chromium's profile is in RAM and fails on big media. Put the profile back on /data | proposed | - | 4 Dec |
 
 ## To do
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
+| CMS-62 | Device image cannot play large video: Chromium's profile is in RAM and fails on big media. Put the profile back on /data | Michael 4 Dec | - | 4 Dec |
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 3 Dec |
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | Michael 3 Dec | - | 3 Dec |
