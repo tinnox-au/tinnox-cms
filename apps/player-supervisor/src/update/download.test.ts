@@ -1,0 +1,709 @@
+// The download (download.ts) against the fake host: the key set, release.json and its check, the
+// decide step, the files with `Range`, the bounds and the retries (design 5.1, 5.2 and 10, the
+// first cases of UPD-03). Time is a virtual clock: no test waits minutes.
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  decideDownload,
+  Downloader,
+  RATE_BYTES_PER_SECOND,
+  RETRY_FIRST_MS,
+  RETRY_MAX_MS,
+  RUNNING_STATE,
+  type DownloaderDeps,
+} from './download.ts';
+import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
+import { STALL_MS } from './http.ts';
+import { KEYSET_FILE, verifyKeySet } from './keyset.ts';
+import {
+  keySetBody,
+  makeKey,
+  makeTrust,
+  releaseManifest,
+  signKeySet,
+  TEST_ENVIRONMENT,
+  TEST_PRODUCT,
+} from './release.test-support.ts';
+import { readManifest } from './release.ts';
+import { writeMarks, writeSelection } from './selection-files.ts';
+import { EMPTY_MARKS, EMPTY_SELECTION, type ReleaseKey } from './selection.ts';
+import {
+  cleanup,
+  makeDevice,
+  nextFiles,
+  patterned,
+  signedRelease,
+  type Device,
+  type TestRelease,
+} from './stage.test-support.ts';
+import { checkReleaseTree } from './tree-check.ts';
+import { downloadDirOf, PART_SUFFIX } from './stage.ts';
+
+const TOKEN = 'A'.repeat(43);
+/** The path on the host of a file of `release`. */
+const filePath = (release: TestRelease, sha256: string) =>
+  `/${TEST_PRODUCT}/${release.key.sequence}/${sha256}`;
+const releasePath = (release: TestRelease) =>
+  `/${TEST_PRODUCT}/${release.key.sequence}/release.json`;
+
+let device: Device;
+let host: FakeHost;
+let events: { event: string; fields: Record<string, unknown> }[];
+const downloaders: Downloader[] = [];
+
+beforeEach(async () => {
+  device = await makeDevice();
+  host = await startFakeHost();
+  events = [];
+});
+
+afterEach(async () => {
+  for (const downloader of downloaders.splice(0)) await downloader.stop();
+  await host.close();
+  await cleanup(device);
+});
+
+function downloader(clock: VirtualClock, extra: Partial<DownloaderDeps> = {}): Downloader {
+  const made = new Downloader({
+    fileBase: host.fileBase,
+    apiOrigin: host.apiOrigin,
+    product: TEST_PRODUCT,
+    environment: TEST_ENVIRONMENT,
+    trustDir: device.trustDir,
+    updateDir: device.updateDir,
+    releasesDir: device.paths.releasesDir,
+    running: { key: device.old.key, state: RUNNING_STATE },
+    keepFreeBytes: 0,
+    record: (event, fields = {}) => events.push({ event, fields }),
+    token: () => Promise.resolve(TOKEN),
+    clock,
+    syncEveryBytes: 4096,
+    // No cap unless a test sets one: its sleeps would move the virtual clock.
+    rateBytesPerSecond: Number.POSITIVE_INFINITY,
+    ...extra,
+  });
+  downloaders.push(made);
+  return made;
+}
+
+const named = (event: string) => events.filter((e) => e.event === event);
+const app = () => device.next.release.manifest.files[1];
+const appSha = () => app()?.sha256 ?? '';
+/** The file requests for `sha256`, by their Range header. */
+const rangesOf = (sha256: string) =>
+  host
+    .fileRequests()
+    .filter((r) => r.path === filePath(device.next, sha256))
+    .map((r) => r.range);
+
+async function expectInstalled(release: TestRelease): Promise<void> {
+  const tree = await checkReleaseTree(join(device.paths.releasesDir, release.id), {
+    ...device.context,
+    purpose: 'start',
+  });
+  expect(tree).toMatchObject({ ok: true, manifestHash: release.key.manifestHash });
+}
+
+const phase = (d: Downloader) => d.status().phase;
+
+describe('a whole download', () => {
+  it('stages the release the pointer names, and sends the token only to the API', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const d = downloader(new VirtualClock());
+    const answer = await d.check();
+    expect(answer.kind).toBe('pointer');
+    await d.settled();
+    expect(d.status()).toMatchObject({
+      phase: 'waiting',
+      last: { result: 'staged', sequence: 13 },
+    });
+    expect(d.waiting()).toEqual({
+      key: device.next.key,
+      dir: join(device.paths.releasesDir, device.next.id),
+      repair: false,
+    });
+    await expectInstalled(device.next);
+    expect(named('update_staged')).toEqual([
+      { event: 'update_staged', fields: { sequence: 13, already: false, repair: false } },
+    ]);
+    // The token went to the API, and nowhere else.
+    expect(host.requests.filter((r) => r.server === 'api').map((r) => r.authorization)).toEqual([
+      `Bearer ${TOKEN}`,
+    ]);
+    expect(host.fileRequests().length).toBeGreaterThan(1);
+    expect(host.fileRequests().every((r) => r.authorization === null)).toBe(true);
+    // The download directory is gone after D7.
+    expect(await readdir(join(device.updateDir, 'download'))).toEqual([]);
+  });
+
+  it('does nothing for the running release, or for no target', async () => {
+    host.offer(device.old.key);
+    const d = downloader(new VirtualClock());
+    await d.check();
+    await d.settled();
+    expect(d.status().phase).toBe('idle');
+    host.offer(null);
+    await d.check();
+    await d.settled();
+    expect(d.status().phase).toBe('idle');
+    expect(host.fileRequests()).toEqual([]);
+  });
+
+  it('a log line holds no URL, path or token', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault({ kind: 'truncate', afterBytes: 100 }, { times: 1 });
+    const d = downloader(new VirtualClock());
+    await d.check();
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    const text = JSON.stringify(events);
+    expect(text).not.toContain('127.0.0.1');
+    expect(text).not.toContain(device.base);
+    expect(text).not.toContain(TOKEN);
+    expect(text).not.toContain('/');
+  });
+});
+
+describe('UPD-03: a broken package', () => {
+  it('refuses a bad signature: update_rejected, nothing staged, nothing downloaded', async () => {
+    // The same manifest, so the same hash the pointer names, signed by a key the device does
+    // not hold.
+    const forged = signedRelease(makeTrust(), 13, nextFiles());
+    expect(forged.key).toEqual(device.next.key);
+    await host.publishRelease(forged);
+    host.offer(device.next.key);
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({
+      phase: 'retrying',
+      retryAt: RETRY_FIRST_MS,
+      last: { result: 'rejected', sequence: 13, reason: 'signature' },
+    });
+    expect(named('update_rejected')).toEqual([
+      {
+        event: 'update_rejected',
+        fields: { sequence: 13, step: 'manifest', reason: 'signature', retryInMs: RETRY_FIRST_MS },
+      },
+    ]);
+    expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(device.next)]);
+    expect(await readdir(device.paths.releasesDir)).toEqual([device.old.id]);
+    expect(d.waiting()).toBeNull();
+  });
+
+  it('refuses a signed release that is not the one the pointer names', async () => {
+    await host.publishRelease(device.next);
+    host.offer({ sequence: 13, manifestHash: 'b'.repeat(64) });
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(d.status().last).toMatchObject({ result: 'rejected', reason: 'not_named' });
+    expect(await readdir(device.paths.releasesDir)).toEqual([device.old.id]);
+  });
+
+  it('a host file shorter than declared: the part is deleted at the refused Range, and retried', async () => {
+    await host.publishRelease(device.next);
+    const full = await readFile(host.pathOf(TEST_PRODUCT, '13', appSha()));
+    await writeFile(host.pathOf(TEST_PRODUCT, '13', appSha()), full.subarray(0, 6000));
+    host.offer(device.next.key);
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    await d.check();
+    await d.settled();
+    expect(d.status().last).toMatchObject({ result: 'failed', reason: 'incomplete' });
+    const part = join(
+      downloadDirOf(device.paths, device.next.key.manifestHash),
+      `${appSha()}${PART_SUFFIX}`,
+    );
+    expect((await stat(part)).size).toBe(6000);
+
+    clock.advance(RETRY_FIRST_MS);
+    await vi.waitFor(() => expect(d.status().retryAt).toBe(RETRY_FIRST_MS + 2 * RETRY_FIRST_MS));
+    expect(d.status().last).toMatchObject({ result: 'failed', reason: 'range_refused' });
+    await expect(stat(part)).rejects.toThrow();
+
+    await writeFile(host.pathOf(TEST_PRODUCT, '13', appSha()), full);
+    clock.advance(2 * RETRY_FIRST_MS);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    expect(rangesOf(appSha())).toEqual([null, 'bytes=6000-', null]);
+    expect(clock.slept).toEqual([RETRY_FIRST_MS, 2 * RETRY_FIRST_MS]);
+    await expectInstalled(device.next);
+  });
+
+  it('a wrong byte: the part is deleted, and the third hash failure waits six hours', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault({ kind: 'corrupt', offset: 5000 }, { match: (p) => p.endsWith(appSha()) });
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    await d.check();
+    await d.settled();
+    const part = join(
+      downloadDirOf(device.paths, device.next.key.manifestHash),
+      `${appSha()}${PART_SUFFIX}`,
+    );
+    await expect(stat(part)).rejects.toThrow();
+    for (const wait of [RETRY_FIRST_MS, 2 * RETRY_FIRST_MS]) {
+      const before = named('update_failed').length;
+      clock.advance(wait);
+      await vi.waitFor(() => expect(named('update_failed').length).toBe(before + 1));
+    }
+    expect(
+      named('update_failed').map((e) => [
+        e.fields['reason'],
+        e.fields['hashFailures'],
+        e.fields['retryInMs'],
+      ]),
+    ).toEqual([
+      ['hash_mismatch', 1, RETRY_FIRST_MS],
+      ['hash_mismatch', 2, 2 * RETRY_FIRST_MS],
+      ['hash_mismatch', 3, RETRY_MAX_MS],
+    ]);
+    host.clearFaults();
+    clock.advance(RETRY_MAX_MS);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await expectInstalled(device.next);
+  });
+
+  it('a body cut off: the part is kept and continued with Range at the retry', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault(
+      { kind: 'truncate', afterBytes: 4500 },
+      { match: (p) => p.endsWith(appSha()), times: 1 },
+    );
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    await d.check();
+    await d.settled();
+    expect(d.status().last).toMatchObject({ result: 'failed', reason: 'network' });
+    clock.advance(RETRY_FIRST_MS);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    const [first, second, ...rest] = rangesOf(appSha());
+    expect(first).toBeNull();
+    expect(second).toMatch(/^bytes=[1-9][0-9]*-$/);
+    expect(rest).toEqual([]);
+    await expectInstalled(device.next);
+  });
+});
+
+describe('resume and Range', () => {
+  it('continues after a restart from the synced checkpoint, with Range', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault(
+      { kind: 'truncate', afterBytes: 4500 },
+      { match: (p) => p.endsWith(appSha()), times: 1 },
+    );
+    const first = downloader(new VirtualClock({ holdSleeps: true }));
+    await first.check();
+    await first.settled();
+    await first.stop();
+    const part = join(
+      downloadDirOf(device.paths, device.next.key.manifestHash),
+      `${appSha()}${PART_SUFFIX}`,
+    );
+    const kept = (await stat(part)).size;
+    expect(kept).toBeGreaterThan(0);
+
+    // A new supervisor on the same disk.
+    const second = downloader(new VirtualClock({ holdSleeps: true }));
+    await second.check();
+    await second.settled();
+    expect(phase(second)).toBe('waiting');
+    expect(rangesOf(appSha())).toEqual([null, `bytes=${kept}-`]);
+    await expectInstalled(device.next);
+  });
+
+  it('starts the file again when the host ignores Range', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.range = false;
+    host.fault(
+      { kind: 'truncate', afterBytes: 4500 },
+      { match: (p) => p.endsWith(appSha()), times: 1 },
+    );
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    await d.check();
+    await d.settled();
+    clock.advance(RETRY_FIRST_MS);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    const ranges = rangesOf(appSha());
+    expect(ranges).toHaveLength(3);
+    expect(ranges[0]).toBeNull();
+    expect(ranges[1]).toMatch(/^bytes=/);
+    expect(ranges[2]).toBeNull();
+    await expectInstalled(device.next);
+  });
+});
+
+describe('the host is not trusted', () => {
+  it('refuses a redirect and does not follow it', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault(
+      { kind: 'redirect', location: `${host.fileBase}/elsewhere` },
+      { match: (p) => p.endsWith('release.json') },
+    );
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(d.status().last).toMatchObject({ result: 'failed', reason: 'redirect' });
+    expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(device.next)]);
+  });
+
+  it('refuses a redirect on a file', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault(
+      { kind: 'redirect', location: `${host.fileBase}/elsewhere` },
+      { match: (p) => p.endsWith(appSha()) },
+    );
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(named('update_failed')[0]?.fields).toMatchObject({
+      step: 'file',
+      reason: 'redirect',
+      file: 1,
+    });
+    expect(host.fileRequests().some((r) => r.path.includes('elsewhere'))).toBe(false);
+  });
+});
+
+describe('the bounds', () => {
+  it('holds a request to the rate cap', async () => {
+    const big = patterned(1024 * 1024, 5);
+    const release = signedRelease(device.trust, 14, {
+      'bundle/index.html': '<!doctype html><title>14</title>',
+      'bundle/big.bin': big,
+      'supervisor/main.js': 'process.exit(0); // 14\n',
+      'supervisor/package.json': '{"type":"module"}\n',
+    });
+    await host.publishRelease(release);
+    host.offer(release.key);
+    const clock = new VirtualClock();
+    const d = downloader(clock, { rateBytesPerSecond: RATE_BYTES_PER_SECOND });
+    await d.check();
+    await d.settled();
+    expect(phase(d)).toBe('waiting');
+    const files = release.release.manifest.files;
+    const bytes = files.reduce((sum, file) => sum + file.bytes, 0);
+    // Each request's sleeps bring its time up to its bytes at the cap; the last one to the end.
+    const slept = clock.slept.reduce((sum, ms) => sum + ms, 0);
+    expect(slept).toBeCloseTo((bytes / RATE_BYTES_PER_SECOND) * 1000, 0);
+    expect(slept).toBeGreaterThan(1900);
+  });
+
+  it('ends a request that stalls for 60 s, and tries again in 5 minutes', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault(
+      { kind: 'stall', afterBytes: 1000 },
+      { match: (p) => p.endsWith(appSha()), times: 1 },
+    );
+    const clock = new VirtualClock();
+    const d = downloader(clock);
+    await d.check();
+    await vi.waitFor(() => expect(host.stalls).toBe(1));
+    clock.advance(STALL_MS - 1);
+    // Not yet.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(named('update_failed')).toEqual([]);
+    clock.advance(1);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    expect(named('update_failed')[0]?.fields).toMatchObject({
+      step: 'file',
+      reason: 'stall',
+      retryInMs: RETRY_FIRST_MS,
+    });
+    expect(clock.slept).toContain(RETRY_FIRST_MS);
+    await expectInstalled(device.next);
+  });
+
+  it('doubles the wait after each failure, up to six hours', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault({ kind: 'status', status: 503 }, { times: 8 });
+    const clock = new VirtualClock();
+    const d = downloader(clock);
+    await d.check();
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    expect(clock.slept.filter((ms) => ms >= RETRY_FIRST_MS)).toEqual(
+      [5, 10, 20, 40, 80, 160, 320, 360].map((minutes) => minutes * 60_000),
+    );
+  });
+
+  it('refuses for lack of space and tries again', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      keepFreeBytes: Number.MAX_SAFE_INTEGER,
+    });
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({
+      phase: 'retrying',
+      last: { result: 'failed', reason: 'free_space' },
+    });
+    expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(device.next)]);
+  });
+});
+
+describe('the key set', () => {
+  it('fetches a rotation before it installs a release signed by the new key', async () => {
+    const newKey = makeKey();
+    const rotation = signKeySet(
+      keySetBody({
+        version: 2,
+        keys: [{ key: device.trust.releaseKey, status: 'retired' }, { key: newKey }],
+      }),
+      [device.trust.rootKeys[0]!, device.trust.rootKeys[2]!],
+    );
+    await host.publishKeySet(rotation, 2);
+    const trust = { ...device.trust, releaseKey: newKey };
+    // signedRelease checks the release under trust.context: give it the rotated set.
+    const release = signedRelease(
+      {
+        ...trust,
+        context: (purpose) => ({
+          ...device.trust.context(purpose),
+          keySet: rotatedKeySet(rotation),
+        }),
+      },
+      13,
+      nextFiles(),
+    );
+    await host.publishRelease(release);
+    host.offer(release.key, 2);
+    const d = downloader(new VirtualClock());
+    await d.check();
+    await d.settled();
+    expect(phase(d)).toBe('waiting');
+    const paths = host.fileRequests().map((r) => r.path);
+    expect(paths.slice(0, 2)).toEqual([`/${TEST_PRODUCT}/keyset-2`, releasePath(release)]);
+    expect(await readFile(join(device.updateDir, KEYSET_FILE))).toEqual(rotation);
+    expect(named('update_keyset_installed')).toEqual([
+      { event: 'update_keyset_installed', fields: { version: 2 } },
+    ]);
+  });
+
+  it('installs nothing while the key set the pointer names cannot be had', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key, 2);
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(d.status().last).toMatchObject({ result: 'failed', reason: 'not_found' });
+    expect(host.fileRequests().map((r) => r.path)).toEqual([`/${TEST_PRODUCT}/keyset-2`]);
+  });
+
+  it('refuses a key set the roots did not sign', async () => {
+    const forged = signKeySet(keySetBody({ version: 2, keys: [{ key: makeKey() }] }), [
+      makeKey(),
+      makeKey(),
+    ]);
+    await host.publishKeySet(forged, 2);
+    host.offer(null, 2);
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(named('update_rejected')[0]?.fields).toMatchObject({
+      step: 'keyset',
+      reason: 'threshold',
+    });
+    await expect(stat(join(device.updateDir, KEYSET_FILE))).rejects.toThrow();
+  });
+
+  it('steps through the published sets when more than 64 versions behind', async () => {
+    const roots = [device.trust.rootKeys[0]!, device.trust.rootKeys[1]!];
+    const v65 = signKeySet(
+      keySetBody({ version: 65, keys: [{ key: device.trust.releaseKey }] }),
+      roots,
+    );
+    const v70 = signKeySet(
+      keySetBody({ version: 70, keys: [{ key: device.trust.releaseKey }] }),
+      roots,
+    );
+    await host.publishKeySet(v65, 65);
+    await host.publishKeySet(v70, 70);
+    host.offer(null, 70);
+    const d = downloader(new VirtualClock());
+    await d.check();
+    await d.settled();
+    expect(host.fileRequests().map((r) => r.path)).toEqual([
+      `/${TEST_PRODUCT}/keyset-65`,
+      `/${TEST_PRODUCT}/keyset-70`,
+    ]);
+    expect(await readFile(join(device.updateDir, KEYSET_FILE))).toEqual(v70);
+    expect(named('update_keyset_installed').map((e) => e.fields['version'])).toEqual([65, 70]);
+  });
+});
+
+describe('the pointer answers', () => {
+  it('a 404 is quiet: logged once a run, and nothing fetched', async () => {
+    const d = downloader(new VirtualClock());
+    expect((await d.check()).kind).toBe('not_offered');
+    expect((await d.check()).kind).toBe('not_offered');
+    expect(events.map((e) => e.event)).toEqual(['update_not_offered']);
+    expect(host.fileRequests()).toEqual([]);
+  });
+
+  it('a 401 is an answer, with the time, logged once until it changes', async () => {
+    host.pointer = { status: 401, body: null };
+    const d = downloader(new VirtualClock());
+    const answer = await d.check();
+    expect(answer).toMatchObject({ kind: 'refused' });
+    expect(answer.kind === 'refused' && answer.time !== null).toBe(true);
+    await d.check();
+    expect(events.map((e) => e.event)).toEqual(['update_token_refused']);
+    expect(host.fileRequests()).toEqual([]);
+  });
+
+  it('asks nothing without a stored token', async () => {
+    const d = downloader(new VirtualClock(), { token: () => Promise.resolve(null) });
+    expect(await d.check()).toMatchObject({ kind: 'failed', reason: 'no_token' });
+    expect(host.requests).toEqual([]);
+  });
+
+  it('a new target replaces the job for the one before', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault({ kind: 'status', status: 503 });
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(phase(d)).toBe('retrying');
+    // The same pointer again keeps the wait.
+    await d.check();
+    expect(phase(d)).toBe('retrying');
+    host.clearFaults();
+    host.offer(null);
+    await d.check();
+    await d.settled();
+    expect(phase(d)).toBe('idle');
+  });
+});
+
+describe('the decide step', () => {
+  it('refuses a release marked bad, and fetches none of its files', async () => {
+    await writeMarks(device.updateDir, {
+      ...device.initialMarks,
+      bad: [device.next.key],
+    });
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({
+      phase: 'refused',
+      last: { result: 'refused', reason: 'bad' },
+    });
+    expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(device.next)]);
+    // Refused for this run: the same pointer does not fetch it again.
+    await d.check();
+    await d.settled();
+    expect(host.fileRequests()).toHaveLength(1);
+  });
+
+  it('fetches the damaged current release again as a repair', async () => {
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: device.next.key,
+      currentDamaged: true,
+      previous: device.old.key,
+    });
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const d = downloader(new VirtualClock());
+    await d.check();
+    await d.settled();
+    expect(d.waiting()).toMatchObject({ key: device.next.key, repair: true });
+    await expectInstalled(device.next);
+  });
+
+  const manifestOf = (overrides: Record<string, unknown>) => {
+    const read = readManifest(releaseManifest(undefined, { sequence: 13, ...overrides }));
+    if (!read.ok) throw new Error(read.reason);
+    return read.manifest;
+  };
+  const HASH = 'c'.repeat(64);
+  const key: ReleaseKey = { sequence: 13, manifestHash: HASH };
+  const running = { key: { sequence: 12, manifestHash: 'd'.repeat(64) }, state: RUNNING_STATE };
+  const base = { selection: EMPTY_SELECTION, marks: EMPTY_MARKS, running, keySetFloor: 0 };
+
+  it.each([
+    ['installs an ordinary release', {}, {}, { kind: 'install', repair: false }],
+    [
+      'refuses by sequence on the bad list',
+      {},
+      { marks: { ...EMPTY_MARKS, bad: [{ sequence: 13, manifestHash: 'e'.repeat(64) }] } },
+      { kind: 'refused', reason: 'bad' },
+    ],
+    [
+      'refuses below the marks floor',
+      {},
+      { marks: { ...EMPTY_MARKS, floor: 14 } },
+      { kind: 'refused', reason: 'below_floor' },
+    ],
+    [
+      'refuses below the key set floor',
+      {},
+      { keySetFloor: 14 },
+      { kind: 'refused', reason: 'below_floor' },
+    ],
+    [
+      'refuses a release that writes what the running one cannot read',
+      { state: { reads: [1, 2], writes: 2 } },
+      {},
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'refuses a release that cannot read what the running one writes',
+      {},
+      { running: { key: running.key, state: { reads: [1, 2], writes: 2 } } },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'refuses a release that cannot read the recorded level',
+      { state: { reads: [1], writes: 1 } },
+      { selection: { ...EMPTY_SELECTION, level: 2 } },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'repairs the current release, below the floor too',
+      {},
+      {
+        selection: { ...EMPTY_SELECTION, current: key, currentDamaged: true },
+        marks: { ...EMPTY_MARKS, floor: 20 },
+      },
+      { kind: 'install', repair: true },
+    ],
+    [
+      'repairs the demoted release in repair mode',
+      {},
+      { selection: { ...EMPTY_SELECTION, demoted: key } },
+      { kind: 'install', repair: true },
+    ],
+    [
+      'refuses a repair the recorded level forbids',
+      {},
+      { selection: { ...EMPTY_SELECTION, current: key, level: 3 } },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+  ] as const)('%s', (_name, manifest, facts, expected) => {
+    expect(decideDownload(manifestOf(manifest), HASH, { ...base, ...facts })).toEqual(expected);
+  });
+});
+
+/** The key set of `bytes`, verified under the device's roots: to sign the test release under. */
+function rotatedKeySet(bytes: Buffer) {
+  const result = verifyKeySet(bytes, device.trust.roots, null);
+  if (!result.ok) throw new Error(result.reason);
+  return result.keySet;
+}

@@ -7,6 +7,9 @@
 //   <out>/supervisor/main.js         the supervisor, one ES module from esbuild for the image's Node
 //   <out>/supervisor/package.json    {"type":"module"}, so Node loads main.js as an ES module and
 //                                    looks nowhere outside the release
+//   <out>/supervisor/release-config.json
+//                                    {"fileBase":"<file host>"}: the file host the release's
+//                                    supervisor downloads from (release-config.ts), signed with it
 //   <out>/release.json               the manifest, unsigned (the factory form): `sign` signs it
 //   <out>.BUILD-INFO                 beside the tree, not in it: build-device-app.sh's record of the
 //                                    commit and tools, and the release's sequence and manifest hash
@@ -29,6 +32,11 @@ import {
   SUPERVISOR_ENTRY,
   type ReleaseFile,
 } from '@tinnox/player-supervisor/update/release';
+import {
+  fileBaseOf,
+  RELEASE_CONFIG_PATH,
+  releaseConfigBytes,
+} from '@tinnox/player-supervisor/update/release-config';
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import { bodyOf, encodeSignedFile, sha256Hex, ToolError, writeNewFile } from './common.ts';
@@ -119,7 +127,27 @@ function checkInput(input: ManifestInput): void {
   }
 }
 
-export interface AssembleInput extends ManifestInput {
+export interface TreeInput extends ManifestInput {
+  /**
+   * The file host's base URL (https, or http on loopback for tests; a path allowed; no query,
+   * fragment or user), written into supervisor/release-config.json in its one form.
+   */
+  readonly fileBase: string;
+}
+
+/** supervisor/release-config.json for `fileBase`, and the base in its one form; or a refusal. */
+function releaseConfigOf(fileBase: string): { base: string; bytes: Buffer } {
+  const base = fileBaseOf(fileBase);
+  const bytes = base === null ? null : releaseConfigBytes(base);
+  if (base === null || bytes === null) {
+    throw new ToolError(
+      `the file host must be https://<host>[:port][/path], or http on loopback, with no query, fragment or user; it is '${fileBase}'`,
+    );
+  }
+  return { base, bytes };
+}
+
+export interface AssembleInput extends TreeInput {
   /** The device build of the player (build-device-app.sh's `player/`). */
   readonly playerDir: string;
   /** The bundled supervisor (build-device-app.sh's `supervisor/supervisor.mjs`). */
@@ -154,6 +182,8 @@ async function checkPlayerOrigin(playerDir: string, origin: string): Promise<voi
 
 export interface BuiltRelease {
   readonly dir: string;
+  /** The file host's base URL as the release holds it. */
+  readonly fileBase: string;
   readonly manifestHash: string;
   readonly files: number;
   readonly totalBytes: number;
@@ -165,6 +195,7 @@ export interface BuiltRelease {
  */
 export async function assembleRelease(input: AssembleInput): Promise<BuiltRelease> {
   checkInput(input);
+  const config = releaseConfigOf(input.fileBase);
   await checkPlayerOrigin(input.playerDir, input.environment);
   const dir = resolve(input.outDir);
   const buildInfo = buildInfoPath(dir);
@@ -191,6 +222,8 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
     await mkdir(join(dir, 'supervisor'));
     await cp(input.supervisorFile, join(dir, ...SUPERVISOR_ENTRY.split('/')));
     await writeFile(join(dir, 'supervisor', 'package.json'), '{"type":"module"}\n');
+    // Before the files are listed, so the manifest lists it and the signature covers it.
+    await writeFile(join(dir, ...RELEASE_CONFIG_PATH.split('/')), config.bytes);
 
     const files = await listReleaseFiles(dir);
     checkLimits(files);
@@ -218,6 +251,7 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
     }
     return {
       dir,
+      fileBase: config.base,
       manifestHash,
       files: files.length,
       totalBytes: parsed.manifest.totalBytes,
@@ -229,7 +263,7 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
   }
 }
 
-export interface BuildInput extends ManifestInput {
+export interface BuildInput extends TreeInput {
   readonly outDir: string;
 }
 
@@ -241,6 +275,7 @@ export interface BuildInput extends ManifestInput {
  */
 export async function buildRelease(input: BuildInput): Promise<BuiltRelease> {
   checkInput(input);
+  releaseConfigOf(input.fileBase);
   const work = await mkdtemp(join(tmpdir(), 'tinnox-release-'));
   try {
     const built = join(work, 'out');

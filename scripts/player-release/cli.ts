@@ -12,10 +12,12 @@ import { buildKeySet, publicKeyId, rootsFile } from './trust.ts';
 
 export const USAGE = `npm run player-release -- <command> [options]
 
-  build --origin <https://api-origin> --sequence <n> --min-sequence <n> --version <v>
-        --out <new dir> [--node <version>] [--issued-at <time>]
+  build --origin <https://api-origin> --file-host <base URL> --sequence <n> --min-sequence <n>
+        --version <v> --out <new dir> [--node <version>] [--issued-at <time>]
       Builds the device bundle and the supervisor (infra/player-image/build-device-app.sh) into a
       release tree with an unsigned release.json, and writes <new dir>.BUILD-INFO beside it.
+      --file-host is where the release's supervisor downloads releases and key sets (https, or
+      http on loopback; a path allowed): it goes into supervisor/release-config.json, signed.
       --min-sequence withdraws every release below it once this one is confirmed: give the
       sequence of the oldest release devices may still go back to. --node defaults to ${IMAGE_NODE}.
 
@@ -62,6 +64,7 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
     args,
     options: {
       origin: { type: 'string' },
+      'file-host': { type: 'string' },
       sequence: { type: 'string' },
       version: { type: 'string' },
       out: { type: 'string' },
@@ -73,6 +76,7 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
   const sequence = wholeNumber(required(values.sequence, 'sequence'), 'sequence') ?? 0;
   const built = await buildRelease({
     environment: required(values.origin, 'origin'),
+    fileBase: required(values['file-host'], 'file-host'),
     sequence,
     version: required(values.version, 'version'),
     outDir: required(values.out, 'out'),
@@ -80,7 +84,7 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
     node: values.node,
     issuedAt: values['issued-at'],
   });
-  out(`built ${built.dir}`);
+  out(`built ${built.dir}; file host ${built.fileBase}`);
   out(`files: ${built.files}, bytes: ${built.totalBytes}, manifest: ${built.manifestHash}`);
 }
 

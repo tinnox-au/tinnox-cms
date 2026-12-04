@@ -8,6 +8,10 @@ import {
   readUnsignedRelease,
   type ReleaseFile,
 } from '@tinnox/player-supervisor/update/release';
+import {
+  readReleaseConfig,
+  RELEASE_CONFIG_PATH,
+} from '@tinnox/player-supervisor/update/release-config';
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import { assembleRelease, buildInfoPath, REPO_ROOT, SUPERVISOR_ESBUILD_FLAGS } from './build.ts';
@@ -15,6 +19,7 @@ import { sha256Hex } from './common.ts';
 import {
   buildInputs,
   builtTree,
+  FILE_BASE,
   ORIGIN,
   PLAYER_FILES,
   playerPage,
@@ -52,9 +57,12 @@ describe('assembleRelease', () => {
       'bundle/release-info.json',
       'supervisor/main.js',
       'supervisor/package.json',
+      'supervisor/release-config.json',
     ]);
     expect(manifest.totalBytes).toBe(manifest.files.reduce((sum, file) => sum + file.bytes, 0));
-    expect(built).toMatchObject({ files: 6, totalBytes: manifest.totalBytes });
+    expect(built).toMatchObject({ files: 7, totalBytes: manifest.totalBytes, fileBase: FILE_BASE });
+    // The file host is in the tree, so the manifest lists it and a signature covers it.
+    expect(readReleaseConfig(await readFile(join(built.dir, RELEASE_CONFIG_PATH)))).toBe(FILE_BASE);
     expect(read.manifestHash).toBe(built.manifestHash);
     expect(JSON.parse(await readFile(join(built.dir, 'bundle/release-info.json'), 'utf8'))).toEqual(
       { sequence: 7 },
@@ -71,7 +79,14 @@ describe('assembleRelease', () => {
 
   it('refuses a directory that exists', async () => {
     const inputs = await buildInputs();
-    const input = { ...inputs, environment: ORIGIN, sequence: 1, version: '1', minSequence: 0 };
+    const input = {
+      ...inputs,
+      environment: ORIGIN,
+      fileBase: FILE_BASE,
+      sequence: 1,
+      version: '1',
+      minSequence: 0,
+    };
     await assembleRelease(input);
     await expect(assembleRelease(input)).rejects.toThrow(/exists; give a new directory/);
   });
@@ -83,6 +98,7 @@ describe('assembleRelease', () => {
       assembleRelease({
         ...inputs,
         environment: ORIGIN,
+        fileBase: FILE_BASE,
         sequence: 1,
         version: '1',
         minSequence: 0,
@@ -97,6 +113,7 @@ describe('assembleRelease', () => {
       assembleRelease({
         ...inputs,
         environment: ORIGIN,
+        fileBase: FILE_BASE,
         sequence: 1,
         version: '1',
         minSequence: 0,
@@ -110,6 +127,7 @@ describe('assembleRelease', () => {
       assembleRelease({
         ...inputs,
         environment: ORIGIN,
+        fileBase: FILE_BASE,
         sequence: 1,
         version: '1',
         minSequence: 0,
@@ -127,6 +145,7 @@ describe('assembleRelease', () => {
         assembleRelease({
           ...inputs,
           environment: ORIGIN,
+          fileBase: FILE_BASE,
           sequence: 1,
           version: '1',
           minSequence: 0,
@@ -145,6 +164,7 @@ describe('assembleRelease', () => {
       assembleRelease({
         ...inputs,
         environment: 'https://api.example.test',
+        fileBase: FILE_BASE,
         sequence: 1,
         version: '1',
         minSequence: 0,
@@ -159,6 +179,7 @@ describe('assembleRelease', () => {
     const built = await assembleRelease({
       ...inputs,
       environment: ORIGIN,
+      fileBase: FILE_BASE,
       sequence: 4,
       version: '1',
       minSequence: 2,
@@ -172,12 +193,49 @@ describe('assembleRelease', () => {
     expect((await checkFactoryTree(built.dir)).ok).toBe(true);
   });
 
+  it('writes the file host in its one form, and refuses one that is not a base URL', async () => {
+    const inputs = await buildInputs();
+    const built = await assembleRelease({
+      ...inputs,
+      environment: ORIGIN,
+      fileBase: 'http://127.0.0.1:9000/host/',
+      sequence: 1,
+      version: '1',
+      minSequence: 0,
+    });
+    expect(built.fileBase).toBe('http://127.0.0.1:9000/host');
+    expect(await readFile(join(built.dir, RELEASE_CONFIG_PATH), 'utf8')).toBe(
+      '{"fileBase":"http://127.0.0.1:9000/host"}\n',
+    );
+    for (const fileBase of [
+      'http://files.example.test',
+      'https://files.example.test/?x=1',
+      'https://files.example.test/#a',
+      'https://user@files.example.test',
+      '',
+    ]) {
+      const other = await buildInputs();
+      await expect(
+        assembleRelease({
+          ...other,
+          environment: ORIGIN,
+          fileBase,
+          sequence: 1,
+          version: '1',
+          minSequence: 0,
+        }),
+      ).rejects.toThrow(`the file host must be https://<host>[:port][/path]`);
+      expect(await exists(other.outDir)).toBe(false);
+    }
+  });
+
   it('refuses a supervisor that imports a package', async () => {
     const inputs = await buildInputs(PLAYER_FILES, 'import { z } from "zod";\nexport { z };\n');
     await expect(
       assembleRelease({
         ...inputs,
         environment: ORIGIN,
+        fileBase: FILE_BASE,
         sequence: 1,
         version: '1',
         minSequence: 0,
@@ -199,6 +257,7 @@ describe('assembleRelease', () => {
       assembleRelease({
         ...inputs,
         environment: ORIGIN,
+        fileBase: FILE_BASE,
         sequence: 7,
         version: '1',
         minSequence: 0,

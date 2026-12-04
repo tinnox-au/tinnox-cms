@@ -14,12 +14,18 @@
 // time and the monotonic time; never a token, a registration, a path or content. A log that cannot
 // be written changes nothing else: `append` rejects, the caller goes on, and the trouble is written
 // once to the journal (`watchdog_log_failed`, with the system's code) until a line succeeds again.
+//
+// The updater keeps its own log the same way, `update.log` beside this one (docs/
+// linux-player-update-design.md, section 7.4): the `name` option names the file (`<name>.log`,
+// `<name>.log.1`) and the journal's events (`<name>_log_failed`, `<name>_log_recovered`).
 import { open, rename, stat, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { Log, LogFields } from './log.ts';
 
-export const EVENT_LOG_FILE = 'watchdog.log';
+/** The log's name unless the options give another: the watchdog's. */
+export const EVENT_LOG_NAME = 'watchdog';
+export const EVENT_LOG_FILE = `${EVENT_LOG_NAME}.log`;
 export const EVENT_LOG_PREVIOUS_FILE = `${EVENT_LOG_FILE}.1`;
 /** The size at which the log starts a new file. */
 export const EVENT_LOG_MAX_BYTES = 256 * 1024;
@@ -28,6 +34,8 @@ const FILE_MODE = 0o600;
 export interface EventLogOptions {
   /** The journal, for the log's own trouble. */
   readonly log: Log;
+  /** `<name>.log` in the directory; EVENT_LOG_NAME unless given. A short code, never a path. */
+  readonly name?: string;
   readonly maxBytes?: number;
   /** The wall clock and the monotonic clock written on each line. */
   readonly now?: () => Date;
@@ -50,6 +58,7 @@ const errorCode = (error: unknown): string | null =>
 
 export class EventLog {
   readonly #dir: string;
+  readonly #name: string;
   readonly #log: Log;
   readonly #maxBytes: number;
   readonly #now: () => Date;
@@ -65,6 +74,9 @@ export class EventLog {
 
   constructor(dir: string, options: EventLogOptions) {
     this.#dir = dir;
+    const name = options.name ?? EVENT_LOG_NAME;
+    if (!/^[a-z][a-z0-9-]{0,31}$/.test(name)) throw new Error('an event log name is a short code');
+    this.#name = name;
     this.#log = options.log;
     this.#maxBytes = options.maxBytes ?? EVENT_LOG_MAX_BYTES;
     this.#now = options.now ?? (() => new Date());
@@ -100,7 +112,7 @@ export class EventLog {
     if (this.#closed) throw new Error('closed');
     const bytes = Buffer.from(line, 'utf8');
     try {
-      const path = join(this.#dir, EVENT_LOG_FILE);
+      const path = join(this.#dir, `${this.#name}.log`);
       if (this.#handle === null) {
         this.#handle = await open(path, 'a', FILE_MODE);
         this.#size = (await stat(path)).size;
@@ -110,7 +122,7 @@ export class EventLog {
         const old = this.#handle;
         this.#handle = null;
         await old.close();
-        await rename(path, join(this.#dir, EVENT_LOG_PREVIOUS_FILE));
+        await rename(path, `${path}.1`);
         this.#handle = await open(path, 'a', FILE_MODE);
         this.#size = 0;
         this.#directoryChanged = true;
@@ -124,7 +136,7 @@ export class EventLog {
       }
       if (this.#failing) {
         this.#failing = false;
-        this.#log('watchdog_log_recovered');
+        this.#log(`${this.#name}_log_recovered`);
       }
     } catch (error) {
       // The next line opens the file again.
@@ -133,7 +145,7 @@ export class EventLog {
       await handle?.close().catch(() => undefined);
       if (!this.#failing) {
         this.#failing = true;
-        this.#log('watchdog_log_failed', { code: errorCode(error) });
+        this.#log(`${this.#name}_log_failed`, { code: errorCode(error) });
       }
       throw error;
     }

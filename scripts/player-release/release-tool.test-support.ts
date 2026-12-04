@@ -11,6 +11,7 @@ import { signingKeyOf, type SigningKey } from './common.ts';
 import { buildKeySet, rootsFile } from './trust.ts';
 
 export const ORIGIN = 'https://api.example.test';
+export const FILE_BASE = 'https://files.example.test/player';
 
 const made: string[] = [];
 afterEach(async () => {
@@ -76,6 +77,7 @@ export async function builtTree(): Promise<BuiltRelease> {
   return assembleRelease({
     ...(await buildInputs()),
     environment: ORIGIN,
+    fileBase: FILE_BASE,
     sequence: 7,
     version: '0.5.0',
     minSequence: 3,

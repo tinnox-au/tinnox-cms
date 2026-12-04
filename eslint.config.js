@@ -1658,6 +1658,7 @@ export const IMPORT_LAYERS = {
     'player-supervisor/update/keyset',
     'player-supervisor/update/tree-check',
     'player-supervisor/update/state-level',
+    'player-supervisor/update/release-config',
   ],
 };
 
@@ -1961,7 +1962,7 @@ function layerPatterns(dir) {
     {
       regex: `^@tinnox/${allowedApps.length === 0 ? '' : `(?!${anyOf(allowedApps)})`}${anyOf(APP_PACKAGES)}`,
       message:
-        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'. Scripts reach the supervisor's release format as '@tinnox/player-supervisor/update/<module>' (release, keyset, tree-check, state-level), for the release builder.",
+        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'. Scripts reach the supervisor's release format as '@tinnox/player-supervisor/update/<module>' (release, keyset, tree-check, state-level, release-config), for the release builder.",
     },
     {
       // An app's files are the previous entry's to report.
@@ -2183,6 +2184,15 @@ const NO_COMPUTED_IMPORT = [
 // The one file of the player supervisor that starts a process: the watchdog's restart commands
 // (docs/linux-player-build-plan.md, step 12).
 const SUPERVISOR_PROCESS_FILE = 'apps/player-supervisor/src/restart-command.ts';
+
+// The one file of the player supervisor that calls out (docs/linux-player-update-design.md,
+// sections 4 and 9): the updater's GET, used by the pointer (to the API origin, with the device
+// token) and the download (to the file host, with none). It holds fetch with `redirect: 'manual'`,
+// refuses every 3xx and any compressed body, and ends a request that stalls. Not seen by lint:
+// that each call keeps `redirect: 'manual'`, and which addresses its callers build; review them.
+const SUPERVISOR_HTTP_FILE = 'apps/player-supervisor/src/update/http.ts';
+const SUPERVISOR_HTTP_MESSAGE =
+  "The supervisor calls out only through httpGet of src/update/http.ts (the updater's pointer and download), which refuses redirects and compressed bodies and ends a request that stalls. Any other destination or transport is decided in the pull request that needs it, here in eslint.config.js.";
 
 /** The supervisor's import patterns; `process` allows execFile of node:child_process. */
 function supervisorPatterns(process) {
@@ -2909,12 +2919,37 @@ export default tseslint.config(
     },
   },
   {
-    // The same globals for the device's supervisor, which calls out to nothing (its imports are
-    // held by its facet above).
+    // The same globals for the device's supervisor, which calls out only through the updater's
+    // one GET, SUPERVISOR_HTTP_FILE (its imports are held by its facet above).
     files: ['apps/player-supervisor/src/**/*.ts'],
-    ignores: TEST_FILES,
+    ignores: [...TEST_FILES, SUPERVISOR_HTTP_FILE],
     rules: {
-      'no-restricted-globals': ['error', NO_OUTBOUND_GLOBALS],
+      'no-restricted-globals': [
+        'error',
+        {
+          ...NO_OUTBOUND_GLOBALS,
+          globals: OUTBOUND_GLOBAL_NAMES.map((name) => ({
+            name,
+            message: SUPERVISOR_HTTP_MESSAGE,
+          })),
+        },
+      ],
+    },
+  },
+  {
+    // ...but fetch in the updater's one GET (step 15, piece 6); never a socket or a stream.
+    files: [SUPERVISOR_HTTP_FILE],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          ...NO_OUTBOUND_GLOBALS,
+          globals: OUTBOUND_GLOBAL_NAMES.filter((name) => name !== 'fetch').map((name) => ({
+            name,
+            message: SUPERVISOR_HTTP_MESSAGE,
+          })),
+        },
+      ],
     },
   },
   {
