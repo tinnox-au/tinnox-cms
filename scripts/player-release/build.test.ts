@@ -15,8 +15,10 @@ import {
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import {
+  API_ORIGIN_RULE,
   assembleRelease,
   buildInfoPath,
+  IMAGE_NODE,
   isLoopbackHost,
   RELEASE_META_NAME,
   REPO_ROOT,
@@ -449,6 +451,22 @@ describe('importProblems', () => {
     expect(problems(`\n${text}`)).toEqual(
       problem === null ? [] : [expect.stringContaining(`supervisor/main.js:2: ${problem}`)],
     );
+  });
+
+  it("takes the API origin by build-device-app.sh's own rule", async () => {
+    const script = await readFile(
+      join(REPO_ROOT, 'infra/player-image/build-device-app.sh'),
+      'utf8',
+    );
+    const rule = /grep -Eqx '([^']+)'/.exec(script)?.[1];
+    expect(rule).toBeDefined();
+    expect(API_ORIGIN_RULE.source).toBe(`^${(rule ?? '').replaceAll('/', '\\/')}$`);
+  });
+
+  it("builds for the image's Node, whose built-ins tree.ts lists (NODE_20_19_BUILTINS)", () => {
+    expect(SUPERVISOR_ESBUILD_FLAGS).toContain(`--target=node${IMAGE_NODE}`);
+    // A new Node in the image needs its list of built-ins in tree.ts, and this line, changed.
+    expect(IMAGE_NODE).toBe('20.19');
   });
 
   it("passes the real supervisor, built with build-device-app.sh's esbuild options", async () => {

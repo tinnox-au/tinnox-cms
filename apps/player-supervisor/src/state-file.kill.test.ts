@@ -68,7 +68,12 @@ interface Killed {
   readonly numbers: readonly number[];
 }
 
-/** Starts the child on `dir`, kills it `waitMs` after it says it is ready, and reads what it said. */
+/**
+ * Starts the child on `dir`, kills it `waitMs` after its first confirmed change, and reads what it
+ * said. Not `waitMs` after it says it is ready: on a busy machine a child can take longer than the
+ * whole wait to reach its first write, and the kill then cuts nothing. Beside the rest of the unit
+ * project on a loaded laptop, 2 kills in 200 found the state moved on, and the bound below failed.
+ */
 async function runAndKill(dir: string, waitMs: number, compileCache: string): Promise<Killed> {
   const child = spawn(process.execPath, ['--disable-warning=ExperimentalWarning', CHILD, dir], {
     // The cache only makes the child start faster: most of a run is Node compiling the child's
@@ -81,15 +86,16 @@ async function runAndKill(dir: string, waitMs: number, compileCache: string): Pr
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', (chunk: string) => (err += chunk));
-  const ready = new Promise<void>((resolve, reject) => {
+  const writing = new Promise<void>((resolve, reject) => {
     child.stdout.on('data', (chunk: string) => {
       out += chunk;
-      if (out.includes('\n')) resolve();
+      // `ready`, then the first change the store confirmed.
+      if (out.split('\n').length > 2) resolve();
     });
-    child.on('close', () => reject(new Error(`the child stopped before it was ready: ${err}`)));
+    child.on('close', () => reject(new Error(`the child stopped before its first change: ${err}`)));
   });
   const closed = new Promise<void>((resolve) => child.on('close', () => resolve()));
-  await ready;
+  await writing;
   await new Promise((resolve) => setTimeout(resolve, waitMs));
   child.kill('SIGKILL');
   // 'close' comes after the pipes are drained: every line the child wrote has been read.
@@ -204,7 +210,7 @@ describe('a writer that is killed', () => {
 
       // The run would prove nothing if the kills had missed the writes: a fair share of them
       // must have found a write under way (its temporary file was still there), and the state
-      // must have moved on between kills.
+      // must have moved on between kills, as it does once every kill waits for a confirmed change.
       // (Not asked of a run of a few kills, where chance alone could miss.)
       if (KILLS >= 50) {
         expect(interrupted).toBeGreaterThan(KILLS / 20);

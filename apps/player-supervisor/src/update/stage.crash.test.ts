@@ -299,7 +299,7 @@ async function checkCut(
   expect(after.decision.action, where).toMatchObject({ plan: { release: dev.old.id } });
 }
 
-describe('a power cut at every operation of D1 to D7', () => {
+describe('[B19.4] a power cut at every operation of D1 to D7', () => {
   it('leaves the current release to start, the new one whole or absent, and a stage that finishes', async () => {
     const dev = await makeDevice();
     try {

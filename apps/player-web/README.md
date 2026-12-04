@@ -143,10 +143,19 @@ and keeps everything durable; the browser profile holds nothing.
   the page reloads after four seconds whether the reset has finished or not.
 - **The heartbeat.** `storagePersisted` is `true` (the supervisor's files cannot be evicted) and
   the version is `player-device/<release>` instead of `player-web/<release>`, which tells the
-  two apart in `heartbeat_log`.
+  two apart in `heartbeat_log`. Under the device's launcher (player updates, step 15) it is
+  `player-device/<release> r<sequence>`, then after an update's result one letter and a
+  sequence (`r12 f13`: release 13 failed and 12 runs again), from `GET /local/update/status`,
+  read at start and every 60 s (`deviceVersion` in `src/platform/device-platform.ts`; the
+  letters are in `apps/player-supervisor/README.md`, "Updates").
 - **Alive.** Every 10 seconds the page sends `POST /local/alive` with its phase; the supervisor
   shows the last report in `GET /local/health`. While a fatal screen is up, or after start-up
-  failed, the page sends nothing, so that the watchdog (step 12 of the plan) restarts it.
+  failed, the page sends nothing, so that the watchdog (step 12 of the plan) restarts it. A
+  page built into a release reads its release's sequence from its own document, the
+  `<meta name="tinnox-release">` element the release builder writes into `index.html`, with no
+  request, and sends it in each report, with `reason: "nothing_due"` when it is `idle` with
+  content and nothing due now. A supervisor of another release answers `409`: the page is left
+  over from before a switch, so it stops reporting until the browser restart replaces it.
 - **The proof that each build holds only its own platform.** The build fails when the browser
   bundle holds a device module or the device bundle an IndexedDB, Cache Storage or service worker
   module (`assertPlatformModules`, `build/shell-plugin.mjs`), and `src/build-checks.test.ts`

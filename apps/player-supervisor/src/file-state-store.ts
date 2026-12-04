@@ -516,6 +516,9 @@ export class FileStateStore implements StateStore {
    */
   reset(): Promise<void> {
     return this.#alone(async () => {
+      // shortcut: a reset during a trial is not undone, even if the trial fails: it removes the
+      // copy the restored release would put the registration back from. Only a person's gesture
+      // resets, and it releases the credential on the server first.
       await this.#commit({}, DROP_PREVIOUS_AND_COPY);
       this.#seqLast = 0;
       this.#seqCovered = 0;

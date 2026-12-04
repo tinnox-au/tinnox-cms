@@ -45,7 +45,10 @@ export type AliveState = (typeof ALIVE_STATES)[number];
 export const ALIVE_IDLE_REASONS = ['nothing_due'] as const;
 export type AliveIdleReason = (typeof ALIVE_IDLE_REASONS)[number];
 
-/** The highest release sequence (MAX_SEQUENCE of the release format). */
+/**
+ * The highest release sequence: MAX_SEQUENCE of the release format, which this package may not
+ * import (apps/player-supervisor/src/update/release.test.ts holds the two equal).
+ */
 export const ALIVE_SEQUENCE_MAX = 999_999_999_999_999;
 
 /**

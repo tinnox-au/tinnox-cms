@@ -109,7 +109,7 @@ async function expectInstalled(release: TestRelease): Promise<void> {
 const phase = (d: Downloader) => d.status().phase;
 
 describe('a whole download', () => {
-  it('stages the release the pointer names, and sends the token only to the API', async () => {
+  it('[B19.6] stages the release the pointer names, and sends the token only to the API', async () => {
     await host.publishRelease(device.next);
     host.offer(device.next.key);
     const d = downloader(new VirtualClock());
@@ -342,7 +342,7 @@ describe('resume and Range', () => {
   });
 });
 
-describe('the host is not trusted', () => {
+describe('[B19.7] the host is not trusted', () => {
   it('refuses a redirect and does not follow it', async () => {
     await host.publishRelease(device.next);
     host.offer(device.next.key);
@@ -812,7 +812,7 @@ describe('the backoff across jobs', () => {
   });
 });
 
-describe('the decide step', () => {
+describe('[B19.2] the decide step', () => {
   it('refuses a release marked bad, and fetches none of its files', async () => {
     await writeMarks(device.updateDir, {
       ...device.initialMarks,

@@ -94,8 +94,11 @@ const pathExists = (path: string): Promise<boolean> =>
     () => false,
   );
 
-/** The same rule as build-device-app.sh: https, a lower-case host, a port, no path. */
-const ORIGIN = /^https:\/\/[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/;
+/**
+ * The same rule as build-device-app.sh: https, a lower-case host, a port, no path (build.test.ts
+ * holds the two equal).
+ */
+export const API_ORIGIN_RULE = /^https:\/\/[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/;
 
 export interface ManifestInput {
   /** The API origin written into the bundle. */
@@ -134,7 +137,7 @@ export function releaseManifest(input: ManifestInput, files: readonly ReleaseFil
 }
 
 function checkInput(input: ManifestInput): void {
-  if (!ORIGIN.test(input.environment) || !ENVIRONMENT.test(input.environment)) {
+  if (!API_ORIGIN_RULE.test(input.environment) || !ENVIRONMENT.test(input.environment)) {
     throw new ToolError(
       `the API origin must be https://<lower-case host>[:port] with no path; it is '${input.environment}'`,
     );

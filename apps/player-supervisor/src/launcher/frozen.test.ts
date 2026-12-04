@@ -37,7 +37,7 @@ const sha256 = async (path: string): Promise<string> =>
     .update(await readFile(new URL(`../${path}`, import.meta.url)))
     .digest('hex');
 
-describe('the frozen files', () => {
+describe('[B19.3] the frozen files', () => {
   it.each(Object.keys(PINNED))('%s is as pinned', async (path) => {
     expect(await sha256(path), `${path}: ${MESSAGE}`).toBe(PINNED[path]);
   });

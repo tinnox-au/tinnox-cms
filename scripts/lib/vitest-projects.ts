@@ -4,7 +4,7 @@
 // project includes it (a .test.mjs, a test at a package root, an *.integration.test.ts under src)
 // proves nothing to the rules either.
 
-export type VitestProject = 'unit' | 'component' | 'integration';
+export type VitestProject = 'unit' | 'process' | 'component' | 'integration';
 
 export interface ProjectFiles {
   readonly include: readonly string[];
@@ -25,7 +25,24 @@ export const VITEST_PROJECT_FILES: Readonly<Record<VitestProject, ProjectFiles>>
       'apps/player-web/sw/**/*.test.ts',
       'scripts/**/*.test.ts',
     ],
-    exclude: ['**/node_modules/**', '**/*.integration.test.ts', '**/*.browser.test.ts'],
+    exclude: [
+      '**/node_modules/**',
+      '**/*.integration.test.ts',
+      '**/*.browser.test.ts',
+      // The process project's.
+      '**/*.process.test.ts',
+      '**/*.kill.test.ts',
+    ],
+    setupFiles: [],
+    globalSetup: [],
+  },
+  // The tests that start and kill real processes, and hold bounds of time on what they see: a
+  // launcher with its supervisors, a browser, a writer killed at random. Run after the unit
+  // project and one file at a time (vitest.config.ts), so the rest of the suite does not starve
+  // them of the machine.
+  process: {
+    include: ['apps/*/src/**/*.process.test.ts', 'apps/*/src/**/*.kill.test.ts'],
+    exclude: ['**/node_modules/**'],
     setupFiles: [],
     globalSetup: [],
   },
@@ -74,7 +91,7 @@ export function globPattern(glob: string): RegExp {
   return new RegExp(`^${source}$`);
 }
 
-const NAMES: readonly VitestProject[] = ['unit', 'component', 'integration'];
+const NAMES: readonly VitestProject[] = ['unit', 'process', 'component', 'integration'];
 const PROJECTS = NAMES.map((name) => ({
   name,
   include: VITEST_PROJECT_FILES[name].include.map(globPattern),

@@ -2190,9 +2190,35 @@ const SUPERVISOR_PROCESS_FILE = 'apps/player-supervisor/src/restart-command.ts';
 // token), the download (to the file host, with none) and the trial's rule 3 (one file of the
 // release's own file host, with none). It holds fetch with `redirect: 'manual'`, refuses every
 // 3xx and any compressed body, and ends a request that stalls or passes its deadline. Only
-// SUPERVISOR_HTTP_CALLERS import httpGet. Not seen by lint: that each call keeps
-// `redirect: 'manual'`, and which addresses its callers build; review them.
+// SUPERVISOR_HTTP_CALLERS import httpGet, and each fetch keeps `redirect: 'manual'`
+// (NO_FOLLOWED_REDIRECT below). Not seen by lint: which addresses its callers build; review them.
 const SUPERVISOR_HTTP_FILE = 'apps/player-supervisor/src/update/http.ts';
+
+// The updater never follows a redirect (docs/linux-player-update-design.md, section 4): every
+// address is built from the device's configuration, and a host that sends the device elsewhere is
+// not followed. So a fetch call in the supervisor's source (by name, or as a member, which the
+// globals refuse outside SUPERVISOR_HTTP_FILE anyway) has, as its second argument, an object
+// written in place that holds `redirect: 'manual'` as a string literal, with no spread and no
+// other `redirect` beside it. Not seen: fetch called under another name in SUPERVISOR_HTTP_FILE,
+// where the global is allowed (`const get = fetch; get(url)`), and a Request object given as the
+// first argument with options of its own; review them.
+const FETCH_CALL =
+  "CallExpression:matches([callee.name='fetch'], [callee.property.name='fetch'], [callee.property.value='fetch'])";
+const FETCH_OPTIONS = `${FETCH_CALL} > ObjectExpression:nth-child(2)`;
+const REDIRECT_KEY = ":matches([key.name='redirect'], [key.value='redirect'])";
+const NO_FOLLOWED_REDIRECT = [
+  {
+    selector: [
+      `${FETCH_CALL}:not([arguments.1.type='ObjectExpression'])`,
+      `${FETCH_OPTIONS}:not(:has(> Property${REDIRECT_KEY}[computed=false][value.value='manual']))`,
+      `${FETCH_OPTIONS} > SpreadElement`,
+      `${FETCH_OPTIONS} > Property${REDIRECT_KEY}:not([value.value='manual'])`,
+      `${FETCH_OPTIONS} > Property${REDIRECT_KEY}[computed=true]`,
+    ].join(', '),
+    message:
+      "The updater never follows a redirect: give fetch an options object written in place with redirect: 'manual', and no spread in it, then refuse every 3xx, as httpGet of src/update/http.ts does. Every address is built from the device's configuration, and a host that sends the device elsewhere is not followed (docs/linux-player-update-design.md, section 4).",
+  },
+];
 const SUPERVISOR_HTTP_CALLERS = ['pointer', 'download', 'trial'].map(
   (name) => `apps/player-supervisor/src/update/${name}.ts`,
 );
@@ -3036,6 +3062,14 @@ export default tseslint.config(
     ignores: TEST_FILES,
     rules: {
       'no-restricted-syntax': ['error', ...PRODUCT_SYNTAX],
+    },
+  },
+  {
+    // ...and the player supervisor's, whose fetch never follows a redirect (step 15).
+    files: ['apps/player-supervisor/src/**/*.ts'],
+    ignores: TEST_FILES,
+    rules: {
+      'no-restricted-syntax': ['error', ...PRODUCT_SYNTAX, ...NO_FOLLOWED_REDIRECT],
     },
   },
   // DEC-13, DEC-15: the import() and require() half of the outbound rule, and the destructured

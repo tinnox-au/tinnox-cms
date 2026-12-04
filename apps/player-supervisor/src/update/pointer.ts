@@ -16,12 +16,13 @@
 // clock from the moment it arrived. The schedule (schedule.ts) uses it for the window.
 //
 // A 404 means no updates are offered (the route is not built yet, U10); a 401 means the token is
-// refused, which still counts as an answer from the API (design 7.1, rule 3). Both carry the time.
+// refused. For a trial's rule 3 only a pointer counts, and a 401 only on a revoked row (trial.ts,
+// design 13.1). Both carry the time.
 // A 404's `Date` is kept as trusted time: it is the API's own answer, under the same `no-store`
 // and no-`Age` rule, so its clock is the one a pointer would carry. It cannot cause a switch on
 // its own: the downloader clears the waiting release on a 404 (download.ts), and the schedule
-// switches only to a waiting release. What it still does is keep the time fresh for a trial's
-// rule 3 and for the window's place, on a device whose API offers nothing today.
+// switches only to a waiting release. What it still does is keep the time fresh for the
+// window's place, on a device whose API offers nothing today.
 //
 // The request has a total deadline of about a minute (http.ts, deadlineFor), so an API that
 // trickles its answer cannot hold the check, and the schedule behind it, for longer.
@@ -190,6 +191,9 @@ export async function fetchPointer(request: PointerRequest): Promise<PointerResu
       ...(request.signal === undefined ? {} : { signal: request.signal }),
       ...(request.stallMs === undefined ? {} : { stallMs: request.stallMs }),
     });
+    // shortcut: a 404's Date is trusted time like a pointer's, so the updater keeps an API time
+    // while the API offers nothing (U10 is not built); a 404 clears the waiting release, so it
+    // cannot cause a switch.
     const time = timeOf(answer.headers, request.clock.now());
     if (answer.status === 401 || answer.status === 404) {
       answer.discard();

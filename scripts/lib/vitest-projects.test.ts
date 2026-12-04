@@ -31,6 +31,9 @@ describe('the files each Vitest project runs (step 46)', { timeout: 30_000 }, ()
     expect(projectOf('apps/portal/src/api/client.test.ts')).toBe('unit');
     expect(projectOf('packages/db/test/tx.test.ts')).toBe('unit');
     expect(projectOf('scripts/lib/audit-row-scan.test.ts')).toBe('unit');
+    expect(projectOf('apps/player-supervisor/src/state-file.kill.test.ts')).toBe('process');
+    expect(projectOf('apps/player-supervisor/src/update/trial.process.test.ts')).toBe('process');
+    expect(projectOf('apps/player-supervisor/src/state-file.fault.test.ts')).toBe('unit');
     expect(projectOf('tests/e2e/01-journey.spec.ts')).toBeUndefined();
     expect(projectOf('apps/api/src/app.ts')).toBeUndefined();
   });

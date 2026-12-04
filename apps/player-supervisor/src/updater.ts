@@ -643,6 +643,9 @@ export async function repairCandidates(updateDir: string): Promise<readonly Rele
  * whichever loadTrust takes (the downloader's own reading). The launcher keeps no other record of
  * a version, and neither do the selection and the marks. 1 when neither reads.
  */
+// shortcut: repair mode offers the key set version the device still holds; with keyset.json lost,
+// a release signed by a key only a later set holds is rejected and repair holds, retrying every
+// 6 h, until a visit. Keeping the highest version in the marks needs a new launcher.
 export async function heldKeySetVersion(settings: UpdateSettings): Promise<number> {
   const trust = await loadTrust({
     trustDir: settings.trustDir,

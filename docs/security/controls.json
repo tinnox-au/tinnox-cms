@@ -187,6 +187,64 @@
       "proof": "test"
     },
     {
+      "id": "B19.1",
+      "title": "Linux device releases: a release whose signature, signing key or files do not pass the check is neither installed nor started",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B19.2",
+      "title": "Linux device releases: a release marked bad or below the floor is neither installed nor started",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B19.3",
+      "title": "Linux device releases: the files frozen into the device image are pinned, so a change to them fails until it is decided",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B19.4",
+      "title": "Linux device releases: a power cut at any write of staging leaves the running release to start and the new one whole or absent",
+      "threats": [
+        "T9",
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B19.5",
+      "title": "Linux device releases: a change to a stored format fails until the state level is raised",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B19.6",
+      "title": "Linux device releases: the device token goes to the API origin only, never to the file host",
+      "threats": [
+        "T8",
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B19.7",
+      "title": "Linux device releases: the updater follows no redirect",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -323,7 +381,7 @@
       "threats": [],
       "proof": "none",
       "owner": "Michael",
-      "reason": "Not applicable to a hosted web application in M0; the per-asset hash check of the player is B18"
+      "reason": "Not applicable to the hosted web application in M0, and the per-asset hash check of the player is B18; the Linux device player's signed releases (step 15 of the plan) are B19.1 to B19.7, which prove their parts"
     },
     {
       "id": "S13",
@@ -1162,7 +1220,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2646",
+      "source": "eslint.config.js:2672",
       "controls": [
         "B4"
       ],
@@ -1655,7 +1713,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2532",
+      "source": "eslint.config.js:2558",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2339,6 +2397,123 @@
         "T8"
       ],
       "reviewBy": "2027-02-26"
+    },
+    {
+      "findings": [
+        "RES-106"
+      ],
+      "reason": "U11 as built (docs/linux-player-update-design.md sections 2 and 13.2): the launcher runs as the supervisor's user, so a supervisor that was taken over can rewrite a release's files after the start check (the next start notices), swap a directory of a release for a link between the tree check's lstat and its opendir (piece 1: opendir takes no O_NOFOLLOW), write the selection and so choose among the signed releases on the disk, lower the floor by deleting both generations of marks.json, and write an older valid key set back to /data/update/keyset.json. It cannot make unsigned code start at boot, and it already holds the device token (RES-104).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, by taking every recommendation of section 1 of docs/linux-player-update-design.md on 2026-12-04 (board card CMS-55, \"accept recommendations\"; recorded as DEC-39 in pull request 90, open when this was written): U11 (a) recommends running the launcher as the supervisor's user with this residual recorded. The link swap and the key set written back were named afterwards, by piece 1 of step 15; nobody has accepted those two yet.",
+      "acceptedOn": "2026-12-04",
+      "source": "docs/linux-player-update-design.md:408",
+      "controls": [
+        "B19.1",
+        "B19.2"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-107"
+      ],
+      "reason": "The release builder's import check (scripts/player-release/tree.ts, importProblems) refuses Function called by its own name or as a property, but not reached under another name (const F = Function; new F(...)), because zod's compiled parsers in today's supervisor bundle do that in three places; nor a property named at run time, nor spawn(process.execPath, ...), since the supervisor starts Chromium with spawn. Closing it needs zod's jitless mode in the supervisor, then a check that refuses every Function (fix round of piece 4 of step 15).",
+      "owner": "Michael",
+      "acceptedBy": "the fix round of piece 4 of step 15 (2026-12-04) left it for a decision: no record shows that anyone accepted it",
+      "acceptedOn": "2026-12-04",
+      "source": "docs/linux-player-update-design.md:409",
+      "controls": [
+        "B19.1"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-108"
+      ],
+      "reason": "A child that does not answer the launcher's health route for 60 s is killed, and the hang is counted as an end like an exit (apps/player-supervisor/src/update/selection.ts, apps/player-supervisor/src/launcher/launcher.ts): a card that stalls for a minute three times, each within ten minutes of a start, demotes a confirmed release, and a second demotion marks it bad for good. That goes against U8, under which a fault of the device only defers (observation of the first review of pieces 1 to 3).",
+      "owner": "Michael",
+      "acceptedBy": "the fix round of pieces 1 to 3 of step 15 (2026-12-04) kept it as built on the orchestrating session's decision: no record shows that Michael accepted it",
+      "acceptedOn": "2026-12-04",
+      "source": "docs/linux-player-update-design.md:410",
+      "controls": [
+        "B19.2"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-109"
+      ],
+      "reason": "The factory release on the read-only root (/opt/tinnox/factory) is unsigned and trusted by its place (U1): the launcher checks it for damage only and starts it whatever the result, as the last fallback. Whoever can write the card's root partition can put any code there, and root can change it in the RAM overlay until the next boot.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, through U1 (a) of section 1 of docs/linux-player-update-design.md, whose recommendation keeps the factory release unsigned and trusted by its place, taken on 2026-12-04 (board card CMS-55; DEC-39 in pull request 90, open when this was written)",
+      "acceptedOn": "2026-12-04",
+      "source": "docs/linux-player-update-design.md:411",
+      "controls": [
+        "B19.1"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-110"
+      ],
+      "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build check that refuses a development root in a field image is piece 12 of the update design, not built; nothing yet keeps such an image out of the field.",
+      "owner": "Michael",
+      "acceptedBy": "recorded in DEC-39 (pull request 90, open when this was written) as a refinement of U2 agreed with Michael on 2026-12-04; the build check it relies on is not built",
+      "acceptedOn": "2026-12-04",
+      "source": "docs/linux-player-update-design.md:412",
+      "controls": [
+        "B19.1"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-111"
+      ],
+      "reason": "On an image whose roots hold a development root (every pilot image, RES-110), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and a healthy window shorter than the design's also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it; piece 12 is to refuse the variable in every built image (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
+      "owner": "Michael",
+      "acceptedBy": "left open by the review of pieces 1 to 3 of step 15 (2026-12-04) for piece 12: no record shows that anyone accepted it",
+      "acceptedOn": "2026-12-04",
+      "source": "docs/linux-player-update-design.md:413",
+      "controls": [
+        "B19.1"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-112"
+      ],
+      "reason": "The alive reports a trial counts are not authenticated: any local process that sends the local header can report as the page (R6-3, RES-105), so it can make a release whose page is broken pass rule 2 of its trial (rules 1 and 3 come from the supervisor itself) or a good release fail and be marked bad. It cannot choose what is installed (docs/linux-player-update-design.md section 4).",
+      "owner": "Michael",
+      "acceptedBy": "documented in section 4 of docs/linux-player-update-design.md, which Michael's decision of 2026-12-04 did not cover (it took the recommendations of section 1): no record shows that anyone accepted it",
+      "acceptedOn": "2026-12-05",
+      "source": "docs/linux-player-update-design.md:414",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-04"
     }
   ]
 }

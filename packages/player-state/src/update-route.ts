@@ -26,7 +26,10 @@ export const UPDATE_STATUS_PATH = `${LOCAL_PATH_PREFIX}update/status`;
  */
 export const RELEASE_META_NAME = 'tinnox-release';
 
-/** The highest release sequence (MAX_SEQUENCE of the release format). */
+/**
+ * The highest release sequence: MAX_SEQUENCE of the release format, which this package may not
+ * import (apps/player-supervisor/src/update/release.test.ts holds the two equal).
+ */
 export const RELEASE_SEQUENCE_MAX = 999_999_999_999_999;
 
 const SequenceSchema = z.number().int().min(1).max(RELEASE_SEQUENCE_MAX);

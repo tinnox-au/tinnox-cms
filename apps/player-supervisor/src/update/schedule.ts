@@ -104,8 +104,8 @@ export const OPENING_MARGIN_MS = 5_000;
 export const SILENT_AFTER_MS = 30_000;
 /**
  * The image's nightly browser restart, in minutes of the local day: `tinnox-browser-nightly.timer`
- * (OnCalendar 03:30, infra/player-image/README.md, "The nightly restart"). Piece 12 holds the two
- * equal.
+ * (OnCalendar 03:30, infra/player-image/README.md, "The nightly restart"). schedule.test.ts reads
+ * the timer file and holds the two equal.
  */
 export const NIGHTLY_RESTART = 3 * 60 + 30;
 /** The longest trial: the launcher's verdict limit at the most a key set may raise it (design 13). */
@@ -155,6 +155,8 @@ export function resolveZone(name: string | undefined): ZoneRead {
   } catch {
     return { kind: 'unknown' };
   }
+  // shortcut: a zone Intl reports as UTC counts as not set, so a site that really runs on UTC
+  // never switches; read the zone from a setting the installer writes if a site ever needs UTC.
   return zone === 'UTC' ? { kind: 'not_set' } : { kind: 'zone', zone };
 }
 

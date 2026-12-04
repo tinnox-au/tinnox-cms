@@ -1,12 +1,11 @@
 // The launcher's choice (selection.ts): one table test per row of sections 2, 6 (the power-cut
 // table, as the files would be found after a cut at each step) and 7.2 of
-// docs/linux-player-update-design.md, the checks of step S2, and properties over random event
-// sequences from a seeded generator.
-import { createHash } from 'node:crypto';
+// docs/linux-player-update-design.md, and the checks of step S2. The properties over random
+// event sequences are in selection.property.test.ts; the helpers both use are in
+// selection.test-support.ts.
 import { describe, expect, it } from 'vitest';
 import {
   countsOf,
-  decide,
   EMPTY_MARKS,
   EMPTY_SELECTION,
   FACTORY,
@@ -19,133 +18,44 @@ import {
   repairTarget,
   type Baseline,
   type Child,
-  type DecideInput,
   type Decision,
-  type Ending,
   type LauncherEvent,
   type Marks,
-  type NoteRead,
   type ReleaseFacts,
   type ReleaseId,
   type ReleaseKey,
   type Selection,
   type Trial,
-  type TrialRequest,
-  type Verdict,
 } from './selection.ts';
-
-const hashOf = (salt: string): string => createHash('sha256').update(salt).digest('hex');
-const key = (sequence: number, salt = `r${sequence}`): ReleaseKey => ({
-  sequence,
-  manifestHash: hashOf(salt),
-});
-
-interface FactsOptions {
-  readonly reads?: readonly number[];
-  readonly writes?: number;
-  readonly minSequence?: number;
-}
-const ok = (release: ReleaseKey, options: FactsOptions = {}): ReleaseFacts => ({
-  check: 'ok',
-  manifest: {
-    sequence: release.sequence,
-    manifestHash: release.manifestHash,
-    minSequence: options.minSequence ?? release.sequence,
-    state: { reads: options.reads ?? [1], writes: options.writes ?? 1 },
-  },
-});
-const FACTORY_KEY = key(1, 'factory');
-const factoryOk = (options: FactsOptions = {}): ReleaseFacts => ok(FACTORY_KEY, options);
-
-const BASELINE: Baseline = {
-  registration: { stored: true, id: 'display-1' },
-  publication: { stored: true },
-  alive: 'playing',
-  unreadable: [],
-};
-
-const R10 = key(10);
-const R11 = key(11);
-const R12 = key(12);
-const R13 = key(13);
-const R14 = key(14);
-
-/** The release directories and the factory release as a check would find them. */
-type World = Map<ReleaseId, ReleaseFacts>;
-const world = (...entries: Array<[ReleaseKey | null, ReleaseFacts]>): World =>
-  new Map([
-    [FACTORY, factoryOk()],
-    ...entries.map(([k, f]): [ReleaseId, ReleaseFacts] => [releaseId(k), f]),
-  ]);
+import {
+  BASELINE,
+  codes,
+  ended,
+  factoryOk,
+  key,
+  ok,
+  R10,
+  R11,
+  R12,
+  R13,
+  R14,
+  requestOf,
+  run,
+  selection,
+  started,
+  verdictOf,
+  world,
+  type World,
+} from './selection.test-support.ts';
 
 /** Marks that hold the level the selection holds, as the launcher writes them. */
 const MARKS: Marks = { ...EMPTY_MARKS, level: 1 };
-
-const selection = (fields: Partial<Selection> = {}): Selection => ({
-  ...EMPTY_SELECTION,
-  current: R12,
-  previous: R11,
-  level: 1,
-  ...fields,
-});
-
-interface Run {
-  readonly decision: Decision;
-  readonly checked: ReleaseId[];
-}
-
-/** Runs `decide` as the launcher does: checks what it asks for, until it decides. */
-function run(
-  facts: World,
-  input: Omit<DecideInput, 'facts' | 'installed'> & { installed?: readonly string[] },
-): Run {
-  const known = new Map<ReleaseId, ReleaseFacts>();
-  const checked: ReleaseId[] = [];
-  const installed = input.installed ?? [...facts.keys()].filter((id) => id !== FACTORY);
-  for (let round = 0; round < 50; round += 1) {
-    const step = decide({ ...input, installed, facts: known });
-    if (step.kind === 'decided') return { decision: step.decision, checked };
-    expect(known.has(step.release)).toBe(false);
-    checked.push(step.release);
-    known.set(step.release, facts.get(step.release) ?? { check: 'absent' });
-  }
-  throw new Error('decide did not settle');
-}
-
-const started = (decision: Decision): { release: ReleaseId; repair: boolean; judge: string } => {
-  if (decision.action.kind !== 'start') throw new Error(`not a start: ${decision.action.kind}`);
-  const { plan } = decision.action;
-  return { release: plan.release, repair: plan.repair, judge: plan.judge.kind };
-};
-const codes = (decision: Decision): string[] => decision.events.map((e) => e.code);
-
 const child = (release: ReleaseKey | null, judge: Child['judge'] = { kind: 'none' }): Child => ({
   release: releaseId(release),
   judge,
 });
 const trialChild = (release: ReleaseKey): Child =>
   child(release, { kind: 'trial', rules: 'all', baseline: BASELINE });
-const NO_NOTE: NoteRead<never> = { kind: 'none' };
-const requestOf = (release: ReleaseKey, baseline = BASELINE): NoteRead<TrialRequest> => ({
-  kind: 'note',
-  note: { release, baseline },
-});
-const verdictOf = (
-  release: ReleaseKey | typeof FACTORY,
-  result: Verdict['result'],
-  reason: string | null = result === 'failed' ? 'unpaired' : null,
-): NoteRead<Verdict> => ({ kind: 'note', note: { release, result, reason } });
-const exited: Ending = { kind: 'exited', code: 1, signal: null };
-const ended = (
-  of: Child,
-  options: { ranMs?: number; request?: NoteRead<TrialRequest>; ending?: Ending } = {},
-): LauncherEvent => ({
-  kind: 'ended',
-  child: of,
-  ending: options.ending ?? exited,
-  ranMs: options.ranMs ?? 5_000,
-  request: options.request ?? NO_NOTE,
-});
 
 const trialOf = (release: ReleaseKey, from: ReleaseKey | null = R12): Trial => ({
   release,
@@ -967,27 +877,30 @@ describe('step S2: the checks of a request', () => {
     },
   ];
 
-  it.each(refusals)('refuses $why ($reason) and starts the current release again', (row) => {
-    const decision = ask(row.release, {
-      ...(row.selection === undefined ? {} : { selection: row.selection }),
-      ...(row.marks === undefined ? {} : { marks: row.marks }),
-      ...(row.facts === undefined ? {} : { facts: row.facts }),
-      ...(row.keysetFloor === undefined ? {} : { keysetFloor: row.keysetFloor }),
-    });
-    expect(started(decision)).toEqual({ release: releaseId(R12), repair: false, judge: 'none' });
-    expect(decision.selection.trial).toBeNull();
-    expect(decision.selection.last).toEqual({
-      result: 'rejected',
-      sequence: row.release.sequence,
-      reason: row.reason,
-    });
-    expect(decision.trash).toEqual(row.trash ? [releaseId(row.release)] : []);
-    expect(decision.events).toContainEqual({
-      code: 'request_refused',
-      sequence: row.release.sequence,
-      reason: row.reason,
-    });
-  });
+  it.each(refusals)(
+    '[B19.2] refuses $why ($reason) and starts the current release again',
+    (row) => {
+      const decision = ask(row.release, {
+        ...(row.selection === undefined ? {} : { selection: row.selection }),
+        ...(row.marks === undefined ? {} : { marks: row.marks }),
+        ...(row.facts === undefined ? {} : { facts: row.facts }),
+        ...(row.keysetFloor === undefined ? {} : { keysetFloor: row.keysetFloor }),
+      });
+      expect(started(decision)).toEqual({ release: releaseId(R12), repair: false, judge: 'none' });
+      expect(decision.selection.trial).toBeNull();
+      expect(decision.selection.last).toEqual({
+        result: 'rejected',
+        sequence: row.release.sequence,
+        reason: row.reason,
+      });
+      expect(decision.trash).toEqual(row.trash ? [releaseId(row.release)] : []);
+      expect(decision.events).toContainEqual({
+        code: 'request_refused',
+        sequence: row.release.sequence,
+        reason: row.reason,
+      });
+    },
+  );
 
   it('a request from the factory release is checked against the factory manifest', () => {
     const decision = ask(R13, {
@@ -1507,236 +1420,5 @@ describe('mergeMarks', () => {
     expect(merged.confirmed.map((m) => m.release)).toEqual([R11, R12]);
     expect(merged.bad).toEqual([R10, R13]);
     expect(mergeMarks(merged, merged)).toEqual(merged);
-  });
-});
-
-// -------------------------------------------------------------------------------------------
-// Properties over random event sequences. A failing seed is printed and can be replayed.
-
-/** Deterministic random numbers in [0, 1) (mulberry32). */
-function seeded(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Shorter counts, so random runs reach a rest and a second demotion. */
-const SHORT_LIMITS = { ...LIMITS, deferralsBeforeRest: 3, endsBeforeDemotion: 2 };
-
-/** A launcher with perfect writes, driven by random events. */
-class Device {
-  selection: Selection | null = null;
-  marks: Marks | null = null;
-  child: Child | null = null;
-  readonly facts: World;
-
-  constructor(facts: World) {
-    this.facts = facts;
-  }
-
-  send(event: LauncherEvent): Decision {
-    const { decision } = run(this.facts, {
-      selection: this.selection,
-      marks: this.marks,
-      event,
-      limits: SHORT_LIMITS,
-    });
-    if (decision.writeMarks) this.marks = decision.marks;
-    this.selection = decision.selection;
-    for (const id of decision.trash) this.facts.delete(id);
-    if (decision.action.kind === 'start') {
-      const { plan } = decision.action;
-      this.child = { release: plan.release, judge: plan.judge };
-    } else if (decision.action.kind === 'exit') {
-      this.child = null;
-    }
-    return decision;
-  }
-}
-
-describe('properties', () => {
-  /** Every event code the random runs produced, to show they reach every ending. */
-  const seen = new Set<string>();
-  const RELEASES = [10, 11, 12, 13, 14, 15].map((n) => key(n));
-
-  function randomEvent(random: () => number, device: Device): LauncherEvent {
-    const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)] as T;
-    const running = device.child;
-    if (running === null) return { kind: 'start' };
-    const roll = random();
-    if (roll < 0.08) return { kind: 'start' };
-    if (roll < 0.15) return { kind: 'stop', child: running };
-    if (roll < 0.25) return { kind: 'settled', child: running };
-    if (roll < 0.35) return { kind: 'no_verdict', child: running };
-    if (roll < 0.6) {
-      const named =
-        running.release === FACTORY
-          ? FACTORY
-          : (RELEASES.find((r) => releaseId(r) === running.release) ?? pick(RELEASES));
-      return {
-        kind: 'verdict',
-        child: running,
-        verdict: verdictOf(
-          random() < 0.8 ? named : pick(RELEASES),
-          pick(['confirmed', 'failed', 'inconclusive'] as const),
-        ),
-      };
-    }
-    return ended(running, {
-      ranMs: random() < 0.7 ? 1_000 : LIMITS.demoteWindowMs + 1,
-      request: random() < 0.5 ? requestOf(pick(RELEASES)) : NO_NOTE,
-      ending: random() < 0.2 ? { kind: 'hung' } : exited,
-    });
-  }
-
-  function randomWorld(random: () => number): World {
-    const facts: World = new Map([
-      [FACTORY, factoryOk({ reads: random() < 0.5 ? [1] : [1, 2], writes: 1 })],
-    ]);
-    for (const release of RELEASES) {
-      const roll = random();
-      if (roll < 0.1) facts.set(releaseId(release), { check: 'damaged', manifest: null });
-      else if (roll < 0.15) facts.set(releaseId(release), { check: 'revoked', manifest: null });
-      else if (roll < 0.95) {
-        const writes = random() < 0.8 ? 1 : 2;
-        facts.set(
-          releaseId(release),
-          ok(release, {
-            reads: [1, 2],
-            writes,
-            minSequence: release.sequence - Math.floor(random() * 3),
-          }),
-        );
-      }
-    }
-    return facts;
-  }
-
-  /** The device's own faults: a release that becomes damaged, unusable, revoked or absent. */
-  function fault(random: () => number, facts: World): void {
-    const target = RELEASES[Math.floor(random() * RELEASES.length)] as ReleaseKey;
-    const id = releaseId(target);
-    if (!facts.has(id)) return;
-    const roll = random();
-    if (roll < 0.4) facts.set(id, { check: 'damaged', manifest: null });
-    else if (roll < 0.7) facts.set(id, { check: 'unusable' });
-    else if (roll < 0.85) facts.set(id, { check: 'revoked', manifest: null });
-    else facts.delete(id);
-  }
-
-  it.each(Array.from({ length: 200 }, (_, i) => 1000 + i))(
-    'seed %i: the invariants hold',
-    (seed) => {
-      const random = seeded(seed);
-      const device = new Device(randomWorld(random));
-      // Some runs start from lost files with installed releases.
-      if (random() < 0.5) device.selection = { ...EMPTY_SELECTION, level: 1 };
-      const everBad = new Set<string>();
-      for (let step = 0; step < 120; step += 1) {
-        if (random() < 0.04) fault(random, device.facts);
-        const before = device.marks ?? EMPTY_MARKS;
-        const factsBefore = new Map(device.facts);
-        const decision = device.send(randomEvent(random, device));
-        for (const code of codes(decision)) seen.add(code);
-        const after = device.marks ?? EMPTY_MARKS;
-        // The floor and the level never decrease; the lists only grow.
-        expect(after.floor).toBeGreaterThanOrEqual(before.floor);
-        expect(after.level ?? 0).toBeGreaterThanOrEqual(before.level ?? 0);
-        const sel0 = device.selection;
-        if (sel0?.level !== null && sel0?.level !== undefined && after.level !== null) {
-          expect(after.level).toBeGreaterThanOrEqual(sel0.level);
-        }
-        for (const mark of before.confirmed) expect(after.confirmed).toContainEqual(mark);
-        for (const bad of before.bad) expect(after.bad).toContainEqual(bad);
-        for (const bad of after.bad) everBad.add(releaseId(bad));
-        // A bad release is never started.
-        if (decision.action.kind === 'start') {
-          expect(everBad.has(decision.action.plan.release)).toBe(false);
-          // Repair mode is the factory release's only, and always has a target to fetch.
-          if (decision.action.plan.repair) {
-            expect(decision.action.plan.release).toBe(FACTORY);
-            expect(repairTarget(decision.selection)).not.toBeNull();
-          }
-        }
-        // Nothing the next selection still names is trashed, but a damaged current release. A
-        // release the device could not check, or whose key is revoked, is trashed only when it
-        // is bad or a confirmed release replaced it: never for the device's fault.
-        const sel = decision.selection;
-        for (const id of decision.trash) {
-          const check = factsBefore.get(id)?.check;
-          if (check === 'unusable' || check === 'revoked') {
-            const bad = after.bad.some((k) => releaseId(k) === id);
-            expect(bad || codes(decision).includes('trial_confirmed')).toBe(true);
-          }
-          const named = [
-            sel.previous,
-            sel.demoted,
-            sel.trial?.release ?? null,
-            sel.pending?.release ?? null,
-            sel.currentDamaged ? null : sel.current,
-          ];
-          expect(named.filter((k) => k !== null).map((k) => releaseId(k))).not.toContain(id);
-        }
-        // A trial runs only under a trial judge, and the selection names it.
-        if (decision.action.kind === 'start' && decision.action.plan.judge.kind === 'trial') {
-          expect(sel.trial && releaseId(sel.trial.release)).toBe(decision.action.plan.release);
-        }
-      }
-    },
-  );
-
-  it('the random runs reach every kind of ending', () => {
-    for (const code of [
-      'trial_started',
-      'trial_confirmed',
-      'trial_failed',
-      'trial_inconclusive',
-      'trial_stopped',
-      'trial_cut_off',
-      'restored_healthy',
-      'environment',
-      'release_marked_bad',
-      'release_demoted',
-      'release_resting',
-      'request_refused',
-      'repair_mode',
-      'selection_lost',
-    ]) {
-      expect(seen).toContain(code);
-    }
-  });
-
-  it('the factory release is always the final fallback', () => {
-    for (let seed = 0; seed < 50; seed += 1) {
-      const random = seeded(seed);
-      const facts: World = new Map([
-        [FACTORY, random() < 0.5 ? factoryOk() : { check: 'damaged', manifest: null }],
-      ]);
-      for (const release of RELEASES) {
-        if (random() < 0.5)
-          facts.set(
-            releaseId(release),
-            random() < 0.5
-              ? { check: 'damaged', manifest: null }
-              : { check: 'revoked', manifest: null },
-          );
-      }
-      const sel = selection({
-        current: RELEASES[Math.floor(random() * 6)] ?? null,
-        previous: RELEASES[Math.floor(random() * 6)] ?? null,
-        level: random() < 0.5 ? null : 1,
-      });
-      const { decision } = run(facts, {
-        selection: sel,
-        marks: random() < 0.5 ? null : EMPTY_MARKS,
-        event: { kind: 'start' },
-      });
-      expect(started(decision).release).toBe(FACTORY);
-    }
   });
 });

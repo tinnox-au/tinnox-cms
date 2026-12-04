@@ -310,6 +310,19 @@ describe('decideSwitch', () => {
       expect(LONGEST_TRIAL_MS).toBe(5 * 120_000);
     });
 
+    it("is the image timer's time (tinnox-browser-nightly.timer)", async () => {
+      const timer = await readFile(
+        new URL(
+          '../../../../infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-browser-nightly.timer',
+          import.meta.url,
+        ),
+        'utf8',
+      );
+      const at = /^OnCalendar=\*-\*-\* ([0-9]{2}):([0-9]{2}):00$/m.exec(timer);
+      expect(at).not.toBeNull();
+      expect(Number(at?.[1]) * 60 + Number(at?.[2])).toBe(NIGHTLY_RESTART);
+    });
+
     it('holds from the longest trial and two minutes before it until 03:31, local time', () => {
       // Sydney in June is UTC+10: 03:30 local is 17:30 UTC the day before.
       expect(at('2026-06-10T17:17:59').kind).toBe('switch');

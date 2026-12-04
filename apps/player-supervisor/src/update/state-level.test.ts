@@ -598,7 +598,7 @@ async function descriptions(): Promise<Record<string, unknown>> {
 const currentPins = (): Readonly<Record<string, string>> | undefined =>
   PINS[levelsOf(STATE_WRITES, STATE_READS)];
 
-describe('the stored-state level', () => {
+describe('[B19.5] the stored-state level', () => {
   it('has pins for the levels it writes and reads', () => {
     const key = levelsOf(STATE_WRITES, STATE_READS);
     expect(

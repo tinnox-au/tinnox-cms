@@ -4,10 +4,12 @@ import { VITEST_PROJECT_FILES } from './scripts/lib/vitest-projects.ts';
 import { componentAxeCommands } from './tests/support/component-axe.ts';
 
 /**
- * Three projects:
- * - unit: pure tests, no services. `npm test`. One file drives the device player in headless
- *   Chromium (apps/player-supervisor/src/update/device-update.process.test.ts), so it needs
- *   `npx playwright install chromium` once too.
+ * Four projects:
+ * - unit: pure tests, no services. `npm test`, which runs the process project after it.
+ * - process: the tests that start and kill real processes (*.process.test.ts, *.kill.test.ts),
+ *   after the unit project and one file at a time. `npm test`. One file drives the device player
+ *   in headless Chromium (apps/player-supervisor/src/update/device-update.process.test.ts), so it
+ *   needs `npx playwright install chromium` once too.
  * - component: portal components rendered in headless Chromium (the portal relies on browser
  *   features such as the popover attribute, so no simulated DOM). `npm run test:component`;
  *   needs `npx playwright install chromium` once.
@@ -30,6 +32,20 @@ export default defineConfig({
           environment: 'node',
           include: [...VITEST_PROJECT_FILES.unit.include],
           exclude: [...VITEST_PROJECT_FILES.unit.exclude],
+        },
+      },
+      {
+        // The tests that start and kill real processes (scripts/lib/vitest-projects.ts): after the
+        // unit project (groupOrder), one file at a time, so a launcher, its supervisors and a
+        // browser, or a writer killed at random, have the machine to themselves and their bounds
+        // of time measure the code, not the rest of the suite. `npm test` runs both projects.
+        test: {
+          name: 'process',
+          environment: 'node',
+          include: [...VITEST_PROJECT_FILES.process.include],
+          exclude: [...VITEST_PROJECT_FILES.process.exclude],
+          fileParallelism: false,
+          sequence: { groupOrder: 1 },
         },
       },
       {

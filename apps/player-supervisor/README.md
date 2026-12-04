@@ -106,7 +106,7 @@ Every other answer is a JSON object `{"error":"<code>"}`: `invalid_request` (400
 
 ## The alive report
 
-The device player sends `POST /local/alive` with `{"state":"<phase>"}` every 10 seconds (`ALIVE_INTERVAL_MS` of `@tinnox/player-state/alive-route`); the state is one of the player's phases (`ALIVE_STATES`). The route is behind every refusal above, the local header included. The supervisor keeps the last report in memory only (`src/alive.ts`), writes a `player_state` log line when the state changes, and shows the report in the health answer: `{"status":"ok","alive":{"state":"playing","at":"<time>","ageMs":<n>}}`, where `at` is its wall clock and `ageMs` is measured on its monotonic clock. The health answer is the one route reachable without the local header, so it shows this coarse state and time and nothing about the registration or the content. Each accepted report also reaches the watchdog (below); a refused one does not.
+The device player sends `POST /local/alive` with `{"state":"<phase>"}` every 10 seconds (`ALIVE_INTERVAL_MS` of `@tinnox/player-state/alive-route`); the state is one of the player's phases (`ALIVE_STATES`). The route is behind every refusal above, the local header included. The supervisor keeps the last report in memory only (`src/alive.ts`), writes a `player_state` log line when the state changes, and shows the report in the health answer: `{"status":"ok","alive":{"state":"playing","at":"<time>","ageMs":<n>}}`, where `at` is its wall clock and `ageMs` is measured on its monotonic clock. The health answer is the one route reachable without the local header, so it shows this coarse state and time and nothing about the registration or the content. Each accepted report also reaches the watchdog (below); a refused one does not. Under the launcher a report also names the page's release, and one of another release is refused with 409 ("Updates", below).
 
 ## The watchdog
 
@@ -140,6 +140,85 @@ A frozen page's restart is asked 60 s after its last report (the tick adds up to
 
 **Not built.** OFF-08 ends with "raises an alert": the server learns of a restart only through heartbeat version 2, which is deferred to phase 4 (plan section 2.5), so the watchdog raises none; a person reads the persistent log. The health answer does not show the ladder's state.
 
+## Updates (step 15)
+
+The supervisor and the device bundle update themselves without a visit: `docs/linux-player-update-design.md`, decided by Michael on 4 December 2026 (board card CMS-55), with what the build changed and left open in its sections 13.1 and 13.2. A **release** is one directory: `release.json` (a signed manifest of every file), `bundle/` and `supervisor/`. A small **launcher**, frozen into the device image, picks the release to run, checks it whole at every start, starts its supervisor as a child and takes back a release that fails its first run, its **trial**. The supervisor downloads the next release in the background, stages it beside the running one, and asks the launcher to try it inside the update window.
+
+Started without the launcher (today's unit, `npm start`), the supervisor has no `TINNOX_UPDATE_*` setting: it writes `update_off` once and runs as before. Run from its source it has no `release-config.json` either; under a launcher it then downloads nothing, but its trial is still judged.
+
+**The launcher** (`src/launcher/`). It imports only `node:` modules and the six frozen modules of `src/update/` (`release.ts`, `keyset.ts`, `tree-check.ts`, `selection.ts`, `selection-files.ts`, `notes.ts`), which lint holds (`FROZEN_UPDATE_MODULES` in `eslint.config.js`), and `src/launcher/frozen.test.ts` pins the SHA-256 of every one of those files and its own: a change fails until it records a decision on `LAUNCHER_PROTOCOL` and a new device image. It reads its configuration once, from the unit's environment (`src/launcher/config.ts`):
+
+| Variable | Default | What |
+|---|---|---|
+| `TINNOX_LAUNCHER_DATA_ROOT` | required | The data partition, `/data` on a device. The launcher uses `releases/`, `update/` and `player/` below it, made with mode 0700 when missing |
+| `TINNOX_LAUNCHER_TRUST_DIR` | required | The image's trust files: `roots.json` (the root public keys and how many must sign a key set) and the first `keyset.json` |
+| `TINNOX_LAUNCHER_FACTORY_DIR` | required | The release the image was built with, unsigned, on the read-only root: the last fallback, checked for damage only |
+| `TINNOX_LAUNCHER_PRODUCT` | required | The image's product (`player-device-linux`); a release for another is refused |
+| `TINNOX_LAUNCHER_ENVIRONMENT` | required | The API origin the device talks to; a release for another is refused |
+| `TINNOX_LAUNCHER_TEST_LIMITS` | unset | Shortened time limits for the tests, a JSON object of milliseconds, each no longer than the design's; never a count. Taken only when the image's `roots.json` holds a development root (`test_limits_in_force`), otherwise ignored (`test_limits_ignored`) |
+| `TINNOX_SUPERVISOR_PORT` | `7421` | The child's port, which the launcher asks `GET /local/health` on every 10 s (60 s with no answer is a hang); also passed to the child |
+
+A wrong value stops the launcher with `start_refused`, which names the variable and never its value, and so does any other `TINNOX_LAUNCHER_` name. The supervisor's own settings of the configuration table above, but its data and bundle directories, and `PATH`, are passed to the child as they are; any other `TINNOX_SUPERVISOR_` setting is logged as `setting_not_passed` and dropped. The child runs on the launcher's own Node, with `<data root>/player` as its working directory, and with nothing else of the launcher's environment but what it sets itself (`src/launcher/child.ts`):
+
+| Variable | What |
+|---|---|
+| `TINNOX_SUPERVISOR_DATA_DIR` | `<data root>/player` |
+| `TINNOX_SUPERVISOR_BUNDLE_DIR` | `<release>/bundle` |
+| `TINNOX_RELEASE_ID` | The release's directory name, or `factory` |
+| `TINNOX_RELEASE_SEQUENCE`, `TINNOX_RELEASE_MANIFEST_HASH` | From its checked manifest; unset when the factory manifest cannot be read |
+| `TINNOX_UPDATE_DIR`, `TINNOX_UPDATE_RELEASES_DIR`, `TINNOX_UPDATE_TRUST_DIR` | `<data root>/update`, `<data root>/releases` and the trust directory |
+| `TINNOX_UPDATE_PRODUCT`, `TINNOX_UPDATE_ENVIRONMENT` | The image's product and the device's API origin |
+| `TINNOX_UPDATE_JUDGE` | `none`, `trial` (judge yourself and write a verdict) or `restored` (a failed trial waits on your own verdict) |
+| `TINNOX_UPDATE_TRIAL_RULES` | `all` or `state_and_reports`, for a trial only |
+| `TINNOX_UPDATE_REPAIR` | `1` in repair mode (no state store, a holding page), else `0` |
+| `TINNOX_UPDATE_HEALTHY_WITHIN_MS` | The time a trial's rules must hold within: 100 s on a device, up to five times that when the key set raises it |
+
+This environment is frozen with the launcher: a later release cannot get a new setting this way, so what a release needs beyond it is a file of its own (the file host's address, `supervisor/release-config.json`) or a file on `/data` (the window).
+
+**The files on `/data`.** Every write is the state file's: a temporary file, synced, renamed, the directory synced.
+
+| Path | What | Written by |
+|---|---|---|
+| `releases/<sequence>-<hash12>/` | One installed release: `release.json`, `bundle/`, `supervisor/`; files 0444. `hash12` is the start of the manifest's SHA-256 | The supervisor, once, by renaming a whole staged tree |
+| `releases/.staging-*`, `releases/.trash-*` | A release being put together; one on its way out | The supervisor; the launcher removes both at start |
+| `update/selection.json` | The current, previous and trial release, each release's counts, the last result, the stored-state level | The launcher only |
+| `update/marks.json` | The confirmed releases, the bad ones, the floor and the highest level; values only grow | The launcher only |
+| `update/request.json`, `update/verdict.json` | The two notes: a request to try a release (step S1) and the verdict on a trial | The supervisor; the launcher removes them before every start |
+| `update/keyset.json` | The newest key set the supervisor took, signed by the roots | The supervisor |
+| `update/download/<manifest hash>/` | One download: `<sha256>.part` with its synced length in `<sha256>.synced`, then `<sha256>` | The supervisor |
+| `update/window.json` | The update window, `{"version":1,"start":"HH:MM","end":"HH:MM"}` in local time; none means 02:00 to 05:00 | Step 14's setup, to come (piece 12); nothing writes it yet |
+| `update/attempt.json` | The API time of the last request for a trial, so the next waits 20 hours | The supervisor |
+| `player/state/state.json.before-trial` | The state as it was before a trial, for the release restored after a failed one to put the registration back | The supervisor (step S1). Removed by a confirmed trial, by the release restored after a failed one once it has compared the registration, and by a new pairing or a local reset |
+| `update.log`, `update-last.json` in the log directory | The update events (below), and the last launcher result already copied into them | The supervisor |
+
+The levels and formats of everything a supervisor keeps, these files included, are pinned by `src/update/state-level.test.ts`: a change fails until `STATE_WRITES` or `STATE_READS` in `src/update/state-level.ts` moves (design 7.3).
+
+**The routes.**
+
+- `GET /local/update/status`, read-only, behind every refusal above: whether the updater runs (`no_launcher`, `setting_refused`, `no_file_host`, `on`, `repair`), the running release's sequence and version, the launcher's last result, the download, the release that waits and the schedule's state. Codes and numbers only, never a path, a host or the token (`UpdateStatusResponseSchema` of `@tinnox/player-state/update-route`). It answers `503 {"error":"selection_unreadable"}` when the selection cannot be read, so the page keeps the version string it has.
+- `POST /local/alive` takes two more optional fields: `sequence`, the release the page belongs to, which it reads from the `<meta name="tinnox-release">` element the release builder writes into `bundle/index.html`, and `reason: "nothing_due"` with `idle`. A supervisor that knows its own sequence answers a report with another one, or with none, `409 {"error":"other_release"}` (logged once as `alive_other_release`): it reaches neither the watchdog nor a trial, and the page stops reporting.
+- A judged supervisor (a trial or a restored release) answers every `/local/` request but `GET /local/health` with `503 {"error":"starting"}` until the browser restart it orders has returned. On a device that command only touches a file, so this gate lasts milliseconds; the 409 is the guard.
+- In repair mode the supervisor serves only a holding page at `/` and `/index.html`, the health route and the status route.
+
+**The log.** Update events go to the journal and to `update.log` beside `watchdog.log`, through the same `EventLog` with the same bound (256 KiB, then `update.log.1`) and the same rule: codes and numbers, never a token, a path or a host (`src/update/download.test.ts` checks the download's lines for them). The supervisor's events: `update_off`; the download's `update_target`, `update_keyset_installed`, `update_staged`, `update_refused`, `update_rejected`, `update_failed` (with `retryInMs`), `update_backoff`, `update_not_offered`, `update_token_refused` and `update_pointer_failed`; the schedule's `update_switch_held` (with its `reason`), `update_requested`, `update_request_failed` and `update_schedule_test`; the judge's `update_judging`, `update_judge_answered`, `update_judge_file_host`, `update_judge_revoked`, `update_verdict` and `update_verdict_write_failed`, `update_browser_restart`, `update_registration_put_back`, `update_state_copy_removed`; repair mode's `update_repair_started`, `update_repair_requested`, `update_repair_next` and `update_repair_held` (with `retryInMs`: it tries every confirmed release again 6 hours later); and `update_last_result`, the launcher's last result, copied once per result at the start. The launcher writes to the journal only: `launcher_started`, `child_started`, `child_exited`, `child_hung`, `trial_started`, `trial_confirmed`, `trial_failed`, `trial_inconclusive`, `trial_stopped`, `trial_cut_off`, `release_damaged`, `release_marked_bad`, `release_demoted`, `release_deferred`, `request_refused`, `repair_mode`, `data_mount_unsafe` and `launcher_failed` among them.
+
+**The heartbeat's version.** The device page writes `player-device/<version> r<sequence>`, then, after a result, one letter and a sequence: `f` failed and rolled back, `i` cut off, stopped or inconclusive, `e` a fault of the device, `d` demoted, `x` rejected, as in `player-device/0.5.0 r12 f13` (`deviceVersion` in `apps/player-web/src/platform/device-platform.ts`, at most 40 characters). It reads the status every 60 s.
+
+**The release tool** (`scripts/player-release/`), from the repository root: `npm run player-release -- <command>`. No private key is ever in git: `keygen` and every key read refuse a path inside the repository or any git working tree, and a key file that group or others can read.
+
+| Command | What |
+|---|---|
+| `build --origin <API origin> --file-host <base> --sequence <n> --min-sequence <n> --version <v> --out <new dir>` | Runs `infra/player-image/build-device-app.sh`, then writes the release tree with an unsigned `release.json`, the meta element and `supervisor/release-config.json`; checks the limits (200 files, 64 MiB), the paths and the supervisor's imports (`node:` built-ins of Node 20.19 and its own files only); writes `<new dir>.BUILD-INFO` beside the tree. `--node` (default 20.19) and `--issued-at` are optional |
+| `sign <tree> --roots <roots.json> --keyset <key set> --key-file <pem>...` | Signs the manifest; the release must verify under the key set devices will hold, and no key may be a root. `sign <tree> --unsigned` writes the factory form |
+| `keyset --spec <spec.json> --roots <roots.json> --root-key-file <pem>... --out <file> [--held <key set>]` | Signs a key set; `--held`, the set devices hold now, is required above version 1, so no revocation is dropped and the floor is not lowered |
+| `roots --root <base64>... [--development-root <base64>]... --threshold <n> --out <file>` | Writes `roots.json` from public keys |
+| `keygen --out <new file>` | Makes an Ed25519 key pair, writes the private key with mode 0600 and prints the public key and its id |
+| `publish --base <dir> [--tree <signed tree>]... [--keyset <key set>]...` | Copies signed releases and key sets into the file host's layout: `<product>/<sequence>/release.json`, `<product>/<sequence>/<sha256>`, `<product>/keyset-<version>` |
+
+**Tests.** `npm test` runs them: the unit project, then the `process` project, which holds every `*.process.test.ts` and `*.kill.test.ts` and runs one file at a time after the unit project, so their timings do not depend on the load of the rest. `src/update/release.test.ts` (the format, keys and the whole-tree check), `selection.test.ts` and `selection.property.test.ts` (the launcher's decisions), `stage.test.ts` and `stage.crash.test.ts` (staging, and a cut at every recorded file operation, with unsynced renames kept or dropped), `download.test.ts` and `pointer.test.ts` against a fake API and file host (`src/update/fake-host.test-support.ts`), `schedule.test.ts`, `trial.test.ts`, `state-level.test.ts` and the frozen pin. Three suites start real processes: `src/launcher/launcher.process.test.ts` (the launcher with fake supervisors), `src/update/trial.process.test.ts` (the real launcher, the supervisor built by esbuild and a page that reports) and `src/update/device-update.process.test.ts`, the laptop acceptance test: the device bundle in headless Chromium (Playwright, installed once with `npx playwright install chromium`), real launcher and supervisors, a fake API and file host, through UPD-02 (a confirmed update), UPD-03 (a crash at start, restored and reported as `r12 f13`) and UPD-04 (a cut during a trial, reported as `r12 i13`). It uses the launcher's test limits, and with them the schedule's test mode (`TEST_SCHEDULE` in `src/updater.ts`: the first check at 10 s, the checks inside the window every 5 s, the window read in `Australia/Brisbane`).
+
+**What is not proved here.** Nothing ran on Linux, on a Raspberry Pi, on Node 20.19 or under systemd: the unit, its `KillMode`, the path unit that restarts the browser, the mount options of `/data` and ext4's handling of a synced rename are piece 12 and 13 of the design. The crash tests rebuild a disk from a record of the file operations; no power was cut. The black time of a switch (UPD-02 asks for under 30 s) and whether 100 s is enough for a healthy trial with Chromium on the Pi are measured on the device. No real file host or CDN, and no API route: `GET /player/update` is not built (U10), so a device in the field is offered nothing, and the tests use a fake API. The image does not hold the launcher, the trust files or the factory release yet (piece 12).
+
 ## Run it against a built player bundle
 
 From the repository root, with Node 22.18 or later:
@@ -167,7 +246,7 @@ The state file has four test files:
 - `src/file-state-store.test.ts` runs the `StateStore` contract suite of `@tinnox/player-state/testing`, which `apps/player-web/src/platform/idb-store.contract.test.ts` runs against the browser's IndexedDB store, and then what only the file has: the modes, the one writer, the heartbeat ceiling, and each kind of unreadable file.
 - `src/state-routes.test.ts` runs the same contract through real HTTP requests, and sends every refused request to every state route.
 - `src/state-file.fault.test.ts` stops a write, and fails it, at every step of the protocol and checks that the next start reads the old state or the new one.
-- `src/state-file.kill.test.ts` kills a writing child process (`src/state-kill.test-support.ts`) with `SIGKILL` at random moments and checks after each kill that the state file parses and holds the last change the child was told was stored or the one after it. `npm test` kills 200 times, which keeps the unit run short. The plan's full count (step 7: 1,000 killed writes) is `npm run test:state-kills` from the repository root, which is `TINNOX_STATE_KILLS=1000 npx vitest run --project unit apps/player-supervisor/src/state-file.kill.test.ts` (about half a minute on a laptop). No CI job runs the full count: run it by hand after a change to `src/state-file.ts` or `src/file-state-store.ts`, and write the run down here. Last run: 1 December 2026, on a macOS laptop (APFS), after the review fixes to both files: 1,000 kills, passed in 24 seconds.
+- `src/state-file.kill.test.ts` kills a writing child process (`src/state-kill.test-support.ts`) with `SIGKILL` at random moments and checks after each kill that the state file parses and holds the last change the child was told was stored or the one after it. `npm test` kills 200 times (in the `process` project), which keeps the unit run short. The plan's full count (step 7: 1,000 killed writes) is `npm run test:state-kills` from the repository root, which is `TINNOX_STATE_KILLS=1000 npx vitest run --project process apps/player-supervisor/src/state-file.kill.test.ts` (about half a minute on a laptop). No CI job runs the full count: run it by hand after a change to `src/state-file.ts` or `src/file-state-store.ts`, and write the run down here. Last run: 1 December 2026, on a macOS laptop (APFS), after the review fixes to both files: 1,000 kills, passed in 24 seconds.
 
 The watchdog has four: `src/watchdog.test.ts` (the ladder on a fake clock, the watchdog with its store, actions and log held in memory, and the random runs of the bound), `src/watchdog-store.test.ts` (the flag on disk), `src/event-log.test.ts` (the persistent log, its bound and its failures) and `src/restart-command.test.ts` (the commands, run as Node with a short script: no test restarts anything).
 
