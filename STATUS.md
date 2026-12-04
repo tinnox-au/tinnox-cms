@@ -411,3 +411,4 @@ urgent: Michael 4 Dec
 - 4 Dec: Plan 3: a check that plays a large video through the image's Chromium, so this cannot return unseen; then a clean flash and README 17.9 check 3 on the Pi.
 - 4 Dec: The Pi plays now only through a change in its RAM overlay; it is lost at the next restart. Screen in the test portal: Pi 5 Linux player.
 - 4 Dec: Branch fix/cms-62-kiosk-profile-on-data (2e5364b): profile and cache on /data, guard, inspection, ci.sh and README to match.
+- 4 Dec: Container, image's Chromium: a 64 MiB blob read fails with any tmpfs profile (800 MiB, 4 GiB, /data on tmpfs), reads whole on disk. New check-large-media.sh, run by ci.sh: fails on the 4 Dec image, passes with the fix.
