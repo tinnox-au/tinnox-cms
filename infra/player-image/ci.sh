@@ -151,6 +151,8 @@ for variant in $variants; do
   # directories on /data its own with mode 0700, the two path units and the nightly restart.
   api=https://app.test.tinnox-one.com.au
   expect "$variant" 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' \
+    'kiosk-browser loopback profile=/data/kiosk/chromium' \
+    'kiosk-browser loopback cache=/data/kiosk/chromium-cache' \
     'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
     'present  /usr/bin/node' 'present  /usr/lib/tinnox/supervisor/supervisor.mjs' \
     'present  /usr/lib/tinnox/supervisor/BUILD-INFO' 'present  /usr/share/tinnox/player/index.html' \
@@ -286,6 +288,9 @@ for variant in $variants; do
        /^Wi-Fi profiles/ { next_line = 1 }
        END { exit !(seen && ok) }' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image has a Wi-Fi profile"
+  # The image's Chromium, started by its own kiosk-browser, reads a 64 MiB asset as a blob, as
+  # the device player does (README.md 17.6; with the profile in RAM it could not, CMS-62).
+  "$here/check-large-media.sh" "$variant"
 done
 
 # The release packaging. A dry run in check mode: only `gh release create` (the workflow's last
