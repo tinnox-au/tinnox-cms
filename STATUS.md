@@ -50,7 +50,6 @@ None.
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
-| CMS-58 | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | Michael 3 Dec | - | 3 Dec |
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 3 Dec |
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | Michael 3 Dec | - | 3 Dec |
@@ -71,6 +70,7 @@ None.
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
+| CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
 | CMS-54 | 4 Dec | Linux image steps 3, 4, 11: kiosk, hardening, supervisor on the image; built and reviewed locally, first boot on the Pi pending | #86 |
 | CMS-60 | 3 Dec | CI once per pull request and never cancelled on main; secret scan on every push; board-only pushes skip full CI; supervisor signal tests fixed (#80, #82) | #81 |
 | CMS-53 | 3 Dec | Device image never updates the Pi bootloader by itself; flashing steps corrected for the built-in card slot | #76 |
@@ -391,6 +391,9 @@ from: CMS-42
 
 ### CMS-58
 from: CMS-42
+
+**Evidence**
+Parameter set and main released to test on 4 Dec; the API answers the device origin and the Pi shows a pairing code
 
 ### CMS-59
 from: CMS-42
