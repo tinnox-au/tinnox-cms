@@ -19,19 +19,34 @@
 //     the first check, and a supervisor being judged does not ask for another trial;
 //   - repair mode (TINNOX_UPDATE_REPAIR=1, design section 2 "Repair"): no state store, a holding
 //     page, the repair target fetched with no token, staged, asked for, and the process exits.
+//
+// And in every mode, the status route's facts (src/update-status.ts): the running release, the
+// launcher's last result, and what the downloader and the schedule say. At its start the
+// supervisor copies the launcher's last result into update.log, once per result (design 7.4).
 import { isAbsolute, join, normalize } from 'node:path';
-import { readFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
+import type { UpdaterMode } from '@tinnox/player-state/update-route';
 import { performance } from 'node:perf_hooks';
 import type { AliveTracker } from './alive.ts';
 import { readStateCopy, type FileStateStore } from './file-state-store.ts';
 import type { LogFields } from './log.ts';
+import { STATE_FILE_MAX_BYTES } from './state-file.ts';
 import type { RestartAction } from './watchdog.ts';
 import { Downloader, RUNNING_STATE } from './update/download.ts';
 import { systemClock } from './update/http.ts';
 import { writeRequest, writeVerdict } from './update/notes.ts';
 import { fetchPointer, type PointerResult } from './update/pointer.ts';
 import { readReleaseConfig, RELEASE_CONFIG_FILE } from './update/release-config.ts';
-import { ENVIRONMENT, PRODUCT, SUPERVISOR_ENTRY } from './update/release.ts';
+import {
+  ENVIRONMENT,
+  maxSignedFileBytes,
+  PRODUCT,
+  readBoundedFile,
+  readUnsignedRelease,
+  RELEASE_FILE,
+  RELEASE_KIND,
+  SUPERVISOR_ENTRY,
+} from './update/release.ts';
 import {
   requestTrial,
   UpdateSchedule,
@@ -43,12 +58,14 @@ import {
   FACTORY,
   repairTarget,
   type Baseline,
+  type LastResult,
   type ReleaseKey,
   type Selection,
   type TrialRules,
 } from './update/selection.ts';
 import { UPDATE_BUDGET_BYTES } from './update/stage.ts';
 import { baselineOfCopy, settleStateCopy, TrialJudge, verifyFileHost } from './update/trial.ts';
+import type { UpdateProgress } from './update-status.ts';
 
 // ---------------------------------------------------------------------------------------------
 // The settings.
@@ -188,9 +205,105 @@ async function selectionOrNull(updateDir: string): Promise<Selection | null> {
   }
 }
 
-/** The room the update must leave free: the media reserve less the update's budget (stage.ts). */
+// ---------------------------------------------------------------------------------------------
+// The status route's facts, and the launcher's last result in update.log.
+
+/** What the status route says of the updater (UPDATER_MODES of the shared schema). */
+export function updaterModeOf(update: UpdateEnvironment, fileBase: string | null): UpdaterMode {
+  if (update.kind === 'off')
+    return update.reason === 'no_launcher' ? 'no_launcher' : 'setting_refused';
+  if (update.settings.repair) return 'repair';
+  return fileBase === null ? 'no_file_host' : 'on';
+}
+
+/**
+ * The version of the running release, from its own release.json, which the launcher checked
+ * before it started this supervisor. Null when it cannot be read or names another sequence.
+ */
+export async function readReleaseVersion(
+  releaseDir: string,
+  release: ReleaseKey | null,
+): Promise<string | null> {
+  if (release === null) return null;
+  const read = await readBoundedFile(
+    join(releaseDir, RELEASE_FILE),
+    maxSignedFileBytes(RELEASE_KIND),
+  );
+  if (!read.ok) return null;
+  const parsed = readUnsignedRelease(read.bytes);
+  return parsed.ok && parsed.manifest.sequence === release.sequence
+    ? parsed.manifest.version
+    : null;
+}
+
+/** The launcher's last result (the selection's `last`); null when none or unreadable. */
+export async function readLastResult(updateDir: string): Promise<LastResult | null> {
+  return (await selectionOrNull(updateDir))?.last ?? null;
+}
+
+/**
+ * The file beside update.log that names the last result already copied into it, so a supervisor
+ * that starts again and again copies each result once. Not stored state (design 7.3): a lost or
+ * unreadable file copies the result once more, and nothing else reads it.
+ */
+export const LAST_COPIED_FILE = 'update-last.json';
+const LAST_COPIED_MAX_BYTES = 1024;
+
+/**
+ * Copies the launcher's last result into update.log (design 7.4), once per result. A result is
+ * told apart from the one before by its code, sequence and reason, and by the release's counts of
+ * deferrals, stops and demotions: a second cut-off trial of the same release is a new result.
+ * Best effort: a selection or a file that cannot be read or written changes nothing else.
+ */
+export async function copyLastResultToLog(parts: {
+  readonly updateDir: string;
+  readonly logDir: string;
+  readonly record: Recorder;
+}): Promise<void> {
+  const selection = await selectionOrNull(parts.updateDir);
+  const last = selection?.last ?? null;
+  if (selection === null || last === null) return;
+  const counts = selection.counts.find((entry) => entry.release.sequence === last.sequence);
+  const identity = `${JSON.stringify({
+    result: last.result,
+    sequence: last.sequence,
+    reason: last.reason,
+    deferrals: counts?.deferrals ?? 0,
+    stops: counts?.stops ?? 0,
+    demotions: counts?.demotions ?? 0,
+  })}\n`;
+  const path = join(parts.logDir, LAST_COPIED_FILE);
+  const copied = await readFile(path).then(
+    (bytes) => (bytes.length <= LAST_COPIED_MAX_BYTES ? bytes.toString('utf8') : null),
+    () => null,
+  );
+  if (copied === identity) return;
+  parts.record('update_last_result', {
+    result: last.result,
+    sequence: last.sequence,
+    reason: last.reason,
+  });
+  const temporary = `${path}.tmp`;
+  await writeFile(temporary, identity, { mode: 0o600 })
+    .then(() => rename(temporary, path))
+    .catch(() => undefined);
+}
+
+/** journald's `SystemKeepFree=256M` (the image's journald.conf.d/50-tinnox-journal.conf). */
+export const JOURNAL_KEEP_FREE_BYTES = 256 * 1024 * 1024;
+/**
+ * The state's room at its largest: the state file, its previous generation, the file a write puts
+ * in place and the before-trial copy (a link, which keeps an older inode once the file moves on),
+ * each at state-file.ts's limit.
+ */
+export const STATE_ROOM_BYTES = 4 * STATE_FILE_MAX_BYTES;
+
+/**
+ * The room the update must leave free: the media reserve less the update's budget (stage.ts), and
+ * never less than journald's keep-free and the state's room, whatever the reserve is set to.
+ */
 export const keepFreeBytesOf = (mediaReserveBytes: number): number =>
-  Math.max(0, mediaReserveBytes - UPDATE_BUDGET_BYTES);
+  Math.max(JOURNAL_KEEP_FREE_BYTES + STATE_ROOM_BYTES, mediaReserveBytes - UPDATE_BUDGET_BYTES);
 
 /** One line to the journal and update.log (design 7.4). */
 export type Recorder = (event: string, fields?: LogFields) => void;
@@ -329,6 +442,8 @@ export interface UpdatesParts {
 }
 
 export interface RunningUpdates {
+  /** For the status route. */
+  status(): UpdateProgress;
   stop(): Promise<void>;
 }
 
@@ -367,6 +482,7 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
         store,
         unreadable: parts.unreadable(),
         alive: parts.alive,
+        readCopy: readStateCopy,
         stateDir: parts.stateDir,
         updateDir: settings.updateDir,
         exit: parts.exit,
@@ -376,6 +492,11 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
   });
   schedule.start();
   return {
+    status: () => ({
+      download: downloader.status(),
+      waiting: downloader.waiting(),
+      schedule: schedule?.status() ?? null,
+    }),
     stop: async () => {
       schedule?.stop();
       await downloader.stop();
@@ -412,6 +533,8 @@ export interface RepairParts {
 export interface RunningRepair {
   /** Resolves true once the request is written (the process should exit), false when held. */
   readonly done: Promise<boolean>;
+  /** For the status route: the download of the repair target, once it has started. */
+  status(): UpdateProgress;
   stop(): Promise<void>;
 }
 
@@ -475,6 +598,11 @@ export function startRepair(parts: RepairParts): RunningRepair {
   });
   return {
     done,
+    status: () => ({
+      download: downloader?.status() ?? null,
+      waiting: downloader?.waiting() ?? null,
+      schedule: null,
+    }),
     stop: async () => {
       stopped = true;
       stop();

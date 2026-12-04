@@ -10,7 +10,9 @@ import { TEST_ENVIRONMENT, TEST_PRODUCT } from './update/release.test-support.ts
 import { releaseConfigBytes } from './update/release-config.ts';
 import { writeSelection } from './update/selection-files.ts';
 import { cleanup, makeDevice, type Device } from './update/stage.test-support.ts';
+import { UPDATE_BUDGET_BYTES } from './update/stage.ts';
 import {
+  JOURNAL_KEEP_FREE_BYTES,
   keepFreeBytesOf,
   REPAIR_BASELINE,
   startRepair,
@@ -98,9 +100,14 @@ describe('the launcher settings', () => {
     expect(releaseSequenceOf({ TINNOX_RELEASE_SEQUENCE: '013' })).toBeNull();
   });
 
-  it('leaves the update the media reserve less its budget, never less than nothing', () => {
-    expect(keepFreeBytesOf(0)).toBe(0);
-    expect(keepFreeBytesOf(4 * 1024 ** 3)).toBeLessThan(4 * 1024 ** 3);
+  it("leaves the media reserve less the update's budget, never less than journald's and the state's room", () => {
+    const MIB = 1024 ** 2;
+    const floor = keepFreeBytesOf(0);
+    // journald's SystemKeepFree=256M, and the state file's four names at 64 MiB.
+    expect(JOURNAL_KEEP_FREE_BYTES).toBe(256 * MIB);
+    expect(floor).toBe(256 * MIB + 4 * 64 * MIB);
+    expect(keepFreeBytesOf(256 * MIB)).toBe(floor);
+    expect(keepFreeBytesOf(4 * 1024 ** 3)).toBe(4 * 1024 ** 3 - UPDATE_BUDGET_BYTES);
   });
 });
 
@@ -166,6 +173,12 @@ describe('repair mode', () => {
       record: (event) => events.push(event),
     });
     expect(await repair.done).toBe(true);
+    // The status route's facts: the repair target's download, no schedule.
+    expect(repair.status()).toMatchObject({
+      download: { phase: 'waiting', target: device.next.key },
+      waiting: { key: device.next.key, repair: true },
+      schedule: null,
+    });
     expect(await readRequest(device.updateDir)).toEqual({
       kind: 'note',
       note: { release: device.next.key, baseline: REPAIR_BASELINE },

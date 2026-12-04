@@ -32,13 +32,17 @@ import { createLog } from './log.ts';
 import { commandAction } from './restart-command.ts';
 import { startSupervisorServer } from './server.ts';
 import { stateResetRoute, stateRoutes } from './state-routes.ts';
+import { updateStatusRoute, type UpdateStatusSource } from './update-status.ts';
 import { UPDATE_LOG_NAME } from './update/download.ts';
 import { unreadableRecords } from './update/schedule.ts';
 import { removeStateCopy, type TrialJudge } from './update/trial.ts';
 import {
+  copyLastResultToLog,
   createJudge,
   HOLDING_PAGE,
   readFileBase,
+  readLastResult,
+  readReleaseVersion,
   readUpdateEnvironment,
   releaseDirOf,
   releaseSequenceOf,
@@ -47,7 +51,9 @@ import {
   startRepair,
   startUpdates,
   trialBaseline,
+  updaterModeOf,
   type Recorder,
+  type RunningRepair,
   type RunningUpdates,
 } from './updater.ts';
 import { WAIT_MS, Watchdog, type WatchdogRecorder } from './watchdog.ts';
@@ -168,22 +174,44 @@ async function main(): Promise<void> {
   const releaseDir = releaseDirOf(config.bundleDir);
   const fileBase = settings === null ? null : await readFileBase(releaseDir);
   if (settings !== null && fileBase === null) record('update_off', { reason: 'no_release_config' });
+  // The status route's facts; and, once the port is held, the launcher's last result is copied
+  // into update.log, once per result (design 7.4).
+  const copyLastResult = async () => {
+    if (settings === null) return;
+    await copyLastResultToLog({ updateDir: settings.updateDir, logDir: config.logDir, record });
+  };
+  const statusOf = async (
+    progress: UpdateStatusSource['progress'],
+  ): Promise<UpdateStatusSource> => ({
+    updater: updaterModeOf(update, fileBase),
+    release: {
+      sequence: settings?.release?.sequence ?? null,
+      version: settings === null ? null : await readReleaseVersion(releaseDir, settings.release),
+    },
+    readLast: async () => (settings === null ? null : readLastResult(settings.updateDir)),
+    progress,
+  });
 
   if (settings?.repair === true) {
-    // Repair mode: a holding page, no state store, no media, no watchdog.
+    // Repair mode: a holding page, no state store, no media, no watchdog. The status route still
+    // answers, for a person on the device.
+    let repairing: RunningRepair | null = null;
     const holding = await startSupervisorServer({
       host: config.host,
       port: config.port,
       bundleDir: config.bundleDir,
       log,
       page: HOLDING_PAGE,
+      routes: [updateStatusRoute(await statusOf(() => repairing?.status() ?? null))],
     });
+    await copyLastResult();
     const repair = startRepair({
       settings,
       fileBase,
       mediaReserveBytes: config.mediaReserveBytes,
       record,
     });
+    repairing = repair;
     let leaving = false;
     const leave = (signal: string) => {
       if (leaving) return;
@@ -226,6 +254,8 @@ async function main(): Promise<void> {
   const judged = settings !== null && settings.judge !== 'none';
   let starting = judged;
   let judge: TrialJudge | null = null;
+  // The downloader and the schedule, once they run (below); the status route asks them.
+  let updates: RunningUpdates | null = null;
 
   // The page's alive reports, in memory only; the watchdog hears of each from the tracker once it
   // runs (below), and a judge of each counted one.
@@ -243,10 +273,12 @@ async function main(): Promise<void> {
         sequence: releaseSequenceOf(process.env),
         onReport: (report: AliveReport) => judge?.report(report),
       }),
+      updateStatusRoute(await statusOf(() => updates?.status() ?? null)),
     ],
     alive,
     starting: () => starting,
   });
+  await copyLastResult();
 
   // The records the store cannot read are logged by name as it opens: collected for the trial's
   // rule 1 and the request of step S1.
@@ -324,7 +356,6 @@ async function main(): Promise<void> {
   // Opened after the stop below is in place, so a stop that comes while it reads its flag is not
   // missed.
   let watchdog: Watchdog | null = null;
-  let updates: RunningUpdates | null = null;
 
   let stopping = false;
   const stop = (signal: string) => {

@@ -90,7 +90,7 @@ export function platformPlugin(platform) {
 // the service worker's registration, and its platform.
 const DEVICE_ONLY_MODULES = [
   /^apps\/player-web\/src\/platform\/(selected-device|device-[a-z-]+|local-transport)\.ts$/,
-  /^packages\/player-state\/src\/(state-routes|asset-routes|alive-route)\.ts$/,
+  /^packages\/player-state\/src\/(state-routes|asset-routes|alive-route|update-route)\.ts$/,
 ];
 const BROWSER_ONLY_MODULES = [
   /^apps\/player-web\/src\/platform\/(selected|browser-platform|idb-store|cache-assets|sw-register)\.ts$/,

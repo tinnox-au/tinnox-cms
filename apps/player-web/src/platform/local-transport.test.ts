@@ -5,20 +5,43 @@
 // suites of device-stores.contract.test.ts, against a real supervisor.
 import { createServer, type Server } from 'node:http';
 import { contractRegistration } from '@tinnox/player-state/testing';
-import type { AliveState } from '@tinnox/player-state/alive-route';
+import { HeartbeatV1Schema } from '@tinnox/contracts';
+import {
+  ALIVE_INTERVAL_MS,
+  ALIVE_PATH,
+  AliveRequestSchema,
+  type AliveState,
+} from '@tinnox/player-state/alive-route';
+import {
+  LAST_RESULTS,
+  RELEASE_INFO_PATH,
+  RELEASE_SEQUENCE_MAX,
+  UPDATE_STATUS_PATH,
+  type LastResultCode,
+  type UpdateStatusResponse,
+} from '@tinnox/player-state/update-route';
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
-import type { PlayerPhase } from '../core/machine.ts';
+import { PLAYER_PHASES, type PlayerPhase } from '../core/machine.ts';
 import { AbortedError, PlayerFault } from '../core/errors.ts';
+import { PLAYER_RELEASE } from '../release.ts';
 import type { FetchLike } from './api.ts';
 import { DeviceAssetStore, DeviceMediaStores } from './device-asset-store.ts';
 import {
+  aliveReportOf,
   createDevicePlatform,
   DEVICE_OPEN_RETRY_MS,
   DEVICE_PLAYER_VERSION,
+  deviceVersion,
+  HEARTBEAT_VERSION_MAX,
+  pageRelease,
   startAliveReports,
+  startStatusReads,
+  UPDATE_STATUS_INTERVAL_MS,
+  type PageTimers,
 } from './device-platform.ts';
 import { DeviceStateStore } from './device-state-store.ts';
 import { LOCAL_JSON_TIMEOUT_MS, LocalFault, LocalTransport } from './local-transport.ts';
+import type { PageContext } from './platform.ts';
 import { freePort } from './supervisor-process.test-support.ts';
 
 const ORIGIN = 'http://127.0.0.1:7421';
@@ -87,10 +110,25 @@ describe('LocalTransport', () => {
   it('refuses a path outside the supervisor’s interface without sending it', async () => {
     const fake = fakeFetch(() => json(200, {}));
     const transport = new LocalTransport(ORIGIN, fake.fetch);
-    for (const path of ['/player/manifest', '//evil.example/local/state', 'local/state']) {
+    for (const path of [
+      '/player/manifest',
+      '//evil.example/local/state',
+      'local/state',
+      '/index.html',
+      '/release-info.json?x',
+    ]) {
       await expect(transport.json('test', 'GET', path, null)).rejects.toBeInstanceOf(LocalFault);
     }
     expect(fake.sent).toEqual([]);
+  });
+
+  it('reads the bundle’s release-info.json, the one bundle file it reads', async () => {
+    const fake = fakeFetch(() => json(200, { sequence: 13 }));
+    const transport = new LocalTransport(ORIGIN, fake.fetch);
+    expect(await transport.releaseInfo()).toEqual({ status: 200, json: { sequence: 13 } });
+    expect(fake.sent.map((sent) => [sent.init.method, sent.url])).toEqual([
+      ['GET', `${ORIGIN}/release-info.json`],
+    ]);
   });
 
   it('fails with "unreachable" when no supervisor listens', async () => {
@@ -351,6 +389,32 @@ describe('the device platform', () => {
   });
 });
 
+/** The page's side of PlayerPlatform.start, as the test sets it. */
+function pageOf(phase: () => PlayerPhase | null, nothingDue = () => false): PageContext {
+  return { phase, nothingDue };
+}
+
+/** Timers the test runs by hand: each interval's function, by its period. */
+function manualTimers(): PageTimers & { tick(ms: number): void } {
+  const runs = new Map<number, () => void>();
+  return {
+    setInterval: (run, ms) => {
+      runs.set(ms, run);
+    },
+    tick: (ms) => {
+      runs.get(ms)?.();
+    },
+  };
+}
+
+/** The JSON bodies the page sent to /local/alive. */
+const aliveBodies = (sent: readonly Sent[]): unknown[] =>
+  sent
+    .filter((request) => request.url.endsWith(ALIVE_PATH))
+    .map((request): unknown =>
+      JSON.parse(typeof request.init.body === 'string' ? request.init.body : ''),
+    );
+
 describe('the alive report', () => {
   let server: Server | null = null;
 
@@ -363,71 +427,332 @@ describe('the alive report', () => {
   });
 
   it('reports the phase at once and at every interval, one report at a time', async () => {
-    let tick: () => void = () => undefined;
     let resolveFirst: (response: Response) => void = () => undefined;
-    const bodies: unknown[] = [];
-    let call = 0;
-    const transport = new LocalTransport(ORIGIN, (_url, init) => {
-      bodies.push(JSON.parse(typeof init?.body === 'string' ? init.body : ''));
-      call += 1;
+    let reports = 0;
+    const fake = fakeFetch((sent) => {
+      if (sent.url.endsWith(RELEASE_INFO_PATH)) return json(404, { error: 'not_found' });
+      reports += 1;
       // The first report hangs until the test answers it.
-      if (call === 1) return new Promise((resolve) => (resolveFirst = resolve));
-      return Promise.resolve(json(200, {}));
+      if (reports === 1) return new Promise((resolve) => (resolveFirst = resolve));
+      return json(200, {});
     });
     let phase: 'booting' | 'playing' = 'booting';
-    startAliveReports(transport, () => phase, {
-      setInterval: (run, ms) => {
-        expect(ms).toBe(10_000);
-        tick = run;
-      },
-    });
-    expect(bodies).toEqual([{ state: 'booting' }]);
+    const timers = manualTimers();
+    startAliveReports(
+      new LocalTransport(ORIGIN, fake.fetch),
+      pageOf(() => phase),
+      timers,
+    );
+    await vi.waitFor(() => expect(aliveBodies(fake.sent)).toEqual([{ state: 'booting' }]));
     // A report is still on its way: the next interval sends none.
-    tick();
-    expect(bodies).toHaveLength(1);
+    timers.tick(ALIVE_INTERVAL_MS);
+    await Promise.resolve();
+    expect(aliveBodies(fake.sent)).toHaveLength(1);
     resolveFirst(json(200, {}));
     await vi.waitFor(() => {
       phase = 'playing';
-      tick();
-      expect(bodies).toEqual([{ state: 'booting' }, { state: 'playing' }]);
+      timers.tick(ALIVE_INTERVAL_MS);
+      expect(aliveBodies(fake.sent)).toEqual([{ state: 'booting' }, { state: 'playing' }]);
     });
   });
 
-  it('sends nothing while the page is stuck, and reports again once it is not', () => {
+  it('sends nothing while the page is stuck, and reports again once it is not', async () => {
     const fake = fakeFetch(() => json(200, {}));
-    let tick: () => void = () => undefined;
+    const timers = manualTimers();
     let phase: 'booting' | null = null;
-    startAliveReports(new LocalTransport(ORIGIN, fake.fetch), () => phase, {
-      setInterval: (run) => {
-        tick = run;
-      },
-    });
-    tick();
+    startAliveReports(
+      new LocalTransport(ORIGIN, fake.fetch),
+      pageOf(() => phase),
+      timers,
+      () => Promise.resolve(null),
+    );
+    timers.tick(ALIVE_INTERVAL_MS);
     expect(fake.sent).toEqual([]);
     phase = 'booting';
-    tick();
-    expect(fake.sent).toHaveLength(1);
+    timers.tick(ALIVE_INTERVAL_MS);
+    await vi.waitFor(() => expect(fake.sent).toHaveLength(1));
   });
 
   it('drops a report the supervisor refuses or never receives, and keeps reporting', async () => {
     const port = await freePort();
     let reports = 0;
     server = createServer((request, response) => {
+      if (request.url === RELEASE_INFO_PATH) {
+        response.statusCode = 404;
+        response.end('{"error":"not_found"}');
+        return;
+      }
       reports += 1;
       response.statusCode = reports === 1 ? 500 : 200;
       response.end('{}');
     });
     await new Promise<void>((resolve) => server?.listen(port, '127.0.0.1', resolve));
-    let tick: () => void = () => undefined;
-    startAliveReports(new LocalTransport(`http://127.0.0.1:${port}`), () => 'idle', {
-      setInterval: (run) => {
-        tick = run;
-      },
-    });
+    const timers = manualTimers();
+    startAliveReports(
+      new LocalTransport(`http://127.0.0.1:${port}`),
+      pageOf(() => 'idle'),
+      timers,
+    );
     await vi.waitFor(() => expect(reports).toBe(1));
     await vi.waitFor(() => {
-      tick();
+      timers.tick(ALIVE_INTERVAL_MS);
       expect(reports).toBeGreaterThanOrEqual(2);
     });
+  });
+
+  it('names the bundle’s release in every report, read once', async () => {
+    const fake = fakeFetch((sent) =>
+      sent.url.endsWith(RELEASE_INFO_PATH) ? json(200, { sequence: 13 }) : json(200, {}),
+    );
+    const timers = manualTimers();
+    startAliveReports(
+      new LocalTransport(ORIGIN, fake.fetch),
+      pageOf(() => 'playing'),
+      timers,
+    );
+    await vi.waitFor(() => expect(aliveBodies(fake.sent)).toHaveLength(1));
+    timers.tick(ALIVE_INTERVAL_MS);
+    await vi.waitFor(() => expect(aliveBodies(fake.sent)).toHaveLength(2));
+    expect(aliveBodies(fake.sent)).toEqual([
+      { state: 'playing', sequence: 13 },
+      { state: 'playing', sequence: 13 },
+    ]);
+    expect(fake.sent.filter((sent) => sent.url.endsWith(RELEASE_INFO_PATH))).toHaveLength(1);
+    for (const body of aliveBodies(fake.sent)) expect(AliveRequestSchema.parse(body)).toEqual(body);
+  });
+
+  it('sends no sequence from a bundle with no release-info.json, or with a page in its place', async () => {
+    for (const answer of [
+      () => json(404, { error: 'not_found' }),
+      // A development server answers an unknown path with its page.
+      () => new Response('<!doctype html>', { status: 200 }),
+      () => json(200, { sequence: 'thirteen' }),
+    ]) {
+      const fake = fakeFetch((sent) =>
+        sent.url.endsWith(RELEASE_INFO_PATH) ? answer() : json(200, {}),
+      );
+      startAliveReports(
+        new LocalTransport(ORIGIN, fake.fetch),
+        pageOf(() => 'idle'),
+        manualTimers(),
+      );
+      await vi.waitFor(() => expect(aliveBodies(fake.sent)).toEqual([{ state: 'idle' }]));
+    }
+  });
+
+  it('reads the release again while the supervisor does not answer, and reports nothing until then', async () => {
+    let infoReads = 0;
+    const fake = fakeFetch((sent) => {
+      if (!sent.url.endsWith(RELEASE_INFO_PATH)) return json(200, {});
+      infoReads += 1;
+      return infoReads === 1 ? json(503, { error: 'starting' }) : json(200, { sequence: 7 });
+    });
+    const timers = manualTimers();
+    startAliveReports(
+      new LocalTransport(ORIGIN, fake.fetch),
+      pageOf(() => 'idle'),
+      timers,
+    );
+    await vi.waitFor(() => expect(infoReads).toBe(1));
+    await Promise.resolve();
+    expect(aliveBodies(fake.sent)).toEqual([]);
+    await vi.waitFor(() => {
+      timers.tick(ALIVE_INTERVAL_MS);
+      expect(aliveBodies(fake.sent)).toEqual([{ state: 'idle', sequence: 7 }]);
+    });
+  });
+
+  it('gives the reason nothing_due for an idle page with nothing due, and only then', async () => {
+    expect(aliveReportOf('idle', 13, true)).toEqual({
+      state: 'idle',
+      sequence: 13,
+      reason: 'nothing_due',
+    });
+    expect(aliveReportOf('idle', 13, false)).toEqual({ state: 'idle', sequence: 13 });
+    expect(aliveReportOf('playing', 13, true)).toEqual({ state: 'playing', sequence: 13 });
+    expect(aliveReportOf('faulted', null, true)).toEqual({ state: 'faulted' });
+    for (const phase of PLAYER_PHASES) {
+      for (const nothingDue of [true, false]) {
+        const body = aliveReportOf(phase, 13, nothingDue);
+        expect(AliveRequestSchema.safeParse(body).success, `${phase} ${nothingDue}`).toBe(true);
+      }
+    }
+
+    const fake = fakeFetch((sent) =>
+      sent.url.endsWith(RELEASE_INFO_PATH) ? json(200, { sequence: 13 }) : json(200, {}),
+    );
+    let nothingDue = true;
+    const timers = manualTimers();
+    startAliveReports(
+      new LocalTransport(ORIGIN, fake.fetch),
+      pageOf(
+        () => 'idle',
+        () => nothingDue,
+      ),
+      timers,
+    );
+    await vi.waitFor(() => expect(aliveBodies(fake.sent)).toHaveLength(1));
+    nothingDue = false;
+    timers.tick(ALIVE_INTERVAL_MS);
+    await vi.waitFor(() => expect(aliveBodies(fake.sent)).toHaveLength(2));
+    expect(aliveBodies(fake.sent)).toEqual([
+      { state: 'idle', sequence: 13, reason: 'nothing_due' },
+      { state: 'idle', sequence: 13 },
+    ]);
+  });
+
+  it('stops reporting at a 409 of another release, with no retry, and says so once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fake = fakeFetch((sent) =>
+      sent.url.endsWith(RELEASE_INFO_PATH)
+        ? json(200, { sequence: 12 })
+        : json(409, { error: 'other_release' }),
+    );
+    const timers = manualTimers();
+    startAliveReports(
+      new LocalTransport(ORIGIN, fake.fetch),
+      pageOf(() => 'playing'),
+      timers,
+    );
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    for (let tick = 0; tick < 10; tick += 1) timers.tick(ALIVE_INTERVAL_MS);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(aliveBodies(fake.sent)).toEqual([{ state: 'playing', sequence: 12 }]);
+    expect(fake.sent).toHaveLength(2);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the version string', () => {
+  it('keeps the browser build’s string as it was', async () => {
+    // config.ts reads the API origin Vite defines at build time.
+    Object.assign(globalThis, { __API_ORIGIN__: 'http://127.0.0.1:9' });
+    const { PLAYER_VERSION } = await import('../config.ts');
+    const { browserPlatform } = await import('./browser-platform.ts');
+    expect(PLAYER_VERSION).toBe(`player-web/${PLAYER_RELEASE}`);
+    expect(browserPlatform.version).toBe(PLAYER_VERSION);
+  });
+
+  it('names the release, then the last result’s letter and sequence', () => {
+    const base = `player-device/${PLAYER_RELEASE}`;
+    expect(deviceVersion(null, null)).toBe(base);
+    expect(deviceVersion(null, { result: 'failed', sequence: 14 })).toBe(base);
+    expect(deviceVersion(13, null)).toBe(`${base} r13`);
+    const expected: Record<LastResultCode, string> = {
+      confirmed: `${base} r13`,
+      failed: `${base} r13 f14`,
+      cut_off: `${base} r13 i14`,
+      stopped: `${base} r13 i14`,
+      inconclusive: `${base} r13 i14`,
+      environment: `${base} r13 e14`,
+      demoted: `${base} r13 d14`,
+      rejected: `${base} r13 x14`,
+    };
+    for (const result of LAST_RESULTS) {
+      expect(deviceVersion(13, { result, sequence: 14 }), result).toBe(expected[result]);
+    }
+  });
+
+  it('stays within the heartbeat’s 40 characters, dropping the result first', () => {
+    expect(HEARTBEAT_VERSION_MAX).toBe(40);
+    const version = HeartbeatV1Schema.shape.player.shape.version;
+    for (const sequence of [1, 99_999, 999_999_999, RELEASE_SEQUENCE_MAX]) {
+      for (const last of [null, ...LAST_RESULTS.map((result) => ({ result, sequence }))]) {
+        const built = deviceVersion(sequence, last);
+        expect(built.length, built).toBeLessThanOrEqual(HEARTBEAT_VERSION_MAX);
+        expect(version.safeParse(built).success).toBe(true);
+      }
+    }
+    // The longest release that fits keeps its sequence and loses the result.
+    const room = HEARTBEAT_VERSION_MAX - `player-device/${PLAYER_RELEASE} r`.length;
+    const longest = Number('9'.repeat(Math.min(room, 15)));
+    expect(deviceVersion(longest, { result: 'failed', sequence: longest })).toBe(
+      `player-device/${PLAYER_RELEASE} r${longest}`,
+    );
+  });
+});
+
+/** A status answer of the supervisor. */
+function statusAnswer(
+  sequence: number | null,
+  last: UpdateStatusResponse['last'],
+): UpdateStatusResponse {
+  return {
+    updater: 'on',
+    release: { sequence, version: sequence === null ? null : '1.0.0' },
+    last,
+    download: null,
+    waiting: null,
+    schedule: null,
+  };
+}
+
+describe('the status read', () => {
+  it('gives the platform’s version from the status, read at start and every minute', async () => {
+    let status = statusAnswer(13, { result: 'failed', sequence: 14 });
+    const fake = fakeFetch((sent) => {
+      if (sent.url.endsWith(RELEASE_INFO_PATH)) return json(200, { sequence: 13 });
+      if (sent.url.endsWith(UPDATE_STATUS_PATH)) return json(200, status);
+      return json(200, {});
+    });
+    const timers = manualTimers();
+    const platform = createDevicePlatform(new LocalTransport(ORIGIN, fake.fetch), timers);
+    expect(platform.version).toBe(DEVICE_PLAYER_VERSION);
+    platform.start(pageOf(() => 'playing'));
+    await vi.waitFor(() => expect(platform.version).toBe(`${DEVICE_PLAYER_VERSION} r13 f14`));
+    // Kept until the next result: a confirmed trial of 15 clears the letter.
+    status = statusAnswer(15, { result: 'confirmed', sequence: 15 });
+    timers.tick(UPDATE_STATUS_INTERVAL_MS);
+    await vi.waitFor(() => expect(platform.version).toBe(`${DEVICE_PLAYER_VERSION} r15`));
+    const statusReads = fake.sent.filter((sent) => sent.url.endsWith(UPDATE_STATUS_PATH));
+    expect(statusReads).toHaveLength(2);
+    expect(new Headers(statusReads[0]?.init.headers).get('x-tinnox-local')).toBe('1');
+    // The page's own release is read once, for both the reports and the status.
+    expect(fake.sent.filter((sent) => sent.url.endsWith(RELEASE_INFO_PATH))).toHaveLength(1);
+  });
+
+  it('keeps the last version when a read fails, and uses the page’s release before any', async () => {
+    let answer: () => Response = () => json(503, { error: 'starting' });
+    const fake = fakeFetch((sent) => {
+      if (sent.url.endsWith(RELEASE_INFO_PATH)) return json(200, { sequence: 13 });
+      if (sent.url.endsWith(UPDATE_STATUS_PATH)) return answer();
+      return json(200, {});
+    });
+    const timers = manualTimers();
+    const versions: string[] = [];
+    const transport = new LocalTransport(ORIGIN, fake.fetch);
+    startStatusReads(transport, pageRelease(transport), (v) => versions.push(v), timers);
+    await vi.waitFor(() => expect(versions).toEqual([`${DEVICE_PLAYER_VERSION} r13`]));
+    answer = () => json(200, statusAnswer(13, { result: 'demoted', sequence: 14 }));
+    timers.tick(UPDATE_STATUS_INTERVAL_MS);
+    await vi.waitFor(() => expect(versions.at(-1)).toBe(`${DEVICE_PLAYER_VERSION} r13 d14`));
+    // A failed read, or an answer that is not the schema's, changes nothing.
+    for (const next of [
+      () => json(500, { error: 'internal' }),
+      () => json(200, { ...statusAnswer(13, null), extra: 1 }),
+      () => new Response('<html>', { status: 200 }),
+    ]) {
+      answer = next;
+      const before = versions.length;
+      timers.tick(UPDATE_STATUS_INTERVAL_MS);
+      await vi.waitFor(() =>
+        expect(
+          fake.sent.filter((sent) => sent.url.endsWith(UPDATE_STATUS_PATH)).length,
+        ).toBeGreaterThan(before),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(versions.at(-1)).toBe(`${DEVICE_PLAYER_VERSION} r13 d14`);
+  });
+
+  it('uses the page’s release when the supervisor names none (no launcher)', async () => {
+    const fake = fakeFetch((sent) => {
+      if (sent.url.endsWith(RELEASE_INFO_PATH)) return json(200, { sequence: 9 });
+      return json(200, { ...statusAnswer(null, null), updater: 'no_launcher' });
+    });
+    const versions: string[] = [];
+    const transport = new LocalTransport(ORIGIN, fake.fetch);
+    startStatusReads(transport, pageRelease(transport), (v) => versions.push(v), manualTimers());
+    await vi.waitFor(() => expect(versions).toEqual([`${DEVICE_PLAYER_VERSION} r9`]));
   });
 });

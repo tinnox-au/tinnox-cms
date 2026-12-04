@@ -14,6 +14,7 @@ import {
   contractAsset,
   contractRegistration,
 } from '@tinnox/player-state/testing';
+import { UPDATE_STATUS_PATH, UpdateStatusResponseSchema } from '@tinnox/player-state/update-route';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loopbackAssetStore, putTarget } from './asset-client.test-support.ts';
 import { DEFAULT_LOG_DIR_NAME } from './config.ts';
@@ -150,6 +151,27 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       'watchdog_stopped',
       'stopped',
     ]);
+  });
+
+  it('answers the update status, with the updater off, when no launcher started it', async () => {
+    const port = await freePort();
+    const supervisor = await start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(port) });
+    await supervisor.waitFor('watchdog_started');
+    const status = await request(port, {
+      target: UPDATE_STATUS_PATH,
+      headers: sameOriginHeaders(port),
+    });
+    expect(status.status).toBe(200);
+    expect(UpdateStatusResponseSchema.parse(JSON.parse(status.body))).toEqual({
+      updater: 'no_launcher',
+      release: { sequence: null, version: null },
+      last: null,
+      download: null,
+      waiting: null,
+      schedule: null,
+    });
+    supervisor.kill('SIGTERM');
+    expect(await supervisor.exited).toEqual({ code: 0, signal: null });
   });
 
   it('stops in order on a SIGTERM sent while it starts, at its first log line', async () => {
