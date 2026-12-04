@@ -400,6 +400,9 @@ Parameter set and main released to test on 4 Dec; the API answers the device ori
 ### CMS-59
 from: CMS-42
 
+**Notes**
+- 4 Dec: Step 14 (first-boot setup) in review, PR 89: name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card. ci.sh check passed; not yet run on the Pi (README 18.7). Waits on CMS-57, CMS-55 and the per-environment image choice.
+
 ### CMS-62
 from: CMS-42
 urgent: Michael 4 Dec
