@@ -396,6 +396,7 @@ from: CMS-42
 
 **Notes**
 - 4 Dec: Step 14 (first-boot setup) in review, PR 89: name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card. ci.sh check passed; not yet run on the Pi (README 18.7). Waits on CMS-57, CMS-55 and the per-environment image choice.
+- 4 Dec: Step 14 merged (PR 89). Next: the step 14 checks on the Pi (infra/player-image/README.md 18.7). Step 15 unblocked by CMS-55; step 17 and T1 to T5 open.
 
 ### CMS-62
 from: CMS-42
