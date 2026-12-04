@@ -36,11 +36,14 @@ sed \
 # The switches of the tinnox-hardening layer (README.md section 16): on when the layer set them
 # to y. A build without that layer gets none of them.
 on() { igconf isy "$1"; }
-boot_opts=defaults,rw,noatime,errors=remount-ro
+# Root's only (umask=0077): since step 14 the boot partition holds the installer's
+# tinnox-setup.txt, with the Wi-Fi password, which the kiosk's and the supervisor's users must not
+# read (README.md section 18.3). Nothing but root reads the boot partition at run time.
+boot_opts=defaults,rw,noatime,umask=0077,errors=remount-ro
 if on tinnox_hardening_bootro; then
    # Read-only: nothing at run time writes the boot partition (the kernel's and initramfs's
    # hooks run only when packages change). A person remounts it rw to change cmdline.txt.
-   boot_opts=defaults,ro,noatime,errors=remount-ro
+   boot_opts=defaults,ro,noatime,umask=0077,errors=remount-ro
 fi
 
 # /data: nosuid and nodev, as it only ever holds data. x-systemd.growfs grows the file system

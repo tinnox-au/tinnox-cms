@@ -1,0 +1,97 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Fails the build when the device setup of step 14 (README.md section 18) is not as reviewed, on
+# both builds: the image's environment is one whose API origin is known and is the origin the
+# player was built for; tinnox-setup.service runs at every boot before NetworkManager, the
+# supervisor and the kiosk; the image carries the example file and never a tinnox-setup.txt (that
+# would give every card flashed from it the same name and Wi-Fi); and the setup's reader, run in
+# the image's own root, accepts and refuses the planted files below as it should. The boot
+# partition's mount (root's only, umask=0077) is written after this hook, by the layout hook:
+# the inspection prints it and ci.sh requires it.
+
+set -euo pipefail
+
+fs=$1
+fail() {
+   echo "tinnox: $IGconf_tinnox_variant build: setup: $*" >&2
+   exit 1
+}
+
+# The environments whose API origin is known, reviewed here (README.md 18.4). Production has no
+# origin yet (board card CMS-37): an image for it fails here until its origin is added.
+environment=$IGconf_tinnox_environment
+case $environment in
+   test) origin=https://app.test.tinnox-one.com.au ;;
+   *) fail "no API origin is known for the environment '$environment' (README.md 18.4)" ;;
+esac
+[[ $IGconf_tinnox_api_origin == "$origin" ]] ||
+   fail "the environment $environment talks to $origin, but api_origin is $IGconf_tinnox_api_origin"
+[[ $(cat "$fs/usr/lib/tinnox/environment") == "$environment" ]] || fail "/usr/lib/tinnox/environment is not $environment"
+grep -qxF "TINNOX_PLAYER_URL=$IGconf_tinnox_player_url" "$fs/usr/lib/tinnox/player.conf" ||
+   fail "/usr/lib/tinnox/player.conf is not the image's address"
+cmp -s "$fs/usr/lib/tinnox/player.conf" "$fs/data/tinnox/player.conf" ||
+   fail "/usr/lib/tinnox/player.conf differs from the player.conf in the data partition"
+
+# The unit: enabled at boot in sysinit.target, run before what uses what it sets, never by a
+# drop-in told otherwise.
+unit=$fs/usr/lib/systemd/system/tinnox-setup.service
+[[ -L $fs/etc/systemd/system/sysinit.target.wants/tinnox-setup.service ]] || fail "tinnox-setup.service is not enabled"
+[[ -x $fs/usr/libexec/tinnox/device-setup ]] || fail "/usr/libexec/tinnox/device-setup is missing or not executable"
+grep -qx 'ExecStart=/usr/libexec/tinnox/device-setup' "$unit" || fail "tinnox-setup.service does not run device-setup"
+grep -qx 'Before=sysinit.target NetworkManager.service tinnox-supervisor.service tinnox-compositor.service tinnox-browser.service shutdown.target' "$unit" ||
+   fail "tinnox-setup.service is not ordered before NetworkManager, the supervisor and the kiosk"
+grep -qx 'After=local-fs.target' "$unit" || fail "tinnox-setup.service does not wait for the local file systems"
+dropins=$(find "$fs"/{etc,run,usr/local/lib,usr/lib}/systemd/system/tinnox-setup.service.d -type f 2> /dev/null | sed "s|^$fs||" || true)
+[[ -z $dropins ]] || fail "a drop-in changes tinnox-setup.service: $dropins"
+# ProtectHostname= would give the unit a host name of its own, and ProtectKernelTunables= a
+# read-only /proc/sys: the device's name would never be set.
+! grep -qE '^(ProtectHostname|ProtectKernelTunables|PrivateNetwork)=' "$unit" ||
+   fail "tinnox-setup.service is sandboxed so that it cannot set the host name"
+
+# The boot partition: the example, never a setup file (case aside: FAT ignores it).
+[[ -f $fs/boot/firmware/tinnox-setup.example.txt ]] || fail "no tinnox-setup.example.txt on the boot partition"
+shipped=$(find "$fs/boot/firmware" -maxdepth 1 -iname 'tinnox-setup.txt' | sed "s|^$fs||")
+[[ -z $shipped ]] || fail "the image carries a setup file: $shipped"
+
+# The reader, in the image's root with the image's bash, nmcli and time zones: each planted file
+# gives the result it should, and no password reaches what it prints.
+tmp=$(mktemp -d "$fs/tmp/tinnox-setup-check.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+check() { # expected result line, then the file's lines
+   local want=$1 got
+   shift
+   printf '%s\n' "$@" > "$tmp/setup.txt"
+   got=$(chroot "$fs" /usr/libexec/tinnox/device-setup --check "/tmp/${tmp##*/}/setup.txt") ||
+      fail "device-setup --check failed on: $*"
+   grep -qxF "result: $want" <<< "$got" || fail "device-setup gave '$(head -n 1 <<< "$got")' instead of '$want' for: $*"
+   ! grep -qF 'planted-password' <<< "$got" || fail "device-setup --check printed a password"
+   printf '%s\n' "$got"
+}
+out=$(chroot "$fs" /usr/libexec/tinnox/device-setup --check /boot/firmware/tinnox-setup.example.txt)
+grep -qx 'result: valid' <<< "$out" && grep -qx 'wifi: none' <<< "$out" && grep -qx 'name: (from the serial number)' <<< "$out" ||
+   fail "the example file is not a valid setup that sets nothing: $out"
+out=$(check valid $'\xef\xbb\xbf# a byte-order mark and Windows line ends\r' 'TINNOX_DEVICE_NAME=Lobby-1'$'\r' \
+   "TINNOX_ENVIRONMENT=$environment" 'TINNOX_TIMEZONE=Australia/Perth' 'WIFI_SSID=Planted network' \
+   'WIFI_PASSWORD=planted-password with spaces')
+for line in 'name: lobby-1' "environment: $environment" 'timezone: Australia/Perth' \
+   'wifi: a profile, 15 bytes of network name and 28 characters of password'; do
+   grep -qxF "$line" <<< "$out" || fail "device-setup did not read the full planted file as expected ('$line'): $out"
+done
+check valid '' '   ' 'TINNOX_DEVICE_NAME=' > /dev/null
+check invalid 'TINNOX_NAME=lobby' > /dev/null
+check invalid 'TINNOX_DEVICE_NAME = lobby' > /dev/null
+check invalid 'planted-password' > /dev/null
+check invalid 'TINNOX_DEVICE_NAME=lobby' 'TINNOX_DEVICE_NAME=lobby-2' > /dev/null
+check invalid 'TINNOX_DEVICE_NAME=-lobby' > /dev/null
+check invalid 'TINNOX_DEVICE_NAME=lobby_1' > /dev/null
+check invalid 'TINNOX_DEVICE_NAME=a23456789012345678901234567890123456789012345678901234567890123x' > /dev/null
+check invalid 'TINNOX_TIMEZONE=Mars/Olympus' > /dev/null
+check invalid 'TINNOX_TIMEZONE=../../../etc/passwd' > /dev/null
+check invalid 'TINNOX_TIMEZONE=leapseconds' > /dev/null
+check invalid 'WIFI_SSID=Planted network' > /dev/null
+check invalid 'WIFI_PASSWORD=planted-password' > /dev/null
+check invalid 'WIFI_SSID=Planted network' 'WIFI_PASSWORD=short' > /dev/null
+check invalid 'WIFI_SSID=123456789012345678901234567890123' 'WIFI_PASSWORD=planted-password' > /dev/null
+check invalid 'WIFI_SSID=Planted network' $'WIFI_PASSWORD=planted-password\xc3\xa9' > /dev/null
+check environment 'TINNOX_ENVIRONMENT=elsewhere' 'WIFI_SSID=Planted network' 'WIFI_PASSWORD=planted-password' > /dev/null
+echo "tinnox: setup checked: the $environment environment, the reader accepts and refuses as reviewed"

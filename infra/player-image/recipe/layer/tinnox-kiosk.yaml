@@ -77,7 +77,8 @@ mmdebstrap:
     # /data, made below and by tinnox-data-dirs.service at every boot (data-dirs.d/tinnox-kiosk.conf).
     - chroot "$1" useradd --system --user-group --home-dir /data/kiosk --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX kiosk session' kiosk
     # The one configuration file: the player address, on /data so that it survives a
-    # read-only root (step 4) and step 14 can write it at first boot. The data partition is
+    # read-only root (step 4); the device setup of step 14 writes it again when it is missing
+    # (README.md section 18). The data partition is
     # made from this directory (recipe/image/tinnox-data/genimage.cfg.in).
     - install -d -m 0755 "$1/data/tinnox"
     - printf '%s\n' '# The address the kiosk opens (infra/player-image/README.md, section 14).' "TINNOX_PLAYER_URL=$IGconf_tinnox_player_url" > "$1/data/tinnox/player.conf"

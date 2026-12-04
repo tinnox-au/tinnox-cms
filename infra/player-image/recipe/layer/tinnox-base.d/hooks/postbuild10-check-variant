@@ -564,7 +564,8 @@ case $IGconf_tinnox_variant in
       # 127.0.0.1:7421 only, held by postbuild20-check-supervisor), the two watchdog path units
       # and the nightly browser restart (README.md 17). The correction round of 4 December 2026
       # added the Ctrl+Alt+Del mask and tinnox-wifi-backstop.service (README.md 14.8, 15.1: a shell
-      # loop that runs nmcli, opens no socket).
+      # loop that runs nmcli, opens no socket). Step 14 added tinnox-setup.service (README.md 18:
+      # reads the installer's file once at boot, writes files, opens no socket).
       allowed='apt-daily-upgrade.timer
 apt-daily.timer
 autovt@.service
@@ -592,6 +593,7 @@ sysinit.target.wants/nftables.service
 sysinit.target.wants/systemd-pstore.service
 sysinit.target.wants/systemd-timesyncd.service
 sysinit.target.wants/tinnox-journal-trim.service
+sysinit.target.wants/tinnox-setup.service
 timers.target.wants/e2scrub_all.timer
 timers.target.wants/fstrim.timer
 timers.target.wants/tinnox-browser-nightly.timer'

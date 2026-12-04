@@ -1,6 +1,7 @@
 # The field build (L4): no SSH server, no mDNS responder, no Wi-Fi profile, no sudo, and an
 # account with no password, and (step 4) a firewall that drops every unasked inbound packet
-# but DHCP and ICMP. Step 14 brings Wi-Fi from a first-boot configuration file.
+# but DHCP and ICMP. Wi-Fi comes from the installer's tinnox-setup.txt on the card (step 14,
+# README.md section 18), in RAM at every boot, never from the image.
 
 include:
   file: tinnox-common.yaml

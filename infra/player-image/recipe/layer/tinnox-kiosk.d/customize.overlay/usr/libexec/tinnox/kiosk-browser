@@ -8,7 +8,9 @@
 # It must be https, or http to 127.0.0.1 or [::1] (the
 # supervisor of step 11). When the file or the address is missing or not valid, the reason
 # goes to the journal and the screen says that the player is not set up; nothing else is
-# opened.
+# opened. Since step 14 the same holds when the device setup refused the installer's
+# tinnox-setup.txt (README.md section 18): tinnox-setup.service leaves one word in
+# /run/tinnox/setup-status, and for "invalid" or "environment" the screen says that instead.
 #
 # Since step 11 the address is the supervisor's, http://127.0.0.1:7421/ (tinnox.player_url in
 # recipe/config/tinnox-common.yaml; README.md section 17.5). For an address on 127.0.0.1 this
@@ -33,7 +35,15 @@ log() { # priority (3 error, 6 info), message: to the journal through stderr
 
 url=''
 problem=''
-if [ ! -r "$conf" ]; then
+# The device setup's verdict on the installer's file (step 14). Missing or any other word: the
+# setup did not refuse anything, and the player starts as before.
+setup=''
+if [ -r /run/tinnox/setup-status ]; then
+  read -r setup < /run/tinnox/setup-status || setup=''
+fi
+if [ "$setup" = invalid ] || [ "$setup" = environment ]; then
+  problem="the device setup refused tinnox-setup.txt ($setup); journalctl -u tinnox-setup says why"
+elif [ ! -r "$conf" ]; then
   problem="$conf is missing or not readable"
 else
   while IFS= read -r line || [ -n "$line" ]; do
@@ -56,8 +66,13 @@ fi
 
 if [ -n "$problem" ]; then
   log 3 "the player is not set up: $problem"
-  # Fixed text only: nothing read from the file reaches the page.
-  page='<!doctype html><html lang="en"><meta charset="utf-8"><title>TINNOX player</title><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#f2f4f3;font:3vh sans-serif;text-align:center"><div><p style="font-size:5vh">This player is not set up</p><p>The player address in /data/tinnox/player.conf is missing or not valid.</p><p>The reason is in the journal: journalctl -u tinnox-browser</p></div>'
+  # Fixed text only: nothing read from either file reaches the page.
+  case $setup in
+    invalid) why='<p>The setup file tinnox-setup.txt on the card is not valid, so none of it is used.</p><p>Correct it on the card&#8217;s BOOT volume, then restart the player. The reason is in the journal: journalctl -u tinnox-setup</p>' ;;
+    environment) why='<p>The setup file tinnox-setup.txt on the card names another environment than the one this card&#8217;s image talks to.</p><p>Use an image for that environment, or correct TINNOX_ENVIRONMENT on the card&#8217;s BOOT volume, then restart the player.</p>' ;;
+    *) why='<p>The player address in /data/tinnox/player.conf is missing or not valid.</p><p>The reason is in the journal: journalctl -u tinnox-browser</p>' ;;
+  esac
+  page='<!doctype html><html lang="en"><meta charset="utf-8"><title>TINNOX player</title><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#000;color:#f2f4f3;font:3vh sans-serif;text-align:center"><div><p style="font-size:5vh">This player is not set up</p>'"$why"'</div>'
   url="data:text/html;base64,$(printf '%s' "$page" | base64 -w 0)"
 else
   log 6 "opening $url"

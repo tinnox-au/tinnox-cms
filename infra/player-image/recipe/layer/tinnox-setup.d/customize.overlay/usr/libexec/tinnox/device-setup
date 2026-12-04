@@ -1,0 +1,265 @@
+#!/bin/bash
+# The device setup (step 14 of docs/linux-player-build-plan.md, infra/player-image/README.md
+# section 18). Run by tinnox-setup.service at every boot, once the local file systems are mounted
+# and before NetworkManager, the supervisor and the kiosk start.
+#
+# Reads the one file an installer writes on the card's BOOT partition, tinnox-setup.txt, and
+# applies it: the device's name, its time zone, one Wi-Fi network, and a check that the card is
+# for the environment this image talks to. Everything it applies is in RAM (the overlay's /etc,
+# /run), so the file stays the device's setup: change the file, restart, and the device follows.
+# Nothing is written to the boot partition. With no file, the device takes its name from the
+# board's serial number, keeps the image's time zone and uses Ethernet only.
+#
+# The file is read line by line, never run: KEY=value, the value being everything after the first
+# "=", with no quotes; blank lines and lines starting with # are skipped; Windows line ends and a
+# byte-order mark are accepted. Keys, each at most once and each optional:
+#   TINNOX_DEVICE_NAME   letters, digits and hyphens, 1 to 63, not starting or ending with "-"
+#   TINNOX_ENVIRONMENT   the environment the installer expects; must be this image's
+#   TINNOX_TIMEZONE      a zone of the tz database, such as Australia/Perth
+#   WIFI_SSID            the network's name, 1 to 32 bytes
+#   WIFI_PASSWORD        its WPA passphrase, 8 to 63 printable ASCII characters (or 64 hex digits)
+# A file that breaks a rule is not applied at all: the reason goes to the journal (never a value
+# but a validated name, environment or zone), and the kiosk shows a fixed page saying so
+# (/run/tinnox/setup-status, read by kiosk-browser).
+#
+#   device-setup            apply (as tinnox-setup.service does)
+#   device-setup --check F  read the file F and print what it would apply, changing nothing
+#                           (the build runs it against planted files; prints no password)
+set -uo pipefail
+export LC_ALL=C
+
+setup_file=/boot/firmware/tinnox-setup.txt
+environment_file=/usr/lib/tinnox/environment
+default_player_conf=/usr/lib/tinnox/player.conf
+player_conf=/data/tinnox/player.conf
+status_file=/run/tinnox/setup-status
+wifi_profile=/run/NetworkManager/system-connections/tinnox-setup-wifi.nmconnection
+serial_file=/proc/device-tree/serial-number
+
+log() { # priority (3 error, 4 warning, 6 info), message: to the journal through stderr
+   printf '<%s>device-setup: %s\n' "$1" "$2" >&2
+}
+
+image_environment=''
+if [[ -r $environment_file ]]; then
+   read -r image_environment < "$environment_file" || true
+fi
+
+# What the file asks for, filled by parse.
+name='' environment='' timezone='' ssid='' password=''
+problem=''
+
+# parse FILE: 0 with the settings above set, or 1 with $problem set. Never puts a value of the
+# file into $problem.
+parse() {
+   local file=$1 line key value n=0
+   local -A seen=()
+   while IFS= read -r line || [[ -n $line ]]; do
+      n=$((n + 1))
+      line=${line%$'\r'}
+      if ((n == 1)); then line=${line#$'\xef\xbb\xbf'}; fi
+      [[ $line =~ ^[[:space:]]*$ || $line == '#'* ]] && continue
+      if [[ $line != *=* ]]; then
+         problem="line $n is not KEY=value"
+         return 1
+      fi
+      key=${line%%=*}
+      value=${line#*=}
+      case $key in
+         TINNOX_DEVICE_NAME | TINNOX_ENVIRONMENT | TINNOX_TIMEZONE | WIFI_SSID | WIFI_PASSWORD) ;;
+         *)
+            problem="line $n: not one of the keys TINNOX_DEVICE_NAME, TINNOX_ENVIRONMENT, TINNOX_TIMEZONE, WIFI_SSID, WIFI_PASSWORD (written KEY=value, no space before the =)"
+            return 1
+            ;;
+      esac
+      if [[ -n ${seen[$key]:-} ]]; then
+         problem="line $n: $key is given a second time (line ${seen[$key]})"
+         return 1
+      fi
+      seen[$key]=$n
+      case $key in
+         TINNOX_DEVICE_NAME) name=${value,,} ;;
+         TINNOX_ENVIRONMENT) environment=${value,,} ;;
+         TINNOX_TIMEZONE) timezone=$value ;;
+         WIFI_SSID) ssid=$value ;;
+         WIFI_PASSWORD) password=$value ;;
+      esac
+   done < "$file"
+
+   if [[ -n $name ]] && ! [[ $name =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
+      problem="TINNOX_DEVICE_NAME must be 1 to 63 letters, digits and hyphens, not starting or ending with a hyphen"
+      return 1
+   fi
+   if [[ -n $environment ]] && ! [[ $environment =~ ^[a-z]{1,32}$ ]]; then
+      problem="TINNOX_ENVIRONMENT must be a word of letters, such as test"
+      return 1
+   fi
+   if [[ -n $timezone ]]; then
+      # A name of the tz database: parts of letters, digits, _, + and -, below /usr/share/zoneinfo,
+      # whose file (an alias may be a link) is a time zone file (it starts with TZif).
+      local zone
+      zone=$(realpath -e "/usr/share/zoneinfo/$timezone" 2> /dev/null || true)
+      if ! [[ $timezone =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+){0,2}$ ]] || [[ $zone != /usr/share/zoneinfo/* ]] ||
+         [[ ! -f $zone ]] || [[ $(head -c 4 "$zone" 2> /dev/null) != TZif ]]; then
+         problem="TINNOX_TIMEZONE is not a time zone of this image, such as Australia/Perth"
+         return 1
+      fi
+   fi
+   if [[ -n $ssid || -n $password ]]; then
+      if [[ -z $ssid ]]; then
+         problem="WIFI_PASSWORD is given without WIFI_SSID"
+         return 1
+      fi
+      if [[ -z $password ]]; then
+         problem="WIFI_SSID is given without WIFI_PASSWORD (a network with no password is not supported)"
+         return 1
+      fi
+      if ((${#ssid} > 32)); then
+         problem="WIFI_SSID must be 1 to 32 bytes"
+         return 1
+      fi
+      if ! [[ $password =~ ^[\ -~]{8,63}$ || $password =~ ^[0-9a-fA-F]{64}$ ]]; then
+         problem="WIFI_PASSWORD must be 8 to 63 printable ASCII characters, or 64 hexadecimal digits"
+         return 1
+      fi
+   fi
+   return 0
+}
+
+# What the file means: none (no file), valid, invalid or environment (it names another one).
+result=none
+read_setup() { # file
+   if [[ ! -e $1 ]]; then
+      result=none
+   elif [[ ! -f $1 || ! -r $1 ]]; then
+      result=invalid problem="it is not a readable file"
+   elif ! parse "$1"; then
+      result=invalid
+   elif [[ -n $environment && $environment != "$image_environment" ]]; then
+      result=environment problem="it asks for the environment $environment; this image talks to ${image_environment:-an unknown one}"
+   else
+      result=valid
+   fi
+}
+
+if [[ ${1:-} == --check ]]; then
+   [[ $# -eq 2 ]] || { echo "usage: device-setup --check FILE" >&2; exit 64; }
+   read_setup "$2"
+   echo "result: $result"
+   [[ -z $problem ]] || echo "reason: $problem"
+   if [[ $result == valid ]]; then
+      # (No quote inside a ${...:-...}: bash 5.2 reads it as the start of a quoted word.)
+      default_tz='(the image default)'
+      echo "name: ${name:-(from the serial number)}"
+      echo "environment: ${environment:-$image_environment}"
+      echo "timezone: ${timezone:-$default_tz}"
+      if [[ -n $ssid ]]; then
+         echo "wifi: a profile, ${#ssid} bytes of network name and ${#password} characters of password"
+      else
+         echo "wifi: none"
+      fi
+   fi
+   exit 0
+fi
+[[ $# -eq 0 ]] || { echo "usage: device-setup [--check FILE]" >&2; exit 64; }
+
+umask 022
+rc=0
+read_setup "$setup_file"
+case $result in
+   none) log 6 "no $setup_file: the name from the serial number, the image's time zone, Ethernet only" ;;
+   valid) log 6 "applying $setup_file" ;;
+   *)
+      log 3 "$setup_file is not applied: $problem"
+      name='' timezone='' ssid='' password=''
+      ;;
+esac
+
+# The status the kiosk reads before it opens the player (one word: none, valid, invalid or
+# environment). Written first, so that a failure below still leaves the right page.
+if install -d -m 0755 /run/tinnox && printf '%s\n' "$result" > "$status_file.new" && mv -f "$status_file.new" "$status_file"; then
+   :
+else
+   log 3 "cannot write $status_file"
+   rc=1
+fi
+
+# The name: the file's, else tinnox- and the last eight hex digits of the board's serial number
+# (the firmware puts it in the device tree), else the image's. Into the kernel, /etc/hostname and
+# /etc/hosts (127.0.1.1), all in RAM under the overlay; NetworkManager, which starts after this,
+# sends it to the DHCP server, and on the test build avahi answers at <name>.local.
+if [[ -z $name ]]; then
+   serial=''
+   [[ -r $serial_file ]] && serial=$(tr -d '\000\n' < "$serial_file" 2> /dev/null)
+   serial=${serial,,}
+   if [[ $serial =~ ^[0-9a-f]{8,}$ ]]; then
+      name=tinnox-${serial: -8}
+   fi
+fi
+if [[ -n $name ]]; then
+   # Written in place: both are made again at every boot, so a cut half-way costs nothing.
+   if [[ $(cat /etc/hostname 2> /dev/null) != "$name" ]]; then
+      printf '%s\n' "$name" > /etc/hostname || { log 3 "cannot write /etc/hostname"; rc=1; }
+   fi
+   if [[ -f /etc/hosts ]] && ! grep -qxE "127\.0\.1\.1[[:space:]]+$name" /etc/hosts; then
+      hosts=$(grep -vE '^127\.0\.1\.1[[:space:]]' /etc/hosts)
+      printf '%s\n127.0.1.1\t%s\n' "$hosts" "$name" > /etc/hosts || { log 3 "cannot write /etc/hosts"; rc=1; }
+   fi
+   printf '%s' "$name" > /proc/sys/kernel/hostname || { log 3 "cannot set the host name"; rc=1; }
+   log 6 "device name $name"
+else
+   log 4 "no device name in the setup file and no serial number: the image's name $(cat /proc/sys/kernel/hostname 2> /dev/null)"
+fi
+
+# The time zone, when the file names one: /etc/localtime and /etc/timezone, in RAM under the
+# overlay. systemd follows a change of /etc/localtime, so the nightly restart's 03:30 is local to
+# the device.
+if [[ -n $timezone ]]; then
+   if [[ $(readlink /etc/localtime 2> /dev/null) != "/usr/share/zoneinfo/$timezone" ]]; then
+      ln -sfn "/usr/share/zoneinfo/$timezone" /etc/localtime.tinnox-new && mv -fT /etc/localtime.tinnox-new /etc/localtime &&
+         printf '%s\n' "$timezone" > /etc/timezone || { log 3 "cannot set the time zone"; rc=1; }
+   fi
+   log 6 "time zone $timezone"
+fi
+
+# Wi-Fi: one NetworkManager profile in /run (RAM, root's, 0600), so nothing of it lasts but the
+# file it came from. NetworkManager reads /run/NetworkManager/system-connections as it reads /etc;
+# nm-known-profiles marks it as connected before (README.md 15.1) and the image's drop-ins keep it
+# trying for ever. WPA personal: NetworkManager offers WPA3 (SAE) as well when the network and the
+# driver have it; the field build keeps the driver's default (README.md section 15, CMS-57).
+# nmcli gets the password as an argument: this runs before sysinit.target, before any user's
+# process could read the arguments.
+rm -f "$wifi_profile"
+if [[ -n $ssid ]]; then
+   (
+      umask 077
+      install -d -m 0700 /run/NetworkManager/system-connections &&
+         nmcli --offline connection add type wifi ifname wlan0 con-name tinnox-setup-wifi \
+            ssid "$ssid" wifi-sec.key-mgmt wpa-psk wifi-sec.psk "$password" \
+            connection.autoconnect-retries 0 2> /dev/null | grep -v '^Warning' > "$wifi_profile.new" &&
+         grep -q '^\[wifi-security\]' "$wifi_profile.new" && chmod 0600 "$wifi_profile.new" &&
+         mv -f "$wifi_profile.new" "$wifi_profile"
+   ) || {
+      rm -f "$wifi_profile.new"
+      log 3 "cannot write the Wi-Fi profile"
+      rc=1
+   }
+   [[ -f $wifi_profile ]] && log 6 "Wi-Fi profile for the network in the setup file"
+fi
+password=''
+
+# The kiosk's address (README.md 14.2): written from the image's when it is missing, on the mounted
+# /data only. An address that is there is left as it is (a test device may have been pointed
+# elsewhere by hand, 17.7).
+if [[ ! -e $player_conf ]]; then
+   if mountpoint -q /data; then
+      install -d -m 0755 "${player_conf%/*}" && cp "$default_player_conf" "$player_conf.new" &&
+         chmod 0644 "$player_conf.new" && sync "$player_conf.new" && mv -f "$player_conf.new" "$player_conf" &&
+         log 6 "wrote $player_conf from the image's" || { log 3 "cannot write $player_conf"; rc=1; }
+   else
+      log 3 "/data is not mounted: $player_conf not written"
+      rc=1
+   fi
+fi
+
+exit "$rc"
