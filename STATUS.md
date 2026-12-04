@@ -379,6 +379,7 @@ from: CMS-42
 - 4 Dec: Step 15 started: PR 90 records the update design's decisions (DEC-39, documents only). Pieces 1 and 2 (release format, selection) built on branch claude/cms-59-step15-launcher-core, not pushed; the launcher (piece 3) and the reviews of 1 to 3 are next.
 - 4 Dec: Step 15: PRs 91 (frozen core), 92 (release tool, staging) and 93 (download, schedule) open, stacked, each reviewed and fixed. Piece 8 (trial, wiring) in build; then 9 to 11, image (12) and hardware (13).
 - 5 Dec: Step 15: PR 94 (trial, status, laptop acceptance test UPD-02/03/04, documents) open on 93; pieces 1 to 11 built and reviewed. Next: piece 12, the image.
+- 5 Dec: Step 15 pieces 1 to 12 built in stacked PRs 91 to 95 (90: DEC-39); laptop tests UPD-02/03/04 pass, ci.sh check passes. Waits: review and merge, the pilot development root (trust/README.md), RES-110/RES-113, piece 13 on the Pi.
 
 ### CMS-62
 from: CMS-42
