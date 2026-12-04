@@ -1,0 +1,47 @@
+#!/bin/sh
+# Run by NetworkManager.service before NetworkManager starts (ExecStartPre=, from
+# NetworkManager.service.d/50-tinnox-known-profiles.conf). README.md section 15.
+#
+# Marks every stored Wi-Fi profile as one that has connected before, by giving it a time of last
+# use in NetworkManager's timestamps file where it has none. The read-only root keeps that file in
+# RAM, so without this every profile is "never connected" at every boot. NetworkManager treats an
+# association timeout of such a profile as a wrong password: it asks a secret agent for a new one,
+# a sign has none, the attempt fails with "no-secrets", and the profile is then blocked from
+# connecting by itself until a secret agent registers (3 December 2026: no network for the rest of
+# the boot). For a profile that has connected before, NetworkManager retries with the stored
+# password instead; with connection.auth-retries=0 (50-tinnox-connect-forever.conf) it does so for
+# ever.
+#
+# Reads only the uuid= and type= lines of each profile; prints nothing of a profile but its uuid.
+set -eu
+
+db=/var/lib/NetworkManager/timestamps
+mkdir -p /var/lib/NetworkManager
+[ -s "$db" ] || printf '[timestamps]\n' > "$db"
+# NetworkManager writes this file with its one group; anything else is not its file.
+[ "$(head -n 1 "$db")" = '[timestamps]' ] || {
+   echo "nm-known-profiles: $db does not start with [timestamps]; left alone" >&2
+   exit 0
+}
+
+for dir in /etc/NetworkManager/system-connections /usr/lib/NetworkManager/system-connections \
+   /run/NetworkManager/system-connections; do
+   for profile in "$dir"/*.nmconnection; do
+      [ -f "$profile" ] || continue
+      type=$(sed -n 's/^type=//p' "$profile" | head -n 1)
+      case $type in
+         wifi | 802-11-wireless) ;;
+         *) continue ;;
+      esac
+      uuid=$(sed -n 's/^uuid=//p' "$profile" | head -n 1)
+      if ! printf '%s\n' "$uuid" | grep -Eqx '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'; then
+         echo "nm-known-profiles: ${profile##*/} has no valid uuid; left alone" >&2
+         continue
+      fi
+      grep -qiF "$uuid=" "$db" && continue
+      # 1 is 1 January 1970: older than any real use, so the profiles NetworkManager has really
+      # used still come first when it chooses between them.
+      printf '%s=1\n' "$uuid" >> "$db"
+      echo "nm-known-profiles: $uuid marked as used before"
+   done
+done

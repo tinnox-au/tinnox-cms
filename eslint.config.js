@@ -2701,6 +2701,9 @@ export default tseslint.config(
       'apps/player-web/dist-device/**',
       'data/**',
       'infra/.generated/**',
+      // the player image's builds, gitignored: since step 11 they hold the bundled supervisor and
+      // the device player (infra/player-image/build-device-app.sh)
+      'infra/player-image/out/**',
       '**/coverage/**',
       '**/test-results/**',
       '**/playwright-report/**',

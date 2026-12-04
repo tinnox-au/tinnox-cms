@@ -54,14 +54,16 @@ PARTUUID=$sig-02  /               ext4  rw,relatime,errors=remount-ro,commit=30 
 PARTUUID=$sig-01  /boot/firmware  vfat  $boot_opts  0  2
 PARTUUID=$sig-03  /data           ext4  rw,noatime,nosuid,nodev,x-systemd.growfs  0  2
 EOF
-if [[ -f $fs/usr/lib/tmpfiles.d/tinnox-hardening.conf ]]; then
+if [[ -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]]; then
    # What the read-only root keeps on /data (README.md section 16.2): the journal of the last
-   # boots and timesyncd's clock file. tinnox-data-dirs.service makes their sources first.
-   # nofail: a failed bind leaves the path on the root (in RAM under the overlay) instead of
-   # stopping the boot.
+   # boots and timesyncd's clock file. tinnox-data-dirs.service makes their sources first:
+   # ordered after it (x-systemd.after), not requiring it, so that a failure of one of its lines
+   # still leaves the journal on /data, where the reason is kept (the units that use /data pull
+   # it in). nofail: a failed bind leaves the path on the root (in RAM under the overlay) instead
+   # of stopping the boot.
    cat >> "$fs/etc/fstab" << EOF
-/data/log/journal      /var/log/journal           none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service  0  0
-/data/system/timesync  /var/lib/systemd/timesync  none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.requires=tinnox-data-dirs.service  0  0
+/data/log/journal      /var/log/journal           none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service  0  0
+/data/system/timesync  /var/lib/systemd/timesync  none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service  0  0
 EOF
 fi
 
@@ -80,7 +82,7 @@ EOF
 
 mkdir -p "$LAYER_WORKDIR/for/linux-base/cmdline.d"
 echo "-root=* root=PARTUUID=$sig-02" > "$LAYER_WORKDIR/for/linux-base/cmdline.d/50-root"
-if [[ -f $fs/usr/lib/tmpfiles.d/tinnox-hardening.conf ]]; then
+if [[ -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]]; then
    # A failure before systemd runs restarts the board after 10 s (README.md section 16.3):
    # initramfs-tools' panic() then restarts instead of opening a root shell on the console, and
    # an early kernel panic restarts instead of halting (kernel.panic=10 applies only once

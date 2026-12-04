@@ -1,0 +1,16 @@
+[Unit]
+Description=TINNOX kiosk: restart the browser once a night
+Documentation=file:/usr/libexec/tinnox/browser-nightly-restart
+# Step 11 (infra/player-image/README.md, section 17.5): Chromium is restarted at 03:30 local time
+# (the image's time zone, Australia/Sydney), a quiet hour that both daylight-saving changes leave
+# alone. The service restarts only between 03:00 and 03:59, so a clock that NTP moves forward past
+# 03:30 does not cause a restart in the day.
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+AccuracySec=1min
+# A night missed while the device was off is not made up at the next start.
+Persistent=false
+
+[Install]
+WantedBy=timers.target

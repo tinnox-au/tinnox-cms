@@ -1,0 +1,34 @@
+# The kiosk takes no key presses (infra/player-image/README.md section 14.8). On the Pi on
+# 3 December 2026 a USB keyboard opened a new tab or window over the player (Ctrl+T, Ctrl+N), which
+# stayed until the browser was restarted. Every input device that has keys (keyboards, barcode
+# scanners, a keyboard's media and system keys, HDMI-CEC remote controls, and a device that is a
+# mouse, touch screen or tablet with keys on the same node) is shut off, in three ways:
+#
+# - LIBINPUT_IGNORE_DEVICE: labwc never opens it, so no key reaches the compositor or Chromium.
+# - The kernel's inhibit (ATTR{inhibited} of the input device, Linux 5.11): the kernel delivers
+#   its events to nobody, so neither the text console's own keyboard handler (Ctrl+Alt+Del, Alt+F2
+#   to another virtual terminal, whenever the compositor does not hold tty1) nor anything else
+#   that reads the device sees a key.
+# - No power-switch tag (which 70-power-switch.rules gives every device with keys): logind does
+#   not watch it, so a keyboard's or a TV remote's Power, Sleep or Reboot key does nothing.
+#
+# The board's own power button (/devices/platform/pwr_button) follows the build switch
+# tinnox.power_button (README.md 14.8). With poweroff (the test build) the DEVPATH line below
+# excepts it after libinput's mark, so logind still watches it and powers the device off when it
+# is pressed. With ignore (the field build) the build deletes that line, so the button is shut
+# off like every other device with keys. Mice and touch screens
+# with no keys on their node keep working; a node with both loses its pointer too. Applied when a
+# device is added, so a keyboard plugged in later is shut off too; before udev has applied it at
+# boot, the kernel's handler is live (README.md 14.8).
+#
+# The build switch tinnox.kiosk_keys: y leaves this file out (a product with a keyboard or a
+# barcode scanner; the field build refuses it); that is the owner's decision. The build compares
+# every line below with its expected text (postbuild10-check-variant).
+ACTION=="remove", GOTO="tinnox_kiosk_no_keys_end"
+SUBSYSTEM!="input", GOTO="tinnox_kiosk_no_keys_end"
+ENV{ID_INPUT_KEY}!="1", ENV{ID_INPUT_KEYBOARD}!="1", GOTO="tinnox_kiosk_no_keys_end"
+KERNEL=="event*", ENV{LIBINPUT_IGNORE_DEVICE}="1"
+DEVPATH=="/devices/platform/pwr_button/*", GOTO="tinnox_kiosk_no_keys_end"
+KERNEL=="event*", TAG-="power-switch"
+KERNEL=="input*", ATTR{inhibited}="1"
+LABEL="tinnox_kiosk_no_keys_end"

@@ -10,8 +10,13 @@
 #   publishes no image. The test build gets a key made in the job whose private half is deleted
 #   before the build, so nobody can log in to it. No secret, no variable and no write
 #   permission, so a pull request from a fork runs the same and reaches nothing.
-#   Step 11 adds the supervisor (apps/player-supervisor/) and the player's device bundle to the
-#   paths below when they enter the image.
+#   Since step 11 the images carry the supervisor (apps/player-supervisor/) and the player's
+#   device build (apps/player-web/), which build.sh builds first with the repository's own
+#   toolchain: the jobs that build install the newest Node 22 (.nvmrc names the major version
+#   only) and run `npm ci --ignore-scripts` (the lockfile decides every package version; no
+#   install script runs), and a change to those apps, the packages they import (packages/contracts
+#   is the API's contract too, so an API contract change also builds the images) or the lockfile
+#   starts the check too.
 # - Actions > Player image > Run workflow runs the same check on any branch, and publishes nothing.
 # - A tag player-image-v<version> (the owner's to push) builds the field image, and the test
 #   image only when the variable PLAYER_IMAGE_TEST_PUBKEY of the deployment environment
@@ -36,6 +41,19 @@ on:
     paths:
       - 'infra/player-image/**'
       - '.github/workflows/player-image.yml'
+      # What the image carries since step 11 (infra/player-image/README.md, section 17), and
+      # what the player and the supervisor import or are built with.
+      - 'apps/player-supervisor/**'
+      - 'apps/player-web/**'
+      - 'packages/player-state/**'
+      - 'packages/contracts/**'
+      - 'packages/domain/**'
+      - 'packages/app-render/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.nvmrc'
+      - 'tsconfig.base.json'
+      - 'tsconfig.web.json'
   push:
     tags:
       - 'player-image-v*'
@@ -61,6 +79,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The supervisor and the device player are built from this checkout (build-device-app.sh).
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Build, check and package both images
         run: infra/player-image/ci.sh check
         env:
@@ -97,6 +120,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # No cache restored from other runs into the job that builds a release.
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       # ci.sh refuses a tag that is not on the checked-out commit, a commit not on origin/main
       # and a changed tree.
       - name: Build, check and package the images

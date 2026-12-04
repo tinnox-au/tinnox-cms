@@ -2,3 +2,8 @@
 # removes the XKB server keys, among them Ctrl+Alt+F1 to F12, which switch virtual terminals:
 # a USB keyboard then cannot move the screen away from the kiosk that way.
 XKB_DEFAULT_OPTIONS=srvrkeys:none
+# No pointer drawn (README.md section 14.9): every cursor of the theme tinnox-none is one
+# transparent pixel. Mice and touch screens still work. The build switch tinnox.kiosk_pointer: y
+# removes these two lines and the theme.
+XCURSOR_PATH=/usr/share/tinnox/cursors
+XCURSOR_THEME=tinnox-none

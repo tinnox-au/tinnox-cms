@@ -1,0 +1,59 @@
+#!/bin/sh
+# Run by tinnox-wifi-backstop.service, for as long as the device runs. README.md section 15.1.
+#
+# NetworkManager blocks a Wi-Fi profile from connecting by itself when an attempt ends in
+# "no-secrets", and lifts the block only when a secret agent registers, which never happens on a
+# sign. nm-known-profiles and 50-tinnox-connect-forever.conf keep an association timeout from
+# getting there, but not a disconnect during the four-way handshake: NetworkManager 1.52 then
+# always asks for a new password (handle_8021x_or_psk_auth_fail), also on a device that was
+# connected. An access point restarting, a weak signal, or anyone in radio range (a network of the
+# same name with another password, or a deauthentication frame at the right moment) can cause it,
+# with the right password stored. The block does not hold a connection brought up on request.
+#
+# So: when wlan0 has been disconnected at every check for two minutes while a stored Wi-Fi profile
+# is set to connect by itself, bring those profiles up, highest autoconnect priority first, until
+# one connects. After a round in which none connected (the network is away), the next round waits
+# twice as long, up to 32 minutes; a connection sets it back to two minutes.
+#
+# Prints a profile's uuid only, never its name.
+set -u
+
+interval=30 # seconds between checks
+needed=4    # checks in a row before a round: 4 x 30 s = 2 minutes
+max=64      # 32 minutes
+
+# The uuids of the stored Wi-Fi profiles that connect by themselves, highest priority first.
+profiles() {
+   nmcli -t -f UUID,TYPE,AUTOCONNECT,AUTOCONNECT-PRIORITY connection show 2> /dev/null |
+      awk -F: '$2 == "802-11-wireless" && $3 == "yes" { print $4, $1 }' | sort -rn |
+      cut -d' ' -f2 | grep -Ex '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
+}
+
+# 30 is NetworkManager's "disconnected": not "unavailable" (no radio) nor any state of an attempt.
+disconnected() {
+   [ "$(nmcli -t -g GENERAL.STATE device show wlan0 2> /dev/null | cut -d' ' -f1)" = 30 ]
+}
+
+count=0
+wait=$needed
+while :; do
+   sleep "$interval"
+   if disconnected && [ -n "$(profiles)" ]; then count=$((count + 1)); else count=0; fi
+   [ "$count" -ge "$wait" ] || continue
+   count=0
+   connected=''
+   for uuid in $(profiles); do
+      echo "wifi-backstop: wlan0 disconnected for $((wait * interval / 60)) minutes; bringing up the profile $uuid"
+      if nmcli --wait 90 connection up uuid "$uuid" ifname wlan0 > /dev/null 2>&1; then
+         echo "wifi-backstop: $uuid connected"
+         connected=yes
+         break
+      fi
+      echo "wifi-backstop: $uuid did not connect"
+   done
+   if [ -n "$connected" ]; then
+      wait=$needed
+   elif [ "$wait" -lt "$max" ]; then
+      wait=$((wait * 2))
+   fi
+done

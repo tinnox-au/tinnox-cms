@@ -1,0 +1,36 @@
+[Unit]
+Description=TINNOX: bring a Wi-Fi profile that NetworkManager has blocked up again
+Documentation=file:/usr/libexec/tinnox/wifi-backstop
+# README.md section 15.1. A shell loop that asks NetworkManager every 30 s (nmcli) and does
+# nothing while Wi-Fi is connected, or on a device with no Wi-Fi profile (the field build until
+# step 14). Root, because NetworkManager lets root bring any profile up; it reaches nothing but
+# the system bus.
+After=NetworkManager.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/tinnox/wifi-backstop
+Restart=always
+RestartSec=30
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

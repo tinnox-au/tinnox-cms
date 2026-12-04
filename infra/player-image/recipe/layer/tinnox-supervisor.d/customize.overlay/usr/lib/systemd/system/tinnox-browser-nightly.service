@@ -1,0 +1,7 @@
+[Unit]
+Description=TINNOX kiosk: the nightly browser restart
+Documentation=file:/usr/libexec/tinnox/browser-nightly-restart
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tinnox/browser-nightly-restart

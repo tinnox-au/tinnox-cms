@@ -153,12 +153,16 @@ export interface Guard {
   readonly title: string;
 }
 
+/** How "acceptedBy" begins for a residual recorded but not yet accepted; it then has no "acceptedOn". */
+export const PENDING_ACCEPTANCE = "Pending the owner's acceptance";
+
 export interface Residual {
   /** Ids the source line carries: finding ids, or a decision, card or rule name. */
   readonly findings: readonly string[];
   readonly reason: string;
   readonly owner: string;
   readonly acceptedBy: string;
+  /** The day it was accepted; '' while acceptedBy begins with PENDING_ACCEPTANCE. */
   readonly acceptedOn: string;
   /** path:line of the record that accepts it, or of a comment carrying its id where it lives */
   readonly source: string;
@@ -319,9 +323,22 @@ export function readRegister(json: unknown): { register: Register; findings: str
       );
       return;
     }
-    const missing = ['reason', 'owner', 'acceptedBy', 'acceptedOn', 'source'].filter(
-      (name) => text(entry, name) === undefined,
-    );
+    // A residual recorded for the owner's decision says so in acceptedBy and has no acceptedOn
+    // yet: a day there would read as an acceptance that did not happen.
+    const pending = text(entry, 'acceptedBy')?.startsWith(PENDING_ACCEPTANCE) === true;
+    if (pending && field(entry, 'acceptedOn') !== undefined) {
+      at(
+        label,
+        `has "acceptedOn" while "acceptedBy" says "${PENDING_ACCEPTANCE}": leave "acceptedOn" out until the owner accepts it, then give that day and who accepted it`,
+      );
+    }
+    const missing = [
+      'reason',
+      'owner',
+      'acceptedBy',
+      ...(pending ? [] : ['acceptedOn']),
+      'source',
+    ].filter((name) => text(entry, name) === undefined);
     if (missing.length > 0) {
       at(
         label,

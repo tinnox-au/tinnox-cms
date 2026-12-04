@@ -19,6 +19,41 @@
 # X-Env-Var-player_url-Required: y
 # X-Env-Var-player_url-Valid: regex:^(https://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?|http://(127\.0\.0\.1|\[::1\]))(:[0-9]{1,5})?(/[A-Za-z0-9._~%/-]*)?$
 # X-Env-Var-player_url-Set: y
+#
+# X-Env-Var-kiosk_keys: n
+# X-Env-Var-kiosk_keys-Desc: Whether key presses reach the kiosk. With n
+#  (the default) every input device with keys (keyboard, barcode scanner,
+#  media or system keys, HDMI-CEC remote, a pointer with keys) is shut
+#  off by a udev rule: ignored by libinput, inhibited in the kernel and
+#  not watched by logind (README.md section 14.8); mice and touch screens
+#  without keys still work. y is for a product that needs a keyboard or a
+#  scanner, the owner's decision; the field build refuses it.
+# X-Env-Var-kiosk_keys-Required: n
+# X-Env-Var-kiosk_keys-Valid: bool
+# X-Env-Var-kiosk_keys-Set: y
+#
+# X-Env-Var-power_button:
+# X-Env-Var-power_button-Desc: What the board's own power button does:
+#  poweroff (logind powers the device off cleanly) or ignore (logind
+#  ignores its short and long press, and with kiosk_keys n the udev rule
+#  also takes it off logind's list and inhibits it in the kernel, as every
+#  other device with keys). Set by each build: ignore on the field build,
+#  which refuses poweroff, and poweroff on the test build (README.md
+#  section 14.8). Holding the button still forces the firmware's hard
+#  power-off.
+# X-Env-Var-power_button-Required: y
+# X-Env-Var-power_button-Valid: keywords:poweroff,ignore
+# X-Env-Var-power_button-Set: y
+#
+# X-Env-Var-kiosk_pointer: n
+# X-Env-Var-kiosk_pointer-Desc: Whether a pointer is drawn on the kiosk.
+#  With n (the default) the compositor and Chromium use a cursor theme
+#  whose every cursor is transparent (README.md section 14.9), so moving
+#  a mouse shows nothing; mouse and touch input still work. y is for a
+#  product that needs a visible pointer: the owner's decision.
+# X-Env-Var-kiosk_pointer-Required: n
+# X-Env-Var-kiosk_pointer-Valid: bool
+# X-Env-Var-kiosk_pointer-Set: y
 # METAEND
 ---
 mmdebstrap:
@@ -32,12 +67,14 @@ mmdebstrap:
     # (Liberation Sans is metric-compatible) and Liberation Mono.
     - fonts-dejavu-core
     - fonts-liberation
+    # kiosk-browser asks the supervisor's health check before Chromium starts (step 11).
+    - wget
   customize-hooks:
     # The kiosk user: a system account with no password (`!`), no login shell, no sudo, no
     # SSH key and no supplementary group. Its device access is the seat's: logind gives the
     # user of the active session on seat0 access to the display, GPU and input device nodes
     # (ACLs on the nodes udev tags uaccess) while that session is active. Its home is on
-    # /data, where systemd-tmpfiles makes it at every boot (tinnox-kiosk.conf).
+    # /data, made below and by tinnox-data-dirs.service at every boot (data-dirs.d/tinnox-kiosk.conf).
     - chroot "$1" useradd --system --user-group --home-dir /data/kiosk --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX kiosk session' kiosk
     # The one configuration file: the player address, on /data so that it survives a
     # read-only root (step 4) and step 14 can write it at first boot. The data partition is
@@ -45,6 +82,72 @@ mmdebstrap:
     - install -d -m 0755 "$1/data/tinnox"
     - printf '%s\n' '# The address the kiosk opens (infra/player-image/README.md, section 14).' "TINNOX_PLAYER_URL=$IGconf_tinnox_player_url" > "$1/data/tinnox/player.conf"
     - chmod 0644 "$1/data/tinnox/player.conf"
+    # Its home on /data, so that it is on the data partition at the first boot;
+    # tinnox-data-dirs.service makes it again on the mounted /data at every boot (README.md 14).
+    - chroot "$1" install -d -m 0700 -o kiosk -g kiosk /data/kiosk
+    # No key presses reach the kiosk unless kiosk_keys is y (README.md section 14.8).
+    - |-
+      if igconf isy tinnox_kiosk_keys; then
+        rm -f "$1/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules"
+      fi
+    # The board's own power button (README.md section 14.8): with power_button ignore, logind ignores
+    # the Power key's short press as it already ignores its long press, and the rule above (when it
+    # is there) no longer excepts the button, so it is shut off like every other device with keys.
+    - |-
+      if [ "$IGconf_tinnox_power_button" = ignore ]; then
+        sed -i 's/^HandlePowerKey=poweroff$/HandlePowerKey=ignore/' "$1/usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf"
+        rule="$1/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules"
+        if [ -e "$rule" ]; then
+          sed -i '/^DEVPATH=="\/devices\/platform\/pwr_button\/\*", GOTO="tinnox_kiosk_no_keys_end"$/d' "$rule"
+        fi
+      fi
+    # Ctrl+Alt+Del never restarts a sign, on either build and whatever kiosk_keys says (README.md
+    # section 14.8): the target systemd starts for it is masked, and so is the burst of seven
+    # presses (system.conf.d/50-tinnox-kiosk.conf). The kernel's handler still sends the signal
+    # whenever a keyboard reaches it.
+    - ln -sfn /dev/null "$1/etc/systemd/system/ctrl-alt-del.target"
+    # The Wi-Fi backstop (README.md section 15.1): a profile that NetworkManager has blocked is
+    # brought up again.
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-wifi-backstop
+    # No pointer is drawn unless kiosk_pointer is y (README.md section 14.9): the cursor theme
+    # tinnox-none, every cursor of which is one transparent pixel, for labwc (its environment
+    # file) and Chromium (a drop-in of tinnox-browser.service). Pointer and touch input still work.
+    # The one image is written here; every cursor name a client or the compositor asks for is a
+    # link to it, so no name falls back to a visible cursor.
+    - |-
+      theme="$1/usr/share/tinnox/cursors/tinnox-none"
+      if igconf isy tinnox_kiosk_pointer; then
+        rm -rf "$1/usr/share/tinnox/cursors" "$1/usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-no-pointer.conf"
+        sed -i '/^XCURSOR_/d' "$1/usr/share/tinnox/labwc/environment"
+      else
+        install -d -m 0755 "$theme/cursors"
+        # An Xcursor file: the header (magic, header size, version, one entry), the table of
+        # contents (an image of nominal size 24 at byte 28), and the image (1 x 1, hot spot 0,0,
+        # one ARGB pixel of 0: fully transparent).
+        python3 -c '
+      import struct, sys
+      image = struct.pack("<9I", 36, 0xFFFD0002, 24, 1, 1, 1, 0, 0, 0) + struct.pack("<I", 0)
+      head = b"Xcur" + struct.pack("<3I", 16, 0x10000, 1) + struct.pack("<3I", 0xFFFD0002, 24, 28)
+      open(sys.argv[1], "wb").write(head + image)
+      ' "$theme/cursors/default"
+        chmod 0644 "$theme/cursors/default"
+        # The names of the cursor-shape protocol (CSS) and the older X names labwc, wlroots and
+        # Chromium use.
+        for name in left_ptr arrow top_left_arrow context-menu help question_arrow whats_this \
+          pointer hand hand1 hand2 pointing_hand progress left_ptr_watch half-busy wait watch \
+          cell plus crosshair cross tcross text xterm ibeam vertical-text alias link dnd-link \
+          copy dnd-copy move dnd-move fleur no-drop dnd-none not-allowed forbidden crossed_circle \
+          circle grab openhand grabbing closedhand dnd-ask all-scroll all-resize size_all \
+          e-resize right_side n-resize top_side ne-resize top_right_corner nw-resize \
+          top_left_corner s-resize bottom_side se-resize bottom_right_corner sw-resize \
+          bottom_left_corner w-resize left_side ew-resize sb_h_double_arrow h_double_arrow \
+          size_hor ns-resize sb_v_double_arrow v_double_arrow size_ver nesw-resize size_bdiag \
+          fd_double_arrow nwse-resize size_fdiag bd_double_arrow col-resize split_h \
+          row-resize split_v zoom-in zoom-out pirate X_cursor x-cursor right_ptr center_ptr \
+          draft_large draft_small; do
+          ln -sfn default "$theme/cursors/$name"
+        done
+      fi
     - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-compositor
     # tty1 is the kiosk's. A login prompt there (which nobody can use: no account has a
     # password) would be a second start job for the same terminal at boot, which the

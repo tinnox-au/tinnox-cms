@@ -103,6 +103,40 @@ logind=$fs/usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf
 if ! grep -qx 'NAutoVTs=0' "$logind" || ! grep -qx 'ReserveVT=0' "$logind"; then
    fail "logind may start login prompts on other virtual terminals (NAutoVTs, ReserveVT)"
 fi
+# No key restarts, suspends or hibernates a sign through logind, and only the Power key (the
+# board's button, with kiosk_keys n) powers it off, and only when power_button is poweroff: the
+# test build. The field build ignores the board's button (README.md section 14.8; decision of 4
+# December 2026, delegated by the owner): a field sign switched off by one press stays dark until
+# someone visits. No other logind configuration may set these: another drop-in in any folder, or
+# logind.conf itself.
+case ${IGconf_tinnox_power_button:-} in
+   poweroff | ignore) ;;
+   *) fail "power_button is '${IGconf_tinnox_power_button:-}', not poweroff or ignore" ;;
+esac
+[[ $IGconf_tinnox_variant != field || $IGconf_tinnox_power_button == ignore ]] ||
+   fail "power_button is $IGconf_tinnox_power_button; the board's power button must not power a field device off"
+for line in "HandlePowerKey=$IGconf_tinnox_power_button" HandlePowerKeyLongPress=ignore HandleRebootKey=ignore HandleRebootKeyLongPress=ignore \
+   HandleSuspendKey=ignore HandleSuspendKeyLongPress=ignore HandleHibernateKey=ignore HandleHibernateKeyLongPress=ignore; do
+   grep -qx "$line" "$logind" || fail "logind's drop-in lacks $line"
+done
+other=$(grep -lsE '^[[:space:]]*(NAutoVTs|ReserveVT|Handle[A-Za-z]*Key[A-Za-z]*)[[:space:]]*=' "$fs/etc/systemd/logind.conf" \
+   "$fs"/etc/systemd/logind.conf.d/* "$fs"/run/systemd/logind.conf.d/* "$fs"/usr/local/lib/systemd/logind.conf.d/* \
+   "$fs"/usr/lib/systemd/logind.conf.d/* | grep -vxF "$logind" || true)
+[[ -z $other ]] || fail "another logind configuration sets the virtual terminals or the keys: ${other//$fs/}"
+for dir in etc/systemd run/systemd usr/local/lib/systemd; do
+   [[ ! -e $fs/$dir/logind.conf.d/50-tinnox-kiosk.conf ]] || fail "/$dir/logind.conf.d/50-tinnox-kiosk.conf hides the kiosk's logind drop-in"
+done
+# Ctrl+Alt+Del restarts nothing (14.8): its target is masked and the burst of presses does nothing.
+[[ $(readlink "$fs/etc/systemd/system/ctrl-alt-del.target" || true) == /dev/null ]] || fail "ctrl-alt-del.target is not masked"
+grep -qx 'CtrlAltDelBurstAction=none' "$fs/usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" ||
+   fail "seven presses of Ctrl+Alt+Del would restart the device (CtrlAltDelBurstAction)"
+burst=$(grep -lsE '^[[:space:]]*CtrlAltDelBurstAction[[:space:]]*=' "$fs/etc/systemd/system.conf" "$fs"/etc/systemd/system.conf.d/* \
+   "$fs"/usr/lib/systemd/system.conf.d/* | grep -vxF "$fs/usr/lib/systemd/system.conf.d/50-tinnox-kiosk.conf" || true)
+[[ -z $burst ]] || fail "another systemd configuration sets CtrlAltDelBurstAction: ${burst//$fs/}"
+# The compositor brings tty1 forward before it starts (14.8).
+if ! grep -qx 'ExecStartPre=-+/usr/bin/chvt 1' "$fs/usr/lib/systemd/system/tinnox-compositor.service" || [[ ! -x $fs/usr/bin/chvt ]]; then
+   fail "tinnox-compositor.service does not bring tty1 forward (chvt 1)"
+fi
 grep -qx 'XKB_DEFAULT_OPTIONS=srvrkeys:none' "$fs/usr/share/tinnox/labwc/environment" ||
    fail "labwc keeps the Ctrl+Alt+F1 to F12 virtual terminal switch"
 default=$(readlink "$fs/etc/systemd/system/default.target" || readlink "$fs/usr/lib/systemd/system/default.target" || true)
@@ -114,15 +148,22 @@ if [[ $(grep -c '^TINNOX_PLAYER_URL=' "$fs/data/tinnox/player.conf" || true) != 
 fi
 # Chromium's managed and recommended policies (H1 and M1 of the step 3 review). Chromium
 # ignores a file that is not valid JSON, so every file is parsed; tinnox-kiosk.json must set
-# each key below to exactly its value, and no other file may set any of them.
-python3 - "$fs/etc/chromium/policies" << 'EOF' || fail "Chromium's policy is not as required (above)"
+# each key below to exactly its value, and no other file may set any of them. With step 11's
+# address allowlist (README.md 17.5) the blocklist ends with "*" and the allowlist is exactly the
+# supervisor's origin and data: (the "not set up" page); without it there is no allowlist.
+allowlist=''
+if igconf isy tinnox_url_allowlist 2> /dev/null; then
+   allowlist=yes
+fi
+python3 - "$fs/etc/chromium/policies" "$allowlist" << 'EOF' || fail "Chromium's policy is not as required (above)"
 import json, os, sys
-root = sys.argv[1]
+root, api = sys.argv[1], sys.argv[2]
+blocked = ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*",
+           "devtools://*", "view-source:*"]
 want = {
     "RemoteDebuggingAllowed": False,
     "DeveloperToolsAvailability": 2,
-    "URLBlocklist": ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*",
-                     "devtools://*", "view-source:*"],
+    "URLBlocklist": blocked + ["*"] if api else blocked,
     "AllowFileSelectionDialogs": False,
     "PrintingEnabled": False,
     "DownloadRestrictions": 3,
@@ -141,7 +182,11 @@ want = {
     "DnsOverHttpsMode": "off",
     "BackgroundModeEnabled": False,
 }
+if api:
+    want["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"]
 ours = os.path.join(root, "managed", "tinnox-kiosk.json")
+# Without the allowlist no file may set one (it would only open more, with nothing blocked).
+never = set() if api else {"URLAllowlist"}
 bad = []
 for kind in ("managed", "recommended"):
     folder = os.path.join(root, kind)
@@ -161,8 +206,10 @@ for kind in ("managed", "recommended"):
                     bad.append(f"{name} lacks {key}")
                 elif policy[key] != value or type(policy[key]) is not type(value):
                     bad.append(f"{name} sets {key} to {policy[key]!r}, not {value!r}")
+            for key in sorted(set(policy) & never):
+                bad.append(f"{name} sets {key}")
         else:
-            for key in sorted(set(policy) & set(want)):
+            for key in sorted(set(policy) & (set(want) | never | {"URLAllowlist"})):
                 bad.append(f"/etc/chromium/policies/{kind}/{name} also sets {key}")
 if not os.path.isfile(ours):
     bad.append("no /etc/chromium/policies/managed/tinnox-kiosk.json")
@@ -184,6 +231,145 @@ debug=$(grep -rlsE -- 'remote-debugging-(port|pipe|address)' \
    "$fs/etc" "$fs/usr/bin/chromium" "$fs/usr/lib/systemd" "$fs/usr/libexec" "$fs/usr/local" \
    "$fs/usr/share/tinnox" "$fs/data" || true)
 [[ -z $debug ]] || fail "something gives Chromium a remote debugging port: ${debug//$fs/}"
+
+# Both builds: every directory under /data that a unit needs is made by tinnox-data-dirs.service on
+# the mounted /data at every boot (README.md section 14.8), and the units that use them require it.
+# Never by systemd-tmpfiles-setup.service: it can run before /data is mounted, as on the Pi's first
+# boot on 3 December 2026, and make the directory on the root under the mount point.
+dirs_unit=$fs/usr/lib/systemd/system/tinnox-data-dirs.service
+[[ -f $dirs_unit ]] || fail "no tinnox-data-dirs.service"
+for line in 'RequiresMountsFor=/data' 'ExecStartPre=/usr/bin/mountpoint -q /data' \
+   "ExecStart=/bin/sh -c 'exec /usr/bin/systemd-tmpfiles --create /usr/lib/tinnox/data-dirs.d/*.conf'"; do
+   grep -qxF -- "$line" "$dirs_unit" || fail "tinnox-data-dirs.service lacks $line"
+done
+early=$(grep -rlsE '^[^#]*[[:space:]]/data([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" || true)
+[[ -z $early ]] || fail "systemd-tmpfiles-setup would make something under /data, perhaps before it is mounted: ${early//$fs/}"
+declare -A data_needs=([tinnox-compositor]='/data/kiosk /data/tinnox' [tinnox-browser]='/data/kiosk /data/tinnox')
+[[ ! -f $fs/usr/lib/systemd/system/tinnox-supervisor.service ]] ||
+   data_needs[tinnox-supervisor]='/data/supervisor /data/log/supervisor'
+[[ ! -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]] ||
+   data_needs[tinnox-journal-and-clock]='/data/log/journal /data/system/timesync'
+for unit in "${!data_needs[@]}"; do
+   for d in ${data_needs[$unit]}; do
+      grep -qsE "^d $d [0-7]{4} [a-z-]+ [a-z-]+ -\$" "$fs"/usr/lib/tinnox/data-dirs.d/*.conf ||
+         fail "/usr/lib/tinnox/data-dirs.d does not make $d (for $unit)"
+   done
+   [[ $unit == tinnox-journal-and-clock ]] && continue
+   file=$fs/usr/lib/systemd/system/$unit.service
+   if ! grep -qx 'Wants=tinnox-data-dirs.service' "$file" || ! grep -qx 'After=tinnox-data-dirs.service' "$file" ||
+      ! grep -qE '^RequiresMountsFor=/data( |$)' "$file"; then
+      fail "$unit.service does not want and follow tinnox-data-dirs.service with RequiresMountsFor=/data"
+   fi
+done
+# Wanted, never required (README.md section 14.8): a failed tmpfiles line must not stop the units
+# that use /data, nor the journal's bind mount (/etc/fstab is checked by the inspection, since it
+# is written after this hook).
+hard=$(grep -lsE '^(Requires|BindsTo|Requisite)=.*tinnox-data-dirs' "$fs"/usr/lib/systemd/system/*.service \
+   "$fs"/usr/lib/systemd/system/*.d/*.conf "$fs"/etc/systemd/system/*.service "$fs"/etc/systemd/system/*.d/*.conf || true)
+[[ -z $hard ]] || fail "a unit requires tinnox-data-dirs.service, so that one failed line would stop it: ${hard//$fs/}"
+[[ $(stat -c '%u %a' "$fs/data/kiosk") == "$(chroot "$fs" id -u kiosk) 700" ]] || fail "/data/kiosk is not in the image as the kiosk user's, mode 0700"
+
+# Both builds: no key presses reach the kiosk unless kiosk_keys is y (README.md section 14.8); the
+# field build has them off. With n the rule's lines are exactly these, in this order, and nothing
+# else can undo them: no other rule in any of udev's folders sets LIBINPUT_IGNORE_DEVICE or an
+# input device's inhibit, or tags a device power-switch (systemd's 70-power-switch.rules, applied
+# before ours, excepted), and no file of the same name in another folder hides it.
+keys_rule=$fs/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules
+if igconf isy tinnox_kiosk_keys; then
+   [[ $IGconf_tinnox_variant != field ]] || fail "kiosk_keys is y; the field build takes no key presses"
+   [[ ! -e $keys_rule ]] || fail "kiosk_keys is y but the rule that ignores keyboards is there"
+else
+   # The board's power button is excepted (still watched by logind) only when power_button is
+   # poweroff; with ignore it is shut off like every other device with keys.
+   button='
+DEVPATH=="/devices/platform/pwr_button/*", GOTO="tinnox_kiosk_no_keys_end"'
+   [[ $IGconf_tinnox_power_button == poweroff ]] || button=''
+   expected='ACTION=="remove", GOTO="tinnox_kiosk_no_keys_end"
+SUBSYSTEM!="input", GOTO="tinnox_kiosk_no_keys_end"
+ENV{ID_INPUT_KEY}!="1", ENV{ID_INPUT_KEYBOARD}!="1", GOTO="tinnox_kiosk_no_keys_end"
+KERNEL=="event*", ENV{LIBINPUT_IGNORE_DEVICE}="1"'"$button"'
+KERNEL=="event*", TAG-="power-switch"
+KERNEL=="input*", ATTR{inhibited}="1"
+LABEL="tinnox_kiosk_no_keys_end"'
+   if [[ $IGconf_tinnox_variant == field ]] && grep -Evs '^[[:space:]]*#' "$keys_rule" | grep -q 'pwr_button'; then
+      fail "90-tinnox-kiosk-no-keys.rules excepts the board's power button, so logind would power a field device off"
+   fi
+   [[ $(grep -Ev '^[[:space:]]*(#|$)' "$keys_rule" 2> /dev/null || true) == "$expected" ]] ||
+      fail "kiosk_keys is n but 90-tinnox-kiosk-no-keys.rules is not exactly the rule that shuts keyboards off"
+   for dir in etc/udev run/udev usr/local/lib/udev; do
+      [[ ! -e $fs/$dir/rules.d/90-tinnox-kiosk-no-keys.rules ]] || fail "/$dir/rules.d/90-tinnox-kiosk-no-keys.rules hides the rule that shuts keyboards off"
+   done
+   undo=$(grep -lsE 'LIBINPUT_IGNORE_DEVICE|inhibited|power-switch' "$fs"/etc/udev/rules.d/* "$fs"/run/udev/rules.d/* \
+      "$fs"/usr/local/lib/udev/rules.d/* "$fs"/usr/lib/udev/rules.d/* |
+      grep -vxF -e "$keys_rule" -e "$fs/usr/lib/udev/rules.d/70-power-switch.rules" || true)
+   [[ -z $undo ]] || fail "another udev rule touches what shuts keyboards off: ${undo//$fs/}"
+fi
+
+# Both builds: no pointer is drawn unless kiosk_pointer is y (README.md section 14.9). With n,
+# labwc's environment and Chromium's unit name the theme tinnox-none, which inherits nothing,
+# and every cursor in it is a link to the one transparent image (16 + 12 + 36 + 4 bytes, its
+# pixel 0). Not seen: a cursor drawn by a client that ignores XCURSOR_* and the compositor's shapes.
+cursors=$fs/usr/share/tinnox/cursors/tinnox-none
+labwc_env=$fs/usr/share/tinnox/labwc/environment
+no_pointer=$fs/usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-no-pointer.conf
+if igconf isy tinnox_kiosk_pointer; then
+   if [[ -e $cursors || -e $no_pointer ]] || grep -q '^XCURSOR_' "$labwc_env"; then
+      fail "kiosk_pointer is y but the invisible cursor theme is still set up"
+   fi
+else
+   if ! grep -qx 'XCURSOR_THEME=tinnox-none' "$labwc_env" || ! grep -qx 'XCURSOR_PATH=/usr/share/tinnox/cursors' "$labwc_env" ||
+      ! grep -qx 'Environment=XCURSOR_PATH=/usr/share/tinnox/cursors XCURSOR_THEME=tinnox-none' "$no_pointer"; then
+      fail "kiosk_pointer is n but labwc or Chromium does not use the cursor theme tinnox-none"
+   fi
+   grep -q '^Inherits' "$cursors/index.theme" && fail "the cursor theme tinnox-none inherits another theme"
+   [[ $(od -An -tx1 -v "$cursors/cursors/default" | tr -d ' \n') == 586375721000000000000100010000000200fdff180000001c000000240000000200fdff1800000001000000010000000100000000000000000000000000000000000000 ]] ||
+      fail "the cursor image of tinnox-none is not one transparent pixel"
+   for name in left_ptr default pointer text grab move not-allowed; do
+      [[ $(readlink "$cursors/cursors/$name" || true) == default || $name == default ]] ||
+         fail "the cursor theme tinnox-none lacks $name"
+   done
+   others=$(find "$cursors/cursors" -mindepth 1 ! -name default ! -lname default)
+   [[ -z $others ]] || fail "the cursor theme tinnox-none holds another image: ${others//$fs/}"
+   # Nothing names another theme: one XCURSOR_ line of each in labwc's environment, and no other
+   # drop-in of the browser or the compositor sets XCURSOR_ (nor one of the same name hides ours).
+   [[ $(grep -c '^XCURSOR_' "$labwc_env") == 2 ]] || fail "labwc's environment sets XCURSOR_ more than once"
+   for dir in etc/systemd/system run/systemd/system usr/local/lib/systemd/system; do
+      [[ ! -e $fs/$dir/tinnox-browser.service.d/50-tinnox-no-pointer.conf ]] || fail "/$dir/tinnox-browser.service.d/50-tinnox-no-pointer.conf hides the browser's cursor theme"
+   done
+   cursor_undo=$(grep -lsE 'XCURSOR_' "$fs"/{etc,usr/lib,usr/local/lib}/systemd/system/tinnox-{browser,compositor}.service.d/* |
+      grep -vxF "$no_pointer" || true)
+   [[ -z $cursor_undo ]] || fail "another drop-in of the kiosk units sets XCURSOR_: ${cursor_undo//$fs/}"
+fi
+
+# Both builds: every network profile keeps trying for ever (README.md section 15): NetworkManager's
+# drop-in sets the defaults, and nm-known-profiles runs before NetworkManager starts.
+nm_conf=$fs/usr/lib/NetworkManager/conf.d/50-tinnox-connect-forever.conf
+if ! grep -qx 'autoconnect-retries-default=0' "$nm_conf" || ! grep -qx 'connection.auth-retries=0' "$nm_conf"; then
+   fail "NetworkManager's drop-in does not keep every profile trying for ever"
+fi
+if ! grep -qx 'ExecStartPre=-/usr/libexec/tinnox/nm-known-profiles' \
+   "$fs/usr/lib/systemd/system/NetworkManager.service.d/50-tinnox-known-profiles.conf" ||
+   [[ ! -x $fs/usr/libexec/tinnox/nm-known-profiles ]]; then
+   fail "nm-known-profiles is not run before NetworkManager starts"
+fi
+# Nothing may set the two back: a later drop-in in any of NetworkManager's configuration folders,
+# or a file of the same name in /etc or /run, which hides ours.
+undo=$(grep -lsE '^[[:space:]]*(autoconnect-retries-default|connection\.auth-retries)[[:space:]]*=' \
+   "$fs"/usr/lib/NetworkManager/conf.d/* "$fs"/etc/NetworkManager/conf.d/* "$fs"/run/NetworkManager/conf.d/* \
+   "$fs/etc/NetworkManager/NetworkManager.conf" | grep -vxF "$nm_conf" || true)
+[[ -z $undo ]] || fail "another NetworkManager configuration sets the retries: ${undo//$fs/}"
+for dir in etc run; do
+   [[ ! -e $fs/$dir/NetworkManager/conf.d/50-tinnox-connect-forever.conf ]] || fail "/$dir/NetworkManager/conf.d/50-tinnox-connect-forever.conf hides NetworkManager's retries"
+done
+# And no other drop-in of NetworkManager.service sets ExecStartPre= (an empty one would drop
+# nm-known-profiles), nor hides ours by its name.
+nm_drop=$fs/usr/lib/systemd/system/NetworkManager.service.d/50-tinnox-known-profiles.conf
+pre=$(grep -lsE '^[[:space:]]*ExecStartPre[[:space:]]*=' "$fs"/{etc,run,usr/local/lib,usr/lib}/systemd/system/NetworkManager.service.d/* \
+   "$fs"/{etc,run,usr/local/lib}/systemd/system/NetworkManager.service | grep -vxF "$nm_drop" || true)
+[[ -z $pre ]] || fail "another drop-in of NetworkManager.service sets ExecStartPre=: ${pre//$fs/}"
+# The backstop for a blocked Wi-Fi profile (15.1): enabled, and its script executable.
+[[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-wifi-backstop.service && -x $fs/usr/libexec/tinnox/wifi-backstop ]] ||
+   fail "tinnox-wifi-backstop.service is not enabled, or its script is missing"
 
 # Both builds: the hardening of step 4 (README.md section 16), piece by piece as its switches
 # say. The kernel command line (overlayroot=) is checked by late/preimage90-check-cmdline and
@@ -222,8 +408,6 @@ done
 # locked root account), in a drop-in or a unit anywhere systemd reads one.
 force=$(grep -rlsIF 'SYSTEMD_SULOGIN_FORCE' "$fs/etc/systemd" "$fs/usr/lib/systemd" "$fs/run" || true)
 [[ -z $force ]] || fail "something sets SYSTEMD_SULOGIN_FORCE: ${force//$fs/}"
-# The bind mounts' sources are made before the mounts (16.2).
-[[ -f $fs/usr/lib/systemd/system/tinnox-data-dirs.service ]] || fail "no tinnox-data-dirs.service"
 # Never a machine identity or a random seed in the image: every device flashed from it would
 # share them (README.md 16.2). An empty /etc/machine-id, as rpi-image-gen leaves it, is not a
 # first boot to systemd ("uninitialized" would be, at every boot under the overlay).
@@ -376,10 +560,15 @@ case $IGconf_tinnox_variant in
       # ConditionPathIsReadWrite=) and rpi-image-gen's getty@tty1 drop-in (TTYVTDisallocate=no,
       # for a getty that is masked here anyway). Step 4 added nftables.service (loads the
       # firewall, opens nothing) and tinnox-journal-trim.service (README.md 16.4), and
-      # took the apt and dpkg timers off.
+      # took the apt and dpkg timers off. Step 11 added tinnox-supervisor.service (listens on
+      # 127.0.0.1:7421 only, held by postbuild20-check-supervisor), the two watchdog path units
+      # and the nightly browser restart (README.md 17). The correction round of 4 December 2026
+      # added the Ctrl+Alt+Del mask and tinnox-wifi-backstop.service (README.md 14.8, 15.1: a shell
+      # loop that runs nmcli, opens no socket).
       allowed='apt-daily-upgrade.timer
 apt-daily.timer
 autovt@.service
+ctrl-alt-del.target
 dpkg-db-backup.timer
 console-setup.service.d/readonly.conf
 data.mount.wants/tinnox-grow-data.service
@@ -388,19 +577,24 @@ getty@tty1.service.d/noclear.conf
 rpi-eeprom-update.service
 serial-getty@.service
 graphical.target.wants/tinnox-compositor.service
+multi-user.target.wants/tinnox-supervisor.service
+multi-user.target.wants/tinnox-wifi-backstop.service
 multi-user.target.wants/NetworkManager.service
 multi-user.target.wants/console-setup.service
 multi-user.target.wants/e2scrub_reap.service
 multi-user.target.wants/remote-fs.target
 multi-user.target.wants/wpa_supplicant.service
 network-online.target.wants/NetworkManager-wait-online.service
+paths.target.wants/tinnox-watchdog-browser.path
+paths.target.wants/tinnox-watchdog-reboot.path
 sysinit.target.wants/keyboard-setup.service
 sysinit.target.wants/nftables.service
 sysinit.target.wants/systemd-pstore.service
 sysinit.target.wants/systemd-timesyncd.service
 sysinit.target.wants/tinnox-journal-trim.service
 timers.target.wants/e2scrub_all.timer
-timers.target.wants/fstrim.timer'
+timers.target.wants/fstrim.timer
+timers.target.wants/tinnox-browser-nightly.timer'
       # Also every drop-in under /etc/systemd/system (a drop-in can give a listed unit another
       # command), every unit masked there, and what the user managers start (/etc/systemd/user).
       enabled=$( (cd "$fs/etc/systemd/system" &&
@@ -441,5 +635,16 @@ timers.target.wants/fstrim.timer'
          fail "tinnox-ssh-hostkeys.service is not enabled"
       ;;
 esac
+
+# What the recipe itself installs belongs to root and only root may write it, whatever machine
+# built the image: a CI runner checks the recipe out as its own user and group-writable, and an
+# overlay file copied as it is would be another user's in the image (seen on GitHub's runner on
+# 4 December 2026; build.sh now hands rpi-image-gen a root-owned copy of the recipe).
+foreign=$(find "$fs/usr/lib/tinnox" "$fs/usr/libexec/tinnox" "$fs/usr/share/tinnox" \
+   "$fs/usr/lib/systemd" "$fs/usr/lib/udev/rules.d" "$fs/usr/lib/NetworkManager" \
+   "$fs/usr/lib/sysctl.d" "$fs/usr/lib/tmpfiles.d" "$fs/etc/chromium" "$fs/etc/pam.d" \
+   "$fs/etc/systemd" "$fs/etc/nftables.conf" \
+   \( ! -user 0 -o ! -group 0 -o \( ! -type l -perm /022 \) \) 2> /dev/null | sed "s|^$fs||" | head -5)
+[[ -z $foreign ]] || fail "not root's, or writable by group or others: $foreign"
 
 echo "tinnox: $IGconf_tinnox_variant build checked"

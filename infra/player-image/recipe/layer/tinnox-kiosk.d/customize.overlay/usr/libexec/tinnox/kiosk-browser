@@ -10,12 +10,19 @@
 # goes to the journal and the screen says that the player is not set up; nothing else is
 # opened.
 #
-# Step 11: the address becomes http://127.0.0.1:7421/ (tinnox.player_url in
-# recipe/config/tinnox-common.yaml), and the profile below is deleted before each start.
+# Since step 11 the address is the supervisor's, http://127.0.0.1:7421/ (tinnox.player_url in
+# recipe/config/tinnox-common.yaml; README.md section 17.5). For an address on 127.0.0.1 this
+# waits until the supervisor answers its health check before Chromium starts, and gives Chromium
+# a new, empty profile and cache in RAM (the session's runtime directory): the pairing, the
+# credential and the media are the supervisor's, so the profile holds nothing that must last and
+# nothing of it is written to the card. For an https address (the browser player of phase 1) the
+# profile stays on /data, because the pairing then lives in it.
 set -eu
 
 conf=/data/tinnox/player.conf
+# The profile of an https address (phase 1); an address on 127.0.0.1 gets one in RAM (below).
 profile=/data/kiosk/chromium
+cache=''
 
 log() { # priority (3 error, 6 info), message: to the journal through stderr
   printf '<%s>kiosk-browser: %s\n' "$1" "$2" >&2
@@ -79,6 +86,55 @@ until [ -S "$socket" ] && listening; do
   fi
   sleep 0.1
 done
+
+# The supervisor (step 11). Chromium shows its own error page, and does not try again, when the
+# page's address does not answer, so for an address on 127.0.0.1 it starts only once the
+# supervisor's health check answers 200 twice, a second apart: a supervisor whose stores fail to
+# open listens for a moment before it stops (it listens first), and one answer could come from
+# that moment. After 60 s without that (by the time since boot, which NTP does not move; each
+# check gives up after 2 s, so the last round can end a few seconds later) this exits, systemd
+# starts it again a second later, and the brake below never counts a wait. A page that started and later loses the supervisor keeps
+# running and retries its storage by itself.
+port=''
+case $url in
+  http://127.0.0.1:*)
+    port=${url#http://127.0.0.1:}
+    port=${port%%/*}
+    ;;
+  http://127.0.0.1/*) port=80 ;;
+esac
+if [ -n "$port" ]; then
+  # Decimal, whatever leading zeros the address has.
+  port=$(printf '%s' "$port" | sed 's/^0*\([0-9]\)/\1/')
+  health() {
+    /usr/bin/wget --quiet --no-hsts --no-proxy --tries=1 --timeout=2 --output-document=/dev/null \
+      "http://127.0.0.1:$port/local/health"
+  }
+  uptime_s() { cut -d. -f1 /proc/uptime; }
+  deadline=$(($(uptime_s) + 60))
+  until health && sleep 1 && health; do
+    if [ "$(uptime_s)" -ge "$deadline" ]; then
+      log 3 "the supervisor on 127.0.0.1:$port did not answer its health check for 60 s (is tinnox-supervisor.service running?)"
+      exit 1
+    fi
+    sleep 1
+  done
+  # The profile and the cache in the session's runtime directory, a RAM file system that logind
+  # empties when the session ends (at most 10 % of RAM, logind's default RuntimeDirectorySize):
+  # new at every start, so a profile from before a power cut is never read, and nothing of it
+  # wears the card. The disk cache is capped at 32 MiB. A profile on /data from an https address
+  # is removed once.
+  profile=$XDG_RUNTIME_DIR/chromium
+  cache=$XDG_RUNTIME_DIR/chromium-cache
+  # Chromium keeps its crash-report settings under XDG_CONFIG_HOME and rewrites them at every
+  # start: in RAM too. Only fontconfig's cache stays on /data (~/.cache), written once.
+  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+  export XDG_CONFIG_HOME
+  rm -rf -- "$profile" "$cache" "$XDG_CONFIG_HOME" || log 4 "could not empty $profile; Chromium starts with what is left"
+  if [ -e /data/kiosk/chromium ]; then
+    rm -rf -- /data/kiosk/chromium || log 4 "could not remove /data/kiosk/chromium"
+  fi
+fi
 
 # The crash-loop brake. A run shorter than 60 s counts as a quick exit; after three in a
 # row, wait 30 s before each further start. One run of a minute or more ends it.
@@ -144,4 +200,5 @@ exec /usr/lib/chromium/chromium \
   --hide-crash-restore-bubble \
   --check-for-update-interval=31536000 \
   --user-data-dir="$profile" \
+  ${cache:+"--disk-cache-dir=$cache" --disk-cache-size=33554432} \
   "$url"
