@@ -185,8 +185,8 @@ docker run --rm --privileged --name "$container" \
       echo "== cmdline.txt"
       mtype -i "$image@@$(start 0)" ::cmdline.txt
       # WPA3 (SAE) in the Wi-Fi driver: off on the test build only (README.md section 15).
-      if mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -qx "brcmfmac.feature_disable=0x2000000"; then
-        echo "Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2000000)"
+      if mtype -i "$image@@$(start 0)" ::cmdline.txt | tr -s " " "\n" | grep -qx "brcmfmac.feature_disable=0x2282000"; then
+        echo "Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2282000)"
       else
         echo "Wi-Fi WPA3 (SAE): driver default"
       fi
