@@ -117,7 +117,7 @@ for variant in $variants; do
     TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
     expect test 'present  /usr/sbin/sshd' 'present  /usr/sbin/avahi-daemon' \
       'present  /etc/ssh/sshd_config.d/01pubkey-only.conf' \
-      'Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2000000)'
+      'Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2282000)'
   else
     "$here/build.sh" field
     expect field 'absent   /usr/sbin/sshd' 'absent   /usr/sbin/avahi-daemon' \

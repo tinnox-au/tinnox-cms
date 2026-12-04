@@ -7,8 +7,9 @@
 #  Wi-Fi file, one NetworkManager profile for that network; and the tools to
 #  check the kiosk over SSH (grim, wlr-randr, iw). And, through the kernel
 #  command line (tinnox-test-access.d/for/linux-base/cmdline.d/60-brcmfmac-no-sae),
-#  brcmfmac.feature_disable=0x2000000: the Pi's Wi-Fi driver without WPA3 (SAE),
-#  which this chip sometimes cannot send (README.md section 15). And, for
+#  brcmfmac.feature_disable=0x2282000: the Pi's Wi-Fi driver without WPA3
+#  (SAE), with Raspberry Pi's own settings kept, which this chip sometimes
+#  cannot send (README.md section 15). And, for
 #  step 4 (README.md section 16): SSH host keys kept on /data, and the two
 #  holes in the firewall for SSH and mDNS. Test build only.
 # X-Env-Layer-Version: 1.0.0
