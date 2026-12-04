@@ -226,6 +226,10 @@ print(\"Chromium policy: valid JSON\")
 for key in sorted(policy):
     print(\"policy \" + key + \": \" + json.dumps(policy[key]))
 "
+      # Where Chromium keeps its profile and cache for the supervisor address (README.md 17.5;
+      # in RAM it could not play a large video, CMS-62).
+      debugfs -R "cat /usr/libexec/tinnox/kiosk-browser" "$root" 2>/dev/null |
+        grep -E "^  (profile|cache)=" | sed "s|^  |kiosk-browser loopback |" || echo "kiosk-browser loopback: no profile line"
       stats=$(debugfs -R stats "$root" 2>/dev/null)
       free=$(printf "%s\n" "$stats" | sed -n "s/^Free blocks: *//p")
       reserved=$(printf "%s\n" "$stats" | sed -n "s/^Reserved block count: *//p")

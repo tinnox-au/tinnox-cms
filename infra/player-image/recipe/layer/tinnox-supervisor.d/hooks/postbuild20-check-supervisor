@@ -204,17 +204,23 @@ localnet=$(grep -rlsE '^[[:space:]]*-?net[./]ipv4[./]conf[./][^=]*route_localnet
 [[ -z $localnet ]] || fail "something sets route_localnet: ${localnet//$fs/}"
 
 # The kiosk opens the supervisor's page, on the same port (finding B-6), waits for its health check
-# and gives Chromium a profile and a capped cache in RAM (README.md 17.5).
+# and gives Chromium a profile and a capped cache on /data, emptied at each start (README.md 17.5).
 grep -qx 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' "$fs/data/tinnox/player.conf" ||
    fail "the kiosk's address is not http://127.0.0.1:7421/"
 browser=$fs/usr/libexec/tinnox/kiosk-browser
 [[ -x $fs/usr/bin/wget ]] || fail "no /usr/bin/wget for kiosk-browser's health check"
 # shellcheck disable=SC2016,SC1003 # the lines as kiosk-browser has them
-for line in '  profile=$XDG_RUNTIME_DIR/chromium' '  cache=$XDG_RUNTIME_DIR/chromium-cache' '  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config' \
+for line in '  profile=/data/kiosk/chromium' '  cache=/data/kiosk/chromium-cache' \
+   '  rm -rf -- "$profile" "$cache" || log 4 "could not empty $profile or $cache; Chromium starts with what is left"' \
    '  until health && sleep 1 && health; do' '  deadline=$(($(uptime_s) + 60))' '      "http://127.0.0.1:$port/local/health"' \
    '  ${cache:+"--disk-cache-dir=$cache" --disk-cache-size=33554432} \'; do
    grep -qxF -- "$line" "$browser" || fail "kiosk-browser lacks the line: $line"
 done
+# Not in RAM (CMS-62): in the session's runtime directory Chromium on the Pi could not load a 58 MB
+# video from the supervisor. No profile, cache or XDG_CONFIG_HOME under XDG_RUNTIME_DIR, or /run or
+# /tmp (both RAM file systems on the image), in any form.
+ram=$(grep -nE '^[^#]*(profile|cache|XDG_CONFIG_HOME|user-data-dir|disk-cache-dir)[^#]*(XDG_RUNTIME_DIR|/run/|/tmp/|/dev/shm)' "$browser" || true)
+[[ -z $ram ]] || fail "kiosk-browser puts Chromium's profile or cache in RAM: $ram"
 
 # The address allowlist is held whole by the base check (postbuild10-check-variant).
 

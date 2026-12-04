@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Large media check</title>
+<script>
+  // Reads the large body as the device player reads an asset from the supervisor
+  // (apps/player-web/src/platform/local-transport.ts, readBytes: response.blob()), then reads the
+  // blob back and reports its size and SHA-256.
+  const report = (line) => fetch('/report?' + encodeURIComponent(line));
+  (async () => {
+    try {
+      const blob = await (await fetch('/large.bin')).blob();
+      const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+      const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+      await report('read ' + blob.size + ' ' + hex);
+    } catch (e) {
+      await report('failed ' + e.name + ': ' + e.message);
+    }
+  })();
+</script>

@@ -13,14 +13,17 @@
 # Since step 11 the address is the supervisor's, http://127.0.0.1:7421/ (tinnox.player_url in
 # recipe/config/tinnox-common.yaml; README.md section 17.5). For an address on 127.0.0.1 this
 # waits until the supervisor answers its health check before Chromium starts, and gives Chromium
-# a new, empty profile and cache in RAM (the session's runtime directory): the pairing, the
-# credential and the media are the supervisor's, so the profile holds nothing that must last and
-# nothing of it is written to the card. For an https address (the browser player of phase 1) the
-# profile stays on /data, because the pairing then lives in it.
+# a new, empty profile and cache on /data, emptied before every start: the pairing, the
+# credential and the media are the supervisor's, so the profile holds nothing that must last.
+# Not in RAM: with the profile in the session's runtime directory, Chromium on the Pi could not
+# load a 58 MB video from the supervisor (board card CMS-62, 4 December 2026). For an https
+# address (the browser player of phase 1) the profile on /data is kept, because the pairing then
+# lives in it.
 set -eu
 
 conf=/data/tinnox/player.conf
-# The profile of an https address (phase 1); an address on 127.0.0.1 gets one in RAM (below).
+# The profile, on /data (the kiosk's home). An https address (phase 1) keeps it and its cache;
+# an address on 127.0.0.1 gets both emptied at each start and the cache capped (below).
 profile=/data/kiosk/chromium
 cache=''
 
@@ -119,21 +122,15 @@ if [ -n "$port" ]; then
     fi
     sleep 1
   done
-  # The profile and the cache in the session's runtime directory, a RAM file system that logind
-  # empties when the session ends (at most 10 % of RAM, logind's default RuntimeDirectorySize):
-  # new at every start, so a profile from before a power cut is never read, and nothing of it
-  # wears the card. The disk cache is capped at 32 MiB. A profile on /data from an https address
-  # is removed once.
-  profile=$XDG_RUNTIME_DIR/chromium
-  cache=$XDG_RUNTIME_DIR/chromium-cache
-  # Chromium keeps its crash-report settings under XDG_CONFIG_HOME and rewrites them at every
-  # start: in RAM too. Only fontconfig's cache stays on /data (~/.cache), written once.
-  XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
-  export XDG_CONFIG_HOME
-  rm -rf -- "$profile" "$cache" "$XDG_CONFIG_HOME" || log 4 "could not empty $profile; Chromium starts with what is left"
-  if [ -e /data/kiosk/chromium ]; then
-    rm -rf -- /data/kiosk/chromium || log 4 "could not remove /data/kiosk/chromium"
-  fi
+  # The profile and the cache on /data, emptied before every start, so a profile from before a
+  # power cut is never read (a profile left by an https address goes the same way). The disk
+  # cache is capped at 32 MiB. Not in the session's runtime directory in RAM: there Chromium on
+  # the Pi could not load a 58 MB video from the supervisor, with or without the cap, and on
+  # /data the same video played within 12 s (CMS-62). The cost is the profile's writes to the
+  # card (README.md 17.10).
+  profile=/data/kiosk/chromium
+  cache=/data/kiosk/chromium-cache
+  rm -rf -- "$profile" "$cache" || log 4 "could not empty $profile or $cache; Chromium starts with what is left"
 fi
 
 # The crash-loop brake. A run shorter than 60 s counts as a quick exit; after three in a
