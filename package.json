@@ -18,6 +18,7 @@
     "infra:up": "docker compose --env-file .env -f infra/docker-compose.yml --profile worker up -d --build --wait postgres keycloak mailpit media-worker",
     "infra:down": "docker compose --env-file .env -f infra/docker-compose.yml --profile worker down",
     "infra:logs": "docker compose --env-file .env -f infra/docker-compose.yml --profile worker logs --tail=200",
+    "cloud:up": "bash scripts/cloud-session-up.sh",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "provision": "tsx scripts/provision-member.ts",
