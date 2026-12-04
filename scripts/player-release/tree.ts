@@ -1,0 +1,186 @@
+// A release tree as the builder and the signer read it: its files, held to the format's limits,
+// and the supervisor's imports. The device checks the same tree again at every start
+// (tree-check.ts); these checks only say early, with a path and a limit, what it would refuse.
+import { isBuiltin } from 'node:module';
+import { lstat, readdir, readFile } from 'node:fs/promises';
+import { join, posix } from 'node:path';
+import ts from 'typescript';
+import {
+  MAX_RELEASE_BYTES,
+  MAX_RELEASE_FILES,
+  RELEASE_FILE,
+  REQUIRED_FILES,
+  releasePathSegments,
+  type ReleaseFile,
+} from '@tinnox/player-supervisor/update/release';
+import { sha256Hex, ToolError } from './common.ts';
+
+/** The directories at the top of a release, beside release.json. */
+const TOP_DIRECTORIES = ['bundle', 'supervisor'];
+
+/**
+ * Every file of the release tree at `dir`, with its size and SHA-256, sorted by path. Only
+ * regular files and directories pass, and no directory may be empty: the device refuses anything
+ * else. release.json at the top is not one of the files.
+ */
+export async function listReleaseFiles(dir: string): Promise<ReleaseFile[]> {
+  const files: ReleaseFile[] = [];
+  for (const name of (await readdir(dir)).sort()) {
+    if (name === RELEASE_FILE && (await lstat(join(dir, name))).isFile()) continue;
+    if (!TOP_DIRECTORIES.includes(name) || !(await lstat(join(dir, name))).isDirectory()) {
+      throw new ToolError(
+        `${name} is at the top of the release; only bundle/, supervisor/ and ${RELEASE_FILE} may be`,
+      );
+    }
+    await walk(dir, name, files);
+  }
+  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  return files;
+}
+
+async function walk(root: string, path: string, files: ReleaseFile[]): Promise<void> {
+  const names = await readdir(join(root, path));
+  if (names.length === 0) {
+    throw new ToolError(`${path}/ is empty; the device refuses a directory no file needs`);
+  }
+  for (const name of names) {
+    const child = `${path}/${name}`;
+    const info = await lstat(join(root, child));
+    if (info.isDirectory()) {
+      await walk(root, child, files);
+    } else if (info.isFile()) {
+      if (releasePathSegments(child) === null) {
+        throw new ToolError(
+          `${child} breaks the path rule: each segment starts with a letter, a digit or _ and holds only letters, digits and ._@+~-, at most 16 segments and 512 characters`,
+        );
+      }
+      const bytes = await readFile(join(root, child));
+      files.push({ path: child, bytes: bytes.length, sha256: sha256Hex(bytes) });
+    } else {
+      throw new ToolError(`${child} is a link or a special file; a release holds only files`);
+    }
+  }
+}
+
+/** Refuses a list of files the device would refuse, naming the limit. */
+export function checkLimits(files: readonly ReleaseFile[]): void {
+  if (files.length > MAX_RELEASE_FILES) {
+    throw new ToolError(
+      `the release holds ${files.length} files; the limit is ${MAX_RELEASE_FILES} (MAX_RELEASE_FILES)`,
+    );
+  }
+  const total = files.reduce((sum, file) => sum + file.bytes, 0);
+  if (total > MAX_RELEASE_BYTES) {
+    throw new ToolError(
+      `the release holds ${total} bytes; the limit is ${MAX_RELEASE_BYTES} (MAX_RELEASE_BYTES, 64 MiB)`,
+    );
+  }
+  const folded = new Map<string, string>();
+  const directories = new Set<string>();
+  for (const { path } of files) {
+    const lower = path.toLowerCase();
+    const other = folded.get(lower);
+    if (other !== undefined) {
+      throw new ToolError(`${path} and ${other} differ only in case; the device refuses both`);
+    }
+    folded.set(lower, path);
+    const segments = lower.split('/');
+    for (let depth = 1; depth < segments.length; depth += 1) {
+      directories.add(segments.slice(0, depth).join('/'));
+    }
+  }
+  for (const [lower, path] of folded) {
+    if (directories.has(lower)) throw new ToolError(`${path} is both a file and a directory`);
+  }
+  for (const path of REQUIRED_FILES) {
+    if (!folded.has(path)) throw new ToolError(`the release has no ${path}`);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The supervisor's imports (section 2): plain JavaScript that loads only its own files and Node's
+// built-ins, so Node looks nowhere outside the release.
+
+/** The functions a bundle loads a module with besides `import` (esbuild names its shim so). */
+const REQUIRE_NAMES = new Set(['require', '__require']);
+/**
+ * A built-in the supervisor may not load: createRequire reads node_modules, which a release
+ * does not have.
+ */
+const REFUSED_BUILTINS = new Set(['node:module']);
+
+/** Why `specifier`, loaded from `file`, is refused; null when it may be loaded. */
+function specifierProblem(
+  specifier: string,
+  file: string,
+  files: ReadonlySet<string>,
+): string | null {
+  if (specifier.startsWith('node:')) {
+    if (REFUSED_BUILTINS.has(specifier)) return 'is refused: it loads modules from outside';
+    return isBuiltin(specifier) ? null : 'is not a Node built-in';
+  }
+  if (specifier.startsWith('./') || specifier.startsWith('../')) {
+    const target = posix.normalize(posix.join(posix.dirname(file), specifier));
+    return target.startsWith('supervisor/') && files.has(target)
+      ? null
+      : 'is not a file of supervisor/ in this release';
+  }
+  return 'is neither a node: built-in nor a file of supervisor/';
+}
+
+/**
+ * The problems of one JavaScript file of `supervisor/`: every static import, re-export, dynamic
+ * import and require call must name a `node:` built-in or a file of `supervisor/` in the
+ * release, as a string literal. Parsed, so a comment or a string that only mentions an import
+ * is not one.
+ */
+export function importProblems(file: string, text: string, files: ReadonlySet<string>): string[] {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const problems: string[] = [];
+  const report = (node: ts.Node, what: string): void => {
+    const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
+    problems.push(`${file}:${line + 1}: ${what}`);
+  };
+  const judge = (node: ts.Node, how: string, specifier: ts.Node | undefined): void => {
+    if (specifier === undefined || !ts.isStringLiteralLike(specifier)) {
+      report(node, `${how} of a name that is not a string literal`);
+      return;
+    }
+    const problem = specifierProblem(specifier.text, file, files);
+    if (problem !== null) report(node, `${how} '${specifier.text}' ${problem}`);
+  };
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node)) {
+      judge(node, 'import', node.moduleSpecifier);
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined) {
+      judge(node, 'export from', node.moduleSpecifier);
+    } else if (ts.isCallExpression(node)) {
+      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        judge(node, 'import()', node.arguments[0]);
+      } else if (ts.isIdentifier(node.expression) && REQUIRE_NAMES.has(node.expression.text)) {
+        judge(node, `${node.expression.text}()`, node.arguments[0]);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return problems;
+}
+
+/** Refuses a release whose supervisor loads anything but its own files and Node's built-ins. */
+export async function checkSupervisorImports(
+  dir: string,
+  files: readonly ReleaseFile[],
+): Promise<void> {
+  const paths = new Set(files.map((file) => file.path));
+  const problems: string[] = [];
+  for (const path of paths) {
+    if (!path.startsWith('supervisor/') || !/\.(js|mjs|cjs)$/.test(path)) continue;
+    problems.push(...importProblems(path, await readFile(join(dir, path), 'utf8'), paths));
+  }
+  if (problems.length > 0) {
+    throw new ToolError(
+      `the supervisor loads what a release does not hold:\n  ${problems.join('\n  ')}`,
+    );
+  }
+}

@@ -1,0 +1,260 @@
+// What the staging tests share: a device in a temporary directory (the image's trust files and
+// factory release, a data root with release 12 installed and selected), a new release signed with
+// a key made as the test runs, a source that serves its files, and the launcher's choice at its
+// start, made as the launcher makes it (selection.ts fed with the facts of src/launcher/facts.ts).
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkRelease } from '../launcher/facts.ts';
+import { KEYSET_FILE, loadTrust, ROOTS_FILE } from './keyset.ts';
+import {
+  makeTrust,
+  releaseManifest,
+  signRelease,
+  writeReleaseTree,
+  type TestFiles,
+  type Trust,
+} from './release.test-support.ts';
+import { verifyRelease, type ReleaseContext, type ReleaseFile } from './release.ts';
+import { readMarks, readSelection, writeMarks, writeSelection } from './selection-files.ts';
+import {
+  decide,
+  EMPTY_SELECTION,
+  type Decision,
+  type LauncherEvent,
+  type Marks,
+  type ReleaseFacts,
+  type ReleaseId,
+  type ReleaseKey,
+  type Selection,
+} from './selection.ts';
+import {
+  updatePaths,
+  type FileSource,
+  type UpdatePaths,
+  type VerifiedReleaseFile,
+} from './stage.ts';
+
+export interface TestRelease {
+  readonly release: VerifiedReleaseFile;
+  readonly key: ReleaseKey;
+  readonly id: ReleaseId;
+  /** Each file's bytes by its SHA-256. */
+  readonly bytesBySha: ReadonlyMap<string, Buffer>;
+}
+
+export interface Device {
+  readonly base: string;
+  readonly trust: Trust;
+  readonly trustDir: string;
+  readonly factoryDir: string;
+  readonly dataRoot: string;
+  readonly paths: UpdatePaths;
+  readonly updateDir: string;
+  /** Installed and selected as current. */
+  readonly old: TestRelease;
+  /** Signed, not installed. */
+  readonly next: TestRelease;
+  /** The install context: the key set of the image, the test product and environment. */
+  readonly context: ReleaseContext;
+  readonly initialSelection: Selection;
+  readonly initialMarks: Marks;
+}
+
+const fileBytes = (content: string | Uint8Array): Buffer =>
+  typeof content === 'string' ? Buffer.from(content, 'utf8') : Buffer.from(content);
+
+/** Bytes that do not repeat in any short period, so a misplaced chunk changes the hash. */
+export function patterned(length: number, seed: number): Buffer {
+  const bytes = Buffer.alloc(length);
+  let state = seed >>> 0 || 1;
+  for (let index = 0; index < length; index += 1) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    bytes[index] = state & 0xff;
+  }
+  return bytes;
+}
+
+/** Release 13's files: nested directories, two paths with the same bytes and an empty file. */
+export function nextFiles(): TestFiles {
+  const app = patterned(10_000, 13);
+  return {
+    'bundle/index.html': '<!doctype html><title>13</title>',
+    'bundle/assets/app.js': app,
+    'bundle/assets/copy/app.js': app,
+    'bundle/empty.txt': '',
+    'supervisor/main.js': 'process.exit(0); // 13\n',
+    'supervisor/package.json': '{"type":"module"}\n',
+  };
+}
+
+/** A release of `files`, signed by the trust's release key and verified for install. */
+export function signedRelease(
+  trust: Trust,
+  sequence: number,
+  files: TestFiles,
+  overrides: Record<string, unknown> = {},
+): TestRelease {
+  const manifest = releaseManifest(files, { sequence, ...overrides });
+  const bytes = signRelease(manifest, [trust.releaseKey]);
+  const verified = verifyRelease(bytes, trust.context('install'));
+  if (!verified.ok) throw new Error(`the test release does not verify: ${verified.reason}`);
+  const bytesBySha = new Map<string, Buffer>();
+  for (const [index, file] of verified.manifest.files.entries()) {
+    const content = Object.values(files)[index];
+    if (content !== undefined) bytesBySha.set(file.sha256, fileBytes(content));
+  }
+  const key = { sequence, manifestHash: verified.manifestHash };
+  return {
+    release: { bytes, manifest: verified.manifest, manifestHash: verified.manifestHash },
+    key,
+    id: `${sequence}-${verified.manifestHash.slice(0, 12)}`,
+    bytesBySha,
+  };
+}
+
+/** A temporary device; `cleanup` removes it. */
+export async function makeDevice(): Promise<Device> {
+  const base = await mkdtemp(join(tmpdir(), 'tinnox-stage-'));
+  const trust = makeTrust();
+  const trustDir = join(base, 'trust');
+  await mkdir(trustDir);
+  await writeFile(join(trustDir, ROOTS_FILE), trust.rootsBytes);
+  await writeFile(join(trustDir, KEYSET_FILE), trust.keySetBytes);
+  const factory = await writeReleaseTree(base, {
+    signers: [],
+    name: 'factory',
+    manifest: releaseManifest(undefined, { sequence: 1 }),
+  });
+
+  const dataRoot = join(base, 'data');
+  const paths = updatePaths(dataRoot);
+  const updateDir = join(dataRoot, 'update');
+  await mkdir(paths.releasesDir, { recursive: true, mode: 0o700 });
+  await mkdir(updateDir, { mode: 0o700 });
+  await mkdir(join(dataRoot, 'player'), { mode: 0o700 });
+
+  const old = signedRelease(trust, 12, {
+    'bundle/index.html': '<!doctype html><title>12</title>',
+    'supervisor/main.js': 'process.exit(0); // 12\n',
+    'supervisor/package.json': '{"type":"module"}\n',
+  });
+  const oldFiles: Record<string, Buffer> = {};
+  for (const file of old.release.manifest.files) {
+    oldFiles[file.path] = old.bytesBySha.get(file.sha256) ?? Buffer.alloc(0);
+  }
+  await writeReleaseTree(paths.releasesDir, {
+    signers: [],
+    files: oldFiles,
+    releaseFile: old.release.bytes,
+    name: old.id,
+  });
+  const next = signedRelease(trust, 13, nextFiles());
+
+  const initialSelection: Selection = { ...EMPTY_SELECTION, current: old.key, level: 1 };
+  const initialMarks: Marks = {
+    floor: 9,
+    confirmed: [{ release: old.key, minSequence: 9 }],
+    bad: [],
+    level: 1,
+  };
+  await writeSelection(updateDir, initialSelection);
+  await writeMarks(updateDir, initialMarks);
+  return {
+    base,
+    trust,
+    trustDir,
+    factoryDir: factory.dir,
+    dataRoot,
+    paths,
+    updateDir,
+    old,
+    next,
+    context: trust.context('install'),
+    initialSelection,
+    initialMarks,
+  };
+}
+
+export const cleanup = (device: Device): Promise<void> =>
+  rm(device.base, { recursive: true, force: true });
+
+/** What a source was asked for: each request's file and offset. */
+export interface SourceLog {
+  readonly requests: { readonly sha256: string; readonly offset: number }[];
+}
+
+/** Serves a release's files in chunks of `chunk` bytes from the offset asked for. */
+export function sourceOf(
+  release: TestRelease,
+  options: { chunk?: number; log?: SourceLog; bytes?: (file: ReleaseFile) => Buffer } = {},
+): FileSource {
+  const chunk = options.chunk ?? 1500;
+  return async function* serve(file: ReleaseFile, offset: number) {
+    options.log?.requests.push({ sha256: file.sha256, offset });
+    const bytes = options.bytes?.(file) ?? release.bytesBySha.get(file.sha256);
+    if (bytes === undefined) throw new Error('the source has no such file');
+    for (let at = offset; at < bytes.length; at += chunk) {
+      yield bytes.subarray(at, Math.min(at + chunk, bytes.length));
+      await Promise.resolve();
+    }
+  };
+}
+
+/** The launcher's paths for a data root of the device's (the trust and factory stay put). */
+export function launcherView(device: Device, dataRoot: string) {
+  return {
+    releasesDir: join(dataRoot, 'releases'),
+    updateDir: join(dataRoot, 'update'),
+    trustDir: device.trustDir,
+    factoryDir: device.factoryDir,
+  };
+}
+
+/**
+ * Decides one event on the files under `dataRoot`, as the launcher's runEvent does: the key set
+ * held now, the names in releases/, and each release the decision asks for checked whole by
+ * facts.ts. The selection and the marks are read from the disk unless given.
+ */
+export async function decideOn(
+  device: Device,
+  dataRoot: string,
+  event: LauncherEvent,
+  given: { selection?: Selection | null; marks?: Marks | null } = {},
+): Promise<{ decision: Decision; facts: ReadonlyMap<ReleaseId, ReleaseFacts> }> {
+  const view = launcherView(device, dataRoot);
+  const trust = await loadTrust({
+    trustDir: view.trustDir,
+    dataKeySetPath: join(view.updateDir, KEYSET_FILE),
+  });
+  const keySet = trust.ok ? trust.keySet : null;
+  const selection =
+    given.selection !== undefined
+      ? given.selection
+      : (await readSelection(view.updateDir)).selection;
+  const marks = given.marks !== undefined ? given.marks : (await readMarks(view.updateDir)).marks;
+  const installed = await readdir(view.releasesDir);
+  const facts = new Map<ReleaseId, ReleaseFacts>();
+  for (;;) {
+    const step = decide({
+      selection,
+      marks,
+      installed,
+      facts,
+      event,
+      keysetFloor: keySet?.minSequence ?? 0,
+    });
+    if (step.kind === 'decided') return { decision: step.decision, facts };
+    if (facts.has(step.release)) throw new Error('the selection asked for a release twice');
+    const checked = await checkRelease(step.release, {
+      releasesDir: view.releasesDir,
+      factoryDir: view.factoryDir,
+      keySet,
+      product: device.context.product,
+      environment: device.context.environment,
+    });
+    facts.set(step.release, checked.facts);
+  }
+}

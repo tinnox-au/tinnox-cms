@@ -1629,7 +1629,8 @@ export const IMPORT_LAYERS = {
   'apps/portal': ['contracts', 'domain', 'app-render'],
   'packages/player-state': ['contracts'],
   'apps/player-web': ['contracts', 'domain', 'app-render', 'player-state'],
-  // The device's supervisor (docs/linux-player-build-plan.md, step 6). Nothing imports it.
+  // The device's supervisor (docs/linux-player-build-plan.md, step 6). Only scripts imports it,
+  // through the release format's entries below.
   'apps/player-supervisor': ['contracts', 'player-state'],
   // Four app entries are open to tests, each a package.json export of its app: the API's test
   // harness; the portal's JSX-free route manifest (the accessibility spec keys its scans by it);
@@ -1646,7 +1647,18 @@ export const IMPORT_LAYERS = {
     'player-web/screens',
     'player-web/layout-boxes',
   ],
-  scripts: ['contracts', 'db', 'domain'],
+  // The release builder and signing tool (scripts/player-release/) is the release format's only
+  // writer: it checks what it writes with the device's own readers, the package.json exports of
+  // apps/player-supervisor (docs/linux-player-update-design.md, section 11, piece 4).
+  scripts: [
+    'contracts',
+    'db',
+    'domain',
+    'player-supervisor/update/release',
+    'player-supervisor/update/keyset',
+    'player-supervisor/update/tree-check',
+    'player-supervisor/update/state-level',
+  ],
 };
 
 // The entries of @tinnox/db beside its root (the "exports" of packages/db/package.json), and what
@@ -1949,7 +1961,7 @@ function layerPatterns(dir) {
     {
       regex: `^@tinnox/${allowedApps.length === 0 ? '' : `(?!${anyOf(allowedApps)})`}${anyOf(APP_PACKAGES)}`,
       message:
-        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'.",
+        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'. Scripts reach the supervisor's release format as '@tinnox/player-supervisor/update/<module>' (release, keyset, tree-check, state-level), for the release builder.",
     },
     {
       // An app's files are the previous entry's to report.
