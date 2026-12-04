@@ -17,7 +17,6 @@ reviewed: never
 
 | Id | Decision | With | Since |
 |---|---|---|---|
-| CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before player updates are built (plan step 15) | - | 3 Dec |
 | CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the plan says): choose | - | 3 Dec |
 | CMS-57 | Device Wi-Fi: WPA3 login fails at random on the Pi's chip. Choose Ethernet default, a per-device setting or a recovery; check the tender packs | - | 3 Dec |
 
@@ -105,7 +104,9 @@ None.
 
 ## Settled
 
-None.
+| Id | Fact | Decided |
+|---|---|---|
+| CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before…: All recommendations of docs/linux-player-update-design.md section 1.… | Michael, 4 Dec |
 
 ## Cards
 
@@ -371,12 +372,6 @@ from: CMS-42
 
 **Evidence**
 Steps 3, 4 and 11 merged (PRs 84, 85, 86); booted and checked on the Pi 5 on 3 Dec; pairing waits on CMS-58
-
-### CMS-55
-from: CMS-42
-
-**Notes**
-- 3 Dec: The design is docs/linux-player-update-design.md, status PROPOSED. U1, U2 (keys) and U4 (hosting) come first. Step 15's code waits on these.
 
 ### CMS-56
 from: CMS-42
