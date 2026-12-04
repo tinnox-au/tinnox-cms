@@ -409,3 +409,4 @@ urgent: Michael 4 Dec
 - 4 Dec: Plan 1: in kiosk-browser, keep the profile and cache on /data/kiosk for the loopback address too, emptied at each start; drop the RAM profile and XDG_CONFIG_HOME move.
 - 4 Dec: Plan 2: guard, inspection, ci.sh and README 17.5, 17.10 to match; record the SD write cost that the RAM profile was meant to avoid as an open point.
 - 4 Dec: Plan 3: a check that plays a large video through the image's Chromium, so this cannot return unseen; then a clean flash and README 17.9 check 3 on the Pi.
+- 4 Dec: The Pi plays now only through a change in its RAM overlay; it is lost at the next restart. Screen in the test portal: Pi 5 Linux player.
