@@ -122,7 +122,9 @@ export interface KeySetInput {
 
 /**
  * A signed key set, checked with the device's own readers: signed by at least the roots'
- * threshold, and, when a held set is given, one a supervisor holding it would accept.
+ * threshold and, above version 1, one a supervisor holding `held` would accept. Version 1 is the
+ * image's first set and follows none; every later one needs the held set, or a set that drops a
+ * revocation or lowers minSequence would be signed and then refused by every device.
  */
 export function buildKeySet(input: KeySetInput): { bytes: Buffer; keySet: KeySet } {
   const roots = readRoots(input.roots);
@@ -141,6 +143,11 @@ export function buildKeySet(input: KeySetInput): { bytes: Buffer; keySet: KeySet
   }
   const result =
     held === null ? verifyKeySet(bytes, roots.roots, null) : acceptKeySet(bytes, roots.roots, held);
+  if (result.ok && held === null && result.keySet.version > 1) {
+    throw new ToolError(
+      `key set version ${result.keySet.version} needs the set devices hold now (--held): only version 1 follows none`,
+    );
+  }
   if (!result.ok) {
     const why =
       result.reason === 'threshold'

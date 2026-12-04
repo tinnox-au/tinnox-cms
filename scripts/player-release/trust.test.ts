@@ -117,6 +117,14 @@ describe('buildKeySet', () => {
     ).toThrow('(version_not_newer)');
   });
 
+  it('refuses a version above 1 with no held set, which would let a revocation be dropped', () => {
+    const { rootKeys, roots, releaseKey } = setUp();
+    const signers = rootKeys.slice(0, 2);
+    expect(() =>
+      buildKeySet({ spec: specFor([releaseKey], { version: 2 }), rootKeys: signers, roots }),
+    ).toThrow('key set version 2 needs the set devices hold now (--held)');
+  });
+
   it('refuses a spec with an unknown field, a key twice, or a key record with a field missing', () => {
     const { rootKeys, roots, releaseKey } = setUp();
     const signers = rootKeys.slice(0, 2);

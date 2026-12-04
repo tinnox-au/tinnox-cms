@@ -8,11 +8,13 @@
 //   <out>/supervisor/package.json    {"type":"module"}, so Node loads main.js as an ES module and
 //                                    looks nowhere outside the release
 //   <out>/release.json               the manifest, unsigned (the factory form): `sign` signs it
+//   <out>.BUILD-INFO                 beside the tree, not in it: build-device-app.sh's record of the
+//                                    commit and tools, and the release's sequence and manifest hash
 //
 // The tree is checked before the builder returns: the supervisor's imports, the format's limits,
 // and the whole tree with the device's own check of a factory release (checkFactoryTree).
 import { spawnSync } from 'node:child_process';
-import { cp, lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +55,12 @@ export const SUPERVISOR_ESBUILD_FLAGS = [
   '--log-level=warning',
 ];
 
+const pathExists = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    () => true,
+    () => false,
+  );
+
 /** The same rule as build-device-app.sh: https, a lower-case host, a port, no path. */
 const ORIGIN = /^https:\/\/[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/;
 
@@ -62,8 +70,11 @@ export interface ManifestInput {
   readonly sequence: number;
   /** For people; `sequence` orders releases. */
   readonly version: string;
-  /** Releases below it are withdrawn once this one is confirmed. Defaults to 0. */
-  readonly minSequence?: number;
+  /**
+   * Releases below it are withdrawn once this one is confirmed. Always given: a default of 0 would
+   * leave every older signed release installable (section 4).
+   */
+  readonly minSequence: number;
   /** Defaults to now, to the second. */
   readonly issuedAt?: string;
   /** The lowest Node the release runs on. Defaults to IMAGE_NODE. */
@@ -81,7 +92,7 @@ export function releaseManifest(input: ManifestInput, files: readonly ReleaseFil
     sequence: input.sequence,
     version: input.version,
     issuedAt: input.issuedAt ?? new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    minSequence: input.minSequence ?? 0,
+    minSequence: input.minSequence,
     state: { reads: [...STATE_READS], writes: STATE_WRITES },
     requires: { node: input.node ?? IMAGE_NODE, launcher: LAUNCHER_PROTOCOL },
     totalBytes: files.reduce((sum, file) => sum + file.bytes, 0),
@@ -102,7 +113,7 @@ function checkInput(input: ManifestInput): void {
   ) {
     throw new ToolError(`the sequence must be a whole number from 1 to ${MAX_SEQUENCE}`);
   }
-  const minSequence = input.minSequence ?? 0;
+  const { minSequence } = input;
   if (!Number.isSafeInteger(minSequence) || minSequence < 0 || minSequence > input.sequence) {
     throw new ToolError('the minimum sequence must be a whole number from 0 to the sequence');
   }
@@ -115,6 +126,30 @@ export interface AssembleInput extends ManifestInput {
   readonly supervisorFile: string;
   /** A new directory for the release tree; refused when it exists. */
   readonly outDir: string;
+  /**
+   * build-device-app.sh's BUILD-INFO, copied to `<outDir>.BUILD-INFO` with the release's sequence
+   * and manifest hash added. Beside the tree, because the device refuses a file the manifest does
+   * not list; the image keeps it with its factory release (piece 12).
+   */
+  readonly buildInfoFile?: string;
+}
+
+/** The file beside the release tree at `dir` that records how it was built. */
+export const buildInfoPath = (dir: string): string => `${resolve(dir)}.BUILD-INFO`;
+
+/**
+ * Refuses a player build whose Content-Security-Policy does not let it connect to exactly 'self'
+ * and `origin`: the same check as build-device-app.sh, so a build for another origin does not get
+ * a manifest for this one.
+ */
+async function checkPlayerOrigin(playerDir: string, origin: string): Promise<void> {
+  const page = await readFile(join(playerDir, 'index.html'), 'utf8').catch(() => '');
+  const literal = origin.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (!new RegExp(`connect-src 'self' ${literal}[;" ]`).test(page)) {
+    throw new ToolError(
+      `the player's Content-Security-Policy does not allow exactly 'self' and ${origin} to connect`,
+    );
+  }
 }
 
 export interface BuiltRelease {
@@ -130,7 +165,12 @@ export interface BuiltRelease {
  */
 export async function assembleRelease(input: AssembleInput): Promise<BuiltRelease> {
   checkInput(input);
+  await checkPlayerOrigin(input.playerDir, input.environment);
   const dir = resolve(input.outDir);
+  const buildInfo = buildInfoPath(dir);
+  if (input.buildInfoFile !== undefined && (await pathExists(buildInfo))) {
+    throw new ToolError(`${buildInfo} exists; give a new directory for the release`);
+  }
   await mkdir(dirname(dir), { recursive: true });
   try {
     await mkdir(dir);
@@ -145,11 +185,8 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
       verbatimSymlinks: true,
     });
     const info = join(dir, ...RELEASE_INFO.split('/'));
-    const exists = await lstat(info).then(
-      () => true,
-      () => false,
-    );
-    if (exists) throw new ToolError(`the player build already holds ${RELEASE_INFO}`);
+    if (await pathExists(info))
+      throw new ToolError(`the player build already holds ${RELEASE_INFO}`);
     await writeFile(info, `${JSON.stringify({ sequence: input.sequence })}\n`);
     await mkdir(join(dir, 'supervisor'));
     await cp(input.supervisorFile, join(dir, ...SUPERVISOR_ENTRY.split('/')));
@@ -169,14 +206,25 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
     const tree = await checkFactoryTree(dir);
     if (!tree.ok)
       throw new ToolError(`the device's tree check refuses the release (${tree.reason})`);
+    const manifestHash = sha256Hex(body);
+    if (input.buildInfoFile !== undefined) {
+      const record = await readFile(input.buildInfoFile, 'utf8');
+      await writeNewFile(
+        buildInfo,
+        Buffer.from(
+          `${record}${record.endsWith('\n') ? '' : '\n'}release: sequence ${input.sequence}, manifest ${manifestHash}\n`,
+        ),
+      );
+    }
     return {
       dir,
-      manifestHash: sha256Hex(body),
+      manifestHash,
       files: files.length,
       totalBytes: parsed.manifest.totalBytes,
     };
   } catch (error) {
     await rm(dir, { recursive: true, force: true });
+    if (input.buildInfoFile !== undefined) await rm(buildInfo, { force: true });
     throw error;
   }
 }
@@ -205,6 +253,7 @@ export async function buildRelease(input: BuildInput): Promise<BuiltRelease> {
       ...input,
       playerDir: join(built, 'player'),
       supervisorFile: join(built, 'supervisor', 'supervisor.mjs'),
+      buildInfoFile: join(built, 'BUILD-INFO'),
     });
     const start = spawnSync(process.execPath, [SUPERVISOR_ENTRY], {
       cwd: release.dir,
@@ -214,6 +263,7 @@ export async function buildRelease(input: BuildInput): Promise<BuiltRelease> {
     });
     if (!`${start.stdout}${start.stderr}`.includes('"event":"start_refused"')) {
       await rm(release.dir, { recursive: true, force: true });
+      await rm(buildInfoPath(release.dir), { force: true });
       throw new ToolError(
         `the release's supervisor did not refuse an empty configuration: ${start.stdout}${start.stderr}`,
       );

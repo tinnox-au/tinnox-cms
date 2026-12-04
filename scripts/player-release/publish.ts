@@ -4,7 +4,10 @@
 //   <base>/<product>/keyset-<version>
 // A static host serves the directory as it is; the download tests' fake host serves from it.
 // Publishing again is allowed when the bytes are the same, and refused when they differ: a
-// published file never changes. Nothing here checks a signature: the device does.
+// published file never changes. The one exception is release.json signed again (after a key
+// rotation, section 3.2): its line 2, the manifest, must be the same byte for byte, so the release
+// and its hash are the same and only the signatures change. Nothing here checks a signature: the
+// device does.
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
@@ -14,16 +17,28 @@ import {
   KEYSET_KIND,
   PRODUCT,
   RELEASE_FILE,
+  RELEASE_KIND,
 } from '@tinnox/player-supervisor/update/release';
-import { parseStrictJson, sha256Hex, ToolError, writeNewFile } from './common.ts';
+import { parseStrictJson, replaceFile, sha256Hex, ToolError, writeNewFile } from './common.ts';
 import { readReleaseBody } from './sign.ts';
 
-/** Writes `bytes` at `path`, or finds the same bytes there already. */
-async function place(path: string, bytes: Uint8Array): Promise<void> {
+/**
+ * Writes `bytes` at `path`, or finds the same bytes there already. `sameRelease`, for a
+ * release.json, also takes one whose manifest is the same and replaces it.
+ */
+async function place(
+  path: string,
+  bytes: Uint8Array,
+  sameRelease?: (there: Buffer) => boolean,
+): Promise<void> {
   const there = await readFile(path).catch(() => null);
   if (there === null) {
     await writeNewFile(path, bytes);
-  } else if (!there.equals(bytes)) {
+  } else if (there.equals(bytes)) {
+    return;
+  } else if (sameRelease?.(there) === true) {
+    await replaceFile(path, bytes);
+  } else {
     throw new ToolError(
       `${path} is published already with other bytes; a published file never changes`,
     );
@@ -33,7 +48,7 @@ async function place(path: string, bytes: Uint8Array): Promise<void> {
 /** Copies a signed release tree into the host's layout under `base`. Returns its directory. */
 export async function publishRelease(treeDir: string, base: string): Promise<string> {
   const releaseFile = await readFile(join(treeDir, RELEASE_FILE));
-  const { manifest, signatures } = readReleaseBody(releaseFile);
+  const { body, manifest, signatures } = readReleaseBody(releaseFile);
   if (signatures === 0) {
     throw new ToolError('the release is unsigned (the factory form); sign it before publishing');
   }
@@ -47,7 +62,10 @@ export async function publishRelease(treeDir: string, base: string): Promise<str
     await place(join(dir, file.sha256), bytes);
   }
   // Last, so a release.json on the host always has its files beside it.
-  await place(join(dir, RELEASE_FILE), releaseFile);
+  await place(join(dir, RELEASE_FILE), releaseFile, (there) => {
+    const framed = frameSignedFile(there, RELEASE_KIND);
+    return framed.ok && framed.file.body.equals(body);
+  });
   return dir;
 }
 

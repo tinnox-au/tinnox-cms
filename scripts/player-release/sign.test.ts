@@ -126,6 +126,17 @@ describe('signRelease', () => {
     expect(await releaseFileOf(built.dir)).toEqual(before);
   });
 
+  it('refuses a root key used as a release key, and leaves release.json as it was', async () => {
+    const built = await builtTree();
+    const before = await releaseFileOf(built.dir);
+    const trust = trustFor([newKey()]);
+    const root = trust.rootKeys[0]!;
+    await expect(signRelease({ dir: built.dir, keys: [root], trust })).rejects.toThrow(
+      `the key ${root.keyId} is a root; a root signs key sets, never a release`,
+    );
+    expect(await releaseFileOf(built.dir)).toEqual(before);
+  });
+
   it('refuses a manifest that holds a key twice', async () => {
     const built = await builtTree();
     const body = (await releaseFileOf(built.dir))

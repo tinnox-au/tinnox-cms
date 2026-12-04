@@ -27,9 +27,13 @@ export async function temporaryDir(): Promise<string> {
 export const newKey = (): SigningKey =>
   signingKeyOf(generateKeyPairSync('ed25519').privateKey, 'a test key');
 
-/** A small player build: a page, a script, a nested asset. */
+/** The device page of a player built for `origin`, with the build's Content-Security-Policy. */
+export const playerPage = (origin: string): string =>
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ${origin}; object-src 'none'"><title>player</title><script src="assets/app.js"></script>`;
+
+/** A small player build for ORIGIN: a page, a script, a nested asset. */
 export const PLAYER_FILES: Readonly<Record<string, string>> = {
-  'index.html': '<!doctype html><title>player</title><script src="assets/app.js"></script>',
+  'index.html': playerPage(ORIGIN),
   'assets/app.js': 'console.log("player");\n',
   'assets/fonts/body.woff2': 'woff2',
 };

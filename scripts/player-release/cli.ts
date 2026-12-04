@@ -12,20 +12,24 @@ import { buildKeySet, publicKeyId, rootsFile } from './trust.ts';
 
 export const USAGE = `npm run player-release -- <command> [options]
 
-  build --origin <https://api-origin> --sequence <n> --version <v> --out <new dir>
-        [--min-sequence <n>] [--node <version>] [--issued-at <time>]
+  build --origin <https://api-origin> --sequence <n> --min-sequence <n> --version <v>
+        --out <new dir> [--node <version>] [--issued-at <time>]
       Builds the device bundle and the supervisor (infra/player-image/build-device-app.sh) into a
-      release tree with an unsigned release.json. --node defaults to ${IMAGE_NODE}.
+      release tree with an unsigned release.json, and writes <new dir>.BUILD-INFO beside it.
+      --min-sequence withdraws every release below it once this one is confirmed: give the
+      sequence of the oldest release devices may still go back to. --node defaults to ${IMAGE_NODE}.
 
-  sign <tree> [--key-file <pem>]... [--unsigned] [--roots <roots.json> --keyset <key set>]
+  sign <tree> --roots <roots.json> --keyset <key set> [--key-file <pem>]...
+  sign <tree> --unsigned
       Signs the tree's manifest with each Ed25519 key (PKCS#8 PEM files; also
-      TINNOX_RELEASE_KEY_FILE, paths separated by '${delimiter}'). --unsigned writes the factory
-      form. With --roots and --keyset, the release must verify under that key set.
+      TINNOX_RELEASE_KEY_FILE, paths separated by '${delimiter}'). The release must verify under
+      the key set devices will hold, and no key may be a root. --unsigned writes the factory form.
 
   keyset --spec <spec.json> --roots <roots.json> --root-key-file <pem>... --out <new file>
          [--held <key set>]
       Signs a key set (spec format: scripts/player-release/trust.ts). Root key files also from
-      TINNOX_ROOT_KEY_FILE. With --held, the set must follow the one devices hold.
+      TINNOX_ROOT_KEY_FILE. --held, the set devices hold now, is required for every version above
+      1: the new set must follow it (no revocation dropped, minSequence not lowered).
 
   roots --root <base64>... [--development-root <base64>]... --threshold <n> --out <new file>
       Writes roots.json from public keys.
@@ -72,7 +76,7 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
     sequence,
     version: required(values.version, 'version'),
     outDir: required(values.out, 'out'),
-    minSequence: wholeNumber(values['min-sequence'], 'min-sequence'),
+    minSequence: wholeNumber(required(values['min-sequence'], 'min-sequence'), 'min-sequence') ?? 0,
     node: values.node,
     issuedAt: values['issued-at'],
   });
@@ -100,13 +104,18 @@ async function sign(args: string[], env: Env, out: (line: string) => void): Prom
   if (values.unsigned !== true && paths.length === 0) {
     throw new ToolError('no key: give --key-file, set TINNOX_RELEASE_KEY_FILE, or say --unsigned');
   }
-  if ((values.roots === undefined) !== (values.keyset === undefined)) {
-    throw new ToolError('--roots and --keyset go together');
+  let trust: { roots: Buffer; keySet: Buffer } | undefined;
+  if (values.unsigned === true) {
+    if (values.roots !== undefined || values.keyset !== undefined) {
+      throw new ToolError('--unsigned takes no --roots or --keyset');
+    }
+  } else {
+    // A signature is checked against the key set devices will hold, never only against itself.
+    trust = {
+      roots: await readFile(required(values.roots, 'roots')),
+      keySet: await readFile(required(values.keyset, 'keyset')),
+    };
   }
-  const trust =
-    values.roots === undefined || values.keyset === undefined
-      ? undefined
-      : { roots: await readFile(values.roots), keySet: await readFile(values.keyset) };
   const signed = await signRelease({ dir, keys: await readKeyFiles(paths), trust });
   out(
     signed.keyIds.length === 0

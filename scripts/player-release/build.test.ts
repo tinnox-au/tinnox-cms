@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { lstat, readFile, symlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readFile, symlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   LAUNCHER_PROTOCOL,
@@ -10,13 +10,14 @@ import {
 } from '@tinnox/player-supervisor/update/release';
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
-import { assembleRelease, REPO_ROOT, SUPERVISOR_ESBUILD_FLAGS } from './build.ts';
+import { assembleRelease, buildInfoPath, REPO_ROOT, SUPERVISOR_ESBUILD_FLAGS } from './build.ts';
 import { sha256Hex } from './common.ts';
 import {
   buildInputs,
   builtTree,
   ORIGIN,
   PLAYER_FILES,
+  playerPage,
   temporaryDir,
 } from './release-tool.test-support.ts';
 import { checkLimits, importProblems } from './tree.ts';
@@ -70,7 +71,7 @@ describe('assembleRelease', () => {
 
   it('refuses a directory that exists', async () => {
     const inputs = await buildInputs();
-    const input = { ...inputs, environment: ORIGIN, sequence: 1, version: '1' };
+    const input = { ...inputs, environment: ORIGIN, sequence: 1, version: '1', minSequence: 0 };
     await assembleRelease(input);
     await expect(assembleRelease(input)).rejects.toThrow(/exists; give a new directory/);
   });
@@ -79,7 +80,13 @@ describe('assembleRelease', () => {
     const inputs = await buildInputs();
     await symlink('/etc/hosts', join(inputs.playerDir, 'hosts'));
     await expect(
-      assembleRelease({ ...inputs, environment: ORIGIN, sequence: 1, version: '1' }),
+      assembleRelease({
+        ...inputs,
+        environment: ORIGIN,
+        sequence: 1,
+        version: '1',
+        minSequence: 0,
+      }),
     ).rejects.toThrow('bundle/hosts is a link or a special file');
     expect(await exists(inputs.outDir)).toBe(false);
   });
@@ -87,21 +94,94 @@ describe('assembleRelease', () => {
   it('refuses a name the path rule refuses, naming the rule', async () => {
     const inputs = await buildInputs({ ...PLAYER_FILES, 'assets/.vite': 'x' });
     await expect(
-      assembleRelease({ ...inputs, environment: ORIGIN, sequence: 1, version: '1' }),
+      assembleRelease({
+        ...inputs,
+        environment: ORIGIN,
+        sequence: 1,
+        version: '1',
+        minSequence: 0,
+      }),
     ).rejects.toThrow(/bundle\/assets\/\.vite breaks the path rule/);
   });
 
   it('refuses a player build that already holds release-info.json', async () => {
     const inputs = await buildInputs({ ...PLAYER_FILES, 'release-info.json': '{}' });
     await expect(
-      assembleRelease({ ...inputs, environment: ORIGIN, sequence: 1, version: '1' }),
+      assembleRelease({
+        ...inputs,
+        environment: ORIGIN,
+        sequence: 1,
+        version: '1',
+        minSequence: 0,
+      }),
     ).rejects.toThrow(/already holds bundle\/release-info\.json/);
+  });
+
+  it('refuses a player built for another origin, or with no connect-src, as build-device-app.sh does', async () => {
+    for (const page of [
+      playerPage('https://other.example.test'),
+      '<!doctype html><title>x</title>',
+    ]) {
+      const inputs = await buildInputs({ ...PLAYER_FILES, 'index.html': page });
+      await expect(
+        assembleRelease({
+          ...inputs,
+          environment: ORIGIN,
+          sequence: 1,
+          version: '1',
+          minSequence: 0,
+        }),
+      ).rejects.toThrow(
+        `the player's Content-Security-Policy does not allow exactly 'self' and ${ORIGIN} to connect`,
+      );
+      expect(await exists(inputs.outDir)).toBe(false);
+    }
+    // The origin is a literal: a dot in it is not "any character".
+    const inputs = await buildInputs({
+      ...PLAYER_FILES,
+      'index.html': playerPage('https://apiXexample.test'),
+    });
+    await expect(
+      assembleRelease({
+        ...inputs,
+        environment: 'https://api.example.test',
+        sequence: 1,
+        version: '1',
+        minSequence: 0,
+      }),
+    ).rejects.toThrow(/Content-Security-Policy/);
+  });
+
+  it('writes BUILD-INFO beside the tree, not in it, with the sequence and manifest hash', async () => {
+    const inputs = await buildInputs();
+    const record = join(dirname(inputs.playerDir), 'BUILD-INFO');
+    await writeFile(record, 'commit: abc\nfiles:\n');
+    const built = await assembleRelease({
+      ...inputs,
+      environment: ORIGIN,
+      sequence: 4,
+      version: '1',
+      minSequence: 2,
+      buildInfoFile: record,
+    });
+    expect(buildInfoPath(built.dir)).toBe(`${built.dir}.BUILD-INFO`);
+    expect(await readFile(buildInfoPath(built.dir), 'utf8')).toBe(
+      `commit: abc\nfiles:\nrelease: sequence 4, manifest ${built.manifestHash}\n`,
+    );
+    expect(await exists(join(built.dir, 'BUILD-INFO'))).toBe(false);
+    expect((await checkFactoryTree(built.dir)).ok).toBe(true);
   });
 
   it('refuses a supervisor that imports a package', async () => {
     const inputs = await buildInputs(PLAYER_FILES, 'import { z } from "zod";\nexport { z };\n');
     await expect(
-      assembleRelease({ ...inputs, environment: ORIGIN, sequence: 1, version: '1' }),
+      assembleRelease({
+        ...inputs,
+        environment: ORIGIN,
+        sequence: 1,
+        version: '1',
+        minSequence: 0,
+      }),
     ).rejects.toThrow(
       "supervisor/main.js:1: import 'zod' is neither a node: built-in nor a file of supervisor/",
     );
@@ -116,7 +196,14 @@ describe('assembleRelease', () => {
   ])('refuses %o', async (change, message) => {
     const inputs = await buildInputs();
     await expect(
-      assembleRelease({ ...inputs, environment: ORIGIN, sequence: 7, version: '1', ...change }),
+      assembleRelease({
+        ...inputs,
+        environment: ORIGIN,
+        sequence: 7,
+        version: '1',
+        minSequence: 0,
+        ...change,
+      }),
     ).rejects.toThrow(message);
   });
 });
@@ -190,8 +277,23 @@ describe('importProblems', () => {
     ['import x from "zod";', "import 'zod' is neither a node: built-in"],
     ['import fs from "fs";', "import 'fs' is neither a node: built-in"],
     ['export * from "@tinnox/contracts";', "export from '@tinnox/contracts' is neither"],
-    ['import x from "node:nothing";', "import 'node:nothing' is not a Node built-in"],
+    ['import x from "node:nothing";', "import 'node:nothing' is not a built-in of Node 20.19"],
+    ['import x from "node:sqlite";', "import 'node:sqlite' is not a built-in of Node 20.19"],
     ['import { createRequire } from "node:module";', "import 'node:module' is refused"],
+    ['import vm from "node:vm";', "import 'node:vm' is refused"],
+    ['process.getBuiltinModule("node:module");', "'getBuiltinModule' is refused"],
+    ['const { getBuiltinModule: load } = process;', "'getBuiltinModule' is refused"],
+    ['process["getBuiltinModule"]("node:fs");', "'getBuiltinModule' is refused"],
+    ['eval("1");', "'eval' is refused"],
+    ['(0, eval)("1");', "'eval' is refused"],
+    ['new Function("return 1");', 'Function() makes code from a string'],
+    ['Function("return 1")();', 'Function() makes code from a string'],
+    ['globalThis.Function("return 1");', 'Function() makes code from a string'],
+    ['new Worker("./w.js");', "'Worker' is refused"],
+    ['import { fork } from "node:child_process";', "'fork' is refused"],
+    ['process.dlopen(module, "/x.node");', "'dlopen' is refused"],
+    ['const load = require; load("zod");', "'require' is used other than as a direct call"],
+    ['(0, __require)("zod");', "'__require' is used other than as a direct call"],
     ['import x from "../outside.js";', "import '../outside.js' is not a file of supervisor/"],
     ['import x from "./missing.js";', "import './missing.js' is not a file of supervisor/"],
     ['const m = await import(name);', 'import() of a name that is not a string literal'],

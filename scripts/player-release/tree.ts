@@ -1,7 +1,6 @@
 // A release tree as the builder and the signer read it: its files, held to the format's limits,
 // and the supervisor's imports. The device checks the same tree again at every start
 // (tree-check.ts); these checks only say early, with a path and a limit, what it would refuse.
-import { isBuiltin } from 'node:module';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join, posix } from 'node:path';
 import ts from 'typescript';
@@ -103,11 +102,42 @@ export function checkLimits(files: readonly ReleaseFile[]): void {
 
 /** The functions a bundle loads a module with besides `import` (esbuild names its shim so). */
 const REQUIRE_NAMES = new Set(['require', '__require']);
+
 /**
- * A built-in the supervisor may not load: createRequire reads node_modules, which a release
- * does not have.
+ * The built-ins of the image's Node, 20.19 (IMAGE_NODE in build.ts), written out because the build
+ * host runs Node 22.18 or later, whose list is longer (node:sqlite came in 22.5): a module the host
+ * has and the image does not would pass the build and fail on the device. This is Node 20's
+ * `require('node:module').builtinModules`, each with `node:` in front, and the three modules that
+ * exist only with the scheme (node:sea from 20.12, node:test, node:test/reporters). Taken from the
+ * Node 20 documentation and compared with Node 23.10's list, which holds these and node:sqlite;
+ * not read from a Node 20.19 binary. Change it with the image's Node.
  */
-const REFUSED_BUILTINS = new Set(['node:module']);
+export const NODE_20_19_BUILTINS: ReadonlySet<string> = new Set(
+  `_http_agent _http_client _http_common _http_incoming _http_outgoing _http_server
+   _stream_duplex _stream_passthrough _stream_readable _stream_transform _stream_wrap
+   _stream_writable _tls_common _tls_wrap assert assert/strict async_hooks buffer child_process
+   cluster console constants crypto dgram diagnostics_channel dns dns/promises domain events fs
+   fs/promises http http2 https inspector inspector/promises module net os path path/posix
+   path/win32 perf_hooks process punycode querystring readline readline/promises repl stream
+   stream/consumers stream/promises stream/web string_decoder sys timers timers/promises tls
+   trace_events tty url util util/types v8 vm wasi worker_threads zlib sea test test/reporters`
+    .split(/\s+/)
+    .map((name) => `node:${name.trim()}`),
+);
+
+/**
+ * Built-ins the supervisor may not load: createRequire reads node_modules, which a release does
+ * not have; a worker starts code from a path or a string; vm runs a string as code.
+ */
+const REFUSED_BUILTINS = new Set(['node:module', 'node:worker_threads', 'node:vm']);
+
+/**
+ * Names refused wherever they appear (a call, a property, an import binding, a string index):
+ * each reaches code that is not a file of the release. getBuiltinModule loads node:module past the
+ * import check; eval runs a string; Worker and fork start a script from a path; dlopen loads a
+ * native library.
+ */
+const REFUSED_NAMES = new Set(['getBuiltinModule', 'eval', 'Worker', 'fork', 'dlopen']);
 
 /** Why `specifier`, loaded from `file`, is refused; null when it may be loaded. */
 function specifierProblem(
@@ -116,8 +146,8 @@ function specifierProblem(
   files: ReadonlySet<string>,
 ): string | null {
   if (specifier.startsWith('node:')) {
-    if (REFUSED_BUILTINS.has(specifier)) return 'is refused: it loads modules from outside';
-    return isBuiltin(specifier) ? null : 'is not a Node built-in';
+    if (REFUSED_BUILTINS.has(specifier)) return 'is refused: it loads code from outside';
+    return NODE_20_19_BUILTINS.has(specifier) ? null : 'is not a built-in of Node 20.19';
   }
   if (specifier.startsWith('./') || specifier.startsWith('../')) {
     const target = posix.normalize(posix.join(posix.dirname(file), specifier));
@@ -128,11 +158,21 @@ function specifierProblem(
   return 'is neither a node: built-in nor a file of supervisor/';
 }
 
+/** `node` without the parentheses around it. */
+function unwrapped(node: ts.Expression): ts.Expression {
+  let inner = node;
+  while (ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  return inner;
+}
+
 /**
  * The problems of one JavaScript file of `supervisor/`: every static import, re-export, dynamic
- * import and require call must name a `node:` built-in or a file of `supervisor/` in the
- * release, as a string literal. Parsed, so a comment or a string that only mentions an import
- * is not one.
+ * import and require call must name a `node:` built-in of Node 20.19 or a file of `supervisor/`
+ * in the release, as a string literal. `require` may only be called by its own name (not held in
+ * a variable, nor called as `(0, require)(...)`); the names of REFUSED_NAMES, and `Function`
+ * called or constructed by its own name or as a property, are refused. Parsed, so a comment or a
+ * string that only mentions an import is not one. What it cannot see: a function reached under another name
+ * (`const F = Function`, which zod's compiled parsers use), or a property named at run time.
  */
 export function importProblems(file: string, text: string, files: ReadonlySet<string>): string[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -154,12 +194,41 @@ export function importProblems(file: string, text: string, files: ReadonlySet<st
       judge(node, 'import', node.moduleSpecifier);
     } else if (ts.isExportDeclaration(node) && node.moduleSpecifier !== undefined) {
       judge(node, 'export from', node.moduleSpecifier);
-    } else if (ts.isCallExpression(node)) {
-      if (node.expression.kind === ts.SyntaxKind.ImportKeyword) {
-        judge(node, 'import()', node.arguments[0]);
-      } else if (ts.isIdentifier(node.expression) && REQUIRE_NAMES.has(node.expression.text)) {
-        judge(node, `${node.expression.text}()`, node.arguments[0]);
+    } else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
+      const callee = unwrapped(node.expression);
+      if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
+        judge(node, 'import()', node.arguments?.[0]);
+      } else if (
+        (ts.isIdentifier(callee) && callee.text === 'Function') ||
+        (ts.isPropertyAccessExpression(callee) && callee.name.text === 'Function')
+      ) {
+        report(node, 'Function() makes code from a string; it is refused');
       }
+    } else if (ts.isIdentifier(node)) {
+      const { parent } = node;
+      if (REFUSED_NAMES.has(node.text)) {
+        report(
+          node,
+          `'${node.text}' is refused: it reaches code that is not a file of the release`,
+        );
+      } else if (REQUIRE_NAMES.has(node.text)) {
+        // Only `require('...')` itself: the declaration of esbuild's shim, and any other use,
+        // would let a call through a name the check does not follow.
+        if (ts.isCallExpression(parent) && parent.expression === node) {
+          judge(parent, `${node.text}()`, parent.arguments[0]);
+        } else if (!(ts.isPropertyAccessExpression(parent) && parent.name === node)) {
+          report(node, `'${node.text}' is used other than as a direct call; it is refused`);
+        }
+      }
+    } else if (
+      ts.isElementAccessExpression(node) &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      REFUSED_NAMES.has(node.argumentExpression.text)
+    ) {
+      report(
+        node,
+        `'${node.argumentExpression.text}' is refused: it reaches code that is not a file of the release`,
+      );
     }
     ts.forEachChild(node, visit);
   };

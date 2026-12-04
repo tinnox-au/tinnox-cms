@@ -6,8 +6,9 @@
 //
 // Before release.json is replaced, the tool checks: the manifest has no key twice and reads under
 // the device's rules; the tree's files are exactly those it lists; each signature verifies with the
-// device's verifyRelease; and, when a key set and its roots are given, the release verifies under
-// that set as a device would install it. After, the device's whole-tree check must pass, or the
+// device's verifyRelease; and, when a key set and its roots are given, no key is a root and the
+// release verifies under that set as a device would install it. The command always gives them
+// (cli.ts); tests and the download tests' fake host may sign without. After, the device's whole-tree check must pass, or the
 // old release.json is put back.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -125,9 +126,20 @@ export function readReleaseBody(bytes: Uint8Array): {
   return { body, manifest: parsed.manifest, signatures: framed.file.signatures.length };
 }
 
-function checkTrust(bytes: Buffer, manifest: ReleaseManifest, trust: TrustFiles): void {
+function checkTrust(
+  bytes: Buffer,
+  manifest: ReleaseManifest,
+  keys: readonly SigningKey[],
+  trust: TrustFiles,
+): void {
   const roots = readRoots(trust.roots);
   if (!roots.ok) throw new ToolError('the roots file does not read (roots)');
+  // A root signs key sets only. Its key on a signing host is the loss the roots exist to survive.
+  for (const key of keys) {
+    if (roots.roots.roots.has(key.keyId)) {
+      throw new ToolError(`the key ${key.keyId} is a root; a root signs key sets, never a release`);
+    }
+  }
   const keySet = verifyKeySet(trust.keySet, roots.roots, null);
   if (!keySet.ok) {
     throw new ToolError(`the key set does not verify under the roots (${keySet.reason})`);
@@ -159,7 +171,7 @@ export async function signRelease(input: SignInput): Promise<SignedRelease> {
       throw new ToolError(`the signature of key ${key.keyId} does not verify (${verified.reason})`);
     }
   }
-  if (input.trust !== undefined) checkTrust(bytes, manifest, input.trust);
+  if (input.trust !== undefined) checkTrust(bytes, manifest, input.keys, input.trust);
 
   await replaceFile(path, bytes);
   const tree =
