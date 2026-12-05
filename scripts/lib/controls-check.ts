@@ -1091,9 +1091,14 @@ export const CITATION_FIXTURES: readonly string[] = [
   'scripts/lib/shortcuts-check.test.ts',
 ];
 
-/** Files the citation rule does not read: binaries, and the dated records under docs/reviews/. */
+/**
+ * Files the citation rule does not read: binaries, the dated records under docs/reviews/, and the
+ * board (STATUS.md), which changes on the default branch through the status CLI, apart from the
+ * pull request that adds or removes a residual: a card may name a residual before its pull request
+ * lands or after it leaves.
+ */
 const NOT_CITING =
-  /(?:^docs\/reviews\/|\.(?:png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|mp4|webm|mov|mp3|wav|pdf|zip|gz)$)/i;
+  /(?:^docs\/reviews\/|^STATUS\.md$|\.(?:png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|mp4|webm|mov|mp3|wav|pdf|zip|gz)$)/i;
 
 /** A document: a citation there records the residual, it is not where the residual lives. */
 function isDocument(path: string): boolean {
