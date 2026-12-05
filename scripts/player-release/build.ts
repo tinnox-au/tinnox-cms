@@ -176,10 +176,20 @@ export function isLoopbackHost(hostname: string): boolean {
   );
 }
 
+/** The port a URL names, or its scheme's own. */
+const portOf = (url: URL): string => (url.port !== '' ? url.port : '443');
+
 /**
  * supervisor/release-config.json for `fileBase`, and the base in its one form; or a refusal. The
- * base is signed into the release and cannot be changed on a device, so a test host is refused
- * in a release for a real API: http or a loopback host only with a loopback `origin`.
+ * base is signed into the release and cannot be changed on a device, so two kinds of host are
+ * refused here, before anything is signed or published:
+ *   - a test host in a release for a real API: http or a loopback host only with a loopback
+ *     `origin`;
+ *   - a port the device cannot reach: the image's firewall lets the supervisor's user send to TCP
+ *     443 and to the API origin's port only (infra/player-image/README.md 16.5), so a release
+ *     for any other port would be installed nowhere, or installed and then never able to fetch
+ *     the next one. A loopback host is not bound by it (the firewall accepts the loopback
+ *     interface whole).
  */
 function releaseConfigOf(fileBase: string, origin: string): { base: string; bytes: Buffer } {
   const base = fileBaseOf(fileBase);
@@ -190,12 +200,19 @@ function releaseConfigOf(fileBase: string, origin: string): { base: string; byte
     );
   }
   const url = new URL(base);
-  if (
-    (url.protocol !== 'https:' || isLoopbackHost(url.hostname)) &&
-    !isLoopbackHost(new URL(origin).hostname)
-  ) {
+  const api = new URL(origin);
+  if (isLoopbackHost(url.hostname) || url.protocol !== 'https:') {
+    if (!isLoopbackHost(api.hostname)) {
+      throw new ToolError(
+        `the file host '${base}' is http or on loopback, which only a release for a loopback API origin may use; the origin is '${origin}'`,
+      );
+    }
+    return { base, bytes };
+  }
+  const port = portOf(url);
+  if (port !== '443' && port !== portOf(api)) {
     throw new ToolError(
-      `the file host '${base}' is http or on loopback, which only a release for a loopback API origin may use; the origin is '${origin}'`,
+      `the file host '${base}' is on port ${port}; the device's firewall lets the supervisor reach port 443 and the API's port (${portOf(api)}) only`,
     );
   }
   return { base, bytes };
@@ -218,6 +235,20 @@ export interface AssembleInput extends TreeInput {
 
 /** The file beside the release tree at `dir` that records how it was built. */
 export const buildInfoPath = (dir: string): string => `${resolve(dir)}.BUILD-INFO`;
+
+/**
+ * build-device-app.sh's record without its `files:` section, ending in a line end. That section
+ * lists the files as that script wrote them (`player/...`, `supervisor/supervisor.mjs`); the
+ * release holds them under other names, and its page with the release's meta element in it, so
+ * the list would name files the image does not hold. The manifest lists every file of the
+ * release, and the record names the manifest by its hash.
+ */
+export function buildRecordOf(record: string): string {
+  const lines = record.split('\n');
+  const files = lines.indexOf('files:');
+  const kept = (files === -1 ? lines : lines.slice(0, files)).join('\n');
+  return kept === '' || kept.endsWith('\n') ? kept : `${kept}\n`;
+}
 
 /**
  * Refuses a player build whose Content-Security-Policy does not let it connect to exactly 'self'
@@ -304,12 +335,10 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
       throw new ToolError(`the device's tree check refuses the release (${tree.reason})`);
     const manifestHash = sha256Hex(body);
     if (input.buildInfoFile !== undefined) {
-      const record = await readFile(input.buildInfoFile, 'utf8');
+      const record = buildRecordOf(await readFile(input.buildInfoFile, 'utf8'));
       await writeNewFile(
         buildInfo,
-        Buffer.from(
-          `${record}${record.endsWith('\n') ? '' : '\n'}release: sequence ${input.sequence}, manifest ${manifestHash}\n`,
-        ),
+        Buffer.from(`${record}release: sequence ${input.sequence}, manifest ${manifestHash}\n`),
       );
     }
     return {

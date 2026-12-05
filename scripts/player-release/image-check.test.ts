@@ -37,14 +37,14 @@ function developmentTrust(): { roots: Buffer; keySet: Buffer } {
 describe('the image check', () => {
   it('passes the trust files and the factory release of a field image, and says what it read', async () => {
     const factory = await builtTree();
-    const result = await checkImage(
-      await trustDir(trustFor([newKey()])),
-      factory.dir,
-      IMAGE_PRODUCT,
-      ORIGIN,
-      'field',
-      false,
-    );
+    const result = await checkImage({
+      trustDir: await trustDir(trustFor([newKey()])),
+      factoryDir: factory.dir,
+      product: IMAGE_PRODUCT,
+      environment: ORIGIN,
+      variant: 'field',
+      trustDevelopmentRoot: false,
+    });
     expect(result.refusal).toBeNull();
     expect(result.lines).toEqual([
       'roots: 3, threshold 2, development roots: 0',
@@ -56,11 +56,25 @@ describe('the image check', () => {
   it('refuses a development root in a field image (RES-110) and takes it in a test image', async () => {
     const factory = await builtTree();
     const trust = await trustDir(developmentTrust());
-    const field = await checkImage(trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', false);
+    const field = await checkImage({
+      trustDir: trust,
+      factoryDir: factory.dir,
+      product: IMAGE_PRODUCT,
+      environment: ORIGIN,
+      variant: 'field',
+      trustDevelopmentRoot: false,
+    });
     expect(field.refusal).toMatch(
       /development root, which a field image refuses unless tinnox\.trust_development_root is y/,
     );
-    const test = await checkImage(trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', false);
+    const test = await checkImage({
+      trustDir: trust,
+      factoryDir: factory.dir,
+      product: IMAGE_PRODUCT,
+      environment: ORIGIN,
+      variant: 'test',
+      trustDevelopmentRoot: false,
+    });
     expect(test.refusal).toBeNull();
     expect(test.lines[0]).toBe('roots: 1, threshold 1, development roots: 1');
   });
@@ -68,7 +82,14 @@ describe('the image check', () => {
   it('takes a development root in a field image only with the switch, and says so (RES-110)', async () => {
     const factory = await builtTree();
     const development = await trustDir(developmentTrust());
-    const pilot = await checkImage(development, factory.dir, IMAGE_PRODUCT, ORIGIN, 'field', true);
+    const pilot = await checkImage({
+      trustDir: development,
+      factoryDir: factory.dir,
+      product: IMAGE_PRODUCT,
+      environment: ORIGIN,
+      variant: 'field',
+      trustDevelopmentRoot: true,
+    });
     expect(pilot.refusal).toBeNull();
     expect(pilot.lines.slice(0, 2)).toEqual([
       'roots: 1, threshold 1, development roots: 1',
@@ -78,7 +99,16 @@ describe('the image check', () => {
     const hardware = await trustDir(trustFor([newKey()]));
     for (const variant of ['field', 'test'] as const) {
       expect(
-        (await checkImage(hardware, factory.dir, IMAGE_PRODUCT, ORIGIN, variant, true)).refusal,
+        (
+          await checkImage({
+            trustDir: hardware,
+            factoryDir: factory.dir,
+            product: IMAGE_PRODUCT,
+            environment: ORIGIN,
+            variant,
+            trustDevelopmentRoot: true,
+          })
+        ).refusal,
       ).toBe(
         'tinnox.trust_development_root is y, but roots.json lists no development root: set it to n',
       );
@@ -89,11 +119,29 @@ describe('the image check', () => {
     const factory = await builtTree();
     const missing = join(await temporaryDir(), 'none');
     expect(
-      (await checkImage(missing, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', false)).refusal,
+      (
+        await checkImage({
+          trustDir: missing,
+          factoryDir: factory.dir,
+          product: IMAGE_PRODUCT,
+          environment: ORIGIN,
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
     ).toBe('roots.json cannot be read (missing)');
     const garbled = await trustDir({ roots: Buffer.from('{}\n'), keySet: Buffer.from('') });
     expect(
-      (await checkImage(garbled, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', false)).refusal,
+      (
+        await checkImage({
+          trustDir: garbled,
+          factoryDir: factory.dir,
+          product: IMAGE_PRODUCT,
+          environment: ORIGIN,
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
     ).toBe('roots.json is not a roots file the device reads');
     // Another set of roots signed the key set.
     const other = await trustDir({
@@ -101,7 +149,16 @@ describe('the image check', () => {
       keySet: trustFor([newKey()]).keySet,
     });
     expect(
-      (await checkImage(other, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', false)).refusal,
+      (
+        await checkImage({
+          trustDir: other,
+          factoryDir: factory.dir,
+          product: IMAGE_PRODUCT,
+          environment: ORIGIN,
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
     ).toMatch(/^keyset\.json does not count under these roots \(threshold\)$/);
   });
 
@@ -110,7 +167,16 @@ describe('the image check', () => {
     // The release key's range ends at the factory's own sequence.
     const ended = await trustDir(trustFor([newKey()], { to: 7 }));
     expect(
-      (await checkImage(ended, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', false)).refusal,
+      (
+        await checkImage({
+          trustDir: ended,
+          factoryDir: factory.dir,
+          product: IMAGE_PRODUCT,
+          environment: ORIGIN,
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
     ).toMatch(
       /names no active release key .* above sequence 7: the device could never install an update$/,
     );
@@ -128,14 +194,14 @@ describe('the image check', () => {
     const trust = await trustDir(trustFor([newKey()]));
     expect(
       (
-        await checkImage(
-          trust,
-          elsewhere.dir,
-          IMAGE_PRODUCT,
-          'https://other.example.test',
-          'test',
-          false,
-        )
+        await checkImage({
+          trustDir: trust,
+          factoryDir: elsewhere.dir,
+          product: IMAGE_PRODUCT,
+          environment: 'https://other.example.test',
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
       ).refusal,
     ).toMatch(/names no active release key/);
   });
@@ -144,18 +210,27 @@ describe('the image check', () => {
     const trust = await trustDir(trustFor([newKey()]));
     const factory = await builtTree();
     expect(
-      (await checkImage(trust, factory.dir, 'player-other', ORIGIN, 'test', false)).refusal,
+      (
+        await checkImage({
+          trustDir: trust,
+          factoryDir: factory.dir,
+          product: 'player-other',
+          environment: ORIGIN,
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
     ).toBe('the factory release is for the product player-device-linux, not player-other');
     expect(
       (
-        await checkImage(
-          trust,
-          factory.dir,
-          IMAGE_PRODUCT,
-          'https://other.example.test',
-          'test',
-          false,
-        )
+        await checkImage({
+          trustDir: trust,
+          factoryDir: factory.dir,
+          product: IMAGE_PRODUCT,
+          environment: 'https://other.example.test',
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
       ).refusal,
     ).toBe('the factory release is for another environment than https://other.example.test');
     const later = await assembleRelease({
@@ -168,11 +243,29 @@ describe('the image check', () => {
       node: '99',
     });
     expect(
-      (await checkImage(trust, later.dir, IMAGE_PRODUCT, ORIGIN, 'test', false)).refusal,
+      (
+        await checkImage({
+          trustDir: trust,
+          factoryDir: later.dir,
+          product: IMAGE_PRODUCT,
+          environment: ORIGIN,
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
     ).toMatch(/^the factory release needs Node 99 and launcher protocol 1; this is Node /);
     await appendFile(join(factory.dir, 'supervisor', 'main.js'), '\n');
     expect(
-      (await checkImage(trust, factory.dir, IMAGE_PRODUCT, ORIGIN, 'test', false)).refusal,
+      (
+        await checkImage({
+          trustDir: trust,
+          factoryDir: factory.dir,
+          product: IMAGE_PRODUCT,
+          environment: ORIGIN,
+          variant: 'test',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
     ).toBe("the factory release fails the device's check (size_mismatch)");
   });
 

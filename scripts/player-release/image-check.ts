@@ -42,15 +42,20 @@ export interface ImageCheck {
   readonly refusal: string | null;
 }
 
-export async function checkImage(
-  trustDir: string,
-  factoryDir: string,
-  product: string,
-  environment: string,
-  variant: 'field' | 'test',
+/** The image under check: where its files are, and what it was built as. */
+export interface ImageUnderCheck {
+  readonly trustDir: string;
+  readonly factoryDir: string;
+  readonly product: string;
+  /** The API origin the image was built for. */
+  readonly environment: string;
+  readonly variant: 'field' | 'test';
   /** The build switch tinnox.trust_development_root (infra/player-image/README.md 19.4). */
-  trustDevelopmentRoot: boolean,
-): Promise<ImageCheck> {
+  readonly trustDevelopmentRoot: boolean;
+}
+
+export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
+  const { trustDir, factoryDir, product, environment, variant, trustDevelopmentRoot } = image;
   const lines: string[] = [];
   const refuse = (refusal: string): ImageCheck => ({ lines, refusal });
 
@@ -143,14 +148,14 @@ export async function main(argv: readonly string[]): Promise<number> {
     process.stderr.write(`${IMAGE_CHECK_USAGE}\n`);
     return 64;
   }
-  const result = await checkImage(
+  const result = await checkImage({
     trustDir,
     factoryDir,
     product,
     environment,
     variant,
-    switchValue === 'y',
-  );
+    trustDevelopmentRoot: switchValue === 'y',
+  });
   for (const line of result.lines) process.stdout.write(`image-check: ${line}\n`);
   if (result.refusal !== null) {
     process.stderr.write(`image-check: refused: ${result.refusal}\n`);

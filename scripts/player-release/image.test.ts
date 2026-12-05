@@ -37,7 +37,8 @@ describe("the image bundles' import check", () => {
     expect(bundleImportProblems('launcher.mjs', text)).not.toEqual([]);
   });
 
-  // Review of piece 12, L3: child_process and http reached other than by an import of names.
+  // child_process and http reached other than by an import of names: each form gives the whole
+  // module.
   it.each([
     ['import() of child_process', 'const { fork } = await import("node:child_process");'],
     [
@@ -94,15 +95,11 @@ describe('the bundles', () => {
     await writeFile(join(trust, 'roots.json'), files.roots);
     await writeFile(join(trust, 'keyset.json'), files.keySet);
     const factory = await builtTree();
-    const run = (variantOrProduct: string, product = IMAGE_PRODUCT) =>
-      spawnSync(
-        process.execPath,
-        [file, trust, factory.dir, product, ORIGIN, variantOrProduct, 'n'],
-        {
-          env: {},
-          encoding: 'utf8',
-        },
-      );
+    const run = (variant: string, product = IMAGE_PRODUCT) =>
+      spawnSync(process.execPath, [file, trust, factory.dir, product, ORIGIN, variant, 'n'], {
+        env: {},
+        encoding: 'utf8',
+      });
     const passed = run('field');
     expect(passed.status, passed.stderr).toBe(0);
     expect(passed.stdout.trim().split('\n').at(-1)).toBe('image-check: ok');

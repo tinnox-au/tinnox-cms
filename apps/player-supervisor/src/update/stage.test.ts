@@ -786,7 +786,7 @@ describe('stageRelease, D2 to D7', () => {
 
   it('says cross_device when the kernel refuses the links between two mounts (EXDEV)', async () => {
     // Two ReadWritePaths= entries make /data/update and /data/releases two mounts of one file
-    // system, and link() between them fails with EXDEV (review of piece 12, C1).
+    // system, and link() between them fails with EXDEV.
     const dev = await device();
     await downloaded(dev);
     const exdev: FileOps = {

@@ -35,7 +35,11 @@ export function publicKeyId(base64: string, what: string): string {
 export interface RootsInput {
   /** Base64 public keys. */
   readonly roots: readonly string[];
-  /** Base64 public keys of development roots (DEC-39); the build of a field image refuses them. */
+  /**
+   * Base64 public keys of development roots (DEC-39). The build of a field image refuses them
+   * unless it is told to trust one, which the pilot's images are (infra/player-image/README.md
+   * 19.4).
+   */
   readonly developmentRoots?: readonly string[];
   /** How many distinct roots must sign a key set. */
   readonly threshold: number;

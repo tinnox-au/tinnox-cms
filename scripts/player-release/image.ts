@@ -35,10 +35,10 @@ const NAMED_ONLY: ReadonlyMap<string, ReadonlySet<string>> = new Map([
  * the release's check (importProblems, with no file allowed), and from child_process and http no
  * namespace, no default and no name but those of NAMED_ONLY, however the module is reached: an
  * import or an export-from gives those names only, and `import()`, `require()` or `export *` of
- * either module is refused, since each gives the whole module (review of piece 12, L3). The
- * release's check refuses the name `fork` anywhere; here it is let through when child_process
- * gives the bundle spawn alone, because no `fork` can then reach child_process.fork, and the
- * frozen selection code names a method so.
+ * either module is refused, since each gives the whole module
+ * (docs/reviews/2026-12-05-step15/review-12.md, L3). The release's check refuses the name `fork`
+ * anywhere; here it is let through when child_process gives the bundle spawn alone, because no
+ * `fork` can then reach child_process.fork, and the frozen selection code names a method so.
  */
 export function bundleImportProblems(name: string, text: string): string[] {
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
@@ -102,16 +102,8 @@ export function bundleImportProblems(name: string, text: string): string[] {
     ts.forEachChild(node, visit);
   };
   visit(source);
-  for (const problem of importProblems(name, text, new Set())) {
-    if (
-      childProcessNamed &&
-      problem.endsWith(`'fork' is refused: it reaches code that is not a file of the release`)
-    ) {
-      continue;
-    }
-    problems.push(problem);
-  }
-  return problems;
+  const allowed = new Set(childProcessNamed ? ['fork'] : []);
+  return [...problems, ...importProblems(name, text, new Set(), allowed)];
 }
 
 /**

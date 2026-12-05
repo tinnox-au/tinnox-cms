@@ -18,7 +18,8 @@
 #   TINNOX_DEVICE_NAME   letters, digits and hyphens, 1 to 63, not starting or ending with "-"
 #   TINNOX_ENVIRONMENT   the environment the installer expects; must be this image's
 #   TINNOX_TIMEZONE      a zone of the tz database, such as Australia/Perth; not UTC or another
-#                        name for it (the updates switch only at night, in local time)
+#                        name for it (the updates switch only at night, in local time). Applied
+#                        under the name of the zone's own file, so an alias sets what it names
 #   TINNOX_UPDATE_WINDOW the hours a new player release may start, HH:MM-HH:MM in local time,
 #                        at least 30 minutes; it may cross midnight (default 02:00-05:00)
 #   WIFI_SSID            the network's name, 1 to 32 bytes
@@ -121,6 +122,10 @@ parse() {
          problem="TINNOX_TIMEZONE is UTC (or another name for it); give the time zone of the place where the screen is, such as Australia/Perth: updates start only at night, in local time"
          return 1
       fi
+      # The zone by the name of its own file, not the name given: /etc/localtime is then linked to
+      # a file, never to another link. The name "localtime" is a link to /etc/localtime itself, so
+      # linking /etc/localtime to it would make a loop and leave the device on UTC.
+      timezone=${zone#/usr/share/zoneinfo/}
    fi
    if [[ -n $window ]]; then
       # HH:MM-HH:MM, 24-hour, two digits each, at least 30 minutes (an end before the start crosses
@@ -296,8 +301,7 @@ if mountpoint -q /data; then
    elif [[ -n $window ]]; then
       json=$(printf '{"version":1,"start":"%s","end":"%s"}' "${window%-*}" "${window#*-}")
       # Read only a plain file, and at most 256 bytes of it: the directory is the supervisor's, so
-      # a FIFO there would hold this boot, and a link to /dev/urandom would fill the memory
-      # (review of piece 12, L1).
+      # a FIFO there would hold this boot, and a link to /dev/urandom would fill the memory.
       if [[ -f $window_file && ! -L $window_file && $(head -c 256 -- "$window_file" 2> /dev/null) == "$json" ]]; then
          log 6 "update window $window"
       elif new=$(mktemp "$update_dir/.window.XXXXXX") && printf '%s\n' "$json" > "$new" && chmod 0644 "$new" &&

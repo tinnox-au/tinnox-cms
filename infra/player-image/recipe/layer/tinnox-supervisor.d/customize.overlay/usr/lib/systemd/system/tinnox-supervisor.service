@@ -71,9 +71,10 @@ ProtectSystem=strict
 # One writable mount for all of /data, never one entry per directory: systemd makes each entry a
 # mount of its own, and the kernel refuses a hard link or a rename between two mounts (EXDEV), even
 # of one file system. Staging links every file of /data/update/download into /data/releases (D3),
-# so separate entries would make every update fail (review of piece 12, C1; the build refuses them,
-# README.md 19.2). The modes keep this user to its own three directories: /data is root's 0755,
-# and nothing else on it is this user's or writable by it (the build checks the image's /data).
+# so separate entries would make every update fail (the build refuses them, README.md 19.2; found
+# by docs/reviews/2026-12-05-step15/review-12.md, C1). The modes keep this user to its own three
+# directories: /data is root's 0755, and nothing else on it is this user's or writable by it (the
+# build checks the image's /data).
 ReadWritePaths=/data
 ProtectHome=yes
 PrivateTmp=yes

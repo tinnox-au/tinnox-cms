@@ -1,0 +1,33 @@
+# The reviewed lines of tinnox-supervisor.service (infra/player-image/README.md 19.2), one a line.
+# The build guard (hooks/postbuild20-check-supervisor) requires each in the image's unit, and each
+# key but Environment= there once only; infra/player-image/ci.sh requires each in the finished
+# image's inspection. @TINNOX_API_ORIGIN@ stands for the recipe's tinnox.api_origin. A change to
+# the unit that touches one of these lines is made here too, and nowhere else.
+User=tinnox-supervisor
+Group=tinnox-supervisor
+ExecStart=/usr/bin/node /opt/tinnox/launcher/launcher.mjs
+Environment=TINNOX_LAUNCHER_DATA_ROOT=/data
+Environment=TINNOX_LAUNCHER_TRUST_DIR=/opt/tinnox/trust
+Environment=TINNOX_LAUNCHER_FACTORY_DIR=/opt/tinnox/factory
+Environment=TINNOX_LAUNCHER_PRODUCT=player-device-linux
+Environment=TINNOX_LAUNCHER_ENVIRONMENT=@TINNOX_API_ORIGIN@
+Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1
+Environment=TINNOX_SUPERVISOR_PORT=7421
+Environment=TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES=1342177280
+Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/player/log
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+KillMode=mixed
+TimeoutStopSec=30
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/data
+RequiresMountsFor=/data /data/releases /data/update /data/player
+Wants=tinnox-data-dirs.service
+After=tinnox-data-dirs.service
+Before=tinnox-compositor.service tinnox-browser.service
+SocketBindAllow=ipv4:tcp:7421
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

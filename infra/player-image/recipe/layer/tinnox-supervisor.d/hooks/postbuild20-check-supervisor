@@ -49,6 +49,13 @@ for f in /opt/tinnox/launcher/launcher.mjs /opt/tinnox/factory/supervisor/main.j
    chroot "$fs" /usr/bin/node --check "$f" || fail "Node $version cannot parse $f"
 done
 echo "tinnox: the launcher and the factory supervisor parse on Node $version"
+# The certificate authorities Node checks the API's and the file host's certificates against:
+# Debian's Node reads the system store. The layer names ca-certificates; without its bundle every
+# request of the updater fails, and the smoke run below makes no TLS request that would show it.
+[[ -s $fs/etc/ssl/certs/ca-certificates.crt && ! -L $fs/etc/ssl/certs/ca-certificates.crt ]] ||
+   fail "no certificate bundle at /etc/ssl/certs/ca-certificates.crt (the package ca-certificates)"
+chroot "$fs" dpkg-query -W -f '${Status}\n' ca-certificates 2> /dev/null | grep -qx 'install ok installed' ||
+   fail "the package ca-certificates is not installed"
 
 # The trust files and the factory release, with the device's own readers on the image's Node
 # (README.md 19.4): the roots read, and hold no development root on the field build unless the
@@ -96,6 +103,10 @@ grep -qxF "api_origin: $origin" "$info" || fail "BUILD-INFO does not name the AP
 for f in launcher/launcher.mjs trust/roots.json trust/keyset.json; do
    grep -qxF "image: $(cd "$fs/opt/tinnox" && sha256sum "$f")" "$info" || fail "BUILD-INFO does not record the SHA-256 of $f"
 done
+# BUILD-INFO holds its records and nothing else: no list of files under the names the device build
+# gave them, which the image does not hold (the manifest lists the release's files).
+odd=$(grep -nvE '^(commit|api_origin|supervisor|player|built with|release|image|trust_development_root): ' "$info" || true)
+[[ -z $odd ]] || fail "BUILD-INFO holds a line that is not one of its records: $odd"
 [[ -z $(find "$fs/opt/tinnox/factory" -name '*.map') ]] || fail "the factory release holds source maps"
 # The origin as a literal: its dots are not "any character".
 origin_re=${origin//./\\.}
@@ -229,27 +240,34 @@ writable=$(find "$fs/data" -mindepth 1 \( -path "$fs/data/releases" -o -path "$f
 # stop signal to the launcher alone, never giving up, on 127.0.0.1:7421 only, ordered before the
 # kiosk, and nothing in /etc that changes it.
 [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service ]] || fail "tinnox-supervisor.service is not enabled"
-for line in User=$user Group=$user 'ExecStart=/usr/bin/node /opt/tinnox/launcher/launcher.mjs' \
-   Environment=TINNOX_LAUNCHER_DATA_ROOT=/data Environment=TINNOX_LAUNCHER_TRUST_DIR=/opt/tinnox/trust \
-   Environment=TINNOX_LAUNCHER_FACTORY_DIR=/opt/tinnox/factory Environment=TINNOX_LAUNCHER_PRODUCT=$product \
-   Environment=TINNOX_LAUNCHER_ENVIRONMENT=$origin \
-   Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1 Environment=TINNOX_SUPERVISOR_PORT=7421 \
-   Environment=TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES=1342177280 Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/player/log \
-   Restart=always RestartSec=5 StartLimitIntervalSec=0 KillMode=mixed TimeoutStopSec=30 \
-   NoNewPrivileges=yes CapabilityBoundingSet= ProtectSystem=strict ReadWritePaths=/data \
-   'RequiresMountsFor=/data /data/releases /data/update /data/player' \
-   SocketBindAllow=ipv4:tcp:7421 SocketBindDeny=any \
-   'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6' 'Before=tinnox-compositor.service tinnox-browser.service'; do
+# Every line of the unit and of its drop-in is one of the forms the checks below read: a comment,
+# a section, or Key=value from the first column with no space around the "=", and no line that
+# continues on the next. systemd also takes "  Key = value" and a line ended by a backslash, and
+# a second ProtectSystem= written so would decide while the checks here did not see it.
+for f in "$unit" "$actions"; do
+   [[ -f $f ]] || continue
+   odd=$(grep -nvE '^([#;].*|\[[A-Za-z]+\]|[A-Za-z]+=.*)?$' "$f" || true)
+   [[ -z $odd ]] || fail "${f#"$fs"} has a line that is not a comment, a section or Key=value from the first column: $odd"
+   odd=$(grep -nE '\\$' "$f" || true)
+   [[ -z $odd ]] || fail "${f#"$fs"} has a line that continues on the next (a backslash at its end): $odd"
+done
+# The reviewed lines (reviewed-unit.lines of this layer, which ci.sh reads too), each in the unit,
+# and each key but Environment= once only: a second line of the same key would decide (a later
+# ProtectSystem=no, TimeoutStopSec=5, or an empty SocketBindDeny= that resets the list). A second
+# Environment= of the same name fails the list of names below.
+reviewed=${LAYER_DOTD:-$(dirname "$0")/..}/reviewed-unit.lines
+[[ -f $reviewed ]] || fail "no reviewed-unit.lines beside the layer's hooks"
+count=0
+while IFS= read -r line; do
+   [[ -z $line || $line == '#'* ]] && continue
+   line=${line//@TINNOX_API_ORIGIN@/$origin}
+   count=$((count + 1))
    grep -qxF -- "$line" "$unit" || fail "tinnox-supervisor.service lacks the line $line"
-done
-# Each of these once: a second line of the same key, or a second Environment= of the same name,
-# would decide (a later ProtectSystem=no, TimeoutStopSec=5, or an empty SocketBindDeny= that
-# resets the list).
-for key in User Group ExecStart KillMode Restart RestartSec StartLimitIntervalSec TimeoutStopSec \
-   NoNewPrivileges CapabilityBoundingSet ProtectSystem ReadWritePaths SocketBindAllow SocketBindDeny \
-   RestrictAddressFamilies; do
+   key=${line%%=*}
+   [[ $key == Environment ]] && continue
    [[ $(grep -c "^$key=" "$unit") == 1 ]] || fail "tinnox-supervisor.service sets $key= more than once"
-done
+done < "$reviewed"
+((count >= 28)) || fail "reviewed-unit.lines holds $count lines; the reviewed unit has 28"
 # One writable mount for /data/releases and /data/update (README.md 19.2): systemd makes a mount of
 # each path these settings name, and the kernel refuses a link or a rename between two mounts
 # (EXDEV), so staging (a hard link from update/download into releases) would fail for every update.
@@ -292,8 +310,15 @@ filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" 2>
 limits=$(grep -rlsF TINNOX_LAUNCHER_TEST_LIMITS "$fs/etc" "$fs/usr/lib/systemd" "$fs/usr/lib/environment.d" \
    "$fs/usr/local" "$fs/usr/libexec" "$fs/usr/lib/tinnox" "$fs/data" || true)
 [[ -z $limits ]] || fail "TINNOX_LAUNCHER_TEST_LIMITS is set somewhere: ${limits//$fs/}"
-dropins=$(find "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system" \
-   \( -path '*/tinnox-supervisor.service.d/*' -o -name tinnox-supervisor.service \) ! -path '*.wants/*' |
+# The unit and every drop-in systemd would read for it, in each directory it looks in: its own
+# tinnox-supervisor.service.d/, and the two that apply to it by its name and its type,
+# tinnox-.service.d/ and service.d/.
+unit_dirs=()
+for d in /etc/systemd/system /etc/systemd/system.control /usr/local/lib/systemd/system /usr/lib/systemd/system; do
+   [[ ! -d $fs$d ]] || unit_dirs+=("$fs$d")
+done
+dropins=$(find "${unit_dirs[@]}" \( -path '*/tinnox-supervisor.service.d/*' -o -path '*/tinnox-.service.d/*' -o -path '*/service.d/*' \
+   -o -name tinnox-supervisor.service \) ! -path '*.wants/*' |
    sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
 expected='/usr/lib/systemd/system/tinnox-supervisor.service '
 if on tinnox_watchdog_actions; then

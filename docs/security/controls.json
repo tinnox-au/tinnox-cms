@@ -2389,7 +2389,7 @@
       "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-03 by step 11 of docs/linux-player-build-plan.md (section 7, finding R6-3, deferred to step 11 to be recorded); not accepted by anyone yet",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:305",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:330",
       "controls": [
         "B6"
       ],
@@ -2407,6 +2407,7 @@
       "acceptedBy": "Michael, by taking every recommendation of section 1 of docs/linux-player-update-design.md on 2026-12-04 (board card CMS-55, \"accept recommendations\"; recorded as DEC-39 in pull request 90, open when this was written): U11 (a) recommends running the launcher as the supervisor's user with this residual recorded. The link swap and the key set written back were named afterwards, by piece 1 of step 15; nobody has accepted those two yet.",
       "acceptedOn": "2026-12-04",
       "source": "docs/linux-player-update-design.md:414",
+      "round": "2026-12-05-step15",
       "controls": [
         "B19.1",
         "B19.2"
@@ -2424,7 +2425,8 @@
       "owner": "Michael",
       "acceptedBy": "the fix round of piece 4 of step 15 (2026-12-04) left it for a decision: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:415",
+      "source": "infra/player-image/README.md:1140",
+      "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
       ],
@@ -2442,6 +2444,7 @@
       "acceptedBy": "Michael, through U1 (a) of section 1 of docs/linux-player-update-design.md, whose recommendation keeps the factory release unsigned and trusted by its place, taken on 2026-12-04 (board card CMS-55; DEC-39 in pull request 90, open when this was written)",
       "acceptedOn": "2026-12-04",
       "source": "docs/linux-player-update-design.md:416",
+      "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
       ],
@@ -2456,9 +2459,10 @@
       ],
       "reason": "Until three hardware root keys are bought, pilot images trust one offline development root key file, so whoever copies that file can sign key sets, and through them releases, for every pilot device. The image build refuses a development root in a field image unless it is built with the switch tinnox.trust_development_root: y, which the pilot's field images are built with (ci.sh release sets it while the committed roots list a development root) and which their inspection and release notes print; the switch is refused when the roots list no development root (infra/player-image/README.md 19.4, the image check of scripts/player-release/image-check.ts). This residual covers exactly the images built with that switch. A test image flashed for a site is not refused by anything.",
       "owner": "Michael",
-      "acceptedBy": "recorded in DEC-39 (pull request 90, open when this was written) as a refinement of U2 agreed with Michael on 2026-12-04; the build check it relies on is built (piece 12 of step 15, 2026-12-05), and its switch for the pilot's field images was added by that piece's fix round, which no record shows Michael accepted",
-      "acceptedOn": "2026-12-04",
-      "source": "scripts/player-release/image-check.ts:74",
+      "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the pilot's field images trusting the development root, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. No field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root in infra/player-image/trust/roots.json (board card CMS-64). Before that, DEC-39 (pull request 90) recorded the development root as a refinement of U2 agreed with Michael on 2026-12-04; the switch that lets a field build trust it was added by the fix round of piece 12 (docs/reviews/2026-12-05-step15/review-12.md, H2).",
+      "acceptedOn": "2026-12-05",
+      "source": "scripts/player-release/image-check.ts:79",
+      "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
       ],
@@ -2475,7 +2479,8 @@
       "owner": "Michael",
       "acceptedBy": "left open by the review of pieces 1 to 3 of step 15 (2026-12-04) for piece 12: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-04",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:273",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:291",
+      "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
       ],
@@ -2492,7 +2497,8 @@
       "owner": "Michael",
       "acceptedBy": "documented in section 4 of docs/linux-player-update-design.md, which Michael's decision of 2026-12-04 did not cover (it took the recommendations of section 1): no record shows that anyone accepted it",
       "acceptedOn": "2026-12-05",
-      "source": "docs/linux-player-update-design.md:419",
+      "source": "infra/player-image/README.md:1142",
+      "round": "2026-12-05-step15",
       "threats": [
         "T18"
       ],
@@ -2502,11 +2508,12 @@
       "findings": [
         "RES-113"
       ],
-      "reason": "Since step 15 the Linux device's supervisor unit no longer drops packets to or from addresses other than loopback (IPAddressDeny=any with IPAddressAllow=localhost, which step 11 showed in QEMU to keep a supervisor bound to every address off the network), because the updater must reach the API and the file host. A supervisor that binds 0.0.0.0:7421 (its bind address is code in an updatable release since step 15) is kept off the network only by the firewall's input chain, which fails open when its rules do not load (infra/player-image/README.md 16.12): the bind filter limits the port, not the address, and the martian filter drops only packets addressed to 127.0.0.0/8. Outbound, the firewall's output chain limits the supervisor's user (uid 942) to the loopback interface, port 53 and TCP 443 or the API origin's port, so a supervisor that was taken over can still reach any host on those ports, and anything while the firewall is not loaded. A separate fetcher frozen into the image, with the supervisor back under the packet filter, would close the first two (M1 of the review of piece 12 of step 15).",
+      "reason": "Since step 15 the Linux device's supervisor unit no longer drops packets to or from addresses other than loopback (IPAddressDeny=any with IPAddressAllow=localhost, which step 11 showed in QEMU to keep a supervisor bound to every address off the network), because the updater must reach the API and the file host. A supervisor that binds 0.0.0.0:7421 (its bind address is code in an updatable release since step 15) is kept off the network only by the firewall's input chain, which fails open when its rules do not load (infra/player-image/README.md 16.12): the bind filter limits the port, not the address, and the martian filter drops only packets addressed to 127.0.0.0/8. Outbound, the firewall's output chain limits the supervisor's user (uid 942) to the loopback interface, port 53 and TCP 443 or the API origin's port, so a supervisor that was taken over can still reach any host on those ports, and anything while the firewall is not loaded. A separate fetcher frozen into the image, with the supervisor back under the packet filter, would close the first two (docs/reviews/2026-12-05-step15/review-12.md, M1).",
       "owner": "Michael",
-      "acceptedBy": "left open by the fix round of piece 12 of step 15 (2026-12-05), which narrowed the egress and recorded the rest: no record shows that anyone accepted it",
+      "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the supervisor's network since step 15, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. Before any field device beyond the pilot, a separate fetcher frozen into the image and the supervisor back under the loopback-only packet filter (board card CMS-63).",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-supervisor.service:101",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-supervisor.service:102",
+      "round": "2026-12-05-step15",
       "controls": [
         "B6"
       ],

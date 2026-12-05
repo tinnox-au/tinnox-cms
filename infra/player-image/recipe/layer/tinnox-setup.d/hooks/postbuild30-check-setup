@@ -56,7 +56,8 @@ shipped=$(find "$fs/boot/firmware" -maxdepth 1 -iname 'tinnox-setup.txt' | sed "
 # The reader, in the image's root with the image's bash, nmcli and time zones: each planted file
 # gives the result it should, and no password reaches what it prints.
 tmp=$(mktemp -d "$fs/tmp/tinnox-setup-check.XXXXXX")
-trap 'rm -rf "$tmp"' EXIT
+planted_zone=$fs/usr/share/zoneinfo/tinnox-check-localtime
+trap 'rm -rf "$tmp"; rm -f "$planted_zone"' EXIT
 check() { # expected result line, then the file's lines
    local want=$1 got
    shift
@@ -108,6 +109,18 @@ printf '%s\n' "TINNOX_TIMEZONE=$default_zone" > "$tmp/zone.txt"
 out=$(chroot "$fs" /usr/libexec/tinnox/device-setup --check "/tmp/${tmp##*/}/zone.txt" || true)
 grep -qx 'result: valid' <<< "$out" ||
    fail "the image's own time zone $default_zone is UTC or not a zone device-setup takes: the updates would never switch"
+# A name that is a link is applied as the zone file it leads to (README.md 19.5). Debian's
+# "localtime" is a link to /etc/localtime: linked to by that name, /etc/localtime would point at
+# itself and the device would run on UTC, where no update ever starts. Tried with a link of the
+# same kind planted for this check (removed again below, and on any exit).
+resolved=$(chroot "$fs" realpath -e /etc/localtime) || fail "/etc/localtime does not lead to a file"
+ln -s /etc/localtime "$planted_zone"
+grep -qxF "timezone: ${resolved#/usr/share/zoneinfo/}" <<< "$(check valid "TINNOX_TIMEZONE=${planted_zone##*/}")" ||
+   fail "device-setup would link /etc/localtime to the name it was given, not to the zone's own file"
+rm -f "$planted_zone"
+# shellcheck disable=SC2016 # the line as device-setup has it
+grep -qxF '      ln -sfn "/usr/share/zoneinfo/$timezone" /etc/localtime.tinnox-new && mv -fT /etc/localtime.tinnox-new /etc/localtime &&' "$fs/usr/libexec/tinnox/device-setup" ||
+   fail "device-setup does not link /etc/localtime to the zone it read"
 # The update window (README.md 19.5): HH:MM-HH:MM, at least 30 minutes, across midnight allowed.
 grep -qx 'update window: (the default, 02:00-05:00)' <<< "$(check valid 'TINNOX_DEVICE_NAME=lobby')" ||
    fail "device-setup does not say the default update window"
@@ -130,7 +143,7 @@ done
 # Its window code, run as it is in the image on a directory of its own, with what the supervisor
 # could leave in /data/update planted in the file's place: a FIFO (a read would hold the boot) and
 # a link (here to a FIFO; to /dev/urandom a read would fill the memory). It must replace either
-# with the window within 10 s, and leave a correct file alone (review of piece 12, L1).
+# with the window within 10 s, and leave a correct file alone.
 block=$(awk '/^if mountpoint -q \/data; then$/ { f = 1 } f { print } f && /^fi$/ { exit }' "$setup")
 [[ $(tail -n 1 <<< "$block") == fi ]] || fail "device-setup has no window block to run"
 run_window() { # the planted file's kind (fifo, link, file, none); prints the file after the run

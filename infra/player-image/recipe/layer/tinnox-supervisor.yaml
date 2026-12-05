@@ -73,6 +73,10 @@ mmdebstrap:
     # Debian 13's Node (20.19 on 3 December 2026), kept up to date by Debian's security archive.
     # The supervisor is bundled for it by build-device-app.sh (README.md section 17.1).
     - nodejs
+    # The certificate authorities Node checks the API and the file host against (Debian's Node
+    # reads /etc/ssl/certs). Named here because packages are installed without recommends: it
+    # would otherwise be in the image only while another package depends on it.
+    - ca-certificates
   customize-hooks:
     # The supervisor's own system user: no password, no login shell, no home, no group but its
     # own, and not the kiosk's. It owns /data/releases, /data/update and /data/player (mode 0700),
