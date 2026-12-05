@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 63
+next_id: 64
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -44,6 +44,7 @@ None.
 | CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | proposed | - | 25 Nov |
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | proposed | - | 25 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
+| CMS-63 | Before any device beyond the pilot: a separate update fetcher frozen into the image, supervisor back to loopback-only (closes RES-113) | proposed | - | 5 Dec |
 
 ## To do
 
@@ -395,3 +396,6 @@ from: CMS-42
 - 4 Dec: Branch fix/cms-62-kiosk-profile-on-data (2e5364b): profile and cache on /data, guard, inspection, ci.sh and README to match.
 - 4 Dec: Container, image's Chromium: a 64 MiB blob read fails with any tmpfs profile (800 MiB, 4 GiB, /data on tmpfs), reads whole on disk. New check-large-media.sh, run by ci.sh: fails on the 4 Dec image, passes with the fix.
 - 4 Dec: Cost, open in README 17.10: each large asset the player reads is written again to blob_storage on /data (53 MB for a 60 MB video).
+
+### CMS-63
+from: CMS-59
