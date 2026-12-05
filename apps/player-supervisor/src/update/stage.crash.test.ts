@@ -410,8 +410,8 @@ describe('a power cut in S1 to S6, each file old or new', () => {
         dev.dataRoot,
         {
           kind: 'ended',
-          child: { release: dev.old.id, judge: { kind: 'none' } },
-          ending: { kind: 'exited', code: 0, signal: null },
+          child: { release: dev.old.id, repair: false, judge: { kind: 'none' } },
+          ending: { kind: 'exited', code: 0 },
           ranMs: 3_600_000,
           request: { kind: 'note', note: request },
         },
@@ -423,6 +423,7 @@ describe('a power cut in S1 to S6, each file old or new', () => {
     marks1 = s2.marks;
     const trialChild = {
       release: dev.next.id,
+      repair: false,
       judge: s2.action.kind === 'start' ? s2.action.plan.judge : { kind: 'none' as const },
     };
     // S5: confirmed.
@@ -469,7 +470,7 @@ describe('a power cut in S1 to S6, each file old or new', () => {
         dev.dataRoot,
         {
           kind: 'verdict',
-          child: { release: dev.old.id, judge: { kind: 'restored' } },
+          child: { release: dev.old.id, repair: false, judge: { kind: 'restored' } },
           verdict: {
             kind: 'note',
             note: { release: dev.old.key, result: 'confirmed', reason: null },

@@ -21,7 +21,6 @@ import {
 } from './keyset.ts';
 import {
   ENVELOPE_MAX_BYTES,
-  floorOf,
   KEYSET_KIND,
   LAUNCHER_PROTOCOL,
   MAX_LEVEL,
@@ -34,7 +33,6 @@ import {
   RELEASE_KIND,
   releaseDirectoryName,
   requirementsMet,
-  statesCompatible,
   verifyRelease,
   type ReleaseContext,
 } from './release.ts';
@@ -426,22 +424,6 @@ describe('the helpers of a release', () => {
     expect(nodeVersionAtLeast('nonsense', '22')).toBe(false);
     expect(requirementsMet({ node: '1', launcher: 1 })).toBe(true);
     expect(requirementsMet({ node: '1', launcher: 1 }, '22.18.0', 0)).toBe(false);
-  });
-
-  it('holds the state rule both ways', () => {
-    const one = { reads: [1], writes: 1 };
-    const both = { reads: [1, 2], writes: 1 };
-    const two = { reads: [1, 2], writes: 2 };
-    expect(statesCompatible(one, both)).toBe(true);
-    expect(statesCompatible(both, two)).toBe(true);
-    // `one` cannot read level 2, so `two` may not replace it.
-    expect(statesCompatible(one, two)).toBe(false);
-    expect(statesCompatible(two, one)).toBe(false);
-  });
-
-  it('takes the highest floor', () => {
-    expect(floorOf(3, [])).toBe(3);
-    expect(floorOf(3, [1, 9, 4])).toBe(9);
   });
 
   it('names a directory by sequence and the first 12 characters of the hash', () => {

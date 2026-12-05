@@ -342,10 +342,12 @@ describe('prepareTarget, the decide step', () => {
     expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
   });
 
-  it('trashes on the same reasons as the launcher (launcher/facts.ts, DAMAGE)', async () => {
+  it('trashes on the same reasons as the launcher (launcher/facts.ts, FAULT)', async () => {
+    // The launcher's table is frozen and not exported, so its text is read: every refusal it
+    // lays at the release's door, and no other.
     const source = await readFile(new URL('../launcher/facts.ts', import.meta.url), 'utf8');
-    const block = /const DAMAGE[^[]*\[([^\]]*)\]/.exec(source)?.[1] ?? '';
-    const names = [...block.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    const block = /const FAULT[^{]*\{([^}]*)\}/.exec(source)?.[1] ?? '';
+    const names = [...block.matchAll(/([a-z_]+): 'release'/g)].map((match) => match[1]);
     expect(names.length).toBeGreaterThan(0);
     expect([...TARGET_DAMAGE].sort()).toEqual(names.sort());
   });

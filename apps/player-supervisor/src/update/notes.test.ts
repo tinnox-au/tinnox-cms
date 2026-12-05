@@ -66,24 +66,30 @@ describe('the request (step S1)', () => {
     ['no critical list', (({ critical: _c, ...rest }) => rest)(body)],
     ['a release with an extra field', { ...body, release: { ...R13, extra: 1 } }],
     ['a release with a bad hash', { ...body, release: { sequence: 13, manifestHash: 'XYZ' } }],
-    [
-      'a registration identifier with a slash',
-      { ...body, baseline: { ...BASELINE, registration: { stored: true, id: 'a/b' } } },
-    ],
-    [
-      'a registration without its identifier field',
-      { ...body, baseline: { ...BASELINE, registration: { stored: true } } },
-    ],
-    [
-      'an alive state that is not a code',
-      { ...body, baseline: { ...BASELINE, alive: 'Playing!' } },
-    ],
-    ['an unreadable list of other things', { ...body, baseline: { ...BASELINE, unreadable: [1] } }],
     ['no baseline', { critical: [], release: R13 }],
+    ['a baseline that is a list', { ...body, baseline: [BASELINE] }],
+    ['a baseline that is a text', { ...body, baseline: 'playing' }],
+    ['a baseline of null', { ...body, baseline: null }],
     ['an array', [body]],
   ];
   it.each(refused)('refuses %s', (_, value) => {
     expect(readRequestBody(value)).toBeNull();
+  });
+
+  // The launcher decides nothing on the baseline, so the frozen reader checks nothing in it: a
+  // supervisor of a later release, whose baseline differs, can still ask for a trial.
+  const kept: Array<[string, Record<string, unknown>]> = [
+    ['with none of the fields of today', { version: 2, paired: true }],
+    ['with no field at all', {}],
+    ['whose registration identifier has a slash', { ...BASELINE, registration: { id: 'a/b' } }],
+    ['whose alive state is not a code', { ...BASELINE, alive: 'Playing!' }],
+    ['whose unreadable list holds other things', { ...BASELINE, unreadable: [1, { a: 2 }] }],
+    ['with forty unreadable records', { ...BASELINE, unreadable: Array(40).fill('record') }],
+  ];
+  it.each(kept)('takes a baseline %s, as it is given', async (_, baseline) => {
+    expect(readRequestBody({ ...body, baseline })).toEqual({ release: R13, baseline });
+    await writeRequest(dir, { release: R13, baseline });
+    expect(await readRequest(dir)).toEqual({ kind: 'note', note: { release: R13, baseline } });
   });
 
   it('a note with a wrong field is unreadable, with a code and no content', async () => {
@@ -102,8 +108,8 @@ describe('the request (step S1)', () => {
 
   it('the writer refuses a request that does not match its format, or is too large', async () => {
     await expect(
-      writeRequest(dir, { ...REQUEST, baseline: { ...BASELINE, alive: 'NOPE' } }),
-    ).rejects.toThrow();
+      writeRequest(dir, { ...REQUEST, release: { sequence: 0, manifestHash: R13.manifestHash } }),
+    ).rejects.toThrow('does not match');
     await expect(
       writeRequest(dir, { ...REQUEST, baseline: { ...BASELINE, padding: 'x'.repeat(9000) } }),
     ).rejects.toThrow('too large');
@@ -152,12 +158,18 @@ it('removeNotes removes both, and a missing note is no error', async () => {
   expect(await readdir(dir)).toEqual([]);
 });
 
-it('removeNotes never throws: a directory in place of a note is named and read as unreadable', async () => {
-  // A taken-over supervisor could do this to stop the launcher for good (design section 13).
+it('a directory in place of a note is read as unreadable, removed like a note, and written over', async () => {
+  // Only something else can put one there; left in place it would refuse every later request.
   await mkdir(join(dir, REQUEST_FILE));
-  await writeVerdict(dir, { release: 'factory', result: 'confirmed', reason: null });
-  const failed = await removeNotes(dir);
-  expect(failed).toHaveLength(1);
-  expect(await readdir(dir)).toEqual([REQUEST_FILE]);
+  await writeFile(join(dir, REQUEST_FILE, 'inside'), 'x');
   expect(await readRequest(dir)).toEqual({ kind: 'unreadable', reason: 'not_a_file' });
+  await writeRequest(dir, REQUEST);
+  expect(await readRequest(dir)).toEqual({ kind: 'note', note: REQUEST });
+
+  await rm(join(dir, REQUEST_FILE));
+  await mkdir(join(dir, REQUEST_FILE));
+  await writeFile(join(dir, REQUEST_FILE, 'inside'), 'x');
+  await writeVerdict(dir, { release: 'factory', result: 'confirmed', reason: null });
+  expect(await removeNotes(dir)).toEqual([]);
+  expect(await readdir(dir)).toEqual([]);
 });

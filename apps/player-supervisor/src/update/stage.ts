@@ -146,9 +146,9 @@ export type TargetState =
   | { readonly kind: 'unreadable' };
 
 /**
- * The refusals that, after a signature verified, are the release's own damage: the same set as
- * DAMAGE in launcher/facts.ts (stage.test.ts holds the two equal). Only these move a target that
- * is already there to the trash.
+ * The refusals that, after a signature verified, are the release's own damage: the ones FAULT in
+ * launcher/facts.ts lays at the release's door (stage.test.ts holds the two equal). Only these
+ * move a target that is already there to the trash.
  */
 export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
   'size_mismatch',
