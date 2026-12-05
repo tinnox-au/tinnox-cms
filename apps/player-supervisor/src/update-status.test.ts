@@ -138,7 +138,8 @@ describe('the status answer', () => {
       {
         download: {
           ...DOWNLOAD,
-          last: { result: 'failed', sequence: 14, reason: 'https://files.example.test/x' },
+          // Not a reason the downloader can give: the route holds its own line all the same.
+          last: { result: 'failed', sequence: 14, reason: 'https://files.example.test/x' as never },
         },
         waiting: null,
         schedule: { ...SCHEDULE, zone: '../../etc/localtime' },
@@ -351,6 +352,7 @@ describe('the facts the updater gives the route', () => {
       TINNOX_UPDATE_JUDGE: 'none',
       TINNOX_UPDATE_REPAIR: '0',
       TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+      TINNOX_UPDATE_TEST_LIMITS: '0',
     });
     expect(on.kind).toBe('on');
     expect(updaterModeOf(on, null)).toBe('no_file_host');
@@ -427,10 +429,16 @@ describe('the last result in update.log', () => {
   it('copies a second cut-off trial of the same release, told apart by its deferrals', async () => {
     const key = { sequence: 14, manifestHash: HASH };
     const last = { result: 'cut_off', sequence: 14, reason: null } as const;
-    await withLast({ last, counts: [{ release: key, deferrals: 1, stops: 0, demotions: 0 }] });
+    await withLast({
+      last,
+      counts: [{ release: key, deferrals: 1, stops: 0, demotions: 0, deviceDemotions: 0 }],
+    });
     await copy();
     await copy();
-    await withLast({ last, counts: [{ release: key, deferrals: 2, stops: 0, demotions: 0 }] });
+    await withLast({
+      last,
+      counts: [{ release: key, deferrals: 2, stops: 0, demotions: 0, deviceDemotions: 0 }],
+    });
     await copy();
     expect(lines).toHaveLength(2);
   });

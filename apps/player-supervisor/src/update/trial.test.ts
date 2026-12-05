@@ -13,8 +13,10 @@ import { FileStateStore, readStateCopy, STATE_DIR_NAME } from '../file-state-sto
 import { encodeStateFile, STATE_BEFORE_TRIAL_FILE, STATE_FILE } from '../state-file.ts';
 import { captureLog } from '../state.test-support.ts';
 import type { PointerResult } from './pointer.ts';
-import { BEFORE_TRIAL_FILE } from './schedule.ts';
-import { FACTORY, type Baseline, type ReleaseKey, type Verdict } from './selection.ts';
+import { makeKey, releaseManifest, signRelease } from './release.test-support.ts';
+import { BEFORE_TRIAL_FILE } from './trial-request.ts';
+import type { TrialBaseline } from './baseline.ts';
+import { FACTORY, type ReleaseKey, type Verdict } from './selection.ts';
 import {
   baselineOfCopy,
   HEALTHY_IN_A_ROW,
@@ -50,7 +52,7 @@ function registration(id = '7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02'): Registration
 
 const REG = registration();
 
-function baseline(fields: Partial<Baseline> = {}): Baseline {
+function baseline(fields: Partial<TrialBaseline> = {}): TrialBaseline {
   return {
     registration: { stored: true, id: REG.registrationId },
     publication: { stored: true },
@@ -68,7 +70,7 @@ const report = (state: AliveState, reason: AliveReport['reason'] = null): AliveR
 const FACTS = { accepted: false, activeUnchanged: true };
 
 describe('the row of the table', () => {
-  it.each<[string, Baseline | null, RegistrationRecord | null, Row]>([
+  it.each<[string, TrialBaseline | null, RegistrationRecord | null, Row]>([
     ['paired, page playing', baseline(), REG, 'paired_playing'],
     ['paired, page idle', baseline({ alive: 'idle' }), REG, 'paired_idle'],
     ['paired, page faulted', baseline({ alive: 'faulted' }), REG, 'paired_faulted'],
@@ -233,7 +235,7 @@ const POINTER: PointerResult = {
 };
 const NOT_OFFERED: PointerResult = { kind: 'not_offered', time: null };
 const REFUSED: PointerResult = { kind: 'refused', time: null };
-const NETWORK: PointerResult = { kind: 'failed', reason: 'network', status: null };
+const NETWORK: PointerResult = { kind: 'failed', reason: 'network', status: null, cause: null };
 
 function rig(parts: Partial<TrialJudgeParts> = {}, start: Partial<Rig> = {}): Rig {
   const timers = new ManualTimers();
@@ -397,6 +399,36 @@ describe('the judge', () => {
     expect(on.verdicts.map((v) => v.result)).toEqual(['confirmed']);
   });
 
+  const NO_TOKEN: PointerResult = { kind: 'failed', reason: 'no_token', status: null, cause: null };
+  const REVOKED_REGISTRATION: RegistrationRecord = {
+    ...REG,
+    deviceToken: null,
+    revokedAt: '2026-12-01T00:00:00.000Z',
+  };
+
+  it('a device revoked before the trial has no token to ask with: the API half holds without a request', async () => {
+    // What the store holds after a revoke, and what the pointer request then says (pointer.ts).
+    const revokedRow = rig({ baseline: baseline({ alive: 'revoked' }) }, { pointer: NO_TOKEN });
+    revokedRow.store.registration = REVOKED_REGISTRATION;
+    await revokedRow.judge.start();
+    await reports(revokedRow, 'revoked', 'revoked', 'revoked', 'revoked');
+    expect(revokedRow.verdicts.map((v) => v.result)).toEqual(['confirmed']);
+    expect(
+      revokedRow.log
+        .events()
+        .filter((e) => e.event === 'update_judge_answered')
+        .map((e) => e['answer']),
+    ).toEqual(['no_token']);
+  });
+
+  it('a missing token on a paired device is no answer: the release may have lost it', async () => {
+    const paired = rig({}, { pointer: NO_TOKEN });
+    await paired.judge.start();
+    await reports(paired, 'playing', 'playing', 'playing', 'playing');
+    await paired.timers.advance(1_000);
+    expect(paired.verdicts.map((v) => v.result)).toEqual(['inconclusive']);
+  });
+
   it('takes a 401 as the API answer only on a revoked device', async () => {
     // A paired page that keeps playing: the 401 may be the release's own fault.
     const paired = rig({}, { pointer: REFUSED });
@@ -405,16 +437,35 @@ describe('the judge', () => {
     await paired.timers.advance(1_000);
     expect(paired.verdicts.map((v) => v.result)).toEqual(['inconclusive']);
 
-    // The device was revoked before the trial.
+    // A revoked row that still held a token the API refuses: the same answer.
     const revokedRow = rig({ baseline: baseline({ alive: 'revoked' }) }, { pointer: REFUSED });
-    revokedRow.store.registration = {
-      ...REG,
-      deviceToken: null,
-      revokedAt: '2026-12-01T00:00:00.000Z',
-    };
+    revokedRow.store.registration = REVOKED_REGISTRATION;
     await revokedRow.judge.start();
     await reports(revokedRow, 'revoked', 'revoked', 'revoked', 'revoked');
     expect(revokedRow.verdicts.map((v) => v.result)).toEqual(['confirmed']);
+  });
+
+  it('a trial on all three rules with no baseline is inconclusive at once, before anything is asked', async () => {
+    const asked: string[] = [];
+    const none = rig({
+      baseline: null,
+      askPointer: async () => {
+        asked.push('pointer');
+        return POINTER;
+      },
+    });
+    expect(await none.judge.start()).toBe(false);
+    expect(none.verdicts).toEqual([{ release: KEY, result: 'inconclusive', reason: null }]);
+    expect(asked).toEqual([]);
+    expect(none.log.events().map((e) => e.event)).toContain('update_judge_no_baseline');
+    // The trial of the lost-marks case has none by design, and is judged on rules 1 and 2.
+    const lostMarks = rig({ baseline: null, rules: 'state_and_reports' });
+    expect(await lostMarks.judge.start()).toBe(true);
+    await reports(lostMarks, 'playing', 'playing', 'playing', 'playing');
+    expect(lostMarks.verdicts.map((v) => v.result)).toEqual(['confirmed']);
+    // A restored release has the copy or nothing, and is judged all the same.
+    const restored = rig({ baseline: null, kind: 'restored' });
+    expect(await restored.judge.start()).toBe(true);
   });
 
   it('fails when the reports do not hold in the window, failed rather than inconclusive', async () => {
@@ -628,7 +679,9 @@ describe("the release's own file host", () => {
     for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
   });
 
-  async function host(serve: (path: string) => { status: number; body: string }): Promise<string> {
+  async function host(
+    serve: (path: string) => { status: number; body: Buffer | string },
+  ): Promise<string> {
     server = createServer((req, res) => {
       const answer = serve(req.url ?? '');
       res.writeHead(answer.status, { 'content-length': Buffer.byteLength(answer.body) });
@@ -639,33 +692,76 @@ describe("the release's own file host", () => {
     return `http://127.0.0.1:${typeof address === 'object' && address !== null ? address.port : 0}/files`;
   }
 
-  async function releaseDir(text: string): Promise<string> {
+  async function releaseDir(file: Uint8Array | string): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'trial-host-'));
     made.push(dir);
-    await writeFile(join(dir, 'release.json'), text);
+    await writeFile(join(dir, 'release.json'), file);
     return dir;
   }
 
-  it('is verified only by this release.json, byte for byte, at its place under the base', async () => {
+  // One manifest signed twice, as a key rotation signs a published release again (design 3.2):
+  // line 2 is the same, line 1 (the signatures) is not. And another release.
+  const manifest = releaseManifest(undefined, { sequence: 13 });
+  const SIGNED = signRelease(manifest, [makeKey()]);
+  const SIGNED_AGAIN = signRelease(manifest, [makeKey(), makeKey()]);
+  const OTHER = signRelease(releaseManifest(undefined, { sequence: 13, version: 'other' }), [
+    makeKey(),
+  ]);
+
+  it("is verified by this release's manifest at its place under the base, whoever signed the copy the host serves", async () => {
     const asked: string[] = [];
+    let served: Buffer | string = SIGNED;
     const fileBase = await host((path) => {
       asked.push(path);
-      return { status: 200, body: 'manifest\n' };
+      return { status: 200, body: served };
     });
-    const parts = { fileBase, product: 'player-device-linux', sequence: 13 };
-    expect(await verifyFileHost({ ...parts, releaseDir: await releaseDir('manifest\n') })).toBe(
-      'verified',
-    );
+    const parts = {
+      fileBase,
+      product: 'player-device-linux',
+      sequence: 13,
+      releaseDir: await releaseDir(SIGNED),
+    };
+    expect(await verifyFileHost(parts)).toBe('verified');
     expect(asked).toEqual(['/files/player-device-linux/13/release.json']);
-    expect(await verifyFileHost({ ...parts, releaseDir: await releaseDir('other\n') })).toBe(
-      'differs',
-    );
+    // Signed again since this device staged it: other bytes, the same release. A trial that
+    // failed on this would mark the release bad on every device that staged it before.
+    served = SIGNED_AGAIN;
+    expect(SIGNED_AGAIN.equals(SIGNED)).toBe(false);
+    expect(await verifyFileHost(parts)).toBe('verified');
+  });
+
+  it.each<[string, Buffer | string]>([
+    ['another manifest', OTHER],
+    ['a file that is not a signed file', 'manifest\n'],
+    ['nothing', ''],
+  ])('differs when the host serves %s', async (_what, served) => {
+    const fileBase = await host(() => ({ status: 200, body: served }));
+    expect(
+      await verifyFileHost({
+        fileBase,
+        product: 'player-device-linux',
+        sequence: 13,
+        releaseDir: await releaseDir(SIGNED),
+      }),
+    ).toBe('differs');
+  });
+
+  it("says nothing of the host when the release's own file does not read", async () => {
+    const fileBase = await host(() => ({ status: 200, body: SIGNED }));
+    expect(
+      await verifyFileHost({
+        fileBase,
+        product: 'player-device-linux',
+        sequence: 13,
+        releaseDir: await releaseDir('not a signed file\n'),
+      }),
+    ).toBe('unreachable');
   });
 
   it('tells a definite 404 or 410 from another status (a 403 among them) and from no answer', async () => {
     let status = 404;
     const fileBase = await host(() => ({ status, body: '' }));
-    const dir = await releaseDir('manifest\n');
+    const dir = await releaseDir(SIGNED);
     const parts = { product: 'player-device-linux', sequence: 13, releaseDir: dir };
     for (const [given, check] of [
       [404, 'missing'],

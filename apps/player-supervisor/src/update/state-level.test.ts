@@ -1,12 +1,19 @@
 // The stored-state level against the formats it stands for (design 7.3, "Held in CI").
 //
-// Everything the supervisor keeps on /data is described below as plain data, and a SHA-256 of each
-// description is pinned. A release names the level it writes (state-level.ts); a rollback is safe
-// only while that number means the same bytes. So a change to a stored record, the state file's
-// format, the media layout, the ladder file, a file of the update directory or a release
-// directory's name fails here until the level is raised and the new levels get their own pins in
-// the same change. The notes (request.json, verdict.json) are pinned with them: the launcher that
-// reads them never updates.
+// Everything the supervisor keeps on /data is described below as plain data, and the text of each
+// description is pinned: one file for each, in a folder for the levels a release writes and reads
+// (state-level-pins/writes-1-reads-1/records.txt and so on). A release names the level it writes
+// (state-level.ts); a rollback is safe only while that number means the same bytes. So a change
+// to a stored record, the state file's format, the media layout, the ladder file, a file of the
+// update directory or a release directory's name fails here until the level is raised and the new
+// levels get their own folder of pins in the same change. The notes (request.json, verdict.json)
+// are pinned with them: the launcher that reads them never updates.
+//
+// The pins are text, not hashes, so a failure shows what changed: a new field of a record reads
+// as a new field, and a change that is only how zod writes a JSON Schema (after an upgrade of
+// zod) reads as that, and can be told apart. Either way a pin is replaced only with a decision:
+// a new level for a format change, or a note in the pull request that the bytes on the disk are
+// the same.
 //
 // What this does not see: a change of how a format is read or written that leaves the bytes of the
 // samples below and the schemas as they are (for example a new rule inside a hand-written reader
@@ -19,6 +26,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   ActiveVersionSchema,
   ClockRecordSchema,
@@ -60,13 +68,7 @@ import {
   VERDICT_FILE,
 } from './notes.ts';
 import { releaseDirectoryName } from './release.ts';
-import {
-  ATTEMPT_FILE,
-  BEFORE_TRIAL_FILE,
-  parseWindow,
-  WINDOW_FILE,
-  writeLastAttempt,
-} from './schedule.ts';
+import { ATTEMPT_FILE, parseWindow, WINDOW_FILE, writeLastAttempt } from './schedule.ts';
 import { encodeRecordFile } from './selection-files.ts';
 import { FACTORY, releaseId, sequenceOfId, type Baseline, type Verdict } from './selection.ts';
 import {
@@ -79,31 +81,43 @@ import {
   type FileSource,
 } from './stage.ts';
 import { STATE_READS, STATE_WRITES } from './state-level.ts';
+import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 
 /**
- * The pinned fingerprints, by the levels a release writes and reads (state-level.ts). An entry is
- * never edited once a release with those levels has shipped: a format change takes two releases
- * (the first reads the new level and still writes the old one), and each gets its own entry here,
- * so a change that edits an existing entry stands out in review.
+ * The folder of pins, one below it for each pair of levels a release writes and reads
+ * (state-level.ts). A folder is never edited once a release with those levels has shipped: a
+ * format change takes two releases (the first reads the new level and still writes the old one),
+ * and each gets its own folder, so a change that edits an existing one stands out in review.
  */
-const PINS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'writes 1, reads 1': {
-    records: '8eba9e42d8929c9f4176791bf7ae894384e70f6a50092df632278dcea8f0d6d5',
-    recordProbes: 'b586572cea4cfc9885a21823d4021a9a38ae7498c92f40dc18dcf856fb16d33f',
-    stateFile: '154f8ed30c36fa820de076d76259907eef0f31cf6e585b78ed1c12fd0c3db906',
-    media: 'f7cadbbe3a438eb9bde5cf6d70988d3813278f6a0404b6b00c2a8bbfb02eec86',
-    ladder: 'a6396bd9fe0ebb8abb6663eaec9674b637eb7d64b28f6822d44381714e5da012',
-    attempt: '68eef9d5c686a4c05436ef6b8eb417bfdd0c6856bbb3722dc094fb6bd3c5ed1a',
-    downloadLayout: '2e4dfcb35aca88b04b1b6c21672d6cc746f1ddcffef7c061bf32289cda1a2b39',
-    releaseNames: '5867f33f373c8994bc902c10757eddd6628f7ea012f226e899420d8249c9ff12',
-    notes: '3b8cc751e483c587c2c65fb56ceefc6856cd77da8e81cd8e8ed5133a4fb210d4',
-    windowFormat: '76d235f43c11c91e744bb50bb60046f080ccbde69b48fddcaf611d793c522afd',
-  },
-};
+const PINS_DIR = fileURLToPath(new URL('./state-level-pins/', import.meta.url));
 
-/** The key of PINS for a release that writes `writes` and reads `reads`. */
+/** The folder of pins for a release that writes `writes` and reads `reads`. */
 const levelsOf = (writes: number, reads: readonly number[]): string =>
-  `writes ${writes}, reads ${[...reads].sort((a, b) => a - b).join(' ')}`;
+  `writes-${writes}-reads-${[...reads].sort((a, b) => a - b).join('-')}`;
+
+/** The pin files of `levels`, by name; empty when the folder is not there. */
+const pinFiles = (levels: string): Promise<string[]> =>
+  readdir(join(PINS_DIR, levels)).then(
+    (names) => names.sort(),
+    () => [],
+  );
+
+/** A description as the text that is pinned: keys sorted, one value a line where it helps. */
+function pinText(value: unknown, indent = ''): string {
+  const inner = `${indent}  `;
+  if (Array.isArray(value)) {
+    if (value.length === 0) return '[]';
+    return `[\n${value.map((item) => `${inner}${pinText(item, inner)}`).join(',\n')}\n${indent}]`;
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    if (entries.length === 0) return '{}';
+    return `{\n${entries
+      .map(([key, item]) => `${inner}${JSON.stringify(key)}: ${pinText(item, inner)}`)
+      .join(',\n')}\n${indent}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
 
 /** JSON with every object's keys sorted, so a description has one text. */
 function stable(value: unknown): string {
@@ -465,7 +479,7 @@ async function describeAttempt(): Promise<unknown> {
  * it, and how a record is read (the offset the next attempt continues from).
  */
 async function describeDownloadLayout(): Promise<unknown> {
-  const paths = updatePaths('/data');
+  const paths = updatePaths('/data/releases', '/data/update');
   const dir = await scratch();
   const content = Buffer.from('0123456789');
   const sha256 = createHash('sha256').update(content).digest('hex');
@@ -577,7 +591,7 @@ function describeWindowFormat(): unknown {
 }
 
 const RAISE =
-  'raise the level in apps/player-supervisor/src/update/state-level.ts (a format change takes two releases, design 7.3), then add the pins of the new levels as a new entry of PINS';
+  'raise the level in apps/player-supervisor/src/update/state-level.ts (a format change takes two releases, design 7.3), then add the pins of the new levels as a new folder of state-level-pins/. If the diff shows only how the description is written (zod writes a JSON Schema another way) and the bytes on the disk are the same, say so in the pull request and replace the pin';
 
 async function descriptions(): Promise<Record<string, unknown>> {
   return {
@@ -594,30 +608,41 @@ async function descriptions(): Promise<Record<string, unknown>> {
   };
 }
 
-/** The pins of the levels this code writes and reads; undefined when there are none yet. */
-const currentPins = (): Readonly<Record<string, string>> | undefined =>
-  PINS[levelsOf(STATE_WRITES, STATE_READS)];
-
 describe('[B19.5] the stored-state level', () => {
-  it('has pins for the levels it writes and reads', () => {
-    const key = levelsOf(STATE_WRITES, STATE_READS);
+  it('has pins for the levels it writes and reads', async () => {
+    const levels = levelsOf(STATE_WRITES, STATE_READS);
     expect(
-      currentPins(),
-      `no pins for "${key}": add an entry for these levels to PINS (never edit the entry of levels a release shipped with)`,
-    ).toBeDefined();
-    for (const name of Object.keys(PINS))
-      expect(name).toMatch(/^writes [1-9][0-9]*, reads [0-9 ]+$/);
+      await pinFiles(levels),
+      `no pins for "${levels}": add a folder of that name to state-level-pins/ (never edit the folder of levels a release shipped with)`,
+    ).not.toEqual([]);
+    for (const name of await readdir(PINS_DIR)) {
+      expect(name).toMatch(/^writes-[1-9][0-9]*-reads-[0-9]+(-[0-9]+)*$/);
+    }
   });
 
-  it('pins every stored format', async () => {
-    const pins = currentPins() ?? {};
+  it('pins every stored format, as text', async () => {
+    const levels = levelsOf(STATE_WRITES, STATE_READS);
     const found = await descriptions();
-    expect(Object.keys(found).sort()).toEqual(Object.keys(pins).sort());
+    // Every format has its pin and no pin is left over: a file that is missing is not written
+    // here as if it had always been there.
+    expect(await pinFiles(levels)).toEqual(
+      Object.keys(found)
+        .map((name) => `${name}.txt`)
+        .sort(),
+    );
     for (const [name, description] of Object.entries(found)) {
-      expect(fingerprint(description), `the stored format "${name}" changed: ${RAISE}`).toBe(
-        pins[name],
-      );
+      await expect(
+        `${pinText(description)}\n`,
+        `the stored format "${name}" changed: ${RAISE}`,
+      ).toMatchFileSnapshot(join(PINS_DIR, levels, `${name}.txt`));
     }
+  });
+
+  it('writes one text for a description, whatever the order of its keys', () => {
+    expect(pinText({ b: [1, { d: null, c: 'x' }], a: {} })).toBe(
+      pinText({ a: {}, b: [1, { c: 'x', d: null }] }),
+    );
+    expect(pinText({ a: [], b: 'x' })).toBe('{\n  "a": [],\n  "b": "x"\n}');
   });
 
   it('takes every fixture and refuses each near miss by its refinement alone', () => {
@@ -654,9 +679,9 @@ describe('[B19.5] the stored-state level', () => {
     expect(answers(stricter)).not.toBe(answers(ActiveVersionSchema));
   });
 
-  it('keys the pins by both levels: a release that only widens what it reads gets its own entry', () => {
-    expect(levelsOf(1, [1])).toBe('writes 1, reads 1');
-    expect(levelsOf(1, [2, 1])).toBe('writes 1, reads 1 2');
+  it('keys the pins by both levels: a release that only widens what it reads gets its own folder', () => {
+    expect(levelsOf(1, [1])).toBe('writes-1-reads-1');
+    expect(levelsOf(1, [2, 1])).toBe('writes-1-reads-1-2');
     expect(levelsOf(1, [1, 2])).not.toBe(levelsOf(1, [1]));
   });
 

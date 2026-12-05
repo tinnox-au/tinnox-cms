@@ -18,7 +18,6 @@ import {
   API_ORIGIN_RULE,
   assembleRelease,
   buildInfoPath,
-  IMAGE_NODE,
   isLoopbackHost,
   RELEASE_META_NAME,
   REPO_ROOT,
@@ -35,7 +34,7 @@ import {
   playerPage,
   temporaryDir,
 } from './release-tool.test-support.ts';
-import { checkLimits, importProblems } from './tree.ts';
+import { checkLimits, IMAGE_NODE, imageNodeBuiltins, importProblems } from './tree.ts';
 
 const exists = (path: string) =>
   lstat(path).then(
@@ -58,7 +57,7 @@ describe('assembleRelease', () => {
       issuedAt: '2026-12-10T03:00:00Z',
       minSequence: 3,
       state: { reads: [...STATE_READS], writes: STATE_WRITES },
-      requires: { node: '20.19', launcher: LAUNCHER_PROTOCOL },
+      requires: { node: IMAGE_NODE, launcher: LAUNCHER_PROTOCOL },
     });
     expect(manifest.files.map((file) => file.path)).toEqual([
       'bundle/assets/app.js',
@@ -463,10 +462,13 @@ describe('importProblems', () => {
     expect(API_ORIGIN_RULE.source).toBe(`^${(rule ?? '').replaceAll('/', '\\/')}$`);
   });
 
-  it("builds for the image's Node, whose built-ins tree.ts lists (NODE_20_19_BUILTINS)", () => {
+  it("names the image's Node once: the built-ins, the esbuild target and requires.node follow it", () => {
     expect(SUPERVISOR_ESBUILD_FLAGS).toContain(`--target=node${IMAGE_NODE}`);
-    // A new Node in the image needs its list of built-ins in tree.ts, and this line, changed.
-    expect(IMAGE_NODE).toBe('20.19');
+    expect(imageNodeBuiltins().has('node:fs')).toBe(true);
+    // A new Node for the image needs its own list of built-ins: the old list is not reused.
+    expect(() => imageNodeBuiltins('22.18')).toThrow(
+      "the list of Node built-ins is for Node 20.19, and the image's Node is 22.18",
+    );
   });
 
   it("passes the real supervisor, built with build-device-app.sh's esbuild options", async () => {

@@ -184,6 +184,8 @@ export class FileStateStore implements StateStore {
   #unsure = false;
   #closed = false;
   #queue: Promise<void> = Promise.resolve();
+  /** The names of the records this build could not read when the store opened. */
+  #unreadableAtOpen: readonly string[] = [];
 
   private constructor(file: StateFile, options: FileStateStoreOptions) {
     this.#file = file;
@@ -218,6 +220,7 @@ export class FileStateStore implements StateStore {
       options.log('state_record_unreadable', { record: name });
       unusable.push(name);
     }
+    store.#unreadableAtOpen = unusable;
     if (unusable.length > 0) {
       // The record stays in the file until a change replaces it, so every start finds it again:
       // one copy for each distinct content of the unusable records, not one for each start.
@@ -227,6 +230,15 @@ export class FileStateStore implements StateStore {
       );
     }
     return store;
+  }
+
+  /**
+   * The names of the records the state file held that this build's schemas could not read, as the
+   * store opened: the same names its log said then (`state_record_unreadable`). The trial's rule 1
+   * and the baseline of step S1 take them from here; the log line is for people.
+   */
+  unreadableAtOpen(): readonly string[] {
+    return this.#unreadableAtOpen;
   }
 
   /** Reads the file into memory, at start and after a failed write. */

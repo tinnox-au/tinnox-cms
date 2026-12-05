@@ -3,6 +3,7 @@
 import {
   appendFile,
   chmod,
+  link,
   lstat,
   mkdir,
   readdir,
@@ -30,6 +31,7 @@ import {
   checkSpace,
   downloadDirOf,
   fetchFile,
+  inspectTarget,
   installRelease,
   PART_SUFFIX,
   prepareDownload,
@@ -217,6 +219,52 @@ describe('installRelease', () => {
     expect(await readdir(dev.paths.releasesDir)).toEqual([dev.old.id]);
   });
 
+  it('counts the space after a staging tree left behind is gone, not with its links', async () => {
+    const dev = await device();
+    // Every file is downloaded; a stage that stopped left a tree that links the largest.
+    const dir = await prepareDownload(realFileOps, dev.paths, dev.next.release.manifestHash);
+    for (const file of dev.next.release.manifest.files) {
+      await writeFile(join(dir, file.sha256), dev.next.bytesBySha.get(file.sha256) ?? '');
+    }
+    const need = (await checkSpace(realFileOps, dev.paths, dev.next.release, 0)).needBytes;
+    const left = join(dev.paths.releasesDir, '.staging-0123456789abcdef');
+    await mkdir(left);
+    await link(join(dir, bigFile(dev).sha256), join(left, 'app.js'));
+    // The partition has exactly the room still needed. Counted with the tree's links, the
+    // largest file would be needed once more.
+    const exact: FileOps = { ...realFileOps, freeBytes: async () => need };
+    expect(await install(dev, sourceOf(dev.next), exact)).toEqual({
+      kind: 'staged',
+      already: false,
+    });
+  });
+
+  it('takes what the caller found at the final name, and does not check the tree again', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const found = await inspectTarget(realFileOps, dev.paths, dev.next.key, dev.context);
+    expect(found).toEqual({ kind: 'whole', manifest: dev.next.release.manifest });
+    // Changed since: a second check would call it damaged and fetch it again.
+    const page = join(finalDir(dev), 'bundle/index.html');
+    await rm(page);
+    await writeFile(page, 'changed');
+    const log: SourceLog = { requests: [] };
+    const result = await installRelease(
+      {
+        fs: realFileOps,
+        paths: dev.paths,
+        context: dev.context,
+        source: sourceOf(dev.next, { log }),
+        running: dev.old.key,
+        keepFreeBytes: 0,
+      },
+      dev.next.release,
+      found,
+    );
+    expect(result).toEqual({ kind: 'staged', already: true });
+    expect(log.requests).toEqual([]);
+  });
+
   it('never installs over the running release, and leaves it as it is', async () => {
     const dev = await device();
     const log: SourceLog = { requests: [] };
@@ -289,6 +337,35 @@ describe('installRelease, superseded releases', () => {
   });
 });
 
+describe('inspectTarget', () => {
+  const inspect = (dev: Device, context = dev.context) =>
+    inspectTarget(realFileOps, dev.paths, dev.next.key, context);
+
+  it('says absent, whole, damaged and kept, and changes nothing', async () => {
+    const dev = await device();
+    expect(await inspect(dev)).toEqual({ kind: 'absent' });
+    await install(dev, sourceOf(dev.next));
+    expect(await inspect(dev)).toEqual({ kind: 'whole', manifest: dev.next.release.manifest });
+    // A key set that no longer holds the key that signed it: the device's matter, kept.
+    expect(await inspect(dev, rotated(dev, null).context)).toEqual({ kind: 'kept' });
+    const page = join(finalDir(dev), 'bundle/index.html');
+    await rm(page);
+    await writeFile(page, '<!doctype html><title>14</title>');
+    expect(await inspect(dev)).toEqual({ kind: 'damaged' });
+    expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
+  });
+
+  it('keeps a whole release of another sequence under the name', async () => {
+    const dev = await device();
+    await install(dev, sourceOf(dev.next));
+    const other = { sequence: dev.next.key.sequence + 1, manifestHash: dev.next.key.manifestHash };
+    // Its directory name differs, so nothing is there for it.
+    expect(await inspectTarget(realFileOps, dev.paths, other, dev.context)).toEqual({
+      kind: 'absent',
+    });
+  });
+});
+
 describe('prepareTarget, the decide step', () => {
   it('is free when nothing has the name', async () => {
     const dev = await device();
@@ -342,10 +419,12 @@ describe('prepareTarget, the decide step', () => {
     expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
   });
 
-  it('trashes on the same reasons as the launcher (launcher/facts.ts, DAMAGE)', async () => {
+  it('trashes on the same reasons as the launcher (launcher/facts.ts, FAULT)', async () => {
+    // The launcher's table is frozen and not exported, so its text is read: every refusal it
+    // lays at the release's door, and no other.
     const source = await readFile(new URL('../launcher/facts.ts', import.meta.url), 'utf8');
-    const block = /const DAMAGE[^[]*\[([^\]]*)\]/.exec(source)?.[1] ?? '';
-    const names = [...block.matchAll(/'([a-z_]+)'/g)].map((match) => match[1]);
+    const block = /const FAULT[^{]*\{([^}]*)\}/.exec(source)?.[1] ?? '';
+    const names = [...block.matchAll(/([a-z_]+): 'release'/g)].map((match) => match[1]);
     expect(names.length).toBeGreaterThan(0);
     expect([...TARGET_DAMAGE].sort()).toEqual(names.sort());
   });

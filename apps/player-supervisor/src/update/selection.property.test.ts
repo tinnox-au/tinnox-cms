@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
+  DEVICE_FAULT,
   EMPTY_MARKS,
   EMPTY_SELECTION,
   FACTORY,
@@ -58,7 +59,7 @@ class Device {
     for (const id of decision.trash) this.facts.delete(id);
     if (decision.action.kind === 'start') {
       const { plan } = decision.action;
-      this.child = { release: plan.release, judge: plan.judge };
+      this.child = { release: plan.release, judge: plan.judge, repair: plan.repair };
     } else if (decision.action.kind === 'exit') {
       this.child = null;
     }
@@ -85,6 +86,10 @@ const ENDINGS = [
   'request_refused',
   'repair_mode',
   'selection_lost',
+  // Not event codes: what the runs must also reach for the properties to mean something.
+  'demoted',
+  'demoted_by_device',
+  'request_in_repair_mode',
 ];
 
 describe('the launcher over random runs of events', () => {
@@ -107,8 +112,25 @@ describe('the launcher over random runs of events', () => {
             if (step.fault !== null) applyFault(step.fault, device.facts);
             const before = device.marks ?? EMPTY_MARKS;
             const factsBefore = new Map(device.facts);
-            const decision = device.send(eventOf(step.event, device.child));
+            const endsBefore = device.selection?.ends ?? null;
+            const event = eventOf(step.event, device.child);
+            const decision = device.send(event);
             for (const code of codes(decision)) seen.add(code);
+            // A demotion marks a release bad only when every end counted was its own exit.
+            if (
+              decision.events.some((e) => e.code === 'release_marked_bad' && e.reason === 'demoted')
+            ) {
+              expect(event.kind === 'ended' && event.ending.kind === 'exited').toBe(true);
+              expect(endsBefore?.faults ?? 0).toBe(0);
+            }
+            if (decision.events.some((e) => e.code === 'release_demoted')) {
+              seen.add(
+                decision.selection.last?.reason === DEVICE_FAULT ? 'demoted_by_device' : 'demoted',
+              );
+            }
+            if (event.kind === 'ended' && event.child.repair && event.request.kind === 'note') {
+              seen.add('request_in_repair_mode');
+            }
             const after = device.marks ?? EMPTY_MARKS;
             // The floor and the level never decrease; the lists only grow.
             expect(after.floor).toBeGreaterThanOrEqual(before.floor);

@@ -130,7 +130,7 @@ describe('LocalTransport', () => {
       .json('state getRegistration', 'GET', '/local/state/registration', null)
       .catch((err: unknown) => err);
     expect(error).toBeInstanceOf(LocalFault);
-    expect(error).toMatchObject({ failure: 'unreachable', code: 'storage_error' });
+    expect(error).toMatchObject({ failure: 'unreachable', code: 'storage_error', storeAway: true });
     expect(String(error)).toMatch(/the supervisor cannot be reached/);
   });
 
@@ -144,7 +144,11 @@ describe('LocalTransport', () => {
     const call = transport.json('test', 'GET', '/local/state/active', null);
     const outcome = call.catch((err: unknown) => err);
     await vi.advanceTimersByTimeAsync(LOCAL_JSON_TIMEOUT_MS);
-    expect(await outcome).toMatchObject({ failure: 'timeout', code: 'storage_error' });
+    expect(await outcome).toMatchObject({
+      failure: 'timeout',
+      code: 'storage_error',
+      storeAway: false,
+    });
     expect(signal?.aborted).toBe(true);
   });
 
@@ -265,7 +269,13 @@ describe('DeviceAssetStore', () => {
     expect(await storeWith(() => json(404, { error: 'not_found' })).store.getBlob(HASH)).toBeNull();
     await expect(
       storeWith(() => json(500, { error: 'internal' })).store.getBlob(HASH),
-    ).rejects.toMatchObject({ failure: 'status', status: 500 });
+    ).rejects.toMatchObject({ failure: 'status', status: 500, storeAway: false });
+  });
+
+  it('says the store is away on a 503, as a starting supervisor answers the old page', async () => {
+    await expect(
+      storeWith(() => json(503, { error: 'starting' })).store.getBlob(HASH),
+    ).rejects.toMatchObject({ failure: 'status', status: 503, storeAway: true });
   });
 
   it('rejects a hash that is not well formed before sending anything', async () => {

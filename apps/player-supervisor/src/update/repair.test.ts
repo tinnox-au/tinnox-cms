@@ -1,0 +1,613 @@
+// Repair mode (repair.ts) against the fake host: which releases it tries and in what order, when
+// one gives way to the next, the probe for a key set nothing names, and that every hold is tried
+// again. Time is a virtual clock.
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { KEYSET_PROBE_MAX, RETRY_FIRST_MS, type AttemptReport } from './download.ts';
+import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
+import { KEYSET_FILE, verifyKeySet } from './keyset.ts';
+import { readRequest, writeRequest } from './notes.ts';
+import {
+  keySetBody,
+  makeKey,
+  releaseManifest,
+  signKeySet,
+  signRelease,
+  TEST_ENVIRONMENT,
+  TEST_PRODUCT,
+  type TestKey,
+} from './release.test-support.ts';
+import { writeMarks, writeSelection } from './selection-files.ts';
+import type { ReleaseKey } from './selection.ts';
+import {
+  cleanup,
+  makeDevice,
+  nextFiles,
+  signedRelease,
+  type Device,
+  type TestRelease,
+} from './stage.test-support.ts';
+import {
+  candidateEndOf,
+  REPAIR_BASELINE,
+  REPAIR_FAILURES_BEFORE_NEXT,
+  REPAIR_RETRY_MS,
+  repairCandidates,
+  startRepair,
+  type RepairParts,
+  type RepairSettings,
+} from './repair.ts';
+
+let device: Device | null = null;
+let host: FakeHost | null = null;
+const made: string[] = [];
+afterEach(async () => {
+  await host?.close();
+  if (device !== null) await cleanup(device);
+  device = null;
+  host = null;
+  for (const dir of made.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+const repairSettings = (on: Device): RepairSettings => ({
+  release: null,
+  updateDir: on.updateDir,
+  releasesDir: on.paths.releasesDir,
+  trustDir: on.trustDir,
+  product: TEST_PRODUCT,
+  environment: TEST_ENVIRONMENT,
+});
+
+/** The current release (13) damaged and trashed; the factory release runs in repair mode. */
+async function damagedCurrent(on: Device): Promise<void> {
+  await writeSelection(on.updateDir, {
+    ...on.initialSelection,
+    current: on.next.key,
+    currentDamaged: true,
+  });
+}
+
+type Recorded = { event: string; fields: Record<string, unknown> };
+const recorder =
+  (into: Recorded[]) =>
+  (event: string, fields: Record<string, unknown> = {}) =>
+    into.push({ event, fields });
+const repairEvents = (seen: readonly Recorded[]) =>
+  seen.filter((r) => r.event.startsWith('update_repair')).map((r) => [r.event, r.fields]);
+
+/** A repair over the device and the host, with every line it records. */
+function repairOf(on: Device, from: FakeHost, extra: Partial<RepairParts> = {}) {
+  const seen: Recorded[] = [];
+  const repair = startRepair({
+    settings: repairSettings(on),
+    fileBase: from.fileBase,
+    keepFreeBytes: 0,
+    record: recorder(seen),
+    // The rate cap's sleeps would wait for a held clock.
+    rateBytesPerSecond: Number.POSITIVE_INFINITY,
+    ...extra,
+  });
+  return { repair, seen };
+}
+
+const requested = async (on: Device) => readRequest(on.updateDir);
+const requestFor = (key: ReleaseKey) => ({
+  kind: 'note',
+  note: { release: key, baseline: REPAIR_BASELINE },
+});
+
+describe('repair mode', () => {
+  it('fetches the damaged current release with no token, stages it, and asks for it', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await damagedCurrent(device);
+    const { repair, seen } = repairOf(device, host);
+    expect(await repair.done).toBe(true);
+    // The status route's facts: the repair target's download.
+    expect(repair.status()).toMatchObject({
+      download: { phase: 'waiting', target: device.next.key },
+      waiting: { key: device.next.key, repair: true },
+    });
+    expect(await requested(device)).toEqual(requestFor(device.next.key));
+    expect(seen.map((r) => r.event)).toEqual(
+      expect.arrayContaining(['update_repair_started', 'update_staged', 'update_repair_requested']),
+    );
+    // No request reached the API, and none carried a token.
+    expect(host.requests.every((r) => r.server === 'files' && r.authorization === null)).toBe(true);
+  });
+
+  it('offers the highest key set version the device holds, not 1', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await damagedCurrent(device);
+    const [first, second] = device.trust.rootKeys;
+    await writeFile(
+      join(device.updateDir, KEYSET_FILE),
+      signKeySet(keySetBody({ version: 4, keys: [{ key: device.trust.releaseKey }] }), [
+        first!,
+        second!,
+      ]),
+    );
+    const { repair, seen } = repairOf(device, host);
+    expect(await repair.done).toBe(true);
+    expect(seen.find((r) => r.event === 'update_repair_started')?.fields).toEqual({
+      sequence: 13,
+      keysetVersion: 4,
+    });
+    expect(seen.find((r) => r.event === 'update_target')?.fields).toMatchObject({
+      keysetVersion: 4,
+    });
+  });
+
+  it('gives way to the next on a refusal, and tries the list again after a long wait once none is left', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await damagedCurrent(device);
+    // Both candidates are marked bad: the decide step refuses each.
+    await writeMarks(device.updateDir, {
+      ...device.initialMarks,
+      bad: [device.next.key, device.old.key],
+    });
+    const clock = new VirtualClock({ holdSleeps: true });
+    const { repair, seen } = repairOf(device, host, { clock });
+    const onePass = [
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      ['update_repair_next', { sequence: 13, outcome: 'refused' }],
+      ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
+      ['update_repair_next', { sequence: 12, outcome: 'refused' }],
+      ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
+    ];
+    await vi.waitFor(() => expect(repairEvents(seen)).toEqual(onePass));
+    expect(REPAIR_RETRY_MS).toBe(6 * 60 * 60_000);
+    clock.advance(REPAIR_RETRY_MS - 1);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(repairEvents(seen)).toEqual(onePass);
+    clock.advance(1);
+    await vi.waitFor(() => expect(repairEvents(seen)).toEqual([...onePass, ...onePass]));
+    // A stop ends the wait: nothing is asked for.
+    await repair.stop();
+    expect(await repair.done).toBe(false);
+    expect(await requested(device)).toEqual({ kind: 'none' });
+  });
+
+  it.each([
+    ['not there (404)', null],
+    ['refused by the bucket (403)', 403],
+    ['gone (410)', 410],
+    ['failing (503)', 503],
+  ])(
+    'gives way to the next when the release.json is %s, and the next release is asked for',
+    async (_what, status) => {
+      device = await makeDevice();
+      host = await startFakeHost();
+      await damagedCurrent(device);
+      // 12, confirmed, is gone from the disk and on the host; 13 is not served.
+      await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+      await host.publishRelease(device.old);
+      if (status !== null) {
+        await host.publishRelease(device.next);
+        host.fault({ kind: 'status', status }, { match: (path) => path.includes('/13/') });
+      }
+      const { repair, seen } = repairOf(device, host, {
+        clock: new VirtualClock({ holdSleeps: true }),
+      });
+      expect(await repair.done).toBe(true);
+      expect(repairEvents(seen)).toEqual([
+        ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+        ['update_repair_next', { sequence: 13, outcome: 'not_served' }],
+        ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
+        ['update_repair_requested', { sequence: 12 }],
+      ]);
+      // One request for 13's release.json, and no wait for it: the downloader's retry is cut.
+      expect(host.fileRequests().filter((r) => r.path.includes('/13/'))).toHaveLength(1);
+      expect(await requested(device)).toEqual(requestFor(device.old.key));
+    },
+  );
+
+  it('gives way to the next once a release failed three times for any reason: a file the host lacks', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    const file = device.next.release.manifest.files[1]?.sha256 ?? '';
+    await rm(host.pathOf(TEST_PRODUCT, '13', file));
+    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+    await host.publishRelease(device.old);
+    await damagedCurrent(device);
+    // The downloader's waits between attempts pass at once.
+    const clock = new VirtualClock();
+    const { repair, seen } = repairOf(device, host, { clock });
+    expect(await repair.done).toBe(true);
+    expect(
+      seen
+        .filter((r) => r.event === 'update_failed')
+        .map((r) => [r.fields['step'], r.fields['reason']]),
+    ).toEqual(Array.from({ length: REPAIR_FAILURES_BEFORE_NEXT }, () => ['file', 'not_found']));
+    // The downloader's own waits came between: 5 minutes, then 10.
+    expect(clock.slept.filter((ms) => ms >= RETRY_FIRST_MS).slice(0, 2)).toEqual([
+      RETRY_FIRST_MS,
+      2 * RETRY_FIRST_MS,
+    ]);
+    expect(seen.find((r) => r.event === 'update_repair_next')?.fields).toEqual({
+      sequence: 13,
+      outcome: 'failing',
+    });
+    expect(await requested(device)).toEqual(requestFor(device.old.key));
+  });
+
+  it('gives way to the next once a release failed its hash three times', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    const file = device.next.release.manifest.files[1]?.sha256 ?? '';
+    host.fault({ kind: 'corrupt', offset: 5000 }, { match: (path) => path.endsWith(file) });
+    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+    await host.publishRelease(device.old);
+    await damagedCurrent(device);
+    const { repair, seen } = repairOf(device, host, { clock: new VirtualClock() });
+    expect(await repair.done).toBe(true);
+    expect(
+      seen.filter((r) => r.event === 'update_failed').map((r) => r.fields['hashFailures']),
+    ).toEqual([1, 2, 3]);
+    expect(seen.find((r) => r.event === 'update_repair_next')?.fields).toEqual({
+      sequence: 13,
+      outcome: 'failing',
+    });
+    expect(await requested(device)).toEqual(requestFor(device.old.key));
+  });
+});
+
+describe('repair mode: every hold is tried again', () => {
+  it('no candidate (one failed read of the selection and the marks): tried again, and repaired then', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    // Nothing reads: neither file is there.
+    await rm(join(device.updateDir, 'selection.json'));
+    await rm(join(device.updateDir, 'marks.json'));
+    const clock = new VirtualClock({ holdSleeps: true });
+    const { repair, seen } = repairOf(device, host, { clock });
+    await vi.waitFor(() =>
+      expect(repairEvents(seen)).toEqual([
+        ['update_repair_held', { reason: 'no_target', retryInMs: REPAIR_RETRY_MS }],
+      ]),
+    );
+    // They read by the next round.
+    await damagedCurrent(device);
+    clock.advance(REPAIR_RETRY_MS);
+    expect(await repair.done).toBe(true);
+    expect(await requested(device)).toEqual(requestFor(device.next.key));
+  });
+
+  it('a request that cannot be written: logged, held, and written at the next round from the staged release', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await damagedCurrent(device);
+    const clock = new VirtualClock({ holdSleeps: true });
+    let fail = true;
+    const { repair, seen } = repairOf(device, host, {
+      clock,
+      writeRequest: async (dir, request) => {
+        if (fail) {
+          fail = false;
+          throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
+        }
+        await writeRequest(dir, request);
+      },
+    });
+    await vi.waitFor(() =>
+      expect(repairEvents(seen).slice(1)).toEqual([
+        ['update_repair_failed', { error: 'Error' }],
+        ['update_repair_held', { reason: 'failed', retryInMs: REPAIR_RETRY_MS }],
+      ]),
+    );
+    expect(await requested(device)).toEqual({ kind: 'none' });
+    const requests = host.fileRequests().length;
+    clock.advance(REPAIR_RETRY_MS);
+    expect(await repair.done).toBe(true);
+    expect(await requested(device)).toEqual(requestFor(device.next.key));
+    // The release was staged already: nothing is fetched again.
+    expect(host.fileRequests()).toHaveLength(requests);
+    expect(seen.filter((r) => r.event === 'update_staged').map((r) => r.fields['already'])).toEqual(
+      [false, true],
+    );
+  });
+
+  it('holds for good only without a file host, and says so once', async () => {
+    const updateDir = await mkdtemp(join(tmpdir(), 'repair-'));
+    made.push(updateDir);
+    const seen: Recorded[] = [];
+    const repair = startRepair({
+      settings: {
+        release: null,
+        updateDir,
+        releasesDir: updateDir,
+        trustDir: updateDir,
+        product: TEST_PRODUCT,
+        environment: TEST_ENVIRONMENT,
+      },
+      fileBase: null,
+      keepFreeBytes: 0,
+      record: recorder(seen),
+    });
+    expect(await repair.done).toBe(false);
+    expect(repairEvents(seen)).toEqual([['update_repair_held', { reason: 'no_file_host' }]]);
+  });
+});
+
+describe('repair mode: the releases it tries', () => {
+  it('the repair target first, then the confirmed releases, highest first', async () => {
+    device = await makeDevice();
+    const r11 = { sequence: 11, manifestHash: 'c'.repeat(64) };
+    await damagedCurrent(device);
+    await writeMarks(device.updateDir, {
+      ...device.initialMarks,
+      confirmed: [
+        { release: r11, minSequence: 9 },
+        { release: device.old.key, minSequence: 9 },
+        { release: device.next.key, minSequence: 9 },
+      ],
+    });
+    expect(await repairCandidates(device.updateDir)).toEqual([
+      device.next.key,
+      device.old.key,
+      r11,
+    ]);
+  });
+
+  it('a release the launcher refused at the last request goes last', async () => {
+    device = await makeDevice();
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: device.next.key,
+      currentDamaged: true,
+      last: { result: 'rejected', sequence: 13, reason: 'state_incompatible' },
+    });
+    expect(await repairCandidates(device.updateDir)).toEqual([device.old.key, device.next.key]);
+    // Any other last result leaves the order.
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: device.next.key,
+      currentDamaged: true,
+      last: { result: 'demoted', sequence: 13, reason: null },
+    });
+    expect(await repairCandidates(device.updateDir)).toEqual([device.next.key, device.old.key]);
+  });
+
+  it('asks for the next candidate, not again for the one the launcher refused', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    await host.publishRelease(device.next);
+    await host.publishRelease(device.old);
+    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: device.next.key,
+      currentDamaged: true,
+      last: { result: 'rejected', sequence: 13, reason: 'state_incompatible' },
+    });
+    const { repair } = repairOf(device, host);
+    expect(await repair.done).toBe(true);
+    expect(await requested(device)).toEqual(requestFor(device.old.key));
+  });
+});
+
+describe('repair mode: a key set nothing names', () => {
+  /** Key set `version` of the device's roots, holding `keys` as active. */
+  const keySetOf = (on: Device, version: number, keys: readonly TestKey[]): Buffer =>
+    signKeySet(keySetBody({ version, keys: keys.map((key) => ({ key })) }), [
+      on.trust.rootKeys[0]!,
+      on.trust.rootKeys[1]!,
+    ]);
+
+  /** Release 13 signed by `key`, which only the key set in `bytes` holds. */
+  function signedUnder(on: Device, key: TestKey, bytes: Buffer): TestRelease {
+    const keySet = verifyKeySet(bytes, on.trust.roots, null);
+    if (!keySet.ok) throw new Error(`the key set does not verify: ${keySet.reason}`);
+    return signedRelease(
+      {
+        ...on.trust,
+        releaseKey: key,
+        context: (purpose) => ({ ...on.trust.context(purpose), keySet: keySet.keySet }),
+      },
+      13,
+      nextFiles(),
+    );
+  }
+
+  it('the key set was lost after a rotation: the next sets are fetched from the file host, and the release is repaired', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    // Two rotations since the image: the release is signed by a key only version 3 holds. The
+    // device holds the image's version 1 again: its update/keyset.json is gone.
+    const second = makeKey();
+    const third = makeKey();
+    const v2 = keySetOf(device, 2, [device.trust.releaseKey, second]);
+    const v3 = keySetOf(device, 3, [second, third]);
+    await host.publishKeySet(v2, 2);
+    await host.publishKeySet(v3, 3);
+    const release = signedUnder(device, third, v3);
+    await host.publishRelease(release);
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: release.key,
+      currentDamaged: true,
+    });
+    const { repair, seen } = repairOf(device, host);
+    expect(await repair.done).toBe(true);
+    expect(await requested(device)).toEqual(requestFor(release.key));
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      [
+        'update_repair_keyset_probe',
+        { sequence: 13, version: 3, accepted: 2, ended: 'none_published' },
+      ],
+      ['update_repair_started', { sequence: 13, keysetVersion: 3 }],
+      ['update_repair_requested', { sequence: 13 }],
+    ]);
+    expect(seen.filter((r) => r.event === 'update_keyset_installed').map((r) => r.fields)).toEqual([
+      { version: 2 },
+      { version: 3 },
+    ]);
+    // Every request went to the file host, with no token: no pointer named these sets.
+    expect(host.requests.every((r) => r.server === 'files' && r.authorization === null)).toBe(true);
+    expect(host.fileRequests().map((r) => r.path)).toEqual(
+      expect.arrayContaining([
+        `/${TEST_PRODUCT}/keyset-2`,
+        `/${TEST_PRODUCT}/keyset-3`,
+        `/${TEST_PRODUCT}/keyset-4`,
+      ]),
+    );
+  });
+
+  it('no newer set on the host: one probe, and the next confirmed release is asked for', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    // Release 13 as the file host holds it: signed by a key the device does not know.
+    const published = host.pathOf(TEST_PRODUCT, '13');
+    await mkdir(published, { recursive: true });
+    await writeFile(
+      join(published, 'release.json'),
+      signRelease(releaseManifest(nextFiles(), { sequence: 13 }), [makeKey()]),
+    );
+    // Release 12, confirmed, is gone from the disk too, and on the file host.
+    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
+    await host.publishRelease(device.old);
+    await damagedCurrent(device);
+    const { repair, seen } = repairOf(device, host);
+    expect(await repair.done).toBe(true);
+    expect(repairEvents(seen)).toEqual([
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      [
+        'update_repair_keyset_probe',
+        { sequence: 13, version: 1, accepted: 0, ended: 'none_published' },
+      ],
+      ['update_repair_next', { sequence: 13, outcome: 'rejected_key' }],
+      ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
+      ['update_repair_requested', { sequence: 12 }],
+    ]);
+    expect(await requested(device)).toEqual(requestFor(device.old.key));
+  });
+
+  it('a set the roots did not sign is refused, and nothing is written', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    const forged = signKeySet(keySetBody({ version: 2, keys: [{ key: makeKey() }] }), [
+      makeKey(),
+      makeKey(),
+    ]);
+    await host.publishKeySet(forged, 2);
+    const published = host.pathOf(TEST_PRODUCT, '13');
+    await mkdir(published, { recursive: true });
+    await writeFile(
+      join(published, 'release.json'),
+      signRelease(releaseManifest(nextFiles(), { sequence: 13 }), [makeKey()]),
+    );
+    await damagedCurrent(device);
+    const { repair, seen } = repairOf(device, host);
+    expect(await repair.done).toBe(true);
+    expect(repairEvents(seen).slice(0, 3)).toEqual([
+      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
+      ['update_repair_keyset_probe', { sequence: 13, version: 1, accepted: 0, ended: 'refused' }],
+      ['update_repair_next', { sequence: 13, outcome: 'rejected_key' }],
+    ]);
+    // The device holds the image's set still: nothing was written beside it.
+    await expect(rm(join(device.updateDir, KEYSET_FILE))).rejects.toThrow();
+    expect(seen.map((r) => r.event)).not.toContain('update_keyset_installed');
+  });
+
+  it('a probe steps through at most a fixed number of sets', () => {
+    expect(KEYSET_PROBE_MAX).toBe(64);
+  });
+});
+
+describe('candidateEndOf: what an attempt means for its candidate', () => {
+  const target = { sequence: 13, manifestHash: 'a'.repeat(64) };
+  const failed = (
+    step: 'manifest' | 'file' | 'stage' | 'space' | 'io' | 'trust',
+    reason: string,
+    failures: number,
+  ): AttemptReport => ({
+    outcome: {
+      kind: 'failed',
+      target,
+      step,
+      reason,
+      file: null,
+      hashFailure: false,
+      cause: null,
+      error: null,
+    } as AttemptReport['outcome'],
+    failures,
+    hashFailures: 0,
+    retryInMs: RETRY_FIRST_MS,
+  });
+  const settled = (outcome: AttemptReport['outcome']): AttemptReport => ({
+    outcome,
+    failures: 1,
+    hashFailures: 0,
+    retryInMs: null,
+  });
+
+  it('a staged release ends the search; a refusal and a rejection give way', () => {
+    expect(
+      candidateEndOf(settled({ kind: 'staged', target, dir: '/x', already: false, repair: true })),
+    ).toEqual({ kind: 'staged', target });
+    expect(candidateEndOf(settled({ kind: 'refused', target, reason: 'bad' }))).toEqual({
+      kind: 'next',
+      why: 'refused',
+    });
+    expect(
+      candidateEndOf(settled({ kind: 'rejected', target, step: 'manifest', reason: 'framing' })),
+    ).toEqual({ kind: 'next', why: 'rejected' });
+  });
+
+  it.each([
+    'signature',
+    'key_revoked',
+    'key_retired',
+    'key_product',
+    'key_environment',
+    'out_of_range',
+  ] as const)('a rejection for the key (%s) is one a newer key set could change', (reason) => {
+    expect(candidateEndOf(settled({ kind: 'rejected', target, step: 'manifest', reason }))).toEqual(
+      { kind: 'next', why: 'rejected_key' },
+    );
+  });
+
+  it('a release.json the host does not serve gives way at once, whatever the status', () => {
+    expect(candidateEndOf(failed('manifest', 'not_found', 1))).toEqual({
+      kind: 'next',
+      why: 'not_served',
+    });
+    expect(candidateEndOf(failed('manifest', 'status', 1))).toEqual({
+      kind: 'next',
+      why: 'not_served',
+    });
+  });
+
+  it.each([
+    ['manifest', 'network'],
+    ['manifest', 'stall'],
+    ['file', 'not_found'],
+    ['file', 'status'],
+    ['file', 'hash_mismatch'],
+    ['stage', 'unreadable'],
+    ['space', 'free_space'],
+    ['io', 'ENOSPC'],
+    ['trust', 'keyset'],
+  ] as const)('a failure at %s (%s) is retried, and gives way at the third', (step, reason) => {
+    expect(candidateEndOf(failed(step, reason, 1))).toBeNull();
+    expect(candidateEndOf(failed(step, reason, REPAIR_FAILURES_BEFORE_NEXT - 1))).toBeNull();
+    expect(candidateEndOf(failed(step, reason, REPAIR_FAILURES_BEFORE_NEXT))).toEqual({
+      kind: 'next',
+      why: 'failing',
+    });
+    expect(REPAIR_FAILURES_BEFORE_NEXT).toBe(3);
+  });
+});

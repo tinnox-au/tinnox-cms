@@ -1,6 +1,6 @@
-// The release builder (docs/linux-player-update-design.md, sections 2 and 3.1; section 11, piece
-// 4). It runs infra/player-image/build-device-app.sh, the image's own build, unchanged, and puts
-// what it built into a release tree:
+// The release builder (docs/linux-player-update-design.md, sections 2 and 3.1). It runs
+// infra/player-image/build-device-app.sh, the image's own build, unchanged, and puts what it built
+// into a release tree:
 //
 //   <out>/bundle/                    the device build of apps/player-web for one API origin, source
 //                                    maps removed, with <meta name="tinnox-release" content="<n>">
@@ -41,17 +41,18 @@ import {
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import { bodyOf, encodeSignedFile, sha256Hex, ToolError, writeNewFile } from './common.ts';
-import { checkLimits, checkSupervisorImports, listReleaseFiles } from './tree.ts';
+import { checkLimits, checkSupervisorImports, IMAGE_NODE, listReleaseFiles } from './tree.ts';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const DEVICE_BUILD = join(REPO_ROOT, 'infra', 'player-image', 'build-device-app.sh');
 
-/** The image's product (section 3.1): the only product the builder makes. */
-export const PRODUCT = 'player-device-linux';
-/** The Node of the image: Debian trixie's nodejs, the esbuild target of build-device-app.sh. */
-export const IMAGE_NODE = '20.19';
 /**
- * The page the release's sequence is written into, and the name of its meta element (piece 9):
+ * The image's product (section 3.1): the only product the builder makes. A name, where PRODUCT
+ * of the release format (release.ts) is the pattern every product name must match.
+ */
+export const IMAGE_PRODUCT = 'player-device-linux';
+/**
+ * The page the release's sequence is written into, and the name of its meta element:
  * the page reads it from the document it was loaded as, with no request (RELEASE_META_NAME of
  * @tinnox/player-state/update-route, which this tool may not import; build.test.ts holds the two
  * equal).
@@ -82,7 +83,7 @@ export const SUPERVISOR_ESBUILD_FLAGS = [
   '--bundle',
   '--platform=node',
   '--format=esm',
-  '--target=node20.19',
+  `--target=node${IMAGE_NODE}`,
   '--charset=utf8',
   '--legal-comments=inline',
   '--log-level=warning',
@@ -123,7 +124,7 @@ export function releaseManifest(input: ManifestInput, files: readonly ReleaseFil
     format: 'tinnox-player-release',
     formatVersion: 1,
     critical: [],
-    product: PRODUCT,
+    product: IMAGE_PRODUCT,
     environment: input.environment,
     sequence: input.sequence,
     version: input.version,
@@ -210,7 +211,7 @@ export interface AssembleInput extends TreeInput {
   /**
    * build-device-app.sh's BUILD-INFO, copied to `<outDir>.BUILD-INFO` with the release's sequence
    * and manifest hash added. Beside the tree, because the device refuses a file the manifest does
-   * not list; the image keeps it with its factory release (piece 12).
+   * not list; the image keeps it with its factory release.
    */
   readonly buildInfoFile?: string;
 }

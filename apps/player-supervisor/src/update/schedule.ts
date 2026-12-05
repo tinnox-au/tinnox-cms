@@ -27,7 +27,7 @@
 //
 // The window file. The launcher passes no new setting to the supervisor (src/launcher/child.ts),
 // so a window other than the default comes from a file on the data partition that the device's
-// setup writes (piece 12 of the design, step 14): `<update dir>/window.json`, on a device
+// setup writes (the image's first-boot setup, step 14): `<update dir>/window.json`, on a device
 // `/data/update/window.json`. Plain JSON, at most 256 bytes, exactly
 //   {"version":1,"start":"HH:MM","end":"HH:MM"}
 // in local time, 24-hour, two digits each. The window runs from `start` up to but not including
@@ -36,37 +36,30 @@
 // is fixed (`window_invalid`), as a wrong window could switch a screen in the middle of the day.
 // The file is read at every check, so a change needs no restart.
 //
-// Step S1 (`requestTrial`): hard-link the state file to `state.json.before-trial` for the trial's
-// registration check (section 7.1), read the baseline from that copy, write `request.json` with
-// it, close the state store and exit. The launcher does the rest. The baseline comes from the
-// copy's own bytes, not from the store: a store write between two reads would otherwise leave the
-// request's baseline and the copy holding different registrations.
+// Step S1, the request itself, is trial-request.ts: the schedule only decides when, and calls
+// what it is given (`ScheduleParts.requestTrial`).
 //
 // Two parts, like the watchdog: pure functions that take the time, the zone and the facts as
 // arguments (`decideSwitch`, `nextWake`, the window), and `UpdateSchedule`, which feeds them the
-// clocks and the files and carries out what they return through injected parts.
-import { link, lstat, readFile, rename, rm } from 'node:fs/promises';
+// clock and the files and carries out what they return through injected parts.
+//
+// One clock. The pointer's answer is stamped with the time it arrived on the downloader's clock,
+// and the freshness rule subtracts that stamp from the schedule's time: the schedule is given
+// that same clock (`ScheduleParts.clock`, the downloader's), and has no default of its own.
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { performance } from 'node:perf_hooks';
-import type { AliveRecord } from '@tinnox/player-state/alive-route';
-import type { Log, LogFields } from '../log.ts';
+import type { Log } from '../log.ts';
+import type { UpdateClock } from './clock.ts';
 import { TRIAL_LIMIT_FACTOR, TRIAL_LIMITS } from './keyset.ts';
-import { writeRequest as writeRequestNote } from './notes.ts';
+import type { TrustedTime } from './pointer.ts';
+import { errorCode, isPlainObject } from './release.ts';
 import {
   encodeRecordFile,
-  isPlainObject,
   readGeneration,
   readSelection,
-  syncDirectory,
   writeAtomically,
 } from './selection-files.ts';
-import {
-  isResting,
-  type Baseline,
-  type ReleaseKey,
-  type Selection,
-  type TrialRequest,
-} from './selection.ts';
+import { isResting, type ReleaseKey, type Selection } from './selection.ts';
 
 const MINUTE_MS = 60_000;
 
@@ -80,7 +73,7 @@ export const WINDOW_CHECK_MS = 15 * MINUTE_MS;
 
 /**
  * The two waits a test may shorten: the first check and the checks inside the window. Only the
- * launcher's test limits shorten them (updater.ts, scheduleTimesOf); a device runs these.
+ * launcher's test limits shorten them (updater.ts, testScheduleOf); a device runs these.
  */
 export interface ScheduleTimes {
   readonly firstCheckMs: number;
@@ -100,8 +93,6 @@ export const ATTEMPT_SPACING_MS = 20 * 60 * MINUTE_MS;
  * on.
  */
 export const OPENING_MARGIN_MS = 5_000;
-/** A page whose last report is older than this is `silent` in the baseline (section 7.1). */
-export const SILENT_AFTER_MS = 30_000;
 /**
  * The image's nightly browser restart, in minutes of the local day: `tinnox-browser-nightly.timer`
  * (OnCalendar 03:30, infra/player-image/README.md, "The nightly restart"). schedule.test.ts reads
@@ -295,15 +286,12 @@ export function nextOpening(ms: number, zone: string, window: UpdateWindow): num
 // ---------------------------------------------------------------------------------------------
 // The trusted time.
 
-/** The `Date` of a pointer answer from the API, and when it arrived on the monotonic clock. */
-export interface TrustedTime {
-  /** The answer's `Date`, in milliseconds since the epoch. */
-  readonly dateMs: number;
-  /** The monotonic clock (performance.now) when the answer arrived. */
-  readonly receivedAt: number;
-}
+export type { TrustedTime };
 
-/** The API's time now: its last `Date`, carried forward on the monotonic clock. */
+/**
+ * The API's time now: its last `Date` (pointer.ts, TrustedTime), carried forward on the clock
+ * the answer was stamped on.
+ */
 export const trustedNow = (time: TrustedTime, elapsed: number): number =>
   time.dateMs + Math.max(0, elapsed - time.receivedAt);
 
@@ -452,160 +440,6 @@ export const regularDelay = (random: number): number =>
   Math.floor(Math.min(Math.max(random, 0), 1) * 2 * CHECK_SPREAD_MS);
 
 // ---------------------------------------------------------------------------------------------
-// Step S1.
-
-/** What step S1 needs of the state store (FileStateStore): only to close it. */
-export interface TrialStateStore {
-  close(): Promise<void>;
-}
-
-/** What the baseline takes of a kept state file (StateCopy of file-state-store.ts). */
-export interface CopyFacts {
-  /** The registration it holds, as this build reads it; null for none. */
-  readonly registration: { readonly registrationId: string } | null;
-  /** It holds an active publication this build reads. */
-  readonly active: boolean;
-  /** The records it holds that this build cannot read, by name. */
-  readonly unreadable: readonly string[];
-}
-
-/**
- * The names of the stored records the store could not read. The store says so only in its log
- * (`state_record_unreadable`), so the caller opens it with this log in front of its own.
- */
-export function unreadableRecords(log: Log): { readonly log: Log; names(): readonly string[] } {
-  const names = new Set<string>();
-  return {
-    log: (event: string, fields?: LogFields) => {
-      const record = fields?.['record'];
-      if (event === 'state_record_unreadable' && typeof record === 'string') names.add(record);
-      log(event, fields);
-    },
-    names: () => [...names],
-  };
-}
-
-/** The state file's name (state-file.ts; this folder imports no file above it but types). */
-export const STATE_FILE_NAME = 'state.json';
-export const BEFORE_TRIAL_FILE = `${STATE_FILE_NAME}.before-trial`;
-// Ends in `.tmp`, which the state file removes at its start (state-file.ts): a link left by a
-// power cut does not stay.
-const BEFORE_TRIAL_TEMP = `${BEFORE_TRIAL_FILE}.tmp`;
-
-export interface TrialRequestParts {
-  readonly release: ReleaseKey;
-  readonly store: TrialStateStore;
-  /** From `unreadableRecords`. */
-  readonly unreadable: readonly string[];
-  /** The page's last report (AliveTracker). */
-  readonly alive: { last(): AliveRecord | null };
-  /**
-   * Reads a kept state file's bytes with the store's own schemas (readStateCopy of
-   * file-state-store.ts); null when they cannot be read.
-   */
-  readonly readCopy: (bytes: Uint8Array) => CopyFacts | null;
-  /** The state file's directory: `<data dir>/state`. */
-  readonly stateDir: string;
-  readonly updateDir: string;
-  /** Ends the process once the store is closed: the launcher reads the request. */
-  readonly exit: () => void;
-  readonly log: Log;
-  /** For the tests: notes.ts's writeRequest. */
-  readonly writeRequest?: (dir: string, request: TrialRequest) => Promise<void>;
-}
-
-/**
- * What the old supervisor recorded, for the trial's rule 1 and its table (section 7.1): the kept
- * copy's facts (null when there is no state file), the page's last report, and the records the
- * store could not read when it opened.
- */
-export function baselineOf(
-  copy: CopyFacts | null,
-  unreadable: readonly string[],
-  last: AliveRecord | null,
-): Baseline {
-  const registration = copy?.registration ?? null;
-  return {
-    registration: {
-      stored: registration !== null,
-      id: registration === null ? null : registration.registrationId,
-    },
-    publication: { stored: copy?.active ?? false },
-    alive: last === null || last.ageMs > SILENT_AFTER_MS ? 'silent' : last.state,
-    unreadable: [...new Set([...unreadable, ...(copy?.unreadable ?? [])])],
-  };
-}
-
-/** A kept copy whose bytes the store's schemas cannot read: no baseline can be had from it. */
-class CopyUnreadable extends Error {
-  constructor() {
-    super('the kept state file cannot be read');
-    this.name = 'CopyUnreadable';
-  }
-}
-
-/**
- * `state.json` kept as `state.json.before-trial`: a second name, put in place by a rename. True
- * when there was a state file to keep.
- */
-async function keepStateBeforeTrial(stateDir: string): Promise<boolean> {
-  const temp = join(stateDir, BEFORE_TRIAL_TEMP);
-  const kept = join(stateDir, BEFORE_TRIAL_FILE);
-  await rm(temp, { force: true });
-  try {
-    await link(join(stateDir, STATE_FILE_NAME), temp);
-  } catch (error) {
-    if (errorCode(error) !== 'ENOENT') throw error;
-    // No state file: nothing to put back after the trial, and no copy of an older one may stay.
-    await rm(kept, { force: true });
-    await syncDirectory(stateDir);
-    return false;
-  }
-  await rename(temp, kept);
-  await syncDirectory(stateDir);
-  return true;
-}
-
-/**
- * Step S1. True when the request is written and `exit` was called. False when the copy or the
- * request could not be written: the store stays open and the supervisor goes on running; the
- * schedule has written the attempt, so the next one waits its 20 hours.
- */
-export async function requestTrial(parts: TrialRequestParts): Promise<boolean> {
-  const { release, store, stateDir, updateDir, log } = parts;
-  const write = parts.writeRequest ?? writeRequestNote;
-  let step = 'keep_state';
-  try {
-    const last = parts.alive.last();
-    const kept = await keepStateBeforeTrial(stateDir);
-    // The copy is one inode that no store write changes (each write renames a new file over
-    // state.json), so a baseline read from it is the state the trial is judged against.
-    step = 'baseline';
-    let copy: CopyFacts | null = null;
-    if (kept) {
-      copy = parts.readCopy(await readFile(join(stateDir, BEFORE_TRIAL_FILE)));
-      if (copy === null) throw new CopyUnreadable();
-    }
-    const baseline = baselineOf(copy, parts.unreadable, last);
-    step = 'request';
-    await write(updateDir, { release, baseline });
-  } catch (error) {
-    log('update_request_failed', {
-      step,
-      error: error instanceof Error ? error.name : 'unknown',
-      code: errorCode(error),
-    });
-    return false;
-  }
-  log('update_requested', { sequence: release.sequence });
-  // The writes asked for before this finish first; any later one is refused, so the file the
-  // launcher's trial starts from is the one the copy was made of, give or take those writes.
-  await store.close().catch(() => undefined);
-  parts.exit();
-  return true;
-}
-
-// ---------------------------------------------------------------------------------------------
 // The timers.
 
 /** What the caller knows after a check. */
@@ -616,18 +450,13 @@ export interface ScheduleFacts {
   readonly pointer: TrustedTime | null;
 }
 
-export interface ScheduleTimers {
-  set(run: () => void, ms: number): unknown;
-  clear(handle: unknown): void;
-}
-
-const SYSTEM_TIMERS: ScheduleTimers = {
-  set: (run, ms) => setTimeout(run, ms).unref(),
-  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
-};
-
 export interface ScheduleParts {
   readonly updateDir: string;
+  /**
+   * The clock the pointer's answers are stamped on: the downloader's (`Downloader.clock`). The
+   * times and the timer are its.
+   */
+  readonly clock: UpdateClock;
   /** Fetches the pointer and moves the download on. Should not reject; a rejection is logged. */
   readonly check: () => Promise<void>;
   readonly facts: () => ScheduleFacts;
@@ -635,10 +464,8 @@ export interface ScheduleParts {
   readonly requestTrial: (release: ReleaseKey) => Promise<boolean>;
   /** The journal and update.log. */
   readonly log: Log;
-  readonly elapsed?: () => number;
   /** In [0, 1): the spread of the regular check. */
   readonly random?: () => number;
-  readonly timers?: ScheduleTimers;
   readonly systemZone?: () => string | undefined;
   readonly readSelection?: (updateDir: string) => Promise<Selection | null>;
   /** SCHEDULE_TIMES unless the launcher's test limits shortened them. */
@@ -664,10 +491,10 @@ export class UpdateSchedule {
   readonly #parts: ScheduleParts;
   readonly #elapsed: () => number;
   readonly #random: () => number;
-  readonly #timers: ScheduleTimers;
   readonly #zone: ZoneRead;
   readonly #times: ScheduleTimes;
-  #timer: unknown = null;
+  /** Cancels the armed timer; null when none is armed. */
+  #timer: (() => void) | null = null;
   #nextCheck = 0;
   #running = false;
   #stopped = false;
@@ -676,9 +503,8 @@ export class UpdateSchedule {
 
   constructor(parts: ScheduleParts) {
     this.#parts = parts;
-    this.#elapsed = parts.elapsed ?? (() => performance.now());
+    this.#elapsed = () => parts.clock.now();
     this.#random = parts.random ?? Math.random;
-    this.#timers = parts.timers ?? SYSTEM_TIMERS;
     this.#times = parts.times ?? SCHEDULE_TIMES;
     // Read once: the process keeps the zone it started with.
     this.#zone = resolveZone((parts.systemZone ?? systemZone)());
@@ -707,28 +533,45 @@ export class UpdateSchedule {
     };
   }
 
-  /** Places the next check again: a download has finished and a release now waits. */
+  /**
+   * Places the next check again: a download has finished and a release now waits. Never rejects:
+   * its caller is an event of the downloader, with nobody to catch.
+   */
   async replan(): Promise<void> {
     if (this.#stopped || this.#running) return;
-    this.#window = await readWindow(this.#parts.updateDir);
-    this.#plan();
+    try {
+      this.#window = await readWindow(this.#parts.updateDir);
+      this.#plan();
+    } catch (error) {
+      this.#failed(error);
+    }
   }
 
   #arm(at: number): void {
     this.#disarm();
     if (this.#stopped) return;
-    this.#timer = this.#timers.set(
-      () => {
-        this.#timer = null;
-        void this.#wake();
-      },
-      Math.max(0, at - this.#elapsed()),
-    );
+    this.#timer = this.#parts.clock.timer(Math.max(0, at - this.#elapsed()), () => {
+      this.#timer = null;
+      // #wake catches what it can; this is for what it could not even log.
+      this.#wake().catch(() => undefined);
+    });
   }
 
   #disarm(): void {
-    if (this.#timer !== null) this.#timers.clear(this.#timer);
+    this.#timer?.();
     this.#timer = null;
+  }
+
+  /** A fault of the schedule's own: logged, and never thrown on. */
+  #failed(error: unknown): void {
+    try {
+      this.#parts.log('update_schedule_failed', {
+        error: error instanceof Error ? error.name : 'unknown',
+        code: errorCode(error),
+      });
+    } catch {
+      // The log's trouble changes nothing here.
+    }
   }
 
   #plan(): void {
@@ -767,14 +610,20 @@ export class UpdateSchedule {
       }
     } catch (error) {
       // A fault of the schedule's own reads: logged, and the next check is planned all the same.
-      this.#parts.log('update_schedule_failed', {
-        error: error instanceof Error ? error.name : 'unknown',
-        code: errorCode(error),
-      });
+      this.#failed(error);
     } finally {
       this.#running = false;
     }
-    if (!this.#stopped) this.#plan();
+    if (this.#stopped) return;
+    try {
+      this.#plan();
+    } catch (error) {
+      // The wake could not be placed (the facts or the zone's rules threw): the regular check
+      // still comes, so one fault does not end every later check. Left to reject, it would end
+      // the supervisor, and the launcher counts that end toward a demotion.
+      this.#failed(error);
+      this.#arm(this.#nextCheck);
+    }
   }
 
   /** True when the request is written and the process is on its way out. */
@@ -819,6 +668,3 @@ export class UpdateSchedule {
     }
   }
 }
-
-const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;

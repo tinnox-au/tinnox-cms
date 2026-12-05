@@ -1,0 +1,360 @@
+// Repair mode (docs/linux-player-update-design.md, section 2 "Repair" and section 13): what the
+// factory release does when the launcher starts it with TINNOX_UPDATE_REPAIR=1, because no
+// installed release can be started and the state on the disk is one it cannot open. It opens no
+// state store, shows a holding page, fetches a release the launcher will start as current, asks
+// for it, and the process exits.
+//
+// The releases it tries, in order (repairCandidates): the repair target of the selection, then
+// every confirmed release of the marks, highest first; one the launcher refused when it was last
+// asked for goes last. The decide step (download.ts) refuses one marked bad or below the floor.
+//
+// Moving on costs nothing here: no trial is failed and no release is marked bad, and the whole
+// list is read again later. So a candidate gives way to the next (candidateEndOf) when
+//   - the decide step refuses it, or its release.json fails its check (rejected);
+//   - the host does not serve its release.json: a 404, and any other status too (a 403 from a
+//     bucket that does not hold it, a 410, a 5xx). The trial treats a 403 as saying nothing,
+//     because failing there marks a release bad; here it only means "try the next one";
+//   - it has failed REPAIR_FAILURES_BEFORE_NEXT times for any reason (a file that is not there, a
+//     hash that never matches, a disk error).
+// A failure before that is retried by the downloader with its own backoff.
+//
+// A candidate rejected for its key gets one more try after a probe for newer key sets
+// (download.ts, probeKeySets): with `update/keyset.json` lost after a rotation, the device holds
+// only the image's set, and the release it needs is signed by a key a later set holds.
+//
+// Every hold is tried again REPAIR_RETRY_MS later, with the list read anew: no candidate (which
+// may be one failed read of the selection and the marks), every candidate given way, a request
+// that could not be written, an error nothing expected. Only a release with no file host is held
+// for good: that is a fact of the factory release itself, on the read-only root.
+//
+// What a download came to is read from the downloader's typed report (`onOutcome`), never from
+// its log lines.
+import { join } from 'node:path';
+import type { TrialBaseline } from './baseline.ts';
+import { systemClock, type UpdateClock } from './clock.ts';
+import {
+  Downloader,
+  probeKeySets,
+  RETRY_MAX_MS,
+  RUNNING_STATE,
+  type AttemptReport,
+  type DownloadConfig,
+  type DownloadStatus,
+  type UpdateRecorder,
+  type WaitingRelease,
+} from './download.ts';
+import { KEYSET_FILE, loadTrust } from './keyset.ts';
+import { writeRequest } from './notes.ts';
+import { readMarks, readSelection } from './selection-files.ts';
+import { repairTarget, sameKey, type ReleaseKey, type TrialRequest } from './selection.ts';
+
+/** The holding page: fixed, small, no script, no request of its own. */
+export const HOLDING_PAGE =
+  '<!doctype html><html lang="en"><meta charset="utf-8"><title>TINNOX</title><p>This screen is being repaired. It comes back by itself.</p></html>\n';
+
+/**
+ * The repair request's baseline. The launcher in repair mode judges a request on the recorded
+ * level only and starts the release as current (design 13), never as a trial, so these facts are
+ * read by no one: no store was opened.
+ */
+export const REPAIR_BASELINE: TrialBaseline = {
+  registration: { stored: false, id: null },
+  publication: { stored: false },
+  alive: 'silent',
+  unreadable: [],
+};
+
+/** After a hold, the list is read and tried again this long after (design 13). */
+export const REPAIR_RETRY_MS = RETRY_MAX_MS;
+/** A candidate that has failed this often, for any reason, gives way to the next. */
+export const REPAIR_FAILURES_BEFORE_NEXT = 3;
+
+/** What repair mode takes of the launcher's settings (UpdateSettings of updater.ts). */
+export interface RepairSettings {
+  /** The release this process is; null for the factory release. */
+  readonly release: ReleaseKey | null;
+  readonly updateDir: string;
+  readonly releasesDir: string;
+  readonly trustDir: string;
+  readonly product: string;
+  readonly environment: string;
+}
+
+export interface RepairParts {
+  readonly settings: RepairSettings;
+  /** The file host's base URL from the release's own config; null when it has none. */
+  readonly fileBase: string | null;
+  /** The room on the partition that is not the update's (stage.ts, checkSpace). */
+  readonly keepFreeBytes: number;
+  readonly record: UpdateRecorder;
+  /** The downloads' clock and the wait before the list is tried again; a test's own. */
+  readonly clock?: UpdateClock;
+  /** RATE_BYTES_PER_SECOND of download.ts unless a test lifts it. */
+  readonly rateBytesPerSecond?: number;
+  /** notes.ts's writeRequest unless a test makes it fail. */
+  readonly writeRequest?: (dir: string, request: TrialRequest) => Promise<void>;
+}
+
+export interface RunningRepair {
+  /**
+   * Resolves true once the request is written (the process should exit), false when held for
+   * good (no file host) or stopped.
+   */
+  readonly done: Promise<boolean>;
+  /** For the status route: the download of the candidate being fetched, once it has started. */
+  status(): { readonly download: DownloadStatus | null; readonly waiting: WaitingRelease | null };
+  stop(): Promise<void>;
+}
+
+/**
+ * The releases repair mode tries, in order: the repair target (repairTarget of the selection),
+ * then every confirmed release of the marks, highest first (design 13: in repair mode a request
+ * for any confirmed release starts it as current). A release the launcher refused at the last
+ * request (the selection's last result is `rejected` and names its sequence) goes last: asked for
+ * first again, the same refusal would keep every other candidate from being tried.
+ */
+export async function repairCandidates(updateDir: string): Promise<readonly ReleaseKey[]> {
+  const selection = await readSelection(updateDir).then(
+    (read) => read.selection,
+    () => null,
+  );
+  const marks = await readMarks(updateDir).then(
+    (read) => read.marks,
+    () => null,
+  );
+  const target = selection === null ? null : repairTarget(selection);
+  const confirmed = [...(marks?.confirmed ?? [])]
+    .map((mark) => mark.release)
+    .sort((a, b) => b.sequence - a.sequence);
+  const candidates: ReleaseKey[] = [];
+  for (const key of target === null ? confirmed : [target, ...confirmed]) {
+    if (!candidates.some((seen) => sameKey(seen, key))) candidates.push(key);
+  }
+  const last = selection?.last ?? null;
+  const refused = last !== null && last.result === 'rejected' ? last.sequence : null;
+  return [
+    ...candidates.filter((key) => key.sequence !== refused),
+    ...candidates.filter((key) => key.sequence === refused),
+  ];
+}
+
+/** Why a candidate gives way to the next. */
+export type GaveWay =
+  /** The decide step refused it. */
+  | 'refused'
+  /** Its release.json failed its check for a reason a newer key set could change. */
+  | 'rejected_key'
+  /** Its release.json failed its check for any other reason. */
+  | 'rejected'
+  /** The host does not serve its release.json (a 404 or any other status). */
+  | 'not_served'
+  /** It failed REPAIR_FAILURES_BEFORE_NEXT times. */
+  | 'failing'
+  /** The download had nothing to do for it. */
+  | 'nothing';
+
+/** What one candidate's download came to. */
+export type CandidateEnd =
+  | { readonly kind: 'staged'; readonly target: ReleaseKey }
+  | { readonly kind: 'next'; readonly why: GaveWay }
+  | { readonly kind: 'stopped' };
+
+/** The rejections a key set the device does not hold yet could turn into a pass. */
+const KEY_REJECTIONS: ReadonlySet<string> = new Set([
+  'signature',
+  'key_revoked',
+  'key_retired',
+  'key_product',
+  'key_environment',
+  'out_of_range',
+]);
+
+/**
+ * What a settled attempt means for the candidate it was for; null when the downloader's own retry
+ * is still the right thing.
+ */
+export function candidateEndOf(report: AttemptReport): CandidateEnd | null {
+  const { outcome } = report;
+  switch (outcome.kind) {
+    case 'staged':
+      return { kind: 'staged', target: outcome.target };
+    case 'nothing':
+      return { kind: 'next', why: 'nothing' };
+    case 'refused':
+      return { kind: 'next', why: 'refused' };
+    case 'rejected':
+      return {
+        kind: 'next',
+        why:
+          outcome.step === 'manifest' && KEY_REJECTIONS.has(outcome.reason)
+            ? 'rejected_key'
+            : 'rejected',
+      };
+    case 'failed':
+      if (
+        outcome.step === 'manifest' &&
+        (outcome.reason === 'not_found' || outcome.reason === 'status')
+      ) {
+        return { kind: 'next', why: 'not_served' };
+      }
+      return report.failures >= REPAIR_FAILURES_BEFORE_NEXT
+        ? { kind: 'next', why: 'failing' }
+        : null;
+  }
+}
+
+/**
+ * Fetches a release with no token, stages it and asks for it (see the top of this file). Resolves
+ * `done` true once the request is written.
+ */
+export function startRepair(parts: RepairParts): RunningRepair {
+  const { settings, record } = parts;
+  const clock = parts.clock ?? systemClock;
+  const write = parts.writeRequest ?? writeRequest;
+  const stopSignal = new AbortController();
+  let downloader: Downloader | null = null;
+
+  const config = (fileBase: string): DownloadConfig => ({
+    fileBase,
+    apiOrigin: settings.environment,
+    product: settings.product,
+    environment: settings.environment,
+    trustDir: settings.trustDir,
+    updateDir: settings.updateDir,
+    releasesDir: settings.releasesDir,
+    running: { key: settings.release, state: RUNNING_STATE },
+    keepFreeBytes: parts.keepFreeBytes,
+    repairMode: true,
+  });
+
+  /** The version of the key set the device holds now; 1 when none reads. */
+  const heldKeySetVersion = async (): Promise<number> => {
+    const trust = await loadTrust({
+      trustDir: settings.trustDir,
+      dataKeySetPath: join(settings.updateDir, KEYSET_FILE),
+    }).catch(() => null);
+    return trust?.ok === true ? trust.keySet.version : 1;
+  };
+
+  /** One candidate, with a downloader of its own: until it is staged, gives way, or a stop. */
+  const fetchCandidate = async (target: ReleaseKey, fileBase: string): Promise<CandidateEnd> => {
+    // The version held: no newer key set is asked for through the pointer's path, as nothing
+    // names one. A candidate rejected for its key is what the probe below is for.
+    const keysetVersion = await heldKeySetVersion();
+    let settle: (end: CandidateEnd) => void = () => undefined;
+    const ended = new Promise<CandidateEnd>((resolve) => {
+      settle = resolve;
+    });
+    const fetching = new Downloader({
+      ...config(fileBase),
+      clock,
+      ...(parts.rateBytesPerSecond === undefined
+        ? {}
+        : { rateBytesPerSecond: parts.rateBytesPerSecond }),
+      record,
+      // No token: the file host needs none (U4), and repair mode opens no state store.
+      token: async () => null,
+      onOutcome: (report) => {
+        const end = candidateEndOf(report);
+        if (end !== null) settle(end);
+      },
+    });
+    downloader = fetching;
+    const onStop = () => settle({ kind: 'stopped' });
+    stopSignal.signal.addEventListener('abort', onStop, { once: true });
+    try {
+      if (stopSignal.signal.aborted) return { kind: 'stopped' };
+      record('update_repair_started', { sequence: target.sequence, keysetVersion });
+      fetching.offer({ product: settings.product, target, keysetVersion });
+      return await ended;
+    } finally {
+      stopSignal.signal.removeEventListener('abort', onStop);
+      await fetching.stop();
+    }
+  };
+
+  /** One pass over the candidates: true once the request is written, false when none is left. */
+  const pass = async (candidates: readonly ReleaseKey[], fileBase: string): Promise<boolean> => {
+    for (const target of candidates) {
+      if (stopSignal.signal.aborted) return false;
+      // The release this process runs is not fetched again (the downloader has nothing to do).
+      if (sameKey(target, settings.release)) continue;
+      let end = await fetchCandidate(target, fileBase);
+      if (end.kind === 'next' && end.why === 'rejected_key') {
+        // Once per candidate, and each probe stops at KEYSET_PROBE_MAX sets: bounded.
+        const probe = await probeKeySets(
+          { ...config(fileBase), clock },
+          stopSignal.signal,
+          (version) => record('update_keyset_installed', { version }),
+        );
+        record('update_repair_keyset_probe', {
+          sequence: target.sequence,
+          version: probe.version,
+          accepted: probe.accepted,
+          ended: probe.ended,
+        });
+        if (probe.accepted > 0) end = await fetchCandidate(target, fileBase);
+      }
+      if (end.kind === 'stopped') return false;
+      if (end.kind === 'staged') {
+        await write(settings.updateDir, { release: end.target, baseline: REPAIR_BASELINE });
+        record('update_repair_requested', { sequence: end.target.sequence });
+        return true;
+      }
+      record('update_repair_next', { sequence: target.sequence, outcome: end.why });
+    }
+    return false;
+  };
+
+  const run = async (): Promise<boolean> => {
+    const { fileBase } = parts;
+    if (fileBase === null) {
+      record('update_repair_held', { reason: 'no_file_host' });
+      return false;
+    }
+    while (!stopSignal.signal.aborted) {
+      let reason: 'no_target' | 'no_release_left' | 'failed';
+      try {
+        const candidates = await repairCandidates(settings.updateDir);
+        if (candidates.length === 0) reason = 'no_target';
+        else if (await pass(candidates, fileBase)) return true;
+        else reason = 'no_release_left';
+      } catch (error) {
+        // A request that could not be written, or an error nothing expected: the release may
+        // already be staged, and the next pass finds it so.
+        record('update_repair_failed', { error: error instanceof Error ? error.name : 'unknown' });
+        reason = 'failed';
+      }
+      if (stopSignal.signal.aborted) return false;
+      record('update_repair_held', { reason, retryInMs: REPAIR_RETRY_MS });
+      try {
+        await clock.sleep(REPAIR_RETRY_MS, stopSignal.signal);
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const done = run().catch((error: unknown) => {
+    // The loop catches what its passes throw; this is for the log's own trouble.
+    try {
+      record('update_repair_failed', { error: error instanceof Error ? error.name : 'unknown' });
+    } catch {
+      // Nothing more to say it with.
+    }
+    return false;
+  });
+  return {
+    done,
+    status: () => ({
+      download: downloader?.status() ?? null,
+      waiting: downloader?.waiting() ?? null,
+    }),
+    stop: async () => {
+      stopSignal.abort();
+      await downloader?.stop();
+      await done;
+    },
+  };
+}

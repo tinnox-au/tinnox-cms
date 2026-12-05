@@ -3,7 +3,7 @@
 // with the release builder's options into signed releases, a fake file host and API
 // (fake-host.test-support.ts; the API answers a pointer, as it does to every device a trial of all
 // three rules runs on), and a fake page in this process. The page loads its bundle's index.html
-// and takes the release's sequence from its meta element, as the device build does (piece 9),
+// and takes the release's sequence from its meta element, as the device build does,
 // sends alive reports with that sequence and the local headers, and loads the page again each time
 // the browser restart command runs.
 // That command only touches a marker file and returns at once, as the device's does (a path unit
@@ -17,13 +17,12 @@
 //
 // What this does not show: Chromium (the page is a script), systemd, the Pi's speed and a real
 // time zone.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { link, mkdtemp, readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises';
+import { link, mkdtemp, rm, stat, writeFile, mkdir } from 'node:fs/promises';
 import { request, type IncomingMessage } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { RegistrationRecord } from '@tinnox/player-state';
 import type { AliveState } from '@tinnox/player-state/alive-route';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -47,6 +46,7 @@ import {
 import type { TestLimits } from '../launcher/config.ts';
 import { startFakeHost, type FakeHost } from './fake-host.test-support.ts';
 import { writeRequest } from './notes.ts';
+import { buildSupervisor, killSupervisors, supervisorPids } from './process.test-support.ts';
 import { releaseConfigBytes } from './release-config.ts';
 import {
   keySetBody,
@@ -60,28 +60,12 @@ import {
   type TestFiles,
 } from './release.test-support.ts';
 import { releaseDirectoryName } from './release.ts';
-import { BEFORE_TRIAL_FILE } from './schedule.ts';
+import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 import { readMarks, readSelection } from './selection-files.ts';
 import type { Baseline, ReleaseKey } from './selection.ts';
 
-const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 /** The release's meta element in a page, as a browser would find it. */
 const META = new RegExp(`<meta name="${RELEASE_META_NAME}" content="([^"]*)"`);
-
-/**
- * The release builder's esbuild options (SUPERVISOR_ESBUILD_FLAGS of scripts/player-release/
- * build.ts, which an app may not import): held equal to build-device-app.sh below, as the builder's
- * own test holds its copy.
- */
-const ESBUILD_FLAGS = [
-  '--bundle',
-  '--platform=node',
-  '--format=esm',
-  '--target=node20.19',
-  '--charset=utf8',
-  '--legal-comments=inline',
-  '--log-level=warning',
-];
 
 /** Long enough for a real supervisor to start and four reports to arrive; short for a suite. */
 const LIMITS: TestLimits = {
@@ -124,17 +108,8 @@ let built: string;
 let buildDir: string;
 
 beforeAll(async () => {
-  const script = await readFile(join(REPO_ROOT, 'infra/player-image/build-device-app.sh'), 'utf8');
-  expect(script.replace(/\s*\\\n\s*/g, ' ')).toContain(ESBUILD_FLAGS.join(' '));
   buildDir = await mkdtemp(join(tmpdir(), 'trial-build-'));
-  const outfile = join(buildDir, 'main.js');
-  const run = spawnSync(
-    join(REPO_ROOT, 'node_modules/.bin/esbuild'),
-    ['apps/player-supervisor/src/main.ts', ...ESBUILD_FLAGS, `--outfile=${outfile}`],
-    { cwd: REPO_ROOT, encoding: 'utf8' },
-  );
-  expect(run.status, run.stderr).toBe(0);
-  built = await readFile(outfile, 'utf8');
+  built = await buildSupervisor(buildDir);
 });
 
 afterAll(async () => {
@@ -171,19 +146,13 @@ afterEach(async () => {
   }
   for (const device of devices.splice(0)) {
     // A supervisor left behind by the SIGKILL above (a release's, or the factory release's).
-    for (const pid of supervisorPids(device.rig.dir)) {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // Already gone.
-      }
-    }
+    killSupervisors(device.rig.dir);
     await device.host.close();
     await rm(device.rig.dir, { recursive: true, force: true });
   }
 });
 
-/** The rig of piece 3, with a key set for this API origin and a paired state. */
+/** The rig of the launcher's tests, with a key set for this API origin and a paired state. */
 async function device(options: { readonly apiReachable?: boolean } = {}): Promise<Device> {
   const rig = await makeRig();
   const host = await startFakeHost();
@@ -223,7 +192,7 @@ const realFiles = (on: Device, sequence: number): TestFiles => ({
 const installReal = (on: Device, sequence: number) =>
   installFiles(on, sequence, realFiles(on, sequence));
 
-/** A signed release of piece 3's fake supervisor. */
+/** A signed release of the fake supervisor of the launcher's tests. */
 const installFake = (on: Device, sequence: number, fields: Record<string, unknown> = {}) =>
   installFiles(on, sequence, FAKE_FILES, fields);
 
@@ -267,15 +236,6 @@ function start(on: Device, env: Record<string, string> = {}): Launched {
   });
   launchedAll.push(launched);
   return launched;
-}
-
-/** The process ids of the supervisors running from releases under `dir`. */
-function supervisorPids(dir: string): number[] {
-  const out = execFileSync('ps', ['-A', '-o', 'pid=,args='], { encoding: 'utf8' });
-  return out
-    .split('\n')
-    .filter((line) => line.includes(`${dir}/`) && line.includes('/supervisor/main.js'))
-    .map((line) => Number(line.trim().split(/\s+/)[0]));
 }
 
 /**
@@ -650,9 +610,8 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     }
   }
 
-  it('gives way to a confirmed release when the damaged one is signed by a key the device lost, and the launcher starts it', async () => {
-    const on = await device();
-    // The factory release: the real supervisor, unsigned, reading level 1 only.
+  /** The factory release: the real supervisor, unsigned, reading level 1 only. */
+  async function realFactory(on: Device): Promise<string> {
     const factoryFiles = realFiles(on, 1);
     const factory = await writeReleaseTree(on.rig.dir, {
       signers: [],
@@ -664,9 +623,69 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
       }),
       name: 'factory-real',
     });
-    const level5 = { state: { reads: [5], writes: 5 } };
+    return factory.dir;
+  }
+  const level5 = { state: { reads: [5], writes: 5 } };
+
+  it('fetches the key sets a rotation left on the file host when its own was lost, and repairs the release they sign', async () => {
+    const on = await device();
+    const factoryDir = await realFactory(on);
+    // A rotation since the image: key set 2 names a new key, and release 13 is signed by it. The
+    // device holds the image's set 1 only: /data/update/keyset.json was lost.
+    const newKey = makeKey();
+    const [first, second] = on.rig.trust.rootKeys;
+    if (first === undefined || second === undefined) throw new Error('makeTrust gives three roots');
+    await on.host.publishKeySet(
+      signKeySet(
+        keySetBody({
+          version: 2,
+          keys: [
+            { key: on.rig.trust.releaseKey, environments: [on.apiOrigin] },
+            { key: newKey, environments: [on.apiOrigin] },
+          ],
+        }),
+        [first, second],
+      ),
+      2,
+    );
+    const manifest13 = releaseManifest(FAKE_FILES, {
+      sequence: 13,
+      minSequence: 1,
+      environment: on.apiOrigin,
+      ...level5,
+    });
+    const r13: ReleaseKey = { sequence: 13, manifestHash: manifestHashOf(manifest13) };
+    await mkdir(on.host.pathOf(TEST_PRODUCT, '13'), { recursive: true });
+    await writeFile(
+      join(on.host.pathOf(TEST_PRODUCT, '13'), 'release.json'),
+      signRelease(manifest13, [newKey]),
+    );
+    await publishFiles(on, 13, FAKE_FILES);
+    // Release 13, current, wrote level 5 and is gone from the disk: nothing else is installed.
+    await writeState(on.rig, { current: r13, level: 5 }, [r13]);
+
+    const launched = start(on, { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir });
+    await launched.waitFor(event('repair_mode'), 'repair mode');
+    await launched.waitFor(
+      event('update_repair_keyset_probe', { sequence: 13, version: 2, accepted: 1 }),
+      'the probe for key sets',
+    );
+    await launched.waitFor(event('update_repair_requested', { sequence: 13 }), 'the request');
+    // The launcher checks release 13 under the key set the supervisor wrote, and starts it.
+    await launched.waitFor(
+      fake('started', releaseDirectoryName(13, r13.manifestHash), { judge: 'none' }),
+      'release 13 started',
+    );
+    expect((await selected(on))?.current).toEqual(r13);
+    // No request went to the API: repair mode has no token and needs no pointer.
+    expect(on.host.requests.filter((r) => r.server === 'api')).toEqual([]);
+  });
+
+  it('gives way to a confirmed release when the damaged one is signed by a key no key set on the host holds, and the launcher starts it', async () => {
+    const on = await device();
+    const factoryDir = await realFactory(on);
     // Release 13, current, wrote level 5 and is gone. The file host holds it signed by a key the
-    // device no longer knows: the key set that listed it was lost with /data/update/keyset.json.
+    // device does not know, and no newer key set that names it.
     const manifest13 = releaseManifest(FAKE_FILES, {
       sequence: 13,
       minSequence: 1,
@@ -685,10 +704,10 @@ describe('repair mode with the real factory release', { timeout: 30_000 }, () =>
     await rm(r12.dir, { recursive: true });
     await writeState(on.rig, { current: r13, previous: r12.key, level: 5 }, [r12.key, r13]);
 
-    const launched = start(on, { TINNOX_LAUNCHER_FACTORY_DIR: factory.dir });
+    const launched = start(on, { TINNOX_LAUNCHER_FACTORY_DIR: factoryDir });
     await launched.waitFor(event('repair_mode'), 'repair mode');
     await launched.waitFor(
-      event('update_repair_next', { sequence: 13, outcome: 'rejected' }),
+      event('update_repair_next', { sequence: 13, outcome: 'rejected_key' }),
       'release 13 given up',
     );
     await launched.waitFor(event('update_repair_requested', { sequence: 12 }), 'the request');

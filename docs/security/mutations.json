@@ -2974,7 +2974,7 @@
         }
       ],
       "failedOn": "2026-12-05",
-      "digest": "5f309d3bc02986b6018bcbac54f29909c5b055419a1982b786b54f3014fa0bba"
+      "digest": "5da37d843a962b8250034aac0b91aa3edde9dfb07de95a938354a8b1111b8c16"
     },
     {
       "id": "staging-root-not-synced",
@@ -3012,7 +3012,7 @@
         }
       ],
       "failedOn": "2026-12-05",
-      "digest": "72519d7e8b0eca656d8ad9cdbd40530899a3fb2459249622aaea8650e06e799f"
+      "digest": "013965a35c11303ad18e4b64c2ab28685009f3bdaa3ac3cb943edf6fb9f6c00a"
     },
     {
       "id": "file-host-gets-authorization",

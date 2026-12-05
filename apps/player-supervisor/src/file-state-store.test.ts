@@ -743,6 +743,8 @@ describe('FileStateStore', { timeout: 30_000 }, () => {
       expect(captured.events()).toEqual([
         expect.objectContaining({ event: 'state_record_unreadable', record: 'activeVersion' }),
       ]);
+      // The store says the names itself, for the trial's rule 1: nobody reads them off the log.
+      expect(store.unreadableAtOpen()).toEqual(['activeVersion']);
       // The device is still registered: one unusable record does not cost the pairing.
       expect(await store.getRegistration()).toEqual(REGISTRATION);
       expect(await store.getActive()).toBeNull();

@@ -10,6 +10,7 @@
 import { createHash } from 'node:crypto';
 import fc from 'fast-check';
 import { expect } from 'vitest';
+import { readMarksBody, readSelectionBody } from './selection-files.ts';
 import {
   decide,
   EMPTY_SELECTION,
@@ -88,7 +89,17 @@ export interface Run {
   readonly checked: ReleaseId[];
 }
 
-/** Runs `decide` as the launcher does: checks what it asks for, until it decides. */
+/** The launcher's own readers take back what it would write: nothing decided is ever refused. */
+function expectReadsBack(decision: Decision): void {
+  const written = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+  expect(readSelectionBody(written(decision.selection))).toEqual(decision.selection);
+  expect(readMarksBody(written(decision.marks))).toEqual(decision.marks);
+}
+
+/**
+ * Runs `decide` as the launcher does: checks what it asks for, until it decides. Every decision
+ * of every test must read back from its files.
+ */
 export function run(
   facts: World,
   input: Omit<DecideInput, 'facts' | 'installed'> & { installed?: readonly string[] },
@@ -98,7 +109,10 @@ export function run(
   const installed = input.installed ?? [...facts.keys()].filter((id) => id !== FACTORY);
   for (let round = 0; round < 50; round += 1) {
     const step = decide({ ...input, installed, facts: known });
-    if (step.kind === 'decided') return { decision: step.decision, checked };
+    if (step.kind === 'decided') {
+      expectReadsBack(step.decision);
+      return { decision: step.decision, checked };
+    }
     expect(known.has(step.release)).toBe(false);
     checked.push(step.release);
     known.set(step.release, facts.get(step.release) ?? { check: 'absent' });
@@ -125,7 +139,13 @@ export const verdictOf = (
   result: Verdict['result'],
   reason: string | null = result === 'failed' ? 'unpaired' : null,
 ): NoteRead<Verdict> => ({ kind: 'note', note: { release, result, reason } });
-export const exited: Ending = { kind: 'exited', code: 1, signal: null };
+export const exited: Ending = { kind: 'exited', code: 1 };
+/** The ends that are not the release's own doing. */
+export const DEVICE_ENDS: readonly Ending[] = [
+  { kind: 'hung' },
+  { kind: 'killed', signal: 'SIGKILL' },
+  { kind: 'not_started' },
+];
 export const ended = (
   of: Child,
   options: { ranMs?: number; request?: NoteRead<TrialRequest>; ending?: Ending } = {},
@@ -234,7 +254,8 @@ export type EventCase =
       readonly long: boolean;
       /** The index of the release a trial request names, or no request. */
       readonly request: number | null;
-      readonly hung: boolean;
+      /** Its own exit, or the index of an end that is not the release's doing (DEVICE_ENDS). */
+      readonly deviceEnd: number | null;
     };
 
 export interface StepCase {
@@ -272,7 +293,10 @@ const eventCaseArb: fc.Arbitrary<EventCase> = weighted<EventCase>(
       kind: fc.constant('ended' as const),
       long: chance(30),
       request: weighted<number | null>([50, fc.constant(null)], [50, releaseIndexArb]),
-      hung: chance(20),
+      deviceEnd: weighted<number | null>(
+        [70, fc.constant(null)],
+        [30, fc.integer({ min: 0, max: DEVICE_ENDS.length - 1 })],
+      ),
     }),
   ],
 );
@@ -330,7 +354,7 @@ export function eventOf(event: EventCase, running: Child | null): LauncherEvent 
       return ended(running, {
         ranMs: event.long ? LIMITS.demoteWindowMs + 1 : 1_000,
         request: event.request === null ? NO_NOTE : requestOf(releaseAt(event.request)),
-        ending: event.hung ? { kind: 'hung' } : exited,
+        ending: event.deviceEnd === null ? exited : (DEVICE_ENDS[event.deviceEnd] ?? exited),
       });
   }
 }

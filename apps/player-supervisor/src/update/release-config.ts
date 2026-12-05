@@ -22,8 +22,9 @@ const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['127.0.0.1', 'localhost', '
 
 /**
  * The file host's base URL in its one form, or null: https, or http on loopback only (tests); an
- * origin and an optional path, with no query, fragment or user, and no trailing slash. The same
- * rule as baseOf in http.ts, which the download applies again.
+ * origin and an optional path, with no query, fragment or user, and no trailing slash. The one
+ * copy of the rule: the download applies it again to the base it is given, and the API origin's
+ * scheme is held to it too (http.ts, originOf).
  */
 export function fileBaseOf(value: string): string | null {
   if (value.includes('?') || value.includes('#')) return null;

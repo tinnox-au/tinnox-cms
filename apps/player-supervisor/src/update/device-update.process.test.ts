@@ -26,26 +26,29 @@
 //     heartbeat (which the test reads the version string from), and the pointer. Its `Date` is
 //     02:30 in Brisbane on 5 December 2026 at the file's start, moving with the real clock, so the
 //     device is inside the default window 02:00 to 05:00.
+//   - The publication: one picture of 300 ms, shown again and again, so that the page reads it from
+//     its supervisor several times a second and every switch, when no supervisor answers it for a
+//     moment, falls between two of its items (a real item of 5 s or more would fall there by
+//     chance only).
 //   - The kiosk: the browser restart command touches a marker file, as on the device, and the test
 //     closes the page and opens a fresh profile on the supervisor's origin when it changes.
-//   - The schedule's times and zone: the launcher's test limits shorten the healthy window, so the
-//     supervisor runs the test schedule (TEST_SCHEDULE of src/updater.ts): the first check 10 s
-//     after its start, the checks inside the window 5 s apart, the window read in Brisbane.
-//     Nothing a field device can reach turns it on.
+//   - The schedule's times and zone: the launcher runs under its test limits and tells its child
+//     so (TINNOX_UPDATE_TEST_LIMITS=1), so the supervisor runs the test schedule (TEST_SCHEDULE of
+//     src/updater.ts): the first check 10 s after its start, the checks inside the window 5 s
+//     apart, the window read in Brisbane. Nothing a field device can reach turns it on.
 //   - The trial's limits: 75 s to be healthy and 90 s for a verdict (the design's 100 s and 120 s),
 //     which four reports 10 s apart fit.
 //   - A power cut: SIGKILL of the launcher, every supervisor and the page.
 //
 // What this does not show: the black time and the speed on the Pi, systemd, the kiosk's own
 // restart, a real time zone setting, a real CDN and API, and power.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
 import { HeartbeatV1Schema, type ManifestV1 } from '@tinnox/contracts';
 import type { RegistrationRecord } from '@tinnox/player-state';
@@ -64,6 +67,7 @@ import {
   type Rig,
 } from '../launcher/launcher.test-support.ts';
 import { startFakeHost, type FakeHost } from './fake-host.test-support.ts';
+import { buildSupervisor, killSupervisors, REPO_ROOT } from './process.test-support.ts';
 import { releaseConfigBytes } from './release-config.ts';
 import {
   keySetBody,
@@ -76,23 +80,11 @@ import {
 import { readMarks, readSelection } from './selection-files.ts';
 import type { ReleaseKey } from './selection.ts';
 
-const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
-
-/** The release builder's esbuild options, held equal to build-device-app.sh (as in trial.process). */
-const ESBUILD_FLAGS = [
-  '--bundle',
-  '--platform=node',
-  '--format=esm',
-  '--target=node20.19',
-  '--charset=utf8',
-  '--legal-comments=inline',
-  '--log-level=warning',
-];
-
 /**
  * The launcher's test limits. The page reports every 10 s and the trial needs four healthy
- * reports in a row, so the healthy window stays long: 75 s, below the design's 100 s, which turns
- * the supervisor's test schedule on (TEST_SCHEDULE of src/updater.ts).
+ * reports in a row, so the healthy window stays long: 75 s. A launcher under test limits says so
+ * to its child (TINNOX_UPDATE_TEST_LIMITS=1), which turns the supervisor's test schedule on
+ * (TEST_SCHEDULE of src/updater.ts).
  */
 const LIMITS: TestLimits = {
   healthIntervalMs: 500,
@@ -372,16 +364,7 @@ beforeAll(async () => {
     `connect-src 'self' ${api.origin};`,
   );
   // The supervisor, as the release builder bundles it.
-  const script = await readFile(join(REPO_ROOT, 'infra/player-image/build-device-app.sh'), 'utf8');
-  expect(script.replace(/\s*\\\n\s*/g, ' ')).toContain(ESBUILD_FLAGS.join(' '));
-  const outfile = join(buildDir, 'main.js');
-  const esbuild = spawnSync(
-    join(REPO_ROOT, 'node_modules/.bin/esbuild'),
-    ['apps/player-supervisor/src/main.ts', ...ESBUILD_FLAGS, `--outfile=${outfile}`],
-    { cwd: REPO_ROOT, encoding: 'utf8' },
-  );
-  expect(esbuild.status, esbuild.stderr).toBe(0);
-  supervisorJs = await readFile(outfile, 'utf8');
+  supervisorJs = await buildSupervisor(buildDir);
   browser = await chromium.launch();
 }, 120_000);
 
@@ -405,8 +388,10 @@ class Kiosk {
   /** When each page was opened (Date.now()), and each browser restart the supervisor asked. */
   readonly opened: number[] = [];
   readonly restarts: number[] = [];
-  /** The pages' console warnings and errors. */
+  /** The pages' console warnings and errors, and their failed requests, with when (Date.now()). */
   readonly console: string[] = [];
+  /** When a page's call to its supervisor got no answer or a 503: its supervisor was away. */
+  readonly away: number[] = [];
 
   constructor(url: string, marker: string) {
     this.#url = url;
@@ -438,8 +423,18 @@ class Kiosk {
       this.#page = page;
       page.on('console', (message) => {
         if (message.type() === 'warning' || message.type() === 'error') {
-          this.console.push(`${message.type()}: ${message.text()}`);
+          this.console.push(`${Date.now()} ${message.type()}: ${message.text()}`);
         }
+      });
+      page.on('requestfailed', (request) => {
+        const { pathname } = new URL(request.url());
+        const why = request.failure()?.errorText ?? 'failed';
+        this.console.push(`${Date.now()} request: ${request.method()} ${pathname} ${why}`);
+        if (pathname.startsWith('/local/')) this.away.push(Date.now());
+      });
+      page.on('response', (response) => {
+        const { pathname } = new URL(response.url());
+        if (pathname.startsWith('/local/') && response.status() === 503) this.away.push(Date.now());
       });
       this.opened.push(Date.now());
       for (let attempt = 0; ; attempt += 1) {
@@ -487,6 +482,8 @@ interface Device {
   readonly display: ApiDisplay;
   readonly kiosk: Kiosk;
   readonly launched: Launched[];
+  /** Every launcher started on the device, for a failure's report (a power cut empties `launched`). */
+  readonly journals: Launched[];
 }
 
 interface Release {
@@ -494,25 +491,11 @@ interface Release {
   readonly dir: string;
 }
 
-/** Kills a launcher's supervisors too: SIGKILL of the launcher leaves its child running. */
-function supervisorPids(dir: string): number[] {
-  const out = execFileSync('ps', ['-A', '-o', 'pid=,args='], { encoding: 'utf8' });
-  return out
-    .split('\n')
-    .filter((line) => line.includes(`${dir}/`) && line.includes('/supervisor/main.js'))
-    .map((line) => Number(line.trim().split(/\s+/)[0]));
-}
-
 async function powerOff(on: Device): Promise<void> {
   const launched = on.launched.splice(0);
   for (const each of launched) each.signal('SIGKILL');
-  for (const pid of supervisorPids(on.rig.dir)) {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
+  // The launcher's supervisors too: SIGKILL of the launcher leaves its child running.
+  killSupervisors(on.rig.dir);
   await on.kiosk.stop();
   await Promise.all(launched.map((each) => each.exited));
 }
@@ -569,7 +552,7 @@ async function device(test: TestContext): Promise<Device> {
           kind: 'image',
           bytes: PICTURE.length,
           sha256: createHash('sha256').update(PICTURE).digest('hex'),
-          durationMs: 5_000,
+          durationMs: 300,
           fit: 'contain',
           width: 64,
           height: 36,
@@ -586,11 +569,20 @@ async function device(test: TestContext): Promise<Device> {
     display,
     kiosk: new Kiosk(`http://127.0.0.1:${rig.port}/`, join(rig.dir, 'browser-restarted')),
     launched: [],
+    journals: [],
   };
-  // What the page said, and what the API last heard, for a failure's report.
+  // What the page said, what the API last heard and what the launcher and its supervisors wrote
+  // (without the route log of each request that went well), for a failure's report.
   test.onTestFailed(() => {
+    const journal = made.journals.flatMap((each) =>
+      each.lines.filter((l) => l['event'] !== 'request' || Number(l['status']) >= 400),
+    );
     console.error(
-      `the page: ${made.kiosk.console.join(' | ')}\nthe API heard: ${JSON.stringify(display.heartbeats.slice(-5))}`,
+      [
+        `the page:\n${made.kiosk.console.join('\n')}`,
+        `the API heard: ${JSON.stringify(display.heartbeats.slice(-5))}`,
+        `the journal:\n${journal.map((l) => JSON.stringify(l)).join('\n')}`,
+      ].join('\n'),
     );
   });
   test.onTestFinished(async () => {
@@ -671,6 +663,7 @@ function start(on: Device): Launched {
     },
   });
   on.launched.push(launched);
+  on.journals.push(launched);
   return launched;
 }
 
@@ -733,7 +726,9 @@ async function playing(on: Device): Promise<number> {
  * with no help from the test: the first check fetches the pointer, the download runs while the
  * page plays, and once 13 is staged the schedule asks for the trial inside the window (S1), the
  * supervisor exits and the launcher starts the trial. The page plays on through all of it, until
- * the first browser restart (the trial's, or the restored release's when the trial cannot start).
+ * the first browser restart (the trial's, or the restored release's when the trial cannot start),
+ * also while no supervisor answers it: `awayCalls` counts its calls that went unanswered or got a
+ * 503 from S1 to that restart.
  */
 async function runUpToTheSwitch(on: Device, supervisor13: string, expect: TestContext['expect']) {
   await install12(on);
@@ -748,24 +743,31 @@ async function runUpToTheSwitch(on: Device, supervisor13: string, expect: TestCo
   const target = await line(launched, event('update_target', { sequence: 13 }), 'the pointer');
   // The page's phase every 100 ms from the pointer to the first browser restart.
   const phases: (string | null)[] = [];
+  const sampled: string[] = [];
   for (;;) {
     if (on.kiosk.restarts.length > 0) break;
     const phase = await on.kiosk.phase();
     if (on.kiosk.restarts.length > 0) break;
     phases.push(phase);
+    if (phase !== sampled.at(-1)?.split(' ')[1]) sampled.push(`${Date.now()} ${phase}`);
     if (Date.now() - target.at > 60_000) throw new Error('no browser restart after the pointer');
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   const staged = await line(launched, event('update_staged', { sequence: 13 }), 'the staging');
   const requested = await line(launched, event('update_requested', { sequence: 13 }), 'S1');
   const trial = await line(launched, event('trial_started', { sequence: 13 }), 'the trial');
+  const restart = on.kiosk.restarts[0] ?? Infinity;
+  const awayCalls = on.kiosk.away.filter((at) => at >= requested.at && at <= restart).length;
   // Downloaded in the background and switched with the old page on screen.
   expect(phases.length).toBeGreaterThan(20);
-  expect(phases.filter((phase) => phase !== 'playing')).toEqual([]);
+  expect(
+    phases.filter((phase) => phase !== 'playing'),
+    `the page's phase from ${target.at}: ${sampled.join(', ')}`,
+  ).toEqual([]);
   // The download asked the file host for release 13 only, with no token.
   expect(on.host.fileRequests().every((r) => r.authorization === null)).toBe(true);
   expect(on.host.fileRequests().every((r) => r.path.startsWith(`/${TEST_PRODUCT}/13/`))).toBe(true);
-  return { launched, r13, started, target, staged, requested, trial };
+  return { launched, r13, started, target, staged, requested, trial, awayCalls };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -777,11 +779,8 @@ describe(
     it('UPD-02: downloads while the page plays, switches in the window, restarts the browser, and the new page confirms the trial', async (test) => {
       const { expect, annotate } = test;
       const on = await device(test);
-      const { launched, r13, started, target, staged, requested, trial } = await runUpToTheSwitch(
-        on,
-        supervisorJs,
-        expect,
-      );
+      const { launched, r13, started, target, staged, requested, trial, awayCalls } =
+        await runUpToTheSwitch(on, supervisorJs, expect);
       const restart = await until(() => on.kiosk.restarts.at(-1) ?? null, 'a browser restart');
       const newPlaying = await playing(on);
 
@@ -809,6 +808,7 @@ describe(
         requestToTrialMs: trial.at - requested.at,
         browserRestartToPlayingMs: newPlaying - restart,
         trialToConfirmedMs: confirmed.at - trial.at,
+        awayCalls,
       };
       await annotate(JSON.stringify(timings));
       // The test schedule: the first check 10 s after the start, the switch 5 s after the staging.
@@ -819,11 +819,13 @@ describe(
     it('UPD-03: a release whose supervisor crashes at start is rolled back, the restored release reports it (f13) and marks it bad', async (test) => {
       const { expect, annotate } = test;
       const on = await device(test);
-      const { launched, trial } = await runUpToTheSwitch(
+      const { launched, trial, awayCalls } = await runUpToTheSwitch(
         on,
         "throw new Error('this release fails at its start');\n",
         expect,
       );
+      // The page played on while no supervisor answered it (the trial's crash and the restore).
+      expect(awayCalls).toBeGreaterThan(0);
       const failed = await line(
         launched,
         event('trial_failed', { sequence: 13, reason: 'exited' }),
@@ -844,6 +846,7 @@ describe(
         JSON.stringify({
           trialToRollbackMs: failed.at - trial.at,
           trialToReportedMs: reported.at - trial.at,
+          awayCalls,
         }),
       );
       expect(reported.version).toMatch(/^player-device\/[0-9.]+ r12 f13$/);

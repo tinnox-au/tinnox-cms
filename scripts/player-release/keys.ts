@@ -2,8 +2,9 @@
 // key file inside this repository (found from this file's own place, so a copy without .git, such
 // as a source export, is covered) or inside any git working tree is refused, for writing and for
 // reading, after the path's links are resolved. A key file open to group or others (any of mode
-// 077, as ssh judges a private key) is refused too. A key is given as the path of a PKCS#8 PEM file, never as an argument holding its
-// bytes, and neither its bytes nor its parse errors are printed.
+// 077, as ssh judges a private key) is refused too. A key is given as the path of a PKCS#8 PEM
+// file, never as an argument holding its bytes, and neither its bytes nor its parse errors are
+// printed.
 import { createPrivateKey, generateKeyPairSync, type KeyObject } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { basename, dirname, join, resolve, sep } from 'node:path';

@@ -8,6 +8,13 @@ export class PlayerFault extends Error {
   readonly status: number | null;
   /** Capped `Retry-After` from a 429, or null when the response did not say. */
   readonly retryAfterMs: number | null;
+  /**
+   * True when the storage did not answer for a moment and will again: the device's supervisor
+   * is restarting, or a new one answers 503 until it has restarted the browser
+   * (docs/linux-player-update-design.md, step S3 and section 8). Playback keeps what is on screen
+   * meanwhile.
+   */
+  readonly storeAway: boolean;
 
   constructor(
     code: PlayerErrorCode,
@@ -17,6 +24,7 @@ export class PlayerFault extends Error {
       status?: number | null;
       cause?: unknown;
       retryAfterMs?: number | null;
+      storeAway?: boolean;
     } = {},
   ) {
     super(message, options.cause === undefined ? undefined : { cause: options.cause });
@@ -25,6 +33,7 @@ export class PlayerFault extends Error {
     this.assetId = options.assetId ?? null;
     this.status = options.status ?? null;
     this.retryAfterMs = options.retryAfterMs ?? null;
+    this.storeAway = options.storeAway ?? false;
   }
 }
 

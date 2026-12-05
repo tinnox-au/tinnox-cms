@@ -5,7 +5,8 @@
 //
 // Every write keeps the state file's discipline (src/state-file.ts): a new file, synced before any
 // name points at it, renamed, and the directory synced. Every operation goes through FileOps
-// (fs-ops.ts), so the crash-consistency tests record them all and rebuild the disk at each cut.
+// (fs-ops.ts), so the crash-consistency tests record them all and rebuild the disk at each cut;
+// a lint rule refuses an import of `node:fs` here (eslint.config.js, FILE_OPS_ONLY).
 //
 // The disk, under the data root (design section 2):
 //   update/download/<manifestHash>/<sha256>.part     a file being downloaded
@@ -33,7 +34,7 @@
 // The decide step's part (section 5.1, step 3): a target directory that exists is checked as the
 // launcher checks a release it starts (launcher/facts.ts, purpose `start`). One that passes is
 // already staged. Only damage moves it to `.trash-*`: a failure after a signature verified, in its
-// files or its signed manifest (the launcher's DAMAGE rule). Any other failure (a read error, a key
+// files or its signed manifest (the launcher's FAULT table). Any other failure (a read error, a key
 // retired or unknown to the key set held, this image's product or environment) is the device's or
 // the key set's, not the release's (design 13): the directory is kept.
 //
@@ -49,21 +50,14 @@
 // the budget is the bytes of every distinct file under releases/ and the download directory,
 // counted once per inode; a part counts only the bytes the resume rule keeps.
 import { createHash, randomBytes } from 'node:crypto';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { entryOf, removeTree, unlessMissing, type EntryInfo, type FileOps } from './fs-ops.ts';
 import {
-  entryOf,
   errorCode,
-  removeTree,
-  unlessMissing,
-  type EntryInfo,
-  type FileOps,
-} from './fs-ops.ts';
-import {
   MAX_RELEASE_BYTES,
   maxSignedFileBytes,
   RELEASE_FILE,
   RELEASE_KIND,
-  releaseDirectoryName,
   type ReleaseContext,
   type ReleaseFile,
   type ReleaseManifest,
@@ -90,7 +84,8 @@ export const STAGING_PREFIX = '.staging-';
 export const TRASH_PREFIX = '.trash-';
 export const PART_SUFFIX = '.part';
 export const SYNCED_SUFFIX = '.synced';
-const TEMP_SUFFIX = '.tmp';
+/** A file being written beside the name it will take: a synced length here, the key set in download.ts. */
+export const TEMP_SUFFIX = '.tmp';
 
 const DIRECTORY_MODE = 0o700;
 const DOWNLOAD_MODE = 0o600;
@@ -106,13 +101,20 @@ const SELECTION_FORMAT = 'tinnox-player-selection';
 export interface UpdatePaths {
   /** `<dataRoot>/releases` */
   readonly releasesDir: string;
+  /** `<dataRoot>/update`: the selection and the marks are read from it. */
+  readonly updateDir: string;
   /** `<dataRoot>/update/download` */
   readonly downloadRoot: string;
 }
 
-export const updatePaths = (dataRoot: string): UpdatePaths => ({
-  releasesDir: join(dataRoot, 'releases'),
-  downloadRoot: join(dataRoot, 'update', 'download'),
+/**
+ * The paths, from the two directories the launcher names to its child (launcher/child.ts). The
+ * one place they are built: the download root is never derived a second way.
+ */
+export const updatePaths = (releasesDir: string, updateDir: string): UpdatePaths => ({
+  releasesDir,
+  updateDir,
+  downloadRoot: join(updateDir, 'download'),
 });
 
 /** A release the supervisor verified (release.ts, verifyRelease), with the bytes it verified. */
@@ -122,6 +124,12 @@ export interface VerifiedReleaseFile {
   readonly manifest: ReleaseManifest;
   readonly manifestHash: string;
 }
+
+/** The key of a verified release. */
+export const keyOf = (release: VerifiedReleaseFile): ReleaseKey => ({
+  sequence: release.manifest.sequence,
+  manifestHash: release.manifestHash,
+});
 
 /** The download directory of one release. */
 export const downloadDirOf = (paths: UpdatePaths, manifestHash: string): string =>
@@ -153,9 +161,9 @@ export type TargetState =
   | { readonly kind: 'unreadable' };
 
 /**
- * The refusals that, after a signature verified, are the release's own damage: the same set as
- * DAMAGE in launcher/facts.ts (stage.test.ts holds the two equal). Only these move a target that
- * is already there to the trash.
+ * The refusals that, after a signature verified, are the release's own damage: the ones FAULT in
+ * launcher/facts.ts lays at the release's door (stage.test.ts holds the two equal). Only these
+ * move a target that is already there to the trash.
  */
 export const TARGET_DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
   'size_mismatch',
@@ -192,11 +200,60 @@ async function trashReleases(
   for (const trash of trashed) await removeTree(fs, trash);
 }
 
+/** The directory a release is installed under. */
+export const releaseDirOf = (paths: UpdatePaths, key: ReleaseKey): string =>
+  join(paths.releasesDir, releaseId(key));
+
+/** What holds a release's final name, judged as the launcher judges a release it starts. */
+export type TargetCheck =
+  /** No directory under the name. */
+  | { readonly kind: 'absent' }
+  /** This release, whole: it passes the check. `manifest` is the one on the disk. */
+  | { readonly kind: 'whole'; readonly manifest: ReleaseManifest }
+  /** The release's own damage, after a signature verified: it may go to the trash. */
+  | { readonly kind: 'damaged' }
+  /**
+   * A directory that could not be read now, one that holds another manifest under this name, or
+   * one that fails for a reason that is not the release's (the key set held, the image): kept.
+   */
+  | { readonly kind: 'kept' };
+
+/**
+ * Looks at the final name of release `key` and changes nothing. The one place this is judged:
+ * the download asks it before it asks the host (download.ts), and prepareTarget acts on it.
+ */
+export async function inspectTarget(
+  fs: FileOps,
+  paths: UpdatePaths,
+  key: ReleaseKey,
+  context: ReleaseContext,
+): Promise<TargetCheck> {
+  const dir = releaseDirOf(paths, key);
+  let entry: EntryInfo | null;
+  try {
+    entry = await entryOf(fs, dir);
+  } catch {
+    return { kind: 'kept' };
+  }
+  if (entry === null) return { kind: 'absent' };
+  // As the launcher checks a release it starts: a key retired since the release was signed still
+  // counts, so a release re-signed after a rotation (design 3.2) keeps the copy it has.
+  const tree = await checkReleaseTree(dir, { ...context, purpose: 'start' });
+  if (tree.ok) {
+    // Another manifest under this name passes as the launcher sees it: not damage, kept.
+    return tree.manifestHash === key.manifestHash && tree.manifest.sequence === key.sequence
+      ? { kind: 'whole', manifest: tree.manifest }
+      : { kind: 'kept' };
+  }
+  return tree.signed && TARGET_DAMAGE.has(tree.reason) ? { kind: 'damaged' } : { kind: 'kept' };
+}
+
 /**
  * The final name of a release, made free (design 5.1, step 3). A directory there that passes the
  * launcher's check is already staged; one that is damaged is renamed to `.trash-*`, releases/
- * synced, and then removed; any other is kept. Never call it for the release that runs
- * (installRelease refuses that).
+ * synced, and then removed; any other is kept. `found` is what inspectTarget said of it a moment
+ * ago, when the caller already asked. Never call it for the release that runs (installRelease
+ * refuses that).
  */
 export async function prepareTarget(
   fs: FileOps,
@@ -204,26 +261,21 @@ export async function prepareTarget(
   release: VerifiedReleaseFile,
   context: ReleaseContext,
   random: () => string = randomName,
+  found?: TargetCheck,
 ): Promise<TargetState> {
-  const name = releaseDirectoryName(release.manifest.sequence, release.manifestHash);
-  const dir = join(paths.releasesDir, name);
-  let entry: EntryInfo | null;
-  try {
-    entry = await entryOf(fs, dir);
-  } catch {
-    return { kind: 'unreadable' };
+  const key = keyOf(release);
+  const check = found ?? (await inspectTarget(fs, paths, key, context));
+  switch (check.kind) {
+    case 'absent':
+      return { kind: 'free' };
+    case 'whole':
+      return { kind: 'staged' };
+    case 'kept':
+      return { kind: 'unreadable' };
+    case 'damaged':
+      await trashReleases(fs, paths, [releaseId(key)], random);
+      return { kind: 'free' };
   }
-  if (entry === null) return { kind: 'free' };
-  // As the launcher checks a release it starts: a key retired since the release was signed still
-  // counts, so a release re-signed after a rotation (design 3.2) keeps the copy it has.
-  const tree = await checkReleaseTree(dir, { ...context, purpose: 'start' });
-  if (tree.ok) {
-    // Another manifest under this name passes as the launcher sees it: not damage, kept.
-    return tree.manifestHash === release.manifestHash ? { kind: 'staged' } : { kind: 'unreadable' };
-  }
-  if (!tree.signed || !TARGET_DAMAGE.has(tree.reason)) return { kind: 'unreadable' };
-  await trashReleases(fs, paths, [name], random);
-  return { kind: 'free' };
 }
 
 /** The releases one generation of the selection names. */
@@ -264,7 +316,7 @@ export async function removeSuperseded(
   running: ReleaseKey | null,
   random: () => string = randomName,
 ): Promise<string[]> {
-  const named = await namedReleases(dirname(paths.downloadRoot));
+  const named = await namedReleases(paths.updateDir);
   if (named === null) return [];
   named.add(releaseId(target));
   if (running !== null) named.add(releaseId(running));
@@ -364,8 +416,7 @@ export async function prepareDownload(
   paths: UpdatePaths,
   manifestHash: string,
 ): Promise<string> {
-  const updateDir = join(paths.downloadRoot, '..');
-  await ensureDirectory(fs, paths.downloadRoot, updateDir);
+  await ensureDirectory(fs, paths.downloadRoot, paths.updateDir);
   for (const name of await fs.readdir(paths.downloadRoot)) {
     if (name !== manifestHash) await removeTree(fs, join(paths.downloadRoot, name));
   }
@@ -658,7 +709,7 @@ export async function stageRelease(
   }
 
   // D7: the one rename that installs it, then releases/ synced, then the download removed.
-  const target = join(paths.releasesDir, releaseDirectoryName(manifest.sequence, manifestHash));
+  const target = releaseDirOf(paths, keyOf(release));
   if ((await entryOf(fs, target)) !== null) {
     await removeTree(fs, staging);
     return { ok: false, reason: 'target_exists' };
@@ -720,21 +771,21 @@ export type InstallResult =
 
 /**
  * One attempt at installing a verified release, from the decide step's part to D7. Finished files
- * and synced parts are kept between attempts; download.ts decides when to try again.
+ * and synced parts are kept between attempts; download.ts decides when to try again. `found`:
+ * what inspectTarget said of the final name, when the caller asked it already in this attempt, so
+ * a tree that is there is not hashed twice.
  */
 export async function installRelease(
   deps: InstallDeps,
   release: VerifiedReleaseFile,
+  found?: TargetCheck,
 ): Promise<InstallResult> {
   const { fs, paths, context, source } = deps;
   const random = deps.random ?? randomName;
-  const key: ReleaseKey = {
-    sequence: release.manifest.sequence,
-    manifestHash: release.manifestHash,
-  };
+  const key = keyOf(release);
   if (sameKey(key, deps.running))
     throw new Error('stage: the running release is never installed over');
-  const target = await prepareTarget(fs, paths, release, context, random);
+  const target = await prepareTarget(fs, paths, release, context, random, found);
   if (target.kind === 'unreadable') return target;
   if (target.kind === 'staged') {
     // A cut after D7 can leave the download behind.
@@ -742,6 +793,10 @@ export async function installRelease(
     return { kind: 'staged', already: true };
   }
   await removeSuperseded(fs, paths, key, deps.running, random);
+  // Before the space is counted: a staging tree left by a stage that stopped holds links to the
+  // finished downloads, and counted first it would hide them from the download's own count, so
+  // the bytes still needed would read as a whole release more.
+  await removeStaging(fs, paths);
   const space = await checkSpace(fs, paths, release, deps.keepFreeBytes);
   if (!space.ok) return { kind: 'no_space', space };
   const dir = await prepareDownload(fs, paths, release.manifestHash);

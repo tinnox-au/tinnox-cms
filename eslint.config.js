@@ -1649,7 +1649,7 @@ export const IMPORT_LAYERS = {
   ],
   // The release builder and signing tool (scripts/player-release/) is the release format's only
   // writer: it checks what it writes with the device's own readers, the package.json exports of
-  // apps/player-supervisor (docs/linux-player-update-design.md, section 11, piece 4).
+  // apps/player-supervisor (docs/linux-player-update-design.md, sections 3 and 11).
   scripts: [
     'contracts',
     'db',
@@ -2309,6 +2309,23 @@ const launcherPatterns = () => [
   },
 ];
 
+// The update code that reaches the disk only through FileOps (src/update/fs-ops.ts): the
+// crash-consistency tests (stage.crash.test.ts) put a recording layer in its place and rebuild the
+// disk a power cut would leave at every operation. A write made with node:fs directly would not
+// be recorded, and the suite would still pass. Reads by the frozen checks (tree-check.ts,
+// selection-files.ts) are those files' own.
+const FILE_OPS_ONLY = [
+  'apps/player-supervisor/src/update/stage.ts',
+  'apps/player-supervisor/src/update/download.ts',
+];
+const fileOpsPatterns = () => [
+  {
+    regex: '^(node:)?fs(/promises)?$',
+    message:
+      'This file reaches the disk only through FileOps (apps/player-supervisor/src/update/fs-ops.ts), so the crash-consistency tests record every operation it makes. Take the FileOps it is given, and add an operation there if one is missing.',
+  },
+];
+
 // Extra patterns for a subset of the files: each facet adds its patterns (or the patterns it
 // gives for the workspace) to the workspace's own, and its `paths`, if any.
 // `only` and `except` name the workspaces a facet can touch, and facets of one `group` match
@@ -2545,6 +2562,12 @@ const IMPORT_FACETS = [
         message: `httpGet calls out with any URL and header: only ${SUPERVISOR_HTTP_CALLERS.join(', ')} import it (SUPERVISOR_HTTP_CALLERS in eslint.config.js). Ask through the pointer or the download instead.`,
       },
     ],
+  },
+  {
+    // The stager and the downloader write through FileOps only (FILE_OPS_ONLY above).
+    only: ['apps/player-supervisor'],
+    files: FILE_OPS_ONLY,
+    patterns: fileOpsPatterns(),
   },
   {
     // D13, step 34: a seeder of the migrate-forward chain is plain SQL valid at its own level. A
@@ -2985,7 +3008,7 @@ export default tseslint.config(
     },
   },
   {
-    // ...but fetch in the updater's one GET (step 15, piece 6); never a socket or a stream.
+    // ...but fetch in the updater's one GET (src/update/http.ts); never a socket or a stream.
     files: [SUPERVISOR_HTTP_FILE],
     rules: {
       'no-restricted-globals': [

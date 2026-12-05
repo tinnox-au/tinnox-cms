@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PRODUCT } from './build.ts';
+import { IMAGE_PRODUCT } from './build.ts';
 import { bundleImportProblems, buildImageCheck, buildLauncher } from './image.ts';
 import { builtTree, newKey, ORIGIN, temporaryDir, trustFor } from './release-tool.test-support.ts';
 
@@ -94,7 +94,7 @@ describe('the bundles', () => {
     await writeFile(join(trust, 'roots.json'), files.roots);
     await writeFile(join(trust, 'keyset.json'), files.keySet);
     const factory = await builtTree();
-    const run = (variantOrProduct: string, product = PRODUCT) =>
+    const run = (variantOrProduct: string, product = IMAGE_PRODUCT) =>
       spawnSync(
         process.execPath,
         [file, trust, factory.dir, product, ORIGIN, variantOrProduct, 'n'],

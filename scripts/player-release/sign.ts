@@ -8,8 +8,8 @@
 // the device's rules; the tree's files are exactly those it lists; each signature verifies with the
 // device's verifyRelease; and, when a key set and its roots are given, no key is a root and the
 // release verifies under that set as a device would install it. The command always gives them
-// (cli.ts); tests and the download tests' fake host may sign without. After, the device's whole-tree check must pass, or the
-// old release.json is put back.
+// (cli.ts); tests and the download tests' fake host may sign without. After, the device's
+// whole-tree check must pass, or the old release.json is put back.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {

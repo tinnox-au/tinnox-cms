@@ -15,7 +15,10 @@
 // previous generation (a hard link renamed into place) when it can be read, so a generation
 // that cannot be read never replaces a good one; the rename over the file; a sync of the
 // directory. A process that stops at any point leaves the old file or the new one. Whether that
-// holds through a power cut depends on the storage (design section 12).
+// holds through a power cut depends on the storage (design section 12). A current file that
+// cannot be read, for any reason, is written over all the same: one bad block under it must not
+// stop every later write. And a directory at one of the names this module writes is removed: only
+// something else put it there, and it would refuse the rename for good.
 //
 // The reading. The selection is the file, or the previous generation when the file cannot be
 // read, or lost. The marks are the union of both generations that can be read (design section
@@ -23,17 +26,28 @@
 // the floor or forget a bad release.
 //
 // The fields are checked by hand (no zod in the launcher). A field this launcher does not know
-// makes the file unreadable: only this launcher writes it, so such a file is not its own.
+// makes the file unreadable: only this launcher writes it, so such a file is not its own. The one
+// exception is the baseline of a trial, which is the supervisor's: any JSON object is kept as it
+// is (selection.ts, Baseline).
 //
 // A read never throws: a file that cannot be read for any reason (an I/O error, a permission, a
 // directory in its place) is `unreadable`, so the launcher still starts something (design section
 // 13). A write rejects, and the launcher decides what follows.
-import { createHash } from 'node:crypto';
 import { link, lstat, mkdir, open, readFile, rename, rm, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { MAX_LEVEL, MAX_SEQUENCE } from './release.ts';
+import {
+  errorCode,
+  hasExactly,
+  isPlainObject,
+  isWhole,
+  MAX_LEVEL,
+  MAX_SEQUENCE,
+  SHA256_HEX,
+  sha256Hex,
+} from './release.ts';
 import {
   COUNTS_MAX,
+  isReleaseId,
   MARKS_LIST_MAX,
   mergeMarks,
   type Baseline,
@@ -84,11 +98,6 @@ export type Generation<T> =
   | { readonly kind: 'unreadable'; readonly reason: UnreadableReason }
   | { readonly kind: 'read'; readonly value: T };
 
-const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
-
-export const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /** The bytes of a two-line file of `format` that holds `body`. */
 export function encodeRecordFile(format: string, body: unknown): Buffer {
   const bytes = Buffer.from(JSON.stringify(body), 'utf8');
@@ -129,7 +138,7 @@ export function decodeRecordFile(
     !Number.isSafeInteger(length) ||
     length < 0 ||
     typeof digest !== 'string' ||
-    !/^[0-9a-f]{64}$/.test(digest)
+    !SHA256_HEX.test(digest)
   ) {
     return bad('bad_header');
   }
@@ -149,17 +158,8 @@ export function decodeRecordFile(
 // ---------------------------------------------------------------------------------------------
 // The fields. Each reader returns the value or null; a null anywhere makes the file unreadable.
 
-/** True when `value` is an object with exactly these fields. */
-export const hasExactly = (
-  value: unknown,
-  fields: readonly string[],
-): value is Record<string, unknown> =>
-  isPlainObject(value) &&
-  Object.keys(value).length === fields.length &&
-  fields.every((field) => Object.hasOwn(value, field));
-
 const isCount = (value: unknown, max = Number.MAX_SAFE_INTEGER): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= max;
+  isWhole(value, 0, max);
 
 /** A sequence: 1 to 15 digits, as a directory name can hold it (MAX_SEQUENCE of release.ts). */
 export const isSequence = (value: unknown): value is number =>
@@ -179,7 +179,7 @@ export function readKey(value: unknown): ReleaseKey | null {
   if (!hasExactly(value, ['sequence', 'manifestHash'])) return null;
   const { sequence, manifestHash } = value;
   if (!isSequence(sequence)) return null;
-  if (typeof manifestHash !== 'string' || !/^[0-9a-f]{64}$/.test(manifestHash)) return null;
+  if (typeof manifestHash !== 'string' || !SHA256_HEX.test(manifestHash)) return null;
   return { sequence, manifestHash };
 }
 
@@ -189,35 +189,14 @@ function readKeyOrNull(value: unknown): ReleaseKey | null | undefined {
   return readKey(value) ?? undefined;
 }
 
-const REGISTRATION_ID = /^[A-Za-z0-9._:-]{1,128}$/;
-const ALIVE = /^[a-z_]{1,32}$/;
-const RECORD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-const UNREADABLE_MAX = 32;
-
 /**
- * A baseline (selection.ts): the four named fields are checked; any other field is kept as it
- * is, for the supervisor that reads it. The size is held by the file that carries it.
+ * A baseline (selection.ts): any JSON object, kept as it is. The launcher decides nothing on its
+ * fields, so it checks none: a check here could only lock out a later supervisor whose baseline
+ * differs, for good. The supervisor that reads it checks its own fields. The size is held by the
+ * file that carries it.
  */
-export function readBaseline(value: unknown): Baseline | null {
-  if (!isPlainObject(value)) return null;
-  const { registration, publication, alive, unreadable } = value;
-  if (!hasExactly(registration, ['stored', 'id'])) return null;
-  if (typeof registration['stored'] !== 'boolean') return null;
-  const id = registration['id'];
-  if (!(id === null || (typeof id === 'string' && REGISTRATION_ID.test(id)))) return null;
-  if (!hasExactly(publication, ['stored']) || typeof publication['stored'] !== 'boolean') {
-    return null;
-  }
-  if (typeof alive !== 'string' || !ALIVE.test(alive)) return null;
-  if (
-    !Array.isArray(unreadable) ||
-    unreadable.length > UNREADABLE_MAX ||
-    !unreadable.every((name) => typeof name === 'string' && RECORD_NAME.test(name))
-  ) {
-    return null;
-  }
-  return value as Baseline;
-}
+export const readBaseline = (value: unknown): Baseline | null =>
+  isPlainObject(value) ? value : null;
 
 function readTrial(value: unknown): Trial | null | undefined {
   if (value === null) return null;
@@ -261,17 +240,18 @@ function readLast(value: unknown): LastResult | null | undefined {
   return { result: result as ResultCode, sequence, reason };
 }
 
+const COUNTS_FIELDS = ['release', 'deferrals', 'stops', 'demotions', 'deviceDemotions'];
+
 function readCounts(value: unknown): ReleaseCounts[] | null {
   if (!Array.isArray(value) || value.length > COUNTS_MAX) return null;
   const counts: ReleaseCounts[] = [];
   for (const entry of value) {
-    if (!hasExactly(entry, ['release', 'deferrals', 'stops', 'demotions'])) return null;
+    if (!hasExactly(entry, COUNTS_FIELDS)) return null;
     const release = readKey(entry['release']);
-    const { deferrals, stops, demotions } = entry;
-    if (release === null || !isCount(deferrals) || !isCount(stops) || !isCount(demotions)) {
-      return null;
-    }
-    counts.push({ release, deferrals, stops, demotions });
+    const { deferrals, stops, demotions, deviceDemotions } = entry;
+    if (release === null || !isCount(deferrals) || !isCount(stops)) return null;
+    if (!isCount(demotions) || !isCount(deviceDemotions)) return null;
+    counts.push({ release, deferrals, stops, demotions, deviceDemotions });
   }
   return counts;
 }
@@ -305,13 +285,11 @@ export function readSelectionBody(value: unknown): Selection | null {
   if (counts === null || typeof currentDamaged !== 'boolean' || !isLevel(level)) return null;
   let readEnds: Selection['ends'] = null;
   if (ends !== null) {
-    if (!hasExactly(ends, ['release', 'count'])) return null;
-    const { release, count } = ends;
-    if (typeof release !== 'string' || !/^(factory|[1-9][0-9]{0,14}-[0-9a-f]{12})$/.test(release)) {
-      return null;
-    }
-    if (!isCount(count, 1_000)) return null;
-    readEnds = { release, count };
+    if (!hasExactly(ends, ['release', 'count', 'faults'])) return null;
+    const { release, count, faults } = ends;
+    if (typeof release !== 'string' || !isReleaseId(release)) return null;
+    if (!isCount(count, 1_000) || !isCount(faults, count)) return null;
+    readEnds = { release, count, faults };
   }
   return {
     current,
@@ -359,9 +337,6 @@ export function readMarksBody(value: unknown): Marks | null {
 // ---------------------------------------------------------------------------------------------
 // The disk.
 
-const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;
-
 /** Syncs a directory, so the names in it (a new file, a rename) are on the storage. */
 export async function syncDirectory(path: string): Promise<void> {
   const directory = await open(path, 'r');
@@ -400,9 +375,9 @@ export const TEMP_NAMES: readonly string[] = [
 ].map((name) => `${name}${TEMP_SUFFIX}`);
 
 /**
- * Removes what writes that did not finish left behind: how many there were, and the error codes
- * of those it could not remove. Never throws: a name that stays is written over with `wx` refused
- * (writeAtomically removes it first), so it costs at most a write.
+ * Removes what writes that did not finish left behind, a directory at such a name included: how
+ * many there were, and the error codes of those it could not remove. Never throws: a name that
+ * stays is removed again by the write that needs it (writeAtomically).
  */
 export async function removeTempFiles(
   dir: string,
@@ -411,7 +386,7 @@ export async function removeTempFiles(
   const failed: string[] = [];
   for (const name of TEMP_NAMES) {
     try {
-      await rm(join(dir, name));
+      await rm(join(dir, name), { recursive: true });
       removed += 1;
     } catch (error) {
       const code = errorCode(error);
@@ -499,8 +474,8 @@ export async function writeAtomically(write: AtomicWrite): Promise<void> {
   try {
     await step('write-temp', async () => {
       // A new file each time (`wx`): a leftover, or a link someone put there, is never written
-      // through.
-      await rm(temp, { force: true });
+      // through. A directory there goes too.
+      await rm(temp, { recursive: true, force: true });
       handle = await open(temp, 'wx', FILE_MODE);
       await handle.chmod(FILE_MODE);
       await handle.writeFile(bytes);
@@ -513,12 +488,12 @@ export async function writeAtomically(write: AtomicWrite): Promise<void> {
     });
     if (keepPrevious !== undefined && (await currentIsWhole(path, write.maxBytes, keepPrevious))) {
       await step('link-previous', async () => {
-        await rm(previousTemp, { force: true });
+        await rm(previousTemp, { recursive: true, force: true });
         await link(path, previousTemp);
       });
-      await step('rename-previous', () => rename(previousTemp, previous));
+      await step('rename-previous', () => renameOver(previousTemp, previous));
     }
-    await step('rename', () => rename(temp, path));
+    await step('rename', () => renameOver(temp, path));
     await step('sync-directory', () => syncDirectory(dir));
   } catch (error) {
     await (handle as FileHandle | null)?.close().catch(() => undefined);
@@ -526,6 +501,27 @@ export async function writeAtomically(write: AtomicWrite): Promise<void> {
   }
 }
 
+/**
+ * Renames a file over `to`. A file there is replaced, as rename does. A directory there would
+ * refuse every rename for good, and the launcher never makes one at a name of its files: it is
+ * removed first.
+ */
+async function renameOver(from: string, to: string): Promise<void> {
+  let directory = false;
+  try {
+    directory = (await lstat(to)).isDirectory();
+  } catch {
+    // Missing, or it cannot be looked at: the rename says what is wrong, if anything is.
+  }
+  if (directory) await rm(to, { recursive: true, force: true });
+  await rename(from, to);
+}
+
+/**
+ * True when the current file can be read whole, so it is worth keeping as the previous
+ * generation. Any failure to read it (it is missing, a bad block, a permission, a directory in
+ * its place) is false, never an error: the write then goes on and replaces it.
+ */
 async function currentIsWhole(
   path: string,
   maxBytes: number | undefined,
@@ -535,9 +531,8 @@ async function currentIsWhole(
     const info = await lstat(path);
     if (!info.isFile() || (maxBytes !== undefined && info.size > maxBytes)) return false;
     return whole(await readFile(path));
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return false;
-    throw error;
+  } catch {
+    return false;
   }
 }
 

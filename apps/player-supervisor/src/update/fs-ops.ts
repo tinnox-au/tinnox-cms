@@ -26,6 +26,7 @@ import {
   type FileHandle,
 } from 'node:fs/promises';
 import { join } from 'node:path';
+import { errorCode } from './release.ts';
 
 /** What `lstat` says about a name: links are not followed. */
 export interface EntryInfo {
@@ -140,10 +141,6 @@ export const realFileOps: FileOps = {
 
 // ---------------------------------------------------------------------------------------------
 // Helpers built from the operations above.
-
-/** The system error code of an error (ENOENT, EEXIST), or null. */
-export const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;
 
 /** Runs `run`; a missing name (ENOENT) is no error. */
 export async function unlessMissing(run: () => Promise<unknown>): Promise<void> {

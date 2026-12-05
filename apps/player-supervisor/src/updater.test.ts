@@ -1,34 +1,28 @@
 // The updater's settings (updater.ts): off without the launcher, every setting the launcher gives
-// read strictly, and the release's own file host found beside its main.js.
+// read strictly, and the release's own file host found beside its main.js. And the wiring of the
+// judge to the state store. Repair mode is src/update/repair.test.ts.
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HASH_FAILURES_BEFORE_LONG_WAIT } from './update/download.ts';
-import { startFakeHost, VirtualClock, type FakeHost } from './update/fake-host.test-support.ts';
-import { readRequest } from './update/notes.ts';
-import {
-  keySetBody,
-  makeKey,
-  releaseManifest,
-  signKeySet,
-  signRelease,
-  TEST_ENVIRONMENT,
-  TEST_PRODUCT,
-} from './update/release.test-support.ts';
+import { contractRegistration } from '@tinnox/player-state/testing';
+import { afterEach, describe, expect, it } from 'vitest';
+import { FileStateStore } from './file-state-store.ts';
+import { childEnvironment } from './launcher/child.ts';
+import { loadLauncherConfig } from './launcher/config.ts';
+import { encodeStateFile, STATE_FILE } from './state-file.ts';
+import { readVerdict } from './update/notes.ts';
 import { releaseConfigBytes } from './update/release-config.ts';
-import { writeMarks, writeSelection } from './update/selection-files.ts';
-import { cleanup, makeDevice, nextFiles, type Device } from './update/stage.test-support.ts';
+import { LAUNCHER_PROTOCOL } from './update/release.ts';
+import { writeSelection } from './update/selection-files.ts';
+import { EMPTY_SELECTION, FACTORY, type StartPlan } from './update/selection.ts';
 import { UPDATE_BUDGET_BYTES } from './update/stage.ts';
 import { LADDER_SETTINGS, START_GRACE_MS } from './watchdog.ts';
 import {
+  baselineOfTrial,
+  createJudge,
   JOURNAL_KEEP_FREE_BYTES,
   keepFreeBytesOf,
   ladderSettingsOf,
-  REPAIR_BASELINE,
-  REPAIR_RETRY_MS,
-  repairOutcomeOf,
-  startRepair,
   TEST_SCHEDULE,
   testScheduleOf,
   type UpdateSettings,
@@ -53,6 +47,7 @@ const LAUNCHED: Record<string, string> = {
   TINNOX_UPDATE_TRIAL_RULES: 'all',
   TINNOX_UPDATE_REPAIR: '0',
   TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+  TINNOX_UPDATE_TEST_LIMITS: '0',
 };
 
 describe('the launcher settings', () => {
@@ -78,6 +73,7 @@ describe('the launcher settings', () => {
         rules: 'all',
         repair: false,
         healthyWithinMs: 100_000,
+        testLimits: false,
       },
     });
   });
@@ -102,6 +98,8 @@ describe('the launcher settings', () => {
     ['TINNOX_UPDATE_TRIAL_RULES', undefined],
     ['TINNOX_UPDATE_REPAIR', 'yes'],
     ['TINNOX_UPDATE_HEALTHY_WITHIN_MS', '0'],
+    ['TINNOX_UPDATE_TEST_LIMITS', 'true'],
+    ['TINNOX_UPDATE_TEST_LIMITS', undefined],
     ['TINNOX_RELEASE_MANIFEST_HASH', 'short'],
     ['TINNOX_RELEASE_ID', '../13'],
   ])('turns it off for %s set to a value the launcher never gives, naming it', (name, value) => {
@@ -155,25 +153,333 @@ describe("the watchdog's start grace", () => {
 });
 
 describe("the schedule's test mode", () => {
-  const settingsOf = (healthyWithinMs: string): UpdateSettings => {
-    const read = readUpdateEnvironment({
-      ...LAUNCHED,
-      TINNOX_UPDATE_JUDGE: 'none',
-      TINNOX_UPDATE_HEALTHY_WITHIN_MS: healthyWithinMs,
-    });
+  const settingsOf = (env: Record<string, string>): UpdateSettings => {
+    const read = readUpdateEnvironment({ ...LAUNCHED, TINNOX_UPDATE_JUDGE: 'none', ...env });
     if (read.kind !== 'on') throw new Error('the settings do not read');
     return read.settings;
   };
 
-  it("is on only under a healthy window shorter than the design's, which only the launcher's test limits give", () => {
-    expect(testScheduleOf(settingsOf('100000'))).toBeNull();
-    // A key set may only lengthen the window.
-    expect(testScheduleOf(settingsOf('500000'))).toBeNull();
-    expect(testScheduleOf(settingsOf('99999'))).toBe(TEST_SCHEDULE);
+  it('is on only when the launcher says its test limits are in force', () => {
+    expect(testScheduleOf(settingsOf({ TINNOX_UPDATE_TEST_LIMITS: '0' }))).toBeNull();
+    expect(testScheduleOf(settingsOf({ TINNOX_UPDATE_TEST_LIMITS: '1' }))).toBe(TEST_SCHEDULE);
     expect(TEST_SCHEDULE).toEqual({
       times: { firstCheckMs: 10_000, windowCheckMs: 5_000 },
       zone: 'Australia/Brisbane',
     });
+  });
+
+  it.each(['1', '99999', '100000', '100001', '500000'])(
+    'is never read off the healthy window (%s ms): a launcher on a card and a later release may hold different design values',
+    (healthyWithinMs) => {
+      const field = { TINNOX_UPDATE_HEALTHY_WITHIN_MS: healthyWithinMs };
+      expect(testScheduleOf(settingsOf({ ...field, TINNOX_UPDATE_TEST_LIMITS: '0' }))).toBeNull();
+      expect(testScheduleOf(settingsOf({ ...field, TINNOX_UPDATE_TEST_LIMITS: '1' }))).toBe(
+        TEST_SCHEDULE,
+      );
+    },
+  );
+});
+
+// The launcher's environment for its child is frozen in the image (src/launcher/child.ts). This
+// table is protocol 1's sample of it: every later supervisor must read what the launcher on the
+// cards writes. When the launcher's code changes (a new image), keep these rows as the old
+// generation's and add the new ones beside them: do not edit them to follow the launcher.
+describe(`the launcher's environment for its child, protocol ${LAUNCHER_PROTOCOL}`, () => {
+  const HASH13 = 'b'.repeat(64);
+  const ID13 = `13-${HASH13.slice(0, 12)}`;
+  const config = loadLauncherConfig(
+    {
+      TINNOX_LAUNCHER_DATA_ROOT: '/data',
+      TINNOX_LAUNCHER_TRUST_DIR: '/opt/tinnox/trust',
+      TINNOX_LAUNCHER_FACTORY_DIR: '/opt/tinnox/factory',
+      TINNOX_LAUNCHER_PRODUCT: 'player-device-linux',
+      TINNOX_LAUNCHER_ENVIRONMENT: 'https://api.example.test',
+      TINNOX_SUPERVISOR_PORT: '7421',
+      PATH: '/usr/bin',
+    },
+    '/usr/bin/node',
+  );
+  const manifest = {
+    sequence: 13,
+    manifestHash: HASH13,
+    minSequence: 12,
+    state: { reads: [1], writes: 1 },
+  };
+  const baseline = {
+    registration: { stored: true, id: 'display-1' },
+    publication: { stored: true },
+    alive: 'playing',
+    unreadable: [],
+  };
+  const common = {
+    updateDir: '/data/update',
+    releasesDir: '/data/releases',
+    trustDir: '/opt/tinnox/trust',
+    product: 'player-device-linux',
+    environment: 'https://api.example.test',
+  };
+  const release13 = { releaseId: ID13, release: { sequence: 13, manifestHash: HASH13 } };
+
+  const rows: readonly {
+    readonly name: string;
+    readonly plan: StartPlan;
+    readonly manifest: typeof manifest | null;
+    readonly healthyWithinMs: number;
+    readonly testLimits: boolean;
+    readonly settings: UpdateSettings;
+  }[] = [
+    {
+      name: 'the current release, not judged',
+      plan: { release: ID13, repair: false, judge: { kind: 'none' } },
+      manifest,
+      healthyWithinMs: 100_000,
+      testLimits: false,
+      settings: {
+        ...common,
+        ...release13,
+        judge: 'none',
+        rules: null,
+        repair: false,
+        healthyWithinMs: 100_000,
+        testLimits: false,
+      },
+    },
+    {
+      name: 'a trial on all three rules',
+      plan: { release: ID13, repair: false, judge: { kind: 'trial', rules: 'all', baseline } },
+      manifest,
+      healthyWithinMs: 100_000,
+      testLimits: false,
+      settings: {
+        ...common,
+        ...release13,
+        judge: 'trial',
+        rules: 'all',
+        repair: false,
+        healthyWithinMs: 100_000,
+        testLimits: false,
+      },
+    },
+    {
+      name: 'a trial of the lost-marks case, under a window a key set raised',
+      plan: {
+        release: ID13,
+        repair: false,
+        judge: { kind: 'trial', rules: 'state_and_reports', baseline: null },
+      },
+      manifest,
+      healthyWithinMs: 150_000,
+      testLimits: false,
+      settings: {
+        ...common,
+        ...release13,
+        judge: 'trial',
+        rules: 'state_and_reports',
+        repair: false,
+        healthyWithinMs: 150_000,
+        testLimits: false,
+      },
+    },
+    {
+      name: 'the release restored after a failed trial',
+      plan: { release: ID13, repair: false, judge: { kind: 'restored' } },
+      manifest,
+      healthyWithinMs: 100_000,
+      testLimits: false,
+      settings: {
+        ...common,
+        ...release13,
+        judge: 'restored',
+        rules: null,
+        repair: false,
+        healthyWithinMs: 100_000,
+        testLimits: false,
+      },
+    },
+    {
+      name: 'the factory release, whose manifest the launcher could not read',
+      plan: { release: FACTORY, repair: false, judge: { kind: 'none' } },
+      manifest: null,
+      healthyWithinMs: 100_000,
+      testLimits: false,
+      settings: {
+        ...common,
+        releaseId: FACTORY,
+        release: null,
+        judge: 'none',
+        rules: null,
+        repair: false,
+        healthyWithinMs: 100_000,
+        testLimits: false,
+      },
+    },
+    {
+      name: 'the factory release in repair mode',
+      plan: { release: FACTORY, repair: true, judge: { kind: 'none' } },
+      manifest: null,
+      healthyWithinMs: 100_000,
+      testLimits: false,
+      settings: {
+        ...common,
+        releaseId: FACTORY,
+        release: null,
+        judge: 'none',
+        rules: null,
+        repair: true,
+        healthyWithinMs: 100_000,
+        testLimits: false,
+      },
+    },
+    {
+      name: "a release under the launcher's test limits",
+      plan: { release: ID13, repair: false, judge: { kind: 'none' } },
+      manifest,
+      healthyWithinMs: 3_000,
+      testLimits: true,
+      settings: {
+        ...common,
+        ...release13,
+        judge: 'none',
+        rules: null,
+        repair: false,
+        healthyWithinMs: 3_000,
+        testLimits: true,
+      },
+    },
+  ];
+
+  it.each(rows)('$name: every setting reads', (row) => {
+    const env = childEnvironment(
+      config,
+      row.healthyWithinMs,
+      row.testLimits,
+      row.plan,
+      row.manifest,
+    );
+    expect(readUpdateEnvironment(env)).toEqual({ kind: 'on', settings: row.settings });
+    expect(releaseSequenceOf(env)).toBe(row.manifest?.sequence ?? null);
+  });
+
+  it('is exactly these names: a name the launcher adds or drops is seen here', () => {
+    const plan: StartPlan = {
+      release: ID13,
+      repair: false,
+      judge: { kind: 'trial', rules: 'all', baseline },
+    };
+    expect(Object.keys(childEnvironment(config, 100_000, false, plan, manifest)).sort()).toEqual([
+      'PATH',
+      'TINNOX_RELEASE_ID',
+      'TINNOX_RELEASE_MANIFEST_HASH',
+      'TINNOX_RELEASE_SEQUENCE',
+      'TINNOX_SUPERVISOR_BUNDLE_DIR',
+      'TINNOX_SUPERVISOR_DATA_DIR',
+      'TINNOX_SUPERVISOR_PORT',
+      'TINNOX_UPDATE_DIR',
+      'TINNOX_UPDATE_ENVIRONMENT',
+      'TINNOX_UPDATE_HEALTHY_WITHIN_MS',
+      'TINNOX_UPDATE_JUDGE',
+      'TINNOX_UPDATE_PRODUCT',
+      'TINNOX_UPDATE_RELEASES_DIR',
+      'TINNOX_UPDATE_REPAIR',
+      'TINNOX_UPDATE_TEST_LIMITS',
+      'TINNOX_UPDATE_TRIAL_RULES',
+      'TINNOX_UPDATE_TRUST_DIR',
+    ]);
+  });
+});
+
+describe('the judge over the state store', () => {
+  const settingsFor = (updateDir: string): UpdateSettings => {
+    const read = readUpdateEnvironment({ ...LAUNCHED, TINNOX_UPDATE_DIR: updateDir });
+    if (read.kind !== 'on') throw new Error('the settings do not read');
+    return read.settings;
+  };
+  const REGISTRATION = contractRegistration();
+  const BASELINE = {
+    registration: { stored: true, id: REGISTRATION.registrationId },
+    publication: { stored: false },
+    alive: 'playing',
+    unreadable: [],
+  };
+
+  /** A device directory with a state file of `records`, and the store opened with a plain log. */
+  async function opened(records: Record<string, unknown>) {
+    const dir = await mkdtemp(join(tmpdir(), 'updater-judge-'));
+    made.push(dir);
+    const stateDir = join(dir, 'state');
+    const updateDir = join(dir, 'update');
+    await mkdir(stateDir, { mode: 0o700 });
+    await mkdir(updateDir);
+    await writeFile(join(stateDir, STATE_FILE), encodeStateFile(records), { mode: 0o600 });
+    // The log is the plain one: nothing between the store and its log collects names.
+    const store = await FileStateStore.open(stateDir, { log: () => undefined });
+    return { store, updateDir };
+  }
+
+  it('fails rule 1 on a record this build cannot read, from the names the store itself holds', async () => {
+    const { store, updateDir } = await opened({
+      registration: REGISTRATION,
+      activeVersion: { manifest: { schemaVersion: 99 }, activatedAt: '2026-06-10T01:00:00.000Z' },
+    });
+    const judge = createJudge({
+      settings: settingsFor(updateDir),
+      baseline: BASELINE,
+      store,
+      releaseDir: updateDir,
+      fileBase: null,
+      record: () => undefined,
+    });
+    expect(await judge.start()).toBe(false);
+    expect(judge.verdict()).toMatchObject({ result: 'failed', reason: 'state_unreadable' });
+    expect(await readVerdict(updateDir)).toMatchObject({
+      kind: 'note',
+      note: { result: 'failed', reason: 'state_unreadable' },
+    });
+    await store.close();
+  });
+
+  it('a trial on all three rules whose baseline cannot be read is inconclusive, not judged on a weaker rule', async () => {
+    const { store, updateDir } = await opened({ registration: REGISTRATION });
+    // The selection holds a trial whose baseline is not this build's form.
+    await writeSelection(updateDir, {
+      ...EMPTY_SELECTION,
+      trial: {
+        release: { sequence: 13, manifestHash: HASH },
+        from: null,
+        minSequence: 13,
+        rules: 'all',
+        baseline: { version: 2, paired: true },
+      },
+    });
+    const baseline = await baselineOfTrial(updateDir);
+    expect(baseline).toBeNull();
+    const judge = createJudge({
+      settings: settingsFor(updateDir),
+      baseline,
+      store,
+      releaseDir: updateDir,
+      fileBase: null,
+      record: () => undefined,
+    });
+    expect(await judge.start()).toBe(false);
+    expect(judge.verdict()).toMatchObject({ result: 'inconclusive', reason: null });
+    await store.close();
+  });
+
+  it('reads the baseline the request carried from the selection', async () => {
+    const { store, updateDir } = await opened({ registration: REGISTRATION });
+    await writeSelection(updateDir, {
+      ...EMPTY_SELECTION,
+      trial: {
+        release: { sequence: 13, manifestHash: HASH },
+        from: null,
+        minSequence: 13,
+        rules: 'all',
+        baseline: BASELINE,
+      },
+    });
+    expect(await baselineOfTrial(updateDir)).toEqual(BASELINE);
+    await store.close();
   });
 });
 
@@ -195,297 +501,6 @@ describe("the release's file host", () => {
     expect(await readFileBase(release)).toBe(base);
     await writeFile(join(release, 'supervisor', 'release-config.json'), '{"fileBase": "x"}');
     expect(await readFileBase(release)).toBeNull();
-  });
-});
-
-describe('repair mode', () => {
-  let device: Device | null = null;
-  let host: FakeHost | null = null;
-  afterEach(async () => {
-    await host?.close();
-    if (device !== null) await cleanup(device);
-    device = null;
-    host = null;
-  });
-
-  const repairSettings = (on: Device): UpdateSettings => ({
-    releaseId: 'factory',
-    release: null,
-    updateDir: on.updateDir,
-    releasesDir: on.paths.releasesDir,
-    trustDir: on.trustDir,
-    product: TEST_PRODUCT,
-    environment: TEST_ENVIRONMENT,
-    judge: 'none',
-    rules: null,
-    repair: true,
-    healthyWithinMs: 100_000,
-  });
-
-  /** The current release (13) damaged and trashed; the factory release runs in repair mode. */
-  async function damagedCurrent(on: Device): Promise<void> {
-    await writeSelection(on.updateDir, {
-      ...on.initialSelection,
-      current: on.next.key,
-      currentDamaged: true,
-    });
-  }
-
-  type Recorded = { event: string; fields: Record<string, unknown> };
-  const recorder =
-    (into: Recorded[]) =>
-    (event: string, fields: Record<string, unknown> = {}) =>
-      into.push({ event, fields });
-
-  it('fetches the damaged current release with no token, stages it, and asks for it', async () => {
-    device = await makeDevice();
-    host = await startFakeHost();
-    await host.publishRelease(device.next);
-    await damagedCurrent(device);
-    const events: string[] = [];
-    const repair = startRepair({
-      settings: repairSettings(device),
-      fileBase: host.fileBase,
-      mediaReserveBytes: 0,
-      record: (event) => events.push(event),
-    });
-    expect(await repair.done).toBe(true);
-    // The status route's facts: the repair target's download, no schedule.
-    expect(repair.status()).toMatchObject({
-      download: { phase: 'waiting', target: device.next.key },
-      waiting: { key: device.next.key, repair: true },
-      schedule: null,
-    });
-    expect(await readRequest(device.updateDir)).toEqual({
-      kind: 'note',
-      note: { release: device.next.key, baseline: REPAIR_BASELINE },
-    });
-    expect(events).toEqual(
-      expect.arrayContaining(['update_repair_started', 'update_staged', 'update_repair_requested']),
-    );
-    // No request reached the API, and none carried a token.
-    expect(host.requests.every((r) => r.server === 'files' && r.authorization === null)).toBe(true);
-  });
-
-  it('offers the highest key set version the device holds, not 1', async () => {
-    device = await makeDevice();
-    host = await startFakeHost();
-    await host.publishRelease(device.next);
-    await damagedCurrent(device);
-    const [first, second] = device.trust.rootKeys;
-    await writeFile(
-      join(device.updateDir, 'keyset.json'),
-      signKeySet(keySetBody({ version: 4, keys: [{ key: device.trust.releaseKey }] }), [
-        first!,
-        second!,
-      ]),
-    );
-    const seen: Recorded[] = [];
-    const repair = startRepair({
-      settings: repairSettings(device),
-      fileBase: host.fileBase,
-      mediaReserveBytes: 0,
-      record: recorder(seen),
-    });
-    expect(await repair.done).toBe(true);
-    expect(seen.find((r) => r.event === 'update_repair_started')?.fields).toEqual({
-      sequence: 13,
-      keysetVersion: 4,
-    });
-    expect(seen.find((r) => r.event === 'update_target')?.fields).toMatchObject({
-      keysetVersion: 4,
-    });
-  });
-
-  it('gives way to the next confirmed release when the target is rejected (its key set was lost)', async () => {
-    device = await makeDevice();
-    host = await startFakeHost();
-    // Release 13 as the file host holds it: signed by a key the device no longer knows.
-    const published = host.pathOf(TEST_PRODUCT, '13');
-    await mkdir(published, { recursive: true });
-    await writeFile(
-      join(published, 'release.json'),
-      signRelease(releaseManifest(nextFiles(), { sequence: 13 }), [makeKey()]),
-    );
-    // Release 12, confirmed, is gone from the disk too, and on the file host.
-    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
-    await host.publishRelease(device.old);
-    await damagedCurrent(device);
-    const seen: Recorded[] = [];
-    const repair = startRepair({
-      settings: repairSettings(device),
-      fileBase: host.fileBase,
-      mediaReserveBytes: 0,
-      record: recorder(seen),
-    });
-    expect(await repair.done).toBe(true);
-    expect(seen.map((r) => r.event)).toEqual(
-      expect.arrayContaining(['update_rejected', 'update_repair_next', 'update_repair_requested']),
-    );
-    expect(seen.find((r) => r.event === 'update_repair_next')?.fields).toEqual({
-      sequence: 13,
-      outcome: 'rejected',
-    });
-    expect(await readRequest(device.updateDir)).toEqual({
-      kind: 'note',
-      note: { release: device.old.key, baseline: REPAIR_BASELINE },
-    });
-  });
-
-  const repairEvents = (seen: readonly Recorded[]) =>
-    seen.filter((r) => r.event.startsWith('update_repair')).map((r) => [r.event, r.fields]);
-
-  it('gives way to the next on a refusal, and tries the list again after a long wait once none is left', async () => {
-    device = await makeDevice();
-    host = await startFakeHost();
-    await host.publishRelease(device.next);
-    await damagedCurrent(device);
-    // Both candidates are marked bad: the decide step refuses each.
-    await writeMarks(device.updateDir, {
-      ...device.initialMarks,
-      bad: [device.next.key, device.old.key],
-    });
-    const seen: Recorded[] = [];
-    const clock = new VirtualClock({ holdSleeps: true });
-    const repair = startRepair({
-      settings: repairSettings(device),
-      fileBase: host.fileBase,
-      mediaReserveBytes: 0,
-      record: recorder(seen),
-      clock,
-    });
-    const onePass = [
-      ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
-      ['update_repair_next', { sequence: 13, outcome: 'refused' }],
-      ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
-      ['update_repair_next', { sequence: 12, outcome: 'refused' }],
-      ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
-    ];
-    await vi.waitFor(() => expect(repairEvents(seen)).toEqual(onePass));
-    expect(REPAIR_RETRY_MS).toBe(6 * 60 * 60_000);
-    clock.advance(REPAIR_RETRY_MS - 1);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(repairEvents(seen)).toEqual(onePass);
-    clock.advance(1);
-    await vi.waitFor(() => expect(repairEvents(seen)).toEqual([...onePass, ...onePass]));
-    // A stop ends the wait: nothing is asked for.
-    await repair.stop();
-    expect(await repair.done).toBe(false);
-    expect(await readRequest(device.updateDir)).toEqual({ kind: 'none' });
-  });
-
-  it('gives way to the next when the host does not hold the release, and finds it on the next round', async () => {
-    device = await makeDevice();
-    host = await startFakeHost();
-    await damagedCurrent(device);
-    // Neither 13 nor 12 is on the host, and 12 is gone from the disk too.
-    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
-    const seen: Recorded[] = [];
-    const clock = new VirtualClock({ holdSleeps: true });
-    const repair = startRepair({
-      settings: repairSettings(device),
-      fileBase: host.fileBase,
-      mediaReserveBytes: 0,
-      record: recorder(seen),
-      clock,
-      // The rate cap's sleeps would wait for the held clock.
-      rateBytesPerSecond: Number.POSITIVE_INFINITY,
-    });
-    await vi.waitFor(() =>
-      expect(repairEvents(seen)).toEqual([
-        ['update_repair_started', { sequence: 13, keysetVersion: 1 }],
-        ['update_repair_next', { sequence: 13, outcome: 'not_found' }],
-        ['update_repair_started', { sequence: 12, keysetVersion: 1 }],
-        ['update_repair_next', { sequence: 12, outcome: 'not_found' }],
-        ['update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS }],
-      ]),
-    );
-    // The host holds 12 again by the next round.
-    await host.publishRelease(device.old);
-    clock.advance(REPAIR_RETRY_MS);
-    expect(await repair.done).toBe(true);
-    expect(await readRequest(device.updateDir)).toEqual({
-      kind: 'note',
-      note: { release: device.old.key, baseline: REPAIR_BASELINE },
-    });
-  });
-
-  it('gives way to the next once the target failed its hash as often as the long wait allows', async () => {
-    device = await makeDevice();
-    host = await startFakeHost();
-    await host.publishRelease(device.next);
-    const file = device.next.release.manifest.files[1]?.sha256 ?? '';
-    host.fault({ kind: 'corrupt', offset: 5000 }, { match: (path) => path.endsWith(file) });
-    await rm(join(device.paths.releasesDir, device.old.id), { recursive: true });
-    await host.publishRelease(device.old);
-    await damagedCurrent(device);
-    const seen: Recorded[] = [];
-    const repair = startRepair({
-      settings: repairSettings(device),
-      fileBase: host.fileBase,
-      mediaReserveBytes: 0,
-      record: recorder(seen),
-      // The downloader's waits between attempts pass at once.
-      clock: new VirtualClock(),
-      rateBytesPerSecond: Number.POSITIVE_INFINITY,
-    });
-    expect(await repair.done).toBe(true);
-    expect(
-      seen.filter((r) => r.event === 'update_failed').map((r) => r.fields['hashFailures']),
-    ).toEqual([1, 2, 3]);
-    expect(seen.find((r) => r.event === 'update_repair_next')?.fields).toEqual({
-      sequence: 13,
-      outcome: 'hash_failures',
-    });
-    expect(await readRequest(device.updateDir)).toEqual({
-      kind: 'note',
-      note: { release: device.old.key, baseline: REPAIR_BASELINE },
-    });
-  });
-
-  it('takes as giving way only a missing release.json and hash failures at the long wait', () => {
-    expect(repairOutcomeOf('update_failed', { step: 'manifest', reason: 'not_found' })).toBe(
-      'not_found',
-    );
-    // A file the host lacks, a 5xx, the network: the downloader tries again.
-    expect(repairOutcomeOf('update_failed', { step: 'file', reason: 'not_found' })).toBeNull();
-    expect(repairOutcomeOf('update_failed', { step: 'manifest', reason: 'status' })).toBeNull();
-    expect(repairOutcomeOf('update_failed', { step: 'file', reason: 'network' })).toBeNull();
-    for (let count = 1; count <= HASH_FAILURES_BEFORE_LONG_WAIT + 1; count += 1) {
-      expect(
-        repairOutcomeOf('update_failed', {
-          step: 'file',
-          reason: 'hash_mismatch',
-          hashFailures: count,
-        }),
-      ).toBe(count >= HASH_FAILURES_BEFORE_LONG_WAIT ? 'hash_failures' : null);
-    }
-  });
-
-  it('holds when the selection names nothing to repair', async () => {
-    const updateDir = await mkdtemp(join(tmpdir(), 'updater-repair-'));
-    made.push(updateDir);
-    const events: string[] = [];
-    const repair = startRepair({
-      settings: {
-        releaseId: 'factory',
-        release: null,
-        updateDir,
-        releasesDir: updateDir,
-        trustDir: updateDir,
-        product: TEST_PRODUCT,
-        environment: TEST_ENVIRONMENT,
-        judge: 'none',
-        rules: null,
-        repair: true,
-        healthyWithinMs: 100_000,
-      },
-      fileBase: 'https://files.example.test',
-      mediaReserveBytes: 0,
-      record: (event) => events.push(event),
-    });
-    expect(await repair.done).toBe(false);
-    expect(events).toEqual(['update_repair_held']);
   });
 });
 

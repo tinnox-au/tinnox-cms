@@ -18,7 +18,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { UpdateClock } from './http.ts';
+import { SleepAborted, type UpdateClock } from './clock.ts';
 import { TEST_PRODUCT } from './release.test-support.ts';
 import { RELEASE_FILE } from './release.ts';
 import type { ReleaseKey } from './selection.ts';
@@ -331,7 +331,7 @@ export class VirtualClock implements UpdateClock {
 
   sleep(ms: number, signal?: AbortSignal): Promise<void> {
     this.slept.push(ms);
-    if (signal?.aborted === true) return Promise.reject(new Error('aborted'));
+    if (signal?.aborted === true) return Promise.reject(new SleepAborted());
     if (!this.holdSleeps) {
       this.advance(ms);
       return Promise.resolve();
@@ -343,7 +343,7 @@ export class VirtualClock implements UpdateClock {
         'abort',
         () => {
           this.#held = this.#held.filter((e) => e !== entry);
-          reject(new Error('aborted'));
+          reject(new SleepAborted());
         },
         { once: true },
       );

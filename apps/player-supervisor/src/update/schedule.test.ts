@@ -1,28 +1,18 @@
 // The update schedule (schedule.ts): the window on the zone's own rules across a change of
-// daylight saving, the zone, the trusted time, the spacing, the resting rule, the timers, and step
-// S1 over a real state store in a temporary directory.
+// daylight saving, the zone, the trusted time, the spacing, the resting rule and the timers. Step
+// S1 is trial-request.test.ts.
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { AliveRecord } from '@tinnox/player-state/alive-route';
-import { contractManifest, contractRegistration } from '@tinnox/player-state/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FileStateStore, readStateCopy } from '../file-state-store.ts';
-import { encodeStateFile, STATE_FILE } from '../state-file.ts';
 import { captureLog } from '../state.test-support.ts';
-import { readRequest, writeRequest } from './notes.ts';
+import type { UpdateClock } from './clock.ts';
 import { writeSelection } from './selection-files.ts';
-import {
-  EMPTY_SELECTION,
-  type ReleaseKey,
-  type Selection,
-  type TrialRequest,
-} from './selection.ts';
+import { EMPTY_SELECTION, type ReleaseKey, type Selection } from './selection.ts';
 import {
   ATTEMPT_FILE,
   ATTEMPT_SPACING_MS,
-  BEFORE_TRIAL_FILE,
   CHECK_EVERY_MS,
   CHECK_SPREAD_MS,
   decideSwitch,
@@ -41,11 +31,8 @@ import {
   readLastAttempt,
   readWindow,
   regularDelay,
-  requestTrial,
   resolveZone,
   SCHEDULE_TIMES,
-  STATE_FILE_NAME,
-  unreadableRecords,
   UpdateSchedule,
   WINDOW_CHECK_MS,
   WINDOW_FILE,
@@ -53,7 +40,6 @@ import {
   type ScheduleFacts,
   type ScheduleTimes,
   type SwitchInput,
-  type TrialStateStore,
   type UpdateWindow,
   type WindowRead,
   type ZoneRead,
@@ -267,7 +253,7 @@ describe('decideSwitch', () => {
   const decide = (changes: Partial<SwitchInput>) => decideSwitch({ ...BASE, ...changes });
   const counted = (key: ReleaseKey, deferrals: number): Selection => ({
     ...EMPTY_SELECTION,
-    counts: [{ release: key, deferrals, stops: 0, demotions: 0 }],
+    counts: [{ release: key, deferrals, stops: 0, demotions: 0, deviceDemotions: 0 }],
   });
 
   it('every condition holds: switch, on the API time carried forward', () => {
@@ -475,21 +461,27 @@ describe('the last attempt', () => {
 // ---------------------------------------------------------------------------------------------
 // The schedule with its timers.
 
-/** Timers fired by hand: one armed at a time, as the schedule keeps it. */
+/**
+ * The schedule's clock with its timer fired by hand: one armed at a time, as the schedule keeps
+ * it. The time is the test's own (`elapsed`).
+ */
 function manualTimers(elapsed: () => number) {
   let armed: { at: number; run: () => void; id: number } | null = null;
   let count = 0;
-  return {
-    timers: {
-      set: (run: () => void, ms: number): unknown => {
-        count += 1;
-        armed = { at: elapsed() + ms, run, id: count };
-        return count;
-      },
-      clear: (handle: unknown): void => {
-        if (armed?.id === handle) armed = null;
-      },
+  const clock: UpdateClock = {
+    now: elapsed,
+    sleep: () => Promise.reject(new Error('the schedule does not sleep')),
+    timer: (ms, run) => {
+      count += 1;
+      const id = count;
+      armed = { at: elapsed() + ms, run, id };
+      return () => {
+        if (armed?.id === id) armed = null;
+      };
     },
+  };
+  return {
+    clock,
     /** When the armed timer fires, on the monotonic clock; null when none is armed. */
     armedAt: (): number | null => armed?.at ?? null,
     /** Takes the armed timer off, to fire it. */
@@ -508,9 +500,15 @@ describe('UpdateSchedule', () => {
   // The API's time at monotonic 0: 23:00 AEST on 10 June 2026.
   const API_AT_ZERO = utc('2026-06-10T13:00:00');
 
+  /** How often the schedule has read the facts, and the read that throws (none by default). */
+  let factsReads = 0;
+  let failFactsAt = -1;
+
   beforeEach(() => {
     clock = 0;
     facts = { waiting: null, pointer: null };
+    factsReads = 0;
+    failFactsAt = -1;
   });
 
   interface Options {
@@ -535,16 +533,19 @@ describe('UpdateSchedule', () => {
         if (options.pointer === false) return;
         facts = { ...facts, pointer: { dateMs: API_AT_ZERO + clock, receivedAt: clock } };
       },
-      facts: () => facts,
+      facts: () => {
+        factsReads += 1;
+        if (factsReads === failFactsAt) throw new RangeError('the facts failed');
+        return facts;
+      },
       requestTrial: async (release) => {
         requested.push({ release, attempt: await readLastAttempt(dir) });
         switched = options.requestOk ?? true;
         return switched;
       },
       log: captured.log,
-      elapsed: () => clock,
+      clock: manual.clock,
       random: () => 0.5,
-      timers: manual.timers,
       systemZone: () => ('zone' in options ? options.zone : SYDNEY),
       ...(options.times === undefined ? {} : { times: options.times }),
     });
@@ -643,7 +644,7 @@ describe('UpdateSchedule', () => {
   it('a resting release is not asked for', async () => {
     await writeSelection(dir, {
       ...EMPTY_SELECTION,
-      counts: [{ release: R13, deferrals: 10, stops: 0, demotions: 0 }],
+      counts: [{ release: R13, deferrals: 10, stops: 0, demotions: 0, deviceDemotions: 0 }],
     });
     const { schedule, requested, fire } = make();
     facts = { waiting: R13, pointer: null };
@@ -714,306 +715,32 @@ describe('UpdateSchedule', () => {
     await schedule.replan();
     expect(manual.armedAt()).toBe(30 * MINUTE + OPENING_MARGIN_MS);
   });
-});
 
-// ---------------------------------------------------------------------------------------------
-// Step S1.
-
-describe('requestTrial (step S1)', () => {
-  it('names the state file as state-file.ts does', () => {
-    expect(STATE_FILE_NAME).toBe(STATE_FILE);
+  it('a wake that cannot be placed is logged, and the regular check still comes', async () => {
+    const { schedule, manual, captured, checks, fire } = make();
+    schedule.start();
+    await fire();
+    // Each wake reads the facts twice: for the switch, then to place the next wake.
+    failFactsAt = factsReads + 2;
+    await fire();
+    expect(
+      captured
+        .events()
+        .filter((e) => e.event === 'update_schedule_failed')
+        .map((e) => e['error']),
+    ).toEqual(['RangeError']);
+    // Still armed, for the regular check, and the check after it runs.
+    expect(manual.armedAt()).toBe(FIRST_CHECK_MS + 2 * CHECK_EVERY_MS);
+    await fire();
+    expect(checks).toHaveLength(3);
   });
 
-  const REGISTRATION = contractRegistration();
-  const ALIVE_AT = '2026-06-10T16:29:55.000Z';
-  const playing = { last: (): AliveRecord => ({ state: 'playing', at: ALIVE_AT, ageMs: 5_000 }) };
-  let stateDir: string;
-  let updateDir: string;
-
-  beforeEach(async () => {
-    stateDir = join(dir, 'player', 'state');
-    updateDir = join(dir, 'update');
-    await mkdir(join(dir, 'player'));
-    await mkdir(updateDir);
-  });
-
-  async function storeWith(records: Record<string, unknown> | null) {
-    await mkdir(stateDir, { recursive: true, mode: 0o700 });
-    if (records !== null) {
-      await writeFile(join(stateDir, STATE_FILE), encodeStateFile(records), { mode: 0o600 });
-    }
-    const captured = captureLog();
-    const unreadable = unreadableRecords(captured.log);
-    const store = await FileStateStore.open(stateDir, { log: unreadable.log });
-    return { store, unreadable, captured };
-  }
-
-  it('a paired device: the copy, the request with its baseline, the store closed, the exit', async () => {
-    const active = { manifest: contractManifest(1), activatedAt: '2026-06-10T01:00:00.000Z' };
-    const { store, unreadable, captured } = await storeWith({
-      registration: REGISTRATION,
-      activeVersion: active,
-    });
-    const exit = vi.fn();
-    const ok = await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: playing,
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit,
-      log: captured.log,
-    });
-    expect(ok).toBe(true);
-    expect(exit).toHaveBeenCalledOnce();
-    expect(await readRequest(updateDir)).toEqual({
-      kind: 'note',
-      note: {
-        release: R13,
-        baseline: {
-          registration: { stored: true, id: REGISTRATION.registrationId },
-          publication: { stored: true },
-          alive: 'playing',
-          unreadable: [],
-        },
-      },
-    });
-    const [kept, current] = await Promise.all([
-      stat(join(stateDir, BEFORE_TRIAL_FILE)),
-      stat(join(stateDir, STATE_FILE)),
-    ]);
-    expect(kept.ino).toBe(current.ino);
-    await expect(store.getRegistration()).rejects.toThrow('closed');
-    // Codes only: no registration id, no path.
-    expect(captured.lines.join('')).not.toContain(REGISTRATION.registrationId);
-    expect(captured.lines.join('')).not.toContain(dir);
-  });
-
-  it('a device with no registration, a page that fell silent and a record it could not read', async () => {
-    const { store, unreadable, captured } = await storeWith({
-      activeVersion: { manifest: { schemaVersion: 99 }, activatedAt: ALIVE_AT },
-    });
-    expect(unreadable.names()).toEqual(['activeVersion']);
-    const ok = await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: { last: () => ({ state: 'playing', at: ALIVE_AT, ageMs: 30_001 }) },
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit: () => undefined,
-      log: captured.log,
-    });
-    expect(ok).toBe(true);
-    const request = await readRequest(updateDir);
-    expect(request).toEqual({
-      kind: 'note',
-      note: {
-        release: R13,
-        baseline: {
-          registration: { stored: false, id: null },
-          publication: { stored: false },
-          alive: 'silent',
-          unreadable: ['activeVersion'],
-        },
-      },
-    });
-  });
-
-  it('a page that never reported is silent', async () => {
-    const { store, unreadable } = await storeWith({ registration: REGISTRATION });
-    await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: { last: () => null },
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit: () => undefined,
-      log: () => undefined,
-    });
-    const request = await readRequest(updateDir);
-    expect(request.kind === 'note' && request.note.baseline.alive).toBe('silent');
-  });
-
-  it('the hard link is made before the request is written', async () => {
-    const { store, unreadable } = await storeWith({ registration: REGISTRATION });
-    const seen: string[] = [];
-    await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: playing,
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit: () => seen.push('exit'),
-      log: () => undefined,
-      writeRequest: async (target: string, request: TrialRequest) => {
-        const [kept, current] = await Promise.all([
-          stat(join(stateDir, BEFORE_TRIAL_FILE)),
-          stat(join(stateDir, STATE_FILE)),
-        ]);
-        seen.push(kept.ino === current.ino ? 'linked' : 'not linked');
-        // The store is still open while the request is written.
-        seen.push((await store.getRegistration()) === null ? 'no registration' : 'open');
-        await writeRequest(target, request);
-        seen.push('request');
-      },
-    });
-    expect(seen).toEqual(['linked', 'open', 'request', 'exit']);
-  });
-
-  it('a copy left by an earlier trial is replaced', async () => {
-    const { store, unreadable } = await storeWith({ registration: REGISTRATION });
-    await writeFile(join(stateDir, BEFORE_TRIAL_FILE), 'an old copy');
-    await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: playing,
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit: () => undefined,
-      log: () => undefined,
-    });
-    expect(await readFile(join(stateDir, BEFORE_TRIAL_FILE))).toEqual(
-      await readFile(join(stateDir, STATE_FILE)),
-    );
-  });
-
-  it('no state file: no copy, and an old one is removed', async () => {
-    const { store, unreadable } = await storeWith(null);
-    await writeFile(join(stateDir, BEFORE_TRIAL_FILE), 'an old copy');
-    const ok = await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: playing,
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit: () => undefined,
-      log: () => undefined,
-    });
-    expect(ok).toBe(true);
-    await expect(stat(join(stateDir, BEFORE_TRIAL_FILE))).rejects.toThrow();
-    const request = await readRequest(updateDir);
-    expect(request.kind === 'note' && request.note.baseline.registration).toEqual({
-      stored: false,
-      id: null,
-    });
-  });
-
-  it('a request that cannot be written: no exit, the store stays open', async () => {
-    const { store, unreadable, captured } = await storeWith({ registration: REGISTRATION });
-    const exit = vi.fn();
-    const ok = await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: playing,
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit,
-      log: captured.log,
-      writeRequest: async () => {
-        throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
-      },
-    });
-    expect(ok).toBe(false);
-    expect(exit).not.toHaveBeenCalled();
-    expect(await store.getRegistration()).toEqual(REGISTRATION);
-    expect(captured.events().at(-1)).toEqual(
-      expect.objectContaining({ event: 'update_request_failed', step: 'request', code: 'ENOSPC' }),
-    );
-    expect(await readRequest(updateDir)).toEqual({ kind: 'none' });
-    await store.close();
-  });
-
-  it('takes only what it needs of the store', async () => {
-    await mkdir(stateDir);
-    const calls: string[] = [];
-    const store: TrialStateStore = {
-      close: async () => {
-        calls.push('close');
-      },
-    };
-    await requestTrial({
-      release: R13,
-      store,
-      unreadable: ['clock', 'clock'],
-      alive: playing,
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit: () => calls.push('exit'),
-      log: () => undefined,
-    });
-    expect(calls).toEqual(['close', 'exit']);
-    const request = await readRequest(updateDir);
-    expect(request.kind === 'note' && request.note.baseline.unreadable).toEqual(['clock']);
-  });
-
-  it('the baseline is the copy: a store write while S1 runs cannot split them', async () => {
-    const { store, unreadable } = await storeWith({ registration: REGISTRATION });
-    // A store whose read of the publication is followed at once by a write of one, as a
-    // publication that activates while S1 runs.
-    const racing = Object.assign(Object.create(store) as FileStateStore, {
-      getActive: async () => {
-        const active = await store.getActive();
-        await store.activate(REGISTRATION.registrationId, contractManifest(1), ALIVE_AT);
-        return active;
-      },
-      close: () => store.close(),
-    });
-    const ok = await requestTrial({
-      release: R13,
-      store: racing,
-      unreadable: unreadable.names(),
-      alive: playing,
-      readCopy: readStateCopy,
-      stateDir,
-      updateDir,
-      exit: () => undefined,
-      log: () => undefined,
-    });
-    expect(ok).toBe(true);
-    const copy = readStateCopy(await readFile(join(stateDir, BEFORE_TRIAL_FILE)));
-    const request = await readRequest(updateDir);
-    expect(request.kind === 'note' && request.note.baseline).toMatchObject({
-      registration: { stored: true, id: copy?.registration?.registrationId },
-      publication: { stored: copy?.active },
-    });
-  });
-
-  it('a copy the store cannot read: no request, and the store stays open', async () => {
-    const { store, unreadable, captured } = await storeWith({ registration: REGISTRATION });
-    const exit = vi.fn();
-    const ok = await requestTrial({
-      release: R13,
-      store,
-      unreadable: unreadable.names(),
-      alive: playing,
-      readCopy: () => null,
-      stateDir,
-      updateDir,
-      exit,
-      log: captured.log,
-    });
-    expect(ok).toBe(false);
-    expect(exit).not.toHaveBeenCalled();
-    expect(captured.events().at(-1)).toEqual(
-      expect.objectContaining({ event: 'update_request_failed', step: 'baseline' }),
-    );
-    expect(await readRequest(updateDir)).toEqual({ kind: 'none' });
-    expect(await store.getRegistration()).toEqual(REGISTRATION);
-    await store.close();
+  it('replan never rejects: a fault in it is logged', async () => {
+    const { schedule, captured, fire } = make();
+    schedule.start();
+    await fire();
+    failFactsAt = factsReads + 1;
+    await expect(schedule.replan()).resolves.toBeUndefined();
+    expect(captured.events().filter((e) => e.event === 'update_schedule_failed')).toHaveLength(1);
   });
 });
