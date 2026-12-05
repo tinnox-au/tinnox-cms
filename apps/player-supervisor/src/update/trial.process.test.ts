@@ -152,7 +152,7 @@ afterEach(async () => {
   }
 });
 
-/** The rig of piece 3, with a key set for this API origin and a paired state. */
+/** The rig of the launcher's tests, with a key set for this API origin and a paired state. */
 async function device(options: { readonly apiReachable?: boolean } = {}): Promise<Device> {
   const rig = await makeRig();
   const host = await startFakeHost();
@@ -192,7 +192,7 @@ const realFiles = (on: Device, sequence: number): TestFiles => ({
 const installReal = (on: Device, sequence: number) =>
   installFiles(on, sequence, realFiles(on, sequence));
 
-/** A signed release of piece 3's fake supervisor. */
+/** A signed release of the fake supervisor of the launcher's tests. */
 const installFake = (on: Device, sequence: number, fields: Record<string, unknown> = {}) =>
   installFiles(on, sequence, FAKE_FILES, fields);
 
