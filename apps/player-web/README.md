@@ -141,6 +141,12 @@ and keeps everything durable; the browser profile holds nothing.
   the purge at pairing and the local reset go through the supervisor. The reset calls
   `POST /local/state/reset` first, which removes the credential, and removes the media after it:
   the page reloads after four seconds whether the reset has finished or not.
+- **A supervisor away for a moment.** While the page runs, a call to the supervisor that gets no
+  answer, or a `503` (a new supervisor answers the old page so until it has restarted the
+  browser), means the supervisor is restarting or being switched by an update. An item that
+  cannot be shown for that reason is reported but not counted as failed: the item on screen
+  stays, and the loop tries again every 500 ms for up to 60 s (`PlaybackTimings.storeAwayMs`).
+  After that it fails as any other.
 - **The heartbeat.** `storagePersisted` is `true` (the supervisor's files cannot be evicted) and
   the version is `player-device/<release>` instead of `player-web/<release>`, which tells the
   two apart in `heartbeat_log`. Under the device's launcher (player updates, step 15) it is

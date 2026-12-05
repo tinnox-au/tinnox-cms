@@ -46,7 +46,9 @@ export type LocalFailure =
 
 /**
  * A call to the supervisor that failed. Its code is `storage_error` unless the caller names
- * another: to the player the supervisor is its storage.
+ * another: to the player the supervisor is its storage. No answer at all, or a 503 (a supervisor
+ * that is starting answers the old page so until the browser restart), is a supervisor away for
+ * a moment: `storeAway`.
  */
 export class LocalFault extends PlayerFault {
   readonly failure: LocalFailure;
@@ -56,7 +58,10 @@ export class LocalFault extends PlayerFault {
     message: string,
     options: { status?: number | null; cause?: unknown } = {},
   ) {
-    super('storage_error', message, options);
+    super('storage_error', message, {
+      ...options,
+      storeAway: failure === 'unreachable' || (failure === 'status' && options.status === 503),
+    });
     this.name = 'LocalFault';
     this.failure = failure;
   }

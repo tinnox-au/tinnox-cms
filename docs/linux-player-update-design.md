@@ -365,7 +365,7 @@ Not simulated: power, the card, systemd, the Pi's speed.
 | The API's pointer answer carries a `Date` that no cache rewrote | **Unverified**; the route does not exist (U10) |
 | A static host serves `Range`; a cloud key service offers Ed25519 | **Unverified** for any host or service named in U1 and U4 |
 | Step 14 gives the device its environment, time zone and update settings | **Unverified**; not built. The API origin is written into the bundle, so each environment needs its own release |
-| The old page keeps playing while its `/local/` calls fail for some seconds | **Unverified**; step 9's adapters were not read for it |
+| The old page keeps playing while its `/local/` calls fail for some seconds | It did not: an item that could not be read counted as failed, and a short playlist went `faulted` (cleared screen, `error` heartbeat, 30 s before a retry). Playback now keeps the item on screen while the supervisor is away (`PlaybackTimings.storeAwayMs`, 60 s); `device-update.process.test.ts` shows it on a laptop. The time on the Pi is **unverified** |
 | 100 s is enough for a healthy trial on the Pi, and the black time is under 30 s | **Unverified**; measured on the device |
 | A final write of the clock before the supervisor's own restarts | Not built (the supervisor README, "The clock"): after a switch the page's stored floor can be up to 15 minutes old. The updater's own time does not use it |
 
