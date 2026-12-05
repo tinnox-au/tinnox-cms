@@ -1,5 +1,7 @@
 # dependencies and build output
 node_modules/
+# Also without the slash: a link named node_modules (a worktree sharing another checkout) is not a directory.
+node_modules
 dist/
 dist-device/
 *.tsbuildinfo
