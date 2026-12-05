@@ -12,6 +12,7 @@ import { lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { KeySet } from '../update/keyset.ts';
 import {
+  errorCode,
   maxSignedFileBytes,
   readBoundedFile,
   readUnsignedRelease,
@@ -33,7 +34,6 @@ import {
   type TreeRefusal,
   type TreeResult,
 } from '../update/tree-check.ts';
-import { errorCode } from './disk.ts';
 
 export interface CheckContext {
   readonly releasesDir: string;
@@ -65,27 +65,46 @@ const refusal = (tree: Extract<TreeResult, { ok: false }>) =>
   tree.file === undefined ? { result: tree.reason } : { result: tree.reason, file: tree.file };
 
 /**
- * The refusals that, after a signature verified, are the release's own damage: its files, its
- * name, or a signed manifest this launcher cannot take (which never changes on this device).
- * The others (`io`, the product, environment and key limits, `requires_unmet`) may be the
- * device's: the key set held, the image's settings or its Node.
+ * Whose fault each refusal of the tree check is, once a signature has verified. `release`: its
+ * own damage (its files, its name, or a signed manifest this launcher cannot take, which never
+ * changes on this device), so the directory is moved to the trash. `device`: it may be the
+ * device's (a read that failed, the key set held, the image's settings or its Node), so the
+ * directory is kept. Every refusal is named: a new one does not compile until it is placed here.
+ * The refusals that only come before a signature are `device` like any other the release cannot
+ * answer for; checkRelease never asks for them (`signed` is false then).
  */
-const DAMAGE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
-  'size_mismatch',
-  'hash_mismatch',
-  'missing',
-  'unlisted',
-  'not_regular',
-  'name_mismatch',
-  'manifest',
-  'format_version',
-  'critical',
-  'min_sequence',
-  'state',
-  'requires',
-  'files',
-  'total_bytes',
-]);
+const FAULT: Readonly<Record<TreeRefusal, 'release' | 'device'>> = {
+  size_mismatch: 'release',
+  hash_mismatch: 'release',
+  missing: 'release',
+  unlisted: 'release',
+  not_regular: 'release',
+  name_mismatch: 'release',
+  manifest: 'release',
+  format_version: 'release',
+  critical: 'release',
+  min_sequence: 'release',
+  state: 'release',
+  requires: 'release',
+  files: 'release',
+  total_bytes: 'release',
+  io: 'device',
+  not_directory: 'device',
+  too_large: 'device',
+  framing: 'device',
+  envelope: 'device',
+  too_many_signatures: 'device',
+  duplicate_key_id: 'device',
+  signature: 'device',
+  key_revoked: 'device',
+  key_retired: 'device',
+  wrong_product: 'device',
+  wrong_environment: 'device',
+  key_product: 'device',
+  key_environment: 'device',
+  out_of_range: 'device',
+  requires_unmet: 'device',
+};
 
 /**
  * The manifest of a release whose only verified signatures are under revoked keys: read for its
@@ -157,7 +176,7 @@ export async function checkRelease(id: ReleaseId, context: CheckContext): Promis
       ...refusal(tree),
     };
   }
-  if (tree.signed && DAMAGE.has(tree.reason)) {
+  if (tree.signed && FAULT[tree.reason] === 'release') {
     return { facts: { check: 'damaged', manifest: null }, ...refusal(tree) };
   }
   return { facts: { check: 'unusable' }, ...refusal(tree) };

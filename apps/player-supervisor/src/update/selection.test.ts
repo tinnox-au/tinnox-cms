@@ -6,19 +6,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   countsOf,
+  DEVICE_FAULT,
   EMPTY_MARKS,
   EMPTY_SELECTION,
   FACTORY,
   factoryFallback,
   isBad,
+  isReleaseId,
   isResting,
   LIMITS,
   mergeMarks,
+  namedBy,
   releaseId,
   repairTarget,
+  sequenceOfId,
+  statesCompatible,
   type Baseline,
   type Child,
   type Decision,
+  type Ending,
   type LauncherEvent,
   type Marks,
   type ReleaseFacts,
@@ -30,7 +36,9 @@ import {
 import {
   BASELINE,
   codes,
+  DEVICE_ENDS,
   ended,
+  exited,
   factoryOk,
   key,
   ok,
@@ -53,7 +61,10 @@ const MARKS: Marks = { ...EMPTY_MARKS, level: 1 };
 const child = (release: ReleaseKey | null, judge: Child['judge'] = { kind: 'none' }): Child => ({
   release: releaseId(release),
   judge,
+  repair: false,
 });
+/** The factory release in repair mode. */
+const REPAIR_CHILD: Child = { release: FACTORY, judge: { kind: 'none' }, repair: true };
 const trialChild = (release: ReleaseKey): Child =>
   child(release, { kind: 'trial', rules: 'all', baseline: BASELINE });
 
@@ -193,7 +204,7 @@ describe('section 2: how the running release is chosen at start', () => {
   });
 
   it('the level never goes down: a fallback that writes a lower level keeps the higher one', () => {
-    // Review finding: C (writes 2) damaged, P (reads 1 and 2, writes 1) starts. Level-2 records
+    // C (writes 2) is damaged, and P (reads 1 and 2, writes 1) starts. Level-2 records
     // P does not rewrite are still on the disk, so the factory release (reads 1) must not open
     // them: once P gives way, it is repair mode, never a normal start.
     const facts = world(
@@ -354,7 +365,7 @@ describe('section 2: both generations lost', () => {
   });
 
   it('the marks keep the level: a lost selection does not start the factory release on state it cannot read', () => {
-    // Review finding (piece 2, decision 16): the level was lost with the selection.
+    // Without the level in the marks, it would be lost with the selection.
     const facts = world([R12, { check: 'damaged', manifest: null }]);
     const { decision } = run(facts, {
       selection: null,
@@ -421,7 +432,7 @@ describe('section 2: both generations lost', () => {
   });
 
   it('marks lost too: when the factory release could not read what the release writes, it runs as current, not as a trial', () => {
-    // Review finding: a power cut in that trial left the factory release in repair mode with
+    // As a trial, a power cut in it would leave the factory release in repair mode with
     // nothing to fetch.
     const facts = world([R13, ok(R13, { writes: 2, reads: [1, 2] })]);
     const { decision } = run(facts, { selection: null, marks: null, event: { kind: 'start' } });
@@ -460,10 +471,7 @@ describe('section 2: both generations lost', () => {
     const { decision } = run(facts, {
       selection: first.selection,
       marks: null,
-      event: ended({
-        release: releaseId(R13),
-        judge: { kind: 'trial', rules: 'state_and_reports', baseline: null },
-      }),
+      event: ended(child(R13, { kind: 'trial', rules: 'state_and_reports', baseline: null })),
     });
     expect(started(decision)).toEqual({ release: FACTORY, repair: false, judge: 'restored' });
     expect(decision.selection.pending).toEqual({ release: R13, reason: 'exited' });
@@ -477,7 +485,7 @@ describe('section 2: a release that keeps ending (demotion)', () => {
 
   it('three ends in a row, each within 10 minutes, demote the current release; nothing is marked bad', () => {
     const first = end(selection());
-    expect(first.selection.ends).toEqual({ release: releaseId(R12), count: 1 });
+    expect(first.selection.ends).toEqual({ release: releaseId(R12), count: 1, faults: 0 });
     expect(started(first).release).toBe(releaseId(R12));
     const second = end(first.selection);
     expect(second.selection.ends?.count).toBe(2);
@@ -589,6 +597,139 @@ describe('section 2: a release that keeps ending (demotion)', () => {
     expect(last?.writeMarks).toBe(true);
     expect(last?.trash).toEqual([releaseId(R12)]);
     expect(last && started(last).release).toBe(releaseId(R11));
+  });
+});
+
+describe("section 13: an end that is not the release's own exit never marks it bad", () => {
+  const facts = world([R12, ok(R12)], [R11, ok(R11)]);
+  /** One end of R12, within the window. */
+  const end = (sel: Selection, marks: Marks, ending: Ending): Decision =>
+    run(facts, { selection: sel, marks, event: ended(child(R12), { ranMs: 1_000, ending }) })
+      .decision;
+  /** R12 ends three times, as `endings` say: it is demoted and R11 runs. */
+  const demoteBy = (sel: Selection, marks: Marks, endings: readonly Ending[]): Decision => {
+    let decision: Decision | null = null;
+    for (const ending of endings) {
+      decision = end(decision?.selection ?? sel, decision?.marks ?? marks, ending);
+    }
+    if (decision === null) throw new Error('no end given');
+    expect(started(decision).release).toBe(releaseId(R11));
+    expect(decision.selection).toMatchObject({ current: R11, demoted: R12 });
+    return decision;
+  };
+  /** The next window: R11 asks for the demoted R12 again, and its trial is confirmed. */
+  const comeBack = (from: Decision): Decision => {
+    const asked = run(facts, {
+      selection: from.selection,
+      marks: from.marks,
+      event: ended(child(R11), { request: requestOf(R12) }),
+    }).decision;
+    expect(started(asked)).toEqual({ release: releaseId(R12), repair: false, judge: 'trial' });
+    const confirmed = run(facts, {
+      selection: asked.selection,
+      marks: asked.marks,
+      event: { kind: 'verdict', child: trialChild(R12), verdict: verdictOf(R12, 'confirmed') },
+    }).decision;
+    expect(confirmed.selection.current).toEqual(R12);
+    return confirmed;
+  };
+  const three = (ending: Ending): Ending[] => [ending, ending, ending];
+
+  it.each(DEVICE_ENDS.map((ending) => [ending.kind, ending] as const))(
+    'three ends by %s still demote, so the screen gets the release before, as a device fault',
+    (_, ending) => {
+      const first = end(selection(), MARKS, ending);
+      expect(first.selection.ends).toEqual({ release: releaseId(R12), count: 1, faults: 1 });
+      const demoted = demoteBy(selection(), MARKS, three(ending));
+      expect(demoted.selection.last).toEqual({
+        result: 'demoted',
+        sequence: 12,
+        reason: DEVICE_FAULT,
+      });
+      expect(demoted.events).toContainEqual({
+        code: 'release_demoted',
+        sequence: 12,
+        count: 1,
+        reason: DEVICE_FAULT,
+      });
+      expect(countsOf(demoted.selection, R12)).toMatchObject({ demotions: 0, deviceDemotions: 1 });
+      expect(demoted.marks.bad).toEqual([]);
+      expect(demoted.trash).toEqual([]);
+    },
+  );
+
+  it('one such end among the three is enough: the demotion is a device fault', () => {
+    for (const order of [
+      [{ kind: 'hung' }, exited, exited],
+      [exited, { kind: 'hung' }, exited],
+      [exited, exited, { kind: 'hung' }],
+    ] satisfies Ending[][]) {
+      const demoted = demoteBy(selection(), MARKS, order);
+      expect(countsOf(demoted.selection, R12)).toMatchObject({ demotions: 0, deviceDemotions: 1 });
+    }
+  });
+
+  it('a count started again holds no fault of the run before', () => {
+    const hung = end(selection(), MARKS, { kind: 'hung' });
+    const long = run(facts, {
+      selection: hung.selection,
+      marks: MARKS,
+      event: ended(child(R12), { ranMs: LIMITS.demoteWindowMs }),
+    }).decision;
+    expect(long.selection.ends).toBeNull();
+    const demoted = demoteBy(long.selection, MARKS, three(exited));
+    expect(countsOf(demoted.selection, R12)).toMatchObject({ demotions: 1, deviceDemotions: 0 });
+  });
+
+  it('however often the device demotes it, the release is never marked bad and comes back', () => {
+    let state = demoteBy(selection(), MARKS, three({ kind: 'hung' }));
+    for (let round = 2; round <= 4; round += 1) {
+      state = comeBack(state);
+      state = demoteBy(state.selection, state.marks, three({ kind: 'not_started' }));
+      expect(countsOf(state.selection, R12)).toMatchObject({
+        demotions: 0,
+        deviceDemotions: round,
+      });
+      expect(state.marks.bad).toEqual([]);
+      expect(state.trash).toEqual([]);
+    }
+  });
+
+  it('only demotions made of exits count toward the second one that marks bad', () => {
+    // One demotion by its own exits, then one by the device: still not bad.
+    let state = demoteBy(selection(), MARKS, three(exited));
+    expect(countsOf(state.selection, R12)).toMatchObject({ demotions: 1, deviceDemotions: 0 });
+    state = comeBack(state);
+    state = demoteBy(state.selection, state.marks, three({ kind: 'killed', signal: 'SIGKILL' }));
+    expect(countsOf(state.selection, R12)).toMatchObject({ demotions: 1, deviceDemotions: 1 });
+    expect(state.marks.bad).toEqual([]);
+    // The second demotion by its own exits marks it bad.
+    state = comeBack(state);
+    let last: Decision | null = null;
+    for (let i = 0; i < 3; i += 1) {
+      last = end(last?.selection ?? state.selection, last?.marks ?? state.marks, exited);
+    }
+    expect(last?.marks.bad).toEqual([R12]);
+    expect(last?.trash).toEqual([releaseId(R12)]);
+  });
+
+  it('a held demotion keeps its faults, and a fault seen while it is held is written once', () => {
+    // Only the factory release is behind R12, and it cannot read level 2: the demotion is held.
+    const alone = world([R12, ok(R12, { reads: [2], writes: 2 })]);
+    const marks: Marks = { ...EMPTY_MARKS, level: 2 };
+    let sel = selection({ previous: null, level: 2 });
+    const endOf = (ending: Ending): Decision =>
+      run(alone, { selection: sel, marks, event: ended(child(R12), { ranMs: 500, ending }) })
+        .decision;
+    for (let i = 0; i < 3; i += 1) sel = endOf(exited).selection;
+    expect(sel.ends).toEqual({ release: releaseId(R12), count: 3, faults: 0 });
+    const hung = endOf({ kind: 'hung' });
+    expect(codes(hung)).toContain('demotion_held');
+    expect(hung.selection.ends).toEqual({ release: releaseId(R12), count: 3, faults: 1 });
+    sel = hung.selection;
+    for (let i = 0; i < 4; i += 1) sel = endOf({ kind: 'hung' }).selection;
+    expect(sel.ends).toEqual({ release: releaseId(R12), count: 3, faults: 3 });
+    expect(endOf({ kind: 'hung' }).writeSelection).toBe(false);
   });
 });
 
@@ -776,6 +917,34 @@ describe('step S2: the checks of a request', () => {
     expect(decision.selection.trial?.baseline).toEqual(baseline);
   });
 
+  it('a baseline with none of the fields of today starts the trial all the same', () => {
+    // A later supervisor records what it likes: the launcher decides nothing on it.
+    const baseline: Baseline = { version: 2, paired: { id: 'display-1' }, pages: [] };
+    const decision = ask(R13, {});
+    const later = run(facts, {
+      selection: selection(),
+      marks: EMPTY_MARKS,
+      event: ended(child(R12), { request: requestOf(R13, baseline) }),
+    }).decision;
+    expect(started(later)).toEqual(started(decision));
+    expect(later.selection.trial?.baseline).toEqual(baseline);
+  });
+
+  it('a request for the release that runs in place of the current one is refused, not tried against itself', () => {
+    // R12 could not be checked, so R11 runs as the fallback, and asks for R11.
+    const fallback = world([R12, { check: 'unusable' }], [R11, ok(R11)]);
+    const decision = ask(R11, { facts: fallback, running: child(R11), marks: MARKS });
+    expect(decision.selection.trial).toBeNull();
+    expect(decision.selection.last).toEqual({
+      result: 'rejected',
+      sequence: 11,
+      reason: 'already_current',
+    });
+    expect(started(decision)).toEqual({ release: releaseId(R11), repair: false, judge: 'none' });
+    expect(decision.selection).toMatchObject({ current: R12, previous: R11 });
+    expect(decision.trash).toEqual([]);
+  });
+
   const refusals: Array<{
     why: string;
     release: ReleaseKey;
@@ -813,7 +982,9 @@ describe('step S2: the checks of a request', () => {
       release: R13,
       reason: 'resting',
       trash: false,
-      selection: selection({ counts: [{ release: R13, deferrals: 10, stops: 0, demotions: 0 }] }),
+      selection: selection({
+        counts: [{ release: R13, deferrals: 10, stops: 0, demotions: 0, deviceDemotions: 0 }],
+      }),
     },
     {
       why: 'a damaged release',
@@ -992,6 +1163,11 @@ describe('section 7.2: how a trial ends', () => {
     },
     { ending: 'the new supervisor exits', event: ended(trialChild(R13)), reason: 'exited' },
     {
+      ending: 'the new supervisor is killed by a signal the launcher did not send',
+      event: ended(trialChild(R13), { ending: { kind: 'killed', signal: 'SIGKILL' } }),
+      reason: 'killed',
+    },
+    {
       ending: 'the new supervisor hangs',
       event: ended(trialChild(R13), { ending: { kind: 'hung' } }),
       reason: 'hung',
@@ -1061,7 +1237,7 @@ describe('section 7.2: how a trial ends', () => {
       expect(decision.selection.pending).toBeNull();
       expect(decision.selection.last).toEqual({ result: 'environment', sequence: 13, reason });
       expect(decision.selection.counts).toEqual([
-        { release: R13, deferrals: 1, stops: 0, demotions: 0 },
+        { release: R13, deferrals: 1, stops: 0, demotions: 0, deviceDemotions: 0 },
       ]);
     });
 
@@ -1070,6 +1246,38 @@ describe('section 7.2: how a trial ends', () => {
       expect(started(decision).judge).toBe('restored');
       expect(decision.selection.pending).toEqual({ release: R13, reason });
     });
+  });
+
+  it('a trial whose supervisor could not be started at all is a deferral: nothing of it ran', () => {
+    const decision = on(ended(trialChild(R13), { ending: { kind: 'not_started' } }));
+    expect(started(decision)).toEqual({ release: releaseId(R12), repair: false, judge: 'none' });
+    expect(decision.selection).toMatchObject({ trial: null, pending: null });
+    expect(decision.selection.last).toEqual({
+      result: 'environment',
+      sequence: 13,
+      reason: 'not_started',
+    });
+    expect(countsOf(decision.selection, R13).deferrals).toBe(1);
+    expect(decision.writeMarks).toBe(false);
+    expect(decision.trash).toEqual([]);
+  });
+
+  it('a release marked bad is not kept as the previous one: its directory goes', () => {
+    // The display was pinned back: R12 ran and asked for R11, the release before it.
+    const pinnedBack = selection({ trial: { ...trialOf(R11), minSequence: 11 } });
+    const failed = on(ended(trialChild(R11)), pinnedBack);
+    expect(failed.selection).toMatchObject({ previous: R11, pending: { release: R11 } });
+    const healthy = on(
+      {
+        kind: 'verdict',
+        child: child(R12, { kind: 'restored' }),
+        verdict: verdictOf(R12, 'confirmed'),
+      },
+      failed.selection,
+    );
+    expect(healthy.marks.bad).toEqual([R11]);
+    expect(healthy.selection).toMatchObject({ current: R12, previous: null });
+    expect(healthy.trash).toEqual([releaseId(R11)]);
   });
 
   it('only rule 3 missing (inconclusive): rolled back, a deferral, nothing pending', () => {
@@ -1082,7 +1290,7 @@ describe('section 7.2: how a trial ends', () => {
     expect(decision.selection.pending).toBeNull();
     expect(decision.selection.last).toEqual({ result: 'inconclusive', sequence: 13, reason: null });
     expect(decision.selection.counts).toEqual([
-      { release: R13, deferrals: 1, stops: 0, demotions: 0 },
+      { release: R13, deferrals: 1, stops: 0, demotions: 0, deviceDemotions: 0 },
     ]);
   });
 
@@ -1094,13 +1302,13 @@ describe('section 7.2: how a trial ends', () => {
   });
 
   it('SIGTERM in a trial is a deferral, and never marks the release bad', () => {
-    // Amendment of section 13: a UPS or a site's power schedule stops the device in a trial too.
+    // Design section 13: a UPS or a site's power schedule stops the device in a trial too.
     const first = on({ kind: 'stop', child: trialChild(R13) });
     expect(first.action).toEqual({ kind: 'exit' });
     expect(first.selection.trial).toBeNull();
     expect(first.selection.last).toEqual({ result: 'stopped', sequence: 13, reason: null });
     expect(first.selection.counts).toEqual([
-      { release: R13, deferrals: 1, stops: 1, demotions: 0 },
+      { release: R13, deferrals: 1, stops: 1, demotions: 0, deviceDemotions: 0 },
     ]);
     expect(first.writeMarks).toBe(false);
     let sel = first.selection;
@@ -1181,10 +1389,9 @@ describe('section 7.2: how a trial ends', () => {
 });
 
 // -------------------------------------------------------------------------------------------
-// The findings of the two reviews of pieces 1 to 3, each as the reviewers ran it against decide()
-// (design section 13, the amendments of 4 December 2026).
+// The rules of design section 13, each on the state a device can reach.
 
-describe('review: a revocation does not strand the release that replaces it', () => {
+describe('a revocation does not strand the release that replaces it', () => {
   const C = key(20);
   const P = key(19);
   const R = key(30);
@@ -1240,7 +1447,7 @@ describe('review: a revocation does not strand the release that replaces it', ()
   });
 });
 
-describe('review: no dead end in repair mode', () => {
+describe('no dead end in repair mode', () => {
   it('a demotion whose next start would be repair mode is held: the release goes on running', () => {
     const T3 = key(23);
     const T4 = key(24);
@@ -1278,12 +1485,7 @@ describe('review: no dead end in repair mode', () => {
     const { decision } = run(facts, {
       selection: sel,
       marks: { ...EMPTY_MARKS, level: 2 },
-      event: ended(
-        { release: FACTORY, judge: { kind: 'none' }, repair: true },
-        {
-          request: requestOf(D),
-        },
-      ),
+      event: ended(REPAIR_CHILD, { request: requestOf(D) }),
     });
     expect(started(decision)).toEqual({ release: releaseId(D), repair: false, judge: 'none' });
     expect(decision.selection).toMatchObject({ current: D, demoted: null, trial: null });
@@ -1302,12 +1504,7 @@ describe('review: no dead end in repair mode', () => {
     const repairing = run(facts, {
       selection: sel,
       marks,
-      event: ended(
-        { release: FACTORY, judge: { kind: 'none' }, repair: true },
-        {
-          request: requestOf(R13),
-        },
-      ),
+      event: ended(REPAIR_CHILD, { request: requestOf(R13) }),
     }).decision;
     expect(started(repairing)).toEqual({ release: releaseId(R13), repair: false, judge: 'none' });
     expect(repairing.selection).toMatchObject({ current: R13, currentDamaged: false });
@@ -1343,7 +1540,7 @@ describe('review: no dead end in repair mode', () => {
   });
 });
 
-describe('review: a refused request is an end, and an unchanged selection is not written', () => {
+describe('a refused request is an end, and an unchanged selection is not written', () => {
   it('a supervisor that asks for its own release at every start is demoted', () => {
     const facts = world([R12, ok(R12)], [R11, ok(R11)]);
     let sel = selection();
@@ -1367,7 +1564,7 @@ describe('review: a refused request is an end, and an unchanged selection is not
     const sel = selection({
       previous: null,
       level: 2,
-      ends: { release: releaseId(R12), count: 3 },
+      ends: { release: releaseId(R12), count: 3, faults: 0 },
       last: { result: 'rejected', sequence: 12, reason: 'already_current' },
     });
     const { decision } = run(facts, {
@@ -1420,5 +1617,44 @@ describe('mergeMarks', () => {
     expect(merged.confirmed.map((m) => m.release)).toEqual([R11, R12]);
     expect(merged.bad).toEqual([R10, R13]);
     expect(mergeMarks(merged, merged)).toEqual(merged);
+  });
+});
+
+describe('the rules the other frozen files take from the selection', () => {
+  it('the state rule holds both ways (section 7.3)', () => {
+    const one = { reads: [1], writes: 1 };
+    const both = { reads: [1, 2], writes: 1 };
+    const two = { reads: [1, 2], writes: 2 };
+    expect(statesCompatible(one, both)).toBe(true);
+    expect(statesCompatible(both, two)).toBe(true);
+    // `one` cannot read level 2, so `two` may not replace it.
+    expect(statesCompatible(one, two)).toBe(false);
+    expect(statesCompatible(two, one)).toBe(false);
+  });
+
+  it('a release is named `<sequence>-<hash12>`, and only such a name or `factory` is an id', () => {
+    const id = releaseId(R12);
+    expect(id).toBe(`12-${R12.manifestHash.slice(0, 12)}`);
+    expect(sequenceOfId(id)).toBe(12);
+    expect(releaseId(null)).toBe(FACTORY);
+    expect(isReleaseId(id)).toBe(true);
+    expect(isReleaseId(FACTORY)).toBe(true);
+    for (const name of ['', '../x', '.trash-12', '012-0123456789ab', '12-0123456789AB', `${id}0`]) {
+      expect(isReleaseId(name)).toBe(false);
+      expect(sequenceOfId(name)).toBeNull();
+    }
+  });
+
+  it('a selection names every release with a role, but not a damaged current one', () => {
+    const sel = selection({
+      current: R12,
+      previous: R11,
+      demoted: R10,
+      trial: trialOf(R13),
+      pending: { release: R14, reason: 'exited' },
+    });
+    expect(namedBy(sel)).toEqual(new Set([R12, R11, R10, R13, R14].map((k) => releaseId(k))));
+    expect(namedBy({ ...sel, currentDamaged: true }).has(releaseId(R12))).toBe(false);
+    expect(namedBy(EMPTY_SELECTION)).toEqual(new Set());
   });
 });

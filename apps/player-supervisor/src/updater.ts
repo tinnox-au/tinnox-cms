@@ -45,7 +45,8 @@ import {
   RETRY_MAX_MS,
   RUNNING_STATE,
 } from './update/download.ts';
-import { systemClock, type UpdateClock } from './update/http.ts';
+import { readTrialBaseline, type TrialBaseline } from './update/baseline.ts';
+import { systemClock, type UpdateClock } from './update/clock.ts';
 import { writeRequest, writeVerdict } from './update/notes.ts';
 import { KEYSET_FILE, loadTrust, TRIAL_LIMITS } from './update/keyset.ts';
 import { fetchPointer, type PointerResult } from './update/pointer.ts';
@@ -72,7 +73,6 @@ import {
   FACTORY,
   repairTarget,
   sameKey,
-  type Baseline,
   type LastResult,
   type ReleaseKey,
   type Selection,
@@ -339,9 +339,9 @@ export type Recorder = (event: string, fields?: LogFields) => void;
  * The request's baseline of a trial, from the selection the launcher wrote (it is not in the
  * environment). Null when the trial has none (the lost-marks case) or the selection cannot be read.
  */
-export async function trialBaseline(updateDir: string): Promise<Baseline | null> {
+export async function trialBaseline(updateDir: string): Promise<TrialBaseline | null> {
   try {
-    return (await readSelection(updateDir)).selection?.trial?.baseline ?? null;
+    return readTrialBaseline((await readSelection(updateDir)).selection?.trial?.baseline ?? null);
   } catch {
     return null;
   }
@@ -357,7 +357,7 @@ export async function settleCopyAtStart(parts: {
   readonly stateDir: string;
   readonly store: FileStateStore;
   readonly record: Recorder;
-}): Promise<Baseline | null> {
+}): Promise<TrialBaseline | null> {
   const { settings } = parts;
   const selection = await selectionOrNull(settings.updateDir);
   const last = selection?.last ?? null;
@@ -418,7 +418,7 @@ export async function restartForJudge(
 
 export interface JudgeParts {
   readonly settings: UpdateSettings;
-  readonly baseline: Baseline | null;
+  readonly baseline: TrialBaseline | null;
   readonly store: FileStateStore;
   readonly unreadable: readonly string[];
   readonly releaseDir: string;
@@ -538,6 +538,7 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
   schedule = new UpdateSchedule({
     ...(test === null ? {} : { times: test.times, systemZone: () => test.zone }),
     updateDir: settings.updateDir,
+    clock: downloader.clock,
     check: async () => {
       const result = await downloader.check();
       if (result.kind !== 'failed' && result.time !== null) pointerTime = result.time;
@@ -583,7 +584,7 @@ export const HOLDING_PAGE =
  * level only and starts the release as current (design 13), never as a trial, so these facts are
  * read by no one: no store was opened.
  */
-export const REPAIR_BASELINE: Baseline = {
+export const REPAIR_BASELINE: TrialBaseline = {
   registration: { stored: false, id: null },
   publication: { stored: false },
   alive: 'silent',

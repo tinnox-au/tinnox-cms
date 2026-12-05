@@ -13,10 +13,10 @@
 // note names it in `critical` (as a manifest does, design 3.1), which refuses the note.
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
+import { errorCode, isPlainObject, type JsonObject } from './release.ts';
 import {
   encodeRecordFile,
   isCode,
-  isPlainObject,
   readBaseline,
   readGeneration,
   readKey,
@@ -39,7 +39,7 @@ const VERDICT_FIELDS = ['critical', 'release', 'result', 'reason'];
 const CRITICAL_MAX = 16;
 
 /** False when `critical` is missing, malformed or names a field this reader does not know. */
-function criticalUnderstood(value: Record<string, unknown>, known: readonly string[]): boolean {
+function criticalUnderstood(value: JsonObject, known: readonly string[]): boolean {
   const { critical } = value;
   return (
     Array.isArray(critical) &&
@@ -118,9 +118,10 @@ export const readVerdict = (dir: string): Promise<NoteRead<Verdict>> =>
   readNote(join(dir, VERDICT_FILE), VERDICT_FORMAT, VERDICT_MAX_BYTES, readVerdictBody);
 
 /**
- * Removes one note, or both, and syncs the directory. A missing note is no error. Never throws:
- * it returns the error codes of what failed (empty when nothing did), for the launcher to log. A
- * note that stays is read again as what it is: a directory in its place is `unreadable`.
+ * Removes one note, or both, and syncs the directory. A missing note is no error, and a directory
+ * in a note's place is removed like a note. Never throws: it returns the error codes of what
+ * failed (empty when nothing did), for the launcher to log. A note that stays is read again as
+ * what it is.
  */
 export async function removeNotes(
   dir: string,
@@ -134,10 +135,9 @@ export async function removeNotes(
       failed.push(errorCode(error) ?? 'unknown');
     }
   };
-  for (const name of names) await attempt(() => rm(join(dir, name), { force: true }));
+  for (const name of names) {
+    await attempt(() => rm(join(dir, name), { recursive: true, force: true }));
+  }
   await attempt(() => syncDirectory(dir));
   return failed;
 }
-
-const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;

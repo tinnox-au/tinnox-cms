@@ -45,13 +45,13 @@ import {
   installRelease,
   PART_SUFFIX,
   SYNCED_SUFFIX,
-  updatePaths,
   type InstallResult,
 } from './stage.ts';
 import {
   cleanup,
   decideOn,
   makeDevice,
+  pathsUnder,
   sourceOf,
   type Device,
   type SourceLog,
@@ -92,7 +92,7 @@ async function whole(dev: Device, root: string, id: string): Promise<boolean> {
 
 /** The offset a resumed stage must continue each part from: its recorded length, or 0. */
 async function resumeOffsets(dev: Device, root: string): Promise<Map<string, number>> {
-  const dir = downloadDirOf(updatePaths(root), dev.next.release.manifestHash);
+  const dir = downloadDirOf(pathsUnder(root), dev.next.release.manifestHash);
   const offsets = new Map<string, number>();
   for (const file of dev.next.release.manifest.files) {
     const part = join(dir, `${file.sha256}${PART_SUFFIX}`);
@@ -108,7 +108,7 @@ async function resumeOffsets(dev: Device, root: string): Promise<Map<string, num
 
 /** The finished downloads on a disk: their names, when the size is right. */
 async function finishedOn(dev: Device, root: string): Promise<Set<string>> {
-  const dir = downloadDirOf(updatePaths(root), dev.next.release.manifestHash);
+  const dir = downloadDirOf(pathsUnder(root), dev.next.release.manifestHash);
   const finished = new Set<string>();
   for (const file of dev.next.release.manifest.files) {
     const path = join(dir, file.sha256);
@@ -271,7 +271,7 @@ async function checkCut(
   const offsets = await resumeOffsets(dev, root);
   const finished = await finishedOn(dev, root);
   const log: SourceLog = { requests: [] };
-  const paths = updatePaths(root);
+  const paths = pathsUnder(root);
   const resumed = await installRelease(
     {
       fs: unsynced,
@@ -410,8 +410,8 @@ describe('a power cut in S1 to S6, each file old or new', () => {
         dev.dataRoot,
         {
           kind: 'ended',
-          child: { release: dev.old.id, judge: { kind: 'none' } },
-          ending: { kind: 'exited', code: 0, signal: null },
+          child: { release: dev.old.id, repair: false, judge: { kind: 'none' } },
+          ending: { kind: 'exited', code: 0 },
           ranMs: 3_600_000,
           request: { kind: 'note', note: request },
         },
@@ -423,6 +423,7 @@ describe('a power cut in S1 to S6, each file old or new', () => {
     marks1 = s2.marks;
     const trialChild = {
       release: dev.next.id,
+      repair: false,
       judge: s2.action.kind === 'start' ? s2.action.plan.judge : { kind: 'none' as const },
     };
     // S5: confirmed.
@@ -469,7 +470,7 @@ describe('a power cut in S1 to S6, each file old or new', () => {
         dev.dataRoot,
         {
           kind: 'verdict',
-          child: { release: dev.old.id, judge: { kind: 'restored' } },
+          child: { release: dev.old.id, repair: false, judge: { kind: 'restored' } },
           verdict: {
             kind: 'note',
             note: { release: dev.old.key, result: 'confirmed', reason: null },

@@ -17,6 +17,7 @@ export * from './manifest.ts';
 export * from './playlist.ts';
 export * from './capability.ts';
 export * from './player.ts';
+export * from './player-update.ts';
 export * from './status.ts';
 export * from './push.ts';
 export * from './overview.ts';

@@ -4,11 +4,8 @@
 import { randomBytes } from 'node:crypto';
 import { chmod, lstat, mkdir, readdir, readFile, rename, rmdir, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { errorCode } from '../update/release.ts';
 import { syncDirectory } from '../update/selection-files.ts';
-
-/** The system error code of an error (ENOENT, EACCES), or null. */
-export const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;
 
 // ---------------------------------------------------------------------------------------------
 // The mount check (design section 2, step 1; section 12).

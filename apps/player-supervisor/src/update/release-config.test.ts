@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { baseOf } from './http.ts';
 import {
   fileBaseOf,
   readReleaseConfig,
@@ -18,9 +17,8 @@ describe('fileBaseOf', () => {
     ['http://127.0.0.1:9000/host', 'http://127.0.0.1:9000/host'],
     ['http://localhost:9000', 'http://localhost:9000'],
     ['http://[::1]:9000', 'http://[::1]:9000'],
-  ])('takes %s as %s, as the download does', (value, base) => {
+  ])('takes %s as %s', (value, base) => {
     expect(fileBaseOf(value)).toBe(base);
-    expect(baseOf(value)).toBe(base);
   });
 
   it.each([

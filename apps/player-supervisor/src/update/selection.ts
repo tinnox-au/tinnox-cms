@@ -20,15 +20,18 @@
 // against the release's own verified facts, the marks and the counts; a verdict counts only when
 // it names the child the launcher is judging.
 //
-// Two rules hold over every path (design section 13, the amendments of 4 December 2026): no
-// state the device can reach leaves it without a release it will start, and no fault of the
-// device marks a good release bad or deletes it. So a release is moved to the trash only for
-// damage to its own files or signed manifest; a check that fails for the device's reasons (a
-// read, the key set, the requirements) skips it and keeps it. The stored-state level never goes
-// down. And a demotion that would leave only repair mode is held.
+// Two rules hold over every path (design section 13): no state the device can reach leaves it
+// without a release it will start, and no fault of the device marks a good release bad or deletes
+// it. So a release is moved to the trash only for damage to its own files or signed manifest; a
+// check that fails for the device's reasons (a read, the key set, the requirements) skips it and
+// keeps it. The stored-state level never goes down. A demotion that would leave only repair mode
+// is held. And an end that was not the release's own exit (a hang, a kill, a start that failed)
+// counts toward a demotion but never toward a bad mark.
 //
 // This file is frozen into the device image with the launcher (design section 11): it imports
-// nothing, and every rule in it is one a release cannot change.
+// nothing, and every rule in it is one a release cannot change. The rules other frozen files need
+// (a release directory's name, the state levels of section 7.3, the directories a selection
+// names) are here and nowhere else.
 
 /** The release the image was built with (`/opt/tinnox/factory/`): the last fallback. */
 export const FACTORY = 'factory';
@@ -59,39 +62,35 @@ export function sequenceOfId(id: string): number | null {
   return match === null ? null : Number(match[1]);
 }
 
+/** True when `id` is FACTORY or has the form of a release directory's name. */
+export const isReleaseId = (id: string): boolean => id === FACTORY || sequenceOfId(id) !== null;
+
 export const sameKey = (a: ReleaseKey | null, b: ReleaseKey | null): boolean =>
   a === null || b === null
     ? a === b
     : a.sequence === b.sequence && a.manifestHash === b.manifestHash;
 
 // ---------------------------------------------------------------------------------------------
-// The limits. The design's values; the process tests shorten them.
+// The limits a decision reads. The design's values; the process tests shorten the window. The
+// launcher's own times (the trial's limits, the hang, the backoff) are not here: keyset.ts and
+// src/launcher/config.ts.
 
 export interface Limits {
-  /** The trial's rules 1 and 2 must hold within this of the supervisor's start (section 7.1). */
-  readonly healthyWithinMs: number;
-  /** The launcher's fixed limit on a verdict (section 7.2). */
-  readonly verdictLimitMs: number;
   /** An end within this of its start counts towards demotion (section 2). */
   readonly demoteWindowMs: number;
   /** Ends in a row, each within the window, that demote the release that ran. */
   readonly endsBeforeDemotion: number;
   /** After this many deferrals a release rests until another target is asked for. */
   readonly deferralsBeforeRest: number;
-  /** The demotions that mark a release bad (section 2). */
+  /** The demotions, each made of exits alone, that mark a release bad (section 2). */
   readonly demotionsBeforeBad: number;
-  /** How often a write that must not be lost (after a healthy trial) is tried again. */
-  readonly writeRetryMs: number;
 }
 
 export const LIMITS: Limits = {
-  healthyWithinMs: 100_000,
-  verdictLimitMs: 120_000,
   demoteWindowMs: 10 * 60_000,
   endsBeforeDemotion: 3,
   deferralsBeforeRest: 10,
   demotionsBeforeBad: 2,
-  writeRetryMs: 10_000,
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -99,19 +98,13 @@ export const LIMITS: Limits = {
 
 /**
  * What the old supervisor recorded before a switch (step S1), for the new supervisor's rule 1
- * and its table of healthy states (section 7.1). The launcher checks the fields it names and
- * keeps the object as it was given, other fields included, so a later supervisor can add a fact
- * without a new launcher. It never decides anything on it.
+ * and its table of healthy states (section 7.1). The launcher decides nothing on it, so it checks
+ * nothing in it: any JSON object is kept as it was given and handed to the trial in the selection.
+ * Its fields are the supervisor's own, and the supervisor that reads them checks them; a later
+ * supervisor can change them without a new launcher. Its size is held by the request that
+ * carries it (notes.ts).
  */
-export interface Baseline {
-  readonly registration: { readonly stored: boolean; readonly id: string | null };
-  readonly publication: { readonly stored: boolean };
-  /** The page's last alive state, or `silent`; not interpreted by the launcher. */
-  readonly alive: string;
-  /** The names of the stored records the old supervisor could not read. */
-  readonly unreadable: readonly string[];
-  readonly [field: string]: unknown;
-}
+export type Baseline = Readonly<Record<string, unknown>>;
 
 /**
  * How a trial is judged: on every rule of section 7.1, or on rules 1 and 2 only (the trial of the
@@ -131,12 +124,12 @@ export interface Trial {
 
 /**
  * A trial that clearly failed and was rolled back. It is marked bad only once the restored
- * release has passed rules 1 and 2 in its own 100 s; otherwise it was the device (`environment`),
- * a deferral (section 7.2).
+ * release has passed rules 1 and 2 in its own healthy window (100 s by design); otherwise it was
+ * the device (`environment`), a deferral (section 7.2).
  */
 export interface Pending {
   readonly release: ReleaseKey;
-  /** `exited`, `hung`, `no_verdict`, or the code of a `failed` verdict. */
+  /** `exited`, `killed`, `hung`, `no_verdict`, or the code of a `failed` verdict. */
   readonly reason: string;
 }
 
@@ -146,8 +139,17 @@ export interface ReleaseCounts {
   readonly deferrals: number;
   /** Trials in which the launcher got SIGTERM; each is a deferral too, never a mark. */
   readonly stops: number;
-  /** Times the release was demoted for ending again and again. Never reset. */
+  /**
+   * Times the release was demoted for ending again and again, every end its own exit. The
+   * second marks it bad (demotionsBeforeBad). Never reset.
+   */
   readonly demotions: number;
+  /**
+   * Times it was demoted when one of the ends counted was not its own exit: a hang, a kill by a
+   * signal the launcher did not send, a start that failed. A fault of the device, so it never
+   * leads to a bad mark. Never reset.
+   */
+  readonly deviceDemotions: number;
 }
 
 /** The last result, for the supervisor's status and the heartbeat's version string (7.4). */
@@ -164,9 +166,15 @@ export type ResultCode =
 export interface LastResult {
   readonly result: ResultCode;
   readonly sequence: number;
-  /** A short code: why a trial failed or a request was refused. */
+  /**
+   * A short code: why a trial failed or a request was refused; DEVICE_FAULT for a demotion that
+   * does not count toward a bad mark.
+   */
   readonly reason: string | null;
 }
+
+/** The reason of a demotion whose ends were not all the release's own exits. */
+export const DEVICE_FAULT = 'device_fault';
 
 export interface Selection {
   /** The target: the release to run. Null is the factory release. */
@@ -192,8 +200,16 @@ export interface Selection {
    * unknown.
    */
   readonly level: number | null;
-  /** Ends in a row within the demotion window, of the release named. */
-  readonly ends: { readonly release: ReleaseId; readonly count: number } | null;
+  /**
+   * Ends in a row within the demotion window, of the release named. `faults` is how many of
+   * them were not the release's own exit (Ending): one is enough to make the demotion they lead
+   * to a device-fault demotion.
+   */
+  readonly ends: {
+    readonly release: ReleaseId;
+    readonly count: number;
+    readonly faults: number;
+  } | null;
   readonly counts: readonly ReleaseCounts[];
   readonly last: LastResult | null;
 }
@@ -264,12 +280,18 @@ export type NoteRead<T> =
 // ---------------------------------------------------------------------------------------------
 // The facts of a release, from release.ts.
 
+/** The stored-state level a release writes and the levels it reads (section 7.3). */
+export interface StateLevels {
+  readonly reads: readonly number[];
+  readonly writes: number;
+}
+
 /** The fields of a verified manifest that a decision uses. */
 export interface ManifestFacts {
   readonly sequence: number;
   readonly manifestHash: string;
   readonly minSequence: number;
-  readonly state: { readonly reads: readonly number[]; readonly writes: number };
+  readonly state: StateLevels;
 }
 
 /**
@@ -312,12 +334,22 @@ export interface Child {
   readonly release: ReleaseId;
   readonly judge: Judge;
   /** Started in repair mode (StartPlan). */
-  readonly repair?: boolean;
+  readonly repair: boolean;
 }
 
+/**
+ * How a child ended on its own account. Only `exited` is the release's own doing. The other
+ * three may be the device's (a card that stalls, memory that ran out), so they count toward a
+ * demotion, which gives the screen another release, and never toward a bad mark.
+ */
 export type Ending =
-  | { readonly kind: 'exited'; readonly code: number | null; readonly signal: string | null }
-  /** No answer from `GET /local/health` for 60 s; the launcher killed it. */
+  /** It ran and exited with a code. */
+  | { readonly kind: 'exited'; readonly code: number }
+  /** A signal the launcher did not send ended it: the kernel's out-of-memory kill, a person. */
+  | { readonly kind: 'killed'; readonly signal: string }
+  /** No process could be started for it at all. */
+  | { readonly kind: 'not_started' }
+  /** No answer from `GET /local/health` for the hang time; the launcher killed it. */
   | { readonly kind: 'hung' };
 
 export type LauncherEvent =
@@ -382,7 +414,7 @@ export type Action =
 export type IfWriteFails =
   /** Carry on with `action`: the files on the disk say what the next start does. */
   | { readonly kind: 'proceed' }
-  /** Keep the child running and write again every `writeRetryMs` (after a healthy trial). */
+  /** Keep the child running and write again every little while (after a healthy trial). */
   | { readonly kind: 'retry' }
   /** Do this instead, with the files as they were: no trial starts without its selection. */
   | { readonly kind: 'instead'; readonly action: Action };
@@ -455,6 +487,7 @@ export const countsOf = (selection: Selection, key: ReleaseKey): ReleaseCounts =
     deferrals: 0,
     stops: 0,
     demotions: 0,
+    deviceDemotions: 0,
   };
 
 /**
@@ -481,6 +514,29 @@ export const higherLevel = (a: number | null, b: number | null): number | null =
 /** True when a release that reads `reads` cannot open state of `level` (section 7.3). */
 const cannotRead = (manifest: ManifestFacts | null, level: number | null): boolean =>
   level !== null && (manifest === null || !manifest.state.reads.includes(level));
+
+/**
+ * Section 7.3: `next` may replace `current` when each can read what the other writes, so a
+ * rollback from `next` to `current` never leaves state that `current` cannot read.
+ */
+export const statesCompatible = (current: StateLevels, next: StateLevels): boolean =>
+  current.reads.includes(next.writes) && next.reads.includes(current.writes);
+
+/**
+ * The release directories a selection names, which stay installed: the current release, the
+ * previous one, the demoted one, a trial and a release waiting on a restored release's verdict.
+ * Not a damaged current release: it stays the target, and its tree is fetched again.
+ */
+export function namedBy(selection: Selection): Set<ReleaseId> {
+  const keys = [
+    selection.currentDamaged ? null : selection.current,
+    selection.previous,
+    selection.demoted,
+    selection.trial?.release ?? null,
+    selection.pending?.release ?? null,
+  ];
+  return new Set(keys.filter((key) => key !== null).map((key) => releaseId(key)));
+}
 
 const byKey = (a: ReleaseKey, b: ReleaseKey): number =>
   a.sequence - b.sequence ||
@@ -608,7 +664,11 @@ class Draft {
   setCounts(key: ReleaseKey, change: (counts: ReleaseCounts) => ReleaseCounts): ReleaseCounts {
     const next = change(countsOf(this.sel, key));
     const others = this.sel.counts.filter((c) => !sameKey(c.release, key));
-    const zero = next.deferrals === 0 && next.stops === 0 && next.demotions === 0;
+    const zero =
+      next.deferrals === 0 &&
+      next.stops === 0 &&
+      next.demotions === 0 &&
+      next.deviceDemotions === 0;
     this.set(
       'counts',
       keepHighest(zero ? others : [...others, next], (c) => c.release, COUNTS_MAX),
@@ -632,29 +692,17 @@ class Draft {
       'counts',
       this.sel.counts.filter((c) => !sameKey(c.release, key)),
     );
+    // No role is left to it, so the next selection does not name it and its directory goes.
     if (sameKey(this.sel.demoted, key)) this.set('demoted', null);
+    if (sameKey(this.sel.previous, key)) this.set('previous', null);
     this.set('last', { result: 'failed', sequence: key.sequence, reason });
     this.log('release_marked_bad', { sequence: key.sequence, reason });
   }
 
   decision(action: Action, ifWriteFails: IfWriteFails = { kind: 'proceed' }): Decision {
     const selection: Selection = { ...this.sel };
-    // A directory the next selection still names is never trashed, nor the factory release. A
-    // damaged current release is: it stays the target, and its tree is fetched again.
-    const named = new Set(
-      [
-        selection.current,
-        selection.previous,
-        selection.demoted,
-        selection.trial?.release ?? null,
-        selection.pending?.release ?? null,
-      ]
-        .filter((k): k is ReleaseKey => k !== null)
-        .map((k) => releaseId(k)),
-    );
-    if (selection.currentDamaged && selection.current !== null) {
-      named.delete(releaseId(selection.current));
-    }
+    // A directory the next selection still names is never trashed, nor the factory release.
+    const named = namedBy(selection);
     const trash = [...this.trash].filter((id) => id !== FACTORY && !named.has(id));
     return {
       selection,
@@ -991,22 +1039,42 @@ function onEnded(input: DecideInput, event: Extract<LauncherEvent, { kind: 'ende
   const { child } = event;
   const trial = isTrialChild(draft, child);
   if (trial !== null) {
-    // The new supervisor exited or hung: a clear failure (7.2). A request it left is not read.
+    // A request the trial's child left is not read.
     if (event.request.kind !== 'none') draft.log('request_ignored');
+    if (event.ending.kind === 'not_started') {
+      // Nothing of the release ran: the device could not start a process. A deferral.
+      draft.set('trial', null);
+      draft.set('last', {
+        result: 'environment',
+        sequence: trial.release.sequence,
+        reason: event.ending.kind,
+      });
+      draft.log('environment', { sequence: trial.release.sequence, reason: event.ending.kind });
+      draft.deferral(trial.release);
+      return draft.decision(startCurrent(draft));
+    }
+    // The new supervisor exited, was killed or hung: a clear failure (7.2). Whether it was the
+    // device is for the restored release's own verdict.
     return draft.decision(rollBack(draft, trial, event.ending.kind));
   }
   // A restored release that ends before its verdict did not show the device healthy (nor did
   // one started in repair mode, which judges nothing).
   settlePending(draft, false);
 
-  if (event.request.kind === 'note') {
-    return onRequest(draft, child, event.request.note, event.ranMs);
-  }
+  const end: Ended = { child, ending: event.ending, ranMs: event.ranMs };
+  if (event.request.kind === 'note') return onRequest(draft, end, event.request.note);
   if (event.request.kind === 'unreadable') {
     draft.log('request_unreadable', { reason: event.request.reason });
   }
-  countEnd(draft, child, event.ranMs);
+  countEnd(draft, end);
   return draft.decision(startCurrent(draft));
+}
+
+/** One end of a child, as countEnd takes it. */
+interface Ended {
+  readonly child: Child;
+  readonly ending: Ending;
+  readonly ranMs: number;
 }
 
 /**
@@ -1015,26 +1083,37 @@ function onEnded(input: DecideInput, event: Extract<LauncherEvent, { kind: 'ende
  * supervisor that asks at every start is demoted like one that crashes. The factory release has
  * nothing after it and is not counted, so a factory that keeps ending does not write the
  * selection each time.
+ *
+ * Every kind of end counts, so a screen whose release hangs or cannot be started still gets the
+ * release before it. But an end that was not the release's own exit is counted as a fault too,
+ * and one fault among the ends makes the demotion a device-fault demotion (demote).
  */
-function countEnd(draft: Draft, child: Child, ranMs: number): void {
+function countEnd(draft: Draft, { child, ending, ranMs }: Ended): void {
   if (child.release === FACTORY) return;
   if (ranMs >= draft.limits.demoteWindowMs) {
     if (draft.sel.ends !== null) draft.log('ends_cleared');
     draft.set('ends', null);
     return;
   }
-  const ends = draft.sel.ends;
-  const count = (ends !== null && ends.release === child.release ? ends.count : 0) + 1;
-  draft.log('ends_counted', { count, sequence: sequenceOfId(child.release) ?? 0 });
-  if (count < draft.limits.endsBeforeDemotion) {
-    draft.set('ends', { release: child.release, count });
+  const limit = draft.limits.endsBeforeDemotion;
+  const before =
+    draft.sel.ends !== null && draft.sel.ends.release === child.release ? draft.sel.ends : null;
+  const count = (before?.count ?? 0) + 1;
+  const faults = (before?.faults ?? 0) + (ending.kind === 'exited' ? 0 : 1);
+  draft.log('ends_counted', {
+    count,
+    sequence: sequenceOfId(child.release) ?? 0,
+    reason: ending.kind,
+  });
+  if (count < limit) {
+    draft.set('ends', { release: child.release, count, faults });
     return;
   }
   // Held at the limit, so a demotion that is held writes nothing more at each end.
-  const held = demote(draft, child.release) === 'held';
+  const held = demote(draft, child.release, faults > 0) === 'held';
   draft.set(
     'ends',
-    held ? { release: child.release, count: draft.limits.endsBeforeDemotion } : null,
+    held ? { release: child.release, count: limit, faults: Math.min(faults, limit) } : null,
   );
 }
 
@@ -1042,11 +1121,17 @@ function countEnd(draft: Draft, child: Child, ranMs: number): void {
  * The release that keeps ending gives way to the next one: the current to the previous, a
  * previous that ran as a fallback to the factory release. It is not marked bad, and its
  * directory stays, named as `demoted`, so it can come back as a trial at the next window and a
- * repair can fetch it; the second demotion of the same release marks it bad. A demotion whose next
- * start would be repair mode is held (amendment of section 13): the release goes on being started,
- * with the launcher's backoff, as one that shows content beats a holding page.
+ * repair can fetch it. A demotion whose next start would be repair mode is held (design section
+ * 13): the release goes on being started, with the launcher's backoff, as one that shows content
+ * beats a holding page.
+ *
+ * The second demotion of the same release marks it bad, but only demotions made of the release's
+ * own exits count. With `deviceFault` (one of the ends was a hang, a kill or a start that
+ * failed) the demotion is recorded apart (`deviceDemotions`, and `device_fault` as the last
+ * result's reason) and never leads to a bad mark: no fault of the device marks a good release
+ * bad.
  */
-function demote(draft: Draft, id: ReleaseId): 'demoted' | 'held' | 'none' {
+function demote(draft: Draft, id: ReleaseId, deviceFault: boolean): 'demoted' | 'held' | 'none' {
   const next = draft.fork();
   let key: ReleaseKey;
   const apply = (on: Draft): void => {
@@ -1072,6 +1157,16 @@ function demote(draft: Draft, id: ReleaseId): 'demoted' | 'held' | 'none' {
   }
   apply(draft);
   draft.set('demoted', key);
+  if (deviceFault) {
+    const counts = draft.setCounts(key, (c) => ({ ...c, deviceDemotions: c.deviceDemotions + 1 }));
+    draft.log('release_demoted', {
+      sequence: key.sequence,
+      count: counts.deviceDemotions,
+      reason: DEVICE_FAULT,
+    });
+    draft.set('last', { result: 'demoted', sequence: key.sequence, reason: DEVICE_FAULT });
+    return 'demoted';
+  }
   const counts = draft.setCounts(key, (c) => ({ ...c, demotions: c.demotions + 1 }));
   draft.log('release_demoted', { sequence: key.sequence, count: counts.demotions });
   if (counts.demotions >= draft.limits.demotionsBeforeBad) {
@@ -1083,14 +1178,15 @@ function demote(draft: Draft, id: ReleaseId): 'demoted' | 'held' | 'none' {
 }
 
 /** Step S2: the checks, then the trial, or a refusal and the current release again. */
-function onRequest(draft: Draft, child: Child, request: TrialRequest, ranMs: number): Decision {
+function onRequest(draft: Draft, end: Ended, request: TrialRequest): Decision {
+  const { child } = end;
   const key = request.release;
   const id = releaseId(key);
   const refuse = (reason: string, trash = false): Decision => {
     if (trash) draft.trash.add(id);
     draft.set('last', { result: 'rejected', sequence: key.sequence, reason });
     draft.log('request_refused', { sequence: key.sequence, reason });
-    countEnd(draft, child, ranMs);
+    countEnd(draft, end);
     return draft.decision(startCurrent(draft));
   };
   const floor = Math.max(draft.marks.floor, draft.input.keysetFloor ?? 0);
@@ -1121,13 +1217,13 @@ function onRequest(draft: Draft, child: Child, request: TrialRequest, ranMs: num
     return draft.decision(startCurrent(draft));
   };
 
-  if (sameKey(key, draft.sel.current)) {
-    // The intact current release that runs is nothing to do.
-    return child.release === id ? refuse('already_current') : restore(true);
-  }
+  // The release that runs is nothing to do, whether it runs as the current release or in its
+  // place as a fallback: a trial of it would name itself as the release to go back to.
+  if (child.release === id) return refuse('already_current');
+  if (sameKey(key, draft.sel.current)) return restore(true);
   const confirmedBefore =
     sameKey(key, draft.sel.demoted) || draft.marks.confirmed.some((m) => sameKey(m.release, key));
-  if (child.repair === true && confirmedBefore) return restore(false);
+  if (child.repair && confirmedBefore) return restore(false);
 
   if (isBad(draft.marks, key)) return refuse('bad', true);
   if (key.sequence < floor) return refuse('below_floor');
@@ -1143,8 +1239,7 @@ function onRequest(draft: Draft, child: Child, request: TrialRequest, ranMs: num
   const runningManifest = 'manifest' in running ? running.manifest : null;
   if (
     runningManifest === null ||
-    !runningManifest.state.reads.includes(facts.state.writes) ||
-    !facts.state.reads.includes(runningManifest.state.writes) ||
+    !statesCompatible(runningManifest.state, facts.state) ||
     cannotRead(facts, draft.sel.level)
   ) {
     return refuse('state_incompatible');
@@ -1187,7 +1282,7 @@ function onStop(input: DecideInput, child: Child | null): Decision {
   const trial = child === null ? null : isTrialChild(draft, child);
   if (trial !== null) {
     // An orderly stop in a trial: the release on trial may have ordered it, or the site's power
-    // schedule or a UPS did. A deferral only (amendment of section 13): the ten deferrals before
+    // schedule or a UPS did. A deferral only (design section 13): the ten deferrals before
     // a rest bound a release that restarts itself.
     draft.set('trial', null);
     draft.log('trial_stopped', { sequence: trial.release.sequence });

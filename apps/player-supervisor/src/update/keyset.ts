@@ -6,8 +6,10 @@
 // writes both):
 //   {"format":"tinnox-player-roots","formatVersion":1,"threshold":2,
 //    "roots":[{"key":"<base64 of 32 bytes>","algorithm":"ed25519","development":false}, ...]}
-// A root marked `development` is the pilot's offline development root (DEC-39); the image build
-// refuses a field image whose roots include one (piece 12, rootsIncludeDevelopment).
+// A root marked `development` is the pilot's offline development root (DEC-39). The image build
+// (infra/player-image/) refuses a field image whose roots include one unless the build is told
+// to trust it, which the pilot's images are: so a device in the field may hold one until hardware
+// root keys exist (rootsIncludeDevelopment).
 //
 // A key set is a signed two-line file like a release (release.ts), with the prefix
 // `tinnox-player-keyset-v1` and line 2 at most 64 KiB:
@@ -40,6 +42,7 @@ import {
   hasExactly,
   isPlainObject,
   isWhole,
+  KEY_ID,
   KEYSET_KIND,
   keyIdOf,
   MAX_SEQUENCE,
@@ -67,7 +70,6 @@ const KEYSET_FORMAT = 'tinnox-player-keyset';
 const FORMAT_VERSION = 1;
 const ED25519 = 'ed25519';
 const ALGORITHM = /^[a-z0-9-]{1,32}$/;
-const KEY_ID = /^[0-9a-f]{16}$/;
 /** The raw public key of an algorithm this launcher does not know. */
 const MAX_FOREIGN_KEY_BYTES = 1024;
 const MAX_NAMES = 16;
@@ -75,7 +77,8 @@ const MAX_NAMES = 16;
 /**
  * The trial's limits the roots may lengthen, with the design's values (sections 2 and 7.2): the
  * time rules 1 and 2 must hold within, the launcher's limit on a verdict, and the silence that is
- * a hang. A key set may raise each to at most five times the design's value.
+ * a hang. A key set may raise each to at most five times the design's value. The design's values
+ * are here and nowhere else: the launcher's times (src/launcher/config.ts) take them from here.
  */
 export interface TrialLimits {
   readonly healthyWithinMs: number;
@@ -113,19 +116,12 @@ export type RootsResult =
   { readonly ok: true; readonly roots: Roots } | { readonly ok: false; readonly reason: 'roots' };
 
 const BAD_ROOTS: RootsResult = { ok: false, reason: 'roots' };
-const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /** Reads the bytes of roots.json. Every rule broken gives the one reason `roots`. */
 export function readRoots(bytes: Uint8Array): RootsResult {
   if (bytes.length > ROOTS_MAX_BYTES) return BAD_ROOTS;
-  let value: unknown;
-  try {
-    value = JSON.parse(UTF8.decode(bytes));
-  } catch {
-    return BAD_ROOTS;
-  }
+  const value = parseBody(bytes);
   if (
-    !isPlainObject(value) ||
     !hasExactly(value, ['format', 'formatVersion', 'threshold', 'roots']) ||
     value['format'] !== ROOTS_FORMAT ||
     value['formatVersion'] !== FORMAT_VERSION
@@ -136,9 +132,7 @@ export function readRoots(bytes: Uint8Array): RootsResult {
   if (!Array.isArray(list) || list.length === 0 || list.length > MAX_ROOTS) return BAD_ROOTS;
   const roots = new Map<string, Root>();
   for (const entry of list) {
-    if (!isPlainObject(entry) || !hasExactly(entry, ['key', 'algorithm', 'development'])) {
-      return BAD_ROOTS;
-    }
+    if (!hasExactly(entry, ['key', 'algorithm', 'development'])) return BAD_ROOTS;
     if (entry['algorithm'] !== ED25519 || typeof entry['development'] !== 'boolean') {
       return BAD_ROOTS;
     }
@@ -155,7 +149,10 @@ export function readRoots(bytes: Uint8Array): RootsResult {
   return { ok: true, roots: { threshold, roots } };
 }
 
-/** True when the roots include a development root: a field image must not (piece 12). */
+/**
+ * True when the roots include a development root. The pilot's images do; an image with hardware
+ * roots must not (the image build checks it).
+ */
 export const rootsIncludeDevelopment = (roots: Roots): boolean =>
   [...roots.roots.values()].some((root) => root.development);
 
@@ -257,7 +254,7 @@ function readKeyRecord(value: unknown): KeyRecord | null {
     publicKey = ed25519PublicKey(raw);
     if (publicKey === null) return null;
   }
-  if (!isPlainObject(sequences) || !hasExactly(sequences, ['from', 'to'])) return null;
+  if (!hasExactly(sequences, ['from', 'to'])) return null;
   const { from, to } = sequences;
   if (!isWhole(from, 1, MAX_SEQUENCE) || !isWhole(to, from, MAX_SEQUENCE)) return null;
   const products = readNames(value['products'], PRODUCT);

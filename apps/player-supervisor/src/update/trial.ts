@@ -66,18 +66,14 @@ import type { AliveState } from '@tinnox/player-state/alive-route';
 import type { AliveReport } from '../alive.ts';
 import type { StateCopy } from '../file-state-store.ts';
 import type { Log } from '../log.ts';
-import { deadlineFor, httpGet, readBody, systemClock, urlUnder, type UpdateClock } from './http.ts';
+import type { TrialBaseline } from './baseline.ts';
+import { systemClock, type UpdateClock } from './clock.ts';
+import { deadlineFor, httpGet, readBody, urlUnder } from './http.ts';
 import type { PointerResult } from './pointer.ts';
 import { maxSignedFileBytes, RELEASE_FILE, RELEASE_KIND } from './release.ts';
 import { BEFORE_TRIAL_FILE } from './schedule.ts';
 import { syncDirectory } from './selection-files.ts';
-import {
-  type FACTORY,
-  type Baseline,
-  type ReleaseKey,
-  type TrialRules,
-  type Verdict,
-} from './selection.ts';
+import { type FACTORY, type ReleaseKey, type TrialRules, type Verdict } from './selection.ts';
 
 /** Counted healthy reports in a row for rule 2 (30 s of reports every 10 s). */
 export const HEALTHY_IN_A_ROW = 4;
@@ -101,7 +97,10 @@ export type Row =
  * lost-marks case, or a restored release with no copy): paired when a registration is stored, as
  * if its page had been silent.
  */
-export function rowOf(baseline: Baseline | null, registration: RegistrationRecord | null): Row {
+export function rowOf(
+  baseline: TrialBaseline | null,
+  registration: RegistrationRecord | null,
+): Row {
   if (baseline === null) {
     if (registration === null) return 'not_paired';
     return registration.revokedAt === null ? 'paired_silent' : 'revoked';
@@ -164,7 +163,7 @@ export function judgeReport(row: Row, report: AliveReport, facts: ReportFacts): 
  * read as it opened; `registration` what it holds now.
  */
 export function judgeState(
-  baseline: Baseline | null,
+  baseline: TrialBaseline | null,
   unreadable: readonly string[],
   registration: RegistrationRecord | null,
 ): string | null {
@@ -177,7 +176,7 @@ export function judgeState(
 }
 
 /** A restored release's baseline: the copy kept before the trial, or none. */
-export function baselineOfCopy(copy: StateCopy | null): Baseline | null {
+export function baselineOfCopy(copy: StateCopy | null): TrialBaseline | null {
   if (copy === null) return null;
   return {
     registration: {
@@ -216,7 +215,7 @@ export interface TrialJudgeParts {
   /** TINNOX_UPDATE_TRIAL_RULES for a trial; a restored release is judged on rules 1 and 2. */
   readonly rules: TrialRules;
   /** The trial's baseline from selection.json, or the restored release's from the copy. */
-  readonly baseline: Baseline | null;
+  readonly baseline: TrialBaseline | null;
   /** The release the verdict names: this one's key, or FACTORY. */
   readonly release: ReleaseKey | typeof FACTORY;
   readonly store: JudgeStore;

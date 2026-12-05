@@ -14,7 +14,8 @@ import { encodeStateFile, STATE_BEFORE_TRIAL_FILE, STATE_FILE } from '../state-f
 import { captureLog } from '../state.test-support.ts';
 import type { PointerResult } from './pointer.ts';
 import { BEFORE_TRIAL_FILE } from './schedule.ts';
-import { FACTORY, type Baseline, type ReleaseKey, type Verdict } from './selection.ts';
+import type { TrialBaseline } from './baseline.ts';
+import { FACTORY, type ReleaseKey, type Verdict } from './selection.ts';
 import {
   baselineOfCopy,
   HEALTHY_IN_A_ROW,
@@ -50,7 +51,7 @@ function registration(id = '7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02'): Registration
 
 const REG = registration();
 
-function baseline(fields: Partial<Baseline> = {}): Baseline {
+function baseline(fields: Partial<TrialBaseline> = {}): TrialBaseline {
   return {
     registration: { stored: true, id: REG.registrationId },
     publication: { stored: true },
@@ -68,7 +69,7 @@ const report = (state: AliveState, reason: AliveReport['reason'] = null): AliveR
 const FACTS = { accepted: false, activeUnchanged: true };
 
 describe('the row of the table', () => {
-  it.each<[string, Baseline | null, RegistrationRecord | null, Row]>([
+  it.each<[string, TrialBaseline | null, RegistrationRecord | null, Row]>([
     ['paired, page playing', baseline(), REG, 'paired_playing'],
     ['paired, page idle', baseline({ alive: 'idle' }), REG, 'paired_idle'],
     ['paired, page faulted', baseline({ alive: 'faulted' }), REG, 'paired_faulted'],
@@ -233,7 +234,7 @@ const POINTER: PointerResult = {
 };
 const NOT_OFFERED: PointerResult = { kind: 'not_offered', time: null };
 const REFUSED: PointerResult = { kind: 'refused', time: null };
-const NETWORK: PointerResult = { kind: 'failed', reason: 'network', status: null };
+const NETWORK: PointerResult = { kind: 'failed', reason: 'network', status: null, cause: null };
 
 function rig(parts: Partial<TrialJudgeParts> = {}, start: Partial<Rig> = {}): Rig {
   const timers = new ManualTimers();

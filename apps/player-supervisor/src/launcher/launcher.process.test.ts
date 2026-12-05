@@ -141,6 +141,7 @@ describe('the launcher process', { timeout: 20_000 }, () => {
       TINNOX_UPDATE_JUDGE: 'none',
       TINNOX_UPDATE_REPAIR: '0',
       TINNOX_UPDATE_HEALTHY_WITHIN_MS: String(FAST_LIMITS.healthyWithinMs),
+      TINNOX_UPDATE_TEST_LIMITS: '1',
     });
 
     await stopLauncher(launched);
@@ -314,7 +315,38 @@ describe('the launcher process', { timeout: 20_000 }, () => {
       previous: null,
       last: { result: 'demoted', sequence: 13, reason: null },
     });
-    expect(selection?.counts).toEqual([{ release: r13.key, deferrals: 0, stops: 0, demotions: 1 }]);
+    expect(selection?.counts).toEqual([
+      { release: r13.key, deferrals: 0, stops: 0, demotions: 1, deviceDemotions: 0 },
+    ]);
+    expect((await readMarks(on.updateDir)).marks?.bad).toEqual([]);
+    expect(await readdir(on.releasesDir)).toContain(r13.id);
+  });
+
+  it('demotes a current release that hangs in every run as a device fault, which never marks it bad', async () => {
+    const on = await rig();
+    const r12 = await install(on, 12);
+    const r13 = await install(on, 13);
+    await writeState(on, { current: r13.key, previous: r12.key }, [r12.key, r13.key]);
+    await control(on, { [r13.id]: { hangAfterMs: 50 } });
+    const launched = start(on);
+    await launched.waitFor(
+      event('release_demoted', { sequence: 13, count: 1, reason: 'device_fault' }),
+      'the device-fault demotion',
+    );
+    await launched.waitFor(fake('started', r12.id), 'release 12');
+    expect(launched.lines.filter(event('child_hung'))).toHaveLength(3);
+    expect(launched.indexOf(event('ends_counted', { count: 3, reason: 'hung' }))).not.toBe(-1);
+    await stopLauncher(launched);
+
+    const { selection } = await readSelection(on.updateDir);
+    expect(selection).toMatchObject({
+      current: r12.key,
+      demoted: r13.key,
+      last: { result: 'demoted', sequence: 13, reason: 'device_fault' },
+    });
+    expect(selection?.counts).toEqual([
+      { release: r13.key, deferrals: 0, stops: 0, demotions: 0, deviceDemotions: 1 },
+    ]);
     expect((await readMarks(on.updateDir)).marks?.bad).toEqual([]);
     expect(await readdir(on.releasesDir)).toContain(r13.id);
   });
@@ -332,7 +364,7 @@ describe('the launcher process', { timeout: 20_000 }, () => {
       last: { result: 'stopped' },
     });
     expect(once?.counts).toEqual([
-      { release: setup.r13.key, deferrals: 1, stops: 1, demotions: 0 },
+      { release: setup.r13.key, deferrals: 1, stops: 1, demotions: 0, deviceDemotions: 0 },
     ]);
     expect((await readMarks(setup.on.updateDir)).marks?.bad).toEqual([]);
 
@@ -343,7 +375,7 @@ describe('the launcher process', { timeout: 20_000 }, () => {
     expect(again.indexOf(event('release_marked_bad'))).toBe(-1);
     expect((await readMarks(setup.on.updateDir)).marks?.bad).toEqual([]);
     expect((await readSelection(setup.on.updateDir)).selection?.counts).toEqual([
-      { release: setup.r13.key, deferrals: 2, stops: 2, demotions: 0 },
+      { release: setup.r13.key, deferrals: 2, stops: 2, demotions: 0, deviceDemotions: 0 },
     ]);
   });
 
@@ -367,7 +399,7 @@ describe('the launcher process', { timeout: 20_000 }, () => {
       last: { result: 'cut_off', sequence: 13, reason: null },
     });
     expect(selection?.counts).toEqual([
-      { release: setup.r13.key, deferrals: 1, stops: 0, demotions: 0 },
+      { release: setup.r13.key, deferrals: 1, stops: 0, demotions: 0, deviceDemotions: 0 },
     ]);
     expect((await readMarks(setup.on.updateDir)).marks?.bad).toEqual([]);
   });
@@ -452,6 +484,7 @@ describe('the launcher process', { timeout: 20_000 }, () => {
     expect(launched.indexOf(event('test_limits_in_force'))).toBe(-1);
     const seen = await fakeStart(on, pidOf(launched.lines.find(fake('started', 'factory')) ?? {}));
     expect(seen.env['TINNOX_UPDATE_HEALTHY_WITHIN_MS']).toBe('100000');
+    expect(seen.env['TINNOX_UPDATE_TEST_LIMITS']).toBe('0');
     await stopLauncher(launched);
   });
 });

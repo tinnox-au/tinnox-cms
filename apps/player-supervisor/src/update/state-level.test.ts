@@ -465,7 +465,7 @@ async function describeAttempt(): Promise<unknown> {
  * it, and how a record is read (the offset the next attempt continues from).
  */
 async function describeDownloadLayout(): Promise<unknown> {
-  const paths = updatePaths('/data');
+  const paths = updatePaths('/data/releases', '/data/update');
   const dir = await scratch();
   const content = Buffer.from('0123456789');
   const sha256 = createHash('sha256').update(content).digest('hex');

@@ -1,10 +1,10 @@
 /**
- * The launcher (docs/linux-player-update-design.md, sections 2, 6, 7.2 and 11, piece 3): the
- * small fixed program in the device image that the supervisor's systemd unit starts. It chooses
- * the release to run, starts that release's supervisor as its child, watches it, and is the only
- * writer of the selection and the marks. It can never be fixed without a visit, so it stays
- * small: it imports only `node:` modules, the release format (pieces 1 and 2, src/update/) and
- * its own files (eslint.config.js holds that).
+ * The launcher (docs/linux-player-update-design.md, sections 2, 6, 7.2 and 11): the small fixed
+ * program in the device image that the supervisor's systemd unit starts. It chooses the release
+ * to run, starts that release's supervisor as its child, watches it, and is the only writer of
+ * the selection and the marks. It can never be fixed without a visit, so it stays small: it
+ * imports only `node:` modules, the frozen files of src/update/ (the release format and the
+ * selection) and its own files (eslint.config.js holds that).
  *
  * The configuration is the image's environment (config.ts). This file reads it, wires the real
  * clock, child and health check into launcher.ts, and turns SIGTERM and SIGINT into a stop.
@@ -40,8 +40,9 @@ const exit = (code: number): void => {
 };
 
 /**
- * The test limits apply only when the image's roots include a development root, which a field
- * image never does (config.ts): a field device keeps the design's limits whatever its unit says.
+ * The test limits apply only when the image's roots include a development root. The pilot's
+ * images do, so there the unit alone decides; an image with hardware roots keeps the design's
+ * limits whatever its unit says (config.ts).
  */
 async function chooseLimits(config: LauncherConfig, write: Log) {
   if (config.testLimits === null) return limitsOf(null);
@@ -79,13 +80,14 @@ async function main(): Promise<void> {
     return;
   }
   for (const name of config.notPassed) log('setting_not_passed', { name });
-  const { limits, timing } = await chooseLimits(config, log);
+  const { limits, timing, testLimits } = await chooseLimits(config, log);
   log('launcher_started');
 
   const started = new Launcher({
     config,
     limits,
     timing,
+    testLimits,
     log,
     clock: {
       now: () => performance.now(),

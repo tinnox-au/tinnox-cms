@@ -5,7 +5,10 @@
 //    "keysetVersion":2}
 // with `Cache-Control: no-store`. The answer is not signed: it names a signed release, and every
 // decision is made on the release's verified manifest (design 3.2). It is at most 16 KiB and read
-// strictly: an unknown field, another product or a malformed value refuses it.
+// strictly: an unknown field, another product or a malformed value refuses it. Its shape is
+// PlayerUpdatePointerSchema of @tinnox/contracts, the one copy the API's route will answer with;
+// because this reader is strict and stays in every installed release, that answer never grows.
+// A cause code the network stack gave for a failed request is passed on (http.ts).
 //
 // The token goes only to the API origin, which is the device's environment (the launcher's
 // TINNOX_UPDATE_ENVIRONMENT), never to the file host: download.ts sends none.
@@ -26,20 +29,17 @@
 //
 // The request has a total deadline of about a minute (http.ts, deadlineFor), so an API that
 // trickles its answer cannot hold the check, and the schedule behind it, for longer.
-import { OpaqueTokenSchema } from '@tinnox/contracts';
 import {
-  deadlineFor,
-  httpGet,
-  HttpFailure,
-  originOf,
-  readBody,
-  urlUnder,
-  type UpdateClock,
-} from './http.ts';
-import { hasExactly, isPlainObject, isWhole, MAX_SEQUENCE, PRODUCT } from './release.ts';
+  OpaqueTokenSchema,
+  PLAYER_UPDATE_PATH,
+  PlayerUpdatePointerSchema,
+} from '@tinnox/contracts';
+import type { UpdateClock } from './clock.ts';
+import { deadlineFor, httpGet, HttpFailure, originOf, readBody, urlUnder } from './http.ts';
 import type { ReleaseKey } from './selection.ts';
 
-export const POINTER_PATH = ['player', 'update'] as const;
+/** The path's segments: PLAYER_UPDATE_PATH of the contract. */
+export const POINTER_PATH: readonly string[] = PLAYER_UPDATE_PATH.split('/').filter(Boolean);
 export const POINTER_MAX_BYTES = 16 * 1024;
 
 export interface UpdatePointer {
@@ -51,8 +51,8 @@ export interface UpdatePointer {
 }
 
 /**
- * The API's time when the answer was made, and the monotonic time it arrived. The same shape as
- * schedule.ts's TrustedTime, whose trustedNow carries it forward.
+ * The API's time when the answer was made, and the monotonic time it arrived. The schedule's
+ * trustedNow carries it forward (schedule.ts), on the same clock.
  */
 export interface TrustedTime {
   /** Milliseconds since the epoch, from `Date` (whole seconds). */
@@ -67,7 +67,6 @@ export type PointerRefusal =
   /** A pointer for another product. */
   | 'wrong_product';
 
-const SHA256_HEX = /^[0-9a-f]{64}$/;
 const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 /** Reads the body of a pointer answer, strictly. */
@@ -78,24 +77,16 @@ export function readPointer(bytes: Uint8Array, product: string): UpdatePointer |
   } catch {
     return 'pointer';
   }
-  if (!isPlainObject(value) || !hasExactly(value, ['product', 'target', 'keysetVersion'])) {
-    return 'pointer';
-  }
-  const { target, keysetVersion } = value;
-  if (typeof value['product'] !== 'string' || !PRODUCT.test(value['product'])) return 'pointer';
-  if (!isWhole(keysetVersion, 1, Number.MAX_SAFE_INTEGER)) return 'pointer';
-  let key: ReleaseKey | null = null;
-  if (target !== null) {
-    if (!isPlainObject(target) || !hasExactly(target, ['sequence', 'manifestSha256'])) {
-      return 'pointer';
-    }
-    const { sequence, manifestSha256 } = target;
-    if (!isWhole(sequence, 1, MAX_SEQUENCE)) return 'pointer';
-    if (typeof manifestSha256 !== 'string' || !SHA256_HEX.test(manifestSha256)) return 'pointer';
-    key = { sequence, manifestHash: manifestSha256 };
-  }
-  if (value['product'] !== product) return 'wrong_product';
-  return { product, target: key, keysetVersion };
+  const parsed = PlayerUpdatePointerSchema.safeParse(value);
+  if (!parsed.success) return 'pointer';
+  const { target, keysetVersion } = parsed.data;
+  if (parsed.data.product !== product) return 'wrong_product';
+  return {
+    product,
+    target:
+      target === null ? null : { sequence: target.sequence, manifestHash: target.manifestSha256 },
+    keysetVersion,
+  };
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -152,7 +143,13 @@ export type PointerResult =
   | { readonly kind: 'refused'; readonly time: TrustedTime | null }
   /** 404: no updates are offered to this device. */
   | { readonly kind: 'not_offered'; readonly time: TrustedTime | null }
-  | { readonly kind: 'failed'; readonly reason: PointerFailure; readonly status: number | null };
+  | {
+      readonly kind: 'failed';
+      readonly reason: PointerFailure;
+      readonly status: number | null;
+      /** The network stack's code for a `network` failure, when it gave one (http.ts). */
+      readonly cause: string | null;
+    };
 
 export interface PointerRequest {
   /** The API origin: the device's environment. */
@@ -166,11 +163,11 @@ export interface PointerRequest {
   readonly stallMs?: number;
 }
 
-const failed = (reason: PointerFailure, status: number | null = null): PointerResult => ({
-  kind: 'failed',
-  reason,
-  status,
-});
+const failed = (
+  reason: PointerFailure,
+  status: number | null = null,
+  cause: string | null = null,
+): PointerResult => ({ kind: 'failed', reason, status, cause });
 
 const JSON_TYPE = /^application\/json\s*(;|$)/i;
 
@@ -214,6 +211,8 @@ export async function fetchPointer(request: PointerRequest): Promise<PointerResu
       ? failed(pointer, answer.status)
       : { kind: 'pointer', pointer, time };
   } catch (error) {
-    return failed(error instanceof HttpFailure ? error.code : 'network');
+    return error instanceof HttpFailure
+      ? failed(error.code, null, error.causeCode)
+      : failed('network');
   }
 }

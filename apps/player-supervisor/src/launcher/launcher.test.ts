@@ -5,14 +5,14 @@
 // launcher replaced, whose end is not counted; and a stop signal that reached the child first.
 // Then the amendments of design section 13: faults of the device never stop the launcher, the
 // backoff between starts, a child that cannot be stopped, the trial's grace before its end is
-// decided on, and the trial limits a key set raises.
-import { mkdir, readdir, rm } from 'node:fs/promises';
+// decided on, the trial limits a key set raises, and the ends that are not the release's doing.
+import { mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { writeRequest, writeVerdict } from '../update/notes.ts';
 import { readMarks, readSelection, writeMarks, writeSelection } from '../update/selection-files.ts';
 import type { ReleaseKey, Selection, StartPlan } from '../update/selection.ts';
-import type { SpawnedChild } from './child.ts';
+import { spawnSupervisor, type SpawnedChild } from './child.ts';
 import { limitsOf, loadLauncherConfig, TIMING } from './config.ts';
 import { Launcher, type Clock } from './launcher.ts';
 import {
@@ -102,8 +102,11 @@ interface Harness {
   readonly launcher: Launcher;
   answering: boolean;
   failSelection: boolean;
-  /** Spawns that throw before one succeeds. */
-  failSpawns: number;
+  /**
+   * The log throws once, when it is given this event. Nothing a device does is known to make an
+   * event fail outside the launcher's own checks; this stands for whatever might.
+   */
+  throwOnLog: string | null;
   /** The child started last. */
   child(): FakeChild;
   logged(event: string, fields?: Record<string, unknown>): boolean;
@@ -114,7 +117,10 @@ afterEach(async () => {
   for (const rig of rigs.splice(0)) await rm(rig.dir, { recursive: true, force: true });
 });
 
-async function harness(rig: Rig): Promise<Harness> {
+async function harness(
+  rig: Rig,
+  options: { readonly nodePath?: string; readonly testLimits?: boolean } = {},
+): Promise<Harness> {
   const config = loadLauncherConfig(
     {
       TINNOX_LAUNCHER_DATA_ROOT: rig.dataRoot,
@@ -123,25 +129,34 @@ async function harness(rig: Rig): Promise<Harness> {
       TINNOX_LAUNCHER_PRODUCT: 'player-device-linux',
       TINNOX_LAUNCHER_ENVIRONMENT: 'https://api.example.test',
     },
-    process.execPath,
+    options.nodePath ?? process.execPath,
   );
   const { limits, timing } = limitsOf(null);
   const children: FakeChild[] = [];
   const lines: Record<string, unknown>[] = [];
   const exits: number[] = [];
   const clock = new ManualClock();
-  const state = { answering: true, failSelection: false, failSpawns: 0 };
+  const state: Pick<Harness, 'answering' | 'failSelection' | 'throwOnLog'> = {
+    answering: true,
+    failSelection: false,
+    throwOnLog: null,
+  };
   const launcher = new Launcher({
     config,
     limits,
     timing,
+    testLimits: options.testLimits ?? false,
     clock,
-    log: (event, fields = {}) => lines.push({ event, ...fields }),
-    spawn: (plan, env) => {
-      if (state.failSpawns > 0) {
-        state.failSpawns -= 1;
-        throw new Error('no process');
+    log: (event, fields = {}) => {
+      lines.push({ event, ...fields });
+      if (state.throwOnLog === event) {
+        state.throwOnLog = null;
+        throw new Error('the log failed');
       }
+    },
+    spawn: (plan, env) => {
+      // With a Node path of its own, the real start: a process that cannot be started.
+      if (options.nodePath !== undefined) return spawnSupervisor(config, plan, env);
       const child = new FakeChild(plan, env);
       child.startedAt = clock.now();
       children.push(child);
@@ -235,14 +250,18 @@ describe('the launcher, with a clock of its own', () => {
     expect(h.child().signals).toEqual(['SIGTERM']);
     h.clock.advance(1);
     expect(h.child().signals).toEqual(['SIGTERM', 'SIGKILL']);
-    // A hang is an end: counted, and the release started again.
-    await vi.waitFor(() => expect(h.logged('ends_counted', { count: 1, sequence: 12 })).toBe(true));
+    // A hang is an end: counted, as one that was not the release's doing, and the release
+    // started again.
+    await vi.waitFor(() =>
+      expect(h.logged('ends_counted', { count: 1, sequence: 12, reason: 'hung' })).toBe(true),
+    );
     h.answering = true;
     h.clock.advance(TIMING.startGapMs);
     await vi.waitFor(() => expect(h.children).toHaveLength(2));
     expect((await readSelection(h.rig.updateDir)).selection?.ends).toEqual({
       release: h.r12.id,
       count: 1,
+      faults: 1,
     });
   });
 
@@ -340,7 +359,7 @@ describe('the launcher, with a clock of its own', () => {
     expect(h.logged('trial_failed')).toBe(false);
     const { selection } = await readSelection(h.rig.updateDir);
     expect(selection?.counts).toEqual([
-      { release: h.r13.key, deferrals: 1, stops: 1, demotions: 0 },
+      { release: h.r13.key, deferrals: 1, stops: 1, demotions: 0, deviceDemotions: 0 },
     ]);
   });
 });
@@ -426,17 +445,43 @@ describe('the amendments of design section 13', () => {
     expect(h.logged('child_not_ended')).toBe(true);
   });
 
-  it('a directory in place of a note or a temporary file does not stop the launcher', async () => {
-    // Review finding (verified): removeNotes and removeTempFiles threw, and the launcher exited 1
-    // at every start with no child.
+  it("a directory at a name of the launcher's files does not stop it or its writes: it is removed", async () => {
+    // Only something else can put one there. Left in place, each would stop the launcher at
+    // every start or refuse every later write, until a visit.
+    const names = [
+      'request.json',
+      'verdict.json',
+      'selection.json.tmp',
+      'marks.json.tmp',
+      'selection.json.previous',
+      'marks.json',
+    ];
     const h = await runningTwelve(async (rig) => {
-      for (const name of ['request.json', 'verdict.json', 'selection.json.tmp']) {
+      for (const name of names) {
+        await rm(join(rig.updateDir, name), { force: true });
         await mkdir(join(rig.updateDir, name));
+        await writeFile(join(rig.updateDir, name, 'inside'), 'x');
       }
     });
     expect(h.exits).toEqual([]);
-    expect(h.logged('remove_failed', { what: 'note' })).toBe(true);
-    expect(h.logged('remove_failed', { what: 'temp_file' })).toBe(true);
+    expect(h.logged('remove_failed')).toBe(false);
+    // The next writes of both files go through: a trial, confirmed.
+    await askFor(h, h.r13.key);
+    await writeVerdict(h.rig.updateDir, { release: h.r13.key, result: 'confirmed', reason: null });
+    h.clock.advance(TIMING.verdictPollMs);
+    await vi.waitFor(() => expect(h.logged('trial_confirmed', { sequence: 13 })).toBe(true));
+    expect(h.logged('write_failed')).toBe(false);
+    expect((await readSelection(h.rig.updateDir)).selection?.current).toEqual(h.r13.key);
+    expect((await readMarks(h.rig.updateDir)).marks?.confirmed).toContainEqual({
+      release: h.r13.key,
+      minSequence: 12,
+    });
+    expect((await readdir(h.rig.updateDir)).sort()).toEqual([
+      'marks.json',
+      'marks.json.previous',
+      'selection.json',
+      'selection.json.previous',
+    ]);
   });
 
   it('an event that cannot be carried out starts the factory release, writes nothing, and tries again', async () => {
@@ -446,7 +491,7 @@ describe('the amendments of design section 13', () => {
     await writeState(rig, { current: r12.key }, [r12.key]);
     const before = (await readSelection(rig.updateDir)).selection;
     const h = await harness(rig);
-    h.failSpawns = 1;
+    h.throwOnLog = 'release_checked';
     h.launcher.start();
     await vi.waitFor(() => expect(h.children).toHaveLength(1));
     expect(h.child().plan).toEqual({ release: 'factory', repair: false, judge: { kind: 'none' } });
@@ -461,6 +506,27 @@ describe('the amendments of design section 13', () => {
     expect(h.child().plan).toEqual({ release: r12.id, repair: false, judge: { kind: 'none' } });
     expect(h.logged('start_retried')).toBe(true);
   });
+
+  it.each([
+    [true, '1'],
+    [false, '0'],
+  ])(
+    'tells every child whether its test limits are in force (%s), a trial child too',
+    async (testLimits, word) => {
+      const rig = await makeRig();
+      rigs.push(rig);
+      const r12 = await install(rig, 12);
+      const r13 = await install(rig, 13, { minSequence: 12 });
+      await writeState(rig, { current: r12.key }, [r12.key]);
+      const h = await harness(rig, { testLimits });
+      h.launcher.start();
+      await vi.waitFor(() => expect(h.children).toHaveLength(1));
+      expect(h.child().env['TINNOX_UPDATE_TEST_LIMITS']).toBe(word);
+      const trial = await askFor(h, r13.key);
+      expect(trial.plan.judge.kind).toBe('trial');
+      expect(trial.env['TINNOX_UPDATE_TEST_LIMITS']).toBe(word);
+    },
+  );
 
   it('runs a trial under the limits the key set raised: the healthy window and the verdict limit', async () => {
     const limits = { healthyWithinMs: 150_000, verdictLimitMs: 180_000, hangAfterMs: 90_000 };
@@ -478,5 +544,184 @@ describe('the amendments of design section 13', () => {
     await vi.waitFor(() =>
       expect(h.logged('trial_failed', { sequence: 13, reason: 'no_verdict' })).toBe(true),
     );
+  });
+});
+
+/** Moves the clock from timer to timer, with real time for the files between, until `done`. */
+async function advanceUntil(h: Harness, done: () => boolean, what: string): Promise<void> {
+  for (let step = 0; step < 400; step += 1) {
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    if (done()) return;
+    const due = h.clock.nextDue();
+    if (due !== null) h.clock.advance(due - h.clock.now());
+  }
+  throw new Error(`the launcher never got to: ${what}`);
+}
+
+describe("ends that are not the release's doing", () => {
+  const ends: Array<[string, (child: FakeChild) => void]> = [
+    ['could not be started at all', (child) => child.exit(null, null)],
+    ['is killed by a signal the launcher did not send', (child) => child.exit(null, 'SIGKILL')],
+  ];
+  it.each(ends)(
+    'a current release whose supervisor %s three times gives way, as a device fault, and is not marked',
+    async (_, end) => {
+      const h = await runningTwelve();
+      for (let run = 1; run <= 3; run += 1) {
+        const child = h.child();
+        end(child);
+        await advanceUntil(h, () => h.child() !== child, `the start after end ${run}`);
+      }
+      expect(h.child().plan).toEqual({ release: h.r11.id, repair: false, judge: { kind: 'none' } });
+      expect(h.logged('release_demoted', { sequence: 12, count: 1, reason: 'device_fault' })).toBe(
+        true,
+      );
+      const { selection } = await readSelection(h.rig.updateDir);
+      expect(selection).toMatchObject({
+        current: h.r11.key,
+        demoted: h.r12.key,
+        last: { result: 'demoted', sequence: 12, reason: 'device_fault' },
+      });
+      expect(selection?.counts).toEqual([
+        { release: h.r12.key, deferrals: 0, stops: 0, demotions: 0, deviceDemotions: 1 },
+      ]);
+      expect((await readMarks(h.rig.updateDir)).marks?.bad).toEqual([]);
+      expect(await readdir(h.rig.releasesDir)).toContain(h.r12.id);
+    },
+  );
+
+  it('a release that hangs in every run gives way as a device fault too', async () => {
+    const h = await runningTwelve();
+    h.answering = false;
+    await advanceUntil(h, () => h.logged('release_demoted'), 'the demotion');
+    h.answering = true;
+    expect(h.lines.filter((line) => line['event'] === 'child_hung')).toHaveLength(3);
+    expect(h.logged('release_demoted', { sequence: 12, count: 1, reason: 'device_fault' })).toBe(
+      true,
+    );
+    expect(h.logged('release_marked_bad')).toBe(false);
+    expect((await readMarks(h.rig.updateDir)).marks?.bad).toEqual([]);
+  });
+
+  it('a supervisor that exits with a code three times is demoted on its own account', async () => {
+    const h = await runningTwelve();
+    for (let run = 1; run <= 3; run += 1) {
+      const child = h.child();
+      child.exit(1);
+      await advanceUntil(h, () => h.child() !== child, `the start after end ${run}`);
+    }
+    expect(h.logged('release_demoted', { sequence: 12, count: 1 })).toBe(true);
+    const { selection } = await readSelection(h.rig.updateDir);
+    expect(selection?.last).toEqual({ result: 'demoted', sequence: 12, reason: null });
+    expect(selection?.counts).toEqual([
+      { release: h.r12.key, deferrals: 0, stops: 0, demotions: 1, deviceDemotions: 0 },
+    ]);
+  });
+
+  it('a Node that cannot be started is an end like those: counted, never a failure of the launcher', async () => {
+    // The real start of a child (child.ts), with no Node at the path the launcher was given.
+    const rig = await makeRig();
+    rigs.push(rig);
+    const r11 = await install(rig, 11);
+    const r12 = await install(rig, 12);
+    await writeState(rig, { current: r12.key, previous: r11.key }, [r11.key, r12.key]);
+    const h = await harness(rig, { nodePath: join(rig.dir, 'no-node') });
+    h.launcher.start();
+    await advanceUntil(h, () => h.logged('release_demoted', { sequence: 11 }), 'both demotions');
+    expect(h.logged('launcher_failed')).toBe(false);
+    expect(h.exits).toEqual([]);
+    const counted = h.lines.filter((line) => line['event'] === 'ends_counted');
+    expect(counted.map((line) => line['reason'])).toEqual(Array(6).fill('not_started'));
+    expect(h.logged('release_demoted', { sequence: 12, reason: 'device_fault' })).toBe(true);
+    expect(h.logged('release_demoted', { sequence: 11, reason: 'device_fault' })).toBe(true);
+    // Nothing is marked or deleted, and the factory release is what the launcher goes on trying.
+    expect((await readMarks(rig.updateDir)).marks?.bad).toEqual([]);
+    expect(await readdir(rig.releasesDir)).toEqual(expect.arrayContaining([r11.id, r12.id]));
+    await advanceUntil(
+      h,
+      () =>
+        h.lines.filter((line) => line['factory'] === true && line['event'] === 'child_started')
+          .length >= 2,
+      'the factory release tried again',
+    );
+    h.launcher.stop('SIGTERM');
+    await vi.waitFor(() => expect(h.exits).toEqual([0]));
+  });
+});
+
+describe('a launcher that fails or is stopped part of the way', () => {
+  it('an event that fails while the launcher still holds a child that has ended starts the factory release, not nothing', async () => {
+    const h = await runningTwelve();
+    const trial = await askFor(h, h.r13.key);
+    await writeVerdict(h.rig.updateDir, {
+      release: h.r13.key,
+      result: 'failed',
+      reason: 'unpaired',
+    });
+    // The verdict is decided on at the trial child's end, while the launcher still holds it.
+    h.throwOnLog = 'trial_failed';
+    trial.exit(1);
+    await advanceUntil(h, () => h.logged('launcher_failed'), 'the failure');
+    await advanceUntil(h, () => h.children.length === 3, 'a child after the failure');
+    expect(h.logged('fallback_started', { repair: false })).toBe(true);
+    expect(h.child().plan).toEqual({ release: 'factory', repair: false, judge: { kind: 'none' } });
+    // Then the normal start again: release 12, restored after the failed trial.
+    await advanceUntil(h, () => h.children.length === 4, 'the start tried again');
+    expect(h.child().plan).toEqual({
+      release: h.r12.id,
+      repair: false,
+      judge: { kind: 'restored' },
+    });
+  });
+
+  it('a stop signal in the wait before a start ends the launcher at once, and no child is started', async () => {
+    const h = await runningTwelve();
+    // A crash loop: the next start waits out the backoff, up to a minute.
+    h.child().exit(1);
+    await vi.waitFor(() => expect(h.logged('ends_counted', { count: 1 })).toBe(true));
+    await vi.waitFor(() => expect(h.clock.nextDue()).not.toBeNull());
+    h.launcher.stop('SIGTERM');
+    // The clock does not move: the unit gives a stop 30 s before it kills.
+    await vi.waitFor(() => expect(h.exits).toEqual([0]));
+    expect(h.children).toHaveLength(1);
+    expect(h.clock.nextDue()).toBeNull();
+    expect(h.logged('child_stopping')).toBe(false);
+  });
+
+  it("the start tried again beside the fallback child leaves that child's work alone", async () => {
+    const rig = await makeRig();
+    rigs.push(rig);
+    const r12 = await install(rig, 12);
+    await writeState(rig, { current: r12.key }, [r12.key]);
+    const h = await harness(rig);
+    h.throwOnLog = 'release_checked';
+    h.launcher.start();
+    await vi.waitFor(() => expect(h.children).toHaveLength(1));
+    expect(h.logged('fallback_started')).toBe(true);
+    // What the factory supervisor that now runs is in the middle of.
+    await mkdir(join(rig.releasesDir, '.staging-0123'));
+    await writeFile(join(rig.updateDir, 'request.json.tmp'), 'half a request');
+    await writeFile(join(rig.updateDir, 'verdict.json'), 'a note');
+    // The start is tried again and fails again: the fallback child goes on.
+    h.throwOnLog = 'release_checked';
+    await advanceUntil(
+      h,
+      () => h.lines.filter((line) => line['event'] === 'launcher_failed').length === 2,
+      'the second failure',
+    );
+    await h.launcher.backgroundDone();
+    expect(h.logged('start_retried')).toBe(true);
+    expect(h.children).toHaveLength(1);
+    expect(await readdir(rig.releasesDir)).toContain('.staging-0123');
+    expect(await readdir(rig.updateDir)).toEqual(
+      expect.arrayContaining(['request.json.tmp', 'verdict.json']),
+    );
+    expect(h.logged('temp_files_removed')).toBe(false);
+    expect(h.logged('note_dropped')).toBe(false);
+    // Tried once more, it works: release 12 replaces the fallback child, and the notes go then.
+    await advanceUntil(h, () => h.children.length === 2, 'release 12');
+    expect(h.child().plan).toEqual({ release: r12.id, repair: false, judge: { kind: 'none' } });
+    expect(await readdir(rig.updateDir)).not.toContain('verdict.json');
   });
 });

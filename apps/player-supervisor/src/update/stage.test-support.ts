@@ -35,6 +35,10 @@ import {
   type VerifiedReleaseFile,
 } from './stage.ts';
 
+/** The update's paths under a data root, laid out as the launcher lays them out. */
+export const pathsUnder = (dataRoot: string): UpdatePaths =>
+  updatePaths(join(dataRoot, 'releases'), join(dataRoot, 'update'));
+
 export interface TestRelease {
   readonly release: VerifiedReleaseFile;
   readonly key: ReleaseKey;
@@ -130,8 +134,8 @@ export async function makeDevice(): Promise<Device> {
   });
 
   const dataRoot = join(base, 'data');
-  const paths = updatePaths(dataRoot);
-  const updateDir = join(dataRoot, 'update');
+  const paths = pathsUnder(dataRoot);
+  const { updateDir } = paths;
   await mkdir(paths.releasesDir, { recursive: true, mode: 0o700 });
   await mkdir(updateDir, { mode: 0o700 });
   await mkdir(join(dataRoot, 'player'), { mode: 0o700 });
