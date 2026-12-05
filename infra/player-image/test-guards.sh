@@ -26,7 +26,7 @@
 # commit; exits 1 when anything was missed. It writes nothing to out/field/ and leaves no
 # container or volume (the container's work is an anonymous volume, removed with it). The trust
 # files it plants are throwaway ones (make-throwaway-trust.sh: their private keys are deleted).
-# Takes about four minutes. Runs on macOS's own bash 3.2; needs Docker, Node and `npm ci` done.
+# Takes about three minutes. Runs on macOS's own bash 3.2; needs Docker, Node and `npm ci` done.
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
