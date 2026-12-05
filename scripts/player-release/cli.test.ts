@@ -5,7 +5,7 @@ import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset
 import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
 import { IMAGE_PRODUCT } from './build.ts';
 import { run } from './cli.ts';
-import { builtTree, ORIGIN, temporaryDir } from './release-tool.test-support.ts';
+import { builtTree, FILE_BASE, ORIGIN, temporaryDir } from './release-tool.test-support.ts';
 
 /** Runs a command and returns its exit code and every line it printed. */
 async function cli(argv: string[], env: Record<string, string> = {}) {
@@ -151,12 +151,23 @@ describe('the release tool', () => {
     expect((await cli(['sign', built.dir, '--unsigned'])).code).toBe(0);
   });
 
-  it('refuses a build with no --min-sequence, before building anything', async () => {
+  it('refuses a build with no --min-sequence or --file-host, before building anything', async () => {
     const out = join(await temporaryDir(), 'release');
-    const refused = await cli([
-      ...['build', '--origin', ORIGIN, '--sequence', '3', '--version', '0.1.0', '--out', out],
+    const args = ['build', '--origin', ORIGIN, '--sequence', '3', '--version', '0.1.0'];
+    const noMinimum = await cli([...args, '--file-host', FILE_BASE, '--out', out]);
+    expect(noMinimum).toEqual({ code: 1, text: 'player-release: --min-sequence is required' });
+    const noHost = await cli([...args, '--min-sequence', '1', '--out', out]);
+    expect(noHost).toEqual({ code: 1, text: 'player-release: --file-host is required' });
+    const badHost = await cli([
+      ...args,
+      '--min-sequence',
+      '1',
+      '--file-host',
+      'http://x.test',
+      '--out',
+      out,
     ]);
-    expect(refused).toEqual({ code: 1, text: 'player-release: --min-sequence is required' });
+    expect(badHost.text).toMatch(/^player-release: the file host must be https/);
   });
 
   it('prints the usage for no command, and one line for an unknown option', async () => {

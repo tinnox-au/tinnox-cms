@@ -126,6 +126,24 @@ describe('the persistent log', () => {
     expect((await lines()).map((l) => l['event'])).toEqual(['watchdog_rearmed']);
   });
 
+  it('keeps a log of another name beside the watchdog log, with its own journal events', async () => {
+    const update = new EventLog(dir, { log: journal.log, name: 'update', maxBytes: 300 });
+    const watchdog = new EventLog(dir, { log: journal.log });
+    for (let i = 0; i < 10; i += 1) await update.append('update_failed', { n: i });
+    await watchdog.append('watchdog_started');
+    await update.close();
+    await watchdog.close();
+    expect((await readdir(dir)).sort()).toEqual(['update.log', 'update.log.1', EVENT_LOG_FILE]);
+    expect((await lines()).map((l) => l['event'])).toEqual(['watchdog_started']);
+    expect((await lines('update.log')).every((l) => l['event'] === 'update_failed')).toBe(true);
+
+    await mkdir(join(dir, 'other.log', 'x'), { recursive: true });
+    const other = new EventLog(dir, { log: journal.log, name: 'other' });
+    await expect(other.append('other_event')).rejects.toThrow();
+    expect(journal.names()).toEqual(['other_log_failed']);
+    expect(() => new EventLog(dir, { log: journal.log, name: '../x' })).toThrow();
+  });
+
   it('rejects a line after it is closed', async () => {
     const log = new EventLog(dir, { log: journal.log });
     await log.close();

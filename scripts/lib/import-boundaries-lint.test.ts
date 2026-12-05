@@ -251,6 +251,15 @@ const ROWS: readonly {
     allowed: ['node:crypto', 'node:path', './fs-ops.ts', './release.ts', './tree-check.ts'],
   },
   {
+    // The downloader: the key set it writes is recorded too.
+    path: 'apps/player-supervisor/src/update/download.ts',
+    forbidden: [
+      ['node:fs', FILE_OPS],
+      ['node:fs/promises', FILE_OPS],
+    ],
+    allowed: ['node:path', './fs-ops.ts', './stage.ts', './http.ts'],
+  },
+  {
     // Its tests send real requests, so they may use any Node module.
     path: 'apps/player-supervisor/src/fixture.test.ts',
     forbidden: [['@tinnox/domain', /apps\/player-supervisor may import only/]],

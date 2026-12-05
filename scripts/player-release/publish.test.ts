@@ -7,6 +7,7 @@ import { assembleRelease } from './build.ts';
 import {
   buildInputs,
   builtTree,
+  FILE_BASE,
   newKey,
   ORIGIN,
   temporaryDir,
@@ -61,6 +62,7 @@ describe('publishRelease', () => {
     const other = await assembleRelease({
       ...(await buildInputs()),
       environment: ORIGIN,
+      fileBase: FILE_BASE,
       sequence: 7,
       version: '0.5.0',
       minSequence: 3,

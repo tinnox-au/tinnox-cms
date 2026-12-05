@@ -6,6 +6,7 @@
   "exports": {
     "./update/keyset": "./src/update/keyset.ts",
     "./update/release": "./src/update/release.ts",
+    "./update/release-config": "./src/update/release-config.ts",
     "./update/state-level": "./src/update/state-level.ts",
     "./update/tree-check": "./src/update/tree-check.ts"
   },
