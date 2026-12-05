@@ -398,7 +398,7 @@ Built on branch `claude/cms-59-first-boot-setup-2431f1` on 4 December 2026 (boar
 
 **Where the plan proved wrong.** Section 8 of the README foresaw a first-boot setup that replaces `TINNOX_HOSTNAME` and the test build's Wi-Fi file, and section 16.2 a Wi-Fi profile kept on `/data`. Neither: the setup runs at every boot and keeps nothing but the file on the card, and `TINNOX_HOSTNAME` and the Wi-Fi file stay for the bench. The test device's bench address changes from `tinnox-player.local` to `tinnox-<serial>.local` unless its card names `tinnox-player`. And the row's "which environment the device talks to" is a confirmation, not a choice: the origin is in the player bundle, so an image talks to one environment until the owner decides otherwise.
 
-**Waiting on the owner:** a per-device WPA2-only setting or an SAE recovery (CMS-57; the setup uses the driver's default), one image per environment or a bundle per environment (README 17.11) and a production origin (CMS-37), and the update settings the update design expects from this file (CMS-55).
+**Waiting on the owner:** a per-device WPA2-only setting or an SAE recovery (CMS-57; the setup uses the driver's default), one image per environment or a bundle per environment (README 17.11) and a production origin (CMS-37), and the update settings the update design expects from this file (decided in DEC-39; they come with step 15).
 
 ## 14. As built: step 15
 

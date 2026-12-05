@@ -1,6 +1,6 @@
 # Linux player: updates without a visit (design for step 15)
 
-Status: **PROPOSED, awaiting the owner's decisions** (U1 to U12, section 1). Nothing here is built, and nothing is in the decisions register until Michael answers. Tree: `ef1bc70` (`feat/linux-player-watchdog-clock`), with step 12 (the watchdog ladder) and step 16 (the clock) as built. Plan: `docs/linux-player-build-plan.md`, step 15. Acceptance tests: UPD-02, UPD-03 and UPD-04 of `docs/acceptance-tests.md`.
+Status: **DECIDED** (DEC-39 of `docs/decisions-2026-11.md`): Michael took every recommendation of section 1 on 4 December 2026 (board card CMS-55: "accept recommendations"), with two refinements recorded in DEC-39: U1's key service is AWS KMS with plain Ed25519 (`ECC_NIST_EDWARDS25519`, `ED25519_SHA_512`, `MessageType: RAW`), so the launcher accepts Ed25519 only and the P-256 question of section 3.3 is closed; and until three YubiKey 5 keys are bought, the pilot's root is one offline development key file, which a build check refuses in a field image. The build is step 15 of the plan (board card CMS-59). Written on tree `ef1bc70` (`feat/linux-player-watchdog-clock`), with step 12 (the watchdog ladder) and step 16 (the clock) as built. Plan: `docs/linux-player-build-plan.md`, step 15. Acceptance tests: UPD-02, UPD-03 and UPD-04 of `docs/acceptance-tests.md`.
 
 ## 0. Summary
 
@@ -22,6 +22,8 @@ Status: **PROPOSED, awaiting the owner's decisions** (U1 to U12, section 1). Not
 **Without the SD card.** Pieces 1 to 11 of section 11 are built and verified on a laptop. The card is needed only for the image (piece 12) and the hardware runs (piece 13).
 
 ## 1. Decisions for Michael
+
+All twelve are decided as recommended (DEC-39, 4 December 2026). The table is kept as it was put to Michael.
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
@@ -116,7 +118,7 @@ There is no canonical form. The device never writes the manifest again; it check
 
 ### 3.3 Algorithm, keys and rotation
 
-- **Algorithm: Ed25519**, with `crypto.verify(null, message, key, signature)`: 64-byte signatures, 32-byte keys, nothing to choose. The key's record names its algorithm; a signature never does. Whether the launcher also accepts `ecdsa-p256-sha256` (64-byte signatures, `dsaEncoding: 'ieee-p1363'`) for a cloud key service is pending U1.
+- **Algorithm: Ed25519**, with `crypto.verify(null, message, key, signature)`: 64-byte signatures, 32-byte keys, nothing to choose. The key's record names its algorithm; a signature never does. The launcher accepts Ed25519 only: the key service chosen under U1 (AWS KMS, DEC-39) signs plain Ed25519, so no P-256 is carried.
 - **Key identifier:** the first 16 hex characters of the SHA-256 of the raw public key.
 
 | Key | Signs | Private half | On the device |
@@ -140,7 +142,7 @@ There is no canonical form. The device never writes the manifest again; it check
 | Replay of an old release | The floor is the highest of the key set's `minSequence` and the `minSequence` of every confirmed release. The device installs nothing below it. Moving down above the floor is pinning (UPD-05) | Older signed releases above the floor stay installable by whoever names the target |
 | Withheld updates | The device reports its release in every heartbeat (section 7.4) | Noticed by the server, not the device |
 | A mix of two versions | A release directory gets its name by one rename of a whole, checked tree. A supervisor serves only its own `bundle/`. Between the new supervisor's start and the browser restart the old page still runs: `/local/` answers 503 to it, and its reports are not counted (section 7.1) | The old page shows its last content for some seconds |
-| Signed for another product or environment | Both are inside the signed bytes and must be among those the key may sign for (U6, pending) | The channel is not in the package: every signed release is one TINNOX was willing to run in the field |
+| Signed for another product or environment | Both are inside the signed bytes and must be among those the key may sign for (U6) | The channel is not in the package: every signed release is one TINNOX was willing to run in the field |
 | Leaked release key | The roots sign a key set that revokes it; the API tells devices to fetch it | A device the attacker reaches first, with the pointer under their control too, runs their code within the key's range |
 | Leaked or lost root | Under U2 (c) one leak or one loss is survived, and a key set can revoke a root | Two leaked roots: a new image, by hand |
 | Wrong device clock | No check uses the device clock, and there is no expiry field. The window uses the API's time (section 5.3) | TLS needs a clock inside the certificate's dates. Step 16 keeps a floor for the page's clock, not for the system clock; step 4's time sync is not built (**unverified**) |
