@@ -1423,6 +1423,11 @@ describe('a residual leaves only with the lines that cite it (group F review, CH
     ]);
   });
 
+  it('does not read the board: a card may name a residual its pull request has not landed', () => {
+    const withBoard = { ...files, 'STATUS.md': '| CMS-63 | closes RES-113 |\n' };
+    expect(checkResidualCitations(both, repoOf(withBoard))).toEqual([]);
+  });
+
   it('fails a residual that lives in code but cites a document as its source', () => {
     const misplaced = register({
       ...REGISTER_JSON,
