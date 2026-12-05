@@ -1,10 +1,23 @@
 // The pointer (pointer.ts): its strict read, the trusted time from `Date`, and the request to the
 // API with the device token, against the fake API of fake-host.test-support.ts.
+import {
+  PLAYER_UPDATE_MAX_SEQUENCE,
+  PLAYER_UPDATE_PATH,
+  PLAYER_UPDATE_PRODUCT,
+  PlayerUpdatePointerSchema,
+} from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
-import { baseOf, originOf } from './http.ts';
-import { fetchPointer, parseHttpDate, POINTER_MAX_BYTES, readPointer } from './pointer.ts';
+import { originOf } from './http.ts';
+import {
+  fetchPointer,
+  parseHttpDate,
+  POINTER_MAX_BYTES,
+  POINTER_PATH,
+  readPointer,
+} from './pointer.ts';
 import { TEST_PRODUCT } from './release.test-support.ts';
+import { MAX_SEQUENCE, PRODUCT } from './release.ts';
 
 const TOKEN = 'A'.repeat(43);
 const HASH = 'a'.repeat(64);
@@ -53,6 +66,32 @@ describe('readPointer', () => {
   });
 });
 
+describe('the pointer contract (@tinnox/contracts)', () => {
+  it("holds the release format's product names and largest sequence, and the path asked", () => {
+    // The contract cannot import the frozen release format, so it has its own copy of each.
+    expect(PLAYER_UPDATE_PRODUCT.source).toBe(PRODUCT.source);
+    expect(PLAYER_UPDATE_MAX_SEQUENCE).toBe(MAX_SEQUENCE);
+    expect(`/${POINTER_PATH.join('/')}`).toBe(PLAYER_UPDATE_PATH);
+  });
+
+  it('is the shape the device reads: what the schema takes, the device takes', () => {
+    expect(PlayerUpdatePointerSchema.safeParse(good).success).toBe(true);
+    expect(PlayerUpdatePointerSchema.safeParse({ ...good, target: null }).success).toBe(true);
+    const largest = { ...good, target: { sequence: MAX_SEQUENCE, manifestSha256: HASH } };
+    expect(readPointer(bytes(largest), TEST_PRODUCT)).toMatchObject({
+      target: { sequence: MAX_SEQUENCE },
+    });
+    const past = { ...good, target: { sequence: MAX_SEQUENCE + 1, manifestSha256: HASH } };
+    expect(readPointer(bytes(past), TEST_PRODUCT)).toBe('pointer');
+  });
+
+  it('never grows: a field added to the answer is refused by every device', () => {
+    // Why the contract says a new fact gets a new path.
+    expect(PlayerUpdatePointerSchema.safeParse({ ...good, channel: 'beta' }).success).toBe(false);
+    expect(readPointer(bytes({ ...good, channel: 'beta' }), TEST_PRODUCT)).toBe('pointer');
+  });
+});
+
 describe('parseHttpDate', () => {
   it('reads IMF-fixdate', () => {
     expect(parseHttpDate('Fri, 04 Dec 2026 01:02:03 GMT')).toBe(Date.UTC(2026, 11, 4, 1, 2, 3));
@@ -72,7 +111,7 @@ describe('parseHttpDate', () => {
   });
 });
 
-describe('the origin and base checks', () => {
+describe('the origin check', () => {
   it('takes an https origin, and http on loopback only', () => {
     expect(originOf('https://api.example.test')?.origin).toBe('https://api.example.test');
     expect(originOf('http://127.0.0.1:8080')).not.toBeNull();
@@ -87,15 +126,6 @@ describe('the origin and base checks', () => {
     ]) {
       expect(originOf(bad)).toBeNull();
     }
-  });
-
-  it('takes a base with a path, without a query, fragment or user', () => {
-    expect(baseOf('https://files.example.test/player/')).toBe('https://files.example.test/player');
-    expect(baseOf('https://files.example.test')).toBe('https://files.example.test');
-    expect(baseOf('https://files.example.test/p?x=1')).toBeNull();
-    expect(baseOf('https://files.example.test/p#x')).toBeNull();
-    expect(baseOf('https://u:p@files.example.test/p')).toBeNull();
-    expect(baseOf('http://files.example.test/p')).toBeNull();
   });
 });
 
@@ -151,9 +181,33 @@ describe('fetchPointer', () => {
   });
 
   it('sends nothing without a token, or with one that is not a token', async () => {
-    expect(await ask(null)).toEqual({ kind: 'failed', reason: 'no_token', status: null });
+    expect(await ask(null)).toEqual({
+      kind: 'failed',
+      reason: 'no_token',
+      status: null,
+      cause: null,
+    });
     expect(await ask('A'.repeat(42) + '\n')).toMatchObject({ reason: 'no_token' });
     expect(host.requests).toEqual([]);
+  });
+
+  it("says how a request that got no answer failed: the network stack's own code", async () => {
+    // The API's port, with nothing listening on it any more.
+    const origin = host.apiOrigin;
+    await host.close();
+    const result = await fetchPointer({
+      apiOrigin: origin,
+      token: TOKEN,
+      product: TEST_PRODUCT,
+      clock,
+    });
+    expect(result).toEqual({
+      kind: 'failed',
+      reason: 'network',
+      status: null,
+      cause: 'ECONNREFUSED',
+    });
+    host = await startFakeHost();
   });
 
   it('refuses an origin that is not one, and asks nothing', async () => {

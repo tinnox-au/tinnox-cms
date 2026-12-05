@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileStateStore } from '../file-state-store.ts';
 import { encodeStateFile, STATE_FILE } from '../state-file.ts';
 import { captureLog } from '../state.test-support.ts';
+import type { UpdateClock } from './clock.ts';
 import { readRequest, writeRequest } from './notes.ts';
 import { writeSelection } from './selection-files.ts';
 import {
@@ -416,21 +417,27 @@ describe('the last attempt', () => {
 // ---------------------------------------------------------------------------------------------
 // The schedule with its timers.
 
-/** Timers fired by hand: one armed at a time, as the schedule keeps it. */
+/**
+ * The schedule's clock with its timer fired by hand: one armed at a time, as the schedule keeps
+ * it. The time is the test's own (`elapsed`).
+ */
 function manualTimers(elapsed: () => number) {
   let armed: { at: number; run: () => void; id: number } | null = null;
   let count = 0;
-  return {
-    timers: {
-      set: (run: () => void, ms: number): unknown => {
-        count += 1;
-        armed = { at: elapsed() + ms, run, id: count };
-        return count;
-      },
-      clear: (handle: unknown): void => {
-        if (armed?.id === handle) armed = null;
-      },
+  const clock: UpdateClock = {
+    now: elapsed,
+    sleep: () => Promise.reject(new Error('the schedule does not sleep')),
+    timer: (ms, run) => {
+      count += 1;
+      const id = count;
+      armed = { at: elapsed() + ms, run, id };
+      return () => {
+        if (armed?.id === id) armed = null;
+      };
     },
+  };
+  return {
+    clock,
     /** When the armed timer fires, on the monotonic clock; null when none is armed. */
     armedAt: (): number | null => armed?.at ?? null,
     /** Takes the armed timer off, to fire it. */
@@ -449,9 +456,15 @@ describe('UpdateSchedule', () => {
   // The API's time at monotonic 0: 23:00 AEST on 10 June 2026.
   const API_AT_ZERO = utc('2026-06-10T13:00:00');
 
+  /** How often the schedule has read the facts, and the read that throws (none by default). */
+  let factsReads = 0;
+  let failFactsAt = -1;
+
   beforeEach(() => {
     clock = 0;
     facts = { waiting: null, pointer: null };
+    factsReads = 0;
+    failFactsAt = -1;
   });
 
   interface Options {
@@ -475,16 +488,19 @@ describe('UpdateSchedule', () => {
         if (options.pointer === false) return;
         facts = { ...facts, pointer: { dateMs: API_AT_ZERO + clock, receivedAt: clock } };
       },
-      facts: () => facts,
+      facts: () => {
+        factsReads += 1;
+        if (factsReads === failFactsAt) throw new RangeError('the facts failed');
+        return facts;
+      },
       requestTrial: async (release) => {
         requested.push({ release, attempt: await readLastAttempt(dir) });
         switched = options.requestOk ?? true;
         return switched;
       },
       log: captured.log,
-      elapsed: () => clock,
+      clock: manual.clock,
       random: () => 0.5,
-      timers: manual.timers,
       systemZone: () => ('zone' in options ? options.zone : SYDNEY),
     });
     /** Fires the armed timer at its time and waits for the next one, or for the switch. */
@@ -632,6 +648,34 @@ describe('UpdateSchedule', () => {
     clock = 10 * MINUTE; // 23:10: the download finished
     await schedule.replan();
     expect(manual.armedAt()).toBe(30 * MINUTE + OPENING_MARGIN_MS);
+  });
+
+  it('a wake that cannot be placed is logged, and the regular check still comes', async () => {
+    const { schedule, manual, captured, checks, fire } = make();
+    schedule.start();
+    await fire();
+    // Each wake reads the facts twice: for the switch, then to place the next wake.
+    failFactsAt = factsReads + 2;
+    await fire();
+    expect(
+      captured
+        .events()
+        .filter((e) => e.event === 'update_schedule_failed')
+        .map((e) => e['error']),
+    ).toEqual(['RangeError']);
+    // Still armed, for the regular check, and the check after it runs.
+    expect(manual.armedAt()).toBe(FIRST_CHECK_MS + 2 * CHECK_EVERY_MS);
+    await fire();
+    expect(checks).toHaveLength(3);
+  });
+
+  it('replan never rejects: a fault in it is logged', async () => {
+    const { schedule, captured, fire } = make();
+    schedule.start();
+    await fire();
+    failFactsAt = factsReads + 1;
+    await expect(schedule.replan()).resolves.toBeUndefined();
+    expect(captured.events().filter((e) => e.event === 'update_schedule_failed')).toHaveLength(1);
   });
 });
 

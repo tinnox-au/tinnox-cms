@@ -2283,7 +2283,10 @@ const launcherPatterns = () => [
 // disk a power cut would leave at every operation. A write made with node:fs directly would not
 // be recorded, and the suite would still pass. Reads by the frozen checks (tree-check.ts,
 // selection-files.ts) are those files' own.
-const FILE_OPS_ONLY = ['apps/player-supervisor/src/update/stage.ts'];
+const FILE_OPS_ONLY = [
+  'apps/player-supervisor/src/update/stage.ts',
+  'apps/player-supervisor/src/update/download.ts',
+];
 const fileOpsPatterns = () => [
   {
     regex: '^(node:)?fs(/promises)?$',
@@ -2513,7 +2516,7 @@ const IMPORT_FACETS = [
     patterns: launcherPatterns(),
   },
   {
-    // The stager writes through FileOps only (FILE_OPS_ONLY above).
+    // The stager and the downloader write through FileOps only (FILE_OPS_ONLY above).
     only: ['apps/player-supervisor'],
     files: FILE_OPS_ONLY,
     patterns: fileOpsPatterns(),
@@ -2957,7 +2960,7 @@ export default tseslint.config(
     },
   },
   {
-    // ...but fetch in the updater's one GET (step 15, piece 6); never a socket or a stream.
+    // ...but fetch in the updater's one GET (src/update/http.ts); never a socket or a stream.
     files: [SUPERVISOR_HTTP_FILE],
     rules: {
       'no-restricted-globals': [

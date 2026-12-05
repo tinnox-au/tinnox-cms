@@ -7,13 +7,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   decideDownload,
   Downloader,
+  logLineOf,
   RATE_BYTES_PER_SECOND,
   RETRY_FIRST_MS,
   RETRY_MAX_MS,
   RUNNING_STATE,
+  type AttemptReport,
   type DownloaderDeps,
 } from './download.ts';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
+import { realFileOps } from './fs-ops.ts';
 import { STALL_MS } from './http.ts';
 import { KEYSET_FILE, verifyKeySet } from './keyset.ts';
 import {
@@ -163,6 +166,219 @@ describe('a whole download', () => {
     expect(text).not.toContain(device.base);
     expect(text).not.toContain(TOKEN);
     expect(text).not.toContain('/');
+  });
+});
+
+describe('what the downloader tells its owner', () => {
+  /** A downloader whose owner keeps every report. */
+  function watched(clock: VirtualClock, extra: Partial<DownloaderDeps> = {}) {
+    const reports: AttemptReport[] = [];
+    const d = downloader(clock, { onOutcome: (report) => reports.push(report), ...extra });
+    return { d, reports };
+  }
+  /** The log lines an attempt writes: every one is made from a report. */
+  const attemptLines = () =>
+    events.filter((e) =>
+      ['update_staged', 'update_refused', 'update_rejected', 'update_failed'].includes(e.event),
+    );
+  const linesOf = (reports: readonly AttemptReport[]) =>
+    reports.map(logLineOf).filter((line) => line !== null);
+
+  it('a failure and then the staged release: typed values, the status already showing them', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault({ kind: 'status', status: 503 }, { times: 1 });
+    const clock = new VirtualClock();
+    const seen: (string | null)[] = [];
+    const { d, reports } = watched(clock, {});
+    const watching = downloader(clock, {
+      onOutcome: (report) => {
+        seen.push(report.outcome.kind === 'staged' ? (watching.waiting()?.dir ?? null) : null);
+      },
+    });
+    await d.check();
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    expect(reports).toEqual([
+      {
+        outcome: {
+          kind: 'failed',
+          target: device.next.key,
+          step: 'manifest',
+          reason: 'status',
+          file: null,
+          hashFailure: false,
+          cause: null,
+          error: null,
+        },
+        failures: 1,
+        hashFailures: 0,
+        retryInMs: RETRY_FIRST_MS,
+      },
+      {
+        outcome: {
+          kind: 'staged',
+          target: device.next.key,
+          dir: join(device.paths.releasesDir, device.next.id),
+          already: false,
+          repair: false,
+        },
+        failures: 0,
+        hashFailures: 0,
+        retryInMs: null,
+      },
+    ]);
+    // The log's lines are the same values, written out.
+    expect(attemptLines()).toEqual(linesOf(reports));
+    // A second downloader finds it staged: its owner is told once `waiting()` holds it.
+    await watching.check();
+    await vi.waitFor(() => expect(phase(watching)).toBe('waiting'));
+    expect(seen).toEqual([join(device.paths.releasesDir, device.next.id)]);
+  });
+
+  it('a refusal, a rejection and nothing to do are told too', async () => {
+    await writeMarks(device.updateDir, { ...device.initialMarks, bad: [device.next.key] });
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const { d, reports } = watched(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    host.offer({ sequence: 13, manifestHash: 'b'.repeat(64) });
+    await d.check();
+    await d.settled();
+    host.offer(device.old.key);
+    await d.check();
+    await d.settled();
+    const reasonOf = ({ outcome }: AttemptReport) => ('reason' in outcome ? outcome.reason : null);
+    expect(reports.map((r) => [r.outcome.kind, reasonOf(r), r.retryInMs])).toEqual([
+      ['refused', 'bad', null],
+      ['rejected', 'not_named', RETRY_FIRST_MS],
+      ['nothing', 'already_current', null],
+    ]);
+    expect(attemptLines()).toEqual(linesOf(reports));
+  });
+
+  it('counts the hash failures of a manifest in the report, as the log line does', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault({ kind: 'corrupt', offset: 10 }, { match: (p) => p.endsWith(appSha()), times: 3 });
+    const { d, reports } = watched(new VirtualClock());
+    await d.check();
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    const failures = reports.filter((r) => r.outcome.kind === 'failed');
+    expect(failures.map((r) => [r.failures, r.hashFailures, r.retryInMs])).toEqual([
+      [1, 1, RETRY_FIRST_MS],
+      [2, 2, 2 * RETRY_FIRST_MS],
+      [3, 3, RETRY_MAX_MS],
+    ]);
+    expect(named('update_failed').map((e) => e.fields['hashFailures'])).toEqual([1, 2, 3]);
+  });
+
+  it('an owner that throws does not stop the job', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const d = downloader(new VirtualClock(), {
+      onOutcome: () => {
+        throw new RangeError('the owner failed');
+      },
+    });
+    await d.check();
+    await d.settled();
+    expect(phase(d)).toBe('waiting');
+    expect(named('update_outcome_handler_failed')).toEqual([
+      { event: 'update_outcome_handler_failed', fields: { error: 'RangeError' } },
+    ]);
+  });
+});
+
+describe('failures nothing expected', () => {
+  it("says how a request that got no answer failed: the network stack's own code", async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    // A file host with nothing listening: the port of a host that was closed.
+    const gone = await startFakeHost();
+    const fileBase = gone.fileBase;
+    await gone.close();
+    const d = downloader(new VirtualClock({ holdSleeps: true }), { fileBase });
+    await d.check();
+    await d.settled();
+    expect(named('update_failed')).toEqual([
+      {
+        event: 'update_failed',
+        fields: {
+          sequence: 13,
+          step: 'manifest',
+          reason: 'network',
+          retryInMs: RETRY_FIRST_MS,
+          file: null,
+          cause: 'ECONNREFUSED',
+        },
+      },
+    ]);
+  });
+
+  it('names an error of the disk in the attempt: its code as the reason, its name beside', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const full = Object.assign(new Error('no space left'), { code: 'ENOSPC' });
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      fs: { ...realFileOps, createFile: () => Promise.reject(full) },
+    });
+    await d.check();
+    await d.settled();
+    expect(named('update_failed')[0]?.fields).toEqual({
+      sequence: 13,
+      step: 'io',
+      reason: 'ENOSPC',
+      retryInMs: RETRY_FIRST_MS,
+      file: null,
+      error: 'Error',
+    });
+    expect(d.status().last).toEqual({ result: 'failed', sequence: 13, reason: 'ENOSPC' });
+  });
+
+  it('names an error with no code at all', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      fs: { ...realFileOps, createFile: () => Promise.reject(new TypeError('not a function')) },
+    });
+    await d.check();
+    await d.settled();
+    expect(named('update_failed')[0]?.fields).toMatchObject({
+      step: 'io',
+      reason: 'unknown',
+      error: 'TypeError',
+    });
+  });
+
+  it('a job that throws is logged and dropped: the supervisor lives, and the next pointer starts again', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault({ kind: 'status', status: 503 }, { times: 1 });
+    /** Fails once when told to: the job reads the clock to set its retry time. */
+    class FailingClock extends VirtualClock {
+      failNext = false;
+      override now(): number {
+        if (this.failNext) {
+          this.failNext = false;
+          throw new RangeError('the clock failed');
+        }
+        return super.now();
+      }
+    }
+    const clock = new FailingClock({ holdSleeps: true });
+    const d = downloader(clock);
+    await d.check();
+    clock.failNext = true;
+    await d.settled();
+    expect(named('update_job_failed')).toEqual([
+      { event: 'update_job_failed', fields: { sequence: 13, error: 'RangeError' } },
+    ]);
+    expect(phase(d)).toBe('idle');
+    // The same pointer again is a new job, and it stages the release.
+    await d.check();
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    await expectInstalled(device.next);
   });
 });
 
