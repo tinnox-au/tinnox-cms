@@ -1629,7 +1629,8 @@ export const IMPORT_LAYERS = {
   'apps/portal': ['contracts', 'domain', 'app-render'],
   'packages/player-state': ['contracts'],
   'apps/player-web': ['contracts', 'domain', 'app-render', 'player-state'],
-  // The device's supervisor (docs/linux-player-build-plan.md, step 6). Nothing imports it.
+  // The device's supervisor (docs/linux-player-build-plan.md, step 6). Only scripts imports it,
+  // through the release format's entries below.
   'apps/player-supervisor': ['contracts', 'player-state'],
   // Four app entries are open to tests, each a package.json export of its app: the API's test
   // harness; the portal's JSX-free route manifest (the accessibility spec keys its scans by it);
@@ -1646,7 +1647,18 @@ export const IMPORT_LAYERS = {
     'player-web/screens',
     'player-web/layout-boxes',
   ],
-  scripts: ['contracts', 'db', 'domain'],
+  // The release builder and signing tool (scripts/player-release/) is the release format's only
+  // writer: it checks what it writes with the device's own readers, the package.json exports of
+  // apps/player-supervisor (docs/linux-player-update-design.md, sections 3 and 11).
+  scripts: [
+    'contracts',
+    'db',
+    'domain',
+    'player-supervisor/update/release',
+    'player-supervisor/update/keyset',
+    'player-supervisor/update/tree-check',
+    'player-supervisor/update/state-level',
+  ],
 };
 
 // The entries of @tinnox/db beside its root (the "exports" of packages/db/package.json), and what
@@ -1949,7 +1961,7 @@ function layerPatterns(dir) {
     {
       regex: `^@tinnox/${allowedApps.length === 0 ? '' : `(?!${anyOf(allowedApps)})`}${anyOf(APP_PACKAGES)}`,
       message:
-        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'.",
+        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'. Scripts reach the supervisor's release format as '@tinnox/player-supervisor/update/<module>' (release, keyset, tree-check, state-level), for the release builder.",
     },
     {
       // An app's files are the previous entry's to report.
@@ -2256,6 +2268,20 @@ const launcherPatterns = () => [
   },
 ];
 
+// The update code that reaches the disk only through FileOps (src/update/fs-ops.ts): the
+// crash-consistency tests (stage.crash.test.ts) put a recording layer in its place and rebuild the
+// disk a power cut would leave at every operation. A write made with node:fs directly would not
+// be recorded, and the suite would still pass. Reads by the frozen checks (tree-check.ts,
+// selection-files.ts) are those files' own.
+const FILE_OPS_ONLY = ['apps/player-supervisor/src/update/stage.ts'];
+const fileOpsPatterns = () => [
+  {
+    regex: '^(node:)?fs(/promises)?$',
+    message:
+      'This file reaches the disk only through FileOps (apps/player-supervisor/src/update/fs-ops.ts), so the crash-consistency tests record every operation it makes. Take the FileOps it is given, and add an operation there if one is missing.',
+  },
+];
+
 // Extra patterns for a subset of the files: each facet adds its patterns (or the patterns it
 // gives for the workspace) to the workspace's own, and its `paths`, if any.
 // `only` and `except` name the workspaces a facet can touch, and facets of one `group` match
@@ -2475,6 +2501,12 @@ const IMPORT_FACETS = [
     files: [LAUNCHER_FILES],
     ignores: TEST_FILES,
     patterns: launcherPatterns(),
+  },
+  {
+    // The stager writes through FileOps only (FILE_OPS_ONLY above).
+    only: ['apps/player-supervisor'],
+    files: FILE_OPS_ONLY,
+    patterns: fileOpsPatterns(),
   },
   {
     // D13, step 34: a seeder of the migrate-forward chain is plain SQL valid at its own level. A

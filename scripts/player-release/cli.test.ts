@@ -1,0 +1,168 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset';
+import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
+import { IMAGE_PRODUCT } from './build.ts';
+import { run } from './cli.ts';
+import { builtTree, ORIGIN, temporaryDir } from './release-tool.test-support.ts';
+
+/** Runs a command and returns its exit code and every line it printed. */
+async function cli(argv: string[], env: Record<string, string> = {}) {
+  const lines: string[] = [];
+  const code = await run(
+    argv,
+    env,
+    (line) => lines.push(line),
+    (line) => lines.push(line),
+  );
+  return { code, text: lines.join('\n') };
+}
+
+const publicKeyIn = (text: string): string => /public key: (\S+)/.exec(text)?.[1] ?? '';
+
+describe('the release tool', () => {
+  it('makes keys, roots and a key set, signs a release and publishes both', async () => {
+    const keys = await temporaryDir();
+    const files = await temporaryDir();
+    const made: string[] = [];
+    for (const name of ['root-1', 'root-2', 'root-3', 'release']) {
+      const result = await cli(['keygen', '--out', join(keys, `${name}.pem`)]);
+      expect(result.code, result.text).toBe(0);
+      expect(result.text).not.toMatch(/PRIVATE KEY-/);
+      made.push(publicKeyIn(result.text));
+    }
+    const [root1, root2, root3, release] = made;
+
+    const roots = join(files, 'roots.json');
+    const rootArgs = [root1, root2, root3].flatMap((key) => ['--root', key ?? '']);
+    expect((await cli(['roots', ...rootArgs, '--threshold', '2', '--out', roots])).code).toBe(0);
+
+    const spec = join(files, 'spec.json');
+    await writeFile(
+      spec,
+      JSON.stringify({
+        version: 1,
+        keys: [
+          {
+            key: release,
+            status: 'active',
+            sequences: { from: 1, to: 100 },
+            products: [IMAGE_PRODUCT],
+            environments: [ORIGIN],
+          },
+        ],
+      }),
+    );
+    const keyset = join(files, 'keyset.json');
+    const signedSet = await cli(
+      ['keyset', '--spec', spec, '--roots', roots, '--root-key-file', join(keys, 'root-1.pem')],
+      { TINNOX_ROOT_KEY_FILE: join(keys, 'root-3.pem') },
+    );
+    expect(signedSet.code, signedSet.text).toBe(1);
+    expect(signedSet.text).toMatch(/--out is required/);
+    const written = await cli(
+      [
+        'keyset',
+        ...['--spec', spec, '--roots', roots, '--out', keyset],
+        ...['--root-key-file', join(keys, 'root-1.pem')],
+      ],
+      { TINNOX_ROOT_KEY_FILE: join(keys, 'root-3.pem') },
+    );
+    expect(written.code, written.text).toBe(0);
+    const parsedRoots = readRoots(await readFile(roots));
+    if (!parsedRoots.ok) throw new Error('roots');
+    const keySet = verifyKeySet(await readFile(keyset), parsedRoots.roots, null);
+    if (!keySet.ok) throw new Error(keySet.reason);
+
+    // A key set above version 1 needs the one devices hold.
+    const spec2 = join(files, 'spec-2.json');
+    await writeFile(spec2, (await readFile(spec, 'utf8')).replace('"version":1', '"version":2'));
+    const keyset2 = join(files, 'keyset-2.json');
+    const setArgs = [
+      ...['keyset', '--spec', spec2, '--roots', roots, '--out', keyset2],
+      ...['--root-key-file', join(keys, 'root-1.pem'), '--root-key-file', join(keys, 'root-2.pem')],
+    ];
+    const unheld = await cli(setArgs);
+    expect(unheld.code).toBe(1);
+    expect(unheld.text).toMatch(/key set version 2 needs the set devices hold now \(--held\)/);
+    const followed = await cli([...setArgs, '--held', keyset]);
+    expect(followed.code, followed.text).toBe(0);
+
+    const built = await builtTree();
+    const before = await readFile(join(built.dir, 'release.json'));
+    // A root key is never a release key; the key set and its roots are always given.
+    const asRoot = await cli(['sign', built.dir, '--roots', roots, '--keyset', keyset], {
+      TINNOX_RELEASE_KEY_FILE: join(keys, 'root-1.pem'),
+    });
+    expect(asRoot.code).toBe(1);
+    expect(asRoot.text).toMatch(/is a root; a root signs key sets, never a release/);
+    const releaseKey = { TINNOX_RELEASE_KEY_FILE: join(keys, 'release.pem') };
+    expect((await cli(['sign', built.dir], releaseKey)).text).toBe(
+      'player-release: --roots is required',
+    );
+    expect((await cli(['sign', built.dir, '--roots', roots], releaseKey)).text).toBe(
+      'player-release: --keyset is required',
+    );
+    expect(await readFile(join(built.dir, 'release.json'))).toEqual(before);
+
+    const signed = await cli(['sign', built.dir, '--roots', roots, '--keyset', keyset], {
+      TINNOX_RELEASE_KEY_FILE: join(keys, 'release.pem'),
+    });
+    expect(signed.code, signed.text).toBe(0);
+    expect(signed.text).toContain(`installs as 7-${built.manifestHash.slice(0, 12)}`);
+    const tree = await checkReleaseTree(built.dir, {
+      keySet: keySet.keySet,
+      purpose: 'install',
+      product: IMAGE_PRODUCT,
+      environment: ORIGIN,
+      nodeVersion: '20.19.0',
+      checkName: false,
+    });
+    expect(tree.ok).toBe(true);
+
+    const base = await temporaryDir();
+    const published = await cli([
+      'publish',
+      '--base',
+      base,
+      '--tree',
+      built.dir,
+      '--keyset',
+      keyset,
+    ]);
+    expect(published.code, published.text).toBe(0);
+    expect(await readFile(join(base, IMAGE_PRODUCT, 'keyset-1'))).toEqual(await readFile(keyset));
+    expect(await readFile(join(base, IMAGE_PRODUCT, '7', 'release.json'))).toEqual(
+      await readFile(join(built.dir, 'release.json')),
+    );
+  });
+
+  it('refuses to sign with no key unless told --unsigned', async () => {
+    const built = await builtTree();
+    const refused = await cli(['sign', built.dir]);
+    expect(refused).toEqual({
+      code: 1,
+      text: 'player-release: no key: give --key-file, set TINNOX_RELEASE_KEY_FILE, or say --unsigned',
+    });
+    expect((await cli(['sign', built.dir, '--unsigned', '--roots', 'roots.json'])).text).toBe(
+      'player-release: --unsigned takes no --roots or --keyset',
+    );
+    expect((await cli(['sign', built.dir, '--unsigned'])).code).toBe(0);
+  });
+
+  it('refuses a build with no --min-sequence, before building anything', async () => {
+    const out = join(await temporaryDir(), 'release');
+    const refused = await cli([
+      ...['build', '--origin', ORIGIN, '--sequence', '3', '--version', '0.1.0', '--out', out],
+    ]);
+    expect(refused).toEqual({ code: 1, text: 'player-release: --min-sequence is required' });
+  });
+
+  it('prints the usage for no command, and one line for an unknown option', async () => {
+    expect((await cli([])).code).toBe(2);
+    const unknown = await cli(['keygen', '--key', 'x']);
+    expect(unknown.code).toBe(1);
+    expect(unknown.text).toMatch(/^player-release: Unknown option '--key'/);
+  });
+});
