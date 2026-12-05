@@ -95,8 +95,6 @@ None.
 | CMS-22 | 22 Nov | Keyboard focus after cancelling an invite lands on the first row; reuse useRowFocusReturn as the Alerts page does (EAX-14) | #34 |
 | CMS-21 | 22 Nov | Text app line fit fails on Linux fonts in e2e 07-apps-player (EAU-03): run it on ubuntu-24.04 and fix the fitter or the check | #34 |
 | CMS-15 | 22 Nov | E-mail alerts when a screen stops reporting (stage C) | #34 |
-| CMS-19 | 20 Nov | Re-run manual tests T11.1, T11.3, T12.1 and T12.3 after PR 29 (schedule and layout create and play) | - |
-| CMS-13 | 20 Nov | Roles and user management (stage C): owner, admin, editor, viewer; invite and remove people; a permission matrix to decide first | #31 |
 
 ## Parked
 
@@ -141,19 +139,6 @@ from: CMS-1
 **Notes**
 - 29 Nov: From the poteto group D review (29 Nov): small text over the frosted page header (subtitle, Saved status, back link) can fall below 4.5:1 when dark content scrolls under it; a design choice. axe also cannot decide contrast on some scans; see plan section 6.5.
 
-### CMS-13
-
-**Notes**
-- 19 Nov: Decision draft written at docs/portal-v2/stage-c-roles-decision.md: four nested roles, full permission matrix, invites by a portal request that TINNOX completes, 13 decisions D1-D13 (recommendation a for each). The build waits on Michael's answers.
-- 19 Nov: Michael chose three roles (Admin, Editor, Viewer), no separate Owner. Draft rewritten; the remaining decisions are D1-D9.
-- 19 Nov: Michael brought back Owner (four roles, Admins cannot remove each other) and gave Editors the widest access: push, delete, screen set-up, pairing, filtered audit page. Old D1-D6 settled; remaining decisions renumbered D1-D7.
-- 19 Nov: Michael answered D1-D7 all a (19 Nov), recorded as DEC-35 in docs/decisions-2026-11.md. Next: build spec, then PRs C1 (roles enforced) and C2 (people).
-- 20 Nov: Built C1 and C2 on one branch, feat/stage-c-roles (spec docs/portal-v2/stage-c.md, As built and review record docs/reviews/2026-11-20-stage-c-review). Every suite, verify:oidc and the e2e suite pass. Not pushed; waiting for Michael's go-ahead to push and open the PR.
-- 20 Nov: Round 6 review (docs/reviews/2026-11-20-stage-c-roles-round-6): verified each finding; fixed RCX-01 (pairing claim after reactivation), RCX-02 (incident script cut-off timing) and RCX-03 (role matrix accepted 5xx) on the PR; RCU-03 needs no change. All suites and e2e pass. Not merged.
-
-**Evidence**
-Merged to main; CI green; all suites, verify:oidc and the full e2e suite (143) pass; round 6 findings fixed
-
 ### CMS-15
 
 **Evidence**
@@ -161,12 +146,6 @@ Merged 22 Nov after the round 8 fixes; CI green incl. the Linux end-to-end job
 
 ### CMS-18
 from: CMS-3
-
-### CMS-19
-from: CMS-11
-
-**Evidence**
-Re-run on 20 Nov against main with stage C: T11.1, T11.3, T12.1 and T12.3 all pass (seeded playlists stood in for Main loop and Lunch specials)
 
 ### CMS-20
 from: CMS-13
@@ -397,6 +376,11 @@ from: CMS-42
 **Notes**
 - 4 Dec: Step 14 (first-boot setup) in review, PR 89: name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card. ci.sh check passed; not yet run on the Pi (README 18.7). Waits on CMS-57, CMS-55 and the per-environment image choice.
 - 4 Dec: Step 14 merged (PR 89). Next: the step 14 checks on the Pi (infra/player-image/README.md 18.7). Step 15 unblocked by CMS-55; step 17 and T1 to T5 open.
+- 4 Dec: Step 15 started: PR 90 records the update design's decisions (DEC-39, documents only). Pieces 1 and 2 (release format, selection) built on branch claude/cms-59-step15-launcher-core, not pushed; the launcher (piece 3) and the reviews of 1 to 3 are next.
+- 4 Dec: Step 15: PRs 91 (frozen core), 92 (release tool, staging) and 93 (download, schedule) open, stacked, each reviewed and fixed. Piece 8 (trial, wiring) in build; then 9 to 11, image (12) and hardware (13).
+- 5 Dec: Step 15: PR 94 (trial, status, laptop acceptance test UPD-02/03/04, documents) open on 93; pieces 1 to 11 built and reviewed. Next: piece 12, the image.
+- 5 Dec: Step 15 pieces 1 to 12 built in stacked PRs 91 to 95 (90: DEC-39); laptop tests UPD-02/03/04 pass, ci.sh check passes. Waits: review and merge, the pilot development root (trust/README.md), RES-110/RES-113, piece 13 on the Pi.
+- 5 Dec: 5 Dec, Michael: player updates are TINNOX-staff-only (like patches); clients get no control. Recorded in DEC-39 (PR 90). The server step (U7, U10) builds it.
 
 ### CMS-62
 from: CMS-42
