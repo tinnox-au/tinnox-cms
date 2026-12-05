@@ -639,7 +639,9 @@
       "hash": "5b7b92b1c371",
       "what": "A local reset during an update's trial removes the before-trial copy of the state file, so a trial that then fails does not put the registration back: the reset stands.",
       "why": "Only a person's gesture at the screen resets, and the page releases the credential on the server before it asks the supervisor to reset, so undoing it would bring back a token the server already dropped.",
-      "acceptedBy": "unowned: kept by the fix round of piece 8 of step 15 and listed among its limits; no person or review is recorded as accepting it",
+      "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
+      "owner": "Michael",
+      "acceptedOn": "2026-12-05",
       "source": "docs/linux-player-update-design.md:390",
       "removedBy": "Keep the copy on a reset too, and have the restored release skip the put-back when the registration it would restore was released on the server."
     },
@@ -649,7 +651,9 @@
       "hash": "890ff8a5a7fe",
       "what": "The Date of a 404 from the pointer route is trusted time, like a pointer's.",
       "why": "It is the API's own answer under the same no-store and no-Age rule; a 404 clears the waiting release, so it cannot cause a switch, and until the route exists (U10) it is the only API time a device gets.",
-      "acceptedBy": "unowned: chosen by the fix round of pieces 6 and 7 of step 15 and explained at the top of pointer.ts; no person or review is recorded as accepting it",
+      "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
+      "owner": "Michael",
+      "acceptedOn": "2026-12-05",
       "source": "docs/linux-player-update-design.md:394",
       "removedBy": "Trust only a pointer's Date once the route of U10 answers every paired device."
     },
@@ -659,7 +663,9 @@
       "hash": "4d7ee3e2f686",
       "what": "A time zone that Intl reports as UTC counts as no zone, so a site that really runs on UTC never switches to a new release.",
       "why": "An image with no zone set reports UTC, and switching on UTC would put the window at midday in Australia; the device says zone_not_set in its log and status.",
-      "acceptedBy": "unowned: decision 1 of piece 7 of step 15, agreed as a guard by the review of pieces 6 and 7; no person is recorded as accepting it",
+      "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
+      "owner": "Michael",
+      "acceptedOn": "2026-12-05",
       "source": "docs/linux-player-update-design.md:393",
       "removedBy": "Read the zone from a setting the installer writes (step 14's setup file), so that no zone means nobody named one."
     },

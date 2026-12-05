@@ -53,6 +53,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { entryOf, removeTree, unlessMissing, type EntryInfo, type FileOps } from './fs-ops.ts';
 import {
+  errorCode,
   MAX_RELEASE_BYTES,
   maxSignedFileBytes,
   RELEASE_FILE,
@@ -587,9 +588,14 @@ export type StageResult =
       readonly ok: false;
       /**
        * `missing_download`: a file is not downloaded (`file` is its index); `target_exists`:
-       * something took the final name since the decide step; otherwise the check's reason (D6).
+       * something took the final name since the decide step; `cross_device`: the kernel refused
+       * the hard links of D3 between the download and the staging tree (EXDEV), because the two
+       * directories are on different mounts, such as two ReadWritePaths= entries of the unit
+       * (infra/player-image/README.md 19.2): only a new image helps, so the log must say so;
+       * otherwise the check's reason (D6).
        */
-      readonly reason: TreeRefusal | 'missing_download' | 'target_exists' | 'wrong_release';
+      readonly reason:
+        TreeRefusal | 'missing_download' | 'target_exists' | 'wrong_release' | 'cross_device';
       readonly file?: number;
       /**
        * D6 found a downloaded file damaged (its size or hash) after D1 had checked it: the card
@@ -663,7 +669,13 @@ export async function stageRelease(
       await fs.chmod(source, RELEASE_MODE);
       readOnly.add(file.sha256);
     }
-    await fs.link(source, join(staging, ...file.path.split('/')));
+    try {
+      await fs.link(source, join(staging, ...file.path.split('/')));
+    } catch (error) {
+      if (errorCode(error) !== 'EXDEV') throw error;
+      await removeTree(fs, staging);
+      return { ok: false, reason: 'cross_device' };
+    }
   }
 
   // D4: release.json, a new file, synced.

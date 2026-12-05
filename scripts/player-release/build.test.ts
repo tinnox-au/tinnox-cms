@@ -18,6 +18,7 @@ import {
   API_ORIGIN_RULE,
   assembleRelease,
   buildInfoPath,
+  buildRecordOf,
   isLoopbackHost,
   RELEASE_META_NAME,
   REPO_ROOT,
@@ -230,7 +231,12 @@ describe('assembleRelease', () => {
   it('writes BUILD-INFO beside the tree, not in it, with the sequence and manifest hash', async () => {
     const inputs = await buildInputs();
     const record = join(dirname(inputs.playerDir), 'BUILD-INFO');
-    await writeFile(record, 'commit: abc\nfiles:\n');
+    // build-device-app.sh's record ends in the files as that script named them; the release
+    // holds them under other names, so the copy stops before them.
+    await writeFile(
+      record,
+      'commit: abc\napi_origin: x\nfiles:\n0000  player/index.html\n0000  supervisor/supervisor.mjs\n',
+    );
     const built = await assembleRelease({
       ...inputs,
       environment: ORIGIN,
@@ -242,8 +248,11 @@ describe('assembleRelease', () => {
     });
     expect(buildInfoPath(built.dir)).toBe(`${built.dir}.BUILD-INFO`);
     expect(await readFile(buildInfoPath(built.dir), 'utf8')).toBe(
-      `commit: abc\nfiles:\nrelease: sequence 4, manifest ${built.manifestHash}\n`,
+      `commit: abc\napi_origin: x\nrelease: sequence 4, manifest ${built.manifestHash}\n`,
     );
+    expect(buildRecordOf('commit: abc')).toBe('commit: abc\n');
+    expect(buildRecordOf('commit: abc\n')).toBe('commit: abc\n');
+    expect(buildRecordOf('files:\nx\n')).toBe('');
     expect(await exists(join(built.dir, 'BUILD-INFO'))).toBe(false);
     expect((await checkFactoryTree(built.dir)).ok).toBe(true);
   });
@@ -314,6 +323,37 @@ describe('assembleRelease', () => {
     }
     expect(isLoopbackHost('files.example.test')).toBe(false);
     expect(isLoopbackHost('127.example.test')).toBe(false);
+  });
+
+  it('refuses a file host on a port the device cannot reach', async () => {
+    // The image's firewall lets the supervisor send to 443 and the API's port (README.md 16.5).
+    const attempt = async (environment: string, fileBase: string) => {
+      const inputs = await buildInputs({ ...PLAYER_FILES, 'index.html': playerPage(environment) });
+      return assembleRelease({
+        ...inputs,
+        environment,
+        fileBase,
+        sequence: 1,
+        version: '1',
+        minSequence: 0,
+      });
+    };
+    await expect(attempt(ORIGIN, 'https://files.example.test:8443/player')).rejects.toThrow(
+      "is on port 8443; the device's firewall lets the supervisor reach port 443 and the API's port (443) only",
+    );
+    await expect(attempt(ORIGIN, 'https://files.example.test:80')).rejects.toThrow('is on port 80');
+    const apiOnPort = 'https://api.example.test:8443';
+    await expect(attempt(apiOnPort, 'https://files.example.test:9443')).rejects.toThrow(
+      "the API's port (8443) only",
+    );
+    // 443 by name or by default, and the API's own port, are reached.
+    for (const [environment, fileBase] of [
+      [ORIGIN, 'https://files.example.test:443/player'],
+      [apiOnPort, 'https://files.example.test:8443'],
+      [apiOnPort, 'https://files.example.test'],
+    ] as const) {
+      expect((await attempt(environment, fileBase)).files).toBe(6);
+    }
   });
 
   it('refuses a supervisor that imports a package', async () => {

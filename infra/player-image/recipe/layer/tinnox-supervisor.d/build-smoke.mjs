@@ -1,10 +1,12 @@
-// The build's smoke run of the supervisor (README.md section 17.6): postbuild20-check-supervisor
-// starts the bundle with the image's own Node 20, as its unit does but on a temporary data
-// directory, and runs this against it. Not installed in the image. node:http only.
+// The build's smoke run of the supervisor (README.md sections 17.6 and 19.4):
+// postbuild20-check-supervisor starts the launcher with the image's own Node 20, as its unit does
+// but on a temporary data root, the launcher starts the factory release's supervisor, and this
+// runs against it. Not installed in the image. node:http only.
 //
 //   node build-smoke.mjs <port> write   the bundle, the refusals and every route family; leaves a
 //                                       state record and an asset
-//   node build-smoke.mjs <port> read    after a restart of the supervisor: both are still there
+//   node build-smoke.mjs <port> read    after a restart of the launcher: both are still there
+// Both phases also ask the update status: the updater on, the running release the page's own.
 import { createHash } from 'node:crypto';
 import http from 'node:http';
 
@@ -57,8 +59,23 @@ const put = (hash, bytes) =>
     body: bytes,
   });
 
+// The release the page belongs to, from the element the release builder writes into it; the
+// supervisor answers an alive report for another release, or for none, with 409.
+const page = await req('GET', '/');
+const meta = /<meta name="tinnox-release" content="([0-9]+)" \/>/.exec(page.body.toString());
+const sequence = meta === null ? null : Number(meta[1]);
+check('the page names its release', sequence !== null, page.body.length);
+
+const status = await req('GET', '/local/update/status', { headers: local });
+const update = status.status === 200 ? JSON.parse(status.body) : null;
+check(
+  'update status: the updater on, this release',
+  update !== null && update.updater === 'on' && update.release.sequence === sequence,
+  status.body,
+);
+
 if (phase === 'write') {
-  let r = await req('GET', '/');
+  let r = page;
   check('GET /', r.status === 200 && r.body.toString().startsWith('<!doctype html>'), r.status);
   check('security headers', r.headers['x-frame-options'] === 'DENY');
   check('no CORS header', !Object.keys(r.headers).some((h) => h.startsWith('access-control-')));
@@ -76,7 +93,7 @@ if (phase === 'write') {
   check('no local header refused', r.status === 403, r.status);
   r = await req('POST', '/local/alive', {
     headers: json,
-    body: JSON.stringify({ state: 'playing' }),
+    body: JSON.stringify({ state: 'playing', sequence }),
   });
   check('alive', r.status === 200, r.status);
   r = await req('GET', '/local/health');

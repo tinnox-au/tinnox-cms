@@ -93,10 +93,14 @@ mmdebstrap:
       fi
     # The firewall: our rule set replaces Debian's empty example, and nftables.service loads it
     # at boot, before the network (network-pre.target). The test build adds its two holes in
-    # /etc/tinnox/nftables.d (tinnox-test-access).
+    # /etc/tinnox/nftables.d (tinnox-test-access). The supervisor's user may send to the API's
+    # port (README.md 16.5): the port of tinnox.api_origin, 443 unless it names another.
     - |-
       set -eu
       if igconf isy tinnox_hardening_firewall; then
+        port=$(printf '%s\n' "$IGconf_tinnox_api_origin" | sed -n 's|^https://[^/:]*:\([0-9][0-9]*\)$|\1|p')
+        [ -n "$port" ] || port=443
+        sed -i "s/^define tinnox_api_port = 443\$/define tinnox_api_port = $port/" "$1/usr/share/tinnox/nftables.conf"
         install -m 0644 "$1/usr/share/tinnox/nftables.conf" "$1/etc/nftables.conf"
         install -d -m 0755 "$1/etc/tinnox/nftables.d"
         $BDEBSTRAP_HOOKS/enable-units "$1" nftables

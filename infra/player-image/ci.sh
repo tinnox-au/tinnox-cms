@@ -7,13 +7,21 @@
 #   TINNOX_RELEASE_TAG=player-image-v1 infra/player-image/ci.sh release
 #
 # check    Both builds of L4, the test one with a throwaway key whose private half is deleted
-#          before the build starts, then the release packaging as a dry run.
+#          before the build starts, both with throwaway trust files (make-throwaway-trust.sh: a
+#          development root for the test build, a plain root for the field build) whose private
+#          keys are deleted too, and a placeholder file host, then the release packaging as a dry
+#          run.
 #          TINNOX_CHECK_PR_HEAD (set by the workflow on a pull request) names the pull request's
 #          head in the notes, since GitHub checks out its merge commit.
 # release  TINNOX_RELEASE_TAG must be a tag player-image-v<version> on HEAD, HEAD must be on
 #          origin/main (fetch it first), and the tree clean.
 #          Builds the field image, and the test image only when TINNOX_RELEASE_PUBKEY holds
-#          one SSH public key line (the key that may log in to it).
+#          one SSH public key line (the key that may log in to it). Both with the committed
+#          trust files (trust/ here), the file host TINNOX_FILE_HOST (https; never a .invalid
+#          host, nor this machine) and the factory release's sequence TINNOX_FACTORY_SEQUENCE,
+#          both of which must be set.
+#          While trust/roots.json lists a development root (the pilot, DEC-39), the field image
+#          is built with tinnox.trust_development_root y, which its notes and inspection say.
 #
 # Neither mode puts a Wi-Fi profile in an image, whatever local/wifi.env holds, and both use
 # the default host name. Out, here (git ignores out/):
@@ -24,8 +32,8 @@
 # Runs on macOS's own bash 3.2; needs Docker, git, gzip, ssh-keygen and sha256sum or shasum.
 set -euo pipefail
 
-usage() {
-  sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//' >&2
+usage() { # the comment at the top of this file, up to its first line that is not a comment
+  awk 'NR > 1 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0" >&2
   exit 64
 }
 
@@ -60,10 +68,36 @@ trap 'rm -rf "$keys"' EXIT
 chmod 700 "$keys"
 
 # What this run may not take from the environment of whoever runs it.
-unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY
+unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_TRUST_DEVELOPMENT_ROOT
 export TINNOX_WIFI_FILE=none
+# The API origin every image from CI is built for (README.md 17.2, 18.4).
+api=https://app.test.tinnox-one.com.au
 
 if [ "$mode" = release ]; then
+  # The settings of a release first, before anything of git is asked, so that each refusal can be
+  # tried on any checkout (test-guards.sh does).
+  # The file host the factory release's supervisor downloads from (README.md 19.1): a setting of
+  # the deployment environment, never a placeholder or a test host in a released image. https
+  # only; never check mode's placeholder (a .invalid name is never resolved, so the image could
+  # never fetch a release); never this machine (localhost, 127.0.0.0/8, ::1), which on a device is
+  # the device itself. The release tool's build refuses a port the device's firewall drops.
+  [ -n "${TINNOX_FILE_HOST:-}" ] || fail "TINNOX_FILE_HOST must name the https base devices download releases from"
+  case $TINNOX_FILE_HOST in
+    *@*) fail "TINNOX_FILE_HOST must not name a user" ;;
+    https://*) ;;
+    *) fail "TINNOX_FILE_HOST must be an https address; a released image downloads over https only" ;;
+  esac
+  file_host_name=$(printf '%s\n' "$TINNOX_FILE_HOST" | sed -n -e 's|^https://\(\[[0-9A-Fa-f:.]*\]\).*$|\1|p' -e 's|^https://\([^/:@]*\).*$|\1|p' | head -n 1 | tr 'A-Z' 'a-z')
+  [ -n "$file_host_name" ] || fail "TINNOX_FILE_HOST names no host"
+  case ${file_host_name%.} in
+    invalid | *.invalid) fail "TINNOX_FILE_HOST names $file_host_name, which is never resolved: give the real file host" ;;
+    localhost | *.localhost | 127.* | '[::1]') fail "TINNOX_FILE_HOST names $file_host_name, which on a device is the device itself: give the real file host" ;;
+  esac
+  export TINNOX_FILE_HOST
+  # The factory release's sequence is the "r<n>" of every heartbeat: given each time, so that it
+  # never names two different trees.
+  [ -n "${TINNOX_FACTORY_SEQUENCE:-}" ] || fail "TINNOX_FACTORY_SEQUENCE must be set for a release (README.md 19.1)"
+  export TINNOX_FACTORY_SEQUENCE
   tag=${TINNOX_RELEASE_TAG:-}
   # Letters, digits, dots and hyphens only: the tag becomes part of file names and the title.
   if ! printf '%s' "$tag" | grep -Eq '^player-image-v[0-9][0-9A-Za-z.-]{0,63}$'; then
@@ -79,6 +113,12 @@ if [ "$mode" = release ]; then
     fail "HEAD is not on origin/main; a release is built from a merged commit only"
   [ -z "$(git -C "$here" status --porcelain)" ] || fail "the working tree has changes; a release is built from the tagged commit only"
   label=$tag
+  # The committed roots decide the field build's switch (README.md 19.4): y while they list a
+  # development root (the pilot's images, RES-110), n once they hold the hardware roots only. The
+  # image check refuses either value if it does not match the roots.
+  [ -f "$here/trust/roots.json" ] || fail "there is no trust/roots.json (trust/README.md)"
+  field_development_root=$(node -e 'const r = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); process.stdout.write(Array.isArray(r.roots) && r.roots.some((x) => x !== null && x.development === true) ? "y" : "n");' "$here/trust/roots.json") ||
+    fail "trust/roots.json cannot be read"
   pubkey=${TINNOX_RELEASE_PUBKEY:-}
   if [ -n "$pubkey" ]; then
     lines=$(printf '%s\n' "$pubkey" | grep -c .)
@@ -96,6 +136,14 @@ else
   rm -f "$keys/throwaway"
   mv "$keys/throwaway.pub" "$keys/authorized.pub"
   variants="field test"
+  # Trust files nobody can sign with (README.md 19.4): a development root for the test build, a
+  # plain root for the field build, which refuses a development root. A host that is never
+  # resolved, so the images can fetch nothing.
+  "$here/make-throwaway-trust.sh" "$keys/trust-test" development "$api"
+  "$here/make-throwaway-trust.sh" "$keys/trust-field" root "$api"
+  export TINNOX_FILE_HOST=https://player-releases.invalid
+  unset TINNOX_FACTORY_SEQUENCE
+  field_development_root=n
 fi
 
 rm -rf "$ci"
@@ -113,13 +161,15 @@ expect() { # variant, then lines that must appear in its inspection.txt
 
 for variant in $variants; do
   df -h "$here" || true # the runner's free space, for a build that runs out of it
+  trust_dir=''
+  [ "$mode" = release ] || trust_dir="$keys/trust-$variant"
   if [ "$variant" = test ]; then
-    TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
+    TINNOX_TRUST_DIR=$trust_dir TINNOX_TRUST_DEVELOPMENT_ROOT=n TINNOX_SSH_PUBKEY="$keys/authorized.pub" "$here/build.sh" test
     expect test 'present  /usr/sbin/sshd' 'present  /usr/sbin/avahi-daemon' \
       'present  /etc/ssh/sshd_config.d/01pubkey-only.conf' \
       'Wi-Fi WPA3 (SAE): off (brcmfmac.feature_disable=0x2282000)'
   else
-    "$here/build.sh" field
+    TINNOX_TRUST_DIR=$trust_dir TINNOX_TRUST_DEVELOPMENT_ROOT=$field_development_root "$here/build.sh" field
     expect field 'absent   /usr/sbin/sshd' 'absent   /usr/sbin/avahi-daemon' \
       'absent   /etc/ssh/sshd_config.d/01pubkey-only.conf' \
       'Wi-Fi WPA3 (SAE): driver default'
@@ -145,18 +195,20 @@ for variant in $variants; do
   grep -Eq '^TINNOX_PLAYER_URL=(https://|http://(127\.0\.0\.1|\[::1\])[:/])' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image has no valid player address"
   # The supervisor and the device player of step 11, with step 12's watchdog actions (README.md
-  # section 17): the files, built for the test environment's API (images from CI never talk to
-  # another; the setup of step 14 names it, README.md 18.4), the kiosk on the supervisor's
-  # address with the allowlist, the unit as its own user on 127.0.0.1:7421 only, filtered to
-  # loopback, its directories on /data its own with mode 0700, the two path units and the
-  # nightly restart.
-  api=https://app.test.tinnox-one.com.au
+  # section 17), started by the launcher of step 15 (section 19): the files, built for the test
+  # environment's API (images from CI never talk to another; the setup of step 14 names it,
+  # README.md 18.4), the kiosk on the supervisor's address with the allowlist, the unit as its own
+  # user starting the launcher with the reviewed settings, on 127.0.0.1:7421 only, its directories
+  # on /data its own with mode 0700, the two path units and the nightly restart.
   expect "$variant" 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' \
     'kiosk-browser loopback profile=/data/kiosk/chromium' \
     'kiosk-browser loopback cache=/data/kiosk/chromium-cache' \
     'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
-    'present  /usr/bin/node' 'present  /usr/lib/tinnox/supervisor/supervisor.mjs' \
-    'present  /usr/lib/tinnox/supervisor/BUILD-INFO' 'present  /usr/share/tinnox/player/index.html' \
+    'present  /usr/bin/node' 'present  /opt/tinnox/launcher/launcher.mjs' 'present  /opt/tinnox/BUILD-INFO' \
+    'present  /opt/tinnox/trust/roots.json' 'present  /opt/tinnox/trust/keyset.json' \
+    'present  /opt/tinnox/factory/release.json' 'present  /opt/tinnox/factory/supervisor/main.js' \
+    'present  /opt/tinnox/factory/supervisor/release-config.json' 'present  /opt/tinnox/factory/bundle/index.html' \
+    'absent   /usr/lib/tinnox/supervisor' 'absent   /usr/share/tinnox/player' \
     'present  /usr/lib/systemd/system/tinnox-supervisor.service' \
     'present  /etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service' \
     'present  /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf' \
@@ -164,16 +216,9 @@ for variant in $variants; do
     'present  /etc/systemd/system/paths.target.wants/tinnox-watchdog-reboot.path' \
     'present  /etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer' \
     'present  /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-supervisor.conf' \
-    "build-info api_origin: $api" 'supervisor.mjs in the image: the SHA-256 of BUILD-INFO' \
+    "build-info api_origin: $api" 'launcher/launcher.mjs in the image: the SHA-256 of BUILD-INFO' \
+    'trust/roots.json in the image: the SHA-256 of BUILD-INFO' 'trust/keyset.json in the image: the SHA-256 of BUILD-INFO' \
     "player connect-src 'self' $api" \
-    'tinnox-supervisor.service: User=tinnox-supervisor' \
-    'tinnox-supervisor.service: Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1' \
-    'tinnox-supervisor.service: Environment=TINNOX_SUPERVISOR_PORT=7421' \
-    'tinnox-supervisor.service: Environment=TINNOX_SUPERVISOR_DATA_DIR=/data/supervisor' \
-    'tinnox-supervisor.service: ExecStart=/usr/bin/node /usr/lib/tinnox/supervisor/supervisor.mjs' \
-    'tinnox-supervisor.service: IPAddressDeny=any' 'tinnox-supervisor.service: IPAddressAllow=localhost' \
-    'tinnox-supervisor.service: SocketBindAllow=ipv4:tcp:7421' 'tinnox-supervisor.service: SocketBindDeny=any' \
-    'tinnox-supervisor.service: ProtectSystem=strict' 'tinnox-supervisor.service: NoNewPrivileges=yes' \
     'tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: Environment='"'"'TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND=["/usr/bin/touch","/run/tinnox-watchdog/restart-browser"]'"'" \
     'tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: Environment='"'"'TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND=["/usr/bin/touch","/run/tinnox-watchdog/restart-device"]'"'" \
     'tinnox-watchdog-browser.path: PathExists=/run/tinnox-watchdog/restart-browser' \
@@ -182,10 +227,66 @@ for variant in $variants; do
     'tinnox-watchdog-reboot.service: ExecStart=/usr/bin/systemctl --no-block reboot' \
     'tinnox-browser-nightly.timer: OnCalendar=*-*-* 03:30:00' \
     'user tinnox-supervisor: other groups: none' \
-    'data /supervisor: mode 0700, owner tinnox-supervisor' 'data /log/supervisor: mode 0700, owner tinnox-supervisor' \
+    'data /releases: mode 0700, owner tinnox-supervisor' 'data /update: mode 0700, owner tinnox-supervisor' \
+    'data /player: mode 0700, owner tinnox-supervisor' \
+    'data /supervisor: mode missing, owner missing' 'data /log/supervisor: mode missing, owner missing' \
     '  multi-user.target.wants/tinnox-supervisor.service' \
     '  paths.target.wants/tinnox-watchdog-browser.path' '  paths.target.wants/tinnox-watchdog-reboot.path' \
     '  timers.target.wants/tinnox-browser-nightly.timer'
+  # The unit's reviewed lines, the same list the build guard holds the image's unit to
+  # (reviewed-unit.lines of the layer), each read back from the finished image; the unit's API
+  # origin is this run's.
+  reviewed_lines=0
+  while IFS= read -r line; do
+    case $line in '' | '#'*) continue ;; esac
+    reviewed_lines=$((reviewed_lines + 1))
+    expect "$variant" "tinnox-supervisor.service: $(printf '%s\n' "$line" | sed "s|@TINNOX_API_ORIGIN@|$api|")"
+  done < "$here/recipe/layer/tinnox-supervisor.d/reviewed-unit.lines"
+  [ "$reviewed_lines" -ge 28 ] || fail "reviewed-unit.lines holds $reviewed_lines lines; the reviewed unit has 28"
+  # No test limits, no data or bundle directory and no other Node for the launcher, and nothing
+  # left of the loopback-only packet filter that would keep the updater off the network
+  # (README.md 19.2).
+  ! grep -Eq '^tinnox-supervisor\.service: (Environment=TINNOX_(LAUNCHER_TEST_LIMITS|LAUNCHER_NODE|SUPERVISOR_DATA_DIR|SUPERVISOR_BUNDLE_DIR)=|EnvironmentFile=|PassEnvironment=|UnsetEnvironment=|IP(Address|Ingress|Egress)[A-Za-z]*=)' \
+    "$here/out/$variant/inspection.txt" || fail "the $variant image's unit sets what the launcher must not get"
+  # Nobody could hand the manager test limits from the kernel command line (RES-111).
+  awk '/^== cmdline.txt/ { getline; found = 1; bad = ($0 ~ /systemd\.setenv|TINNOX_/) } END { exit !(found && !bad) }' \
+    "$here/out/$variant/inspection.txt" || fail "the $variant image's kernel command line sets an environment"
+  # The updates of step 15 (README.md section 19), from the image check's own lines: build.sh ran
+  # it, the device's readers, on /opt/tinnox as the finished image file holds it, for this product,
+  # origin, variant and switch, and it ended with ok. So the roots read (a development root only on
+  # the test build, or on a field build with the switch), the key set counts under them and admits
+  # a release key for this image, and the factory release is whole, unsigned and for this origin.
+  # The throwaway trust of check mode is known exactly; the committed trust of a release is
+  # whatever the owner made (trust/README.md). A field image trusts a development root only with
+  # the switch (RES-110), and the test image is built without it.
+  expect "$variant" 'image-check: ok'
+  if [ "$mode" = check ] && [ "$variant" = test ]; then
+    expect test 'image-check: roots: 1, threshold 1, development roots: 1'
+  fi
+  if [ "$variant" = field ] && [ "$field_development_root" = y ]; then
+    expect field 'build switch trust_development_root: y' \
+      'image-check: a field image that trusts a development root: tinnox.trust_development_root is y'
+    grep -Eq '^image-check: roots: [1-8], threshold [1-8], development roots: [1-8]$' "$here/out/field/inspection.txt" ||
+      fail "the field image was built with trust_development_root y but its roots hold no development root"
+  else
+    expect "$variant" 'build switch trust_development_root: n'
+  fi
+  if [ "$variant" = field ] && [ "$field_development_root" = n ]; then
+    grep -Eq '^image-check: roots: [1-8], threshold [1-8], development roots: 0$' "$here/out/field/inspection.txt" ||
+      fail "the field image's roots hold a development root"
+  fi
+  grep -Eq '^image-check: key set: version [0-9]+, [0-9]+ keys, [1-9][0-9]* active for this image above sequence [0-9]+, floor [0-9]+$' \
+    "$here/out/$variant/inspection.txt" || fail "the $variant image's key set admits no release key for it"
+  grep -Eq '^image-check: factory: sequence [0-9]+, version [^,]+, manifest [0-9a-f]{64}, [0-9]+ files, [0-9]+ bytes, state writes [0-9]+, node 20\.19, launcher protocol [0-9]+$' \
+    "$here/out/$variant/inspection.txt" || fail "the $variant image's factory release is not one the image check read"
+  # BUILD-INFO holds its records only: no list of files under names the image does not have.
+  ! grep -Eq '^build-info (files:|[0-9a-f]{64} )' "$here/out/$variant/inspection.txt" ||
+    fail "the $variant image's BUILD-INFO lists files"
+  grep -Eq '^/opt/tinnox read from the image for the image check: [0-9]+ files$' "$here/out/$variant/inspection.txt" ||
+    fail "the $variant image's /opt/tinnox could not be read back"
+  expect "$variant" 'factory manifest in BUILD-INFO: yes' \
+    'data mount: ext4 rw,noatime,nosuid,nodev,x-systemd.growfs' \
+    'data partition for the launcher: safe (ext4 with a journal, ordered data, barriers on, no fast_commit)'
   grep -Eq '^nodejs package: (2[0-9]|[3-9][0-9])\.' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image has no nodejs package of version 20 or later"
   expect "$variant" 'user tinnox-supervisor: uid 942, home /nonexistent, shell /usr/sbin/nologin' \
@@ -219,6 +320,8 @@ for variant in $variants; do
     '  icmp type redirect drop' '  icmpv6 type mld-listener-query ip6 saddr fe80::/10 accept' \
     'user@kiosk.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     '  icmp type echo-request accept' \
+    '  meta skuid 942 jump supervisor_out' '  counter drop' \
+    'firewall out for tinnox-supervisor (uid 942): loopback, port 53, TCP 443 and the API port 443; the rest dropped and counted' \
     '  meta nfproto ipv4 udp sport 67 udp dport 68 accept' \
     'policy ComponentUpdatesEnabled: false' 'policy SafeBrowsingProtectionLevel: 0' \
     'policy NetworkPredictionOptions: 2' 'policy DnsOverHttpsMode: "off"' 'policy BackgroundModeEnabled: false'
@@ -244,16 +347,15 @@ for variant in $variants; do
     "tinnox-data-dirs.service: ExecStart=/bin/sh -c 'exec /usr/bin/systemd-tmpfiles --create /usr/lib/tinnox/data-dirs.d/*.conf'" \
     'data-dirs.d/tinnox-kiosk.conf: d /data/tinnox 0755 root root -' \
     'data-dirs.d/tinnox-kiosk.conf: d /data/kiosk 0700 kiosk kiosk -' \
-    'data-dirs.d/tinnox-supervisor.conf: d /data/supervisor 0700 tinnox-supervisor tinnox-supervisor -' \
-    'data-dirs.d/tinnox-supervisor.conf: d /data/log/supervisor 0700 tinnox-supervisor tinnox-supervisor -' \
+    'data-dirs.d/tinnox-supervisor.conf: d /data/releases 0700 tinnox-supervisor tinnox-supervisor -' \
+    'data-dirs.d/tinnox-supervisor.conf: d /data/update 0700 tinnox-supervisor tinnox-supervisor -' \
+    'data-dirs.d/tinnox-supervisor.conf: d /data/player 0700 tinnox-supervisor tinnox-supervisor -' \
     'data-dirs.d/tinnox-hardening.conf: d /data/log/journal 2755 root systemd-journal -' \
     'data-dirs.d/tinnox-hardening.conf: d /data/system/timesync 0755 systemd-timesync systemd-timesync -' \
     'tinnox-compositor.service: RequiresMountsFor=/data' 'tinnox-compositor.service: Wants=tinnox-data-dirs.service' \
     'tinnox-compositor.service: After=tinnox-data-dirs.service' \
     'tinnox-browser.service: RequiresMountsFor=/data' 'tinnox-browser.service: Wants=tinnox-data-dirs.service' \
     'tinnox-browser.service: After=tinnox-data-dirs.service' \
-    'tinnox-supervisor.service: RequiresMountsFor=/data /data/supervisor /data/log/supervisor' \
-    'tinnox-supervisor.service: Wants=tinnox-data-dirs.service' 'tinnox-supervisor.service: After=tinnox-data-dirs.service' \
     'tmpfiles.d lines under /data: none' 'root partition /data (under the mount point): empty' \
     'data /kiosk: mode 0700, owner kiosk' \
     'kiosk key presses: ignored (90-tinnox-kiosk-no-keys.rules: libinput, inhibited, no power-switch tag)' \
@@ -329,6 +431,9 @@ for variant in $variants; do
   else
     holds="Holds no SSH server, no mDNS responder, no Wi-Fi profile, no key, no password and no sudo grant. Nobody can log in"
     key=''
+    if grep -qx 'build switch trust_development_root: y' "$here/out/field/inspection.txt"; then
+      holds="$holds. **Trusts the pilot's development root** (\`tinnox.trust_development_root: y\`, RES-110): whoever holds that one key file can sign updates for every device running it"
+    fi
   fi
   notes_images="$notes_images
 ### \`$name.img.gz\`

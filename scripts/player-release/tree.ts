@@ -193,11 +193,18 @@ function unwrapped(node: ts.Expression): ts.Expression {
  * called or constructed by its own name or as a property, are refused. Parsed, so a comment or a
  * string that only mentions an import is not one. What it cannot see: a function reached under
  * another name (`const F = Function`, which zod's compiled parsers use), or a property named at
- * run time.
+ * run time. `allowedNames` lifts the refusal of those names of REFUSED_NAMES: the image's own
+ * bundles pass `fork` when nothing in them can reach child_process.fork (image.ts).
  */
 // shortcut: Function reached under another name passes the check, because the supervisor's zod
 // compiles its parsers that way; turn on zod's jitless mode, then refuse every Function.
-export function importProblems(file: string, text: string, files: ReadonlySet<string>): string[] {
+export function importProblems(
+  file: string,
+  text: string,
+  files: ReadonlySet<string>,
+  allowedNames: ReadonlySet<string> = new Set(),
+): string[] {
+  const refusedName = (name: string): boolean => REFUSED_NAMES.has(name) && !allowedNames.has(name);
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const problems: string[] = [];
   const report = (node: ts.Node, what: string): void => {
@@ -229,7 +236,7 @@ export function importProblems(file: string, text: string, files: ReadonlySet<st
       }
     } else if (ts.isIdentifier(node)) {
       const { parent } = node;
-      if (REFUSED_NAMES.has(node.text)) {
+      if (refusedName(node.text)) {
         report(
           node,
           `'${node.text}' is refused: it reaches code that is not a file of the release`,
@@ -246,7 +253,7 @@ export function importProblems(file: string, text: string, files: ReadonlySet<st
     } else if (
       ts.isElementAccessExpression(node) &&
       ts.isStringLiteralLike(node.argumentExpression) &&
-      REFUSED_NAMES.has(node.argumentExpression.text)
+      refusedName(node.argumentExpression.text)
     ) {
       report(
         node,

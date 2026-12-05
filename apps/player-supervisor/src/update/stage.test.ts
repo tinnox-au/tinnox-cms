@@ -784,6 +784,27 @@ describe('stageRelease, D2 to D7', () => {
     expect((await readdir(dev.paths.releasesDir)).sort()).toEqual([dev.old.id, dev.next.id].sort());
   });
 
+  it('says cross_device when the kernel refuses the links between two mounts (EXDEV)', async () => {
+    // Two ReadWritePaths= entries make /data/update and /data/releases two mounts of one file
+    // system, and link() between them fails with EXDEV.
+    const dev = await device();
+    await downloaded(dev);
+    const exdev: FileOps = {
+      ...realFileOps,
+      link: () =>
+        Promise.reject(
+          Object.assign(new Error('EXDEV: cross-device link not permitted'), { code: 'EXDEV' }),
+        ),
+    };
+    expect(await stageRelease(exdev, dev.paths, dev.next.release, dev.context)).toEqual({
+      ok: false,
+      reason: 'cross_device',
+    });
+    // No staging tree left, and the downloads kept.
+    expect(await readdir(dev.paths.releasesDir)).toEqual([dev.old.id]);
+    expect(await readdir(downloadDirOf(dev.paths, dev.next.release.manifestHash))).not.toEqual([]);
+  });
+
   it('checks with the key set it is given (D6)', async () => {
     const dev = await device();
     await downloaded(dev);
