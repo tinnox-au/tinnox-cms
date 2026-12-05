@@ -221,6 +221,8 @@ const ENV_READERS = [
   'apps/api/src/alerts-once.ts',
   'apps/media-worker/src/main.ts',
   'apps/player-supervisor/src/main.ts',
+  // The device's launcher: its configuration is the image's environment (launcher/config.ts).
+  'apps/player-supervisor/src/launcher/main.ts',
   'scripts/lib/env.ts',
 ];
 const PROCESS_ENV_MESSAGE =
@@ -2178,7 +2180,7 @@ function supervisorPatterns(process) {
       regex: `^(?!zod(/|$)|@tinnox/|\\./|node:(${builtins})$)`,
       allowTypeImports: true,
       message:
-        'apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection and starts no process but the restart commands of src/restart-command.ts: a new module is decided in the pull request that needs it, here in eslint.config.js.',
+        'apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection and starts no process but the restart commands of src/restart-command.ts and the launcher of src/launcher/: a new module is decided in the pull request that needs it, here in eslint.config.js.',
     },
     {
       regex: '^node:http$',
@@ -2200,6 +2202,59 @@ function supervisorPatterns(process) {
       : []),
   ];
 }
+
+// The part of the device image that can never be fixed without a visit
+// (docs/linux-player-update-design.md, section 11, pieces 1 to 3): the release format and the
+// selection in src/update/, and the launcher in src/launcher/. The launcher runs from the
+// read-only root with nothing beside it, so these files import only the Node built-ins named here
+// and each other: no zod, no @tinnox/ package, no other supervisor file, not even as a type. The
+// other files of src/update/ are the supervisor's and keep its patterns.
+const FROZEN_UPDATE_MODULES = [
+  'release',
+  'keyset',
+  'tree-check',
+  'selection',
+  'selection-files',
+  'notes',
+];
+const FROZEN_UPDATE_FILES = FROZEN_UPDATE_MODULES.map(
+  (name) => `apps/player-supervisor/src/update/${name}.ts`,
+);
+const LAUNCHER_FILES = 'apps/player-supervisor/src/launcher/**';
+const FROZEN_BUILTINS = 'crypto|fs|fs/promises|path';
+const FROZEN_MESSAGE =
+  'This file is frozen into the device image with the launcher (docs/linux-player-update-design.md, section 11) and can never be fixed without a visit.';
+
+/** The patterns of the release format and the selection: those Node built-ins and each other. */
+const frozenUpdatePatterns = () => [
+  {
+    regex: `^(?!node:(${FROZEN_BUILTINS})$|\\./(${FROZEN_UPDATE_MODULES.join('|')})\\.ts$)`,
+    message: `${FROZEN_MESSAGE} It imports only node:crypto, node:fs, node:fs/promises, node:path and the other files of the release format and the selection (FROZEN_UPDATE_MODULES in eslint.config.js). Code that needs more belongs to the supervisor, in a file of its own.`,
+  },
+];
+
+/**
+ * The launcher's patterns: the same built-ins, the two it needs to start and watch its child,
+ * its own folder and the frozen files of src/update/.
+ */
+const launcherPatterns = () => [
+  {
+    regex: `^(?!node:(${FROZEN_BUILTINS}|child_process|http|perf_hooks|process)$|\\./[a-z-]+\\.ts$|\\.\\./update/(${FROZEN_UPDATE_MODULES.join('|')})\\.ts$)`,
+    message: `${FROZEN_MESSAGE} The launcher imports only the Node built-ins it needs (files, paths, crypto, the clock, node:child_process to start its child, node:http for the child's health route), the frozen files of src/update/ (FROZEN_UPDATE_MODULES) and its own folder.`,
+  },
+  {
+    regex: '^node:http$',
+    allowImportNames: ['request', 'get'],
+    message:
+      "The launcher asks one thing over HTTP, the child's health route on loopback: from node:http it takes request or get only. It serves nothing.",
+  },
+  {
+    regex: '^node:child_process$',
+    allowImportNames: ['spawn'],
+    message:
+      "The launcher starts one process, the chosen release's supervisor, with a fixed argv and no shell: from node:child_process it takes spawn only.",
+  },
+];
 
 // Extra patterns for a subset of the files: each facet adds its patterns (or the patterns it
 // gives for the workspace) to the workspace's own, and its `paths`, if any.
@@ -2394,7 +2449,7 @@ const IMPORT_FACETS = [
     only: ['apps/player-supervisor'],
     group: 'supervisor',
     files: ['apps/player-supervisor/src/**'],
-    ignores: [...TEST_FILES, SUPERVISOR_PROCESS_FILE],
+    ignores: [...TEST_FILES, SUPERVISOR_PROCESS_FILE, LAUNCHER_FILES, ...FROZEN_UPDATE_FILES],
     patterns: supervisorPatterns(false),
   },
   {
@@ -2404,6 +2459,22 @@ const IMPORT_FACETS = [
     group: 'supervisor',
     files: [SUPERVISOR_PROCESS_FILE],
     patterns: supervisorPatterns(true),
+  },
+  {
+    // ...and the frozen part of the image (step 15, pieces 1 to 3): the release format and the
+    // selection import only a few built-ins and each other...
+    only: ['apps/player-supervisor'],
+    group: 'supervisor',
+    files: FROZEN_UPDATE_FILES,
+    patterns: frozenUpdatePatterns(),
+  },
+  {
+    // ...and the launcher those and its own folder, with spawn and a loopback request.
+    only: ['apps/player-supervisor'],
+    group: 'supervisor',
+    files: [LAUNCHER_FILES],
+    ignores: TEST_FILES,
+    patterns: launcherPatterns(),
   },
   {
     // D13, step 34: a seeder of the migrate-forward chain is plain SQL valid at its own level. A
