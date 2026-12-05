@@ -32,24 +32,23 @@
 //     chance only).
 //   - The kiosk: the browser restart command touches a marker file, as on the device, and the test
 //     closes the page and opens a fresh profile on the supervisor's origin when it changes.
-//   - The schedule's times and zone: the launcher's test limits shorten the healthy window, so the
-//     supervisor runs the test schedule (TEST_SCHEDULE of src/updater.ts): the first check 10 s
-//     after its start, the checks inside the window 5 s apart, the window read in Brisbane.
-//     Nothing a field device can reach turns it on.
+//   - The schedule's times and zone: the launcher runs under its test limits and tells its child
+//     so (TINNOX_UPDATE_TEST_LIMITS=1), so the supervisor runs the test schedule (TEST_SCHEDULE of
+//     src/updater.ts): the first check 10 s after its start, the checks inside the window 5 s
+//     apart, the window read in Brisbane. Nothing a field device can reach turns it on.
 //   - The trial's limits: 75 s to be healthy and 90 s for a verdict (the design's 100 s and 120 s),
 //     which four reports 10 s apart fit.
 //   - A power cut: SIGKILL of the launcher, every supervisor and the page.
 //
 // What this does not show: the black time and the speed on the Pi, systemd, the kiosk's own
 // restart, a real time zone setting, a real CDN and API, and power.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { deflateSync, crc32 } from 'node:zlib';
 import { HeartbeatV1Schema, type ManifestV1 } from '@tinnox/contracts';
 import type { RegistrationRecord } from '@tinnox/player-state';
@@ -68,6 +67,7 @@ import {
   type Rig,
 } from '../launcher/launcher.test-support.ts';
 import { startFakeHost, type FakeHost } from './fake-host.test-support.ts';
+import { buildSupervisor, killSupervisors, REPO_ROOT } from './process.test-support.ts';
 import { releaseConfigBytes } from './release-config.ts';
 import {
   keySetBody,
@@ -80,23 +80,11 @@ import {
 import { readMarks, readSelection } from './selection-files.ts';
 import type { ReleaseKey } from './selection.ts';
 
-const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
-
-/** The release builder's esbuild options, held equal to build-device-app.sh (as in trial.process). */
-const ESBUILD_FLAGS = [
-  '--bundle',
-  '--platform=node',
-  '--format=esm',
-  '--target=node20.19',
-  '--charset=utf8',
-  '--legal-comments=inline',
-  '--log-level=warning',
-];
-
 /**
  * The launcher's test limits. The page reports every 10 s and the trial needs four healthy
- * reports in a row, so the healthy window stays long: 75 s, below the design's 100 s, which turns
- * the supervisor's test schedule on (TEST_SCHEDULE of src/updater.ts).
+ * reports in a row, so the healthy window stays long: 75 s. A launcher under test limits says so
+ * to its child (TINNOX_UPDATE_TEST_LIMITS=1), which turns the supervisor's test schedule on
+ * (TEST_SCHEDULE of src/updater.ts).
  */
 const LIMITS: TestLimits = {
   healthIntervalMs: 500,
@@ -376,16 +364,7 @@ beforeAll(async () => {
     `connect-src 'self' ${api.origin};`,
   );
   // The supervisor, as the release builder bundles it.
-  const script = await readFile(join(REPO_ROOT, 'infra/player-image/build-device-app.sh'), 'utf8');
-  expect(script.replace(/\s*\\\n\s*/g, ' ')).toContain(ESBUILD_FLAGS.join(' '));
-  const outfile = join(buildDir, 'main.js');
-  const esbuild = spawnSync(
-    join(REPO_ROOT, 'node_modules/.bin/esbuild'),
-    ['apps/player-supervisor/src/main.ts', ...ESBUILD_FLAGS, `--outfile=${outfile}`],
-    { cwd: REPO_ROOT, encoding: 'utf8' },
-  );
-  expect(esbuild.status, esbuild.stderr).toBe(0);
-  supervisorJs = await readFile(outfile, 'utf8');
+  supervisorJs = await buildSupervisor(buildDir);
   browser = await chromium.launch();
 }, 120_000);
 
@@ -512,25 +491,11 @@ interface Release {
   readonly dir: string;
 }
 
-/** Kills a launcher's supervisors too: SIGKILL of the launcher leaves its child running. */
-function supervisorPids(dir: string): number[] {
-  const out = execFileSync('ps', ['-A', '-o', 'pid=,args='], { encoding: 'utf8' });
-  return out
-    .split('\n')
-    .filter((line) => line.includes(`${dir}/`) && line.includes('/supervisor/main.js'))
-    .map((line) => Number(line.trim().split(/\s+/)[0]));
-}
-
 async function powerOff(on: Device): Promise<void> {
   const launched = on.launched.splice(0);
   for (const each of launched) each.signal('SIGKILL');
-  for (const pid of supervisorPids(on.rig.dir)) {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
+  // The launcher's supervisors too: SIGKILL of the launcher leaves its child running.
+  killSupervisors(on.rig.dir);
   await on.kiosk.stop();
   await Promise.all(launched.map((each) => each.exited));
 }

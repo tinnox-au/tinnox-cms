@@ -484,6 +484,84 @@ async function syncKeySet(
   return { keySet: current };
 }
 
+/** The most key sets one probe steps through: far more than any rotation leaves behind. */
+export const KEYSET_PROBE_MAX = 64;
+
+/** What a probe for newer key sets came to. */
+export interface KeySetProbe {
+  /** The version held when the probe ended; null when no key set could be loaded at all. */
+  readonly version: number | null;
+  /** How many newer sets were accepted and written. */
+  readonly accepted: number;
+  /**
+   * Why it ended: the host has no next set (`none_published`), it served one the roots or the
+   * held set refuse (`refused`), the request failed (`failed`), KEYSET_PROBE_MAX sets were
+   * stepped through (`limit`), the image's roots or sets do not read (`trust`), or the base URL
+   * is not one (`file_base`).
+   */
+  readonly ended: 'none_published' | 'refused' | 'failed' | 'limit' | 'trust' | 'file_base';
+}
+
+/**
+ * Repair mode's way to a key set that no pointer names (design 13.2). The factory release in
+ * repair mode asks the API nothing and holds only the key set it still has; when
+ * `update/keyset.json` was lost after a rotation, the release it must fetch is signed by a key
+ * only a later set holds. So it asks the file host for `keyset-<held + 1>`, accepts it as any
+ * fetched set is accepted (acceptKeySet: signed by the image's roots, newer, keeping what the
+ * held one revoked), writes it, and goes on from it until the host has no next one. Every version
+ * number is published (the release tool refuses a gap), so one step at a time reaches the newest.
+ * No token is sent and no pointer is needed: a key set is trusted for its root signatures, not
+ * for who served it. Never throws.
+ */
+export async function probeKeySets(
+  deps: DownloadDeps,
+  signal: AbortSignal,
+  onKeySet: (version: number) => void = () => undefined,
+): Promise<KeySetProbe> {
+  const base = fileBaseOf(deps.fileBase);
+  if (base === null) return { version: null, accepted: 0, ended: 'file_base' };
+  const context: Context = {
+    deps,
+    base,
+    fs: deps.fs ?? realFileOps,
+    clock: deps.clock ?? systemClock,
+    signal,
+  };
+  let version: number | null = null;
+  let accepted = 0;
+  try {
+    const trust = await loadTrust({
+      trustDir: deps.trustDir,
+      dataKeySetPath: join(deps.updateDir, KEYSET_FILE),
+    });
+    if (!trust.ok) return { version, accepted, ended: 'trust' };
+    let held = trust.keySet;
+    version = held.version;
+    while (accepted < KEYSET_PROBE_MAX) {
+      const whole = await fetchWhole(
+        context,
+        [deps.product, `keyset-${held.version + 1}`],
+        maxSignedFileBytes(KEYSET_KIND),
+      );
+      if (!whole.ok) {
+        if (whole.reason === 'too_large') return { version, accepted, ended: 'refused' };
+        const none = whole.reason === 'not_found' || whole.reason === 'status';
+        return { version, accepted, ended: none ? 'none_published' : 'failed' };
+      }
+      const next = acceptKeySet(whole.bytes, trust.roots, held);
+      if (!next.ok) return { version, accepted, ended: 'refused' };
+      await writeKeySet(context.fs, deps.updateDir, next.keySet.fileBytes);
+      onKeySet(next.keySet.version);
+      held = next.keySet;
+      version = held.version;
+      accepted += 1;
+    }
+    return { version, accepted, ended: 'limit' };
+  } catch {
+    return { version, accepted, ended: 'failed' };
+  }
+}
+
 /** Removes a file's part and its record: the next fetch starts it from nothing. */
 async function removePart(fs: FileOps, dir: string, sha256: string): Promise<void> {
   const finished = join(dir, sha256);

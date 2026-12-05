@@ -60,13 +60,7 @@ import {
   VERDICT_FILE,
 } from './notes.ts';
 import { releaseDirectoryName } from './release.ts';
-import {
-  ATTEMPT_FILE,
-  BEFORE_TRIAL_FILE,
-  parseWindow,
-  WINDOW_FILE,
-  writeLastAttempt,
-} from './schedule.ts';
+import { ATTEMPT_FILE, parseWindow, WINDOW_FILE, writeLastAttempt } from './schedule.ts';
 import { encodeRecordFile } from './selection-files.ts';
 import { FACTORY, releaseId, sequenceOfId, type Baseline, type Verdict } from './selection.ts';
 import {
@@ -79,6 +73,7 @@ import {
   type FileSource,
 } from './stage.ts';
 import { STATE_READS, STATE_WRITES } from './state-level.ts';
+import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 
 /**
  * The pinned fingerprints, by the levels a release writes and reads (state-level.ts). An entry is

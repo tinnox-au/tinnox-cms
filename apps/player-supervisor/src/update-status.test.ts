@@ -352,6 +352,7 @@ describe('the facts the updater gives the route', () => {
       TINNOX_UPDATE_JUDGE: 'none',
       TINNOX_UPDATE_REPAIR: '0',
       TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+      TINNOX_UPDATE_TEST_LIMITS: '0',
     });
     expect(on.kind).toBe('on');
     expect(updaterModeOf(on, null)).toBe('no_file_host');

@@ -16,17 +16,27 @@
 //      the browser later, so the gate lasts milliseconds and the sequence check is the guard).
 //   3. The network. The API answered one pointer request of the supervisor's own with a pointer:
 //      every trial of all three rules exists because the release before it got one, so the route
-//      is there, and a 404 or a failure on the way is no answer. A 401 counts only on a device
-//      revoked before the trial (the row is `revoked`). On a paired device it is the release's own
-//      fault as likely as the server's: no answer, and the judge asks again.
+//      is there, and a 404 or a failure on the way is no answer. On a device revoked before the
+//      trial (the row is `revoked`) the store holds no token (a revoke removes it), so the
+//      supervisor has nothing to ask with: there the API's half holds without a request
+//      (`no_token`), and by a 401 should a revoked row ever still hold a token. On a paired
+//      device a 401 or a missing token is the release's own fault as likely as the server's: no
+//      answer, and the judge asks again.
 //      And the release's own file host (supervisor/release-config.json) served this release's
-//      release.json, byte for byte the one on the disk: a release built with a wrong file host
-//      would otherwise be confirmed and never update again.
+//      release.json with the manifest (line 2) of the one on the disk: a release built with a
+//      wrong file host would otherwise be confirmed and never update again. Line 2 only, not the
+//      whole file: a release signed again for a key rotation (design 3.2) has another line 1 and
+//      the same manifest, and is the same release.
 // At the end of the window, with rules 1 and 2: an API answer and a definite answer from the file
-// host that it does not hold this release (other bytes, or a 404 or 410) is `failed`
+// host that it does not hold this release (another manifest, or a 404 or 410) is `failed`
 // (`file_host`). Anything else short of rule 3 is `inconclusive` (the network dropped, the file
 // host is down, overloaded or refuses every request with 403: a deferral, the old release runs
 // on). Rule 1 or 2 missing: `failed`. So is a browser restart that failed.
+//
+// A trial on all three rules always has a baseline: its request carried one. When there is none
+// (the selection or the baseline in it could not be read), rule 1 cannot be judged against
+// anything, so the trial settles `inconclusive` at once: a deferral, not a pass on a weaker rule
+// and not a failure of the release.
 //
 // The table of healthy states, by what the old supervisor recorded (its baseline):
 //   paired, page playing           playing; idle only with the reason nothing_due and the active
@@ -70,8 +80,14 @@ import type { TrialBaseline } from './baseline.ts';
 import { systemClock, type UpdateClock } from './clock.ts';
 import { deadlineFor, httpGet, readBody, urlUnder } from './http.ts';
 import type { PointerResult } from './pointer.ts';
-import { maxSignedFileBytes, RELEASE_FILE, RELEASE_KIND } from './release.ts';
-import { BEFORE_TRIAL_FILE } from './schedule.ts';
+import {
+  errorCode,
+  frameSignedFile,
+  maxSignedFileBytes,
+  RELEASE_FILE,
+  RELEASE_KIND,
+} from './release.ts';
+import { BEFORE_TRIAL_FILE } from './trial-request.ts';
 import { syncDirectory } from './selection-files.ts';
 import { type FACTORY, type ReleaseKey, type TrialRules, type Verdict } from './selection.ts';
 
@@ -219,7 +235,7 @@ export interface TrialJudgeParts {
   /** The release the verdict names: this one's key, or FACTORY. */
   readonly release: ReleaseKey | typeof FACTORY;
   readonly store: JudgeStore;
-  /** The records the store could not read as it opened (unreadableRecords of schedule.ts). */
+  /** The records the store could not read as it opened (FileStateStore.unreadableAtOpen). */
   readonly unreadable: readonly string[];
   /** TINNOX_UPDATE_HEALTHY_WITHIN_MS. */
   readonly withinMs: number;
@@ -239,13 +255,18 @@ export interface TrialJudgeParts {
   readonly timers?: JudgeTimers;
 }
 
+/** No request was made: the store holds no token to ask with. */
+const noToken = (result: PointerResult): boolean =>
+  result.kind === 'failed' && result.reason === 'no_token';
+
 /**
- * The pointer requests stop once one of these came: the API answers them the same again. A 401 is
- * final only on a revoked row, where it is the answer; on another one a passing refusal must not
- * end the asking before a pointer comes.
+ * The pointer requests stop once one of these came: the same comes again. A 401 or a missing
+ * token is final only on a revoked row, where it is the answer; on another one a passing refusal
+ * must not end the asking before a pointer comes.
  */
 const isFinal = (result: PointerResult, row: Row): boolean =>
-  result.kind === 'pointer' || (result.kind === 'refused' && row === 'revoked');
+  result.kind === 'pointer' ||
+  ((result.kind === 'refused' || noToken(result)) && row === 'revoked');
 
 /** The file host's answers that it does not hold this release: rule 3 fails on them. */
 const DEFINITE_FILE_HOST: ReadonlySet<FileHostCheck> = new Set(['differs', 'missing']);
@@ -264,6 +285,8 @@ export class TrialJudge {
   #accepted = false;
   /** The API answered 401. */
   #refused = false;
+  /** On a revoked row: the store holds no token, so there is nothing to ask the API with. */
+  #revokedNoToken = false;
   /** A paired device's page reported `revoked`: no confirmation any more (see the top). */
   #sawRevoked = false;
   /** The file host's last answer; null before the first. */
@@ -305,10 +328,16 @@ export class TrialJudge {
 
   /**
    * Rule 1, the row and the snapshot of the active record, as the store opens; then the window
-   * and the pointer requests start. Resolves false when rule 1 failed (the verdict is written).
+   * and the pointer requests start. Resolves false when the verdict is settled already: rule 1
+   * failed, or a trial on all three rules has no baseline to judge it against.
    */
   async start(): Promise<boolean> {
     const { baseline, store, unreadable } = this.#parts;
+    if (this.#needsNetwork && baseline === null) {
+      this.#parts.log('update_judge_no_baseline', { judge: this.#parts.kind });
+      await this.#settle('inconclusive', null);
+      return false;
+    }
     const registration = await store.getRegistration();
     this.#active = JSON.stringify((await store.getActive()) ?? null);
     this.#row = rowOf(baseline, registration);
@@ -413,6 +442,12 @@ export class TrialJudge {
   }
 
   async #onPointer(result: PointerResult): Promise<void> {
+    if (noToken(result) && this.#row === 'revoked') {
+      if (!this.#revokedNoToken) this.#parts.log('update_judge_answered', { answer: 'no_token' });
+      this.#revokedNoToken = true;
+      await this.#check();
+      return;
+    }
     if (result.kind === 'failed') return;
     // Each kind of answer once: a 401 on a paired row may be followed by a pointer.
     if (!this.#accepted && !(this.#refused && result.kind === 'refused')) {
@@ -432,7 +467,7 @@ export class TrialJudge {
 
   /** Rule 3's half from the API (see the top of this file). */
   #apiAnswered(): boolean {
-    return this.#accepted || (this.#refused && this.#row === 'revoked');
+    return this.#accepted || ((this.#refused || this.#revokedNoToken) && this.#row === 'revoked');
   }
 
   /** Rule 2 at this moment. */
@@ -528,8 +563,9 @@ export class TrialJudge {
 // The release's own file host (rule 3).
 
 /**
- * What one request to the file host showed. Only `verified` counts. `differs` (other bytes) and
- * `missing` (404 or 410) say the host does not hold this release; `status` (another status: a
+ * What one request to the file host showed. Only `verified` counts. `differs` (another manifest,
+ * or no signed file at all) and `missing` (404 or 410) say the host does not hold this release;
+ * `status` (another status: a
  * 5xx, a 429, a 403) and `unreachable` (no answer, a stall, a deadline) say nothing about the
  * release. A 403 is a status: a bucket policy or a CDN that refuses every object answers it for a
  * release it holds, and that would mark every release on trial that night bad for good.
@@ -550,10 +586,18 @@ export interface FileHostParts {
   readonly stallMs?: number;
 }
 
+/** Line 2 of a release.json, the manifest's bytes; null when the file is not a signed file. */
+function manifestBytes(file: Uint8Array): Buffer | null {
+  const framed = frameSignedFile(file, RELEASE_KIND);
+  return framed.ok ? framed.file.body : null;
+}
+
 /**
  * Asks the file host for this release's release.json, `<fileBase>/<product>/<sequence>/
- * release.json` (design section 9), with no token, and compares it byte for byte with the one on
- * the disk. Never throws.
+ * release.json` (design section 9), with no token, and compares its manifest (line 2) with that
+ * of the one on the disk. Line 1 holds the signatures, which a release signed again after a key
+ * rotation changes (design 3.2) while it stays the same release: a device that staged it before
+ * and trials it after must not fail it, and so mark it bad, for that. Never throws.
  */
 export async function verifyFileHost(parts: FileHostParts): Promise<FileHostCheck> {
   try {
@@ -568,8 +612,11 @@ export async function verifyFileHost(parts: FileHostParts): Promise<FileHostChec
       return MISSING_STATUSES.has(answer.status) ? 'missing' : 'status';
     }
     const bytes = await readBody(answer, maxSignedFileBytes(RELEASE_KIND));
-    const own = await readFile(join(parts.releaseDir, RELEASE_FILE));
-    return bytes !== null && own.equals(bytes) ? 'verified' : 'differs';
+    const own = manifestBytes(await readFile(join(parts.releaseDir, RELEASE_FILE)));
+    // The release's own file does not read: nothing can be said of the host.
+    if (own === null) return 'unreachable';
+    const served = bytes === null ? null : manifestBytes(bytes);
+    return served !== null && own.equals(served) ? 'verified' : 'differs';
   } catch {
     return 'unreachable';
   }
@@ -675,6 +722,3 @@ export async function settleStateCopy(parts: CopyParts): Promise<CopyFound> {
     return { kind: 'none' };
   }
 }
-
-const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;

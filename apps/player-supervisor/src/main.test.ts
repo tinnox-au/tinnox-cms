@@ -460,6 +460,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
         TINNOX_UPDATE_JUDGE: 'restored',
         TINNOX_UPDATE_REPAIR: '0',
         TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+        TINNOX_UPDATE_TEST_LIMITS: '0',
       },
       { preload: './judge-start-fault.test-support.ts' },
     );

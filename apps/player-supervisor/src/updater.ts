@@ -17,10 +17,7 @@
 //   - the downloader and the schedule (src/update/download.ts, schedule.ts), once this
 //     supervisor's own verdict is written when it is judged: a key set may lengthen a trial past
 //     the first check, and a supervisor being judged does not ask for another trial;
-//   - repair mode (TINNOX_UPDATE_REPAIR=1, design section 2 "Repair"): no state store, a holding
-//     page, the repair target fetched with no token, staged, asked for, and the process exits.
-//     A target the download refuses or rejects gives way to the next confirmed release of the
-//     marks (design 13), highest first.
+//   - repair mode (TINNOX_UPDATE_REPAIR=1, design section 2 "Repair"): src/update/repair.ts.
 //
 // And in every mode, the status route's facts (src/update-status.ts): the running release, the
 // launcher's last result, and what the downloader and the schedule say. At its start the
@@ -39,16 +36,11 @@ import {
   type LadderSettings,
   type RestartAction,
 } from './watchdog.ts';
-import {
-  Downloader,
-  HASH_FAILURES_BEFORE_LONG_WAIT,
-  RETRY_MAX_MS,
-  RUNNING_STATE,
-} from './update/download.ts';
 import { readTrialBaseline, type TrialBaseline } from './update/baseline.ts';
-import { systemClock, type UpdateClock } from './update/clock.ts';
-import { writeRequest, writeVerdict } from './update/notes.ts';
-import { KEYSET_FILE, loadTrust, TRIAL_LIMITS } from './update/keyset.ts';
+import { systemClock } from './update/clock.ts';
+import { Downloader, RUNNING_STATE } from './update/download.ts';
+import { TRIAL_LIMITS } from './update/keyset.ts';
+import { writeVerdict } from './update/notes.ts';
 import { fetchPointer, type PointerResult } from './update/pointer.ts';
 import { readReleaseConfig, RELEASE_CONFIG_FILE } from './update/release-config.ts';
 import {
@@ -61,24 +53,17 @@ import {
   RELEASE_KIND,
   SUPERVISOR_ENTRY,
 } from './update/release.ts';
-import {
-  requestTrial,
-  UpdateSchedule,
-  type ScheduleTimes,
-  type TrialStateStore,
-  type TrustedTime,
-} from './update/schedule.ts';
-import { readMarks, readSelection } from './update/selection-files.ts';
+import { UpdateSchedule, type ScheduleTimes, type TrustedTime } from './update/schedule.ts';
+import { readSelection } from './update/selection-files.ts';
 import {
   FACTORY,
-  repairTarget,
-  sameKey,
   type LastResult,
   type ReleaseKey,
   type Selection,
   type TrialRules,
 } from './update/selection.ts';
 import { UPDATE_BUDGET_BYTES } from './update/stage.ts';
+import { requestTrial, type TrialStateStore } from './update/trial-request.ts';
 import { baselineOfCopy, settleStateCopy, TrialJudge, verifyFileHost } from './update/trial.ts';
 import type { UpdateProgress } from './update-status.ts';
 
@@ -103,6 +88,11 @@ export interface UpdateSettings {
   readonly rules: TrialRules | null;
   readonly repair: boolean;
   readonly healthyWithinMs: number;
+  /**
+   * TINNOX_UPDATE_TEST_LIMITS: the launcher runs under its test limits (src/launcher/config.ts),
+   * so this supervisor may run its test schedule (TEST_SCHEDULE). False on every field device.
+   */
+  readonly testLimits: boolean;
 }
 
 export type UpdateEnvironment =
@@ -120,6 +110,7 @@ const LAUNCHER_SETTINGS = [
   'TINNOX_UPDATE_JUDGE',
   'TINNOX_UPDATE_REPAIR',
   'TINNOX_UPDATE_HEALTHY_WITHIN_MS',
+  'TINNOX_UPDATE_TEST_LIMITS',
 ] as const;
 
 const SEQUENCE = /^[1-9][0-9]{0,14}$/;
@@ -183,6 +174,7 @@ export function readUpdateEnvironment(env: Env): UpdateEnvironment {
       rules: rules as TrialRules | null,
       repair: take('TINNOX_UPDATE_REPAIR', (v) => v === '0' || v === '1') === '1',
       healthyWithinMs: Number(take('TINNOX_UPDATE_HEALTHY_WITHIN_MS', (v) => MILLISECONDS.test(v))),
+      testLimits: take('TINNOX_UPDATE_TEST_LIMITS', (v) => v === '0' || v === '1') === '1',
     };
     if (settings.judge === 'trial' && settings.release === null) {
       throw new SettingRefused('TINNOX_RELEASE_SEQUENCE');
@@ -337,9 +329,12 @@ export type Recorder = (event: string, fields?: LogFields) => void;
 
 /**
  * The request's baseline of a trial, from the selection the launcher wrote (it is not in the
- * environment). Null when the trial has none (the lost-marks case) or the selection cannot be read.
+ * environment), read with this build's strict reader (src/update/baseline.ts). Null when the
+ * trial has none (the lost-marks case, judged on rules 1 and 2), and also when the selection or
+ * the baseline cannot be read: for a trial on all three rules the judge then settles
+ * `inconclusive` (trial.ts), since rule 1 could not be judged against anything.
  */
-export async function trialBaseline(updateDir: string): Promise<TrialBaseline | null> {
+export async function baselineOfTrial(updateDir: string): Promise<TrialBaseline | null> {
   try {
     return readTrialBaseline((await readSelection(updateDir)).selection?.trial?.baseline ?? null);
   } catch {
@@ -419,8 +414,8 @@ export async function restartForJudge(
 export interface JudgeParts {
   readonly settings: UpdateSettings;
   readonly baseline: TrialBaseline | null;
+  /** Rule 1 takes the records it could not read from the store itself (unreadableAtOpen). */
   readonly store: FileStateStore;
-  readonly unreadable: readonly string[];
   readonly releaseDir: string;
   readonly fileBase: string | null;
   readonly record: Recorder;
@@ -437,7 +432,7 @@ export function createJudge(parts: JudgeParts): TrialJudge {
     baseline: parts.baseline,
     release: settings.releaseId === FACTORY || release === null ? FACTORY : release,
     store,
-    unreadable: parts.unreadable,
+    unreadable: store.unreadableAtOpen(),
     withinMs: settings.healthyWithinMs,
     elapsed: () => performance.now(),
     askPointer: async (): Promise<PointerResult> =>
@@ -476,11 +471,13 @@ export function createJudge(parts: JudgeParts): TrialJudge {
  * Nothing else changes: the window, the pointer's age, the 20 hours between attempts and the
  * nightly restart hold as on a device.
  *
- * Taken only when the healthy window is shorter than the design's. The launcher gives a shorter
- * one only from TINNOX_LAUNCHER_TEST_LIMITS, which it takes only when the image's roots hold a
- * development root (src/launcher/config.ts), and a key set can only lengthen it (keyset.ts); the
- * image build refuses a development root in a field image. So a field device runs SCHEDULE_TIMES
- * in its own zone.
+ * Taken only when the launcher says its test limits are in force (TINNOX_UPDATE_TEST_LIMITS=1,
+ * src/launcher/child.ts). It says so only when its unit sets TINNOX_LAUNCHER_TEST_LIMITS and the
+ * image's roots hold a development root (src/launcher/main.ts); the image build refuses a
+ * development root in a field image. So a field device runs SCHEDULE_TIMES in its own zone.
+ * Nothing here is inferred from a time the launcher hands over: a later release may hold another
+ * design value than the launcher on the card, and a comparison of the two would then switch the
+ * test schedule on across the fleet.
  */
 export const TEST_SCHEDULE = {
   times: { firstCheckMs: 10_000, windowCheckMs: 5_000 },
@@ -489,15 +486,14 @@ export const TEST_SCHEDULE = {
 
 /** The test schedule when the launcher's test limits are on (TEST_SCHEDULE), otherwise null. */
 export const testScheduleOf = (settings: UpdateSettings): typeof TEST_SCHEDULE | null =>
-  settings.healthyWithinMs < TRIAL_LIMITS.healthyWithinMs ? TEST_SCHEDULE : null;
+  settings.testLimits ? TEST_SCHEDULE : null;
 
 export interface UpdatesParts {
   readonly settings: UpdateSettings;
   readonly fileBase: string;
   readonly mediaReserveBytes: number;
+  /** Step S1 asks it for the records it could not read, and closes it. */
   readonly store: FileStateStore & TrialStateStore;
-  /** The names of the records the store could not read (unreadableRecords of schedule.ts). */
-  readonly unreadable: () => readonly string[];
   readonly alive: AliveTracker;
   readonly stateDir: string;
   /** Ends the process once step S1 has closed the store. */
@@ -511,7 +507,7 @@ export interface RunningUpdates {
   stop(): Promise<void>;
 }
 
-/** Starts the downloader and the schedule (piece 6 and 7): the check comes from the schedule. */
+/** Starts the downloader and the schedule: the check comes from the schedule. */
 export function startUpdates(parts: UpdatesParts): RunningUpdates {
   const { settings, store, record } = parts;
   let schedule: UpdateSchedule | null = null;
@@ -526,10 +522,11 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
     releasesDir: settings.releasesDir,
     running: { key: settings.release, state: RUNNING_STATE },
     keepFreeBytes: keepFreeBytesOf(parts.mediaReserveBytes),
-    record: (event, fields) => {
-      record(event, fields);
-      // A release now waits: the schedule places its wake at the window's opening.
-      if (event === 'update_staged') void schedule?.replan();
+    record,
+    // A release now waits: the schedule places its wake at the window's opening. replan never
+    // rejects (schedule.ts).
+    onOutcome: ({ outcome }) => {
+      if (outcome.kind === 'staged') void schedule?.replan();
     },
     token: async () => (await store.getRegistration())?.deviceToken ?? null,
   });
@@ -548,7 +545,6 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
       requestTrial({
         release,
         store,
-        unreadable: parts.unreadable(),
         alive: parts.alive,
         readCopy: readStateCopy,
         stateDir: parts.stateDir,
@@ -568,239 +564,6 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
     stop: async () => {
       schedule?.stop();
       await downloader.stop();
-    },
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Repair mode.
-
-/** The holding page: fixed, small, no script, no request of its own. */
-export const HOLDING_PAGE =
-  '<!doctype html><html lang="en"><meta charset="utf-8"><title>TINNOX</title><p>This screen is being repaired. It comes back by itself.</p></html>\n';
-
-/**
- * The repair request's baseline. The launcher in repair mode judges a request on the recorded
- * level only and starts the release as current (design 13), never as a trial, so these facts are
- * read by no one: no store was opened.
- */
-export const REPAIR_BASELINE: TrialBaseline = {
-  registration: { stored: false, id: null },
-  publication: { stored: false },
-  alive: 'silent',
-  unreadable: [],
-};
-
-export interface RepairParts {
-  readonly settings: UpdateSettings;
-  readonly fileBase: string | null;
-  readonly mediaReserveBytes: number;
-  readonly record: Recorder;
-  /** The downloads' clock and the wait before the list is tried again; a test's own. */
-  readonly clock?: UpdateClock;
-  /** RATE_BYTES_PER_SECOND of download.ts unless a test lifts it. */
-  readonly rateBytesPerSecond?: number;
-}
-
-/** After every candidate gave way, the list is tried again this long after (design 13). */
-export const REPAIR_RETRY_MS = RETRY_MAX_MS;
-
-export interface RunningRepair {
-  /**
-   * Resolves true once the request is written (the process should exit), false when held for
-   * good (nothing to repair, no file host) or stopped.
-   */
-  readonly done: Promise<boolean>;
-  /** For the status route: the download of the repair target, once it has started. */
-  status(): UpdateProgress;
-  stop(): Promise<void>;
-}
-
-/**
- * The releases repair mode tries, in order: the repair target (repairTarget of the selection),
- * then every confirmed release of the marks, highest first (design 13: in repair mode a request
- * for any confirmed release starts it as current). The decide step refuses one marked bad or
- * below the floor.
- */
-export async function repairCandidates(updateDir: string): Promise<readonly ReleaseKey[]> {
-  const selection = await selectionOrNull(updateDir);
-  const marks = await readMarks(updateDir).then(
-    (read) => read.marks,
-    () => null,
-  );
-  const target = selection === null ? null : repairTarget(selection);
-  const confirmed = [...(marks?.confirmed ?? [])]
-    .map((mark) => mark.release)
-    .sort((a, b) => b.sequence - a.sequence);
-  const candidates: ReleaseKey[] = [];
-  for (const key of target === null ? confirmed : [target, ...confirmed]) {
-    if (!candidates.some((seen) => sameKey(seen, key))) candidates.push(key);
-  }
-  return candidates;
-}
-
-/**
- * The highest key set version the device holds: the image's or /data/update/keyset.json,
- * whichever loadTrust takes (the downloader's own reading). The launcher keeps no other record of
- * a version, and neither do the selection and the marks. 1 when neither reads.
- */
-// shortcut: repair mode offers the key set version the device still holds; with keyset.json lost,
-// a release signed by a key only a later set holds is rejected and repair holds, retrying every
-// 6 h, until a visit. Keeping the highest version in the marks needs a new launcher.
-export async function heldKeySetVersion(settings: UpdateSettings): Promise<number> {
-  const trust = await loadTrust({
-    trustDir: settings.trustDir,
-    dataKeySetPath: join(settings.updateDir, KEYSET_FILE),
-  }).catch(() => null);
-  return trust?.ok === true ? trust.keySet.version : 1;
-}
-
-/**
- * What one candidate's download came to. Besides a refusal and a rejection, two failures give way
- * to the next candidate: `not_found`, the host does not hold its release.json, and
- * `hash_failures`, its files failed their hash as often as the downloader takes before its long
- * wait. Any other failure (the network, a 5xx) is retried by the downloader.
- */
-export type RepairOutcome =
-  'staged' | 'refused' | 'rejected' | 'not_found' | 'hash_failures' | 'stopped';
-
-/** The outcome a line of the downloader's log settles for its candidate; null for none. */
-export function repairOutcomeOf(event: string, fields: LogFields = {}): RepairOutcome | null {
-  switch (event) {
-    case 'update_staged':
-      return 'staged';
-    case 'update_refused':
-      return 'refused';
-    case 'update_rejected':
-      return 'rejected';
-    case 'update_failed': {
-      if (fields['step'] === 'manifest' && fields['reason'] === 'not_found') return 'not_found';
-      const hashFailures = fields['hashFailures'];
-      return typeof hashFailures === 'number' && hashFailures >= HASH_FAILURES_BEFORE_LONG_WAIT
-        ? 'hash_failures'
-        : null;
-    }
-    default:
-      return null;
-  }
-}
-
-/**
- * Fetches the repair target with no token, stages it and asks for it. A target the download
- * refuses (the decide step), rejects (the signature or the key, as when a lost keyset.json held
- * the key that signed it), cannot find, or keeps failing the hash of gives way to the next
- * candidate (repairCandidates, repairOutcomeOf); another failure on the way (the network) is
- * retried by the downloader. When every candidate gave way, the list is read and tried again
- * REPAIR_RETRY_MS later, with a new downloader: the host may hold a release again by then. Held
- * for good, and logged once, when there is no candidate or no file host: the holding page stays,
- * and the launcher's own rules decide what runs next.
- */
-export function startRepair(parts: RepairParts): RunningRepair {
-  const { settings, record } = parts;
-  const clock = parts.clock ?? systemClock;
-  let downloader: Downloader | null = null;
-  let stopped = false;
-  const stopSignal = new AbortController();
-  let stop: () => void = () => undefined;
-  const stopping = new Promise<RepairOutcome>((resolve) => {
-    stop = () => {
-      stopSignal.abort();
-      resolve('stopped');
-    };
-  });
-  /** The candidate being worked on, and how to settle its outcome. */
-  let current: { readonly sequence: number; readonly settle: (o: RepairOutcome) => void } | null =
-    null;
-  /** One pass over the candidates: true once the request is written, false when none is left. */
-  const pass = async (candidates: readonly ReleaseKey[], fileBase: string): Promise<boolean> => {
-    // The version the device holds: no newer key set is asked for, as nothing names one.
-    const keysetVersion = await heldKeySetVersion(settings);
-    const fetching = new Downloader({
-      fileBase,
-      apiOrigin: settings.environment,
-      product: settings.product,
-      environment: settings.environment,
-      trustDir: settings.trustDir,
-      updateDir: settings.updateDir,
-      releasesDir: settings.releasesDir,
-      running: { key: settings.release, state: RUNNING_STATE },
-      keepFreeBytes: keepFreeBytesOf(parts.mediaReserveBytes),
-      repairMode: true,
-      clock,
-      ...(parts.rateBytesPerSecond === undefined
-        ? {}
-        : { rateBytesPerSecond: parts.rateBytesPerSecond }),
-      record: (event, fields) => {
-        record(event, fields);
-        const outcome = repairOutcomeOf(event, fields);
-        if (outcome !== null && current !== null && fields?.['sequence'] === current.sequence) {
-          current.settle(outcome);
-        }
-      },
-      // No token: the file host needs none (U4), and repair mode opens no state store.
-      token: async () => null,
-    });
-    downloader = fetching;
-    for (const target of candidates) {
-      if (stopped) return false;
-      // The release this process runs is not fetched again (the downloader has nothing to do).
-      if (sameKey(target, settings.release)) continue;
-      const outcome = new Promise<RepairOutcome>((resolve) => {
-        current = { sequence: target.sequence, settle: resolve };
-      });
-      record('update_repair_started', { sequence: target.sequence, keysetVersion });
-      fetching.offer({ product: settings.product, target, keysetVersion });
-      const came = await Promise.race([outcome, stopping]);
-      current = null;
-      if (came === 'stopped' || stopped) return false;
-      if (came === 'staged') {
-        const waiting = fetching.waiting();
-        if (waiting === null) return false;
-        await fetching.stop();
-        await writeRequest(settings.updateDir, { release: waiting.key, baseline: REPAIR_BASELINE });
-        record('update_repair_requested', { sequence: waiting.key.sequence });
-        return true;
-      }
-      record('update_repair_next', { sequence: target.sequence, outcome: came });
-    }
-    await fetching.stop();
-    return false;
-  };
-  const run = async (): Promise<boolean> => {
-    for (;;) {
-      const candidates = await repairCandidates(settings.updateDir);
-      if (candidates.length === 0 || parts.fileBase === null) {
-        record('update_repair_held', {
-          reason: candidates.length === 0 ? 'no_target' : 'no_file_host',
-        });
-        return false;
-      }
-      if (await pass(candidates, parts.fileBase)) return true;
-      if (stopped) return false;
-      record('update_repair_held', { reason: 'no_release_left', retryInMs: REPAIR_RETRY_MS });
-      try {
-        await clock.sleep(REPAIR_RETRY_MS, stopSignal.signal);
-      } catch {
-        return false;
-      }
-      if (stopped) return false;
-    }
-  };
-  const done = run().catch((error: unknown) => {
-    record('update_repair_failed', { error: error instanceof Error ? error.name : 'unknown' });
-    return false;
-  });
-  return {
-    done,
-    status: () => ({
-      download: downloader?.status() ?? null,
-      waiting: downloader?.waiting() ?? null,
-      schedule: null,
-    }),
-    stop: async () => {
-      stopped = true;
-      stop();
-      await downloader?.stop();
     },
   };
 }
