@@ -195,6 +195,8 @@ function unwrapped(node: ts.Expression): ts.Expression {
  * another name (`const F = Function`, which zod's compiled parsers use), or a property named at
  * run time.
  */
+// shortcut: Function reached under another name passes the check, because the supervisor's zod
+// compiles its parsers that way; turn on zod's jitless mode, then refuse every Function.
 export function importProblems(file: string, text: string, files: ReadonlySet<string>): string[] {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const problems: string[] = [];

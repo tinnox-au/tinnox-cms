@@ -2,9 +2,11 @@
 // (tree-check.ts): docs/linux-player-update-design.md, sections 3 and 10 "Unit". Every key is
 // made as the test runs.
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, open, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ALIVE_SEQUENCE_MAX } from '@tinnox/player-state/alive-route';
+import { RELEASE_SEQUENCE_MAX } from '@tinnox/player-state/update-route';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   acceptKeySet,
@@ -82,7 +84,7 @@ const contextWith = (keySet: KeySet, purpose: 'install' | 'start'): ReleaseConte
 const reasonOf = (result: { ok: boolean; reason?: string }): string =>
   result.ok ? 'ok' : (result.reason ?? 'none');
 
-describe('a signed release', () => {
+describe('[B19.1] a signed release', () => {
   it('verifies for install and start, and returns the manifest and its hash', () => {
     const manifest = releaseManifest();
     const bytes = signRelease(manifest, [trust.releaseKey]);
@@ -144,7 +146,7 @@ describe('a signed release', () => {
   });
 });
 
-describe('the key that signed a release', () => {
+describe('[B19.1] the key that signed a release', () => {
   const retiredRevoked = (status: 'retired' | 'revoked') => {
     const key = makeKey();
     const keySet = keySetWith({ version: 2, keys: [{ key, status }] });
@@ -658,6 +660,24 @@ describe('the bounds shared by every frozen reader', () => {
   it('a manifest at the bounds fits a directory name and the selection', () => {
     expect(releaseDirectoryName(MAX_SEQUENCE, 'a'.repeat(64))).toMatch(/^[0-9]{15}-a{12}$/);
   });
+
+  it("is the highest sequence the page's routes take (@tinnox/player-state)", () => {
+    // The package may not import the supervisor, so its two copies are held equal here.
+    expect(ALIVE_SEQUENCE_MAX).toBe(MAX_SEQUENCE);
+    expect(RELEASE_SEQUENCE_MAX).toBe(MAX_SEQUENCE);
+  });
+
+  it("a release file's path segment follows the bundle's rule (FILE_SEGMENT of bundle.ts)", async () => {
+    // Copied, because bundle.ts imports more than node: (release.ts says so). A file the release
+    // may hold must be one the supervisor serves, and no other.
+    const rule = async (file: string) =>
+      /const FILE_SEGMENT = (\/.+\/);/.exec(
+        await readFile(new URL(file, import.meta.url), 'utf8'),
+      )?.[1];
+    const copy = await rule('./release.ts');
+    expect(copy).toBeDefined();
+    expect(copy).toBe(await rule('../bundle.ts'));
+  });
 });
 
 describe('choosing the key set', () => {
@@ -769,7 +789,7 @@ describe('the files on the disk', () => {
   });
 });
 
-describe('the whole-tree check', () => {
+describe('[B19.1] the whole-tree check', () => {
   let parent: string;
 
   beforeEach(async () => {

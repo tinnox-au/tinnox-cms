@@ -79,6 +79,7 @@ describe('the browser and device builds', () => {
       'packages/player-state/src/state-routes.ts',
       'packages/player-state/src/asset-routes.ts',
       'packages/player-state/src/alive-route.ts',
+      'packages/player-state/src/update-route.ts',
     ]) {
       expect(() => {
         assertPlatformModules('browser', [at('apps/player-web/src/app.ts'), at(path)]);

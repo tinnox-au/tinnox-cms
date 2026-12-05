@@ -1,0 +1,62 @@
+{
+  "names": [
+    "request.json",
+    "verdict.json"
+  ],
+  "readRequest": [
+    {
+      "baseline": {
+        "alive": "playing",
+        "publication": {
+          "stored": true
+        },
+        "registration": {
+          "id": "7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02",
+          "stored": true
+        },
+        "unreadable": [
+          "clock"
+        ]
+      },
+      "release": {
+        "manifestHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sequence": 13
+      }
+    },
+    null,
+    null
+  ],
+  "readVerdict": [
+    {
+      "reason": null,
+      "release": {
+        "manifestHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sequence": 13
+      },
+      "result": "confirmed"
+    },
+    {
+      "reason": null,
+      "release": {
+        "manifestHash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "sequence": 13
+      },
+      "result": "confirmed"
+    },
+    null,
+    null,
+    null,
+    {
+      "reason": null,
+      "release": "factory",
+      "result": "confirmed"
+    }
+  ],
+  "request": "{\"format\":\"tinnox-player-request\",\"version\":1,\"bytes\":282,\"sha256\":\"120df961e554199e21f779f837e0d2a1fbb3bf7aa1260d93222050468779b540\"}\n{\"critical\":[],\"release\":{\"sequence\":13,\"manifestHash\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},\"baseline\":{\"registration\":{\"stored\":true,\"id\":\"7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02\"},\"publication\":{\"stored\":true},\"alive\":\"playing\",\"unreadable\":[\"clock\"]}}\n",
+  "verdicts": [
+    "{\"format\":\"tinnox-player-verdict\",\"version\":1,\"bytes\":158,\"sha256\":\"18137ada14a442aee436ae20e2f95ad2dab6de9b6db11320aa761594c6375b9e\"}\n{\"critical\":[],\"release\":{\"sequence\":13,\"manifestHash\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},\"result\":\"confirmed\",\"reason\":null}\n",
+    "{\"format\":\"tinnox-player-verdict\",\"version\":1,\"bytes\":160,\"sha256\":\"833641c4177dd5f85b8af2336d633d386a33d43f1013bac053229eef75fc76d6\"}\n{\"critical\":[],\"release\":{\"sequence\":13,\"manifestHash\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},\"result\":\"failed\",\"reason\":\"reports\"}\n",
+    "{\"format\":\"tinnox-player-verdict\",\"version\":1,\"bytes\":161,\"sha256\":\"8cc96d1978465ae0d06ad191b6e11d14a97feedc023eda0dba1aa4be9d1e1995\"}\n{\"critical\":[],\"release\":{\"sequence\":13,\"manifestHash\":\"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"},\"result\":\"inconclusive\",\"reason\":null}\n",
+    "{\"format\":\"tinnox-player-verdict\",\"version\":1,\"bytes\":70,\"sha256\":\"a7e07a9e4cc6be6849e3184e1b593c7212e5129277eb75821a5e39f82b9ad280\"}\n{\"critical\":[],\"release\":\"factory\",\"result\":\"confirmed\",\"reason\":null}\n"
+  ]
+}

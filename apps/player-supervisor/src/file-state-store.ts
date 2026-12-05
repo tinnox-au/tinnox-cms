@@ -53,6 +53,7 @@ import { HEARTBEAT_NOW_MAX_MS } from '@tinnox/player-state/state-routes';
 import type { z } from 'zod';
 import type { Log } from './log.ts';
 import {
+  decodeStateFile,
   encodeStateFile,
   StateFile,
   type StateRecords,
@@ -95,6 +96,8 @@ const RECORD_SCHEMAS: readonly (readonly [string, z.ZodType])[] = [
 
 const KEEP_PREVIOUS: WriteOptions = { dropPrevious: false };
 const DROP_PREVIOUS: WriteOptions = { dropPrevious: true };
+/** DROP_PREVIOUS, and the copy kept before an update's trial goes too (state-file.ts). */
+const DROP_PREVIOUS_AND_COPY: WriteOptions = { dropPrevious: true, dropBeforeTrial: true };
 
 export interface FileStateStoreOptions {
   readonly log: Log;
@@ -125,6 +128,39 @@ function without(records: StateRecords, ...names: readonly string[]): Record<str
   return Object.fromEntries(Object.entries(records).filter(([name]) => !names.includes(name)));
 }
 
+/**
+ * A state file kept aside before an update's trial (`state.json.before-trial`, design 7.1), read
+ * with this build's schemas: what an update's trial and the release restored after it compare
+ * their own state with.
+ */
+export interface StateCopy {
+  /** The registration it holds; null when it holds none, or one this build cannot read. */
+  readonly registration: RegistrationRecord | null;
+  /** The ceiling of the heartbeat sequence it holds (0 for none). */
+  readonly seqReserved: number;
+  /** It holds an active publication this build reads (an update's baseline, schedule.ts). */
+  readonly active: boolean;
+  /** The records it holds that do not match this build's schemas, by name. */
+  readonly unreadable: readonly string[];
+}
+
+/** The records of a state file's bytes as this build reads them; null when the file is unreadable. */
+export function readStateCopy(bytes: Uint8Array): StateCopy | null {
+  const decoded = decodeStateFile(bytes);
+  if (decoded.kind !== 'records') return null;
+  const { records } = decoded;
+  const unreadable = RECORD_SCHEMAS.filter(([name, schema]) => {
+    const value = records[name];
+    return value !== undefined && value !== null && !schema.safeParse(value).success;
+  }).map(([name]) => name);
+  return {
+    registration: parseOrNull(RegistrationRecordSchema, records[RECORD.registration]),
+    seqReserved: reservedOf(records),
+    active: parseOrNull(ActiveVersionSchema, records[RECORD.active]) !== null,
+    unreadable,
+  };
+}
+
 export class FileStateStore implements StateStore {
   readonly #file: StateFile;
   readonly #log: Log;
@@ -148,6 +184,8 @@ export class FileStateStore implements StateStore {
   #unsure = false;
   #closed = false;
   #queue: Promise<void> = Promise.resolve();
+  /** The names of the records this build could not read when the store opened. */
+  #unreadableAtOpen: readonly string[] = [];
 
   private constructor(file: StateFile, options: FileStateStoreOptions) {
     this.#file = file;
@@ -182,6 +220,7 @@ export class FileStateStore implements StateStore {
       options.log('state_record_unreadable', { record: name });
       unusable.push(name);
     }
+    store.#unreadableAtOpen = unusable;
     if (unusable.length > 0) {
       // The record stays in the file until a change replaces it, so every start finds it again:
       // one copy for each distinct content of the unusable records, not one for each start.
@@ -191,6 +230,15 @@ export class FileStateStore implements StateStore {
       );
     }
     return store;
+  }
+
+  /**
+   * The names of the records the state file held that this build's schemas could not read, as the
+   * store opened: the same names its log said then (`state_record_unreadable`). The trial's rule 1
+   * and the baseline of step S1 take them from here; the log line is for people.
+   */
+  unreadableAtOpen(): readonly string[] {
+    return this.#unreadableAtOpen;
   }
 
   /** Reads the file into memory, at start and after a failed write. */
@@ -289,17 +337,51 @@ export class FileStateStore implements StateStore {
     return this.#alone(async () => {
       const record = RegistrationRecordSchema.parse(registration);
       // Nothing of the registration before it stays: not a record, not the heartbeat sequence,
-      // and not the previous generation of the file. The clock is the device's, not the
-      // registration's, and stays when it is usable.
+      // not the previous generation of the file, and not the copy kept before an update's trial
+      // (a pairing the server issued is not undone by a rollback). The clock is the device's,
+      // not the registration's, and stays when it is usable.
       const clock = this.#get(RECORD.clock, ClockRecordSchema);
       await this.#commit(
         clock === null
           ? { [RECORD.registration]: record }
           : { [RECORD.registration]: record, [RECORD.clock]: clock },
-        DROP_PREVIOUS,
+        DROP_PREVIOUS_AND_COPY,
       );
       this.#seqLast = 0;
       this.#seqCovered = 0;
+    });
+  }
+
+  /**
+   * Not a method of StateStore: puts back the registration an update's trial lost or changed
+   * (docs/linux-player-update-design.md, section 7.1), from the copy kept before it. Only the
+   * registration: the other records stay as they are when the registration is the same one, and go
+   * when it is another one or none, as they belong to it (the clock stays). The heartbeat ceiling
+   * is the higher of the two, so no number handed out under the old registration comes again. The
+   * previous generation is dropped: it holds the state that is being undone. The copy is kept: a
+   * put-back cut off at any step leaves it for the next start, and settleStateCopy (trial.ts)
+   * removes it once this write has committed.
+   */
+  restoreRegistration(copy: StateCopy): Promise<void> {
+    return this.#alone(async () => {
+      if (copy.registration === null) throw new Error('the copy holds no registration');
+      const registration = RegistrationRecordSchema.parse(copy.registration);
+      const current = this.#get(RECORD.registration, RegistrationRecordSchema);
+      const ceiling = Math.max(reservedOf(this.#records), copy.seqReserved);
+      const clock = this.#get(RECORD.clock, ClockRecordSchema);
+      const kept =
+        current !== null && current.registrationId === registration.registrationId
+          ? without(this.#records, RECORD.registration, RECORD.seqReserved)
+          : clock === null
+            ? {}
+            : { [RECORD.clock]: clock };
+      await this.#commit(
+        { ...kept, [RECORD.registration]: registration, [RECORD.seqReserved]: ceiling },
+        DROP_PREVIOUS,
+      );
+      // As at a start: the next number asked for writes a new ceiling above this one.
+      this.#seqLast = Math.max(this.#seqLast, ceiling);
+      this.#seqCovered = this.#seqLast;
     });
   }
 
@@ -318,7 +400,10 @@ export class FileStateStore implements StateStore {
         current === null
           ? null
           : { ...current, deviceToken: null, revokedAt: current.revokedAt ?? revokedAt };
-      // The previous generation still holds the credential and the content: it goes too.
+      // The previous generation still holds the credential and the content: it goes too. The
+      // copy kept before an update's trial stays: the page marks a revoke on any 401, one its own
+      // bug caused included, and the release restored after a failed trial puts the copy's
+      // registration back (design 7.1). A token the server did revoke is refused again.
       await this.#commit(
         revoked === null ? rest : { [RECORD.registration]: revoked, ...rest },
         DROP_PREVIOUS,
@@ -438,11 +523,15 @@ export class FileStateStore implements StateStore {
   /**
    * Not a method of StateStore: the device player's local reset (STATE_RESET_ROUTE). Removes
    * every record, the heartbeat sequence and the previous generation of the file, which may hold
-   * the credential, so the next start finds no registration.
+   * the credential, so the next start finds no registration. A person at the screen asked for it:
+   * the copy kept before an update's trial goes too, so a failed trial does not undo the reset.
    */
   reset(): Promise<void> {
     return this.#alone(async () => {
-      await this.#commit({}, DROP_PREVIOUS);
+      // shortcut: a reset during a trial is not undone, even if the trial fails: it removes the
+      // copy the restored release would put the registration back from. Only a person's gesture
+      // resets, and it releases the credential on the server first.
+      await this.#commit({}, DROP_PREVIOUS_AND_COPY);
       this.#seqLast = 0;
       this.#seqCovered = 0;
     });

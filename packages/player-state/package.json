@@ -8,6 +8,7 @@
     "./state-routes": "./src/state-routes.ts",
     "./asset-routes": "./src/asset-routes.ts",
     "./alive-route": "./src/alive-route.ts",
+    "./update-route": "./src/update-route.ts",
     "./testing": "./src/testing.test-support.ts"
   },
   "scripts": {

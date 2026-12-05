@@ -1,0 +1,8 @@
+{
+  "bytes": "{\"format\":\"tinnox-player-attempt\",\"version\":1,\"bytes\":20,\"sha256\":\"047b82847a7a5bc9ae7a31ea4a9187b5b9fcf1183967cf922e97ccb87cfa8c77\"}\n{\"at\":1800000000000}\n",
+  "files": [
+    "attempt.json 600"
+  ],
+  "generic": "{\"format\":\"tinnox-player-attempt\",\"version\":1,\"bytes\":8,\"sha256\":\"a27e0e4d11df025e92947f4d7c340ae32dc0089fbaea996114e9c61b7abe58f3\"}\n{\"at\":1}\n",
+  "name": "attempt.json"
+}

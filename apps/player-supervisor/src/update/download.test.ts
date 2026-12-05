@@ -5,6 +5,7 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BACKOFF_ENTRIES,
   decideDownload,
   Downloader,
   logLineOf,
@@ -17,7 +18,7 @@ import {
 } from './download.ts';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
 import { realFileOps } from './fs-ops.ts';
-import { STALL_MS } from './http.ts';
+import { deadlineFor, STALL_MS } from './http.ts';
 import { KEYSET_FILE, verifyKeySet } from './keyset.ts';
 import {
   keySetBody,
@@ -111,7 +112,7 @@ async function expectInstalled(release: TestRelease): Promise<void> {
 const phase = (d: Downloader) => d.status().phase;
 
 describe('a whole download', () => {
-  it('stages the release the pointer names, and sends the token only to the API', async () => {
+  it('[B19.6] stages the release the pointer names, and sends the token only to the API', async () => {
     await host.publishRelease(device.next);
     host.offer(device.next.key);
     const d = downloader(new VirtualClock());
@@ -557,7 +558,7 @@ describe('resume and Range', () => {
   });
 });
 
-describe('the host is not trusted', () => {
+describe('[B19.7] the host is not trusted', () => {
   it('refuses a redirect and does not follow it', async () => {
     await host.publishRelease(device.next);
     host.offer(device.next.key);
@@ -639,6 +640,28 @@ describe('the bounds', () => {
     });
     expect(clock.slept).toContain(RETRY_FIRST_MS);
     await expectInstalled(device.next);
+  });
+
+  it('ends a file request at its deadline, the stall limit aside', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    host.fault(
+      { kind: 'stall', afterBytes: 1000 },
+      { match: (p) => p.endsWith(appSha()), times: 1 },
+    );
+    const clock = new VirtualClock();
+    // No stall limit to speak of: only the deadline can end the request.
+    const d = downloader(clock, { stallMs: Number.MAX_SAFE_INTEGER });
+    await d.check();
+    await vi.waitFor(() => expect(host.stalls).toBe(1));
+    const deadline = deadlineFor(app()?.bytes ?? 0);
+    expect(deadline).toBeGreaterThan(STALL_MS);
+    clock.advance(deadline - 1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(named('update_failed')).toEqual([]);
+    clock.advance(1);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    expect(named('update_failed')[0]?.fields).toMatchObject({ step: 'file', reason: 'deadline' });
   });
 
   it('doubles the wait after each failure, up to six hours', async () => {
@@ -769,6 +792,33 @@ describe('the pointer answers', () => {
     expect(host.fileRequests()).toEqual([]);
   });
 
+  it('a 404 clears the release that waits; a 401 keeps it', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const d = downloader(new VirtualClock());
+    await d.check();
+    await d.settled();
+    expect(d.waiting()).toMatchObject({ key: device.next.key });
+    host.pointer = { status: 401, body: null };
+    expect((await d.check()).kind).toBe('refused');
+    await d.settled();
+    expect(d.waiting()).toMatchObject({ key: device.next.key });
+    host.pointer = { status: 404, body: null };
+    const answer = await d.check();
+    // The 404 is the API's answer: its time is kept (pointer.ts).
+    expect(answer.kind === 'not_offered' && answer.time !== null).toBe(true);
+    await d.settled();
+    expect(d.waiting()).toBeNull();
+    expect(d.status()).toMatchObject({ phase: 'idle', target: null });
+    // Offered again, it waits again: still on the disk, nothing is fetched but the pointer.
+    const before = host.fileRequests().length;
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.waiting()).toMatchObject({ key: device.next.key });
+    expect(host.fileRequests()).toHaveLength(before);
+  });
+
   it('a 401 is an answer, with the time, logged once until it changes', async () => {
     host.pointer = { status: 401, body: null };
     const d = downloader(new VirtualClock());
@@ -805,7 +855,216 @@ describe('the pointer answers', () => {
   });
 });
 
-describe('the decide step', () => {
+describe('a release already on the disk', () => {
+  it('needs nothing of the file host: a pointer back to it works with the host down', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const first = downloader(new VirtualClock());
+    await first.check();
+    await first.settled();
+    await first.stop();
+    await expectInstalled(device.next);
+    // A later run whose file host answers nothing at all.
+    const fileRequests = host.fileRequests().length;
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      fileBase: 'http://127.0.0.1:9/nowhere',
+    });
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({ phase: 'waiting', last: { result: 'staged' } });
+    expect(d.waiting()).toEqual({
+      key: device.next.key,
+      dir: join(device.paths.releasesDir, device.next.id),
+      repair: false,
+    });
+    expect(named('update_staged').at(-1)?.fields).toMatchObject({ already: true });
+    expect(host.fileRequests()).toHaveLength(fileRequests);
+  });
+
+  it('still applies the decide step to it', async () => {
+    await host.publishRelease(device.next);
+    host.offer(device.next.key);
+    const first = downloader(new VirtualClock());
+    await first.check();
+    await first.settled();
+    await first.stop();
+    await writeMarks(device.updateDir, { ...device.initialMarks, bad: [device.next.key] });
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      fileBase: 'http://127.0.0.1:9/nowhere',
+    });
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({ phase: 'refused', last: { reason: 'bad' } });
+  });
+});
+
+describe('the backoff across jobs', () => {
+  const release14 = () =>
+    signedRelease(device.trust, 14, {
+      'bundle/index.html': '<!doctype html><title>14</title>',
+      'bundle/app.bin': patterned(20_000, 14),
+      'supervisor/main.js': 'process.exit(0); // 14\n',
+      'supervisor/package.json': '{"type":"module"}\n',
+    });
+
+  it('a pointer that flips back waits before it fetches the release again', async () => {
+    const other = release14();
+    await host.publishRelease(device.next);
+    await host.publishRelease(other);
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(phase(d)).toBe('waiting');
+    // The API flips to 14, which replaces 13 on the disk...
+    host.offer(other.key);
+    await d.check();
+    await d.settled();
+    expect(d.waiting()).toMatchObject({ key: other.key });
+    expect(await readdir(device.paths.releasesDir)).not.toContain(device.next.id);
+    // ...and back to 13: not fetched again at once.
+    const fetched = rangesOf(appSha()).length;
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({ phase: 'retrying', retryAt: clock.now() + RETRY_FIRST_MS });
+    expect(named('update_backoff')).toEqual([
+      {
+        event: 'update_backoff',
+        fields: { sequence: 13, failures: 1, retryInMs: RETRY_FIRST_MS },
+      },
+    ]);
+    expect(rangesOf(appSha())).toHaveLength(fetched);
+    clock.advance(RETRY_FIRST_MS);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    expect(rangesOf(appSha())).toHaveLength(fetched + 1);
+    // Each flip back waits twice as long.
+    host.offer(other.key);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({ phase: 'retrying', retryAt: clock.now() + RETRY_FIRST_MS });
+    clock.advance(RETRY_FIRST_MS);
+    await vi.waitFor(() => expect(phase(d)).toBe('waiting'));
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({
+      phase: 'retrying',
+      retryAt: clock.now() + 2 * RETRY_FIRST_MS,
+    });
+  });
+
+  it('keeps the failures of a manifest when another target comes between', async () => {
+    const other = release14();
+    await host.publishRelease(device.next);
+    await host.publishRelease(other);
+    host.fault({ kind: 'status', status: 503 }, { match: (p) => p.includes('/13/') });
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    clock.advance(RETRY_FIRST_MS);
+    await vi.waitFor(() => expect(named('update_failed')).toHaveLength(2));
+    await d.settled();
+    host.offer(other.key);
+    await d.check();
+    await d.settled();
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    // Two failures and one return: the third wait, 20 minutes, not the first.
+    expect(d.status()).toMatchObject({
+      phase: 'retrying',
+      retryAt: clock.now() + 4 * RETRY_FIRST_MS,
+    });
+  });
+
+  it('a release still on the disk is taken back at once', async () => {
+    const other = release14();
+    await host.publishRelease(device.next);
+    await host.publishRelease(other);
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    // 14 cannot be had, so 13 stays on the disk.
+    host.fault({ kind: 'status', status: 503 }, { match: (p) => p.includes('/14/') });
+    host.offer(other.key);
+    await d.check();
+    await d.settled();
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.waiting()).toMatchObject({ key: device.next.key });
+    expect(named('update_backoff')).toEqual([]);
+  });
+
+  it('a 404, no target, or a newer key set version in between is not a flip: the wait is kept, none is added', async () => {
+    await host.publishRelease(device.next);
+    host.fault({ kind: 'status', status: 503 }, { match: (p) => p.includes('/13/') });
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    const first = { phase: 'retrying', retryAt: RETRY_FIRST_MS };
+    expect(d.status()).toMatchObject(first);
+    // The pointer route answers 404 once (the API restarts), then names 13 again.
+    host.pointer = { status: 404, body: null };
+    await d.check();
+    await d.settled();
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject(first);
+    // A pointer with no target, then 13 again.
+    host.offer(null);
+    await d.check();
+    await d.settled();
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject(first);
+    // A rotation is announced: the same release under key set version 2.
+    host.offer(device.next.key, 2);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject(first);
+    // One failure, the first: nothing in between was counted against the release.
+    expect(named('update_backoff')).toEqual([]);
+    expect(named('update_failed')).toHaveLength(1);
+  });
+
+  it('remembers a bounded number of manifests', async () => {
+    host.fault({ kind: 'status', status: 503 });
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    const keyOf = (n: number): ReleaseKey => ({
+      sequence: 100 + n,
+      manifestHash: n.toString(16).padStart(64, '0'),
+    });
+    // The first, then BACKOFF_ENTRIES others: the first is forgotten.
+    for (let n = 0; n <= BACKOFF_ENTRIES; n += 1) {
+      host.offer(keyOf(n));
+      await d.check();
+      await d.settled();
+    }
+    host.offer(keyOf(0));
+    await d.check();
+    await d.settled();
+    expect(named('update_backoff')).toEqual([]);
+    // The second is still known.
+    host.offer(keyOf(2));
+    await d.check();
+    await d.settled();
+    expect(named('update_backoff').map((e) => e.fields['sequence'])).toEqual([102]);
+  });
+});
+
+describe('[B19.2] the decide step', () => {
   it('refuses a release marked bad, and fetches none of its files', async () => {
     await writeMarks(device.updateDir, {
       ...device.initialMarks,
@@ -905,6 +1164,47 @@ describe('the decide step', () => {
       {},
       { selection: { ...EMPTY_SELECTION, demoted: key } },
       { kind: 'install', repair: true },
+    ],
+    [
+      'installs a confirmed release in repair mode on the recorded level only',
+      { state: { reads: [5], writes: 5 } },
+      {
+        selection: { ...EMPTY_SELECTION, level: 5 },
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+        repairMode: true,
+      },
+      { kind: 'install', repair: true },
+    ],
+    [
+      'judges a confirmed release against the running one outside repair mode',
+      { state: { reads: [5], writes: 5 } },
+      {
+        selection: { ...EMPTY_SELECTION, level: 5 },
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+      },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'refuses in repair mode a release never confirmed, and one the level forbids',
+      { state: { reads: [5], writes: 5 } },
+      { selection: { ...EMPTY_SELECTION, level: 5 }, repairMode: true },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'judges the level by the marks when they record a higher one than the selection, in repair mode too',
+      { state: { reads: [1], writes: 1 } },
+      {
+        selection: { ...EMPTY_SELECTION, level: null },
+        marks: { ...EMPTY_MARKS, level: 5, confirmed: [{ release: key, minSequence: 1 }] },
+        repairMode: true,
+      },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    [
+      'judges an ordinary release by the marks’ higher level',
+      { state: { reads: [1], writes: 1 } },
+      { selection: { ...EMPTY_SELECTION, level: 1 }, marks: { ...EMPTY_MARKS, level: 2 } },
+      { kind: 'refused', reason: 'state_incompatible' },
     ],
     [
       'refuses a repair the recorded level forbids',

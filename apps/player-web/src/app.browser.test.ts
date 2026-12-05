@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EVERY_DAY,
   makeAppItem,
+  makeManifestV3,
   makeManifestV4,
   MemoryAssetStore,
   MemoryStateStore,
@@ -61,6 +62,8 @@ interface FakePlatform extends PlayerPlatform {
   readonly wipes: number;
   /** The alive state the page would report now (PlayerPlatform.start). */
   readonly alive: () => PlayerPhase | null;
+  /** Whether the page would report `nothing_due` with an idle state now. */
+  readonly nothingDue: () => boolean;
 }
 
 function fakePlatform(options: {
@@ -71,6 +74,9 @@ function fakePlatform(options: {
   let opens = 0;
   let wipes = 0;
   let alive: () => PlayerPhase | null = () => {
+    throw new Error('the platform was not started');
+  };
+  let nothingDue: () => boolean = () => {
     throw new Error('the platform was not started');
   };
   const storageOver = (state: StateStore): PlayerStorage => ({
@@ -95,9 +101,11 @@ function fakePlatform(options: {
       return wipes;
     },
     alive: () => alive(),
+    nothingDue: () => nothingDue(),
     version: 'player-test/0',
-    start: ({ phase }) => {
-      alive = phase;
+    start: (page) => {
+      alive = page.phase;
+      nothingDue = page.nothingDue;
     },
     shellStatus: () => 'not used',
     describePersistence: () => 'files',
@@ -285,6 +293,64 @@ describe('PlayerApp local reset', () => {
     });
     expect(platform.wipes).toBe(1);
     expect(app.phase).toBe('resetting');
+  });
+});
+
+describe('PlayerApp nothing due', () => {
+  // Monday 16 November 2026, 11:30 in Melbourne; the publication plays on Sundays only.
+  const MONDAY = Date.UTC(2026, 10, 16, 0, 30, 0);
+  const SUNDAYS = [null, null, null, null, null, null, { start: '09:00', end: '17:00' }];
+
+  /** A paired player whose publication has nothing due now, and the API it talks to. */
+  async function idleWithNothingDue(answer: (url: string) => Promise<Response> | Response) {
+    const state = new MemoryStateStore();
+    state.active = {
+      manifest: makeManifestV3([makeAppItem()], { workingHours: SUNDAYS }),
+      activatedAt: '2026-11-14T02:00:00.000Z',
+    };
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) =>
+      answer(String(input instanceof Request ? input.url : input)),
+    );
+    const platform = fakePlatform({
+      retryMs: null,
+      opens: [() => Promise.resolve(state)],
+      assets: new MemoryAssetStore(),
+    });
+    const { app } = mount(platform, undefined, {
+      wallClock: { now: () => MONDAY },
+      monotonicClock: { now: () => 1_000 },
+    });
+    await app.boot();
+    await vi.waitFor(() => {
+      expect(app.phase).toBe('idle');
+      expect(platform.nothingDue()).toBe(true);
+    });
+    return { app, platform, state };
+  }
+
+  it('is cleared when the server revokes the player', async () => {
+    let revoked = false;
+    const { app, platform } = await idleWithNothingDue((url) => {
+      if (revoked) return new Response(null, { status: 401 });
+      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      return new Promise<Response>(() => undefined);
+    });
+    revoked = true;
+    // The network comes back: the manifest is asked for at once, and answered 401.
+    dispatchEvent(new Event('online'));
+    await vi.waitFor(() => expect(app.phase).toBe('revoked'), { timeout: 10_000 });
+    expect(platform.nothingDue()).toBe(false);
+  });
+
+  it('is cleared by a local reset', async () => {
+    const { app, platform } = await idleWithNothingDue((url) =>
+      url.endsWith('/player/manifest')
+        ? new Response(null, { status: 304 })
+        : new Response(null, { status: 404 }),
+    );
+    await app.reset();
+    expect(app.phase).toBe('resetting');
+    expect(platform.nothingDue()).toBe(false);
   });
 });
 

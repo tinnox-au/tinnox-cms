@@ -547,3 +547,65 @@ describe('Access-Control-* headers', () => {
     }
   });
 });
+
+describe('the start gate of a trial (step 15, S3)', () => {
+  it('answers /local/ 503 while starting, but the health answer, and every route after', async () => {
+    let starting = true;
+    const gated = await startSupervisorServer({
+      host: '127.0.0.1',
+      port: 0,
+      bundleDir: join(dir, 'bundle'),
+      log: () => undefined,
+      routes: testRoutes,
+      closeGraceMs: 100,
+      starting: () => starting,
+    });
+    const own = `127.0.0.1:${gated.port}`;
+    const at = (target: string, headers: readonly (readonly [string, string])[] = []) =>
+      rawRequest(gated.port, { target, headers: [['Host', own], ...headers] });
+    try {
+      expect((await at('/local/health')).status).toBe(200);
+      const held = await at('/local/cors', [LOCAL]);
+      expect(held.status).toBe(503);
+      expect(errorOf(held)).toBe('starting');
+      // The refusals still come first, and the bundle is served.
+      expect((await at('/local/cors')).status).toBe(403);
+      expect((await at('/')).status).toBe(200);
+      starting = false;
+      expect((await at('/local/boom', [LOCAL])).status).toBe(500);
+    } finally {
+      await gated.close();
+    }
+  });
+});
+
+describe('a fixed page in place of the bundle (repair mode)', () => {
+  it('serves the page at / and /index.html, and nothing of the bundle', async () => {
+    const page = '<!doctype html><title>holding</title>';
+    const holding = await startSupervisorServer({
+      host: '127.0.0.1',
+      port: 0,
+      bundleDir: join(dir, 'bundle'),
+      log: () => undefined,
+      closeGraceMs: 100,
+      page,
+    });
+    const own = `127.0.0.1:${holding.port}`;
+    const at = (target: string) => rawRequest(holding.port, { target, headers: [['Host', own]] });
+    try {
+      for (const target of ['/', '/index.html']) {
+        const answer = await at(target);
+        expect(answer.status).toBe(200);
+        expect(answer.body).toBe(page);
+        expect(answer.headers.get('content-type')).toEqual(['text/html; charset=utf-8']);
+        for (const [name, value] of Object.entries(PLAYER_SECURITY_HEADERS)) {
+          expect(answer.headers.get(name.toLowerCase())).toEqual([value]);
+        }
+      }
+      expect((await at('/assets/app-abc.js')).status).toBe(404);
+      expect((await at('/local/health')).status).toBe(200);
+    } finally {
+      await holding.close();
+    }
+  });
+});

@@ -94,6 +94,13 @@ interface Session {
   readonly release: () => Promise<boolean>;
   staging: StagingRecord | null;
   rendering: { publicationId: string; itemIndex: number } | null;
+  /**
+   * The last playback event said nothing of the active publication is due now (`no_content` with
+   * `not_now`): an `idle` page has content and shows none on purpose. The device's alive report
+   * gives this reason, which an update's trial needs (docs/linux-player-update-design.md, 7.1).
+   * Kept with the session, so a revoke, a reset or a new pairing starts without it.
+   */
+  nothingDue: boolean;
 }
 
 /** The diagnostics' words for where the clock's time comes from (core/clock.ts). */
@@ -204,7 +211,10 @@ export class PlayerApp {
       this.#machine.dispatch({ type: 'LEADERSHIP_WAITING' });
       this.#screens.standby();
     });
-    this.#platform.start({ phase: () => (this.#stuck ? null : this.#machine.phase) });
+    this.#platform.start({
+      phase: () => (this.#stuck ? null : this.#machine.phase),
+      nothingDue: () => this.#session?.nothingDue ?? false,
+    });
 
     const opened = await this.#openStorage();
     if (opened === null) return;
@@ -658,6 +668,7 @@ export class PlayerApp {
       release: () => deviceApi.releaseRegistration(RELEASE_TIMEOUT_MS),
       staging: null,
       rendering: null,
+      nothingDue: false,
     };
     this.#screens.slate(displayName, WAITING_TEXT);
     playback.start();
@@ -673,6 +684,7 @@ export class PlayerApp {
       case 'item_started': {
         const publicationChanged = session.rendering?.publicationId !== event.publicationId;
         session.rendering = { publicationId: event.publicationId, itemIndex: event.index };
+        session.nothingDue = false;
         this.#machine.dispatch({ type: 'ITEM_STARTED' });
         this.#screens.hide();
         if (publicationChanged) {
@@ -698,6 +710,7 @@ export class PlayerApp {
         break;
       case 'all_failed':
         session.rendering = null;
+        session.nothingDue = false;
         this.#machine.dispatch({ type: 'PLAYBACK_FAILED' });
         this.#screens.slate(displayName, FAULT_TEXT);
         session.heartbeat.notifyChange();
@@ -707,6 +720,7 @@ export class PlayerApp {
           session.rendering = null;
           session.heartbeat.notifyChange();
         }
+        session.nothingDue = event.reason === 'not_now';
         this.#machine.dispatch({ type: 'NO_CONTENT' });
         // Outside working hours or windows the stage stays black: this is planned, not waiting.
         if (event.reason === 'not_now') this.#screens.hide();

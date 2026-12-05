@@ -17,8 +17,9 @@ export const USAGE = `npm run player-release -- <command> [options]
         --version <v> --out <new dir> [--node <version>] [--issued-at <time>]
       Builds the device bundle and the supervisor (infra/player-image/build-device-app.sh) into a
       release tree with an unsigned release.json, and writes <new dir>.BUILD-INFO beside it.
-      --file-host is where the release's supervisor downloads releases and key sets (https, or
-      http on loopback; a path allowed): it goes into supervisor/release-config.json, signed.
+      --file-host is where the release's supervisor downloads releases and key sets (https; a
+      path allowed; http or a loopback host only with a loopback --origin): it goes into
+      supervisor/release-config.json, signed.
       --min-sequence withdraws every release below it once this one is confirmed: give the
       sequence of the oldest release devices may still go back to. --node defaults to ${IMAGE_NODE}.
 

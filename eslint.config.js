@@ -2187,12 +2187,43 @@ const SUPERVISOR_PROCESS_FILE = 'apps/player-supervisor/src/restart-command.ts';
 
 // The one file of the player supervisor that calls out (docs/linux-player-update-design.md,
 // sections 4 and 9): the updater's GET, used by the pointer (to the API origin, with the device
-// token) and the download (to the file host, with none). It holds fetch with `redirect: 'manual'`,
-// refuses every 3xx and any compressed body, and ends a request that stalls. Not seen by lint:
-// that each call keeps `redirect: 'manual'`, and which addresses its callers build; review them.
+// token), the download (to the file host, with none) and the trial's rule 3 (one file of the
+// release's own file host, with none). It holds fetch with `redirect: 'manual'`, refuses every
+// 3xx and any compressed body, and ends a request that stalls or passes its deadline. Only
+// SUPERVISOR_HTTP_CALLERS import httpGet, and each fetch keeps `redirect: 'manual'`
+// (NO_FOLLOWED_REDIRECT below). Not seen by lint: which addresses its callers build; review them.
 const SUPERVISOR_HTTP_FILE = 'apps/player-supervisor/src/update/http.ts';
+
+// The updater never follows a redirect (docs/linux-player-update-design.md, section 4): every
+// address is built from the device's configuration, and a host that sends the device elsewhere is
+// not followed. So a fetch call in the supervisor's source (by name, or as a member, which the
+// globals refuse outside SUPERVISOR_HTTP_FILE anyway) has, as its second argument, an object
+// written in place that holds `redirect: 'manual'` as a string literal, with no spread and no
+// other `redirect` beside it. Not seen: fetch called under another name in SUPERVISOR_HTTP_FILE,
+// where the global is allowed (`const get = fetch; get(url)`), and a Request object given as the
+// first argument with options of its own; review them.
+const FETCH_CALL =
+  "CallExpression:matches([callee.name='fetch'], [callee.property.name='fetch'], [callee.property.value='fetch'])";
+const FETCH_OPTIONS = `${FETCH_CALL} > ObjectExpression:nth-child(2)`;
+const REDIRECT_KEY = ":matches([key.name='redirect'], [key.value='redirect'])";
+const NO_FOLLOWED_REDIRECT = [
+  {
+    selector: [
+      `${FETCH_CALL}:not([arguments.1.type='ObjectExpression'])`,
+      `${FETCH_OPTIONS}:not(:has(> Property${REDIRECT_KEY}[computed=false][value.value='manual']))`,
+      `${FETCH_OPTIONS} > SpreadElement`,
+      `${FETCH_OPTIONS} > Property${REDIRECT_KEY}:not([value.value='manual'])`,
+      `${FETCH_OPTIONS} > Property${REDIRECT_KEY}[computed=true]`,
+    ].join(', '),
+    message:
+      "The updater never follows a redirect: give fetch an options object written in place with redirect: 'manual', and no spread in it, then refuse every 3xx, as httpGet of src/update/http.ts does. Every address is built from the device's configuration, and a host that sends the device elsewhere is not followed (docs/linux-player-update-design.md, section 4).",
+  },
+];
+const SUPERVISOR_HTTP_CALLERS = ['pointer', 'download', 'trial'].map(
+  (name) => `apps/player-supervisor/src/update/${name}.ts`,
+);
 const SUPERVISOR_HTTP_MESSAGE =
-  "The supervisor calls out only through httpGet of src/update/http.ts (the updater's pointer and download), which refuses redirects and compressed bodies and ends a request that stalls. Any other destination or transport is decided in the pull request that needs it, here in eslint.config.js.";
+  "The supervisor calls out only through httpGet of src/update/http.ts (the updater's pointer and download, and the trial's file host check), which refuses redirects and compressed bodies and ends a request that stalls or passes its deadline. Any other destination or transport is decided in the pull request that needs it, here in eslint.config.js.";
 
 /** The supervisor's import patterns; `process` allows execFile of node:child_process. */
 function supervisorPatterns(process) {
@@ -2202,14 +2233,14 @@ function supervisorPatterns(process) {
       regex: `^(?!zod(/|$)|@tinnox/|\\./|node:(${builtins})$)`,
       allowTypeImports: true,
       message:
-        'apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection and starts no process but the restart commands of src/restart-command.ts and the launcher of src/launcher/: a new module is decided in the pull request that needs it, here in eslint.config.js.',
+        "apps/player-supervisor imports only Node built-ins it needs on the device (files, streams, paths, crypto, node:http for its server), zod, @tinnox/player-state, @tinnox/contracts and its own files. It opens no connection but the updater's GET of src/update/http.ts (the API's update route and the file host), and starts no process but the restart commands of src/restart-command.ts and the launcher of src/launcher/: a new module is decided in the pull request that needs it, here in eslint.config.js.",
     },
     {
       regex: '^node:http$',
       allowImportNames: ['createServer'],
       allowTypeImports: true,
       message:
-        'The supervisor serves on loopback and calls out to nothing: from node:http it takes createServer only.',
+        "The supervisor serves on loopback, and calls out only through the updater's GET of src/update/http.ts (the API's update route and the file host): from node:http it takes createServer only.",
     },
     ...(process
       ? [
@@ -2483,8 +2514,9 @@ const IMPORT_FACETS = [
   {
     // The device's supervisor (docs/linux-player-build-plan.md, step 6): Node built-ins, zod and
     // its two packages, and no other run-time dependency. It serves the loopback interface and
-    // opens no connection: from node:http it takes createServer only (types are free), and no
-    // socket, DNS or TLS module, child process or worker, but the one file below.
+    // opens no connection of its own: from node:http it takes createServer only (types are free),
+    // and no socket, DNS or TLS module, child process or worker, but the one file below; its one
+    // way out is the updater's GET (SUPERVISOR_HTTP_FILE, the facet after these).
     only: ['apps/player-supervisor'],
     group: 'supervisor',
     files: ['apps/player-supervisor/src/**'],
@@ -2514,6 +2546,22 @@ const IMPORT_FACETS = [
     files: [LAUNCHER_FILES],
     ignores: TEST_FILES,
     patterns: launcherPatterns(),
+  },
+  {
+    // The updater's GET (step 15) takes any URL and any header: only the pointer (the API's update
+    // route), the download and the trial's file host check (the file host) import httpGet. The
+    // rest of http.ts (the clock, the URL checks) is free.
+    only: ['apps/player-supervisor'],
+    group: 'supervisor-http',
+    files: ['apps/player-supervisor/src/**'],
+    ignores: [...TEST_FILES, ...SUPERVISOR_HTTP_CALLERS],
+    patterns: [
+      {
+        regex: '(^\\./|/update/)http\\.ts$',
+        importNames: ['httpGet'],
+        message: `httpGet calls out with any URL and header: only ${SUPERVISOR_HTTP_CALLERS.join(', ')} import it (SUPERVISOR_HTTP_CALLERS in eslint.config.js). Ask through the pointer or the download instead.`,
+      },
+    ],
   },
   {
     // The stager and the downloader write through FileOps only (FILE_OPS_ONLY above).
@@ -3037,6 +3085,14 @@ export default tseslint.config(
     ignores: TEST_FILES,
     rules: {
       'no-restricted-syntax': ['error', ...PRODUCT_SYNTAX],
+    },
+  },
+  {
+    // ...and the player supervisor's, whose fetch never follows a redirect (step 15).
+    files: ['apps/player-supervisor/src/**/*.ts'],
+    ignores: TEST_FILES,
+    rules: {
+      'no-restricted-syntax': ['error', ...PRODUCT_SYNTAX, ...NO_FOLLOWED_REDIRECT],
     },
   },
   // DEC-13, DEC-15: the import() and require() half of the outbound rule, and the destructured

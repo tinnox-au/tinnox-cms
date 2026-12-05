@@ -193,6 +193,13 @@ export interface PlaybackTimings {
    * on air at its first item.
    */
   readonly eventRetryMs: number;
+  /**
+   * How long an item that cannot be shown because the storage is away (PlayerFault.storeAway: the
+   * device's supervisor restarting, or a new one starting before the browser restart) is not
+   * counted as failed: the item on screen stays and the loop looks again after `failureGapMs`.
+   * Longer than any such gap; a store away for longer fails as any other.
+   */
+  readonly storeAwayMs: number;
 }
 
 export const DEFAULT_PLAYBACK_TIMINGS: PlaybackTimings = {
@@ -200,6 +207,7 @@ export const DEFAULT_PLAYBACK_TIMINGS: PlaybackTimings = {
   allFailedRetryMs: 30_000,
   failureGapMs: 500,
   eventRetryMs: 300_000,
+  storeAwayMs: 60_000,
 };
 
 export interface PlaybackDeps {
@@ -276,6 +284,8 @@ export class PlaybackLoop {
     const { signal, presenter } = this.#deps;
     let consecutiveFailures = 0;
     let lastKnown: Manifest | null = null;
+    /** When the storage was first away in a run of items that could not be shown, or null. */
+    let awaySince: number | null = null;
 
     while (!signal.aborted) {
       // A wake from here on is for the read below or the hold after it.
@@ -338,13 +348,13 @@ export class PlaybackLoop {
           throw new PlayerFault('internal_error', 'playlist index out of range');
         const shown = await presenter.show(asset, step.manifest, signal, step.transition);
         this.#deps.onEvent({ type: 'item_started', publicationId, index: step.index });
+        awaySince = null;
         await this.#hold(step, asset, shown, skipSlices);
         consecutiveFailures = 0;
       } catch (err) {
         if (err instanceof AbortedError || signal.aborted) return;
         // The video is off screen: the pause or idle wait below is one a wake ends.
         this.#inVideo = false;
-        consecutiveFailures += 1;
         this.#deps.onEvent({
           type: 'item_failed',
           error: this.#error(
@@ -354,6 +364,16 @@ export class PlaybackLoop {
             'playback_error',
           ),
         });
+        // The storage is away for a moment, not the item broken: keep what is on screen (show
+        // left it there) and look again soon, without counting it, for up to `storeAwayMs`.
+        if (err instanceof PlayerFault && err.storeAway) {
+          awaySince ??= this.#deps.clock.now();
+          if (this.#deps.clock.now() - awaySince < this.#timings.storeAwayMs) {
+            if (!(await this.#pause(this.#timings.failureGapMs))) return;
+            continue;
+          }
+        }
+        consecutiveFailures += 1;
         // Counted against what may be shown now, so windows cannot hide a broken publication.
         if (consecutiveFailures >= step.playable && step.slice !== 0) {
           // Nothing in this event's playlist can be shown. Pass it over for a while: the next

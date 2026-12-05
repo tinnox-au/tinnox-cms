@@ -352,7 +352,10 @@ interface Stage {
   transitions: Transition[];
   clears: number;
   /** assetId (appId for an app) → how the item behaves. */
-  behaviour: Map<string, 'ok' | 'fail_to_show' | 'video_ends' | 'video_errors' | 'video_stalls'>;
+  behaviour: Map<
+    string,
+    'ok' | 'fail_to_show' | 'store_away' | 'video_ends' | 'video_errors' | 'video_stalls'
+  >;
 }
 
 function stage(videoPlayMs = 4_000): Stage {
@@ -367,6 +370,11 @@ function stage(videoPlayMs = 4_000): Stage {
         const mode = s.behaviour.get(id) ?? (asset.kind === 'video' ? 'video_ends' : 'ok');
         if (mode === 'fail_to_show')
           throw new PlayerFault('decode_failed', 'injected: cannot show');
+        if (mode === 'store_away') {
+          throw new PlayerFault('storage_error', 'injected: the supervisor cannot be reached', {
+            storeAway: true,
+          });
+        }
         s.shown.push(id);
         s.transitions.push(transition);
         if (asset.kind !== 'video') return { finished: null };
@@ -505,6 +513,47 @@ describe('PlaybackLoop', () => {
     s.behaviour.clear();
     await vi.advanceTimersByTimeAsync(30_000);
     expect(started()).toEqual([0]);
+  });
+
+  it('keeps the item on screen while the store is away, counts nothing, and goes on when it is back', async () => {
+    active = await manifestOf({ durationMs: 1_000 });
+    const s = stage();
+    loop(s).start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(started()).toEqual([0]);
+    // The supervisor restarts for 10 s: every try in between fails, and is only reported.
+    s.behaviour.set(active.assets[0]!.assetId, 'store_away');
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(started()).toEqual([0]);
+    expect(events.filter((e) => e.type === 'item_failed').length).toBeGreaterThan(10);
+    expect(events.some((e) => e.type === 'all_failed')).toBe(false);
+    expect(s.clears).toBe(0);
+    s.behaviour.clear();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(started()).toEqual([0, 0]);
+  });
+
+  it('fails a store away for longer than storeAwayMs as any other, from a fresh count after it was back', async () => {
+    active = await manifestOf({ durationMs: 1_000 });
+    const s = stage();
+    loop(s).start();
+    await vi.advanceTimersByTimeAsync(0);
+    s.behaviour.set(active.assets[0]!.assetId, 'store_away');
+    await vi.advanceTimersByTimeAsync(1_000 + 59_000);
+    expect(events.some((e) => e.type === 'all_failed')).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(events.filter((e) => e.type === 'all_failed')).toEqual([
+      { type: 'all_failed', publicationId: active.publicationId },
+    ]);
+    expect(s.clears).toBeGreaterThan(0);
+    // Back, and away again: a new grace.
+    s.behaviour.clear();
+    await vi.advanceTimersByTimeAsync(30_000);
+    const shown = started().length;
+    expect(shown).toBeGreaterThan(0);
+    s.behaviour.set(active.assets[0]!.assetId, 'store_away');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(events.filter((e) => e.type === 'all_failed')).toHaveLength(1);
   });
 
   it('shows nothing and waits when there is no publication, then starts when one is activated', async () => {

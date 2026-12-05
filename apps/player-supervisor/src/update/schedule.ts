@@ -16,6 +16,10 @@
 //     Its `Date`, carried on the monotonic clock, is the only time used here: not the system
 //     clock, not the page's estimate (step 16), not a file host's `Date`;
 //   - on that time, the device is inside the window;
+//   - on that time, no trial could still run at the image's nightly browser restart (03:30 local,
+//     NIGHTLY_RESTART): not from the longest trial and a margin before it until 03:31. The
+//     restart knows nothing of a trial, and a black screen in the middle of one could fail a
+//     good release for good (U8);
 //   - 20 hours have passed since the last attempt, on that time. A time earlier than the last
 //     attempt starts the 20 hours again from now, so a clock that jumped is never a dead end.
 // The attempt is written before the request (attempt.json, below), so a request that fails, or a
@@ -32,9 +36,8 @@
 // is fixed (`window_invalid`), as a wrong window could switch a screen in the middle of the day.
 // The file is read at every check, so a change needs no restart.
 //
-// Step S1 (`requestTrial`): hard-link the state file to `state.json.before-trial` for the trial's
-// registration check (section 7.1), write `request.json` with the baseline, close the state store
-// and exit. The launcher does the rest.
+// Step S1, the request itself, is trial-request.ts: the schedule only decides when, and calls
+// what it is given (`ScheduleParts.requestTrial`).
 //
 // Two parts, like the watchdog: pure functions that take the time, the zone and the facts as
 // arguments (`decideSwitch`, `nextWake`, the window), and `UpdateSchedule`, which feeds them the
@@ -43,28 +46,20 @@
 // One clock. The pointer's answer is stamped with the time it arrived on the downloader's clock,
 // and the freshness rule subtracts that stamp from the schedule's time: the schedule is given
 // that same clock (`ScheduleParts.clock`, the downloader's), and has no default of its own.
-import { link, lstat, readFile, rename, rm } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { AliveRecord } from '@tinnox/player-state/alive-route';
-import type { Log, LogFields } from '../log.ts';
+import type { Log } from '../log.ts';
 import type { UpdateClock } from './clock.ts';
-import { writeRequest as writeRequestNote } from './notes.ts';
+import { TRIAL_LIMIT_FACTOR, TRIAL_LIMITS } from './keyset.ts';
 import type { TrustedTime } from './pointer.ts';
 import { errorCode, isPlainObject } from './release.ts';
 import {
   encodeRecordFile,
   readGeneration,
   readSelection,
-  syncDirectory,
   writeAtomically,
 } from './selection-files.ts';
-import {
-  isResting,
-  type Baseline,
-  type ReleaseKey,
-  type Selection,
-  type TrialRequest,
-} from './selection.ts';
+import { isResting, type ReleaseKey, type Selection } from './selection.ts';
 
 const MINUTE_MS = 60_000;
 
@@ -75,6 +70,19 @@ export const CHECK_EVERY_MS = 60 * MINUTE_MS;
 export const CHECK_SPREAD_MS = 10 * MINUTE_MS;
 /** While a release waits: a check this often inside the window. */
 export const WINDOW_CHECK_MS = 15 * MINUTE_MS;
+
+/**
+ * The two waits a test may shorten: the first check and the checks inside the window. Only the
+ * launcher's test limits shorten them (updater.ts, testScheduleOf); a device runs these.
+ */
+export interface ScheduleTimes {
+  readonly firstCheckMs: number;
+  readonly windowCheckMs: number;
+}
+export const SCHEDULE_TIMES: ScheduleTimes = {
+  firstCheckMs: FIRST_CHECK_MS,
+  windowCheckMs: WINDOW_CHECK_MS,
+};
 /** A pointer answer older than this is not enough to switch (section 8). */
 export const POINTER_FRESH_MS = 15 * MINUTE_MS;
 /** No attempt sooner than this after the last, on the API's time. */
@@ -85,8 +93,18 @@ export const ATTEMPT_SPACING_MS = 20 * 60 * MINUTE_MS;
  * on.
  */
 export const OPENING_MARGIN_MS = 5_000;
-/** A page whose last report is older than this is `silent` in the baseline (section 7.1). */
-export const SILENT_AFTER_MS = 30_000;
+/**
+ * The image's nightly browser restart, in minutes of the local day: `tinnox-browser-nightly.timer`
+ * (OnCalendar 03:30, infra/player-image/README.md, "The nightly restart"). schedule.test.ts reads
+ * the timer file and holds the two equal.
+ */
+export const NIGHTLY_RESTART = 3 * 60 + 30;
+/** The longest trial: the launcher's verdict limit at the most a key set may raise it (design 13). */
+export const LONGEST_TRIAL_MS = TRIAL_LIMITS.verdictLimitMs * TRIAL_LIMIT_FACTOR;
+/** Before it: the time from the request to the trial's start, and clocks a little apart. */
+export const NIGHTLY_MARGIN_MS = 2 * MINUTE_MS;
+/** After it: the restart itself, which takes a few seconds. */
+export const NIGHTLY_AFTER_MS = MINUTE_MS;
 
 // ---------------------------------------------------------------------------------------------
 // The time zone.
@@ -128,6 +146,8 @@ export function resolveZone(name: string | undefined): ZoneRead {
   } catch {
     return { kind: 'unknown' };
   }
+  // shortcut: a zone Intl reports as UTC counts as not set, so a site that really runs on UTC
+  // never switches; read the zone from a setting the installer writes if a site ever needs UTC.
   return zone === 'UTC' ? { kind: 'not_set' } : { kind: 'zone', zone };
 }
 
@@ -207,6 +227,21 @@ export async function readWindow(updateDir: string): Promise<WindowRead> {
     }
     return { kind: 'invalid', reason: 'io' };
   }
+}
+
+const DAY_MS = DAY_MINUTES * MINUTE_MS;
+
+/**
+ * True when a trial asked for at `ms` could still run at the nightly restart: from
+ * LONGEST_TRIAL_MS and NIGHTLY_MARGIN_MS before 03:30 local time up to NIGHTLY_AFTER_MS after.
+ */
+export function nearNightlyRestart(ms: number, zone: string): boolean {
+  // Zones today are whole minutes off UTC, so the seconds are the UTC ones.
+  const local = localMinute(ms, zone) * MINUTE_MS + (((ms % MINUTE_MS) + MINUTE_MS) % MINUTE_MS);
+  const restart = NIGHTLY_RESTART * MINUTE_MS;
+  const before = (restart - local + DAY_MS) % DAY_MS;
+  const after = (local - restart + DAY_MS) % DAY_MS;
+  return before <= LONGEST_TRIAL_MS + NIGHTLY_MARGIN_MS || after < NIGHTLY_AFTER_MS;
 }
 
 export function inWindow(ms: number, zone: string, window: UpdateWindow): boolean {
@@ -313,6 +348,8 @@ export type HoldReason =
   | 'no_trusted_time'
   | 'pointer_stale'
   | 'outside_window'
+  /** A trial could still run at the nightly browser restart (NIGHTLY_RESTART). */
+  | 'nightly_restart'
   | 'spacing'
   /** The time reads earlier than the last attempt, or that attempt could not be read. */
   | 'attempt_reset';
@@ -353,6 +390,7 @@ export function decideSwitch(input: SwitchInput): SwitchDecision {
   const now = trustedNow(pointer, elapsed);
   if (!Number.isSafeInteger(Math.floor(now)) || now < 0) return hold('no_trusted_time');
   if (!inWindow(now, zone.zone, window.window)) return hold('outside_window');
+  if (nearNightlyRestart(now, zone.zone)) return hold('nightly_restart');
   const at = Math.floor(now);
   if (lastAttempt.kind === 'unreadable' || (lastAttempt.kind === 'at' && lastAttempt.at > at)) {
     return { kind: 'hold', reason: 'attempt_reset', resetAttempt: at };
@@ -371,6 +409,8 @@ export interface WakeInput {
   readonly zone: ZoneRead;
   readonly window: WindowRead;
   readonly pointer: TrustedTime | null;
+  /** WINDOW_CHECK_MS unless the launcher's test limits shortened it. */
+  readonly windowCheckMs?: number;
 }
 
 /**
@@ -380,12 +420,13 @@ export interface WakeInput {
  */
 export function nextWake(input: WakeInput): number {
   const { elapsed, nextCheck, waiting, zone, window, pointer } = input;
+  const windowCheckMs = input.windowCheckMs ?? WINDOW_CHECK_MS;
   if (!waiting || zone.kind !== 'zone' || window.kind !== 'window' || pointer === null) {
     return nextCheck;
   }
   const now = trustedNow(pointer, elapsed);
   if (inWindow(now, zone.zone, window.window)) {
-    return Math.min(nextCheck, elapsed + WINDOW_CHECK_MS);
+    return Math.min(nextCheck, elapsed + windowCheckMs);
   }
   const opening = nextOpening(now, zone.zone, window.window);
   if (opening === null) return nextCheck;
@@ -397,125 +438,6 @@ export const regularDelay = (random: number): number =>
   CHECK_EVERY_MS -
   CHECK_SPREAD_MS +
   Math.floor(Math.min(Math.max(random, 0), 1) * 2 * CHECK_SPREAD_MS);
-
-// ---------------------------------------------------------------------------------------------
-// Step S1.
-
-/** What step S1 needs of the state store (FileStateStore). */
-export interface TrialStateStore {
-  getRegistration(): Promise<{ readonly registrationId: string } | null>;
-  getActive(): Promise<unknown>;
-  close(): Promise<void>;
-}
-
-/**
- * The names of the stored records the store could not read. The store says so only in its log
- * (`state_record_unreadable`), so the caller opens it with this log in front of its own.
- */
-export function unreadableRecords(log: Log): { readonly log: Log; names(): readonly string[] } {
-  const names = new Set<string>();
-  return {
-    log: (event: string, fields?: LogFields) => {
-      const record = fields?.['record'];
-      if (event === 'state_record_unreadable' && typeof record === 'string') names.add(record);
-      log(event, fields);
-    },
-    names: () => [...names],
-  };
-}
-
-/** The state file's name (state-file.ts; this folder imports no file above it but types). */
-export const STATE_FILE_NAME = 'state.json';
-export const BEFORE_TRIAL_FILE = `${STATE_FILE_NAME}.before-trial`;
-// Ends in `.tmp`, which the state file removes at its start (state-file.ts): a link left by a
-// power cut does not stay.
-const BEFORE_TRIAL_TEMP = `${BEFORE_TRIAL_FILE}.tmp`;
-
-export interface TrialRequestParts {
-  readonly release: ReleaseKey;
-  readonly store: TrialStateStore;
-  /** From `unreadableRecords`. */
-  readonly unreadable: readonly string[];
-  /** The page's last report (AliveTracker). */
-  readonly alive: { last(): AliveRecord | null };
-  /** The state file's directory: `<data dir>/state`. */
-  readonly stateDir: string;
-  readonly updateDir: string;
-  /** Ends the process once the store is closed: the launcher reads the request. */
-  readonly exit: () => void;
-  readonly log: Log;
-  /** For the tests: notes.ts's writeRequest. */
-  readonly writeRequest?: (dir: string, request: TrialRequest) => Promise<void>;
-}
-
-/** What the old supervisor recorded, for the trial's rule 1 and its table (section 7.1). */
-export async function readBaselineOf(
-  store: TrialStateStore,
-  unreadable: readonly string[],
-  alive: { last(): AliveRecord | null },
-): Promise<Baseline> {
-  const registration = await store.getRegistration();
-  const active = await store.getActive();
-  const last = alive.last();
-  return {
-    registration: {
-      stored: registration !== null,
-      id: registration === null ? null : registration.registrationId,
-    },
-    publication: { stored: active !== null && active !== undefined },
-    alive: last === null || last.ageMs > SILENT_AFTER_MS ? 'silent' : last.state,
-    unreadable: [...new Set(unreadable)],
-  };
-}
-
-/** `state.json` kept as `state.json.before-trial`: a second name, put in place by a rename. */
-async function keepStateBeforeTrial(stateDir: string): Promise<void> {
-  const temp = join(stateDir, BEFORE_TRIAL_TEMP);
-  const kept = join(stateDir, BEFORE_TRIAL_FILE);
-  await rm(temp, { force: true });
-  try {
-    await link(join(stateDir, STATE_FILE_NAME), temp);
-  } catch (error) {
-    if (errorCode(error) !== 'ENOENT') throw error;
-    // No state file: nothing to put back after the trial, and no copy of an older one may stay.
-    await rm(kept, { force: true });
-    await syncDirectory(stateDir);
-    return;
-  }
-  await rename(temp, kept);
-  await syncDirectory(stateDir);
-}
-
-/**
- * Step S1. True when the request is written and `exit` was called. False when the copy or the
- * request could not be written: the store stays open and the supervisor goes on running; the
- * schedule has written the attempt, so the next one waits its 20 hours.
- */
-export async function requestTrial(parts: TrialRequestParts): Promise<boolean> {
-  const { release, store, stateDir, updateDir, log } = parts;
-  const write = parts.writeRequest ?? writeRequestNote;
-  let step = 'baseline';
-  try {
-    const baseline = await readBaselineOf(store, parts.unreadable, parts.alive);
-    step = 'keep_state';
-    await keepStateBeforeTrial(stateDir);
-    step = 'request';
-    await write(updateDir, { release, baseline });
-  } catch (error) {
-    log('update_request_failed', {
-      step,
-      error: error instanceof Error ? error.name : 'unknown',
-      code: errorCode(error),
-    });
-    return false;
-  }
-  log('update_requested', { sequence: release.sequence });
-  // The writes asked for before this finish first; any later one is refused, so the file the
-  // launcher's trial starts from is the one the copy was made of, give or take those writes.
-  await store.close().catch(() => undefined);
-  parts.exit();
-  return true;
-}
 
 // ---------------------------------------------------------------------------------------------
 // The timers.
@@ -546,6 +468,8 @@ export interface ScheduleParts {
   readonly random?: () => number;
   readonly systemZone?: () => string | undefined;
   readonly readSelection?: (updateDir: string) => Promise<Selection | null>;
+  /** SCHEDULE_TIMES unless the launcher's test limits shortened them. */
+  readonly times?: ScheduleTimes;
 }
 
 /** For the status route: why the device does not switch now. */
@@ -568,6 +492,7 @@ export class UpdateSchedule {
   readonly #elapsed: () => number;
   readonly #random: () => number;
   readonly #zone: ZoneRead;
+  readonly #times: ScheduleTimes;
   /** Cancels the armed timer; null when none is armed. */
   #timer: (() => void) | null = null;
   #nextCheck = 0;
@@ -580,13 +505,14 @@ export class UpdateSchedule {
     this.#parts = parts;
     this.#elapsed = () => parts.clock.now();
     this.#random = parts.random ?? Math.random;
+    this.#times = parts.times ?? SCHEDULE_TIMES;
     // Read once: the process keeps the zone it started with.
     this.#zone = resolveZone((parts.systemZone ?? systemZone)());
   }
 
   /** The first check comes FIRST_CHECK_MS from now. */
   start(): void {
-    this.#nextCheck = this.#elapsed() + FIRST_CHECK_MS;
+    this.#nextCheck = this.#elapsed() + this.#times.firstCheckMs;
     this.#arm(this.#nextCheck);
   }
 
@@ -658,6 +584,7 @@ export class UpdateSchedule {
         zone: this.#zone,
         window: this.#window ?? { kind: 'window', window: DEFAULT_WINDOW, source: 'default' },
         pointer: facts.pointer,
+        windowCheckMs: this.#times.windowCheckMs,
       }),
     );
   }

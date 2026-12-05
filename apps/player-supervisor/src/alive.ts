@@ -6,11 +6,20 @@
 // The route sits behind every refusal of guard.ts, the custom header included, so only a script
 // of the device's own page can report. The state is logged on a change only: a report every ten
 // seconds would fill the journal with lines that say nothing new.
+//
+// The release (docs/linux-player-update-design.md, section 7.1). A supervisor started by the
+// launcher knows its release's sequence (TINNOX_RELEASE_SEQUENCE), and the page sends the sequence
+// of the bundle it was loaded from. A report with another sequence, or with none, comes from a
+// page of another release (one the browser kept after a switch): it is answered 409 and reaches
+// neither the tracker, so not the watchdog, nor an update's trial. A supervisor with no sequence
+// (one started without the launcher, or a factory release whose manifest could not be read) takes
+// every report, as before.
 import { performance } from 'node:perf_hooks';
 import {
   ALIVE_PATH,
   ALIVE_REQUEST_MAX_BYTES,
   AliveRequestSchema,
+  type AliveIdleReason,
   type AliveRecord,
   type AliveState,
 } from '@tinnox/player-state/alive-route';
@@ -67,7 +76,33 @@ const INVALID: { status: number; json: unknown } = {
   json: { error: 'invalid_request' },
 };
 
-export function aliveRoute(tracker: AliveTracker, log: Log): LocalRoute {
+const OTHER_RELEASE: { status: number; json: unknown } = {
+  status: 409,
+  json: { error: 'other_release' },
+};
+
+/** A report the supervisor counts: of this release's page. */
+export interface AliveReport {
+  readonly state: AliveState;
+  readonly reason: AliveIdleReason | null;
+}
+
+export interface AliveRouteOptions {
+  /** This release's sequence; null takes every report. */
+  readonly sequence?: number | null;
+  /** Hears every counted report, after the tracker (an update's trial, trial.ts). */
+  readonly onReport?: (report: AliveReport) => void;
+}
+
+export function aliveRoute(
+  tracker: AliveTracker,
+  log: Log,
+  options: AliveRouteOptions = {},
+): LocalRoute {
+  const sequence = options.sequence ?? null;
+  // Logged once a run: a page of another release reports every ten seconds until the browser
+  // restarts.
+  let otherLogged = false;
   return {
     method: 'POST',
     path: ALIVE_PATH,
@@ -82,8 +117,14 @@ export function aliveRoute(tracker: AliveTracker, log: Log): LocalRoute {
       }
       const parsed = AliveRequestSchema.safeParse(body);
       if (!parsed.success) return INVALID;
+      if (sequence !== null && parsed.data.sequence !== sequence) {
+        if (!otherLogged) log('alive_other_release', { sequence: parsed.data.sequence ?? null });
+        otherLogged = true;
+        return OTHER_RELEASE;
+      }
       // The state is one of a closed list of words, so it may be logged.
       if (tracker.record(parsed.data.state)) log('player_state', { state: parsed.data.state });
+      options.onReport?.({ state: parsed.data.state, reason: parsed.data.reason ?? null });
       return { status: 200, json: {} };
     },
   };

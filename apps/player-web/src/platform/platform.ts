@@ -55,8 +55,10 @@ export interface PlayerPlatform {
    * the shell's service worker in the browser, the alive report to the supervisor on the device.
    * `phase` is null while the page is stuck (on a fatal screen, or after start-up failed): then
    * the page is not well, and the device reports nothing, so its watchdog restarts it.
+   * `nothingDue` is true while the page has content and nothing of it is due now (working hours,
+   * a schedule, windows): the device's alive report gives that reason for `idle`.
    */
-  start(context: { readonly phase: () => PlayerPhase | null }): void;
+  start(context: PageContext): void;
   /** The diagnostics panel's line about loading the page with no network. */
   shellStatus(): string;
   /** The diagnostics panel's line about eviction. */
@@ -68,6 +70,12 @@ export interface PlayerPlatform {
    */
   openStorage(hooks: { readonly onLost: (reason: StorageLoss) => void }): Promise<PlayerStorage>;
   openFailure(error: unknown, stage: OpenStage): OpenFailure;
+}
+
+/** What the platform may ask the running player (PlayerPlatform.start). */
+export interface PageContext {
+  readonly phase: () => PlayerPhase | null;
+  readonly nothingDue: () => boolean;
 }
 
 /** Which part of opening the storage failed: the open itself, or the first read after it. */

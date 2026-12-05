@@ -14,6 +14,7 @@ import {
   contractAsset,
   contractRegistration,
 } from '@tinnox/player-state/testing';
+import { UPDATE_STATUS_PATH, UpdateStatusResponseSchema } from '@tinnox/player-state/update-route';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loopbackAssetStore, putTarget } from './asset-client.test-support.ts';
 import { DEFAULT_LOG_DIR_NAME } from './config.ts';
@@ -22,6 +23,7 @@ import { MEDIA_DIR_NAME, PARTIAL_PREFIX } from './file-asset-store.ts';
 import { STATE_DIR_NAME } from './file-state-store.ts';
 import { bodyText, callStateRoute, sameOriginHeaders } from './state-client.test-support.ts';
 import { STATE_FILE, STATE_TEMP_FILE } from './state-file.ts';
+import { releaseConfigBytes } from './update/release-config.ts';
 import { request } from './test-http.test-support.ts';
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
@@ -59,12 +61,16 @@ interface Started {
 
 async function start(
   env: Record<string, string>,
-  { holdStartupUntilSigterm = false } = {},
+  {
+    holdStartupUntilSigterm = false,
+    preload = null,
+  }: { holdStartupUntilSigterm?: boolean; preload?: string | null } = {},
 ): Promise<Started> {
   const args = ['--disable-warning=ExperimentalWarning'];
   if (holdStartupUntilSigterm) {
     args.push('--import', new URL('./startup-signal.test-support.ts', import.meta.url).href);
   }
+  if (preload !== null) args.push('--import', new URL(preload, import.meta.url).href);
   const child = spawn(process.execPath, [...args, MAIN], {
     // Each file run starts many copies of the same program under the test's time limit.
     env: {
@@ -138,6 +144,8 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(await supervisor.exited).toEqual({ code: 0, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
     expect(events).toEqual([
+      // Started without the launcher of step 15: the updater says once that it is off.
+      'update_off',
       'listening',
       'state_file_absent',
       'state_opened',
@@ -148,6 +156,27 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       'watchdog_stopped',
       'stopped',
     ]);
+  });
+
+  it('answers the update status, with the updater off, when no launcher started it', async () => {
+    const port = await freePort();
+    const supervisor = await start({ ...dirs(), TINNOX_SUPERVISOR_PORT: String(port) });
+    await supervisor.waitFor('watchdog_started');
+    const status = await request(port, {
+      target: UPDATE_STATUS_PATH,
+      headers: sameOriginHeaders(port),
+    });
+    expect(status.status).toBe(200);
+    expect(UpdateStatusResponseSchema.parse(JSON.parse(status.body))).toEqual({
+      updater: 'no_launcher',
+      release: { sequence: null, version: null },
+      last: null,
+      download: null,
+      waiting: null,
+      schedule: null,
+    });
+    supervisor.kill('SIGTERM');
+    expect(await supervisor.exited).toEqual({ code: 0, signal: null });
   });
 
   it('stops in order on a SIGTERM sent while it starts, at its first log line', async () => {
@@ -391,7 +420,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     });
     expect(await supervisor.exited).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
-    expect(events).toEqual(['listening', 'start_failed']);
+    expect(events).toEqual(['update_off', 'listening', 'start_failed']);
     expect(supervisor.lines.join('\n')).not.toContain(data);
   });
 
@@ -411,7 +440,83 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     // The signal remembered during the start neither hides the failure nor keeps the process up.
     expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
-    expect(events).toEqual(['listening', 'start_failed']);
+    expect(events).toEqual(['update_off', 'listening', 'start_failed']);
+  });
+
+  it('ends a judged start that fails after the port is held: no listening supervisor without a watchdog', async () => {
+    const data = await mkdtemp(join(dir, 'data-'));
+    const update = await mkdtemp(join(dir, 'update-'));
+    const supervisor = await start(
+      {
+        ...dirs(),
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_PORT: String(await freePort()),
+        // A restored release, as the launcher starts one after a failed trial.
+        TINNOX_RELEASE_ID: 'factory',
+        TINNOX_UPDATE_DIR: update,
+        TINNOX_UPDATE_RELEASES_DIR: update,
+        TINNOX_UPDATE_TRUST_DIR: update,
+        TINNOX_UPDATE_PRODUCT: 'player-device-linux',
+        TINNOX_UPDATE_ENVIRONMENT: 'http://127.0.0.1:9',
+        TINNOX_UPDATE_JUDGE: 'restored',
+        TINNOX_UPDATE_REPAIR: '0',
+        TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+        TINNOX_UPDATE_TEST_LIMITS: '0',
+      },
+      { preload: './judge-start-fault.test-support.ts' },
+    );
+    // The launcher sees the end, and starts something else.
+    expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 1, signal: null });
+    const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
+    expect(events).toContain('listening');
+    expect(events.at(-1)).toBe('start_failed');
+    expect(events).not.toContain('watchdog_started');
+    expect(supervisor.lines.at(-1)).toContain('"code":"EIO"');
+  });
+
+  it('runs on when the updater cannot start: the fault is logged, and the supervisor does not end for it', async () => {
+    // A release directory: the bundle, and the release's own file host beside its main.js, so
+    // that the updater is started.
+    const release = await mkdtemp(join(dir, 'release-'));
+    await mkdir(join(release, 'bundle'));
+    await writeFile(join(release, 'bundle', 'index.html'), '<!doctype html>');
+    await mkdir(join(release, 'supervisor'));
+    await writeFile(
+      join(release, 'supervisor', 'release-config.json'),
+      releaseConfigBytes('https://files.example.test') ?? '',
+    );
+    const data = await mkdtemp(join(dir, 'data-'));
+    const update = await mkdtemp(join(dir, 'update-'));
+    const port = await freePort();
+    const supervisor = await start(
+      {
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_BUNDLE_DIR: join(release, 'bundle'),
+        TINNOX_SUPERVISOR_PORT: String(port),
+        TINNOX_RELEASE_ID: 'factory',
+        TINNOX_UPDATE_DIR: update,
+        TINNOX_UPDATE_RELEASES_DIR: update,
+        TINNOX_UPDATE_TRUST_DIR: update,
+        TINNOX_UPDATE_PRODUCT: 'player-device-linux',
+        TINNOX_UPDATE_ENVIRONMENT: 'http://127.0.0.1:9',
+        TINNOX_UPDATE_JUDGE: 'none',
+        TINNOX_UPDATE_REPAIR: '0',
+        TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+        TINNOX_UPDATE_TEST_LIMITS: '0',
+      },
+      { preload: './updater-start-fault.test-support.ts' },
+    );
+    await supervisor.waitFor('update_start_failed');
+    expect(supervisor.lines.join('\n')).toContain('"error":"RangeError"');
+    // Still serving: the launcher's health check is answered, and a stop is a clean one.
+    await supervisor.waitFor('watchdog_started');
+    const health = await request(port, {
+      target: '/local/health',
+      headers: [['Host', `127.0.0.1:${port}`]],
+    });
+    expect(health.status).toBe(200);
+    supervisor.kill('SIGTERM');
+    expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 0, signal: null });
   });
 
   it('refuses to start on any address but the loopback one', async () => {

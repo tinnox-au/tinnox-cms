@@ -18,7 +18,7 @@ Run everything from the repository root. You should not need `npm install`; `nod
 | `npm run verify:oidc` | Signs the test operator in to Keycloak over HTTP (PKCE, password, TOTP) and exchanges the code; checks `auth_time`, a forced re-authentication (`prompt=login`) and the provisioning reader (`view-users` only). Takes a user key (`operator`, `secondOrgOperator`, `admin`, `editor`, `viewer`). Prints no secret. |
 | `npm run dev` | Runs `dev` in `@tinnox/api`, `@tinnox/portal`, `@tinnox/player-web` together. |
 | `npm run typecheck` / `npm run lint` / `npm run format` / `npm run format:check` | Type check every workspace plus `scripts/`; ESLint (run with a 4 GB heap: it needs about 2.5 GB, more than Node's 2 GB default on machines with under about 15 GB of memory); Prettier. |
-| `npm test` | Unit tests (vitest project `unit`). |
+| `npm test` | Unit tests (vitest projects `unit`, then `process`: the tests that start processes, one file at a time). |
 | `npm run test:integration` | Integration tests against PostgreSQL. Rebuilds database `tinnox_test` first. |
 | `npm run test:e2e` | Playwright suite in `tests/e2e` (rebuilds database `tinnox_e2e_test`, builds and starts portal, player and API itself; evidence to `tests/.run/evidence` unless `E2E_EVIDENCE_DIR` is set). |
 | `npm run build` | `vite build` for portal and player. The API and worker run from TypeScript source. |

@@ -7,8 +7,10 @@
 //   from the device's configuration, and a host that sends the device elsewhere is not followed.
 // - `Accept-Encoding: identity`, and a body with any other encoding is refused: a `Range` counts
 //   the bytes of the file itself, and the hash is over those bytes.
-// - No byte for STALL_MS ends the request, headers included. The timer runs on the clock given,
-//   so a test moves time instead of waiting minutes.
+// - No byte for STALL_MS ends the request, headers included. And every request has a total
+//   deadline, which the caller gives (`deadlineMs`, deadlineFor): a host that sends one byte just
+//   inside the stall limit does not hold a request, and the job or check behind it, for days. The
+//   timers run on the clock given, so a test moves time instead of waiting minutes.
 // - Nothing here adds a header of its own beyond those: the caller names the token, and only
 //   pointer.ts does, for the API origin.
 //
@@ -23,12 +25,22 @@ import { fileBaseOf } from './release-config.ts';
 
 /** No byte for this long ends a request (design 5.2). */
 export const STALL_MS = 60_000;
+/** A request's deadline: this much, plus the time its bytes take at DEADLINE_MIN_RATE. */
+export const DEADLINE_BASE_MS = 60_000;
+/** The slowest whole transfer allowed, in bytes a second: far below the download's own cap. */
+export const DEADLINE_MIN_RATE = 16 * 1024;
+
+/** The total deadline of a request for at most `bytes` bytes of body. */
+export const deadlineFor = (bytes: number): number =>
+  DEADLINE_BASE_MS + Math.ceil((Math.max(0, bytes) * 1000) / DEADLINE_MIN_RATE);
 
 export type HttpFailureCode =
   /** The connection failed or broke off. */
   | 'network'
   /** No byte for the stall limit. */
   | 'stall'
+  /** The request's total deadline passed. */
+  | 'deadline'
   /** The answer was a redirect, which is never followed. */
   | 'redirect'
   /** A compressed body. */
@@ -109,12 +121,17 @@ export interface GetOptions {
   readonly headers?: Readonly<Record<string, string>>;
   readonly signal?: AbortSignal;
   readonly stallMs?: number;
+  /** The whole request, headers and body, ends after this long (deadlineFor). */
+  readonly deadlineMs: number;
 }
 
 export interface HttpAnswer {
   readonly status: number;
   readonly headers: Headers;
-  /** The body, read once. A pause of the stall limit ends it with HttpFailure('stall'). */
+  /**
+   * The body, read once. A pause of the stall limit ends it with HttpFailure('stall'), the
+   * deadline with HttpFailure('deadline').
+   */
   readonly body: AsyncIterable<Uint8Array>;
   /** Ends the request without reading the rest. */
   discard(): void;
@@ -129,6 +146,7 @@ export async function httpGet(url: URL, options: GetOptions): Promise<HttpAnswer
   const onAbort = () => controller.abort();
   signal?.addEventListener('abort', onAbort, { once: true });
   let stalled = false;
+  let overdue = false;
   let cancelTimer: () => void = () => undefined;
   const arm = () => {
     cancelTimer();
@@ -137,19 +155,26 @@ export async function httpGet(url: URL, options: GetOptions): Promise<HttpAnswer
       controller.abort();
     });
   };
+  const cancelDeadline = clock.timer(options.deadlineMs, () => {
+    overdue = true;
+    controller.abort();
+  });
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
     cancelTimer();
+    cancelDeadline();
     signal?.removeEventListener('abort', onAbort);
   };
   const failure = (error: unknown) =>
-    stalled
-      ? new HttpFailure('stall')
-      : signal?.aborted === true
-        ? new HttpFailure('aborted')
-        : new HttpFailure('network', causeCodeOf(error));
+    overdue
+      ? new HttpFailure('deadline')
+      : stalled
+        ? new HttpFailure('stall')
+        : signal?.aborted === true
+          ? new HttpFailure('aborted')
+          : new HttpFailure('network', causeCodeOf(error));
   const discard = () => {
     finish();
     controller.abort();

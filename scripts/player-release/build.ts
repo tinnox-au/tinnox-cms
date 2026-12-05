@@ -3,7 +3,8 @@
 // into a release tree:
 //
 //   <out>/bundle/                    the device build of apps/player-web for one API origin, source
-//                                    maps removed, with release-info.json {"sequence":<n>} added
+//                                    maps removed, with <meta name="tinnox-release" content="<n>">
+//                                    written into index.html before its <title>
 //   <out>/supervisor/main.js         the supervisor, one ES module from esbuild for the image's Node
 //   <out>/supervisor/package.json    {"type":"module"}, so Node loads main.js as an ES module and
 //                                    looks nowhere outside the release
@@ -50,8 +51,32 @@ const DEVICE_BUILD = join(REPO_ROOT, 'infra', 'player-image', 'build-device-app.
  * of the release format (release.ts) is the pattern every product name must match.
  */
 export const IMAGE_PRODUCT = 'player-device-linux';
-/** The file the device page reads its release's sequence from. */
-export const RELEASE_INFO = 'bundle/release-info.json';
+/**
+ * The page the release's sequence is written into, and the name of its meta element:
+ * the page reads it from the document it was loaded as, with no request (RELEASE_META_NAME of
+ * @tinnox/player-state/update-route, which this tool may not import; build.test.ts holds the two
+ * equal).
+ */
+export const RELEASE_PAGE = 'bundle/index.html';
+export const RELEASE_META_NAME = 'tinnox-release';
+
+/**
+ * The player's page with the release's meta element before its <title>. Refused when the page
+ * already names a release, or has no single <title> to put it before.
+ */
+export function withReleaseMeta(page: string, sequence: number): string {
+  if (page.includes(RELEASE_META_NAME)) {
+    throw new ToolError(`the player's page already holds ${RELEASE_META_NAME}`);
+  }
+  const at = page.indexOf('<title>');
+  if (at === -1 || page.includes('<title>', at + 1)) {
+    throw new ToolError(
+      "the player's page has no single <title> to put the release's sequence before",
+    );
+  }
+  const meta = `<meta name="${RELEASE_META_NAME}" content="${String(sequence)}" />`;
+  return `${page.slice(0, at)}${meta}${page.slice(at)}`;
+}
 
 /** The esbuild options build-device-app.sh builds the supervisor with (a test holds the two equal). */
 export const SUPERVISOR_ESBUILD_FLAGS = [
@@ -70,8 +95,11 @@ const pathExists = (path: string): Promise<boolean> =>
     () => false,
   );
 
-/** The same rule as build-device-app.sh: https, a lower-case host, a port, no path. */
-const ORIGIN = /^https:\/\/[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/;
+/**
+ * The same rule as build-device-app.sh: https, a lower-case host, a port, no path (build.test.ts
+ * holds the two equal).
+ */
+export const API_ORIGIN_RULE = /^https:\/\/[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$/;
 
 export interface ManifestInput {
   /** The API origin written into the bundle. */
@@ -110,7 +138,7 @@ export function releaseManifest(input: ManifestInput, files: readonly ReleaseFil
 }
 
 function checkInput(input: ManifestInput): void {
-  if (!ORIGIN.test(input.environment) || !ENVIRONMENT.test(input.environment)) {
+  if (!API_ORIGIN_RULE.test(input.environment) || !ENVIRONMENT.test(input.environment)) {
     throw new ToolError(
       `the API origin must be https://<lower-case host>[:port] with no path; it is '${input.environment}'`,
     );
@@ -131,18 +159,43 @@ function checkInput(input: ManifestInput): void {
 export interface TreeInput extends ManifestInput {
   /**
    * The file host's base URL (https, or http on loopback for tests; a path allowed; no query,
-   * fragment or user), written into supervisor/release-config.json in its one form.
+   * fragment or user), written into supervisor/release-config.json in its one form. http or a
+   * loopback host only when the API origin is on loopback too.
    */
   readonly fileBase: string;
 }
 
-/** supervisor/release-config.json for `fileBase`, and the base in its one form; or a refusal. */
-function releaseConfigOf(fileBase: string): { base: string; bytes: Buffer } {
+/** A name or address of this machine: `localhost` and its subdomains, 127.0.0.0/8, ::1. */
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, '');
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    /^127\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$/.test(host) ||
+    host === '[::1]'
+  );
+}
+
+/**
+ * supervisor/release-config.json for `fileBase`, and the base in its one form; or a refusal. The
+ * base is signed into the release and cannot be changed on a device, so a test host is refused
+ * in a release for a real API: http or a loopback host only with a loopback `origin`.
+ */
+function releaseConfigOf(fileBase: string, origin: string): { base: string; bytes: Buffer } {
   const base = fileBaseOf(fileBase);
   const bytes = base === null ? null : releaseConfigBytes(base);
   if (base === null || bytes === null) {
     throw new ToolError(
       `the file host must be https://<host>[:port][/path], or http on loopback, with no query, fragment or user; it is '${fileBase}'`,
+    );
+  }
+  const url = new URL(base);
+  if (
+    (url.protocol !== 'https:' || isLoopbackHost(url.hostname)) &&
+    !isLoopbackHost(new URL(origin).hostname)
+  ) {
+    throw new ToolError(
+      `the file host '${base}' is http or on loopback, which only a release for a loopback API origin may use; the origin is '${origin}'`,
     );
   }
   return { base, bytes };
@@ -196,7 +249,7 @@ export interface BuiltRelease {
  */
 export async function assembleRelease(input: AssembleInput): Promise<BuiltRelease> {
   checkInput(input);
-  const config = releaseConfigOf(input.fileBase);
+  const config = releaseConfigOf(input.fileBase, input.environment);
   await checkPlayerOrigin(input.playerDir, input.environment);
   const dir = resolve(input.outDir);
   const buildInfo = buildInfoPath(dir);
@@ -216,10 +269,19 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
       force: false,
       verbatimSymlinks: true,
     });
-    const info = join(dir, ...RELEASE_INFO.split('/'));
-    if (await pathExists(info))
-      throw new ToolError(`the player build already holds ${RELEASE_INFO}`);
-    await writeFile(info, `${JSON.stringify({ sequence: input.sequence })}\n`);
+    // Before the files are listed, so the manifest lists the page as it is and a signature
+    // covers the sequence in it.
+    const page = join(dir, ...RELEASE_PAGE.split('/'));
+    // A link would be written through, outside the tree; the tree check refuses one only later.
+    if (
+      !(await lstat(page).then(
+        (info) => info.isFile(),
+        () => false,
+      ))
+    ) {
+      throw new ToolError(`${RELEASE_PAGE} is not a file`);
+    }
+    await writeFile(page, withReleaseMeta(await readFile(page, 'utf8'), input.sequence));
     await mkdir(join(dir, 'supervisor'));
     await cp(input.supervisorFile, join(dir, ...SUPERVISOR_ENTRY.split('/')));
     await writeFile(join(dir, 'supervisor', 'package.json'), '{"type":"module"}\n');
@@ -276,7 +338,7 @@ export interface BuildInput extends TreeInput {
  */
 export async function buildRelease(input: BuildInput): Promise<BuiltRelease> {
   checkInput(input);
-  releaseConfigOf(input.fileBase);
+  releaseConfigOf(input.fileBase, input.environment);
   const work = await mkdtemp(join(tmpdir(), 'tinnox-release-'));
   try {
     const built = join(work, 'out');

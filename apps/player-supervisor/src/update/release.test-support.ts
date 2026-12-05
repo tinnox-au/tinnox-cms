@@ -6,9 +6,13 @@
 //   const trust = makeTrust();                         // 3 roots (2 needed), one release key
 //   const tree = await writeReleaseTree(parent, { signers: [trust.releaseKey] });
 //   await checkReleaseTree(tree.dir, trust.context('start'));
+//
+// And the fast-check generators of release.property.test.ts: a change of one byte and a cut of a
+// signed file. They are drawn for a file of a given length, so every position can be reached.
 import { createHash, generateKeyPairSync, sign, type KeyObject } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import fc from 'fast-check';
 import { readRoots, verifyKeySet, type KeySet, type KeyStatus, type Roots } from './keyset.ts';
 import {
   KEYSET_KIND,
@@ -292,3 +296,23 @@ export function makeTrust(): Trust {
     }),
   };
 }
+
+/** One byte of a file changed: the byte at `at` XORed with `xor`, never 0, so it differs. */
+export interface ByteChange {
+  readonly at: number;
+  readonly xor: number;
+}
+
+/** A change of one byte anywhere in a file of `length` bytes. */
+export const byteChangeArb = (length: number): fc.Arbitrary<ByteChange> =>
+  fc.record({ at: fc.nat({ max: length - 1 }), xor: fc.integer({ min: 1, max: 255 }) });
+
+/** `bytes` with the change made, in a copy. */
+export function changeByte(bytes: Uint8Array, change: ByteChange): Buffer {
+  const changed = Buffer.from(bytes);
+  changed[change.at] = (changed[change.at] ?? 0) ^ change.xor;
+  return changed;
+}
+
+/** The length of a cut of a file of `length` bytes: anything from nothing to one byte short. */
+export const cutArb = (length: number): fc.Arbitrary<number> => fc.nat({ max: length - 1 });

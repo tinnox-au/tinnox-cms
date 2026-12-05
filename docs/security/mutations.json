@@ -2861,6 +2861,196 @@
       ],
       "failedOn": "2026-12-01",
       "digest": "63758161e91d898378d72189ded0daf25dbf3f8405c2cfb624fa49d559e39b68"
+    },
+    {
+      "id": "release-signature-always-verifies",
+      "change": "An Ed25519 signature over a release or a key set always verifies, so a changed manifest or signature is taken",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/release.ts",
+          "find": "    return verify(null, message, key, signature);",
+          "replace": "    return true;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/release.test.ts",
+          "title": "[B19.1] a signed release"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "b2febb7aeac927577eaf4f90bca16821889bc0706302c8205ecfdef36827d4b4"
+    },
+    {
+      "id": "release-revoked-key-counts",
+      "change": "A revoked key counts for install and for start, as an active one does",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/release.ts",
+          "find": "  record.status === 'active' || (purpose === 'start' && record.status === 'retired');",
+          "replace": "  record.status !== 'retired' || purpose === 'start';"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/release.test.ts",
+          "title": "[B19.1] the key that signed a release"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "020a402c70088d606c2a6b94760982d810d92baf761ce1c0434489ed708a610d"
+    },
+    {
+      "id": "tree-check-hash-ignored",
+      "change": "The whole-tree check stops comparing a file's SHA-256 with its manifest, so a file of the right size with other bytes passes",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/tree-check.ts",
+          "find": "return hash.digest('hex') === sha256 ? null : refuse('hash_mismatch', index);",
+          "replace": "return null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/release.test.ts",
+          "title": "[B19.1] the whole-tree check"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "a6882d6e5a05e2a199b3083dc43f1bb5a88c02ad68eed6e503c70b9ea28684a3"
+    },
+    {
+      "id": "download-bad-list-ignored",
+      "change": "The supervisor's decide step no longer refuses a release on the bad list, so it fetches and stages one the launcher marked bad",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/download.ts",
+          "find": "  if (isBad(marks, key)) return { kind: 'refused', reason: 'bad' };\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/download.test.ts",
+          "title": "[B19.2] the decide step"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "aca80ec2ed1c12fc04f0ac5cc11e51c2f5c226362381c6566d2ec8196d961b2f"
+    },
+    {
+      "id": "launcher-request-floor-and-bad-ignored",
+      "change": "The launcher's step S2 no longer refuses a requested release that is marked bad or below the floor (the decide step of the supervisor is left)",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/selection.ts",
+          "find": "  if (isBad(draft.marks, key)) return refuse('bad', true);\n  if (key.sequence < floor) return refuse('below_floor');\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/selection.test.ts",
+          "title": "[B19.2] refuses $why ($reason) and starts the current release again"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "83a386dd1e9527e23d3c45b1e64f2996fac8046c5077512c1402cb394b1b1e8a"
+    },
+    {
+      "id": "frozen-file-changed",
+      "change": "A frozen file of the launcher changes (the key set's version step) with no decision and no new pin",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/keyset.ts",
+          "find": "export const KEYSET_VERSION_STEP = 64;",
+          "replace": "export const KEYSET_VERSION_STEP = 65;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/launcher/frozen.test.ts",
+          "title": "[B19.3] the frozen files"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "5da37d843a962b8250034aac0b91aa3edde9dfb07de95a938354a8b1111b8c16"
+    },
+    {
+      "id": "staging-root-not-synced",
+      "change": "Step D5 of staging no longer syncs the staging tree's own directory before the check and the rename",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/stage.ts",
+          "find": "  await fs.syncDirectory(staging);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/stage.crash.test.ts",
+          "title": "[B19.4] a power cut at every operation of D1 to D7"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "eb0065d95b293fd33693f557e24a325912dad9427438d652ea442cd7210971e3"
+    },
+    {
+      "id": "stored-schema-loosened",
+      "change": "A stored record's schema (the clock's offset) takes one more value, with the state level unchanged",
+      "edits": [
+        {
+          "file": "packages/player-state/src/records.ts",
+          "find": "offsetMs: z.number().int().min(-CLOCK_MAX_MS).max(CLOCK_MAX_MS),",
+          "replace": "offsetMs: z.number().int().min(-CLOCK_MAX_MS - 1).max(CLOCK_MAX_MS),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/state-level.test.ts",
+          "title": "[B19.5] the stored-state level"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "013965a35c11303ad18e4b64c2ab28685009f3bdaa3ac3cb943edf6fb9f6c00a"
+    },
+    {
+      "id": "file-host-gets-authorization",
+      "change": "Every request to the file host carries an Authorization header",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/download.ts",
+          "find": "  ...(headers === undefined ? {} : { headers }),",
+          "replace": "  headers: { ...headers, authorization: 'Bearer leaked' },"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/download.test.ts",
+          "title": "[B19.6] stages the release the pointer names, and sends the token only to the API"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "e71ebe84fecd795d6a972a8ac948a8f5f91d158ab4f1e950d71ac6a889b7c649"
+    },
+    {
+      "id": "http-follows-redirects",
+      "change": "The updater's one fetch follows redirects instead of refusing them",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/http.ts",
+          "find": "redirect: 'manual',",
+          "replace": "redirect: 'follow',"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/download.test.ts",
+          "title": "[B19.7] the host is not trusted"
+        }
+      ],
+      "failedOn": "2026-12-05",
+      "digest": "5f03cd3251e701f68429c1f8d4a6df2463dd9dab4b28ee84123d7faae7f0e581"
     }
   ]
 }

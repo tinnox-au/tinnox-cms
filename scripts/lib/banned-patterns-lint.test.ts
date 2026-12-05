@@ -3,6 +3,8 @@
 // real path, so the file globs are tested with the selectors: a block that took a rule away from a
 // file group, or a missing exception, fails here. Every flagged case also checks that the message
 // says what to use instead (section 3.4).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { describe, expect, it } from 'vitest';
@@ -1310,5 +1312,61 @@ describe('warning comments (LINT-10, PLAN-6)', () => {
     '// Phone numbers are shown as +61 4xx xxx xxx.',
   ])('leaves prose that mentions a term alone: %s', async (comment) => {
     expect(await flagged('apps/api/src/fixture.ts', `${comment}\nexport const a = 1;`)).toEqual([]);
+  });
+});
+
+// Step 15: the updater never follows a redirect (NO_FOLLOWED_REDIRECT). Its one fetch is in
+// src/update/http.ts, where the global is allowed, so the cases are linted at that path.
+describe("a redirect followed by the supervisor's fetch", { timeout: 30_000 }, () => {
+  const HTTP = 'apps/player-supervisor/src/update/http.ts';
+  const REDIRECT =
+    /^The updater never follows a redirect: give fetch an options object written in place with redirect: 'manual'.*src\/update\/http\.ts.*section 4\)\.$/;
+  const before = "const url = new URL('https://x.test');\nconst options: RequestInit = {};\n";
+
+  it.each([
+    ['no options', 'fetch(url);'],
+    ['options from a variable', 'fetch(url, options);'],
+    ['no redirect', "fetch(url, { method: 'GET' });"],
+    ['another redirect', "fetch(url, { redirect: 'follow' });"],
+    ['a spread that can replace it', "fetch(url, { ...options, redirect: 'manual' });"],
+    [
+      'a redirect from a variable',
+      "const kind = 'manual' as const;\nfetch(url, { redirect: kind });",
+    ],
+    ['a template', 'fetch(url, { redirect: `manual` });'],
+    ['a computed key after it', "fetch(url, { redirect: 'manual', ['redirect']: 'follow' });"],
+    ['manual only in a nested object', "fetch(url, { headers: { redirect: 'manual' } });"],
+    ['the global object', "globalThis.fetch(url, { method: 'GET' });"],
+  ])('refuses %s', async (_what, call) => {
+    const messages = await flagged(HTTP, `${before}${call}`);
+    expect(messages.length).toBeGreaterThan(0);
+    expect(messages.filter((message) => REDIRECT.test(message)).length).toBeGreaterThan(0);
+  });
+
+  it('refuses one in any other supervisor file too', async () => {
+    const messages = await flagged(
+      'apps/player-supervisor/src/updater.ts',
+      `${before}fetch(url, { method: 'GET' });`,
+    );
+    expect(messages).toContainEqual(expect.stringMatching(REDIRECT));
+  });
+
+  it("accepts redirect: 'manual' written in place, as a name or a string key", async () => {
+    for (const call of [
+      "fetch(url, { method: 'GET', redirect: 'manual', headers: { ...{} } });",
+      "fetch(url, { 'redirect': 'manual' });",
+    ]) {
+      expect(await flagged(HTTP, `${before}${call}`)).toEqual([]);
+    }
+  });
+
+  it('accepts the real http.ts', async () => {
+    expect(await flagged(HTTP, readFileSync(join(repoRoot, HTTP), 'utf8'))).toEqual([]);
+  });
+
+  it('leaves test files alone', async () => {
+    expect(
+      await flagged('apps/player-supervisor/src/update/http.test.ts', `${before}fetch(url);`),
+    ).toEqual([]);
   });
 });

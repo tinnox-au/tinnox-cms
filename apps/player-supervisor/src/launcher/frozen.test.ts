@@ -53,7 +53,7 @@ async function launcherFiles(): Promise<string[]> {
     .map((name) => `launcher/${name}`);
 }
 
-describe('the frozen files', () => {
+describe('[B19.3] the frozen files', () => {
   it.each(Object.keys(PINNED))('%s is as pinned', async (path) => {
     expect(await sha256(path), `${path}: ${MESSAGE}`).toBe(PINNED[path]);
   });
