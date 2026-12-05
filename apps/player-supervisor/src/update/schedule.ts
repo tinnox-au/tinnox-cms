@@ -45,9 +45,9 @@ import { performance } from 'node:perf_hooks';
 import type { AliveRecord } from '@tinnox/player-state/alive-route';
 import type { Log, LogFields } from '../log.ts';
 import { writeRequest as writeRequestNote } from './notes.ts';
+import { errorCode, isPlainObject } from './release.ts';
 import {
   encodeRecordFile,
-  isPlainObject,
   readGeneration,
   readSelection,
   syncDirectory,
@@ -724,6 +724,3 @@ export class UpdateSchedule {
     }
   }
 }
-
-const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;

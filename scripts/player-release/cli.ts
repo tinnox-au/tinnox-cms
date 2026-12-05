@@ -1,13 +1,14 @@
-// The commands of the release tool (docs/linux-player-update-design.md, section 11, piece 4).
+// The commands of the release tool (docs/linux-player-update-design.md, sections 2 and 3).
 // main.ts runs them; tests call run() with their own arguments and environment.
 import { readFile } from 'node:fs/promises';
 import { delimiter } from 'node:path';
 import { parseArgs } from 'node:util';
-import { buildRelease, IMAGE_NODE, PRODUCT } from './build.ts';
+import { buildRelease, IMAGE_PRODUCT } from './build.ts';
 import { ToolError, writeNewFile } from './common.ts';
 import { generateKeyFile, readKeyFiles } from './keys.ts';
 import { publishKeySet, publishRelease } from './publish.ts';
 import { signRelease } from './sign.ts';
+import { IMAGE_NODE } from './tree.ts';
 import { buildKeySet, publicKeyId, rootsFile } from './trust.ts';
 
 export const USAGE = `npm run player-release -- <command> [options]
@@ -31,7 +32,8 @@ export const USAGE = `npm run player-release -- <command> [options]
          [--held <key set>]
       Signs a key set (spec format: scripts/player-release/trust.ts). Root key files also from
       TINNOX_ROOT_KEY_FILE. --held, the set devices hold now, is required for every version above
-      1: the new set must follow it (no revocation dropped, minSequence not lowered).
+      1: the new set must follow it (no revocation dropped, minSequence not lowered) and be its
+      version plus 1, since a device steps through the published versions.
 
   roots --root <base64>... [--development-root <base64>]... --threshold <n> --out <new file>
       Writes roots.json from public keys.
@@ -48,15 +50,16 @@ type Env = Readonly<Record<string, string | undefined>>;
 const fromEnv = (env: Env, name: string): string[] =>
   (env[name] ?? '').split(delimiter).filter((path) => path !== '');
 
-function wholeNumber(value: string | undefined, name: string): number | undefined {
-  if (value === undefined) return undefined;
-  if (!/^\d{1,15}$/.test(value)) throw new ToolError(`--${name} must be a whole number`);
-  return Number(value);
-}
-
 function required(value: string | undefined, name: string): string {
   if (value === undefined || value === '') throw new ToolError(`--${name} is required`);
   return value;
+}
+
+/** A required option that is a whole number. */
+function wholeNumber(value: string | undefined, name: string): number {
+  const text = required(value, name);
+  if (!/^\d{1,15}$/.test(text)) throw new ToolError(`--${name} must be a whole number`);
+  return Number(text);
 }
 
 async function build(args: string[], out: (line: string) => void): Promise<void> {
@@ -73,14 +76,14 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
       'issued-at': { type: 'string' },
     },
   });
-  const sequence = wholeNumber(required(values.sequence, 'sequence'), 'sequence') ?? 0;
+  const sequence = wholeNumber(values.sequence, 'sequence');
   const built = await buildRelease({
     environment: required(values.origin, 'origin'),
     fileBase: required(values['file-host'], 'file-host'),
     sequence,
     version: required(values.version, 'version'),
     outDir: required(values.out, 'out'),
-    minSequence: wholeNumber(required(values['min-sequence'], 'min-sequence'), 'min-sequence') ?? 0,
+    minSequence: wholeNumber(values['min-sequence'], 'min-sequence'),
     node: values.node,
     issuedAt: values['issued-at'],
   });
@@ -166,7 +169,7 @@ async function roots(args: string[], out: (line: string) => void): Promise<void>
   const input = {
     roots: values.root ?? [],
     developmentRoots: values['development-root'] ?? [],
-    threshold: wholeNumber(required(values.threshold, 'threshold'), 'threshold') ?? 0,
+    threshold: wholeNumber(values.threshold, 'threshold'),
   };
   await writeNewFile(target, rootsFile(input));
   for (const key of input.roots) out(`root ${publicKeyId(key, 'root')}`);
@@ -197,7 +200,7 @@ async function publish(args: string[], out: (line: string) => void): Promise<voi
   const base = required(values.base, 'base');
   for (const tree of values.tree ?? []) out(`published ${await publishRelease(tree, base)}`);
   for (const file of values.keyset ?? []) {
-    out(`published ${await publishKeySet(file, base, values.product ?? PRODUCT)}`);
+    out(`published ${await publishKeySet(file, base, values.product ?? IMAGE_PRODUCT)}`);
   }
 }
 

@@ -6,7 +6,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach } from 'vitest';
-import { assembleRelease, PRODUCT, type BuiltRelease } from './build.ts';
+import { assembleRelease, IMAGE_PRODUCT, type BuiltRelease } from './build.ts';
 import { signingKeyOf, type SigningKey } from './common.ts';
 import { buildKeySet, rootsFile } from './trust.ts';
 
@@ -102,7 +102,7 @@ export const specFor = (
       key: key.base64,
       status: 'active',
       sequences: { from: options.from ?? 1, to: options.to ?? 1000 },
-      products: [PRODUCT],
+      products: [IMAGE_PRODUCT],
       environments: [ORIGIN],
     })),
     ...options.extra,

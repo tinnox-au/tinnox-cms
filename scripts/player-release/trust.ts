@@ -35,7 +35,7 @@ export function publicKeyId(base64: string, what: string): string {
 export interface RootsInput {
   /** Base64 public keys. */
   readonly roots: readonly string[];
-  /** Base64 public keys of development roots (DEC-39); a field image refuses them (piece 12). */
+  /** Base64 public keys of development roots (DEC-39); the build of a field image refuses them. */
   readonly developmentRoots?: readonly string[];
   /** How many distinct roots must sign a key set. */
   readonly threshold: number;
@@ -125,6 +125,11 @@ export interface KeySetInput {
  * threshold and, above version 1, one a supervisor holding `held` would accept. Version 1 is the
  * image's first set and follows none; every later one needs the held set, or a set that drops a
  * revocation or lowers minSequence would be signed and then refused by every device.
+ *
+ * The version is the held one plus 1, never more. A device that is behind asks the file host
+ * for `keyset-<n>` at numbers it computes from the version it holds (download.ts: up to
+ * KEYSET_VERSION_STEP at a time, and one at a time in repair mode), so a number left out is a
+ * file some device asks for and never gets.
  */
 export function buildKeySet(input: KeySetInput): { bytes: Buffer; keySet: KeySet } {
   const roots = readRoots(input.roots);
@@ -154,6 +159,11 @@ export function buildKeySet(input: KeySetInput): { bytes: Buffer; keySet: KeySet
         ? `; ${input.rootKeys.length} root(s) signed and ${roots.roots.threshold} are needed`
         : '';
     throw new ToolError(`the device would refuse this key set (${result.reason})${why}`);
+  }
+  if (held !== null && result.keySet.version !== held.version + 1) {
+    throw new ToolError(
+      `key set version ${result.keySet.version} does not follow version ${held.version} (--held) directly: the next version is ${held.version + 1}, and devices ask the file host for every number on the way`,
+    );
   }
   return { bytes, keySet: result.keySet };
 }

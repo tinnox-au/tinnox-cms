@@ -262,7 +262,7 @@ describe('decideSwitch', () => {
   const decide = (changes: Partial<SwitchInput>) => decideSwitch({ ...BASE, ...changes });
   const counted = (key: ReleaseKey, deferrals: number): Selection => ({
     ...EMPTY_SELECTION,
-    counts: [{ release: key, deferrals, stops: 0, demotions: 0 }],
+    counts: [{ release: key, deferrals, stops: 0, demotions: 0, deviceDemotions: 0 }],
   });
 
   it('every condition holds: switch, on the API time carried forward', () => {
@@ -562,7 +562,7 @@ describe('UpdateSchedule', () => {
   it('a resting release is not asked for', async () => {
     await writeSelection(dir, {
       ...EMPTY_SELECTION,
-      counts: [{ release: R13, deferrals: 10, stops: 0, demotions: 0 }],
+      counts: [{ release: R13, deferrals: 10, stops: 0, demotions: 0, deviceDemotions: 0 }],
     });
     const { schedule, requested, fire } = make();
     facts = { waiting: R13, pointer: null };

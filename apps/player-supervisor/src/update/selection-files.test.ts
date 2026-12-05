@@ -1,7 +1,7 @@
 // The launcher's two files on the disk (selection-files.ts): the format, the strict reading, the
 // previous generation, the union of the marks, and what a write that stopped at each of its steps
 // leaves. Real files in a temporary directory. A power cut is not simulated here (design section
-// 10: the crash-consistency tests of piece 5).
+// 10: the crash-consistency tests of the staging code).
 import { createHash } from 'node:crypto';
 import {
   chmod,
@@ -37,7 +37,13 @@ import {
   writeSelection,
   type WriteStep,
 } from './selection-files.ts';
-import { EMPTY_SELECTION, type Marks, type ReleaseKey, type Selection } from './selection.ts';
+import {
+  EMPTY_SELECTION,
+  releaseId,
+  type Marks,
+  type ReleaseKey,
+  type Selection,
+} from './selection.ts';
 import { encodeStateFile } from '../state-file.ts';
 
 const key = (sequence: number): ReleaseKey => ({
@@ -65,8 +71,8 @@ const FULL: Selection = {
   },
   pending: { release: key(11), reason: 'unpaired' },
   level: 2,
-  ends: { release: '13-0123456789ab', count: 2 },
-  counts: [{ release: key(11), deferrals: 3, stops: 1, demotions: 0 }],
+  ends: { release: '13-0123456789ab', count: 2, faults: 1 },
+  counts: [{ release: key(11), deferrals: 3, stops: 1, demotions: 0, deviceDemotions: 2 }],
   last: { result: 'failed', sequence: 11, reason: 'unpaired' },
 };
 
@@ -150,13 +156,25 @@ describe('the format', () => {
       { ...EMPTY_SELECTION, last: { result: 'great', sequence: 1, reason: null } },
     ],
     ['a trial below its own floor', { ...FULL, trial: { ...FULL.trial, minSequence: 15 } }],
-    [
-      'a baseline without its fields',
-      { ...FULL, trial: { ...FULL.trial, baseline: { alive: 'playing' } } },
-    ],
+    ['a baseline that is not an object', { ...FULL, trial: { ...FULL.trial, baseline: [1] } }],
     [
       'an ends release that is not a directory name',
-      { ...EMPTY_SELECTION, ends: { release: '../x', count: 1 } },
+      { ...EMPTY_SELECTION, ends: { release: '../x', count: 1, faults: 0 } },
+    ],
+    [
+      'ends without their faults',
+      { ...EMPTY_SELECTION, ends: { release: '13-0123456789ab', count: 1 } },
+    ],
+    [
+      'more faults than ends',
+      { ...EMPTY_SELECTION, ends: { release: '13-0123456789ab', count: 1, faults: 2 } },
+    ],
+    [
+      'counts without the device demotions',
+      {
+        ...EMPTY_SELECTION,
+        counts: [{ release: key(11), deferrals: 1, stops: 0, demotions: 0 }],
+      },
     ],
     [
       'too many counts',
@@ -167,12 +185,35 @@ describe('the format', () => {
           deferrals: 1,
           stops: 0,
           demotions: 0,
+          deviceDemotions: 0,
         })),
       },
     ],
   ];
   it.each(wrong)('refuses %s', (_, body) => {
     expect(readSelectionBody(body)).toBeNull();
+  });
+
+  it('keeps any object as a baseline: the launcher decides nothing on it, so it checks nothing in it', () => {
+    // A check here would lock out, for good, a later supervisor whose baseline differs.
+    const baselines: Record<string, unknown>[] = [
+      {},
+      { alive: 'playing' },
+      { registration: 'display-1', alive: 7, unreadable: 'none', nested: { deep: [{ a: null }] } },
+    ];
+    for (const baseline of baselines) {
+      const body = { ...FULL, trial: { ...FULL.trial, baseline } };
+      expect(readSelectionBody(JSON.parse(JSON.stringify(body)))?.trial?.baseline).toEqual(
+        baseline,
+      );
+    }
+  });
+
+  it('takes `factory` and a release directory name as the release of the ends, by the rule of selection.ts', () => {
+    for (const release of ['factory', releaseId(key(13)), '999999999999999-0123456789ab']) {
+      const body = { ...EMPTY_SELECTION, ends: { release, count: 1, faults: 0 } };
+      expect(readSelectionBody(body)?.ends?.release).toBe(release);
+    }
   });
 
   it('a body with a wrong field makes the generation unreadable', async () => {
@@ -274,12 +315,61 @@ describe('a read that fails is unreadable, never an error (design section 13)', 
     }
   });
 
-  it('a directory in place of a temporary name is left and named, not thrown', async () => {
+  it('a directory in place of a temporary name is removed like a file', async () => {
     await mkdir(join(dir, `${SELECTION_FILE}${TEMP_SUFFIX}`));
+    await writeFile(join(dir, `${SELECTION_FILE}${TEMP_SUFFIX}`, 'inside'), 'x');
     await writeFile(join(dir, `${MARKS_FILE}${TEMP_SUFFIX}`), 'half');
-    const result = await removeTempFiles(dir);
-    expect(result.removed).toBe(1);
-    expect(result.failed).toHaveLength(1);
+    expect(await removeTempFiles(dir)).toEqual({ removed: 2, failed: [] });
+    expect(await readdir(dir)).toEqual([]);
+  });
+});
+
+describe('a write goes on over whatever is in its way', () => {
+  it('a current file that cannot be read is written over, and the good previous generation is kept', async () => {
+    await writeSelection(dir, EMPTY_SELECTION);
+    await writeSelection(dir, FULL);
+    await writeMarks(dir, MARKS);
+    await chmod(join(dir, SELECTION_FILE), 0o000);
+    await chmod(join(dir, MARKS_FILE), 0o000);
+    // Root reads any file: the check means nothing then.
+    if (process.getuid?.() === 0) return;
+    // One bad block under either file reads like this, and must not stop every later write.
+    const next = { ...FULL, level: 3 };
+    await writeSelection(dir, next);
+    await writeMarks(dir, { ...MARKS, floor: 13 });
+    expect(await readSelection(dir)).toMatchObject({ selection: next, source: 'file' });
+    expect((await readMarks(dir)).marks?.floor).toBe(13);
+    // The unreadable file did not become the previous generation.
+    expect(await readFile(join(dir, `${SELECTION_FILE}${PREVIOUS_SUFFIX}`))).toEqual(
+      encodeSelection(EMPTY_SELECTION),
+    );
+  });
+
+  it.each([
+    ['the temporary name', `${SELECTION_FILE}${TEMP_SUFFIX}`],
+    ['the file itself', SELECTION_FILE],
+    ['the previous generation', `${SELECTION_FILE}${PREVIOUS_SUFFIX}`],
+    [
+      'the temporary name of the previous generation',
+      `${SELECTION_FILE}${PREVIOUS_SUFFIX}${TEMP_SUFFIX}`,
+    ],
+  ])('a directory at %s is removed by the write', async (_, name) => {
+    await writeSelection(dir, EMPTY_SELECTION);
+    if (name !== SELECTION_FILE) await writeSelection(dir, { ...EMPTY_SELECTION, level: 1 });
+    await rm(join(dir, name), { force: true });
+    await mkdir(join(dir, name));
+    await writeFile(join(dir, name, 'inside'), 'x');
+    // Twice: the second write keeps the first as the previous generation.
+    await writeSelection(dir, { ...FULL, level: 2 });
+    await writeSelection(dir, FULL);
+    expect(await readSelection(dir)).toMatchObject({ selection: FULL, source: 'file' });
+    expect((await readdir(dir)).sort()).toEqual([
+      SELECTION_FILE,
+      `${SELECTION_FILE}${PREVIOUS_SUFFIX}`,
+    ]);
+    expect(await readFile(join(dir, `${SELECTION_FILE}${PREVIOUS_SUFFIX}`))).toEqual(
+      encodeSelection({ ...FULL, level: 2 }),
+    );
   });
 });
 

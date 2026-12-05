@@ -38,7 +38,7 @@
 // step, a reason code and numbers: never a URL, a token or a path from /data.
 import { join } from 'node:path';
 import type { LogFields } from '../log.ts';
-import { errorCode, realFileOps, unlessMissing, type FileOps } from './fs-ops.ts';
+import { realFileOps, unlessMissing, type FileOps } from './fs-ops.ts';
 import {
   HttpFailure,
   baseOf,
@@ -57,12 +57,12 @@ import {
   type Roots,
 } from './keyset.ts';
 import {
+  errorCode,
   KEYSET_KIND,
   maxSignedFileBytes,
   RELEASE_FILE,
   RELEASE_KIND,
   releaseDirectoryName,
-  statesCompatible,
   verifyRelease,
   type ReleaseContext,
   type ReleaseFile,
@@ -77,6 +77,7 @@ import {
   isBad,
   repairTarget,
   sameKey,
+  statesCompatible,
   type Marks,
   type ReleaseKey,
   type Selection,
@@ -86,9 +87,10 @@ import {
   installRelease,
   PART_SUFFIX,
   SYNCED_SUFFIX,
+  TEMP_SUFFIX,
+  updatePaths,
   type FileSource,
   type InstallResult,
-  type UpdatePaths,
   type VerifiedReleaseFile,
 } from './stage.ts';
 import { STATE_READS, STATE_WRITES } from './state-level.ts';
@@ -104,7 +106,6 @@ export const HASH_FAILURES_BEFORE_LONG_WAIT = 3;
 export const UPDATE_LOG_NAME = 'update';
 
 const KEYSET_MODE = 0o600;
-const TEMP_SUFFIX = '.tmp';
 
 /** One line of update.log and the journal: a code and short fields (log.ts). */
 export type UpdateRecorder = (event: string, fields?: LogFields) => void;
@@ -507,10 +508,7 @@ async function attempt(
     manifest: verified.manifest,
     manifestHash: verified.manifestHash,
   };
-  const paths: UpdatePaths = {
-    releasesDir: deps.releasesDir,
-    downloadRoot: join(deps.updateDir, 'download'),
-  };
+  const paths = updatePaths(deps.releasesDir, deps.updateDir);
   const downloadDir = downloadDirOf(paths, release.manifestHash);
   // The file the source was last asked for: the one a thrown failure belongs to.
   const active: { file: ReleaseFile | null } = { file: null };

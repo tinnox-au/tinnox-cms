@@ -19,13 +19,16 @@
 //   TINNOX_UPDATE_TRIAL_RULES        `all` or `state_and_reports` (a trial only)
 //   TINNOX_UPDATE_REPAIR             `1` in repair mode: do not open the state store; else `0`
 //   TINNOX_UPDATE_HEALTHY_WITHIN_MS  the time rules 1 and 2 of a trial must hold within (7.1)
-// The supervisor reads these in later pieces; the launcher is frozen, so it hands over now every
-// fact of the image a supervisor could need.
+//   TINNOX_UPDATE_TEST_LIMITS        `1` when the launcher runs under its test limits
+//                                    (config.ts), so the child may shorten its own times too;
+//                                    else `0`. A device in the field always gets `0`.
+// The launcher is frozen, so it hands over every fact of the image a supervisor could need,
+// whether or not today's supervisor reads it.
 import { spawn } from 'node:child_process';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { SUPERVISOR_ENTRY } from '../update/release.ts';
-import { FACTORY, type Limits, type ManifestFacts, type StartPlan } from '../update/selection.ts';
+import { FACTORY, type ManifestFacts, type StartPlan } from '../update/selection.ts';
 import type { LauncherConfig } from './config.ts';
 
 /** The loopback address the supervisor listens on; the launcher asks nothing else. */
@@ -36,10 +39,15 @@ const HEALTH_PATH = '/local/health';
 export const releaseDirectory = (config: LauncherConfig, release: string): string =>
   release === FACTORY ? config.factoryDir : join(config.releasesDir, release);
 
-/** The child's whole environment for `plan`. `manifest` is the release's checked manifest. */
+/**
+ * The child's whole environment for `plan`. `healthyWithinMs` is the healthy window this child
+ * runs under; `testLimits` says whether the launcher's test limits are in force; `manifest` is
+ * the release's checked manifest.
+ */
 export function childEnvironment(
   config: LauncherConfig,
-  limits: Limits,
+  healthyWithinMs: number,
+  testLimits: boolean,
   plan: StartPlan,
   manifest: ManifestFacts | null,
 ): Record<string, string> {
@@ -56,7 +64,8 @@ export function childEnvironment(
     TINNOX_UPDATE_ENVIRONMENT: config.environment,
     TINNOX_UPDATE_JUDGE: plan.judge.kind,
     TINNOX_UPDATE_REPAIR: plan.repair ? '1' : '0',
-    TINNOX_UPDATE_HEALTHY_WITHIN_MS: String(limits.healthyWithinMs),
+    TINNOX_UPDATE_HEALTHY_WITHIN_MS: String(healthyWithinMs),
+    TINNOX_UPDATE_TEST_LIMITS: testLimits ? '1' : '0',
   });
   if (manifest !== null) {
     env['TINNOX_RELEASE_SEQUENCE'] = String(manifest.sequence);
@@ -69,7 +78,10 @@ export function childEnvironment(
 /** A started child, as the launcher sees it. */
 export interface SpawnedChild {
   kill(signal: 'SIGTERM' | 'SIGKILL'): void;
-  /** Called once, when the process has exited or could not be started at all. */
+  /**
+   * Called once, when the process has ended: with its exit code, or with the signal that ended
+   * it, or with neither when no process could be started at all.
+   */
   onExit(listener: (code: number | null, signal: string | null) => void): void;
 }
 
@@ -77,7 +89,9 @@ export interface SpawnedChild {
  * Starts `node <release>/supervisor/main.js`, its output to the launcher's own (the journal). Its
  * working directory is the player's data directory, not the release: a file it writes where it
  * runs (a core dump, a Node report) must not land in the release's tree, which would then fail
- * its check as `unlisted`. A process that cannot be started at all ends at once, with no code.
+ * its check as `unlisted`. Never throws: a process that cannot be started at all (no memory, no
+ * process slot, no Node at the path) ends at once with no code and no signal, which the launcher
+ * counts as an end that was not the release's doing (selection.ts, Ending).
  */
 export function spawnSupervisor(
   config: LauncherConfig,
