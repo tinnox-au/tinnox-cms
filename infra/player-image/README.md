@@ -977,7 +977,7 @@ Then:
 
 - **CMS-57** (18.3): a per-device WPA2-only setting or an SAE recovery. Not built; the setup uses the driver's default.
 - **One image per environment, or a bundle per environment** (18.4, 17.11), and the production origin (CMS-37) before any production image.
-- **The update window and other update settings** that `docs/linux-player-update-design.md` expects from step 14 (its U5): they wait on CMS-55 (step 15); each is a key of this file when decided.
+- **The update window and other update settings** that `docs/linux-player-update-design.md` expects from step 14 (its U5): decided in DEC-39 (CMS-55); each becomes a key of this file with step 15.
 - **Not supported:** a hidden network, an open network, enterprise Wi-Fi (802.1X), a static address, a proxy, more than one network, a Wi-Fi country other than `AU` (the image's `regdom`). A site that needs one is a later change to this file's keys.
 - **The name is not shown in the portal**: the heartbeat does not carry it (heartbeat version 2, phase 4 of the plan).
 - **Physical access**: whoever holds the card can read the Wi-Fi password and change the device's setup, as they could already change `cmdline.txt` (16.12).
