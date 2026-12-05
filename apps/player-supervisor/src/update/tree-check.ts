@@ -23,6 +23,7 @@ import { createHash } from 'node:crypto';
 import { lstat, open, opendir, type FileHandle } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
+  errorCode,
   maxSignedFileBytes,
   NOT_REGULAR_CODES,
   READ_FLAGS,
@@ -92,22 +93,38 @@ const refuse = (reason: TreeRefusal, file?: number): Refused =>
     ? { ok: false, reason, signed: false }
     : { ok: false, reason, file, signed: false };
 
-/** The refusals of verifyRelease that come before any signature has verified (release.ts). */
-const BEFORE_SIGNATURE: ReadonlySet<TreeRefusal> = new Set<TreeRefusal>([
-  'too_large',
-  'framing',
-  'envelope',
-  'too_many_signatures',
-  'duplicate_key_id',
-  'signature',
-  'key_revoked',
-  'key_retired',
-]);
+/**
+ * For each refusal of verifyRelease (release.ts), whether a signature had verified under a key
+ * that counts when it was given: verifyRelease reads line 2 only then, so every refusal about the
+ * manifest's content comes after. Every refusal is named: a new one does not compile until it is
+ * placed here, since `after` is what lets the launcher delete a release (facts.ts).
+ */
+const SIGNATURE_STAGE: Readonly<Record<ReleaseRefusal, 'before' | 'after'>> = {
+  too_large: 'before',
+  framing: 'before',
+  envelope: 'before',
+  too_many_signatures: 'before',
+  duplicate_key_id: 'before',
+  signature: 'before',
+  key_revoked: 'before',
+  key_retired: 'before',
+  manifest: 'after',
+  format_version: 'after',
+  critical: 'after',
+  min_sequence: 'after',
+  state: 'after',
+  requires: 'after',
+  files: 'after',
+  total_bytes: 'after',
+  wrong_product: 'after',
+  wrong_environment: 'after',
+  key_product: 'after',
+  key_environment: 'after',
+  out_of_range: 'after',
+  requires_unmet: 'after',
+};
 
 const afterSignature = (refused: Refused): Refused => ({ ...refused, signed: true });
-
-const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;
 
 /** Whether `dir` is a directory, not followed through a link. */
 async function directoryRefusal(dir: string): Promise<Refused | null> {
@@ -246,7 +263,7 @@ export async function checkReleaseTree(
   const verified = verifyRelease(file.bytes, options);
   if (!verified.ok) {
     const refused = refuse(verified.reason);
-    return BEFORE_SIGNATURE.has(verified.reason) ? refused : afterSignature(refused);
+    return SIGNATURE_STAGE[verified.reason] === 'after' ? afterSignature(refused) : refused;
   }
   const { manifest, manifestHash, keyId } = verified;
   if (

@@ -10,18 +10,25 @@
 // to the trash only once the selection on the disk no longer names it and the child has started.
 //
 // Watching the child:
-//   - its health route every 10 s on loopback; no answer for 60 s is a hang: SIGTERM, then
-//     SIGKILL after 10 s, and its end is a hang;
+//   - its health route every 10 s on loopback; no answer for the hang time (60 s by design) is a
+//     hang: SIGTERM, then SIGKILL after 10 s, and its end is a hang;
 //   - while it is judged (a trial, or a release restored after a failed trial), the update
-//     directory every second for a verdict, and the fixed limit of 120 s from its start;
+//     directory every second for a verdict, and the verdict limit (120 s by design) from its
+//     start;
 //   - its end: with a request note, a switch (step S2); without one, an end that may count
-//     towards demotion. A verdict it wrote before it ended is read first;
+//     towards demotion. A verdict it wrote before it ended is read first. The launcher says how
+//     it ended (an exit code, a signal it did not send, a start that failed, a hang), since only
+//     an exit code is the release's own doing (selection.ts, Ending);
 //   - the demotion window: a child that ran that long clears the count of ends.
+// The hang time, the verdict limit and the healthy window handed to the child are the design's
+// (TRIAL_LIMITS of keyset.ts) unless the key set held raises them: the roots may, the release on
+// trial never does.
 // A stop signal (SIGTERM, SIGINT) is an event too: a trial cut off by it is recorded, the child is
 // stopped (SIGTERM, then SIGKILL) and the launcher exits 0. An end of the child after the signal
 // is not an end of its own: the signal may have reached the whole control group. So the end of a
 // trial child waits a moment (trialExitGraceMs) before it is decided on, for a signal that comes
-// just after it.
+// just after it. The wait before a start (the backoff) ends at a stop signal, and no child is
+// started after one.
 //
 // The launcher never exits for a fault of the device (design section 13): reads that fail are
 // `unreadable`, removals and syncs are best effort, and an event that still cannot be carried out
@@ -49,6 +56,7 @@ import {
   REQUEST_FILE,
   VERDICT_FILE,
 } from '../update/notes.ts';
+import { errorCode } from '../update/release.ts';
 import {
   openUpdateDirectory,
   readMarks,
@@ -63,6 +71,7 @@ import {
   FACTORY,
   factoryFallback,
   higherLevel,
+  namedBy,
   releaseId,
   sequenceOfId,
   type Action,
@@ -76,20 +85,12 @@ import {
   type Marks,
   type ReleaseFacts,
   type ReleaseId,
-  type ReleaseKey,
   type Selection,
   type StartPlan,
 } from '../update/selection.ts';
 import { childEnvironment, type SpawnedChild } from './child.ts';
 import type { LauncherConfig, Timing } from './config.ts';
-import {
-  checkDataMount,
-  ensureDirectory,
-  errorCode,
-  listLeftovers,
-  moveToTrash,
-  removeTree,
-} from './disk.ts';
+import { checkDataMount, ensureDirectory, listLeftovers, moveToTrash, removeTree } from './disk.ts';
 import { checkRelease } from './facts.ts';
 import type { Log } from './log.ts';
 
@@ -165,20 +166,11 @@ const childOf = (running: Running): Child => ({
 const raised = (configured: number, fromKeySet: number, design: number): number =>
   fromKeySet > design ? Math.max(configured, fromKeySet) : configured;
 
-/** The releases a selection names, which must stay installed (as selection.ts trashes). */
-function namedBy(selection: Selection | null): Set<ReleaseId> {
-  if (selection === null) return new Set();
-  const keys: (ReleaseKey | null)[] = [
-    selection.currentDamaged ? null : selection.current,
-    selection.previous,
-    selection.demoted,
-    selection.trial?.release ?? null,
-    selection.pending?.release ?? null,
-  ];
-  return new Set(
-    keys.filter((key): key is ReleaseKey => key !== null).map((key) => releaseId(key)),
-  );
-}
+/** How a child the launcher neither stopped nor found hung ended (selection.ts, Ending). */
+const endingOf = (code: number | null, signal: string | null): Ending => {
+  if (code !== null) return { kind: 'exited', code };
+  return signal === null ? { kind: 'not_started' } : { kind: 'killed', signal };
+};
 
 export class Launcher {
   private readonly deps: LauncherDeps;
@@ -205,6 +197,8 @@ export class Launcher {
   private stopping = false;
   private finished = false;
   private cancelRetry: (() => void) | null = null;
+  /** Ends the wait before a start now (sleep); null when nothing waits. */
+  private wake: (() => void) | null = null;
   private trustSeen = '';
   private readonly background = new Set<Promise<void>>();
 
@@ -225,6 +219,9 @@ export class Launcher {
     if (this.stopping) return;
     this.stopping = true;
     this.deps.log('stopping', { signal });
+    // The queue may be waiting out the backoff before a start, up to a minute: the unit's stop
+    // does not wait that long.
+    this.wake?.();
     this.enqueue(async () => {
       const running = this.child;
       const child = running === null || running.fallback ? null : childOf(running);
@@ -255,14 +252,37 @@ export class Launcher {
     await this.attempt('update_directory', () => openUpdateDirectory(config.updateDir));
     await this.attempt('releases_directory', () => ensureDirectory(config.releasesDir));
     await this.attempt('player_directory', () => ensureDirectory(config.playerDir));
-    const temp = await removeTempFiles(config.updateDir);
-    if (temp.removed > 0) log('temp_files_removed', { count: temp.removed });
-    for (const code of temp.failed) log('remove_failed', { what: 'temp_file', code });
 
     const mount = await checkDataMount(config.dataRoot, this.deps.mounts ?? '/proc/self/mounts');
     if (mount.kind === 'unsafe')
       log('data_mount_unsafe', { reason: mount.reason, type: mount.type });
     if (mount.kind === 'unknown') log('data_mount_unknown', { reason: mount.reason });
+
+    // What earlier runs left is removed only while no child runs. When the start is tried again
+    // beside the launcher's own fallback child, a temporary file, a staging tree or a note may be
+    // that child's work in progress: they stay, and the notes go when it is replaced (startChild).
+    if (this.child === null) await this.removeLeftBehind();
+
+    const selection = await readSelection(config.updateDir);
+    this.logGeneration('selection', 'file', selection.file);
+    if (selection.previous !== null)
+      this.logGeneration('selection', 'previous', selection.previous);
+    const marks = await readMarks(config.updateDir);
+    this.logGeneration('marks', 'file', marks.file);
+    this.logGeneration('marks', 'previous', marks.previous);
+    this.selection = selection.selection;
+    this.marks = marks.marks;
+    this.selectionOwed = false;
+    this.marksOwed = false;
+    await this.runEvent({ kind: 'start' });
+  }
+
+  /** Temporary files, the `.trash-*` and `.staging-*` trees, and notes nobody read. */
+  private async removeLeftBehind(): Promise<void> {
+    const { config, log } = this.deps;
+    const temp = await removeTempFiles(config.updateDir);
+    if (temp.removed > 0) log('temp_files_removed', { count: temp.removed });
+    for (const code of temp.failed) log('remove_failed', { what: 'temp_file', code });
 
     // Listed now, before any child runs: a staging tree a new supervisor starts is not among them.
     await this.attempt('leftovers', async () => {
@@ -277,19 +297,6 @@ export class Launcher {
     if (request.kind !== 'none') log('note_dropped', { note: 'request' });
     if (verdict.kind !== 'none') log('note_dropped', { note: 'verdict' });
     await this.removeNotes();
-
-    const selection = await readSelection(config.updateDir);
-    this.logGeneration('selection', 'file', selection.file);
-    if (selection.previous !== null)
-      this.logGeneration('selection', 'previous', selection.previous);
-    const marks = await readMarks(config.updateDir);
-    this.logGeneration('marks', 'file', marks.file);
-    this.logGeneration('marks', 'previous', marks.previous);
-    this.selection = selection.selection;
-    this.marks = marks.marks;
-    this.selectionOwed = false;
-    this.marksOwed = false;
-    await this.runEvent({ kind: 'start' });
   }
 
   /** Runs one step of the start that may fail without stopping it: the failure is logged. */
@@ -467,7 +474,7 @@ export class Launcher {
   /** After a healthy trial: the write is tried again every writeRetryMs while the child runs. */
   private retryLater(): void {
     if (this.cancelRetry !== null || this.finished) return;
-    this.cancelRetry = this.deps.clock.after(this.deps.limits.writeRetryMs, () => {
+    this.cancelRetry = this.deps.clock.after(this.deps.timing.writeRetryMs, () => {
       this.cancelRetry = null;
       this.enqueue(async () => {
         if (!this.selectionOwed && !this.marksOwed) return;
@@ -515,7 +522,8 @@ export class Launcher {
   private async emptyTrash(): Promise<void> {
     if (this.selectionOwed || this.marksOwed || this.trash.size === 0) return;
     const { config, log } = this.deps;
-    const named = namedBy(this.selection);
+    // The directories the selection names stay installed (as selection.ts trashes).
+    const named = this.selection === null ? new Set<ReleaseId>() : namedBy(this.selection);
     for (const id of [...this.trash]) {
       if (this.child?.plan.release === id) continue;
       this.trash.delete(id);
@@ -551,10 +559,20 @@ export class Launcher {
 
   // --- the child ---------------------------------------------------------------------------------------
 
+  /** Waits `ms`, or until a stop signal if that comes first (stop). */
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      if (ms <= 0) resolve();
-      else this.deps.clock.after(ms, resolve);
+      if (ms <= 0 || this.stopping) {
+        resolve();
+        return;
+      }
+      let cancel: () => void = () => undefined;
+      this.wake = () => {
+        this.wake = null;
+        cancel();
+        resolve();
+      };
+      cancel = this.deps.clock.after(ms, () => this.wake?.());
     });
   }
 
@@ -570,16 +588,16 @@ export class Launcher {
 
   /** The trial's limits for a child started now: the configured ones, raised by the key set. */
   private childLimits(): TrialLimits {
-    const { limits, timing } = this.deps;
+    const { timing } = this.deps;
     const set = this.keySetLimits;
     return {
       healthyWithinMs: raised(
-        limits.healthyWithinMs,
+        timing.healthyWithinMs,
         set.healthyWithinMs,
         TRIAL_LIMITS.healthyWithinMs,
       ),
       verdictLimitMs: raised(
-        limits.verdictLimitMs,
+        timing.verdictLimitMs,
         set.verdictLimitMs,
         TRIAL_LIMITS.verdictLimitMs,
       ),
@@ -589,8 +607,11 @@ export class Launcher {
 
   private async startChild(plan: StartPlan, fallback = false): Promise<void> {
     const { config, clock, timing, limits, log } = this.deps;
+    if (this.lastStart !== null) await this.sleep(this.lastStart + this.gapMs - clock.now());
+    // A stop signal came: the launcher is about to exit, and a child started now would only be
+    // stopped again.
+    if (this.stopping) return;
     if (this.lastStart !== null) {
-      await this.sleep(this.lastStart + this.gapMs - clock.now());
       this.gapMs = Math.min(this.gapMs * 2, Math.max(timing.startGapMaxMs, timing.startGapMs));
     }
     // A note left by an earlier child is not this one's.
@@ -601,12 +622,7 @@ export class Launcher {
         ? facts.manifest
         : null;
     const childLimits = this.childLimits();
-    const env = childEnvironment(
-      config,
-      { ...limits, healthyWithinMs: childLimits.healthyWithinMs },
-      plan,
-      manifest,
-    );
+    const env = childEnvironment(config, childLimits.healthyWithinMs, plan, manifest);
     const handle = this.deps.spawn(plan, env);
     const startedAt = clock.now();
     this.lastStart = startedAt;
@@ -773,9 +789,7 @@ export class Launcher {
     this.child = null;
     const request = await readRequest(config.updateDir);
     if (request.kind !== 'none') await this.removeNotes([REQUEST_FILE]);
-    const ending: Ending = running.hung
-      ? { kind: 'hung' }
-      : { kind: 'exited', code: ended.code, signal: ended.signal };
+    const ending: Ending = running.hung ? { kind: 'hung' } : endingOf(ended.code, ended.signal);
     await this.runEvent({
       kind: 'ended',
       child: childOf(running),
@@ -810,6 +824,8 @@ export class Launcher {
    *   - a child of the selection that still runs goes on, and so do the events after it;
    *   - with no child, the factory release starts with nothing written and no judge (in repair
    *     mode when it cannot read the level known), and the normal start is tried again later.
+   * A child that has ended is no child, even while the launcher still holds it: the event that
+   * failed may be the one that decides on its end, and nothing else would start another.
    */
   private async fail(error: unknown): Promise<void> {
     const { log, exit } = this.deps;
@@ -822,6 +838,7 @@ export class Launcher {
       await this.finish(0).catch(() => exit(0));
       return;
     }
+    if (this.child !== null && this.child.ended !== null) this.child = null;
     const running = this.child;
     if (running !== null && !running.fallback) return;
     if (running === null) {

@@ -5,6 +5,8 @@
 //
 // This module is frozen into the device image with the launcher, which can never be fixed
 // without a visit. It imports only `node:` modules and its own folder, and every read is strict.
+// The small strict readers below (a plain object, exact fields, a whole number, a hash, an error's
+// code) are the only copy among the frozen files: the others import them.
 //
 // A signed file is two lines, each ended by one line feed, and nothing after the second:
 //   line 1, the envelope: {"format":"tinnox-player-release-envelope","version":1,"bytes":<n>,
@@ -25,6 +27,7 @@ import { createHash, createPublicKey, verify, type KeyObject } from 'node:crypto
 import { constants as fsConstants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import type { KeyRecord, KeySet } from './keyset.ts';
+import { releaseId } from './selection.ts';
 
 /** The name of the signed manifest at the top of a release directory. */
 export const RELEASE_FILE = 'release.json';
@@ -71,8 +74,10 @@ export const maxSignedFileBytes = (kind: SignedKind): number =>
 const LF = 0x0a;
 const CR = 0x0d;
 const ENVELOPE_VERSION = 1;
-const KEY_ID = /^[0-9a-f]{16}$/;
-const SHA256_HEX = /^[0-9a-f]{64}$/;
+/** A key identifier: 16 lower-case hex characters (keyIdOf). */
+export const KEY_ID = /^[0-9a-f]{16}$/;
+/** A SHA-256 as the files hold it: 64 lower-case hex characters. */
+export const SHA256_HEX = /^[0-9a-f]{64}$/;
 /** A signature of any algorithm a future key set might name; Ed25519's are 64 bytes. */
 const MAX_SIGNATURE_BYTES = 256;
 const ED25519_KEY_BYTES = 32;
@@ -86,11 +91,11 @@ export type JsonObject = Readonly<Record<string, unknown>>;
 export const isPlainObject = (value: unknown): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** True when `value` has exactly the named fields, no more and no fewer. */
-export function hasExactly(value: JsonObject, names: readonly string[]): boolean {
-  const keys = Object.keys(value);
-  return keys.length === names.length && names.every((name) => Object.hasOwn(value, name));
-}
+/** True when `value` is an object with exactly the named fields, no more and no fewer. */
+export const hasExactly = (value: unknown, names: readonly string[]): value is JsonObject =>
+  isPlainObject(value) &&
+  Object.keys(value).length === names.length &&
+  names.every((name) => Object.hasOwn(value, name));
 
 /** A whole number in [min, max]. */
 export const isWhole = (value: unknown, min: number, max: number): value is number =>
@@ -105,11 +110,19 @@ export function decodeBase64(value: unknown, maxBytes: number): Buffer | null {
   return bytes.toString('base64') === value && bytes.length <= maxBytes ? bytes : null;
 }
 
-const sha256Hex = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
+export const sha256Hex = (bytes: Uint8Array): string =>
+  createHash('sha256').update(bytes).digest('hex');
+
+/** The system error code of an error (ENOENT, EACCES), or null. */
+export const errorCode = (error: unknown): string | null =>
+  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;
 
 const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
-/** Line 2 as JSON; undefined when it is not UTF-8 or not JSON. Call only after a verify. */
+/**
+ * Bytes as JSON; undefined when they are not UTF-8 (a byte order mark included) or not JSON. For
+ * line 2 of a signed file, call it only after a verify.
+ */
 export function parseBody(body: Uint8Array): unknown {
   try {
     return JSON.parse(UTF8.decode(body));
@@ -199,7 +212,7 @@ function readSignatures(value: unknown): readonly EnvelopeSignature[] | FramingR
   const signatures: EnvelopeSignature[] = [];
   const seen = new Set<string>();
   for (const entry of value) {
-    if (!isPlainObject(entry) || !hasExactly(entry, ['keyId', 'sig'])) return 'envelope';
+    if (!hasExactly(entry, ['keyId', 'sig'])) return 'envelope';
     const keyId = entry['keyId'];
     if (typeof keyId !== 'string' || !KEY_ID.test(keyId)) return 'envelope';
     const sig = decodeBase64(entry['sig'], MAX_SIGNATURE_BYTES);
@@ -235,7 +248,6 @@ export function frameSignedFile(bytes: Uint8Array, kind: SignedKind): Framed {
     return refuseFraming('envelope');
   }
   if (
-    !isPlainObject(envelope) ||
     !hasExactly(envelope, ['format', 'version', 'bytes', 'signatures']) ||
     envelope['format'] !== kind.envelopeFormat ||
     envelope['version'] !== ENVELOPE_VERSION
@@ -410,7 +422,7 @@ function readState(value: unknown): ReleaseState | null {
 function readRequires(value: unknown): ReleaseRequires | null {
   // Every field of `requires` is a requirement: one this launcher does not know cannot be met,
   // so it refuses the release rather than being ignored.
-  if (!isPlainObject(value) || !hasExactly(value, ['node', 'launcher'])) return null;
+  if (!hasExactly(value, ['node', 'launcher'])) return null;
   const node = value['node'];
   const launcher = value['launcher'];
   if (typeof node !== 'string' || !NODE_VERSION.test(node)) return null;
@@ -501,7 +513,8 @@ export function readManifest(value: unknown): ParsedManifest {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Requirements, state levels, the floor and the directory name.
+// Requirements and the directory name. The state levels (section 7.3) and the floor are judged
+// by the selection logic (selection.ts): they depend on the selection and the marks.
 
 /** The `major.minor.patch` numbers of a version; missing parts are 0. */
 function versionNumbers(version: string): [number, number, number] | null {
@@ -531,36 +544,12 @@ export function requirementsMet(
   return nodeVersionAtLeast(nodeVersion, requires.node) && requires.launcher <= launcherProtocol;
 }
 
-/** True when a release that reads `state` can start on stored state of `level`. */
-export const readsLevel = (state: ReleaseState, level: number): boolean =>
-  state.reads.includes(level);
-
 /**
- * Section 7.3: `next` may replace `current` when each can read what the other writes, so a
- * rollback from `next` to `current` never leaves state that `current` cannot read.
+ * The name of an installed release's directory, `<sequence>-<hash12>`: the rule is the
+ * selection's (releaseId of selection.ts), which names a release the same way.
  */
-export const statesCompatible = (current: ReleaseState, next: ReleaseState): boolean =>
-  current.reads.includes(next.writes) && next.reads.includes(current.writes);
-
-/**
- * The floor (section 4): the highest of the key set's `minSequence` and the `minSequence` of
- * every confirmed release. Nothing below it is installed.
- */
-export function floorOf(
-  keySetMinSequence: number,
-  confirmedMinSequences: Iterable<number>,
-): number {
-  let floor = keySetMinSequence;
-  for (const value of confirmedMinSequences) if (value > floor) floor = value;
-  return floor;
-}
-
-/** The first 12 hex characters of the manifest hash. */
-export const HASH12_LENGTH = 12;
-
-/** The name of an installed release's directory: `<sequence>-<hash12>`. */
 export const releaseDirectoryName = (sequence: number, manifestHash: string): string =>
-  `${sequence}-${manifestHash.slice(0, HASH12_LENGTH)}`;
+  releaseId({ sequence, manifestHash });
 
 // ---------------------------------------------------------------------------------------------
 // Verifying a release.
@@ -709,9 +698,6 @@ export type FileRefusal = 'missing' | 'not_regular' | 'too_large' | 'io';
 export type BoundedRead =
   | { readonly ok: true; readonly bytes: Buffer }
   | { readonly ok: false; readonly reason: FileRefusal };
-
-const errorCode = (error: unknown): string | null =>
-  error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : null;
 
 /** Opens for reading: no link is followed, and a pipe put in place after the lstat never blocks. */
 export const READ_FLAGS = fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK;

@@ -22,23 +22,27 @@
 // The test limits are a JSON object of some of the time limits in milliseconds, each no longer
 // than the design's value. They come from the environment only, so a supervisor cannot shorten
 // or lengthen a trial by anything it writes. And main.ts takes them only when the image's roots
-// include a development root, which the image build refuses in a field image (piece 12): a field
-// device runs the design's limits even if its unit were built with this variable.
+// include a development root. The pilot's images do (keyset.ts), so on those only the unit, on
+// the read-only root, keeps the variable out; an image with hardware roots runs the design's
+// limits even if its unit were built with this variable.
 import { isAbsolute, join, normalize } from 'node:path';
+import { TRIAL_LIMITS, type TrialLimits } from '../update/keyset.ts';
 import { ENVIRONMENT, PRODUCT } from '../update/release.ts';
 import { LIMITS, type Limits } from '../update/selection.ts';
 
 /** The supervisor's port when none is configured (DEVICE_LOOPBACK_PORT of @tinnox/player-state). */
 export const DEFAULT_SUPERVISOR_PORT = 7421;
 
-/** The launcher's own times, beside the limits of the selection (selection.ts). */
-export interface Timing {
+/**
+ * The launcher's own times, beside the limits a decision reads (selection.ts). The trial's three
+ * limits are among them (TrialLimits of keyset.ts: the healthy window, the verdict limit and the
+ * silence that is a hang); a key set may raise those above what is configured here (launcher.ts).
+ */
+export interface Timing extends TrialLimits {
   /** How often the child's health route is asked (design section 2). */
   readonly healthIntervalMs: number;
   /** How long one health request may take. */
   readonly healthTimeoutMs: number;
-  /** No answer for this long is a hang: the child is killed. */
-  readonly hangAfterMs: number;
   /** After SIGTERM, the child gets this long before SIGKILL. */
   readonly killGraceMs: number;
   /** How often the update directory is looked at for a verdict while a child is judged. */
@@ -56,17 +60,20 @@ export interface Timing {
    * failed trial.
    */
   readonly trialExitGraceMs: number;
+  /** How often a write that must not be lost (after a healthy trial) is tried again. */
+  readonly writeRetryMs: number;
 }
 
 export const TIMING: Timing = {
+  ...TRIAL_LIMITS,
   healthIntervalMs: 10_000,
   healthTimeoutMs: 5_000,
-  hangAfterMs: 60_000,
   killGraceMs: 10_000,
   verdictPollMs: 1_000,
   startGapMs: 2_000,
   startGapMaxMs: 60_000,
   trialExitGraceMs: 2_000,
+  writeRetryMs: 10_000,
 };
 
 /** The limits a test may shorten: every time, and no count. */
@@ -162,10 +169,7 @@ function port(env: Env): number {
 
 /** The design's value of each limit a test may shorten. */
 const DESIGN: Readonly<Record<TestLimitName, number>> = {
-  healthyWithinMs: LIMITS.healthyWithinMs,
-  verdictLimitMs: LIMITS.verdictLimitMs,
   demoteWindowMs: LIMITS.demoteWindowMs,
-  writeRetryMs: LIMITS.writeRetryMs,
   ...TIMING,
 };
 
@@ -244,22 +248,19 @@ export function loadLauncherConfig(env: Env, execPath: string): LauncherConfig {
 export function limitsOf(test: TestLimits | null): { limits: Limits; timing: Timing } {
   const value = (name: TestLimitName): number => test?.[name] ?? DESIGN[name];
   return {
-    limits: {
-      ...LIMITS,
+    limits: { ...LIMITS, demoteWindowMs: value('demoteWindowMs') },
+    timing: {
       healthyWithinMs: value('healthyWithinMs'),
       verdictLimitMs: value('verdictLimitMs'),
-      demoteWindowMs: value('demoteWindowMs'),
-      writeRetryMs: value('writeRetryMs'),
-    },
-    timing: {
+      hangAfterMs: value('hangAfterMs'),
       healthIntervalMs: value('healthIntervalMs'),
       healthTimeoutMs: value('healthTimeoutMs'),
-      hangAfterMs: value('hangAfterMs'),
       killGraceMs: value('killGraceMs'),
       verdictPollMs: value('verdictPollMs'),
       startGapMs: value('startGapMs'),
       startGapMaxMs: value('startGapMaxMs'),
       trialExitGraceMs: value('trialExitGraceMs'),
+      writeRetryMs: value('writeRetryMs'),
     },
   };
 }

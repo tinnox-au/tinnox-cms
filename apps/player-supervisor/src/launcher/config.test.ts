@@ -1,12 +1,15 @@
 // The launcher's configuration (config.ts): what it takes from the image's environment, what it
 // refuses, and the test limits.
+import { DEVICE_LOOPBACK_PORT } from '@tinnox/player-state';
 import { describe, expect, it } from 'vitest';
+import { TRIAL_LIMITS } from '../update/keyset.ts';
 import { LIMITS } from '../update/selection.ts';
 import {
   DEFAULT_SUPERVISOR_PORT,
   limitsOf,
   loadLauncherConfig,
   LauncherConfigError,
+  TEST_LIMIT_NAMES,
   TIMING,
 } from './config.ts';
 
@@ -80,6 +83,11 @@ describe('loadLauncherConfig', () => {
     if (value !== undefined && value.length > 1) expect(text).not.toContain(value);
   });
 
+  it("asks the port the supervisor listens on when none is set (the supervisor's own default)", () => {
+    // A copy: the launcher may not import @tinnox/player-state, where the supervisor's is.
+    expect(DEFAULT_SUPERVISOR_PORT).toBe(DEVICE_LOOPBACK_PORT);
+  });
+
   it('refuses a launcher setting it does not know', () => {
     expect(refusal({ ...BASE, TINNOX_LAUNCHER_TEST_LIMIT: '{}' })).toContain(
       'TINNOX_LAUNCHER_TEST_LIMIT is not a setting of the launcher',
@@ -145,8 +153,24 @@ describe('limitsOf', () => {
   });
 
   it('shortens only the limits named, and never a count', () => {
-    const { limits, timing } = limitsOf({ verdictLimitMs: 1500, killGraceMs: 300 });
-    expect(limits).toEqual({ ...LIMITS, verdictLimitMs: 1500 });
-    expect(timing).toEqual({ ...TIMING, killGraceMs: 300 });
+    const { limits, timing } = limitsOf({
+      verdictLimitMs: 1500,
+      killGraceMs: 300,
+      demoteWindowMs: 2000,
+    });
+    expect(limits).toEqual({ ...LIMITS, demoteWindowMs: 2000 });
+    expect(timing).toEqual({ ...TIMING, verdictLimitMs: 1500, killGraceMs: 300 });
+  });
+
+  it("takes the trial's three limits from the key set's design values, the one copy of them", () => {
+    const { healthyWithinMs, verdictLimitMs, hangAfterMs } = TIMING;
+    expect({ healthyWithinMs, verdictLimitMs, hangAfterMs }).toEqual(TRIAL_LIMITS);
+  });
+
+  it('a test may shorten every time and no count', () => {
+    const times = [...Object.keys(TIMING), ...Object.keys(LIMITS)].filter((name) =>
+      name.endsWith('Ms'),
+    );
+    expect([...TEST_LIMIT_NAMES].sort()).toEqual(times.sort());
   });
 });
