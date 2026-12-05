@@ -2406,7 +2406,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, by taking every recommendation of section 1 of docs/linux-player-update-design.md on 2026-12-04 (board card CMS-55, \"accept recommendations\"; recorded as DEC-39 in pull request 90, open when this was written): U11 (a) recommends running the launcher as the supervisor's user with this residual recorded. The link swap and the key set written back were named afterwards, by piece 1 of step 15; nobody has accepted those two yet.",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:414",
+      "source": "docs/linux-player-update-design.md:416",
       "controls": [
         "B19.1",
         "B19.2"
@@ -2424,7 +2424,7 @@
       "owner": "Michael",
       "acceptedBy": "the fix round of piece 4 of step 15 (2026-12-04) left it for a decision: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:415",
+      "source": "docs/linux-player-update-design.md:417",
       "controls": [
         "B19.1"
       ],
@@ -2441,7 +2441,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, through U1 (a) of section 1 of docs/linux-player-update-design.md, whose recommendation keeps the factory release unsigned and trusted by its place, taken on 2026-12-04 (board card CMS-55; DEC-39 in pull request 90, open when this was written)",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:416",
+      "source": "docs/linux-player-update-design.md:418",
       "controls": [
         "B19.1"
       ],
@@ -2458,7 +2458,7 @@
       "owner": "Michael",
       "acceptedBy": "recorded in DEC-39 (pull request 90, open when this was written) as a refinement of U2 agreed with Michael on 2026-12-04; the build check it relies on is not built",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:417",
+      "source": "docs/linux-player-update-design.md:419",
       "controls": [
         "B19.1"
       ],
@@ -2475,7 +2475,7 @@
       "owner": "Michael",
       "acceptedBy": "left open by the review of pieces 1 to 3 of step 15 (2026-12-04) for piece 12: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:418",
+      "source": "docs/linux-player-update-design.md:420",
       "controls": [
         "B19.1"
       ],
@@ -2492,7 +2492,7 @@
       "owner": "Michael",
       "acceptedBy": "documented in section 4 of docs/linux-player-update-design.md, which Michael's decision of 2026-12-04 did not cover (it took the recommendations of section 1): no record shows that anyone accepted it",
       "acceptedOn": "2026-12-05",
-      "source": "docs/linux-player-update-design.md:419",
+      "source": "docs/linux-player-update-design.md:421",
       "threats": [
         "T18"
       ],
