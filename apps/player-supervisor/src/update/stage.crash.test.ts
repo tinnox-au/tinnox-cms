@@ -45,13 +45,13 @@ import {
   installRelease,
   PART_SUFFIX,
   SYNCED_SUFFIX,
-  updatePaths,
   type InstallResult,
 } from './stage.ts';
 import {
   cleanup,
   decideOn,
   makeDevice,
+  pathsUnder,
   sourceOf,
   type Device,
   type SourceLog,
@@ -92,7 +92,7 @@ async function whole(dev: Device, root: string, id: string): Promise<boolean> {
 
 /** The offset a resumed stage must continue each part from: its recorded length, or 0. */
 async function resumeOffsets(dev: Device, root: string): Promise<Map<string, number>> {
-  const dir = downloadDirOf(updatePaths(root), dev.next.release.manifestHash);
+  const dir = downloadDirOf(pathsUnder(root), dev.next.release.manifestHash);
   const offsets = new Map<string, number>();
   for (const file of dev.next.release.manifest.files) {
     const part = join(dir, `${file.sha256}${PART_SUFFIX}`);
@@ -108,7 +108,7 @@ async function resumeOffsets(dev: Device, root: string): Promise<Map<string, num
 
 /** The finished downloads on a disk: their names, when the size is right. */
 async function finishedOn(dev: Device, root: string): Promise<Set<string>> {
-  const dir = downloadDirOf(updatePaths(root), dev.next.release.manifestHash);
+  const dir = downloadDirOf(pathsUnder(root), dev.next.release.manifestHash);
   const finished = new Set<string>();
   for (const file of dev.next.release.manifest.files) {
     const path = join(dir, file.sha256);
@@ -271,7 +271,7 @@ async function checkCut(
   const offsets = await resumeOffsets(dev, root);
   const finished = await finishedOn(dev, root);
   const log: SourceLog = { requests: [] };
-  const paths = updatePaths(root);
+  const paths = pathsUnder(root);
   const resumed = await installRelease(
     {
       fs: unsynced,

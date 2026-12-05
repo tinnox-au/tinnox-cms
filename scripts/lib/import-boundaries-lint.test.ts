@@ -115,6 +115,8 @@ const SUPERVISOR =
   /apps\/player-supervisor imports only Node built-ins it needs on the device .* It opens no connection and starts no process/;
 const SUPERVISOR_HTTP =
   /The supervisor serves on loopback .*from node:http it takes createServer only/;
+const FILE_OPS =
+  /This file reaches the disk only through FileOps .*so the crash-consistency tests record every operation/;
 const STATE_TESTING = /@tinnox\/player-state\/testing is for test files only/;
 const ROUTE = /A route file imports no other route file \(D6\)\. Move the shared code to a module/;
 const OUTSIDE_ROUTES =
@@ -238,6 +240,15 @@ const ROWS: readonly {
       'node:stream',
       './guard.ts',
     ],
+  },
+  {
+    // The stager: every write is one the crash tests record.
+    path: 'apps/player-supervisor/src/update/stage.ts',
+    forbidden: [
+      ['node:fs', FILE_OPS],
+      ['node:fs/promises', FILE_OPS],
+    ],
+    allowed: ['node:crypto', 'node:path', './fs-ops.ts', './release.ts', './tree-check.ts'],
   },
   {
     // Its tests send real requests, so they may use any Node module.

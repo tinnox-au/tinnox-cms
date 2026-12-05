@@ -117,6 +117,18 @@ describe('buildKeySet', () => {
     ).toThrow('(version_not_newer)');
   });
 
+  it('refuses a version that skips a number: devices ask the host for every one on the way', () => {
+    const { rootKeys, roots, releaseKey } = setUp();
+    const signers = rootKeys.slice(0, 2);
+    const held = buildKeySet({ spec: specFor([releaseKey]), rootKeys: signers, roots }).bytes;
+    // Version 3 after 1 is one a device would accept (within its step), and still refused.
+    expect(() =>
+      buildKeySet({ spec: specFor([releaseKey], { version: 3 }), rootKeys: signers, roots, held }),
+    ).toThrow(
+      'key set version 3 does not follow version 1 (--held) directly: the next version is 2',
+    );
+  });
+
   it('refuses a version above 1 with no held set, which would let a revocation be dropped', () => {
     const { rootKeys, roots, releaseKey } = setUp();
     const signers = rootKeys.slice(0, 2);

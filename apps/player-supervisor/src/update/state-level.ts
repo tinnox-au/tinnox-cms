@@ -5,7 +5,7 @@
 // cannot read. The level covers every byte the supervisor keeps: the records of state.json, the
 // layout of media/, watchdog/ladder.json and its own files under /data/update.
 //
-// Piece 10's fingerprint test holds these numbers to the formats: a change to a stored record, the
+// The fingerprint test (state-level.test.ts) holds these numbers to the formats: a change to a stored record, the
 // state file's format, the media layout or the ladder file without a new level fails it. A new
 // format takes two releases: the first adds the new level to STATE_READS and still writes the old
 // one; the second writes it.

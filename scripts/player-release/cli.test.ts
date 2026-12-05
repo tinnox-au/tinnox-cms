@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset';
 import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
-import { PRODUCT } from './build.ts';
+import { IMAGE_PRODUCT } from './build.ts';
 import { run } from './cli.ts';
 import { builtTree, ORIGIN, temporaryDir } from './release-tool.test-support.ts';
 
@@ -48,7 +48,7 @@ describe('the release tool', () => {
             key: release,
             status: 'active',
             sequences: { from: 1, to: 100 },
-            products: [PRODUCT],
+            products: [IMAGE_PRODUCT],
             environments: [ORIGIN],
           },
         ],
@@ -114,7 +114,7 @@ describe('the release tool', () => {
     const tree = await checkReleaseTree(built.dir, {
       keySet: keySet.keySet,
       purpose: 'install',
-      product: PRODUCT,
+      product: IMAGE_PRODUCT,
       environment: ORIGIN,
       nodeVersion: '20.19.0',
       checkName: false,
@@ -132,8 +132,8 @@ describe('the release tool', () => {
       keyset,
     ]);
     expect(published.code, published.text).toBe(0);
-    expect(await readFile(join(base, PRODUCT, 'keyset-1'))).toEqual(await readFile(keyset));
-    expect(await readFile(join(base, PRODUCT, '7', 'release.json'))).toEqual(
+    expect(await readFile(join(base, IMAGE_PRODUCT, 'keyset-1'))).toEqual(await readFile(keyset));
+    expect(await readFile(join(base, IMAGE_PRODUCT, '7', 'release.json'))).toEqual(
       await readFile(join(built.dir, 'release.json')),
     );
   });

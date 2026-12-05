@@ -9,7 +9,7 @@ import {
   type ReleaseContext,
 } from '@tinnox/player-supervisor/update/release';
 import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
-import { PRODUCT } from './build.ts';
+import { IMAGE_PRODUCT } from './build.ts';
 import { encodeSignedFile } from './common.ts';
 import {
   builtTree,
@@ -29,7 +29,7 @@ function contextOf(trust: TestTrust): ReleaseContext {
   return {
     keySet: keySet.keySet,
     purpose: 'install',
-    product: PRODUCT,
+    product: IMAGE_PRODUCT,
     environment: ORIGIN,
     nodeVersion: '20.19.2',
   };

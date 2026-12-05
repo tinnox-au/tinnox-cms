@@ -20,7 +20,7 @@ import {
   playerPage,
   temporaryDir,
 } from './release-tool.test-support.ts';
-import { checkLimits, importProblems } from './tree.ts';
+import { checkLimits, IMAGE_NODE, imageNodeBuiltins, importProblems } from './tree.ts';
 
 const exists = (path: string) =>
   lstat(path).then(
@@ -43,7 +43,7 @@ describe('assembleRelease', () => {
       issuedAt: '2026-12-10T03:00:00Z',
       minSequence: 3,
       state: { reads: [...STATE_READS], writes: STATE_WRITES },
-      requires: { node: '20.19', launcher: LAUNCHER_PROTOCOL },
+      requires: { node: IMAGE_NODE, launcher: LAUNCHER_PROTOCOL },
     });
     expect(manifest.files.map((file) => file.path)).toEqual([
       'bundle/assets/app.js',
@@ -303,6 +303,15 @@ describe('importProblems', () => {
   ])('%s', (text, problem) => {
     expect(problems(`\n${text}`)).toEqual(
       problem === null ? [] : [expect.stringContaining(`supervisor/main.js:2: ${problem}`)],
+    );
+  });
+
+  it("names the image's Node once: the built-ins, the esbuild target and requires.node follow it", () => {
+    expect(SUPERVISOR_ESBUILD_FLAGS).toContain(`--target=node${IMAGE_NODE}`);
+    expect(imageNodeBuiltins().has('node:fs')).toBe(true);
+    // A new Node for the image needs its own list of built-ins: the old list is not reused.
+    expect(() => imageNodeBuiltins('22.18')).toThrow(
+      "the list of Node built-ins is for Node 20.19, and the image's Node is 22.18",
     );
   });
 
