@@ -2406,7 +2406,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, by taking every recommendation of section 1 of docs/linux-player-update-design.md on 2026-12-04 (board card CMS-55, \"accept recommendations\"; recorded as DEC-39 in pull request 90, open when this was written): U11 (a) recommends running the launcher as the supervisor's user with this residual recorded. The link swap and the key set written back were named afterwards, by piece 1 of step 15; nobody has accepted those two yet.",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:409",
+      "source": "docs/linux-player-update-design.md:414",
       "controls": [
         "B19.1",
         "B19.2"
@@ -2424,26 +2424,9 @@
       "owner": "Michael",
       "acceptedBy": "the fix round of piece 4 of step 15 (2026-12-04) left it for a decision: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:410",
+      "source": "docs/linux-player-update-design.md:415",
       "controls": [
         "B19.1"
-      ],
-      "threats": [
-        "T18"
-      ],
-      "reviewBy": "2027-03-04"
-    },
-    {
-      "findings": [
-        "RES-108"
-      ],
-      "reason": "A child that does not answer the launcher's health route for 60 s is killed, and the hang is counted as an end like an exit (apps/player-supervisor/src/update/selection.ts, apps/player-supervisor/src/launcher/launcher.ts): a card that stalls for a minute three times, each within ten minutes of a start, demotes a confirmed release, and a second demotion marks it bad for good. That goes against U8, under which a fault of the device only defers (observation of the first review of pieces 1 to 3).",
-      "owner": "Michael",
-      "acceptedBy": "the fix round of pieces 1 to 3 of step 15 (2026-12-04) kept it as built on the orchestrating session's decision: no record shows that Michael accepted it",
-      "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:411",
-      "controls": [
-        "B19.2"
       ],
       "threats": [
         "T18"
@@ -2458,7 +2441,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, through U1 (a) of section 1 of docs/linux-player-update-design.md, whose recommendation keeps the factory release unsigned and trusted by its place, taken on 2026-12-04 (board card CMS-55; DEC-39 in pull request 90, open when this was written)",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:412",
+      "source": "docs/linux-player-update-design.md:416",
       "controls": [
         "B19.1"
       ],
@@ -2475,7 +2458,7 @@
       "owner": "Michael",
       "acceptedBy": "recorded in DEC-39 (pull request 90, open when this was written) as a refinement of U2 agreed with Michael on 2026-12-04; the build check it relies on is not built",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:413",
+      "source": "docs/linux-player-update-design.md:417",
       "controls": [
         "B19.1"
       ],
@@ -2488,11 +2471,11 @@
       "findings": [
         "RES-111"
       ],
-      "reason": "On an image whose roots hold a development root (every pilot image, RES-110), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and a healthy window shorter than the design's also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it; piece 12 is to refuse the variable in every built image (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
+      "reason": "On an image whose roots hold a development root (every pilot image, RES-110), the launcher takes TINNOX_LAUNCHER_TEST_LIMITS from its unit (apps/player-supervisor/src/launcher/main.ts), and tells its child so (TINNOX_UPDATE_TEST_LIMITS=1, apps/player-supervisor/src/launcher/child.ts), which also turns on the schedule's test mode (TEST_SCHEDULE of apps/player-supervisor/src/updater.ts: the first check at 10 s, checks inside the window every 5 s, the window read in Australia/Brisbane). Only the unit on the read-only root gates it; piece 12 is to refuse the variable in every built image (observation of the first review of pieces 1 to 3, and the laptop acceptance test's test mode).",
       "owner": "Michael",
       "acceptedBy": "left open by the review of pieces 1 to 3 of step 15 (2026-12-04) for piece 12: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:414",
+      "source": "docs/linux-player-update-design.md:418",
       "controls": [
         "B19.1"
       ],
@@ -2509,7 +2492,7 @@
       "owner": "Michael",
       "acceptedBy": "documented in section 4 of docs/linux-player-update-design.md, which Michael's decision of 2026-12-04 did not cover (it took the recommendations of section 1): no record shows that anyone accepted it",
       "acceptedOn": "2026-12-05",
-      "source": "docs/linux-player-update-design.md:415",
+      "source": "docs/linux-player-update-design.md:419",
       "threats": [
         "T18"
       ],

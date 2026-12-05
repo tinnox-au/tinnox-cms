@@ -664,16 +664,6 @@
       "removedBy": "Read the zone from a setting the installer writes (step 14's setup file), so that no zone means nobody named one."
     },
     {
-      "id": "SH-68",
-      "path": "apps/player-supervisor/src/updater.ts",
-      "hash": "5d369c441f12",
-      "what": "Repair mode offers the key set version the device holds; when /data/update/keyset.json was lost, a release signed by a key only a later set holds is rejected, and repair mode holds with the holding page and tries again every 6 hours.",
-      "why": "No source on the device knows a higher version: the launcher, the selection and the marks keep none, and the frozen formats cannot gain one without a new image. Repair mode follows damage on /data, and the confirmed releases of the marks are tried in turn.",
-      "acceptedBy": "unowned: listed among the limits of the fix round of piece 8 of step 15; no person or review is recorded as accepting it",
-      "source": "docs/linux-player-update-design.md:399",
-      "removedBy": "Keep the highest key set version in the marks with the next launcher protocol, or let the pointer name it in repair mode."
-    },
-    {
       "id": "SH-69",
       "path": "scripts/player-release/tree.ts",
       "hash": "c91eb6e8ec6b",

@@ -1002,6 +1002,42 @@ describe('the backoff across jobs', () => {
     expect(named('update_backoff')).toEqual([]);
   });
 
+  it('a 404, no target, or a newer key set version in between is not a flip: the wait is kept, none is added', async () => {
+    await host.publishRelease(device.next);
+    host.fault({ kind: 'status', status: 503 }, { match: (p) => p.includes('/13/') });
+    const clock = new VirtualClock({ holdSleeps: true });
+    const d = downloader(clock);
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    const first = { phase: 'retrying', retryAt: RETRY_FIRST_MS };
+    expect(d.status()).toMatchObject(first);
+    // The pointer route answers 404 once (the API restarts), then names 13 again.
+    host.pointer = { status: 404, body: null };
+    await d.check();
+    await d.settled();
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject(first);
+    // A pointer with no target, then 13 again.
+    host.offer(null);
+    await d.check();
+    await d.settled();
+    host.offer(device.next.key);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject(first);
+    // A rotation is announced: the same release under key set version 2.
+    host.offer(device.next.key, 2);
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject(first);
+    // One failure, the first: nothing in between was counted against the release.
+    expect(named('update_backoff')).toEqual([]);
+    expect(named('update_failed')).toHaveLength(1);
+  });
+
   it('remembers a bounded number of manifests', async () => {
     host.fault({ kind: 'status', status: 503 });
     const clock = new VirtualClock({ holdSleeps: true });

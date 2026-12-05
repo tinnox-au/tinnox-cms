@@ -1,0 +1,1501 @@
+{
+  "activeVersion": [
+    [
+      "v1",
+      {
+        "data": {
+          "activatedAt": "2026-11-14T03:02:00.000Z",
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "b2c3d4e5-0000-4000-8000-000000000001",
+            "schemaVersion": 1
+          }
+        },
+        "success": true
+      }
+    ],
+    [
+      "v2",
+      {
+        "data": {
+          "activatedAt": "2026-11-14T03:02:00.000Z",
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": "2026-12-01T09:00",
+                "availableUntil": "2026-12-31T17:00",
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 2,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": [
+              {
+                "end": "17:00",
+                "start": "09:00"
+              },
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        },
+        "success": true
+      }
+    ],
+    [
+      "v3",
+      {
+        "data": {
+          "activatedAt": "2026-11-14T03:02:00.000Z",
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": "2026-12-01T09:00",
+                "availableUntil": "2026-12-31T17:00",
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              },
+              {
+                "appId": "e5f6a7b8-0000-4000-8000-000000000001",
+                "content": {
+                  "settings": {
+                    "backgroundColour": "#000000",
+                    "body": "",
+                    "heading": "Menu",
+                    "textColour": "#ffffff"
+                  },
+                  "type": "text"
+                },
+                "durationMs": 10000,
+                "kind": "app"
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 3,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": [
+              {
+                "end": "17:00",
+                "start": "09:00"
+              },
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        },
+        "success": true
+      }
+    ],
+    [
+      "v4",
+      {
+        "data": {
+          "activatedAt": "2026-11-14T03:02:00.000Z",
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              },
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000002",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1002,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0202020202020202020202020202020202020202020202020202020202020202",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schedule": {
+              "events": [
+                {
+                  "days": [
+                    true,
+                    true,
+                    true,
+                    true,
+                    true,
+                    false,
+                    false
+                  ],
+                  "end": "02:00",
+                  "playlist": 1,
+                  "start": "22:00"
+                }
+              ],
+              "playlists": [
+                {
+                  "count": 1,
+                  "shuffle": false,
+                  "transition": "cut"
+                },
+                {
+                  "count": 1,
+                  "shuffle": true,
+                  "transition": "fade"
+                }
+              ]
+            },
+            "schemaVersion": 4,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": null
+          }
+        },
+        "success": true
+      }
+    ],
+    [
+      "v5",
+      {
+        "data": {
+          "activatedAt": "2026-11-14T03:02:00.000Z",
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              },
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000002",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1002,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0202020202020202020202020202020202020202020202020202020202020202",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 5,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": null,
+            "zones": [
+              {
+                "count": 1,
+                "rect": {
+                  "height": 880,
+                  "width": 1920,
+                  "x": 0,
+                  "y": 0
+                },
+                "shuffle": false,
+                "transition": "cut"
+              },
+              {
+                "count": 1,
+                "rect": {
+                  "height": 200,
+                  "width": 1920,
+                  "x": 0,
+                  "y": 880
+                },
+                "shuffle": true,
+                "transition": "fade"
+              }
+            ]
+          }
+        },
+        "success": true
+      }
+    ],
+    [
+      "v1 content rectangle past the canvas",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "contentRect"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v1 repeated asset with other bytes",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              1
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 window that ends before it starts",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              0,
+              "availableUntil"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 date that does not exist",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              0,
+              "availableFrom"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 working day that ends before it starts",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "workingHours",
+              0,
+              "end"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 no working day open",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "workingHours"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v3 text app with neither heading nor message",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              0,
+              "content",
+              "settings",
+              "heading"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v3 text app trimmed",
+      {
+        "data": {
+          "activatedAt": "2026-11-14T03:02:00.000Z",
+          "manifest": {
+            "assets": [
+              {
+                "appId": "e5f6a7b8-0000-4000-8000-000000000001",
+                "content": {
+                  "settings": {
+                    "backgroundColour": "#000000",
+                    "body": "",
+                    "heading": "Menu",
+                    "textColour": "#ffffff"
+                  },
+                  "type": "text"
+                },
+                "durationMs": 10000,
+                "kind": "app"
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 3,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": [
+              {
+                "end": "17:00",
+                "start": "09:00"
+              },
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          }
+        },
+        "success": true
+      }
+    ],
+    [
+      "v4 event on no day",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "days"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event starting at 24:00",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "start"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event ending at 00:00",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "end"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event ending as it starts",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "end"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event naming no playlist",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "playlist"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 playlist counts that miss an asset",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "playlists"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 first playlist unlike the top level",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "playlists",
+              0
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 zone counts that miss an asset",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 first zone unlike the top level",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones",
+              0
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 zone past the content rectangle",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones",
+              1,
+              "rect"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 zones that overlap",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones",
+              1,
+              "rect"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ]
+  ],
+  "clock": [
+    [
+      "fixture",
+      {
+        "data": {
+          "floorMs": 1794625200000,
+          "offsetMs": -1250
+        },
+        "success": true
+      }
+    ]
+  ],
+  "errors": [
+    [
+      "fixture",
+      {
+        "data": [
+          {
+            "assetId": null,
+            "at": "2026-11-14T03:00:00.000Z",
+            "code": "network_error",
+            "message": "problem 1",
+            "publicationId": null
+          },
+          {
+            "assetId": null,
+            "at": "2026-11-14T03:00:00.000Z",
+            "code": "network_error",
+            "message": "problem 2",
+            "publicationId": null
+          }
+        ],
+        "success": true
+      }
+    ]
+  ],
+  "pairing": [
+    [
+      "fixture",
+      {
+        "data": {
+          "code": "2345ABCD",
+          "expiresAt": "2026-11-14T00:10:00.000Z",
+          "localExpiresAtMs": 1800000600000,
+          "pairingId": "d4e5f6a7-0000-4000-8000-000000000001",
+          "pollIntervalMs": 2000,
+          "pollingToken": "ppppppppppppppppppppppppppppppppppppppppppp"
+        },
+        "success": true
+      }
+    ]
+  ],
+  "registration": [
+    [
+      "fixture",
+      {
+        "data": {
+          "deviceToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "display": {
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": {
+              "height": 540,
+              "width": 1920,
+              "x": 0,
+              "y": 0
+            },
+            "id": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "name": "Foyer – “Größe” 大堂"
+          },
+          "orgId": "5c0f6a11-9d57-4a36-8a9e-2d1e4c7b3a03",
+          "pairedAt": "2026-11-14T00:00:00.000Z",
+          "registrationId": "7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02",
+          "revokedAt": null
+        },
+        "success": true
+      }
+    ],
+    [
+      "revoked",
+      {
+        "data": {
+          "deviceToken": null,
+          "display": {
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": {
+              "height": 540,
+              "width": 1920,
+              "x": 0,
+              "y": 0
+            },
+            "id": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "name": "Foyer – “Größe” 大堂"
+          },
+          "orgId": "5c0f6a11-9d57-4a36-8a9e-2d1e4c7b3a03",
+          "pairedAt": "2026-11-14T00:00:00.000Z",
+          "registrationId": "7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02",
+          "revokedAt": "2026-11-14T04:00:00.000Z"
+        },
+        "success": true
+      }
+    ],
+    [
+      "content rectangle past the canvas",
+      {
+        "data": {
+          "deviceToken": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "display": {
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": {
+              "height": 1080,
+              "width": 1920,
+              "x": 10,
+              "y": 0
+            },
+            "id": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "name": "Foyer – “Größe” 大堂"
+          },
+          "orgId": "5c0f6a11-9d57-4a36-8a9e-2d1e4c7b3a03",
+          "pairedAt": "2026-11-14T00:00:00.000Z",
+          "registrationId": "7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02",
+          "revokedAt": null
+        },
+        "success": true
+      }
+    ]
+  ],
+  "stagingVersion": [
+    [
+      "v1",
+      {
+        "data": {
+          "assetsDone": 0,
+          "assetsTotal": 1,
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "b2c3d4e5-0000-4000-8000-000000000001",
+            "schemaVersion": 1
+          },
+          "phase": "downloading",
+          "startedAt": "2026-11-14T03:01:00.000Z"
+        },
+        "success": true
+      }
+    ],
+    [
+      "v2",
+      {
+        "data": {
+          "assetsDone": 0,
+          "assetsTotal": 1,
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": "2026-12-01T09:00",
+                "availableUntil": "2026-12-31T17:00",
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 2,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": [
+              {
+                "end": "17:00",
+                "start": "09:00"
+              },
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "phase": "downloading",
+          "startedAt": "2026-11-14T03:01:00.000Z"
+        },
+        "success": true
+      }
+    ],
+    [
+      "v3",
+      {
+        "data": {
+          "assetsDone": 0,
+          "assetsTotal": 1,
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": "2026-12-01T09:00",
+                "availableUntil": "2026-12-31T17:00",
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              },
+              {
+                "appId": "e5f6a7b8-0000-4000-8000-000000000001",
+                "content": {
+                  "settings": {
+                    "backgroundColour": "#000000",
+                    "body": "",
+                    "heading": "Menu",
+                    "textColour": "#ffffff"
+                  },
+                  "type": "text"
+                },
+                "durationMs": 10000,
+                "kind": "app"
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 3,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": [
+              {
+                "end": "17:00",
+                "start": "09:00"
+              },
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "phase": "downloading",
+          "startedAt": "2026-11-14T03:01:00.000Z"
+        },
+        "success": true
+      }
+    ],
+    [
+      "v4",
+      {
+        "data": {
+          "assetsDone": 0,
+          "assetsTotal": 1,
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              },
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000002",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1002,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0202020202020202020202020202020202020202020202020202020202020202",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schedule": {
+              "events": [
+                {
+                  "days": [
+                    true,
+                    true,
+                    true,
+                    true,
+                    true,
+                    false,
+                    false
+                  ],
+                  "end": "02:00",
+                  "playlist": 1,
+                  "start": "22:00"
+                }
+              ],
+              "playlists": [
+                {
+                  "count": 1,
+                  "shuffle": false,
+                  "transition": "cut"
+                },
+                {
+                  "count": 1,
+                  "shuffle": true,
+                  "transition": "fade"
+                }
+              ]
+            },
+            "schemaVersion": 4,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": null
+          },
+          "phase": "downloading",
+          "startedAt": "2026-11-14T03:01:00.000Z"
+        },
+        "success": true
+      }
+    ],
+    [
+      "v5",
+      {
+        "data": {
+          "assetsDone": 0,
+          "assetsTotal": 1,
+          "manifest": {
+            "assets": [
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000001",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1001,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0101010101010101010101010101010101010101010101010101010101010101",
+                "width": 640
+              },
+              {
+                "assetId": "a1b2c3d4-0000-4000-8000-000000000002",
+                "availableFrom": null,
+                "availableUntil": null,
+                "bytes": 1002,
+                "durationMs": 5000,
+                "fit": "contain",
+                "height": 360,
+                "kind": "image",
+                "mediaType": "image/png",
+                "sha256": "0202020202020202020202020202020202020202020202020202020202020202",
+                "width": 640
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 5,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": null,
+            "zones": [
+              {
+                "count": 1,
+                "rect": {
+                  "height": 880,
+                  "width": 1920,
+                  "x": 0,
+                  "y": 0
+                },
+                "shuffle": false,
+                "transition": "cut"
+              },
+              {
+                "count": 1,
+                "rect": {
+                  "height": 200,
+                  "width": 1920,
+                  "x": 0,
+                  "y": 880
+                },
+                "shuffle": true,
+                "transition": "fade"
+              }
+            ]
+          },
+          "phase": "downloading",
+          "startedAt": "2026-11-14T03:01:00.000Z"
+        },
+        "success": true
+      }
+    ],
+    [
+      "v1 content rectangle past the canvas",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "contentRect"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v1 repeated asset with other bytes",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              1
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 window that ends before it starts",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              0,
+              "availableUntil"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 date that does not exist",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              0,
+              "availableFrom"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 working day that ends before it starts",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "workingHours",
+              0,
+              "end"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v2 no working day open",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "workingHours"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v3 text app with neither heading nor message",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "assets",
+              0,
+              "content",
+              "settings",
+              "heading"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v3 text app trimmed",
+      {
+        "data": {
+          "assetsDone": 0,
+          "assetsTotal": 1,
+          "manifest": {
+            "assets": [
+              {
+                "appId": "e5f6a7b8-0000-4000-8000-000000000001",
+                "content": {
+                  "settings": {
+                    "backgroundColour": "#000000",
+                    "body": "",
+                    "heading": "Menu",
+                    "textColour": "#ffffff"
+                  },
+                  "type": "text"
+                },
+                "durationMs": 10000,
+                "kind": "app"
+              }
+            ],
+            "canvas": {
+              "height": 1080,
+              "width": 1920
+            },
+            "contentRect": null,
+            "createdAt": "2026-11-14T01:00:00.000Z",
+            "displayId": "0b5d7c1e-3f0a-4c58-9a51-6f2f6f3d9a01",
+            "muted": true,
+            "publicationId": "c3d4e5f6-0000-4000-8000-000000000001",
+            "rotation": 0,
+            "schemaVersion": 3,
+            "shuffle": false,
+            "timeZone": "Australia/Melbourne",
+            "transition": "cut",
+            "workingHours": [
+              {
+                "end": "17:00",
+                "start": "09:00"
+              },
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ]
+          },
+          "phase": "downloading",
+          "startedAt": "2026-11-14T03:01:00.000Z"
+        },
+        "success": true
+      }
+    ],
+    [
+      "v4 event on no day",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "days"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event starting at 24:00",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "start"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event ending at 00:00",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "end"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event ending as it starts",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "end"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 event naming no playlist",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "events",
+              0,
+              "playlist"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 playlist counts that miss an asset",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "playlists"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v4 first playlist unlike the top level",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "schedule",
+              "playlists",
+              0
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 zone counts that miss an asset",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 first zone unlike the top level",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones",
+              0
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 zone past the content rectangle",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones",
+              1,
+              "rect"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ],
+    [
+      "v5 zones that overlap",
+      {
+        "issues": [
+          {
+            "code": "custom",
+            "path": [
+              "manifest",
+              "zones",
+              1,
+              "rect"
+            ]
+          }
+        ],
+        "success": false
+      }
+    ]
+  ]
+}

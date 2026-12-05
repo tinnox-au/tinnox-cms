@@ -23,6 +23,7 @@ import { MEDIA_DIR_NAME, PARTIAL_PREFIX } from './file-asset-store.ts';
 import { STATE_DIR_NAME } from './file-state-store.ts';
 import { bodyText, callStateRoute, sameOriginHeaders } from './state-client.test-support.ts';
 import { STATE_FILE, STATE_TEMP_FILE } from './state-file.ts';
+import { releaseConfigBytes } from './update/release-config.ts';
 import { request } from './test-http.test-support.ts';
 
 const MAIN = fileURLToPath(new URL('./main.ts', import.meta.url));
@@ -471,6 +472,51 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(events.at(-1)).toBe('start_failed');
     expect(events).not.toContain('watchdog_started');
     expect(supervisor.lines.at(-1)).toContain('"code":"EIO"');
+  });
+
+  it('runs on when the updater cannot start: the fault is logged, and the supervisor does not end for it', async () => {
+    // A release directory: the bundle, and the release's own file host beside its main.js, so
+    // that the updater is started.
+    const release = await mkdtemp(join(dir, 'release-'));
+    await mkdir(join(release, 'bundle'));
+    await writeFile(join(release, 'bundle', 'index.html'), '<!doctype html>');
+    await mkdir(join(release, 'supervisor'));
+    await writeFile(
+      join(release, 'supervisor', 'release-config.json'),
+      releaseConfigBytes('https://files.example.test') ?? '',
+    );
+    const data = await mkdtemp(join(dir, 'data-'));
+    const update = await mkdtemp(join(dir, 'update-'));
+    const port = await freePort();
+    const supervisor = await start(
+      {
+        TINNOX_SUPERVISOR_DATA_DIR: data,
+        TINNOX_SUPERVISOR_BUNDLE_DIR: join(release, 'bundle'),
+        TINNOX_SUPERVISOR_PORT: String(port),
+        TINNOX_RELEASE_ID: 'factory',
+        TINNOX_UPDATE_DIR: update,
+        TINNOX_UPDATE_RELEASES_DIR: update,
+        TINNOX_UPDATE_TRUST_DIR: update,
+        TINNOX_UPDATE_PRODUCT: 'player-device-linux',
+        TINNOX_UPDATE_ENVIRONMENT: 'http://127.0.0.1:9',
+        TINNOX_UPDATE_JUDGE: 'none',
+        TINNOX_UPDATE_REPAIR: '0',
+        TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+        TINNOX_UPDATE_TEST_LIMITS: '0',
+      },
+      { preload: './updater-start-fault.test-support.ts' },
+    );
+    await supervisor.waitFor('update_start_failed');
+    expect(supervisor.lines.join('\n')).toContain('"error":"RangeError"');
+    // Still serving: the launcher's health check is answered, and a stop is a clean one.
+    await supervisor.waitFor('watchdog_started');
+    const health = await request(port, {
+      target: '/local/health',
+      headers: [['Host', `127.0.0.1:${port}`]],
+    });
+    expect(health.status).toBe(200);
+    supervisor.kill('SIGTERM');
+    expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 0, signal: null });
   });
 
   it('refuses to start on any address but the loopback one', async () => {

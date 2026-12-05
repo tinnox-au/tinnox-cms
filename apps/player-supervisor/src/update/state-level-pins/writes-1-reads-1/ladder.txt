@@ -1,0 +1,28 @@
+{
+  "armed": "{\"format\":1,\"armed\":true}\n",
+  "disarmed": "{\"format\":1,\"armed\":false}\n",
+  "place": [
+    "watchdog",
+    "ladder.json"
+  ],
+  "read": [
+    {
+      "armed": true
+    },
+    {
+      "armed": false,
+      "reason": "disarmed"
+    },
+    {
+      "armed": false,
+      "reason": "unreadable"
+    },
+    {
+      "armed": false,
+      "reason": "unreadable"
+    },
+    {
+      "armed": true
+    }
+  ]
+}

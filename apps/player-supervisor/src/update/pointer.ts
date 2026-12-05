@@ -139,7 +139,7 @@ export type PointerFailure =
 
 export type PointerResult =
   | { readonly kind: 'pointer'; readonly pointer: UpdatePointer; readonly time: TrustedTime | null }
-  /** 401: the API refuses the token. An answer all the same (design 7.1, rule 3). */
+  /** 401: the API refuses the token. For a trial's rule 3 it counts only on a revoked row. */
   | { readonly kind: 'refused'; readonly time: TrustedTime | null }
   /** 404: no updates are offered to this device. */
   | { readonly kind: 'not_offered'; readonly time: TrustedTime | null }
