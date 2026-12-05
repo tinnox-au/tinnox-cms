@@ -117,7 +117,10 @@ afterEach(async () => {
   for (const rig of rigs.splice(0)) await rm(rig.dir, { recursive: true, force: true });
 });
 
-async function harness(rig: Rig, options: { readonly nodePath?: string } = {}): Promise<Harness> {
+async function harness(
+  rig: Rig,
+  options: { readonly nodePath?: string; readonly testLimits?: boolean } = {},
+): Promise<Harness> {
   const config = loadLauncherConfig(
     {
       TINNOX_LAUNCHER_DATA_ROOT: rig.dataRoot,
@@ -142,6 +145,7 @@ async function harness(rig: Rig, options: { readonly nodePath?: string } = {}): 
     config,
     limits,
     timing,
+    testLimits: options.testLimits ?? false,
     clock,
     log: (event, fields = {}) => {
       lines.push({ event, ...fields });
@@ -502,6 +506,27 @@ describe('the amendments of design section 13', () => {
     expect(h.child().plan).toEqual({ release: r12.id, repair: false, judge: { kind: 'none' } });
     expect(h.logged('start_retried')).toBe(true);
   });
+
+  it.each([
+    [true, '1'],
+    [false, '0'],
+  ])(
+    'tells every child whether its test limits are in force (%s), a trial child too',
+    async (testLimits, word) => {
+      const rig = await makeRig();
+      rigs.push(rig);
+      const r12 = await install(rig, 12);
+      const r13 = await install(rig, 13, { minSequence: 12 });
+      await writeState(rig, { current: r12.key }, [r12.key]);
+      const h = await harness(rig, { testLimits });
+      h.launcher.start();
+      await vi.waitFor(() => expect(h.children).toHaveLength(1));
+      expect(h.child().env['TINNOX_UPDATE_TEST_LIMITS']).toBe(word);
+      const trial = await askFor(h, r13.key);
+      expect(trial.plan.judge.kind).toBe('trial');
+      expect(trial.env['TINNOX_UPDATE_TEST_LIMITS']).toBe(word);
+    },
+  );
 
   it('runs a trial under the limits the key set raised: the healthy window and the verdict limit', async () => {
     const limits = { healthyWithinMs: 150_000, verdictLimitMs: 180_000, hangAfterMs: 90_000 };

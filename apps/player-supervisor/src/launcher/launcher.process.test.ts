@@ -141,6 +141,7 @@ describe('the launcher process', { timeout: 20_000 }, () => {
       TINNOX_UPDATE_JUDGE: 'none',
       TINNOX_UPDATE_REPAIR: '0',
       TINNOX_UPDATE_HEALTHY_WITHIN_MS: String(FAST_LIMITS.healthyWithinMs),
+      TINNOX_UPDATE_TEST_LIMITS: '1',
     });
 
     await stopLauncher(launched);
@@ -483,6 +484,7 @@ describe('the launcher process', { timeout: 20_000 }, () => {
     expect(launched.indexOf(event('test_limits_in_force'))).toBe(-1);
     const seen = await fakeStart(on, pidOf(launched.lines.find(fake('started', 'factory')) ?? {}));
     expect(seen.env['TINNOX_UPDATE_HEALTHY_WITHIN_MS']).toBe('100000');
+    expect(seen.env['TINNOX_UPDATE_TEST_LIMITS']).toBe('0');
     await stopLauncher(launched);
   });
 });

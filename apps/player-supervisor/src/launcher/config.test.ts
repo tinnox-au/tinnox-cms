@@ -149,7 +149,12 @@ describe('loadLauncherConfig', () => {
 
 describe('limitsOf', () => {
   it('gives the design values with no test limits', () => {
-    expect(limitsOf(null)).toEqual({ limits: LIMITS, timing: TIMING });
+    expect(limitsOf(null)).toEqual({ limits: LIMITS, timing: TIMING, testLimits: false });
+  });
+
+  it('says that test limits are in force for any set of them, an empty one too', () => {
+    expect(limitsOf({}).testLimits).toBe(true);
+    expect(limitsOf({ killGraceMs: 300 }).testLimits).toBe(true);
   });
 
   it('shortens only the limits named, and never a count', () => {

@@ -244,10 +244,20 @@ export function loadLauncherConfig(env: Env, execPath: string): LauncherConfig {
   };
 }
 
-/** The limits and times the launcher runs with: the design's, or shortened by a test. */
-export function limitsOf(test: TestLimits | null): { limits: Limits; timing: Timing } {
+/**
+ * The limits and times the launcher runs with: the design's, or shortened by a test.
+ * `testLimits` says which, and the child is told (child.ts): a supervisor shortens its own
+ * schedule for a test only on this word, never by reading a time and comparing it with a design
+ * value, which a later release may hold differently.
+ */
+export function limitsOf(test: TestLimits | null): {
+  limits: Limits;
+  timing: Timing;
+  testLimits: boolean;
+} {
   const value = (name: TestLimitName): number => test?.[name] ?? DESIGN[name];
   return {
+    testLimits: test !== null,
     limits: { ...LIMITS, demoteWindowMs: value('demoteWindowMs') },
     timing: {
       healthyWithinMs: value('healthyWithinMs'),

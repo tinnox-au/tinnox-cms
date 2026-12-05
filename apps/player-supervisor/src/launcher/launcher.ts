@@ -111,6 +111,8 @@ export interface LauncherDeps {
   readonly config: LauncherConfig;
   readonly limits: Limits;
   readonly timing: Timing;
+  /** True when `limits` and `timing` are a test's (limitsOf): every child is told. */
+  readonly testLimits: boolean;
   readonly log: Log;
   readonly clock: Clock;
   readonly spawn: (plan: StartPlan, env: Record<string, string>) => SpawnedChild;
@@ -622,7 +624,13 @@ export class Launcher {
         ? facts.manifest
         : null;
     const childLimits = this.childLimits();
-    const env = childEnvironment(config, childLimits.healthyWithinMs, plan, manifest);
+    const env = childEnvironment(
+      config,
+      childLimits.healthyWithinMs,
+      this.deps.testLimits,
+      plan,
+      manifest,
+    );
     const handle = this.deps.spawn(plan, env);
     const startedAt = clock.now();
     this.lastStart = startedAt;

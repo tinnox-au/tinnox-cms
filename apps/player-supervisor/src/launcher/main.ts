@@ -80,13 +80,14 @@ async function main(): Promise<void> {
     return;
   }
   for (const name of config.notPassed) log('setting_not_passed', { name });
-  const { limits, timing } = await chooseLimits(config, log);
+  const { limits, timing, testLimits } = await chooseLimits(config, log);
   log('launcher_started');
 
   const started = new Launcher({
     config,
     limits,
     timing,
+    testLimits,
     log,
     clock: {
       now: () => performance.now(),

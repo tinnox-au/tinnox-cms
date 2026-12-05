@@ -19,6 +19,9 @@
 //   TINNOX_UPDATE_TRIAL_RULES        `all` or `state_and_reports` (a trial only)
 //   TINNOX_UPDATE_REPAIR             `1` in repair mode: do not open the state store; else `0`
 //   TINNOX_UPDATE_HEALTHY_WITHIN_MS  the time rules 1 and 2 of a trial must hold within (7.1)
+//   TINNOX_UPDATE_TEST_LIMITS        `1` when the launcher runs under its test limits
+//                                    (config.ts), so the child may shorten its own times too;
+//                                    else `0`. A device in the field always gets `0`.
 // The launcher is frozen, so it hands over every fact of the image a supervisor could need,
 // whether or not today's supervisor reads it.
 import { spawn } from 'node:child_process';
@@ -38,11 +41,13 @@ export const releaseDirectory = (config: LauncherConfig, release: string): strin
 
 /**
  * The child's whole environment for `plan`. `healthyWithinMs` is the healthy window this child
- * runs under; `manifest` is the release's checked manifest.
+ * runs under; `testLimits` says whether the launcher's test limits are in force; `manifest` is
+ * the release's checked manifest.
  */
 export function childEnvironment(
   config: LauncherConfig,
   healthyWithinMs: number,
+  testLimits: boolean,
   plan: StartPlan,
   manifest: ManifestFacts | null,
 ): Record<string, string> {
@@ -60,6 +65,7 @@ export function childEnvironment(
     TINNOX_UPDATE_JUDGE: plan.judge.kind,
     TINNOX_UPDATE_REPAIR: plan.repair ? '1' : '0',
     TINNOX_UPDATE_HEALTHY_WITHIN_MS: String(healthyWithinMs),
+    TINNOX_UPDATE_TEST_LIMITS: testLimits ? '1' : '0',
   });
   if (manifest !== null) {
     env['TINNOX_RELEASE_SEQUENCE'] = String(manifest.sequence);

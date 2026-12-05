@@ -11,13 +11,13 @@ import { describe, expect, it } from 'vitest';
 // Hash first, then the file: a hash beside a name with "key" in it reads to the secret scan as
 // a key assignment.
 const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
-  ['b892cf949f4476b597137b656692a5575f7494c35ceb7c471daa6f7f3f685cc9', 'launcher/child.ts'],
-  ['464a24b2eb6a4aebe267ed53906f93e973da660fe890c566f34c67eabdb0e4ff', 'launcher/config.ts'],
+  ['240c176256d2e7b9bf0f86b412a606abd7b53e22106079663d7752cda738d2e4', 'launcher/child.ts'],
+  ['88fa781736dc5933448c1f89efa61abe4eb505c24a6667d6a0f324c68486fc77', 'launcher/config.ts'],
   ['409a1731fab71f318524a3ab49a7b5cdb2216fc8cabf1e3921ea0abdfbca2705', 'launcher/disk.ts'],
   ['bd598ec98ebdb0d41e9e902fe46a76d268c9e4bb237f94dcc3829ff5623d9558', 'launcher/facts.ts'],
-  ['3adfe634e43fbd1d8719d21316e1878d8b4ea812ee7155b1c16fe15ee7872e5c', 'launcher/launcher.ts'],
+  ['70eb0b459f6c0f23c852e4de1aab8dc16be51feb1fbb8dfdda8c3c68e787ae84', 'launcher/launcher.ts'],
   ['ac1ccdc1d86a8c4acbd0a4d75cf701eef9f9342eec1bdf887311e23791db5c2e', 'launcher/log.ts'],
-  ['78f25054569afb1478953f5afd404973bfb3e06e1e3ec60b8e20c2a9ec1c527a', 'launcher/main.ts'],
+  ['125b593690fa903add2981633dbdfb95156d97f2a88d347c96e91513123481da', 'launcher/main.ts'],
   ['9618c9c83f0a919469a7356474db8f9a230e378bbc3887eba710c2ae2727772c', 'update/keyset.ts'],
   ['54d2e32a94c1fc61ef43d9dc88bfdb5579997b0283563b614bf1c03685087304', 'update/notes.ts'],
   ['082421862b193a26d6d30ca1259cce8a1e352c122ea3a581d50cdb0153fe5778', 'update/release.ts'],
