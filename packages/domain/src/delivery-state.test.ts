@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { DeliveryStatusViewSchema, type WorkingHours } from '@tinnox/contracts';
+import { DeliveryStatusViewSchema, type Heartbeat, type WorkingHours } from '@tinnox/contracts';
 import {
   EMPTY_REPORTED_STATE,
+  acknowledgedEmergencyId,
   buildDeliveryStatusView,
+  claimedEmergencyId,
   heartbeatRejection,
   isStale,
   offlineDue,
@@ -120,6 +122,57 @@ describe('reduceHeartbeat', () => {
     });
     expect(EMPTY_REPORTED_STATE).toEqual(before);
     expect(JSON.stringify(report)).toBe(frozen);
+  });
+});
+
+describe('the emergency message a report acknowledges (CMS-14)', () => {
+  const id = '33333333-3333-4333-8333-0000000000e1';
+  const v2 = (emergency: { id: string } | null): Heartbeat => ({
+    ...heartbeat(),
+    schemaVersion: 2,
+    emergency,
+  });
+
+  it('a version 1 report claims none; a version 2 report claims the one it names, in lower case', () => {
+    expect(claimedEmergencyId(heartbeat())).toBeNull();
+    expect(claimedEmergencyId(v2(null))).toBeNull();
+    expect(claimedEmergencyId(v2({ id }))).toBe(id);
+    expect(claimedEmergencyId(v2({ id: id.toUpperCase() }))).toBe(id);
+  });
+
+  it('a claim counts only for a message that targets the display', () => {
+    const asked: string[] = [];
+    const targets = (known: boolean) => (emergencyId: string) => {
+      asked.push(emergencyId);
+      return known;
+    };
+    expect(acknowledgedEmergencyId(id, targets(true))).toBe(id);
+    expect(acknowledgedEmergencyId(id, targets(false))).toBeNull();
+    expect(asked).toEqual([id, id]);
+    // No claim, nothing to look up.
+    expect(acknowledgedEmergencyId(null, targets(true))).toBeNull();
+    expect(asked).toHaveLength(2);
+  });
+
+  it('a version 2 report is reduced and checked as a version 1 report is', () => {
+    const report = v2({ id });
+    const reduced = reduceHeartbeat(EMPTY_REPORTED_STATE, {
+      registrationId: ID.regA,
+      report,
+      receivedAt: new Date('2026-12-06T00:00:00.000Z'),
+    });
+    const same = reduceHeartbeat(EMPTY_REPORTED_STATE, {
+      registrationId: ID.regA,
+      report: heartbeat(),
+      receivedAt: new Date('2026-12-06T00:00:00.000Z'),
+    });
+    expect(reduced).toEqual(same);
+    expect(
+      heartbeatRejection(
+        { ...report, displayId: ID.otherDisplay },
+        { displayId: ID.display, isPublicationOfDisplay: () => true },
+      ),
+    ).toMatch(/display other than/);
   });
 });
 

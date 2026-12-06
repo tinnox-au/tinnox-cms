@@ -50,6 +50,8 @@ const STAFF_ONLY =
   "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
 const EMERGENCY_MESSAGE =
   'Points at an emergency message with the organisation in the key. No route writes it yet (0020 is step 2 of CMS-14; docs/portal-v2/stage-c-emergency.md section 11): the trigger of step 3 will insert targets for the message it has just inserted, and the heartbeat of step 4 will name only a message it has just read under row-level security. Messages are never deleted: tinnox_app holds no DELETE on emergency_message (grants.json). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
+const EMERGENCY_HEARTBEAT =
+  "Written by the heartbeat (step 4 of CMS-14; apps/api/src/player-emergency.ts, routes/player.ts) for the display of the verified device credential, which the same transaction has read, and only for a message it has just found under row-level security to target that display, or the one already stored for it. Messages and displays are never deleted (grants.json; deleted_at, 0017). The first report's row is written with ON CONFLICT on its key, so a repeat is absorbed, not refused.";
 const EMERGENCY_NOT_BUILT =
   'No route writes emergency messages yet (0020 is step 2 of CMS-14; docs/portal-v2/stage-c-emergency.md section 11). The step that adds the write decides the answer: when a route answers a violation by name, the name moves to CONSTRAINTS.';
 
@@ -191,10 +193,10 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   player_release_pkey: STAFF_ONLY,
 
   // Emergency messages (0020).
-  display_delivery_reported_emergency_fk: EMERGENCY_MESSAGE,
-  emergency_delivery_display_fk: EMERGENCY_NOT_BUILT,
-  emergency_delivery_message_fk: EMERGENCY_MESSAGE,
-  emergency_delivery_pkey: EMERGENCY_NOT_BUILT,
+  display_delivery_reported_emergency_fk: EMERGENCY_HEARTBEAT,
+  emergency_delivery_display_fk: EMERGENCY_HEARTBEAT,
+  emergency_delivery_message_fk: EMERGENCY_HEARTBEAT,
+  emergency_delivery_pkey: EMERGENCY_HEARTBEAT,
   emergency_message_cleared_by_fk: ACTOR,
   emergency_message_created_by_fk: ACTOR,
   emergency_message_id_org_id_key: COMPOSITE_TARGET,
