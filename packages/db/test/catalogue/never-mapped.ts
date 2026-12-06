@@ -46,6 +46,8 @@ const POSITIONS =
   'Positions numbered by the server (WITH ORDINALITY) in the transaction that replaces every child of a locked or new parent row, so no two collide.';
 const RANDOM =
   'A hash of random bytes, or a key built from a random UUID by the server (media_storage_key_in_own_org): a collision is a bug or an attack, a 500.';
+const STAFF_ONLY =
+  "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
 
 export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   // Foreign keys on the organisation alone.
@@ -174,6 +176,15 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
     'Written only by sec.pairing_create, which catches the unique violation and answers code_collision itself.',
   player_registration_one_active_per_display:
     'Written only by sec.pairing_complete, which revokes the active registration of the display (replaced) under the pairing lock of the display before it inserts the new one.',
+
+  // The player update tables (0018), which no route writes.
+  display_update_channel_fk: STAFF_ONLY,
+  display_update_display_fk: STAFF_ONLY,
+  display_update_pin_fk: STAFF_ONLY,
+  display_update_pkey: STAFF_ONLY,
+  player_channel_pkey: STAFF_ONLY,
+  player_channel_release_fk: STAFF_ONLY,
+  player_release_pkey: STAFF_ONLY,
 
   // Named guards.
   display_deleted_guard:

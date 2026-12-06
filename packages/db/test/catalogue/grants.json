@@ -57,6 +57,9 @@
       "function sec.pairing_purge(integer)": {
         "privileges": ["EXECUTE"]
       },
+      "function sec.player_update_target(text,text,bigint)": {
+        "privileges": ["EXECUTE"]
+      },
       "function sec.session_by_id_hash(bytea,integer)": {
         "privileges": ["EXECUTE"]
       },
@@ -132,6 +135,9 @@
       },
       "table public.display_tag": {
         "privileges": ["DELETE", "INSERT", "SELECT"]
+      },
+      "table public.display_update": {
+        "privileges": ["SELECT", "UPDATE (alerted_at)", "UPDATE (alerted_result)"]
       },
       "table public.folder": {
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE (name)"]
@@ -226,11 +232,11 @@
       },
       "table public.audit_event": {
         "privileges": ["INSERT"],
-        "why": "sec.audit_unscoped writes events that have no organisation. scripts/revoke-all-sessions.sql, scripts/revoke-subject-sessions.sql, provision-member pending and migration 0012 write audit rows for every organisation under SET LOCAL ROLE tinnox_definer. INSERT only: audit_event is append-only."
+        "why": "sec.audit_unscoped writes events that have no organisation. scripts/revoke-all-sessions.sql, scripts/revoke-subject-sessions.sql, provision-member pending and migration 0012 write audit rows for every organisation under SET LOCAL ROLE tinnox_definer, and the player-update tool's release-publish and channel-move write theirs with no organisation the same way. INSERT only: audit_event is append-only."
       },
       "table public.display": {
         "privileges": ["SELECT"],
-        "why": "sec.pairing_claim and sec.pairing_cancel_claims check that the display belongs to the caller's organisation."
+        "why": "sec.pairing_claim and sec.pairing_cancel_claims check that the display belongs to the caller's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the player-update tool's display commands (scripts/lib/player-update.ts, docs/linux-player-update-design.md section 14.2) read a display's org_id, where it is not deleted, to enter that organisation, and its name for the result line."
       },
       "table public.heartbeat_log": {
         "privileges": ["DELETE", "SELECT (received_at)"],
@@ -264,7 +270,7 @@
       },
       "table public.organization": {
         "privileges": ["SELECT"],
-        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, and provision-member pending prints the organisation of each invite."
+        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, provision-member pending prints the organisation of each invite, and the player-update tool's display commands (scripts/lib/player-update.ts) print the name of the display's organisation."
       },
       "table public.pairing_claim_failure": {
         "privileges": ["DELETE", "INSERT", "SELECT"],
@@ -274,9 +280,17 @@
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE"],
         "why": "The sec.pairing_* functions are the only way to it: pairing_create inserts, pairing_poll, pairing_claim, pairing_complete and pairing_cancel_claims read and update, pairing_purge deletes. tinnox_app has no rights on the table."
       },
+      "table public.player_channel": {
+        "privileges": ["INSERT", "SELECT", "UPDATE (keyset_version)", "UPDATE (sequence)"],
+        "why": "SELECT: sec.player_update_target reads the release a channel offers and its key set version. INSERT and UPDATE (sequence, keyset_version): script only, no sec.* function writes it: the staff update tool of docs/linux-player-update-design.md section 14.1 creates and moves a channel under SET LOCAL ROLE tinnox_definer, because the table has no policy and so no other role reaches it. tinnox_app has no rights on the table."
+      },
       "table public.player_registration": {
         "privileges": ["INSERT", "SELECT", "UPDATE (revoked_at)", "UPDATE (revoked_reason)"],
         "why": "sec.device_by_token_hash and sec.device_by_registration_id resolve a device credential before the organisation is known; sec.pairing_complete inserts the registration; sec.pairing_claim revokes the one it replaces (revoked_at, revoked_reason)."
+      },
+      "table public.player_release": {
+        "privileges": ["INSERT", "SELECT"],
+        "why": "SELECT: sec.player_update_target reads the release a channel or a pin names. INSERT: script only, no sec.* function writes it: the staff update tool of docs/linux-player-update-design.md section 14.1 publishes a release record under SET LOCAL ROLE tinnox_definer, because the table has no policy and so no other role reaches it. No UPDATE or DELETE: a release record is never changed. tinnox_app has no rights on the table."
       },
       "table public.session": {
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE"],

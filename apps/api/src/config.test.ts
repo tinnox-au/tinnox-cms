@@ -281,6 +281,109 @@ describe('[B3] loadConfig in production (D19)', () => {
     }
   });
 
+  describe('the sign-in callback and sign-out URLs (TR-02.2, TR-02.3)', () => {
+    const CALLBACK = 'OIDC_REDIRECT_URI';
+    const SIGN_OUT = 'OIDC_POST_LOGOUT_REDIRECT_URI';
+
+    it.each([CALLBACK, SIGN_OUT])('refuses http for %s in production', (name) => {
+      const url =
+        name === CALLBACK
+          ? 'http://portal.signage.example/api/auth/callback'
+          : 'http://portal.signage.example/';
+      expect(problems({ ...production, [name]: url })).toContain(
+        `${name} must use https in production`,
+      );
+    });
+
+    // Each host is put on the portal origin too, so the only rule it can break is the loopback one.
+    it.each([
+      'localhost',
+      'LOCALHOST',
+      'localhost.',
+      'portal.localhost',
+      'Portal.LocalHost.',
+      '127.0.0.1',
+      '127.0.0.53',
+      '127.1',
+      '2130706433',
+      '0x7f.0.0.1',
+      '0177.0.0.1',
+      '0.0.0.0',
+      '[::1]',
+      '[0:0:0:0:0:0:0:1]',
+      '[::]',
+      '[::ffff:127.0.0.1]',
+      '[::ffff:7f00:1]',
+      '[::127.0.0.1]',
+      '[::ffff:0:127.0.0.1]',
+      '[::ffff:0.0.0.0]',
+    ])('refuses the loopback host %s for both URLs in production, over https', (host) => {
+      // The two URLs keep the spelling under test; PORTAL_ORIGIN must be the parsed origin.
+      const origin = `https://${host}`;
+      const found = problems({
+        ...production,
+        PORTAL_ORIGIN: new URL(origin).origin,
+        [CALLBACK]: `${origin}/api/auth/callback`,
+        [SIGN_OUT]: `${origin}/`,
+      });
+      expect(found).toContain(`${CALLBACK} must not be a loopback host in production`);
+      expect(found).toContain(`${SIGN_OUT} must not be a loopback host in production`);
+      expect(found.filter((problem) => !problem.includes('loopback host in production'))).toEqual(
+        [],
+      );
+    });
+
+    it.each(['localhost.example', 'mylocalhost', '127.0.0.1.example', 'portal.signage.example'])(
+      'accepts the host %s, which is not loopback',
+      (host) => {
+        const origin = `https://${host}`;
+        expect(
+          problems({
+            ...production,
+            PORTAL_ORIGIN: origin,
+            [CALLBACK]: `${origin}/api/auth/callback`,
+            [SIGN_OUT]: `${origin}/`,
+          }),
+        ).toEqual([]);
+      },
+    );
+
+    it.each([CALLBACK, SIGN_OUT])('refuses credentials in %s, https included', (name) => {
+      const url =
+        name === CALLBACK
+          ? 'https://user:pass@portal.signage.example/api/auth/callback'
+          : 'https://user@portal.signage.example/';
+      expect(problems({ ...production, [name]: url })).toContain(
+        `${name} must not contain credentials`,
+      );
+    });
+
+    it('refuses credentials in an https URL in every mode, development included', () => {
+      expect(
+        problems({
+          ...development,
+          OIDC_ISSUER: 'https://user:pass@id.signage.example/realms/operators',
+        }),
+      ).toContain('OIDC_ISSUER must not contain credentials');
+    });
+
+    it('leaves development and test on loopback http, as before', () => {
+      expect(problems(development)).toEqual([]);
+      expect(problems({ ...development, NODE_ENV: 'test' })).toEqual([]);
+      for (const host of ['127.0.0.1', '[::1]']) {
+        const origin = `http://${host}:5173`;
+        expect(
+          problems({
+            ...development,
+            PORTAL_ORIGIN: origin,
+            [CALLBACK]: `${origin}/api/auth/callback`,
+            [SIGN_OUT]: `${origin}/`,
+          }),
+        ).toEqual([]);
+      }
+    });
+  });
+
   it('refuses the development realm even over https', () => {
     expect(
       problems({ ...production, OIDC_ISSUER: 'https://id.signage.example/realms/tinnox-dev' }).join(
@@ -293,6 +396,35 @@ describe('[B3] loadConfig in production (D19)', () => {
     const { OIDC_MFA_AMR_VALUES: _removed, ...withoutMfa } = production;
     expect(problems(withoutMfa).join(' ')).toContain('production requires MFA evidence');
     expect(problems({ ...withoutMfa, OIDC_MFA_ACR_VALUES: 'urn:example:mfa' })).toEqual([]);
+  });
+});
+
+describe('PLAYER_UPDATE_ALERT_EMAILS (design 14.4)', () => {
+  it('is empty when unset or blank, and optional', () => {
+    expect(loadConfig(development).playerUpdateAlertEmails).toEqual([]);
+    expect(
+      loadConfig({ ...development, PLAYER_UPDATE_ALERT_EMAILS: '  ' }).playerUpdateAlertEmails,
+    ).toEqual([]);
+  });
+
+  it('reads a comma separated list of addresses', () => {
+    expect(
+      loadConfig({
+        ...development,
+        PLAYER_UPDATE_ALERT_EMAILS: 'a@tinnox.example, b@tinnox.example,',
+      }).playerUpdateAlertEmails,
+    ).toEqual(['a@tinnox.example', 'b@tinnox.example']);
+  });
+
+  it('refuses an entry that is not an address, without printing it', () => {
+    const found = problems({ ...development, PLAYER_UPDATE_ALERT_EMAILS: 'a@tinnox.example,nope' });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('PLAYER_UPDATE_ALERT_EMAILS');
+    expect(found.join(' ')).not.toContain('nope');
+  });
+
+  it('is read by the API', () => {
+    expect(RUNTIME_ENV_NAMES).toContain('PLAYER_UPDATE_ALERT_EMAILS');
   });
 });
 

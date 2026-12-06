@@ -566,6 +566,49 @@ export async function alertRecipientByTokenHash(
   return r === null ? null : { orgId: mintOrgId(r.org_id), recipientId: r.recipient_id };
 }
 
+export interface PlayerUpdateTarget {
+  /** The release offered, by its sequence and the SHA-256 of its manifest in hex; null for none. */
+  readonly target: { readonly sequence: number; readonly manifestSha256: string } | null;
+  /** The lowest key set version the device must hold before it installs anything. */
+  readonly keysetVersion: number;
+}
+
+/**
+ * What a display that follows `channel` of `product`, with this pin, is offered (0018;
+ * docs/linux-player-update-design.md section 14): the pinned release, else the channel's; null
+ * when there is no such channel. The three values come from the display's own display_update
+ * row, read under row-level security; this reads TINNOX's release and channel tables, which hold
+ * no organisation's data.
+ */
+export async function playerUpdateTarget(
+  db: AnyScope,
+  follows: {
+    readonly product: string;
+    readonly channel: string;
+    readonly pinnedSequence: number | null;
+  },
+): Promise<PlayerUpdateTarget | null> {
+  // sequence is a bigint, which arrives as text; its CHECK keeps it a safe integer.
+  const { rows } = await statementsOf(db).query<{
+    sequence: string | null;
+    manifest_sha256: string | null;
+    keyset_version: number;
+  }>('SELECT sequence, manifest_sha256, keyset_version FROM sec.player_update_target($1, $2, $3)', [
+    follows.product,
+    follows.channel,
+    follows.pinnedSequence,
+  ]);
+  const r = only(rows);
+  if (r === null) return null;
+  return {
+    target:
+      r.sequence === null || r.manifest_sha256 === null
+        ? null
+        : { sequence: Number(r.sequence), manifestSha256: r.manifest_sha256 },
+    keysetVersion: r.keyset_version,
+  };
+}
+
 /**
  * An audit event: one member per `AuditAction`, each with the actor kinds, the object kind and
  * the closed `detail` shape that `AuditEventShapes` of `@tinnox/contracts` gives the action

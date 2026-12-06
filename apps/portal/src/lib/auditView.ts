@@ -52,19 +52,54 @@ export const AUDIT_CATEGORY_LABELS: { readonly [K in AuditCategory]: string } = 
   schedule: 'Schedules',
   layout: 'Layouts',
   publication: 'Pushes to screens',
+  player_update: 'Player updates',
+  // Never offered: see AUDIT_CATEGORY_ROWS.
+  player_release: 'Player releases',
+  player_channel: 'Player update channels',
   invite: 'Invites',
   membership: 'People',
   alert_recipient: 'Alert addresses',
   security: 'Security',
 };
 
-/** The categories in the order of the filter: by label. */
+/**
+ * Where the rows of each category are written: in an organisation, or with none. A category
+ * with none (TINNOX's player-update tool records releases and channel moves that way, design
+ * 14.2) is never in an organisation's log under row-level security, so the filter does not
+ * offer it. A new category is decided here: the type makes a missing one a compile error.
+ */
+export const AUDIT_CATEGORY_ROWS: { readonly [K in AuditCategory]: 'organisation' | 'none' } = {
+  auth: 'organisation',
+  display: 'organisation',
+  pairing: 'organisation',
+  player: 'organisation',
+  media: 'organisation',
+  tag: 'organisation',
+  folder: 'organisation',
+  app: 'organisation',
+  playlist: 'organisation',
+  schedule: 'organisation',
+  layout: 'organisation',
+  publication: 'organisation',
+  player_release: 'none',
+  player_channel: 'none',
+  player_update: 'organisation',
+  invite: 'organisation',
+  membership: 'organisation',
+  alert_recipient: 'organisation',
+  security: 'organisation',
+};
+
+const inOrganisation = (category: AuditCategory): boolean =>
+  AUDIT_CATEGORY_ROWS[category] === 'organisation';
+
+/** The categories in the order of the filter: by label. Never one whose rows have no organisation. */
 export const AUDIT_CATEGORY_OPTIONS: readonly {
   readonly value: AuditCategory;
   readonly label: string;
-}[] = AUDIT_CATEGORIES.map((value) => ({ value, label: AUDIT_CATEGORY_LABELS[value] })).sort(
-  (a, b) => a.label.localeCompare(b.label, 'en-AU'),
-);
+}[] = AUDIT_CATEGORIES.filter(inOrganisation)
+  .map((value) => ({ value, label: AUDIT_CATEGORY_LABELS[value] }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'en-AU'));
 
 /**
  * The categories a member may filter by: every one with the full log (`audit.read`), else the
@@ -78,13 +113,18 @@ export function auditCategoryOptionsFor(fullLog: boolean): typeof AUDIT_CATEGORY
 /**
  * A category from the address bar; anything the API would refuse reads as "no filter", and so
  * does a category outside the member's view (a bookmarked `?category=auth` without the full
- * log shows the whole filtered log, not "No event matches").
+ * log shows the whole filtered log, not "No event matches") and one whose rows have no
+ * organisation.
  */
 export function parseAuditCategory(
   value: string | null | undefined,
   fullLog = true,
 ): AuditCategory | null {
-  return visibleAuditCategories(fullLog).find((category) => category === value) ?? null;
+  return (
+    visibleAuditCategories(fullLog).find(
+      (category) => category === value && inOrganisation(category),
+    ) ?? null
+  );
 }
 
 /** A result from the address bar; anything the API would refuse reads as "no filter". */
@@ -149,6 +189,9 @@ const CATEGORY_SUBJECTS: { readonly [K in AuditCategory]: string } = {
   schedule: 'Schedule',
   layout: 'Layout',
   publication: 'Push',
+  player_release: 'Player release',
+  player_channel: 'Player update channel',
+  player_update: 'Player update',
   invite: 'Invite',
   membership: 'Person',
   alert_recipient: 'Alert address',

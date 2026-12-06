@@ -14,8 +14,8 @@
  * credential (giving it up, the heartbeat) runs in changeAsDevice, for the organisation of the
  * credential. Each change returns its audit event, or says why it records none, and the wrapper
  * writes the row on that transaction. A refused credential has no change to pair with and is
- * recorded on its own (auditStandalone, D2). The manifest, the media addresses and the media
- * bytes are reads: readOrg.
+ * recorded on its own (auditStandalone, D2). The manifest, the media addresses, the media
+ * bytes and the update pointer are reads: readOrg.
  */
 import { createHash } from 'node:crypto';
 import cors from '@fastify/cors';
@@ -29,6 +29,7 @@ import {
   MediaUrlsRequestSchema,
   OpaqueTokenSchema,
   PLAYER_PREFIX,
+  PlayerUpdatePointerSchema,
   ROUTES,
   manifestEtag,
   publicationIdFromEtag,
@@ -37,6 +38,7 @@ import {
   type MediaUrlsResponse,
   type PairingCreateResponse,
   type PairingPollResponse,
+  type PlayerUpdatePointer,
 } from '@tinnox/contracts';
 import {
   auditStandalone,
@@ -45,6 +47,7 @@ import {
   pairingComplete,
   pairingCreate,
   pairingPoll,
+  playerUpdateTarget,
   poolAsTx,
   readOrg,
   sha256,
@@ -518,6 +521,48 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
       const manifest = ManifestSchema.safeParse(row.manifest);
       if (!manifest.success) throw new Error('stored manifest failed schema validation');
       return { manifest: manifest.data };
+    },
+  );
+
+  /* -------------------------------------------------------- update pointer */
+
+  // Which release this display should run (docs/linux-player-update-design.md section 14.3). The
+  // supervisor asks once an hour and every 15 minutes inside its update window
+  // (apps/player-supervisor/src/update/schedule.ts); 10 a minute leaves room for its retries.
+  // Answered `no-store` by the onSend hook above, with Node's own `Date`: the device's trusted time.
+  app.get(
+    local(ROUTES.playerUpdate),
+    { config: credentialLimit(10) },
+    async (request): Promise<PlayerUpdatePointer> => {
+      const device = await authenticate(request);
+      const pointer = await readOrg(db, device.orgId, async (tx) => {
+        // pinned_sequence is a bigint, which arrives as text; its foreign key keeps it in range.
+        const { rows } = await tx.query<{
+          product: string;
+          channel: string;
+          pinned_sequence: string | null;
+        }>(
+          `SELECT product, channel, pinned_sequence FROM display_update
+           WHERE display_id = $1 AND org_id = app_org_id()`,
+          [device.displayId],
+        );
+        const follows = rows[0];
+        // No row: staff never assigned this display, so it is offered no update (UPD-01).
+        if (follows === undefined) return null;
+        const offered = await playerUpdateTarget(tx, {
+          product: follows.product,
+          channel: follows.channel,
+          pinnedSequence: follows.pinned_sequence === null ? null : Number(follows.pinned_sequence),
+        });
+        // display_update_channel_fk holds the channel, and channels are never deleted.
+        if (offered === null) throw new Error('display_update names a channel that does not exist');
+        return { product: follows.product, ...offered };
+      });
+      if (pointer === null) throw notFound('An update for this display');
+      // The device reads this strictly, and it never grows (packages/contracts/src/player-update.ts).
+      const parsed = PlayerUpdatePointerSchema.safeParse(pointer);
+      if (!parsed.success) throw new Error('update pointer failed schema validation');
+      return parsed.data;
     },
   );
 

@@ -75,6 +75,10 @@
       "test": "packages/db/test/migration-0017.integration.test.ts"
     },
     {
+      "file": "0018_player_updates.sql",
+      "test": "packages/db/test/migration-0018.integration.test.ts"
+    },
+    {
       "file": "0019_revoke_unused_definer_grants.sql",
       "test": "packages/db/test/migration-0019.integration.test.ts"
     }

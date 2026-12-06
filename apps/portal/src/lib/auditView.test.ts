@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AUDIT_CATEGORY_LABELS,
   AUDIT_CATEGORY_OPTIONS,
+  AUDIT_CATEGORY_ROWS,
   AUDIT_RESULT_OPTIONS,
   appendOlderAuditPage,
   auditActionLabel,
@@ -84,14 +85,30 @@ describe('audit filters', () => {
     expect(parseAuditResult(undefined)).toBeNull();
   });
 
-  it('offers every category and result once, with a label', () => {
+  it('offers every category whose rows have an organisation, and every result, once, with a label', () => {
     expect(AUDIT_CATEGORY_OPTIONS.map((option) => option.value).sort()).toEqual(
-      [...AUDIT_CATEGORIES].sort(),
+      AUDIT_CATEGORIES.filter(
+        (category) => AUDIT_CATEGORY_ROWS[category] === 'organisation',
+      ).sort(),
     );
     expect(AUDIT_RESULT_OPTIONS.map((option) => option.value)).toEqual([...AUDIT_RESULTS]);
     const labels = AUDIT_CATEGORY_OPTIONS.map((option) => option.label);
     expect(new Set(labels).size).toBe(labels.length);
     expect(labels).toEqual([...labels].sort((a, b) => a.localeCompare(b, 'en-AU')));
+  });
+
+  it("never offers a category whose rows have no organisation: an organisation's log has none (design 14.2)", () => {
+    const none = AUDIT_CATEGORIES.filter((category) => AUDIT_CATEGORY_ROWS[category] === 'none');
+    expect(none).toEqual(['player_release', 'player_channel']);
+    for (const category of none) {
+      for (const fullLog of [true, false]) {
+        expect(auditCategoryOptionsFor(fullLog).map((option) => option.value)).not.toContain(
+          category,
+        );
+        expect(parseAuditCategory(category, fullLog)).toBeNull();
+      }
+      expect(ACTIVITY_CATEGORIES).not.toContain(category);
+    }
   });
 
   it('offers a member without the full log only the activity categories', () => {

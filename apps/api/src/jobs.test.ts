@@ -77,7 +77,7 @@ describe('a change by a job on changeOrg (SCR-34)', () => {
         return { value: 1, audit: VALIDATED };
       }),
     ).rejects.toThrow(
-      'changeOrg: the change recorded media.validate, which the row of display_alerts in JOB_AUDIT (apps/api/src/route-audit.ts) does not state: it states display.offline_alert, display.online_alert.',
+      'changeOrg: the change recorded media.validate, which the row of display_alerts in JOB_AUDIT (apps/api/src/route-audit.ts) does not state: it states display.offline_alert, display.online_alert, player_update.alert.',
     );
     expect(transactions.at(-1)?.at(-1)).toBe('ROLLBACK');
     await expect(

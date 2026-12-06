@@ -81,6 +81,8 @@ const SERVER_VALUE =
   'Holds what the server, the media worker or the identity provider produces (a hash, token, code, key, size, status, sequence number, position or manifest), never a request field that a contract parses; a violation is a bug in that code, a 500.';
 const ROW_STATE =
   'Ties columns of one row together as the server writes them (a pair set together, a status and the fields it needs); no contract parses that combination.';
+const PLAYER_UPDATE =
+  "Holds what TINNOX's staff update tool writes (a product, a channel, a release's sequence, manifest hash and key set version; docs/linux-player-update-design.md section 14.1), or what the alert check stores after it parsed a heartbeat's version string (display_update_alerted_shape): never a request field that a contract parses for a route. The product, sequence and hash rules are those of packages/contracts/src/player-update.ts, which the API's pointer answer is parsed with. A violation is refused to staff by the tool, or is a bug, a 500.";
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
 
@@ -129,6 +131,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.display_delivery.display_delivery_player_state_check': { reason: CLOSED_LIST },
   'public.display_delivery.display_delivery_staging_check': { reason: SERVER_VALUE },
   'public.display_tag.display_tag_scope_fixed': { reason: SERVER_VALUE },
+  'public.display_update.display_update_alerted_pair': { reason: ROW_STATE },
+  'public.display_update.display_update_alerted_shape': { reason: PLAYER_UPDATE },
 
   'public.folder.folder_name_length': { reason: LABEL },
   'public.folder.folder_name_trimmed': { reason: LABEL },
@@ -200,9 +204,18 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.pairing_session.pairing_session_polling_token_hash_check': { reason: SERVER_VALUE },
   'public.pairing_session.pairing_session_status_check': { reason: SERVER_VALUE },
 
+  'public.player_channel.player_channel_keyset_range': { reason: PLAYER_UPDATE },
+  'public.player_channel.player_channel_name_shape': { reason: PLAYER_UPDATE },
+  'public.player_channel.player_channel_product_shape': { reason: PLAYER_UPDATE },
+
   'public.player_registration.player_registration_revocation_pair': { reason: ROW_STATE },
   'public.player_registration.player_registration_revoked_reason_check': { reason: SERVER_VALUE },
   'public.player_registration.player_registration_token_hash_check': { reason: SERVER_VALUE },
+
+  'public.player_release.player_release_keyset_range': { reason: PLAYER_UPDATE },
+  'public.player_release.player_release_manifest_shape': { reason: PLAYER_UPDATE },
+  'public.player_release.player_release_product_shape': { reason: PLAYER_UPDATE },
+  'public.player_release.player_release_sequence_range': { reason: PLAYER_UPDATE },
 
   'public.playlist.playlist_description_length': { reason: LABEL },
   'public.playlist.playlist_name_check': { reason: LABEL },
