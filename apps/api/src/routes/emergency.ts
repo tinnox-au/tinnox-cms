@@ -210,6 +210,13 @@ async function loadDetail(
  * Serialises every trigger of one organisation under one Idempotency-Key until the transaction
  * ends, so exactly one of them makes the message: the sibling of `lockPublishKey`
  * (../publishing.ts), over `emergency_message.idempotency_key`.
+ *
+ * Lock order of the two writes here, for the heartbeat that stores an acknowledgement (step 4,
+ * which takes FOR KEY SHARE on the message and the display through its foreign keys): the
+ * trigger takes this lock, then the organisation's count lock, and after them only the KEY SHARE
+ * locks of its own inserts; the clear takes the message row FOR NO KEY UPDATE (it changes no key
+ * column), which a KEY SHARE does not wait for. Neither locks a display row for update, nor
+ * writes display_delivery, so neither can wait for a heartbeat that waits for it.
  */
 async function lockTriggerKey(tx: OrgTx, key: string): Promise<void> {
   const { rows } = await tx.query<{ in_org: boolean }>(
@@ -294,13 +301,22 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
         await lockTriggerKey(tx, key);
         // Looked up before anything else, so a repeat answers as the first call did: it sends
         // nothing, counts nothing and writes no second audit row.
-        const previous = await tx.query<{ id: string }>(
-          `SELECT id FROM emergency_message
+        const previous = await tx.query<{ id: string; own: boolean }>(
+          `SELECT id, created_by = $2 AS own FROM emergency_message
            WHERE org_id = app_org_id() AND idempotency_key = $1`,
-          [key],
+          [key, session.membershipId],
         );
         const previousId = previous.rows[0]?.id;
         if (previousId !== undefined) {
+          // A repeat is the sender's own. Another member with the same key is not repeating a
+          // request: it is refused, so no trigger attempt of theirs is answered without a row
+          // of their own (a 409 writes none, D3). Decided inside the caller's organisation.
+          if (previous.rows[0]?.own !== true) {
+            throw new HttpError(
+              'conflict',
+              'This Idempotency-Key was already used for another message. Send again with a new one.',
+            );
+          }
           const detail = await loadDetail(tx, ctx, previousId);
           if (detail === null) throw new Error('a message found by its key was not read');
           return { value: accept({ detail, made: false }), audit: unaudited('idempotent_replay') };

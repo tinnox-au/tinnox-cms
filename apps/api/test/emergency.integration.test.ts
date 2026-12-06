@@ -274,6 +274,18 @@ describe('emergency messages: sending, reading and clearing', () => {
     const listed = (await listOf(editor)).active.find((m) => m.id === id);
     expect(listed).toEqual(read.message);
 
+    // A screen paired again: the old player's report no longer counts for it.
+    const again = (await createDisplay(owner, org, 'S6 paired again')).id;
+    await reportV1(t, await pairPlayer(t, owner, again), again);
+    const forSixth = await sent(await trigger(owner, screens(again)));
+    expect(forSixth.screens[0]).toMatchObject({ status: 'player_too_old' });
+    await pairPlayer(t, owner, again);
+    expect((await detailOf(owner, forSixth.message.id)).screens[0]).toMatchObject({
+      status: 'not_reporting',
+      lastReportAt: null,
+    });
+    expect((await clear(owner, forSixth.message.id)).status).toBe(200);
+
     // A report older than the stale limit is "not reporting", whatever it named.
     await asMigratorIn(org.orgId, (client) =>
       client.query(
@@ -402,8 +414,10 @@ describe('emergency messages: sending, reading and clearing', () => {
     expect(again.message.id).toBe(made.message.id);
     expect(again.message.severity).toBe('emergency');
     expect(again.screens.map((row) => row.display.id)).toEqual([first]);
-    // Another member of the organisation with the same key gets the same message.
-    expect((await sent(await trigger(admin, ALL, { key }), 200)).message.id).toBe(made.message.id);
+    // Another member with the same key is not repeating that request: refused, nothing sent.
+    const borrowed = await trigger(admin, ALL, { key });
+    expect(borrowed.status).toBe(409);
+    expect(((await borrowed.json()) as { error: { code: string } }).error.code).toBe('conflict');
     expect((await emergencyAudit(owner)).length).toBe(auditBefore + 1);
 
     const together = randomUUID();
