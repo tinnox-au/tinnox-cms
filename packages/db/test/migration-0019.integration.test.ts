@@ -167,9 +167,9 @@ describe('migration 0019 on a database that already holds organisations, members
   });
 
   it('refuses the definer what it gave up', async () => {
-    expect(
-      await pgCode(asDefinerRows('SELECT invited_by FROM public.member_invite LIMIT 1')),
-    ).toBe(PG.insufficientPrivilege);
+    expect(await pgCode(asDefinerRows('SELECT invited_by FROM public.member_invite LIMIT 1'))).toBe(
+      PG.insufficientPrivilege,
+    );
     expect(
       await pgCode(asDefinerRows('UPDATE public.login_state SET expires_at = expires_at')),
     ).toBe(PG.insufficientPrivilege);
