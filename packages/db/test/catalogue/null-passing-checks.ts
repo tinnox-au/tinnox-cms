@@ -156,6 +156,11 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     ['player_state'],
     'NULL until the player has reported.',
   ),
+  'public.display_delivery.display_delivery_reported_schema_version_range': optional(
+    'CHECK ((reported_schema_version >= 1))',
+    ['reported_schema_version'],
+    'NULL until a report is stored by an API that writes the version (0020); display_delivery_reported_emergency_needs_v2, written IS TRUE, refuses a message named without one.',
+  ),
   'public.display_delivery.display_delivery_staging_check': optional(
     'CHECK ((pg_column_size(staging) <= 2048))',
     ['staging'],

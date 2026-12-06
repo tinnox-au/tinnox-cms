@@ -81,6 +81,10 @@
     {
       "file": "0019_revoke_unused_definer_grants.sql",
       "test": "packages/db/test/migration-0019.integration.test.ts"
+    },
+    {
+      "file": "0020_emergency_messages.sql",
+      "test": "packages/db/test/migration-0020.integration.test.ts"
     }
   ]
 }

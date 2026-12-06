@@ -970,7 +970,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/audit-debt-guard.ts:143",
+      "source": "packages/db/src/audit-debt-guard.ts:145",
       "controls": [
         "B11"
       ],

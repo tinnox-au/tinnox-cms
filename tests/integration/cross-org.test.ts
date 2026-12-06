@@ -1542,6 +1542,34 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
+    // No route writes the emergency tables yet (0020 is step 2 of CMS-14): one message in each
+    // organisation with a target and an acknowledgement, written as the migrator. Steps 3 and 4
+    // replace this with the trigger route and a version 2 heartbeat.
+    for (const [org, world] of [
+      [orgA, a],
+      [orgB, b],
+    ] as const) {
+      await asMigratorIn(org.orgId, async (migrator) => {
+        const sent = await migrator.query<{ id: string }>(
+          `INSERT INTO emergency_message
+             (org_id, severity, heading, body, scope, created_by, expires_at, idempotency_key)
+           SELECT m.org_id, 'notice', 'Cross-org', '', 'screens', m.id,
+                  now() + interval '1 hour', 'cross-org-' || m.org_id::text
+           FROM membership m WHERE m.org_id = $1::uuid ORDER BY m.created_at LIMIT 1
+           ON CONFLICT (org_id, idempotency_key) DO UPDATE SET heading = EXCLUDED.heading
+           RETURNING id`,
+          [org.orgId],
+        );
+        const emergencyId = sent.rows[0]?.id;
+        for (const table of ['emergency_target', 'emergency_delivery']) {
+          await migrator.query(
+            `INSERT INTO ${table} (emergency_id, display_id, org_id) VALUES ($1, $2, $3)
+             ON CONFLICT (emergency_id, display_id) DO NOTHING`,
+            [emergencyId, world.displayId, org.orgId],
+          );
+        }
+      });
+    }
     const client = await appClient('asks the database what the runtime role can read');
     try {
       const role = await client.query<{ current_user: string; bypass: boolean; super: boolean }>(
