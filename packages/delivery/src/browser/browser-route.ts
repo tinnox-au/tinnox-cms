@@ -2,7 +2,9 @@ import {
   ABSOLUTE,
   CapabilityProfileSchema,
   DEFAULT_LIMITS,
+  HEARTBEAT_SCHEMA_VERSION_V2,
   HeartbeatV1Schema,
+  HeartbeatV2Schema,
   manifestEtag,
   type CapabilityProfile,
   type Manifest,
@@ -23,6 +25,16 @@ export interface BrowserRouteOptions {
   readonly maxItems?: number;
   readonly maxVideoWidthPx?: number;
   readonly maxVideoHeightPx?: number;
+}
+
+function saysVersion2(report: unknown): boolean {
+  return (
+    typeof report === 'object' &&
+    report !== null &&
+    Object.hasOwn(report, 'schemaVersion') &&
+    'schemaVersion' in report &&
+    report.schemaVersion === HEARTBEAT_SCHEMA_VERSION_V2
+  );
 }
 
 /**
@@ -65,7 +77,12 @@ export function createBrowserRoute(
       return { kind: 'pull', etag: manifestEtag(manifest.publicationId), manifest };
     },
     normalizeStatus(report: unknown): NormalizeStatusResult {
-      const parsed = HeartbeatV1Schema.safeParse(report);
+      // Version 2 is read only from a body that says it is version 2. Everything else, a body
+      // with no version or an unknown one included, is read as version 1 and gets the answer it
+      // always got: an old player sees no change, not even in the text of a refusal.
+      const parsed = saysVersion2(report)
+        ? HeartbeatV2Schema.safeParse(report)
+        : HeartbeatV1Schema.safeParse(report);
       if (!parsed.success) {
         const first = parsed.error.issues[0];
         return {

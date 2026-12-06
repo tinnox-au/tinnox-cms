@@ -99,11 +99,6 @@ None.
 | CMS-26 | 25 Nov | Ruleset on main: no force push or deletion, merge or squash only, pull requests and the three CI jobs required (poteto D12, D14); Michael creates it | - |
 | CMS-30 | 24 Nov | Poteto pyramid refactor, group B: the database API (steps 13 to 22 of the adoption plan), built locally first | #39 |
 | CMS-28 | 23 Nov | Poteto pyramid refactor, rest of group A: steps 3, 4, 6, 6a, 11, 12 and 12a to 12c of the adoption plan | #37 |
-| CMS-24 | 22 Nov | Poteto pyramid refactor, group A: guardrails that land with their fixes (document, test, migration, import and lint checks) | #36 |
-| CMS-23 | 22 Nov | Poteto pyramid adoption plan: rule and finding inventory, enforcement design per layer, ordered PR-sized steps (plan only, no code) | #36 |
-| CMS-22 | 22 Nov | Keyboard focus after cancelling an invite lands on the first row; reuse useRowFocusReturn as the Alerts page does (EAX-14) | #34 |
-| CMS-21 | 22 Nov | Text app line fit fails on Linux fonts in e2e 07-apps-player (EAU-03): run it on ubuntu-24.04 and fix the fitter or the check | #34 |
-| CMS-15 | 22 Nov | E-mail alerts when a screen stops reporting (stage C) | #34 |
 
 ## Parked
 
@@ -156,11 +151,13 @@ from: CMS-1
 - 6 Dec: Design decided by Michael 6 Dec (DEC-40): Admins and Owners send; heartbeat version 2; PR 110 updated, not merged; build not started
 - 6 Dec: step 1 contracts: PR 111
 - 6 Dec: Design merged (PR 110, DEC-40 decided). Step 1 contracts in PR 111; steps 2 (migration) and 5 (player) started from its branch.
-
-### CMS-15
-
-**Evidence**
-Merged 22 Nov after the round 8 fixes; CI green incl. the Linux end-to-end job
+- 6 Dec: step 2 migration: PR 112
+- 6 Dec: step 5 player: PR 113
+- 6 Dec: step 4 device API: PR 114
+- 6 Dec: Delegated call, 6 Dec (Michael asleep, to review): step 4 (PR 114) accepts a player's acknowledgement only up to 10 minutes after a message ended, so a credential cannot record itself against old messages. Refines DEC-40; in the protocol document.
+- 7 Dec: step 3 operator API: PR 115
+- 7 Dec: Delegated calls, 7 Dec (to review): step 3 (PR 115) answers a sender's repeated request with the first message, refuses another member reusing its key (409), and audits a limit refusal as denied. New residual RES-119 (no second person or fresh sign-in to send) needs Michael's acceptance.
+- 7 Dec: step 6 portal: PR 116
 
 ### CMS-18
 from: CMS-3
@@ -171,32 +168,6 @@ from: CMS-13
 **Notes**
 - 19 Nov: Needs the production sign-in service (A3), an e-mail service and a payment provider. Reverses DEC-27 (no self-serve sign-up in release 1) for a later release. See DEC-35.
 - 19 Nov: Placeholder only (Michael, 19 Nov: no clear info yet). Unknown: pricing and plans, payment provider, trial or not, what a new sign-up gets.
-
-### CMS-21
-from: CMS-15
-
-**Evidence**
-Text app check fixed in PR 34; passed in the Linux end-to-end job
-
-### CMS-22
-from: CMS-15
-
-**Evidence**
-Invite cancel focus fixed in PR 34 with a component test
-
-### CMS-23
-
-**Evidence**
-Plan, its 26 decisions (DEC-38) and the as-built record merged with the first steps
-
-### CMS-24
-from: CMS-23
-
-**Notes**
-- 22 Nov: 22 Nov: steps 1, 2, 5, 5a, 7, 8, 9 and 10 are built on branch refactor/poteto-pyramid-guardrails and reviewed; every suite and the browser suite pass locally. Not pushed, no PR, no CI run. Left: steps 3, 4, 6, 6a, 11, 12, 12a to 12c.
-
-**Evidence**
-Merged; the quality, integration and secrets jobs passed on the pull request and the browser suite passed locally on 22 Nov
 
 ### CMS-25
 from: CMS-23
@@ -333,6 +304,7 @@ from: CMS-4
 - 3 Dec: Plan: docs/linux-player-build-plan.md. Done: CMS-49 to CMS-53. In progress: CMS-54. To do: CMS-58, CMS-59, CMS-48. Decisions: CMS-55, CMS-56, CMS-57. Hardware: CMS-44.
 - 4 Dec: Handover for the rest of the initial phase: docs/linux-player-initial-phase-handover.md
 - 6 Dec: From CMS-14, 6 Dec: emergency messages take heartbeat version 2 and ship first; the phase 4 device telemetry becomes heartbeat version 3. No supervisor or image change is needed; please add no alive phase for it.
+- 7 Dec: 7 Dec, seen from CMS-14 CI: apps/player-supervisor/src/launcher/launcher.test.ts has a flaky timing test that failed the quality job on PR 113 (which does not touch it) and passed on rerun; reported as also failing on main at times.
 
 ### CMS-43
 

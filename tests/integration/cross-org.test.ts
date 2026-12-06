@@ -1601,9 +1601,9 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
-    // Each organisation's world has a message with a target, sent through the trigger route. No
-    // route writes an acknowledgement yet (the version 2 heartbeat is step 4 of CMS-14), so that
-    // row is written as the migrator; step 4 replaces it with a version 2 heartbeat.
+    // Each organisation's world has a message with a target, sent through the trigger route. Its
+    // acknowledgement row is written as the migrator: only the rows matter to this test, not the
+    // version 2 heartbeat that stores them (apps/api/test/emergency-heartbeat.integration.test.ts).
     for (const [org, world] of [
       [orgA, a],
       [orgB, b],
