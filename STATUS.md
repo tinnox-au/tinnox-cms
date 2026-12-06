@@ -153,6 +153,7 @@ from: CMS-1
 
 **Notes**
 - 6 Dec: Design written (docs/portal-v2/stage-c-emergency.md, PROPOSED), PR 110, not merged; seven decisions A to G wait for Michael (section 12); build has not started
+- 6 Dec: Michael, 6 Dec: decision A is option b (Admin and Owner only); B to G as recommended: text only, expiry required with a 24 hour maximum, heartbeat reply now and push with CMS-38, shows outside working hours, no stored message on restart, no staff trigger. Build started.
 
 ### CMS-15
 
