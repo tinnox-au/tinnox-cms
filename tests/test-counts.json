@@ -20,7 +20,8 @@
     "16-screen-delete.spec.ts": 4,
     "17-rendering-properties.spec.ts": 9,
     "18-device-player.spec.ts": 2,
-    "19-emergency-portal.spec.ts": 3
+    "19-emergency-portal.spec.ts": 3,
+    "20-emergency-journey.spec.ts": 11
   },
   "layout": {
     "09-review-round-2.spec.ts": 10,
