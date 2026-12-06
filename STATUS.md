@@ -329,6 +329,9 @@ from: CMS-4
 due: 19 Dec 2026
 from: CMS-32
 
+**Notes**
+- 6 Dec: The nightlies of 4 and 5 Dec each failed one job (FCU-02 renderer bug, B5 helper race), so the run of green nights starts again from the first nightly after #99 and #100 (merged 6 Dec). The due date of 19 Dec can no longer be met by that count.
+
 ### CMS-46
 from: CMS-33
 
