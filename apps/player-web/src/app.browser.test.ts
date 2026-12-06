@@ -375,23 +375,30 @@ describe('PlayerApp clock (OFF-06)', () => {
       letThrough = resolve;
     });
     const heartbeats: string[] = [];
-    vi.stubGlobal('fetch', async (input: RequestInfo | URL): Promise<Response> => {
-      const url = String(input instanceof Request ? input.url : input);
-      if (url.endsWith('/player/heartbeat')) {
-        await online;
-        const serverTime = new Date(TRUE_TIME).toISOString();
-        heartbeats.push(serverTime);
-        return Response.json({
-          accepted: true,
-          ignoredReason: null,
-          desiredPublicationId: manifest.publicationId,
-          serverTime,
-          nextHeartbeatInMs: 1_000,
-        });
-      }
-      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
-      return new Response(null, { status: 404 });
-    });
+    vi.stubGlobal(
+      'fetch',
+      async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = String(input instanceof Request ? input.url : input);
+        if (url.endsWith('/player/heartbeat')) {
+          await online;
+          const serverTime = new Date(TRUE_TIME).toISOString();
+          heartbeats.push(serverTime);
+          // A server with heartbeat version 2 answers in the version it was asked in.
+          const asked = (JSON.parse(init?.body as string) as { schemaVersion: number })
+            .schemaVersion;
+          return Response.json({
+            accepted: true,
+            ignoredReason: null,
+            desiredPublicationId: manifest.publicationId,
+            serverTime,
+            nextHeartbeatInMs: 1_000,
+            ...(asked === 2 ? { emergency: null } : {}),
+          });
+        }
+        if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+        return new Response(null, { status: 404 });
+      },
+    );
 
     const platform = fakePlatform({
       retryMs: null,
@@ -473,4 +480,200 @@ describe('PlayerApp clock (OFF-06)', () => {
       vi.useRealTimers();
     }
   });
+});
+
+describe('PlayerApp emergency messages (CMS-14)', () => {
+  const MESSAGE = {
+    id: '0b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a61',
+    severity: 'emergency',
+    content: { type: 'text', heading: 'Evacuate the building', body: 'Use the nearest exit.' },
+    remainingMs: 60_000,
+  } as const;
+
+  interface Report {
+    readonly schemaVersion: number;
+    readonly emergency?: { id: string } | null;
+    readonly errors: { message: string }[];
+  }
+
+  /** A server with heartbeat version 2 (or, with `refuseV2`, without), and what it was told. */
+  function server() {
+    const s = {
+      message: null as object | null,
+      refuseV2: false,
+      down: false,
+      revoked: false,
+      malformed: false,
+      reports: [] as Report[],
+    };
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (s.revoked) return new Response(null, { status: 401 });
+      if (s.down) throw new TypeError('Failed to fetch');
+      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      if (!url.endsWith('/player/heartbeat')) return new Response(null, { status: 404 });
+      const report = JSON.parse(init?.body as string) as Report;
+      s.reports.push(report);
+      if (s.refuseV2 && report.schemaVersion === 2)
+        return Response.json({ error: { code: 'validation_failed' } }, { status: 400 });
+      const reply = {
+        accepted: true,
+        ignoredReason: null,
+        desiredPublicationId: null,
+        serverTime: new Date().toISOString(),
+        nextHeartbeatInMs: 1_000,
+      };
+      if (report.schemaVersion !== 2) return Response.json(reply);
+      if (s.malformed)
+        return Response.json({ ...reply, emergency: { ...MESSAGE, remainingMs: -5 } });
+      return Response.json({ ...reply, emergency: s.message });
+    });
+    return s;
+  }
+
+  /** A paired player playing one long item, and the elements a viewer would look at. */
+  async function playing(state = new MemoryStateStore()) {
+    state.active ??= {
+      manifest: makeManifestV3([makeAppItem(3_600_000)]),
+      activatedAt: '2026-11-14T02:00:00.000Z',
+    };
+    const platform = fakePlatform({
+      retryMs: null,
+      opens: [() => Promise.resolve(state)],
+      assets: new MemoryAssetStore(),
+    });
+    const { app } = mount(platform);
+    await app.boot();
+    await vi.waitFor(() => expect(app.phase).toBe('playing'), { timeout: 8_000 });
+    const content = document.querySelector('[data-testid="content"]');
+    await vi.waitFor(() => expect(content?.firstElementChild).not.toBeNull());
+    const overlay = (): HTMLElement => document.getElementById('emergency')!;
+    const shown = (): boolean => !overlay().hidden && overlay().textContent.includes('Evacuate');
+    return { app, platform, state, item: content!.firstElementChild!, overlay, shown };
+  }
+
+  it('shows the named message over the content, reports it, and takes it down without touching playback', async () => {
+    const s = server();
+    const { app, platform, item, overlay, shown } = await playing();
+    const stage = document.getElementById('stage')!;
+    expect(overlay().previousElementSibling?.id).toBe('screen');
+    expect(overlay().hidden).toBe(true);
+
+    s.message = MESSAGE;
+    await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(s.reports.at(-1)?.emergency).toEqual({ id: MESSAGE.id }), {
+      timeout: 5_000,
+    });
+    // On top of the content: what a viewer sees in the middle of the screen is the message.
+    const top = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    expect(overlay().contains(top)).toBe(true);
+    // Not a phase: the page and the device's alive report say what they said before.
+    expect(app.phase).toBe('playing');
+    expect(platform.alive()).toBe('playing');
+    expect(item.isConnected).toBe(true);
+    expect(stage.contains(item)).toBe(true);
+
+    s.message = null;
+    await vi.waitFor(() => expect(overlay().hidden).toBe(true), { timeout: 5_000 });
+    await vi.waitFor(() => expect(s.reports.at(-1)?.emergency).toBeNull(), { timeout: 5_000 });
+    // The same item, never stopped or drawn again: exactly what was on screen before.
+    expect(item.isConnected).toBe(true);
+    expect(document.querySelector('[data-testid="content"]')?.firstElementChild).toBe(item);
+    expect(app.phase).toBe('playing');
+    expect(s.reports.every((r) => r.schemaVersion === 2)).toBe(true);
+    await app.reset();
+  }, 30_000);
+
+  it('new player, old server: falls back to version 1 once, says so in diagnostics (not as a delivery error), and shows no message', async () => {
+    const s = server();
+    s.refuseV2 = true;
+    s.message = MESSAGE;
+    const { app } = await playing();
+    await vi.waitFor(() => expect(s.reports.length).toBeGreaterThanOrEqual(4), { timeout: 8_000 });
+    expect(s.reports.filter((r) => r.schemaVersion === 2)).toHaveLength(1);
+    expect(s.reports[0]?.schemaVersion).toBe(2);
+    expect(s.reports.slice(1).every((r) => r.schemaVersion === 1 && !('emergency' in r))).toBe(
+      true,
+    );
+    expect(s.reports.every((r) => r.errors.length === 0)).toBe(true);
+    const diagnostics = document.getElementById('diagnostics')!;
+    diagnostics.hidden = true;
+    app.toggleDiagnostics();
+    const row = (label: string): string | null | undefined =>
+      [...diagnostics.querySelectorAll('dt')].find((dt) => dt.textContent === label)
+        ?.nextElementSibling?.textContent;
+    await vi.waitFor(() => expect(row('Heartbeat version')).toContain('refused version 2'));
+    app.closeDiagnostics();
+    expect(document.getElementById('emergency')?.hidden).toBe(true);
+    expect(app.phase).toBe('playing');
+    await app.reset();
+  }, 30_000);
+
+  it('keeps the message while the server cannot be reached or answers nonsense, until its countdown ends', async () => {
+    const s = server();
+    const { app, shown, overlay } = await playing();
+    s.message = { ...MESSAGE, remainingMs: 4_000 };
+    await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5_000 });
+    // A reply that breaks the contract is a failed send: no crash, nothing blanked.
+    s.malformed = true;
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    expect(shown()).toBe(true);
+    s.down = true;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(shown()).toBe(true);
+    expect(app.phase).toBe('playing');
+    // At most 4 s after the last reply's heartbeat was sent, on the player's own timer.
+    await vi.waitFor(() => expect(overlay().hidden).toBe(true), { timeout: 5_000 });
+    expect(app.phase).toBe('playing');
+    s.down = false;
+    s.malformed = false;
+    s.message = null;
+    await app.reset();
+  }, 30_000);
+
+  it('leaves a message on screen to its countdown when the server stops speaking version 2', async () => {
+    const s = server();
+    const { app, shown, overlay } = await playing();
+    s.message = { ...MESSAGE, remainingMs: 4_000 };
+    await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5_000 });
+    // The API is rolled back: version 2 is refused, version 1 answered (and names nothing).
+    s.refuseV2 = true;
+    await vi.waitFor(() => expect(s.reports.at(-1)?.schemaVersion).toBe(1), { timeout: 5_000 });
+    expect(shown()).toBe(true);
+    await vi.waitFor(() => expect(overlay().hidden).toBe(true), { timeout: 6_000 });
+    expect(app.phase).toBe('playing');
+    s.message = null;
+    await app.reset();
+  }, 30_000);
+
+  it('takes the message down when the server revokes the player', async () => {
+    const s = server();
+    const { app, shown, overlay } = await playing();
+    s.message = MESSAGE;
+    await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5_000 });
+    s.revoked = true;
+    await vi.waitFor(() => expect(app.phase).toBe('revoked'), { timeout: 8_000 });
+    expect(overlay().hidden).toBe(true);
+  }, 30_000);
+
+  it('after a restart shows no message until a reply names one, even with one current before', async () => {
+    const s = server();
+    const state = new MemoryStateStore();
+    const first = await playing(state);
+    s.message = MESSAGE;
+    await vi.waitFor(() => expect(first.shown()).toBe(true), { timeout: 5_000 });
+    // The page goes (a reload, a power cut) and comes back while the network is down. The
+    // fake platform's wipe keeps the store, so the next page starts from the same state.
+    s.down = true;
+    await first.app.reset();
+    document.body.replaceChildren();
+    const second = await playing(state);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect(second.overlay().hidden).toBe(true);
+    // The network is back and the server still names it: it shows again.
+    s.down = false;
+    await vi.waitFor(() => expect(second.shown()).toBe(true), { timeout: 5_000 });
+    s.message = null;
+    await second.app.reset();
+  }, 30_000);
 });

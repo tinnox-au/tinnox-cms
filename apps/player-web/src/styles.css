@@ -136,6 +136,34 @@ body {
   display: none;
 }
 
+/*
+ * The emergency message (CMS-14, ui/emergency-layer.ts): after #screen in the document, so it
+ * covers the stage and the slates; #diagnostics stays above it. Black around the content
+ * rectangle; the message itself is drawn by @tinnox/app-render.
+ */
+#emergency {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: #000;
+  cursor: none;
+}
+
+#emergency[hidden] {
+  display: none;
+}
+
+.emergency-frame {
+  position: absolute;
+  overflow: hidden;
+  transform-origin: 0 0;
+}
+
+.emergency-box {
+  position: absolute;
+  overflow: hidden;
+}
+
 .card {
   margin: auto;
   max-width: 90vw;

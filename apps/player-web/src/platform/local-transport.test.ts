@@ -667,7 +667,7 @@ describe('the version string', () => {
     );
   });
 
-  it('keeps the result exactly while the whole string fits: with 0.5.0, 9 and 8 digits, not 9 and 9', () => {
+  it('keeps the result exactly while the whole string fits: with 0.6.0, 9 and 8 digits, not 9 and 9', () => {
     const base = `player-device/${PLAYER_RELEASE}`;
     for (let release = 1; release <= 15; release += 1) {
       for (const result of [release - 1, release, release + 1].filter((d) => d >= 1 && d <= 15)) {
@@ -686,10 +686,10 @@ describe('the version string', () => {
         ).toBe(expected);
       }
     }
-    // The figures for today's release: `player-device/0.5.0 r999999999 f99999999` is 40
+    // The figures for today's release: `player-device/0.6.0 r999999999 f99999999` is 40
     // characters; a ninth digit in the result makes 41, and the result is left out.
-    expect(`player-device/0.5.0 r${'9'.repeat(9)} f${'9'.repeat(8)}`).toHaveLength(40);
-    expect(`player-device/0.5.0 r${'9'.repeat(9)} f${'9'.repeat(9)}`).toHaveLength(41);
+    expect(`player-device/0.6.0 r${'9'.repeat(9)} f${'9'.repeat(8)}`).toHaveLength(40);
+    expect(`player-device/0.6.0 r${'9'.repeat(9)} f${'9'.repeat(9)}`).toHaveLength(41);
   });
 });
 

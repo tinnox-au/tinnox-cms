@@ -187,7 +187,8 @@ export type HeartbeatV1 = z.infer<typeof HeartbeatV1Schema>;
  * `POST /player/heartbeat`, version 2 (CMS-14): version 1 and `emergency`, the message on the
  * screen at the moment of sending, or null. A server answers in the version it was asked in
  * (`HeartbeatResponseV2Schema`); a server without version 2 refuses it with 400, and the player
- * then sends version 1 until its next start (docs/player-protocol-v1.md section 8).
+ * then sends version 1, asking in version 2 again once an hour (docs/player-protocol-v1.md
+ * section 8).
  */
 export const HeartbeatV2Schema = z
   .object({
