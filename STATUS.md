@@ -52,7 +52,6 @@ None.
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | Michael 3 Dec | - | 3 Dec |
 | CMS-68 | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | Michael 6 Dec | - | 6 Dec |
-| CMS-69 | Player release file host for the test site (U4): S3 in Sydney behind CloudFront on a TINNOX hostname, upload steps, Range checked | Michael 6 Dec | - | 6 Dec |
 
 ## In progress
 
@@ -75,6 +74,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-69 | 6 Dec | Test file host live: https://player-releases.test.tinnox-one.com.au (S3 Sydney + CloudFront), release 2 and key set 1 published, Range 206 checked | #104 |
 | CMS-66 | 6 Dec | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | #105 |
 | CMS-65 | 6 Dec | Nightly e2e failures fixed: QR caption no longer drawn over the code (FCU-02, #99); pairing journey helper no longer races the playlist read (B5) | #100 |
 | CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
