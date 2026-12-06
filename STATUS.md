@@ -159,6 +159,7 @@ from: CMS-1
 - 6 Dec: step 2 migration: PR 112
 - 6 Dec: step 5 player: PR 113
 - 6 Dec: step 4 device API: PR 114
+- 6 Dec: Delegated call, 6 Dec (Michael asleep, to review): step 4 (PR 114) accepts a player's acknowledgement only up to 10 minutes after a message ended, so a credential cannot record itself against old messages. Refines DEC-40; in the protocol document.
 
 ### CMS-15
 
