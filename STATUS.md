@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 70
+next_id: 71
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 | CMS-66 | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | Michael 6 Dec | - | 6 Dec |
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | Michael 6 Dec | - | 6 Dec |
 | CMS-29 | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | Michael 6 Dec | - | 6 Dec |
+| CMS-70 | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | Michael 6 Dec | - | 6 Dec |
 
 ## In review
 
