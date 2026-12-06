@@ -21,7 +21,8 @@ release ran on 25 November, from the Deploy workflow, and succeeded at the first
 four images pushed, sixteen migrations applied on RDS, three containers healthy, and both
 host names answer over https with Let's Encrypt certificates. The organisation "TINNOX Internal" and its first Owner exist (created with
 `provision.sh` on 25 November); the Owner has signed in. `release-files.yml` was written on
-6 December (board card CMS-69) and its stack is not created yet. Section 9 lists what is unverified pending runtime.
+6 December (board card CMS-69); its stack `tinnox-cms-test-release-files` was created the
+same day, and `https://player-releases.test.tinnox-one.com.au` serves release 2 and key set 1. Section 9 lists what is unverified pending runtime.
 
 ## 1. The account
 
@@ -272,9 +273,11 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
 
    Expected: 200 with no `content-encoding`; 206 with
    `content-range: bytes 0-99/<the file's size>`; 403 (http refused); 403 (the bucket is
-   not public); and 404 for every path of the loop (a listing would be a 200). Range
-   answers, and what CloudFront and S3 make of the dot paths, are unverified until this
-   runs.
+   not public); and 404 for every path of the loop (a listing would be a 200), except
+   `/..`, which CloudFront refuses with 400 before the function runs (no listing either).
+   Seen so on 6 December 2026 for the test host, with release 2: every line as expected,
+   `content-range: bytes 0-99/1041308`, a downloaded file's SHA-256 equal to its name, and
+   no `content-encoding` with `Accept-Encoding: gzip, br`.
 6. **The host name in the builds.** The `FileHost` output
    (`https://player-releases.test.tinnox-one.com.au`) is the file host to give every build
    for this environment: `--file-host` of `npm run player-release -- build`,
@@ -624,14 +627,14 @@ What stays behind on purpose, and keeps costing until removed by hand:
   appears under the by-id name the set-up waits for; the set-up's report reaches the
   stack; and `EngineVersion: '17'` is accepted (it gave 17.9).
 - The organisation's resource control policy was not read.
-- `release-files.yml` has not been created, and `cfn-lint` has not been run on it. Not
-  seen: that the region policy allows ACM in us-east-1 and the CloudFront function; that
-  the origin access control with `s3:ListBucket` gives 404 for a missing file; that
-  CloudFront answers `Range` with 206 and the right `Content-Range`, and HEAD; that the
-  function's 404 covers the root and the dot paths; and `--no-overwrite` in CloudShell's
-  AWS CLI, whether it reports a skipped file and whether it sends a file's bytes before
-  S3 refuses them. The checks of steps 4 and 5 of "The release file host" (section 3)
-  show all but the first.
+- `release-files.yml`: created for the test site on 6 December 2026 (validated by
+  CloudFormation; `cfn-lint` still not run). Seen then: the region policy allowed ACM in
+  us-east-1 and the CloudFront function; a missing file answers 404; `Range` gives 206
+  with the right `Content-Range`; the root, `//`, `%2F`, `?list-type=2` and the dot paths
+  give 404 (`/..` 400). Not seen: `--no-overwrite` skipping a path the bucket holds (the
+  first publish went to an empty bucket, with AWS CLI 2.43.3 from Homebrew on a Mac, whose
+  help lists the flag), whether it sends a file's bytes before S3 refuses them, and
+  CloudShell's copy of the CLI.
 - What the server looks like from inside: nobody has opened a session on it yet. The
   set-up checks the mount, Docker and Compose before it reports success, and it did.
 - That a metadata hop limit of 1 keeps containers from the server's credentials.

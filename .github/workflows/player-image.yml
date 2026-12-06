@@ -22,8 +22,8 @@
 #   image only when the variable PLAYER_IMAGE_TEST_PUBKEY of the deployment environment
 #   player-image-release holds one SSH public key line, the key that may log in to it. A public
 #   key is not a secret; which key it is, and whether a test image is built at all, is the
-#   owner's choice. Once the owner has set the environment's required reviewer (README section
-#   12.2; until then GitHub creates it unprotected and nothing waits), the build waits there for
+#   owner's choice. The environment has the owner as required reviewer, which administrators
+#   may not bypass (README section 12.2, applied 6 December 2026), so the build waits there for
 #   that approval. It refuses a commit that is not on main. A second job, the only one with a
 #   write permission, creates a draft release with gh and the job's own token; the owner
 #   publishes it after checking it and booting the image (T3). The build job runs privileged
@@ -111,9 +111,9 @@ jobs:
     if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/player-image-v') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
-    # Once the environment has its required reviewer (README section 12.2), the owner approves
+    # The environment has its required reviewer (README section 12.2), so the owner approves
     # the run here before anything of the tag runs, and the test key, a variable of this
-    # environment, is used only after that approval. Until then nothing waits.
+    # environment, is used only after that approval.
     environment: player-image-release
     permissions:
       contents: read
