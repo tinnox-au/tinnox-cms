@@ -439,3 +439,4 @@ from: CMS-59
 
 **Notes**
 - 6 Dec: SSO design note written (docs/sso-design.md, PROPOSED), PR 106. Michael decides before the production pool (CMS-37): e-mail attribute Required true or false in identity.yml line 74, fixed at creation; recommended false, after a half-day scratch-pool trial (note section 9)
+- 6 Dec: SSO design note merged (PR 106, PROPOSED). Open for Michael before the production pool (CMS-37): e-mail attribute Required true or false (note recommends false after a scratch-pool trial). Code part is PR 108.
