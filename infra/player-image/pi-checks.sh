@@ -18,7 +18,9 @@
 #     both, as the supervisor's user in the unit's own mount namespace; and tries to make a file
 #     in /data/tinnox and in /etc, which must fail (one that got made is removed);
 #   - check 7 sends one request to the API as the supervisor's user, and one to the router's port
-#     80, which the firewall must drop: the drop counter of the chain supervisor_out rises;
+#     80, which the firewall must drop: the drop counter of the chain supervisor_out rises; the
+#     counter after it goes in /run/tinnox-pi-checks.router-drops, so that a later run on the same
+#     boot does not count those drops as the supervisor's;
 #   - checks 4 and 5, run last, stop and start tinnox-supervisor.service and then kill the
 #     launcher: the screen shows the browser's waiting page for some seconds each time; the
 #     pairing, the state and the media stay. The service is started again if the script ends
@@ -201,13 +203,24 @@ if [ -z "$off" ]; then pass "7 the updater is not off"; else fail "7 the updater
 bpf=$(journal | grep -iE 'bpf|not supported' | tail -n 2 || true)
 if [ -z "$bpf" ]; then pass "7 systemd applied the unit's filters (no bpf or not-supported line)"; else fail "7 systemd applied the unit's filters" "$(printf '%s' "$bpf" | cut -c1-300)"; fi
 dropped() { nft list chain inet tinnox supervisor_out 2> /dev/null | sed -n 's/.*counter packets \([0-9]*\) bytes [0-9]* drop.*/\1/p' | head -n 1; }
+# The drops of this script's own request to the router (below), as an earlier run on this boot
+# left them: the counter it read right after that request, kept in /run, which a restart empties.
+# A counter below it means the firewall was loaded again since, and its count started from zero.
+own_drops=/run/tinnox-pi-checks.router-drops
 before=$(dropped)
-if [ "$before" = 0 ]; then
-  pass "7 the firewall has dropped nothing the supervisor's user sent"
-elif [ -z "$before" ]; then
+ours=$(cat "$own_drops" 2> /dev/null || true)
+case $ours in '' | *[!0-9]*) ours=0 ;; esac
+if [ -n "$before" ] && [ "$before" -lt "$ours" ]; then ours=0; fi
+if [ -z "$before" ]; then
   fail "7 the firewall has dropped nothing the supervisor's user sent" "no chain supervisor_out with a counted drop: the firewall is not loaded as reviewed"
+elif [ "$before" = "$ours" ]; then
+  if [ "$ours" = 0 ]; then
+    pass "7 the firewall has dropped nothing the supervisor's user sent"
+  else
+    pass "7 the firewall has dropped nothing the supervisor's user sent but an earlier run's request to the router ($ours packets)"
+  fi
 else
-  fail "7 the firewall has dropped nothing the supervisor's user sent" "$before packets dropped since the firewall was loaded (an earlier full run of this script on this boot drops about five: its request to the router, resent until it gives up; restart the device before running it again)"
+  fail "7 the firewall has dropped nothing the supervisor's user sent" "$((before - ours)) packets dropped since the firewall was loaded, besides the $ours of an earlier run's request to the router"
 fi
 rc=0
 as_supervisor wget -q -T 10 -t 1 -O /dev/null "$api/" 2> /dev/null || rc=$?
@@ -231,6 +244,7 @@ else
   rc=0
   as_supervisor wget -q -T 5 -t 1 -O /dev/null "http://$gateway/" 2> /dev/null || rc=$?
   after=$(dropped)
+  case $after in '' | *[!0-9]*) ;; *) printf '%s\n' "$after" > "$own_drops" ;; esac
   if [ "$rc" != 0 ] && [ "$rc" != 8 ] && [ "${after:-0}" -gt "$before" ]; then
     pass "7 the firewall drops a request of the supervisor's user to the router's port 80"
   else
