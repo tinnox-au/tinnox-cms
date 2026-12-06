@@ -184,8 +184,16 @@ parameter is then deleted by hand. On the server the master password is a file i
 (memory) for psql, never an environment variable.
 
 **A release** is started from GitHub: Actions, Deploy, Run workflow, on `main`
-(`.github/workflows/deploy.yml`). A reviewer of the deployment environment `test` approves
-it. The job builds four images for the commit (API, web, media worker and the release
+(`.github/workflows/deploy.yml`). First its `ci-guard` job (`scripts/deploy-guard.ts`,
+CMS-66) refuses the run unless the code has passed CI: it takes the newest commit on
+`main`, at the commit being released, that changed more than `STATUS.md` (board pushes
+skip CI); the commit being released may differ from it in `STATUS.md` only; and every run
+of `ci.yml` (by path, not name) on `main` for that code, from a push or a run by hand in
+this repository, must be finished with all three jobs green, and there must be at least
+one. A missing, unfinished, skipped, cancelled or failed run refuses, naming the commit.
+After a refusal for a missing run, run CI on `main` by hand (Actions, CI, Run workflow),
+or re-run the failed jobs, then start Deploy again. Then a reviewer of the deployment
+environment `test` approves it. The job builds four images for the commit (API, web, media worker and the release
 image, which is the API's code with the migrations, `infra/deploy/compose.yml` and
 `infra/deploy/release.sh`), pushes them, and starts the release document
 `tinnox-cms-test-release` on the server with the commit id. On the server, `release.sh`
@@ -416,6 +424,16 @@ What stays behind on purpose, and keeps costing until removed by hand:
 
 ## 9. Unverified pending runtime
 
+- The CI guard of Deploy (CMS-66) has run against the real API from a developer's
+  machine (a green commit with board commits on top passed; a red commit and another ref
+  were refused), not yet inside a Deploy run: the job's token with `actions: read`, and
+  what the jobs list of a run whose failed jobs were re-run contains (a job missing from
+  it refuses).
+- Limits of that guard: Deploy runs from before it can still be re-run without it
+  (a re-run uses its own commit's workflow) until they are deleted or 30 days pass; a red
+  CI run that is deleted no longer refuses beside a green run of the same code; and the
+  commit being released brings its own `deploy.yml`, guard and `ci.yml`, so a direct push
+  to `main` can weaken them, behind the environment's reviewer only.
 - The release path has been rehearsed on a developer's machine, not on AWS (25 November):
   the role script against PostgreSQL 17.12 with a master user that is not a superuser;
   the four images built; and the release document's script with `release.sh` run in an
