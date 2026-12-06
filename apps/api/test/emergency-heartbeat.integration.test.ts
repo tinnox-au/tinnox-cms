@@ -20,6 +20,7 @@ import {
   type HeartbeatResponseV2,
 } from '@tinnox/contracts';
 import { withOrg } from '@tinnox/db/testing';
+import { EMERGENCY_ACK_GRACE_SECONDS } from '../src/player-emergency.ts';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import {
   asMigratorIn,
@@ -176,14 +177,15 @@ describe('emergency messages in the heartbeat (CMS-14 step 4)', () => {
         [id, o.membershipId],
       ),
     );
-  /** Moves a message's whole life into the past, so it ran out a second ago. */
-  const expire = (o: TestOrg, id: string): Promise<void> =>
+  /** Moves a message's whole life into the past, so it ran out a second ago (or `secondsAgo`). */
+  const expire = (o: TestOrg, id: string, secondsAgo = 1): Promise<void> =>
     asMigratorIn(o.orgId, (migrator) =>
       migrator.query(
         `UPDATE emergency_message
-         SET created_at = now() - interval '1 hour', expires_at = now() - interval '1 second'
+         SET created_at = now() - make_interval(secs => $2 + 3600),
+             expires_at = now() - make_interval(secs => $2)
          WHERE id = $1`,
-        [id],
+        [id, secondsAgo],
       ),
     );
 
@@ -294,7 +296,7 @@ describe('emergency messages in the heartbeat (CMS-14 step 4)', () => {
     expect(await count(showing(id, 4, message))).toBe(2);
     // Every later heartbeat while it shows: the read only.
     expect(await count(showing(id, 5, message))).toBe(1);
-    expect(await count(showing(id, 6, message))).toBe(1);
+    expect(await count(showing(id, 6, message.toUpperCase()))).toBe(1);
     // A replayed report stores nothing and looks nothing up: the read only.
     expect(await count(showing(id, 6, randomUUID()))).toBe(1);
     // An id that is neither the active message nor the stored one is looked up, once per report.
@@ -438,14 +440,27 @@ describe('emergency messages in the heartbeat (CMS-14 step 4)', () => {
     await beat(player, showing(id, 7, ended));
     expect((await acknowledged(org, id)).map((row) => row.emergency_id)).toEqual([message, ended]);
 
+    // Not one that ran out long ago: no honest player still draws it. Stored as none, and the
+    // report is accepted as usual.
+    const longGone = await send(org, { sentSecondsAgo: 60 });
+    await expire(org, longGone, EMERGENCY_ACK_GRACE_SECONDS + 60);
+    expect(await beat(player, showing(id, 8, longGone))).toMatchObject({ accepted: true });
+    expect((await stored(org, id))?.reported_emergency_id).toBeNull();
+    expect(await acknowledged(org, id)).toHaveLength(2);
+    const justInside = await send(org, { sentSecondsAgo: 60 });
+    await expire(org, justInside, EMERGENCY_ACK_GRACE_SECONDS - 60);
+    await beat(player, showing(id, 9, justInside));
+    expect((await stored(org, id))?.reported_emergency_id).toBe(justInside);
+    expect(await acknowledged(org, id)).toHaveLength(3);
+
     // A version 1 report after that names none.
-    expect((await heartbeat(player, report(id, 8, 1))).status).toBe(200);
+    expect((await heartbeat(player, report(id, 10, 1))).status).toBe(200);
     expect(await stored(org, id)).toEqual({
       reported_emergency_id: null,
       reported_schema_version: 1,
-      last_seq: '8',
+      last_seq: '10',
     });
-    expect(await acknowledged(org, id)).toHaveLength(2);
+    expect(await acknowledged(org, id)).toHaveLength(3);
   });
 
   it('accepts a report with a false acknowledgement and stores it as none: an unknown id, another screen’s message, another organisation’s', async () => {
@@ -704,21 +719,26 @@ describe('emergency messages in the heartbeat (CMS-14 step 4)', () => {
     expect((await stored(org, id))?.last_seq ?? null).toBeNull();
   });
 
-  it('names no message, and says so in the log, when the stored text breaks a rule the player would refuse the reply for', async () => {
+  it('passes over a stored message whose text breaks a rule the player would refuse the reply for, and says so in the log once', async () => {
     const { id, player } = await screen('unsendable');
     // A heading the contract refuses (a zero-width space) and the database's checks let through.
-    const broken = await send(org, { heading: 'Evacuate​now', severity: 'emergency' });
-    const fine = await send(org, { severity: 'notice' });
+    const broken = await send(org, { heading: 'Evacuate\u200bnow', severity: 'emergency' });
     logs.lines.length = 0;
 
-    const reply = await beat(player, showing(id, 1, null));
     // The heartbeat keeps working: a reply the player would refuse costs it the publication hint.
-    expect(reply).toMatchObject({ accepted: true, emergency: null });
-    const line = logs.lines.find((entry) => entry['emergencyId'] === broken);
-    expect(line).toMatchObject({ level: 50 });
-    expect(JSON.stringify(line)).not.toContain('Evacuate');
-
-    await clear(org, broken);
+    expect(await beat(player, showing(id, 1, null))).toMatchObject({
+      accepted: true,
+      emergency: null,
+    });
+    // The next best message is named in its place.
+    const fine = await send(org, { severity: 'notice' });
     expect((await beat(player, showing(id, 2, null))).emergency?.id).toBe(fine);
+    // The broken one cannot be acknowledged into the reply either.
+    expect((await beat(player, showing(id, 3, broken))).emergency?.id).toBe(fine);
+
+    const lines = logs.lines.filter((entry) => entry['emergencyId'] === broken);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ level: 50 });
+    expect(JSON.stringify(lines[0])).not.toContain('Evacuate');
   });
 });

@@ -707,6 +707,9 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
 
   /* ----------------------------------------------------------- heartbeat */
 
+  /** The unsendable emergency messages already reported in the log by this process. */
+  const unsendableLogged = new Set<string>();
+
   app.post(
     local(ROUTES.playerHeartbeat),
     { bodyLimit: ABSOLUTE.maxHeartbeatBodyBytes, config: credentialLimit(120) },
@@ -790,15 +793,18 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         if (v2) {
           const read = await activeEmergencyForDisplay(tx, device);
           emergency = read.message;
-          if (read.unsendableId !== null) {
+          // Once per message and process: every screen it targets would say so every 15 s.
+          for (const emergencyId of read.unsendableIds) {
+            if (unsendableLogged.has(emergencyId) || unsendableLogged.size >= 1000) continue;
+            unsendableLogged.add(emergencyId);
             request.log.error(
-              { emergencyId: read.unsendableId },
-              'an active emergency message breaks the contract and was not sent to the player',
+              { emergencyId },
+              'an active emergency message breaks the contract and is not sent to players',
             );
           }
         }
         // What the player says it is drawing counts only for a message that targets this display,
-        // active or ended. Any other id (unknown, another screen's, another organisation's) is
+        // active or just ended. Any other id (unknown, another screen's, another organisation's) is
         // stored as none and the report is accepted and answered as usual: a refusal would leave
         // the player without a reply, and a player with no reply keeps its message. The message
         // just read targets the display, and so does the one already stored for it (checked when

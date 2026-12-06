@@ -21,9 +21,21 @@ const TARGETS_DISPLAY = `(m.scope = 'all' OR EXISTS (
 export interface ActiveEmergencyRead {
   /** The one message this display shows now, or null. */
   readonly message: EmergencyHeartbeatMessage | null;
-  /** The id of a stored message this API will not send (it breaks the contract's rules); else null. */
-  readonly unsendableId: string | null;
+  /** Ids of stored messages ranked before it that this API will not send (they break the contract's rules). */
+  readonly unsendableIds: readonly string[];
 }
+
+/** How many of the display's active messages are read, best first, to find one that can be sent. */
+const CANDIDATES = 5;
+
+/**
+ * How long after its expiry a message may still be acknowledged. A player draws a message only
+ * while the countdown the server gave it runs, and names in a report what it draws as it sends,
+ * so an honest report names nothing much past the expiry; the allowance covers a report in
+ * flight and the player's timer. Without a bound, a credential could put its screen on record
+ * as having shown any message that ever targeted it, even one that ended before it was paired.
+ */
+export const EMERGENCY_ACK_GRACE_SECONDS = 600;
 
 /**
  * The message a version 2 reply names for this display: active (not cleared, and the database's
@@ -42,8 +54,8 @@ export interface ActiveEmergencyRead {
  *   that started after this statement can be a few milliseconds over 24 hours.
  * - The text was checked by the same contract when the message was sent. It is checked again
  *   because a version 2 player refuses a whole reply whose text breaks a rule it knows, and
- *   loses the publication hint with it: such a row names no message and is reported, so the
- *   heartbeat itself keeps working.
+ *   loses the publication hint with it. Such a row is passed over for the next best one and
+ *   reported, so the heartbeat itself keeps working. Only the best `CANDIDATES` are read.
  */
 export async function activeEmergencyForDisplay(
   tx: OrgTx,
@@ -68,26 +80,29 @@ export async function activeEmergencyForDisplay(
          WHERE pr.id = $2 AND pr.org_id = app_org_id() AND pr.display_id = $1
            AND pr.revoked_at IS NULL)
      ORDER BY array_position($3::text[], m.severity), m.created_at DESC, m.id DESC
-     LIMIT 1`,
-    [device.displayId, device.registrationId, [...EMERGENCY_SEVERITIES]],
+     LIMIT $4`,
+    [device.displayId, device.registrationId, [...EMERGENCY_SEVERITIES], CANDIDATES],
   );
-  const row = rows[0];
-  if (row === undefined) return { message: null, unsendableId: null };
-  const parsed = EmergencyHeartbeatMessageSchema.safeParse({
-    id: row.id,
-    severity: row.severity,
-    content: { type: 'text', heading: row.heading, body: row.body },
-    remainingMs: Math.min(EMERGENCY_MAX_DURATION_MS, Math.max(1, row.remaining_ms)),
-  });
-  return parsed.success
-    ? { message: parsed.data, unsendableId: null }
-    : { message: null, unsendableId: row.id };
+  const unsendableIds: string[] = [];
+  for (const row of rows) {
+    const parsed = EmergencyHeartbeatMessageSchema.safeParse({
+      id: row.id,
+      severity: row.severity,
+      content: { type: 'text', heading: row.heading, body: row.body },
+      remainingMs: Math.min(EMERGENCY_MAX_DURATION_MS, Math.max(1, row.remaining_ms)),
+    });
+    if (parsed.success) return { message: parsed.data, unsendableIds };
+    unsendableIds.push(row.id);
+  }
+  return { message: null, unsendableIds };
 }
 
 /**
- * Whether a message of this organisation targets the display, active or not: a cleared or
- * expired message still counts, because that is how a player names it one last time (section 6).
- * Another organisation's id finds no row under row-level security, as an id never issued.
+ * Whether a message of this organisation targets the display and may still be acknowledged: an
+ * active one, and a cleared or expired one until `EMERGENCY_ACK_GRACE_SECONDS` after its expiry,
+ * because that is how a player names it one last time (section 6; a cleared message stays on an
+ * offline screen until its expiry). Another organisation's id finds no row under row-level
+ * security, as an id never issued.
  */
 export async function emergencyTargetsDisplay(
   tx: OrgTx,
@@ -96,8 +111,9 @@ export async function emergencyTargetsDisplay(
 ): Promise<boolean> {
   const { rowCount } = await tx.query(
     `SELECT 1 FROM emergency_message m
-     WHERE m.id = $2 AND m.org_id = app_org_id() AND ${TARGETS_DISPLAY}`,
-    [displayId, emergencyId],
+     WHERE m.id = $2 AND m.org_id = app_org_id() AND ${TARGETS_DISPLAY}
+       AND m.expires_at > statement_timestamp() - make_interval(secs => $3)`,
+    [displayId, emergencyId, EMERGENCY_ACK_GRACE_SECONDS],
   );
   return rowCount === 1;
 }
