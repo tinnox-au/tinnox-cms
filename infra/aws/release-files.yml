@@ -1,0 +1,250 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  TINNOX CMS, the file host of the Linux device player's updates (DEC-39, U4): a private
+  bucket in Sydney behind a CloudFront distribution on a TINNOX host name, which serves the
+  signed release files and key sets to devices with no token. One stack per environment.
+  Nothing here uploads: a person does, with their own AWS session. See infra/aws/README.md.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: Environment }
+        Parameters: [EnvironmentName]
+      - Label: { default: Host name }
+        Parameters: [HostName, CertificateArn]
+
+Parameters:
+  EnvironmentName:
+    Type: String
+    Default: test
+    AllowedPattern: '^[a-z][a-z0-9]{1,11}$'
+    ConstraintDescription: 2 to 12 lower-case letters and digits, starting with a letter.
+    Description: >-
+      Short name of this environment, as in environment.yml. It is part of the names of the
+      origin access control and the function, which must be unique in the account.
+  HostName:
+    Type: String
+    Default: player-releases.test.tinnox-one.com.au
+    AllowedPattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+    Description: >-
+      The host name devices download from: the file host of every release built for this
+      environment (`--file-host https://<HostName>`) and of the image (TINNOX_FILE_HOST).
+      It is written into signed releases and images, so never change it once a device
+      holds it. Its CNAME to the DistributionDomainName output is made by hand at the
+      domain's DNS provider.
+  CertificateArn:
+    Type: String
+    AllowedPattern: '^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]{36}$'
+    ConstraintDescription: >-
+      An ACM certificate ARN in us-east-1 (N. Virginia). CloudFront takes certificates from
+      that Region only, whatever the Region of the stack.
+    Description: >-
+      The ACM certificate for HostName, requested by hand in us-east-1 with DNS validation
+      and issued before this stack is created (README.md section 3, "The release file host").
+
+Rules:
+  Sydney:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', ap-southeast-2]
+        AssertDescription: >-
+          The release files' bucket is kept in Sydney (ap-southeast-2), beside the rest of
+          the environment.
+
+Resources:
+  # ------------------------------------------------------------------ the files
+  # The layout is what `npm run player-release -- publish --base <dir>` writes
+  # (scripts/player-release/publish.ts, design section 9), copied to the bucket as it is:
+  #   <product>/<sequence>/release.json
+  #   <product>/<sequence>/<sha256>          one per file of the release, named by its hash
+  #   <product>/keyset-<version>
+  #
+  # A published file is never overwritten: a fix is a new sequence, and a key set a new
+  # version (the tool refuses a version that is not the held one plus 1). Both are held by
+  # the publish tool, which refuses other bytes at a path it has published, and by uploading
+  # with `--no-overwrite`. The one file that may change is a release.json signed again
+  # after a key rotation (design 3.2): its manifest (line 2) stays the same byte for byte
+  # and only the signatures (line 1) change, so the release and its hash do not. That one
+  # upload is made on its own and followed by a CloudFront invalidation of its path (README).
+  # So caching for a long time is safe; the managed cache policy below keeps an object at
+  # the edge for a day unless the object says otherwise.
+  #
+  # Versioning keeps every earlier version, so a file overwritten or deleted by mistake can
+  # be put back. Only the current version is ever served: CloudFront forwards no query
+  # string, so no request can name a versionId. Earlier versions are kept for good; at a
+  # few megabytes a release that costs cents.
+  #
+  # The files are public by design (U4): a device fetches them with no token, and the host
+  # is not trusted (every file is checked against its signed manifest on the device). The
+  # bucket itself stays private: only this distribution reads it.
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      VersioningConfiguration: { Status: Enabled }
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-unfinished-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload: { DaysAfterInitiation: 7 }
+
+  # Only this distribution reads, through its origin access control (aws:SourceArn names the
+  # distribution, so another distribution, of this account or another, cannot). Nothing
+  # reaches the bucket without TLS. Writing is left to this account's own identities, by
+  # their own policies: today a person in CloudShell; a role for the signing workflow comes
+  # with U1 (board card CMS-68), and is not here.
+  #
+  # s3:ListBucket is granted on purpose. Without it S3 answers a missing object with 403;
+  # with it, 404. The device reads the two differently (design 13.1, trial.ts): at the end
+  # of a trial, a 404 or 410 for the release's own release.json is a definite answer that
+  # the host does not hold the release, and fails the trial as `file_host`; a 403 says
+  # nothing (a bucket policy or a CDN that refuses every object gives it) and only defers.
+  # A host that answered 403 for every missing file would turn that definite answer into a
+  # deferral, ten nights and then a rest. The download, the key set probe and repair mode
+  # treat 403 and 404 alike, so they lose nothing either way.
+  #
+  # The price of ListBucket is that a request for the bucket's root would be answered with
+  # a listing of every key. The function NoListing below refuses that before it reaches the
+  # bucket. A listing needs the root path (no query string is forwarded), and no key of the
+  # layout ends in a slash.
+  ReleaseBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ReleaseBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: ThisDistributionReadsFiles
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:GetObject
+            Resource: !Sub '${ReleaseBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+          - Sid: SoAMissingFileIs404Not403
+            Effect: Allow
+            Principal: { Service: cloudfront.amazonaws.com }
+            Action: s3:ListBucket
+            Resource: !GetAtt ReleaseBucket.Arn
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}'
+          - Sid: NothingWithoutTls
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt ReleaseBucket.Arn
+              - !Sub '${ReleaseBucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  # ------------------------------------------------------------------ the host
+  OriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub 'tinnox-cms-${EnvironmentName}-release-files'
+        Description: !Sub 'TINNOX CMS ${EnvironmentName}: CloudFront reads the release files bucket'
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # Answers 404 for any path that ends in a slash, the root among them, so the ListBucket
+  # above never gives out a listing. CloudFront Functions: 2 million invocations a month
+  # are in CloudFront's always-free tier.
+  NoListing:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub 'tinnox-cms-${EnvironmentName}-release-files-no-listing'
+      AutoPublish: true
+      FunctionConfig:
+        Comment: No bucket listing; a path that ends in a slash is not a file
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var uri = event.request.uri;
+          if (uri.length === 0 || uri.charAt(uri.length - 1) === '/') {
+            return { statusCode: 404, statusDescription: 'Not Found' };
+          }
+          return event.request;
+        }
+
+  # - HTTPS only: a viewer on http:// gets 403, not a redirect; the device refuses every
+  #   redirect anyway (http.ts). TLS 1.2 at least (TLSv1.2_2021), SNI.
+  # - GET and HEAD only. No query string, cookie or header is forwarded or in the cache
+  #   key (the managed policy CachingOptimizedForUncompressedObjects,
+  #   b2884449-e4de-46a7-ac36-70bc7f1ddd6d: TTL 1 s to 365 days, a day by default).
+  # - Compression off. The device asks for `Accept-Encoding: identity` and refuses any
+  #   other Content-Encoding (apps/player-supervisor/src/update/http.ts), because a `Range`
+  #   counts the bytes of the file itself and the hash is over those bytes. CloudFront would
+  #   not compress for that request anyway; off means no compressed copy exists to be served
+  #   by mistake.
+  # - Range requests are served by CloudFront for an S3 origin: a continued download asks
+  #   `Range: bytes=<offset>-` and needs 206 with a matching Content-Range (download.ts).
+  #   Unverified until the curl check of README.md section 3, "The release file host", runs.
+  # - Price class: PriceClass_All, the only class with edge locations in Australia and New
+  #   Zealand. Read on 6 December 2026 at https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/
+  #   (the developer guide's PriceClass page redirects there): Price Class 100 is North
+  #   America, Europe, Israel and Turkey; 200 adds Africa, the Middle East and most of Asia,
+  #   but not South America or Australia and New Zealand; only All includes them. There is
+  #   no Australia-only class, which DEC-13's "CloudFront limited to the Australia price
+  #   class" assumed for media; release files are public software, not customer data, so
+  #   copies cached at edges abroad for a viewer there hold nothing DEC-13 protects.
+  # - No default root object, no access logs (monitoring is left out of stage 0), IPv6 on.
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub 'TINNOX CMS ${EnvironmentName}: player release files'
+        Aliases: [!Ref HostName]
+        ViewerCertificate:
+          AcmCertificateArn: !Ref CertificateArn
+          SslSupportMethod: sni-only
+          MinimumProtocolVersion: TLSv1.2_2021
+        HttpVersion: http2
+        IPV6Enabled: true
+        PriceClass: PriceClass_All
+        Origins:
+          - Id: release-files
+            DomainName: !GetAtt ReleaseBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt OriginAccessControl.Id
+            S3OriginConfig: { OriginAccessIdentity: '' }
+        DefaultCacheBehavior:
+          TargetOriginId: release-files
+          ViewerProtocolPolicy: https-only
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          CachePolicyId: b2884449-e4de-46a7-ac36-70bc7f1ddd6d
+          Compress: false
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt NoListing.FunctionMetadata.FunctionARN
+
+Outputs:
+  BucketName:
+    Description: Where releases and key sets are uploaded. It stays when the stack is deleted.
+    Value: !Ref ReleaseBucket
+  DistributionDomainName:
+    Description: The target of the CNAME from HostName, made at the domain's DNS provider.
+    Value: !GetAtt Distribution.DomainName
+  DistributionId:
+    Description: For a CloudFront invalidation after a release.json is signed again.
+    Value: !Ref Distribution
+  FileHost:
+    Description: The file host of releases and images for this environment (--file-host, TINNOX_FILE_HOST).
+    Value: !Sub 'https://${HostName}'
