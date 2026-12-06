@@ -380,14 +380,14 @@ Parameter set and main released to test on 4 Dec; the API answers the device ori
 ### CMS-59
 from: CMS-42
 
+from: CMS-42
+
 **Notes**
-- 4 Dec: Step 14 (first-boot setup) in review, PR 89: name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card. ci.sh check passed; not yet run on the Pi (README 18.7). Waits on CMS-57, CMS-55 and the per-environment image choice.
-- 4 Dec: Step 14 merged (PR 89). Next: the step 14 checks on the Pi (infra/player-image/README.md 18.7). Step 15 unblocked by CMS-55; step 17 and T1 to T5 open.
-- 4 Dec: Step 15 started: PR 90 records the update design's decisions (DEC-39, documents only). Pieces 1 and 2 (release format, selection) built on branch claude/cms-59-step15-launcher-core, not pushed; the launcher (piece 3) and the reviews of 1 to 3 are next.
-- 4 Dec: Step 15: PRs 91 (frozen core), 92 (release tool, staging) and 93 (download, schedule) open, stacked, each reviewed and fixed. Piece 8 (trial, wiring) in build; then 9 to 11, image (12) and hardware (13).
-- 5 Dec: Step 15: PR 94 (trial, status, laptop acceptance test UPD-02/03/04, documents) open on 93; pieces 1 to 11 built and reviewed. Next: piece 12, the image.
-- 5 Dec: Step 15 pieces 1 to 12 built in stacked PRs 91 to 95 (90: DEC-39); laptop tests UPD-02/03/04 pass, ci.sh check passes. Waits: review and merge, the pilot development root (trust/README.md), RES-110/RES-113, piece 13 on the Pi.
-- 5 Dec: 5 Dec, Michael: player updates are TINNOX-staff-only (like patches); clients get no control. Recorded in DEC-39 (PR 90). The server step (U7, U10) builds it.
+- 4 Dec: Step 14 (first-boot setup) merged (PR 89): name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card.
+- 4-5 Dec: Step 15 (player updates) pieces 1 to 12 built, reviewed and merged in PRs 90 to 96 (90: DEC-39); laptop tests UPD-02/03/04 pass, ci.sh check passes. Open: the pilot development root (trust/README.md), piece 13 on the Pi.
+- 5 Dec, Michael: player updates are TINNOX-staff-only (like patches); clients get no control. Recorded in DEC-39. The server step (U7, U10) builds it.
+- 6 Dec: Bench Pi, test image of main ea6031c: pi-checks 40/40 (with #98); step 14 setup file (name, Wi-Fi, zone, update window) works on the Pi and a bad file is refused. Found: black screen instead of 'not set up' after a name change, from CMS-62; fixed in #101.
+- 6 Dec: Still open: step 14's two-devices check (second card), step 15 on the Pi with a real key and file host, step 17 (CM5), T1 to T5, the field image on the Pi.
 
 ### CMS-62
 from: CMS-42
