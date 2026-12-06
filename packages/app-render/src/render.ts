@@ -44,8 +44,8 @@ interface Box {
   /** Readability floor for any font size. */
   min: number;
   /**
-   * The size text may still shrink to when it does not fit at `min`: half of it. Text that small
-   * is reported as overflowing, but it is shown whole rather than cut (FCU-02).
+   * The size text may still shrink to when it does not fit at `min`: half of it. Text that needs
+   * it is reported as overflowing; lines that do not fit even at this size are cut (FCU-02).
    */
   last: number;
   /** The root padding, reused as the gap between a QR code and its caption. */
@@ -113,8 +113,9 @@ function fitBreakingWords(el: HTMLElement, box: HTMLElement, sizes: Sizes): bool
   if (!fitText(el, box, sizes)) return false;
   el.style.setProperty('overflow-wrap', 'anywhere');
   if (!fitText(el, box, sizes)) return false;
-  // Still too much text for the readable floor: show it smaller rather than cut it, and report
-  // it (the portal warns that it does not fit at a readable size).
+  // Still too much text for the readable floor: show it smaller rather than cut it at the floor,
+  // and report it (the portal warns that it does not fit at a readable size). What does not fit
+  // even then is cut.
   fitText(el, box, { max: sizes.min, min: sizes.last });
   return true;
 }
@@ -316,7 +317,16 @@ function qr(root: HTMLElement, s: QrSettings): Drawn {
         'margin-left': beside ? px(b.gap) : '0',
         'margin-top': beside ? '0' : px(b.gap),
       });
-      return fitLines(caption, slot, { max: 0.25 * b.height, min: b.min, last: b.last });
+      const overflowing = fitLines(caption, slot, {
+        max: 0.25 * b.height,
+        min: b.min,
+        last: b.last,
+      });
+      // A caption taller than its slot even at the last resort is centred no more: centred, it
+      // would spill upwards over the code as well as down. It runs down only, and is reported.
+      // The fit measures the caption's own size, which alignment does not change (fit.ts).
+      slot.style.setProperty('align-items', overflowing ? 'flex-start' : 'center');
+      return overflowing;
     },
   };
 }

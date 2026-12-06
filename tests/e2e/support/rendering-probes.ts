@@ -164,6 +164,15 @@ export interface AppDrawing {
   readonly brokeWords: boolean;
   /** The first fit did not come within five seconds. */
   readonly timedOut: boolean;
+  /**
+   * A QR app, in px from the top of the box: the code's bottom, the gap the app keeps between
+   * code and caption (its padding), and the top of each line of text. Null for any other app.
+   */
+  readonly qr: {
+    readonly codeBottom: number;
+    readonly gap: number;
+    readonly lineTops: readonly number[];
+  } | null;
 }
 
 /** Draws `content` with the real renderApp in a box of `width`×`height` CSS px and measures it. */
@@ -230,10 +239,26 @@ export async function drawApp(
         misplaced.push(`the caption "${snippet(text)}" lies over the QR code`);
     }
   }
+  const qr =
+    code === undefined
+      ? null
+      : {
+          codeBottom: code.bottom - box.top,
+          gap: parseFloat(getComputedStyle(view.element).paddingTop),
+          lineTops: lines.map(({ rect }) => rect.top - box.top),
+        };
   const brokeWords = [...view.element.querySelectorAll<HTMLElement>('*')].some(
     (el) => el.style.getPropertyValue('overflow-wrap') === 'anywhere',
   );
   view.dispose();
   frame.remove();
-  return { cut, cutSideways, misplaced, reported: reports.at(-1) ?? false, brokeWords, timedOut };
+  return {
+    cut,
+    cutSideways,
+    misplaced,
+    reported: reports.at(-1) ?? false,
+    brokeWords,
+    timedOut,
+    qr,
+  };
 }

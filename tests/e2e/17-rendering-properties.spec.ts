@@ -378,6 +378,45 @@ test.describe('player and app renderer: properties', () => {
       );
     });
 
+    // Nightly run 47450494121's shrunk counterexample: a QR caption of 79 W in a 192×192 zone
+    // overflowed its slot even at the last resort and, centred in it, spilled upwards onto the
+    // code. On the Linux image's fonts it reached the code; on a Mac's it stopped in the gap
+    // between them, so the property saw it on one host only. This asks for what holds on any:
+    // an overflowing caption starts below the gap and runs down only.
+    test('FCU-02: a QR caption too long for its slot even at the last resort runs down from below the gap, never up over the code', async ({
+      page,
+    }) => {
+      const content = AppContentSchema.parse({
+        type: 'qr',
+        settings: {
+          textColour: '#000000',
+          backgroundColour: '#000000',
+          content: 'a',
+          caption: 'W'.repeat(APP_TEXT_LIMITS.qrCaption),
+        },
+      });
+      const drawing = await drawApp(
+        page,
+        content,
+        { width: 192, height: 192 },
+        { now: Date.UTC(2026, 10, 30, 9, 0), timeZone: null, reducedMotion: true },
+      );
+      expect(drawing.timedOut).toBe(false);
+      expect(drawing.reported, 'the caption does not overflow, so this case tests nothing').toBe(
+        true,
+      );
+      expect(drawing.misplaced).toEqual([]);
+      const { qr } = drawing;
+      if (qr === null) throw new Error('drawApp found no QR code');
+      expect(qr.lineTops.length).toBeGreaterThan(0);
+      // One pixel of slack, as for every text line (support/rendering-probes.ts).
+      const below = qr.codeBottom + qr.gap - 1;
+      expect(
+        qr.lineTops.filter((top) => top < below),
+        `caption lines starting above ${below.toFixed(1)} px, in the gap or over the code`,
+      ).toEqual([]);
+    });
+
     test('FCU-02: on a 16:9 or wider canvas from 1280×384 up, no text the schema allows is cut sideways, and all of it is drawn whole up to five line feeds, also as a still ticker', async ({
       page,
     }) => {
