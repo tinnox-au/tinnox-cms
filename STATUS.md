@@ -60,7 +60,6 @@ None.
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
-| CMS-70 | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | Michael 6 Dec | - | 6 Dec |
 
 ## In review
 
@@ -73,6 +72,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-70 | 6 Dec | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | #108 |
 | CMS-69 | 6 Dec | Test file host live: https://player-releases.test.tinnox-one.com.au (S3 Sydney + CloudFront), release 2 and key set 1 published, Range 206 checked | #104 |
 | CMS-66 | 6 Dec | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | #105 |
 | CMS-65 | 6 Dec | Nightly e2e failures fixed: QR caption no longer drawn over the code (FCU-02, #99); pairing journey helper no longer races the playlist read (B5) | #100 |
@@ -443,3 +443,6 @@ from: CMS-59
 **Notes**
 - 6 Dec: SSO design note written (docs/sso-design.md, PROPOSED), PR 106. Michael decides before the production pool (CMS-37): e-mail attribute Required true or false in identity.yml line 74, fixed at creation; recommended false, after a half-day scratch-pool trial (note section 9)
 - 6 Dec: SSO design note merged (PR 106, PROPOSED). Open for Michael before the production pool (CMS-37): e-mail attribute Required true or false (note recommends false after a scratch-pool trial). Code part is PR 108.
+
+**Evidence**
+PRs 106 (design note, PROPOSED) and 108 (code and tests) merged with CI green; the e-mail Required decision before the production pool is still open for Michael
