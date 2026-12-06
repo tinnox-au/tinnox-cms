@@ -5,6 +5,7 @@ import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import { ErrorNotice, IconButton, Truncate } from '../../ui/index.ts';
 import { RefreshCw } from '../../ui/icons.ts';
+import { SendEmergencyButton } from '../emergency/parts.tsx';
 import { usePush } from '../push/PushContext.tsx';
 import { useNow } from '../shared/index.ts';
 import { ActivityCard } from './ActivityCard.tsx';
@@ -108,6 +109,7 @@ export function DashboardPage() {
             onClick={reloadAll}
             data-testid="dashboard-refresh"
           />
+          <SendEmergencyButton size="sm" />
         </div>
       }
     >

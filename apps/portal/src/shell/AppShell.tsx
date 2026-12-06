@@ -6,6 +6,8 @@ import {
   useNavigation,
   useNavigationType,
 } from 'react-router-dom';
+import { EmergencyBanner } from '../features/emergency/EmergencyBanner.tsx';
+import { EmergencyProvider } from '../features/emergency/EmergencyContext.tsx';
 import { PushProvider } from '../features/push/PushContext.tsx';
 import { useSessionState } from '../session/SessionContext.tsx';
 import { ToastProvider, cx } from '../ui/index.ts';
@@ -25,7 +27,7 @@ const DRAWER_QUERY = '(max-width: 899px)';
  * `EditorPage`. The prototype notice is the "Prototype" capsule beside the wordmark.
  *
  * The shell also owns what must outlive a page: the toast stack, the push controls
- * (`PushProvider`), sign-out, the sidebar's collapsed and drawer state, and the hidden live
+ * (`PushProvider`), the emergency messages and their banner (`EmergencyProvider`), sign-out, the sidebar's collapsed and drawer state, and the hidden live
  * region that names the page after a navigation. All of it is held in memory only.
  */
 export function AppShell() {
@@ -138,41 +140,44 @@ export function AppShell() {
   return (
     <ToastProvider>
       <PushProvider>
-        <ShellContext value={shell}>
-          <UnsavedWorkContext value={unsaved}>
-            <a className="tx-skip-link" href="#main">
-              Skip to content
-            </a>
-            {navigation.state === 'loading' && (
-              <div className="tx-shell__progress" aria-hidden="true" />
-            )}
-            <div
-              className={cx(
-                'tx-shell',
-                drawerMode && 'tx-shell--drawer',
-                !drawerMode && collapsed && 'tx-shell--collapsed',
+        <EmergencyProvider>
+          <ShellContext value={shell}>
+            <UnsavedWorkContext value={unsaved}>
+              <a className="tx-skip-link" href="#main">
+                Skip to content
+              </a>
+              {navigation.state === 'loading' && (
+                <div className="tx-shell__progress" aria-hidden="true" />
               )}
-            >
-              <Sidebar
-                drawer={drawerMode}
-                open={navOpen}
-                onClose={closeNav}
-                collapsed={collapsed}
-                onToggleCollapsed={() => {
-                  setCollapsed((value) => !value);
-                }}
-                onNavigate={handleNavigate}
-              />
-              <div className="tx-shell__column">
-                <NewBuildNotice />
-                <Outlet />
+              <div
+                className={cx(
+                  'tx-shell',
+                  drawerMode && 'tx-shell--drawer',
+                  !drawerMode && collapsed && 'tx-shell--collapsed',
+                )}
+              >
+                <Sidebar
+                  drawer={drawerMode}
+                  open={navOpen}
+                  onClose={closeNav}
+                  collapsed={collapsed}
+                  onToggleCollapsed={() => {
+                    setCollapsed((value) => !value);
+                  }}
+                  onNavigate={handleNavigate}
+                />
+                <div className="tx-shell__column">
+                  <NewBuildNotice />
+                  <EmergencyBanner />
+                  <Outlet />
+                </div>
               </div>
-            </div>
-            <p className="tx-visually-hidden" role="status" aria-live="polite">
-              {announcement}
-            </p>
-          </UnsavedWorkContext>
-        </ShellContext>
+              <p className="tx-visually-hidden" role="status" aria-live="polite">
+                {announcement}
+              </p>
+            </UnsavedWorkContext>
+          </ShellContext>
+        </EmergencyProvider>
       </PushProvider>
     </ToastProvider>
   );

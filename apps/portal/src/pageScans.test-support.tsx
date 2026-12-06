@@ -36,6 +36,7 @@ import {
   schedule,
   tag,
 } from './dialogScans.test-support.tsx';
+import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
 
@@ -249,6 +250,9 @@ export function serveOrganisation(): void {
   ]);
   vi.mocked(api.listInvites).mockResolvedValue([INVITE]);
   vi.mocked(api.listAlertRecipients).mockResolvedValue([ALERT_RECIPIENT]);
+  // One message is up, so every page is scanned with the banner across it (CMS-14).
+  vi.mocked(api.listEmergencyMessages).mockResolvedValue(list());
+  vi.mocked(api.getEmergencyMessage).mockResolvedValue(detail());
 }
 
 /** What a scan's `ready` can query: the whole page. */
@@ -467,6 +471,16 @@ export const PAGE_SCANS = {
     ready: (screen) => [
       screen.getByRole('heading', { level: 1, name: 'Audit log' }),
       screen.getByText('media.upload').first(),
+    ],
+  },
+
+  '/emergency': {
+    at: '/emergency',
+    name: 'emergency messages',
+    // The status table of the active message and the list of ended ones.
+    ready: (screen) => [
+      screen.getByText('Player too old').first(),
+      screen.getByText('Lift out of order').first(),
     ],
   },
 

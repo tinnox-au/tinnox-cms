@@ -25,7 +25,7 @@ import type {
 } from '@tinnox/contracts';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
 import { ApiRequestError } from './api/client.ts';
 import { api } from './api/index.ts';
@@ -34,6 +34,9 @@ import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
 import { DeleteAppDialog } from './features/apps/DeleteAppDialog.tsx';
 import { EndPairingDialog } from './features/displays/detail/ScreenDetail.tsx';
 import { DeleteScreenDialog } from './features/displays/DeleteScreenDialog.tsx';
+import { ClearEmergencyDialog } from './features/emergency/ClearEmergencyDialog.tsx';
+import { summary } from './features/emergency/emergency.test-support.ts';
+import { SendEmergencyDialog } from './features/emergency/SendEmergencyDialog.tsx';
 import { DeleteScreensDialog } from './features/displays/list/DeleteScreensDialog.tsx';
 import { RevokePlayerDialog } from './features/displays/list/ScreensList.tsx';
 import { CreateLayoutDialog } from './features/layouts/CreateLayoutDialog.tsx';
@@ -752,6 +755,80 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
   },
 
   // ---- shared pickers ----
+  'features/emergency/SendEmergencyDialog.tsx': {
+    scans: [
+      {
+        dialog: 'SendEmergencyDialog',
+        name: 'send emergency message dialog',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <SendEmergencyDialog open onClose={noop} onSent={noop} onReread={noop} />
+          </Host>
+        ),
+        ready: (screen) => screen.getByText(/Every screen of the organisation: 2 now/),
+      },
+      {
+        dialog: 'SendEmergencyDialog',
+        name: 'send emergency message dialog, choosing screens',
+        serve: () => {
+          serveLists();
+          vi.mocked(api.listTags).mockResolvedValue([]);
+        },
+        element: () => (
+          <Host>
+            <SendEmergencyDialog open onClose={noop} onSent={noop} onReread={noop} />
+          </Host>
+        ),
+        act: async (screen) => {
+          await expect.element(screen.getByText(/Every screen of the organisation/)).toBeVisible();
+          // The segment's radio button covers its label, as on the role cards: press it as a
+          // click on the element, which is what pressing the segment does.
+          const radio = screen
+            .getByText('Choose screens')
+            .element()
+            .closest('label')
+            ?.querySelector('input');
+          if (radio instanceof HTMLElement) radio.click();
+        },
+        ready: (screen) => screen.getByText('Reception'),
+      },
+      {
+        dialog: 'SendEmergencyDialog',
+        name: 'send emergency message dialog, confirmation',
+        serve: serveLists,
+        element: () => (
+          <Host>
+            <SendEmergencyDialog open onClose={noop} onSent={noop} onReread={noop} />
+          </Host>
+        ),
+        act: async (screen) => {
+          await screen.getByText(/Every screen of the organisation: 2 now/).click();
+          await screen.getByRole('textbox', { name: /^Heading/ }).fill('Evacuate the building');
+          await screen.getByRole('button', { name: 'Review' }).click();
+        },
+        ready: (screen) => screen.getByRole('button', { name: 'Show on 2 screens' }),
+      },
+    ],
+  },
+  'features/emergency/ClearEmergencyDialog.tsx': {
+    scans: [
+      {
+        dialog: 'ClearEmergencyDialog',
+        name: 'clear emergency message dialog',
+        element: () => (
+          <Host>
+            <ClearEmergencyDialog
+              message={summary()}
+              onClose={noop}
+              onCleared={noop}
+              returnFocus="opener"
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
   'features/shared/ScreenPickerDialog.tsx': {
     scans: [
       {

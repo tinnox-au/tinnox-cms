@@ -251,6 +251,17 @@ const WRITES: readonly Write[] = [
     send: click('Sign out everywhere'),
   },
   { scan: 'remove person dialog', endpoint: 'removeMember', send: click('Remove person') },
+  // ---- emergency messages: the confirmation's send, and the clear ----
+  {
+    scan: 'send emergency message dialog, confirmation',
+    endpoint: 'triggerEmergency',
+    send: click('Show on 2 screens'),
+  },
+  {
+    scan: 'clear emergency message dialog',
+    endpoint: 'clearEmergency',
+    send: click('Clear message'),
+  },
   { scan: 'cancel invite dialog', endpoint: 'cancelInvite', send: click('Cancel invite') },
 ];
 
@@ -405,4 +416,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'end pairing dialog (codes only)':
     'Not scanned: held (its `busy` prop); the page owns the write.',
   'add media dialog': 'Not scanned: an upload that failed (the queue entries of AddMediaDialog).',
+  'send emergency message dialog':
+    'The panel sends nothing: its confirmation step sends, and is scanned in its states.',
+  'send emergency message dialog, choosing screens':
+    'The panel sends nothing: its confirmation step sends, and is scanned in its states.',
 };

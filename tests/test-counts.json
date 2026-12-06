@@ -12,14 +12,15 @@
     "09-review-round-2.spec.ts": 17,
     "09-schedules-portal.spec.ts": 9,
     "10-schedules-player.spec.ts": 4,
-    "11-accessibility.spec.ts": 90,
+    "11-accessibility.spec.ts": 93,
     "12-layouts-portal.spec.ts": 10,
     "13-layouts-player.spec.ts": 10,
     "14-roles.spec.ts": 7,
     "15-alerts.spec.ts": 3,
     "16-screen-delete.spec.ts": 4,
     "17-rendering-properties.spec.ts": 9,
-    "18-device-player.spec.ts": 2
+    "18-device-player.spec.ts": 2,
+    "19-emergency-portal.spec.ts": 3
   },
   "layout": {
     "09-review-round-2.spec.ts": 10,

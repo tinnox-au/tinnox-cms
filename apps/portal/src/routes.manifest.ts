@@ -67,6 +67,8 @@ export const ROUTE_MANIFEST = [
   { path: '/settings/tags', kind: 'page' },
   { path: '/settings/alerts', kind: 'page', permission: 'alerts.manage' },
   { path: '/audit', kind: 'page' },
+  // Every member sees the messages that are up and their screens (org.read, CMS-14).
+  { path: '/emergency', kind: 'page' },
 
   { path: '/*', kind: 'page' },
 ] as const satisfies readonly RouteEntry[];

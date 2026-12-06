@@ -54,6 +54,51 @@ const NAMES: ActivityNames = {
 };
 
 describe('describeActivity', () => {
+  it('words the emergency message events without their text (CMS-14)', () => {
+    const sent = describeActivity(
+      event({
+        action: 'emergency.trigger',
+        objectType: 'emergency_message',
+        detail: {
+          severity: 'warning',
+          scope: 'all',
+          screens: 12,
+          expiresAt: '2026-11-14T04:00:00.000Z',
+        },
+      }),
+    );
+    expect(sent.text).toBe('Emergency message sent (Warning) to all screens (12 screens)');
+    expect(sent.known).toBe(true);
+    expect(sent.subject).toBeNull();
+    const chosen = describeActivity(
+      event({
+        action: 'emergency.trigger',
+        objectType: 'emergency_message',
+        detail: {
+          severity: 'notice',
+          scope: 'screens',
+          screens: 1,
+          expiresAt: '2026-11-14T04:00:00.000Z',
+        },
+      }),
+    );
+    expect(chosen.text).toBe('Emergency message sent (Notice) to 1 screen');
+    const limited = describeActivity(
+      event({
+        action: 'emergency.trigger',
+        objectType: 'emergency_message',
+        objectId: null,
+        result: 'denied',
+        detail: { reason: 'rate_limited' },
+      }),
+    );
+    expect(limited.text).toBe('Sending an emergency message refused');
+    expect(limited.reasonCodes).toEqual(['rate_limited']);
+    expect(
+      describeActivity(event({ action: 'emergency.clear', objectType: 'emergency_message' })).text,
+    ).toBe('Emergency message cleared');
+  });
+
   it('has its own words for every action of the contract, for every result', () => {
     for (const action of AUDIT_ACTIONS) {
       for (const result of AUDIT_RESULTS) {

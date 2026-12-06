@@ -78,6 +78,7 @@ const settings = () => import('./features/settings/SettingsPage.tsx');
 const tags = () => import('./features/settings/TagsPage.tsx');
 const alerts = () => import('./features/settings/AlertsPage.tsx');
 const audit = () => import('./features/audit/AuditPage.tsx');
+const emergency = () => import('./features/emergency/EmergencyPage.tsx');
 const users = () => import('./features/users/UsersPage.tsx');
 const planned = () => import('./features/planned/PlannedPage.tsx');
 
@@ -152,6 +153,7 @@ const ELEMENTS = {
   '/settings/tags': lazyPage(tags, (m) => <m.TagsPage />),
   '/settings/alerts': lazyPage(alerts, (m) => <m.AlertsPage />),
   '/audit': lazyPage(audit, (m) => <m.AuditPage />),
+  '/emergency': lazyPage(emergency, (m) => <m.EmergencyPage />),
 
   '/*': { element: <NotFoundPage /> },
 } satisfies { [P in RoutePath]: P extends PagePath ? LazyPage | EagerElement : EagerElement };
