@@ -392,6 +392,7 @@ from: CMS-42
 - 6 Dec: Bench Pi, test image of main ea6031c: pi-checks 40/40 (with #98); step 14 setup file (name, Wi-Fi, zone, update window) works on the Pi and a bad file is refused. Found: black screen instead of 'not set up' after a name change, from CMS-62; fixed in #101.
 - 6 Dec: Step 14 two-devices check: two cards from one image of main with #101, Wi-Fi lines only: each took the tinnox-<serial> name (one Pi, so the same name), Sydney, test, paired as its own screen with its own host keys. Two different names need a second board.
 - 6 Dec: Still open: step 15 on the Pi with a real key and file host, step 17 (CM5), T1 to T5, the field image on the Pi.
+- 6 Dec: 6 Dec: Pilot trust files in main (PR 103): development root and release key 1, test site only; keys offline with Michael. Secret scan allows exactly those two public keys. Next: file host (CMS-69, PR 104) and the update route (CMS-67, PR 102).
 
 ### CMS-62
 from: CMS-42
