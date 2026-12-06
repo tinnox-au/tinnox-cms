@@ -414,14 +414,14 @@ describe('grants', () => {
     expect(await columns('member_invite', 'tinnox_app', 'UPDATE')).toEqual(['closed_by', 'status']);
   });
 
-  it("give tinnox_definer the scripts' read of nine invite columns and a status update", async () => {
+  // 0013 granted a ninth, invited_by, which no definer statement read; 0019 revoked it (CMS-29).
+  it("give tinnox_definer the scripts' read of eight invite columns and a status update", async () => {
     expect(await tablePrivileges('member_invite', 'tinnox_definer')).toEqual([]);
     expect(await columns('member_invite', 'tinnox_definer', 'SELECT')).toEqual([
       'created_at',
       'email',
       'expires_at',
       'id',
-      'invited_by',
       'name',
       'org_id',
       'role',
