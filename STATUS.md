@@ -155,6 +155,7 @@ from: CMS-1
 - 6 Dec: Michael, 6 Dec: decision A is option b (Admin and Owner only); B to G as recommended: text only, expiry required with a 24 hour maximum, heartbeat reply now and push with CMS-38, shows outside working hours, no stored message on restart, no staff trigger. Build started.
 - 6 Dec: Design decided by Michael 6 Dec (DEC-40): Admins and Owners send; heartbeat version 2; PR 110 updated, not merged; build not started
 - 6 Dec: step 1 contracts: PR 111
+- 6 Dec: Design merged (PR 110, DEC-40 decided). Step 1 contracts in PR 111; steps 2 (migration) and 5 (player) started from its branch.
 
 ### CMS-15
 
