@@ -1145,7 +1145,7 @@ describe('[B4] tenant tables', () => {
   let a: TestOrg;
   let b: TestOrg;
 
-  /** One row in each of the five tenant tables that `createOrg` leaves empty. */
+  /** One row in each of the tenant tables that `createOrg` leaves empty. */
   async function fillRest(org: TestOrg): Promise<void> {
     const registrationId = randomUUID();
     await arrange.query('BEGIN');
@@ -1178,6 +1178,21 @@ describe('[B4] tenant tables', () => {
         `INSERT INTO alert_recipient (org_id, email, created_by, confirm_token_hash, confirm_expires_at)
          VALUES ($1, $2, $3, $4, now() + interval '7 days')`,
         [org.orgId, `alerts-${org.orgId}@example.com`, org.membershipId, randomBytes(32)],
+      );
+      const emergencyId = randomUUID();
+      await arrange.query(
+        `INSERT INTO emergency_message
+           (id, org_id, severity, heading, body, scope, created_by, expires_at, idempotency_key)
+         VALUES ($1, $2, 'notice', 'Catalogue', '', 'screens', $3, now() + interval '1 hour', $4)`,
+        [emergencyId, org.orgId, org.membershipId, `catalogue-${emergencyId}`],
+      );
+      await arrange.query(
+        'INSERT INTO emergency_target (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
+        [emergencyId, org.displayId, org.orgId],
+      );
+      await arrange.query(
+        'INSERT INTO emergency_delivery (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
+        [emergencyId, org.displayId, org.orgId],
       );
       await arrange.query('COMMIT');
     } catch (error) {
