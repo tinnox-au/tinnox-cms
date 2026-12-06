@@ -52,6 +52,7 @@ export const AUDIT_CATEGORY_LABELS: { readonly [K in AuditCategory]: string } = 
   schedule: 'Schedules',
   layout: 'Layouts',
   publication: 'Pushes to screens',
+  player_update: 'Player updates',
   // Never offered: see AUDIT_CATEGORY_ROWS.
   player_release: 'Player releases',
   player_channel: 'Player update channels',
@@ -82,6 +83,7 @@ export const AUDIT_CATEGORY_ROWS: { readonly [K in AuditCategory]: 'organisation
   publication: 'organisation',
   player_release: 'none',
   player_channel: 'none',
+  player_update: 'organisation',
   invite: 'organisation',
   membership: 'organisation',
   alert_recipient: 'organisation',
@@ -189,6 +191,7 @@ const CATEGORY_SUBJECTS: { readonly [K in AuditCategory]: string } = {
   publication: 'Push',
   player_release: 'Player release',
   player_channel: 'Player update channel',
+  player_update: 'Player update',
   invite: 'Invite',
   membership: 'Person',
   alert_recipient: 'Alert address',

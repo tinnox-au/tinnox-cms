@@ -337,7 +337,7 @@ async function claimUpdateAlerts(
     out.events.push({
       actorType: 'system',
       actorId: null,
-      action: 'display.update_alert',
+      action: 'player_update.alert',
       objectType: 'display',
       objectId: row.id,
       result: 'success',

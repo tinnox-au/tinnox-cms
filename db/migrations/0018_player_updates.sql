@@ -86,7 +86,8 @@ CREATE TABLE public.display_update (
   -- A pin (UPD-05): the display is offered this release whatever its channel offers.
   pinned_sequence bigint,
   -- The last update result the alert check raised an alert for, as the heartbeat's version
-  -- string ends: f, d or x and the release's sequence ("f13"). The claim of that alert.
+  -- string ends: a code and the release's sequence ("f13"). The column accepts f, d, x or e, so
+  -- e can be alerted later without a migration; the code raises only f, d and x today.
   alerted_result  text,
   alerted_at      timestamptz,
   CONSTRAINT display_update_display_fk FOREIGN KEY (display_id, org_id)
@@ -97,12 +98,14 @@ CREATE TABLE public.display_update (
     REFERENCES public.player_release (product, sequence),
   -- Written IS TRUE over IS NULL tests, so neither is ever NULL (0008).
   CONSTRAINT display_update_alerted_shape CHECK (
-    (alerted_result IS NULL OR alerted_result ~ '^[fdx][1-9][0-9]{0,14}$') IS TRUE
+    (alerted_result IS NULL OR alerted_result ~ '^[fdxe][1-9][0-9]{0,14}$') IS TRUE
   ),
   CONSTRAINT display_update_alerted_pair CHECK (
     ((alerted_result IS NULL) = (alerted_at IS NULL)) IS TRUE
   )
 );
+-- The alert check reads an organisation's rows every minute.
+CREATE INDEX display_update_org_idx ON public.display_update (org_id);
 -- No index on the two foreign keys into player_channel and player_release: no row of those is
 -- deleted and their keys never change, so nothing searches for the rows that point at one.
 

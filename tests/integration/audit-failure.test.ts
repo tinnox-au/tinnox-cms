@@ -479,7 +479,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       whenAudited: '2 e-mail(s)',
     };
   }),
-  'display.update_alert': via(OFF_ROUTE, async () => {
+  'player_update.alert': via(OFF_ROUTE, async () => {
     const name = 'Update alert screen';
     const displayId = await assignedScreen(name);
     const player = await pairPlayer(t, owner, displayId);
@@ -499,7 +499,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
     };
   }),
   // The player-update tool (design 14.2), as TINNOX staff run it.
-  'display.update_assign': via(OFF_ROUTE, async () => {
+  'player_update.assign': via(OFF_ROUTE, async () => {
     const product = await updateChannel();
     const display = await createDisplay(owner, org, 'Assigned screen');
     return {
@@ -517,7 +517,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       whenAudited: 'committed',
     };
   }),
-  'display.update_pin': via(OFF_ROUTE, async () => {
+  'player_update.pin': via(OFF_ROUTE, async () => {
     const displayId = await assignedScreen('Pinned screen');
     return {
       attempt: () =>
@@ -527,7 +527,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       whenAudited: 'committed',
     };
   }),
-  'display.update_unpin': via(OFF_ROUTE, async () => {
+  'player_update.unpin': via(OFF_ROUTE, async () => {
     const displayId = await assignedScreen('Unpinned screen');
     await displayPin(provisioning, { displayId, sequence: 1, executedBy: STAFF });
     return {

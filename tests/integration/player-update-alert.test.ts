@@ -110,8 +110,8 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     return (row as { alerted_result: string | null } | null)?.alerted_result ?? null;
   };
   const alertRows = async (displayId: string) =>
-    (await auditEvents(owner, '&category=display'))
-      .filter((e) => e.objectId === displayId && e.action === 'display.update_alert')
+    (await auditEvents(owner, '&category=player_update'))
+      .filter((e) => e.objectId === displayId && e.action === 'player_update.alert')
       .map((e): unknown => [e.action, e.actorId, e.detail]);
   async function check(overrides: Parameters<typeof checkAlerts>[1] = {}): Promise<void> {
     expect((await checkAlerts(t, overrides)).failed).toBe(0);
@@ -123,7 +123,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     await check();
     expect(await claimOf(s.id)).toBe('f13');
     expect(await alertRows(s.id)).toEqual([
-      ['display.update_alert', null, { code: 'f', sequence: 13, running: 12, recipients: 1 }],
+      ['player_update.alert', null, { code: 'f', sequence: 13, running: 12, recipients: 1 }],
     ]);
     const mail = mailFor(s.name);
     expect(mail.map((m) => m.to)).toEqual([STAFF_ADDRESS]);
@@ -198,7 +198,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     await check({ playerUpdateAlertEmails: [] });
     expect(await claimOf(s.id)).toBe('x13');
     expect(await alertRows(s.id)).toEqual([
-      ['display.update_alert', null, { code: 'x', sequence: 13, running: 12, recipients: 0 }],
+      ['player_update.alert', null, { code: 'x', sequence: 13, running: 12, recipients: 0 }],
     ]);
     expect(mailFor(s.name)).toEqual([]);
   });

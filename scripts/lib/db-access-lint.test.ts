@@ -1132,7 +1132,7 @@ describe('raw audit inserts (AG-3.1, D25)', { timeout: 30_000 }, () => {
       expect(templates.filter((text) => new RegExp(entry.sql).test(text))).toHaveLength(1);
     }
     // Anything else that writes an audit row by hand in that file is still refused.
-    const other = `await tx.query("INSERT INTO public.audit_event (action) VALUES ('display.update_pin')");`;
+    const other = `await tx.query("INSERT INTO public.audit_event (action) VALUES ('player_update.pin')");`;
     expect(await flagged(PLAYER_UPDATE, other, AUDIT_INSERT)).toEqual([
       expect.stringMatching(RAW_INSERT),
     ]);

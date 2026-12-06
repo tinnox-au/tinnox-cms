@@ -372,7 +372,7 @@ describe('display_update', () => {
           tx.query(`UPDATE display_update SET alerted_result = $1, alerted_at = ${at}`, [result]),
         ),
       );
-    for (const result of ['i13', 'e13', 'f', 'f0', 'f013', 'F13', 'f13 ', `f${'1'.repeat(16)}`]) {
+    for (const result of ['i13', 'f', 'f0', 'f013', 'F13', 'f13 ', `f${'1'.repeat(16)}`]) {
       expect(await claim(result, 'now()'), result).toEqual({
         code: PG.check,
         constraint: 'display_update_alerted_shape',
@@ -386,7 +386,7 @@ describe('display_update', () => {
       code: PG.check,
       constraint: 'display_update_alerted_pair',
     });
-    for (const result of ['f13', 'd1', `x${'9'.repeat(15)}`]) {
+    for (const result of ['f13', 'd1', 'e13', `x${'9'.repeat(15)}`]) {
       expect(await claim(result, 'now()'), result).toBeNull();
     }
   });

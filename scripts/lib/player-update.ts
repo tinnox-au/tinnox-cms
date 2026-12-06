@@ -46,7 +46,8 @@ export const USAGE = `Usage: npm run player-update -- <command> [options]
   display-pin --display <id> --sequence <n> --executed-by <staff>
   display-unpin --display <id> --executed-by <staff>
 Products: a-z, 0-9 and "-", 1 to 31. Channels: the same, 1 to 31. Sequences: 1 to ${String(PLAYER_UPDATE_MAX_SEQUENCE)}.
-Record a release only once its files are on the file host. A release record is never changed.`;
+Record a release only once its files are on the file host. A release record is never changed.
+--executed-by is a work handle, never a personal e-mail address. A channel name never names a customer.`;
 
 // ---------------------------------------------------------------- arguments
 
@@ -277,16 +278,16 @@ export interface Result {
 export type PlayerUpdateAuditAction =
   | 'player_release.publish'
   | 'player_channel.move'
-  | 'display.update_assign'
-  | 'display.update_pin'
-  | 'display.update_unpin';
+  | 'player_update.assign'
+  | 'player_update.pin'
+  | 'player_update.unpin';
 
 type DisplayAudit = {
-  readonly [A in 'display.update_assign' | 'display.update_pin' | 'display.update_unpin']: Pick<
+  readonly [A in 'player_update.assign' | 'player_update.pin' | 'player_update.unpin']: Pick<
     AuditEventOf<A>,
     'action' | 'objectType' | 'objectId' | 'detail'
   >;
-}['display.update_assign' | 'display.update_pin' | 'display.update_unpin'];
+}['player_update.assign' | 'player_update.pin' | 'player_update.unpin'];
 
 /** The audit event of a display command; changePreOrg writes it in the display's organisation. */
 function systemEvent(event: DisplayAudit): AuditInput {
@@ -497,7 +498,7 @@ export async function displayAssign(pool: MigratorPool, args: DisplayAssignArgs)
     return {
       value: { lines: [`Display ${args.displayId} follows ${args.product}/${args.channel}.`] },
       audit: systemEvent({
-        action: 'display.update_assign',
+        action: 'player_update.assign',
         objectType: 'display',
         objectId: args.displayId,
         detail: { product: args.product, channel: args.channel, executedBy: args.executedBy },
@@ -545,7 +546,7 @@ export async function displayPin(pool: MigratorPool, args: DisplayPinArgs): Prom
         lines: [`Display ${args.displayId} pinned to ${current.product}/${String(args.sequence)}.`],
       },
       audit: systemEvent({
-        action: 'display.update_pin',
+        action: 'player_update.pin',
         objectType: 'display',
         objectId: args.displayId,
         detail: { sequence: args.sequence, executedBy: args.executedBy },
@@ -576,7 +577,7 @@ export async function displayUnpin(pool: MigratorPool, args: DisplayUnpinArgs): 
         lines: [`Display ${args.displayId} follows ${current.product}/${current.channel} again.`],
       },
       audit: systemEvent({
-        action: 'display.update_unpin',
+        action: 'player_update.unpin',
         objectType: 'display',
         objectId: args.displayId,
         detail: { executedBy: args.executedBy },
@@ -601,9 +602,9 @@ export const PLAYER_UPDATE_COMMANDS = {
   // The two commands on TINNOX's own tables: one statement writes the change and its row.
   'release-publish': { run: releasePublish, audits: ['player_release.publish'] },
   'channel-move': { run: channelMove, audits: ['player_channel.move'] },
-  'display-assign': { run: displayAssign, audits: ['display.update_assign'] },
-  'display-pin': { run: displayPin, audits: ['display.update_pin'] },
-  'display-unpin': { run: displayUnpin, audits: ['display.update_unpin'] },
+  'display-assign': { run: displayAssign, audits: ['player_update.assign'] },
+  'display-pin': { run: displayPin, audits: ['player_update.pin'] },
+  'display-unpin': { run: displayUnpin, audits: ['player_update.unpin'] },
 } as const satisfies PlayerUpdateCommandTable;
 
 /**

@@ -21,10 +21,6 @@ export const AUDIT_ACTIONS = [
   'display.delete',
   'display.offline_alert',
   'display.online_alert',
-  'display.update_alert',
-  'display.update_assign',
-  'display.update_pin',
-  'display.update_unpin',
   'pairing.create',
   'pairing.claim',
   'pairing.complete',
@@ -57,6 +53,10 @@ export const AUDIT_ACTIONS = [
   'publication.create',
   'player_release.publish',
   'player_channel.move',
+  'player_update.alert',
+  'player_update.assign',
+  'player_update.pin',
+  'player_update.unpin',
   'invite.create',
   'invite.cancel',
   'membership.create',
@@ -282,7 +282,7 @@ export interface AuditEventShapes {
    * rolled back, `d` demoted, `x` rejected, for release `sequence`, while `running` was the
    * release it runs. `recipients` is the TINNOX staff list's length. No names, no hashes.
    */
-  'display.update_alert': {
+  'player_update.alert': {
     readonly actorType: 'system';
     readonly objectType: 'display';
     readonly detail: {
@@ -297,7 +297,7 @@ export interface AuditEventShapes {
    * display on a channel, pin it to a release or take the pin away. Written in the display's
    * organisation; `executedBy` is the staff id.
    */
-  'display.update_assign': {
+  'player_update.assign': {
     readonly actorType: 'system';
     readonly objectType: 'display';
     readonly detail: {
@@ -306,12 +306,12 @@ export interface AuditEventShapes {
       readonly executedBy: string;
     };
   };
-  'display.update_pin': {
+  'player_update.pin': {
     readonly actorType: 'system';
     readonly objectType: 'display';
     readonly detail: { readonly sequence: number; readonly executedBy: string };
   };
-  'display.update_unpin': {
+  'player_update.unpin': {
     readonly actorType: 'system';
     readonly objectType: 'display';
     readonly detail: { readonly executedBy: string };
@@ -736,6 +736,7 @@ export const AUDIT_CATEGORIES = [
   'publication',
   'player_release',
   'player_channel',
+  'player_update',
   'invite',
   'membership',
   'alert_recipient',

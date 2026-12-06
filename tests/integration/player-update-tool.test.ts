@@ -11,7 +11,7 @@ import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { PLAYER_UPDATE_PATH, PlayerUpdatePointerSchema } from '@tinnox/contracts';
+import { PLAYER_UPDATE_PATH, PlayerUpdatePointerSchema, type Role } from '@tinnox/contracts';
 import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -24,6 +24,8 @@ import {
   releasePublish,
 } from '../../scripts/lib/player-update.ts';
 import {
+  addMember,
+  auditEvents,
   createDisplay,
   createOrg,
   migratorUrl,
@@ -224,10 +226,10 @@ describe('player-update display-assign, display-pin and display-unpin', () => {
     });
     expect(await auditsOf(display.id)).toEqual([
       expect.objectContaining({ action: 'display.create' }),
-      row('display.update_assign', { product, channel: 'pilot', executedBy: STAFF }),
-      row('display.update_pin', { sequence: 1, executedBy: STAFF }),
-      row('display.update_assign', { product, channel: 'stable', executedBy: STAFF }),
-      row('display.update_unpin', { executedBy: STAFF }),
+      row('player_update.assign', { product, channel: 'pilot', executedBy: STAFF }),
+      row('player_update.pin', { sequence: 1, executedBy: STAFF }),
+      row('player_update.assign', { product, channel: 'stable', executedBy: STAFF }),
+      row('player_update.unpin', { executedBy: STAFF }),
     ]);
   });
 
@@ -269,10 +271,29 @@ describe('player-update display-assign, display-pin and display-unpin', () => {
       (await auditsOf(id)).map((row) => (row as { action: string }).action);
     expect(await actions(display.id)).toEqual([
       'display.create',
-      'display.update_assign',
-      'display.update_pin',
+      'player_update.assign',
+      'player_update.pin',
     ]);
-    expect((await actions(deleted.id)).filter((a) => a.startsWith('display.update_'))).toEqual([]);
+    expect((await actions(deleted.id)).filter((a) => a.startsWith('player_update.'))).toEqual([]);
+  });
+
+  it('shows its rows in GET /api/audit to an Admin only, never to an Editor or a Viewer', async () => {
+    const product = newProduct();
+    await publish(product, 1);
+    await move(product, 'pilot', 1);
+    const display = await createDisplay(owner, org, 'Audience screen');
+    await assign(display.id, product, 'pilot');
+    const seen = async (role: Role, filter: string) =>
+      (await auditEvents(await signIn(t, await addMember(org, role)), filter))
+        .filter((e) => e.objectId === display.id)
+        .map((e) => e.action);
+    // The unfiltered read shows the display's own row to every role, so an empty list is the filter.
+    expect(await seen('admin', '')).toEqual(['player_update.assign', 'display.create']);
+    expect(await seen('editor', '')).toEqual(['display.create']);
+    expect(await seen('viewer', '')).toEqual(['display.create']);
+    expect(await seen('admin', '&category=player_update')).toEqual(['player_update.assign']);
+    expect(await seen('editor', '&category=player_update')).toEqual([]);
+    expect(await seen('viewer', '&category=player_update')).toEqual([]);
   });
 });
 
