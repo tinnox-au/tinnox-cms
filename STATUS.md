@@ -380,8 +380,6 @@ Parameter set and main released to test on 4 Dec; the API answers the device ori
 ### CMS-59
 from: CMS-42
 
-from: CMS-42
-
 **Notes**
 - 4 Dec: Step 14 (first-boot setup) merged (PR 89): name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card.
 - 4-5 Dec: Step 15 (player updates) pieces 1 to 12 built, reviewed and merged in PRs 90 to 96 (90: DEC-39); laptop tests UPD-02/03/04 pass, ci.sh check passes. Open: the pilot development root (trust/README.md), piece 13 on the Pi.
