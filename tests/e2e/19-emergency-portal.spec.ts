@@ -180,7 +180,7 @@ test('an Owner sends a message to a chosen screen after one confirmation, and it
 
   await page.goto(`${PORTAL_URL}/dashboard`);
   const banner = page.getByRole('region', { name: 'Active emergency messages' });
-  await expect(banner.getByText(`Emergency message on screens: ${HEADING}`)).toBeVisible();
+  await expect(banner.getByText(`Emergency message active: ${HEADING}`)).toBeVisible();
   await expect(banner.getByText(/Reported showing on 0 of 1 screen/)).toBeVisible();
 });
 
@@ -188,10 +188,10 @@ test('a Viewer sees the message and its status, with nothing to send or clear', 
   const page = viewer.page;
   await page.goto(`${PORTAL_URL}/dashboard`);
   const banner = page.getByRole('region', { name: 'Active emergency messages' });
-  await expect(banner.getByText(`Emergency message on screens: ${HEADING}`)).toBeVisible();
-  await expect(banner.getByRole('button', { name: 'Clear now' })).toHaveCount(0);
+  await expect(banner.getByText(`Emergency message active: ${HEADING}`)).toBeVisible();
+  await expect(banner.getByRole('button', { name: /^Clear now/ })).toHaveCount(0);
   await expect(page.getByTestId('emergency-send')).toHaveCount(0);
-  await banner.getByRole('link', { name: 'View status' }).click();
+  await banner.getByRole('link', { name: /^View status/ }).click();
   await expect(pageHeading(page, 'Emergency messages')).toBeVisible();
   await expect(page.getByTestId('emergency-detail-clear')).toHaveCount(0);
 });
@@ -200,7 +200,7 @@ test('the Owner clears it after a second confirmation, and focus returns to the 
   const page = owner.page;
   await page.goto(`${PORTAL_URL}/dashboard`);
   const banner = page.getByRole('region', { name: 'Active emergency messages' });
-  await banner.getByRole('button', { name: 'Clear now' }).click();
+  await banner.getByRole('button', { name: /^Clear now/ }).click();
   await expect(page.getByTestId('emergency-clear-dialog-cancel')).toBeFocused();
   await page.getByTestId('emergency-clear-dialog-confirm').click();
   await expect(notifications(page).getByText('Emergency message cleared')).toBeVisible();
@@ -209,5 +209,7 @@ test('the Owner clears it after a second confirmation, and focus returns to the 
   await expect(page.locator('#main')).toBeFocused();
   await page.goto(`${PORTAL_URL}/emergency`);
   await expect(page.getByText('No emergency message is up')).toBeVisible();
-  await expect(page.getByTestId(/^emergency-recent-/).getByText(HEADING, { exact: true })).toBeVisible();
+  await expect(
+    page.getByTestId(/^emergency-recent-/).getByText(HEADING, { exact: true }),
+  ).toBeVisible();
 });

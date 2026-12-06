@@ -223,6 +223,7 @@ export function ScreensList() {
   const { plan, planError, refresh: refreshPush, openDialog: openPushDialog } = usePush();
   const toast = useToast();
   const canSetup = useCan('screen.setup');
+  const canSendEmergency = useCan('emergency.trigger');
   const canAssign = useCan('screen.assign');
   const canPush = useCan('push.publish');
   const canDetails = useCan('screen.details');
@@ -794,22 +795,24 @@ export function ScreensList() {
         </span>
       }
       actions={
-        <>
-          <SendEmergencyButton />
-          {canSetup && (
-            <ButtonLink
-              variant="secondary"
-              to="/screens/new"
-              icon={Plus}
-              className="tx-screens-add"
-              title="Add screen"
-              data-testid="screens-add"
-            >
-              {/* Under 1100 px only the icon shows; the name stays for assistive technology. */}
-              <span className="tx-screens-add__label">Add screen</span>
-            </ButtonLink>
-          )}
-        </>
+        canSetup || canSendEmergency ? (
+          <>
+            <SendEmergencyButton />
+            {canSetup && (
+              <ButtonLink
+                variant="secondary"
+                to="/screens/new"
+                icon={Plus}
+                className="tx-screens-add"
+                title="Add screen"
+                data-testid="screens-add"
+              >
+                {/* Under 1100 px only the icon shows; the name stays for assistive technology. */}
+                <span className="tx-screens-add__label">Add screen</span>
+              </ButtonLink>
+            )}
+          </>
+        ) : undefined
       }
     >
       <div className="tx-stack tx-screens">

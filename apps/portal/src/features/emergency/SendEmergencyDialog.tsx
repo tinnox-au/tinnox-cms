@@ -3,10 +3,13 @@ import {
   EMERGENCY_DURATIONS_MINUTES,
   EMERGENCY_HEADING_MAX_LENGTH,
   EMERGENCY_SEVERITIES,
+  EMERGENCY_TRIGGERS_PER_HOUR,
   type DeliveryStatusView,
   type DisplayDto,
   type EmergencyDetail,
+  type EmergencyDurationMinutes,
   type EmergencySeverity,
+  type EmergencyTriggerRequest,
 } from '@tinnox/contracts';
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isAbort } from '../../api/client.ts';
@@ -46,6 +49,7 @@ import {
   Icon,
   SearchField,
   Segmented,
+  Select,
   SkeletonGroup,
   Textarea,
   TextInput,
@@ -97,10 +101,24 @@ const SEND_WORDS: WriteErrorWords = {
   refused: 'The message was not sent',
   unconfirmed: 'The message could not be confirmed',
   reread:
-    'The messages are read again: if it was sent, the banner at the top of the page shows it. Sending again from here is safe: it carries the same key, so the server sends it at most once.',
+    'The messages are read again. Before you send another message, close this panel and look for it in the banner at the top of the page or on the Emergency messages page. Trying again from here is safe: it carries the same key, so the server sends it at most once.',
 };
 
 type Step = 'compose' | 'confirm';
+
+/**
+ * What the confirmation shows and sends, fixed when "Review" was pressed: a screen list read
+ * again meanwhile changes neither the count it names nor the request it sends.
+ */
+interface Confirmed {
+  readonly request: EmergencyTriggerRequest;
+  readonly scope: 'all' | 'screens';
+  readonly count: number;
+  readonly names: readonly string[];
+  readonly durationMinutes: EmergencyDurationMinutes;
+  /** A chosen screen was deleted since: the request must be made again from the panel. */
+  readonly blocked: boolean;
+}
 
 /**
  * "Send emergency message" (stage-c-emergency.md sections 3 and 10): one panel, then one
@@ -120,6 +138,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
   const [lastKey, setLastKey] = useState<SentKey | null>(null);
+  const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const { state: screens, reload: reloadScreens } = useLoadWhileOpen(open, loadScreens);
 
   const headingRef = useRef<HTMLInputElement>(null);
@@ -173,6 +192,18 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
       targetRef.current?.focus();
       return;
     }
+    // The request goes out exactly as the confirmation shows it: the chosen screens that exist
+    // now, in the order they were ticked.
+    const request = triggerRequestOf({ ...draft, displayIds: chosen.map((display) => display.id) });
+    if (request === null) return;
+    setConfirmed({
+      request,
+      scope: draft.scope,
+      count: chosen.length,
+      names: chosen.map((display) => display.name),
+      durationMinutes: draft.durationMinutes,
+      blocked: false,
+    });
     setStep('confirm');
     setFocusOn('confirm');
   };
@@ -180,20 +211,18 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   const back = () => {
     if (busy) return;
     setStep('compose');
+    setConfirmed(null);
     setFailure(null);
     setFocusOn('compose');
   };
 
-  // The request goes out exactly as the confirmation shows it: the chosen screens that still
-  // exist, in the order they were ticked.
-  const request = triggerRequestOf({
-    ...draft,
-    displayIds: draft.displayIds.filter((id) => chosen.some((display) => display.id === id)),
-  });
-
   const send = () => {
-    if (busy || request === null) return;
+    if (busy || confirmed === null || confirmed.blocked) return;
+    const { request } = confirmed;
     const key = keyForTrigger(lastKey, request, () => crypto.randomUUID());
+    // An earlier try of this same request whose answer was lost may have sent it.
+    const earlierUnknown =
+      lastKey !== null && lastKey.unknown && lastKey.request === JSON.stringify(request);
     const sentAs = JSON.stringify(request);
     setBusy(true);
     setFailure(null);
@@ -205,23 +234,39 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
         onSent(detail);
         toast.success('Emergency message sent', {
           detail:
-            'A screen whose player is reporting shows it within about 20 seconds. The status page lists what each player reports.',
+            'A screen whose player is reporting should show it within about 20 seconds. The status page lists what each player reports.',
         });
       },
       (reason: unknown) => {
         setBusy(false);
         const next = writeFailureOf(reason);
-        setFailure(next);
-        setLastKey({ key, request: sentAs, unknown: next.kind === 'unconfirmed' });
-        if (next.kind === 'unconfirmed') onReread();
-        // A chosen screen was deleted meanwhile: list the screens again for a new choice.
-        if (triggerRefusalOf(reason) === 'screen_gone') reloadScreens();
+        const refusal = triggerRefusalOf(reason, request.target.scope);
+        // A retry refused by the limit does not undo the lost answer before it: that try may have
+        // sent the message, so the outcome stays unknown and the key stays open.
+        const unknown =
+          next.kind === 'unconfirmed' || (earlierUnknown && refusal === 'hourly_limit');
+        setFailure(unknown ? { kind: 'unconfirmed', error: reason } : next);
+        setLastKey({ key, request: sentAs, unknown });
+        if (unknown) onReread();
+        // A chosen screen was deleted meanwhile: the request cannot go as confirmed. List the
+        // screens again for a new choice, made from the panel.
+        if (refusal === 'screen_gone') {
+          setConfirmed((current) => (current === null ? null : { ...current, blocked: true }));
+          reloadScreens();
+        }
       },
     );
   };
 
-  const screenCount = chosen.length;
-  const endsAt = new Date(Date.now() + draft.durationMinutes * 60_000).toISOString();
+  const endsAt = new Date(
+    Date.now() + (confirmed?.durationMinutes ?? draft.durationMinutes) * 60_000,
+  ).toISOString();
+  // A try whose answer was lost, for another message than the one confirmed now.
+  const otherUnconfirmed =
+    confirmed !== null &&
+    lastKey !== null &&
+    lastKey.unknown &&
+    lastKey.request !== JSON.stringify(confirmed.request);
 
   return (
     <Dialog
@@ -235,8 +280,12 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
       footer={
         step === 'compose' ? (
           <>
-            <Button onClick={onClose}>Cancel</Button>
+            {/* Keyed per step, so a step's buttons are new elements, never the other step's. */}
+            <Button key="cancel" onClick={onClose}>
+              Cancel
+            </Button>
             <Button
+              key="review"
               ref={reviewRef}
               variant="primary"
               type="submit"
@@ -249,6 +298,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
         ) : (
           <>
             <Button
+              key="back"
               onClick={back}
               aria-disabled={busy || undefined}
               data-testid="emergency-send-back"
@@ -256,13 +306,19 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
               Back to edit
             </Button>
             <Button
+              key="send"
               variant="danger-solid"
               busy={busy}
-              aria-disabled={request === null || undefined}
-              onClick={send}
+              aria-disabled={confirmed === null || confirmed.blocked || undefined}
+              onClick={(event) => {
+                // The second click of a double click on "Review" lands where this button now is
+                // (the browser counts it as click 2 at that place): it never sends.
+                if (event.detail > 1) return;
+                send();
+              }}
               data-testid="emergency-send-confirm"
             >
-              {showOnLabel(screenCount)}
+              {showOnLabel(confirmed?.count ?? 0)}
             </Button>
           </>
         )
@@ -384,42 +440,53 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
           </div>
           <div className="tx-field">
             <span className="tx-field__label">Ends after</span>
-            <Segmented<string>
-              label="Ends after"
-              options={EMERGENCY_DURATIONS_MINUTES.map((minutes) => ({
-                value: String(minutes),
-                label: DURATION_LABELS[minutes],
-              }))}
+            <Select
+              aria-label="Ends after"
               value={String(draft.durationMinutes)}
-              onChange={(value) => {
-                const minutes = EMERGENCY_DURATIONS_MINUTES.find((m) => String(m) === value);
+              onChange={(event) => {
+                const minutes = EMERGENCY_DURATIONS_MINUTES.find(
+                  (m) => String(m) === event.target.value,
+                );
                 if (minutes !== undefined) edit({ durationMinutes: minutes });
               }}
-            />
+              data-testid="emergency-send-duration"
+            >
+              {EMERGENCY_DURATIONS_MINUTES.map((minutes) => (
+                <option key={minutes} value={String(minutes)}>
+                  {DURATION_LABELS[minutes]}
+                </option>
+              ))}
+            </Select>
             <p className="tx-field__hint">
               It ends by itself then, or earlier when someone clears it. 24 hours is the most.
             </p>
           </div>
         </form>
-      ) : (
+      ) : confirmed === null ? null : (
         <div className="tx-stack" data-testid="emergency-send-confirmation">
           <h3 ref={confirmRef} tabIndex={-1} className="tx-emergency-confirm__title">
             Check the message before it goes out
           </h3>
+          {otherUnconfirmed && (
+            <Banner tone="warn" title="An earlier message from this panel may already be up">
+              <p>
+                Its answer was lost, so it may have been sent. Look for it in the banner at the top
+                of the page before you send this one as well.
+              </p>
+            </Banner>
+          )}
           <WriteErrorNotice
             failure={failure}
             {...SEND_WORDS}
             repeatable
             onRetry={send}
             renderRefusal={(error) => {
-              const refusal = triggerRefusalOf(error);
+              const refusal = triggerRefusalOf(error, confirmed.scope);
               if (refusal === 'hourly_limit') {
                 return (
-                  <Banner tone="danger" live="assertive" title="The hourly limit is reached">
+                  <Banner tone="danger" live="assertive" title="Too many messages were sent">
                     <p>
-                      Your organisation has sent as many emergency messages as it may in one hour.
-                      Nothing was sent. {retryAfterLabel(error) ?? 'Try again later.'} Messages
-                      already up stay up.
+                      {`This try was refused because the limit on emergency messages is reached (${String(EMERGENCY_TRIGGERS_PER_HOUR)} an hour for the organisation). Nothing was sent. ${retryAfterLabel(error) ?? 'Try again later.'} Messages already up stay up.`}
                     </p>
                   </Banner>
                 );
@@ -429,7 +496,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
                   <Banner tone="danger" live="assertive" title="A chosen screen no longer exists">
                     <p>
                       It was deleted after the list was read. Nothing was sent. The screens are read
-                      again: go back to edit, check the choice and send again.
+                      again: go back to edit, check the choice and review it again.
                     </p>
                   </Banner>
                 );
@@ -438,32 +505,33 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
             }}
           />
           <MessagePreview
-            severity={draft.severity}
-            content={{ type: 'text', heading: draft.heading, body: draft.body }}
+            severity={confirmed.request.severity}
+            content={confirmed.request.content}
             label="The message"
           />
           <dl className="tx-emergency-facts">
             <div>
               <dt>Screens</dt>
               <dd data-testid="emergency-send-screens">
-                {draft.scope === 'all'
-                  ? `All ${String(screenCount)} screens, and any screen added while it is up.`
-                  : `${String(screenCount)} ${screenCount === 1 ? 'screen' : 'screens'}: ${namesPreview(chosen.map((display) => display.name))}.`}
+                {confirmed.scope === 'all'
+                  ? `All ${String(confirmed.count)} screens, and any screen added while it is up.`
+                  : `${String(confirmed.count)} ${confirmed.count === 1 ? 'screen' : 'screens'}: ${namesPreview(confirmed.names)}.`}
               </dd>
             </div>
             <div>
               <dt>Ends</dt>
               <dd>
-                At about {endsAtLabel(endsAt, Date.now())} ({DURATION_LABELS[draft.durationMinutes]}{' '}
-                after you send it), unless someone clears it sooner.
+                At about {endsAtLabel(endsAt, Date.now())} (
+                {DURATION_LABELS[confirmed.durationMinutes]} after you send it), unless someone
+                clears it sooner.
               </dd>
             </div>
             <div>
               <dt>On the screens</dt>
               <dd>
-                A screen whose player is reporting shows it within about 20 seconds; one that is not
-                reporting shows it when it reports again, if the message is still up. Players too
-                old for messages show nothing. The status page lists what each player reports.
+                A screen whose player is reporting should show it within about 20 seconds; one that
+                is not reporting shows it when it reports again, if the message is still up. Players
+                too old for messages show nothing. The status page lists what each player reports.
               </dd>
             </div>
           </dl>

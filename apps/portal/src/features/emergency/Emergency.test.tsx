@@ -155,11 +155,11 @@ describe('who may send and clear (decision A)', () => {
       const screen = await renderShell(role);
       const banner = screen.getByTestId(`emergency-banner-${MESSAGE_ID}`);
       await expect
-        .element(banner.getByText('Emergency message on screens: Evacuate the building'))
+        .element(banner.getByText('Emergency message active: Evacuate the building'))
         .toBeVisible();
       await expect.element(banner.getByText(/Sent by Alex Admin\./)).toBeVisible();
       await expect.element(banner.getByText(/Reported showing on 1 of 5 screens/)).toBeVisible();
-      await expect.element(banner.getByRole('link', { name: 'View status' })).toBeVisible();
+      await expect.element(banner.getByRole('link', { name: /^View status/ })).toBeVisible();
       expect(screen.getByTestId('emergency-clear').query()).toBeNull();
       expect(screen.getByTestId('emergency-send').query()).toBeNull();
     });
@@ -187,7 +187,7 @@ describe('who may send and clear (decision A)', () => {
   it('names the severity in words, not by colour alone', async () => {
     api.listEmergencyMessages.mockResolvedValue(list([summary({ severity: 'notice' })]));
     const screen = await renderShell('viewer');
-    await expect.element(screen.getByText(/^Notice message on screens:/)).toBeVisible();
+    await expect.element(screen.getByText(/^Notice message active:/)).toBeVisible();
   });
 });
 
@@ -251,6 +251,43 @@ describe('the panel and its confirmation', () => {
     await expect.poll(toasts).toContain('Emergency message sent');
   });
 
+  it('keeps the screens it confirmed, and sends nothing once a chosen screen is gone', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    api.triggerEmergency.mockRejectedValue(refusal(404, 'not_found'));
+    const screen = await renderShell('admin');
+    await openPanel(screen);
+    await screen.getByTestId('emergency-send-heading').fill('Lift closed');
+    await chooseScreens(screen);
+    await screen.getByRole('checkbox', { name: /Reception/ }).click();
+    await screen.getByTestId('emergency-send-review').click();
+    // The screen is deleted: the list read again no longer has it.
+    api.listDisplays.mockResolvedValue([SCREENS[0], SCREENS[2]].filter((d) => d !== undefined));
+    await screen.getByTestId('emergency-send-confirm').click();
+    await expect.element(screen.getByText('A chosen screen no longer exists')).toBeVisible();
+    // The confirmation still names what was confirmed, and its button sends nothing more.
+    await expect
+      .element(screen.getByTestId('emergency-send-screens'))
+      .toHaveTextContent('1 screen: Reception.');
+    await expect
+      .element(screen.getByTestId('emergency-send-confirm'))
+      .toHaveAttribute('aria-disabled', 'true');
+    await screen.getByTestId('emergency-send-confirm').click({ force: true });
+    expect(api.triggerEmergency).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a lost answer, a retry refused by the limit still says it could not be confirmed', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    api.triggerEmergency
+      .mockRejectedValueOnce(LOST)
+      .mockRejectedValueOnce(refusal(429, 'rate_limited'));
+    const screen = await renderShell('admin');
+    await toConfirmation(screen);
+    await screen.getByTestId('emergency-send-confirm').click();
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('The message could not be confirmed')).toBeVisible();
+    expect(screen.getByText(/Nothing was sent/).query()).toBeNull();
+  });
+
   it('goes back to edit with the text kept', async () => {
     api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
     const screen = await renderShell('admin');
@@ -268,7 +305,7 @@ describe('the panel and its confirmation', () => {
     const screen = await renderShell('admin');
     await toConfirmation(screen);
     await screen.getByTestId('emergency-send-confirm').click();
-    await expect.element(screen.getByText('The hourly limit is reached')).toBeVisible();
+    await expect.element(screen.getByText('Too many messages were sent')).toBeVisible();
     await expect.element(screen.getByText(/Nothing was sent\./)).toBeVisible();
   });
 
@@ -276,7 +313,11 @@ describe('the panel and its confirmation', () => {
     api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
     api.triggerEmergency.mockRejectedValue(refusal(404, 'not_found'));
     const screen = await renderShell('admin');
-    await toConfirmation(screen);
+    await openPanel(screen);
+    await screen.getByTestId('emergency-send-heading').fill('Lift closed');
+    await chooseScreens(screen);
+    await screen.getByRole('checkbox', { name: /Lobby/ }).click();
+    await screen.getByTestId('emergency-send-review').click();
     const reads = api.listDisplays.mock.calls.length;
     await screen.getByTestId('emergency-send-confirm').click();
     await expect.element(screen.getByText('A chosen screen no longer exists')).toBeVisible();
@@ -347,6 +388,18 @@ describe('clearing', () => {
     expect(api.clearEmergency).toHaveBeenCalledWith(MESSAGE_ID);
     await expect.poll(toasts).toContain('Emergency message cleared');
     await expect.poll(() => screen.getByTestId('emergency-clear').query()).toBeNull();
+  });
+
+  it('after a clear on the status page, puts focus on the recent messages', async () => {
+    api.listEmergencyMessages.mockResolvedValue(list());
+    api.getEmergencyMessage.mockResolvedValue(detail());
+    api.clearEmergency.mockResolvedValue(detail(ENDED));
+    const screen = await renderShell('admin', '/emergency');
+    await screen.getByTestId('emergency-detail-clear').click();
+    api.listEmergencyMessages.mockResolvedValue(list([], [ENDED]));
+    await screen.getByTestId('emergency-clear-dialog-confirm').click();
+    await expect.element(screen.getByText('No emergency message is up')).toBeVisible();
+    await expect.element(screen.getByRole('heading', { name: 'Recent messages' })).toHaveFocus();
   });
 
   it('reads a clear of a message that had already ended as done', async () => {

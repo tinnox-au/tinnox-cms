@@ -30,7 +30,7 @@
 }
 
 .tx-emergency-severity--info {
-  color: var(--accent);
+  color: var(--link);
 }
 
 /* ---------- The preview: a likeness of the screen, text only ---------- */
@@ -147,7 +147,8 @@
   font: 600 21px/28px var(--font-head);
 }
 
-.tx-emergency-detail__title:focus-visible {
+.tx-emergency-detail__title:focus-visible,
+.tx-emergency-section-title:focus-visible {
   border-radius: var(--r-xs);
   box-shadow: var(--focus-ring);
   outline: none;

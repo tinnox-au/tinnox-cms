@@ -51,9 +51,11 @@ export const ACTIONS_WITHOUT_A_DRAFT: readonly string[] = [
   'publish',
   'push',
   'confirmAlertRecipient',
-  // Emergency messages (CMS-14): the trigger is sent from the confirmation step, which shows a
-  // request already checked and holds no field; the panel that composed it is gone from view and
-  // keeps its text unchanged until the answer, which never writes into it. The clear is one press.
+  // Emergency messages (CMS-14): the trigger is sent from the confirmation step, which holds no
+  // field and sends the request copied when "Review" was pressed (a screen list read again does
+  // not change it); the panel's text is out of view and unchanged until the answer, which never
+  // writes into it. Its Idempotency-Key is repeated only for the same request after a lost
+  // answer, as push's. The clear is one press.
   'triggerEmergency',
   'clearEmergency',
   'logout',

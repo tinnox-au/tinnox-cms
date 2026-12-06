@@ -146,7 +146,12 @@ function MessageDetail({ id, onChanged }: { readonly id: string; readonly onChan
     <Card as="section" aria-labelledby={titleId} data-testid={`emergency-detail-${message.id}`}>
       <div className="tx-stack">
         <div className="tx-emergency-detail__head">
-          <h2 id={titleId} tabIndex={-1} className="tx-emergency-detail__title">
+          <h2
+            id={titleId}
+            tabIndex={-1}
+            className="tx-emergency-detail__title"
+            data-emergency-heading
+          >
             <SeverityLabel severity={message.severity} />
             <span>{statusLabel(message)}</span>
           </h2>
@@ -203,8 +208,13 @@ function MessageDetail({ id, onChanged }: { readonly id: string; readonly onChan
           reload();
           onChanged();
         }}
-        // The button goes once the message has ended: focus its heading.
-        returnFocus={() => document.getElementById(titleId)}
+        // The button goes once the message has ended: focus its heading. On the list the message
+        // itself moves to the recent ones: then the next message up, else the recent list.
+        returnFocus={() =>
+          document.getElementById(titleId) ??
+          document.querySelector<HTMLElement>('[data-emergency-heading]') ??
+          document.getElementById('emergency-recent-title')
+        }
       />
     </Card>
   );
@@ -250,7 +260,7 @@ function RecentMessages({ messages }: { readonly messages: readonly EmergencySum
   ];
   return (
     <section className="tx-stack" aria-labelledby="emergency-recent-title">
-      <h2 id="emergency-recent-title" className="tx-emergency-section-title">
+      <h2 id="emergency-recent-title" tabIndex={-1} className="tx-emergency-section-title">
         Recent messages
       </h2>
       {messages.length === 0 ? (

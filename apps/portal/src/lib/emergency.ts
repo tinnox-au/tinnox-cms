@@ -242,15 +242,18 @@ export function statusLabel(message: EmergencySummary): string {
  * The refusals of a trigger the panel words itself (section 7):
  * - `hourly_limit`: 429 `rate_limited` from the API, the organisation's 20 an hour reached
  *   (the route limit of 30 a minute answers the same; the words fit both);
- * - `screen_gone`: 404 `not_found`, a chosen screen was deleted after the panel listed it.
+ * - `screen_gone`: 404 `not_found` for chosen screens, one was deleted after the panel listed it.
  * Null for everything else, which the standard notice shows.
  */
 export type TriggerRefusal = 'hourly_limit' | 'screen_gone';
 
-export function triggerRefusalOf(error: unknown): TriggerRefusal | null {
+export function triggerRefusalOf(error: unknown, scope: EmergencyScope): TriggerRefusal | null {
   if (!isApiRequestError(error) || !error.fromApi) return null;
   if (error.status === 429 && error.code === 'rate_limited') return 'hourly_limit';
-  if (error.status === 404 && error.code === 'not_found') return 'screen_gone';
+  // Only chosen screens can be missing: a message to all names none.
+  if (error.status === 404 && error.code === 'not_found' && scope === 'screens') {
+    return 'screen_gone';
+  }
   return null;
 }
 

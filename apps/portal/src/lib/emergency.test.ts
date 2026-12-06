@@ -128,10 +128,11 @@ describe('the words of what players reported', () => {
 
 describe('refusals and the Idempotency-Key', () => {
   it('tells the hourly limit and a deleted screen from other refusals', () => {
-    expect(triggerRefusalOf(apiError(429, 'rate_limited'))).toBe('hourly_limit');
-    expect(triggerRefusalOf(apiError(404, 'not_found'))).toBe('screen_gone');
-    expect(triggerRefusalOf(apiError(400, 'bad_request'))).toBeNull();
-    expect(triggerRefusalOf(new Error('x'))).toBeNull();
+    expect(triggerRefusalOf(apiError(429, 'rate_limited'), 'all')).toBe('hourly_limit');
+    expect(triggerRefusalOf(apiError(404, 'not_found'), 'screens')).toBe('screen_gone');
+    expect(triggerRefusalOf(apiError(404, 'not_found'), 'all')).toBeNull();
+    expect(triggerRefusalOf(apiError(400, 'bad_request'), 'screens')).toBeNull();
+    expect(triggerRefusalOf(new Error('x'), 'all')).toBeNull();
     expect(retryAfterLabel(apiError(429, 'rate_limited'))).toBe('Try again in about 3 minutes.');
   });
 

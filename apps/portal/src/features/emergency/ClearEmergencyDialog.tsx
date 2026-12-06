@@ -62,7 +62,8 @@ export function ClearEmergencyDialog({
         onCleared();
         onClose();
         toast.success('Emergency message cleared', {
-          detail: 'A screen whose player is reporting takes it down within about 20 seconds.',
+          detail:
+            'A screen whose player is reporting should take it down within about 20 seconds. The status page lists what each player reports.',
         });
       },
       (reason: unknown) => {
@@ -98,8 +99,9 @@ export function ClearEmergencyDialog({
         <MessagePreview severity={shown.severity} content={shown.content} label="The message" />
       )}
       <p>
-        Screens whose player is reporting take it down within about 20 seconds and show what they
-        would have shown anyway. A screen whose player is not reporting keeps it until it expires.
+        Screens whose player is reporting should take it down within about 20 seconds and show what
+        they would have shown anyway. A screen whose player is not reporting keeps it until it
+        expires.
       </p>
       <WriteErrorNotice failure={failure} {...CLEAR_WORDS} repeatable onRetry={confirm} />
     </ConfirmDialog>

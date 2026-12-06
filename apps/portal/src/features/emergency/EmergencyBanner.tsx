@@ -9,7 +9,7 @@ import {
 } from '../../lib/emergency.ts';
 import { memberLabel } from '../../lib/users.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
-import { Banner, Button, ButtonLink } from '../../ui/index.ts';
+import { Banner, Button, ButtonLink, VisuallyHidden } from '../../ui/index.ts';
 import { rowByTestId, useNow, useRowFocusReturn } from '../shared/index.ts';
 import { ClearEmergencyDialog } from './ClearEmergencyDialog.tsx';
 import { useEmergency } from './useEmergency.ts';
@@ -53,7 +53,7 @@ export function EmergencyBanner() {
               <Banner
                 tone={SEVERITY_TONE[message.severity]}
                 icon={SEVERITY_ICON[message.severity]}
-                title={`${EMERGENCY_SEVERITY_LABELS[message.severity]} message on screens: ${message.content.heading}`}
+                title={`${EMERGENCY_SEVERITY_LABELS[message.severity]} message active: ${message.content.heading}`}
                 actions={
                   <>
                     <ButtonLink
@@ -62,6 +62,7 @@ export function EmergencyBanner() {
                       data-testid="emergency-banner-status"
                     >
                       View status
+                      <VisuallyHidden> of {message.content.heading}</VisuallyHidden>
                     </ButtonLink>
                     {canClear && (
                       <Button
@@ -73,6 +74,7 @@ export function EmergencyBanner() {
                         data-testid="emergency-clear"
                       >
                         Clear now
+                        <VisuallyHidden> {message.content.heading}</VisuallyHidden>
                       </Button>
                     )}
                   </>
