@@ -428,8 +428,44 @@ Nothing is queued. While the server is unreachable, reports are not sent (backof
 state at that moment. A failed send is shown in diagnostics; it is not added to the
 reported error list.
 
-The heartbeat contract (`HeartbeatV1Schema`) is strict and has no field for the storage
-estimate, so usage and quota are shown in diagnostics only.
+The heartbeat contract (`HeartbeatV1Schema`, `HeartbeatV2Schema`) is strict and has no field
+for the storage estimate, so usage and quota are shown in diagnostics only.
+
+Since `player-web/0.6.0` the player sends heartbeat version 2 (CMS-14), which adds the
+emergency message on screen. A server without version 2 answers it `400`: the player then
+asks again at once in version 1, sends version 1 and asks in version 2 again once an hour (so
+a stray `400` from an edge cannot switch messages off for weeks), says so in the console and
+in diagnostics (not in the reported error list: the portal already shows a player that
+reports version 1 as too old), and shows no emergency messages while on version 1. Only a
+`400` does this; a timeout, a 5xx, a 429 or a reply that is not a version 2 reply keep
+version 2.
+
+### Emergency messages
+
+Decided in `docs/portal-v2/stage-c-emergency.md` (DEC-40); `core/emergency.ts`,
+`ui/emergency-layer.ts`, and the renderer `renderEmergency` in `packages/app-render`.
+
+- A version 2 reply names the message to show, or none. None, or another message, takes the
+  one on screen down at once; the same one refreshes its countdown.
+- `remainingMs` is counted on the monotonic clock from the moment the heartbeat was sent
+  (not from the reply's arrival, so a slow reply can only end the message early, never late).
+  The wall clock and the server time are never used. The countdown ending takes the message
+  down with or without a network, and an id whose countdown ran out is not shown again in that
+  session.
+- A heartbeat with no valid reply (offline, 5xx, 429, a malformed reply) changes nothing, so a
+  cleared message stays on an offline screen until its countdown ends. So does a version 1
+  reply after the fall-back.
+- Held in memory only: after any restart, revocation or local reset there is none until a
+  reply names one. Nothing is written to the state store or the device's supervisor.
+- Drawn on `#emergency`, after `#screen` and before `#diagnostics`, over the active
+  manifest's content rectangle (its scale and rotation) or the whole window when nothing is
+  published; the rest is black. Not a phase: the alive reports, playback, schedules and zones
+  carry on underneath, and taking the layer down shows exactly what is playing.
+- Fitted as `EMERGENCY_FIT` says: the largest size that fits, the usual floors first, the last
+  floors only when the text does not fit there, clipped only beyond (full-width scripts). Three
+  fixed colour pairs at 7:1 or better, the severity word and a shape; nothing moves.
+- The next heartbeat (after the 2 s minimum gap) names the message drawn; one that could not
+  be drawn is not reported. Diagnostics show the heartbeat version and the message.
 
 ### Revocation
 

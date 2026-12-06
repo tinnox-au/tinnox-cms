@@ -1,4 +1,4 @@
-import type { HeartbeatV1 } from '@tinnox/contracts';
+import type { Heartbeat } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { downloadAsset } from './download.ts';
 import { PlayerFault } from './errors.ts';
@@ -261,11 +261,14 @@ describe('Retry-After on 429 (FCX-06)', () => {
       version: 'player-web/test',
       storagePersisted: false,
       online: true,
+      emergencyId: null,
     };
     const loop = new HeartbeatLoop({
       state: new MemoryStateStore(),
       snapshot: async () => snapshot,
-      send: (body: HeartbeatV1) => device.heartbeat(body),
+      send: (body: Heartbeat) => device.heartbeat(body),
+      // The holds are what is tested here; the version 1 reply above answers version 1.
+      startVersion: 1,
       clock: { now: () => Date.now() },
       sleep,
       // Upper edge of the jitter: ordinary backoff is 5 s, still under 30 s.

@@ -1,4 +1,4 @@
-import type { HeartbeatV1 } from '@tinnox/contracts';
+import type { Heartbeat, HeartbeatV1 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
 import { MAX_RETRY_AFTER_MS } from '../core/retry-after.ts';
@@ -517,5 +517,123 @@ describe('parseRangeStart', () => {
     expect(parseRangeStart(null)).toBeNull();
     expect(parseRangeStart('bytes */200')).toBeNull();
     expect(parseRangeStart('items 1-2/3')).toBeNull();
+  });
+});
+
+describe('heartbeat replies in the version asked (CMS-14)', () => {
+  const V1_REPLY = {
+    accepted: true,
+    ignoredReason: null,
+    desiredPublicationId: PUB,
+    serverTime: '2026-12-06T06:40:00.120Z',
+    nextHeartbeatInMs: 15_000,
+  };
+  const MESSAGE = {
+    id: '0b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a61',
+    severity: 'warning',
+    content: { type: 'text', heading: 'Storm warning', body: 'Stay indoors.\nAvoid windows.' },
+    remainingMs: 3_600_000,
+  };
+  const v1 = { schemaVersion: 1 } as HeartbeatV1;
+  const v2 = { schemaVersion: 2 } as Heartbeat;
+  const answer = (body: unknown, status = 200) =>
+    api(() => new Response(JSON.stringify(body), { status })).client.forDevice(TOKEN);
+
+  it('reads a version 2 reply, with a message or with none', async () => {
+    expect(await answer({ ...V1_REPLY, emergency: MESSAGE }).heartbeat(v2)).toEqual({
+      ...V1_REPLY,
+      emergency: MESSAGE,
+    });
+    expect(await answer({ ...V1_REPLY, emergency: null }).heartbeat(v2)).toEqual({
+      ...V1_REPLY,
+      emergency: null,
+    });
+    // An ignored report (stale seq) still names the message, and is read the same way.
+    expect(
+      await answer({
+        ...V1_REPLY,
+        accepted: false,
+        ignoredReason: 'stale_seq',
+        emergency: MESSAGE,
+      }).heartbeat(v2),
+    ).toMatchObject({ accepted: false, emergency: MESSAGE });
+  });
+
+  it('reads a version 1 reply to version 1 and refuses one that carries a message', async () => {
+    expect(await answer(V1_REPLY).heartbeat(v1)).toEqual(V1_REPLY);
+    await expect(answer({ ...V1_REPLY, emergency: null }).heartbeat(v1)).rejects.toMatchObject({
+      code: 'internal_error',
+    });
+  });
+
+  it('passes a 400 on as a fault with its status, which the loop reads as "no version 2 here"', async () => {
+    await expect(
+      answer({ error: { code: 'validation_failed' } }, 400).heartbeat(v2),
+    ).rejects.toMatchObject({ status: 400 });
+  });
+
+  const malformed: [string, unknown][] = [
+    ['a version 1 reply (no emergency field)', V1_REPLY],
+    ['an unknown field', { ...V1_REPLY, emergency: null, extra: 1 }],
+    ['a message with an unknown field', { ...V1_REPLY, emergency: { ...MESSAGE, colour: 'red' } }],
+    ['an unknown severity', { ...V1_REPLY, emergency: { ...MESSAGE, severity: 'critical' } }],
+    ['no time left', { ...V1_REPLY, emergency: { ...MESSAGE, remainingMs: 0 } }],
+    ['more than a day left', { ...V1_REPLY, emergency: { ...MESSAGE, remainingMs: 86_400_001 } }],
+    ['a fractional time', { ...V1_REPLY, emergency: { ...MESSAGE, remainingMs: 1.5 } }],
+    [
+      'a heading over 60 characters',
+      {
+        ...V1_REPLY,
+        emergency: { ...MESSAGE, content: { ...MESSAGE.content, heading: 'x'.repeat(61) } },
+      },
+    ],
+    [
+      'an empty heading',
+      { ...V1_REPLY, emergency: { ...MESSAGE, content: { ...MESSAGE.content, heading: '' } } },
+    ],
+    [
+      'a body over 280 characters',
+      {
+        ...V1_REPLY,
+        emergency: { ...MESSAGE, content: { ...MESSAGE.content, body: 'y'.repeat(281) } },
+      },
+    ],
+    [
+      'three line breaks',
+      {
+        ...V1_REPLY,
+        emergency: { ...MESSAGE, content: { ...MESSAGE.content, body: 'a\nb\nc\nd' } },
+      },
+    ],
+    [
+      'an image',
+      {
+        ...V1_REPLY,
+        emergency: { ...MESSAGE, content: { type: 'image', heading: 'x', body: '' } },
+      },
+    ],
+    ['a message that is a string', { ...V1_REPLY, emergency: 'Evacuate' }],
+    ['not an id', { ...V1_REPLY, emergency: { ...MESSAGE, id: 'abc' } }],
+    ['an array', [V1_REPLY]],
+    ['null', null],
+  ];
+
+  it.each(malformed)(
+    'refuses %s as a failed send, without throwing anything else',
+    async (_name, body) => {
+      const error = await answer(body)
+        .heartbeat(v2)
+        .then(
+          () => null,
+          (err: unknown) => err,
+        );
+      expect(error).toBeInstanceOf(PlayerFault);
+      expect((error as PlayerFault).code).toBe('internal_error');
+    },
+  );
+
+  it('refuses a body that is not JSON as a failed send', async () => {
+    const device = api(() => new Response('<html>', { status: 200 })).client.forDevice(TOKEN);
+    await expect(device.heartbeat(v2)).rejects.toBeInstanceOf(PlayerFault);
   });
 });
