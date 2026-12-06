@@ -185,7 +185,7 @@ describe('player-update release-publish and channel-move', () => {
     expect(await auditsOf(`${product}/7`)).toHaveLength(1);
   });
 
-  it('creates and moves a channel, never lowers its key set version, and audits each move', async () => {
+  it('[B19.8] creates and moves a channel, never lowers its key set version, and audits each move', async () => {
     const product = newProduct();
     await publish(product, 1);
     await publish(product, 2);

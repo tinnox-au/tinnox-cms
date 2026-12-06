@@ -245,6 +245,14 @@
       "proof": "test"
     },
     {
+      "id": "B19.8",
+      "title": "Linux device releases, server side: the staff tool never lowers a channel's key set version",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],

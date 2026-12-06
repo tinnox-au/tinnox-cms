@@ -33,7 +33,7 @@ const STAFF = 'sam.staff';
 const STAFF_ADDRESS = 'staff@tinnox.example';
 const VERSION = 'player-device/0.5.0';
 
-describe('[UPD-03] the rollback alert of a player update', () => {
+describe('[B17] the rollback alert of a player update (UPD-03)', () => {
   let t: TestApp;
   let org: TestOrg;
   let owner: Operator;

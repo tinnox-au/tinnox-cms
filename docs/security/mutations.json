@@ -3051,6 +3051,63 @@
       ],
       "failedOn": "2026-12-05",
       "digest": "5f03cd3251e701f68429c1f8d4a6df2463dd9dab4b28ee84123d7faae7f0e581"
+    },
+    {
+      "id": "update-alert-same-result-again",
+      "change": "The rollback alert's claim drops alerted_result IS DISTINCT FROM: the same result is raised again once its hour has passed",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "         AND alerted_result IS DISTINCT FROM $2\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/player-update-alert.test.ts",
+          "title": "[B17] the rollback alert of a player update (UPD-03)"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": "de118d749d0648083b702b97a22ddb30c190e0c9d8639d26769dccece35a5506"
+    },
+    {
+      "id": "update-alert-without-hour",
+      "change": "The rollback alert's claim drops the hour: a device that alternates two results raises an alert at every run",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "         AND (alerted_at IS NULL OR alerted_at <= $3::timestamptz - interval '1 hour')\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/player-update-alert.test.ts",
+          "title": "[B17] the rollback alert of a player update (UPD-03)"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": "3c706cb3c21625f584faf2593424c7dc5f87ff1a63c91f11ea742a1af3727d1a"
+    },
+    {
+      "id": "channel-keyset-lowered",
+      "change": "channel-move sets the key set version given instead of the greater of it and the channel's, so a move lowers it",
+      "edits": [
+        {
+          "file": "scripts/lib/player-update.ts",
+          "find": "SET sequence = EXCLUDED.sequence, keyset_version = greatest(c.keyset_version, EXCLUDED.keyset_version)",
+          "replace": "SET sequence = EXCLUDED.sequence, keyset_version = EXCLUDED.keyset_version"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/player-update-tool.test.ts",
+          "title": "[B19.8] creates and moves a channel, never lowers its key set version, and audits each move"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": "49dd941a4c7240845eb55ecac9d83fd6b56bf854b18f2d2fba9dc1f7e3df5af0"
     }
   ]
 }
