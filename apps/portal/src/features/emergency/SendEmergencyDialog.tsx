@@ -137,6 +137,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
   const [reviewed, setReviewed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const [contractProblem, setContractProblem] = useState<string | null>(null);
   const [lastKey, setLastKey] = useState<SentKey | null>(null);
   const [confirmed, setConfirmed] = useState<Confirmed | null>(null);
   const { state: screens, reload: reloadScreens } = useLoadWhileOpen(open, loadScreens);
@@ -195,7 +196,16 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
     // The request goes out exactly as the confirmation shows it: the chosen screens that exist
     // now, in the order they were ticked.
     const request = triggerRequestOf({ ...draft, displayIds: chosen.map((display) => display.id) });
-    if (request === null) return;
+    if (request === null) {
+      // Every check of the panel passed, yet the contract refuses it: say so at the heading
+      // rather than doing nothing.
+      setContractProblem(
+        'The message has characters the screens cannot show. Check the heading and the message.',
+      );
+      headingRef.current?.focus();
+      return;
+    }
+    setContractProblem(null);
     setConfirmed({
       request,
       scope: draft.scope,
@@ -345,7 +355,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
           <Field
             label="Heading"
             required
-            error={reviewed ? (problems.heading ?? undefined) : undefined}
+            error={reviewed ? (problems.heading ?? contractProblem ?? undefined) : undefined}
             hint={`One line. ${lengthCount(draft.heading, EMERGENCY_HEADING_MAX_LENGTH)}.`}
           >
             {(control) => (
@@ -438,29 +448,30 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
               )}
             </div>
           </div>
-          <div className="tx-field">
-            <span className="tx-field__label">Ends after</span>
-            <Select
-              aria-label="Ends after"
-              value={String(draft.durationMinutes)}
-              onChange={(event) => {
-                const minutes = EMERGENCY_DURATIONS_MINUTES.find(
-                  (m) => String(m) === event.target.value,
-                );
-                if (minutes !== undefined) edit({ durationMinutes: minutes });
-              }}
-              data-testid="emergency-send-duration"
-            >
-              {EMERGENCY_DURATIONS_MINUTES.map((minutes) => (
-                <option key={minutes} value={String(minutes)}>
-                  {DURATION_LABELS[minutes]}
-                </option>
-              ))}
-            </Select>
-            <p className="tx-field__hint">
-              It ends by itself then, or earlier when someone clears it. 24 hours is the most.
-            </p>
-          </div>
+          <Field
+            label="Ends after"
+            hint="It ends by itself then, or earlier when someone clears it. 24 hours is the most."
+          >
+            {(control) => (
+              <Select
+                {...control}
+                value={String(draft.durationMinutes)}
+                onChange={(event) => {
+                  const minutes = EMERGENCY_DURATIONS_MINUTES.find(
+                    (m) => String(m) === event.target.value,
+                  );
+                  if (minutes !== undefined) edit({ durationMinutes: minutes });
+                }}
+                data-testid="emergency-send-duration"
+              >
+                {EMERGENCY_DURATIONS_MINUTES.map((minutes) => (
+                  <option key={minutes} value={String(minutes)}>
+                    {DURATION_LABELS[minutes]}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
         </form>
       ) : confirmed === null ? null : (
         <div className="tx-stack" data-testid="emergency-send-confirmation">
@@ -486,7 +497,7 @@ export function SendEmergencyDialog({ open, onClose, onSent, onReread }: SendEme
                 return (
                   <Banner tone="danger" live="assertive" title="Too many messages were sent">
                     <p>
-                      {`This try was refused because the limit on emergency messages is reached (${String(EMERGENCY_TRIGGERS_PER_HOUR)} an hour for the organisation). Nothing was sent. ${retryAfterLabel(error) ?? 'Try again later.'} Messages already up stay up.`}
+                      {`Too many emergency messages were sent recently, so this one was refused. Nothing was sent. ${retryAfterLabel(error) ?? 'Try again later.'} An organisation may send ${String(EMERGENCY_TRIGGERS_PER_HOUR)} an hour. Messages already up stay up.`}
                     </p>
                   </Banner>
                 );
