@@ -1,0 +1,20 @@
+# gitleaks' default rules, with the committed values they mistake for secrets.
+# Read by scripts/scan-secrets.mjs for both of its scans (the history and the working tree).
+# Each entry names exact values, never a path: gitleaks does not read a file an allow-list's path
+# matches at all, so a path would hide whatever else that file came to hold. A new or changed
+# value is flagged again until someone reviews it and lists it here. Never list a private key,
+# a token or a password.
+
+[extend]
+useDefault = true
+
+# The public Ed25519 keys of the player image's trust files (infra/player-image/trust/README.md):
+# the pilot's development root and release key 1, made 6 December 2026. Public by design: the
+# image carries them to verify updates. The default rule generic-api-key matches "key":"<base64>".
+[[allowlists]]
+description = "public keys of the player image's trust files"
+regexTarget = "secret"
+regexes = [
+  '''^1lvNUY5euGjV1gYrwcm1KO\+b6qdvuxbvqjywQ2nfVIk=$''',
+  '''^CrV3w2TZEiM2dX6aNSe/1qWGN2mKVptcZsLX3movQf4=$''',
+]
