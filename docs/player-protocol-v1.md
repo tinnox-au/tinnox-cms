@@ -418,6 +418,39 @@ Rules:
 - Send every `nextHeartbeatInMs` (default 15 s). The portal marks a display stale when the last **accepted** report is older than 60 s (`LIMIT_HEARTBEAT_STALE_AFTER_SECONDS`), measured on the server clock at the time the status is read. Nothing stores an "online" flag. Raw reports are kept as diagnostic history only when accepted, at most one per display per 10 s, for `LIMIT_HEARTBEAT_LOG_RETENTION_HOURS` (default 24); ignored reports (stale `seq`) are not stored.
 - Rate limit: 120 reports per minute per credential.
 
+### Heartbeat version 2 (CMS-14: emergency messages)
+
+Status, 2026-12-06: the schemas are in `packages/contracts` (`HeartbeatV2Schema`, `HeartbeatResponseV2Schema`, `packages/contracts/src/player.ts`; the message, `packages/contracts/src/emergency.ts`). The API accepts version 2 from build step 4 of `docs/portal-v2/stage-c-emergency.md`, and `player-web/0.6.0` sends it from step 5; until then every server and player speaks version 1 only. Version 3 is reserved for the Linux device's telemetry.
+
+Body `HeartbeatV2Schema`: version 1 with `"schemaVersion": 2` and one more field, the message the player is drawing at the moment it sends, or `null`:
+
+```json
+{ "schemaVersion": 2, "...": "every field of version 1, with its rules", "emergency": { "id": "uuid" } }
+```
+
+Response `200` (`HeartbeatResponseV2Schema`): the version 1 reply and `emergency`, the one message this display is to show now, or `null`:
+
+```json
+{ "accepted": true, "ignoredReason": null, "desiredPublicationId": "uuid or null",
+  "serverTime": "2026-12-06T06:40:00.120Z", "nextHeartbeatInMs": 15000,
+  "emergency": { "id": "uuid", "severity": "emergency | warning | notice",
+    "content": { "type": "text", "heading": "1 to 60 characters", "body": "0 to 280 characters, at most 2 line feeds" },
+    "remainingMs": 3600000 } }
+```
+
+Rules:
+
+- **The server answers in the version it was asked in.** A version 1 report gets the version 1 reply, unchanged; `emergency` is never sent to it, because a version 1 player refuses an unknown field and would count the heartbeat as failed.
+- **A server without version 2** answers a version 2 report `400 validation_failed` (version 1 is `schemaVersion: 1` and strict). A player that gets `400` to a version 2 report sends version 1 until its next start. The API with version 2 is deployed before a player that sends it is served or released.
+- **Which message.** Only a message that targets the credential's display and is active (not cleared, and the server's `now()` before its expiry). Of several, the highest severity, then the newest. Never a message of another display or organisation.
+- **Ignored reports too.** A reply to a report ignored for a stale `seq` (`accepted: false`) names the current message all the same, so it never takes a message down by mistake.
+- **The text rules never loosen within version 2.** The reply embeds the content, and a version 2 player refuses a whole reply whose text breaks a rule it knows; looser text, or another kind of content, is a new heartbeat version.
+- **`remainingMs`** is the time left on the server's clock, 1 ms to 24 hours. The player counts it down from the arrival of the reply on a clock the wall clock cannot move, and never compares a server time with its own.
+- **Showing and taking down.** A reply that names no message, or another one, takes the old one down at once; one that names the same message refreshes the countdown. The countdown reaching zero takes it down, with or without a network. A heartbeat with no valid reply (a timeout, a 5xx, a 429, a refused report) changes nothing: the message stays until its countdown ends, so an offline screen cannot learn of a clear and shows a cleared message until its expiry, at most 24 hours.
+- **Nothing is stored on the device.** After any restart the player shows no message until a reply names one. `401 device_revoked` clears it with everything else.
+- **Drawing.** Text only, set with `textContent` and styled through CSSOM, fitted at the largest size that fits and shrunk below the usual floors only when the text does not fit there (`EMERGENCY_FIT`), on a layer above every zone and slate, in the phases that send heartbeats (`idle`, `playing`, `faulted`), outside working hours too. It is not a player phase, and playback carries on underneath. The severity is also a word ("Emergency", "Warning", "Notice"), never colour alone; nothing moves, flashes or plays sound.
+- **The acknowledgement** (`emergency` in the report) is stored with the report, and the first time a display names a message the server records when. An id that is not a message targeting this display is stored as none and changes nothing else (a cleared or expired message that targets it still counts: the player may name it once more after it ended): the report is accepted and answered as usual, never refused, because a refused heartbeat gets no reply and a player with no reply keeps its message. It is the player's word, not proof of what the panel shows: the portal says "reported showing".
+
 What the portal derives (`GET /api/displays/:id/status`, `DeliveryStatusViewSchema`): `summary` is `unpaired`, `nothing_published`, `awaiting_player`, `stale`, `updating`, `standing_by`, `error` or `in_sync`. `standing_by` means the player holds the desired publication and reports nothing is due to show now (idle, no active publication); it is also reported for a moment between activation and the first item. Reports from a registration that is no longer the active one are not shown as current.
 
 ## 9. Capability negotiation

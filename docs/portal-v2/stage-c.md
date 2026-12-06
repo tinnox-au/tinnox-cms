@@ -47,8 +47,9 @@ Active keys (`PERMISSION_KEYS`, in this order):
 | `screen.pair` | Claim a pairing code, revoke a player, cancel a pending pairing |
 | `member.read` | `GET /api/members`, `GET /api/invites`; the Users page |
 | `member.manage` | Invite, cancel an invite, change a role, correct a name, remove, sign out everywhere; always followed by the rank rule (1.4) |
+| `emergency.trigger` | Send and clear an emergency message (CMS-14, `docs/portal-v2/stage-c-emergency.md`); Admin and Owner, decision A of 2026-12-06. Listed since its contracts (step 1); its routes come in step 3 |
 
-Reserved, **not** in `PERMISSION_KEYS` (a comment in `packages/contracts/src/session.ts` lists them; adding one later is one line plus its role-table row): `org.rename` (Owner), `org.delete` (Owner), `site.manage` (Editor), `support.grant` (Admin, H1), the CMS-14 emergency message, CMS-15 alert settings, CMS-16 playback report and Epic J API token keys. No route uses them.
+Reserved, **not** in `PERMISSION_KEYS` (a comment in `packages/contracts/src/session.ts` lists them; adding one later is one line plus its role-table row): `org.rename` (Owner), `org.delete` (Owner), `site.manage` (Editor), `support.grant` (Admin, H1), CMS-15 alert settings, CMS-16 playback report and Epic J API token keys. No route uses them.
 
 No key: `GET /api/session`, `POST /api/auth/logout`, `GET /api/auth/login`, `GET /api/auth/callback` (all outside the operator plugin).
 
@@ -72,6 +73,7 @@ Built from the record's matrix rows (`stage-c-roles-decision.md:69-137`), its ke
 | `audit.read` | | | Y | Y |
 | `member.read` | | | Y | Y |
 | `member.manage` | | | Y | Y |
+| `emergency.trigger` | | | Y | Y |
 
 Owner differs from Admin only through the rank rule (1.4), never through a key. Consequence for the 51 routes that exist today: Editor, Admin and Owner differ only in the `GET /api/audit` filter; every refusal on them is a Viewer refusal of a write.
 

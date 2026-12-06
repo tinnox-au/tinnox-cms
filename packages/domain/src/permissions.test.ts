@@ -38,6 +38,8 @@ const TABLE: Readonly<Record<PermissionKey, readonly [boolean, boolean, boolean,
   'member.read': [false, false, true, true],
   'member.manage': [false, false, true, true],
   'alerts.manage': [false, false, true, true],
+  // CMS-14 decision A (6 Dec 2026): Admin and Owner only, never an Editor.
+  'emergency.trigger': [false, false, true, true],
 };
 const COLUMN: Readonly<Record<Role, number>> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 const holds = (role: Role, key: PermissionKey) => TABLE[key][COLUMN[role]];
@@ -67,6 +69,11 @@ describe('ROLE_PERMISSIONS', () => {
     }
   });
 
+  it('[B16] gives emergency.trigger to Admin and Owner only (DEC-40, CMS-14 decision A)', () => {
+    expect(ROLES.filter((role) => can(role, 'emergency.trigger'))).toEqual(['owner', 'admin']);
+    expect(permissionsOf('editor')).not.toContain('emergency.trigger');
+  });
+
   it('cannot be changed at run time', () => {
     expect(Object.isFrozen(ROLE_PERMISSIONS)).toBe(true);
     for (const role of ROLES) expect(Object.isFrozen(ROLE_PERMISSIONS[role]), role).toBe(true);
@@ -74,14 +81,14 @@ describe('ROLE_PERMISSIONS', () => {
 });
 
 describe('can', () => {
-  it('answers all 64 role and key pairs from the table', () => {
+  it('answers all 68 role and key pairs from the table', () => {
     let pairs = 0;
     for (const role of ROLES)
       for (const key of PERMISSION_KEYS) {
         expect(can(role, key), `${role} ${key}`).toBe(holds(role, key));
         pairs += 1;
       }
-    expect(pairs).toBe(64);
+    expect(pairs).toBe(68);
   });
 
   it('refuses a value that is not a role', () => {
