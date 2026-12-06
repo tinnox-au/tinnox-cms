@@ -302,7 +302,7 @@ export interface AppConfig {
   readonly sessionCookieName: string;
   readonly loginCookieName: string;
   readonly limits: Limits;
-  /** TINNOX staff for the player update alert; empty means nobody is mailed. */
+  /** TINNOX staff for the player update alert; empty means no result is claimed or mailed, and each run logs an error while one waits. */
   readonly playerUpdateAlertEmails: readonly string[];
   /** Null when SMTP_HOST is unset: no e-mail, so no alerts. */
   readonly mail: {

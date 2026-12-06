@@ -33,7 +33,7 @@ export interface DisplayAlertDeps {
   readonly now: Date;
   readonly mail: Mailer;
   readonly portalOrigin: string;
-  /** TINNOX staff for the player update alert (PLAYER_UPDATE_ALERT_EMAILS); empty mails nobody. */
+  /** TINNOX staff for the player update alert (PLAYER_UPDATE_ALERT_EMAILS); empty claims and mails nothing, and an error is logged. */
   readonly playerUpdateAlertEmails: readonly string[];
   readonly logger: { error(obj: object, msg: string): void };
   /**
@@ -101,7 +101,7 @@ export async function runDisplayAlerts(deps: DisplayAlertDeps): Promise<DisplayA
       }
       if (deps.shouldStop?.() === true) break;
       const ended = await settle(
-        changeAsJob(deps.db, 'display_alerts', orgId, (tx) => claimTransitions(tx, deps)),
+        changeAsJob(deps.db, 'display_alerts', orgId, (tx) => claimTransitions(tx, deps, orgId)),
       );
       // E-mail goes out only for claims that are known to have committed (SCX-03, D9).
       let outcome: OrgOutcome;
@@ -176,7 +176,11 @@ export function mailErrorCode(error: unknown): { errorCode: string | null } {
  * Decides and claims the transitions of the organisation of `tx`; returns the e-mails to send,
  * and the audit events of the transitions it claimed for changeAsJob to write.
  */
-async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Change<OrgOutcome>> {
+async function claimTransitions(
+  tx: OrgTx,
+  deps: DisplayAlertDeps,
+  orgId: string,
+): Promise<Change<OrgOutcome>> {
   const org = await tx.query<{ name: string }>(
     'SELECT name FROM organization WHERE id = app_org_id()',
   );
@@ -274,7 +278,7 @@ async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Chan
       closed += 1;
     }
   }
-  await claimUpdateAlerts(tx, deps, { orgName, events, outbox });
+  await claimUpdateAlerts(tx, deps, orgId, { orgName, events, outbox });
   const value = { offline, online, closed, outbox };
   if (events.length > 0) return { value, audit: events };
   // No transition was recorded. An episode closed without an e-mail is still a change, left
@@ -290,11 +294,14 @@ async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Chan
  * The rollback alert (design 14.4): a display staff assigned whose newest heartbeat reports a
  * failed, demoted or rejected update. The conditional UPDATE is the claim, so a result is raised
  * once, and at most once an hour for a device that alternates two. Adds one audit event and, for
- * each staff address, one e-mail per claim.
+ * each staff address, one e-mail per claim. With no staff address nothing is claimed or audited,
+ * so a result waits and is raised once the list is set; the run logs one error per organisation.
+ * A failed send is logged and not retried (its claim is spent), as for a customer's alert.
  */
 async function claimUpdateAlerts(
   tx: OrgTx,
   deps: DisplayAlertDeps,
+  orgId: string,
   out: {
     orgName: string;
     events: AuditInput[];
@@ -307,8 +314,9 @@ async function claimUpdateAlerts(
     name: string;
     site_name: string;
     version: string | null;
+    alerted_result: string | null;
   }>(
-    `SELECT d.id, d.name, s.name AS site_name, h.version
+    `SELECT d.id, d.name, s.name AS site_name, h.version, du.alerted_result
      FROM display_update du
      JOIN display d ON d.id = du.display_id AND d.org_id = du.org_id
      JOIN site s ON s.id = d.site_id AND s.org_id = d.org_id
@@ -322,9 +330,14 @@ async function claimUpdateAlerts(
      WHERE du.org_id = app_org_id()
      ORDER BY d.id`,
   );
+  let waiting = 0;
   for (const row of rows) {
     const result = parseUpdateResult(row.version);
     if (result === null || !isAlertCode(result.code)) continue;
+    if (deps.playerUpdateAlertEmails.length === 0) {
+      if (row.alerted_result !== `${result.code}${result.sequence}`) waiting += 1;
+      continue;
+    }
     const claimed = await tx.query(
       `UPDATE display_update SET alerted_result = $2, alerted_at = $3
        WHERE display_id = $1 AND org_id = app_org_id()
@@ -357,6 +370,12 @@ async function claimUpdateAlerts(
     for (const to of deps.playerUpdateAlertEmails) {
       out.outbox.push({ displayId: row.id, message: { ...message, to }, staff: true });
     }
+  }
+  if (waiting > 0) {
+    deps.logger.error(
+      { orgId, waiting },
+      'player update alerts are waiting because PLAYER_UPDATE_ALERT_EMAILS is empty',
+    );
   }
 }
 

@@ -685,8 +685,8 @@
       "hash": "cf8bcdaed4e1",
       "what": "The player update alert reads every assigned display of an organisation, with its newest heartbeat, in one query.",
       "why": "Only displays TINNOX staff assigned have a display_update row, so the read is bounded by the staff tool; the newest heartbeat is one index probe each (heartbeat_log_display_idx).",
-      "acceptedBy": "unowned: written with the alert (design 14.4) under the ponytail rule; no person has accepted it yet. Michael to review by 2027-03-06 (the ledger has no review-date field)",
-      "source": "apps/api/src/alerts.ts:304",
+      "acceptedBy": "Michael, 6 December 2026 (\"take all five\", review of pull request 102, question 4); review by 6 March 2027",
+      "source": "apps/api/src/alerts.ts:311",
       "removedBy": "Page the query at thousands of assigned screens in one organisation."
     }
   ],

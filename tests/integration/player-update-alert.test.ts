@@ -192,14 +192,27 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     expect(await alertRows(s.id)).toEqual([]);
   });
 
-  it('writes the claim and its audit row with no recipients, and mails nothing, without staff addresses', async () => {
+  it('claims nothing, audits nothing and logs one error without staff addresses, then raises the result once they are set', async () => {
     const s = await screen('Update alert nobody');
     await s.report(`${VERSION} r12 x13`);
-    await check({ playerUpdateAlertEmails: [] });
+    const logged: { obj: { orgId?: unknown; waiting?: unknown }; msg: string }[] = [];
+    const logger = {
+      error: (obj: object, msg: string) => logged.push({ obj, msg }),
+    };
+    await check({ playerUpdateAlertEmails: [], logger });
+    expect(await claimOf(s.id)).toBeNull();
+    expect(await alertRows(s.id)).toEqual([]);
+    expect(mailFor(s.name)).toEqual([]);
+    const mine = logged.filter((l) => l.obj.orgId === org.orgId);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]?.obj.waiting).toBeGreaterThanOrEqual(1);
+    expect(mine[0]?.msg).toContain('PLAYER_UPDATE_ALERT_EMAILS is empty');
+
+    await check({ playerUpdateAlertEmails: [STAFF_ADDRESS] });
     expect(await claimOf(s.id)).toBe('x13');
     expect(await alertRows(s.id)).toEqual([
-      ['player_update.alert', null, { code: 'x', sequence: 13, running: 12, recipients: 0 }],
+      ['player_update.alert', null, { code: 'x', sequence: 13, running: 12, recipients: 1 }],
     ]);
-    expect(mailFor(s.name)).toEqual([]);
+    expect(mailFor(s.name).map((m) => m.to)).toEqual([STAFF_ADDRESS]);
   });
 });
