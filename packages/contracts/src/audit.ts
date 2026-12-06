@@ -21,6 +21,10 @@ export const AUDIT_ACTIONS = [
   'display.delete',
   'display.offline_alert',
   'display.online_alert',
+  'display.update_alert',
+  'display.update_assign',
+  'display.update_pin',
+  'display.update_unpin',
   'pairing.create',
   'pairing.claim',
   'pairing.complete',
@@ -51,6 +55,8 @@ export const AUDIT_ACTIONS = [
   'layout.update',
   'layout.delete',
   'publication.create',
+  'player_release.publish',
+  'player_channel.move',
   'invite.create',
   'invite.cancel',
   'membership.create',
@@ -271,6 +277,45 @@ export interface AuditEventShapes {
     readonly objectType: 'display';
     readonly detail: { readonly recipients: number };
   };
+  /**
+   * A Linux player reported that a release did not run on it (design 14.4): `f` failed and was
+   * rolled back, `d` demoted, `x` rejected, for release `sequence`, while `running` was the
+   * release it runs. `recipients` is the TINNOX staff list's length. No names, no hashes.
+   */
+  'display.update_alert': {
+    readonly actorType: 'system';
+    readonly objectType: 'display';
+    readonly detail: {
+      readonly code: 'f' | 'd' | 'x';
+      readonly sequence: number;
+      readonly running: number;
+      readonly recipients: number;
+    };
+  };
+  /**
+   * The player-update tool (scripts/lib/player-update.ts, design 14.2): TINNOX staff put a
+   * display on a channel, pin it to a release or take the pin away. Written in the display's
+   * organisation; `executedBy` is the staff id.
+   */
+  'display.update_assign': {
+    readonly actorType: 'system';
+    readonly objectType: 'display';
+    readonly detail: {
+      readonly product: string;
+      readonly channel: string;
+      readonly executedBy: string;
+    };
+  };
+  'display.update_pin': {
+    readonly actorType: 'system';
+    readonly objectType: 'display';
+    readonly detail: { readonly sequence: number; readonly executedBy: string };
+  };
+  'display.update_unpin': {
+    readonly actorType: 'system';
+    readonly objectType: 'display';
+    readonly detail: { readonly executedBy: string };
+  };
   'pairing.create': {
     readonly actorType: 'anonymous';
     readonly objectType: 'pairing_session';
@@ -486,6 +531,32 @@ export interface AuditEventShapes {
           readonly via: 'publish' | 'push';
         };
   };
+  /**
+   * The player-update tool records a release (design 14.2), in SQL with no organisation: only
+   * the database administrator reads it. The object id is `<product>/<sequence>`. Never the
+   * manifest hash, which is a token-shaped run (scripts/lib/audit-row-scan.ts).
+   */
+  'player_release.publish': {
+    readonly actorType: 'system';
+    readonly objectType: 'player_release';
+    readonly detail: { readonly keysetVersion: number; readonly executedBy: string };
+  };
+  /**
+   * The player-update tool creates or moves a channel (design 14.2), in SQL with no
+   * organisation. The object id is `<product>/<channel>`; `sequence` null offers no release, and
+   * `previousSequence` is null for a new channel too. `keysetVersion` is the channel's after the
+   * move, never lower than before.
+   */
+  'player_channel.move': {
+    readonly actorType: 'system';
+    readonly objectType: 'player_channel';
+    readonly detail: {
+      readonly sequence: number | null;
+      readonly previousSequence: number | null;
+      readonly keysetVersion: number;
+      readonly executedBy: string;
+    };
+  };
   'invite.create': {
     readonly actorType: 'operator';
     readonly objectType: 'invite';
@@ -663,6 +734,8 @@ export const AUDIT_CATEGORIES = [
   'schedule',
   'layout',
   'publication',
+  'player_release',
+  'player_channel',
   'invite',
   'membership',
   'alert_recipient',

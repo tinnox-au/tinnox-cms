@@ -1321,6 +1321,8 @@ const MIGRATOR_URL_READERS = [
   'scripts/seed.ts',
   // TINNOX's provisioning script, run from a controlled host (connectMigrator).
   'scripts/provision-member.ts',
+  // TINNOX's player-update tool, run from a controlled host (connectMigrator; design 14.2).
+  'scripts/player-update.ts',
   // Writes the generated migrator URLs and passwords into the root .env; connects to nothing.
   'scripts/setup-dev.mjs',
 ];
@@ -1792,6 +1794,8 @@ export const STATEMENT_ISSUERS = {
     'the audit tables of the routes and the jobs: routeStatement reads the entry of a route in OTHER_ROUTE_AUDIT, jobStatement the row of a job in JOB_AUDIT, and refusalStatement the guards of a route with the actions of its row that D2 lets a refusal record on its own (ATTEMPT_AUDITED_ACTIONS: an upload)',
   'scripts/lib/provision.ts':
     'the provisioning commands: provisionStatement reads the audits of a command from its row in PROVISION_COMMANDS, the table the audit-failure cases of tests/integration/provision-member.test.ts go through',
+  'scripts/lib/player-update.ts':
+    'the player-update commands (docs/linux-player-update-design.md section 14.2): playerUpdateStatement reads the audit action of a command from its row in PLAYER_UPDATE_COMMANDS, the table the audit-failure cases of tests/integration/player-update-tool.test.ts go through',
   'packages/db/src/migrate.ts':
     "the development seed's statement (step 20): seedStatement names no action, and changeOrgAsMigrator grants unaudited('development_seed') to that statement alone, by identity; the API cannot import this entry (AG-1.10), and only scripts/seed.ts names seedStatement (scripts/lib/legacy-transaction-lint.test.ts)",
 };
@@ -1828,6 +1832,8 @@ export const PRE_ORG_CHANGE_FILES = {
     'the confirmation link of an alert address: its token is resolved to the organisation and recipient inside the transaction that confirms it, with no session',
   'scripts/lib/provision.ts':
     'the provisioning commands, run by TINNOX from a controlled host: each reads its member or invite as tinnox_definer and enters that organisation; there is no operator',
+  'scripts/lib/player-update.ts':
+    "the player-update commands, run by TINNOX from a controlled host: a display command reads the display's organisation as tinnox_definer and enters it, and a release or channel command changes tables with no organisation and enters none; there is no operator",
 };
 const PRE_ORG_OPENERS = ['changePreOrg'];
 
@@ -1873,6 +1879,18 @@ export const RAW_AUDIT_INSERTS = {
       sql: "^\\s*WITH closed AS \\(\\s*UPDATE public\\.member_invite i SET status = 'expired'\\s+WHERE i\\.status = 'pending' AND i\\.expires_at <= now\\(\\)\\s+RETURNING i\\.id, i\\.org_id, i\\.role\\s*\\)\\s*INSERT INTO public\\.audit_event \\(org_id, actor_type, actor_id, action, object_type, object_id, result, detail\\)\\s+SELECT closed\\.org_id, 'system', NULL, 'invite\\.cancel', 'invite', closed\\.id::text, 'success',\\s+jsonb_build_object\\('role', closed\\.role, 'reason', 'expired', 'executedBy', \\$1::text\\)\\s+FROM closed\\s*$",
       reason:
         "provisioning's `pending`: one statement as tinnox_definer expires the pending invites of every organisation and writes an invite.cancel row for each, so the expiry and its audit rows cannot come apart (D25; the provisioning exception of AGENTS.md section 1). auditScoped writes for one organisation, the one of its transaction",
+    },
+  ],
+  'scripts/lib/player-update.ts': [
+    {
+      sql: "^\\s*WITH changed AS \\(\\s+INSERT INTO public\\.player_release \\(product, sequence, manifest_sha256, keyset_version\\)\\s+VALUES \\(\\$1, \\$2, \\$3, \\$4\\)\\s+ON CONFLICT \\(product, sequence\\) DO NOTHING\\s+RETURNING product, sequence, keyset_version\\s+\\)\\s+INSERT INTO public\\.audit_event \\(org_id, actor_type, actor_id, action, object_type, object_id, result, detail\\)\\s+SELECT NULL, 'system', NULL, 'player_release\\.publish', 'player_release', changed\\.product \\|\\| '/' \\|\\| changed\\.sequence, 'success',\\s+jsonb_build_object\\('keysetVersion', changed\\.keyset_version, 'executedBy', \\$5::text\\)\\s+FROM changed\\s*$",
+      reason:
+        'player-update release-publish (design 14.2): one statement as tinnox_definer records a release and writes its player_release.publish row with no organisation, so the record and its audit row cannot come apart (D25). player_release has no organisation and no policy, so only the definer reaches it, and the migrator cannot write an audit row with no organisation',
+    },
+    {
+      sql: "^\\s*WITH previous AS \\(\\s+SELECT c\\.sequence FROM public\\.player_channel c WHERE c\\.product = \\$1 AND c\\.name = \\$2\\s+\\), changed AS \\(\\s+INSERT INTO public\\.player_channel AS c \\(product, name, sequence, keyset_version\\)\\s+VALUES \\(\\$1, \\$2, \\$3, \\$4\\)\\s+ON CONFLICT \\(product, name\\) DO UPDATE\\s+SET sequence = EXCLUDED\\.sequence, keyset_version = greatest\\(c\\.keyset_version, EXCLUDED\\.keyset_version\\)\\s+WHERE \\(c\\.sequence, c\\.keyset_version\\) IS DISTINCT FROM \\(EXCLUDED\\.sequence, greatest\\(c\\.keyset_version, EXCLUDED\\.keyset_version\\)\\)\\s+RETURNING c\\.product, c\\.name, c\\.sequence, c\\.keyset_version\\s+\\)\\s+INSERT INTO public\\.audit_event \\(org_id, actor_type, actor_id, action, object_type, object_id, result, detail\\)\\s+SELECT NULL, 'system', NULL, 'player_channel\\.move', 'player_channel', changed\\.product \\|\\| '/' \\|\\| changed\\.name, 'success',\\s+jsonb_build_object\\('sequence', changed\\.sequence, 'previousSequence', \\(SELECT previous\\.sequence FROM previous\\),\\s+'keysetVersion', changed\\.keyset_version, 'executedBy', \\$5::text\\)\\s+FROM changed\\s*$",
+      reason:
+        'player-update channel-move (design 14.2): one statement as tinnox_definer creates or moves a channel, never lowering its key set version, and writes its player_channel.move row with no organisation, so the move and its audit row cannot come apart (D25). player_channel has no organisation and no policy, so only the definer reaches it',
     },
   ],
 };

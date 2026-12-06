@@ -118,6 +118,7 @@ async function main(): Promise<void> {
       now: ctx.now(),
       mail,
       portalOrigin: config.portalOrigin,
+      playerUpdateAlertEmails: config.playerUpdateAlertEmails,
       logger,
       shouldStop: () => closing,
     }).then(

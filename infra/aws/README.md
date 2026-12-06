@@ -162,6 +162,7 @@ release is needed so the API reads its new one.
 | `api/API_PUBLIC_ORIGIN`, `api/PORTAL_ORIGIN` | plain | the `PortalOrigin` output |
 | `api/PLAYER_ORIGIN` | plain | the `PlayerOrigin` output |
 | `api/PLAYER_DEVICE_ORIGIN` | plain | optional, not written by the script: the Linux device player's loopback origin, `http://127.0.0.1:7421` (`docs/linux-player-build-plan.md`, section 2.5). Put it by hand, as a plain `String`, before a device is tried against this environment; without it `/player` accepts the `PlayerOrigin` alone |
+| `api/PLAYER_UPDATE_ALERT_EMAILS` | plain | optional, not written by the script: the TINNOX staff addresses that get the Linux player update alert (`docs/linux-player-update-design.md`, section 14.4), comma separated with **no spaces** (the release refuses a space and fails). Without it the alert is still recorded and nobody is mailed; in production nothing is recorded until `REVIEWED_SMTP_HOSTS` lists a host (design 14.4) |
 | `api/OIDC_REDIRECT_URI` | plain | `<PortalOrigin>/api/auth/callback` |
 | `api/OIDC_POST_LOGOUT_REDIRECT_URI` | plain | `<PortalOrigin>/` |
 | `api/OIDC_MFA_AMR_VALUES` | plain | `mfa`, until a real token has been read (section 5) |
@@ -276,7 +277,9 @@ an authenticator app at the first sign-in.
    AWS credentials for as long as it runs. Against a Cognito pool the tool makes one
    `AdminGetUser` call (`scripts/lib/idp.ts`), and the username of a command is the
    person's e-mail address; the account is created first, in the Cognito console or with
-   `aws cognito-idp admin-create-user`.
+   `aws cognito-idp admin-create-user`. `infra/aws/provision.sh <environment> player-update
+   <command …>` runs TINNOX's player-update tool (`scripts/player-update.ts`,
+   `docs/linux-player-update-design.md` section 14.2) the same way, from the same image.
 5. **Checking the sign-in again.** `infra/aws/verify-identity.sh <environment>`, from
    CloudShell, is the deployed counterpart of `npm run verify:oidc`. It changes nothing
    and signs nobody in: it compares the pool, the app client and the API's settings with

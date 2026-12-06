@@ -100,6 +100,38 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Reporting-again alert for screen',
     icon: 'screen',
   },
+  'display.update_alert': {
+    done: 'Player update failure recorded for screen',
+    attempt: 'Player update failure alert for screen',
+    icon: 'screen',
+  },
+  // TINNOX staff run the player-update tool; a customer has no control of updates (DEC-39).
+  'display.update_assign': {
+    done: 'TINNOX changed the player update setting of screen',
+    attempt: 'Player update setting by TINNOX for screen',
+    icon: 'screen',
+  },
+  'display.update_pin': {
+    done: 'TINNOX held the player of screen on one version',
+    attempt: 'Player version hold by TINNOX for screen',
+    icon: 'screen',
+  },
+  'display.update_unpin': {
+    done: 'TINNOX let the player of screen follow its updates again',
+    attempt: 'Player version release by TINNOX for screen',
+    icon: 'screen',
+  },
+  // Written with no organisation, so never in an organisation's activity.
+  'player_release.publish': {
+    done: 'TINNOX recorded a player release',
+    attempt: 'Player release record',
+    icon: 'other',
+  },
+  'player_channel.move': {
+    done: 'TINNOX moved a player update channel',
+    attempt: 'Player update channel move',
+    icon: 'other',
+  },
   'pairing.create': {
     done: 'Player asked for a pairing code',
     attempt: 'Pairing code request',
@@ -249,6 +281,8 @@ const CATEGORY_LABELS: { readonly [category: string]: string } = {
   schedule: 'Schedule',
   layout: 'Layout',
   publication: 'Push',
+  player_release: 'Player releases',
+  player_channel: 'Player update channels',
   invite: 'Invites',
   membership: 'People',
   alert_recipient: 'Alert addresses',
@@ -493,6 +527,10 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'auth.logout':
     case 'display.create':
     case 'display.delete':
+    case 'display.update_alert':
+    case 'display.update_assign':
+    case 'display.update_pin':
+    case 'display.update_unpin':
     case 'folder.create':
     case 'folder.delete':
     case 'folder.update':
@@ -516,6 +554,8 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'pairing.create':
     case 'pairing.lock':
     case 'player.auth_rejected':
+    case 'player_channel.move':
+    case 'player_release.publish':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':

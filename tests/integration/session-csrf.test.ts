@@ -82,6 +82,7 @@ const NOT_OPERATOR: Readonly<Record<string, { readonly class: RouteClass; readon
     [`GET ${ROUTES.playerManifest}`]: { class: 'device', is: 'the manifest' },
     [`POST ${ROUTES.playerMediaUrls}`]: { class: 'device', is: 'signs media addresses' },
     [`POST ${ROUTES.playerHeartbeat}`]: { class: 'device', is: 'the heartbeat' },
+    [`GET ${ROUTES.playerUpdate}`]: { class: 'device', is: 'the update pointer' },
     // Not in ROUTES: the player gives up its own credential (docs/player-protocol-v1.md).
     ['DELETE /player/registration']: { class: 'device', is: 'the player resets itself' },
   };

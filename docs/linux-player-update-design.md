@@ -7,7 +7,7 @@ Status: **DECIDED** (DEC-39 of `docs/decisions-2026-11.md`): Michael took every 
 - A **release** is one signed set of files: the device bundle and the supervisor together.
 - The **launcher** is a small fixed program in the image. It picks the release to run and takes a bad one back.
 - A **trial** is the first run of a new release, before it is confirmed.
-- **Unverified** marks a statement nobody ran or read in a primary source; section 12 lists them. Paths that do not exist yet are proposals.
+- **Unverified** marks a statement nobody ran or read in a primary source; section 12 lists them. Paths that do not exist yet are proposals; the server side of section 9 is built, and section 14 says how.
 
 **The design in one paragraph.** A release is a directory of files with one signed manifest. The supervisor downloads a new release in the background, checks its signature and every hash, and puts it beside the running one on `/data`. Inside the update window it asks the launcher to try it. The launcher, which is in the image and never updates, checks the release again, starts it and waits for a verdict. Four alive reports from the new bundle, in a healthy state, confirm it. A clear failure brings the previous release back within two minutes. Nothing is replaced in place: a start runs one whole, checked release directory, or another one.
 
@@ -15,7 +15,7 @@ Status: **DECIDED** (DEC-39 of `docs/decisions-2026-11.md`): Michael took every 
 
 1. A device flashed without the launcher cannot be updated by this design. When the launcher enters the image is decision U9.
 2. The supervisor makes outbound requests for the first time. Until now it only listened on loopback.
-3. The row's done-when cannot be met inside this step: the alert of UPD-03 and all of UPD-01 and UPD-05 are server work (U7, U10), and UPD-04 and the black time of UPD-02 need the device (U12).
+3. The row's done-when cannot be met inside this step: the alert of UPD-03 and all of UPD-01 and UPD-05 are server work (U7, U10), built afterwards and passing on a laptop (section 14), and UPD-04 and the black time of UPD-02 need the device (U12).
 
 **What two reviews changed.** A confirmed release that crashes at every start is now taken back by the launcher. A trial counts only reports that the new bundle sent. A network drop, a power cut or a fault of the device itself no longer marks a release bad. Key rotation and the choice of release no longer hang on an unsigned file on the file host. The registration is kept safe from a trial that drops it.
 
@@ -282,7 +282,7 @@ The danger: the new release writes something the old one cannot read. The old su
 | A page of another release left alive (the browser restart failed) | Its reports are answered 409 and do not reach the watchdog, which restarts the browser after the grace. A supervisor that restarts alone keeps its page: the sequence is the same |
 | The persistent log | Update events go to `update.log` beside `watchdog.log`, through the same `EventLog` (it needs a file name option), with the same rule: codes and numbers, never a token or a path. The launcher writes to the journal and the selection; the supervisor copies the last result into the log at its start |
 
-**The report.** The heartbeat's `player.version` becomes `player-device/<version> r<sequence>`, followed after a result by one code and a sequence: `f13` (failed, rolled back), `i13` (cut off), `e13` (a device fault), `d13` (demoted), `x13` (rejected). The API takes any string of at most 40 characters there (`packages/contracts/src/player.ts`). The page reads it from `GET /local/update/status` and sends it in every heartbeat until the next result, so it needs no acknowledgement and does not depend on the page's error buffer. The alert is server work (U7), as OFF-08's alert already is.
+**The report.** The heartbeat's `player.version` becomes `player-device/<version> r<sequence>`, followed after a result by one code and a sequence: `f13` (failed, rolled back), `i13` (cut off), `e13` (a device fault), `d13` (demoted), `x13` (rejected). The API takes any string of at most 40 characters there (`packages/contracts/src/player.ts`). The page reads it from `GET /local/update/status` and sends it in every heartbeat until the next result, so it needs no acknowledgement and does not depend on the page's error buffer. The alert is built (U7), see 14.4, as OFF-08's alert already is.
 
 ## 8. UPD-02: under 30 s of black, and when
 
@@ -298,27 +298,27 @@ The danger: the new release writes something the old one cannot read. The old su
 - A failed trial costs more: up to 120 s of a broken page, then one more browser restart. That is inside the window by design.
 - The nightly browser restart that step 11 built is at 03:30, inside the default window; the schedule holds a switch around it (section 13.1).
 
-## 9. What the server side must provide (not built in this step)
+## 9. What the server side must provide (built after this step: section 14)
 
-| Need | Interface | Pending |
+| Need | Interface | Status |
 |---|---|---|
 | Files | A static `https` host with `Range`: `<base>/<product>/<sequence>/release.json`, `<base>/<product>/<sequence>/<sha256>` for each file, `<base>/<product>/keyset-<version>` | U4 |
-| The pointer | One small JSON answer: `{"product", "target": {"sequence", "manifestSha256"} or null, "keysetVersion"}`. Not signed: it names a signed release. From the API, per display, with the device token and `Cache-Control: no-store` | U10 |
-| Channels and pinning (UPD-01, UPD-05) | The server decides which release a display gets. The device knows no channel | U7 |
-| Seeing the result | The version string of section 7.4. A proper field and the alert belong to U7 or heartbeat version 2 | U7 |
+| The pointer | One small JSON answer: `{"product", "target": {"sequence", "manifestSha256"} or null, "keysetVersion"}`. Not signed: it names a signed release. From the API, per display, with the device token and `Cache-Control: no-store` | Built (U10): 14.3 |
+| Channels and pinning (UPD-01, UPD-05) | The server decides which release a display gets. The device knows no channel | Built (U7): 14.1, 14.2 |
+| Seeing the result | The version string of section 7.4. A proper field and the alert belong to U7 or heartbeat version 2 | Built (U7): 14.4; a field of its own waits for heartbeat version 2 |
 
-A device with no token, unpaired or revoked, gets no pointer under U10 (a) and so no update until it is paired. Whether the API answers a request with no `Origin` header (the supervisor is not a browser) is **unverified**; the CORS block of `apps/api/src/routes/player.ts` only decides headers.
+A device with no token, unpaired or revoked, gets no pointer under U10 (a) and so no update until it is paired. That the API answers a request with no `Origin` header (the supervisor is not a browser) is now shown by a test (14.3). Section 14 says how the server provides the last three rows.
 
 ## 10. Tests, and what passes where
 
-| Criterion | This step, on a laptop | Waits for the card | Server work |
+| Criterion | This step, on a laptop | Waits for the card | Server work (built; section 14) |
 |---|---|---|---|
 | UPD-02: background download, switch in the window | Yes: the device build in headless Chromium against real launcher and supervisor processes and a fake host | The black time; the real time zone | |
 | UPD-03: bad signature, truncation | Yes | | |
-| UPD-03: crash on start, restored within 2 minutes, reported | Yes, with shortened limits; the report is the version string | The real 100 s with Chromium on the Pi | The alert (U7) |
+| UPD-03: crash on start, restored within 2 minutes, reported | Yes, with shortened limits; the report is the version string | The real 100 s with Chromium on the Pi | The alert (U7): passes on a laptop, 14.4 |
 | UPD-04: never half-installed | Simulated only (below) | The power cuts | |
 | UPD-04: state reported | Yes: `i<sequence>` in the version string | | |
-| UPD-01, UPD-05, UPD-06 | UPD-06 by the level test of section 7.3 | | UPD-01, UPD-05 (U7) |
+| UPD-01, UPD-05, UPD-06 | UPD-06 by the level test of section 7.3 | | UPD-01, UPD-05 (U7, U10): pass on a laptop, 14.3 |
 
 - **Unit:** a changed byte in the manifest or the signature; a wrong, retired or revoked key; a key outside its range, product or environment; a second line end; a critical field; a link or a pipe in the tree.
 - **Process tests** with a real launcher and real supervisors, limits shortened by configuration: a bundle that never reports; the pairing screen on a paired device; a page that revokes itself; a supervisor that exits at start, one that listens and then hangs, one that exits at minute 5 of every run; a browser restart that never happens; a network that drops in the trial.
@@ -364,7 +364,7 @@ Not simulated: power, the card, systemd, the Pi's speed.
 | The launcher stays running as the supervisor's parent | One more idle Node process. Its memory on the Pi is **unverified** |
 | Node 22.18 on the Pi: `node:crypto` as above, `fs.statfs`, `fetch` with `Range` and `redirect: 'manual'`, `Intl` with time zones | Run in part on Node 23.10 on macOS; `fetch` was not run at all |
 | The supervisor builds to plain JavaScript with no outside import | **Unverified** |
-| The API's pointer answer carries a `Date` that no cache rewrote | **Unverified**; the route does not exist (U10) |
+| The API's pointer answer carries a `Date` that no cache rewrote | The route sends Node's own `Date`, no `Age` and `no-store` (`apps/api/test/player-update.integration.test.ts`, "answers with the headers the device takes its trusted time from, also with no Origin header (14.3)"). Behind a CDN or load balancer: **unverified** |
 | A static host serves `Range`; a cloud key service offers Ed25519 | **Unverified** for any host or service named in U1 and U4 |
 | Step 14 gives the device its environment, time zone and update settings | **Unverified**; not built. The API origin is written into the bundle, so each environment needs its own release |
 | The old page keeps playing while its `/local/` calls fail for some seconds | It did not: an item that could not be read counted as failed, and a short playlist went `faulted` (cleared screen, `error` heartbeat, 30 s before a retry). Playback now keeps the item on screen while the supervisor is away (`PlaybackTimings.storeAwayMs`, 60 s); `device-update.process.test.ts` shows it on a laptop. The time on the Pi is **unverified** |
@@ -420,3 +420,105 @@ Each is a residual of `docs/security/controls.json`, with Michael as its owner a
 - **RES-111, test limits on an image with a development root.** On such an image the launcher takes `TINNOX_LAUNCHER_TEST_LIMITS` from its unit and tells its child so (`TINNOX_UPDATE_TEST_LIMITS=1`), which also turns on the schedule's test mode (above), with the zone forced to `Australia/Brisbane`. Only the unit, on the read-only root, gates it; every image build refuses the variable in the unit and anywhere systemd could hand it on (piece 12, `infra/player-image/README.md` 19.7), so it is left to whoever can write the root.
 - **RES-112, reports for a trial are not authenticated.** Any local process that sends the local header can report as the page (R6-3, RES-105): it can make a release whose page is broken pass rule 2 of its trial (rules 1 and 3 still come from the supervisor itself), or a good release fail and be marked bad. It cannot choose what is installed.
 - **RES-113, the supervisor's network since step 15.** The updater must reach the API and the file host, so the image's unit no longer drops packets to and from addresses other than loopback (piece 12, `infra/player-image/README.md` 19.2). A supervisor that binds every address is kept off the network only by the firewall's input chain, which fails open; outbound, the firewall's output chain limits the supervisor's user to loopback, port 53 and TCP 443 or the API's port, so a supervisor taken over still reaches any host there. A separate fetcher frozen into the image, with the supervisor back under the packet filter, would close it. Accepted for the pilot only (5 December 2026, a call Michael delegated: `infra/player-image/README.md` 19.10): that fetcher is built before any field device beyond the pilot (board card CMS-63).
+
+## 14. The server side as built (U7, U10)
+
+Written 6 December 2026 (board card CMS-67). Michael, 5 December 2026: only TINNOX staff choose which release a display runs; clients get no control, no portal page and no route (DEC-39). Nothing on the device, the image or the existing player contract changes: this adds one route to player protocol version 1 and no heartbeat field.
+
+**Built, on a laptop (6 December 2026):** migration `0018_player_updates.sql`, its lookup `playerUpdateTarget` (`packages/db/src/sec.ts`), the route (14.3, `apps/api/src/routes/player.ts`), the staff tool (14.2, `scripts/player-update.ts` and `scripts/lib/player-update.ts`) and the alert (14.4, `apps/api/src/alerts.ts` and `apps/api/src/update-result.ts`), with their tests.
+
+### 14.1 What is stored, and why there
+
+| Table | Holds | Organisation | Who reaches it |
+|---|---|---|---|
+| `player_release` | A release TINNOX published: `product`, `sequence`, `manifest_sha256` (hex), `keyset_version` (the lowest key set version that lists its signing key). Never changed | None | `tinnox_definer` only: the function reads it, the staff tool inserts |
+| `player_channel` | `product`, `name`, `sequence` (the release it offers, or NULL for none) and `keyset_version` (the lowest key set version its displays must hold, default 1) | None | `tinnox_definer` only: the function reads it, the staff tool inserts and moves it |
+| `display_update` | One row for a display staff assigned: `display_id`, `org_id`, `product`, `channel`, `pinned_sequence` (NULL for no pin), and the alert's claim `alerted_result`, `alerted_at` | Tenant table, tenant policy | `tinnox_app` reads it and updates the two alert columns; the staff tool writes the rest as `tinnox_migrator` inside the organisation |
+
+Foreign keys hold a channel to a release that exists, an assignment to a channel that exists, and a pin to a release of the same product.
+
+**The options.**
+
+| Option | Verdict |
+|---|---|
+| (i) Release and channel tables with no organisation, read by one narrow `sec.*` function; a tenant row per display for the assignment | **Taken** |
+| (ii) A tenant row per display that holds a copy of its target, kept up to date by the staff tool | Not taken. A channel move becomes a write per display in every organisation, one transaction per organisation, so it can stop half way, and every release leaves a row per display in every customer's audit log. A channel with no display yet has nowhere to live, so a channel table is needed anyway. A display paired later is not the problem: the row belongs to the display, not to its registration |
+| (iii) The channel map in the API's configuration | Not taken. A move would be a deploy, with no `audit_event` row |
+
+**What the invariants decide.** Every table has forced row-level security, and a table `tinnox_app` is granted has exactly the tenant policy (`packages/db/src/schema-invariants.ts`). A table with no organisation therefore has no policy and no grant to `tinnox_app`, like `session`; and with no policy its owner reads and writes no row either. So `tinnox_migrator` cannot write `player_release` and `player_channel` as itself: the staff tool writes them under `SET LOCAL ROLE tinnox_definer` (`asDefiner`), with `INSERT` on both and `UPDATE (sequence, keyset_version)` on `player_channel`. No `sec.*` function writes them, so `tinnox_app` cannot.
+
+**The function.** `sec.player_update_target(p_product text, p_channel text, p_pinned_sequence bigint)` returns `(sequence, manifest_sha256, keyset_version)`: no row when there is no such channel, one row otherwise, with a NULL `sequence` when nothing is offered. It reads the two tables above and no organisation's row, so it is not a read across organisations; its register entry is marked `crossOrg` only because its tables have no organisation. It takes what the route read from the display's own `display_update` row under row-level security. A caller that invents its arguments learns more than the route gives it: which release any channel offers and its key set version, and, since the pin is the caller's to choose, the manifest hash and key set version of every recorded release of a product that has a channel. None of it is an organisation's data, and the public file host shows the same once a release's files are there (U4), which is why a release is recorded only after they are (14.2).
+
+**A channel belongs to a display, not to an organisation.** UPD-01 assigns one display, and an organisation-wide setting would be a second place to look. A display with no row is offered nothing (404), so a new display is untouched until staff assign it.
+
+### 14.2 The staff tool
+
+`scripts/player-update.ts`, in the manner of `scripts/provision-member.ts`, with its commands in `scripts/lib/player-update.ts` as provisioning's are in `scripts/lib/provision.ts`: it connects with `connectMigrator`, runs one transaction per command, and runs only on a controlled host (AGENTS.md section 1, "Hosts": in production from a person's CloudShell through the port forward, as `infra/aws/provision.sh` runs provisioning; never on the server). Every command takes `--executed-by <staff id>`.
+
+| Command | Change | Audit action, object, detail |
+|---|---|---|
+| `release-publish --product --sequence --manifest-sha256 --keyset-version` | Inserts the `player_release` row | `player_release.publish`, `player_release` `<product>/<sequence>`, `{ keysetVersion, executedBy }` |
+| `channel-move --product --channel (--sequence <n> \| --none) [--keyset-version <n>]` | Creates the channel or moves it. `--none` offers no release. The key set version is never lowered: the statement sets `keyset_version = greatest(keyset_version, <new>)`, so it holds without a check before it | `player_channel.move`, `player_channel` `<product>/<channel>`, `{ sequence, previousSequence, keysetVersion, executedBy }` |
+| `display-assign --display --product --channel` | Inserts the `display_update` row, or changes its product and channel; a pin stays | `display.update_assign`, `display` id, `{ product, channel, executedBy }` |
+| `display-pin --display --sequence` | Sets `pinned_sequence` on an assigned display | `display.update_pin`, `display` id, `{ sequence, executedBy }` |
+| `display-unpin --display` | Clears it | `display.update_unpin`, `display` id, `{ executedBy }` |
+
+All actors are `system`. There is no unassign: a display leaves updates by moving to a channel that offers no release, which keeps it answered (14.3).
+
+**The two commands on data with no organisation** write an audit row with no organisation (`org_id` NULL), which only the database administrator reads: no organisation's state changed. `tinnox_migrator` cannot write such a row itself (the tenant policy refuses it, and `sec.audit_unscoped` is for `tinnox_app`), so these use the one existing way: a single statement under `asDefiner` that makes the change and inserts its audit row (`WITH changed AS (...) INSERT INTO public.audit_event ... FROM changed`), returned as `auditedInSql(result, action)`, as `pending` of `scripts/lib/provision.ts` does (D25): it too runs in `changePreOrg` and enters no organisation. `changePreOrg` refuses the commit when that statement inserted no row. Nothing new is needed in `packages/db`. Each of the two statements is written as one literal and named whole, from its first character to its last, in an entry of `RAW_AUDIT_INSERTS` for `scripts/lib/player-update.ts`.
+
+**The three display commands** are the ordinary pattern of `scripts/lib/provision.ts` (`fulfil`): `changePreOrg`, read the display's `org_id` under `asDefiner` (a display that is not deleted), `enterOrg`, write `display_update` as the migrator, return the event. The row is scoped to the display's organisation.
+
+**The statement each command is held to.** `changePreOrg` takes an `AuditStatement`, not a permit, and a tool cannot write one in place. So the tool has its own table of commands, as `PROVISION_COMMANDS` is, each row with the one action it audits, and a `playerUpdateStatement(command)` that makes the statement from that row with `issueAuditStatement`, as `provisionStatement` does. That is why its file joins `STATEMENT_ISSUERS`.
+
+**Registers the tool joins**: `STATEMENT_ISSUERS`, `PRE_ORG_CHANGE_FILES`, `RAW_AUDIT_INSERTS` and `MIGRATOR_URL_READERS` of `eslint.config.js`; the five actions above and `display.update_alert` in `AUDIT_ACTIONS` and `AuditEventShapes`, each with its case in `tests/integration/audit-failure.test.ts` and its wording in `apps/portal/src/lib/activity.ts`; the new use in the `why` of `tinnox_definer`'s `SELECT` on `display` (`grants.json`); and AGENTS.md section 1 (the hosts, and the new caller of `asDefiner`).
+
+**Limits to know.** A release is recorded only after its files are on the file host: the record's hash is then nothing the host does not already publish (14.1). A release record cannot be changed: a wrong hash only makes devices reject the release (`x`), and the cure is the next sequence. An audit row must not hold a run of 32 or more token characters (`scripts/lib/audit-row-scan.ts`), so no row carries the manifest hash and the tool refuses a product of 32 or more characters (today's is 19).
+
+### 14.3 The pointer: `GET /player/update`
+
+- **Who.** The device token, through `authenticate()` as every credentialed player route: an unknown and a revoked token both get 401. A deleted display's registration is revoked, so it gets 401 too.
+- **How.** One `readOrg` on the credential's organisation: `SELECT product, channel, pinned_sequence FROM display_update WHERE display_id = $1 AND org_id = app_org_id()`, then `playerUpdateTarget(tx, ...)` on the same handle (`pinned_sequence` is a `bigint`, which arrives as text). The route takes no id, reads nothing else and writes nothing: its statement is `read_only`. The answer is parsed with `PlayerUpdatePointerSchema` before it is sent.
+
+| Field | From |
+|---|---|
+| `product` | `display_update.product`, which staff gave at the assignment. The device sends none and refuses a pointer for another product |
+| `target.sequence`, `target.manifestSha256` | The `player_release` row the pin names, else the one the channel offers |
+| `keysetVersion` | The higher of the channel's `keyset_version` and that release's. With no target, the channel's |
+
+| Answer | When | What the device does |
+|---|---|---|
+| 404 | The display has no `display_update` row | Offered nothing: it drops a release that waits. Inside a trial a 404 is no answer (13.1) |
+| 200, `target` null | Assigned; its channel offers no release and it has no pin | Stays on what it runs and drops a release that waits; still fetches the key set the answer names. This is how a revocation reaches a channel that is held |
+| 200, a target | Assigned, with a pin or a channel that offers a release | Section 5 |
+
+- **When a channel moves** one row changes, and every display of the channel that is not pinned gets the new target at its next check. A rotation or revocation with no release is `channel-move --keyset-version` on each channel.
+- **Headers.** `Cache-Control: no-store` (the `/player` hook sets it), no `Age`, and Node's own `Date`: the device's trusted time (5.3).
+- **No `Origin` header.** The supervisor is not a browser and sends none. The CORS block of `routes/player.ts` only decides headers, and the request is answered: `apps/api/test/player-update.integration.test.ts`, "answers with the headers the device takes its trusted time from, also with no Origin header (14.3)", sends a valid token with and without `Origin` and reads 200, `application/json`, `Cache-Control: no-store`, no `Age`, a well-formed `Date`, and an `Access-Control-Allow-Origin` only on the request that had an `Origin`.
+
+### 14.4 The rollback alert
+
+- **Which results.** `f` (failed, rolled back), `d` (demoted) and `x` (rejected): each says a release did not run on a display. Not `i`: the trial was cut off by power, a stop or the network, says nothing about the release, and is tried again, ten times at most. Not `e`: the restored release failed too, which is a fault of the device, not of the update.
+- **Where it is read.** The newest `heartbeat_log` row of the display's active registration: `payload->'player'->>'version'`. A display's heartbeats are stored at most once in 10 s and kept 24 hours by default, and the page sends the string in every heartbeat. The heartbeat route, its contract and its statement do not change: a heartbeat stays unaudited telemetry.
+- **Parsed strictly.** `player-device/<version> r<running> <letter><sequence>`, sequences of 1 to 15 digits with no leading zero. Any other string raises nothing. The page leaves the result out when the whole string would pass the heartbeat's 40 characters (`deviceVersion` in `apps/player-web/src/platform/device-platform.ts`): with a five-character version the two sequences have 17 digits between them, and past that, or with a longer version, no result is reported and no alert is raised. Only a display with a `display_update` row is read: one that is not assigned is offered nothing and has no result.
+- **The claim.** In the `display_alerts` run of `apps/api/src/alerts.ts`, inside the organisation's own `changeAsJob` transaction, one statement per display with such a result: `UPDATE display_update SET alerted_result = <letter><sequence>, alerted_at = <the run's time> WHERE display_id = ... AND org_id = app_org_id() AND alerted_result IS DISTINCT FROM ... AND (alerted_at IS NULL OR alerted_at <= <the run's time> - interval '1 hour')`. One row updated is the claim. The change returns the event `display.update_alert` (actor `system`, object `display`, detail `{ code, sequence, running, recipients }`), `changeAsJob` writes it before COMMIT, and the e-mail goes out after a commit that is known, at most once, as CMS-15 built it. The job's row of `JOB_AUDIT` gains the action.
+- **Deduplication.** The page sends the same string until the next result; a string equal to the claim raises nothing. The hour bounds a device, which is not trusted, that alternates two strings. The row is never deleted, so nothing is closed without an audit row.
+- **Who receives it: TINNOX staff, not the organisation's alert addresses.** Staff own updates, and a customer can do nothing about a failed one. One list of staff addresses in the API's configuration (`PLAYER_UPDATE_ALERT_EMAILS`, a new name of `RUNTIME_ENV_NAMES`); with none, the claim and its audit row are still written, with `recipients` 0. The e-mail names the organisation, the site, the screen, the running release and the result; the audit row holds none of the names. Open for Michael: 14.5. **Limit:** the `display_alerts` loop runs only when the API has a mailer (`SMTP_HOST`), and production refuses any `SMTP_HOST` until `REVIEWED_SMTP_HOSTS` lists one (`docs/security/operations-and-release-checklist.md`, section 8). So in production today no update alert is claimed or audited at all, as with the offline alert of CMS-15; "with none, the claim and its audit row are still written" holds only where the loop runs.
+- **What only heartbeat version 2 could do.** Give each result its own time or id, so that a second equal result (`d13` again after a confirmed run) is a new claim, and a result replaced inside the hour is not passed over; report the product; and carry the result in a field of its own instead of a version string.
+
+### 14.5 Not verified, and for Michael
+
+**Not verified.**
+
+- That nothing in front of the API (a CDN, the load balancer) rewrites `Date` or adds `Age` (section 12). The no-`Origin` request is verified by the test of 14.3.
+- The staff tool through the port forward to the hosted database.
+- The update alert in production: it does not run there until the mail host review lists an `SMTP_HOST` (14.4).
+- UPD-01, UPD-05 and the alert of UPD-03 pass on a laptop (`docs/acceptance-tests.md`). Nothing here ran against a device, a real mail server or a CDN.
+
+**Verified on a laptop.** `auditedInSql` under `changePreOrg` with no organisation entered has a precedent that is tested (`pending` of `scripts/lib/provision.ts`, whose rows carry an organisation). A row with no organisation written that way runs in `tests/integration/player-update-tool.test.ts`, "records a release once, with one audit row with no organisation and no manifest hash".
+
+**For Michael.**
+
+1. **Who gets the update alert.** Built as: TINNOX staff only, at addresses in the API's configuration. The other choice is the organisation's confirmed alert addresses, which the existing e-mail path already serves.
+2. **What a customer sees.** The staff's display commands and the update alert write audit rows in the display's organisation, so its Admins and Owners can read them in the portal's activity log. Built as: keep them visible, as provisioning's rows are. The other choice is to leave these actions out of the portal's log.
+3. **Whether `e` raises an alert too.** It says the device, not the release, is unwell, and nothing else reports that while the page still sends heartbeats. Built as: no, until a pilot shows it happens. Adding it is one letter in the alert's list and in `display_update_alerted_shape`.

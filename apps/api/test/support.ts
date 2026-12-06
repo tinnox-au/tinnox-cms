@@ -1049,7 +1049,9 @@ export const isRoleCheck = (text: string): boolean =>
  */
 export function checkAlerts(
   t: TestApp,
-  overrides: Partial<Pick<DisplayAlertDeps, 'mail' | 'shouldStop' | 'logger'>> = {},
+  overrides: Partial<
+    Pick<DisplayAlertDeps, 'mail' | 'shouldStop' | 'logger' | 'playerUpdateAlertEmails'>
+  > = {},
 ): Promise<DisplayAlertResult> {
   const mail = overrides.mail ?? t.ctx.mail;
   if (mail === null) throw new Error('this test app has no mailer');
@@ -1058,6 +1060,7 @@ export function checkAlerts(
     now: t.ctx.now(),
     mail,
     portalOrigin: t.config.portalOrigin,
+    playerUpdateAlertEmails: overrides.playerUpdateAlertEmails ?? t.config.playerUpdateAlertEmails,
     logger: overrides.logger ?? { error: () => undefined },
     shouldStop: overrides.shouldStop,
   });

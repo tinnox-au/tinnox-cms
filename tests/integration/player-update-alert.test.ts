@@ -1,0 +1,205 @@
+/**
+ * The rollback alert of Linux player updates (docs/linux-player-update-design.md section 14.4,
+ * UPD-03): the display alerts run reads the newest heartbeat of each assigned display and claims
+ * a failed, demoted or rejected result once, writes its audit row in the same transaction and
+ * mails TINNOX staff, not the organisation's alert addresses.
+ *
+ * The run covers every organisation in the shared database, so each case reads only its own
+ * screens (by name and id).
+ */
+import { randomUUID } from 'node:crypto';
+import { connectMigrator, type MigratorPool } from '@tinnox/db/migrate';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { channelMove, displayAssign, releasePublish } from '../../scripts/lib/player-update.ts';
+import {
+  asMigratorIn,
+  auditEvents,
+  checkAlerts,
+  createDisplay,
+  createOrg,
+  heartbeatBody,
+  migratorUrl,
+  pairPlayer,
+  PORTAL_ORIGIN,
+  sendHeartbeat,
+  signIn,
+  startTestApp,
+  type Operator,
+  type TestApp,
+  type TestOrg,
+} from './support.ts';
+
+const STAFF = 'sam.staff';
+const STAFF_ADDRESS = 'staff@tinnox.example';
+const VERSION = 'player-device/0.5.0';
+
+describe('[UPD-03] the rollback alert of a player update', () => {
+  let t: TestApp;
+  let org: TestOrg;
+  let owner: Operator;
+  let pool: MigratorPool;
+  let product: string;
+  let seq = 1;
+
+  beforeAll(async () => {
+    t = await startTestApp({ PLAYER_UPDATE_ALERT_EMAILS: STAFF_ADDRESS });
+    org = await createOrg('Update alerts');
+    owner = await signIn(t, org);
+    pool = await connectMigrator(migratorUrl(), { applicationName: 'tinnox-update-alert-test' });
+    product = `ua-${randomUUID().slice(0, 8)}`;
+    for (const sequence of [12, 13]) {
+      await releasePublish(pool, {
+        product,
+        sequence,
+        manifestSha256: String(sequence % 10).repeat(64),
+        keysetVersion: 1,
+        executedBy: STAFF,
+      });
+    }
+    await channelMove(pool, {
+      product,
+      channel: 'pilot',
+      sequence: 13,
+      keysetVersion: 1,
+      executedBy: STAFF,
+    });
+  });
+  afterAll(async () => {
+    await pool.end();
+    await t.close();
+  });
+
+  /** A paired screen, assigned to the channel unless `assigned` is false. */
+  async function screen(name: string, assigned = true) {
+    const display = await createDisplay(owner, org, name);
+    const player = await pairPlayer(t, owner, display.id);
+    if (assigned) {
+      await displayAssign(pool, {
+        displayId: display.id,
+        product,
+        channel: 'pilot',
+        executedBy: STAFF,
+      });
+    }
+    return {
+      id: display.id,
+      name,
+      /** A heartbeat with this version string; the log keeps one a display per 10 s. */
+      async report(version: string): Promise<void> {
+        t.advanceClock(11_000);
+        seq += 1;
+        const body = heartbeatBody(display.id, seq, {
+          player: { version, storagePersisted: null, online: true },
+        });
+        expect((await sendHeartbeat(t, player, body)).status).toBe(200);
+      },
+    };
+  }
+  const mailFor = (name: string) =>
+    t.sentMail.filter((m) => m.subject === `Player update did not take: ${name}`);
+  const claimOf = async (displayId: string) => {
+    let row: unknown = null;
+    await asMigratorIn(org.orgId, async (client) => {
+      row = (
+        await client.query(
+          'SELECT alerted_result FROM display_update WHERE display_id = $1 AND org_id = app_org_id()',
+          [displayId],
+        )
+      ).rows[0];
+    });
+    return (row as { alerted_result: string | null } | null)?.alerted_result ?? null;
+  };
+  const alertRows = async (displayId: string) =>
+    (await auditEvents(owner, '&category=display'))
+      .filter((e) => e.objectId === displayId && e.action === 'display.update_alert')
+      .map((e): unknown => [e.action, e.actorId, e.detail]);
+  async function check(overrides: Parameters<typeof checkAlerts>[1] = {}): Promise<void> {
+    expect((await checkAlerts(t, overrides)).failed).toBe(0);
+  }
+
+  it('raises one claim, one audit row and one e-mail to staff, once; i and e raise nothing', async () => {
+    const s = await screen('Update alert foyer');
+    await s.report(`${VERSION} r12 f13`);
+    await check();
+    expect(await claimOf(s.id)).toBe('f13');
+    expect(await alertRows(s.id)).toEqual([
+      ['display.update_alert', null, { code: 'f', sequence: 13, running: 12, recipients: 1 }],
+    ]);
+    const mail = mailFor(s.name);
+    expect(mail.map((m) => m.to)).toEqual([STAFF_ADDRESS]);
+    for (const part of [
+      `Screen: ${s.name}`,
+      'Site: ',
+      'Organisation: Update alerts',
+      'Running release: 12',
+      'Result: release 13 failed and was rolled back.',
+      `${PORTAL_ORIGIN}/screens/${s.id}`,
+    ]) {
+      expect(mail[0]?.text).toContain(part);
+    }
+
+    // The page sends the same string until the next result: nothing more.
+    await s.report(`${VERSION} r12 f13`);
+    await check();
+    expect(mailFor(s.name)).toHaveLength(1);
+    expect(await alertRows(s.id)).toHaveLength(1);
+
+    // Cut off, or the restored release failed too: not a fault of the release.
+    for (const result of ['i13', 'e13']) {
+      await s.report(`${VERSION} r12 ${result}`);
+      await check();
+    }
+    expect(mailFor(s.name)).toHaveLength(1);
+    expect(await claimOf(s.id)).toBe('f13');
+  });
+
+  it('raises nothing for a display that is not assigned', async () => {
+    const s = await screen('Update alert unassigned', false);
+    await s.report(`${VERSION} r12 f13`);
+    await check();
+    expect(mailFor(s.name)).toEqual([]);
+    expect(await alertRows(s.id)).toEqual([]);
+  });
+
+  it('raises a different result only after an hour', async () => {
+    const s = await screen('Update alert alternating');
+    await s.report(`${VERSION} r12 f13`);
+    await check();
+    await s.report(`${VERSION} r12 d13`);
+    await check();
+    expect(mailFor(s.name)).toHaveLength(1);
+    expect(await claimOf(s.id)).toBe('f13');
+
+    t.advanceClock(61 * 60 * 1000);
+    await s.report(`${VERSION} r12 d13`);
+    await check();
+    expect(await claimOf(s.id)).toBe('d13');
+    expect(mailFor(s.name).map((m) => m.text)).toEqual([
+      expect.stringContaining('Result: release 13 failed and was rolled back.'),
+      expect.stringContaining('Result: release 13 was demoted'),
+    ]);
+    expect(await alertRows(s.id)).toHaveLength(2);
+  });
+
+  it('raises nothing when the newest heartbeat belongs to a revoked registration', async () => {
+    const s = await screen('Update alert repaired');
+    await s.report(`${VERSION} r12 f13`);
+    // Re-paired: the old registration is revoked and the new player has not reported yet.
+    await pairPlayer(t, owner, s.id);
+    await check();
+    expect(mailFor(s.name)).toEqual([]);
+    expect(await claimOf(s.id)).toBeNull();
+    expect(await alertRows(s.id)).toEqual([]);
+  });
+
+  it('writes the claim and its audit row with no recipients, and mails nothing, without staff addresses', async () => {
+    const s = await screen('Update alert nobody');
+    await s.report(`${VERSION} r12 x13`);
+    await check({ playerUpdateAlertEmails: [] });
+    expect(await claimOf(s.id)).toBe('x13');
+    expect(await alertRows(s.id)).toEqual([
+      ['display.update_alert', null, { code: 'x', sequence: 13, running: 12, recipients: 0 }],
+    ]);
+    expect(mailFor(s.name)).toEqual([]);
+  });
+});

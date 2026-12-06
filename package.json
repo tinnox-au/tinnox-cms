@@ -21,6 +21,7 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "provision": "tsx scripts/provision-member.ts",
+    "player-update": "tsx scripts/player-update.ts",
     "fixtures": "node apps/api/test-fixtures/generate.mjs",
     "dev": "npm run infra:up && concurrently --kill-others-on-fail --names api,portal,player \"npm run dev -w @tinnox/api\" \"npm run dev -w @tinnox/portal\" \"npm run dev -w @tinnox/player-web\"",
     "start:built": "npm run infra:up && npm run build && concurrently --kill-others-on-fail --names api,portal,player \"npm run start -w @tinnox/api\" \"npm run preview -w @tinnox/portal\" \"npm run preview -w @tinnox/player-web\"",

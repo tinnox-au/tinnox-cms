@@ -26,12 +26,15 @@ import {
 import { offlineDue } from '@tinnox/domain';
 import { changeAsJob } from './jobs.ts';
 import type { MailMessage, Mailer } from './mail.ts';
+import { isAlertCode, parseUpdateResult, type AlertCode } from './update-result.ts';
 
 export interface DisplayAlertDeps {
   readonly db: Database;
   readonly now: Date;
   readonly mail: Mailer;
   readonly portalOrigin: string;
+  /** TINNOX staff for the player update alert (PLAYER_UPDATE_ALERT_EMAILS); empty mails nobody. */
+  readonly playerUpdateAlertEmails: readonly string[];
   readonly logger: { error(obj: object, msg: string): void };
   /**
    * Checked before each organisation is claimed: true stops the run there (shutdown), so no new
@@ -73,7 +76,12 @@ interface OrgOutcome {
   readonly offline: number;
   readonly online: number;
   readonly closed: number;
-  readonly outbox: readonly { readonly displayId: string; readonly message: MailMessage }[];
+  readonly outbox: readonly {
+    readonly displayId: string;
+    readonly message: MailMessage;
+    /** A TINNOX staff address (the player update alert), not one of the organisation's. */
+    readonly staff?: true;
+  }[];
 }
 
 /** Runs the check once over every organisation. */
@@ -123,20 +131,23 @@ export async function runDisplayAlerts(deps: DisplayAlertDeps): Promise<DisplayA
       counts.online += outcome.online;
       counts.closed += outcome.closed;
       // shortcut: one e-mail at a time and no retry; queue and retry when a provider's limits or outages bite.
-      for (const { displayId, message } of outcome.outbox) {
+      for (const { displayId, message, staff } of outcome.outbox) {
         try {
           // Read again here, not in one sendToRecipients (EAX-01): residual RES-82 in
           // docs/security/controls.json.
           // An address removed since the claim gets nothing; one already handed to the
-          // server cannot be recalled.
-          const live = await readOrg(deps.db, orgId, (tx) =>
-            tx.query(
-              `SELECT 1 FROM alert_recipient
+          // server cannot be recalled. A staff address is not on alert_recipient: it is the
+          // deployment's configuration, read at start-up, so there is nothing to read again.
+          if (staff !== true) {
+            const live = await readOrg(deps.db, orgId, (tx) =>
+              tx.query(
+                `SELECT 1 FROM alert_recipient
                WHERE org_id = app_org_id() AND email = $1 AND confirmed_at IS NOT NULL`,
-              [message.to],
-            ),
-          );
-          if (live.rowCount !== 1) continue;
+                [message.to],
+              ),
+            );
+            if (live.rowCount !== 1) continue;
+          }
           await deps.mail.send(message);
         } catch (error) {
           counts.failed += 1;
@@ -202,7 +213,7 @@ async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Chan
   let offline = 0;
   let online = 0;
   let closed = 0;
-  const outbox: { displayId: string; message: MailMessage }[] = [];
+  const outbox: { displayId: string; message: MailMessage; staff?: true }[] = [];
   const events: AuditInput[] = [];
   const audit = (action: 'display.offline_alert' | 'display.online_alert', displayId: string) => {
     events.push({
@@ -263,6 +274,7 @@ async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Chan
       closed += 1;
     }
   }
+  await claimUpdateAlerts(tx, deps, { orgName, events, outbox });
   const value = { offline, online, closed, outbox };
   if (events.length > 0) return { value, audit: events };
   // No transition was recorded. An episode closed without an e-mail is still a change, left
@@ -272,6 +284,80 @@ async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Chan
     value,
     audit: unaudited(closed > 0 ? 'alert_closed_silently' : 'nothing_changed'),
   };
+}
+
+/**
+ * The rollback alert (design 14.4): a display staff assigned whose newest heartbeat reports a
+ * failed, demoted or rejected update. The conditional UPDATE is the claim, so a result is raised
+ * once, and at most once an hour for a device that alternates two. Adds one audit event and, for
+ * each staff address, one e-mail per claim.
+ */
+async function claimUpdateAlerts(
+  tx: OrgTx,
+  deps: DisplayAlertDeps,
+  out: {
+    orgName: string;
+    events: AuditInput[];
+    outbox: { displayId: string; message: MailMessage; staff?: true }[];
+  },
+): Promise<void> {
+  // shortcut: every assigned display of the organisation in one query; page it at thousands of screens.
+  const { rows } = await tx.query<{
+    id: string;
+    name: string;
+    site_name: string;
+    version: string | null;
+  }>(
+    `SELECT d.id, d.name, s.name AS site_name, h.version
+     FROM display_update du
+     JOIN display d ON d.id = du.display_id AND d.org_id = du.org_id
+     JOIN site s ON s.id = d.site_id AND s.org_id = d.org_id
+     JOIN player_registration pr
+       ON pr.display_id = d.id AND pr.org_id = d.org_id AND pr.revoked_at IS NULL
+     CROSS JOIN LATERAL (
+       SELECT payload->'player'->>'version' AS version FROM heartbeat_log hl
+       WHERE hl.display_id = d.id AND hl.org_id = d.org_id AND hl.registration_id = pr.id
+       ORDER BY hl.received_at DESC, hl.id DESC LIMIT 1
+     ) h
+     WHERE du.org_id = app_org_id()
+     ORDER BY d.id`,
+  );
+  for (const row of rows) {
+    const result = parseUpdateResult(row.version);
+    if (result === null || !isAlertCode(result.code)) continue;
+    const claimed = await tx.query(
+      `UPDATE display_update SET alerted_result = $2, alerted_at = $3
+       WHERE display_id = $1 AND org_id = app_org_id()
+         AND alerted_result IS DISTINCT FROM $2
+         AND (alerted_at IS NULL OR alerted_at <= $3::timestamptz - interval '1 hour')
+       RETURNING display_id`,
+      [row.id, `${result.code}${result.sequence}`, deps.now],
+    );
+    if (claimed.rowCount !== 1) continue;
+    out.events.push({
+      actorType: 'system',
+      actorId: null,
+      action: 'display.update_alert',
+      objectType: 'display',
+      objectId: row.id,
+      result: 'success',
+      detail: {
+        code: result.code,
+        sequence: result.sequence,
+        running: result.running,
+        recipients: deps.playerUpdateAlertEmails.length,
+      },
+    });
+    const message = updateAlertEmail(
+      { ...row, orgName: out.orgName, portalOrigin: deps.portalOrigin },
+      result.running,
+      result.code,
+      result.sequence,
+    );
+    for (const to of deps.playerUpdateAlertEmails) {
+      out.outbox.push({ displayId: row.id, message: { ...message, to }, staff: true });
+    }
+  }
 }
 
 // ---------------------------------------------------------------------- e-mail texts
@@ -304,7 +390,7 @@ const footer = (orgName: string): string =>
   `You receive this because this address is on the alert list of ${orgName} in TINNOX CMS. ` +
   'To stop, ask an Admin of that organisation to remove it.';
 
-const screenLink = (s: ScreenFacts): string =>
+const screenLink = (s: Pick<ScreenFacts, 'id' | 'portalOrigin'>): string =>
   `${s.portalOrigin}/screens/${encodeURIComponent(s.id)}`;
 
 // Wording says "not reporting", never "offline" or "online" (DEC-33).
@@ -342,6 +428,36 @@ export function onlineEmail(s: ScreenFacts, reportedAt: Date): Omit<MailMessage,
       `Open the screen: ${screenLink(s)}`,
       '',
       footer(s.orgName),
+      '',
+    ].join('\n'),
+  };
+}
+
+const UPDATE_RESULT_TEXT: Readonly<Record<AlertCode, string>> = {
+  f: 'failed and was rolled back',
+  d: 'was demoted after it kept ending',
+  x: 'was rejected by the player',
+};
+
+/** To TINNOX staff, who own player updates; the organisation's alert addresses get none. */
+export function updateAlertEmail(
+  s: Pick<ScreenFacts, 'id' | 'name' | 'site_name' | 'orgName' | 'portalOrigin'>,
+  running: number,
+  code: AlertCode,
+  sequence: number,
+): Omit<MailMessage, 'to'> {
+  return {
+    subject: `Player update did not take: ${s.name}`,
+    text: [
+      `Screen: ${s.name}`,
+      `Site: ${s.site_name}`,
+      `Organisation: ${s.orgName}`,
+      `Running release: ${running}`,
+      `Result: release ${sequence} ${UPDATE_RESULT_TEXT[code]}.`,
+      '',
+      `Open the screen: ${screenLink(s)}`,
+      '',
+      'You receive this because this address is in PLAYER_UPDATE_ALERT_EMAILS of the TINNOX CMS API.',
       '',
     ].join('\n'),
   };

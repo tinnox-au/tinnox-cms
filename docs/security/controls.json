@@ -983,7 +983,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:262",
+      "source": "apps/api/src/routes/player.ts:265",
       "controls": [
         "B11",
         "B5"
@@ -1203,7 +1203,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1724",
+      "source": "eslint.config.js:1726",
       "controls": [
         "B16"
       ],
@@ -1220,7 +1220,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2695",
+      "source": "eslint.config.js:2713",
       "controls": [
         "B4"
       ],
@@ -1444,7 +1444,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/test/catalogue.integration.test.ts:830",
+      "source": "packages/db/test/catalogue.integration.test.ts:835",
       "guard": {
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "fails closed: a body it may have misread is a problem, not fewer guards (U-9, RES-31)"
@@ -1472,7 +1472,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:607",
+      "source": "apps/api/src/routes/player.ts:652",
       "controls": [
         "B4",
         "B7"
@@ -1601,7 +1601,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1601",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1602",
       "controls": [
         "B2.2"
       ],
@@ -1713,7 +1713,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2581",
+      "source": "eslint.config.js:2599",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1989,7 +1989,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1560",
+      "source": "eslint.config.js:1562",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2017,7 +2017,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1526",
+      "source": "eslint.config.js:1528",
       "controls": [
         "B16"
       ],
@@ -2031,7 +2031,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1453",
+      "source": "eslint.config.js:1455",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2118,11 +2118,11 @@
       "findings": [
         "RES-82"
       ],
-      "reason": "Each alert address is read again just before its send inside alerts.ts; a new notification that builds its list first passes every check. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
+      "reason": "Each alert address is read again just before its send inside alerts.ts; a new notification that builds its list first passes every check. The one exception is the player update alert to TINNOX staff (design 14.4): its list is PLAYER_UPDATE_ALERT_EMAILS from the deployment's configuration, read at start-up, which no one removes at run time, so there is no removal to honour and it is not read again. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (from the plan of 2026-11-22)",
       "acceptedOn": "2026-11-22",
-      "source": "apps/api/src/alerts.ts:128",
+      "source": "apps/api/src/alerts.ts:136",
       "controls": [
         "B17"
       ],

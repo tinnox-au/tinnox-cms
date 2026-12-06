@@ -1045,6 +1045,7 @@ describe('raw audit inserts (AG-3.1, D25)', { timeout: 30_000 }, () => {
     await auditScoped(tx, event);
   `;
   const PROVISION = 'scripts/lib/provision.ts';
+  const PLAYER_UPDATE = 'scripts/lib/player-update.ts';
 
   it.each([
     ...DB_CALLERS,
@@ -1085,10 +1086,10 @@ describe('raw audit inserts (AG-3.1, D25)', { timeout: 30_000 }, () => {
     expect(isOff(await entryFor(path, AUDIT_INSERT))).toBe(true);
   });
 
-  /** The one entry of RAW_AUDIT_INSERTS. */
+  /** The one entry of RAW_AUDIT_INSERTS for provisioning. */
   async function onlyEntry(): Promise<{ sql: string; reason: string }> {
     const table = await exported('RAW_AUDIT_INSERTS');
-    expect(Object.keys(table)).toEqual([PROVISION]);
+    expect(Object.keys(table)).toEqual([PROVISION, PLAYER_UPDATE]);
     const entries = allowedStatements(table[PROVISION]);
     expect(entries).toHaveLength(1);
     const [entry] = entries;
@@ -1116,6 +1117,25 @@ describe('raw audit inserts (AG-3.1, D25)', { timeout: 30_000 }, () => {
     // Anchored at both ends: the entry names one whole statement, not a file.
     expect(entry.sql.startsWith('^')).toBe(true);
     expect(entry.sql.endsWith('$')).toBe(true);
+  });
+
+  it("has the player-update tool's two statements, each held whole in its file (design 14.2)", async () => {
+    const entries = allowedStatements((await exported('RAW_AUDIT_INSERTS'))[PLAYER_UPDATE]);
+    expect(entries.map((entry) => /^player-update (\S+)/.exec(entry.reason)?.[1])).toEqual([
+      'release-publish',
+      'channel-move',
+    ]);
+    const templates = plainTemplates(source(PLAYER_UPDATE));
+    for (const entry of entries) {
+      expect(entry.reason).toContain('D25');
+      expect(entry.sql.startsWith('^') && entry.sql.endsWith('$')).toBe(true);
+      expect(templates.filter((text) => new RegExp(entry.sql).test(text))).toHaveLength(1);
+    }
+    // Anything else that writes an audit row by hand in that file is still refused.
+    const other = `await tx.query("INSERT INTO public.audit_event (action) VALUES ('display.update_pin')");`;
+    expect(await flagged(PLAYER_UPDATE, other, AUDIT_INSERT)).toEqual([
+      expect.stringMatching(RAW_INSERT),
+    ]);
   });
 
   it('keeps no entry whose statement the file no longer holds', async () => {
