@@ -458,6 +458,7 @@ describe('player protocol', () => {
       ['POST', '/player/media-urls'],
       ['POST', '/player/heartbeat'],
       ['DELETE', '/player/registration'],
+      ['GET', '/player/update'],
     ];
     for (const [method, path] of routes) {
       for (const authorization of [

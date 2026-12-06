@@ -684,8 +684,8 @@
           "title": "[S16] requires a well-formed device credential on every credentialed route"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "bbccf6e356122c2891e2970e044a53035bbe38b6ca0823136d26c25807386820"
+      "failedOn": "2026-12-06",
+      "digest": "4e7a3c07c90e5c66d28525cc8e87fd18d2272d89d6df6253ffbdbf4895fb5048"
     },
     {
       "id": "claim-rate-limit-raised",
@@ -730,8 +730,8 @@
           "title": "[B6][S16] throttles random bearer tokens per client address and audits per client, not per token"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "d51391e805cce63f9ff1d5519ee770dc376c7768615b9f9270af661cc7baf973"
+      "failedOn": "2026-12-06",
+      "digest": "23095d018fc01abe46ea3557de084144991266aed94378981fb9e3bd45587f29"
     },
     {
       "id": "heartbeat-log-unsampled",
@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "9b9433dd16d56109761060ba22e84c2f54a23df6eea06d4d68bd7906d7f26fb4"
+      "failedOn": "2026-12-06",
+      "digest": "d33e9f09a5ac4e52c995e4c7173f07a2f6e86046ec0ea09e81ce84fd4f1b7e47"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "915bfe659695a1bb89c69cbb2e5b72cefb063e383733321903f74c49f6f5c5c7"
+      "failedOn": "2026-12-06",
+      "digest": "0362a61050414e825a49265da1a3d45db876f5ff455b7449cd901f9b0b166306"
     },
     {
       "id": "member-isolation-off",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "37ee5a87b67cb620193e8678519320b3c84d502503324e77c996d418b1bf3b99"
+      "failedOn": "2026-12-06",
+      "digest": "de60ecbe6cdc8f2886013447ad9d89ef0fad16932dd64cf0992e7577f4fdda12"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1472,8 +1472,8 @@
           "title": "[B4] grants"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "ba2a33a04408b3fcfb887d24e952f5af0b57cf7fcf845701fc29d80e47c0f907"
+      "failedOn": "2026-12-06",
+      "digest": "465828a6dcd0131405add00ae386624f4fcf1614a541cade7f5476b631c14edf"
     },
     {
       "id": "alert-address-any-case",
@@ -2150,8 +2150,8 @@
           "title": "[B4] tenant tables"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "ea43d3ada6edc213bb10a8085240acf3f62e3bd93e025797a8409b6e3d2114d0"
+      "failedOn": "2026-12-06",
+      "digest": "971cd523347912f96d223f8f458d1289e18385e9b07b1e9e675c115b8fd38ccb"
     },
     {
       "id": "schedule-playlist-key-without-org",
@@ -3051,6 +3051,63 @@
       ],
       "failedOn": "2026-12-05",
       "digest": "5f03cd3251e701f68429c1f8d4a6df2463dd9dab4b28ee84123d7faae7f0e581"
+    },
+    {
+      "id": "update-alert-same-result-again",
+      "change": "The rollback alert's claim drops alerted_result IS DISTINCT FROM: the same result is raised again once its hour has passed",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "         AND alerted_result IS DISTINCT FROM $2\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/player-update-alert.test.ts",
+          "title": "[B17] the rollback alert of a player update (UPD-03)"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": "de118d749d0648083b702b97a22ddb30c190e0c9d8639d26769dccece35a5506"
+    },
+    {
+      "id": "update-alert-without-hour",
+      "change": "The rollback alert's claim drops the hour: a device that alternates two results raises an alert at every run",
+      "edits": [
+        {
+          "file": "apps/api/src/alerts.ts",
+          "find": "         AND (alerted_at IS NULL OR alerted_at <= $3::timestamptz - interval '1 hour')\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/player-update-alert.test.ts",
+          "title": "[B17] the rollback alert of a player update (UPD-03)"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": "3c706cb3c21625f584faf2593424c7dc5f87ff1a63c91f11ea742a1af3727d1a"
+    },
+    {
+      "id": "channel-keyset-lowered",
+      "change": "channel-move sets the key set version given instead of the greater of it and the channel's, so a move lowers it",
+      "edits": [
+        {
+          "file": "scripts/lib/player-update.ts",
+          "find": "SET sequence = EXCLUDED.sequence, keyset_version = greatest(c.keyset_version, EXCLUDED.keyset_version)",
+          "replace": "SET sequence = EXCLUDED.sequence, keyset_version = EXCLUDED.keyset_version"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/player-update-tool.test.ts",
+          "title": "[B19.8] creates and moves a channel, never lowers its key set version, and audits each move"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": "49dd941a4c7240845eb55ecac9d83fd6b56bf854b18f2d2fba9dc1f7e3df5af0"
     }
   ]
 }

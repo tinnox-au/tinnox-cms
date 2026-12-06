@@ -105,6 +105,11 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
     crossOrg: true,
     why: 'Housekeeping removes pairing sessions of every organisation, and of none, by age (at least one hour). Returns a count.',
   },
+  'sec.player_update_target(text,text,bigint)': {
+    returns: 'TABLE(sequence bigint, manifest_sha256 text, keyset_version integer)',
+    crossOrg: true,
+    why: "player_release and player_channel are TINNOX's own rollout state, the same for every organisation: they have no organisation column and no policy, so tinnox_app has no rights on them. Reads no organisation's rows: it takes the product, channel and pin the pointer route read from the display's own display_update row and returns the one release that channel or pin names and a key set version. A caller that invents the pin can read the manifest hash and key set version of every recorded release of a product that has a channel: nothing of an organisation, and what the public file host shows once the release's files are there, so staff record a release only after they are.",
+  },
   'sec.session_by_id_hash(bytea,integer)': {
     returns:
       'TABLE(membership_id uuid, org_id uuid, oidc_sub text, role text, org_name text, csrf_token text, created_at timestamp with time zone, expires_at timestamp with time zone)',

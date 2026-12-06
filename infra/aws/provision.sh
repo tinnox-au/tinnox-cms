@@ -7,7 +7,11 @@
 #   infra/aws/provision.sh test org-create --org-name 'Example' --timezone Australia/Sydney \
 #       --owner 'pat@example.com=Pat Example' --request-ref R-1 --executed-by pat
 #
+#   infra/aws/provision.sh test player-update --help
+#
 # The first argument is the environment; everything after it goes to the tool unchanged.
+# After `player-update` it goes to TINNOX's player-update tool (scripts/player-update.ts,
+# docs/linux-player-update-design.md section 14.2) instead, which does not use your AWS credentials.
 # A username is the person's e-mail address, and their account must exist in the user
 # pool first (Cognito console, or `aws cognito-idp admin-create-user`).
 #
@@ -24,7 +28,7 @@ set -Eeuo pipefail
 umask 077
 
 usage() {
-  sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
   exit 64
 }
 
@@ -102,6 +106,14 @@ for _ in $(seq 1 30); do
 done
 [ "$opened" = 1 ] || fail "the port forward did not open: $(tail -n 3 "$work/forward.log" | tr '\n' ' ')"
 
+# Provisioning gets the issuer and your AWS credentials; the player-update tool only the
+# migrator's connection string.
+tool=(--env PROVISION_IDP_ISSUER --env AWS_ACCESS_KEY_ID --env AWS_SECRET_ACCESS_KEY
+  --env AWS_SESSION_TOKEN "$IMAGE")
+if [ "$1" = player-update ]; then
+  shift
+  tool=(--entrypoint node "$IMAGE" --disable-warning=ExperimentalWarning scripts/player-update.ts)
+fi
 status=0
 (
   DATABASE_MIGRATOR_URL=$(aws ssm get-parameter --name "$PARAMETERS/migrator/DATABASE_MIGRATOR_URL" \
@@ -114,8 +126,6 @@ status=0
     --add-host "$database_host:127.0.0.1" \
     --read-only --user 10002:10002 --cap-drop ALL --security-opt no-new-privileges:true \
     --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m \
-    --env DATABASE_MIGRATOR_URL --env PROVISION_IDP_ISSUER \
-    --env AWS_ACCESS_KEY_ID --env AWS_SECRET_ACCESS_KEY --env AWS_SESSION_TOKEN \
-    "$IMAGE" "$@"
+    --env DATABASE_MIGRATOR_URL "${tool[@]}" "$@"
 ) || status=$?
 exit "$status"

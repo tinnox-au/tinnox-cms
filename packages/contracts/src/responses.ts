@@ -51,6 +51,7 @@ import {
   ManifestResponseSchema,
   MediaUrlsResponseSchema,
 } from './player.ts';
+import { PlayerUpdatePointerSchema } from './player-update.ts';
 import {
   PlaylistDtoSchema,
   PlaylistDuplicateResponseSchema,
@@ -218,6 +219,8 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`POST ${ROUTES.playerMediaUrls}`]: json(MediaUrlsResponseSchema),
   [`GET ${ROUTES.playerMediaPattern}`]: bytes,
   [`POST ${ROUTES.playerHeartbeat}`]: json(HeartbeatResponseSchema),
+  // 404 (the error envelope) when no update is offered to the display.
+  [`GET ${ROUTES.playerUpdate}`]: json(PlayerUpdatePointerSchema),
 });
 
 /** An answer as the server is about to send it. */

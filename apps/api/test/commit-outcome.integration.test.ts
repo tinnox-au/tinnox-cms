@@ -53,6 +53,7 @@ import { declaredRouteAudit } from '../src/route-audit.ts';
 import {
   addMember,
   appItem,
+  asMigratorIn,
   assignLayout,
   assignPlaylist,
   assignSchedule,
@@ -1856,6 +1857,30 @@ describe('the desired pointer moves only to a publication the request inserted f
       async () => {
         const display = await publishedDisplay('Manifest screen');
         return () => asPlayer(display.player, 'GET', '/player/manifest');
+      },
+      'published',
+    ],
+    [
+      'GET /player/update',
+      'the player of a published screen asks which release to run',
+      async () => {
+        const display = await publishedDisplay('Updating screen');
+        // No route writes these: as the staff tool does (docs/linux-player-update-design.md 14.2).
+        await asMigratorIn(org.orgId, async (client) => {
+          await client.query('SET LOCAL ROLE tinnox_definer');
+          await client.query(
+            `INSERT INTO player_channel (product, name) VALUES ('player-device-linux', 'commit-outcome')
+             ON CONFLICT (product, name) DO NOTHING`,
+          );
+        });
+        await asMigratorIn(org.orgId, (client) =>
+          client.query(
+            `INSERT INTO display_update (display_id, org_id, product, channel)
+             VALUES ($1, $2, 'player-device-linux', 'commit-outcome')`,
+            [display.id, org.orgId],
+          ),
+        );
+        return () => asPlayer(display.player, 'GET', '/player/update');
       },
       'published',
     ],

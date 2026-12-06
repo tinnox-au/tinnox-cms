@@ -156,6 +156,7 @@ export const OTHER_ROUTE_AUDIT: Readonly<Record<string, OtherRouteAudit>> = Obje
   // Authorised by the signed address alone, so no device credential is judged here.
   [`GET ${ROUTES.playerMediaPattern}`]: other(noAudit('read_only')),
   [`POST ${ROUTES.playerHeartbeat}`]: other(noAudit('telemetry'), DEVICE_GUARD),
+  [`GET ${ROUTES.playerUpdate}`]: other(noAudit('read_only'), DEVICE_GUARD),
 });
 
 /**
@@ -171,11 +172,20 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
   'display.offline_alert': 'the alert check, when it opens an episode (apps/api/src/alerts.ts)',
   'display.online_alert':
     'the alert check, when it closes an episode with an e-mail (apps/api/src/alerts.ts)',
+  'player_update.alert':
+    'the alert check, when a Linux player reports a failed, demoted or rejected update (apps/api/src/alerts.ts)',
+  'player_update.assign': 'player-update display-assign (scripts/lib/player-update.ts)',
+  'player_update.pin': 'player-update display-pin (scripts/lib/player-update.ts)',
+  'player_update.unpin': 'player-update display-unpin (scripts/lib/player-update.ts)',
   'media.validate':
     "the media pipeline, when the worker's verdict arrives or a job times out (apps/api/src/media/pipeline.ts)",
   'membership.create':
     'provision-member org-create, fulfil and restore-owner (scripts/lib/provision.ts); the API adds no member',
   'membership.mfa_reset': 'provision-member mfa-reset (scripts/lib/provision.ts)',
+  'player_channel.move':
+    'player-update channel-move (scripts/lib/player-update.ts), in one statement with the move and no organisation',
+  'player_release.publish':
+    'player-update release-publish (scripts/lib/player-update.ts), in one statement with the record and no organisation',
   'pairing.cancel':
     'migration 0012 alone, once, for claims accepted before migration 0010; it stays in the list because databases that ran it hold the rows',
 });
@@ -197,7 +207,7 @@ interface JobAudit {
 export const JOB_AUDIT = Object.freeze({
   display_alerts: Object.freeze({
     file: 'apps/api/src/alerts.ts',
-    audit: audits('display.offline_alert', 'display.online_alert'),
+    audit: audits('display.offline_alert', 'display.online_alert', 'player_update.alert'),
     // An episode closed without an e-mail is not audited, as today (alert_closed_silently; the
     // kept as built at step 20, open on CMS-36; docs/portal-v2/stage-c-alerts.md section 9 rows 7 and 22).
     grants: Object.freeze(['alert_closed_silently'] as const),

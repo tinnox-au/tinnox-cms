@@ -99,6 +99,7 @@ const intFromEnv = (min: number, max: number) =>
     .regex(/^[0-9]{1,9}$/, 'must be an integer')
     .transform(Number)
     .pipe(z.number().int().min(min).max(max));
+const EMAIL_ADDRESS = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
 const csv = z
   .string()
   .optional()
@@ -177,11 +178,16 @@ const EnvSchema = z.object({
   MAIL_FROM: z
     .string()
     .max(254)
-    .regex(
-      /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/,
-      'must be an e-mail address such as alerts@example.com',
-    )
+    .regex(EMAIL_ADDRESS, 'must be an e-mail address such as alerts@example.com')
     .optional(),
+  /**
+   * TINNOX staff who get the rollback alert of a Linux player update (design 14.4): e-mail
+   * addresses, comma separated. Optional: with none the alert is still claimed and audited, and
+   * nothing is mailed.
+   */
+  PLAYER_UPDATE_ALERT_EMAILS: csv.pipe(
+    z.array(z.string().max(254).regex(EMAIL_ADDRESS, 'must be e-mail addresses')).max(20),
+  ),
 });
 
 /** An environment as a process or a .env file gives it. */
@@ -298,6 +304,8 @@ export interface AppConfig {
   readonly sessionCookieName: string;
   readonly loginCookieName: string;
   readonly limits: Limits;
+  /** TINNOX staff for the player update alert; empty means no result is claimed or mailed, and each run logs an error while one waits. */
+  readonly playerUpdateAlertEmails: readonly string[];
   /** Null when SMTP_HOST is unset: no e-mail, so no alerts. */
   readonly mail: {
     readonly host: string;
@@ -657,6 +665,7 @@ export function loadConfig(
     sessionCookieName: secureCookies ? SESSION_COOKIE.secure : SESSION_COOKIE.development,
     loginCookieName: secureCookies ? '__Host-tinnox_login' : 'tinnox_login',
     limits,
+    playerUpdateAlertEmails: Object.freeze([...e.PLAYER_UPDATE_ALERT_EMAILS]),
     mail:
       e.SMTP_HOST === undefined || e.MAIL_FROM === undefined
         ? null

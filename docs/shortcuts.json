@@ -678,6 +678,16 @@
       "residual": "RES-107",
       "source": "docs/linux-player-update-design.md:409",
       "removedBy": "Turn on zod's jitless mode in the supervisor, then refuse every reference to Function."
+    },
+    {
+      "id": "SH-70",
+      "path": "apps/api/src/alerts.ts",
+      "hash": "cf8bcdaed4e1",
+      "what": "The player update alert reads every assigned display of an organisation, with its newest heartbeat, in one query.",
+      "why": "Only displays TINNOX staff assigned have a display_update row, so the read is bounded by the staff tool; the newest heartbeat is one index probe each (heartbeat_log_display_idx).",
+      "acceptedBy": "Michael, 6 December 2026 (\"take all five\", review of pull request 102, question 4); review by 6 March 2027",
+      "source": "apps/api/src/alerts.ts:311",
+      "removedBy": "Page the query at thousands of assigned screens in one organisation."
     }
   ],
   "exclusions": [

@@ -43,6 +43,7 @@ import { NULL_PASSING_CHECKS } from './catalogue/null-passing-checks.ts';
 import { SEC_FUNCTIONS } from './catalogue/sec-functions.ts';
 import {
   appPool,
+  asDefiner,
   createOrg,
   migratorClient,
   migratorUrl,
@@ -73,6 +74,10 @@ const NOT_TENANT: Readonly<Record<string, string>> = {
     'A throttle counter that sec.pairing_claim alone reads and writes; it has no organisation column.',
   'public.pairing_session':
     'A pairing session exists before any organisation is known; only sec.pairing_* reach it.',
+  'public.player_channel':
+    "TINNOX's own rollout state, the same for every organisation, so it has no organisation column: sec.player_update_target reads it, and the staff update tool writes it as tinnox_definer.",
+  'public.player_release':
+    "TINNOX's own list of published releases, the same for every organisation, so it has no organisation column: sec.player_update_target reads it, and the staff update tool writes it as tinnox_definer.",
   'public.session':
     'Read by its cookie hash before the organisation is known; only sec.session_* reach it.',
 };
@@ -1165,6 +1170,11 @@ describe('[B4] tenant tables', () => {
         [org.displayId, org.orgId],
       );
       await arrange.query(
+        `INSERT INTO display_update (display_id, org_id, product, channel)
+         VALUES ($1, $2, 'player-device-linux', 'catalogue')`,
+        [org.displayId, org.orgId],
+      );
+      await arrange.query(
         `INSERT INTO alert_recipient (org_id, email, created_by, confirm_token_hash, confirm_expires_at)
          VALUES ($1, $2, $3, $4, now() + interval '7 days')`,
         [org.orgId, `alerts-${org.orgId}@example.com`, org.membershipId, randomBytes(32)],
@@ -1179,6 +1189,12 @@ describe('[B4] tenant tables', () => {
   beforeAll(async () => {
     a = await createOrg(arrange, 'Catalogue A');
     b = await createOrg(arrange, 'Catalogue B');
+    // The channel display_update points at has no organisation: only tinnox_definer writes it.
+    await asDefiner(
+      arrange,
+      `INSERT INTO player_channel (product, name) VALUES ('player-device-linux', 'catalogue')
+       ON CONFLICT (product, name) DO NOTHING`,
+    );
     await fillRest(a);
     await fillRest(b);
   });

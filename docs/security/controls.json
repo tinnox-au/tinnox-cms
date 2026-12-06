@@ -245,6 +245,14 @@
       "proof": "test"
     },
     {
+      "id": "B19.8",
+      "title": "Linux device releases, server side: the staff tool never lowers a channel's key set version",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -983,7 +991,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:262",
+      "source": "apps/api/src/routes/player.ts:265",
       "controls": [
         "B11",
         "B5"
@@ -1203,7 +1211,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1724",
+      "source": "eslint.config.js:1726",
       "controls": [
         "B16"
       ],
@@ -1220,7 +1228,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2695",
+      "source": "eslint.config.js:2713",
       "controls": [
         "B4"
       ],
@@ -1444,7 +1452,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/test/catalogue.integration.test.ts:830",
+      "source": "packages/db/test/catalogue.integration.test.ts:835",
       "guard": {
         "file": "packages/db/test/catalogue.integration.test.ts",
         "title": "fails closed: a body it may have misread is a problem, not fewer guards (U-9, RES-31)"
@@ -1472,7 +1480,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:607",
+      "source": "apps/api/src/routes/player.ts:652",
       "controls": [
         "B4",
         "B7"
@@ -1601,7 +1609,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1604",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1605",
       "controls": [
         "B2.2"
       ],
@@ -1713,7 +1721,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2581",
+      "source": "eslint.config.js:2599",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1989,7 +1997,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1560",
+      "source": "eslint.config.js:1562",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2017,7 +2025,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1526",
+      "source": "eslint.config.js:1528",
       "controls": [
         "B16"
       ],
@@ -2031,7 +2039,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1453",
+      "source": "eslint.config.js:1455",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2118,7 +2126,7 @@
       "findings": [
         "RES-82"
       ],
-      "reason": "Each alert address is read again just before its send inside alerts.ts; a new notification that builds its list first passes every check. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
+      "reason": "Each alert address is read again just before its send inside alerts.ts; a new notification that builds its list first passes every check. The one exception is the player update alert to TINNOX staff (design 14.4): its list is PLAYER_UPDATE_ALERT_EMAILS from the deployment's configuration, read at start-up, which no one removes at run time, so there is no removal to honour and it is not read again. One sendToRecipients that reads each recipient by id before SMTP is not given a step (EAX-01 row).",
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (from the plan of 2026-11-22)",
       "acceptedOn": "2026-11-22",
@@ -2522,6 +2530,76 @@
         "T18"
       ],
       "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-114"
+      ],
+      "reason": "In production the display_alerts loop does not run until REVIEWED_SMTP_HOSTS lists a mail host (apps/api/src/main.ts starts the alert loop only with a mailer), so no update alert is claimed, audited or mailed there. Condition: no unattended site (one nobody visits) goes live before the alert runs in production (DEC-39 U10 already puts the pointer route before any unattended site); until then a pilot site's rollbacks are found by a daily read of heartbeat_log by the database administrator.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:515",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-115"
+      ],
+      "reason": "A second equal result (f13, a confirmed run, then f13 again) is never raised: alerted_result is never cleared (the claim UPDATE in apps/api/src/alerts.ts). Heartbeat version 2 would give each result its own id.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:514",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-116"
+      ],
+      "reason": "A result replaced by another within the hour is passed over if it is gone by the time the hour ends (the same claim in apps/api/src/alerts.ts). Heartbeat version 2 would fix it.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:514",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-117"
+      ],
+      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts). The staff tool now records sequences of at most 8 digits (scripts/lib/player-update.ts, TOOL_MAX_SEQUENCE), so two fit beside a device version of up to 6 characters (player-device/0.5.0 has 5); what is left is a longer device version string, with which a result is still left out and no alert is raised. Heartbeat version 2 would carry the result in a field of its own.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "scripts/lib/player-update.ts:45",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-118"
+      ],
+      "reason": "The report is the device's own word: a device can claim any result string, so the alert is evidence from software, not proof. It raises at most one alert an hour per display and mails TINNOX staff only.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:512",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
     }
   ]
 }

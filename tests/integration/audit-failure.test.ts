@@ -41,6 +41,13 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { IdentityProvider } from '@tinnox/api/test-support';
 import type { IdpAccount, IdpDirectory } from '../../scripts/lib/idp.ts';
+import {
+  channelMove,
+  displayAssign,
+  displayPin,
+  displayUnpin,
+  releasePublish,
+} from '../../scripts/lib/player-update.ts';
 import { fulfil, mfaReset } from '../../scripts/lib/provision.ts';
 import {
   actAsWorker,
@@ -277,6 +284,7 @@ async function later<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** The alert e-mails about one screen, by its name. */
+/** E-mails whose subject ends with `: <suffix>` (a screen's name, or `display <id>`). */
 const mailFor = (name: string): number =>
   t.sentMail.filter((mail) => mail.subject.endsWith(`: ${name}`)).length;
 
@@ -312,6 +320,52 @@ async function adminWithInvite(
 async function twoPlaylists(name: string): Promise<[string, string]> {
   return [await createPlaylist(owner, `${name} A`), await createPlaylist(owner, `${name} B`)];
 }
+
+/** A product of one case's own for the player-update tool, as a run of that tool is given. */
+const newProduct = (): string => `af-${randomUUID().slice(0, 8)}`;
+
+/** Release 1 of a new product, and its channel `pilot` offering it. */
+async function updateChannel(): Promise<string> {
+  const product = newProduct();
+  await releasePublish(provisioning, {
+    product,
+    sequence: 1,
+    manifestSha256: 'a'.repeat(64),
+    keysetVersion: 1,
+    executedBy: STAFF,
+  });
+  await channelMove(provisioning, {
+    product,
+    channel: 'pilot',
+    sequence: 1,
+    keysetVersion: 1,
+    confirmKeysetRaise: false,
+    executedBy: STAFF,
+  });
+  return product;
+}
+
+/** A screen of the organisation on the `pilot` channel of a new product. */
+async function assignedScreen(name: string): Promise<string> {
+  const product = await updateChannel();
+  const display = await createDisplay(owner, org, name);
+  await displayAssign(provisioning, {
+    displayId: display.id,
+    product,
+    channel: 'pilot',
+    executedBy: STAFF,
+  });
+  return display.id;
+}
+
+/** The display's row of display_update, or null. */
+const updateRowOf = async (displayId: string): Promise<unknown> =>
+  (
+    await administrator<{ row: unknown }>(
+      'SELECT to_jsonb(x) AS row FROM public.display_update x WHERE x.display_id = $1',
+      [displayId],
+    )
+  )[0]?.row ?? null;
 
 /**
  * Every audit action, and every way a route says it writes one: an action that several routes
@@ -428,6 +482,109 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       state: () => countOf('display_alert', 'display_id', screen.id),
       whenAuditFails: '1 e-mail(s)',
       whenAudited: '2 e-mail(s)',
+    };
+  }),
+  'player_update.alert': via(OFF_ROUTE, async () => {
+    const name = 'Update alert screen';
+    const displayId = await assignedScreen(name);
+    const player = await pairPlayer(t, owner, displayId);
+    const body = heartbeatBody(displayId, 1, {
+      player: { version: 'player-device/0.5.0 r1 f1', storagePersisted: null, online: true },
+    });
+    if ((await sendHeartbeat(t, player, body)).status !== 200) throw new Error('heartbeat failed');
+    return {
+      // The staff list is the run's own here, so the case needs no configuration.
+      attempt: async () => {
+        await checkAlerts(t, { playerUpdateAlertEmails: ['staff@tinnox.example'] });
+        // The subject names the display by id, never the screen's name (design 14.4).
+        return `${String(mailFor(`display ${displayId}`))} e-mail(s)`;
+      },
+      state: () => updateRowOf(displayId),
+      whenAuditFails: '0 e-mail(s)',
+      whenAudited: '1 e-mail(s)',
+    };
+  }),
+  // The player-update tool (design 14.2), as TINNOX staff run it.
+  'player_update.assign': via(OFF_ROUTE, async () => {
+    const product = await updateChannel();
+    const display = await createDisplay(owner, org, 'Assigned screen');
+    return {
+      attempt: () =>
+        command(() =>
+          displayAssign(provisioning, {
+            displayId: display.id,
+            product,
+            channel: 'pilot',
+            executedBy: STAFF,
+          }),
+        ),
+      state: () => updateRowOf(display.id),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  'player_update.pin': via(OFF_ROUTE, async () => {
+    const displayId = await assignedScreen('Pinned screen');
+    return {
+      attempt: () =>
+        command(() => displayPin(provisioning, { displayId, sequence: 1, executedBy: STAFF })),
+      state: () => updateRowOf(displayId),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  'player_update.unpin': via(OFF_ROUTE, async () => {
+    const displayId = await assignedScreen('Unpinned screen');
+    await displayPin(provisioning, { displayId, sequence: 1, executedBy: STAFF });
+    return {
+      attempt: () => command(() => displayUnpin(provisioning, { displayId, executedBy: STAFF })),
+      state: () => updateRowOf(displayId),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  // These two write their row with no organisation, in the statement of the change itself.
+  'player_release.publish': via(OFF_ROUTE, async () => {
+    const product = newProduct();
+    return {
+      attempt: () =>
+        command(() =>
+          releasePublish(provisioning, {
+            product,
+            sequence: 1,
+            manifestSha256: 'b'.repeat(64),
+            keysetVersion: 1,
+            executedBy: STAFF,
+          }),
+        ),
+      state: () => countOf('player_release', 'product', product),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
+  'player_channel.move': via(OFF_ROUTE, async () => {
+    const product = await updateChannel();
+    return {
+      attempt: () =>
+        command(() =>
+          channelMove(provisioning, {
+            product,
+            channel: 'pilot',
+            sequence: null,
+            keysetVersion: 2,
+            confirmKeysetRaise: false,
+            executedBy: STAFF,
+          }),
+        ),
+      state: async () =>
+        (
+          await administrator<{ row: unknown }>(
+            'SELECT to_jsonb(x) AS row FROM public.player_channel x WHERE x.product = $1',
+            [product],
+          )
+        )[0]?.row ?? null,
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
     };
   }),
   'pairing.create': via(route('POST', ROUTES.playerPairing), async () => ({

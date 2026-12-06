@@ -3,6 +3,8 @@
  * `*_PATTERN` values use Fastify-style `:param` placeholders; the functions
  * build concrete paths and always percent-encode their arguments.
  */
+import { PLAYER_UPDATE_PATH } from './player-update.ts';
+
 const enc = encodeURIComponent;
 
 export const API_PREFIX = '/api';
@@ -133,6 +135,8 @@ export const ROUTES = Object.freeze({
   playerMediaPattern: '/player/media/:assetId',
   playerMedia: (assetId: string) => `/player/media/${enc(assetId)}`,
   playerHeartbeat: '/player/heartbeat',
+  /** GET: which release a Linux device should run (docs/linux-player-update-design.md 14.3). */
+  playerUpdate: PLAYER_UPDATE_PATH,
 });
 
 export const HEADERS = Object.freeze({

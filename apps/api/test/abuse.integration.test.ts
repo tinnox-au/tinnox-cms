@@ -122,6 +122,7 @@ describe('[S16] anonymous floods of credentialed player routes (real rate limits
       ['POST', '/player/heartbeat'],
       ['POST', '/player/media-urls'],
       ['DELETE', '/player/registration'],
+      ['GET', '/player/update'],
     ] as const) {
       const response = await fetch(`${t.url}${path}`, {
         method,

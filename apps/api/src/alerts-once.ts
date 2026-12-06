@@ -67,6 +67,7 @@ async function main(): Promise<number> {
       now: new Date(),
       mail,
       portalOrigin: config.portalOrigin,
+      playerUpdateAlertEmails: config.playerUpdateAlertEmails,
       logger,
     });
     logger.info(result, 'display alert check finished');

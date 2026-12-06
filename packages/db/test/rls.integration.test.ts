@@ -61,12 +61,14 @@ const TENANT_TABLES = [
   'member_invite',
   'display_alert',
   'alert_recipient',
+  'display_update',
 ] as const;
 /**
  * Rows that `createOrg` gives one organisation, where that is not exactly one:
  * registrations and heartbeats come from a player, there is one tag per scope, the
- * layout has two zones, invites are requests nobody has made yet, and alert episodes and
- * addresses come from the alert check and an Admin.
+ * layout has two zones, invites are requests nobody has made yet, alert episodes and
+ * addresses come from the alert check and an Admin, and TINNOX staff assign a display to an
+ * update channel.
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   player_registration: 0,
@@ -76,12 +78,15 @@ const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   member_invite: 0,
   display_alert: 0,
   alert_recipient: 0,
+  display_update: 0,
 };
 const LOCKED_TABLES = [
   'session',
   'login_state',
   'pairing_session',
   'pairing_claim_failure',
+  'player_release',
+  'player_channel',
   'schema_migrations',
 ] as const;
 
@@ -178,6 +183,8 @@ describe('[B4] the runtime role itself', () => {
         'login_state',
         'pairing_session',
         'pairing_claim_failure',
+        'player_release',
+        'player_channel',
       ].sort(),
     );
     expect(rows.filter((r) => !(r.relrowsecurity && r.relforcerowsecurity))).toEqual([]);
@@ -246,7 +253,7 @@ describe('[B4] the runtime role itself', () => {
     }
   });
 
-  it('has no access at all to session, login-state, pairing and migration tables', async () => {
+  it('has no access at all to session, login-state, pairing, player release and channel, and migration tables', async () => {
     for (const table of LOCKED_TABLES) {
       expect(await pgCode(pool.query(`SELECT * FROM ${table}`)), table).toBe(
         PG.insufficientPrivilege,
