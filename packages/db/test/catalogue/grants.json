@@ -139,6 +139,27 @@
       "table public.display_update": {
         "privileges": ["SELECT", "UPDATE (alerted_at)", "UPDATE (alerted_result)"]
       },
+      "table public.emergency_delivery": {
+        "privileges": ["INSERT (display_id)", "INSERT (emergency_id)", "INSERT (org_id)", "SELECT"]
+      },
+      "table public.emergency_message": {
+        "privileges": [
+          "INSERT (body)",
+          "INSERT (created_by)",
+          "INSERT (expires_at)",
+          "INSERT (heading)",
+          "INSERT (idempotency_key)",
+          "INSERT (org_id)",
+          "INSERT (scope)",
+          "INSERT (severity)",
+          "SELECT",
+          "UPDATE (cleared_at)",
+          "UPDATE (cleared_by)"
+        ]
+      },
+      "table public.emergency_target": {
+        "privileges": ["INSERT", "SELECT"]
+      },
       "table public.folder": {
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE (name)"]
       },

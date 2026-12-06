@@ -94,6 +94,8 @@ export const EXEMPT_TABLES: Readonly<Record<string, string>> = {
     'D3: heartbeats are telemetry, and the heartbeat log is where they are kept; the hourly purge only removes rows past their retention',
   display_delivery:
     'plan section 2.1 C and D3: the delivery state a heartbeat reports is telemetry; the desired publication is written by a publish, whose publication row is audited',
+  emergency_delivery:
+    "D3: the first time a display's heartbeat names an emergency message is telemetry, as the heartbeat is (docs/portal-v2/stage-c-emergency.md section 7); the trigger and the clear of the message are audited as emergency.trigger and emergency.clear",
   login_state:
     'D3: pre-sign-in login state grants nothing, and the outcome of the sign-in it belongs to is audited at the callback',
 };

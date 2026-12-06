@@ -28,6 +28,14 @@ export const MEMBER_REFERENCES: Readonly<Record<string, MemberReference>> = {
     closes: 'cut-off at confirmation',
     how: 'Decision D22: confirming a pending address, and showing it as waiting, require that the member who added it is still active and that the address is newer than their cut-off; an address with no recorded adder is dead, and a reactivation keeps the cut-off. Confirmed addresses stay. One predicate in apps/api/src/routes/alert-recipients.ts (ADDER_STILL_HAS_ACCESS), read by the confirmation and by the list status; pinned by tests/integration/display-alerts.test.ts and, for the reactivation, tests/integration/provision-member.test.ts.',
   },
+  'public.emergency_message.cleared_by': {
+    closes: 'record only',
+    how: 'Who cleared the message; set as it is cleared, and a cleared message never changes (emergency_message_guard).',
+  },
+  'public.emergency_message.created_by': {
+    closes: 'record only',
+    how: "Who sent the message. It is the organisation's message once sent: removing the sender, or ending their sessions, does not take it off the screens. It ends at its expiry, 24 hours at most (emergency_message_expiry_window), or when any holder of emergency.trigger clears it (docs/portal-v2/stage-c-emergency.md sections 3 and 7).",
+  },
   'public.media.created_by': {
     closes: 'record only',
     how: 'Who uploaded the item. It belongs to the organisation and stays when the member goes.',
