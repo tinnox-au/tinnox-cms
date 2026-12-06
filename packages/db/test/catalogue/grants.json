@@ -236,7 +236,7 @@
       },
       "table public.display": {
         "privileges": ["SELECT"],
-        "why": "sec.pairing_claim and sec.pairing_cancel_claims check that the display belongs to the caller's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the player-update tool's display commands (scripts/lib/player-update.ts, docs/linux-player-update-design.md section 14.2) read a display's org_id, where it is not deleted, to enter that organisation."
+        "why": "sec.pairing_claim and sec.pairing_cancel_claims check that the display belongs to the caller's organisation. Script only, under SET LOCAL ROLE tinnox_definer: the player-update tool's display commands (scripts/lib/player-update.ts, docs/linux-player-update-design.md section 14.2) read a display's org_id, where it is not deleted, to enter that organisation, and its name for the result line."
       },
       "table public.heartbeat_log": {
         "privileges": ["DELETE", "SELECT (received_at)"],
@@ -271,7 +271,7 @@
       },
       "table public.organization": {
         "privileges": ["SELECT"],
-        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, and provision-member pending prints the organisation of each invite."
+        "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, provision-member pending prints the organisation of each invite, and the player-update tool's display commands (scripts/lib/player-update.ts) print the name of the display's organisation."
       },
       "table public.pairing_claim_failure": {
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE"],

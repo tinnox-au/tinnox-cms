@@ -545,7 +545,8 @@ export interface AuditEventShapes {
    * The player-update tool creates or moves a channel (design 14.2), in SQL with no
    * organisation. The object id is `<product>/<channel>`; `sequence` null offers no release, and
    * `previousSequence` is null for a new channel too. `keysetVersion` is the channel's after the
-   * move, never lower than before.
+   * move, never lower than before, and `previousKeysetVersion` the one before (null for a new
+   * channel): a raise is the revocation event, so the row says it whole.
    */
   'player_channel.move': {
     readonly actorType: 'system';
@@ -554,6 +555,7 @@ export interface AuditEventShapes {
       readonly sequence: number | null;
       readonly previousSequence: number | null;
       readonly keysetVersion: number;
+      readonly previousKeysetVersion: number | null;
       readonly executedBy: string;
     };
   };

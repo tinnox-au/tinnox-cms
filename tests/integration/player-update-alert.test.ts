@@ -61,6 +61,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
       channel: 'pilot',
       sequence: 13,
       keysetVersion: 1,
+      confirmKeysetRaise: false,
       executedBy: STAFF,
     });
   });
@@ -95,8 +96,9 @@ describe('[UPD-03] the rollback alert of a player update', () => {
       },
     };
   }
-  const mailFor = (name: string) =>
-    t.sentMail.filter((m) => m.subject === `Player update did not take: ${name}`);
+  /** The subject names the display by id only, never a name the customer chose (L2). */
+  const mailFor = (displayId: string) =>
+    t.sentMail.filter((m) => m.subject === `Player update did not take: display ${displayId}`);
   const claimOf = async (displayId: string) => {
     let row: unknown = null;
     await asMigratorIn(org.orgId, async (client) => {
@@ -125,7 +127,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     expect(await alertRows(s.id)).toEqual([
       ['player_update.alert', null, { code: 'f', sequence: 13, running: 12, recipients: 1 }],
     ]);
-    const mail = mailFor(s.name);
+    const mail = mailFor(s.id);
     expect(mail.map((m) => m.to)).toEqual([STAFF_ADDRESS]);
     for (const part of [
       `Screen: ${s.name}`,
@@ -133,6 +135,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
       'Organisation: Update alerts',
       'Running release: 12',
       'Result: release 13 failed and was rolled back.',
+      "The result is the device's own report",
       `${PORTAL_ORIGIN}/screens/${s.id}`,
     ]) {
       expect(mail[0]?.text).toContain(part);
@@ -141,7 +144,12 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     // The page sends the same string until the next result: nothing more.
     await s.report(`${VERSION} r12 f13`);
     await check();
-    expect(mailFor(s.name)).toHaveLength(1);
+    expect(mailFor(s.id)).toHaveLength(1);
+    expect(await alertRows(s.id)).toHaveLength(1);
+    // Nor after the hour: the claim holds the result, not only its time.
+    t.advanceClock(61 * 60 * 1000);
+    await check();
+    expect(mailFor(s.id)).toHaveLength(1);
     expect(await alertRows(s.id)).toHaveLength(1);
 
     // Cut off, or the restored release failed too: not a fault of the release.
@@ -149,7 +157,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
       await s.report(`${VERSION} r12 ${result}`);
       await check();
     }
-    expect(mailFor(s.name)).toHaveLength(1);
+    expect(mailFor(s.id)).toHaveLength(1);
     expect(await claimOf(s.id)).toBe('f13');
   });
 
@@ -157,7 +165,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     const s = await screen('Update alert unassigned', false);
     await s.report(`${VERSION} r12 f13`);
     await check();
-    expect(mailFor(s.name)).toEqual([]);
+    expect(mailFor(s.id)).toEqual([]);
     expect(await alertRows(s.id)).toEqual([]);
   });
 
@@ -167,14 +175,14 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     await check();
     await s.report(`${VERSION} r12 d13`);
     await check();
-    expect(mailFor(s.name)).toHaveLength(1);
+    expect(mailFor(s.id)).toHaveLength(1);
     expect(await claimOf(s.id)).toBe('f13');
 
     t.advanceClock(61 * 60 * 1000);
     await s.report(`${VERSION} r12 d13`);
     await check();
     expect(await claimOf(s.id)).toBe('d13');
-    expect(mailFor(s.name).map((m) => m.text)).toEqual([
+    expect(mailFor(s.id).map((m) => m.text)).toEqual([
       expect.stringContaining('Result: release 13 failed and was rolled back.'),
       expect.stringContaining('Result: release 13 was demoted'),
     ]);
@@ -187,7 +195,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     // Re-paired: the old registration is revoked and the new player has not reported yet.
     await pairPlayer(t, owner, s.id);
     await check();
-    expect(mailFor(s.name)).toEqual([]);
+    expect(mailFor(s.id)).toEqual([]);
     expect(await claimOf(s.id)).toBeNull();
     expect(await alertRows(s.id)).toEqual([]);
   });
@@ -202,7 +210,7 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     await check({ playerUpdateAlertEmails: [], logger });
     expect(await claimOf(s.id)).toBeNull();
     expect(await alertRows(s.id)).toEqual([]);
-    expect(mailFor(s.name)).toEqual([]);
+    expect(mailFor(s.id)).toEqual([]);
     const mine = logged.filter((l) => l.obj.orgId === org.orgId);
     expect(mine).toHaveLength(1);
     expect(mine[0]?.obj.waiting).toBeGreaterThanOrEqual(1);
@@ -213,6 +221,6 @@ describe('[UPD-03] the rollback alert of a player update', () => {
     expect(await alertRows(s.id)).toEqual([
       ['player_update.alert', null, { code: 'x', sequence: 13, running: 12, recipients: 1 }],
     ]);
-    expect(mailFor(s.name).map((m) => m.to)).toEqual([STAFF_ADDRESS]);
+    expect(mailFor(s.id).map((m) => m.to)).toEqual([STAFF_ADDRESS]);
   });
 });

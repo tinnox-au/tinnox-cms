@@ -7,7 +7,9 @@
  * The claims of one organisation run in one change of the display alerts job (changeAsJob,
  * jobs.ts), which writes the audit rows they return before COMMIT, so claim and audit row commit
  * together; e-mail goes out after the commit, so delivery is at most once per transition. When
- * the COMMIT of the claims did not confirm, nothing is sent for them (settle(), D9).
+ * the COMMIT of the claims did not confirm, nothing is sent for them (settle(), D9). The player
+ * update alert's claims run after them in a second change of the same job, so a failure there
+ * costs only the update alert, never the screens' own alerts.
  */
 import { alertDelayText, type WorkingHours } from '@tinnox/contracts';
 import {
@@ -21,6 +23,7 @@ import {
   type AuditInput,
   type Change,
   type Database,
+  type OrgId,
   type OrgTx,
 } from '@tinnox/db';
 import { offlineDue } from '@tinnox/domain';
@@ -72,16 +75,19 @@ interface CandidateRow {
   offline_since: Date | null;
 }
 
+/** The e-mails of an organisation's claims, sent once their change committed. */
+type Outbox = {
+  readonly displayId: string;
+  readonly message: MailMessage;
+  /** A TINNOX staff address (the player update alert), not one of the organisation's. */
+  readonly staff?: true;
+}[];
+
 interface OrgOutcome {
   readonly offline: number;
   readonly online: number;
   readonly closed: number;
-  readonly outbox: readonly {
-    readonly displayId: string;
-    readonly message: MailMessage;
-    /** A TINNOX staff address (the player update alert), not one of the organisation's. */
-    readonly staff?: true;
-  }[];
+  readonly outbox: Outbox;
 }
 
 /** Runs the check once over every organisation. */
@@ -100,38 +106,24 @@ export async function runDisplayAlerts(deps: DisplayAlertDeps): Promise<DisplayA
         break;
       }
       if (deps.shouldStop?.() === true) break;
-      const ended = await settle(
-        changeAsJob(deps.db, 'display_alerts', orgId, (tx) => claimTransitions(tx, deps, orgId)),
+      const outbox: Outbox = [];
+      const outcome = await committedClaims(deps, orgId, counts, 'display alert', (tx) =>
+        claimTransitions(tx, deps),
       );
-      // E-mail goes out only for claims that are known to have committed (SCX-03, D9).
-      let outcome: OrgOutcome;
-      switch (ended.end) {
-        case 'committed':
-          outcome = ended.value;
-          break;
-        case 'rolled_back':
-          counts.failed += 1;
-          deps.logger.error(
-            { err: ended.error, orgId },
-            'display alert check failed for an organisation',
-          );
-          continue;
-        case 'unknown':
-          // Nothing is sent. If the claims did commit, no later run claims them again and
-          // their e-mail is lost; sending now could mail a transition that was not recorded,
-          // and mail it again when the next run claims it. At most once wins.
-          counts.failed += 1;
-          deps.logger.error(
-            { err: ended.unconfirmed, orgId },
-            'display alert claims were not confirmed for an organisation; no e-mail was sent for them',
-          );
-          continue;
+      if (outcome !== undefined) {
+        counts.offline += outcome.offline;
+        counts.online += outcome.online;
+        counts.closed += outcome.closed;
+        outbox.push(...outcome.outbox);
       }
-      counts.offline += outcome.offline;
-      counts.online += outcome.online;
-      counts.closed += outcome.closed;
+      // In a change of its own, after the screens' claims: a failure here (a statement timeout on
+      // the heartbeat read, say) rolls back only the update claims.
+      const updates = await committedClaims(deps, orgId, counts, 'player update alert', (tx) =>
+        claimUpdateAlerts(tx, deps, orgId),
+      );
+      if (updates !== undefined) outbox.push(...updates);
       // shortcut: one e-mail at a time and no retry; queue and retry when a provider's limits or outages bite.
-      for (const { displayId, message, staff } of outcome.outbox) {
+      for (const { displayId, message, staff } of outbox) {
         try {
           // Read again here, not in one sendToRecipients (EAX-01): residual RES-82 in
           // docs/security/controls.json.
@@ -164,6 +156,39 @@ export async function runDisplayAlerts(deps: DisplayAlertDeps): Promise<DisplayA
 }
 
 /**
+ * One change of the display alerts job for the organisation: its value only when its COMMIT is
+ * known to have happened, so e-mail goes out only for claims known to have committed (SCX-03,
+ * D9). Otherwise it is counted failed and logged, and nothing is sent for its claims.
+ */
+async function committedClaims<T>(
+  deps: DisplayAlertDeps,
+  orgId: OrgId,
+  counts: { failed: number },
+  what: 'display alert' | 'player update alert',
+  fn: (tx: OrgTx) => Promise<Change<T>>,
+): Promise<T | undefined> {
+  const ended = await settle(changeAsJob(deps.db, 'display_alerts', orgId, fn));
+  switch (ended.end) {
+    case 'committed':
+      return ended.value;
+    case 'rolled_back':
+      counts.failed += 1;
+      deps.logger.error({ err: ended.error, orgId }, `${what} check failed for an organisation`);
+      return undefined;
+    case 'unknown':
+      // Nothing is sent. If the claims did commit, no later run claims them again and
+      // their e-mail is lost; sending now could mail a transition that was not recorded,
+      // and mail it again when the next run claims it. At most once wins.
+      counts.failed += 1;
+      deps.logger.error(
+        { err: ended.unconfirmed, orgId },
+        `${what} claims were not confirmed for an organisation; no e-mail was sent for them`,
+      );
+      return undefined;
+  }
+}
+
+/**
  * The SMTP failure code for a log line, never the address or the server's reply, which may quote
  * it. Logged as `errorCode`: `code` is a redacted log field (logger.ts).
  */
@@ -176,11 +201,7 @@ export function mailErrorCode(error: unknown): { errorCode: string | null } {
  * Decides and claims the transitions of the organisation of `tx`; returns the e-mails to send,
  * and the audit events of the transitions it claimed for changeAsJob to write.
  */
-async function claimTransitions(
-  tx: OrgTx,
-  deps: DisplayAlertDeps,
-  orgId: string,
-): Promise<Change<OrgOutcome>> {
+async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Change<OrgOutcome>> {
   const org = await tx.query<{ name: string }>(
     'SELECT name FROM organization WHERE id = app_org_id()',
   );
@@ -217,7 +238,7 @@ async function claimTransitions(
   let offline = 0;
   let online = 0;
   let closed = 0;
-  const outbox: { displayId: string; message: MailMessage; staff?: true }[] = [];
+  const outbox: Outbox = [];
   const events: AuditInput[] = [];
   const audit = (action: 'display.offline_alert' | 'display.online_alert', displayId: string) => {
     events.push({
@@ -278,7 +299,6 @@ async function claimTransitions(
       closed += 1;
     }
   }
-  await claimUpdateAlerts(tx, deps, orgId, { orgName, events, outbox });
   const value = { offline, online, closed, outbox };
   if (events.length > 0) return { value, audit: events };
   // No transition was recorded. An episode closed without an e-mail is still a change, left
@@ -293,21 +313,19 @@ async function claimTransitions(
 /**
  * The rollback alert (design 14.4): a display staff assigned whose newest heartbeat reports a
  * failed, demoted or rejected update. The conditional UPDATE is the claim, so a result is raised
- * once, and at most once an hour for a device that alternates two. Adds one audit event and, for
- * each staff address, one e-mail per claim. With no staff address nothing is claimed or audited,
- * so a result waits and is raised once the list is set; the run logs one error per organisation.
- * A failed send is logged and not retried (its claim is spent), as for a customer's alert.
+ * once, and at most once an hour for a device that alternates two. Returns one audit event and,
+ * for each staff address, one e-mail per claim. With no staff address nothing is claimed or
+ * audited, so a result waits and is raised once the list is set; the run logs one error per
+ * organisation. A failed send is logged and not retried (its claim is spent), as for a
+ * customer's alert.
  */
 async function claimUpdateAlerts(
   tx: OrgTx,
   deps: DisplayAlertDeps,
-  orgId: string,
-  out: {
-    orgName: string;
-    events: AuditInput[];
-    outbox: { displayId: string; message: MailMessage; staff?: true }[];
-  },
-): Promise<void> {
+  orgId: OrgId,
+): Promise<Change<Outbox>> {
+  const events: AuditInput[] = [];
+  const outbox: Outbox = [];
   // shortcut: every assigned display of the organisation in one query; page it at thousands of screens.
   const { rows } = await tx.query<{
     id: string;
@@ -331,6 +349,7 @@ async function claimUpdateAlerts(
      ORDER BY d.id`,
   );
   let waiting = 0;
+  let orgName: string | undefined;
   for (const row of rows) {
     const result = parseUpdateResult(row.version);
     if (result === null || !isAlertCode(result.code)) continue;
@@ -347,7 +366,7 @@ async function claimUpdateAlerts(
       [row.id, `${result.code}${result.sequence}`, deps.now],
     );
     if (claimed.rowCount !== 1) continue;
-    out.events.push({
+    events.push({
       actorType: 'system',
       actorId: null,
       action: 'player_update.alert',
@@ -361,14 +380,17 @@ async function claimUpdateAlerts(
         recipients: deps.playerUpdateAlertEmails.length,
       },
     });
+    orgName ??=
+      (await tx.query<{ name: string }>('SELECT name FROM organization WHERE id = app_org_id()'))
+        .rows[0]?.name ?? '';
     const message = updateAlertEmail(
-      { ...row, orgName: out.orgName, portalOrigin: deps.portalOrigin },
+      { ...row, orgName, portalOrigin: deps.portalOrigin },
       result.running,
       result.code,
       result.sequence,
     );
     for (const to of deps.playerUpdateAlertEmails) {
-      out.outbox.push({ displayId: row.id, message: { ...message, to }, staff: true });
+      outbox.push({ displayId: row.id, message: { ...message, to }, staff: true });
     }
   }
   if (waiting > 0) {
@@ -377,6 +399,10 @@ async function claimUpdateAlerts(
       'player update alerts are waiting because PLAYER_UPDATE_ALERT_EMAILS is empty',
     );
   }
+  return {
+    value: outbox,
+    audit: events.length > 0 ? events : unaudited('nothing_changed'),
+  };
 }
 
 // ---------------------------------------------------------------------- e-mail texts
@@ -458,7 +484,11 @@ const UPDATE_RESULT_TEXT: Readonly<Record<AlertCode, string>> = {
   x: 'was rejected by the player',
 };
 
-/** To TINNOX staff, who own player updates; the organisation's alert addresses get none. */
+/**
+ * To TINNOX staff, who own player updates; the organisation's alert addresses get none. The
+ * subject names the display by id only: a screen, site or organisation name is the customer's
+ * text, and the trigger is a report the device controls.
+ */
 export function updateAlertEmail(
   s: Pick<ScreenFacts, 'id' | 'name' | 'site_name' | 'orgName' | 'portalOrigin'>,
   running: number,
@@ -466,13 +496,16 @@ export function updateAlertEmail(
   sequence: number,
 ): Omit<MailMessage, 'to'> {
   return {
-    subject: `Player update did not take: ${s.name}`,
+    // No customer text in the subject: the names are the organisation's, on labelled lines below.
+    subject: `Player update did not take: display ${s.id}`,
     text: [
       `Screen: ${s.name}`,
       `Site: ${s.site_name}`,
       `Organisation: ${s.orgName}`,
       `Running release: ${running}`,
       `Result: release ${sequence} ${UPDATE_RESULT_TEXT[code]}.`,
+      '',
+      "The result is the device's own report in its heartbeat; nothing on the server confirms it.",
       '',
       `Open the screen: ${screenLink(s)}`,
       '',

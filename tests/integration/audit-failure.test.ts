@@ -284,6 +284,7 @@ async function later<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** The alert e-mails about one screen, by its name. */
+/** E-mails whose subject ends with `: <suffix>` (a screen's name, or `display <id>`). */
 const mailFor = (name: string): number =>
   t.sentMail.filter((mail) => mail.subject.endsWith(`: ${name}`)).length;
 
@@ -338,6 +339,7 @@ async function updateChannel(): Promise<string> {
     channel: 'pilot',
     sequence: 1,
     keysetVersion: 1,
+    confirmKeysetRaise: false,
     executedBy: STAFF,
   });
   return product;
@@ -491,7 +493,8 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       // The staff list is the run's own here, so the case needs no configuration.
       attempt: async () => {
         await checkAlerts(t, { playerUpdateAlertEmails: ['staff@tinnox.example'] });
-        return `${String(mailFor(name))} e-mail(s)`;
+        // The subject names the display by id, never the screen's name (design 14.4).
+        return `${String(mailFor(`display ${displayId}`))} e-mail(s)`;
       },
       state: () => updateRowOf(displayId),
       whenAuditFails: '0 e-mail(s)',
@@ -566,6 +569,7 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
             channel: 'pilot',
             sequence: null,
             keysetVersion: 2,
+            confirmKeysetRaise: false,
             executedBy: STAFF,
           }),
         ),

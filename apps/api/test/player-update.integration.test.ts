@@ -197,7 +197,12 @@ describe('GET /player/update', () => {
     }
   });
 
-  it("answers from the credential's own display only: another organisation's assignment is never offered", async () => {
+  // The route reads by the credential's own display id, so no case here can fail without row-level
+  // security on display_update: this one shows the route answers per display, not per channel.
+  // The table's isolation is proved by packages/db/test/migration-0018.integration.test.ts ("is
+  // read only inside its own organisation"), its entry in packages/db/test/rls.integration.test.ts
+  // and the rows tests/integration/cross-org.test.ts seeds for it.
+  it("answers from the credential's own display only: a display of A is not offered the assignment of B's display", async () => {
     const product = newProduct();
     await publish(product, 9, SHA('d'));
     await moveChannel(product, 'pilot', 9);
@@ -208,7 +213,7 @@ describe('GET /player/update', () => {
       sequence: 9,
       manifestSha256: SHA('d'),
     });
-    // A's display has no row; B's row, the only one, is not A's to read.
+    // A's display has no row of its own, so it is offered nothing while B's row exists.
     expect((await ask(inA.player)).status).toBe(404);
   });
 

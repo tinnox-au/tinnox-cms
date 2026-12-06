@@ -11,9 +11,10 @@
  *   that makes the change and inserts its audit row with no organisation, returned as
  *   auditedInSql, as provisioning's `pending` does (D25). Both statements are named whole in
  *   RAW_AUDIT_INSERTS of eslint.config.js;
- * - display-assign, display-pin and display-unpin read the display's organisation as the
- *   definer (a display that is not deleted), enter it, and write display_update as the migrator;
- *   changePreOrg writes their audit row in that organisation.
+ * - display-assign, display-pin and display-unpin read the display's organisation (and, for the
+ *   result line, its name and the organisation's) as the definer (a display that is not deleted),
+ *   enter it, and write display_update as the migrator; changePreOrg writes their audit row in
+ *   that organisation.
  * No audit row carries a manifest hash (scripts/lib/audit-row-scan.ts refuses a run of 32 or more
  * token characters, which is also why a product is shorter than 32 characters here).
  */
@@ -39,14 +40,24 @@ import { RefusedError, UsageError, lowerUuid, staffId, type StaffTerminal } from
 
 export { RefusedError, UsageError };
 
+/**
+ * The longest sequence the tool records: 8 digits. The heartbeat's version string holds 40
+ * characters, and the device leaves a result out that would pass them (design 14.4, RES-117):
+ * `player-device/0.5.0 r<running> f<sequence>` carries two sequences of 8 digits.
+ * PLAYER_UPDATE_MAX_SEQUENCE stays the contract's and the device's limit.
+ */
+export const TOOL_MAX_SEQUENCE = 99_999_999;
+
 export const USAGE = `Usage: npm run player-update -- <command> [options]
   release-publish --product <product> --sequence <n> --manifest-sha256 <hex> --keyset-version <n> --executed-by <staff>
-  channel-move --product <product> --channel <name> (--sequence <n> | --none) [--keyset-version <n>] --executed-by <staff>
+  channel-move --product <product> --channel <name> (--sequence <n> | --none) [--keyset-version <n> [--confirm-keyset-raise]] --executed-by <staff>
   display-assign --display <id> --product <product> --channel <name> --executed-by <staff>
   display-pin --display <id> --sequence <n> --executed-by <staff>
   display-unpin --display <id> --executed-by <staff>
-Products: a-z, 0-9 and "-", 1 to 31. Channels: the same, 1 to 31. Sequences: 1 to ${String(PLAYER_UPDATE_MAX_SEQUENCE)}.
+Products: a-z, 0-9 and "-", 1 to 31. Channels: the same, 1 to 31. Sequences: 1 to ${String(TOOL_MAX_SEQUENCE)}.
 Record a release only once its files are on the file host. A release record is never changed.
+A new channel starts at the product's highest key set version. A key set version is never lowered,
+and a raise of more than 1 above the channel's and the product's releases' needs --confirm-keyset-raise.
 --executed-by is a work handle, never a personal e-mail address. A channel name never names a customer.`;
 
 // ---------------------------------------------------------------- arguments
@@ -63,8 +74,13 @@ export interface ChannelMoveArgs {
   readonly channel: string;
   /** null: the channel offers no release (--none). */
   readonly sequence: number | null;
-  /** Never lowers the channel's: the statement keeps the greater (1 when not given). */
-  readonly keysetVersion: number;
+  /**
+   * Never lowers the channel's: the statement keeps the greater. null (not given): the channel's
+   * own, or for a new channel the product's highest.
+   */
+  readonly keysetVersion: number | null;
+  /** --confirm-keyset-raise: a raise of more than 1 (KEYSET_STEP) is meant. */
+  readonly confirmKeysetRaise: boolean;
   readonly executedBy: string;
 }
 export interface DisplayAssignArgs {
@@ -121,6 +137,7 @@ const OPTIONS: { readonly [C in PlayerUpdateCommand]: ParseArgsOptionsConfig } =
     sequence: text,
     none: { type: 'boolean' },
     'keyset-version': text,
+    'confirm-keyset-raise': { type: 'boolean' },
     'executed-by': text,
   },
   'display-assign': { display: text, product: text, channel: text, 'executed-by': text },
@@ -168,7 +185,16 @@ function wholeNumber(min: number, max: number) {
     return n;
   };
 }
-export const sequence = wholeNumber(1, PLAYER_UPDATE_MAX_SEQUENCE);
+const contractSequence = wholeNumber(1, PLAYER_UPDATE_MAX_SEQUENCE);
+export function sequence(value: string, option: string): number {
+  const n = contractSequence(value, option);
+  if (n > TOOL_MAX_SEQUENCE) {
+    throw new UsageError(
+      `${option} must be at most ${String(TOOL_MAX_SEQUENCE)} (8 digits): the heartbeat's 40-character version string cannot carry the result of a longer sequence (design 14.4, RES-117)`,
+    );
+  }
+  return n;
+}
 export const keysetVersion = wholeNumber(1, MAX_KEYSET_VERSION);
 
 function manifestSha256(value: string, option: string): string {
@@ -229,13 +255,17 @@ export function parseInvocation(argv: readonly string[]): Invocation {
         throw new UsageError('name exactly one of --sequence <n> or --none');
       }
       const keyset = optional(values, 'keyset-version');
+      if (keyset === undefined && values['confirm-keyset-raise'] === true) {
+        throw new UsageError('--confirm-keyset-raise confirms a --keyset-version: name one');
+      }
       return {
         command: 'channel-move',
         args: {
           product: product(required(values, 'product'), '--product'),
           channel: channel(required(values, 'channel'), '--channel'),
           sequence: given === undefined ? null : sequence(given, '--sequence'),
-          keysetVersion: keyset === undefined ? 1 : keysetVersion(keyset, '--keyset-version'),
+          keysetVersion: keyset === undefined ? null : keysetVersion(keyset, '--keyset-version'),
+          confirmKeysetRaise: values['confirm-keyset-raise'] === true,
           executedBy,
         },
       };
@@ -316,8 +346,18 @@ export async function releasePublish(
       ),
     );
     if ((published.rowCount ?? 0) === 0) {
+      const release = `release ${args.product}/${String(args.sequence)}`;
+      const stored = await asDefiner(pool, tx, async (definer) => {
+        const { rows } = await definer.query<{ manifest_sha256: string }>(
+          'SELECT manifest_sha256 FROM public.player_release WHERE product = $1 AND sequence = $2',
+          [args.product, args.sequence],
+        );
+        return rows[0]?.manifest_sha256;
+      });
       throw new RefusedError(
-        `release ${args.product}/${String(args.sequence)} is already recorded, and a record is never changed: publish the next sequence`,
+        stored === args.manifestSha256
+          ? `${release} is already recorded with the same hash: nothing to do`
+          : `${release} is already recorded with a different hash, and a record is never changed: publish the next sequence`,
       );
     }
     return {
@@ -328,8 +368,16 @@ export async function releasePublish(
 }
 
 /**
+ * How far one channel-move may raise a key set version above the higher of the channel's and the
+ * product's highest recorded release's without --confirm-keyset-raise: a mistyped raise cannot
+ * be taken back, and every display of the channel would wait for a key set that does not exist.
+ */
+const KEYSET_STEP = 1;
+
+/**
  * Creates a channel or moves it to another release, or to none. Its key set version is never
- * lowered: the statement keeps the greater of the stored one and the one given.
+ * lowered: the statement keeps the greater of the stored one and the one given. A new channel
+ * given none starts at the product's highest (over its channels and its recorded releases).
  */
 export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Promise<Result> {
   return changePreOrg(pool, playerUpdateStatement('channel-move'), async (tx) => {
@@ -347,15 +395,40 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
         }
       }
       // One move of a channel at a time, a channel's first included (a row lock would lock no
-      // row then): the statement below, on a snapshot taken after this lock, reads the release
-      // this move replaces. Held to the end of the transaction.
+      // row then): the reads and the statement below, on snapshots taken after this lock, see the
+      // channel this move replaces. Held to the end of the transaction.
       await definer.query(
         "SELECT pg_advisory_xact_lock(hashtextextended('tinnox.player_channel:' || $1 || '/' || $2, 0))",
         [args.product, args.channel],
       );
+      const { rows: known } = await definer.query<{
+        stored: number | null;
+        channels: number | null;
+        releases: number | null;
+      }>(
+        `SELECT (SELECT keyset_version FROM public.player_channel WHERE product = $1 AND name = $2) AS stored,
+                (SELECT max(keyset_version) FROM public.player_channel WHERE product = $1) AS channels,
+                (SELECT max(keyset_version) FROM public.player_release WHERE product = $1) AS releases`,
+        [args.product, args.channel],
+      );
+      const stored = known[0]?.stored ?? null;
+      const releases = known[0]?.releases ?? 1;
+      // What the channel holds before this move: its own, or for a new one the product's highest.
+      const before = stored ?? Math.max(known[0]?.channels ?? 1, releases);
+      // A new channel never starts below the product's highest: greatest() guards only a stored row.
+      const given =
+        stored === null
+          ? Math.max(args.keysetVersion ?? before, before)
+          : (args.keysetVersion ?? before);
+      const ceiling = Math.max(before, releases) + KEYSET_STEP;
+      if (given > ceiling && !args.confirmKeysetRaise) {
+        throw new RefusedError(
+          `--keyset-version ${String(given)} is more than ${String(KEYSET_STEP)} above ${String(ceiling - KEYSET_STEP)} (the channel's and the product's releases'), and a key set version is never lowered: add --confirm-keyset-raise if it is meant`,
+        );
+      }
       const statement = await definer.query(
         `WITH previous AS (
-         SELECT c.sequence FROM public.player_channel c WHERE c.product = $1 AND c.name = $2
+         SELECT c.sequence, c.keyset_version FROM public.player_channel c WHERE c.product = $1 AND c.name = $2
        ), changed AS (
          INSERT INTO public.player_channel AS c (product, name, sequence, keyset_version)
          VALUES ($1, $2, $3, $4)
@@ -367,16 +440,17 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
        INSERT INTO public.audit_event (org_id, actor_type, actor_id, action, object_type, object_id, result, detail)
        SELECT NULL, 'system', NULL, 'player_channel.move', 'player_channel', changed.product || '/' || changed.name, 'success',
               jsonb_build_object('sequence', changed.sequence, 'previousSequence', (SELECT previous.sequence FROM previous),
-                                 'keysetVersion', changed.keyset_version, 'executedBy', $5::text)
+                                 'keysetVersion', changed.keyset_version,
+                                 'previousKeysetVersion', (SELECT previous.keyset_version FROM previous), 'executedBy', $5::text)
        FROM changed`,
-        [args.product, args.channel, args.sequence, args.keysetVersion, args.executedBy],
+        [args.product, args.channel, args.sequence, given, args.executedBy],
       );
       // tinnox_definer may insert into audit_event and not read it, so the channel is read back.
       const { rows } = await definer.query<{ keyset_version: number }>(
         'SELECT keyset_version FROM public.player_channel WHERE product = $1 AND name = $2',
         [args.product, args.channel],
       );
-      return { statement, keyset: rows[0]?.keyset_version };
+      return { statement, stored, before, keyset: rows[0]?.keyset_version };
     });
     const offers = args.sequence === null ? 'no release' : `release ${String(args.sequence)}`;
     // The channel already offered this, with this key set version or a higher one: the
@@ -391,16 +465,29 @@ export async function channelMove(pool: MigratorPool, args: ChannelMoveArgs): Pr
         audit: unaudited('nothing_changed'),
       };
     }
+    const was =
+      moved.stored !== null
+        ? `was ${String(moved.stored)}`
+        : args.keysetVersion !== null && args.keysetVersion < moved.before
+          ? `a new channel: --keyset-version ${String(args.keysetVersion)} raised to the product's highest`
+          : 'a new channel';
     return {
       value: {
         lines: [
-          `Channel ${args.product}/${args.channel} offers ${offers}, key set version ${String(moved.keyset)}.`,
+          `Channel ${args.product}/${args.channel} offers ${offers}, key set version ${String(moved.keyset)} (${was}).`,
         ],
       },
       audit: auditedInSql(moved.statement, 'player_channel.move'),
     };
   });
 }
+
+/** A customer's name for a terminal: JSON quoting, with C1 and bidi controls escaped too. */
+const quoted = (name: string): string =>
+  JSON.stringify(name).replace(
+    /[\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+  );
 
 /** A display's row of display_update; pinned_sequence is a bigint, which arrives as text. */
 interface DisplayUpdateRow {
@@ -410,22 +497,30 @@ interface DisplayUpdateRow {
 }
 
 /**
- * The display's organisation, read as the definer: a display that exists and is not deleted.
- * Then that organisation is entered, and the display's row of display_update locked.
+ * The display's organisation, its name and the organisation's name, read as the definer: a
+ * display that exists and is not deleted. Then that organisation is entered, and the display's
+ * row of display_update locked. `display` names the screen and whose it is in every result line,
+ * so a wrong id pasted from another ticket shows (names quoted: they are the customer's text).
  */
 async function displayUpdateRow(
   pool: MigratorPool,
   displayId: string,
   pre: PreOrgTx,
   enterOrg: (orgId: OrgId) => Promise<OrgTx>,
-): Promise<{ readonly tx: OrgTx; readonly current: DisplayUpdateRow | undefined }> {
+): Promise<{
+  readonly tx: OrgTx;
+  readonly current: DisplayUpdateRow | undefined;
+  readonly display: string;
+}> {
   const display = await asDefiner(
     pool,
     pre,
     async (definer) =>
       (
-        await definer.query<{ org_id: string }>(
-          'SELECT org_id FROM public.display WHERE id = $1 AND deleted_at IS NULL',
+        await definer.query<{ org_id: string; name: string; org_name: string }>(
+          `SELECT d.org_id, d.name, o.name AS org_name
+           FROM public.display d JOIN public.organization o ON o.id = d.org_id
+           WHERE d.id = $1 AND d.deleted_at IS NULL`,
           [displayId],
         )
       ).rows[0],
@@ -445,7 +540,11 @@ async function displayUpdateRow(
       [displayId],
     )
   ).rows[0];
-  return { tx, current };
+  return {
+    tx,
+    current,
+    display: `Display ${displayId} (${quoted(display.name)} of ${quoted(display.org_name)})`,
+  };
 }
 
 /** Puts a display on a channel, or moves it to another; its pin stays. */
@@ -464,7 +563,7 @@ export async function displayAssign(pool: MigratorPool, args: DisplayAssignArgs)
         `no channel ${args.product}/${args.channel}: create it with channel-move first`,
       );
     }
-    const { tx, current } = await displayUpdateRow(pool, args.displayId, pre, enterOrg);
+    const { tx, current, display } = await displayUpdateRow(pool, args.displayId, pre, enterOrg);
     if (
       current !== undefined &&
       current.product === args.product &&
@@ -472,9 +571,7 @@ export async function displayAssign(pool: MigratorPool, args: DisplayAssignArgs)
     ) {
       return {
         value: {
-          lines: [
-            `Display ${args.displayId} already follows ${args.product}/${args.channel}; nothing changed.`,
-          ],
+          lines: [`${display} already follows ${args.product}/${args.channel}; nothing changed.`],
         },
         audit: unaudited('nothing_changed'),
       };
@@ -496,7 +593,7 @@ export async function displayAssign(pool: MigratorPool, args: DisplayAssignArgs)
       [args.displayId, args.product, args.channel],
     );
     return {
-      value: { lines: [`Display ${args.displayId} follows ${args.product}/${args.channel}.`] },
+      value: { lines: [`${display} follows ${args.product}/${args.channel}.`] },
       audit: systemEvent({
         action: 'player_update.assign',
         objectType: 'display',
@@ -510,7 +607,7 @@ export async function displayAssign(pool: MigratorPool, args: DisplayAssignArgs)
 /** Pins an assigned display to a release of its product, whatever its channel offers (UPD-05). */
 export async function displayPin(pool: MigratorPool, args: DisplayPinArgs): Promise<Result> {
   return changePreOrg(pool, playerUpdateStatement('display-pin'), async (pre, enterOrg) => {
-    const { tx, current } = await displayUpdateRow(pool, args.displayId, pre, enterOrg);
+    const { tx, current, display } = await displayUpdateRow(pool, args.displayId, pre, enterOrg);
     if (current === undefined) {
       throw new RefusedError(`display ${args.displayId} is not assigned: run display-assign first`);
     }
@@ -518,7 +615,7 @@ export async function displayPin(pool: MigratorPool, args: DisplayPinArgs): Prom
       return {
         value: {
           lines: [
-            `Display ${args.displayId} is already pinned to ${current.product}/${current.pinned_sequence}; nothing changed.`,
+            `${display} is already pinned to ${current.product}/${current.pinned_sequence}; nothing changed.`,
           ],
         },
         audit: unaudited('nothing_changed'),
@@ -543,7 +640,7 @@ export async function displayPin(pool: MigratorPool, args: DisplayPinArgs): Prom
     );
     return {
       value: {
-        lines: [`Display ${args.displayId} pinned to ${current.product}/${String(args.sequence)}.`],
+        lines: [`${display} pinned to ${current.product}/${String(args.sequence)}.`],
       },
       audit: systemEvent({
         action: 'player_update.pin',
@@ -558,13 +655,13 @@ export async function displayPin(pool: MigratorPool, args: DisplayPinArgs): Prom
 /** Takes a display's pin away: it follows its channel again. */
 export async function displayUnpin(pool: MigratorPool, args: DisplayUnpinArgs): Promise<Result> {
   return changePreOrg(pool, playerUpdateStatement('display-unpin'), async (pre, enterOrg) => {
-    const { tx, current } = await displayUpdateRow(pool, args.displayId, pre, enterOrg);
+    const { tx, current, display } = await displayUpdateRow(pool, args.displayId, pre, enterOrg);
     if (current === undefined) {
       throw new RefusedError(`display ${args.displayId} is not assigned: run display-assign first`);
     }
     if (current.pinned_sequence === null) {
       return {
-        value: { lines: [`Display ${args.displayId} has no pin; nothing changed.`] },
+        value: { lines: [`${display} has no pin; nothing changed.`] },
         audit: unaudited('nothing_changed'),
       };
     }
@@ -574,7 +671,7 @@ export async function displayUnpin(pool: MigratorPool, args: DisplayUnpinArgs): 
     );
     return {
       value: {
-        lines: [`Display ${args.displayId} follows ${current.product}/${current.channel} again.`],
+        lines: [`${display} follows ${current.product}/${current.channel} again.`],
       },
       audit: systemEvent({
         action: 'player_update.unpin',

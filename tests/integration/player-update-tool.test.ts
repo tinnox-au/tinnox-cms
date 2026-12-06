@@ -119,8 +119,21 @@ const publish = (product: string, sequence: number, keysetVersion = 1) =>
     keysetVersion,
     executedBy: STAFF,
   });
-const move = (product: string, channel: string, sequence: number | null, keysetVersion = 1) =>
-  channelMove(pool, { product, channel, sequence, keysetVersion, executedBy: STAFF });
+const move = (
+  product: string,
+  channel: string,
+  sequence: number | null,
+  keysetVersion: number | null = null,
+  confirmKeysetRaise = false,
+) =>
+  channelMove(pool, {
+    product,
+    channel,
+    sequence,
+    keysetVersion,
+    confirmKeysetRaise,
+    executedBy: STAFF,
+  });
 const assign = (displayId: string, product: string, channel: string) =>
   displayAssign(pool, { displayId, product, channel, executedBy: STAFF });
 const pin = (displayId: string, sequence: number) =>
@@ -148,8 +161,22 @@ describe('player-update release-publish and channel-move', () => {
         detail: { keysetVersion: 3, executedBy: STAFF },
       },
     ]);
-    // A record is never changed: the same sequence again is refused and writes nothing.
-    expect(await refusal(() => publish(product, 7, 5))).toMatch(/already recorded/);
+    // A record is never changed: the same sequence again is refused and writes nothing, and the
+    // refusal says whether the recorded hash is the one given.
+    expect(await refusal(() => publish(product, 7, 5))).toMatch(
+      /already recorded with the same hash: nothing to do/,
+    );
+    expect(
+      await refusal(() =>
+        releasePublish(pool, {
+          product,
+          sequence: 7,
+          manifestSha256: SHA('e'),
+          keysetVersion: 3,
+          executedBy: STAFF,
+        }),
+      ),
+    ).toMatch(/already recorded with a different hash, and a record is never changed/);
     expect(
       await administrator('SELECT keyset_version FROM player_release WHERE product = $1', [
         product,
@@ -162,27 +189,78 @@ describe('player-update release-publish and channel-move', () => {
     const product = newProduct();
     await publish(product, 1);
     await publish(product, 2);
-    await move(product, 'pilot', 1, 3);
-    expect(await channelOf(product, 'pilot')).toEqual({ sequence: 1, keyset_version: 3 });
+    await move(product, 'pilot', 1, 2);
+    expect(await channelOf(product, 'pilot')).toEqual({ sequence: 1, keyset_version: 2 });
     // A lower key set version is kept at the higher; --none offers no release.
-    await move(product, 'pilot', null, 2);
-    expect(await channelOf(product, 'pilot')).toEqual({ sequence: null, keyset_version: 3 });
-    await move(product, 'pilot', 2, 4);
-    expect(await channelOf(product, 'pilot')).toEqual({ sequence: 2, keyset_version: 4 });
+    await move(product, 'pilot', null, 1);
+    expect(await channelOf(product, 'pilot')).toEqual({ sequence: null, keyset_version: 2 });
+    expect((await move(product, 'pilot', 2, 3)).lines).toEqual([
+      `Channel ${product}/pilot offers release 2, key set version 3 (was 2).`,
+    ]);
+    expect(await channelOf(product, 'pilot')).toEqual({ sequence: 2, keyset_version: 3 });
     // The same release again, with that key set version or a lower one, changes nothing and
     // writes no row.
-    expect((await move(product, 'pilot', 2, 4)).lines[0]).toMatch(/nothing changed/);
+    expect((await move(product, 'pilot', 2, 3)).lines[0]).toMatch(/nothing changed/);
     expect((await move(product, 'pilot', 2, 1)).lines[0]).toMatch(/nothing changed/);
     const rows = await auditsOf(`${product}/pilot`);
     expect(rows.map((row) => (row as { detail: unknown }).detail)).toEqual([
-      { sequence: 1, previousSequence: null, keysetVersion: 3, executedBy: STAFF },
-      { sequence: null, previousSequence: 1, keysetVersion: 3, executedBy: STAFF },
-      { sequence: 2, previousSequence: null, keysetVersion: 4, executedBy: STAFF },
+      {
+        sequence: 1,
+        previousSequence: null,
+        keysetVersion: 2,
+        previousKeysetVersion: null,
+        executedBy: STAFF,
+      },
+      {
+        sequence: null,
+        previousSequence: 1,
+        keysetVersion: 2,
+        previousKeysetVersion: 2,
+        executedBy: STAFF,
+      },
+      {
+        sequence: 2,
+        previousSequence: null,
+        keysetVersion: 3,
+        previousKeysetVersion: 2,
+        executedBy: STAFF,
+      },
     ]);
     expect(rows.every((row) => (row as { org_id: unknown }).org_id === null)).toBe(true);
     expect(new Set(rows.map((row) => (row as { action: string }).action))).toEqual(
       new Set(['player_channel.move']),
     );
+  });
+
+  it("starts a new channel at the product's highest key set version, and refuses a raise of more than 1 unless it is confirmed", async () => {
+    const product = newProduct();
+    await publish(product, 1, 2);
+    // No --keyset-version: a new channel starts at the product's highest, here its release's.
+    expect((await move(product, 'pilot', 1)).lines).toEqual([
+      `Channel ${product}/pilot offers release 1, key set version 2 (a new channel).`,
+    ]);
+    await move(product, 'pilot', 1, 3);
+    // ...and here the other channel's.
+    await move(product, 'stable', null);
+    expect(await channelOf(product, 'stable')).toEqual({ sequence: null, keyset_version: 3 });
+    // A lower --keyset-version does not start a new channel below the product's highest either.
+    expect((await move(product, 'trial', null, 1)).lines).toEqual([
+      `Channel ${product}/trial offers no release, key set version 3 (a new channel: --keyset-version 1 raised to the product's highest).`,
+    ]);
+    expect(await channelOf(product, 'trial')).toEqual({ sequence: null, keyset_version: 3 });
+    // 5 is more than 1 above 3, the higher of the channel's and the release's: refused, unchanged.
+    expect(await refusal(() => move(product, 'pilot', 1, 5))).toMatch(
+      /--keyset-version 5 is more than 1 above 3 .*--confirm-keyset-raise/,
+    );
+    expect(await channelOf(product, 'pilot')).toEqual({ sequence: 1, keyset_version: 3 });
+    expect((await move(product, 'pilot', 1, 5, true)).lines).toEqual([
+      `Channel ${product}/pilot offers release 1, key set version 5 (was 3).`,
+    ]);
+    expect(
+      (await auditsOf(`${product}/pilot`)).map(
+        (row) => (row as { detail: { keysetVersion: number } }).detail.keysetVersion,
+      ),
+    ).toEqual([2, 3, 5]);
   });
 
   it('refuses a channel on a release that is not recorded, and writes nothing', async () => {
@@ -201,8 +279,12 @@ describe('player-update display-assign, display-pin and display-unpin', () => {
     await move(product, 'pilot', 2);
     await move(product, 'stable', 1);
     const display = await createDisplay(owner, org, 'Tool screen');
-    await assign(display.id, product, 'pilot');
-    await pin(display.id, 1);
+    // Each result line says whose screen it is.
+    const named = `Display ${display.id} ("Tool screen" of "Player update tool")`;
+    expect((await assign(display.id, product, 'pilot')).lines).toEqual([
+      `${named} follows ${product}/pilot.`,
+    ]);
+    expect((await pin(display.id, 1)).lines).toEqual([`${named} pinned to ${product}/1.`]);
     // A move keeps the pin; the same assignment, pin or no pin again changes nothing.
     await assign(display.id, product, 'stable');
     await assign(display.id, product, 'stable');
@@ -213,7 +295,7 @@ describe('player-update display-assign, display-pin and display-unpin', () => {
       channel: 'stable',
       pinned_sequence: 1,
     });
-    await unpin(display.id);
+    expect((await unpin(display.id)).lines).toEqual([`${named} follows ${product}/stable again.`]);
     await unpin(display.id);
     expect(await updateRowOf(display.id)).toMatchObject({ pinned_sequence: null });
     const system = { org_id: org.orgId, actor_type: 'system', actor_id: null };

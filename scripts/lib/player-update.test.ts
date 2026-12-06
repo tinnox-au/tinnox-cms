@@ -30,7 +30,7 @@ describe('player-update arguments (design 14.2)', () => {
         '--product',
         'tinnox-player-linux',
         '--sequence',
-        '999999999999999',
+        '99999999',
         '--manifest-sha256',
         SHA,
         '--keyset-version',
@@ -41,7 +41,7 @@ describe('player-update arguments (design 14.2)', () => {
       command: 'release-publish',
       args: {
         product: 'tinnox-player-linux',
-        sequence: 999_999_999_999_999,
+        sequence: 99_999_999,
         manifestSha256: SHA,
         keysetVersion: 2,
         executedBy: 'sam.staff',
@@ -55,7 +55,8 @@ describe('player-update arguments (design 14.2)', () => {
         product: 'p',
         channel: 'pilot',
         sequence: null,
-        keysetVersion: 1,
+        keysetVersion: null,
+        confirmKeysetRaise: false,
         executedBy: 'sam.staff',
       },
     });
@@ -70,9 +71,10 @@ describe('player-update arguments (design 14.2)', () => {
         '4',
         '--keyset-version',
         '3',
+        '--confirm-keyset-raise',
         ...BY,
       ]).args,
-    ).toMatchObject({ sequence: 4, keysetVersion: 3 });
+    ).toMatchObject({ sequence: 4, keysetVersion: 3, confirmKeysetRaise: true });
     expect(
       parseInvocation([
         'display-assign',
@@ -114,6 +116,17 @@ describe('player-update arguments (design 14.2)', () => {
       expect(usage(publish(product, '1', SHA, '1')), product).toMatch(/--product/);
     for (const sequence of ['0', '-1', '01', '1e3', '1.5', '1000000000000000', ' 1'])
       expect(usage(publish('p', sequence, SHA, '1')), sequence).toMatch(/--sequence/);
+    // The contract allows 15 digits; the heartbeat's version string carries two of 8 (RES-117).
+    for (const sequence of ['100000000', '999999999999999'])
+      expect(usage(publish('p', sequence, SHA, '1')), sequence).toMatch(
+        /--sequence must be at most 99999999 \(8 digits\): the heartbeat's 40-character version string/,
+      );
+    expect(
+      usage(['channel-move', '--product', 'p', '--channel', 'c', '--sequence', '100000000', ...BY]),
+    ).toMatch(/--sequence must be at most 99999999/);
+    expect(usage(['display-pin', '--display', DISPLAY, '--sequence', '100000000', ...BY])).toMatch(
+      /--sequence must be at most 99999999/,
+    );
     for (const sha of ['AB'.repeat(32), 'ab'.repeat(31), `${'ab'.repeat(32)}0`, 'g'.repeat(64)])
       expect(usage(publish('p', '1', sha, '1')), sha).toMatch(/--manifest-sha256/);
     for (const keyset of ['0', '2147483648', 'x'])
@@ -126,6 +139,9 @@ describe('player-update arguments (design 14.2)', () => {
     );
     expect(usage(channelMove('--channel', 'a'.repeat(32), '--none'))).toMatch(/--channel must be/);
     expect(usage(channelMove('--channel', 'Pilot', '--none'))).toMatch(/--channel must be/);
+    expect(usage(channelMove('--channel', 'c', '--none', '--confirm-keyset-raise'))).toMatch(
+      /--confirm-keyset-raise confirms a --keyset-version/,
+    );
 
     expect(
       usage(['display-pin', '--display', DISPLAY.toUpperCase(), '--sequence', '1', ...BY]),

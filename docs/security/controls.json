@@ -2122,7 +2122,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (from the plan of 2026-11-22)",
       "acceptedOn": "2026-11-22",
-      "source": "apps/api/src/alerts.ts:136",
+      "source": "apps/api/src/alerts.ts:128",
       "controls": [
         "B17"
       ],
@@ -2569,11 +2569,11 @@
       "findings": [
         "RES-117"
       ],
-      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts), so very long versions or sequences raise no alert.",
+      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts). The staff tool now records sequences of at most 8 digits (scripts/lib/player-update.ts, TOOL_MAX_SEQUENCE), so two fit beside a device version of up to 6 characters (player-device/0.5.0 has 5); what is left is a longer device version string, with which a result is still left out and no alert is raised. Heartbeat version 2 would carry the result in a field of its own.",
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:512",
+      "source": "scripts/lib/player-update.ts:45",
       "threats": [
         "T18"
       ],

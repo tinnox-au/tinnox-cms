@@ -115,7 +115,8 @@ describe('[B17] alert e-mails', () => {
 describe('[UPD-03] player update alert e-mail', () => {
   it('names the screen, site, organisation, running release and the result in words, and links the screen', () => {
     const mail = updateAlertEmail(screen, 12, 'f', 13);
-    expect(mail.subject).toBe('Player update did not take: Foyer wall');
+    // The names are the customer's text: in the body on labelled lines, never in the subject.
+    expect(mail.subject).toBe(`Player update did not take: display ${screen.id}`);
     expect(mail.text).toBe(
       [
         'Screen: Foyer wall',
@@ -123,6 +124,8 @@ describe('[UPD-03] player update alert e-mail', () => {
         'Organisation: Acme Pty Ltd',
         'Running release: 12',
         'Result: release 13 failed and was rolled back.',
+        '',
+        "The result is the device's own report in its heartbeat; nothing on the server confirms it.",
         '',
         `Open the screen: https://portal.example/screens/${screen.id}`,
         '',
