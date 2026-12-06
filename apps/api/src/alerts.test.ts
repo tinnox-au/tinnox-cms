@@ -1,6 +1,12 @@
 /** The e-mail texts of the alert check (docs/portal-v2/stage-c-alerts.md section 5). */
 import { describe, expect, it } from 'vitest';
-import { confirmationEmail, offlineEmail, onlineEmail, siteTime } from './alerts.ts';
+import {
+  confirmationEmail,
+  offlineEmail,
+  onlineEmail,
+  siteTime,
+  updateAlertEmail,
+} from './alerts.ts';
 
 const screen = {
   id: '00000000-0000-4000-8000-000000000003',
@@ -103,5 +109,38 @@ describe('[B17] alert e-mails', () => {
     expect(mail.text).toContain('within 7 days');
     expect(mail.text).toContain('https://portal.example/alerts/confirm#TOKEN');
     expect(mail.text).toContain('ignore this e-mail and nothing more will be sent');
+  });
+});
+
+describe('[UPD-03] player update alert e-mail', () => {
+  it('names the screen, site, organisation, running release and the result in words, and links the screen', () => {
+    const mail = updateAlertEmail(screen, 12, 'f', 13);
+    // The names are the customer's text: in the body on labelled lines, never in the subject.
+    expect(mail.subject).toBe(`Player update did not take: display ${screen.id}`);
+    expect(mail.text).toBe(
+      [
+        'Screen: Foyer wall',
+        'Site: Head office',
+        'Organisation: Acme Pty Ltd',
+        'Running release: 12',
+        'Result: release 13 failed and was rolled back.',
+        '',
+        "The result is the device's own report in its heartbeat; nothing on the server confirms it.",
+        '',
+        `Open the screen: https://portal.example/screens/${screen.id}`,
+        '',
+        'You receive this because this address is in PLAYER_UPDATE_ALERT_EMAILS of the TINNOX CMS API.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('says demoted and rejected in words', () => {
+    expect(updateAlertEmail(screen, 12, 'd', 13).text).toContain(
+      'Result: release 13 was demoted after it kept ending.',
+    );
+    expect(updateAlertEmail(screen, 12, 'x', 13).text).toContain(
+      'Result: release 13 was rejected by the player.',
+    );
   });
 });

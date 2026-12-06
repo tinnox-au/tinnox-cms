@@ -1268,6 +1268,7 @@ describe('organisation isolation through the API', () => {
       ),
       'DELETE /player/registration': none('the device credential names the registration'),
       'GET /player/manifest': none('the device credential names the display'),
+      'GET /player/update': none('the device credential names the display'),
       'POST /player/media-urls': probes(
         notFound(
           (x) => requestMediaUrls(t, player, x.publicationId, [b.mediaId]),
@@ -1517,6 +1518,29 @@ describe('organisation isolation through the API', () => {
       expect((await checkAlerts(t)).failed).toBe(0);
     } finally {
       t.advanceClock(-31 * 60 * 1000);
+    }
+    // No route writes display_update: TINNOX's staff tool assigns a display to a channel (0018).
+    // One assignment in each organisation, to a channel that offers no release, written as that
+    // tool writes them: the channel as tinnox_definer, the assignment as the migrator.
+    await asMigratorIn(orgA.orgId, async (migrator) => {
+      await migrator.query('SET LOCAL ROLE tinnox_definer');
+      await migrator.query(
+        `INSERT INTO player_channel (product, name) VALUES ('player-device-linux', 'cross-org')
+         ON CONFLICT (product, name) DO NOTHING`,
+      );
+    });
+    for (const [org, world] of [
+      [orgA, a],
+      [orgB, b],
+    ] as const) {
+      await asMigratorIn(org.orgId, (migrator) =>
+        migrator.query(
+          `INSERT INTO display_update (display_id, org_id, product, channel)
+           VALUES ($1, $2, 'player-device-linux', 'cross-org')
+           ON CONFLICT (display_id) DO NOTHING`,
+          [world.displayId, org.orgId],
+        ),
+      );
     }
     const client = await appClient('asks the database what the runtime role can read');
     try {

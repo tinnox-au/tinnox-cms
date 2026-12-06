@@ -24,7 +24,7 @@ Three separate secrets exist. All are 32 random bytes, base64url (43 characters,
 | Secret | Who holds it | Sent as | Lifetime |
 |---|---|---|---|
 | Polling token | The player, during pairing only | `Authorization: Bearer` on `GET /player/pairing/:id` | Until the pairing session completes or expires (10 minutes) |
-| Device token | The player, in IndexedDB; on the Linux device, in the supervisor's state file (not encrypted, RES-104) | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration | Until revoked. Never expires by itself in M0. |
+| Device token | The player, in IndexedDB; on the Linux device, in the supervisor's state file (not encrypted, RES-104) | `Authorization: Bearer` on manifest, media-urls, heartbeat, registration, update | Until revoked. Never expires by itself in M0. |
 | Media URL signature | Inside a URL issued to the player | Query parameter `sig` | 300 seconds by default (`LIMIT_MEDIA_URL_TTL_SECONDS`) |
 
 The server stores only the SHA-256 of the polling token and of the device token. A device token is bound to one registration, which is bound to one display of one organisation. It is not a session cookie and gives no access to `/api/*`; an operator session gives no access to `/player/*`.
@@ -451,6 +451,7 @@ A later LED route (a dedicated player over HDMI, or controller-native playback) 
 | 403 | `url_expired` | media | Request new URLs |
 | 404 | `not_found` | pairing poll | Start a new pairing |
 | 404 | `not_found` | media-urls, media | The publication was superseded; fetch the manifest |
+| 404 | `not_found` | update | No update is offered to this display; stay on the running release |
 | 409 | `conflict` | heartbeat | The report names an unknown publication; drop that local state |
 | 413 | `payload_too_large` | heartbeat | Shorten the error list |
 | 416 | `range_not_satisfiable` | media | Restart the download from byte 0 |
@@ -477,3 +478,22 @@ Run on 2026-11-14 against PostgreSQL 17 and the real application:
 - `node apps/api/scripts/live-check.mjs` (105 checks) through a real Keycloak sign-in with TOTP, the real worker container and real JPEG, PNG and H.264 files.
 
 Not verified here: behaviour of a real browser player (owned by `apps/player-web` and the end-to-end tests), long outages, and anything on LED hardware.
+
+## 12. Device software update
+
+Added 6 December 2026 (CMS-67), within version 1: one route and no heartbeat field.
+
+### `GET /player/update`
+
+`Authorization: Bearer <deviceToken>`. Asked by the Linux device's supervisor, not by the page: which release of the device software this display should run (`docs/linux-player-update-design.md`, sections 9 and 14.3). The browser player never asks.
+
+| Response | Meaning |
+|---|---|
+| `200 {"product", "target": {"sequence", "manifestSha256"} or null, "keysetVersion"}` (`PlayerUpdatePointerSchema`) | TINNOX staff assigned the display to a channel. `target` is the pinned release, else the one the channel offers; null when neither offers one. `keysetVersion` is the higher of the channel's and that release's |
+| `404 not_found` | The display is not assigned: no update is offered |
+| `401` | Credential revoked or invalid |
+
+- The answer is `Cache-Control: no-store` with no `Age`, and its `Date` is the device's trusted time; it is the same with or without an `Origin` header.
+- **The answer never grows.** Every installed supervisor reads it with the strict schema, so a new fact needs a new path, never a new field.
+- Only TINNOX staff write what it reads (DEC-39); nothing on the device or in the portal changes it. It writes no audit row (a read).
+- Rate limit: 10 requests per minute per credential.

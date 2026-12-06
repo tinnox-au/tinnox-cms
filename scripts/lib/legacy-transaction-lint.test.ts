@@ -392,6 +392,7 @@ describe(
       'apps/api/src/routes/alert-recipients.ts',
       'apps/api/src/routes/auth.ts',
       'apps/api/src/routes/player.ts',
+      'scripts/lib/player-update.ts',
       'scripts/lib/provision.ts',
     ];
     const refused = (name: string): RegExp =>
@@ -448,7 +449,7 @@ describe(
       ]);
     });
 
-    it('lists four files, each with its reason, and each still imports changePreOrg', async () => {
+    it('lists five files, each with its reason, and each still imports changePreOrg', async () => {
       const list = await exported('PRE_ORG_CHANGE_FILES');
       expect(Object.keys(list as object).sort()).toEqual(PRE_ORG);
       for (const [file, reason] of Object.entries(list as object)) {
@@ -474,7 +475,11 @@ describe('the maker of an AuditStatement (SCR-34)', { timeout: 30_000 }, () => {
   const REFUSED =
     /^'issueAuditStatement' import from '@tinnox\/db' is restricted from being used by a pattern\. Only the helpers that read a statement from its table make an AuditStatement \(SCR-34; the files of STATEMENT_ISSUERS in eslint\.config\.js\), so a change is never held to a statement its caller wrote\. A route outside the operator table passes routeStatement\(request\) to changePreOrg, .* a provisioning command passes provisionStatement\(command\) from scripts\/lib\/provision\.ts to changeOrgAsMigrator or changePreOrg\. A new table of statements is decided in its pull request, as a new entry of STATEMENT_ISSUERS\.$/;
   /** The issuers the import rule reads: the API's and the offline tools', not packages/db. */
-  const LINTED_ISSUERS = ['apps/api/src/route-audit.ts', 'scripts/lib/provision.ts'];
+  const LINTED_ISSUERS = [
+    'apps/api/src/route-audit.ts',
+    'scripts/lib/provision.ts',
+    'scripts/lib/player-update.ts',
+  ];
   const ISSUERS = [...LINTED_ISSUERS, 'packages/db/src/migrate.ts'];
 
   it.each([

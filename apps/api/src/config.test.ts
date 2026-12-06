@@ -399,6 +399,35 @@ describe('[B3] loadConfig in production (D19)', () => {
   });
 });
 
+describe('PLAYER_UPDATE_ALERT_EMAILS (design 14.4)', () => {
+  it('is empty when unset or blank, and optional', () => {
+    expect(loadConfig(development).playerUpdateAlertEmails).toEqual([]);
+    expect(
+      loadConfig({ ...development, PLAYER_UPDATE_ALERT_EMAILS: '  ' }).playerUpdateAlertEmails,
+    ).toEqual([]);
+  });
+
+  it('reads a comma separated list of addresses', () => {
+    expect(
+      loadConfig({
+        ...development,
+        PLAYER_UPDATE_ALERT_EMAILS: 'a@tinnox.example, b@tinnox.example,',
+      }).playerUpdateAlertEmails,
+    ).toEqual(['a@tinnox.example', 'b@tinnox.example']);
+  });
+
+  it('refuses an entry that is not an address, without printing it', () => {
+    const found = problems({ ...development, PLAYER_UPDATE_ALERT_EMAILS: 'a@tinnox.example,nope' });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain('PLAYER_UPDATE_ALERT_EMAILS');
+    expect(found.join(' ')).not.toContain('nope');
+  });
+
+  it('is read by the API', () => {
+    expect(RUNTIME_ENV_NAMES).toContain('PLAYER_UPDATE_ALERT_EMAILS');
+  });
+});
+
 describe('e-mail (SMTP)', () => {
   it('is off without SMTP_HOST', () => {
     expect(loadConfig(development).mail).toBeNull();
