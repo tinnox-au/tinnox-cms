@@ -2,7 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIMITS, DELIVERY_ROUTE_IDS, type HeartbeatV1 } from '@tinnox/contracts';
+import {
+  DEFAULT_LIMITS,
+  DELIVERY_ROUTE_IDS,
+  HeartbeatV1Schema,
+  type HeartbeatV1,
+} from '@tinnox/contracts';
 import {
   buildManifest,
   planLayoutPublication,
@@ -289,6 +294,67 @@ describe('browser route', () => {
       report,
       evidence: 'player_software',
     });
+  });
+
+  it('keeps the version of a version 2 heartbeat, and reads every other body as version 1', () => {
+    const v1 = {
+      schemaVersion: 1,
+      seq: 3,
+      sentAt: '2026-11-14T00:00:00.000Z',
+      displayId: display.id,
+      downloadedPublicationId: null,
+      activePublicationId: null,
+      activeItemIndex: null,
+      playerState: 'idle',
+      staging: null,
+      errors: [],
+      player: { version: '0.0.0', storagePersisted: null, online: true },
+    };
+    const id = '33333333-3333-4333-8333-0000000000e1';
+    for (const emergency of [null, { id }]) {
+      const v2 = { ...v1, schemaVersion: 2, emergency };
+      expect(route.normalizeStatus(v2)).toEqual({
+        ok: true,
+        report: v2,
+        evidence: 'player_software',
+      });
+    }
+    const message = (report: unknown): string => {
+      const result = route.normalizeStatus(report);
+      return result.ok ? 'accepted' : result.message;
+    };
+    const asV1 = (report: unknown): string => {
+      const first = HeartbeatV1Schema.safeParse(report).error?.issues[0];
+      return first ? `${first.path.join('.') || 'report'}: ${first.message}` : 'accepted';
+    };
+    // A version 2 body is held to the version 2 schema: its field is required, strict and a uuid.
+    expect(message({ ...v1, schemaVersion: 2 })).toMatch(/^emergency: /);
+    expect(message({ ...v1, schemaVersion: 2, emergency: { id: 'x' } })).toMatch(
+      /^emergency\.id: /,
+    );
+    expect(message({ ...v1, schemaVersion: 2, emergency: { id, text: 'Hello' } })).toMatch(
+      /^emergency: /,
+    );
+    expect(message({ ...v1, schemaVersion: 2, emergency: null, extra: 1 })).not.toBe('accepted');
+    // Anything that does not say version 2 gets the version 1 answer, word for word: a version
+    // 1 body with the new field, no version, an unknown version, a version as text, an
+    // inherited version, and things that are not objects.
+    const inherited: unknown = Object.create({ schemaVersion: 2 });
+    for (const body of [
+      { ...v1, emergency: null },
+      { ...v1, schemaVersion: 3, emergency: null },
+      { ...v1, schemaVersion: '2', emergency: null },
+      { ...v1, schemaVersion: [2], emergency: null },
+      {},
+      inherited,
+      [],
+      null,
+      2,
+      'schemaVersion',
+    ]) {
+      expect(message(body)).toBe(asV1(body));
+      expect(message(body)).not.toBe('accepted');
+    }
   });
 
   it('rejects malformed, oversized and inconsistent reports', () => {
