@@ -157,6 +157,7 @@ from: CMS-1
 - 6 Dec: step 1 contracts: PR 111
 - 6 Dec: Design merged (PR 110, DEC-40 decided). Step 1 contracts in PR 111; steps 2 (migration) and 5 (player) started from its branch.
 - 6 Dec: step 2 migration: PR 112
+- 6 Dec: step 5 player: PR 113
 
 ### CMS-15
 
