@@ -195,20 +195,14 @@ describe('membership and sessions', () => {
       returnTo: null,
       ttlSeconds: 30,
     });
-    await migrator
-      .query(
-        "UPDATE login_state SET expires_at = now() - interval '1 second' WHERE state_hash = $1",
+    // No role the code runs as may update login_state (the definer's UPDATE was revoked by 0019,
+    // and the migrator has no BYPASSRLS), so the administrator backdates the row.
+    await asSuperuser((admin) =>
+      admin.query(
+        "UPDATE public.login_state SET expires_at = now() - interval '1 second' WHERE state_hash = $1",
         [stateHash],
-      )
-      .catch(() => undefined);
-    // The migrator has no BYPASSRLS, so it cannot touch the row either; expire it as the definer role instead.
-    await migrator.query('BEGIN');
-    await migrator.query('SET LOCAL ROLE tinnox_definer');
-    await migrator.query(
-      "UPDATE public.login_state SET expires_at = now() - interval '1 second' WHERE state_hash = $1",
-      [stateHash],
+      ),
     );
-    await migrator.query('COMMIT');
     expect(await loginStateTake(db, stateHash)).toBeNull();
   });
 
