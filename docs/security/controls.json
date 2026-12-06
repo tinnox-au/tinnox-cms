@@ -2522,6 +2522,76 @@
         "T18"
       ],
       "reviewBy": "2027-03-04"
+    },
+    {
+      "findings": [
+        "RES-114"
+      ],
+      "reason": "In production the display_alerts loop does not run until REVIEWED_SMTP_HOSTS lists a mail host (apps/api/src/main.ts starts the alert loop only with a mailer), so no update alert is claimed, audited or mailed there. Condition: no unattended site (one nobody visits) goes live before the alert runs in production (DEC-39 U10 already puts the pointer route before any unattended site); until then a pilot site's rollbacks are found by a daily read of heartbeat_log by the database administrator.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:515",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-115"
+      ],
+      "reason": "A second equal result (f13, a confirmed run, then f13 again) is never raised: alerted_result is never cleared (the claim UPDATE in apps/api/src/alerts.ts). Heartbeat version 2 would give each result its own id.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:514",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-116"
+      ],
+      "reason": "A result replaced by another within the hour is passed over if it is gone by the time the hour ends (the same claim in apps/api/src/alerts.ts). Heartbeat version 2 would fix it.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:514",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-117"
+      ],
+      "reason": "The device leaves the result out when the heartbeat version string would pass 40 characters (deviceVersion in apps/player-web/src/platform/device-platform.ts), so very long versions or sequences raise no alert.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:512",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-118"
+      ],
+      "reason": "The report is the device's own word: a device can claim any result string, so the alert is evidence from software, not proof. It raises at most one alert an hour per display and mails TINNOX staff only.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
+      "acceptedOn": "2026-12-06",
+      "source": "docs/linux-player-update-design.md:512",
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-06"
     }
   ]
 }
