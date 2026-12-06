@@ -28,6 +28,8 @@ import {
 import {
   auditStandalone,
   changePreOrg,
+  classifyDbError,
+  errorField,
   isLockTimeout,
   loginStatePut,
   loginStateTake,
@@ -86,6 +88,50 @@ function failureRedirect(ctx: AppContext, reply: FastifyReply, code: AuthErrorCo
   return reply.redirect(portalUrl(ctx, `/?authError=${code}`), 303);
 }
 
+type SignInHandler = (request: FastifyRequest, reply: FastifyReply) => Promise<FastifyReply>;
+
+/** A SQLSTATE the error or its cause carries (an unconfirmed COMMIT wraps the driver's error). */
+function sqlStateOf(error: unknown): string | null {
+  for (const candidate of [error, errorField(error, 'cause')]) {
+    const code = errorField(candidate, 'code');
+    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) return code;
+  }
+  return null;
+}
+
+/**
+ * CMS-40: the sign-in routes are browser navigations, so an error of the server (the database
+ * down, a COMMIT that did not confirm, a bug) answers with the portal's sign-in page and a
+ * notice, never the JSON error body of errors.ts. Whatever audit row the route owed for the
+ * failure was written (or tried) before the error reached here. The address carries only the
+ * fixed code `server_error`, never the error's text. The log follows errors.ts: an error of the
+ * database (its own SQLSTATE or its cause's) by name and SQLSTATE only, any other error whole
+ * (BEH-7). An HttpError (a malformed returnTo is a bad link, not a server error) and a response
+ * already sent are left to errors.ts.
+ */
+function signInPageOnServerError(ctx: AppContext): (handle: SignInHandler) => SignInHandler {
+  return (handle) => async (request, reply) => {
+    try {
+      return await handle(request, reply);
+    } catch (error) {
+      if (error instanceof HttpError || reply.sent || reply.raw.headersSent) throw error;
+      const pgCode = sqlStateOf(error);
+      request.log.error(
+        pgCode !== null || classifyDbError(error) !== null
+          ? { err: { name: error instanceof Error ? error.name : typeof error }, pgCode }
+          : { err: error },
+        'sign-in ended by a server error',
+      );
+      // The browser's session cookie is left as it was. The callback sets a new one only as its
+      // last step, on success, so a failed sign-in hands out none; the old one stays valid when
+      // the rotation rolled back (clearing it would strand a live session the browser could no
+      // longer sign out), and is simply refused when the rotation did commit.
+      void reply.header('cache-control', 'no-store');
+      return failureRedirect(ctx, reply, 'server_error');
+    }
+  };
+}
+
 function clearLoginCookie(ctx: AppContext, reply: FastifyReply): void {
   void reply.clearCookie(ctx.config.loginCookieName, {
     httpOnly: true,
@@ -122,6 +168,7 @@ function loginFailureReason(failure: DbFailure | null): LoginFailureReason {
 export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
   const authRateLimit = { rateLimit: perMinute(ctx, 30) };
   const unscoped = poolAsTx(ctx.db);
+  const onServerError = signInPageOnServerError(ctx);
 
   /** The unscoped failure row of a sign-in whose transaction rolled back (auditStandalone, D2). */
   const recordLoginFailure = (reason: LoginFailureReason): Promise<void> =>
@@ -138,7 +185,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
   app.get(
     ROUTES.authLogin,
     { config: authRateLimit },
-    async (request: FastifyRequest, reply: FastifyReply) => {
+    onServerError(async (request: FastifyRequest, reply: FastifyReply) => {
       const query = parseInput(LoginQuerySchema, request.query, 'query');
       let begin;
       try {
@@ -161,13 +208,13 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         sessionCookieOptions(ctx, LOGIN_STATE_TTL_SECONDS),
       );
       return reply.header('cache-control', 'no-store').redirect(begin.url, 303);
-    },
+    }),
   );
 
   app.get(
     ROUTES.authCallback,
     { config: authRateLimit },
-    async (request: FastifyRequest, reply: FastifyReply) => {
+    onServerError(async (request: FastifyRequest, reply: FastifyReply) => {
       void reply.header('cache-control', 'no-store');
       const preAuth = request.cookies[ctx.config.loginCookieName];
       clearLoginCookie(ctx, reply);
@@ -356,8 +403,9 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         }
         case 'unknown':
           // COMMIT did not confirm: the session and its auth.login row may both be stored, so
-          // no failure row is written beside them. The browser gets no cookie either way (D9:
-          // a GET answers internal_error).
+          // no failure row is written beside them. The browser gets no cookie either way. D9 has
+          // a GET answer internal_error; the sign-in routes send the portal's sign-in page with
+          // the server_error notice instead (signInPageOnServerError, CMS-40).
           throw ended.unconfirmed;
       }
 
@@ -399,7 +447,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
         sessionCookieOptions(ctx, ctx.config.sessionTtlSeconds),
       );
       return reply.redirect(portalUrl(ctx, stored.returnTo ?? '/'), 303);
-    },
+    }),
   );
 
   app.get(ROUTES.session, async (request, reply): Promise<SessionResponse> => {

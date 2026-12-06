@@ -30,6 +30,11 @@ describe('authErrorMessage', () => {
     expect(authErrorMessage('no_membership')).toContain('ask the Owner or an Admin');
     expect(authErrorMessage('reauth_failed')).toContain('password and one-time code');
   });
+
+  it('says a server error ended the sign-in without naming it (CMS-40)', () => {
+    expect(authErrorMessage('server_error')).toContain('Try again in a few minutes');
+    expect(authErrorMessage('server_error')).toContain('contact TINNOX support');
+  });
 });
 
 describe('takeAuthError', () => {

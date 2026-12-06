@@ -1508,7 +1508,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:461",
+      "source": "apps/api/src/routes/auth.ts:509",
       "controls": [
         "S24",
         "B2.2"
@@ -1601,7 +1601,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1601",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1604",
       "controls": [
         "B2.2"
       ],
