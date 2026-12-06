@@ -586,6 +586,10 @@ describe('forced row-level security after migration 0005', () => {
         'display_update',
         'player_channel',
         'player_release',
+        // 0020, applied with the rest.
+        'emergency_message',
+        'emergency_target',
+        'emergency_delivery',
         'session',
         'site',
         'tag',

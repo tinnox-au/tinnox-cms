@@ -62,13 +62,16 @@ const TENANT_TABLES = [
   'display_alert',
   'alert_recipient',
   'display_update',
+  'emergency_message',
+  'emergency_target',
+  'emergency_delivery',
 ] as const;
 /**
  * Rows that `createOrg` gives one organisation, where that is not exactly one:
  * registrations and heartbeats come from a player, there is one tag per scope, the
  * layout has two zones, invites are requests nobody has made yet, alert episodes and
- * addresses come from the alert check and an Admin, and TINNOX staff assign a display to an
- * update channel.
+ * addresses come from the alert check and an Admin, TINNOX staff assign a display to an
+ * update channel, and emergency messages are sent by an Admin and acknowledged by a player.
  */
 const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   player_registration: 0,
@@ -79,6 +82,9 @@ const ROWS_PER_ORG: Partial<Record<(typeof TENANT_TABLES)[number], number>> = {
   display_alert: 0,
   alert_recipient: 0,
   display_update: 0,
+  emergency_message: 0,
+  emergency_target: 0,
+  emergency_delivery: 0,
 };
 const LOCKED_TABLES = [
   'session',

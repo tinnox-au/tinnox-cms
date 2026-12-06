@@ -83,6 +83,8 @@ const ROW_STATE =
   'Ties columns of one row together as the server writes them (a pair set together, a status and the fields it needs); no contract parses that combination.';
 const PLAYER_UPDATE =
   "Holds what TINNOX's staff update tool writes (a product, a channel, a release's sequence, manifest hash and key set version; docs/linux-player-update-design.md section 14.1), or what the alert check stores after it parsed a heartbeat's version string (display_update_alerted_shape): never a request field that a contract parses for a route. The product, sequence and hash rules are those of packages/contracts/src/player-update.ts, which the API's pointer answer is parsed with. A violation is refused to staff by the tool, or is a bug, a 500.";
+const EMERGENCY =
+  'Twin of a rule of packages/contracts/src/emergency.ts (EMERGENCY_SEVERITIES, EMERGENCY_SCOPES, the heading and body limits, EMERGENCY_MAX_DURATION_MINUTES), which the trigger route of step 3 (CMS-14; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0020.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/emergency.test.ts. The contract counts UTF-16 code units and the database characters, so the database is never the stricter.';
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
 
@@ -129,10 +131,23 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.display_delivery.display_delivery_last_seq_check': { reason: SERVER_VALUE },
   // heartbeat body playerState (PlayerStateSchema)
   'public.display_delivery.display_delivery_player_state_check': { reason: CLOSED_LIST },
+  'public.display_delivery.display_delivery_reported_emergency_needs_v2': { reason: ROW_STATE },
+  'public.display_delivery.display_delivery_reported_schema_version_range': { reason: BOUND },
   'public.display_delivery.display_delivery_staging_check': { reason: SERVER_VALUE },
   'public.display_tag.display_tag_scope_fixed': { reason: SERVER_VALUE },
   'public.display_update.display_update_alerted_pair': { reason: ROW_STATE },
   'public.display_update.display_update_alerted_shape': { reason: PLAYER_UPDATE },
+
+  'public.emergency_message.emergency_message_body_length': { reason: EMERGENCY },
+  'public.emergency_message.emergency_message_body_line_breaks': { reason: EMERGENCY },
+  'public.emergency_message.emergency_message_clear_before_expiry': { reason: ROW_STATE },
+  'public.emergency_message.emergency_message_clear_pair': { reason: ROW_STATE },
+  'public.emergency_message.emergency_message_expiry_window': { reason: EMERGENCY },
+  'public.emergency_message.emergency_message_heading_length': { reason: EMERGENCY },
+  'public.emergency_message.emergency_message_heading_one_line': { reason: EMERGENCY },
+  'public.emergency_message.emergency_message_idempotency_key_shape': { reason: BOUND },
+  'public.emergency_message.emergency_message_scope_known': { reason: EMERGENCY },
+  'public.emergency_message.emergency_message_severity_known': { reason: EMERGENCY },
 
   'public.folder.folder_name_length': { reason: LABEL },
   'public.folder.folder_name_trimmed': { reason: LABEL },

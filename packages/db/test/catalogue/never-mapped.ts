@@ -48,6 +48,10 @@ const RANDOM =
   'A hash of random bytes, or a key built from a random UUID by the server (media_storage_key_in_own_org): a collision is a bug or an attack, a 500.';
 const STAFF_ONLY =
   "No route can trip it: only TINNOX's staff update tool writes this (docs/linux-player-update-design.md section 14.1). tinnox_app has no rights on player_release and player_channel, and on display_update only SELECT and UPDATE of the two alert columns, which no key reads (grants.json). When that tool answers a violation by name, the name moves to CONSTRAINTS.";
+const EMERGENCY_MESSAGE =
+  'Points at an emergency message with the organisation in the key. No route writes it yet (0020 is step 2 of CMS-14; docs/portal-v2/stage-c-emergency.md section 11): the trigger of step 3 will insert targets for the message it has just inserted, and the heartbeat of step 4 will name only a message it has just read under row-level security. Messages are never deleted: tinnox_app holds no DELETE on emergency_message (grants.json). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
+const EMERGENCY_NOT_BUILT =
+  'No route writes emergency messages yet (0020 is step 2 of CMS-14; docs/portal-v2/stage-c-emergency.md section 11). The step that adds the write decides the answer: when a route answers a violation by name, the name moves to CONSTRAINTS.';
 
 export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   // Foreign keys on the organisation alone.
@@ -186,7 +190,24 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   player_channel_release_fk: STAFF_ONLY,
   player_release_pkey: STAFF_ONLY,
 
+  // Emergency messages (0020).
+  display_delivery_reported_emergency_fk: EMERGENCY_MESSAGE,
+  emergency_delivery_display_fk: EMERGENCY_NOT_BUILT,
+  emergency_delivery_message_fk: EMERGENCY_MESSAGE,
+  emergency_delivery_pkey: EMERGENCY_NOT_BUILT,
+  emergency_message_cleared_by_fk: ACTOR,
+  emergency_message_created_by_fk: ACTOR,
+  emergency_message_id_org_id_key: COMPOSITE_TARGET,
+  emergency_message_idempotency: EMERGENCY_NOT_BUILT,
+  emergency_message_org_id_fkey: ORG_ONLY,
+  emergency_message_pkey: GENERATED_ID,
+  emergency_target_display_fk: EMERGENCY_NOT_BUILT,
+  emergency_target_message_fk: EMERGENCY_MESSAGE,
+  emergency_target_pkey: EMERGENCY_NOT_BUILT,
+
   // Named guards.
+  emergency_message_guard:
+    'Refuses any change to a cleared emergency message (0020). No route writes one yet; the clear of step 3 (CMS-14) writes WHERE cleared_at IS NULL and answers 404 for a message that has ended, so it never reaches a cleared row.',
   display_deleted_guard:
     'Refuses any change to a deleted display (0017). Every write of the API locks the display with deleted_at IS NULL first and answers 404 when it is gone (routes/displays.ts, publishing.ts), so none reaches a deleted row.',
 };
