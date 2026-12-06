@@ -114,7 +114,7 @@ describe('audit filters', () => {
   it('offers a member without the full log only the activity categories', () => {
     const activity = auditCategoryOptionsFor(false).map((option) => option.value);
     expect([...activity].sort()).toEqual([...ACTIVITY_CATEGORIES].sort());
-    expect(activity).toHaveLength(11);
+    expect(activity).toHaveLength(12);
     for (const hidden of ['auth', 'security', 'invite', 'membership']) {
       expect(activity).not.toContain(hidden);
     }

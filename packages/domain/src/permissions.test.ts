@@ -162,7 +162,7 @@ describe('rank rule', () => {
 });
 
 describe('activity categories', () => {
-  it('are the 11 of section 1.5, all real categories, none of the full-log ones', () => {
+  it('are the 11 of section 1.5 and emergency (CMS-14), all real categories, none of the full-log ones', () => {
     expect(ACTIVITY_CATEGORIES).toEqual([
       'display',
       'pairing',
@@ -175,6 +175,7 @@ describe('activity categories', () => {
       'schedule',
       'layout',
       'publication',
+      'emergency',
     ]);
     for (const category of ACTIVITY_CATEGORIES) expect(AUDIT_CATEGORIES).toContain(category);
     for (const excluded of ['auth', 'security', 'invite', 'membership'] as const) {
