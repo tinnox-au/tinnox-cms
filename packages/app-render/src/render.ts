@@ -113,8 +113,9 @@ function fitBreakingWords(el: HTMLElement, box: HTMLElement, sizes: Sizes): bool
   if (!fitText(el, box, sizes)) return false;
   el.style.setProperty('overflow-wrap', 'anywhere');
   if (!fitText(el, box, sizes)) return false;
-  // Still too much text for the readable floor: show it smaller rather than cut it, and report
-  // it (the portal warns that it does not fit at a readable size).
+  // Still too much text for the readable floor: show it smaller rather than cut it at the floor,
+  // and report it (the portal warns that it does not fit at a readable size). What does not fit
+  // even then is cut.
   fitText(el, box, { max: sizes.min, min: sizes.last });
   return true;
 }
