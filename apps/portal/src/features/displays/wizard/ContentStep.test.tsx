@@ -102,11 +102,13 @@ async function openContentStep() {
   return screen;
 }
 
-/** Answers the one read of the playlists the step has out (StrictMode cancels the first). */
-function answerPlaylists(value: PlaylistSummaryDto[]) {
-  const live = playlists.live();
-  expect(live).toHaveLength(1);
-  live[0]?.answer(value);
+/**
+ * Answers the one read of the playlists the step has out (StrictMode cancels the first). The
+ * read starts in an effect after the step mounts, so it waits for it first.
+ */
+async function answerPlaylists(value: PlaylistSummaryDto[]) {
+  await expect.poll(() => playlists.live()).toHaveLength(1);
+  playlists.live()[0]?.answer(value);
 }
 
 afterEach(() => {
@@ -130,7 +132,7 @@ describe('ContentStep: the footer while the playlists load and once they are rea
     await expect.element(finish).not.toBeInTheDocument();
     await expect.element(empty).not.toBeInTheDocument();
 
-    answerPlaylists([]);
+    await answerPlaylists([]);
 
     await expect.element(empty).toBeVisible();
     await expect.element(finish).toBeVisible();
@@ -144,7 +146,7 @@ describe('ContentStep: the footer while the playlists load and once they are rea
 
   it('keeps "Skip and finish", with no "Finish", once a playlist is listed', async () => {
     const screen = await openContentStep();
-    answerPlaylists([PLAYLIST]);
+    await answerPlaylists([PLAYLIST]);
 
     await expect.element(screen.getByTestId('screen-wizard-playlist-option')).toBeVisible();
     await expect.element(screen.getByTestId('screen-wizard-skip-finish')).toBeVisible();
