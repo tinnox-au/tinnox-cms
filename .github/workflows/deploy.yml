@@ -16,6 +16,11 @@
 #   AWS_DEPLOY_ROLE_ARN   the DeployRoleArn output of the stack tinnox-cms-delivery
 #   API_PUBLIC_ORIGIN     the PortalOrigin output of the environment's stack; the player
 #                         build carries it, so the web image belongs to one environment
+#
+# Before the reviewer is asked, the ci-guard job refuses the run unless the commit's code has
+# passed CI (CMS-66, scripts/deploy-guard.ts): the newest commit on main that changed more than
+# STATUS.md must have every job of ci.yml green in a run on main, and the commit being released
+# may differ from it in STATUS.md only.
 name: Deploy
 
 on:
@@ -28,8 +33,32 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ci-guard:
+    name: CI is green for the code being released
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history, to find the newest commit that changed more than STATUS.md.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Plain Node runs the TypeScript (type stripping); the script needs no npm package.
+      - name: Refuse unless CI is green for the newest commit that changed more than STATUS.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/deploy-guard.ts
+
   release:
     name: Build, push and release to test
+    needs: ci-guard
     if: github.ref == 'refs/heads/main'
     # The server is arm64, so the images are built on arm64, with no emulation.
     runs-on: ubuntu-24.04-arm
