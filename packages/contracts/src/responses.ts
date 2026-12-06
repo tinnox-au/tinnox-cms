@@ -23,6 +23,7 @@ import {
   RevokePlayerResponseSchema,
   SiteListResponseSchema,
 } from './display.ts';
+import { EmergencyDetailSchema, EmergencyListResponseSchema } from './emergency.ts';
 import { ApiErrorSchema } from './errors.ts';
 import { FolderDtoSchema, FolderListResponseSchema } from './folder.ts';
 import { LayoutDtoSchema, LayoutListResponseSchema } from './layout.ts';
@@ -47,7 +48,8 @@ import {
   PairingPollResponseSchema,
 } from './pairing.ts';
 import {
-  HeartbeatResponseSchema,
+  HeartbeatResponseV1Schema,
+  HeartbeatResponseV2Schema,
   ManifestResponseSchema,
   MediaUrlsResponseSchema,
 } from './player.ts';
@@ -210,6 +212,11 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`DELETE ${ROUTES.alertRecipientPattern}`]: noContent,
   [`POST ${ROUTES.alertRecipientConfirm}`]: noContent,
 
+  [`GET ${ROUTES.emergencyMessages}`]: json(EmergencyListResponseSchema),
+  [`POST ${ROUTES.emergencyMessages}`]: json(EmergencyDetailSchema),
+  [`GET ${ROUTES.emergencyMessagePattern}`]: json(EmergencyDetailSchema),
+  [`POST ${ROUTES.emergencyMessageClearPattern}`]: json(EmergencyDetailSchema),
+
   [`POST ${ROUTES.playerPairing}`]: json(PairingCreateResponseSchema),
   [`GET ${ROUTES.playerPairingPollPattern}`]: json(PairingPollResponseSchema),
   // Not in ROUTES: the player gives up its own credential (docs/player-protocol-v1.md).
@@ -218,7 +225,11 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`GET ${ROUTES.playerManifest}`]: json(ManifestResponseSchema, [204, 304]),
   [`POST ${ROUTES.playerMediaUrls}`]: json(MediaUrlsResponseSchema),
   [`GET ${ROUTES.playerMediaPattern}`]: bytes,
-  [`POST ${ROUTES.playerHeartbeat}`]: json(HeartbeatResponseSchema),
+  // In the version of the request (docs/player-protocol-v1.md section 8). Both are strict, so a
+  // reply is one or the other; which one a request gets is held by the integration tests.
+  [`POST ${ROUTES.playerHeartbeat}`]: json(
+    z.union([HeartbeatResponseV1Schema, HeartbeatResponseV2Schema]),
+  ),
   // 404 (the error envelope) when no update is offered to the display.
   [`GET ${ROUTES.playerUpdate}`]: json(PlayerUpdatePointerSchema),
 });

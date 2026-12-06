@@ -3,7 +3,7 @@ import {
   withinWorkingHours,
   type DeliveryStatusView,
   type DeliverySummary,
-  type HeartbeatV1,
+  type Heartbeat,
   type PlayerError,
   type PlayerState,
   type StagingPhase,
@@ -47,7 +47,8 @@ export const EMPTY_REPORTED_STATE: ReportedState = Object.freeze({
 export interface HeartbeatEvent {
   /** Registration authenticated by the device credential, never taken from the body. */
   readonly registrationId: string;
-  readonly report: HeartbeatV1;
+  /** Any version: the fields the reducer stores are those of every version. */
+  readonly report: Heartbeat;
   /** Server clock at receipt. */
   readonly receivedAt: Date;
 }
@@ -101,7 +102,7 @@ export interface HeartbeatContext {
  * Checks claims in a report that a player could forge. Returns a reason to
  * reject the whole report (HTTP 4xx), or null when it is consistent.
  */
-export function heartbeatRejection(report: HeartbeatV1, context: HeartbeatContext): string | null {
+export function heartbeatRejection(report: Heartbeat, context: HeartbeatContext): string | null {
   if (report.displayId !== context.displayId) {
     return 'report names a display other than the one this credential is registered to';
   }
@@ -118,6 +119,30 @@ export function heartbeatRejection(report: HeartbeatV1, context: HeartbeatContex
     }
   }
   return null;
+}
+
+/**
+ * The emergency message a report says the player is drawing (heartbeat version 2), or null: a
+ * version 1 report cannot name one. It is the player's claim. The caller stores it only after
+ * checking that the message targets the reporting display (`acknowledgedEmergencyId`).
+ */
+export function claimedEmergencyId(report: Heartbeat): string | null {
+  // Lower case, as PostgreSQL writes a uuid: the claim is compared with ids read from it.
+  return report.schemaVersion === 2 ? (report.emergency?.id.toLowerCase() ?? null) : null;
+}
+
+/**
+ * Which emergency message is stored as acknowledged with a report
+ * (docs/portal-v2/stage-c-emergency.md section 6). An id counts only if the message targets the
+ * reporting display; any other id is stored as none, and the report is otherwise accepted and
+ * answered as usual. It is never a reason to refuse the report: a refused heartbeat gets no
+ * reply, and a player with no reply keeps its message.
+ */
+export function acknowledgedEmergencyId(
+  claimed: string | null,
+  targetsDisplay: (emergencyId: string) => boolean,
+): string | null {
+  return claimed !== null && targetsDisplay(claimed) ? claimed : null;
 }
 
 /**

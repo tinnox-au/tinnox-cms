@@ -59,6 +59,7 @@ export const AUDIT_CATEGORY_LABELS: { readonly [K in AuditCategory]: string } = 
   invite: 'Invites',
   membership: 'People',
   alert_recipient: 'Alert addresses',
+  emergency: 'Emergency messages',
   security: 'Security',
 };
 
@@ -87,6 +88,7 @@ export const AUDIT_CATEGORY_ROWS: { readonly [K in AuditCategory]: 'organisation
   invite: 'organisation',
   membership: 'organisation',
   alert_recipient: 'organisation',
+  emergency: 'organisation',
   security: 'organisation',
 };
 
@@ -195,6 +197,7 @@ const CATEGORY_SUBJECTS: { readonly [K in AuditCategory]: string } = {
   invite: 'Invite',
   membership: 'Person',
   alert_recipient: 'Alert address',
+  emergency: 'Emergency message',
   security: 'Security',
 };
 
@@ -371,7 +374,6 @@ const OBJECT_TYPE_LABELS: Readonly<Record<string, string>> = {
   invite: 'Invite',
   route: 'Request',
   session: 'Session',
-  emergency_message: 'Emergency message',
 };
 
 /** The kind of object an event is about, as an operator reads it; null when it has none. */

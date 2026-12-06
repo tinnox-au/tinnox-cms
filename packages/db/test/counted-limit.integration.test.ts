@@ -43,6 +43,8 @@ const OLD_KEYS: Record<CountedLock, (org: string) => string> = {
   alert_recipient_count: (org) => `tinnox.alert_recipient_count:${org}`,
   media_quota: (org) => `tinnox.media_quota:${org}`,
   membership: (org) => `tinnox.membership:${org}`,
+  // New with the emergency trigger (CMS-14): no older release took it.
+  emergency_trigger_count: (org) => `tinnox.emergency_trigger_count:${org}`,
 };
 
 describe('withCountedLimit lock keys (SCX-05)', () => {

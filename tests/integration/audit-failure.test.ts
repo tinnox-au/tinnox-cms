@@ -232,6 +232,19 @@ async function created(response: Promise<Response>): Promise<string> {
   return (JSON.parse(text) as { id: string }).id;
 }
 
+/** Sends an emergency notice to the named screens, under a new Idempotency-Key. */
+const sendEmergency = (displayIds: readonly string[]): Promise<Response> =>
+  owner.fetch(ROUTES.emergencyMessages, {
+    method: 'POST',
+    json: {
+      severity: 'notice',
+      content: { type: 'text', heading: 'Audit failure notice', body: '' },
+      durationMinutes: 15,
+      target: { scope: 'screens', displayIds },
+    },
+    headers: { 'idempotency-key': randomUUID() },
+  });
+
 /** A change through a route: one request, and the row or the count it alters. */
 function change(
   request: () => Promise<Response>,
@@ -1142,6 +1155,26 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       whenAuditFails: 500,
       whenAudited: 204,
     };
+  }),
+  // A new Idempotency-Key for each attempt: the one that rolled back made no message to replay.
+  'emergency.trigger': via(route('POST', ROUTES.emergencyMessages), async () => {
+    const display = await createDisplay(owner, org, 'Emergency screen');
+    return change(
+      () => sendEmergency([display.id]),
+      () => countOf('emergency_target', 'display_id', display.id),
+      201,
+    );
+  }),
+  'emergency.clear': via(route('POST', ROUTES.emergencyMessageClearPattern), async () => {
+    const display = await createDisplay(owner, org, 'Cleared emergency screen');
+    const sent = await sendEmergency([display.id]);
+    if (sent.status !== 201) throw new Error(`arranging failed: ${String(sent.status)}`);
+    const id = ((await sent.json()) as { message: { id: string } }).message.id;
+    return change(
+      () => send(owner, 'POST', ROUTES.emergencyMessageClear(id)),
+      () => rowOf('emergency_message', id),
+      200,
+    );
   }),
   'security.csrf_rejected': via(route('POST', ROUTES.folders), async () => ({
     attempt: () =>

@@ -829,8 +829,8 @@
           "title": "[B4] holds at the database: the runtime role sees nothing without a context and only its own rows with one"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "66d0c90521fc5e5249d418fe897f55fca34956f54e146be111f74110d4809b46"
+      "failedOn": "2026-12-07",
+      "digest": "513881c8822bbb0f8b40ec9ae5e2dd49d8801f1d3eac3ee3f172dfefb46892c2"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "0362a61050414e825a49265da1a3d45db876f5ff455b7449cd901f9b0b166306"
+      "failedOn": "2026-12-07",
+      "digest": "2a9e65adf2ad099636d8f9abbbaf30bf3e5e09c740d62cd29709b95232e4271f"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "67c29332a2d2d2530c7ac9a65f0890e41ecf5519b50ec483ee4d533d01b78655"
+      "failedOn": "2026-12-07",
+      "digest": "20fd1f39f49a97c1ffd2464f30acc6078041a5a42e59deb9dec255a7e02e12ba"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "de60ecbe6cdc8f2886013447ad9d89ef0fad16932dd64cf0992e7577f4fdda12"
+      "failedOn": "2026-12-07",
+      "digest": "e7e6809dbdb27da9cad6a5b88f0b7c3304e2adf4ecf45ecc3af56f1b1a70257f"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "04f57f96085b6b8bac4f4450b00b6f4c4385bf656e54fcdf6cb0a4c32a817ffb"
+      "failedOn": "2026-12-07",
+      "digest": "f62a5283b1775edffbfa48473f349fbb8e4158c2af75ac4eb69cb2ad3029cf35"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "baedd67e0258bc66c436a726943421c798ba0ce3b6572284888c21b05c5ae85c"
+      "failedOn": "2026-12-07",
+      "digest": "1c8b9ab075d2a74067d541b224676b42ce5479f8d5ce03cb465069133888ec09"
     },
     {
       "id": "editor-triggers-emergency",
@@ -3127,6 +3127,73 @@
       ],
       "failedOn": "2026-12-06",
       "digest": "49dd941a4c7240845eb55ecac9d83fd6b56bf854b18f2d2fba9dc1f7e3df5af0"
+    },
+    {
+      "id": "emergency-open-to-every-member",
+      "change": "Sending and clearing an emergency message need only org.read, the key every member holds, instead of emergency.trigger (Admin and Owner; DEC-40, decision A): the role guard and the re-check inside the write both read the route's row, so both let an Editor and a Viewer through",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('emergency.trigger'), 'emergency.trigger'),",
+          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'emergency.trigger'),"
+        },
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(\n    all('emergency.trigger'),\n    'emergency.clear',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(all('org.read'), 'emergency.clear'),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/emergency.integration.test.ts",
+          "title": "[B20] refuses an Editor and a Viewer before any lookup, the same for every id, and records it"
+        }
+      ],
+      "failedOn": "2026-12-07",
+      "digest": "c408403cc613ce0f38d6609f69c63a52155b9e0a057ff9252ec5e4f295e0567c"
+    },
+    {
+      "id": "emergency-screens-unchecked",
+      "change": "The trigger no longer checks that every screen it names is a screen of the caller's organisation that is not deleted, before the message or after its targets are written, so a request naming another organisation's screen sends a message instead of answering 404. Row-level security is left: the targets are inserted by a SELECT from display, which does not show the other organisation's screen, so the message is sent with that screen left out",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "          if (known.rows[0]?.n !== displayIds.length) throw notFound('The screen');",
+          "replace": "          void known;"
+        },
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "              if (targets.rowCount !== displayIds.length) throw notFound('The screen');",
+          "replace": "              void targets;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/emergency.integration.test.ts",
+          "title": "[B20] answers another organisation’s screen or message exactly like an id never issued, and writes nothing"
+        }
+      ],
+      "failedOn": "2026-12-07",
+      "digest": "f9031c162fd0e4a094c01b5ea40d586f34e4b1b35fe4b2703fc045815f2d499c"
+    },
+    {
+      "id": "emergency-limit-off",
+      "change": "The hourly limit of emergency messages admits any number: the twenty-first trigger of an hour is sent, and no refusal is recorded",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "            max: EMERGENCY_TRIGGERS_PER_HOUR,",
+          "replace": "            max: Number.MAX_SAFE_INTEGER,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/emergency.integration.test.ts",
+          "title": "[B20] refuses the trigger after the twentieth of an hour, records the refusal, and counts by the hour"
+        }
+      ],
+      "failedOn": "2026-12-07",
+      "digest": "1e036bcd22531a04e4994c8955891f0cea0933762b4251847d6f8d26b3be2599"
     }
   ]
 }

@@ -14,9 +14,15 @@ import type { OrgTx } from './tx.ts';
  * The names are the keys the routes took before this helper existed, so an API process of the
  * previous release, still serving during a deploy, waits on the same locks. 'membership' is the
  * member-management lock of lockOrgMembership, which the 0013 trigger also takes.
+ * 'emergency_trigger_count' is the hourly limit of emergency messages (CMS-14).
  */
 export type CountedLock =
-  'folder_count' | 'tag_count' | 'alert_recipient_count' | 'media_quota' | 'membership';
+  | 'folder_count'
+  | 'tag_count'
+  | 'alert_recipient_count'
+  | 'media_quota'
+  | 'membership'
+  | 'emergency_trigger_count';
 
 export interface CountedLimit<T> {
   readonly lock: CountedLock;

@@ -309,6 +309,24 @@ describe('the panel and its confirmation', () => {
     await expect.element(screen.getByText(/Nothing was sent\./)).toBeVisible();
   });
 
+  it('shows a key another member already used (409) as a refusal, with no Try again', async () => {
+    api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
+    api.triggerEmergency.mockRejectedValue(
+      new ApiRequestError({
+        status: 409,
+        code: 'conflict',
+        message:
+          'This Idempotency-Key was already used for another message. Send again with a new one.',
+        fromApi: true,
+      }),
+    );
+    const screen = await renderShell('admin');
+    await toConfirmation(screen);
+    await screen.getByTestId('emergency-send-confirm').click();
+    await expect.element(screen.getByText('The message was not sent')).toBeVisible();
+    expect(screen.getByText('The message could not be confirmed').query()).toBeNull();
+  });
+
   it('reads the screens again when a chosen one was deleted meanwhile', async () => {
     api.listEmergencyMessages.mockResolvedValue(NO_MESSAGES);
     api.triggerEmergency.mockRejectedValue(refusal(404, 'not_found'));

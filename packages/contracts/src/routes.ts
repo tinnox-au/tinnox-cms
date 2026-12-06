@@ -128,17 +128,14 @@ export const ROUTES = Object.freeze({
   alertRecipientConfirm: '/api/alert-recipients/confirm',
 
   /**
-   * Emergency messages (CMS-14; docs/portal-v2/stage-c-emergency.md, ./emergency.ts). GET
-   * (`org.read`): `EmergencyListResponseSchema`. POST (`emergency.trigger`, required
-   * `Idempotency-Key`): `EmergencyTriggerRequestSchema`, answered with `EmergencyDetailSchema`;
-   * 429 `rate_limited` when the organisation's hourly limit is reached, 404 when a named screen
-   * does not exist. The operator routes are build step 3; the portal calls these paths from step 6.
+   * GET: every active emergency message and the most recent ended ones (org.read). POST: send
+   * one (emergency.trigger; needs `Idempotency-Key`). CMS-14, DEC-40.
    */
   emergencyMessages: '/api/emergency-messages',
-  /** GET (`org.read`): `EmergencyDetailSchema`. */
+  /** GET: one message with its per-screen status (org.read). */
   emergencyMessagePattern: '/api/emergency-messages/:id',
   emergencyMessage: (id: string) => `/api/emergency-messages/${enc(id)}`,
-  /** POST (`emergency.trigger`), no body: `EmergencyDetailSchema`; 404 once it has ended. */
+  /** POST: clear an active message (emergency.trigger); 404 once it has ended. */
   emergencyMessageClearPattern: '/api/emergency-messages/:id/clear',
   emergencyMessageClear: (id: string) => `/api/emergency-messages/${enc(id)}/clear`,
 
