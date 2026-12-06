@@ -17,7 +17,7 @@
  *
  * The expiry cases move a message's expiry close with the migrator (the shortest a sender may
  * pick is 15 minutes): `expireIn`. The organisation may send 20 messages an hour, and the e2e
- * database is rebuilt for every run; this file sends 15.
+ * database is rebuilt for every run; this file sends 17.
  *
  * Proven at the integration level and not repeated here (apps/api/test/emergency.integration.test.ts,
  * emergency-heartbeat.integration.test.ts): a false acknowledgement is stored as none (a forged
@@ -66,10 +66,29 @@ test.describe.configure({ mode: 'serial' });
 const runId = randomUUID().slice(0, 8);
 /** The content every screen of organisation A plays: one solid colour, easy to find in pixels. */
 const CONTENT_RGB: Rgb = [20, 160, 70];
-/** E2E-01 asks for 5 minutes; the design derives about 17 s. Generous, so CI never flakes on it. */
-const LATENCY_BOUND_MS = 60_000;
+/**
+ * E2E-01 asks for 5 minutes; the design derives about 17 s. Generous, so CI never flakes on it,
+ * and below the 60 s the waits allow, so a regression to 45 s fails here rather than as a timeout.
+ */
+const LATENCY_BOUND_MS = 45_000;
+/** The design's derived worst case (section 5.3): 16.5 s and a round trip. */
+const DERIVED_WORST_MS = 17_000;
 /** How many trigger-and-clear rounds the latency test runs, over three players each. */
-const LATENCY_ROUNDS = 6;
+const LATENCY_ROUNDS = 8;
+/** Seed of the latency test's waits (`mulberry32`). */
+const LATENCY_SEED = 20_261_207;
+
+/** A small seeded generator, as in apps/player-web/src/core/playback.test.ts. */
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
 
 interface Screen {
   readonly label: string;
@@ -298,13 +317,16 @@ test('E2E-01: an Admin sends from the portal to chosen screens, they cover their
     note('journey show (portal)', shownAt - answeredAt);
     await expectCoveringContent(screen, heading);
   }
-  const notChosen = await waitForBeat(
+  // Two version 2 answers after the trigger: the first may have been read before it committed.
+  const answeredV2 = (beat: Beat) =>
+    beat.at >= answeredAt && beat.status === 200 && beat.hasEmergencyKey;
+  await waitForBeat(
     p3.beats,
-    'a version 2 answer to the screen not chosen',
+    'two version 2 answers to the screen not chosen',
     answeredAt,
-    (beat) => beat.status === 200 && beat.hasEmergencyKey,
+    () => p3.beats.filter(answeredV2).length >= 2,
   );
-  expect(notChosen.emergencyId).toBeNull();
+  for (const beat of p3.beats.filter(answeredV2)) expect(beat.emergencyId).toBeNull();
   expect(await everShownSince(p3.page, answeredAt - 1_000)).toBe(false);
 
   // The status page: "reported showing" from the players' own reports (it refreshes itself).
@@ -373,6 +395,7 @@ test('E2E-01 with expiry: a message that runs out leaves the screen showing exac
   const hiddenAt = await waitForHidden(p1.page, sent.answeredAt);
   // Not before its expiry (the clocks are one machine's), and within a heartbeat of it.
   expect(hiddenAt).toBeGreaterThanOrEqual(expiresAt - 1_000);
+  expect(hiddenAt).toBeLessThanOrEqual(expiresAt + DERIVED_WORST_MS + 3_000);
   note('expiry to off screen', hiddenAt - expiresAt);
   await expectExactlyContent(p1);
   expect(await messageStatus(admin.api, sent.id)).toBe('expired');
@@ -383,16 +406,17 @@ test(`latency: ${LATENCY_ROUNDS} rounds of trigger and clear over three players,
   const players = [screens.p1, screens.p2, screens.p3];
   const show: number[] = [];
   const hide: number[] = [];
-  // A player reports soon after its overlay changes, so without a wait each trigger and clear
-  // would land at the same point of the heartbeat cycle as the round before. The waits spread
-  // them over one interval (15 s) by a fixed low-discrepancy sequence (fractions of the golden
-  // ratio), so a run can be repeated. They synchronise nothing: every observation waits on its
-  // own condition.
-  let step = 0;
-  const scatter = (page: Page) => {
-    step += 1;
-    return page.waitForTimeout(Math.floor(((step * 0.618_034) % 1) * 15_000));
-  };
+  /** From the overlay on screen to the server's answer to the report that names it. */
+  const reported: number[] = [];
+  // A player reports 2 s after its overlay changes, so without a wait each trigger and clear
+  // would land at the same point of the heartbeat cycle as the round before. Each wait is drawn
+  // uniformly from 0 to 17 s (one interval and its spread) by a generator seeded here, so a run
+  // can be repeated. The three players keep a fixed offset from each other (each shifts by the
+  // same 2 s per change), so a round gives one phase point seen three ways, not three
+  // independent samples. The waits synchronise nothing: every observation waits on its own
+  // condition.
+  const random = mulberry32(LATENCY_SEED);
+  const scatter = (page: Page) => page.waitForTimeout(Math.floor(random() * 17_000));
   for (let round = 0; round < LATENCY_ROUNDS; round += 1) {
     const heading = `ZZ latency ${String(round + 1)} ${runId}`;
     await scatter(admin.page);
@@ -402,7 +426,15 @@ test(`latency: ${LATENCY_ROUNDS} rounds of trigger and clear over three players,
     });
     sentIds.push(sent.id);
     for (const player of players) {
-      show.push((await waitForShown(player.page, heading, sent.sentAt)) - sent.answeredAt);
+      const shownAt = await waitForShown(player.page, heading, sent.sentAt);
+      show.push(shownAt - sent.answeredAt);
+      const ack = await waitForBeat(
+        player.beats,
+        'the report naming the message',
+        sent.sentAt,
+        (beat) => beat.status === 200 && beat.acknowledged === sent.id,
+      );
+      reported.push(ack.at - shownAt);
     }
     await scatter(admin.page);
     const clearedAt = await clearMessage(admin.api, sent.id);
@@ -410,24 +442,38 @@ test(`latency: ${LATENCY_ROUNDS} rounds of trigger and clear over three players,
       hide.push((await waitForHidden(player.page, clearedAt - 1_000)) - clearedAt);
     }
   }
-  // The interval in force: what the server's answers said, and the gaps the players kept.
+  // The interval in force: what the server's answers said, and the regular gaps the players kept
+  // (answers in order of arrival; the reports sent 2 s after a change are left out).
   const intervals = new Set(
     players.flatMap((p) => p.beats.map((b) => b.nextHeartbeatInMs).filter((v) => v !== null)),
   );
   const gaps = players.flatMap((p) => {
-    const answered = p.beats.filter((b) => b.status === 200).map((b) => b.at);
-    return answered.slice(1).map((at, i) => at - (answered[i] ?? at));
+    const answered = p.beats
+      .filter((b) => b.status === 200)
+      .map((b) => b.at)
+      .sort((a, b) => a - b);
+    return answered
+      .slice(1)
+      .map((at, i) => at - (answered[i] ?? at))
+      .filter((gap) => gap > 5_000);
   });
   const report = {
     rounds: LATENCY_ROUNDS,
     players: players.length,
+    seed: LATENCY_SEED,
     heartbeatIntervalMsFromServer: [...intervals],
-    heartbeatGapsMs: summarise(gaps),
+    regularHeartbeatGapsMs: summarise(gaps),
     show: { ...summarise(show), samplesMs: show },
     clear: { ...summarise(hide), samplesMs: hide },
+    reportedAfterShownMs: { ...summarise(reported), samplesMs: reported },
   };
   latencyReport = report;
   test.info().annotations.push({ type: 'emergency-latency', description: JSON.stringify(report) });
+  // Not a failure: a sample over the derived worst case (16.5 s plus a round trip) is named in
+  // the report, so a slower stack shows without making the test flaky.
+  for (const ms of [...show, ...hide].filter((value) => value > DERIVED_WORST_MS)) {
+    test.info().annotations.push({ type: 'over the derived worst case', description: `${ms} ms` });
+  }
 
   expect([...intervals]).toEqual([15_000]);
   for (const ms of [...show, ...hide]) expect(ms).toBeLessThan(LATENCY_BOUND_MS);
@@ -482,7 +528,13 @@ test('a player offline when its message is cleared keeps it (rule 4), and shows 
   const hiddenAt = await waitForHidden(p2.page, onlineAt, 150_000);
   note('reconnect after clear to off screen', hiddenAt - onlineAt);
   await expectExactlyContent(p2);
-  expect(await everShownSince(p2.page, hiddenAt)).toBe(false);
+  await waitForBeat(
+    p2.beats,
+    'a later answer naming no message',
+    hiddenAt + 1,
+    (beat) => beat.status === 200 && beat.hasEmergencyKey && beat.emergencyId === null,
+  );
+  expect(await everShownSince(p2.page, hiddenAt + 1)).toBe(false);
 });
 
 test('offline, the countdown takes a message down at its expiry (rule 3), and on reconnecting nothing stale comes back', async () => {
@@ -512,8 +564,10 @@ test('offline, the countdown takes a message down at its expiry (rule 3), and on
   const hiddenAt = await waitForHidden(p3.page, offlineAt, 60_000);
   // Taken down by the countdown: no answer arrived after the network went.
   expect(p3.beats.filter((b) => b.at > offlineAt && b.status !== 0)).toEqual([]);
-  expect(hiddenAt).toBeLessThanOrEqual(told.at + remaining + 1_000);
-  expect(hiddenAt).toBeGreaterThanOrEqual(told.at + remaining - 2_000);
+  // The player counts from the send of that report, so it ends up to a round trip (and the event's
+  // way to this process) before `told.at + remaining`; never much after it.
+  expect(hiddenAt).toBeLessThanOrEqual(told.at + remaining + 1_500);
+  expect(hiddenAt).toBeGreaterThanOrEqual(told.at + remaining - 3_000);
   note('countdown end vs expected end (offline)', hiddenAt - (told.at + remaining));
   await expectExactlyContent(p3);
 
@@ -540,8 +594,7 @@ test('a restarted player shows no message until the server names it (rule 5), th
   await waitForShown(p1.page, heading, sent.answeredAt - 1_000);
 
   // Restart offline: the shell, state and media come from the player's own stores.
-  const offlineAt = await setOffline(p1, true);
-  expect(offlineAt).toBeGreaterThan(0);
+  await setOffline(p1, true);
   await p1.page.reload();
   const reloadedAt = Date.now();
   await waitForLayer(p1.page, 'the content after the restart', (info) => info.assetId === image.id);
@@ -709,7 +762,7 @@ test('another organisation’s screen answers 404 as an unknown one does, and it
   for (const label of ['p1', 'p2', 'p3'] as const) {
     await waitForShown(screens[label].page, heading, sent.answeredAt - 1_000);
   }
-  const answers = await waitForBeat(
+  await waitForBeat(
     other.beats,
     'two version 2 answers to the other organisation’s player after the trigger',
     sent.answeredAt,
@@ -717,8 +770,9 @@ test('another organisation’s screen answers 404 as an unknown one does, and it
       other.beats.filter((b) => b.at >= sent.answeredAt && b.status === 200 && b.hasEmergencyKey)
         .length >= 2,
   );
-  expect(answers.version).toBe(2);
   for (const beat of other.beats.filter((b) => b.at >= sent.answeredAt && b.status === 200)) {
+    expect(beat.version).toBe(2);
+    expect(beat.hasEmergencyKey).toBe(true);
     expect(beat.emergencyId).toBeNull();
   }
   expect(await everShownSince(other.page, 0)).toBe(false);
