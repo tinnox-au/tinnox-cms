@@ -422,3 +422,6 @@ from: CMS-42
 
 ### CMS-68
 from: CMS-59
+
+**Notes**
+- 6 Dec: 6 Dec, Michael: the test-site release key stays a key file (test only, U6); the Pi test of step 15 runs without KMS or YubiKeys. To do: confirm Sydney offers ECC_NIST_EDWARDS25519, a KMS path in the release tool's sign, an AWS role only the approved signing job can use. Roots stay CMS-64.
