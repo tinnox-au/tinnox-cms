@@ -49,9 +49,15 @@ import { operatorOf } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { accept, iso, isoOrNull, refuse, type Decision } from '../db-helpers.ts';
 import { HttpError, notFound, parseInput } from '../errors.ts';
+import {
+  readEmergencyMailTarget,
+  sendEmergencyMail,
+  type EmergencyMailTarget,
+} from '../emergency-mail.ts';
 import { idempotencyKeyOf } from '../publishing.ts';
 
 const MESSAGE = 'The emergency message';
+const NO_MAIL: EmergencyMailTarget = { orgName: '', to: [] };
 
 interface MessageRow {
   id: string;
@@ -82,6 +88,8 @@ interface ScreenColumns {
 interface Sent {
   readonly detail: EmergencyDetail;
   readonly made: boolean;
+  /** Who to e-mail after the commit; empty for a replay, which sends nothing. */
+  readonly mail: EmergencyMailTarget;
 }
 
 /**
@@ -319,7 +327,10 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
           }
           const detail = await loadDetail(tx, ctx, previousId);
           if (detail === null) throw new Error('a message found by its key was not read');
-          return { value: accept({ detail, made: false }), audit: unaudited('idempotent_replay') };
+          return {
+            value: accept({ detail, made: false, mail: NO_MAIL }),
+            audit: unaudited('idempotent_replay'),
+          };
         }
 
         // Every id must be a screen of this organisation before anything is written. Another
@@ -409,7 +420,11 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
             const detail = await loadDetail(tx, ctx, message.id);
             if (detail === null) throw new Error('the message just sent was not read');
             return {
-              value: accept({ detail, made: true }),
+              value: accept({
+                detail,
+                made: true,
+                mail: await readEmergencyMailTarget(tx, ctx.mail),
+              }),
               audit: {
                 actorType: 'operator',
                 actorId: session.membershipId,
@@ -430,7 +445,16 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
       });
       // The refusal committed with its audit row, and no message.
       if (!decision.ok) throw decision.error;
-      if (decision.value.made) void reply.code(201);
+      if (decision.value.made) {
+        void reply.code(201);
+        // After the commit, not waited for, and never a reason to fail it (emergency-mail.ts).
+        void sendEmergencyMail(
+          { mail: ctx.mail, portalOrigin: ctx.config.portalOrigin, log: request.log },
+          'trigger',
+          decision.value.detail,
+          decision.value.mail,
+        );
+      }
       return decision.value.detail;
     },
   );
@@ -449,7 +473,7 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
       const { id } = parseInput(IdParamSchema, request.params, 'emergency message');
       // The route takes no fields; a request with no body at all is the same request.
       parseInput(EmergencyClearRequestSchema, request.body ?? {}, 'request');
-      return changeAsOperator(ctx, request, async (tx) => {
+      const done = await changeAsOperator(ctx, request, async (tx) => {
         const cleared = await tx.query(
           `UPDATE emergency_message SET cleared_at = now(), cleared_by = $2
            WHERE id = $1 AND org_id = app_org_id() AND cleared_at IS NULL AND expires_at > now()
@@ -460,7 +484,7 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
         const detail = await loadDetail(tx, ctx, id);
         if (detail === null) throw new Error('the message just cleared was not read');
         return {
-          value: detail,
+          value: { detail, mail: await readEmergencyMailTarget(tx, ctx.mail) },
           audit: {
             actorType: 'operator',
             actorId: session.membershipId,
@@ -472,6 +496,14 @@ export function registerEmergencyRoutes(app: FastifyInstance, ctx: AppContext): 
           },
         };
       });
+      // After the commit, not waited for, and never a reason to fail it (emergency-mail.ts).
+      void sendEmergencyMail(
+        { mail: ctx.mail, portalOrigin: ctx.config.portalOrigin, log: request.log },
+        'clear',
+        done.detail,
+        done.mail,
+      );
+      return done.detail;
     },
   );
 }
