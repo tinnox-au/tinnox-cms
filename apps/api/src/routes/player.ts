@@ -33,7 +33,9 @@ import {
   ROUTES,
   manifestEtag,
   publicationIdFromEtag,
+  type EmergencyHeartbeatMessage,
   type HeartbeatResponse,
+  type HeartbeatResponseV2,
   type ManifestResponse,
   type MediaUrlsResponse,
   type PairingCreateResponse,
@@ -54,7 +56,12 @@ import {
   unaudited,
   type PairingCreateResult,
 } from '@tinnox/db';
-import { heartbeatRejection, reduceHeartbeat } from '@tinnox/domain';
+import {
+  acknowledgedEmergencyId,
+  claimedEmergencyId,
+  heartbeatRejection,
+  reduceHeartbeat,
+} from '@tinnox/domain';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { changeAsDevice, verifyDeviceCredential, type VerifiedDevice } from '../auth/device.ts';
@@ -74,6 +81,11 @@ import {
 } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { serveObject } from '../media/serve.ts';
+import {
+  activeEmergencyForDisplay,
+  emergencyTargetsDisplay,
+  recordEmergencyFirstReport,
+} from '../player-emergency.ts';
 import { routeStatement } from '../route-audit.ts';
 import {
   buildMediaUrl,
@@ -698,7 +710,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
   app.post(
     local(ROUTES.playerHeartbeat),
     { bodyLimit: ABSOLUTE.maxHeartbeatBodyBytes, config: credentialLimit(120) },
-    async (request): Promise<HeartbeatResponse> => {
+    async (request): Promise<HeartbeatResponse | HeartbeatResponseV2> => {
       const device = await authenticate(request);
       const receivedAt = ctx.now();
 
@@ -754,8 +766,8 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
            ON CONFLICT (display_id) DO NOTHING`,
           [device.displayId],
         );
-        const current = await tx.query<DeliveryRow>(
-          `SELECT ${DELIVERY_COLUMNS} FROM display_delivery
+        const current = await tx.query<DeliveryRow & { reported_emergency_id: string | null }>(
+          `SELECT ${DELIVERY_COLUMNS}, reported_emergency_id FROM display_delivery
            WHERE display_id = $1 AND org_id = app_org_id() FOR UPDATE`,
           [device.displayId],
         );
@@ -767,6 +779,42 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           report,
           receivedAt,
         });
+
+        // Emergency messages (CMS-14; docs/portal-v2/stage-c-emergency.md sections 5 and 6), for a
+        // version 2 report only: a version 1 report runs none of this and is answered as before.
+        // Read after the row lock, so the database's clock is past any wait for it. A report
+        // ignored for a stale seq is told the current message all the same, so the player never
+        // takes one down by mistake; it stores nothing, so its claim is not looked at.
+        const v2 = report.schemaVersion === 2;
+        let emergency: EmergencyHeartbeatMessage | null = null;
+        if (v2) {
+          const read = await activeEmergencyForDisplay(tx, device);
+          emergency = read.message;
+          if (read.unsendableId !== null) {
+            request.log.error(
+              { emergencyId: read.unsendableId },
+              'an active emergency message breaks the contract and was not sent to the player',
+            );
+          }
+        }
+        // What the player says it is drawing counts only for a message that targets this display,
+        // active or ended. Any other id (unknown, another screen's, another organisation's) is
+        // stored as none and the report is accepted and answered as usual: a refusal would leave
+        // the player without a reply, and a player with no reply keeps its message. The message
+        // just read targets the display, and so does the one already stored for it (checked when
+        // it was stored; targets never change), so a player that goes on showing one message
+        // costs no statement here.
+        const claimed = reduced.accepted ? claimedEmergencyId(report) : null;
+        const knownToTarget = new Set<string>();
+        if (emergency !== null) knownToTarget.add(emergency.id);
+        if (row.reported_emergency_id !== null) knownToTarget.add(row.reported_emergency_id);
+        if (claimed !== null && !knownToTarget.has(claimed)) {
+          if (await emergencyTargetsDisplay(tx, device.displayId, claimed)) {
+            knownToTarget.add(claimed);
+          }
+        }
+        const acknowledged = acknowledgedEmergencyId(claimed, (id) => knownToTarget.has(id));
+
         // The write takes effect only while this credential's registration is still the active
         // one (D8). A request past its credential lookup finishes its transaction, so the
         // registration may have been revoked since: by an operator, a reset, or a newer claim of
@@ -783,7 +831,8 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
             `UPDATE display_delivery
              SET reporting_registration_id = $2, last_seq = $3, downloaded_publication_id = $4,
                  active_publication_id = $5, active_item_index = $6, player_state = $7,
-                 staging = $8::jsonb, last_errors = $9::jsonb, last_heartbeat_at = $10
+                 staging = $8::jsonb, last_errors = $9::jsonb, last_heartbeat_at = $10,
+                 reported_emergency_id = $11, reported_schema_version = $12
              WHERE display_id = $1 AND org_id = app_org_id()
                AND EXISTS (
                  SELECT 1 FROM player_registration pr
@@ -800,10 +849,22 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
               s.staging === null ? null : JSON.stringify(s.staging),
               JSON.stringify(s.errors),
               receivedAt,
+              acknowledged,
+              report.schemaVersion,
             ],
           );
           stored = written.rowCount === 1;
         }
+        // The first time a display names a message, the time is recorded and kept. Only with a
+        // stored report: a stale or replayed one, and one whose registration ended, write nothing.
+        if (stored && acknowledged !== null && acknowledged !== row.reported_emergency_id) {
+          await recordEmergencyFirstReport(tx, device.displayId, acknowledged);
+        }
+        // A report that was accepted and not stored lost its registration between the credential
+        // lookup and the write. The message was read just before that; it is not handed to a
+        // credential now known to be revoked. The player's next request answers 401, which
+        // clears everything it shows.
+        if (reduced.accepted && !stored) emergency = null;
         // History is diagnostic only. Ignored reports (stale or replayed seq, or one whose
         // registration is no longer active) are not kept, and stored ones are sampled to at most
         // one row per display per interval, so a player cannot grow the table faster than that.
@@ -832,14 +893,17 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         // because its registration ended meanwhile (D8 lets the request finish and names no
         // answer of its own): the player's next request is answered 401 device_revoked. Nothing
         // is audited either way: a heartbeat is telemetry (D3), and the route's statement says so.
+        const reply: HeartbeatResponse = {
+          accepted: reduced.accepted,
+          ignoredReason: reduced.ignoredReason,
+          desiredPublicationId: row.desired_publication_id,
+          serverTime: receivedAt.toISOString(),
+          nextHeartbeatInMs: limits.heartbeatIntervalSeconds * 1000,
+        };
+        // The answer is in the version of the request: a version 1 player refuses a reply with a
+        // field it does not know, so `emergency` is sent to a version 2 report only.
         return {
-          value: {
-            accepted: reduced.accepted,
-            ignoredReason: reduced.ignoredReason,
-            desiredPublicationId: row.desired_publication_id,
-            serverTime: receivedAt.toISOString(),
-            nextHeartbeatInMs: limits.heartbeatIntervalSeconds * 1000,
-          },
+          value: v2 ? { ...reply, emergency } : reply,
           audit: unaudited('telemetry'),
         };
       });
