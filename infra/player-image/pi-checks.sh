@@ -134,8 +134,16 @@ for d in /data/releases /data/update /data/player; do
   if [ "$got" = "$user 700" ]; then pass "3 $d is $user's, 0700"; else fail "3 $d is $user's, 0700" "$got"; fi
 done
 missing=''
-for d in state media watchdog log; do [ -d "/data/player/$d" ] || missing="$missing $d"; done
-if [ -z "$missing" ]; then pass "3 /data/player holds state, media, watchdog and log"; else fail "3 /data/player holds state, media, watchdog and log" "missing:$missing"; fi
+for d in state media log; do [ -d "/data/player/$d" ] || missing="$missing $d"; done
+if [ -z "$missing" ]; then pass "3 /data/player holds state, media and log"; else fail "3 /data/player holds state, media and log" "missing:$missing"; fi
+# watchdog/ holds only the armed flag, and the supervisor makes it at the first arming: a device
+# that has had no trouble has none, and a missing flag reads as not armed (its README).
+if [ ! -e /data/player/watchdog ]; then
+  pass "3 /data/player has no watchdog directory yet (the watchdog has never armed)"
+else
+  got=$(stat -c '%F %U %a' /data/player/watchdog 2> /dev/null || echo unreadable)
+  if [ "$got" = "directory $user 700" ]; then pass "3 /data/player/watchdog is $user's, 0700"; else fail "3 /data/player/watchdog is $user's directory, 0700" "$got"; fi
+fi
 old=''
 for d in /data/supervisor /data/log/supervisor; do [ ! -e "$d" ] || old="$old $d"; done
 if [ -z "$old" ]; then pass "3 step 11's directories are not there"; else fail "3 step 11's directories are not there" "$old"; fi
@@ -199,7 +207,7 @@ if [ "$before" = 0 ]; then
 elif [ -z "$before" ]; then
   fail "7 the firewall has dropped nothing the supervisor's user sent" "no chain supervisor_out with a counted drop: the firewall is not loaded as reviewed"
 else
-  fail "7 the firewall has dropped nothing the supervisor's user sent" "$before packets dropped since the firewall was loaded (an earlier run of this script drops one or two)"
+  fail "7 the firewall has dropped nothing the supervisor's user sent" "$before packets dropped since the firewall was loaded (an earlier full run of this script on this boot drops about five: its request to the router, resent until it gives up; restart the device before running it again)"
 fi
 rc=0
 as_supervisor wget -q -T 10 -t 1 -O /dev/null "$api/" 2> /dev/null || rc=$?
