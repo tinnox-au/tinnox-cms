@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 66
+next_id: 67
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -53,6 +53,7 @@ None.
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | Michael 3 Dec | - | 3 Dec |
+| CMS-66 | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | Michael 6 Dec | - | 6 Dec |
 
 ## In progress
 
@@ -410,3 +411,6 @@ from: CMS-59
 
 ### CMS-65
 from: CMS-45
+
+### CMS-66
+from: CMS-37
