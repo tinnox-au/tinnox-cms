@@ -1,0 +1,2 @@
+{"format":"tinnox-player-keyset-envelope","version":1,"bytes":339,"signatures":[{"keyId":"b9080ae102b1936e","sig":"li9VlJ82xAubZhdd0OUQ/t/uRRLbLyxFXrdphXpCutWQABaaG1xcBtycmVGtdSYdj2IvrX6PgLZy4vKvrHc0Aw=="}]}
+{"format":"tinnox-player-keyset","formatVersion":1,"critical":[],"version":1,"minSequence":0,"revokedRoots":[],"keys":[{"key":"CrV3w2TZEiM2dX6aNSe/1qWGN2mKVptcZsLX3movQf4=","algorithm":"ed25519","status":"active","sequences":{"from":1,"to":999999},"products":["player-device-linux"],"environments":["https://app.test.tinnox-one.com.au"]}]}
