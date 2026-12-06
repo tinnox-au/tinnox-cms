@@ -99,11 +99,6 @@ None.
 | CMS-26 | 25 Nov | Ruleset on main: no force push or deletion, merge or squash only, pull requests and the three CI jobs required (poteto D12, D14); Michael creates it | - |
 | CMS-30 | 24 Nov | Poteto pyramid refactor, group B: the database API (steps 13 to 22 of the adoption plan), built locally first | #39 |
 | CMS-28 | 23 Nov | Poteto pyramid refactor, rest of group A: steps 3, 4, 6, 6a, 11, 12 and 12a to 12c of the adoption plan | #37 |
-| CMS-24 | 22 Nov | Poteto pyramid refactor, group A: guardrails that land with their fixes (document, test, migration, import and lint checks) | #36 |
-| CMS-23 | 22 Nov | Poteto pyramid adoption plan: rule and finding inventory, enforcement design per layer, ordered PR-sized steps (plan only, no code) | #36 |
-| CMS-22 | 22 Nov | Keyboard focus after cancelling an invite lands on the first row; reuse useRowFocusReturn as the Alerts page does (EAX-14) | #34 |
-| CMS-21 | 22 Nov | Text app line fit fails on Linux fonts in e2e 07-apps-player (EAU-03): run it on ubuntu-24.04 and fix the fitter or the check | #34 |
-| CMS-15 | 22 Nov | E-mail alerts when a screen stops reporting (stage C) | #34 |
 
 ## Parked
 
@@ -160,11 +155,7 @@ from: CMS-1
 - 6 Dec: step 5 player: PR 113
 - 6 Dec: step 4 device API: PR 114
 - 6 Dec: Delegated call, 6 Dec (Michael asleep, to review): step 4 (PR 114) accepts a player's acknowledgement only up to 10 minutes after a message ended, so a credential cannot record itself against old messages. Refines DEC-40; in the protocol document.
-
-### CMS-15
-
-**Evidence**
-Merged 22 Nov after the round 8 fixes; CI green incl. the Linux end-to-end job
+- 7 Dec: step 3 operator API: PR 115
 
 ### CMS-18
 from: CMS-3
@@ -175,32 +166,6 @@ from: CMS-13
 **Notes**
 - 19 Nov: Needs the production sign-in service (A3), an e-mail service and a payment provider. Reverses DEC-27 (no self-serve sign-up in release 1) for a later release. See DEC-35.
 - 19 Nov: Placeholder only (Michael, 19 Nov: no clear info yet). Unknown: pricing and plans, payment provider, trial or not, what a new sign-up gets.
-
-### CMS-21
-from: CMS-15
-
-**Evidence**
-Text app check fixed in PR 34; passed in the Linux end-to-end job
-
-### CMS-22
-from: CMS-15
-
-**Evidence**
-Invite cancel focus fixed in PR 34 with a component test
-
-### CMS-23
-
-**Evidence**
-Plan, its 26 decisions (DEC-38) and the as-built record merged with the first steps
-
-### CMS-24
-from: CMS-23
-
-**Notes**
-- 22 Nov: 22 Nov: steps 1, 2, 5, 5a, 7, 8, 9 and 10 are built on branch refactor/poteto-pyramid-guardrails and reviewed; every suite and the browser suite pass locally. Not pushed, no PR, no CI run. Left: steps 3, 4, 6, 6a, 11, 12, 12a to 12c.
-
-**Evidence**
-Merged; the quality, integration and secrets jobs passed on the pull request and the browser suite passed locally on 22 Nov
 
 ### CMS-25
 from: CMS-23
