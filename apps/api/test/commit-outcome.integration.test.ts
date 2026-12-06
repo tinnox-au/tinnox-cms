@@ -439,6 +439,8 @@ const ALERT_ALREADY_LISTED = 'This address is already on the alert list.';
 const SIGN_IN_UNAVAILABLE: Answer = {
   redirect: `${PORTAL_ORIGIN}/?authError=provider_unavailable`,
 };
+/** A sign-in a server error ended: the portal's sign-in page with a notice, not a JSON 500 (CMS-40). */
+const SIGN_IN_FAILED: Answer = { redirect: `${PORTAL_ORIGIN}/?authError=server_error` };
 /** The failure row of a sign-in whose transaction a transient failure ended (step 26). */
 const MEMBER_LOCKED = ['auth.login:failure:member_locked unscoped'];
 
@@ -845,8 +847,9 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
   // that rolled back took its own row with it, so the failure is recorded on its own, with the
   // classifier's reading of the error as the reason: member_locked for the four transient
   // failures (step 26), database_error for any other error of the database, server_error for
-  // anything else. A GET that writes answers internal_error after a lost COMMIT answer (D9),
-  // and then no failure row is written: the session and its success row may both be stored.
+  // anything else. After a lost COMMIT answer no failure row is written: the session and its
+  // success row may both be stored (D9). Every failure that is not transient sends the browser to
+  // the portal's sign-in page with the server_error notice, never a JSON 500 (CMS-40).
   'GET /api/auth/callback': {
     through: 'changePreOrg',
     arrange: async () => {
@@ -887,9 +890,9 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
       'lock-timeout': SIGN_IN_UNAVAILABLE,
       deadlock: SIGN_IN_UNAVAILABLE,
       'serialization-failure': SIGN_IN_UNAVAILABLE,
-      'database-error': FAILED,
-      'backend-killed': FAILED,
-      'lost-commit-answer': FAILED,
+      'database-error': SIGN_IN_FAILED,
+      'backend-killed': SIGN_IN_FAILED,
+      'lost-commit-answer': SIGN_IN_FAILED,
     },
     auditsAfterRollback: {
       'statement-timeout': MEMBER_LOCKED,
@@ -2188,4 +2191,74 @@ describe('the desired pointer moves only to a publication the request inserted f
       ).toBe(MOVES.has(route));
     });
   }
+});
+
+describe('a sign-in that fails on the server sends the browser to the sign-in page (CMS-40)', () => {
+  // The login route stores its state with one autocommit pool.query, which the fault harness
+  // (it wraps the clients of connect()) does not see: this app's pool refuses that one
+  // statement itself, with a database error, once armed.
+  let refuseLoginState = false;
+  let refusing: TestApp;
+  const madeUp = (): Error =>
+    Object.assign(new pg.DatabaseError('a refusal the test made up', 0, 'error'), {
+      code: '23001',
+    });
+  beforeAll(async () => {
+    refusing = await startTestApp({}, 1000, {
+      identityProvider: provider,
+      logger: logs.logger,
+      wrapPool: (pool) =>
+        new Proxy(pool, {
+          get(target, key) {
+            const value: unknown = Reflect.get(target, key);
+            if (key === 'query') {
+              return (text: unknown, values?: unknown) => {
+                const sql = typeof text === 'string' ? text : '';
+                if (refuseLoginState && sql.includes('sec.login_state_put')) {
+                  refuseLoginState = false;
+                  return Promise.reject(madeUp());
+                }
+                return (target.query as (t: unknown, v?: unknown) => unknown)(text, values);
+              };
+            }
+            return typeof value === 'function'
+              ? (value as (...args: unknown[]) => unknown).bind(target)
+              : value;
+          },
+        }),
+    });
+  });
+  afterAll(async () => {
+    await refusing.close();
+  });
+
+  it('GET /api/auth/login: the login state cannot be stored, so a redirect with server_error; the session cookie is left alone', async () => {
+    const from = logs.lines.length;
+    refuseLoginState = true;
+    const response = await fetch(`${refusing.url}/api/auth/login`, {
+      redirect: 'manual',
+      headers: { cookie: `${refusing.config.sessionCookieName}=a-session-the-browser-holds` },
+    });
+    expect(refuseLoginState).toBe(false);
+    expect(response.status).toBe(303);
+    expect(response.headers.get('location')).toBe(`${PORTAL_ORIGIN}/?authError=server_error`);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(setCookie(response, refusing.config.sessionCookieName)).toBeNull();
+    expect(setCookie(response, refusing.config.loginCookieName)).toBeNull();
+    // The log names the error by its SQLSTATE, never by its text.
+    const logged = logs.lines
+      .slice(from)
+      .filter((line) => line.msg === 'sign-in ended by a server error');
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ level: 50, pgCode: '23001' });
+    expect(JSON.stringify(logged[0])).not.toContain('a refusal the test made up');
+  });
+
+  it('GET /api/auth/login: a returnTo that is not a local path still answers 400, not the sign-in page', async () => {
+    const response = await fetch(
+      `${refusing.url}/api/auth/login?returnTo=${encodeURIComponent('//evil.example/')}`,
+      { redirect: 'manual' },
+    );
+    await expectError(response, 'validation_failed');
+  });
 });

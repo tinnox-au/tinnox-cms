@@ -13,6 +13,7 @@
  *   - DATABASE_URL connects as tinnox_app and its query replaces none of createPool's start-up
  *     settings;
  *   - plain http origins are accepted only for loopback hosts;
+ *   - no URL above carries credentials (userinfo), https ones included;
  *   - portal and player must be different origins (D7);
  *   - PLAYER_DEVICE_ORIGIN, when set, is exactly http://127.0.0.1:<port> and differs from the
  *     portal, player and API origins; it is loopback http in production too, which is its purpose;
@@ -22,6 +23,7 @@
  * Extra rules when NODE_ENV=production:
  *   - no secret may be a development value (prefix "dev-") or a placeholder (SMTP_PASSWORD too);
  *   - issuer, origins and redirect URIs must be https (PLAYER_DEVICE_ORIGIN excepted);
+ *   - the sign-in callback and sign-out URLs must not name a loopback host (TR-02.2);
  *   - the development realm is refused;
  *   - an MFA evidence requirement (acr or amr) must be configured;
  *   - SMTP_HOST, when set, must be in REVIEWED_SMTP_HOSTS (DEC-13, D23 of the poteto pyramid plan).
@@ -335,6 +337,38 @@ function isLoopback(url: URL): boolean {
   return url.hostname === 'localhost' || isLoopbackAddress(url.hostname);
 }
 
+/**
+ * True for a host a production sign-in callback or sign-out URL must never name (TR-02.2): the
+ * name `localhost` and every name under it, any address in 127.0.0.0/8, ::1, and the
+ * unspecified addresses, in the spellings the WHATWG URL parser leaves. The parser has already
+ * lower-cased the name, turned IPv4 shorthands (2130706433, 0x7f.1, 127.1) into dotted quads and
+ * compressed IPv6 literals ([0:0::1] is [::1]); what is left to judge here is a trailing dot
+ * (`localhost.`), the whole 127/8 range, 0.0.0.0 and [::], and those IPv4 addresses inside IPv6
+ * (mapped, translated, compatible). Not judged: other names a resolver may send here
+ * (`localhost.localdomain`, a public name with a 127.0.0.1 record), NAT64 and 6to4 forms, and
+ * private or link-local addresses; each still needs PORTAL_ORIGIN or API_PUBLIC_ORIGIN on the same
+ * host and a certificate for it. Wider than isLoopback on purpose: that one says where
+ * development may use plain http.
+ */
+export function isLoopbackForProduction(url: URL): boolean {
+  let host = url.hostname.toLowerCase();
+  while (host.endsWith('.')) host = host.slice(0, -1);
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (host === '0.0.0.0' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host)) return true;
+  if (host.startsWith('[') && host.endsWith(']')) {
+    const v6 = host.slice(1, -1);
+    if (v6 === '::' || isLoopbackAddress(host)) return true;
+    // IPv4-mapped (::ffff:127.x.y.z, which the parser writes as ::ffff:7fxx:xxxx), the
+    // IPv4-translated form of RFC 2765 (::ffff:0:127.x.y.z, written ::ffff:0:7fxx:xxxx) and the
+    // deprecated IPv4-compatible form (::127.x.y.z, written ::7fxx:xxxx). Most stacks do not
+    // route the translated one to this machine, but none of them names a real portal either.
+    if (/^::(ffff:(0:)?)?7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(v6)) return true;
+    // 0.0.0.0 inside IPv6 in the same three forms (::ffff:0:0, ::ffff:0:0:0; ::0.0.0.0 is ::).
+    if (v6 === '::ffff:0:0' || v6 === '::ffff:0:0:0') return true;
+  }
+  return false;
+}
+
 function looksLikeDevSecret(value: string): boolean {
   const lower = value.toLowerCase();
   return (
@@ -434,14 +468,27 @@ export function loadConfig(
     ['OIDC_POST_LOGOUT_REDIRECT_URI', new URL(e.OIDC_POST_LOGOUT_REDIRECT_URI)],
   ];
   for (const [name, url] of urls) {
+    // Checked before the https test: a credential in an https URL is as wrong as in an http one.
+    if (url.username !== '' || url.password !== '') {
+      problems.push(`${name} must not contain credentials`);
+    }
     if (url.protocol === 'https:') continue;
     if (production) {
       problems.push(`${name} must use https in production`);
     } else if (!isLoopback(url)) {
       problems.push(`${name} may use http only on a loopback host (localhost, 127.0.0.1)`);
     }
-    if (url.username !== '' || url.password !== '') {
-      problems.push(`${name} must not contain credentials`);
+  }
+  // TR-02.2: the identity provider returns the browser to these two addresses. In production
+  // neither may be this machine, whatever the scheme; development and tests keep loopback.
+  if (production) {
+    for (const [name, url] of urls) {
+      if (
+        (name === 'OIDC_REDIRECT_URI' || name === 'OIDC_POST_LOGOUT_REDIRECT_URI') &&
+        isLoopbackForProduction(url)
+      ) {
+        problems.push(`${name} must not be a loopback host in production`);
+      }
     }
   }
 

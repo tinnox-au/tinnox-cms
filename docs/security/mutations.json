@@ -1828,8 +1828,8 @@
           "title": "[B3] loadConfig in production (D19)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "2153aaccd4c1b87643afe8a6cd8caceb91d4977c5019b15f61e7f2b98b83dbda"
+      "failedOn": "2026-12-06",
+      "digest": "d330ccfd834e791015b7bf5ef33adbadaef0c4a613c1fa8ff835fede4acc7551"
     },
     {
       "id": "http-origin-in-production",

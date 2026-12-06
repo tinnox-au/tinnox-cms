@@ -41,6 +41,7 @@ export const AUTH_ERROR_CODES = [
   'no_membership',
   'mfa_required',
   'reauth_failed',
+  'server_error',
 ] as const;
 export const AuthErrorCodeSchema = z.enum(AUTH_ERROR_CODES);
 export type AuthErrorCode = z.infer<typeof AuthErrorCodeSchema>;
