@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 69
+next_id: 70
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -46,6 +46,7 @@ None.
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-63 | Before any device beyond the pilot: a separate update fetcher frozen into the image, supervisor back to loopback-only (closes RES-113) | proposed | - | 5 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
+| CMS-69 | Player release file host for the test site (U4): S3 in Sydney behind CloudFront on a TINNOX hostname, upload steps, Range checked | proposed | - | 6 Dec |
 
 ## To do
 
@@ -425,3 +426,6 @@ from: CMS-59
 
 **Notes**
 - 6 Dec: 6 Dec, Michael: the test-site release key stays a key file (test only, U6); the Pi test of step 15 runs without KMS or YubiKeys. To do: confirm Sydney offers ECC_NIST_EDWARDS25519, a KMS path in the release tool's sign, an AWS role only the approved signing job can use. Roots stay CMS-64.
+
+### CMS-69
+from: CMS-59
