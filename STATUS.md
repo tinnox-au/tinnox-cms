@@ -46,7 +46,6 @@ None.
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-63 | Before any device beyond the pilot: a separate update fetcher frozen into the image, supervisor back to loopback-only (closes RES-113) | proposed | - | 5 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
-| CMS-69 | Player release file host for the test site (U4): S3 in Sydney behind CloudFront on a TINNOX hostname, upload steps, Range checked | proposed | - | 6 Dec |
 
 ## To do
 
@@ -56,6 +55,7 @@ None.
 | CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | Michael 3 Dec | - | 3 Dec |
 | CMS-66 | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | Michael 6 Dec | - | 6 Dec |
 | CMS-68 | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | Michael 6 Dec | - | 6 Dec |
+| CMS-69 | Player release file host for the test site (U4): S3 in Sydney behind CloudFront on a TINNOX hostname, upload steps, Range checked | Michael 6 Dec | - | 6 Dec |
 
 ## In progress
 
