@@ -9,7 +9,10 @@ export type Role = z.infer<typeof RoleSchema>;
 
 /**
  * Active permission keys. Reserved, not listed until a route needs one: org.rename, org.delete,
- * site.manage, support.grant (H1), and the keys of CMS-14, CMS-16 and Epic J.
+ * site.manage, support.grant (H1), and the keys of CMS-16 and Epic J. `emergency.trigger`
+ * (CMS-14) sends and clears an emergency message; Admin and Owner only (DEC-40, decision A of
+ * 6 Dec 2026). It is listed before its routes (build step 3), so the contracts, the role table
+ * and the session carry it from step 1; until then no route requires it.
  * Who holds which key: ROLE_PERMISSIONS in packages/domain/src/permissions.ts.
  */
 export const PERMISSION_KEYS = [
@@ -29,6 +32,7 @@ export const PERMISSION_KEYS = [
   'member.read',
   'member.manage',
   'alerts.manage',
+  'emergency.trigger',
 ] as const;
 export const PermissionKeySchema = z.enum(PERMISSION_KEYS);
 export type PermissionKey = z.infer<typeof PermissionKeySchema>;

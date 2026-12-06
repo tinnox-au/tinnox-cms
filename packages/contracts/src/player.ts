@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DisplayIdSchema, MediaIdSchema, PublicationIdSchema, UtcTimestampSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
+import { EmergencyHeartbeatAckSchema, EmergencyHeartbeatMessageSchema } from './emergency.ts';
 import { ManifestSchema } from './manifest.ts';
 
 /**
@@ -65,6 +66,8 @@ export const REDACTED_QUERY_PARAMS = ['sig'] as const;
 export const REDACTED_HEADERS = ['authorization', 'cookie', 'set-cookie', 'x-csrf-token'] as const;
 
 export const HEARTBEAT_SCHEMA_VERSION = 1;
+/** Version 2: emergency messages (CMS-14). The Linux device telemetry is version 3. */
+export const HEARTBEAT_SCHEMA_VERSION_V2 = 2;
 
 export const PLAYER_STATES = ['idle', 'playing', 'error'] as const;
 export const PlayerStateSchema = z.enum(PLAYER_STATES);
@@ -104,76 +107,104 @@ export const PlayerErrorSchema = z
   .strict();
 export type PlayerError = z.infer<typeof PlayerErrorSchema>;
 
+/** The fields of every heartbeat version but `schemaVersion`; not a schema of its own. */
+const heartbeatFields = z.object({
+  /**
+   * Strictly increasing per registration. The server ignores a report whose
+   * seq is not greater than the last one it stored for the same registration.
+   */
+  seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+  /** Player clock; informational only. The server records its own receive time. */
+  sentAt: UtcTimestampSchema,
+  /** Must equal the display bound to the device credential, otherwise the report is rejected. */
+  displayId: DisplayIdSchema,
+  /** Last publication fully downloaded and verified. */
+  downloadedPublicationId: PublicationIdSchema.nullable(),
+  /** Publication currently being rendered. */
+  activePublicationId: PublicationIdSchema.nullable(),
+  /** Index into the active manifest's `assets`. Null when nothing is active. */
+  activeItemIndex: z.number().int().nonnegative().max(ABSOLUTE.maxPlaylistItems).nullable(),
+  playerState: PlayerStateSchema,
+  /** Update in progress, if any. */
+  staging: z
+    .object({
+      publicationId: PublicationIdSchema,
+      phase: StagingPhaseSchema,
+      assetsDone: z.number().int().nonnegative().max(ABSOLUTE.maxPlaylistItems),
+      assetsTotal: z.number().int().nonnegative().max(ABSOLUTE.maxPlaylistItems),
+    })
+    .strict()
+    .nullable(),
+  /** Most recent problems, newest first. */
+  errors: z.array(PlayerErrorSchema).max(ABSOLUTE.maxHeartbeatErrors),
+  player: z
+    .object({
+      /** Player build identifier. */
+      version: z.string().max(40),
+      /** Result of navigator.storage.persisted(); null when the API is unavailable. */
+      storagePersisted: z.boolean().nullable(),
+      online: z.boolean(),
+    })
+    .strict(),
+});
+
+/** The checks across fields of every heartbeat version. */
+function checkHeartbeatBody(hb: z.infer<typeof heartbeatFields>, ctx: z.RefinementCtx): void {
+  if ((hb.activePublicationId === null) !== (hb.activeItemIndex === null)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['activeItemIndex'],
+      message: 'activePublicationId and activeItemIndex must both be set or both be null',
+    });
+  }
+  if (hb.playerState === 'playing' && hb.activePublicationId === null) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['playerState'],
+      message: 'playing requires an active publication',
+    });
+  }
+  if (hb.staging !== null && hb.staging.assetsDone > hb.staging.assetsTotal) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['staging', 'assetsDone'],
+      message: 'assetsDone exceeds assetsTotal',
+    });
+  }
+}
+
 /**
  * `POST /player/heartbeat`, version 1. A report from player software; it is
  * evidence of what the software believes, not proof of what a physical panel shows.
  */
 export const HeartbeatV1Schema = z
+  .object({ schemaVersion: z.literal(HEARTBEAT_SCHEMA_VERSION), ...heartbeatFields.shape })
+  .strict()
+  .superRefine(checkHeartbeatBody);
+export type HeartbeatV1 = z.infer<typeof HeartbeatV1Schema>;
+
+/**
+ * `POST /player/heartbeat`, version 2 (CMS-14): version 1 and `emergency`, the message on the
+ * screen at the moment of sending, or null. A server answers in the version it was asked in
+ * (`HeartbeatResponseV2Schema`); a server without version 2 refuses it with 400, and the player
+ * then sends version 1 until its next start (docs/player-protocol-v1.md section 8).
+ */
+export const HeartbeatV2Schema = z
   .object({
-    schemaVersion: z.literal(HEARTBEAT_SCHEMA_VERSION),
-    /**
-     * Strictly increasing per registration. The server ignores a report whose
-     * seq is not greater than the last one it stored for the same registration.
-     */
-    seq: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    /** Player clock; informational only. The server records its own receive time. */
-    sentAt: UtcTimestampSchema,
-    /** Must equal the display bound to the device credential, otherwise the report is rejected. */
-    displayId: DisplayIdSchema,
-    /** Last publication fully downloaded and verified. */
-    downloadedPublicationId: PublicationIdSchema.nullable(),
-    /** Publication currently being rendered. */
-    activePublicationId: PublicationIdSchema.nullable(),
-    /** Index into the active manifest's `assets`. Null when nothing is active. */
-    activeItemIndex: z.number().int().nonnegative().max(ABSOLUTE.maxPlaylistItems).nullable(),
-    playerState: PlayerStateSchema,
-    /** Update in progress, if any. */
-    staging: z
-      .object({
-        publicationId: PublicationIdSchema,
-        phase: StagingPhaseSchema,
-        assetsDone: z.number().int().nonnegative().max(ABSOLUTE.maxPlaylistItems),
-        assetsTotal: z.number().int().nonnegative().max(ABSOLUTE.maxPlaylistItems),
-      })
-      .strict()
-      .nullable(),
-    /** Most recent problems, newest first. */
-    errors: z.array(PlayerErrorSchema).max(ABSOLUTE.maxHeartbeatErrors),
-    player: z
-      .object({
-        /** Player build identifier. */
-        version: z.string().max(40),
-        /** Result of navigator.storage.persisted(); null when the API is unavailable. */
-        storagePersisted: z.boolean().nullable(),
-        online: z.boolean(),
-      })
-      .strict(),
+    schemaVersion: z.literal(HEARTBEAT_SCHEMA_VERSION_V2),
+    ...heartbeatFields.shape,
+    emergency: EmergencyHeartbeatAckSchema.nullable(),
   })
   .strict()
-  .superRefine((hb, ctx) => {
-    if ((hb.activePublicationId === null) !== (hb.activeItemIndex === null)) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['activeItemIndex'],
-        message: 'activePublicationId and activeItemIndex must both be set or both be null',
-      });
-    }
-    if (hb.playerState === 'playing' && hb.activePublicationId === null) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['playerState'],
-        message: 'playing requires an active publication',
-      });
-    }
-    if (hb.staging !== null && hb.staging.assetsDone > hb.staging.assetsTotal) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['staging', 'assetsDone'],
-        message: 'assetsDone exceeds assetsTotal',
-      });
-    }
-  });
-export type HeartbeatV1 = z.infer<typeof HeartbeatV1Schema>;
+  .superRefine(checkHeartbeatBody);
+export type HeartbeatV2 = z.infer<typeof HeartbeatV2Schema>;
+
+/** Any heartbeat version the contract knows. */
+export const HeartbeatSchema = z.discriminatedUnion('schemaVersion', [
+  HeartbeatV1Schema,
+  HeartbeatV2Schema,
+]);
+export type Heartbeat = z.infer<typeof HeartbeatSchema>;
 
 export const HEARTBEAT_IGNORE_REASONS = ['stale_seq'] as const;
 
@@ -189,3 +220,18 @@ export const HeartbeatResponseSchema = z
   })
   .strict();
 export type HeartbeatResponse = z.infer<typeof HeartbeatResponseSchema>;
+/** The reply to a version 1 heartbeat: the same schema under the name of its version. */
+export const HeartbeatResponseV1Schema = HeartbeatResponseSchema;
+export type HeartbeatResponseV1 = HeartbeatResponse;
+
+/**
+ * The reply to a version 2 heartbeat: the version 1 reply and `emergency`, the one message this
+ * display shows now (the highest severity, then the newest), or null. A reply that names no
+ * message, or another one, takes the old one down; the same one refreshes its countdown
+ * (stage-c-emergency.md section 4). Only ever sent to a version 2 request: a version 1 player
+ * refuses an unknown field.
+ */
+export const HeartbeatResponseV2Schema = HeartbeatResponseSchema.extend({
+  emergency: EmergencyHeartbeatMessageSchema.nullable(),
+}).strict();
+export type HeartbeatResponseV2 = z.infer<typeof HeartbeatResponseV2Schema>;

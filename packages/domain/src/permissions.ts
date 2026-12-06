@@ -23,7 +23,15 @@ const EDITOR = [
   'screen.alerts',
 ] as const;
 // alerts.manage is Admin and up: adding an outside address collects personal data (DEC-37).
-const ADMIN = [...EDITOR, 'audit.read', 'member.read', 'member.manage', 'alerts.manage'] as const;
+// emergency.trigger is Admin and up: a false "Evacuate" on every screen is the harm (CMS-14 decision A).
+const ADMIN = [
+  ...EDITOR,
+  'audit.read',
+  'member.read',
+  'member.manage',
+  'alerts.manage',
+  'emergency.trigger',
+] as const;
 
 /** The one role-to-key table (section 1.3 of docs/portal-v2/stage-c.md). Moving a key is one line here. */
 export const ROLE_PERMISSIONS: { readonly [R in Role]: readonly PermissionKey[] } = Object.freeze({

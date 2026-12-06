@@ -1721,6 +1721,25 @@
       "digest": "baedd67e0258bc66c436a726943421c798ba0ce3b6572284888c21b05c5ae85c"
     },
     {
+      "id": "editor-triggers-emergency",
+      "change": "An Editor is given the key that sends and clears emergency messages, which is Admin and up (DEC-40, decision A)",
+      "edits": [
+        {
+          "file": "packages/domain/src/permissions.ts",
+          "find": "  'screen.alerts',\n] as const;",
+          "replace": "  'screen.alerts',\n  'emergency.trigger',\n] as const;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/domain/src/permissions.test.ts",
+          "title": "[B16] gives emergency.trigger to Admin and Owner only (DEC-40, CMS-14 decision A)"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": "c6cb31aecea27bef1bf172fd33b76893fc98950868ee71ec4862d5f72ac05fcc"
+    },
+    {
       "id": "member-missing-is-forbidden",
       "change": "A member change that does not find its member answers 403, not the 404 an unknown id gets (D1): this shows the 404 is asserted; member-isolation-off takes isolation itself out",
       "edits": [
@@ -2727,8 +2746,8 @@
       "edits": [
         {
           "file": "packages/contracts/src/player.ts",
-          "find": "      .strict(),\n  })\n  .strict()\n  .superRefine(",
-          "replace": "      .strict(),\n  })\n  .superRefine("
+          "find": "  .object({ schemaVersion: z.literal(HEARTBEAT_SCHEMA_VERSION), ...heartbeatFields.shape })\n  .strict()\n",
+          "replace": "  .object({ schemaVersion: z.literal(HEARTBEAT_SCHEMA_VERSION), ...heartbeatFields.shape })\n"
         }
       ],
       "tests": [
@@ -2741,8 +2760,8 @@
           "title": "[B9.2][B14][S17] rejects reports for another display or an unknown publication, and malformed reports"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "6e6d99683bccac42362622857b2b92b7a50db9c7d3402290ac144db01d5490a7"
+      "failedOn": "2026-12-06",
+      "digest": "43e4f32524b1355b2f4e9190131a0be04dcf7d9a0badb90fbd11a570249905c4"
     },
     {
       "id": "lost-commit-as-rollback",
