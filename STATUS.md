@@ -156,6 +156,7 @@ from: CMS-1
 - 6 Dec: step 4 device API: PR 114
 - 6 Dec: Delegated call, 6 Dec (Michael asleep, to review): step 4 (PR 114) accepts a player's acknowledgement only up to 10 minutes after a message ended, so a credential cannot record itself against old messages. Refines DEC-40; in the protocol document.
 - 7 Dec: step 3 operator API: PR 115
+- 7 Dec: Delegated calls, 7 Dec (to review): step 3 (PR 115) answers a sender's repeated request with the first message, refuses another member reusing its key (409), and audits a limit refusal as denied. New residual RES-119 (no second person or fresh sign-in to send) needs Michael's acceptance.
 
 ### CMS-18
 from: CMS-3
