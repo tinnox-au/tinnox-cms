@@ -15,3 +15,5 @@ db/migrations
 docs/portal-v2/restyle-mockups/
 # local git worktrees: second copies of the repository
 .claude/worktrees
+# the player image's trust files: written by the release tool; keyset.json's signature covers its exact bytes
+infra/player-image/trust/*.json
