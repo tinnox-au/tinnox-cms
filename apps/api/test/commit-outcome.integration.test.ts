@@ -358,6 +358,19 @@ const change = (request: () => Promise<Response>, state: () => Promise<unknown>)
   state,
 });
 
+/** Sends an emergency notice to the named screens under the given Idempotency-Key. */
+const sendEmergency = (displayIds: readonly string[], key: string): Promise<Response> =>
+  owner.fetch('/api/emergency-messages', {
+    method: 'POST',
+    json: {
+      severity: 'notice',
+      content: { type: 'text', heading: 'Commit outcome notice', body: '' },
+      durationMinutes: 15,
+      target: { scope: 'screens', displayIds },
+    },
+    headers: { 'idempotency-key': key },
+  });
+
 /** A row of an operator route: one request, struck at its audit row. */
 const operator = (arrange: () => Promise<Scenario>, more: Partial<Row> = {}): Row => ({
   through: 'changeAsOperator',
@@ -835,6 +848,45 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
       () => rowOf('alert_recipient', id),
     );
   }),
+  // One Idempotency-Key for every mode, as a client's repeat has: a known rollback made no
+  // message, and after the lost COMMIT answer the repeat answers the message that was stored,
+  // sends no second one and writes no second audit row (CMS-14).
+  'POST /api/emergency-messages': operator(async () => {
+    const display = await createDisplay(owner, org, 'Emergency screen');
+    const key = randomUUID();
+    const targets = (): Promise<number> => countOf('emergency_target', 'display_id', display.id);
+    const trigger = (): Promise<Response> => sendEmergency([display.id], key);
+    return {
+      send: trigger,
+      state: targets,
+      afterUnknown: async () => {
+        const mark = await newestAuditRow();
+        const again = await trigger();
+        expect(again.status).toBe(200);
+        expect(await targets()).toBe(1);
+        expect(await auditRowsAfter(mark)).toEqual([]);
+      },
+    };
+  }),
+  // After the lost COMMIT answer the message is cleared: a repeat answers the 404 of a message
+  // that has ended, and writes nothing.
+  'POST /api/emergency-messages/:id/clear': operator(async () => {
+    const display = await createDisplay(owner, org, 'Cleared emergency screen');
+    const sent = await sendEmergency([display.id], randomUUID());
+    if (sent.status !== 201) throw new Error(`arranging failed: ${String(sent.status)}`);
+    const id = ((await sent.json()) as { message: { id: string } }).message.id;
+    const clear = (): Promise<Response> =>
+      send(owner, 'POST', `/api/emergency-messages/${id}/clear`);
+    return {
+      send: clear,
+      state: () => rowOf('emergency_message', id),
+      afterUnknown: async () => {
+        const mark = await newestAuditRow();
+        await expectError(await clear(), 'not_found');
+        expect(await auditRowsAfter(mark)).toEqual([]);
+      },
+    };
+  }),
 
   // One autocommit statement stores the login state (poolAsTx): there is no transaction whose
   // COMMIT could be lost, and the route audits nothing (login_state, D3).
@@ -1182,7 +1234,7 @@ afterAll(async () => {
 describe('the commit-outcome table has a row for every route that changes state (step 33)', () => {
   it('has a row for every state-changing route the application registers, and for no other', () => {
     const routes = registeredRoutes(t.app).filter(changesState);
-    // The API's two route tables were read: the 36 operator writes and the routes outside them.
+    // The API's two route tables were read: the 38 operator writes and the routes outside them.
     expect(routes.length).toBeGreaterThan(40);
     const missing = routes
       .filter((route) => !Object.hasOwn(TABLE, route))
@@ -1707,6 +1759,7 @@ describe('the desired pointer moves only to a publication the request inserted f
     'GET /api/auth/callback': 303,
     'POST /api/auth/logout': 200,
     'POST /api/alert-recipients/confirm': 204,
+    'POST /api/emergency-messages/:id/clear': 200,
     'POST /player/media-urls': 200,
     'POST /player/heartbeat': 200,
   };

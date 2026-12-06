@@ -253,6 +253,14 @@
       "proof": "test"
     },
     {
+      "id": "B20",
+      "title": "Emergency messages: Admin and Owner only, the organisation's own screens, an hourly limit, every attempt audited",
+      "threats": [
+        "T19"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1430,7 +1438,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:552",
+      "source": "apps/api/src/auth/permissions.ts:561",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1495,7 +1503,7 @@
       "findings": [
         "RES-34"
       ],
-      "reason": "An attempt at pairing, revocation, upload or publishing whose transaction rolled back (a 503 on a lock timeout, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
+      "reason": "An attempt at pairing, revocation, upload or publishing, or at the trigger or the clear of an emergency message (CMS-14, since 2026-12-06), whose transaction rolled back (a 503 on a lock timeout, or a 500) writes no audit row, because the row commits with the change; only sign-in writes a failure row after a rollback. AGENTS.md section 3 and control B11 say so; it changes with Michael's decision on D3's open list (SEC-1, BEH-1 and CI-3 of the group D review).",
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5; open: plan section 7 item 6",
       "acceptedOn": "2026-11-29",
@@ -1609,7 +1617,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1605",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1657",
       "controls": [
         "B2.2"
       ],
@@ -2222,7 +2230,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:258",
+      "source": "apps/api/src/auth/permissions.ts:267",
       "controls": [
         "B16"
       ],
@@ -2236,7 +2244,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:258",
+      "source": "apps/api/src/auth/permissions.ts:267",
       "controls": [
         "B16"
       ],
@@ -2600,6 +2608,23 @@
         "T18"
       ],
       "reviewBy": "2027-03-06"
+    },
+    {
+      "findings": [
+        "RES-119"
+      ],
+      "reason": "Nothing asks for a second person or a fresh sign-in before an emergency message is sent or cleared (no fresh sign-in exists for any action: SCR-24), so one taken-over Admin or Owner account can cover every screen of its organisation with a false message, up to 20 times an hour. Decision A of DEC-40 gives the key to Admins and Owners only, on the condition that the people expected to send messages are made Admins, which makes the accounts worth taking over more numerous. What limits it: text only in a fixed layout, a required expiry of at most 24 hours, the hourly limit, the audit row that names the sender, and a clear by any holder of the key. Not built yet, and part of what the design counts on: the banner every member sees (step 6) and the e-mail to the organisation's alert addresses on each trigger and clear (step 7).",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-06, decision A of DEC-40 (\"okay, deal\"): docs/portal-v2/stage-c-emergency.md section 12, with the trade stated in its section 7 (\"that trade was accepted with the decision\")",
+      "acceptedOn": "2026-12-06",
+      "source": "apps/api/src/routes/emergency.ts:17",
+      "controls": [
+        "B20"
+      ],
+      "threats": [
+        "T19"
+      ],
+      "reviewBy": "2027-03-05"
     }
   ]
 }

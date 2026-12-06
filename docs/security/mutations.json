@@ -3127,6 +3127,73 @@
       ],
       "failedOn": "2026-12-06",
       "digest": "49dd941a4c7240845eb55ecac9d83fd6b56bf854b18f2d2fba9dc1f7e3df5af0"
+    },
+    {
+      "id": "emergency-open-to-every-member",
+      "change": "Sending and clearing an emergency message need only org.read, the key every member holds, instead of emergency.trigger (Admin and Owner; DEC-40, decision A): the role guard and the re-check inside the write both read the route's row, so both let an Editor and a Viewer through",
+      "edits": [
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('emergency.trigger'), 'emergency.trigger'),",
+          "replace": "  [`POST ${ROUTES.emergencyMessages}`]: write(all('org.read'), 'emergency.trigger'),"
+        },
+        {
+          "file": "apps/api/src/auth/permissions.ts",
+          "find": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(\n    all('emergency.trigger'),\n    'emergency.clear',\n  ),",
+          "replace": "  [`POST ${ROUTES.emergencyMessageClearPattern}`]: write(all('org.read'), 'emergency.clear'),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/emergency.integration.test.ts",
+          "title": "[B20] refuses an Editor and a Viewer before any lookup, the same for every id, and records it"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": ""
+    },
+    {
+      "id": "emergency-screens-unchecked",
+      "change": "The trigger no longer checks that every screen it names is a screen of the caller's organisation that is not deleted, before the message or after its targets are written, so a request naming another organisation's screen sends a message instead of answering 404. Row-level security is left: the targets are inserted by a SELECT from display, which does not show the other organisation's screen, so the message is sent with that screen left out",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "          if (known.rows[0]?.n !== displayIds.length) throw notFound('The screen');",
+          "replace": "          void known;"
+        },
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "              if (targets.rowCount !== displayIds.length) throw notFound('The screen');",
+          "replace": "              void targets;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/emergency.integration.test.ts",
+          "title": "[B20] answers another organisation’s screen or message exactly like an id never issued, and writes nothing"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": ""
+    },
+    {
+      "id": "emergency-limit-off",
+      "change": "The hourly limit of emergency messages admits any number: the twenty-first trigger of an hour is sent, and no refusal is recorded",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/emergency.ts",
+          "find": "            max: EMERGENCY_TRIGGERS_PER_HOUR,",
+          "replace": "            max: Number.MAX_SAFE_INTEGER,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/emergency.integration.test.ts",
+          "title": "[B20] refuses the trigger after the twentieth of an hour, records the refusal, and counts by the hour"
+        }
+      ],
+      "failedOn": "2026-12-06",
+      "digest": ""
     }
   ]
 }

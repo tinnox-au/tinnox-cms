@@ -23,6 +23,7 @@ import {
   RevokePlayerResponseSchema,
   SiteListResponseSchema,
 } from './display.ts';
+import { EmergencyDetailSchema, EmergencyListResponseSchema } from './emergency.ts';
 import { ApiErrorSchema } from './errors.ts';
 import { FolderDtoSchema, FolderListResponseSchema } from './folder.ts';
 import { LayoutDtoSchema, LayoutListResponseSchema } from './layout.ts';
@@ -209,6 +210,11 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`POST ${ROUTES.alertRecipients}`]: json(AlertRecipientDtoSchema),
   [`DELETE ${ROUTES.alertRecipientPattern}`]: noContent,
   [`POST ${ROUTES.alertRecipientConfirm}`]: noContent,
+
+  [`GET ${ROUTES.emergencyMessages}`]: json(EmergencyListResponseSchema),
+  [`POST ${ROUTES.emergencyMessages}`]: json(EmergencyDetailSchema),
+  [`GET ${ROUTES.emergencyMessagePattern}`]: json(EmergencyDetailSchema),
+  [`POST ${ROUTES.emergencyMessageClearPattern}`]: json(EmergencyDetailSchema),
 
   [`POST ${ROUTES.playerPairing}`]: json(PairingCreateResponseSchema),
   [`GET ${ROUTES.playerPairingPollPattern}`]: json(PairingPollResponseSchema),

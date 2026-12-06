@@ -227,6 +227,17 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Alert address confirmation',
     icon: 'account',
   },
+  // Step 3 of CMS-14 adds the actions; step 6 (the portal) owns their final wording.
+  'emergency.trigger': {
+    done: 'Emergency message sent',
+    attempt: 'Sending an emergency message',
+    icon: 'screen',
+  },
+  'emergency.clear': {
+    done: 'Emergency message cleared',
+    attempt: 'Clearing an emergency message',
+    icon: 'screen',
+  },
   'security.csrf_rejected': {
     done: 'Security token check recorded',
     attempt: 'Request without a valid security token',
@@ -528,6 +539,8 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'auth.logout':
     case 'display.create':
     case 'display.delete':
+    case 'emergency.clear':
+    case 'emergency.trigger':
     case 'folder.create':
     case 'folder.delete':
     case 'folder.update':

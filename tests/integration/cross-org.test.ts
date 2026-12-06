@@ -58,10 +58,19 @@ describe('organisation isolation through the API', () => {
     layoutId: string;
     inviteId: string;
     recipientId: string;
+    emergencyId: string;
     player: PairedPlayer;
   }
   let a: World;
   let b: World;
+
+  /** A trigger request for the named screens: a notice of fifteen minutes. */
+  const emergencyFor = (displayIds: readonly string[]): unknown => ({
+    severity: 'notice',
+    content: { type: 'text', heading: 'Isolation notice', body: '' },
+    durationMinutes: 15,
+    target: { scope: 'screens', displayIds },
+  });
 
   async function created(response: Response): Promise<string> {
     if (response.status !== 201) throw new Error(`arranging failed: ${response.status}`);
@@ -73,7 +82,8 @@ describe('organisation isolation through the API', () => {
    * media in a folder, a playlist published and so assigned to the display, and a tag
    * of each scope put on the media item and on the display, an app, a schedule
    * with one event on the playlist and a layout with the playlist in both zones (both
-   * assigned to no display), a pending invite and an alert address waiting for confirmation.
+   * assigned to no display), a pending invite, an alert address waiting for confirmation and an
+   * active emergency message that names the display.
    */
   async function world(operator: Operator, org: TestOrg): Promise<World> {
     const display = await createDisplay(operator, org, 'Isolation display');
@@ -133,6 +143,13 @@ describe('organisation isolation through the API', () => {
         json: { email: `isolation-${org.orgId}@example.com` },
       }),
     );
+    const sent = await operator.fetch('/api/emergency-messages', {
+      method: 'POST',
+      json: emergencyFor([display.id]),
+      headers: { 'idempotency-key': randomUUID() },
+    });
+    if (sent.status !== 201) throw new Error(`arranging failed: ${sent.status}`);
+    const emergencyId = ((await sent.json()) as { message: { id: string } }).message.id;
     return {
       displayId: display.id,
       mediaId: media.id,
@@ -146,6 +163,7 @@ describe('organisation isolation through the API', () => {
       layoutId: layout.id,
       inviteId,
       recipientId,
+      emergencyId,
       player,
     };
   }
@@ -184,6 +202,7 @@ describe('organisation isolation through the API', () => {
       appId: string;
       scheduleId: string;
       layoutId: string;
+      emergencyId: string;
     }): string[] => [
       `/api/displays/${ids.displayId}`,
       `/api/displays/${ids.displayId}/status`,
@@ -195,6 +214,7 @@ describe('organisation isolation through the API', () => {
       `/api/apps/${ids.appId}`,
       `/api/schedules/${ids.scheduleId}`,
       `/api/layouts/${ids.layoutId}`,
+      `/api/emergency-messages/${ids.emergencyId}`,
     ];
     const foreign = paths(a);
     const missing = paths({
@@ -204,6 +224,7 @@ describe('organisation isolation through the API', () => {
       appId: unknown,
       scheduleId: unknown,
       layoutId: unknown,
+      emergencyId: unknown,
     });
     for (let i = 0; i < foreign.length; i += 1) {
       const real = await bob.fetch(foreign[i] ?? '');
@@ -319,6 +340,7 @@ describe('organisation isolation through the API', () => {
       '/api/members/names',
       '/api/invites',
       '/api/alert-recipients',
+      '/api/emergency-messages',
     ]) {
       const response = await bob.fetch(path);
       expect(response.status, path).toBe(200);
@@ -339,6 +361,7 @@ describe('organisation isolation through the API', () => {
         a.layoutId,
         a.inviteId,
         a.recipientId,
+        a.emergencyId,
         `isolation-${orgA.orgId}@example.com`,
         a.player.registrationId,
       ]) {
@@ -366,6 +389,10 @@ describe('organisation isolation through the API', () => {
         expect((await json<{ items: unknown[] }>(path)).items, path).toHaveLength(1);
       }
       expect((await json<{ items: unknown[] }>('/api/tags')).items).toHaveLength(2);
+      expect(await json('/api/emergency-messages')).toMatchObject({
+        active: [{ screenCount: 1 }],
+        recent: [],
+      });
       expect(await json('/api/folders')).toMatchObject({ items: [{ itemCount: 1 }] });
       expect(await json('/api/tags?scope=media')).toMatchObject({ items: [{ usageCount: 1 }] });
       expect(await json('/api/overview')).toMatchObject({
@@ -876,6 +903,7 @@ describe('organisation isolation through the API', () => {
       readonly memberId: string;
       readonly inviteId: string;
       readonly recipientId: string;
+      readonly emergencyId: string;
       readonly pairingId: string;
     }
     // A 400 says only that something in the body was refused: the details it must carry prove the
@@ -914,6 +942,7 @@ describe('organisation isolation through the API', () => {
       memberId: orgA.membershipId,
       inviteId: a.inviteId,
       recipientId: a.recipientId,
+      emergencyId: a.emergencyId,
       pairingId: claimedByA.pairingId,
     };
     const unknown = Object.fromEntries(
@@ -926,7 +955,8 @@ describe('organisation isolation through the API', () => {
       caller.fetch(path, {
         method,
         ...(json === undefined ? {} : { json }),
-        ...(method === 'POST' && (path === '/api/push' || path.endsWith('/publish'))
+        ...(method === 'POST' &&
+        (path === '/api/push' || path === '/api/emergency-messages' || path.endsWith('/publish'))
           ? { headers: { 'idempotency-key': randomUUID() } }
           : {}),
       });
@@ -1249,6 +1279,30 @@ describe('organisation isolation through the API', () => {
       'DELETE /api/alert-recipients/:id': probes(
         notFound((x) => as('DELETE', `/api/alert-recipients/${x.recipientId}`)),
       ),
+      'GET /api/emergency-messages': none(LIST),
+      // A new key each time, so the screen is what decides the answer; nothing is sent.
+      'POST /api/emergency-messages': probes(
+        notFound(
+          (x) => as('POST', '/api/emergency-messages', emergencyFor([x.displayId])),
+          NOT_FOUND('The screen'),
+        ),
+        notFound(
+          (x) => as('POST', '/api/emergency-messages', emergencyFor([b.displayId, x.displayId])),
+          NOT_FOUND('The screen'),
+        ),
+      ),
+      'GET /api/emergency-messages/:id': probes(
+        notFound(
+          (x) => as('GET', `/api/emergency-messages/${x.emergencyId}`),
+          NOT_FOUND('The emergency message'),
+        ),
+      ),
+      'POST /api/emergency-messages/:id/clear': probes(
+        notFound(
+          (x) => as('POST', `/api/emergency-messages/${x.emergencyId}/clear`),
+          NOT_FOUND('The emergency message'),
+        ),
+      ),
 
       'GET /healthz': none(NO_ORG),
       'GET /readyz': none(NO_ORG),
@@ -1494,6 +1548,11 @@ describe('organisation isolation through the API', () => {
     expect((await fetch(`${t.url}/player/manifest`, { headers: a.player.headers })).status).toBe(
       200,
     );
+    // B's clear of A's message cleared nothing, and none of B's triggers reached A.
+    expect(await (await alice.fetch('/api/emergency-messages')).json()).toMatchObject({
+      active: [{ id: a.emergencyId, status: 'active' }],
+      recent: [],
+    });
     let pairing: unknown;
     await asMigratorIn(orgA.orgId, async (client) => {
       // Pairing sessions are read before the organisation is known, by sec.* only.
@@ -1542,33 +1601,20 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
-    // No route writes the emergency tables yet (0020 is step 2 of CMS-14): one message in each
-    // organisation with a target and an acknowledgement, written as the migrator. Steps 3 and 4
-    // replace this with the trigger route and a version 2 heartbeat.
+    // Each organisation's world has a message with a target, sent through the trigger route. No
+    // route writes an acknowledgement yet (the version 2 heartbeat is step 4 of CMS-14), so that
+    // row is written as the migrator; step 4 replaces it with a version 2 heartbeat.
     for (const [org, world] of [
       [orgA, a],
       [orgB, b],
     ] as const) {
-      await asMigratorIn(org.orgId, async (migrator) => {
-        const sent = await migrator.query<{ id: string }>(
-          `INSERT INTO emergency_message
-             (org_id, severity, heading, body, scope, created_by, expires_at, idempotency_key)
-           SELECT m.org_id, 'notice', 'Cross-org', '', 'screens', m.id,
-                  now() + interval '1 hour', 'cross-org-' || m.org_id::text
-           FROM membership m WHERE m.org_id = $1::uuid ORDER BY m.created_at LIMIT 1
-           ON CONFLICT (org_id, idempotency_key) DO UPDATE SET heading = EXCLUDED.heading
-           RETURNING id`,
-          [org.orgId],
-        );
-        const emergencyId = sent.rows[0]?.id;
-        for (const table of ['emergency_target', 'emergency_delivery']) {
-          await migrator.query(
-            `INSERT INTO ${table} (emergency_id, display_id, org_id) VALUES ($1, $2, $3)
-             ON CONFLICT (emergency_id, display_id) DO NOTHING`,
-            [emergencyId, world.displayId, org.orgId],
-          );
-        }
-      });
+      await asMigratorIn(org.orgId, (migrator) =>
+        migrator.query(
+          `INSERT INTO emergency_delivery (emergency_id, display_id, org_id) VALUES ($1, $2, $3)
+           ON CONFLICT (emergency_id, display_id) DO NOTHING`,
+          [world.emergencyId, world.displayId, org.orgId],
+        ),
+      );
     }
     const client = await appClient('asks the database what the runtime role can read');
     try {

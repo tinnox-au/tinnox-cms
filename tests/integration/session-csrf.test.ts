@@ -160,8 +160,23 @@ async function rowOfEachKind(
     await createPlaylist(owner, `${prefix} main loop`),
     await createPlaylist(owner, `${prefix} band loop`),
   ];
+  const displayId = (await createDisplay(owner, org)).id;
+  // An active emergency message for the screen (CMS-14): the trigger answers the message with
+  // its screens, and needs an Idempotency-Key.
+  const sent = await owner.fetch('/api/emergency-messages', {
+    method: 'POST',
+    json: {
+      severity: 'notice',
+      content: { type: 'text', heading: `${prefix} notice`, body: '' },
+      durationMinutes: 15,
+      target: { scope: 'screens', displayIds: [displayId] },
+    },
+    headers: { 'idempotency-key': randomUUID() },
+  });
+  if (sent.status !== 201) throw new Error(`arranging an emergency message: ${sent.status}`);
   return {
-    displays: (await createDisplay(owner, org)).id,
+    displays: displayId,
+    'emergency-messages': ((await sent.json()) as { message: { id: string } }).message.id,
     media: (await readyImage(t, owner)).id,
     apps: (await createApp(owner, CLOCK, `${prefix} clock`)).id,
     schedules: (await createSchedule(owner, `${prefix} hours`, main)).id,
@@ -241,7 +256,7 @@ describe('operator session, CSRF and origin checks', () => {
     const other = await signIn(t, org);
     const unknown = randomUUID();
     const routes = operatorRoutes();
-    // Sign-out, the 36 operator writes and the 27 operator reads, at least.
+    // Sign-out, the 38 operator writes and the 29 operator reads, at least.
     expect(routes.length).toBeGreaterThan(60);
     const wrong: string[] = [];
     for (const route of routes) {

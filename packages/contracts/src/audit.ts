@@ -69,6 +69,8 @@ export const AUDIT_ACTIONS = [
   'alert_recipient.add',
   'alert_recipient.remove',
   'alert_recipient.confirm',
+  'emergency.trigger',
+  'emergency.clear',
   'security.csrf_rejected',
   'security.permission_denied',
 ] as const;
@@ -642,6 +644,39 @@ export interface AuditEventShapes {
     readonly objectType: 'alert_recipient';
     readonly detail: null;
   };
+  /**
+   * Emergency messages (CMS-14; docs/portal-v2/stage-c-emergency.md section 7). Both actions are
+   * in the class "every attempt, whatever its result" (D3). Never the heading or the body: the
+   * text is in the `emergency_message` row the event names.
+   * - success: the severity, the scope, the number of screens it targets at the trigger (for
+   *   `all`, the organisation's screens that are not deleted) and the expiry.
+   * - refused by the hourly limit: `{ reason: 'rate_limited' }` and no object id, because no
+   *   message row was made; written as the value of its own change, as a refused publish
+   *   (`auditRejectedPublication`).
+   * A role refusal stays `security.permission_denied`; an unknown screen or message is a 404
+   * with no row.
+   */
+  'emergency.trigger': {
+    readonly actorType: 'operator';
+    readonly objectType: 'emergency_message';
+    /** Null when the trigger was refused before a message row existed. */
+    readonly objectId: string | null;
+    readonly detail:
+      | {
+          readonly severity: EmergencySeverity;
+          readonly scope: EmergencyScope;
+          readonly screens: number;
+          /** UTC timestamp, the message's `expires_at`. */
+          readonly expiresAt: string;
+        }
+      | { readonly reason: 'rate_limited' };
+  };
+  /** No detail (null, as every action with none), only the message it names. */
+  'emergency.clear': {
+    readonly actorType: 'operator';
+    readonly objectType: 'emergency_message';
+    readonly detail: null;
+  };
   'security.csrf_rejected': {
     readonly actorType: 'operator';
     readonly objectType: null;
@@ -666,57 +701,6 @@ export interface AuditEventShapes {
     };
   };
 }
-
-/**
- * The audit actions of emergency messages (CMS-14; stage-c-emergency.md section 7), defined
- * before their writer. They are not in AUDIT_ACTIONS yet, because an action there needs a writer
- * and a case in tests/integration/audit-failure.test.ts (D3): build step 3, which writes them,
- * spreads this list into AUDIT_ACTIONS and these shapes into AuditEventShapes, and adds the
- * category `emergency` to AUDIT_CATEGORIES (a test holds it equal to the actions' categories) and
- * to ACTIVITY_CATEGORIES (every
- * member sees who sent a message, section 3). Both actions are in the class "every attempt,
- * whatever its result" from step 3 on (D3 changes there).
- *
- * Never the heading or the body: the text is in the `emergency_message` row the event names.
- * - `emergency.trigger` success: the severity, the scope, the number of screens it targets at
- *   the trigger (for `all`, the organisation's screens that are not deleted) and the expiry.
- * - `emergency.trigger` refused by the hourly limit: `{ reason: 'rate_limited' }` and no object
- *   id, because no message row was made; written as the value of its own change, as a refused
- *   publish (`auditRejectedPublication`).
- * - `emergency.clear`: no detail (null, as every action with none), only the message it names.
- * A role refusal stays `security.permission_denied`; an unknown screen or message is a 404 with
- * no row.
- */
-export const EMERGENCY_AUDIT_ACTIONS = ['emergency.trigger', 'emergency.clear'] as const;
-export type EmergencyAuditAction = (typeof EMERGENCY_AUDIT_ACTIONS)[number];
-
-export interface EmergencyAuditEventShapes {
-  'emergency.trigger': {
-    readonly actorType: 'operator';
-    readonly objectType: 'emergency_message';
-    /** Null when the trigger was refused before a message row existed. */
-    readonly objectId: string | null;
-    readonly detail:
-      | {
-          readonly severity: EmergencySeverity;
-          readonly scope: EmergencyScope;
-          readonly screens: number;
-          /** UTC timestamp, the message's `expires_at`. */
-          readonly expiresAt: string;
-        }
-      | { readonly reason: 'rate_limited' };
-  };
-  'emergency.clear': {
-    readonly actorType: 'operator';
-    readonly objectType: 'emergency_message';
-    readonly detail: null;
-  };
-}
-type EmergencyShaped<A extends keyof EmergencyAuditEventShapes> = A;
-type EmergencyListed<A extends EmergencyAuditAction> = A;
-/** The pending actions and their shapes are the same list, as for AUDIT_ACTIONS below. */
-export type ShapedEmergencyAuditAction = EmergencyShaped<EmergencyAuditAction>;
-export type ListedEmergencyAuditShape = EmergencyListed<keyof EmergencyAuditEventShapes>;
 
 type Shaped<A extends keyof AuditEventShapes> = A;
 type Listed<A extends AuditAction> = A;
@@ -794,6 +778,7 @@ export const AUDIT_CATEGORIES = [
   'invite',
   'membership',
   'alert_recipient',
+  'emergency',
   'security',
 ] as const;
 export const AuditCategorySchema = z.enum(AUDIT_CATEGORIES);
