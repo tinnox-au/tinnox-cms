@@ -110,6 +110,8 @@ export const ACTIVITY_CATEGORIES: readonly AuditCategory[] = Object.freeze([
   'schedule',
   'layout',
   'publication',
+  // Every member sees that an emergency message went out and who sent it (CMS-14 design, 6).
+  'emergency',
 ] as const);
 
 /** Every category with the full log (audit.read), else the activity categories. */

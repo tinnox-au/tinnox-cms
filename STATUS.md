@@ -154,6 +154,7 @@ from: CMS-1
 - 7 Dec: Delegated calls, to review: a sender's repeated request returns the first message; another member reusing its key gets 409; a limit refusal is audited as denied (step 3).
 - 7 Dec: Delegated calls, to review: e-mail times are in UTC; no e-mail on expiry (step 7).
 - 7 Dec: Needs Michael: accept residual RES-119 (no second person or fresh sign-in to send).
+- 7 Dec: 7 Dec: also merged: step 5 player (113), step 6 portal (116). Step 7 e-mail (117) green, taking main in. Step 8 end-to-end with measured delay started.
 
 ### CMS-18
 from: CMS-3
