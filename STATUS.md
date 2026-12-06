@@ -62,11 +62,12 @@ None.
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
-| CMS-67 | Server side of Linux player updates: pointer route, staff pinning, rollback alert (U7, U10) | Michael 6 Dec | - | 6 Dec |
 
 ## In review
 
-None.
+| Id | Card | Agreed | PR | Since |
+|---|---|---|---|---|
+| CMS-67 | Server side of Linux player updates: pointer route, staff pinning, rollback alert (U7, U10) | Michael 6 Dec | #102 | 6 Dec |
 
 ## Done, last 14 days
 
