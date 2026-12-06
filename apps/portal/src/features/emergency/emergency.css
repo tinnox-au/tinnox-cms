@@ -1,0 +1,180 @@
+/*
+ * Emergency messages (docs/portal-v2/stage-c-emergency.md, section 10): the banner across the
+ * portal, the panel's preview, the confirmation's facts and the status page. Tokens only; class
+ * prefix `tx-emergency`. A severity is always its word and its shape as well as its colour.
+ */
+
+/* ---------- The banner, above every page's header ---------- */
+
+.tx-emergency-banner {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3) var(--s-6) 0;
+}
+
+/* ---------- Severity: shape and word, in the tone's colour ---------- */
+
+.tx-emergency-severity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  font-weight: 600;
+}
+
+.tx-emergency-severity--danger {
+  color: var(--danger);
+}
+
+.tx-emergency-severity--warn {
+  color: var(--warn);
+}
+
+.tx-emergency-severity--info {
+  color: var(--accent);
+}
+
+/* ---------- The preview: a likeness of the screen, text only ---------- */
+
+.tx-emergency-preview {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+}
+
+.tx-emergency-preview__screen {
+  display: grid;
+  align-content: center;
+  gap: var(--s-2);
+  min-block-size: 160px;
+  padding: var(--s-5);
+  border: 2px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.tx-emergency-preview__screen--danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.tx-emergency-preview__screen--warn {
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.tx-emergency-preview__screen--info {
+  border-color: var(--accent);
+}
+
+.tx-emergency-preview__word {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  font-weight: 600;
+}
+
+.tx-emergency-preview__heading {
+  font: 600 24px/30px var(--font-head);
+}
+
+.tx-emergency-preview__body {
+  font-size: 17px;
+  line-height: 24px;
+  white-space: pre-line;
+}
+
+.tx-emergency-preview__empty {
+  opacity: 0.7;
+}
+
+/* ---------- The panel and its confirmation ---------- */
+
+.tx-emergency-target {
+  display: grid;
+  gap: var(--s-2);
+  margin-block-start: var(--s-2);
+  border-radius: var(--r-sm);
+}
+
+.tx-emergency-target:focus-visible {
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.tx-emergency-confirm__title {
+  font: 600 19px/26px var(--font-head);
+}
+
+.tx-emergency-confirm__title:focus-visible {
+  border-radius: var(--r-xs);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.tx-emergency-facts {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+}
+
+.tx-emergency-facts dt {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tx-emergency-facts dd {
+  margin: 0;
+}
+
+/* ---------- The status page ---------- */
+
+.tx-emergency-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+
+.tx-emergency-detail__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-3);
+  font: 600 21px/28px var(--font-head);
+}
+
+.tx-emergency-detail__title:focus-visible {
+  border-radius: var(--r-xs);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.tx-emergency-detail__summary {
+  font-weight: 600;
+}
+
+.tx-emergency-section-title {
+  font: 600 21px/28px var(--font-head);
+}
+
+.tx-emergency-status {
+  display: grid;
+  gap: 2px;
+}
+
+.tx-emergency-recent__message {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+@media (max-width: 559px) {
+  .tx-emergency-banner {
+    padding-inline: var(--s-4);
+  }
+}

@@ -17,6 +17,7 @@ import {
   LayoutDashboard,
   LayoutTemplate,
   ListVideo,
+  Megaphone,
   Monitor,
   ScrollText,
   Settings,
@@ -116,6 +117,13 @@ export const ACCOUNT_NAV: readonly NavLinkItem[] = [
     permission: 'member.read',
   },
   { kind: 'link', id: 'account-audit', label: 'Audit log', to: '/audit', icon: ScrollText },
+  {
+    kind: 'link',
+    id: 'account-emergency',
+    label: 'Emergency messages',
+    to: '/emergency',
+    icon: Megaphone,
+  },
 ];
 
 /** Every sidebar link, groups flattened, in reading order. */

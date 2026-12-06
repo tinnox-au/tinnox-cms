@@ -109,6 +109,7 @@ import { DeleteScreensDialog } from './DeleteScreensDialog.tsx';
 import { ScreenFrame } from './ScreenFrame.tsx';
 import { AssignFailureNotice, PartialNotice, type AssignFailure } from './ScreenNotices.tsx';
 import { ScreenRowMenu } from './ScreenRowMenu.tsx';
+import { SendEmergencyButton } from '../../emergency/parts.tsx';
 import './screensList.css';
 import { useScreensData } from './useScreensData.ts';
 
@@ -793,19 +794,22 @@ export function ScreensList() {
         </span>
       }
       actions={
-        canSetup ? (
-          <ButtonLink
-            variant="secondary"
-            to="/screens/new"
-            icon={Plus}
-            className="tx-screens-add"
-            title="Add screen"
-            data-testid="screens-add"
-          >
-            {/* Under 1100 px only the icon shows; the name stays for assistive technology. */}
-            <span className="tx-screens-add__label">Add screen</span>
-          </ButtonLink>
-        ) : undefined
+        <>
+          <SendEmergencyButton />
+          {canSetup && (
+            <ButtonLink
+              variant="secondary"
+              to="/screens/new"
+              icon={Plus}
+              className="tx-screens-add"
+              title="Add screen"
+              data-testid="screens-add"
+            >
+              {/* Under 1100 px only the icon shows; the name stays for assistive technology. */}
+              <span className="tx-screens-add__label">Add screen</span>
+            </ButtonLink>
+          )}
+        </>
       }
     >
       <div className="tx-stack tx-screens">

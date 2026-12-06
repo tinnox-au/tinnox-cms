@@ -371,6 +371,7 @@ const OBJECT_TYPE_LABELS: Readonly<Record<string, string>> = {
   invite: 'Invite',
   route: 'Request',
   session: 'Session',
+  emergency_message: 'Emergency message',
 };
 
 /** The kind of object an event is about, as an operator reads it; null when it has none. */

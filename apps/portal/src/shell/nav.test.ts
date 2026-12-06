@@ -47,19 +47,22 @@ describe('navigation data', () => {
     expect(sidebarLinks().find((link) => link.to === '/layouts')?.planned).toBeUndefined();
   });
 
-  it('lists the account menu as Settings, Users, Audit log', () => {
+  it('lists the account menu as Settings, Users, Audit log, Emergency messages', () => {
     expect(ACCOUNT_NAV.map((item) => [item.label, item.to])).toEqual([
       ['Settings', '/settings'],
       ['Users', '/users'],
       ['Audit log', '/audit'],
+      ['Emergency messages', '/emergency'],
     ]);
+    // Every member sees the messages that are up (org.read, CMS-14).
+    expect(ACCOUNT_NAV.find((item) => item.to === '/emergency')?.permission).toBeUndefined();
     const users = ACCOUNT_NAV.find((item) => item.to === '/users');
     // Built in stage C: only members whose role reads people see it.
     expect(users?.planned).toBeUndefined();
     expect(users?.permission).toBe('member.read');
     expect(
       ACCOUNT_NAV.filter((item) => item.to !== '/users').map((item) => item.permission),
-    ).toEqual([undefined, undefined]);
+    ).toEqual([undefined, undefined, undefined]);
   });
 
   it('gives every link a unique id and a route without a trailing slash', () => {

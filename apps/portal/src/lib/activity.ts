@@ -14,11 +14,15 @@ import {
   ASSIGNMENT_KEYS,
   AUDIT_ACTIONS,
   auditCategoryOf,
+  EMERGENCY_AUDIT_ACTIONS,
+  EMERGENCY_SEVERITY_LABELS,
   type AssignmentKey,
   type AuditAction,
   type AuditActorType,
   type AuditEventDto,
   type AuditResult,
+  type EmergencyAuditAction,
+  type EmergencySeverity,
   type MemberNameDto,
 } from '@tinnox/contracts';
 import { CONTENT_KIND_LABEL, type ContentKind } from './assignedContent.ts';
@@ -83,7 +87,27 @@ interface Wording {
   readonly icon: ActivityIcon;
 }
 
-const WORDING: { readonly [K in AuditAction]: Wording } = {
+/**
+ * The emergency message actions (CMS-14), worded before their writer: the contracts list them in
+ * EMERGENCY_AUDIT_ACTIONS until build step 3 spreads them into AUDIT_ACTIONS. `describeActivity`
+ * reads them first, so WORDING below leaves them out and needs no change at that step. Never the
+ * heading or the body: the audit row holds none (stage-c-emergency.md section 7). "Sent", not
+ * "shown": the row records the trigger, not what a screen did.
+ */
+const EMERGENCY_WORDING: { readonly [K in EmergencyAuditAction]: Wording } = {
+  'emergency.trigger': {
+    done: 'Emergency message sent',
+    attempt: 'Sending an emergency message',
+    icon: 'security',
+  },
+  'emergency.clear': {
+    done: 'Emergency message cleared',
+    attempt: 'Clearing an emergency message',
+    icon: 'security',
+  },
+};
+
+const WORDING: { readonly [K in Exclude<AuditAction, EmergencyAuditAction>]: Wording } = {
   'auth.login': { done: 'Person signed in', attempt: 'Sign-in', icon: 'account' },
   'auth.logout': { done: 'Person signed out', attempt: 'Sign-out', icon: 'account' },
   'display.create': { done: 'Screen added', attempt: 'Adding a screen', icon: 'screen' },
@@ -264,6 +288,7 @@ const CATEGORY_ICONS: { readonly [category: string]: ActivityIcon } = {
   invite: 'account',
   membership: 'account',
   alert_recipient: 'account',
+  emergency: 'security',
   security: 'security',
 };
 
@@ -287,6 +312,7 @@ const CATEGORY_LABELS: { readonly [category: string]: string } = {
   invite: 'Invites',
   membership: 'People',
   alert_recipient: 'Alert addresses',
+  emergency: 'Emergency messages',
   security: 'Security',
 };
 
@@ -299,6 +325,49 @@ const OBJECT_KIND_OF_TYPE: { readonly [objectType: string]: ActivityObjectKind }
   tag: 'tag',
   folder: 'folder',
 };
+
+function isEmergencyAction(action: string): action is EmergencyAuditAction {
+  return (EMERGENCY_AUDIT_ACTIONS as readonly string[]).includes(action);
+}
+
+const isSeverity = (value: unknown): value is EmergencySeverity =>
+  typeof value === 'string' && Object.hasOwn(EMERGENCY_SEVERITY_LABELS, value);
+
+/**
+ * The words of an emergency message event: the severity, and to how many screens from the
+ * closed detail of `emergency.trigger` ("Emergency message sent (Warning) to all screens (12)").
+ * A trigger refused by the hourly limit carries `{ reason: 'rate_limited' }`, shown as its code.
+ */
+function describeEmergency(
+  event: AuditEventDto,
+  action: EmergencyAuditAction,
+  reasonCodes: readonly string[],
+): ActivityDescription {
+  const wording = EMERGENCY_WORDING[action];
+  let done = wording.done;
+  if (action === 'emergency.trigger') {
+    const severity = detailValue(event, 'severity');
+    const screens = detailValue(event, 'screens');
+    const count =
+      typeof screens === 'number' && Number.isInteger(screens) && screens >= 0
+        ? `${String(screens)} ${screens === 1 ? 'screen' : 'screens'}`
+        : null;
+    const scope = detailValue(event, 'scope');
+    if (isSeverity(severity)) done += ` (${EMERGENCY_SEVERITY_LABELS[severity]})`;
+    if (scope === 'all') done += count === null ? ' to all screens' : ` to all screens (${count})`;
+    else if (count !== null) done += ` to ${count}`;
+  }
+  return {
+    text: event.result === 'success' ? done : `${wording.attempt}${resultSuffix(event.result)}`,
+    subject: null,
+    related: null,
+    relatedLabel: null,
+    icon: wording.icon,
+    known: true,
+    removesSubject: false,
+    reasonCodes,
+  };
+}
 
 function isKnownAction(action: string): action is AuditAction {
   return (AUDIT_ACTIONS as readonly string[]).includes(action);
@@ -405,6 +474,7 @@ function assignmentFields(event: AuditEventDto): readonly AssignmentKey[] | null
  */
 export function describeActivity(event: AuditEventDto): ActivityDescription {
   const reasonCodes = reasonCodesOf(event);
+  if (isEmergencyAction(event.action)) return describeEmergency(event, event.action, reasonCodes);
   if (!isKnownAction(event.action)) {
     return {
       text: fallbackText(event),

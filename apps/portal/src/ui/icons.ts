@@ -80,6 +80,7 @@ export {
   ListVideo,
   ListX,
   Lock,
+  Megaphone,
   Monitor,
   MonitorCheck,
   MonitorOff,
@@ -106,6 +107,7 @@ export {
   CircleQuestionMark,
   CircleX,
   Info,
+  OctagonExclamationPoint,
   Sparkles,
   TriangleExclamationPoint,
 } from 'lucide-react';

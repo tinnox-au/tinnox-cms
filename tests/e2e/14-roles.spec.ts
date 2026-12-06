@@ -539,6 +539,9 @@ test('[B16] the Owner demotes the Editor while their playlist is open: the next 
   // is to be the Editor's next request. Failed polls only leave the plan as it was.
   const plan = `${PORTAL_URL}/api/push`;
   await editorPage.route(plan, (route) => route.abort());
+  // The emergency banner's poll (every 15 s, CMS-14) likewise.
+  const messages = `${PORTAL_URL}/api/emergency-messages`;
+  await editorPage.route(messages, (route) => route.abort());
 
   // A demotion ends every session the person has.
   await changeRole(page, EDITOR, 'viewer');
@@ -557,6 +560,7 @@ test('[B16] the Owner demotes the Editor while their playlist is open: the next 
     editorPage.getByRole('heading', { level: 1, name: 'Sign in to TINNOX CMS' }),
   ).toBeVisible();
   await editorPage.unroute(plan);
+  await editorPage.unroute(messages);
 
   // Signing in again asks for the password and a fresh one-time code, and returns to the
   // playlist, which now opens read-only.
@@ -598,6 +602,9 @@ test('[B16] the Owner signs the Editor out everywhere: their next request ends a
   // As in the demotion: the next request is to be the Editor's own click, not the plan poll.
   const plan = `${PORTAL_URL}/api/push`;
   await editorPage.route(plan, (route) => route.abort());
+  // The emergency banner's poll (every 15 s, CMS-14) likewise.
+  const messages = `${PORTAL_URL}/api/emergency-messages`;
+  await editorPage.route(messages, (route) => route.abort());
 
   await signOutEverywhere(page, EDITOR);
   const cutOffSeen = Date.now();
@@ -607,6 +614,7 @@ test('[B16] the Owner signs the Editor out everywhere: their next request ends a
     .click();
   await expect(editorPage.getByText(SESSION_ENDED)).toBeVisible();
   await editorPage.unroute(plan);
+  await editorPage.unroute(messages);
 
   // Keycloak's session is alive, yet it shows the password form, then asks for a code.
   await reauthenticateAfterCutOff(editorPage, cutOffSeen);
