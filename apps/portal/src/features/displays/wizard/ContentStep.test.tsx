@@ -1,0 +1,156 @@
+import type { DisplayDto, PlaylistSummaryDto, SiteDto } from '@tinnox/contracts';
+import { createMemoryRouter, RouterProvider, useParams } from 'react-router-dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { heldReads, type HeldReads } from '../../../hooks/heldReads.test-support.ts';
+import { wizardPath } from '../../../lib/screenWizard.ts';
+import { WithSession } from '../../../session/session.test-support.tsx';
+import type { EditorPageProps } from '../../../shell/EditorPage.tsx';
+import { ToastProvider } from '../../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
+import { DisplayWizardPage } from '../DisplayWizardPage.tsx';
+
+const { getDisplay, listSites, listPlaylists } = vi.hoisted(() => ({
+  getDisplay: vi.fn<(id: string) => Promise<DisplayDto>>(),
+  listSites: vi.fn<() => Promise<SiteDto[]>>(),
+  listPlaylists: vi.fn<(signal?: AbortSignal) => Promise<PlaylistSummaryDto[]>>(),
+}));
+vi.mock('../../../api/index.ts', () => ({ api: { getDisplay, listSites, listPlaylists } }));
+vi.mock('../../../shell/EditorPage.tsx', () => ({
+  EditorPage: ({ title, children }: EditorPageProps) => (
+    <>
+      <h1>{title}</h1>
+      <main>{children}</main>
+    </>
+  ),
+}));
+
+const T = '2026-12-06T03:00:00.000Z';
+const DISPLAY: DisplayDto = {
+  id: '00000000-0000-4000-8000-000000000001',
+  siteId: '00000000-0000-4000-8000-000000000900',
+  name: 'Lobby',
+  description: null,
+  canvas: { width: 1920, height: 1080 },
+  contentRect: null,
+  defaultFit: 'contain',
+  rotation: 0,
+  workingHours: null,
+  alertOfflineMinutes: 30,
+  alertBackOnline: true,
+  route: 'browser',
+  player: null,
+  tagIds: [],
+  assignedPlaylist: null,
+  assignedSchedule: null,
+  assignedLayout: null,
+  createdAt: T,
+  updatedAt: T,
+};
+const PLAYLIST: PlaylistSummaryDto = {
+  id: '00000000-0000-4000-8000-000000000007',
+  name: 'Foyer loop',
+  description: null,
+  itemCount: 1,
+  totalDurationMs: 8_000,
+  kinds: ['image'],
+  previewMediaIds: [],
+  assignedDisplayCount: 0,
+  createdAt: T,
+  updatedAt: T,
+};
+
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
+function ScreenPage() {
+  return <p data-testid="landed">Screen page {useParams().id}</p>;
+}
+
+let playlists: HeldReads<PlaylistSummaryDto[]>;
+
+/** Opens the wizard's content step for a screen with nothing assigned; the playlists are held. */
+async function openContentStep() {
+  playlists = heldReads<PlaylistSummaryDto[]>();
+  getDisplay.mockResolvedValue(DISPLAY);
+  listSites.mockResolvedValue([]);
+  listPlaylists.mockImplementation((signal) => playlists.read(signal));
+  const router = createMemoryRouter(
+    [
+      { path: '/screens/new', element: <DisplayWizardPage /> },
+      { path: '/screens/:id', element: <ScreenPage /> },
+    ],
+    { initialEntries: [wizardPath(DISPLAY.id, 'content')] },
+  );
+  const screen = await render(
+    <WithSession role="owner">
+      <ToastProvider>
+        <PushContext value={PUSH}>
+          <RouterProvider router={router} />
+        </PushContext>
+      </ToastProvider>
+    </WithSession>,
+  );
+  await expect.element(screen.getByRole('heading', { name: 'Choose content' })).toBeVisible();
+  return screen;
+}
+
+/** Answers the one read of the playlists the step has out (StrictMode cancels the first). */
+function answerPlaylists(value: PlaylistSummaryDto[]) {
+  const live = playlists.live();
+  expect(live).toHaveLength(1);
+  live[0]?.answer(value);
+}
+
+afterEach(() => {
+  vi.resetAllMocks();
+});
+
+// The browser journey's B5 (tests/e2e/01-journey.spec.ts, `finishWizardWithNoPlaylists` in
+// tests/e2e/support/portal.ts) leaves the wizard from this step in an organisation with no
+// playlist. "Skip and finish" exists only until the playlists are read; the settled step offers
+// "Finish" under "No playlists yet". These tests pin that, so the helper waits for the settled
+// state instead of racing the read.
+describe('ContentStep: the footer while the playlists load and once they are read', () => {
+  it('offers "Skip and finish" while loading, then "Finish" under "No playlists yet" for none', async () => {
+    const screen = await openContentStep();
+    const skipFinish = screen.getByTestId('screen-wizard-skip-finish');
+    const finish = screen.getByTestId('screen-wizard-finish');
+    const empty = screen.getByRole('heading', { name: 'No playlists yet' });
+
+    await expect.element(screen.getByText('Loading playlists')).toBeInTheDocument();
+    await expect.element(skipFinish).toBeVisible();
+    await expect.element(finish).not.toBeInTheDocument();
+    await expect.element(empty).not.toBeInTheDocument();
+
+    answerPlaylists([]);
+
+    await expect.element(empty).toBeVisible();
+    await expect.element(finish).toBeVisible();
+    await expect.element(skipFinish).not.toBeInTheDocument();
+
+    await finish.click();
+    await expect
+      .element(screen.getByTestId('landed'))
+      .toHaveTextContent(`Screen page ${DISPLAY.id}`);
+  });
+
+  it('keeps "Skip and finish", with no "Finish", once a playlist is listed', async () => {
+    const screen = await openContentStep();
+    answerPlaylists([PLAYLIST]);
+
+    await expect.element(screen.getByTestId('screen-wizard-playlist-option')).toBeVisible();
+    await expect.element(screen.getByTestId('screen-wizard-skip-finish')).toBeVisible();
+    await expect.element(screen.getByTestId('screen-wizard-finish')).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByRole('heading', { name: 'No playlists yet' }))
+      .not.toBeInTheDocument();
+  });
+});

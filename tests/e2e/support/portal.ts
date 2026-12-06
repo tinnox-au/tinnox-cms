@@ -99,10 +99,24 @@ export async function pairInWizard(page: Page, code: string): Promise<void> {
   await expect(page.getByText('Code accepted', { exact: true })).toBeVisible();
 }
 
-/** Leaves the wizard from the pairing step without choosing content; lands on the screen page. */
-export async function finishWizardWithoutContent(page: Page, screenId: string): Promise<void> {
+/**
+ * Leaves the wizard from the pairing step without choosing content, in an organisation that has
+ * no playlist yet; lands on the screen page. The content step reads the playlists first: while
+ * they load its footer offers "Skip and finish", and once none came back it shows "No playlists
+ * yet" and offers "Finish" instead (ContentStep.tsx, pinned by its component test). So this waits
+ * for the read to settle on that empty state before it presses Finish; pressing "Skip and finish"
+ * raced the read and timed out whenever the list came back first (B5, December 2026). Fails with a
+ * message if the step settles on anything else (playlists listed, or a failed read).
+ */
+export async function finishWizardWithNoPlaylists(page: Page, screenId: string): Promise<void> {
   await page.getByTestId('screen-wizard-pair-next').click();
-  await page.getByTestId('screen-wizard-skip-finish').click();
+  await expect(page.getByRole('heading', { level: 2, name: 'Choose content' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Loading playlists' })).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { level: 3, name: 'No playlists yet' }),
+    'the content step should settle on "No playlists yet": this helper assumes an organisation with no playlist',
+  ).toBeVisible();
+  await page.getByTestId('screen-wizard-finish').click();
   await page.waitForURL(new RegExp(`/screens/${screenId}(\\?.*)?$`));
 }
 

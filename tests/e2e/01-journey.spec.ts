@@ -22,7 +22,7 @@ import {
   createScreenInWizard,
   cspViolations,
   expectNoWebStorage,
-  finishWizardWithoutContent,
+  finishWizardWithNoPlaylists,
   mediaRow,
   mediaStatus,
   openScreenPage,
@@ -253,8 +253,9 @@ test('[B5] player shows a pairing code; the operator claims it; the player regis
   expect(view.summary).toBe('nothing_published');
   expect(view.registrationId).toBe(registration?.registrationId);
 
-  // The wizard can be left without content; the screen's page shows the paired player.
-  await finishWizardWithoutContent(operator.page, displayId);
+  // The wizard can be left without content (the organisation has no playlist yet); the screen's
+  // page shows the paired player.
+  await finishWizardWithNoPlaylists(operator.page, displayId);
   await expect(operator.page.getByTestId('status-headline')).toHaveAttribute(
     'data-summary',
     'nothing_published',
