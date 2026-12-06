@@ -60,8 +60,10 @@ Resources:
   #
   # A published file is never overwritten: a fix is a new sequence, and a key set a new
   # version (the tool refuses a version that is not the held one plus 1). Both are held by
-  # the publish tool, which refuses other bytes at a path it has published, and by uploading
-  # with `--no-overwrite`. The one file that may change is a release.json signed again
+  # the publish tool, which refuses other bytes at a path it has published (the README has
+  # it publish into an empty directory that holds the bucket's copy of the same paths), by
+  # uploading with `--no-overwrite`, and by comparing the bucket with the directory
+  # afterwards. Nothing in the bucket itself refuses an overwrite. The one file that may change is a release.json signed again
   # after a key rotation (design 3.2): its manifest (line 2) stays the same byte for byte
   # and only the signatures (line 1) change, so the release and its hash do not. That one
   # upload is made on its own and followed by a CloudFront invalidation of its path (README).
@@ -76,9 +78,12 @@ Resources:
   # The files are public by design (U4): a device fetches them with no token, and the host
   # is not trusted (every file is checked against its signed manifest on the device). The
   # bucket itself stays private: only this distribution reads it.
+  #
+  # Kept when the stack is deleted, with every version; removed when the stack's own
+  # creation is rolled back, so a failed first creation leaves no empty bucket behind.
   ReleaseBucket:
     Type: AWS::S3::Bucket
-    DeletionPolicy: Retain
+    DeletionPolicy: RetainExceptOnCreate
     UpdateReplacePolicy: Retain
     Properties:
       BucketEncryption:
@@ -117,7 +122,7 @@ Resources:
   # The price of ListBucket is that a request for the bucket's root would be answered with
   # a listing of every key. The function NoListing below refuses that before it reaches the
   # bucket. A listing needs the root path (no query string is forwarded), and no key of the
-  # layout ends in a slash.
+  # layout ends in a slash or has a segment that starts with a dot.
   ReleaseBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -163,21 +168,24 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
-  # Answers 404 for any path that ends in a slash, the root among them, so the ListBucket
-  # above never gives out a listing. CloudFront Functions: 2 million invocations a month
-  # are in CloudFront's always-free tier.
+  # Answers 404, before the bucket is asked, for any path that ends in a slash (the root
+  # among them), so the ListBucket above never gives out a listing; and for any path with a
+  # segment that starts with a dot (`/.`, `/..`, `/x/..`, a stray `.DS_Store`). No path the
+  # device builds has either: its segments start with a letter, a digit, `_` or `-`
+  # (SEGMENT in apps/player-supervisor/src/update/http.ts). CloudFront Functions: 2 million
+  # invocations a month are in CloudFront's always-free tier.
   NoListing:
     Type: AWS::CloudFront::Function
     Properties:
       Name: !Sub 'tinnox-cms-${EnvironmentName}-release-files-no-listing'
       AutoPublish: true
       FunctionConfig:
-        Comment: No bucket listing; a path that ends in a slash is not a file
+        Comment: No bucket listing; a path ending in a slash or with a dot segment is not a file
         Runtime: cloudfront-js-2.0
       FunctionCode: |
         function handler(event) {
           var uri = event.request.uri;
-          if (uri.length === 0 || uri.charAt(uri.length - 1) === '/') {
+          if (uri.length === 0 || uri.charAt(uri.length - 1) === '/' || uri.indexOf('/.') !== -1) {
             return { statusCode: 404, statusDescription: 'Not Found' };
           }
           return event.request;

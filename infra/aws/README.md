@@ -72,7 +72,12 @@ out and 10 million requests a month, 2 million function invocations; read on 6 D
 64 MiB, so a thousand device updates a month fit many times over. Past the free terabyte,
 transfer out from Australian edges is US$0.114 a GB. S3 storage in Sydney is about US$0.025
 a GB-month, so a hundred releases, earlier versions included, are cents; so are the bucket
-requests CloudFront makes on a cache miss.
+requests CloudFront makes on a cache miss. The spend is not capped: the host is public and
+needs no token, so anyone can download a 64 MiB release over and over (the free terabyte
+is about 16,000 of them), and past it every GB is billed. The budget of `account.yml` only
+e-mails. A cap would be an AWS WAF web ACL on the distribution with a rate-based rule per
+address (about US$6 a month and a charge per million requests); it is not built
+(section 7).
 
 They are separate stacks because they live and die separately. The user pool must never
 be deleted with a server; the database may have to be removed again (section 5); the
@@ -166,13 +171,15 @@ because its `Range` and its hash count the file's own bytes). A missing file ans
 not 403: CloudFront may list the bucket for that reason. The device takes a 404 or 410 for
 a release's own `release.json` at the end of a trial as a definite "not held here", which
 fails the trial, and a 403 as saying nothing, which only defers it (design 13.1); a host
-that answered 403 for every missing file would blur the two. A request for the root, or
-any path ending in `/`, gets 404 from a CloudFront function, so the bucket is never
-listed. The price class is `PriceClass_All`, the only one with edge locations in
+that answered 403 for every missing file would blur the two. A request for the root, any
+path ending in `/` and any path with a segment that starts with a dot (`/..`, a stray
+`.DS_Store`) gets 404 from a CloudFront function, so the bucket is never listed. Error
+answers are kept at the edge for about 10 seconds. The price class is `PriceClass_All`, the only one with edge locations in
 Australia. The template's comments give each reason in full.
 
-**Files never change.** The publish tool refuses other bytes at a path it has published,
-and the upload below skips any path that exists. A fix is a new sequence; a key set is a
+**Files never change.** The publish tool refuses other bytes at a path the bucket holds,
+the upload below skips any path that exists, and a read-back shows the bucket holds what
+was published. Nothing in the bucket itself refuses an overwrite. A fix is a new sequence; a key set is a
 new version (the tool refuses a gap). The one file that may be replaced is a `release.json`
 signed again after a key rotation, whose manifest line stays the same: upload it on its own
 and invalidate its path (step 4). So the edge may keep files as long as it likes (a day,
@@ -194,9 +201,13 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
    `tinnox-cms-test-release-files`. It creates no IAM resource, so no `--capabilities`:
 
    ```bash
-   aws cloudformation create-stack --stack-name tinnox-cms-test-release-files --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-release-files.yml --disable-rollback --tags Key=project,Value=tinnox-cms Key=environment,Value=test --parameters ParameterKey=CertificateArn,ParameterValue=arn:aws:acm:us-east-1:…:certificate/…
+   aws cloudformation create-stack --stack-name tinnox-cms-test-release-files --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-release-files.yml --tags Key=project,Value=tinnox-cms Key=environment,Value=test --parameters ParameterKey=CertificateArn,ParameterValue=arn:aws:acm:us-east-1:…:certificate/…
    ```
 
+   Unlike the other stacks, this one is created without `--disable-rollback`: a failed
+   first creation is rolled back, which also removes the new, empty bucket
+   (`RetainExceptOnCreate`), and the stack's events still name the cause. A failed stack
+   kept with `--disable-rollback` and then deleted would leave an empty bucket each time.
    `EnvironmentName` (`test`) and `HostName` (`player-releases.test.tinnox-one.com.au`)
    keep their defaults. The distribution takes some minutes. Then turn on termination
    protection, and read the outputs: `BucketName`, `DistributionDomainName`,
@@ -205,48 +216,71 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
    `player-releases.test.tinnox-one.com.au` to the `DistributionDomainName` output
    (`d….cloudfront.net`). Until it resolves the host name answers nothing.
 4. **Publishing a release or a key set**, from a machine with the checkout, the signed
-   files and the AWS CLI, in a directory kept for this environment's files:
+   files and the AWS CLI. First check that `aws s3 cp help` lists `--no-overwrite` (a
+   recent AWS CLI version 2; CloudShell's copy is unverified). If it does not, update the
+   CLI: there is no upload without it. Each publish starts from a new, empty directory:
 
    ```bash
-   aws s3 sync s3://<BucketName>/ <dir>/
-   npm run player-release -- publish --base <dir> --tree <signed tree> [--keyset <key set file>]
-   aws s3 cp <dir>/ s3://<BucketName>/ --recursive --no-overwrite
+   b=<BucketName>; p=player-device-linux; n=<sequence>; v=<key set version>
+   d=$(mktemp -d); c=$(mktemp -d)
+   aws s3 cp "s3://$b/$p/$n/" "$d/$p/$n/" --recursive
+   aws s3 cp "s3://$b/$p/" "$d/$p/" --recursive --exclude '*' --include "keyset-$v"
+   npm run player-release -- publish --base "$d" --tree <signed tree> [--keyset <key set file>]
+   aws s3 cp "$d/$p/$n/" "s3://$b/$p/$n/" --recursive --no-overwrite --exclude '.*' --exclude '*/.*'
+   aws s3 cp "$d/$p/keyset-$v" "s3://$b/$p/keyset-$v" --no-overwrite
+   aws s3 cp "s3://$b/$p/$n/" "$c/$n/" --recursive && diff -r "$d/$p/$n" "$c/$n"
+   aws s3 cp "s3://$b/$p/keyset-$v" - | cmp - "$d/$p/keyset-$v"
    ```
 
-   The first line copies what is published into `<dir>` (it only downloads; it deletes
-   nothing), so the publish tool compares against the bucket and refuses a sequence or a
-   key set version published before with other bytes. `--no-overwrite` then uploads only
-   paths the bucket does not hold. Never `--delete`, in either direction, and never
-   `aws s3 sync` towards the bucket: it overwrites a file whose size or time differs. The
-   upload's order is not fixed, so name a release to devices only after the command has
-   ended. `--no-overwrite` needs a recent AWS CLI version 2 (`aws s3 cp help` lists it;
-   CloudShell's copy is unverified); without it, upload only the new paths, the release's
-   directory `<dir>/<product>/<sequence>/` and any new `keyset-<n>`, with
-   `aws s3 cp … --recursive`.
-   A `release.json` signed again after a key rotation (`publish` replaces it in `<dir>`
-   when its manifest line is the same) is uploaded on its own, then its cached copy is
-   dropped:
+   The lines with `$n` are for a release, the lines with `$v` for a key set; leave out
+   the ones that do not apply. The first two copy the bucket's own copy of exactly the
+   paths this publish writes into the empty directory (nothing, if they are new), so the
+   publish tool compares against the bucket and refuses a sequence or a key set version
+   that is published with other bytes. The uploads send only that release's directory and
+   that key set, skip any path the bucket holds (`--no-overwrite`), and never send a dot
+   file (a `.DS_Store`, or a temporary file the tool left when it was stopped). The last
+   two read the bucket back and must print nothing; anything they name was not uploaded.
+   Never `--delete`, and never `aws s3 sync` towards the bucket: it overwrites a file whose
+   size or time differs. The upload's order is not fixed, so name a release to devices
+   only after the commands have ended. A device that asked for a path before it existed
+   may see the 404 for about 10 seconds more (CloudFront keeps error answers that long by
+   default).
+
+   A `release.json` signed again after a key rotation is the one file the check names on
+   purpose: `publish` replaces it in `$d` when its manifest line is the same as the
+   bucket's, and `--no-overwrite` leaves the bucket's. Upload it on its own, then drop the
+   cached copy, and run the check again:
 
    ```bash
-   aws s3 cp <dir>/<product>/<sequence>/release.json s3://<BucketName>/<product>/<sequence>/release.json
-   aws cloudfront create-invalidation --distribution-id <DistributionId> --paths /<product>/<sequence>/release.json
+   aws s3 cp "$d/$p/$n/release.json" "s3://$b/$p/$n/release.json"
+   aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/$p/$n/release.json"
    ```
 
-5. **Checks**, after the first release is published (the product is
-   `player-device-linux`; `<sha256>` is the name of one of the release's files):
+5. **Checks**, after the first release is published (`<sha256>` is the name of one of the
+   release's files):
 
    ```bash
-   curl -sSI https://player-releases.test.tinnox-one.com.au/player-device-linux/<sequence>/release.json
-   curl -sS -o /dev/null -D - -H 'Range: bytes=0-99' https://player-releases.test.tinnox-one.com.au/player-device-linux/<sequence>/<sha256>
-   curl -sSI https://player-releases.test.tinnox-one.com.au/player-device-linux/999999/release.json
-   curl -sSI https://player-releases.test.tinnox-one.com.au/
-   curl -sSI http://player-releases.test.tinnox-one.com.au/player-device-linux/<sequence>/release.json
-   curl -sSI https://<BucketName>.s3.ap-southeast-2.amazonaws.com/player-device-linux/<sequence>/release.json
+   h=https://player-releases.test.tinnox-one.com.au
+   curl -sSI "$h/$p/$n/release.json"
+   curl -sS -o /dev/null -D - -H 'Range: bytes=0-99' "$h/$p/$n/<sha256>"
+   curl -sSI "http://player-releases.test.tinnox-one.com.au/$p/$n/release.json"
+   curl -sSI "https://$b.s3.ap-southeast-2.amazonaws.com/$p/$n/release.json"
+   for path in "/$p/999999/release.json" / // /%2F '/?list-type=2' /. /.. "/$p/.." "/$p/$n/.."; do
+     curl -sS --path-as-is -o /dev/null -w "%{http_code} $path\n" "$h$path"
+   done
    ```
 
-   Expected, in order: 200 with no `content-encoding`; 206 with
-   `content-range: bytes 0-99/<the file's size>`; 404; 404 (not a listing); 403 (http
-   refused); 403 (the bucket is not public). Range answers are unverified until this runs.
+   Expected: 200 with no `content-encoding`; 206 with
+   `content-range: bytes 0-99/<the file's size>`; 403 (http refused); 403 (the bucket is
+   not public); and 404 for every path of the loop (a listing would be a 200). Range
+   answers, and what CloudFront and S3 make of the dot paths, are unverified until this
+   runs.
+6. **The host name in the builds.** The `FileHost` output
+   (`https://player-releases.test.tinnox-one.com.au`) is the file host to give every build
+   for this environment: `--file-host` of `npm run player-release -- build`,
+   `TINNOX_FILE_HOST` of a bench image build, and the variable `PLAYER_IMAGE_FILE_HOST` of
+   the GitHub deployment environment `player-image-release`, which a tag's image build
+   reads (`infra/player-image/README.md` 19.1).
 
 ## 4. Before the first release, and what a release does
 
@@ -493,8 +527,9 @@ What stays behind on purpose, and keeps costing until removed by hand:
   (four once the stack is updated: `api`, `web`, `media-worker`, `release`);
 - for the release file host: the bucket, with every version of every file. Deleting the
   stack removes the distribution, so every device whose releases name the host name can
-  no longer update or repair until the name answers again; remove the CNAME and the
-  certificate's validation record afterwards.
+  no longer update or repair until the name answers again. Remove the CNAME of the host
+  name before the stack, so it never points at a distribution that is gone, and the
+  certificate's validation record and the certificate after it.
 
 ## 7. Limits of what these templates protect
 
@@ -525,6 +560,10 @@ What stays behind on purpose, and keeps costing until removed by hand:
   locations everywhere may hold a copy (`PriceClass_All`; there is no Australia-only
   class), which is fine for public software and would not be for customer data (DEC-13).
   No access logs are kept.
+- The release file host's spend is not capped. Anyone may download its files as often as
+  they like, with no token, and every GB past CloudFront's free terabyte is billed; the
+  budget warning only e-mails. A WAF rate-based rule would cap it and is not built;
+  whether the test site needs one is Michael's call.
 
 ## 8. Not in these templates
 
@@ -568,8 +607,10 @@ What stays behind on purpose, and keeps costing until removed by hand:
   seen: that the region policy allows ACM in us-east-1 and the CloudFront function; that
   the origin access control with `s3:ListBucket` gives 404 for a missing file; that
   CloudFront answers `Range` with 206 and the right `Content-Range`, and HEAD; that the
-  function's 404 covers the root; and `--no-overwrite` in CloudShell's AWS CLI. The
-  checks of step 5 of "The release file host" (section 3) show all but the first.
+  function's 404 covers the root and the dot paths; and `--no-overwrite` in CloudShell's
+  AWS CLI, whether it reports a skipped file and whether it sends a file's bytes before
+  S3 refuses them. The checks of steps 4 and 5 of "The release file host" (section 3)
+  show all but the first.
 - What the server looks like from inside: nobody has opened a session on it yet. The
   set-up checks the mount, Docker and Compose before it reports success, and it did.
 - That a metadata hop limit of 1 keeps containers from the server's credentials.
