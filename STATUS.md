@@ -68,7 +68,6 @@ None.
 |---|---|---|---|---|
 | CMS-67 | Server side of Linux player updates: pointer route, staff pinning, rollback alert (U7, U10) | Michael 6 Dec | #102 | 6 Dec |
 | CMS-29 | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | Michael 6 Dec | #107 | 6 Dec |
-| CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | Michael 6 Dec | #108 | 6 Dec |
 
 ## Done, last 14 days
 
@@ -77,6 +76,7 @@ None.
 | CMS-69 | 6 Dec | Test file host live: https://player-releases.test.tinnox-one.com.au (S3 Sydney + CloudFront), release 2 and key set 1 published, Range 206 checked | #104 |
 | CMS-66 | 6 Dec | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | #105 |
 | CMS-65 | 6 Dec | Nightly e2e failures fixed: QR caption no longer drawn over the code (FCU-02, #99); pairing journey helper no longer races the playlist read (B5) | #100 |
+| CMS-40 | 6 Dec | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | #108 |
 | CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
 | CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
 | CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
@@ -301,6 +301,9 @@ from: CMS-37
 
 ### CMS-40
 from: CMS-32
+
+**Evidence**
+PR 108 merged with all CI green, End-to-end included; sign-in routes redirect to the sign-in page with a fixed server_error code
 
 ### CMS-41
 
