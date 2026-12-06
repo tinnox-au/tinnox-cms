@@ -684,8 +684,8 @@
           "title": "[S16] requires a well-formed device credential on every credentialed route"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "bbccf6e356122c2891e2970e044a53035bbe38b6ca0823136d26c25807386820"
+      "failedOn": "2026-12-06",
+      "digest": "4e7a3c07c90e5c66d28525cc8e87fd18d2272d89d6df6253ffbdbf4895fb5048"
     },
     {
       "id": "claim-rate-limit-raised",
