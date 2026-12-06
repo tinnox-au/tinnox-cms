@@ -146,18 +146,14 @@ from: CMS-1
 ### CMS-14
 
 **Notes**
-- 6 Dec: Design written (docs/portal-v2/stage-c-emergency.md, PROPOSED), PR 110, not merged; seven decisions A to G wait for Michael (section 12); build has not started
-- 6 Dec: Michael, 6 Dec: decision A is option b (Admin and Owner only); B to G as recommended: text only, expiry required with a 24 hour maximum, heartbeat reply now and push with CMS-38, shows outside working hours, no stored message on restart, no staff trigger. Build started.
-- 6 Dec: Design decided by Michael 6 Dec (DEC-40): Admins and Owners send; heartbeat version 2; PR 110 updated, not merged; build not started
-- 6 Dec: step 1 contracts: PR 111
-- 6 Dec: Design merged (PR 110, DEC-40 decided). Step 1 contracts in PR 111; steps 2 (migration) and 5 (player) started from its branch.
-- 6 Dec: step 2 migration: PR 112
-- 6 Dec: step 5 player: PR 113
-- 6 Dec: step 4 device API: PR 114
-- 6 Dec: Delegated call, 6 Dec (Michael asleep, to review): step 4 (PR 114) accepts a player's acknowledgement only up to 10 minutes after a message ended, so a credential cannot record itself against old messages. Refines DEC-40; in the protocol document.
-- 7 Dec: step 3 operator API: PR 115
-- 7 Dec: Delegated calls, 7 Dec (to review): step 3 (PR 115) answers a sender's repeated request with the first message, refuses another member reusing its key (409), and audits a limit refusal as denied. New residual RES-119 (no second person or fresh sign-in to send) needs Michael's acceptance.
-- 7 Dec: step 6 portal: PR 116
+- 6 Dec: Michael decided the design (DEC-40, docs/portal-v2/stage-c-emergency.md): A is option b, Admin and Owner only; B to G as recommended.
+- 6 Dec: B to G: text only, expiry required (24 hour maximum), heartbeat reply now and push with CMS-38, shows outside working hours, no stored message on restart, no staff trigger.
+- 7 Dec: Merged: design (PR 110), step 1 contracts (111), step 2 migration (112), step 4 device API (114), step 3 operator API (115).
+- 7 Dec: Open: step 5 player (113), step 6 portal (116), step 7 e-mail (117). Step 8 end-to-end not started.
+- 7 Dec: Delegated call, to review: an acknowledgement is accepted only up to 10 minutes after a message ended (step 4).
+- 7 Dec: Delegated calls, to review: a sender's repeated request returns the first message; another member reusing its key gets 409; a limit refusal is audited as denied (step 3).
+- 7 Dec: Delegated calls, to review: e-mail times are in UTC; no e-mail on expiry (step 7).
+- 7 Dec: Needs Michael: accept residual RES-119 (no second person or fresh sign-in to send).
 
 ### CMS-18
 from: CMS-3
