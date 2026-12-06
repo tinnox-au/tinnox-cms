@@ -68,7 +68,6 @@ None.
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-67 | Server side of Linux player updates: pointer route, staff pinning, rollback alert (U7, U10) | Michael 6 Dec | #102 | 6 Dec |
-| CMS-66 | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | Michael 6 Dec | #105 | 6 Dec |
 | CMS-29 | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | Michael 6 Dec | #107 | 6 Dec |
 | CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | Michael 6 Dec | #108 | 6 Dec |
 
@@ -76,6 +75,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-66 | 6 Dec | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | #105 |
 | CMS-65 | 6 Dec | Nightly e2e failures fixed: QR caption no longer drawn over the code (FCU-02, #99); pairing journey helper no longer races the playlist read (B5) | #100 |
 | CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
 | CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
@@ -419,6 +419,9 @@ from: CMS-45
 
 ### CMS-66
 from: CMS-37
+
+**Evidence**
+PR 105 merged with all CI green; guard unit tests pass; the guard has not yet run inside a real Deploy
 
 ### CMS-67
 from: CMS-42
