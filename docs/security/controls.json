@@ -765,9 +765,9 @@
       "findings": [
         "SCR-27"
       ],
-      "reason": "tinnox_definer has a script-only cross-organisation read of invite names and work e-mail addresses and UPDATE (status) on member_invite, used by provision-member only; invited_by is granted and no definer query reads it, and UPDATE on login_state and on pairing_claim_failure is granted (0001) and used by nothing. A migration that revokes the three, with their lines in packages/db/test/catalogue/grants.json and the invited_by pin of packages/db/test/migration-0013.integration.test.ts, is proposed to Michael and not given a step (adoption plan section 6, \"Not given a step\", added 2026-11-23).",
+      "reason": "tinnox_definer has a script-only cross-organisation read of invite names and work e-mail addresses and UPDATE (status) on member_invite, used by provision-member only. The three grants it held that nothing used (SELECT (invited_by) on member_invite, UPDATE on login_state and on pairing_claim_failure) were revoked by migration 0019 (CMS-29, agreed by Michael on 2026-12-06).",
       "owner": "Michael",
-      "acceptedBy": "the stage C review (a known residual); open: plan section 7 item 4",
+      "acceptedBy": "the stage C review (a known residual)",
       "acceptedOn": "2026-11-20",
       "source": "docs/reviews/2026-11-20-stage-c-review/README.md:71",
       "controls": [

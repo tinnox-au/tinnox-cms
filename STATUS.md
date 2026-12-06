@@ -63,9 +63,7 @@ None.
 
 ## In review
 
-| Id | Card | Agreed | PR | Since |
-|---|---|---|---|---|
-| CMS-29 | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | Michael 6 Dec | #107 | 6 Dec |
+None.
 
 ## Done, last 14 days
 
@@ -78,6 +76,7 @@ None.
 | CMS-65 | 6 Dec | Nightly e2e failures fixed: QR caption no longer drawn over the code (FCU-02, #99); pairing journey helper no longer races the playlist read (B5) | #100 |
 | CMS-48 | 6 Dec | Release gate applied 6 Dec: player-image-release (owner reviews, no admin bypass, tags only), tag rulesets, immutable releases, variables set | #109 |
 | CMS-40 | 6 Dec | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | #108 |
+| CMS-29 | 6 Dec | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | #107 |
 | CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
 | CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
 | CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
@@ -155,6 +154,9 @@ from: CMS-1
 - 6 Dec: Design written (docs/portal-v2/stage-c-emergency.md, PROPOSED), PR 110, not merged; seven decisions A to G wait for Michael (section 12); build has not started
 - 6 Dec: Michael, 6 Dec: decision A is option b (Admin and Owner only); B to G as recommended: text only, expiry required with a 24 hour maximum, heartbeat reply now and push with CMS-38, shows outside working hours, no stored message on restart, no staff trigger. Build started.
 - 6 Dec: Design decided by Michael 6 Dec (DEC-40): Admins and Owners send; heartbeat version 2; PR 110 updated, not merged; build not started
+- 6 Dec: step 1 contracts: PR 111
+- 6 Dec: Design merged (PR 110, DEC-40 decided). Step 1 contracts in PR 111; steps 2 (migration) and 5 (player) started from its branch.
+- 6 Dec: step 2 migration: PR 112
 
 ### CMS-15
 
@@ -224,6 +226,9 @@ Merged; CI green on the pull request; every suite and the browser suite passed l
 
 ### CMS-29
 from: CMS-28
+
+**Evidence**
+PR 107 merged after PR 102; all CI green including the full quality job and End-to-end; migration 0019 with its upgrade test
 
 ### CMS-30
 from: CMS-28

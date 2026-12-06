@@ -243,8 +243,8 @@
         "why": "sec.heartbeat_log_purge deletes history older than the retention in every organisation; received_at is the only column it reads."
       },
       "table public.login_state": {
-        "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE"],
-        "why": "sec.login_state_put deletes expired rows and inserts one; sec.login_state_take deletes one and returns it (its WHERE and RETURNING need SELECT). tinnox_app has no rights on the table. UPDATE is granted (0001) and no function or script uses it: a line to drop in a new migration (SCR-27)."
+        "privileges": ["DELETE", "INSERT", "SELECT"],
+        "why": "sec.login_state_put deletes expired rows and inserts one; sec.login_state_take deletes one and returns it (its WHERE and RETURNING need SELECT). tinnox_app has no rights on the table. UPDATE, granted by 0001 and used by nothing, was revoked by 0019 (SCR-27, CMS-29)."
       },
       "table public.media": {
         "privileges": ["SELECT (created_at)", "SELECT (id)", "SELECT (org_id)", "SELECT (status)"],
@@ -256,14 +256,13 @@
           "SELECT (email)",
           "SELECT (expires_at)",
           "SELECT (id)",
-          "SELECT (invited_by)",
           "SELECT (name)",
           "SELECT (org_id)",
           "SELECT (role)",
           "SELECT (status)",
           "UPDATE (status)"
         ],
-        "why": "Script only, no sec.* function reads it (AG-1.19): under SET LOCAL ROLE tinnox_definer, provision-member pending expires old invites (UPDATE (status)) and lists the pending ones of every organisation, and provision-member fulfil finds an invite's organisation. invited_by is granted (0013) and no definer statement reads it: a line to drop in a new migration (SCR-27)."
+        "why": "Script only, no sec.* function reads it (AG-1.19): under SET LOCAL ROLE tinnox_definer, provision-member pending expires old invites (UPDATE (status)) and lists the pending ones of every organisation, and provision-member fulfil finds an invite's organisation. Its SELECT of invited_by (0013), which no definer statement read, was revoked by 0019 (SCR-27, CMS-29)."
       },
       "table public.membership": {
         "privileges": ["SELECT", "UPDATE (first_signed_in_at)", "UPDATE (sessions_valid_after)"],
@@ -274,8 +273,8 @@
         "why": "sec.membership_by_oidc_sub and sec.session_by_id_hash return the organisation's name, sec.display_alert_orgs lists every id for the alert check, provision-member pending prints the organisation of each invite, and the player-update tool's display commands (scripts/lib/player-update.ts) print the name of the display's organisation."
       },
       "table public.pairing_claim_failure": {
-        "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE"],
-        "why": "sec.pairing_claim counts, records and purges an operator's wrong codes. tinnox_app has no rights on the table. UPDATE is granted (0001) and no function or script uses it: a line to drop in a new migration (SCR-27)."
+        "privileges": ["DELETE", "INSERT", "SELECT"],
+        "why": "sec.pairing_claim counts, records and purges an operator's wrong codes; it locks no failure row. tinnox_app has no rights on the table. UPDATE, granted by 0001 and used by nothing, was revoked by 0019 (SCR-27, CMS-29)."
       },
       "table public.pairing_session": {
         "privileges": ["DELETE", "INSERT", "SELECT", "UPDATE"],
