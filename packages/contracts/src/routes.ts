@@ -127,6 +127,18 @@ export const ROUTES = Object.freeze({
   /** POST `{ token }`: public, the confirmation link's page calls it. A fixed path beside `:id`. */
   alertRecipientConfirm: '/api/alert-recipients/confirm',
 
+  /**
+   * GET: every active emergency message and the most recent ended ones (org.read). POST: send
+   * one (emergency.trigger; needs `Idempotency-Key`). CMS-14, DEC-40.
+   */
+  emergencyMessages: '/api/emergency-messages',
+  /** GET: one message with its per-screen status (org.read). */
+  emergencyMessagePattern: '/api/emergency-messages/:id',
+  emergencyMessage: (id: string) => `/api/emergency-messages/${enc(id)}`,
+  /** POST: clear an active message (emergency.trigger); 404 once it has ended. */
+  emergencyMessageClearPattern: '/api/emergency-messages/:id/clear',
+  emergencyMessageClear: (id: string) => `/api/emergency-messages/${enc(id)}/clear`,
+
   playerPairing: '/player/pairing',
   playerPairingPollPattern: '/player/pairing/:id',
   playerPairingPoll: (id: string) => `/player/pairing/${enc(id)}`,

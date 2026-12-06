@@ -8,8 +8,8 @@ import type { Role } from '@tinnox/contracts';
 
 /**
  * Every route of the operator API, as registered (`:id` is a UUID): the 51 of portal v2, the
- * 8 people routes of stage C (CMS-13), the 3 alert address routes (CMS-15) and the screen
- * delete (CMS-41). session-csrf.test.ts fails when the application serves an operator route
+ * 8 people routes of stage C (CMS-13), the 3 alert address routes (CMS-15), the screen
+ * delete (CMS-41) and the 4 emergency message routes (CMS-14). session-csrf.test.ts fails when the application serves an operator route
  * that is not listed here, so a new route cannot skip the role checks unnoticed; it probes the
  * session, CSRF and Origin checks of every route from the application's own inventory.
  */
@@ -77,6 +77,10 @@ export const OPERATOR_ROUTE_PATTERNS: readonly (readonly [string, string])[] = [
   ['GET', '/api/alert-recipients'],
   ['POST', '/api/alert-recipients'],
   ['DELETE', '/api/alert-recipients/:id'],
+  ['GET', '/api/emergency-messages'],
+  ['POST', '/api/emergency-messages'],
+  ['GET', '/api/emergency-messages/:id'],
+  ['POST', '/api/emergency-messages/:id/clear'],
 ];
 
 /** The people, invite and alert address routes an Editor may not use. */
@@ -93,6 +97,12 @@ const MEMBER_MANAGEMENT = new Set([
   'POST /api/invites/:id/cancel',
 ]);
 
+/** Sending and clearing an emergency message: Admin and Owner only (CMS-14, DEC-40 decision A). */
+const EMERGENCY_TRIGGER = new Set([
+  'POST /api/emergency-messages',
+  'POST /api/emergency-messages/:id/clear',
+]);
+
 /**
  * Whether a role may use an operator route, written from the decision (CMS-13, DEC-35; see
  * roles-matrix.test.ts). cross-org.test.ts takes its Editor pass from it.
@@ -104,7 +114,7 @@ export function allowed(role: Role, method: string, pattern: string): boolean {
     case 'admin':
       return true;
     case 'editor':
-      return !MEMBER_MANAGEMENT.has(route);
+      return !MEMBER_MANAGEMENT.has(route) && !EMERGENCY_TRIGGER.has(route);
     case 'viewer':
       return method === 'GET' && !MEMBER_MANAGEMENT.has(route);
   }

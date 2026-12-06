@@ -5,7 +5,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   AUDIT_ACTIONS,
-  EMERGENCY_AUDIT_ACTIONS,
+  AUDIT_CATEGORIES,
   EMERGENCY_BODY_MAX_LENGTH,
   EMERGENCY_BODY_MAX_LINE_BREAKS,
   EMERGENCY_DEFAULT_DURATION_MINUTES,
@@ -32,7 +32,7 @@ import {
   HeartbeatSchema,
   HeartbeatV1Schema,
   HeartbeatV2Schema,
-  type EmergencyAuditEventShapes,
+  type AuditEventShapes,
 } from './index.ts';
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -484,17 +484,16 @@ describe('heartbeat version 2 (section 5.2)', () => {
 });
 
 describe('audit actions of emergency messages (section 7)', () => {
-  it('are pending until step 3 writes them', () => {
-    expect(EMERGENCY_AUDIT_ACTIONS).toEqual(['emergency.trigger', 'emergency.clear']);
-    for (const action of EMERGENCY_AUDIT_ACTIONS) {
-      expect(action).toMatch(/^[a-z_]+(\.[a-z_]+)+$/);
-      expect(AUDIT_ACTIONS as readonly string[]).not.toContain(action);
+  it('are in the one list of audit actions since step 3 writes them, with their category', () => {
+    for (const action of ['emergency.trigger', 'emergency.clear']) {
+      expect(AUDIT_ACTIONS as readonly string[]).toContain(action);
     }
+    expect(AUDIT_CATEGORIES as readonly string[]).toContain('emergency');
   });
 
   it('record no text of the message: the detail is closed', () => {
-    type Trigger = EmergencyAuditEventShapes['emergency.trigger']['detail'];
-    type Clear = EmergencyAuditEventShapes['emergency.clear']['detail'];
+    type Trigger = AuditEventShapes['emergency.trigger']['detail'];
+    type Clear = AuditEventShapes['emergency.clear']['detail'];
     expectTypeOf<Extract<Trigger, { severity: unknown }>>().toEqualTypeOf<{
       readonly severity: 'emergency' | 'warning' | 'notice';
       readonly scope: 'all' | 'screens';

@@ -22,6 +22,7 @@ import { registerAppRoutes } from './routes/apps.ts';
 import { registerAuditRoutes } from './routes/audit.ts';
 import { registerAuthRoutes } from './routes/auth.ts';
 import { registerDisplayRoutes } from './routes/displays.ts';
+import { registerEmergencyRoutes } from './routes/emergency.ts';
 import { registerFolderRoutes } from './routes/folders.ts';
 import { registerLayoutRoutes } from './routes/layouts.ts';
 import { registerMediaRoutes } from './routes/media.ts';
@@ -141,6 +142,7 @@ export async function buildApp(
     registerAuditRoutes(api, ctx);
     registerMemberRoutes(api, ctx);
     registerAlertRecipientRoutes(api, ctx);
+    registerEmergencyRoutes(api, ctx);
   });
   routeCheck.assertComplete();
 
