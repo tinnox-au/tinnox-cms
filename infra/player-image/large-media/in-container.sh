@@ -2,7 +2,10 @@
 # Run by check-large-media.sh in the builder container (privileged, no network), with the image's
 # directory at /img and this directory at /check. Starts the image's own kiosk-browser, as the
 # kiosk user, in the image's root, and has the page read a 64 MiB body as a blob the way the device
-# player reads an asset (README.md 17.5, board card CMS-62). Exits 0 when the page read it whole.
+# player reads an asset (README.md 17.5, board card CMS-62). Then starts kiosk-browser again as
+# the device does when the setup refused the installer's file, with a lock left in the profile
+# under the device's former name (README.md 17.6). Exits 0 when the page read the body whole and
+# the not-set-up page stayed up.
 #
 # What stands in for the device: the image's root, read-only under an overlay in RAM; /data, a
 # directory on the container's disk (the card); /run/user/<kiosk uid>, a tmpfs as logind makes it;
@@ -82,13 +85,17 @@ chmod 0755 /r/usr/lib/chromium/chromium
 
 chroot /r python3 /srv/large-media/server.py &
 # The compositor's socket: kiosk-browser waits for one that a process listens on.
-chroot --userspec="$uid:$gid" /r python3 -c "
+compositor() {
+  rm -f "/r/run/user/$uid/wayland-0"
+  chroot --userspec="$uid:$gid" /r python3 -c "
 import socket, time
 s = socket.socket(socket.AF_UNIX)
 s.bind('/run/user/$uid/wayland-0')
 s.listen()
 time.sleep(600)
 " &
+}
+compositor
 chroot --userspec="$uid:$gid" /r env -i HOME=/data/kiosk PATH=/usr/bin:/bin LANG=C.UTF-8 \
   /usr/libexec/tinnox/kiosk-browser > /tmp/kiosk-browser.log 2>&1 &
 
@@ -109,3 +116,35 @@ if [[ $report != "read $size $want" ]]; then
   fail "the page could not read a $((size / 1048576)) MiB asset as a blob (it reported: ${report:-nothing within 120 s})"
 fi
 echo "check-large-media: the page read a $((size / 1048576)) MiB asset as a blob, whole"
+
+# The page that says the player is not set up (README.md 18.1), with a lock in the profile that
+# Chromium left under the device's former name. The device takes another name when the setup
+# refuses the installer's file, and Chromium refuses a profile locked on "another computer" (exit
+# 21): on the Pi the screen stayed black instead (6 December 2026). The page must start all the
+# same, and stay up.
+chroot /r pkill -KILL -u "$uid" || true
+sleep 1
+rm -f /r/tmp/large-media-argv
+compositor
+mkdir -p /r/run/tinnox /card/kiosk/chromium
+echo invalid > /r/run/tinnox/setup-status
+chown "$uid:$gid" /card/kiosk/chromium
+ln -sfn tinnox-former-name-867 /card/kiosk/chromium/SingletonLock
+chroot --userspec="$uid:$gid" /r env -i HOME=/data/kiosk PATH=/usr/bin:/bin LANG=C.UTF-8 \
+  /usr/libexec/tinnox/kiosk-browser > /tmp/kiosk-browser-setup.log 2>&1 &
+started=''
+for _ in $(seq 1 40); do
+  if [[ $(tail -n 1 /r/tmp/large-media-argv 2> /dev/null) == data:text/html* ]]; then
+    started=y
+    break
+  fi
+  sleep 1
+done
+[[ -n $started ]] || fail "kiosk-browser did not start Chromium on the not-set-up page within 40 s"
+sleep 10
+if ! chroot /r pgrep -u "$uid" -f chromium.image > /dev/null; then
+  grep -E 'kiosk-browser:|in use by another|SingletonLock' /tmp/kiosk-browser-setup.log | tail -n 5 |
+    sed 's/^/check-large-media: /' >&2 || true
+  fail "Chromium did not stay up on the not-set-up page with a lock from the device's former name in its profile"
+fi
+echo "check-large-media: the not-set-up page is up, with a lock from the device's former name left in the profile"

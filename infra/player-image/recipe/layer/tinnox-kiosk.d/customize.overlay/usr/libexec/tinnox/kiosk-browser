@@ -148,6 +148,15 @@ if [ -n "$port" ]; then
   rm -rf -- "$profile" "$cache" || log 4 "could not empty $profile or $cache; Chromium starts with what is left"
 fi
 
+# Chromium's lock on the profile, which a power cut leaves behind. Chromium clears its own stale
+# lock only when the lock names this host: after the device's name changed (the setup refused the
+# installer's file and the device took its serial-number name, or the installer gave it another)
+# it takes the lock for another computer's, refuses the profile and exits, and the screen stays
+# black (on the Pi, 6 December 2026, the not-set-up page, whose profile is not emptied). Only one
+# Chromium runs here, the one tinnox-browser.service starts after the last one has ended.
+rm -f -- "$profile/SingletonLock" "$profile/SingletonCookie" "$profile/SingletonSocket" ||
+  log 4 "could not remove Chromium's lock from $profile; Chromium may refuse the profile"
+
 # The crash-loop brake. A run shorter than 60 s counts as a quick exit; after three in a
 # row, wait 30 s before each further start. One run of a minute or more ends it.
 starts=$XDG_RUNTIME_DIR/kiosk-browser.starts

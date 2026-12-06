@@ -2,7 +2,9 @@
 # Plays the part of a large video through a built image's own Chromium and kiosk-browser
 # (README.md 17.6, board card CMS-62): the page reads a 64 MiB body from a stand-in for the
 # supervisor as a blob, as the device player reads an asset, and must get it whole. With
-# Chromium's profile in RAM this fails, as a 58 MB video failed on the Pi.
+# Chromium's profile in RAM this fails, as a 58 MB video failed on the Pi. Then the page that says
+# the player is not set up, with a lock left in the profile under the device's former name, must
+# start and stay up: without the lock's removal the screen stayed black on the Pi.
 #
 #   infra/player-image/check-large-media.sh test|field [kiosk-browser]
 #
