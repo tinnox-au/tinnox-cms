@@ -5,6 +5,7 @@ import {
   type AlertRecipientDto,
   type DeliveryStatusView,
   type DisplayDto,
+  type EmergencyTriggerRequest,
   type FolderDto,
   type InviteDto,
   type LayoutDto,
@@ -27,6 +28,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
+import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-support.ts';
 import { app } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
 
@@ -1078,5 +1080,51 @@ describe('endpoints: answers the portal must not trust', () => {
     const people = await harness({ sessionsEnded: 0 });
     await people.api.signOutMember('../invites');
     expect(people.last().path).toBe('/api/members/..%2Finvites/sign-out');
+  });
+});
+
+describe('endpoints: emergency messages (CMS-14, the routes of build step 3)', () => {
+  const request: EmergencyTriggerRequest = {
+    severity: 'warning',
+    content: { type: 'text', heading: 'Lift closed', body: '' },
+    durationMinutes: 60,
+    target: { scope: 'screens', displayIds: [DISPLAY] },
+  };
+
+  it('reads the list and one message with GET at their paths', async () => {
+    const answer = list();
+    const reads = await harness(answer);
+    expect(await reads.api.listEmergencyMessages()).toEqual(answer);
+    expect(reads.last().path).toBe('/api/emergency-messages');
+    expect(reads.last().method).toBe('GET');
+    const one = await harness(detail());
+    expect(await one.api.getEmergencyMessage(MESSAGE_ID)).toEqual(detail());
+    expect(one.last().path).toBe(`/api/emergency-messages/${MESSAGE_ID}`);
+  });
+
+  it('sends a message with POST, the CSRF token and the Idempotency-Key it is given', async () => {
+    const { api, last } = await harness(detail(), 201);
+    expect(await api.triggerEmergency(request, ATTEMPT_ID)).toEqual(detail());
+    expect(last().method).toBe('POST');
+    expect(last().path).toBe(ROUTES.emergencyMessages);
+    expect(last().body).toEqual(request);
+    expect(last().headers[HEADERS.idempotencyKey]).toBe(ATTEMPT_ID);
+    expect(last().headers[HEADERS.csrf]).toBe(CSRF);
+  });
+
+  it('clears with POST at the clear path and no body', async () => {
+    const { api, last } = await harness(detail());
+    await api.clearEmergency(MESSAGE_ID);
+    expect(last().method).toBe('POST');
+    expect(last().path).toBe(`/api/emergency-messages/${MESSAGE_ID}/clear`);
+    expect(last().body).toBeUndefined();
+    expect(last().headers[HEADERS.csrf]).toBe(CSRF);
+  });
+
+  it('refuses a detail whose rows disagree with its counts', async () => {
+    const good = detail();
+    const { api } = await harness({ ...good, message: { ...good.message, showingCount: 3 } });
+    const error = await rejection(api.getEmergencyMessage(MESSAGE_ID));
+    expect(error.code).toBe('invalid_response');
   });
 });

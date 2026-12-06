@@ -1,5 +1,7 @@
 import {
+  HEARTBEAT_SCHEMA_VERSION_V2,
   HeartbeatResponseSchema,
+  HeartbeatResponseV2Schema,
   manifestEtag,
   MediaUrlsRequestSchema,
   MediaUrlsResponseSchema,
@@ -7,8 +9,9 @@ import {
   PairingPollResponseSchema,
   PLAYER_PREFIX,
   ROUTES,
+  type Heartbeat,
   type HeartbeatResponse,
-  type HeartbeatV1,
+  type HeartbeatResponseV2,
   type MediaUrlsResponse,
   type PairingCreateResponse,
   type PairingPollResponse,
@@ -276,7 +279,11 @@ export class PlayerHttpApi {
 
   /** Player calls bound to one device credential. */
   forDevice(deviceToken: string): DeviceApi & {
-    heartbeat(body: HeartbeatV1, signal?: AbortSignal): Promise<HeartbeatResponse>;
+    /** Answers in the version of `body`: a version 2 reply carries the emergency message. */
+    heartbeat(
+      body: Heartbeat,
+      signal?: AbortSignal,
+    ): Promise<HeartbeatResponse | HeartbeatResponseV2>;
     /**
      * `DELETE /player/registration`: the player gives up its own credential (local reset).
      * Best effort; resolves false when the server could not be told.
@@ -433,7 +440,7 @@ export class PlayerHttpApi {
         }
       },
 
-      heartbeat: async (heartbeat, signal): Promise<HeartbeatResponse> => {
+      heartbeat: async (heartbeat, signal): Promise<HeartbeatResponse | HeartbeatResponseV2> => {
         const what = 'heartbeat';
         return this.#request(
           what,
@@ -448,7 +455,13 @@ export class PlayerHttpApi {
           async (response) => {
             const guarded = await guard(what, response);
             if (guarded.status !== 200) return this.#fail(what, response);
-            const parsed = HeartbeatResponseSchema.safeParse(await readJson(guarded, what));
+            const json = await readJson(guarded, what);
+            // The server answers in the version it was asked in; anything else is a failed
+            // send, which leaves an emergency message to its countdown (stage-c-emergency.md 4).
+            const parsed =
+              heartbeat.schemaVersion === HEARTBEAT_SCHEMA_VERSION_V2
+                ? HeartbeatResponseV2Schema.safeParse(json)
+                : HeartbeatResponseSchema.safeParse(json);
             if (!parsed.success)
               throw new PlayerFault('internal_error', `${what}: unexpected response shape`);
             return parsed.data;

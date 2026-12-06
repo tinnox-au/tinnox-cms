@@ -8,6 +8,7 @@ import {
 import { API_ORIGIN, IS_PRODUCTION_BUILD } from './config.ts';
 import { backoffDelay, type BackoffPolicy } from './core/backoff.ts';
 import { CLOCK_SAVE_INTERVAL_MS, PlayerClock, type ClockSource } from './core/clock.ts';
+import { EmergencyState } from './core/emergency.ts';
 import { describeError, ErrorLog, sanitiseMessage, toPlayerError } from './core/errors.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './core/retry-after.ts';
 import { HeartbeatLoop, type HeartbeatSnapshot } from './core/heartbeat.ts';
@@ -43,6 +44,7 @@ import type {
 } from './platform/platform.ts';
 import { selectedPlatform } from './platform/selected.ts';
 import { Diagnostics, type DiagnosticsModel } from './ui/diagnostics.ts';
+import { EmergencyLayer } from './ui/emergency-layer.ts';
 import { DomPresenter, FADE_MS } from './ui/presenter.ts';
 import { Screens } from './ui/screens.ts';
 import { DomStage } from './ui/stage.ts';
@@ -90,6 +92,11 @@ interface Session {
   /** The main zone and zones 1 and up; its `wake()` wakes them all. */
   readonly playback: PlaybackSession;
   readonly stage: DomStage;
+  /**
+   * The emergency message the server named (CMS-14), in memory only: a new session, like a new
+   * page, starts without one (stage-c-emergency.md section 4, rule 5).
+   */
+  readonly emergency: EmergencyState;
   /** Tells the server this player gives up its credential. Best effort. */
   readonly release: () => Promise<boolean>;
   staging: StagingRecord | null;
@@ -124,6 +131,7 @@ function bytes(value: number): string {
 export class PlayerApp {
   readonly #stage: HTMLElement;
   readonly #screens: Screens;
+  readonly #emergencyLayer: EmergencyLayer;
   readonly #diagnostics: Diagnostics;
   readonly #api = new PlayerHttpApi(API_ORIGIN);
   readonly #platform: PlayerPlatform;
@@ -166,6 +174,7 @@ export class PlayerApp {
     );
     this.#stage = stage;
     this.#screens = new Screens(screenRoot);
+    this.#emergencyLayer = new EmergencyLayer(screenRoot);
     this.#diagnostics = new Diagnostics(
       diagnosticsRoot,
       () => this.#diagnosticsModel(),
@@ -250,6 +259,7 @@ export class PlayerApp {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') this.#saveClock(true);
       if (document.visibilityState === 'visible') {
+        this.#session?.emergency.check();
         this.#session?.sync.wake();
         this.#session?.heartbeat.notifyChange();
       }
@@ -338,6 +348,7 @@ export class PlayerApp {
     const session = this.#session;
     this.#session = null;
     session?.abort.abort();
+    session?.emergency.dispose();
     this.#storage = null;
     this.#store = null;
     this.#screens.starting('Player storage was closed by the browser. Restarting…');
@@ -556,6 +567,32 @@ export class PlayerApp {
     const stage = new DomStage(this.#stage);
     const displayName = registration.display.name;
     const onRevoked = (): void => void this.#handleRevoked();
+    const layer = this.#emergencyLayer;
+    const emergency = new EmergencyState({
+      clock: this.#environment.monotonicClock,
+      setTimer: (run, ms) => {
+        const timer = setTimeout(run, Math.min(ms, 2_147_000_000));
+        return () => {
+          clearTimeout(timer);
+        };
+      },
+      onChange: (shown) => {
+        // Taking down is always right; drawing only for the session that is current.
+        if (shown === null) layer.hide();
+        else if (this.#session?.emergency === emergency) layer.show(shown.message);
+        // Report what is drawn now, after the minimum gap (section 6).
+        this.#session?.heartbeat.notifyChange();
+      },
+    });
+    /** The message covers the active manifest's content rectangle (section 1.2). */
+    const placeEmergency = (): void => {
+      void store
+        .getActive()
+        .then((active) => {
+          if (this.#session?.emergency === emergency) layer.setFrame(active?.manifest ?? null);
+        })
+        .catch(() => undefined);
+    };
 
     const playback = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
@@ -612,6 +649,7 @@ export class PlayerApp {
           // The main zone and every band, also for a repair of the same publication (LYX-02).
           playback.wake();
           heartbeat.notifyChange();
+          placeEmergency();
         },
         onSettled: (result) => {
           if (result.kind !== 'up_to_date' && result.kind !== 'activated') return;
@@ -633,11 +671,41 @@ export class PlayerApp {
       snapshot: () => this.#heartbeatSnapshot(),
       send: (body, signal) => deviceApi.heartbeat(body, signal),
       clock: systemClock,
+      monotonic: this.#environment.monotonicClock,
       sleep,
       random: Math.random,
       signal,
       onRevoked,
-      onResponse: (response) => {
+      onSendFailure: () => {
+        // No valid reply: the message stays until its countdown ends (section 4, rule 4).
+        emergency.check();
+      },
+      onVersionRefused: (error) => {
+        // Said here and in diagnostics, not in the reported error list: the server sees it already
+        // (a 0.6.0 player reporting in version 1 is "player too old" in the portal), and an error
+        // there would read as a delivery fault on every screen until the API has version 2.
+        console.warn(`player: ${error.message}`);
+      },
+      onResponse: (response, sent) => {
+        // Only a version 2 reply speaks of messages. A version 1 reply (after a server refused
+        // version 2) names none and clears none: the message is left to its countdown.
+        if (sent.version === 2 && 'emergency' in response) {
+          // The overlay never costs the reply its server time or publication hint.
+          try {
+            emergency.applyReply(response.emergency, sent.atMs);
+            // A message named again that could not be drawn the first time is tried again.
+            const shown = emergency.shown;
+            if (
+              shown !== null &&
+              layer.shownId !== shown.message.id &&
+              this.#session?.emergency === emergency
+            ) {
+              layer.show(shown.message);
+            }
+          } catch (err) {
+            console.error('player: the emergency message could not be applied', err);
+          }
+        }
         const before = this.#clock.status;
         if (this.#clock.observe(response.serverTime)) {
           const after = this.#clock.status;
@@ -665,12 +733,14 @@ export class PlayerApp {
       heartbeat,
       playback,
       stage,
+      emergency,
       release: () => deviceApi.releaseRegistration(RELEASE_TIMEOUT_MS),
       staging: null,
       rendering: null,
       nothingDue: false,
     };
     this.#screens.slate(displayName, WAITING_TEXT);
+    placeEmergency();
     playback.start();
     sync.start();
     heartbeat.start();
@@ -735,6 +805,8 @@ export class PlayerApp {
     const playerState = heartbeatStateFor(this.#machine.phase);
     if (session === null || store === null || playerState === null) return null;
     const active = await store.getActive();
+    // A message whose countdown has run out is taken down before it could be reported.
+    session.emergency.check();
     return {
       displayId: session.registration.display.id,
       downloadedPublicationId: active?.manifest.publicationId ?? null,
@@ -745,6 +817,8 @@ export class PlayerApp {
       version: this.#platform.version,
       storagePersisted: this.#persisted,
       online: navigator.onLine,
+      // What is drawn, not what was named: a message that could not be drawn is not reported.
+      emergencyId: this.#emergencyLayer.shownId,
     };
   }
 
@@ -760,6 +834,7 @@ export class PlayerApp {
     if (!this.#machine.dispatch({ type: 'REVOKED' })) return;
     this.#session = null;
     session.abort.abort();
+    session.emergency.dispose();
     session.playback.clear();
     session.stage.dispose();
     this.#revokedDisplayName = session.registration.display.name;
@@ -784,6 +859,7 @@ export class PlayerApp {
     const session = this.#session;
     this.#session = null;
     session?.abort.abort();
+    session?.emergency.dispose();
     session?.playback.clear();
     session?.stage.dispose();
     this.#screens.starting('Removing registration and cached content…');
@@ -945,8 +1021,32 @@ export class PlayerApp {
             `network ${sync.counters.networkFailures}, update ${sync.counters.updateFailures}`,
           ],
           ['Last heartbeat accepted', hb.lastAcceptedAt ?? 'not yet'],
+          [
+            'Heartbeat version',
+            session.heartbeat.version === 2
+              ? '2'
+              : '1 (the server refused version 2; emergency messages are off; version 2 is tried again every hour)',
+          ],
           ['Heartbeat sequence', hb.lastSeq === null ? '—' : String(hb.lastSeq)],
           ['Heartbeat problem', hb.lastFailure ?? 'none'],
+        ],
+      });
+      const shown = session.emergency.shown;
+      sections.push({
+        title: 'Emergency message',
+        rows: [
+          [
+            'On screen',
+            shown === null
+              ? 'none'
+              : `${shown.message.severity} ${shown.message.id}${this.#emergencyLayer.shownId === shown.message.id ? '' : ' (could not be drawn)'}`,
+          ],
+          [
+            'Ends in',
+            shown === null
+              ? '—'
+              : `about ${String(Math.ceil((shown.endsAtMs - this.#environment.monotonicClock.now()) / 1000))} s, unless a heartbeat reply says otherwise`,
+          ],
         ],
       });
     } else if (this.#revokedDisplayName !== null) {

@@ -343,8 +343,9 @@ export type EmergencyDetail = z.infer<typeof EmergencyDetailSchema>;
 
 /**
  * The message as a heartbeat version 2 reply names it (section 5.2). `remainingMs` is the time
- * left on the server's clock; the player counts it down on its monotonic clock from the
- * arrival of the reply and never compares a server time with its own (section 4, rule 1). No
+ * left on the server's clock; the player counts it down on its monotonic clock from the moment
+ * it sent the heartbeat (so a slow reply ends it early, never late) and never compares a server
+ * time with its own (section 4, rule 1). No
  * sender, no target, no expiry time: the player needs none of them. A reply to a report the
  * server ignored (`accepted: false`, a stale `seq`) names the current message all the same, so
  * the player's rules need no exception for it.

@@ -163,6 +163,7 @@ const SCANS = {
   '/settings/tags': { name: 'tags', heading: /Tags/ },
   '/settings/alerts': { name: 'alert addresses', heading: 'Alerts' },
   '/audit': { name: 'audit', heading: /Activity|Audit/ },
+  '/emergency': { name: 'emergency messages', heading: 'Emergency messages' },
   '/*': { name: 'page not found', heading: 'Page not found', at: `/no-page-here-${runId}` },
 } satisfies Record<PagePath, PageScan>;
 
@@ -307,6 +308,7 @@ const VIEWER_WALK = {
   '/settings/tags': 'the page',
   '/settings/alerts': 'the Forbidden page',
   '/audit': 'the page',
+  '/emergency': 'the page',
   '/*': 'the page',
 } satisfies Record<PagePath, ViewerMeets>;
 

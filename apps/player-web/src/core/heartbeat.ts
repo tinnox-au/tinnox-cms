@@ -1,13 +1,18 @@
 import {
   HEARTBEAT_SCHEMA_VERSION,
+  HEARTBEAT_SCHEMA_VERSION_V2,
   HeartbeatV1Schema,
+  HeartbeatV2Schema,
+  type Heartbeat,
   type HeartbeatResponse,
+  type HeartbeatResponseV2,
   type HeartbeatV1,
+  type HeartbeatV2,
   type PlayerError,
   type PlayerState,
 } from '@tinnox/contracts';
 import { backoffDelay, jitteredInterval, type BackoffPolicy } from './backoff.ts';
-import { AbortedError, RevokedError, toPlayerError } from './errors.ts';
+import { AbortedError, PlayerFault, RevokedError, toPlayerError } from './errors.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './retry-after.ts';
 import type { Clock, Sleep, StagingRecord, StateStore } from './types.ts';
 
@@ -24,22 +29,50 @@ export interface HeartbeatSnapshot {
   readonly version: string;
   readonly storagePersisted: boolean | null;
   readonly online: boolean;
+  /** The emergency message drawn now (version 2 only; CMS-14), or null. */
+  readonly emergencyId: string | null;
 }
 
+/** The heartbeat versions this player speaks: 2 (CMS-14) and, after a server refused 2, 1. */
+export type HeartbeatVersion = typeof HEARTBEAT_SCHEMA_VERSION | typeof HEARTBEAT_SCHEMA_VERSION_V2;
+
+/** A reply in the version it was asked in: version 2 carries the emergency message. */
+export type HeartbeatReply = HeartbeatResponse | HeartbeatResponseV2;
+
 /**
- * Builds a schema-valid heartbeat. The player never reports `playing` without
+ * Builds a schema-valid heartbeat in `version`. The player never reports `playing` without
  * something on screen: the state is downgraded to `idle` instead.
  */
 export function buildHeartbeat(
   snapshot: HeartbeatSnapshot,
   seq: number,
   sentAt: string,
-): HeartbeatV1 {
+  version: HeartbeatVersion,
+): Heartbeat {
+  const body = heartbeatBody(snapshot, seq, sentAt);
+  if (version === HEARTBEAT_SCHEMA_VERSION) {
+    return HeartbeatV1Schema.parse({
+      schemaVersion: HEARTBEAT_SCHEMA_VERSION,
+      ...body,
+    } satisfies HeartbeatV1);
+  }
+  return HeartbeatV2Schema.parse({
+    schemaVersion: HEARTBEAT_SCHEMA_VERSION_V2,
+    ...body,
+    emergency: snapshot.emergencyId === null ? null : { id: snapshot.emergencyId },
+  } satisfies HeartbeatV2);
+}
+
+/** The fields every version shares. */
+function heartbeatBody(
+  snapshot: HeartbeatSnapshot,
+  seq: number,
+  sentAt: string,
+): Omit<HeartbeatV1, 'schemaVersion'> {
   const rendering = snapshot.rendering;
   const playerState: PlayerState =
     snapshot.playerState === 'playing' && rendering === null ? 'idle' : snapshot.playerState;
-  return HeartbeatV1Schema.parse({
-    schemaVersion: HEARTBEAT_SCHEMA_VERSION,
+  return {
     seq,
     sentAt,
     displayId: snapshot.displayId,
@@ -62,7 +95,7 @@ export function buildHeartbeat(
       storagePersisted: snapshot.storagePersisted,
       online: snapshot.online,
     },
-  } satisfies HeartbeatV1);
+  };
 }
 
 export interface HeartbeatTimings {
@@ -72,6 +105,9 @@ export interface HeartbeatTimings {
   readonly minGapMs: number;
   readonly backoff: BackoffPolicy;
 }
+
+/** After a server refused heartbeat version 2: how long before asking in it again. */
+export const V2_RETRY_MS = 60 * 60_000;
 
 export const DEFAULT_HEARTBEAT_TIMINGS: HeartbeatTimings = {
   intervalMs: 15_000,
@@ -84,14 +120,37 @@ export interface HeartbeatDeps {
   readonly state: Pick<StateStore, 'nextHeartbeatSeq'>;
   /** Null when there is nothing to report (not registered). */
   snapshot(): Promise<HeartbeatSnapshot | null>;
-  /** `signal` is the loop's lifetime: cancelling it abandons an in-flight report. */
-  send(heartbeat: HeartbeatV1, signal?: AbortSignal): Promise<HeartbeatResponse>;
+  /**
+   * `signal` is the loop's lifetime: cancelling it abandons an in-flight report. Resolves with the
+   * reply in the version of `heartbeat`, checked against that version's schema.
+   */
+  send(heartbeat: Heartbeat, signal?: AbortSignal): Promise<HeartbeatReply>;
   readonly clock: Clock;
+  /**
+   * A clock the wall clock cannot move: the moment of sending passed to `onResponse`, from which
+   * the emergency countdown runs (core/emergency.ts). Defaults to `clock`.
+   */
+  readonly monotonic?: Clock;
+  /** The version to start in; 2 unless a test says otherwise. */
+  readonly startVersion?: HeartbeatVersion;
   readonly sleep: Sleep;
   readonly random: () => number;
   readonly signal: AbortSignal;
   onRevoked(): void;
-  onResponse?(response: HeartbeatResponse): void;
+  /**
+   * A reply arrived. `sent` says the version asked in and when the report was sent, on the
+   * `monotonic` clock.
+   */
+  onResponse?(
+    response: HeartbeatReply,
+    sent: { readonly version: HeartbeatVersion; readonly atMs: number },
+  ): void;
+  /**
+   * The server answered a version 2 report with 400: it does not speak version 2. The loop sends
+   * version 1 and asks in version 2 again every `V2_RETRY_MS`; emergency messages are off
+   * meanwhile. Called for the first refusal of a page only.
+   */
+  onVersionRefused?(error: PlayerError): void;
   /** Local-only note about a failed report. It is NOT added to the heartbeat error list. */
   onSendFailure?(error: PlayerError): void;
 }
@@ -111,6 +170,10 @@ export interface HeartbeatStatus {
 export class HeartbeatLoop {
   readonly #deps: HeartbeatDeps;
   readonly #timings: HeartbeatTimings;
+  #version: HeartbeatVersion;
+  /** After a refusal of version 2: when to ask in it again, on the monotonic clock. */
+  #v2RetryAtMs: number | null = null;
+  #v2Refusals = 0;
   #wake: AbortController | null = null;
   #dirty = false;
   #running = false;
@@ -124,10 +187,16 @@ export class HeartbeatLoop {
   constructor(deps: HeartbeatDeps, timings: HeartbeatTimings = DEFAULT_HEARTBEAT_TIMINGS) {
     this.#deps = deps;
     this.#timings = timings;
+    this.#version = deps.startVersion ?? HEARTBEAT_SCHEMA_VERSION_V2;
   }
 
   get status(): HeartbeatStatus {
     return this.#status;
+  }
+
+  /** The version reports are sent in now. */
+  get version(): HeartbeatVersion {
+    return this.#version;
   }
 
   start(): void {
@@ -148,9 +217,58 @@ export class HeartbeatLoop {
   async sendOnce(): Promise<number | null> {
     const snapshot = await this.#deps.snapshot();
     if (snapshot === null) return null;
+    const monotonic = this.#deps.monotonic ?? this.#deps.clock;
+    let version = this.#version;
+    if (
+      version === HEARTBEAT_SCHEMA_VERSION &&
+      this.#v2RetryAtMs !== null &&
+      monotonic.now() >= this.#v2RetryAtMs
+    ) {
+      version = HEARTBEAT_SCHEMA_VERSION_V2;
+    }
+    try {
+      const next = await this.#sendIn(snapshot, version);
+      if (version === HEARTBEAT_SCHEMA_VERSION_V2 && this.#version !== version) {
+        console.info('player: the server accepts heartbeat version 2 again');
+        this.#version = version;
+        this.#v2RetryAtMs = null;
+      }
+      return next;
+    } catch (err) {
+      // A server without version 2 refuses it as invalid (stage-c-emergency.md 5.2). Ask again at
+      // once in version 1, which it does speak, and in version 2 only once an hour from then on:
+      // a server that refuses 2 is asked in it once an hour, never once per beat, and a stray 400
+      // (an edge, a proxy) cannot switch messages off for the rest of the page's life.
+      if (
+        version !== HEARTBEAT_SCHEMA_VERSION_V2 ||
+        !(err instanceof PlayerFault) ||
+        err.status !== 400
+      ) {
+        throw err;
+      }
+      this.#version = HEARTBEAT_SCHEMA_VERSION;
+      this.#v2RetryAtMs = monotonic.now() + V2_RETRY_MS;
+      this.#v2Refusals += 1;
+      if (this.#v2Refusals === 1) {
+        this.#deps.onVersionRefused?.(
+          toPlayerError(
+            new PlayerFault(
+              'internal_error',
+              'heartbeat: server refused version 2 (HTTP 400); version 1 for now, emergency messages off',
+            ),
+            { at: new Date(this.#deps.clock.now()).toISOString(), publicationId: null },
+          ),
+        );
+      }
+      return await this.#sendIn(snapshot, HEARTBEAT_SCHEMA_VERSION);
+    }
+  }
+
+  async #sendIn(snapshot: HeartbeatSnapshot, version: HeartbeatVersion): Promise<number> {
     const nowMs = this.#deps.clock.now();
     const seq = await this.#deps.state.nextHeartbeatSeq(nowMs);
-    const heartbeat = buildHeartbeat(snapshot, seq, new Date(nowMs).toISOString());
+    const heartbeat = buildHeartbeat(snapshot, seq, new Date(nowMs).toISOString(), version);
+    const atMs = (this.#deps.monotonic ?? this.#deps.clock).now();
     const response = await this.#deps.send(heartbeat, this.#deps.signal);
     this.#status = {
       lastSeq: seq,
@@ -158,7 +276,7 @@ export class HeartbeatLoop {
       lastFailure: null,
       consecutiveFailures: 0,
     };
-    this.#deps.onResponse?.(response);
+    this.#deps.onResponse?.(response, { version, atMs });
     return response.nextHeartbeatInMs;
   }
 

@@ -2366,7 +2366,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:399",
+      "source": "apps/portal/src/pageScans.test-support.tsx:403",
       "reviewBy": "2027-02-19"
     },
     {

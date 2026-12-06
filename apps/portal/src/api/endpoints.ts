@@ -8,6 +8,8 @@ import {
   DeliveryStatusViewSchema,
   DisplayDtoSchema,
   DisplayListResponseSchema,
+  EmergencyDetailSchema,
+  EmergencyListResponseSchema,
   FolderDtoSchema,
   FolderListResponseSchema,
   HEADERS,
@@ -50,6 +52,9 @@ import {
   type DisplayCreateInput,
   type DisplayDto,
   type DisplayPatch,
+  type EmergencyDetail,
+  type EmergencyListResponse,
+  type EmergencyTriggerRequest,
   type FolderDto,
   type FolderPatch,
   type InviteCreate,
@@ -248,6 +253,26 @@ export interface Endpoints {
   removeAlertRecipient(id: string): Promise<void>;
   /** Public: the confirmation page posts the token from its link. 404 for any link not valid. */
   confirmAlertRecipient(token: string): Promise<void>;
+
+  /**
+   * Emergency messages (CMS-14; docs/portal-v2/stage-c-emergency.md). Every active message and
+   * the most recent ended ones (`org.read`: every member sees that one is up).
+   */
+  listEmergencyMessages(signal?: AbortSignal): Promise<EmergencyListResponse>;
+  /** One message with a row per screen it targets, as its players reported (`org.read`). */
+  getEmergencyMessage(id: string, signal?: AbortSignal): Promise<EmergencyDetail>;
+  /**
+   * Sends a message (`emergency.trigger`). Use one key per message and repeat it only for the
+   * same request while the outcome is unknown: a repeat answers the message the key made, so a
+   * retry after a lost answer never sends a second one. 429 `rate_limited` when the
+   * organisation's hourly limit is reached; 404 when a named screen no longer exists.
+   */
+  triggerEmergency(
+    request: EmergencyTriggerRequest,
+    idempotencyKey: string,
+  ): Promise<EmergencyDetail>;
+  /** Clears a message (`emergency.trigger`). 404 when it has already ended or does not exist. */
+  clearEmergency(id: string): Promise<EmergencyDetail>;
 
   logout(): Promise<LogoutResponse>;
 }
@@ -543,6 +568,30 @@ export function createEndpoints(client: ApiClient): Endpoints {
         path: ROUTES.alertRecipientConfirm,
         body: { token },
       });
+    },
+
+    listEmergencyMessages(signal) {
+      return client.request(get(ROUTES.emergencyMessages, signal), EmergencyListResponseSchema);
+    },
+    getEmergencyMessage(id, signal) {
+      return client.request(get(ROUTES.emergencyMessage(id), signal), EmergencyDetailSchema);
+    },
+    triggerEmergency(request, idempotencyKey) {
+      return client.request(
+        {
+          method: 'POST',
+          path: ROUTES.emergencyMessages,
+          body: request,
+          headers: { [HEADERS.idempotencyKey]: idempotencyKey },
+        },
+        EmergencyDetailSchema,
+      );
+    },
+    clearEmergency(id) {
+      return client.request(
+        { method: 'POST', path: ROUTES.emergencyMessageClear(id) },
+        EmergencyDetailSchema,
+      );
     },
 
     logout() {
