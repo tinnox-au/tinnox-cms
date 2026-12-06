@@ -304,6 +304,7 @@ from: CMS-4
 - 3 Dec: Plan: docs/linux-player-build-plan.md. Done: CMS-49 to CMS-53. In progress: CMS-54. To do: CMS-58, CMS-59, CMS-48. Decisions: CMS-55, CMS-56, CMS-57. Hardware: CMS-44.
 - 4 Dec: Handover for the rest of the initial phase: docs/linux-player-initial-phase-handover.md
 - 6 Dec: From CMS-14, 6 Dec: emergency messages take heartbeat version 2 and ship first; the phase 4 device telemetry becomes heartbeat version 3. No supervisor or image change is needed; please add no alive phase for it.
+- 7 Dec: 7 Dec, seen from CMS-14 CI: apps/player-supervisor/src/launcher/launcher.test.ts has a flaky timing test that failed the quality job on PR 113 (which does not touch it) and passed on rerun; reported as also failing on main at times.
 
 ### CMS-43
 
