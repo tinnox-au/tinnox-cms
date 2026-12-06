@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 71
+next_id: 72
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -44,15 +44,14 @@ None.
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-63 | Before any device beyond the pilot: a separate update fetcher frozen into the image, supervisor back to loopback-only (closes RES-113) | proposed | - | 5 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
+| CMS-71 | Before the production sign-in pool (CMS-37): decide whether e-mail stays a required attribute (docs/sso-design.md question A recommends not required) | proposed | - | 6 Dec |
 
 ## To do
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
-| CMS-48 | Before the first player-image tag: apply the tag ruleset and the release environment's reviewer and tag policy (infra/player-image/README.md 12.2) | Michael 3 Dec | - | 3 Dec |
 | CMS-68 | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | Michael 6 Dec | - | 6 Dec |
-| CMS-69 | Player release file host for the test site (U4): S3 in Sydney behind CloudFront on a TINNOX hostname, upload steps, Range checked | Michael 6 Dec | - | 6 Dec |
 
 ## In progress
 
@@ -61,22 +60,24 @@ None.
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
-| CMS-66 | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | Michael 6 Dec | - | 6 Dec |
-| CMS-40 | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | Michael 6 Dec | - | 6 Dec |
-| CMS-29 | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | Michael 6 Dec | - | 6 Dec |
-| CMS-70 | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | Michael 6 Dec | - | 6 Dec |
 
 ## In review
 
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-67 | Server side of Linux player updates: pointer route, staff pinning, rollback alert (U7, U10) | Michael 6 Dec | #102 | 6 Dec |
+| CMS-29 | Revoke three unused tinnox_definer grants in a new migration: member_invite.invited_by SELECT, UPDATE on login_state and pairing_claim_failure (poteto step 6) | Michael 6 Dec | #107 | 6 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-70 | 6 Dec | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | #108 |
+| CMS-69 | 6 Dec | Test file host live: https://player-releases.test.tinnox-one.com.au (S3 Sydney + CloudFront), release 2 and key set 1 published, Range 206 checked | #104 |
+| CMS-66 | 6 Dec | Deploy workflow refuses to release unless the newest commit on main that changed more than STATUS.md has green CI; before the first production release | #105 |
 | CMS-65 | 6 Dec | Nightly e2e failures fixed: QR caption no longer drawn over the code (FCU-02, #99); pairing journey helper no longer races the playlist read (B5) | #100 |
+| CMS-48 | 6 Dec | Release gate applied 6 Dec: player-image-release (owner reviews, no admin bypass, tags only), tag rulesets, immutable releases, variables set | #109 |
+| CMS-40 | 6 Dec | Sign-in that fails on a server error shows a raw JSON 500; redirect to the sign-in page with an error instead | #108 |
 | CMS-62 | 4 Dec | Large video plays on a clean flash: 58.6 and 52.6 MB videos downloaded and played on the Pi, profile on /data | #88 |
 | CMS-61 | 4 Dec | Test build keeps Raspberry Pi's Wi-Fi driver bits after a 200-restart bench run; refused joins are not caused by the option | #87 |
 | CMS-58 | 4 Dec | Set PLAYER_DEVICE_ORIGIN=http://127.0.0.1:7421 on the test API and deploy current main, so a Linux device can pair (plan step 11) | - |
@@ -302,6 +303,9 @@ from: CMS-37
 ### CMS-40
 from: CMS-32
 
+**Evidence**
+PR 108 merged with all CI green, End-to-end included; sign-in routes redirect to the sign-in page with a fixed server_error code
+
 ### CMS-41
 
 **Evidence**
@@ -392,6 +396,7 @@ from: CMS-42
 - 6 Dec: Bench Pi, test image of main ea6031c: pi-checks 40/40 (with #98); step 14 setup file (name, Wi-Fi, zone, update window) works on the Pi and a bad file is refused. Found: black screen instead of 'not set up' after a name change, from CMS-62; fixed in #101.
 - 6 Dec: Step 14 two-devices check: two cards from one image of main with #101, Wi-Fi lines only: each took the tinnox-<serial> name (one Pi, so the same name), Sydney, test, paired as its own screen with its own host keys. Two different names need a second board.
 - 6 Dec: Still open: step 15 on the Pi with a real key and file host, step 17 (CM5), T1 to T5, the field image on the Pi.
+- 6 Dec: 6 Dec: Pilot trust files in main (PR 103): development root and release key 1, test site only; keys offline with Michael. Secret scan allows exactly those two public keys. Next: file host (CMS-69, PR 104) and the update route (CMS-67, PR 102).
 
 ### CMS-62
 from: CMS-42
@@ -419,6 +424,9 @@ from: CMS-45
 ### CMS-66
 from: CMS-37
 
+**Evidence**
+PR 105 merged with all CI green; guard unit tests pass; the guard has not yet run inside a real Deploy
+
 ### CMS-67
 from: CMS-42
 
@@ -430,3 +438,15 @@ from: CMS-59
 
 ### CMS-69
 from: CMS-59
+
+### CMS-70
+
+**Notes**
+- 6 Dec: SSO design note written (docs/sso-design.md, PROPOSED), PR 106. Michael decides before the production pool (CMS-37): e-mail attribute Required true or false in identity.yml line 74, fixed at creation; recommended false, after a half-day scratch-pool trial (note section 9)
+- 6 Dec: SSO design note merged (PR 106, PROPOSED). Open for Michael before the production pool (CMS-37): e-mail attribute Required true or false (note recommends false after a scratch-pool trial). Code part is PR 108.
+
+**Evidence**
+PRs 106 (design note, PROPOSED) and 108 (code and tests) merged with CI green; the e-mail Required decision before the production pool is still open for Michael
+
+### CMS-71
+from: CMS-70

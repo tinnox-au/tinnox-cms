@@ -390,11 +390,14 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
             headers: { cookie: `${t.config.loginCookieName}=${preAuth}` },
           },
         );
-        return callback.status;
+        // A sign-in that fails on the server goes back to the portal's sign-in page (CMS-40), so
+        // the answer is told apart by where it sends the browser, not by its status.
+        const location = new URL(callback.headers.get('location') ?? '', t.config.portalOrigin);
+        return `${callback.status} ${location.pathname}${location.search}`;
       },
       state: () => countOf('session', 'membership_id', member.membershipId),
-      whenAuditFails: 500,
-      whenAudited: 303,
+      whenAuditFails: '303 /?authError=server_error',
+      whenAudited: '303 /',
     };
   }),
   'auth.logout': via(route('POST', ROUTES.authLogout), async () => {

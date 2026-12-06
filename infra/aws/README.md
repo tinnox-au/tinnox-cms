@@ -1,8 +1,9 @@
 # AWS infrastructure for a deployed environment
 
-Five CloudFormation templates, in Sydney (ap-southeast-2): four that create what stage 0
-of `docs/deployment-plan-2026-11-24.md` runs on, and `account.yml` for the account as a
-whole. They create infrastructure only. They start no container, hold no secret and run no
+Six CloudFormation templates, in Sydney (ap-southeast-2): four that create what stage 0
+of `docs/deployment-plan-2026-11-24.md` runs on, `account.yml` for the account as a
+whole, and `release-files.yml`, the file host of the Linux device player's updates. They
+create infrastructure only. They start no container, hold no secret and run no
 migration: `bootstrap.sh` and a release do that (section 4).
 
 **Status, 26 November 2026.** Five stacks exist in Sydney, created and updated from
@@ -19,7 +20,8 @@ repository administrators can bypass it) and has its three variables. The first
 release ran on 25 November, from the Deploy workflow, and succeeded at the first attempt:
 four images pushed, sixteen migrations applied on RDS, three containers healthy, and both
 host names answer over https with Let's Encrypt certificates. The organisation "TINNOX Internal" and its first Owner exist (created with
-`provision.sh` on 25 November); the Owner has signed in. Section 9 lists what is unverified pending runtime.
+`provision.sh` on 25 November); the Owner has signed in. `release-files.yml` was written on
+6 December (board card CMS-69) and its stack is not created yet. Section 9 lists what is unverified pending runtime.
 
 ## 1. The account
 
@@ -55,6 +57,7 @@ Spend limits ended with activation. A budget warning by e-mail takes their place
 | `identity.yml` | `tinnox-cms-test-identity` | Cognito user pool with an authenticator app required, the sign-in pages, the API's app client | US$0 |
 | `delivery.yml` | `tinnox-cms-delivery` | Four image repositories, the GitHub identity provider, the deploy role | under US$1 |
 | `account.yml` | `tinnox-account` | For the whole account, not the CMS alone: a CloudTrail trail of management events from every Region into its own bucket (kept a year), and a monthly budget that e-mails a warning | cents |
+| `release-files.yml` | `tinnox-cms-test-release-files` | The Linux device player's file host (DEC-39, U4): a private, versioned bucket and a CloudFront distribution on `player-releases.test.tinnox-one.com.au`, with a function that refuses a listing | cents |
 
 The costs are estimates from the prices of 24 November 2026: server US$15.50 (t4g.small),
 disks US$4.40, public address US$3.65, key US$1, snapshots and logs about US$1; database
@@ -62,6 +65,19 @@ US$18.25, its disk US$2.76, the master password's secret US$0.40. Together about
 A$71 at the plan's rate. Two things can add to it: an RDS t4g instance bills CPU used above
 its daily allowance (about US$0.075 for each vCPU-hour, and RDS cannot turn that off), and
 the key costs US$1 more a month after each of its first two yearly rotations.
+
+The release file host costs cents while it stays inside CloudFront's always-free tier (1 TB
+out and 10 million requests a month, 2 million function invocations; read on 6 December
+2026 at `https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/`): a release is at most
+64 MiB, so a thousand device updates a month fit many times over. Past the free terabyte,
+transfer out from Australian edges is US$0.114 a GB. S3 storage in Sydney is about US$0.025
+a GB-month, so a hundred releases, earlier versions included, are cents; so are the bucket
+requests CloudFront makes on a cache miss. The spend is not capped: the host is public and
+needs no token, so anyone can download a 64 MiB release over and over (the free terabyte
+is about 16,000 of them), and past it every GB is billed. The budget of `account.yml` only
+e-mails. A cap would be an AWS WAF web ACL on the distribution with a rate-based rule per
+address (about US$6 a month and a charge per million requests); it is not built
+(section 7).
 
 They are separate stacks because they live and die separately. The user pool must never
 be deleted with a server; the database may have to be removed again (section 5); the
@@ -138,6 +154,134 @@ In Sydney, in this order. For every stack:
    of management events is charged. If the creation fails, update the failed stack
    rather than delete it, or an empty bucket stays behind each time.
 
+### The release file host (`release-files.yml`)
+
+The Linux device player downloads its releases and key sets from a static https host with
+no token (`docs/linux-player-update-design.md`, U4 and section 9). The host name is written
+into every signed release (`--file-host`) and into the image (`TINNOX_FILE_HOST`,
+`infra/player-image/README.md` 19.1), so it is chosen once per environment and never moved.
+One stack per environment; for the test site, as below. The stack creates no upload role:
+uploads are made with a person's own AWS session. A role for the signing workflow comes
+with U1 (board card CMS-68).
+
+**How it answers.** HTTPS only (an `http://` request gets 403, never a redirect, which the
+device would refuse anyway), TLS 1.2 at least, GET and HEAD only, nothing forwarded but the
+path, no compression (the device asks for `identity` and refuses any other encoding,
+because its `Range` and its hash count the file's own bytes). A missing file answers 404,
+not 403: CloudFront may list the bucket for that reason. The device takes a 404 or 410 for
+a release's own `release.json` at the end of a trial as a definite "not held here", which
+fails the trial, and a 403 as saying nothing, which only defers it (design 13.1); a host
+that answered 403 for every missing file would blur the two. A request for the root, any
+path ending in `/` and any path with a segment that starts with a dot (`/..`, a stray
+`.DS_Store`) gets 404 from a CloudFront function, so the bucket is never listed. Error
+answers are kept at the edge for about 10 seconds. The price class is `PriceClass_All`, the only one with edge locations in
+Australia. The template's comments give each reason in full.
+
+**Files never change.** The publish tool refuses other bytes at a path the bucket holds,
+the upload below skips any path that exists, and a read-back shows the bucket holds what
+was published. Nothing in the bucket itself refuses an overwrite. A fix is a new sequence; a key set is a
+new version (the tool refuses a gap). The one file that may be replaced is a `release.json`
+signed again after a key rotation, whose manifest line stays the same: upload it on its own
+and invalidate its path (step 4). So the edge may keep files as long as it likes (a day,
+by the managed cache policy). The bucket keeps every earlier version, so a file
+overwritten or deleted by mistake can be put back from the S3 console (Show versions).
+
+1. **The certificate, in us-east-1.** CloudFront takes certificates from N. Virginia only.
+   In the ACM console, switch the Region to US East (N. Virginia), Request, a public
+   certificate for `player-releases.test.tinnox-one.com.au`, DNS validation, and the tags
+   `project` = `tinnox-cms`, `environment` = `test`. ACM shows one CNAME (a name starting
+   `_` and a value ending `.acm-validations.aws.`): add it at the domain's DNS provider (the
+   domain is not in Route 53 in this account) and keep it, because ACM renews the
+   certificate through it. If the domain has CAA records, one must allow `amazon.com`
+   first. Wait until the status is "Issued" and copy the ARN
+   (`arn:aws:acm:us-east-1:…:certificate/…`). If the request is refused, the
+   organisation's region policy (section 1) does not exempt ACM in us-east-1; it then
+   needs that exemption, which changes it for every account.
+2. **The stack, in Sydney**, from CloudShell as in step 0 of this section, as
+   `tinnox-cms-test-release-files`. It creates no IAM resource, so no `--capabilities`:
+
+   ```bash
+   aws cloudformation create-stack --stack-name tinnox-cms-test-release-files --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-release-files.yml --tags Key=project,Value=tinnox-cms Key=environment,Value=test --parameters ParameterKey=CertificateArn,ParameterValue=arn:aws:acm:us-east-1:…:certificate/…
+   ```
+
+   Unlike the other stacks, this one is created without `--disable-rollback`: a failed
+   first creation is rolled back, which also removes the new, empty bucket
+   (`RetainExceptOnCreate`), and the stack's events still name the cause. A failed stack
+   kept with `--disable-rollback` and then deleted would leave an empty bucket each time.
+   `EnvironmentName` (`test`) and `HostName` (`player-releases.test.tinnox-one.com.au`)
+   keep their defaults. The distribution takes some minutes. Then turn on termination
+   protection, and read the outputs: `BucketName`, `DistributionDomainName`,
+   `DistributionId`, `FileHost`.
+3. **DNS.** At the domain's DNS provider, a CNAME from
+   `player-releases.test.tinnox-one.com.au` to the `DistributionDomainName` output
+   (`d….cloudfront.net`). Until it resolves the host name answers nothing.
+4. **Publishing a release or a key set**, from a machine with the checkout, the signed
+   files and the AWS CLI. First check that `aws s3 cp help` lists `--no-overwrite` (a
+   recent AWS CLI version 2; CloudShell's copy is unverified). If it does not, update the
+   CLI: there is no upload without it. Each publish starts from a new, empty directory:
+
+   ```bash
+   b=<BucketName>; p=player-device-linux; n=<sequence>; v=<key set version>
+   d=$(mktemp -d); c=$(mktemp -d)
+   aws s3 cp "s3://$b/$p/$n/" "$d/$p/$n/" --recursive
+   aws s3 cp "s3://$b/$p/" "$d/$p/" --recursive --exclude '*' --include "keyset-$v"
+   npm run player-release -- publish --base "$d" --tree <signed tree> [--keyset <key set file>]
+   aws s3 cp "$d/$p/$n/" "s3://$b/$p/$n/" --recursive --no-overwrite --exclude '.*' --exclude '*/.*'
+   aws s3 cp "$d/$p/keyset-$v" "s3://$b/$p/keyset-$v" --no-overwrite
+   aws s3 cp "s3://$b/$p/$n/" "$c/$n/" --recursive && diff -r "$d/$p/$n" "$c/$n"
+   aws s3 cp "s3://$b/$p/keyset-$v" - | cmp - "$d/$p/keyset-$v"
+   ```
+
+   The lines with `$n` are for a release, the lines with `$v` for a key set; leave out
+   the ones that do not apply. The first two copy the bucket's own copy of exactly the
+   paths this publish writes into the empty directory (nothing, if they are new), so the
+   publish tool compares against the bucket and refuses a sequence or a key set version
+   that is published with other bytes. The uploads send only that release's directory and
+   that key set, skip any path the bucket holds (`--no-overwrite`), and never send a dot
+   file (a `.DS_Store`, or a temporary file the tool left when it was stopped). The last
+   two read the bucket back and must print nothing; anything they name was not uploaded.
+   Never `--delete`, and never `aws s3 sync` towards the bucket: it overwrites a file whose
+   size or time differs. The upload's order is not fixed, so name a release to devices
+   only after the commands have ended. A device that asked for a path before it existed
+   may see the 404 for about 10 seconds more (CloudFront keeps error answers that long by
+   default).
+
+   A `release.json` signed again after a key rotation is the one file the check names on
+   purpose: `publish` replaces it in `$d` when its manifest line is the same as the
+   bucket's, and `--no-overwrite` leaves the bucket's. Upload it on its own, then drop the
+   cached copy, and run the check again:
+
+   ```bash
+   aws s3 cp "$d/$p/$n/release.json" "s3://$b/$p/$n/release.json"
+   aws cloudfront create-invalidation --distribution-id <DistributionId> --paths "/$p/$n/release.json"
+   ```
+
+5. **Checks**, after the first release is published (`<sha256>` is the name of one of the
+   release's files):
+
+   ```bash
+   h=https://player-releases.test.tinnox-one.com.au
+   curl -sSI "$h/$p/$n/release.json"
+   curl -sS -o /dev/null -D - -H 'Range: bytes=0-99' "$h/$p/$n/<sha256>"
+   curl -sSI "http://player-releases.test.tinnox-one.com.au/$p/$n/release.json"
+   curl -sSI "https://$b.s3.ap-southeast-2.amazonaws.com/$p/$n/release.json"
+   for path in "/$p/999999/release.json" / // /%2F '/?list-type=2' /. /.. "/$p/.." "/$p/$n/.."; do
+     curl -sS --path-as-is -o /dev/null -w "%{http_code} $path\n" "$h$path"
+   done
+   ```
+
+   Expected: 200 with no `content-encoding`; 206 with
+   `content-range: bytes 0-99/<the file's size>`; 403 (http refused); 403 (the bucket is
+   not public); and 404 for every path of the loop (a listing would be a 200). Range
+   answers, and what CloudFront and S3 make of the dot paths, are unverified until this
+   runs.
+6. **The host name in the builds.** The `FileHost` output
+   (`https://player-releases.test.tinnox-one.com.au`) is the file host to give every build
+   for this environment: `--file-host` of `npm run player-release -- build`,
+   `TINNOX_FILE_HOST` of a bench image build, and the variable `PLAYER_IMAGE_FILE_HOST` of
+   the GitHub deployment environment `player-image-release`, which a tag's image build
+   reads (`infra/player-image/README.md` 19.1).
+
 ## 4. Before the first release, and what a release does
 
 **`bootstrap.sh`**, once per environment, by a person in CloudShell with their own rights:
@@ -185,8 +329,16 @@ parameter is then deleted by hand. On the server the master password is a file i
 (memory) for psql, never an environment variable.
 
 **A release** is started from GitHub: Actions, Deploy, Run workflow, on `main`
-(`.github/workflows/deploy.yml`). A reviewer of the deployment environment `test` approves
-it. The job builds four images for the commit (API, web, media worker and the release
+(`.github/workflows/deploy.yml`). First its `ci-guard` job (`scripts/deploy-guard.ts`,
+CMS-66) refuses the run unless the code has passed CI: it takes the newest commit on
+`main`, at the commit being released, that changed more than `STATUS.md` (board pushes
+skip CI); the commit being released may differ from it in `STATUS.md` only; and every run
+of `ci.yml` (by path, not name) on `main` for that code, from a push or a run by hand in
+this repository, must be finished with all three jobs green, and there must be at least
+one. A missing, unfinished, skipped, cancelled or failed run refuses, naming the commit.
+After a refusal for a missing run, run CI on `main` by hand (Actions, CI, Run workflow),
+or re-run the failed jobs, then start Deploy again. Then a reviewer of the deployment
+environment `test` approves it. The job builds four images for the commit (API, web, media worker and the release
 image, which is the API's code with the migrations, `infra/deploy/compose.yml` and
 `infra/deploy/release.sh`), pushes them, and starts the release document
 `tinnox-cms-test-release` on the server with the commit id. On the server, `release.sh`
@@ -307,7 +459,8 @@ an authenticator app at the first sign-in.
   later, install the new file by hand on the server; changing the template alone does not
   rerun the set-up.
 - **Never change on an existing stack**: `EnvironmentName`, `VpcCidr`,
-  `DataVolumeSnapshotId`, `DomainPrefix`.
+  `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
+  release or an image names it.
 
 ### Backups
 
@@ -382,7 +535,12 @@ What stays behind on purpose, and keeps costing until removed by hand:
   person is a new subject; to use the old pool again it must be imported into the new
   stack;
 - for the delivery stack: every image repository must be emptied before it can be deleted
-  (four once the stack is updated: `api`, `web`, `media-worker`, `release`).
+  (four once the stack is updated: `api`, `web`, `media-worker`, `release`);
+- for the release file host: the bucket, with every version of every file. Deleting the
+  stack removes the distribution, so every device whose releases name the host name can
+  no longer update or repair until the name answers again. Remove the CNAME of the host
+  name before the stack, so it never points at a distribution that is gone, and the
+  certificate's validation record and the certificate after it.
 
 ## 7. Limits of what these templates protect
 
@@ -406,6 +564,17 @@ What stays behind on purpose, and keeps costing until removed by hand:
 - A release has a short outage: the API is stopped while the migrations run.
 - The sign-in pages are Cognito's and are served through AWS's own edge network. The pool,
   its users and its tokens are in Sydney.
+- The release file host trusts nothing it serves to be right: the device checks every file
+  against the signed manifest. What it can do is withhold. Whoever may write the bucket (an
+  administrator of the account today) can delete or replace files, which the device
+  refuses or reports, and stop updates; the bucket's versions keep what was there. Edge
+  locations everywhere may hold a copy (`PriceClass_All`; there is no Australia-only
+  class), which is fine for public software and would not be for customer data (DEC-13).
+  No access logs are kept.
+- The release file host's spend is not capped. Anyone may download its files as often as
+  they like, with no token, and every GB past CloudFront's free terabyte is billed; the
+  budget warning only e-mails. A WAF rate-based rule would cap it and is not built;
+  whether the test site needs one is Michael's call.
 
 ## 8. Not in these templates
 
@@ -419,6 +588,16 @@ What stays behind on purpose, and keeps costing until removed by hand:
 
 ## 9. Unverified pending runtime
 
+- The CI guard of Deploy (CMS-66) has run against the real API from a developer's
+  machine (a green commit with board commits on top passed; a red commit and another ref
+  were refused), not yet inside a Deploy run: the job's token with `actions: read`, and
+  what the jobs list of a run whose failed jobs were re-run contains (a job missing from
+  it refuses).
+- Limits of that guard: Deploy runs from before it can still be re-run without it
+  (a re-run uses its own commit's workflow) until they are deleted or 30 days pass; a red
+  CI run that is deleted no longer refuses beside a green run of the same code; and the
+  commit being released brings its own `deploy.yml`, guard and `ci.yml`, so a direct push
+  to `main` can weaken them, behind the environment's reviewer only.
 - The release path has been rehearsed on a developer's machine, not on AWS (25 November):
   the role script against PostgreSQL 17.12 with a master user that is not a superuser;
   the four images built; and the release document's script with `release.sh` run in an
@@ -445,6 +624,14 @@ What stays behind on purpose, and keeps costing until removed by hand:
   appears under the by-id name the set-up waits for; the set-up's report reaches the
   stack; and `EngineVersion: '17'` is accepted (it gave 17.9).
 - The organisation's resource control policy was not read.
+- `release-files.yml` has not been created, and `cfn-lint` has not been run on it. Not
+  seen: that the region policy allows ACM in us-east-1 and the CloudFront function; that
+  the origin access control with `s3:ListBucket` gives 404 for a missing file; that
+  CloudFront answers `Range` with 206 and the right `Content-Range`, and HEAD; that the
+  function's 404 covers the root and the dot paths; and `--no-overwrite` in CloudShell's
+  AWS CLI, whether it reports a skipped file and whether it sends a file's bytes before
+  S3 refuses them. The checks of steps 4 and 5 of "The release file host" (section 3)
+  show all but the first.
 - What the server looks like from inside: nobody has opened a session on it yet. The
   set-up checks the mount, Docker and Compose before it reports success, and it did.
 - That a metadata hop limit of 1 keeps containers from the server's credentials.

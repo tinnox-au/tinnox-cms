@@ -364,7 +364,9 @@ describe('credential changes and their audit events', () => {
     const loginsBefore = await actions('auth.login');
     await whileAuditFails('auth.login', async () => {
       const failed = await signInThroughProvider();
-      expect(failed.status).toBe(500);
+      // The portal's sign-in page with a notice, not a JSON 500 (CMS-40).
+      expect(failed.status).toBe(303);
+      expect(new URL(failed.headers.get('location') ?? '').search).toBe('?authError=server_error');
       expect(failed.headers.get('set-cookie') ?? '').not.toMatch(sessionCookie);
       expect(await sessions()).toBe(before);
       expect((await previous.fetch('/api/displays')).status).toBe(200);
