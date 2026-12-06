@@ -1,11 +1,13 @@
-import type { CapabilityProfile, DeliveryRouteId, HeartbeatV1, Manifest } from '@tinnox/contracts';
+import type { CapabilityProfile, DeliveryRouteId, Heartbeat, Manifest } from '@tinnox/contracts';
 import type { PublicationDraft, PublicationValidator, PublishIssue } from '@tinnox/domain';
 
 /**
- * Route-neutral status report. In M0 the neutral form is the heartbeat v1
- * document; a later route maps whatever its target exposes onto the same fields.
+ * Route-neutral status report: the heartbeat document, in the version the target sent
+ * (`schemaVersion` is kept, because the API answers in the version it was asked in and a
+ * version 1 player refuses a reply with a field it does not know; docs/player-protocol-v1.md
+ * section 8). A later route maps whatever its target exposes onto the same fields.
  */
-export type NormalizedDeliveryReport = HeartbeatV1;
+export type NormalizedDeliveryReport = Heartbeat;
 
 export type NormalizeStatusResult =
   | {

@@ -157,6 +157,7 @@ from: CMS-1
 - 6 Dec: Delegated call, 6 Dec (Michael asleep, to review): step 4 (PR 114) accepts a player's acknowledgement only up to 10 minutes after a message ended, so a credential cannot record itself against old messages. Refines DEC-40; in the protocol document.
 - 7 Dec: step 3 operator API: PR 115
 - 7 Dec: Delegated calls, 7 Dec (to review): step 3 (PR 115) answers a sender's repeated request with the first message, refuses another member reusing its key (409), and audits a limit refusal as denied. New residual RES-119 (no second person or fresh sign-in to send) needs Michael's acceptance.
+- 7 Dec: step 6 portal: PR 116
 
 ### CMS-18
 from: CMS-3
@@ -303,6 +304,7 @@ from: CMS-4
 - 3 Dec: Plan: docs/linux-player-build-plan.md. Done: CMS-49 to CMS-53. In progress: CMS-54. To do: CMS-58, CMS-59, CMS-48. Decisions: CMS-55, CMS-56, CMS-57. Hardware: CMS-44.
 - 4 Dec: Handover for the rest of the initial phase: docs/linux-player-initial-phase-handover.md
 - 6 Dec: From CMS-14, 6 Dec: emergency messages take heartbeat version 2 and ship first; the phase 4 device telemetry becomes heartbeat version 3. No supervisor or image change is needed; please add no alive phase for it.
+- 7 Dec: 7 Dec, seen from CMS-14 CI: apps/player-supervisor/src/launcher/launcher.test.ts has a flaky timing test that failed the quality job on PR 113 (which does not touch it) and passed on rerun; reported as also failing on main at times.
 
 ### CMS-43
 
