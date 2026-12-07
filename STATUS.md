@@ -378,6 +378,7 @@ from: CMS-42
 - 7 Dec: Image with the real keys and file host on the Pi: pi-checks pass, updater gets update_not_offered. Next: staff tool points the screen at release 2.
 - 7 Dec: First content took 4-5 min after pairing. Card zeroing cut in #119; still open: Pi Wi-Fi drops in the first minutes after boot. Next: a first boot on Ethernet.
 - 7 Dec: Still open: step 15 piece 13 on the Pi (update to release 2), step 17 (CM5), T1 to T5, the field image on the Pi.
+- 7 Dec: Pi updated to release 2 over the air: offered 15:33, fetched and verified in 4 s, switched 15:48 in its window, playing 12 s later, trial confirmed in 43 s.
 
 ### CMS-62
 from: CMS-42
