@@ -81,7 +81,7 @@ The supervisor serves three things on one loopback origin, so the page's existin
 
 - the player bundle, with the same security headers the build already defines;
 - a state interface that mirrors `StateStore` method for method, each call applied atomically by the one writer;
-- an asset interface: store bytes under their SHA-256 (the supervisor hashes while writing and refuses a mismatch), read with range support, list, delete, and report free space less a reserve.
+- an asset interface: store bytes under their SHA-256 (the supervisor hashes while writing and refuses a mismatch), read with range support, list, delete, and report free space less a reserve. As built since 7 December 2026, the bytes of a download arrive in parts, one request each, and the supervisor makes the same check when the last part arrives: the page cannot hold a large file whole (`apps/player-supervisor/README.md`, "An asset in parts").
 
 Rules the supervisor must hold, because other content may one day share the browser (web pages on screens, CMS-18):
 

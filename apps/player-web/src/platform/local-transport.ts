@@ -30,6 +30,12 @@ export const LOCAL_JSON_TIMEOUT_MS = 10_000;
  * file is faster, and gets the same bound.
  */
 export const LOCAL_BYTES_TIMEOUT_MS = 30 * 60_000;
+/**
+ * Deadline of a call that sends one part of a file (at most ASSET_PART_MAX_BYTES). The last part
+ * waits while the supervisor syncs the whole file to the card, which for the largest asset on a
+ * slow card is minutes.
+ */
+export const LOCAL_PART_TIMEOUT_MS = 10 * 60_000;
 /** Largest JSON answer read: a state answer holds at most one manifest (STATE_REQUEST_MAX_BYTES). */
 const MAX_JSON_BYTES = 8 * 1024 * 1024;
 
@@ -152,16 +158,19 @@ export class LocalTransport {
     }));
   }
 
-  /** Sends `blob` as the body, with `contentType`. Any status is answered with its JSON. */
+  /**
+   * Sends `bytes` as the body, with `contentType`. Any status is answered with its JSON. The
+   * deadline is that of a whole file unless `options` names one (a part of a file does).
+   */
   async sendBytes(
     what: string,
     method: string,
     path: string,
     contentType: string,
-    blob: Blob,
+    bytes: Blob | Uint8Array<ArrayBuffer>,
     options: LocalRequestOptions = {},
   ): Promise<LocalJsonAnswer> {
-    const init: RequestInit = { method, headers: { 'content-type': contentType }, body: blob };
+    const init: RequestInit = { method, headers: { 'content-type': contentType }, body: bytes };
     return this.#call(
       what,
       path,

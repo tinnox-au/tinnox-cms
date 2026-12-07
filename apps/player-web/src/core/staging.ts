@@ -4,7 +4,7 @@ import {
   type Manifest,
   type PlayerError,
 } from '@tinnox/contracts';
-import { downloadAsset } from './download.ts';
+import { downloadAsset, downloadAssetTo, type DownloadDeps } from './download.ts';
 import { retryAfterMsOf } from './retry-after.ts';
 import {
   AbortedError,
@@ -146,7 +146,9 @@ export async function collectGarbage(
  * Two-phase update (prototype-m0.md D14).
  *
  * 1. Staging: every asset of `manifest` is downloaded (unless already cached),
- *    checked for exact length and SHA-256, stored, and probed for decodability.
+ *    checked for exact length and SHA-256, stored, and probed for decodability. The browser's
+ *    store takes a whole, checked blob; the device's takes the bytes as they arrive and makes
+ *    the same two checks itself before it keeps them.
  * 2. Activation: one atomic state-store transaction makes the publication active.
  *
  * Until step 2 succeeds the active version is not touched, so any failure, at any
@@ -203,13 +205,29 @@ export async function stagePublication(
       for (const asset of missing) {
         throwIfAborted(deps.signal);
         currentAssetId = asset.assetId;
-        const blob = await downloadAsset(asset, {
+        const download: DownloadDeps = {
           getUrl: (assetId, refresh) => urls.get(assetId, refresh),
           fetchMedia: (url, rangeStart, signal) => deps.api.fetchMedia(url, rangeStart, signal),
           sleep: deps.sleep,
           random: deps.random,
           signal: deps.signal,
-        });
+        };
+        const intake = assets.receive(asset, deps.signal);
+        if (intake !== null) {
+          // The device: the store takes the bytes as they arrive and checks length and SHA-256
+          // itself, so no blob of the file is ever made (PlayerAssetStore.receive).
+          try {
+            await downloadAssetTo(asset, download, intake);
+            await intake.finish();
+          } catch (err) {
+            await intake.abandon();
+            throw err;
+          }
+          done += 1;
+          await save({ assetsDone: done });
+          continue;
+        }
+        const blob = await downloadAsset(asset, download);
         if (blob.size !== asset.bytes) {
           throw new PlayerFault('size_mismatch', `expected ${asset.bytes} bytes, got ${blob.size}`);
         }

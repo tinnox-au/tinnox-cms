@@ -18,6 +18,7 @@ import type {
 import { AbortedError, PlayerFault, RevokedError } from './errors.ts';
 import type {
   ActiveVersion,
+  AssetIntake,
   AssetUrl,
   PlayerAssetStore,
   ClockRecord,
@@ -338,6 +339,15 @@ export class MemoryAssetStore implements PlayerAssetStore {
   /** `quota` makes put() fail like a browser out of space; `error` like a broken disk. */
   putFailure: 'quota' | 'error' | null = null;
   deleted: string[] = [];
+  /**
+   * True: the store takes a download as it arrives and checks it itself, as the device's does
+   * (receive). False: it takes a whole blob, as the browser's does.
+   */
+  inParts = false;
+  /** What the intakes were asked, in order: 'write:<bytes>', 'restart', 'finish', 'abandon'. */
+  intakeCalls: string[] = [];
+  /** Blobs handed to put(): none when the store takes a download in parts. */
+  puts = 0;
 
   seed(asset: TestAsset): void {
     this.blobs.set(asset.asset.sha256, new Blob([asset.data], { type: asset.asset.mediaType }));
@@ -345,7 +355,48 @@ export class MemoryAssetStore implements PlayerAssetStore {
   async has(sha256: string, bytes: number): Promise<boolean> {
     return this.blobs.get(sha256)?.size === bytes;
   }
+  receive(asset: {
+    readonly sha256: string;
+    readonly mediaType: string;
+    readonly bytes: number;
+  }): AssetIntake | null {
+    if (!this.inParts) return null;
+    let chunks: Uint8Array<ArrayBuffer>[] = [];
+    return {
+      write: async (chunk) => {
+        this.intakeCalls.push(`write:${chunk.byteLength}`);
+        if (this.putFailure === 'quota')
+          throw new PlayerFault('quota_exceeded', 'injected: quota reached');
+        if (this.putFailure === 'error')
+          throw new PlayerFault('storage_error', 'injected: write failed');
+        chunks.push(chunk);
+      },
+      restart: () => {
+        this.intakeCalls.push('restart');
+        chunks = [];
+      },
+      finish: async () => {
+        this.intakeCalls.push('finish');
+        // The store's own check, as the supervisor makes it: the count and the SHA-256.
+        const blob = new Blob(chunks, { type: asset.mediaType });
+        const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+        const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'));
+        if (blob.size !== asset.bytes || hex.join('') !== asset.sha256) {
+          throw new PlayerFault(
+            'integrity_mismatch',
+            'SHA-256 of the download does not match the manifest',
+          );
+        }
+        this.blobs.set(asset.sha256, blob);
+      },
+      abandon: async () => {
+        this.intakeCalls.push('abandon');
+        chunks = [];
+      },
+    };
+  }
   async put(sha256: string, _mediaType: string, blob: Blob): Promise<void> {
+    this.puts += 1;
     if (this.putFailure === 'quota')
       throw new PlayerFault('quota_exceeded', 'injected: quota reached');
     if (this.putFailure === 'error')

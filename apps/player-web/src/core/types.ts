@@ -39,6 +39,24 @@ export interface AssetUrl {
 }
 
 /**
+ * A download on its way into a store that takes it as it arrives (PlayerAssetStore.receive).
+ * The store keeps the asset only when every byte was written and their SHA-256 is the asset's.
+ */
+export interface AssetIntake {
+  /** Takes the next bytes of the asset, in order. */
+  write(chunk: Uint8Array<ArrayBuffer>): Promise<void>;
+  /** Forgets every byte written so far: the transfer starts again from the first one. */
+  restart(): void;
+  /**
+   * Every byte was written. Resolves once the store keeps the asset; rejects with
+   * `integrity_mismatch` when the bytes do not have the asset's SHA-256, and nothing is kept.
+   */
+  finish(): Promise<void>;
+  /** Gives the download up: nothing of it is kept. Never rejects. */
+  abandon(): Promise<void>;
+}
+
+/**
  * The media store as the player plays from it. In the browser an asset's URL is a blob URL of
  * the cached bytes. On the device it is an address of the supervisor, which the element streams
  * from: a blob there made Chromium write every video to the card again at each play (CMS-62).
@@ -46,6 +64,17 @@ export interface AssetUrl {
 export interface PlayerAssetStore extends AssetStore {
   /** Null when the hash is not stored. */
   openUrl(sha256: string): Promise<AssetUrl | null>;
+  /**
+   * Opens the store for a download of `asset` as it arrives, or answers null when the store only
+   * takes an asset whole (`put`). The device's store takes it in parts and checks the SHA-256
+   * itself, so the page never holds the file: a blob of a large one is more memory than the
+   * page has, and a second copy on the card (CMS-62). The browser's Cache Storage takes a whole
+   * blob and answers null. `signal` cancels a write in progress.
+   */
+  receive(
+    asset: { readonly sha256: string; readonly mediaType: string; readonly bytes: number },
+    signal: AbortSignal,
+  ): AssetIntake | null;
 }
 
 export type ManifestFetchResult =

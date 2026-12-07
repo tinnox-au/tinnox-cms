@@ -4,13 +4,21 @@
 # image's own kiosk-browser, as their users, in the image's root, and has a page do with a 64 MiB
 # media file what the device player does with a video (README.md 17.6, board cards CMS-62 and
 # CMS-59):
-#   1. read it whole as a blob, as a download is held before it is stored. With Chromium's
-#      profile in RAM this failed on the Pi;
-#   2. store it through the supervisor's asset interface;
-#   3. play it three times from the supervisor's media address, each time to the end.
+#   1. the control: read it whole as a blob, which Chromium keeps in a file of its profile. The
+#      player did this at every play until 7 December 2026, and with the profile in RAM it failed
+#      on the Pi; the count of the card's writes must see that copy, or steps 2 to 4 prove nothing;
+#   2. download it to the supervisor in parts as it arrives, as the player does: the card must
+#      take one copy of the file, the supervisor's, and the profile's blob store none;
+#   3. play it three times from the supervisor's media address, each time to the end;
+#   4. with the card filled until only the supervisor's reserve (the image's own setting) and
+#      96 MiB are free: download a second 64 MiB file in parts, which must be stored, again as
+#      one copy; and ask to store one more, which the supervisor must refuse (507).
 # The writes to the card are measured between the steps: playing must write next to nothing.
 # When the player gave the element a blob of the file instead, Chromium wrote the whole file to
-# its profile at every play (77 GB a day on the bench Pi, 7 December 2026).
+# its profile at every play (77 GB a day on the bench Pi, 7 December 2026). When a download was
+# held as one blob before it was stored, the page needed four to five times the file in memory,
+# and Chromium keeps no blob read from a response at all with so little of the card free
+# (README.md 17.5): step 4 says, for the record, whether it still does not.
 # Then starts kiosk-browser again as the device does when the setup refused the installer's file,
 # with a lock left in the profile under the device's former name (README.md 17.6). Exits 0 when
 # all of that held.
@@ -25,7 +33,8 @@
 # to the log, and keeps every other flag kiosk-browser gives, the profile and the cache among them.
 #
 # What it does not show: the player's own code (apps/player-web/src/platform/no-playback-blob.test.ts
-# holds that playback asks for no blob), a video codec (the file is PCM sound, which the builder
+# holds that playback asks for no blob and that the device's store takes a download in parts;
+# device-stores.contract.test.ts runs that store against a real supervisor), a video codec (the file is PCM sound, which the builder
 # can make with no encoder; to the browser's loader, cache and blob store a media file is bytes),
 # and the Pi's own rate, which README.md 17.10 records.
 set -euo pipefail
@@ -36,6 +45,14 @@ plays=3
 # The most the three plays may write to the card: a quarter of one copy of the file. The profile's
 # own housekeeping in that time was under 1 MiB; one blob of the file is 64 MiB.
 play_limit=$((16 * 1024 * 1024))
+# The most a download may write to the card beyond the file itself (the supervisor's one copy):
+# the same quarter. A second copy, in the profile's blob store, is 64 MiB more.
+download_slack=$((16 * 1024 * 1024))
+# The parts of a download: the page sends 4 MiB at a time, as the player does.
+parts=$((size / (4 * 1024 * 1024)))
+# What step 4 leaves free on the card beyond the supervisor's reserve: room for the second file
+# and not for a third.
+full_headroom=$((96 * 1024 * 1024))
 fail() {
   echo "check-large-media: $*" >&2
   exit 1
@@ -76,6 +93,13 @@ written() { # bytes written to the card so far, everything dirty included
   sync -f /card
   awk '{ print $7 * 512 }' "$card_stat"
 }
+card_free() { # bytes of the card an unprivileged process may still use, as statfs says
+  df --output=avail -B1 /card | tail -n 1 | tr -d ' '
+}
+blob_store() { # bytes in the blob store of Chromium's profile; 0 when it has none
+  local dir=/r$profile/Default/blob_storage
+  if [[ -n $profile && -d $dir ]]; then du -sb "$dir" | cut -f1; else echo 0; fi
+}
 mib() { echo "$((($1 + 524288) / 1048576)) MiB"; }
 
 # /data as tinnox-data-dirs.service leaves it, with the image's own player.conf.
@@ -103,6 +127,12 @@ if [[ -f /override/kiosk-browser ]]; then
   install -m 0755 /override/kiosk-browser /r/usr/libexec/tinnox/kiosk-browser
   echo "check-large-media: kiosk-browser from the working tree, not the image's"
 fi
+# A supervisor to try instead of the image's (its third argument): a release's supervisor directory.
+if [[ -f /override/supervisor/main.js ]]; then
+  rm -rf /r/opt/tinnox/factory/supervisor
+  cp -r /override/supervisor /r/opt/tinnox/factory/supervisor
+  echo "check-large-media: supervisor from the working tree, not the image's"
+fi
 
 # The page and the file, as the supervisor's bundle: in RAM, so only what the browser and the
 # supervisor do with them reaches the card.
@@ -111,6 +141,12 @@ mkdir -p "$work"
 cp /check/index.html "$work/"
 python3 /check/make-wav.py "$work/large.bin" "$size"
 want=$(sha256sum "$work/large.bin" | cut -d' ' -f1)
+# The second file, for the nearly full card; and each file's SHA-256, which the player has from
+# the manifest and the page reads here, since a download in parts names its hash before its bytes.
+python3 /check/make-wav.py "$work/second.bin" "$size"
+want_second=$(sha256sum "$work/second.bin" | cut -d' ' -f1)
+echo "$want" > "$work/large.bin.sha256"
+echo "$want_second" > "$work/second.bin.sha256"
 
 mv /r/usr/lib/chromium/chromium /r/usr/lib/chromium/chromium.image
 cat > /r/usr/lib/chromium/chromium << 'WRAPPER'
@@ -130,12 +166,16 @@ WRAPPER
 chmod 0755 /r/usr/lib/chromium/chromium
 
 # The supervisor of the image's factory release, as its own user, with its data on the card as on
-# the device and the page above as its bundle. Its log is the journal's part: not on the card here.
+# the device, the page above as its bundle, and the free space its unit in the image tells it to
+# leave on /data. Its log is the journal's part: not on the card here.
 supervisor=/opt/tinnox/factory/supervisor/main.js
 [[ -f /r$supervisor ]] || fail "the image has no $supervisor"
+reserve=$(sed -n 's/^Environment=TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES=\([0-9][0-9]*\)$/\1/p' \
+  /r/usr/lib/systemd/system/tinnox-supervisor.service)
+[[ -n $reserve ]] || fail "the image's tinnox-supervisor.service names no media reserve"
 chroot /r setpriv --reuid="$sup_uid" --regid="$sup_gid" --clear-groups env -i \
   PATH=/usr/bin:/bin TINNOX_SUPERVISOR_PORT=7421 TINNOX_SUPERVISOR_DATA_DIR=/data/supervisor \
-  TINNOX_SUPERVISOR_BUNDLE_DIR=/srv/large-media \
+  TINNOX_SUPERVISOR_BUNDLE_DIR=/srv/large-media TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES="$reserve" \
   /usr/bin/node "$supervisor" > /tmp/supervisor.log 2>&1 &
 # chroot, setpriv and env each become the next: this is Node.
 supervisor_pid=$!
@@ -201,13 +241,31 @@ fi
 ((after_read - at_start >= size / 2)) ||
   fail "the card's count did not see the blob's copy in the profile ($(mib $((after_read - at_start))) for a $((size / 1048576)) MiB blob): the measure of the plays would be blind"
 
-# 2. The store.
+# 2. The download, in parts.
+stored_as() { # store, hash: the size of the file the supervisor keeps for it, or nothing
+  stat -c %s "/card/supervisor/media/$1/$2.mp4" 2> /dev/null || true
+}
+store=$(sed -n "s/.*const STORE = '\([^']*\)'.*/\1/p" /check/index.html)
+[[ -n $store ]] || fail "index.html names no store"
+blobs_before=$(blob_store)
 touch "$work/go-store.txt"
 report=$(said stored 120)
-[[ $report == stored ]] ||
-  fail "the page could not store the asset through the supervisor (it reported: ${report:-nothing within 120 s})"
+[[ $report == "stored $parts $want" ]] || {
+  tail -n 5 /tmp/supervisor.log | sed 's/^/check-large-media: supervisor: /' >&2
+  fail "the page could not download the asset to the supervisor in $parts parts (it reported: ${report:-nothing within 120 s})"
+}
+[[ $(stored_as "$store" "$want") == "$size" ]] ||
+  fail "the supervisor does not hold the downloaded asset whole under its SHA-256"
 after_store=$(written)
-echo "check-large-media: the supervisor stored it; the card took $(mib $((after_store - after_read)))"
+took=$((after_store - after_read))
+grew=$(($(blob_store) - blobs_before))
+echo "check-large-media: the page downloaded it to the supervisor in $parts parts; the card took $(mib "$took"), the profile's blob store $(mib $((grew > 0 ? grew : 0)))"
+((took >= size / 2)) ||
+  fail "the card's count saw $(mib "$took") for a stored $((size / 1048576)) MiB asset: the supervisor's data is not on the card"
+((took <= size + download_slack)) ||
+  fail "a download of $((size / 1048576)) MiB wrote $(mib "$took") to the card (at most $(mib $((size + download_slack)))): something keeps a second copy of it"
+((grew <= download_slack)) ||
+  fail "the profile's blob store grew by $(mib "$grew") during a download in parts: the browser keeps a copy of it"
 
 # 3. The plays.
 read_before=$(supervisor_read)
@@ -231,6 +289,41 @@ echo "check-large-media: the page played it $plays times to the end (${report##*
 if [[ -n $profile && -d /r$profile ]]; then
   echo "check-large-media: the profile holds $(du -sh "/r$profile" | cut -f1) after the plays"
 fi
+
+# 4. The nearly full card. A file takes what is free down to the supervisor's reserve and the
+# headroom, as media would; its blocks are set aside, not written.
+take=$(($(card_free) - reserve - full_headroom))
+((take > 0)) || fail "the card has less free than the supervisor's reserve and $(mib "$full_headroom")"
+fallocate -l "$take" /card/filler
+free_now=$(card_free)
+echo "check-large-media: the card filled until $(mib "$free_now") are free (the supervisor's reserve is $(mib "$reserve"))"
+before_full=$(written)
+blobs_before=$(blob_store)
+touch "$work/go-full.txt"
+report=$(said full-stored 120)
+[[ $report == "full-stored $parts $want_second" ]] || {
+  tail -n 5 /tmp/supervisor.log | sed 's/^/check-large-media: supervisor: /' >&2
+  fail "the page could not download a $((size / 1048576)) MiB asset in parts with $(mib "$free_now") free on the card (it reported: ${report:-nothing within 120 s})"
+}
+[[ $(stored_as "$store" "$want_second") == "$size" ]] ||
+  fail "the supervisor does not hold the second asset whole under its SHA-256"
+took=$((($(written)) - before_full))
+grew=$(($(blob_store) - blobs_before))
+echo "check-large-media: with that little free, the page downloaded a second $((size / 1048576)) MiB asset in $parts parts; the card took $(mib "$took"), the profile's blob store $(mib $((grew > 0 ? grew : 0)))"
+((took <= size + download_slack)) ||
+  fail "a download of $((size / 1048576)) MiB to the nearly full card wrote $(mib "$took") (at most $(mib $((size + download_slack)))): something keeps a second copy of it"
+((grew <= download_slack)) ||
+  fail "the profile's blob store grew by $(mib "$grew") during a download in parts to the nearly full card"
+report=$(said full-blob 60)
+case $report in
+  'full-blob refused'*) echo "check-large-media: for the record: read whole as a blob there, the same asset is refused by Chromium (${report#full-blob refused })" ;;
+  'full-blob held') echo "check-large-media: for the record: this Chromium holds the same asset as a blob there (it did not on 7 December 2026: README.md 17.5)" ;;
+  *) fail "the page did not say whether a blob is held on the nearly full card (it reported: ${report:-nothing within 60 s})" ;;
+esac
+report=$(said full-over 60)
+[[ $report == 'full-over 507 quota_exceeded' ]] ||
+  fail "the supervisor did not refuse an asset that would leave less than its reserve free (the page reported: ${report:-nothing within 60 s})"
+echo "check-large-media: a third asset, which would leave less than the reserve free, is refused (507)"
 
 # The page that says the player is not set up (README.md 18.1), with a lock in the profile that
 # Chromium left under the device's former name. The device takes another name when the setup
