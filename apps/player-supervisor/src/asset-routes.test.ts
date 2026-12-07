@@ -12,6 +12,8 @@ import {
   ASSET_ROUTES,
   assetRoutePath,
   assetStoreName,
+  MEDIA_PATH_PREFIX,
+  mediaElementPath,
   type AssetRouteName,
 } from '@tinnox/player-state/asset-routes';
 import {
@@ -31,7 +33,7 @@ import {
   loopbackAssetStore,
   putTarget,
 } from './asset-client.test-support.ts';
-import { ASSET_PUT_MAX_BYTES, assetRoutes } from './asset-routes.ts';
+import { ASSET_PUT_MAX_BYTES, assetRoutes, MEDIA_ELEMENT_LOG_NAME } from './asset-routes.ts';
 import { MEDIA_DIR_NAME, MediaDirectory, PARTIAL_PREFIX } from './file-asset-store.ts';
 import { createRouter } from './routes.ts';
 import { startSupervisorServer, type RunningSupervisor } from './server.ts';
@@ -42,6 +44,17 @@ const NAMES = Object.keys(ASSET_ROUTES) as AssetRouteName[];
 const STORE = assetStoreName(CONTRACT_ORG_A, CONTRACT_REGISTRATION_A);
 const OTHER_STORE = assetStoreName(CONTRACT_ORG_B, CONTRACT_REGISTRATION_B);
 const GIB = 1024 * 1024 * 1024;
+
+/** A media directory that fails the test if any route reaches it. */
+const untouchableMedia = (): MediaDirectory =>
+  new Proxy({} as MediaDirectory, {
+    get: (_target, method) =>
+      method === 'then'
+        ? undefined
+        : () => {
+            throw new Error(`the media directory was reached: ${String(method)}`);
+          },
+  });
 
 interface Running {
   readonly server: RunningSupervisor;
@@ -161,10 +174,19 @@ describe('the asset routes', () => {
       ...(range === undefined ? {} : { headers: [['Range', range]] }),
     });
 
-  it('has one route for each entry of the shared table, under /local/assets/', () => {
+  it('has one route for each entry of the shared table, under /local/assets/, and one for a media element', () => {
     const routes = assetRoutes(media);
-    expect(routes).toHaveLength(NAMES.length);
+    expect(routes).toHaveLength(NAMES.length + 1);
     const router = createRouter(routes);
+    const element = mediaElementPath(STORE, asset.sha256);
+    expect(element.startsWith(MEDIA_PATH_PREFIX)).toBe(true);
+    expect(element.startsWith(ASSET_PATH_PREFIX)).toBe(false);
+    const found = router.match('GET', element);
+    expect(found.kind === 'found' ? found.route.name : found.kind).toBe(MEDIA_ELEMENT_LOG_NAME);
+    // Nothing else is under the media prefix, and the element's path takes no other method.
+    expect(
+      routes.filter((route) => route.path.startsWith(MEDIA_PATH_PREFIX)).map((r) => r.method),
+    ).toEqual(['GET']);
     for (const name of NAMES) {
       const { method } = ASSET_ROUTES[name];
       const path = assetRoutePath(name, { store: STORE, sha256: asset.sha256 });
@@ -246,6 +268,205 @@ describe('the asset routes', () => {
         target: assetRoutePath('entry', { store: OTHER_STORE, sha256: asset.sha256 }),
       });
       expect(JSON.parse(entry.bytes.toString('utf8'))).toEqual({ entry: null });
+    });
+  });
+
+  // A <video> or <img> element of the page: it cannot send the local header, and the browser
+  // says for it that the request is same-origin and what it is for (guard.ts).
+  describe('a media element\u2019s read', () => {
+    /** What Chromium sends for an element of the device's own page: no Origin, no local header. */
+    const element = (dest = 'video', site = 'same-origin', to = port): [string, string][] => [
+      ['Host', `127.0.0.1:${to}`],
+      ['Sec-Fetch-Site', site],
+      ['Sec-Fetch-Mode', 'no-cors'],
+      ['Sec-Fetch-Dest', dest],
+    ];
+    const at = (to: number, dest = 'video', site = 'same-origin') => element(dest, site, to);
+    const load = (
+      headers: readonly (readonly [string, string])[],
+      parts: { method?: string; sha256?: string; store?: string } = {},
+    ) =>
+      assetRequest(port, {
+        bare: true,
+        ...(parts.method === undefined ? {} : { method: parts.method }),
+        target: mediaElementPath(parts.store ?? STORE, parts.sha256 ?? asset.sha256),
+        headers,
+      });
+
+    beforeEach(async () => {
+      expect((await putAsset({})).status).toBe(200);
+    });
+
+    it.each(['video', 'image'])(
+      'answers a <%s> element the whole file, to be kept nowhere',
+      async (dest) => {
+        const response = await load(element(dest));
+        expect(response.status).toBe(200);
+        expect(response.bytes).toEqual(Buffer.from(asset.bytes));
+        expect(response.headers.get('content-type')).toEqual(['video/mp4']);
+        expect(response.headers.get('accept-ranges')).toEqual(['bytes']);
+        // The browser's cache must not write the file to the card a second time.
+        expect(response.headers.get('cache-control')).toEqual(['no-store']);
+        expect(
+          [...response.headers.keys()].filter((header) => header.startsWith('access-control-')),
+        ).toEqual([]);
+      },
+    );
+
+    it('answers a range as the read of a script does', async () => {
+      const part = await load([...element(), ['Range', 'bytes=100-1099']]);
+      expect(part.status).toBe(206);
+      expect(part.headers.get('content-range')).toEqual(['bytes 100-1099/10000']);
+      expect(part.bytes).toEqual(Buffer.from(asset.bytes.subarray(100, 1100)));
+      const open = await load([...element(), ['Range', 'bytes=0-']]);
+      expect(open.status).toBe(206);
+      expect(open.bytes).toEqual(Buffer.from(asset.bytes));
+      const past = await load([...element(), ['Range', 'bytes=10000-']]);
+      expect([past.status, errorCodeOf(past)]).toEqual([416, 'range_not_satisfiable']);
+    });
+
+    it('answers 404 for a hash that is not stored, and for the same hash in another store', async () => {
+      const other = await contractAsset(2);
+      const missing = await load(element(), { sha256: other.sha256 });
+      expect([missing.status, errorCodeOf(missing)]).toEqual([404, 'not_found']);
+      const elsewhere = await load(element(), { store: OTHER_STORE });
+      expect([elsewhere.status, errorCodeOf(elsewhere)]).toEqual([404, 'not_found']);
+    });
+
+    it.each<[string, number, string, (p: number) => [string, string][]]>([
+      // A client that is not a browser, or a browser that does not say.
+      [
+        'no Sec-Fetch-Site',
+        403,
+        'fetch_site_refused',
+        (p) => at(p).filter(([n]) => n !== 'Sec-Fetch-Site'),
+      ],
+      ['a page of another site', 403, 'fetch_site_refused', (p) => at(p, 'video', 'cross-site')],
+      [
+        'a page of another port of this host',
+        403,
+        'fetch_site_refused',
+        (p) => at(p, 'video', 'same-site'),
+      ],
+      // The address typed or opened by the browser itself.
+      ['a request no page made', 403, 'fetch_site_refused', (p) => at(p, 'document', 'none')],
+      [
+        'Sec-Fetch-Site sent twice',
+        403,
+        'fetch_site_refused',
+        (p) => [...at(p), ['Sec-Fetch-Site', 'same-origin']],
+      ],
+      [
+        'no Sec-Fetch-Dest',
+        403,
+        'fetch_dest_refused',
+        (p) => at(p).filter(([n]) => n !== 'Sec-Fetch-Dest'),
+      ],
+      ['a navigation', 403, 'fetch_dest_refused', (p) => at(p, 'document')],
+      ['a frame', 403, 'fetch_dest_refused', (p) => at(p, 'iframe')],
+      ['a script\u2019s fetch', 403, 'fetch_dest_refused', (p) => at(p, 'empty')],
+      [
+        'Sec-Fetch-Dest sent twice',
+        403,
+        'fetch_dest_refused',
+        (p) => [...at(p), ['Sec-Fetch-Dest', 'video']],
+      ],
+      [
+        'the Origin of another site',
+        403,
+        'origin_refused',
+        (p) => [...at(p), ['Origin', 'http://evil.example']],
+      ],
+      [
+        'the Host of another name (DNS rebinding)',
+        421,
+        'host_refused',
+        (p) =>
+          at(p).map(([n, v]): [string, string] =>
+            n === 'Host' ? [n, `evil.example:${p}`] : [n, v],
+          ),
+      ],
+      // The local header opens the other routes, not this one.
+      [
+        'the local header in place of the browser\u2019s word',
+        403,
+        'fetch_site_refused',
+        (p) => sameOriginHeaders(p).filter(([n]) => n !== 'Sec-Fetch-Site'),
+      ],
+    ])('refuses %s', async (_what, status, code, headers) => {
+      const guarded = await serve(untouchableMedia());
+      try {
+        const response = await assetRequest(guarded.port, {
+          bare: true,
+          target: mediaElementPath(STORE, asset.sha256),
+          headers: headers(guarded.port),
+        });
+        expect([response.status, errorCodeOf(response)]).toEqual([status, code]);
+      } finally {
+        await guarded.close();
+      }
+    });
+
+    it('lets an element reach nothing else: not another method, not another /local/ path', async () => {
+      const guarded = await serve(untouchableMedia());
+      try {
+        const as = (method: string, target: string) =>
+          assetRequest(guarded.port, {
+            bare: true,
+            method,
+            target,
+            headers: at(guarded.port),
+          });
+        const path = mediaElementPath(STORE, asset.sha256);
+        for (const method of ['PUT', 'DELETE', 'POST']) {
+          const response = await as(method, path);
+          expect([response.status, errorCodeOf(response)], method).toEqual([
+            403,
+            'local_header_refused',
+          ]);
+        }
+        for (const name of NAMES.filter((n) => ASSET_ROUTES[n].method === 'GET')) {
+          const response = await as(
+            'GET',
+            assetRoutePath(name, { store: STORE, sha256: asset.sha256 }),
+          );
+          expect([response.status, errorCodeOf(response)], name).toEqual([
+            403,
+            'local_header_refused',
+          ]);
+        }
+        // A path that only starts like the prefix, or climbs out of it, is not a media path.
+        for (const target of [
+          '/local/media',
+          `/local/mediax/${STORE}/${asset.sha256}`,
+          `/local/media/../assets/stores/${STORE}/${asset.sha256}`,
+          `/local/media/%2e%2e/assets/stores`,
+        ]) {
+          const response = await as('GET', target);
+          expect(response.status === 403 || response.status === 404, target).toBe(true);
+          expect(response.bytes.toString('utf8'), target).not.toContain('hashes');
+        }
+      } finally {
+        await guarded.close();
+      }
+    });
+
+    it('logs no read that went well, and a read that did not by its route name, with no store or hash', async () => {
+      captured.lines.length = 0;
+      await load(element());
+      await load([...element(), ['Range', 'bytes=0-']]);
+      expect(captured.lines).toEqual([]);
+      await load(element(), { sha256: (await contractAsset(2)).sha256 });
+      await load(element('document'));
+      const requests = captured.events().filter((event) => event.event === 'request');
+      expect(requests.map((event) => [event['route'], event['status']])).toEqual([
+        [MEDIA_ELEMENT_LOG_NAME, 404],
+        ['refused', 403],
+      ]);
+      const log = captured.lines.join('');
+      expect(log).not.toContain(asset.sha256);
+      expect(log).not.toContain(STORE);
+      expect(log).not.toContain(MEDIA_PATH_PREFIX);
     });
   });
 
@@ -492,15 +713,7 @@ describe('the asset routes', () => {
       },
     ];
 
-    /** A media directory that fails the test if any route reaches it. */
-    const untouchable = new Proxy({} as MediaDirectory, {
-      get: (_target, method) =>
-        method === 'then'
-          ? undefined
-          : () => {
-              throw new Error(`the media directory was reached: ${String(method)}`);
-            },
-    });
+    const untouchable = untouchableMedia();
 
     it.each(REFUSED)('refuses every asset route with $what', async (refused) => {
       const guarded = await serve(untouchable);
@@ -604,14 +817,15 @@ describe('the asset routes', () => {
     }
   });
 
-  it('logs each request by its route name, with no store, hash or query', async () => {
+  it('logs each store and each refusal by its route name, with no store, hash or query, and no read', async () => {
     await putAsset({});
     await read('bytes=0-9');
+    await read('bytes=10000-');
     await putAsset({ sha256: (await contractAsset(3)).sha256 });
     const requests = captured.events().filter((event) => event.event === 'request');
     expect(requests.map((event) => [event['route'], event['status']])).toEqual([
       ['asset_put', 200],
-      ['asset_read', 206],
+      ['asset_read', 416],
       ['asset_put', 422],
     ]);
     const log = captured.lines.join('');

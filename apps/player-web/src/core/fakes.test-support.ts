@@ -18,7 +18,8 @@ import type {
 import { AbortedError, PlayerFault, RevokedError } from './errors.ts';
 import type {
   ActiveVersion,
-  AssetStore,
+  AssetUrl,
+  PlayerAssetStore,
   ClockRecord,
   DeviceApi,
   ManifestFetchResult,
@@ -329,8 +330,10 @@ export class MemoryStateStore implements StateStore {
   }
 }
 
-export class MemoryAssetStore implements AssetStore {
+export class MemoryAssetStore implements PlayerAssetStore {
   readonly blobs = new Map<string, Blob>();
+  /** The URLs given out and not yet released. */
+  readonly openUrls = new Set<string>();
   quota: number | null = null;
   /** `quota` makes put() fail like a browser out of space; `error` like a broken disk. */
   putFailure: 'quota' | 'error' | null = null;
@@ -351,6 +354,20 @@ export class MemoryAssetStore implements AssetStore {
   }
   async getBlob(sha256: string): Promise<Blob | null> {
     return this.blobs.get(sha256) ?? null;
+  }
+  async openUrl(sha256: string): Promise<AssetUrl | null> {
+    const blob = this.blobs.get(sha256);
+    if (blob === undefined) return null;
+    const url = URL.createObjectURL(blob);
+    this.openUrls.add(url);
+    return {
+      url,
+      bytes: blob.size,
+      release: () => {
+        URL.revokeObjectURL(url);
+        this.openUrls.delete(url);
+      },
+    };
   }
   async list(): Promise<string[]> {
     return [...this.blobs.keys()];

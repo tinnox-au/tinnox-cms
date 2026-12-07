@@ -13,6 +13,7 @@ import {
   ASSET_ERROR,
   ASSET_ROUTES,
   ASSET_STORE_NAME_PATTERN,
+  MEDIA_ELEMENT_ROUTE_PATH,
   SHA256_PATTERN,
   type AssetErrorCode,
   type AssetResponse,
@@ -41,6 +42,9 @@ const ok = <K extends AssetRouteName>(_name: K, json: AssetResponse<K>): LocalRe
 /** The log name of a route: `asset_` and the route's name in lower case with underscores. */
 const logName = (name: string): string =>
   `asset_${name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`;
+
+/** The log name of a media element's read. */
+export const MEDIA_ELEMENT_LOG_NAME = 'media_element_read';
 
 /** The media type of a request body: its Content-Type without parameters, in lower case. */
 function mediaTypeOf(request: LocalRequest): string {
@@ -149,23 +153,36 @@ const HANDLERS: { readonly [K in AssetRouteName]: Handler } = {
  * waits for it.
  */
 export function assetRoutes(media: MediaDirectory | PromiseLike<MediaDirectory>): LocalRoute[] {
-  return (Object.keys(HANDLERS) as AssetRouteName[]).map((name): LocalRoute => {
+  const handled =
+    (handler: Handler): LocalRoute['handle'] =>
+    async (request) => {
+      try {
+        return await handler(await media, request);
+      } catch (error) {
+        // A refusal of the store is answered with its code; anything else is a failure (500).
+        if (error instanceof AssetFault) return refusal(error.code);
+        throw error;
+      }
+    };
+  const routes = (Object.keys(HANDLERS) as AssetRouteName[]).map((name): LocalRoute => {
     const definition = ASSET_ROUTES[name];
-    const handler = HANDLERS[name];
     return {
       method: definition.method,
       path: definition.path,
       name: logName(name),
       body: name === 'put' ? { kind: 'stream', maxBytes: ASSET_PUT_MAX_BYTES } : { kind: 'none' },
-      handle: async (request) => {
-        try {
-          return await handler(await media, request);
-        } catch (error) {
-          // A refusal of the store is answered with its code; anything else is a failure (500).
-          if (error instanceof AssetFault) return refusal(error.code);
-          throw error;
-        }
-      },
+      handle: handled(HANDLERS[name]),
     };
   });
+  // The same read for a <video> or <img> element of the page, which streams the file, whole or
+  // in ranges, and keeps no second copy of it (the top of @tinnox/player-state/asset-routes).
+  // guard.ts lets a media element reach this path and nothing else.
+  routes.push({
+    method: 'GET',
+    path: MEDIA_ELEMENT_ROUTE_PATH,
+    name: MEDIA_ELEMENT_LOG_NAME,
+    body: { kind: 'none' },
+    handle: handled(HANDLERS.read),
+  });
+  return routes;
 }

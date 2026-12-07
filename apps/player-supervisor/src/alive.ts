@@ -107,6 +107,8 @@ export function aliveRoute(
     method: 'POST',
     path: ALIVE_PATH,
     name: 'alive',
+    // Every ALIVE_INTERVAL_MS: the watchdog logs what the reports mean, not each one.
+    routine: true,
     body: { kind: 'buffered', maxBytes: ALIVE_REQUEST_MAX_BYTES },
     handle: async (request) => {
       let body: unknown;

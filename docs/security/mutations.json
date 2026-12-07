@@ -2566,8 +2566,8 @@
           "title": "[B18] downloads only what is missing, verifies, probes, activates, then collects garbage"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "98d930858eb3a2e5bc96543222d6211e4fd40c6bdd39a34f7c7e71fe92504a60"
+      "failedOn": "2026-12-07",
+      "digest": "ea375a310464ca31646d2d1991aed7a573939cc9272a9b4847dacc5314a3d8b0"
     },
     {
       "id": "download-hash-unchecked",
@@ -2585,8 +2585,8 @@
           "title": "[B18] stagePublication: a failure at any step keeps the previous version"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "6a7a9de1f5c797e9cceac5b0b0961372abf9e1c02ea56e2623d8830f28ce063f"
+      "failedOn": "2026-12-07",
+      "digest": "3df7351560245afceb6b97cf8d2a123ebfda62b18bc404d5fe7b3669047eac15"
     },
     {
       "id": "media-url-other-origin-followed",
@@ -2604,8 +2604,8 @@
           "title": "[B18] stagePublication: a failure at any step keeps the previous version"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "7858d0c62980143e706114afb019b457e7a25a9e839c113f67f5e7e6ababfe7a"
+      "failedOn": "2026-12-07",
+      "digest": "3fa374bd488ef316af94680c787e4c2ed340ae0ec8816bbd54eec2fff9d2718b"
     },
     {
       "id": "garbage-collects-on-screen",

@@ -2441,7 +2441,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1141",
+      "source": "infra/player-image/README.md:1143",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2513,7 +2513,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1143",
+      "source": "infra/player-image/README.md:1145",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"

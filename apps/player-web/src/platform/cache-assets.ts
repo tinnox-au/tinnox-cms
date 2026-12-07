@@ -1,5 +1,5 @@
 import { isQuotaError, PlayerFault } from '../core/errors.ts';
-import type { AssetStore, StorageEstimate } from '../core/types.ts';
+import type { AssetUrl, PlayerAssetStore, StorageEstimate } from '../core/types.ts';
 
 /** Every media cache of this player starts with this prefix. The shell cache does not. */
 export const MEDIA_CACHE_PREFIX = 'tinnox-media-v1:';
@@ -17,7 +17,7 @@ const SHA_PATTERN = /^[0-9a-f]{64}$/;
  * Media bytes in Cache Storage, keyed by SHA-256 under a synthetic same-origin
  * URL that is never requested from the network. Only verified bytes are stored.
  */
-export class CacheAssetStore implements AssetStore {
+export class CacheAssetStore implements PlayerAssetStore {
   readonly #caches: CacheStorage;
   readonly #name: string;
   readonly #origin: string;
@@ -82,6 +82,20 @@ export class CacheAssetStore implements AssetStore {
     const response = await cache.match(this.#key(sha256));
     if (response === undefined) return null;
     return response.blob();
+  }
+
+  /** A blob URL of the cached bytes, revoked by `release`. */
+  async openUrl(sha256: string): Promise<AssetUrl | null> {
+    const blob = await this.getBlob(sha256);
+    if (blob === null) return null;
+    const url = URL.createObjectURL(blob);
+    return {
+      url,
+      bytes: blob.size,
+      release: () => {
+        URL.revokeObjectURL(url);
+      },
+    };
   }
 
   async list(): Promise<string[]> {

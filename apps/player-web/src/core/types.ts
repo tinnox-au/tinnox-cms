@@ -1,3 +1,4 @@
+import type { AssetStore } from '@tinnox/player-state';
 import {
   isMediaItem,
   type ManifestAssetV1,
@@ -25,6 +26,27 @@ export {
   type StateStore,
   type StorageEstimate,
 } from '@tinnox/player-state';
+
+/**
+ * One stored asset as a <video> or <img> element of the page loads it: a URL that works until
+ * `release`, and the byte count the store holds for it.
+ */
+export interface AssetUrl {
+  readonly url: string;
+  readonly bytes: number;
+  /** Gives the URL up. Call it once the element has let go of it. */
+  release(): void;
+}
+
+/**
+ * The media store as the player plays from it. In the browser an asset's URL is a blob URL of
+ * the cached bytes. On the device it is an address of the supervisor, which the element streams
+ * from: a blob there made Chromium write every video to the card again at each play (CMS-62).
+ */
+export interface PlayerAssetStore extends AssetStore {
+  /** Null when the hash is not stored. */
+  openUrl(sha256: string): Promise<AssetUrl | null>;
+}
 
 export type ManifestFetchResult =
   | { readonly kind: 'not_modified' }

@@ -495,7 +495,7 @@ describe('the state routes', () => {
     }
   });
 
-  it('logs each request by its route name, with no body, token or path', async () => {
+  it('logs each change and each refusal by its route name, with no body, token or path, and no read or heartbeat sequence', async () => {
     await registeredAndPlaying();
     captured.lines.length = 0;
     for (const name of NAMES) await callStateRoute(port, name, VALID_BODY[name]);
@@ -507,22 +507,17 @@ describe('the state routes', () => {
     });
 
     const requests = captured.events().filter((event) => event.event === 'request');
+    // Every route was called once. The reads and the heartbeat's sequence number, which a
+    // playing page asks for every few seconds, went well and wrote nothing (server.ts).
     expect(requests.map((event) => event['route'])).toEqual([
-      'state_get_registration',
       'state_replace_registration',
       'state_mark_revoked',
-      'state_get_active',
-      'state_get_staging',
       'state_put_staging',
       'state_clear_staging',
       'state_activate',
-      'state_next_heartbeat_seq',
-      'state_get_errors',
       'state_put_errors',
-      'state_get_pairing',
       'state_put_pairing',
       'state_clear_pairing',
-      'state_get_clock',
       'state_put_clock',
       'state_replace_registration',
     ]);

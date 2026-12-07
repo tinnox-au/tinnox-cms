@@ -9,6 +9,7 @@ import {
 } from '@tinnox/contracts';
 import { PlayerFault, throwIfAborted } from '../core/errors.ts';
 import type { Presenter, ShownItem } from '../core/playback.ts';
+import type { AssetUrl } from '../core/types.ts';
 import { releaseVideo } from '../platform/media.ts';
 import { el } from './dom.ts';
 import type { DomStage } from './stage.ts';
@@ -53,13 +54,15 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
  * then is the old one released (after a 500 ms fade, for image to image when the item's
  * playlist asks for it).
  *
- * Every object URL made here is revoked when its layer is disposed, and elements
- * are removed from the document, so nothing accumulates however long the loop runs.
+ * A layer's media is loaded from the URL its store opens for it (PlayerAssetStore.openUrl: a
+ * blob URL in the browser, the supervisor's address on the device, where the element streams the
+ * file and no copy of it is made). Every URL opened here is released when its layer is disposed,
+ * and elements are removed from the document, so nothing accumulates however long the loop runs.
  */
 export class DomPresenter implements Presenter {
   readonly #stage: DomStage;
   readonly #zone: number;
-  readonly #getBlob: (sha256: string) => Promise<Blob | null>;
+  readonly #openUrl: (sha256: string) => Promise<AssetUrl | null>;
   readonly #contentEl: HTMLDivElement;
   /** The view this zone's box was last placed from. */
   #view: Manifest | null = null;
@@ -76,12 +79,12 @@ export class DomPresenter implements Presenter {
   constructor(
     stage: DomStage,
     zone: number,
-    getBlob: (sha256: string) => Promise<Blob | null>,
+    openUrl: (sha256: string) => Promise<AssetUrl | null>,
     now: () => number,
   ) {
     this.#stage = stage;
     this.#zone = zone;
-    this.#getBlob = getBlob;
+    this.#openUrl = openUrl;
     this.#now = now;
     this.#contentEl = stage.box(zone);
   }
@@ -116,9 +119,9 @@ export class DomPresenter implements Presenter {
       let built: { layer: NewLayer; ready: Promise<void>; finished: Promise<void> | null };
       if (isMediaItem(asset)) {
         this.#pendingSha = asset.sha256;
-        const blob = await this.#getBlob(asset.sha256);
-        throwIfAborted(signal);
-        if (blob === null) {
+        const source = await this.#openUrl(asset.sha256);
+        if (source === null) {
+          throwIfAborted(signal);
           throw new PlayerFault(
             'storage_error',
             'asset is missing from the local cache (evicted by the browser?)',
@@ -127,7 +130,14 @@ export class DomPresenter implements Presenter {
             },
           );
         }
-        built = asset.kind === 'image' ? this.#image(asset, blob) : this.#video(asset, blob);
+        try {
+          throwIfAborted(signal);
+          built = asset.kind === 'image' ? this.#image(asset, source) : this.#video(asset, source);
+        } catch (err) {
+          // No layer took the URL, so nothing else will release it.
+          source.release();
+          throw err;
+        }
       } else {
         // An app sizes itself from its box, and a hidden canvas has none: its `ready`
         // would never resolve. Lay the stage out and show it before mounting.
@@ -236,18 +246,17 @@ export class DomPresenter implements Presenter {
 
   #image(
     asset: ManifestAssetV1,
-    blob: Blob,
+    source: AssetUrl,
   ): { layer: NewLayer; ready: Promise<void>; finished: null } {
-    const url = URL.createObjectURL(blob);
     const img = new Image();
     img.alt = '';
     img.decoding = 'async';
     img.draggable = false;
     const layer = this.#mountMedia(img, asset, () => {
       img.removeAttribute('src');
-      URL.revokeObjectURL(url);
+      source.release();
     });
-    img.src = url;
+    img.src = source.url;
     const ready = withTimeout(
       img.decode(),
       READY_TIMEOUT_MS,
@@ -263,13 +272,12 @@ export class DomPresenter implements Presenter {
 
   #video(
     asset: ManifestAssetV1,
-    blob: Blob,
+    source: AssetUrl,
   ): {
     layer: NewLayer;
     ready: Promise<void>;
     finished: Promise<void>;
   } {
-    const url = URL.createObjectURL(blob);
     const video = document.createElement('video');
     // Muted, inline, no controls: the conditions under which browsers allow unattended autoplay.
     video.muted = true;
@@ -283,7 +291,7 @@ export class DomPresenter implements Presenter {
     const layer = this.#mountMedia(video, asset, () => {
       disposed = true;
       releaseVideo(video);
-      URL.revokeObjectURL(url);
+      source.release();
     });
 
     const finished = new Promise<void>((resolve, reject) => {
@@ -326,7 +334,7 @@ export class DomPresenter implements Presenter {
         reject(err instanceof Error ? err : new Error('video error'));
       });
     });
-    video.src = url;
+    video.src = source.url;
     video.load();
 
     const ready = withTimeout(

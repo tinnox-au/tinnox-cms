@@ -5,7 +5,7 @@
 // (VITE_PLAYER_PLATFORM=device, build/shell-plugin.mjs) loads selected-device.ts in its place, so
 // each bundle holds the code of its own platform only.
 import type { PlayerPhase } from '../core/machine.ts';
-import type { AssetStore, StateStore, StorageEstimate } from '../core/types.ts';
+import type { PlayerAssetStore, StateStore, StorageEstimate } from '../core/types.ts';
 
 /** Why the open storage stopped being usable (IndexedDB only; see IdbStateStore). */
 export type StorageLoss = 'blocking' | 'terminated';
@@ -26,7 +26,7 @@ export interface PlayerStorage {
    */
   readonly persisted: boolean | null;
   /** The media store of one organisation and registration. */
-  assetsFor(owner: MediaOwner): AssetStore;
+  assetsFor(owner: MediaOwner): PlayerAssetStore;
   /** Removes the media of every registration but `keep` (null: of every one). Throws on failure. */
   purgeMedia(keep: MediaOwner | null): Promise<void>;
   /** Bytes used and available for media; null when the platform cannot say. */

@@ -272,6 +272,30 @@ describe('DeviceAssetStore', () => {
     ).rejects.toMatchObject({ failure: 'status', status: 500, storeAway: false });
   });
 
+  it('opens an asset for an element as the supervisor\u2019s media address, and reads no bytes for it', async () => {
+    const { store, sent } = storeWith(() =>
+      json(200, { entry: { bytes: 58_000_000, mediaType: 'video/mp4' } }),
+    );
+    const opened = await store.openUrl(HASH);
+    expect(opened?.url).toBe(`${ORIGIN}/local/media/${ORG}_${REGISTRATION}/${HASH}`);
+    expect(opened?.bytes).toBe(58_000_000);
+    opened?.release();
+    // Only the entry was asked for: the element streams the file itself, and no blob is made.
+    expect(sent.map((s) => [s.init.method, s.url])).toEqual([
+      ['GET', `${ORIGIN}/local/assets/stores/${ORG}_${REGISTRATION}/${HASH}/entry`],
+    ]);
+  });
+
+  it('opens nothing for a hash the store does not hold, and rejects any other failure', async () => {
+    expect(await storeWith(() => json(200, { entry: null })).store.openUrl(HASH)).toBeNull();
+    await expect(
+      storeWith(() => json(503, { error: 'starting' })).store.openUrl(HASH),
+    ).rejects.toMatchObject({ failure: 'status', status: 503, storeAway: true });
+    const { store, sent } = storeWith(() => json(200, {}));
+    await expect(store.openUrl('a')).rejects.toBeInstanceOf(PlayerFault);
+    expect(sent).toEqual([]);
+  });
+
   it('says the store is away on a 503, as a starting supervisor answers the old page', async () => {
     await expect(
       storeWith(() => json(503, { error: 'starting' })).store.getBlob(HASH),

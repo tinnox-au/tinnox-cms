@@ -16,7 +16,7 @@ import {
 import {
   manifestHashes,
   uniqueAssets,
-  type AssetStore,
+  type PlayerAssetStore,
   type Clock,
   type DeviceApi,
   type Sleep,
@@ -33,12 +33,15 @@ export interface StagingDeps {
   /** Origin of the player API. Signed media URLs on any other origin are refused. */
   readonly apiOrigin: string;
   readonly state: StateStore;
-  readonly assets: AssetStore;
+  readonly assets: PlayerAssetStore;
   readonly api: DeviceApi;
   /** Lower-case hex SHA-256 of the blob. */
   digest(blob: Blob): Promise<string>;
-  /** Resolves when the bytes actually decode as the stated media type; rejects otherwise. */
-  probe(asset: ManifestAssetV1, blob: Blob): Promise<void>;
+  /**
+   * Resolves when the stored bytes, loaded from `url` as the renderer will load them, actually
+   * decode as the stated media type; rejects otherwise.
+   */
+  probe(asset: ManifestAssetV1, url: string): Promise<void>;
   /** Hashes the renderer has on screen right now; never garbage-collected. */
   inUse(): ReadonlySet<string>;
   readonly clock: Clock;
@@ -227,13 +230,18 @@ export async function stagePublication(
     for (const asset of unique) {
       throwIfAborted(deps.signal);
       currentAssetId = asset.assetId;
-      const blob = await assets.getBlob(asset.sha256);
-      if (blob === null || blob.size !== asset.bytes) {
-        // Evicted or damaged between download and verification: drop it so a retry downloads again.
-        await assets.delete(asset.sha256).catch(() => undefined);
-        throw new PlayerFault('storage_error', 'a verified asset is missing from the cache');
+      // From the store, as the renderer will load it (on the device: streamed, with no blob).
+      const stored = await assets.openUrl(asset.sha256);
+      try {
+        if (stored === null || stored.bytes !== asset.bytes) {
+          // Evicted or damaged between download and verification: drop it so a retry downloads again.
+          await assets.delete(asset.sha256).catch(() => undefined);
+          throw new PlayerFault('storage_error', 'a verified asset is missing from the cache');
+        }
+        await deps.probe(asset, stored.url);
+      } finally {
+        stored?.release();
       }
-      await deps.probe(asset, blob);
     }
     currentAssetId = null;
     await save({ phase: 'ready' });

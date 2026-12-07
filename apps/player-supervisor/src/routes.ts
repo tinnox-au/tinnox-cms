@@ -55,8 +55,15 @@ export interface LocalRoute {
    * PARAM_SEGMENT characters and is handed to the handler in `params`.
    */
   readonly path: string;
-  /** A short name for the log line of each request; never the URL. */
+  /** A short name for the log line of a request; never the URL. */
   readonly name: string;
+  /**
+   * True for a route the page calls on a timer for as long as it runs (the alive report, the
+   * heartbeat's sequence number): a request it answers well and quickly writes no log line, as
+   * for a GET (server.ts says why). Leave it out for a route that is called when something
+   * happens.
+   */
+  readonly routine?: boolean;
   readonly body: BodyPolicy;
   handle(request: LocalRequest): Promise<LocalResponse>;
 }

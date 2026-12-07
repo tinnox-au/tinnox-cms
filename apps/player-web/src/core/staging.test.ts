@@ -76,7 +76,9 @@ async function world(): Promise<World> {
       assets,
       api,
       digest: digestBlob,
-      probe: async (asset) => {
+      probe: async (asset, url) => {
+        // The URL the store opened for this asset, still open while it is probed.
+        expect(assets.openUrls.has(url)).toBe(true);
         w.probed.push(asset.assetId);
         if (w.probeFailure !== null && asset.assetId === w.probeFailure.assetId)
           throw w.probeFailure;
@@ -131,6 +133,8 @@ describe('stagePublication: success', () => {
       w.fresh1.asset.assetId,
       w.fresh2.asset.assetId,
     ]);
+    // Each was probed from the store's own URL, and every URL was given back.
+    expect(w.assets.openUrls.size).toBe(0);
     // Stored bytes are exactly the served bytes.
     expect(await digestBlob(w.assets.blobs.get(w.fresh1.asset.sha256)!)).toBe(
       w.fresh1.asset.sha256,
@@ -404,9 +408,23 @@ describe('[B18] stagePublication: a failure at any step keeps the previous versi
   });
 
   it('step 7, a stored asset has vanished before verification (eviction)', async () => {
-    const realGet = w.assets.getBlob.bind(w.assets);
-    w.assets.getBlob = async (sha) => (sha === w.fresh2.asset.sha256 ? null : realGet(sha));
+    const realOpen = w.assets.openUrl.bind(w.assets);
+    w.assets.openUrl = async (sha) => (sha === w.fresh2.asset.sha256 ? null : realOpen(sha));
     await expectFailure('storage_error');
+    expect(w.assets.openUrls.size).toBe(0);
+  });
+
+  it('step 7, a stored asset has another length than the manifest says', async () => {
+    const realOpen = w.assets.openUrl.bind(w.assets);
+    w.assets.openUrl = async (sha) => {
+      const opened = await realOpen(sha);
+      return opened === null || sha !== w.fresh2.asset.sha256
+        ? opened
+        : { ...opened, bytes: opened.bytes - 1 };
+    };
+    await expectFailure('storage_error');
+    expect(w.assets.deleted).toContain(w.fresh2.asset.sha256);
+    expect(w.assets.openUrls.size).toBe(0);
   });
 
   it('step 7, an asset does not decode in this browser', async () => {
@@ -419,6 +437,7 @@ describe('[B18] stagePublication: a failure at any step keeps the previous versi
       error: { code: 'decode_failed', assetId: w.fresh2.asset.assetId },
     });
     expectOldVersionIntact(w);
+    expect(w.assets.openUrls.size).toBe(0);
   });
 
   it('step 7, a video uses an unsupported codec', async () => {

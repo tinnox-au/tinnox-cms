@@ -23,26 +23,29 @@ export function releaseVideo(video: HTMLVideoElement): void {
 export const PROBE_TIMEOUT_MS = 20_000;
 
 /**
- * Checks that the browser can really decode the bytes, before a publication is
- * allowed to become active. Images are decoded with createImageBitmap; videos must
- * reach `canplay` in a detached, muted element within the timeout.
+ * Checks that the browser can really decode the stored bytes, before a publication is
+ * allowed to become active. They are loaded from `url` (PlayerAssetStore.openUrl), as the
+ * renderer loads them: an image must decode in a detached element; a video must reach `canplay`
+ * in a detached, muted element within the timeout. The caller releases the URL.
  */
 export async function probeAsset(
   asset: ManifestAssetV1,
-  blob: Blob,
+  url: string,
   timeoutMs: number = PROBE_TIMEOUT_MS,
 ): Promise<void> {
   if (asset.kind === 'image') {
+    const img = new Image();
     try {
-      const bitmap = await createImageBitmap(blob);
-      const empty = bitmap.width === 0 || bitmap.height === 0;
-      bitmap.close();
-      if (empty) throw new Error('image has no pixels');
+      img.src = url;
+      await img.decode();
+      if (img.naturalWidth === 0 || img.naturalHeight === 0) throw new Error('image has no pixels');
     } catch (err) {
       throw new PlayerFault('decode_failed', 'this browser cannot decode the image', {
         assetId: asset.assetId,
         cause: err,
       });
+    } finally {
+      img.removeAttribute('src');
     }
     return;
   }
@@ -53,7 +56,6 @@ export async function probeAsset(
       assetId: asset.assetId,
     });
   }
-  const url = URL.createObjectURL(blob);
   try {
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -104,6 +106,5 @@ export async function probeAsset(
     });
   } finally {
     releaseVideo(video);
-    URL.revokeObjectURL(url);
   }
 }

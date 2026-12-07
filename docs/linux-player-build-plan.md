@@ -86,7 +86,7 @@ The supervisor serves three things on one loopback origin, so the page's existin
 Rules the supervisor must hold, because other content may one day share the browser (web pages on screens, CMS-18):
 
 - it binds to `127.0.0.1` only;
-- it refuses any request whose `Host` is not its own, and any state or asset request that is not same-origin;
+- it refuses any request whose `Host` is not its own, and any state or asset request that is not same-origin (as built: by a header only a same-origin script can send; and, since 7 December 2026, for the address a `<video>` or `<img>` element streams a stored asset from, by the browser's own `Sec-Fetch-Site` and `Sec-Fetch-Dest`, because an element can send no such header and a blob for every play wrote each video to the card again: `apps/player-supervisor/README.md`, "The media address");
 - it sends no CORS headers at all.
 
 ### 2.4 Durable state

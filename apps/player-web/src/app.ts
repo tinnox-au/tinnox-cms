@@ -26,6 +26,7 @@ import { SyncLoop } from './core/sync.ts';
 import { coveringSlices } from './core/time-rules.ts';
 import { monotonicClock, sleep, systemClock } from './core/timing.ts';
 import type {
+  AssetUrl,
   Clock,
   PairingRecord,
   RegistrationRecord,
@@ -563,7 +564,7 @@ export class PlayerApp {
     const assets = storage.assetsFor(registration);
     const deviceApi = this.#api.forDevice(deviceToken);
     const clock = { now: () => this.#clock.now() };
-    const getBlob = (sha256: string): Promise<Blob | null> => assets.getBlob(sha256);
+    const openUrl = (sha256: string): Promise<AssetUrl | null> => assets.openUrl(sha256);
     const stage = new DomStage(this.#stage);
     const displayName = registration.display.name;
     const onRevoked = (): void => void this.#handleRevoked();
@@ -596,8 +597,8 @@ export class PlayerApp {
 
     const playback = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
-      presenter: new DomPresenter(stage, 0, getBlob, clock.now),
-      createPresenter: (zone) => new DomPresenter(stage, zone, getBlob, clock.now),
+      presenter: new DomPresenter(stage, 0, openUrl, clock.now),
+      createPresenter: (zone) => new DomPresenter(stage, zone, openUrl, clock.now),
       clock,
       sleep,
       random: Math.random,
@@ -620,7 +621,7 @@ export class PlayerApp {
         assets,
         api: deviceApi,
         digest: sha256Hex,
-        probe: (asset, blob) => probeAsset(asset, blob),
+        probe: (asset, url) => probeAsset(asset, url),
         inUse: () => playback.inUse(),
         clock: systemClock,
         sleep,
