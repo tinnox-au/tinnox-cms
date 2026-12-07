@@ -2,21 +2,107 @@
 <html lang="en">
   <meta charset="utf-8" />
   <title>Large media check</title>
+  <body style="margin: 0; background: #000"></body>
   <script>
-    // Reads the large body as the device player reads an asset from the supervisor
-    // (apps/player-web/src/platform/local-transport.ts, readBytes: response.blob()), then reads the
-    // blob back and reports its size and SHA-256.
-    const report = (line) => fetch('/report?' + encodeURIComponent(line));
+    // check-large-media.sh's page, served by the image's own supervisor as its bundle. It does
+    // with one large file what the device player does with a video (README.md 17.6):
+    //   1. reads it whole as a blob, as a download is held before it is stored
+    //      (apps/player-web/src/core/download.ts), and reports its size and SHA-256;
+    //   2. stores it through the asset interface, as DeviceAssetStore.put does;
+    //   3. plays it PLAYS times from the supervisor's media address in a new <video> element each
+    //      time, as the renderer does (apps/player-web/src/ui/presenter.ts), to the end.
+    // Each step waits for the script (a file it adds to the bundle), which measures the writes to
+    // the card between them. A line to the console is a line of the report.
+    const PLAYS = 3;
+    const STORE = '5c0f6a11-9d57-4a36-8a9e-2d1e4c7b3a03_7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02';
+    const say = (line) => console.log('CHECK-LARGE-MEDIA ' + line);
+    const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const told = async (name) => {
+      for (;;) {
+        try {
+          if ((await fetch('/' + name, { cache: 'no-store' })).ok) return;
+        } catch {
+          // The supervisor is asked again.
+        }
+        await pause(500);
+      }
+    };
+    // One play, as the presenter does it: muted, loaded from the address, released at the end.
+    // 16 times as fast, so 87 s of sound take 6 s; the element still reads every byte.
+    const play = (url) =>
+      new Promise((resolve, reject) => {
+        const video = document.createElement('video');
+        video.muted = true;
+        video.defaultMuted = true;
+        video.playsInline = true;
+        video.preload = 'auto';
+        document.body.append(video);
+        const end = (settle, value) => {
+          clearTimeout(timer);
+          const at = video.currentTime;
+          video.pause();
+          video.removeAttribute('src');
+          video.load();
+          video.remove();
+          settle(value instanceof Error ? value : at);
+        };
+        const timer = setTimeout(
+          () => end(reject, new Error('no end within 120 s, at ' + video.currentTime + ' s')),
+          120000,
+        );
+        video.addEventListener('ended', () => end(resolve), { once: true });
+        video.addEventListener(
+          'error',
+          () => end(reject, new Error('media error ' + (video.error && video.error.code))),
+          { once: true },
+        );
+        video.addEventListener(
+          'canplay',
+          () => {
+            video.playbackRate = 16;
+            video.play().catch((error) => end(reject, error));
+          },
+          { once: true },
+        );
+        video.src = url;
+        video.load();
+      });
     (async () => {
+      let step = 'read';
       try {
-        const blob = await (await fetch('/large.bin')).blob();
+        let blob = await (await fetch('/large.bin')).blob();
         const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
         const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(
           '',
         );
-        await report('read ' + blob.size + ' ' + hex);
+        say('read ' + blob.size + ' ' + hex);
+
+        step = 'store';
+        await told('go-store.txt');
+        const stored = await fetch(
+          '/local/assets/stores/' + STORE + '/' + hex + '?bytes=' + blob.size,
+          {
+            method: 'PUT',
+            headers: { 'X-Tinnox-Local': '1', 'Content-Type': 'video/mp4' },
+            body: blob,
+          },
+        );
+        if (stored.status !== 200) throw new Error('HTTP ' + stored.status);
+        blob = null;
+        say('stored');
+
+        step = 'play';
+        await told('go-play.txt');
+        let seconds = 0;
+        for (let n = 0; n < PLAYS; n += 1) {
+          // The query is not the player's and the supervisor does not read it. It makes each
+          // play ask for the file again, as a play some minutes after the last does: without
+          // it Chromium, less than 30 s later, plays the second and third from memory.
+          seconds = await play('/local/media/' + STORE + '/' + hex + '?play=' + n);
+        }
+        say('played ' + PLAYS + ' ' + Math.round(seconds));
       } catch (e) {
-        await report('failed ' + e.name + ': ' + e.message);
+        say('failed ' + step + ' ' + e.name + ': ' + e.message);
       }
     })();
   </script>

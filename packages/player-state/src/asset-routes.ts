@@ -9,6 +9,15 @@
 // media cache by mediaCacheName, so content never crosses an organisation or a registration: a
 // hash is only ever looked up in the store of the registration that asked.
 //
+// Media elements. A <video> or <img> element cannot send LOCAL_REQUEST_HEADER, and a script that
+// reads a file whole to hand the element a blob makes the browser keep a second copy of it: on the
+// device Chromium wrote every video to its profile again at each play (board card CMS-62). So the
+// same bytes are also served at mediaElementPath(store, sha256), under MEDIA_PATH_PREFIX, to
+// a media element of the device's own page only: the supervisor takes that path without the
+// header and instead requires the browser's own Sec-Fetch-Site: same-origin and a
+// Sec-Fetch-Dest of MEDIA_ELEMENT_DESTS, which no page can set or forge
+// (apps/player-supervisor/src/guard.ts). It answers as `read` does.
+//
 // Answers. A JSON route answers 200 with its `response`. `read` answers the bytes: 200 for the
 // whole file, 206 for one range of it, 416 when the range lies outside it. Every other answer is a
 // JSON object { error: <code> } with one of ASSET_ERROR below; a store or a hash that is not
@@ -24,6 +33,18 @@ import { LOCAL_PATH_PREFIX } from './loopback.ts';
 
 /** Every route of the asset interface is under this prefix. */
 export const ASSET_PATH_PREFIX = `${LOCAL_PATH_PREFIX}assets/`;
+
+/**
+ * Every path a media element loads is under this prefix (see "Media elements" above). Not under
+ * ASSET_PATH_PREFIX, so the rule for it in the supervisor's guard can name no other route.
+ */
+export const MEDIA_PATH_PREFIX = `${LOCAL_PATH_PREFIX}media/`;
+
+/** The Sec-Fetch-Dest values of the elements that may load a media path: <video> and <img>. */
+export const MEDIA_ELEMENT_DESTS: readonly string[] = ['video', 'image'];
+
+/** The route of a media element's read: GET only, answered as `read`. */
+export const MEDIA_ELEMENT_ROUTE_PATH = `${MEDIA_PATH_PREFIX}:store/:sha256`;
 
 /** A SHA-256 as the manifest gives it: 64 lower-case hex digits. */
 export const SHA256_PATTERN = /^[0-9a-f]{64}$/;
@@ -160,6 +181,16 @@ export function assetRoutePath(
     throw new Error('not a SHA-256');
   }
   return template.replace(':store', params.store ?? '').replace(':sha256', params.sha256 ?? '');
+}
+
+/**
+ * The path a media element of the device's page loads one stored asset from. Throws for a name or
+ * a hash that is not well formed.
+ */
+export function mediaElementPath(store: string, sha256: string): string {
+  if (!ASSET_STORE_NAME_PATTERN.test(store)) throw new Error('not an asset store name');
+  if (!SHA256_PATTERN.test(sha256)) throw new Error('not a SHA-256');
+  return MEDIA_ELEMENT_ROUTE_PATH.replace(':store', store).replace(':sha256', sha256);
 }
 
 /** The codes of the answers that are not a 200 or a 206, with their status. */

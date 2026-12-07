@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Plays the part of a large video through a built image's own Chromium and kiosk-browser
-# (README.md 17.6, board card CMS-62): the page reads a 64 MiB body from a stand-in for the
-# supervisor as a blob, as the device player reads an asset, and must get it whole. With
-# Chromium's profile in RAM this fails, as a 58 MB video failed on the Pi. Then the page that says
-# the player is not set up, with a lock left in the profile under the device's former name, must
-# start and stay up: without the lock's removal the screen stayed black on the Pi.
+# Does with a large media file, through a built image's own Chromium, kiosk-browser and
+# supervisor, what the device player does with a video (README.md 17.6, board cards CMS-62 and
+# CMS-59): the page reads 64 MiB whole as a blob, as a download is held, and must get it whole
+# (with Chromium's profile in RAM this fails, as a 58 MB video failed on the Pi); stores it with
+# the supervisor; and plays it three times from the supervisor's media address, which must write
+# next to nothing to the card (played from a blob, each play wrote the file to the card again:
+# 77 GB a day on the Pi). Then the page that says the player is not set up, with a lock left in
+# the profile under the device's former name, must start and stay up: without the lock's removal
+# the screen stayed black on the Pi.
 #
 #   infra/player-image/check-large-media.sh test|field [kiosk-browser]
 #

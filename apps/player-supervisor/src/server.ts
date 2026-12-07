@@ -9,6 +9,14 @@
 //   3. The answer goes out through reply.ts, which adds the security headers.
 // A route never sees the raw request or response, so no route can skip a step.
 //
+// The log. A request gets one line, with its route's name and its status and never its URL, when
+// it was refused or failed (a status of 400 or more), when it took SLOW_REQUEST_MS or longer, or
+// when it changed something: any method but GET and HEAD, except on a route the page calls on a
+// timer (LocalRoute.routine). A read that went well gets none. The journal is on the device's
+// card, and journald rewrites several pages of its file for every line it takes: a playing page
+// makes a request every few seconds (its reports, its heartbeats, each item's read), and a line
+// for each was most of what the journal wrote to the card (board card CMS-59, 7 December 2026).
+//
 // Two options of step 15 (docs/linux-player-update-design.md, sections 2 and 6):
 //   - `starting`: while it says true, every /local/ request but GET /local/health is answered 503
 //     after the refusals of step 1, before any route. A supervisor on trial restarts the browser
@@ -63,6 +71,9 @@ export interface RunningSupervisor {
   close(): Promise<void>;
 }
 
+/** A request that took this long gets a log line whatever it was (see the top of this file). */
+export const SLOW_REQUEST_MS = 1_000;
+
 /** The methods a log line names; any other is logged as `other`, so no request text reaches the log. */
 const LOGGED_METHODS = new Set(['GET', 'HEAD', 'PUT', 'POST', 'DELETE', 'OPTIONS']);
 
@@ -71,6 +82,8 @@ interface Outcome {
   readonly route: string;
   readonly status: number;
   readonly code?: string;
+  /** True for a read or a timer call: no log line when it went well and quickly. */
+  readonly quiet?: boolean;
 }
 
 /** The header lookup a route gets: one value, or undefined when missing or repeated. */
@@ -149,7 +162,11 @@ async function handleLocal(
     return { route: route.name, status: 500, code: 'internal' };
   }
   await sendResponse(res, response, !req.complete);
-  return { route: route.name, status: response.status };
+  return {
+    route: route.name,
+    status: response.status,
+    quiet: route.method === 'GET' || route.routine === true,
+  };
 }
 
 async function handleBundle(
@@ -179,7 +196,7 @@ async function handleBundle(
       Readable.from([page]),
       accepted.method === 'HEAD',
     );
-    return { route: 'page', status: 200 };
+    return { route: 'page', status: 200, quiet: true };
   }
   const file = await openBundleFile(bundleDir, accepted.path);
   if (file === null) {
@@ -198,7 +215,7 @@ async function handleBundle(
     file.handle.createReadStream(),
     accepted.method === 'HEAD',
   );
-  return { route: 'bundle', status: 200 };
+  return { route: 'bundle', status: 200, quiet: true };
 }
 
 export async function startSupervisorServer(
@@ -213,11 +230,13 @@ export async function startSupervisorServer(
     const started = performance.now();
     const method = req.method ?? '';
     const finish = (outcome: Outcome) => {
+      const ms = Math.round(performance.now() - started);
+      if (outcome.quiet === true && outcome.status < 400 && ms < SLOW_REQUEST_MS) return;
       const fields: LogFields = {
         method: LOGGED_METHODS.has(method) ? method : 'other',
         route: outcome.route,
         status: outcome.status,
-        ms: Math.round(performance.now() - started),
+        ms,
         ...(outcome.code === undefined ? {} : { code: outcome.code }),
       };
       log('request', fields);

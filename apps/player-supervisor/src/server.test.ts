@@ -14,7 +14,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createLog } from './log.ts';
 import type { LocalRoute, RouteHeaders } from './routes.ts';
-import { startSupervisorServer, type RunningSupervisor } from './server.ts';
+import { SLOW_REQUEST_MS, startSupervisorServer, type RunningSupervisor } from './server.ts';
 import {
   request as rawRequest,
   sendRaw,
@@ -44,6 +44,32 @@ const testRoutes: readonly LocalRoute[] = [
         length += Buffer.isBuffer(chunk) ? chunk.length : 0;
       }
       return { status: 200, json: { name: request.params['name'] ?? null, length } };
+    },
+  },
+  {
+    // A route the page calls on a timer; `fail` in the body makes it refuse.
+    method: 'POST',
+    path: '/local/tick',
+    name: 'tick',
+    routine: true,
+    body: { kind: 'buffered', maxBytes: 16 },
+    handle: async (request) =>
+      request.body?.toString('utf8') === 'fail'
+        ? { status: 400, json: { error: 'invalid_request' } }
+        : { status: 200, json: {} },
+  },
+  {
+    // A read; `?wait=<ms>` makes it slow, `?missing` makes it answer 404.
+    method: 'GET',
+    path: '/local/peek',
+    name: 'peek',
+    body: { kind: 'none' },
+    handle: async (request) => {
+      const wait = Number(request.query.get('wait') ?? '0');
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      return request.query.has('missing')
+        ? { status: 404, json: { error: 'not_found' } }
+        : { status: 200, json: {} };
     },
   },
   {
@@ -500,7 +526,43 @@ describe('route errors', () => {
 });
 
 describe('the log', () => {
-  it('writes one JSON line per request with no header value, body, query or token', async () => {
+  it('writes no line for a read or a timer call that went well, and one when it fails or is slow', async () => {
+    const logged = async (parts: RequestParts): Promise<unknown[]> => {
+      const before = logLines.length;
+      await send(parts);
+      return logLines.slice(before).map((line): unknown => JSON.parse(line));
+    };
+    const local = [['Host', host], LOCAL] as const;
+    // The requests of a page that plays: nothing reaches the journal.
+    expect(await logged({ target: '/local/peek', headers: local })).toEqual([]);
+    expect(await logged({ target: '/local/health', headers: [['Host', host]] })).toEqual([]);
+    expect(await logged({ target: '/', headers: [['Host', host]] })).toEqual([]);
+    expect(await logged({ method: 'HEAD', target: '/', headers: [['Host', host]] })).toEqual([]);
+    expect(
+      await logged({ method: 'POST', target: '/local/tick', headers: local, body: 'ok' }),
+    ).toEqual([]);
+    // The same requests when they do not go well.
+    expect(await logged({ target: '/local/peek?missing', headers: local })).toMatchObject([
+      { event: 'request', method: 'GET', route: 'peek', status: 404 },
+    ]);
+    expect(
+      await logged({ method: 'POST', target: '/local/tick', headers: local, body: 'fail' }),
+    ).toMatchObject([{ event: 'request', method: 'POST', route: 'tick', status: 400 }]);
+    expect(await logged({ target: '/missing.js', headers: [['Host', host]] })).toMatchObject([
+      { event: 'request', route: 'bundle', status: 404, code: 'not_found' },
+    ]);
+    expect(await logged({ target: '/local/peek', headers: [['Host', host]] })).toMatchObject([
+      { event: 'request', route: 'refused', status: 403, code: 'local_header_refused' },
+    ]);
+    const [slow] = await logged({
+      target: `/local/peek?wait=${SLOW_REQUEST_MS + 50}`,
+      headers: local,
+    });
+    expect(slow).toMatchObject({ event: 'request', route: 'peek', status: 200 });
+    expect((slow as { ms: number }).ms).toBeGreaterThanOrEqual(SLOW_REQUEST_MS);
+  });
+
+  it('writes one JSON line for a request that changed something, and for one it refused, with no header value, body, query or token', async () => {
     const before = logLines.length;
     await send({
       method: 'POST',

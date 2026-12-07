@@ -133,6 +133,14 @@ and keeps everything durable; the browser profile holds nothing.
   which call the supervisor's state and asset interfaces on the page's own origin through
   `LocalTransport` (`src/platform/local-transport.ts`, a file of `TRANSPORT_FILES` in
   `eslint.config.js`), from the route tables of `@tinnox/player-state`.
+- **How media reaches the screen.** The renderer and the staging probe load a stored asset from
+  the URL its store opens (`PlayerAssetStore.openUrl`, `src/core/types.ts`). In the browser that
+  is a blob URL over the cached bytes. On the device it is the supervisor's media address
+  (`/local/media/<store>/<sha256>`), which the `<video>` or `<img>` element streams itself: a
+  blob of a large file is a second copy in Chromium's profile on the card, and a player that
+  made one for every play wrote each video again each time it played (board card CMS-59).
+  `src/platform/no-playback-blob.test.ts` fails when anything but a store reads a stored asset
+  as a blob or makes a blob URL. A download is still held as one blob before it is stored.
 - **What it does not do.** It registers no service worker, opens no IndexedDB and no Cache
   Storage, and never falls back to them. When the supervisor cannot be reached at start, or its
   first read (the registration) fails, the player shows "The player cannot reach its storage on

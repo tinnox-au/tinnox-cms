@@ -11,6 +11,12 @@
 //   Sec-Fetch-Site header, when there is one, says same-origin; and every such request but the
 //   health answer carries LOCAL_REQUEST_HEADER, which no cross-origin request can carry without a
 //   preflight.
+// - A <video> or <img> element cannot carry that header, so the media paths (MEDIA_PATH_PREFIX,
+//   GET only) are taken without it, on the browser's own word instead: Sec-Fetch-Site must be
+//   there and say same-origin, and Sec-Fetch-Dest must name a media element. A page cannot set
+//   or remove either (they are forbidden request headers, and Chromium sends them to 127.0.0.1),
+//   so a request of another origin's page, a navigation and a request with neither header are all
+//   refused. Nothing but stored media is served there (asset-routes.ts).
 // - Every preflight (OPTIONS) is refused and no answer carries an Access-Control-* header
 //   (reply.ts), so a browser never lets another origin read an answer or send that header.
 //
@@ -22,9 +28,13 @@ import {
   LOCAL_REQUEST_HEADER_VALUE,
 } from '@tinnox/player-state';
 import { HEALTH_PATH } from '@tinnox/player-state/alive-route';
+import { MEDIA_ELEMENT_DESTS, MEDIA_PATH_PREFIX } from '@tinnox/player-state/asset-routes';
 import { ROUTE_METHODS, type RouteMethod } from './routes.ts';
 
-/** The one route a request may reach without LOCAL_REQUEST_HEADER: a GET of the health answer. */
+/**
+ * The one route a request may reach with neither LOCAL_REQUEST_HEADER nor the browser's word that
+ * it is same-origin: a GET of the health answer.
+ */
 export { HEALTH_PATH };
 
 /** The methods the bundle and the routes answer. HEAD is for the bundle only. */
@@ -40,6 +50,7 @@ export type RefusalCode =
   | 'method_refused'
   | 'origin_refused'
   | 'fetch_site_refused'
+  | 'fetch_dest_refused'
   | 'local_header_refused';
 
 export interface Refusal {
@@ -114,7 +125,15 @@ export function checkRequest(
     const site = single(headers, 'sec-fetch-site');
     if (site !== null && site !== 'same-origin') return refuse(403, 'fetch_site_refused');
     const isHealth = method === 'GET' && path === HEALTH_PATH;
-    if (!isHealth && single(headers, LOCAL_REQUEST_HEADER) !== LOCAL_REQUEST_HEADER_VALUE) {
+    if (method === 'GET' && path.startsWith(MEDIA_PATH_PREFIX)) {
+      // A media element's read: no LOCAL_REQUEST_HEADER, so the browser itself must say that the
+      // request is same-origin and for an element (see the top of this file).
+      if (site !== 'same-origin') return refuse(403, 'fetch_site_refused');
+      const dest = single(headers, 'sec-fetch-dest');
+      if (dest === null || dest === REPEATED || !MEDIA_ELEMENT_DESTS.includes(dest)) {
+        return refuse(403, 'fetch_dest_refused');
+      }
+    } else if (!isHealth && single(headers, LOCAL_REQUEST_HEADER) !== LOCAL_REQUEST_HEADER_VALUE) {
       return refuse(403, 'local_header_refused');
     }
   }

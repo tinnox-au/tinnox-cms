@@ -88,6 +88,8 @@ function routeOf(
     method: definition.method,
     path: definition.path,
     name: logName(name),
+    // Once for every heartbeat the page sends.
+    ...(name === 'nextHeartbeatSeq' ? { routine: true } : {}),
     body:
       schema === null ? { kind: 'none' } : { kind: 'buffered', maxBytes: STATE_REQUEST_MAX_BYTES },
     handle: async (request) => {

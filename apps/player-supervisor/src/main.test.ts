@@ -151,7 +151,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
       'state_opened',
       'media_opened',
       'watchdog_started',
-      'request',
+      // The health answer went well: a read like it writes no line.
       'stopping',
       'watchdog_stopped',
       'stopped',

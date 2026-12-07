@@ -8,13 +8,14 @@
 // registration that asked. DeviceMediaStores lists and removes whole stores, for the purge at
 // start, at pairing and at reset.
 import { PlayerFault } from '../core/errors.ts';
-import type { AssetStore, StorageEstimate } from '../core/types.ts';
+import type { AssetUrl, PlayerAssetStore, StorageEstimate } from '../core/types.ts';
 import {
   ASSET_BYTES_PARAM,
   ASSET_ROUTES,
   assetRoutePath,
   AssetRouteErrorSchema,
   assetStoreName,
+  mediaElementPath,
   SHA256_PATTERN,
   type AssetResponse,
   type AssetRouteName,
@@ -51,7 +52,7 @@ function checkHash(sha256: string): void {
   if (!SHA256_PATTERN.test(sha256)) throw new PlayerFault('internal_error', 'invalid asset hash');
 }
 
-export class DeviceAssetStore implements AssetStore {
+export class DeviceAssetStore implements PlayerAssetStore {
   readonly #transport: LocalTransport;
   readonly #store: string;
 
@@ -95,6 +96,23 @@ export class DeviceAssetStore implements AssetStore {
     throw new LocalFault('status', `${what}: HTTP ${answer.status} ${codeOf(answer.json)}`, {
       status: answer.status,
     });
+  }
+
+  /**
+   * The supervisor's address for a <video> or <img> element, which streams the file from it and
+   * keeps no copy: nothing is read here but the entry, and there is nothing to release. Playback
+   * never goes through getBlob: a blob of a large file is a second copy in Chromium's profile on
+   * the card, written again at each play (board card CMS-62).
+   */
+  async openUrl(sha256: string): Promise<AssetUrl | null> {
+    checkHash(sha256);
+    const { entry } = await callJson(this.#transport, 'entry', { store: this.#store, sha256 });
+    if (entry === null) return null;
+    return {
+      url: `${this.#transport.origin}${mediaElementPath(this.#store, sha256)}`,
+      bytes: entry.bytes,
+      release: () => undefined,
+    };
   }
 
   async list(): Promise<string[]> {

@@ -30,5 +30,14 @@ ExecStart=/usr/libexec/tinnox/kiosk-browser
 Restart=always
 RestartSec=1
 TimeoutStopSec=10
+# Two of Chromium's lines are not kept in the journal. The kiosk has no D-Bus session bus, by
+# design, and Chromium says so about thirty times at each start and twice at each play of a
+# video, when it asks the session to keep the screen on (36 lines in ten minutes on the bench
+# Pi, 7 December 2026). The journal is on the card and journald rewrites several pages of its
+# file for every line it takes (README.md 17.10), so a line that says nothing is not free. Each
+# pattern is one regular expression, matched by journald against the whole message; every
+# other line of Chromium, and every line of kiosk-browser, is kept.
+LogFilterPatterns=~dbus/bus[.]cc:[0-9]+[]] Failed to connect to the bus
+LogFilterPatterns=~dbus/object_proxy[.]cc:[0-9]+[]] Failed to call method: org[.]freedesktop[.]DBus[.]
 # Sandboxing: the hardening layer's drop-in, tinnox-browser.service.d/50-tinnox-sandbox.conf
 # (step 4, README.md section 16.6), with what it leaves out and why.
