@@ -94,11 +94,12 @@ info=$(cat /opt/tinnox/BUILD-INFO 2> /dev/null || true)
 image_commit=$(printf '%s\n' "$info" | sed -n 's/^commit: //p' | head -n 1)
 echo "pi-checks: on $(hostname), image built from commit ${image_commit:-unknown}, $(printf '%s\n' "$info" | grep '^release: ' || echo 'no release line'), trust_development_root $(printf '%s\n' "$info" | sed -n 's/^trust_development_root: //p')"
 
-# 1. The launcher runs the factory release.
+# 1. The launcher runs a release: the factory one, or one an update installed under /data/releases
+# (README.md 19.9; after an update and every restart since, the journal names that one).
 if [ "$(systemctl is-active "$unit")" = active ]; then pass "1 the unit is active"; else fail "1 the unit is active" "$(systemctl is-active "$unit")"; fi
 log=$(journal)
-for want in launcher_started 'keyset_in_use "source":"image"' 'release_checked "factory":true "result":"ok"' \
-  'child_started "factory":true "judge":"none"'; do
+for want in launcher_started 'keyset_in_use "source":"image"' 'release_checked "result":"ok"' \
+  'child_started'; do
   # shellcheck disable=SC2086 # the event and its fields are separate words
   set -- $want
   event=$1
@@ -120,11 +121,21 @@ if [ "$launcher_args" = "942 /usr/bin/node /opt/tinnox/launcher/launcher.mjs" ];
 else
   fail "1 the unit's main process is the launcher, as $user" "$launcher_args"
 fi
-if [ "$(printf '%s\n' "$children" | grep -c .)" = 1 ] &&
-  printf '%s\n' "$children" | grep -Eq '^[0-9]+ 942 /usr/bin/node /opt/tinnox/factory/supervisor/main\.js$'; then
-  pass "1 its one child is the factory release's supervisor"
+# The release the launcher last started: the factory one, or sequence N from /data/releases.
+started=$(with "$log" '"event":"child_started"' | tail -n 1)
+sequence=$(printf '%s' "$started" | sed -n 's/.*"sequence":\([0-9]*\).*/\1/p')
+if printf '%s' "$started" | grep -qF '"factory":true'; then
+  release_name="the factory release"
+  release_main='/opt/tinnox/factory/supervisor/main\.js'
 else
-  fail "1 its one child is the factory release's supervisor" "$(printf '%s' "$children" | tr '\n' ';')"
+  release_name="release ${sequence:-?} (/data/releases)"
+  release_main="/data/releases/${sequence:-x}-[0-9a-f]{12}/supervisor/main\\.js"
+fi
+if [ "$(printf '%s\n' "$children" | grep -c .)" = 1 ] &&
+  printf '%s\n' "$children" | grep -Eq "^[0-9]+ 942 /usr/bin/node $release_main\$"; then
+  pass "1 its one child is the supervisor of $release_name"
+else
+  fail "1 its one child is the supervisor of $release_name" "$(printf '%s' "$children" | tr '\n' ';')"
 fi
 
 # 2 (the part a script can see). The supervisor answers on the loopback port.
