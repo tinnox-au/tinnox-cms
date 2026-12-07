@@ -4,6 +4,12 @@
 #   2 root  ext4  /
 #   3 data  ext4  /data   last, so that it can grow to the end of the disk
 # Ext4 uses 4 KiB blocks, as Raspberry Pi OS does, so the card can be read by any Linux.
+# /data has one inode per 256 KiB (-i 262144), not mke2fs's one per 16 KiB: growing it keeps the
+# inodes per group (512 here), and on first boot the kernel zeroes every inode table in the
+# background. With the default, a 128 GB card held 7.6 million inodes, 1.9 GB of tables, and
+# that writing stalled the first media download for minutes (CMS-59, 7 December 2026). A
+# player uses a few thousand inodes; a 16 GB card gets about 46,000, and a /data that failed
+# to grow still has 2048.
 
 image <IMAGE_NAME>.<IMAGE_SUFFIX> {
    hdimage {
@@ -56,7 +62,7 @@ image data.ext4 {
    ext4 {
       label = "DATA"
       use-mke2fs = true
-      extraargs = "-b 4096 -U <DATA_UUID>"
+      extraargs = "-b 4096 -i 262144 -U <DATA_UUID>"
    }
    size = <DATA_SIZE>
    mountpoint = "/data"
