@@ -374,12 +374,12 @@ from: CMS-42
 - 5 Dec: Step 15 (player updates) pieces 1 to 12 merged (PRs 90 to 96); laptop tests pass. Updates are TINNOX-staff-only (DEC-39).
 - 6 Dec: Bench Pi: pi-checks 40/40; setup file works and a bad one is refused; black screen after a name change fixed (#101). Two-card check passed on one Pi.
 - 6 Dec: Pilot trust files in main (#103), test file host live (CMS-69), update route deployed (CMS-67).
-- 7 Dec: Image with the real keys and file host on the Pi: pi-checks pass, updater gets update_not_offered. Next: staff tool points the screen at release 2.
+- 7 Dec: Image with the real keys and file host on the Pi: pi-checks pass.
 - 7 Dec: First content took 4-5 min after pairing. Card zeroing cut in #119; still open: Pi Wi-Fi drops in the first minutes after boot. Next: a first boot on Ethernet.
-- 7 Dec: Still open: step 15 piece 13 on the Pi (update to release 2), step 17 (CM5), T1 to T5, the field image on the Pi.
-- 7 Dec: Pi updated to release 2 over the air: offered 15:33, fetched and verified in 4 s, switched 15:48 in its window, playing 12 s later, trial confirmed in 43 s.
-- 7 Dec: Piece 13 on the Pi: 4 hard resets (download, switch, early and late trial) each back on the old release, whole; black time 2.1 s; trial 43 s (#120).
+- 7 Dec: Piece 13 on the Pi: updated to release 2 over the air (verified in 4 s, playing 12 s after the switch, trial 43 s); 4 hard resets each back on the old release, whole; black time 2.1 s (#120).
+- 7 Dec: Still open: step 17 (CM5), T1 to T5, the field image on the Pi.
 - 7 Dec: Card writes (77 GB a day while looping videos): PR 121 streams media instead of a blob per play; not yet measured on the Pi.
+- 7 Dec: Downloads: the cause was memory, not free space (one blob took 4-5x the file). PR 122 sends them to the supervisor in parts; not yet on the Pi.
 
 ### CMS-62
 from: CMS-42
