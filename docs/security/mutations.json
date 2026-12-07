@@ -2609,7 +2609,7 @@
         }
       ],
       "failedOn": "2026-12-07",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "eaa28b76099ac6f2fcd59e631b76a3131ba7c9612a0680bf9fa48c99813bbebf"
     },
     {
       "id": "media-url-other-origin-followed",
