@@ -189,8 +189,16 @@ if [ "$age" -lt 150 ]; then
 fi
 first=$(printf '%s\n' "$log" | grep -E '"event":"(update_not_offered|update_target)"' | tail -n 1 || true)
 pointer_failed=$(with "$log" '"event":"update_pointer_failed"' | tail -n 1)
+# A device paired after the updater's first check (2 minutes after start) has only that check's
+# no_token until the next one, an hour later (CHECK_EVERY_MS, apps/player-supervisor/src/update/
+# schedule.ts): not a failure, but nothing shown yet either.
+paired_after=$(printf '%s\n' "$log" | awk '/"event":"update_pointer_failed"/ { seen = 1; next }
+  seen && /"route":"state_(put|replace)_registration"/ { found = 1 } END { exit !found }' && echo yes || true)
 if [ -n "$first" ]; then
   pass "7 the updater's check got an answer from the API ($(printf '%s' "$first" | grep -o '"event":"[a-z_]*"'))"
+elif [ -n "$pointer_failed" ] && [ -n "$paired_after" ] &&
+  printf '%s' "$pointer_failed" | grep -qF '"reason":"no_token"'; then
+  skip "7 the updater's check got an answer from the API" "its only check ran before the device was paired (no_token); run again after the next, within 70 minutes"
 elif [ -n "$pointer_failed" ]; then
   fail "7 the updater's check got an answer from the API" "$(printf '%s' "$pointer_failed" | cut -c1-300) (its reason and cause say whether the sandbox, the firewall, the certificate or the network stopped it)"
 else

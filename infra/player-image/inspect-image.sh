@@ -167,6 +167,8 @@ features=$(printf "%s\n" "$data_stats" | sed -n "s/^Filesystem features: *//p")
 defaults=$(printf "%s\n" "$data_stats" | sed -n "s/^Default mount options: *//p")
 echo "data file system features: $features"
 echo "data file system default mount options: $defaults"
+# One inode per 256 KiB (recipe/image/tinnox-data/genimage.cfg.in): growing keeps this number.
+echo "data file system inodes per group: $(printf "%s\n" "$data_stats" | sed -n "s/^Inodes per group: *//p")"
 # What the launcher looks for at every start (apps/player-supervisor/src/launcher/disk.ts):
 # ext4, no data=writeback, no nobarrier or barrier=0; and a journal, without fast_commit,
 # whose fsync of a file does not cover the rename around it.

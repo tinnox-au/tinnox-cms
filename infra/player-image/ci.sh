@@ -286,6 +286,7 @@ for variant in $variants; do
     fail "the $variant image's /opt/tinnox could not be read back"
   expect "$variant" 'factory manifest in BUILD-INFO: yes' \
     'data mount: ext4 rw,noatime,nosuid,nodev,x-systemd.growfs' \
+    'data file system inodes per group: 512' \
     'data partition for the launcher: safe (ext4 with a journal, ordered data, barriers on, no fast_commit)'
   grep -Eq '^nodejs package: (2[0-9]|[3-9][0-9])\.' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image has no nodejs package of version 20 or later"
