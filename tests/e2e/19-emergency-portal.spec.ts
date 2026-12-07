@@ -1,12 +1,14 @@
 /**
  * Emergency messages in the portal (CMS-14, build step 6; docs/portal-v2/stage-c-emergency.md
  * section 10), in the real portal against the real stack, with the operator routes of
- * `/api/emergency-messages` answered by this file: those routes are build step 3, not built yet.
- * The mock keeps the messages in memory and answers with the contract's shapes, checked by the
- * contract's own schemas, so the portal's client validates them as it will the real answers.
- * Everything else (sign-in, the session, the screens, the shell) is the real stack.
+ * `/api/emergency-messages` answered by this file, so that the portal's own behaviour (the
+ * keyboard path through the panel, the request it builds, the wording, the accessibility scans)
+ * is checked whatever the players report. The mock keeps the messages in memory and answers with
+ * the contract's shapes, checked by the contract's own schemas. Everything else (sign-in, the
+ * session, the screens, the shell) is the real stack.
  *
- * Step 8 replaces this with the real journey (E2E-01 with a player and a measured latency).
+ * The real journey, with no mocked route, real players and a measured latency, is
+ * 20-emergency-journey.spec.ts (build step 8).
  */
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Page, type Route } from '@playwright/test';

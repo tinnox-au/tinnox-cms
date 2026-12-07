@@ -1,6 +1,6 @@
 # Portal v2, stage C: emergency messages and takeover (CMS-14 design)
 
-Date: 2026-12-06. Status: **DECIDED** by Michael on 2026-12-06 (section 12; DEC-40 in `docs/decisions-2026-11.md`); not built. Card CMS-14. Nothing here is built; this page changes no code, contract or migration. Every claim about existing code was read at `origin/main` `3dbba44` and its line numbers checked again after merging `dbd71e0`; nothing was run, and every latency figure is derived from constants, not measured. Written by Fable; reviewed against the code by Opus, whose confirmed findings are folded in.
+Date: 2026-12-06. Status: **DECIDED** by Michael on 2026-12-06 (section 12; DEC-40 in `docs/decisions-2026-11.md`). Card CMS-14. **Built** (status of 2026-12-07): steps 1 to 7 of section 11 are on main, and step 8, the end-to-end proof (`tests/e2e/20-emergency-journey.spec.ts`), with the latency of section 5.3 now measured. The design text below is as decided on 2026-12-06: every claim about existing code was then read at `origin/main` `3dbba44` and its line numbers checked again after merging `dbd71e0`, and nothing was run; line numbers may have moved since. Written by Fable; reviewed against the code by Opus, whose confirmed findings are folded in.
 
 Sources: the tender requirements matrix, row TR-19 and subtask TR-19.1 (kept outside this repository: one action publishes an emergency or safety message in near real time to chosen screens or groups, overriding the schedule, confirming delivery, then returning to normal content); `docs/yodeck-gap-analysis-2026-11-28.md:112`, `:398`, `:456` and package 3 at `:639-640`; scenario E2E-01, "emergency override is on screen within 5 minutes of publishing; audit shows who did it" (`docs/acceptance-tests.md:157`). Scope rule: the generic core now, shaped to what the tenders describe; client-specific integrations later.
 
@@ -65,7 +65,7 @@ The wire object carries `content: { type: 'text', heading, body }`. Later types 
 
 **The player's rules** (the server cannot enforce them; they are the contract):
 
-1. Every heartbeat reply names the message for this display, or none, with `remainingMs`, the time left on the server's clock. The player never compares a server timestamp with its own clock: it counts down from the moment the reply arrived, on a timer the wall clock cannot move (`monotonicClock`, `apps/player-web/src/core/timing.ts:10`). This is the lesson of the pairing code (`docs/player-protocol-v1.md:63`).
+1. Every heartbeat reply names the message for this display, or none, with `remainingMs`, the time left on the server's clock. The player never compares a server timestamp with its own clock: it counts down from the moment it sent the heartbeat that reply answers (as built: so a slow reply can only end the message a round trip early, never late; `apps/player-web/src/core/emergency.ts`), on a timer the wall clock cannot move (`monotonicClock`, `apps/player-web/src/core/timing.ts:10`). This is the lesson of the pairing code (`docs/player-protocol-v1.md:63`).
 2. A reply that names no message, or another one, takes the old one down at once. A reply that names the same one refreshes the countdown.
 3. The countdown reaching zero takes the message down, with or without a network.
 4. **Offline while a message is up:** it stays until the countdown ends (rule 3). Any heartbeat that gets no valid reply counts as offline here: a timeout, a 5xx, a 429, a refused report. The player cannot learn of a clear, so a cleared message can stay on an offline screen until its own expiry, at most 24 hours. This is deliberate: networks fail in real emergencies, and dropping the message when the network drops is the worse fault. It is the reason expiry is required and capped.
@@ -90,9 +90,24 @@ Both heartbeat schemas are strict, and the player rejects a reply with a field i
 - **Older players** (`player-web/0.5.0` and before, `apps/player-web/src/release.ts:5`) keep sending v1, keep working, and never show a message. The portal says so per screen ("This player is too old to show messages.", with "Reload the screen" for a browser player and "It needs a player update" for a device), from the heartbeat schema version of the last stored report. Nothing stores that today (`display_delivery`, `db/migrations/0001_schema.sql:321-346`), so step 2 adds the column. Unlike a new manifest version, nothing breaks on a player that was not reloaded; it only misses the feature. The player with v2 is `player-web/0.6.0`.
 - The Linux player's plan also reserves "heartbeat version 2" for device telemetry (`docs/linux-player-build-plan.md:101`, `:175`), and the update design runs a static pointer file "until heartbeat version 2" (`docs/linux-player-update-design.md:39`). Decided 2026-12-06: this design takes version 2, and that telemetry becomes version 3; section 8.
 
-`docs/player-protocol-v1.md` gets its section for this (TR-19.1 asks for it) in the step that adds the schemas (step 1), not now: that page describes what is implemented.
+`docs/player-protocol-v1.md` has its section for this since step 1 ("Heartbeat version 2"; TR-19.1 asks for it).
 
-### 5.3 Latency, derived
+### 5.3 Latency, measured and derived
+
+**Measured** on 2026-12-07 by step 8 (`tests/e2e/20-emergency-journey.spec.ts`, test "latency"), on one development machine (macOS, loopback): the real API with its default interval (every answer said `nextHeartbeatInMs` 15 000; the players' regular gaps had a median of 14.9 s and a worst of 16.5 s), production player builds in Chromium, three paired players per message. Three runs of 8 trigger-and-clear rounds each, so 72 samples per row (24 phase points: the three players keep a fixed offset from each other). Each trigger and clear waits a seeded random 0 to 17 s first, so it lands at a random point of the heartbeat cycle. From the moment the trigger's `201` (or the clear's `200`) reached the test, which is after the commit, to the moment `#emergency` changed in the page (a MutationObserver; the paint follows within a frame):
+
+| Case | Median | 90th percentile | Worst | Derived (below) |
+|---|---|---|---|---|
+| Trigger to on screen | 8.4 s | 13.2 s | 15.5 s | typical about 8 s, worst about 17 s |
+| Clear to off screen | 8.0 s | 13.7 s | 15.7 s | the same |
+| On screen to the server holding the report that names it (what the portal reads) | 2.0 s | 2.0 s | 2.0 s | about 2 s plus a round trip |
+| Player offline at the trigger, from the network coming back to on screen (3 runs) | 4.9 s | | 5.0 s | about 75 s |
+| Player restarted offline, from the network coming back to on screen (3 runs) | 3.4 s | | 3.6 s | a few seconds |
+| Offline, countdown end against the end the reply gave (3 runs) | 30 ms early | | 32 ms early | at the expiry, up to a round trip early |
+
+The online figures agree with the derivation: the median is about half an interval plus the 2 s report, and no sample went past 16.5 s. One figure disagrees, for the better: a player coming back from an outage showed the message after about 5 s, not about 75 s. The browser's `online` event wakes the heartbeat loop, which then waits only the 5 s floor between failing attempts (`baseMs`, `apps/player-web/src/core/heartbeat.ts`). The test's outage is Playwright's offline mode, which the browser reports; an outage the browser does not notice (a dead upstream link, a captive network) is not measured, and for it the derived figure of about 75 s stands. In the portal journey itself (an Admin's send and clear through the panel, 2 screens, 3 runs) the overlay came on after 6.8 to 12.5 s and went off after 0.7 to 12.9 s. The test asserts only that every sample is under 45 s; the figures are written to `emergency-latency.json` in the run's evidence folder.
+
+**Derived** before the build, from the constants:
 
 | Case | Worst case from commit to on screen | From |
 |---|---|---|
@@ -103,7 +118,7 @@ Both heartbeat schemas are strict, and the player rejects a reply with a field i
 | Player offline | When it next reports, if the message is still active. | Section 4. |
 | Stage 2, push wake-up (CMS-38) | 1 to 2 s; without the channel, the stage 1 figures. | Not designed here. |
 
-E2E-01 asks for 5 minutes; stage 1 meets it about eighteen times over for a reporting screen. A knob exists if a customer needs faster before CMS-38: `LIMIT_HEARTBEAT_INTERVAL_SECONDS` (`packages/contracts/src/limits.ts:65`, `:90`; the reply may say as little as 1 s, `player.ts:188`). At 5 s the worst case is about 6 s, for three times the heartbeat writes; it is one setting for the whole server, not per customer. A latency test in the build (step 8) replaces these derived figures with measured ones.
+E2E-01 asks for 5 minutes; stage 1 meets it about eighteen times over for a reporting screen. A knob exists if a customer needs faster before CMS-38: `LIMIT_HEARTBEAT_INTERVAL_SECONDS` (`packages/contracts/src/limits.ts:65`, `:90`; the reply may say as little as 1 s, `player.ts:188`). At 5 s the worst case is about 6 s, for three times the heartbeat writes; it is one setting for the whole server, not per customer (derived; only the 15 s default was measured).
 
 ### 5.4 The staged path
 
