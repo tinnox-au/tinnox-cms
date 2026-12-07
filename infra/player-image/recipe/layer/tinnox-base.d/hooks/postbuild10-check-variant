@@ -305,6 +305,18 @@ LABEL="tinnox_kiosk_no_keys_end"'
    [[ -z $undo ]] || fail "another udev rule touches what shuts keyboards off: ${undo//$fs/}"
 fi
 
+# Both builds: Chromium's two D-Bus lines are kept out of the journal (README.md 17.10), by
+# journald, which needs the PCRE2 library for it: without it systemd logs a warning and keeps
+# every line.
+browser_unit=$fs/usr/lib/systemd/system/tinnox-browser.service
+for pattern in '~dbus/bus[.]cc:[0-9]+[]] Failed to connect to the bus' \
+   '~dbus/object_proxy[.]cc:[0-9]+[]] Failed to call method: org[.]freedesktop[.]DBus[.]'; do
+   grep -qxF "LogFilterPatterns=$pattern" "$browser_unit" ||
+      fail "tinnox-browser.service does not keep Chromium's D-Bus lines out of the journal ($pattern)"
+done
+compgen -G "$fs/usr/lib/*/libpcre2-8.so.0" > /dev/null ||
+   fail "no libpcre2-8.so.0 in the image: journald could not apply tinnox-browser.service's LogFilterPatterns"
+
 # Both builds: no pointer is drawn unless kiosk_pointer is y (README.md section 14.9). With n,
 # labwc's environment and Chromium's unit name the theme tinnox-none, which inherits nothing,
 # and every cursor in it is a link to the one transparent image (16 + 12 + 36 + 4 bytes, its
