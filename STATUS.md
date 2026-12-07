@@ -384,6 +384,7 @@ from: CMS-42
 - 7 Dec: Still open: step 15 piece 13 on the Pi (update to release 2), step 17 (CM5), T1 to T5, the field image on the Pi.
 - 7 Dec: Pi updated to release 2 over the air: offered 15:33, fetched and verified in 4 s, switched 15:48 in its window, playing 12 s later, trial confirmed in 43 s.
 - 7 Dec: Piece 13 on the Pi: 4 hard resets (download, switch, early and late trial) each back on the old release, whole; black time 2.1 s; trial 43 s (#120).
+- 7 Dec: Card writes (77 GB a day while looping videos): PR 121 streams media instead of a blob per play; not yet measured on the Pi.
 
 ### CMS-62
 from: CMS-42
