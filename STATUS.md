@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 73
+next_id: 74
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -43,6 +43,7 @@ None.
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
 | CMS-71 | Before the production sign-in pool (CMS-37): decide whether e-mail stays a required attribute (docs/sso-design.md question A recommends not required) | proposed | - | 6 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
+| CMS-73 | Before any device beyond the pilot: supervisor on Node 24 LTS (official arm64 binaries, checksum-pinned), CI on 24, pi-checks again, DEC entry | proposed | - | 7 Dec |
 
 ## To do
 
@@ -436,3 +437,6 @@ from: CMS-70
 
 ### CMS-72
 from: CMS-59
+
+### CMS-73
+from: CMS-56
