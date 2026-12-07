@@ -17,7 +17,6 @@ reviewed: never
 
 | Id | Decision | With | Since |
 |---|---|---|---|
-| CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the plan says): choose | - | 3 Dec |
 | CMS-57 | Device Wi-Fi: WPA3 login fails at random on the Pi's chip. Choose Ethernet default, a per-device setting or a recovery; check the tender packs | - | 3 Dec |
 
 ## Waiting on others
@@ -110,6 +109,7 @@ None.
 | Id | Fact | Decided |
 |---|---|---|
 | CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before…: All recommendations of docs/linux-player-update-design.md section 1.… | Michael, 4 Dec |
+| CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the…: Node 24 LTS, official arm64 binaries pinned by checksum, not… | Michael, 7 Dec |
 
 ## Cards
 
@@ -351,12 +351,6 @@ from: CMS-42
 
 **Evidence**
 Steps 3, 4 and 11 merged (PRs 84, 85, 86); booted and checked on the Pi 5 on 3 Dec; pairing waits on CMS-58
-
-### CMS-56
-from: CMS-42
-
-**Notes**
-- 3 Dec: As built: Debian 13's Node 20, which is past end of life upstream, so fixes depend on Debian's backports. Reasons and alternatives: infra/player-image/README.md section 17.
 
 ### CMS-57
 from: CMS-42
