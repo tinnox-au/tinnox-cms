@@ -7,7 +7,7 @@
 //
 //   <orgId>_<registrationId>/            one store (assetStoreName of @tinnox/player-state)
 //     <sha256>.<png|jpg|mp4>             the bytes, read-only, named by their hash and media type
-//     .partial-<sha256>-<random>         a write in progress; never read
+//     .partial-<sha256>-<random>         a write or an upload in parts in progress; never read
 //
 // The media type is part of the file's name, so the bytes and their type arrive under the final
 // name in one rename and can never be found apart.
@@ -19,11 +19,18 @@
 // next process removes any that a stopped process left. So a name that is not temporary only ever
 // holds the whole, checked bytes.
 //
+// An asset may also arrive in parts, each its own request (appendPart): the device player sends a
+// download on as it comes, so that the page never holds a file whole. The parts go to the same
+// kind of temporary file and through the same hash, and the part that completes the declared
+// count is kept by the same check, sync and rename. The device has one such upload in progress
+// at a time (MediaDirectory holds it): a part at offset 0 begins one in place of any other, so an
+// upload the player gave up leaves at most one temporary file, until the next upload or start.
+//
 // Content never crosses an organisation or a registration: a store reads and writes its own
 // directory only, and the player removes the stores of every other registration (MediaDirectory
 // lists and deletes them; step 9 calls it at start and on pairing, as the browser player does with
 // its caches).
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, type Hash } from 'node:crypto';
 import { openAsBlob, type ReadStream } from 'node:fs';
 import {
   chmod,
@@ -72,6 +79,10 @@ const STORED_NAME = /^([0-9a-f]{64})\.([a-z0-9]+)$/;
 
 const isMediaType = (value: string): value is AssetMediaType =>
   ASSET_MEDIA_TYPES.some((type) => type === value);
+
+/** The final name of a hash in a store's directory `dir`. */
+const storedPath = (dir: string, sha256: string, mediaType: AssetMediaType): string =>
+  join(dir, `${sha256}.${EXTENSION[mediaType]}`);
 
 /** The codes a store raises; asset-routes.ts answers each with the status ASSET_ERROR gives it. */
 export type AssetFaultCode = Exclude<AssetErrorCode, 'not_found' | 'range_not_satisfiable'>;
@@ -128,6 +139,80 @@ async function writeAll(handle: FileHandle, chunk: Uint8Array): Promise<void> {
   }
 }
 
+/**
+ * Keeps the temporary file `temp`, whose bytes all went through `hash`, as the stored file of
+ * `sha256` in `dir`: only if the hash is that one, and then synced, renamed and the directory
+ * synced. Closes `handle` on the way; the caller removes `temp` when this throws.
+ */
+async function keep(
+  dir: string,
+  temp: string,
+  handle: FileHandle,
+  hash: Hash,
+  sha256: string,
+  mediaType: AssetMediaType,
+): Promise<void> {
+  if (hash.digest('hex') !== sha256) {
+    throw new AssetFault('hash_mismatch', 'the bytes do not have the SHA-256 they were sent as');
+  }
+  await handle.chmod(STORED_MODE);
+  // fsync: on Linux this also asks the device to flush its cache.
+  await handle.sync();
+  await handle.close();
+
+  await rename(temp, storedPath(dir, sha256, mediaType));
+  // The same bytes stored before under another media type: the name just written replaces it.
+  for (const other of ASSET_MEDIA_TYPES) {
+    if (other !== mediaType) await ignoreMissing(rm(storedPath(dir, sha256, other)));
+  }
+  await syncDirectory(dir);
+}
+
+/** A failure of the file system that means it is full. */
+const isFull = (error: unknown): boolean =>
+  codeOf(error) === 'ENOSPC' || codeOf(error) === 'EDQUOT';
+
+/** An upload in parts in progress: its temporary file and what has gone into it so far. */
+interface PartsUpload {
+  /** The directory of the store it is for. */
+  readonly dir: string;
+  readonly sha256: string;
+  readonly mediaType: AssetMediaType;
+  /** The byte count declared for the whole asset. */
+  readonly bytes: number;
+  readonly temp: string;
+  readonly handle: FileHandle;
+  readonly hash: Hash;
+  /** The bytes appended so far. */
+  count: number;
+  parts: number;
+}
+
+/**
+ * The one upload in parts the device has in progress, or none. Every call that reads or changes
+ * it runs through `run`, one at a time and in the order it arrived: a part and the call that
+ * drops its upload never interleave.
+ */
+class PartsSlot {
+  current: PartsUpload | null = null;
+  #last: Promise<unknown> = Promise.resolve();
+
+  run<T>(action: () => Promise<T>): Promise<T> {
+    const next = this.#last.then(action, action);
+    this.#last = next.catch(() => undefined);
+    return next;
+  }
+
+  /** Ends the upload in progress, if `mine` says it is the one meant, and removes its file. */
+  async drop(mine: (upload: PartsUpload) => boolean = () => true): Promise<void> {
+    const upload = this.current;
+    if (upload === null || !mine(upload)) return;
+    this.current = null;
+    await upload.handle.close().catch(() => undefined);
+    await rm(upload.temp, { force: true }).catch(() => undefined);
+  }
+}
+
 /** A stored file opened for reading. The caller closes it, or hands its stream on. */
 export interface OpenedAsset {
   readonly size: number;
@@ -142,6 +227,9 @@ interface Space {
   /** The free space of the file system less the reserve; null when it cannot be read. */
   available(): Promise<number | null>;
   estimate(): Promise<StorageEstimate | null>;
+  /** The device's one upload in parts. */
+  readonly parts: PartsSlot;
+  readonly log: Log;
 }
 
 /** The media of one organisation and registration, in one directory. */
@@ -156,7 +244,7 @@ export class FileAssetStore implements AssetStore {
   }
 
   #path(sha256: string, mediaType: AssetMediaType): string {
-    return join(this.#dir, `${sha256}.${EXTENSION[mediaType]}`);
+    return storedPath(this.#dir, sha256, mediaType);
   }
 
   /** The stored file of a hash, with its media type, or null. */
@@ -231,33 +319,123 @@ export class FileAssetStore implements AssetStore {
         await writeAll(handle, chunk);
       }
       if (count !== bytes) throw new AssetFault('length_mismatch', 'fewer bytes than declared');
-      if (hash.digest('hex') !== sha256) {
-        throw new AssetFault(
-          'hash_mismatch',
-          'the bytes do not have the SHA-256 they were sent as',
-        );
-      }
-      await handle.chmod(STORED_MODE);
-      // fsync: on Linux this also asks the device to flush its cache.
-      await handle.sync();
-      const written = handle;
-      handle = null;
-      await written.close();
-
-      await rename(temp, this.#path(sha256, mediaType));
-      // The same bytes stored before under another media type: the name just written replaces it.
-      for (const other of ASSET_MEDIA_TYPES) {
-        if (other !== mediaType) await ignoreMissing(rm(this.#path(sha256, other)));
-      }
-      await syncDirectory(this.#dir);
+      await keep(this.#dir, temp, handle, hash, sha256, mediaType);
     } catch (error) {
+      // Closed already when keep got that far: closing again fails, and that is ignored.
       await handle?.close().catch(() => undefined);
       await rm(temp, { force: true }).catch(() => undefined);
-      if (codeOf(error) === 'ENOSPC' || codeOf(error) === 'EDQUOT') {
+      if (isFull(error)) {
         throw new AssetFault('quota_exceeded', 'the file system is full', { cause: error });
       }
       throw error;
     }
+  }
+
+  /**
+   * Takes `part`, the bytes of the asset `sha256` from position `offset` on, of an asset that
+   * arrives in parts and has `bytes` bytes in all (the top of this file). A part at offset 0
+   * begins an upload, in place of any other the device has in progress. The part that completes
+   * the count stores the asset, if its SHA-256 is `sha256`, and is answered `stored: true`.
+   *
+   * Throws AssetFault `invalid_request`, `quota_exceeded`, `offset_mismatch` (nothing changed),
+   * `length_mismatch` (the part would pass the count; nothing changed) or `hash_mismatch`. After
+   * `hash_mismatch`, `quota_exceeded` or any failure of the storage, nothing is left of the upload.
+   */
+  async appendPart(
+    sha256: string,
+    mediaType: string,
+    bytes: number,
+    offset: number,
+    part: Uint8Array,
+  ): Promise<{ received: number; stored: boolean }> {
+    checkHash(sha256);
+    if (!isMediaType(mediaType)) {
+      throw new AssetFault('invalid_request', 'not a media type a store keeps');
+    }
+    if (!Number.isSafeInteger(bytes) || bytes < 1) {
+      throw new AssetFault('invalid_request', 'a byte count is a whole number');
+    }
+    if (!Number.isSafeInteger(offset) || offset < 0) {
+      throw new AssetFault('invalid_request', 'an offset is a whole number');
+    }
+    if (part.length === 0) throw new AssetFault('invalid_request', 'a part has at least one byte');
+    if (offset + part.length > bytes) {
+      throw new AssetFault('length_mismatch', 'more bytes than declared');
+    }
+    const slot = this.#space.parts;
+    return slot.run(async () => {
+      let upload: PartsUpload;
+      if (offset === 0) {
+        await slot.drop();
+        const available = await this.#space.available();
+        if (available !== null && bytes > available) {
+          throw new AssetFault(
+            'quota_exceeded',
+            'storing this would leave less than the reserve free',
+          );
+        }
+        await mkdir(this.#dir, { recursive: true, mode: DIRECTORY_MODE });
+        const temp = join(
+          this.#dir,
+          `${PARTIAL_PREFIX}${sha256}-${randomBytes(6).toString('hex')}`,
+        );
+        upload = {
+          dir: this.#dir,
+          sha256,
+          mediaType,
+          bytes,
+          temp,
+          handle: await open(temp, 'wx', FILE_MODE),
+          hash: createHash('sha256'),
+          count: 0,
+          parts: 0,
+        };
+        slot.current = upload;
+      } else {
+        const current = slot.current;
+        if (
+          current === null ||
+          current.dir !== this.#dir ||
+          current.sha256 !== sha256 ||
+          current.mediaType !== mediaType ||
+          current.bytes !== bytes ||
+          current.count !== offset
+        ) {
+          throw new AssetFault('offset_mismatch', 'the part does not continue an upload');
+        }
+        upload = current;
+      }
+      try {
+        upload.hash.update(part);
+        await writeAll(upload.handle, part);
+        upload.count += part.length;
+        upload.parts += 1;
+        if (upload.count < bytes) return { received: upload.count, stored: false };
+        // Complete: from here it is kept under its final name, or nothing of it is left.
+        slot.current = null;
+        await keep(this.#dir, upload.temp, upload.handle, upload.hash, sha256, mediaType);
+        // Parts write no request line when they go well (asset-routes.ts): this is the one line.
+        this.#space.log('media_parts_stored', { bytes, parts: upload.parts });
+        return { received: bytes, stored: true };
+      } catch (error) {
+        if (slot.current === upload) slot.current = null;
+        await upload.handle.close().catch(() => undefined);
+        await rm(upload.temp, { force: true }).catch(() => undefined);
+        if (isFull(error)) {
+          throw new AssetFault('quota_exceeded', 'the file system is full', { cause: error });
+        }
+        throw error;
+      }
+    });
+  }
+
+  /** Drops the upload in parts of `sha256` into this store, if one is in progress. */
+  async abandonParts(sha256: string): Promise<void> {
+    checkHash(sha256);
+    const slot = this.#space.parts;
+    await slot.run(() =>
+      slot.drop((upload) => upload.dir === this.#dir && upload.sha256 === sha256),
+    );
   }
 
   /** AssetStore.put: `blob` is stored under `sha256` only if its bytes have that hash. */
@@ -359,9 +537,13 @@ export class MediaDirectory implements Space {
   readonly #dir: string;
   readonly #reserve: number;
   readonly #freeBytes: (dir: string) => Promise<number>;
+  /** The device's one upload in parts (FileAssetStore.appendPart). */
+  readonly parts = new PartsSlot();
+  readonly log: Log;
 
   private constructor(dir: string, options: MediaDirectoryOptions) {
     this.#dir = dir;
+    this.log = options.log;
     this.#reserve = options.reserveBytes;
     this.#freeBytes = options.freeBytes ?? statfsFree;
   }
@@ -391,6 +573,14 @@ export class MediaDirectory implements Space {
     return media;
   }
 
+  /**
+   * Ends the upload in parts in progress, if there is one, and removes its file. A process that
+   * stops need not call it: what it leaves is removed when the directory is next opened.
+   */
+  async close(): Promise<void> {
+    await this.parts.run(() => this.parts.drop());
+  }
+
   /** The store of one organisation and registration. Its directory is made by its first write. */
   store(name: string): FileAssetStore {
     checkStoreName(name);
@@ -409,7 +599,13 @@ export class MediaDirectory implements Space {
   /** Removes a store and everything in it; nothing happens when there is none. */
   async deleteStore(name: string): Promise<void> {
     checkStoreName(name);
-    await rm(join(this.#dir, name), { recursive: true, force: true });
+    const storeDir = join(this.#dir, name);
+    // An upload in parts into this store ends with it: no later part may write into a directory
+    // that is gone, or make it again.
+    await this.parts.run(async () => {
+      await this.parts.drop((upload) => upload.dir === storeDir);
+      await rm(storeDir, { recursive: true, force: true });
+    });
   }
 
   /** The bytes of every file under the stores, a write in progress too. */

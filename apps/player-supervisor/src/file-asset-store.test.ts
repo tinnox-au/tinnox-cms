@@ -86,6 +86,7 @@ describe('the media files', () => {
   });
 
   afterEach(async () => {
+    await media.close();
     await rm(dataDir, { recursive: true, force: true });
   });
 
@@ -224,6 +225,96 @@ describe('the media files', () => {
       expect(await namesIn()).toEqual([`${asset.sha256}.jpg`]);
       expect((await store.getBlob(asset.sha256))?.type).toBe('image/jpeg');
       expect(await store.list()).toEqual([asset.sha256]);
+    });
+  });
+
+  // Over HTTP, each refusal of a part is in asset-routes.test.ts; here, what only the files show.
+  describe('an asset in parts', () => {
+    let asset: ContractAsset;
+    beforeEach(async () => {
+      asset = await contractAsset(1, 200_000);
+    });
+    const part = (from: number, to: number) => asset.bytes.subarray(from, to);
+    const send = (store: ReturnType<MediaDirectory['store']>, from: number, to: number) =>
+      store.appendPart(asset.sha256, 'video/mp4', asset.bytes.length, from, part(from, to));
+
+    it('goes to one temporary file, counted as used, and is kept read-only under its hash when whole', async () => {
+      const store = media.store(STORE_A);
+      expect(await send(store, 0, 80_000)).toEqual({ received: 80_000, stored: false });
+      const names = await namesIn();
+      expect(names).toHaveLength(1);
+      expect(names[0]?.startsWith(`${PARTIAL_PREFIX}${asset.sha256}-`)).toBe(true);
+      expect(await store.entry(asset.sha256)).toBeNull();
+      expect(await store.list()).toEqual([]);
+      expect((await media.estimate())?.usage).toBe(80_000);
+      expect(await send(store, 80_000, 160_000)).toEqual({ received: 160_000, stored: false });
+      expect(await send(store, 160_000, 200_000)).toEqual({ received: 200_000, stored: true });
+      expect(await namesIn()).toEqual([`${asset.sha256}.mp4`]);
+      expect((await stat(join(dir, STORE_A, `${asset.sha256}.mp4`))).mode & 0o777).toBe(0o400);
+      expect((await stat(join(dir, STORE_A))).mode & 0o777).toBe(0o700);
+      const stored = await store.getBlob(asset.sha256);
+      expect(new Uint8Array((await stored?.arrayBuffer()) ?? new ArrayBuffer(0))).toEqual(
+        asset.bytes,
+      );
+      expect(captured.events().filter((e) => e.event === 'media_parts_stored')).toMatchObject([
+        { bytes: 200_000, parts: 3 },
+      ]);
+    });
+
+    it('takes calls that overlap one at a time, in the order they came', async () => {
+      const store = media.store(STORE_A);
+      const answers = await Promise.all([
+        send(store, 0, 70_000),
+        send(store, 70_000, 140_000),
+        send(store, 140_000, 200_000),
+      ]);
+      expect(answers.map((answer) => answer.stored)).toEqual([false, false, true]);
+      expect(await store.has(asset.sha256, 200_000)).toBe(true);
+
+      // A part and the call that drops its upload: the part is whole before the drop runs.
+      await store.delete(asset.sha256);
+      const [first] = await Promise.all([send(store, 0, 70_000), store.abandonParts(asset.sha256)]);
+      expect(first).toEqual({ received: 70_000, stored: false });
+      expect(await namesIn()).toEqual([]);
+      expect(await faultOf(send(store, 70_000, 140_000))).toBe('offset_mismatch');
+    });
+
+    it('replaces the same bytes stored before under another media type', async () => {
+      const store = media.store(STORE_A);
+      await store.put(asset.sha256, 'image/png', blobOf(asset));
+      await send(store, 0, 100_000);
+      // The stored file stays until the upload is whole.
+      expect((await store.entry(asset.sha256))?.mediaType).toBe('image/png');
+      await send(store, 100_000, 200_000);
+      expect(await namesIn()).toEqual([`${asset.sha256}.mp4`]);
+    });
+
+    it('leaves nothing of an upload that the storage fails', async () => {
+      const store = media.store(STORE_A);
+      await send(store, 0, 100_000);
+      // The directory goes from under it: the last part cannot be kept under its final name.
+      await rm(join(dir, STORE_A), { recursive: true, force: true });
+      await expect(send(store, 100_000, 200_000)).rejects.not.toBeInstanceOf(AssetFault);
+      expect(await namesIn()).toEqual([]);
+      expect(await faultOf(send(store, 100_000, 200_000))).toBe('offset_mismatch');
+      // The next upload of the same bytes is whole.
+      await send(store, 0, 100_000);
+      expect(await send(store, 100_000, 200_000)).toEqual({ received: 200_000, stored: true });
+    });
+
+    it('refuses the first part of what would leave less than the reserve free, and ends the upload before it', async () => {
+      const store = media.store(STORE_A);
+      const other = await contractAsset(2, 5000);
+      await store.appendPart(other.sha256, 'image/png', 5000, 0, other.bytes.subarray(0, 1000));
+      free = GIB + asset.bytes.length - 1;
+      expect(await faultOf(send(store, 0, 80_000))).toBe('quota_exceeded');
+      expect(await namesIn()).toEqual([]);
+    });
+
+    it('drops the upload in progress when the directory is closed', async () => {
+      await send(media.store(STORE_A), 0, 80_000);
+      await media.close();
+      expect(await namesIn()).toEqual([]);
     });
   });
 

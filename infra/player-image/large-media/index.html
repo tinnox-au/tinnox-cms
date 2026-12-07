@@ -6,14 +6,21 @@
   <script>
     // check-large-media.sh's page, served by the image's own supervisor as its bundle. It does
     // with one large file what the device player does with a video (README.md 17.6):
-    //   1. reads it whole as a blob, as a download is held before it is stored
-    //      (apps/player-web/src/core/download.ts), and reports its size and SHA-256;
-    //   2. stores it through the asset interface, as DeviceAssetStore.put does;
+    //   1. the control of the card's count: reads it whole as a blob, which Chromium keeps in its
+    //      profile, and reports its size and SHA-256. The player no longer does this;
+    //   2. downloads it to the supervisor in parts as it arrives, with no blob, as
+    //      DeviceAssetStore.receive does (apps/player-web/src/platform/device-asset-store.ts);
     //   3. plays it PLAYS times from the supervisor's media address in a new <video> element each
-    //      time, as the renderer does (apps/player-web/src/ui/presenter.ts), to the end.
+    //      time, as the renderer does (apps/player-web/src/ui/presenter.ts), to the end;
+    //   4. once the script has filled the card to just above the supervisor's reserve: downloads
+    //      a second file in parts, which must be stored; says whether the same file reads as a
+    //      blob there (it did not, 7 December 2026); and asks to store more than the reserve
+    //      leaves, which the supervisor must refuse.
     // Each step waits for the script (a file it adds to the bundle), which measures the writes to
     // the card between them. A line to the console is a line of the report.
     const PLAYS = 3;
+    // The size of a part the player sends (DEVICE_PART_BYTES).
+    const PART = 4 * 1024 * 1024;
     const STORE = '5c0f6a11-9d57-4a36-8a9e-2d1e4c7b3a03_7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02';
     const say = (line) => console.log('CHECK-LARGE-MEDIA ' + line);
     const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -26,6 +33,58 @@
         }
         await pause(500);
       }
+    };
+    const hexOf = (buffer) =>
+      Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
+    const partsPath = (hex) => '/local/assets/stores/' + STORE + '/' + hex + '/parts';
+    const sendPart = (hex, total, offset, part) =>
+      fetch(partsPath(hex) + '?bytes=' + total + '&offset=' + offset, {
+        method: 'PUT',
+        headers: { 'X-Tinnox-Local': '1', 'Content-Type': 'video/mp4' },
+        body: part,
+      });
+    // A download as the device player's store takes it: the body is read as it arrives, gathered
+    // into parts of PART bytes, and each part is one request of plain bytes. Nothing here holds
+    // more than one part, and nothing is a blob. Resolves to the number of parts sent.
+    const download = async (name) => {
+      const hex = (
+        await (await fetch('/' + name + '.sha256', { cache: 'no-store' })).text()
+      ).trim();
+      const response = await fetch('/' + name, { cache: 'no-store' });
+      const total = Number(response.headers.get('content-length'));
+      const reader = response.body.getReader();
+      let part = new Uint8Array(Math.min(PART, total));
+      let filled = 0;
+      let offset = 0;
+      let parts = 0;
+      let stored = false;
+      const send = async () => {
+        const answer = await sendPart(hex, total, offset, part.subarray(0, filled));
+        if (answer.status !== 200) throw new Error('part at ' + offset + ': HTTP ' + answer.status);
+        const { received, stored: kept } = await answer.json();
+        if (received !== offset + filled)
+          throw new Error('part at ' + offset + ': not taken whole');
+        offset = received;
+        stored = kept;
+        parts += 1;
+        part = new Uint8Array(Math.min(PART, total - offset));
+        filled = 0;
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        let at = 0;
+        while (at < value.byteLength) {
+          const use = Math.min(value.byteLength - at, part.byteLength - filled);
+          part.set(value.subarray(at, at + use), filled);
+          filled += use;
+          at += use;
+          if (filled === part.byteLength) await send();
+        }
+      }
+      if (filled > 0) await send();
+      if (!stored) throw new Error('the supervisor did not keep it after ' + offset + ' bytes');
+      return { hex, parts };
     };
     // One play, as the presenter does it: muted, loaded from the address, released at the end.
     // 16 times as fast, so 87 s of sound take 6 s; the element still reads every byte.
@@ -71,25 +130,18 @@
       let step = 'read';
       try {
         let blob = await (await fetch('/large.bin')).blob();
-        const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
-        const hex = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join(
-          '',
+        say(
+          'read ' +
+            blob.size +
+            ' ' +
+            hexOf(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
         );
-        say('read ' + blob.size + ' ' + hex);
+        blob = null;
 
         step = 'store';
         await told('go-store.txt');
-        const stored = await fetch(
-          '/local/assets/stores/' + STORE + '/' + hex + '?bytes=' + blob.size,
-          {
-            method: 'PUT',
-            headers: { 'X-Tinnox-Local': '1', 'Content-Type': 'video/mp4' },
-            body: blob,
-          },
-        );
-        if (stored.status !== 200) throw new Error('HTTP ' + stored.status);
-        blob = null;
-        say('stored');
+        const { hex, parts } = await download('large.bin');
+        say('stored ' + parts + ' ' + hex);
 
         step = 'play';
         await told('go-play.txt');
@@ -101,6 +153,26 @@
           seconds = await play('/local/media/' + STORE + '/' + hex + '?play=' + n);
         }
         say('played ' + PLAYS + ' ' + Math.round(seconds));
+
+        step = 'full';
+        await told('go-full.txt');
+        const second = await download('second.bin');
+        say('full-stored ' + second.parts + ' ' + second.hex);
+        // For the record, not for the verdict: whether Chromium holds the same file as a blob
+        // with this little space left.
+        let held = 'held';
+        try {
+          await (await fetch('/second.bin', { cache: 'no-store' })).blob();
+        } catch (e) {
+          held = 'refused ' + e.name + ': ' + e.message;
+        }
+        say('full-blob ' + held);
+        // More than the reserve leaves: the first part must be refused, whatever its bytes.
+        const size = Number(
+          (await fetch('/second.bin', { method: 'HEAD' })).headers.get('content-length'),
+        );
+        const over = await sendPart('ab'.repeat(32), size, 0, new Uint8Array(PART));
+        say('full-over ' + over.status + ' ' + (await over.json()).error);
       } catch (e) {
         say('failed ' + step + ' ' + e.name + ': ' + e.message);
       }

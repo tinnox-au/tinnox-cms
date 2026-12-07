@@ -31,8 +31,43 @@ export interface DownloadDeps {
   backoff?: BackoffPolicy;
 }
 
+/** Where a download's bytes go as they arrive. */
+export interface DownloadSink {
+  /** Takes the next bytes, in order. A rejection ends the download with that error. */
+  write(chunk: Uint8Array<ArrayBuffer>): Promise<void>;
+  /** The transfer starts again from the first byte: forget what was written. Does not throw. */
+  restart(): void;
+}
+
+/** A sink's own failure, carried out of the transfer loop apart from a network error. */
+class SinkFailure extends Error {
+  readonly failure: unknown;
+  constructor(failure: unknown) {
+    super('the download\u2019s sink failed');
+    this.failure = failure;
+  }
+}
+
 /**
- * Downloads one asset as a stream and returns exactly `asset.bytes` bytes.
+ * Downloads one asset as a stream and returns exactly `asset.bytes` bytes as one blob: for a
+ * store that takes an asset whole (the browser's Cache Storage). The device's store takes the
+ * bytes as they arrive instead (downloadAssetTo, with PlayerAssetStore.receive).
+ */
+export async function downloadAsset(asset: ManifestAssetV1, deps: DownloadDeps): Promise<Blob> {
+  let chunks: Uint8Array<ArrayBuffer>[] = [];
+  await downloadAssetTo(asset, deps, {
+    write: async (chunk) => {
+      chunks.push(chunk);
+    },
+    restart: () => {
+      chunks = [];
+    },
+  });
+  return new Blob(chunks, { type: asset.mediaType });
+}
+
+/**
+ * Downloads one asset as a stream and writes exactly `asset.bytes` bytes to `sink`, in order.
  *
  * - A broken or short transfer is resumed with a Range request from the last
  *   received byte. If the server answers 200 instead of 206 the transfer restarts.
@@ -41,12 +76,16 @@ export interface DownloadDeps {
  * - More bytes than the manifest states stops the transfer at once (`size_mismatch`),
  *   so a wrong or hostile response cannot fill memory.
  *
- * The caller verifies the SHA-256 digest; this function only guarantees the length.
+ * The caller, or the store behind the sink, verifies the SHA-256 digest; this function only
+ * guarantees the length. A failure of the sink is thrown as it is, with no further attempt.
  */
-export async function downloadAsset(asset: ManifestAssetV1, deps: DownloadDeps): Promise<Blob> {
+export async function downloadAssetTo(
+  asset: ManifestAssetV1,
+  deps: DownloadDeps,
+  sink: DownloadSink,
+): Promise<void> {
   const maxAttempts = deps.maxAttempts ?? DOWNLOAD_MAX_ATTEMPTS;
   const policy = deps.backoff ?? DOWNLOAD_BACKOFF;
-  let chunks: Uint8Array<ArrayBuffer>[] = [];
   let received = 0;
   let failures = 0;
   let refresh = false;
@@ -57,8 +96,8 @@ export async function downloadAsset(asset: ManifestAssetV1, deps: DownloadDeps):
   };
 
   const restart = (): void => {
-    chunks = [];
     received = 0;
+    sink.restart();
   };
 
   for (;;) {
@@ -166,9 +205,15 @@ export async function downloadAsset(asset: ManifestAssetV1, deps: DownloadDeps):
             { assetId: asset.assetId },
           );
         }
-        chunks.push(chunk);
+        try {
+          await sink.write(chunk);
+        } catch (err) {
+          response.cancel();
+          throw new SinkFailure(err);
+        }
       }
     } catch (err) {
+      if (err instanceof SinkFailure) throw err.failure;
       if (err instanceof AbortedError || err instanceof RevokedError) throw err;
       if (err instanceof PlayerFault && err.code === 'size_mismatch') throw err;
       throwIfAborted(deps.signal);
@@ -178,7 +223,7 @@ export async function downloadAsset(asset: ManifestAssetV1, deps: DownloadDeps):
       continue;
     }
 
-    if (received === asset.bytes) return new Blob(chunks, { type: asset.mediaType });
+    if (received === asset.bytes) return;
 
     failures = received - before >= PROGRESS_BYTES ? 1 : failures + 1;
     last = {

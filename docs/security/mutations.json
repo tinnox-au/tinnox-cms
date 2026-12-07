@@ -2589,6 +2589,29 @@
       "digest": "3df7351560245afceb6b97cf8d2a123ebfda62b18bc404d5fe7b3669047eac15"
     },
     {
+      "id": "device-asset-hash-unchecked",
+      "change": "The device’s supervisor keeps an asset whatever its SHA-256, sent whole or in parts",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/file-asset-store.ts",
+          "find": "  if (hash.digest('hex') !== sha256) {",
+          "replace": "  if (hash.digest('hex') === 'never') {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/asset-routes.test.ts",
+          "title": "[B18] refuses bytes with another SHA-256 than the path, and leaves no file"
+        },
+        {
+          "file": "apps/player-supervisor/src/asset-routes.test.ts",
+          "title": "[B18] refuses bytes with another SHA-256 than the path at the last part, and leaves no file"
+        }
+      ],
+      "failedOn": "2026-12-07",
+      "digest": "eaa28b76099ac6f2fcd59e631b76a3131ba7c9612a0680bf9fa48c99813bbebf"
+    },
+    {
       "id": "media-url-other-origin-followed",
       "change": "The player follows a media URL on another origin than the API’s, so its credential can go there",
       "edits": [

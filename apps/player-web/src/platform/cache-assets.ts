@@ -84,6 +84,11 @@ export class CacheAssetStore implements PlayerAssetStore {
     return response.blob();
   }
 
+  /** Cache Storage takes an asset whole: the player hands `put` a checked blob. */
+  receive(): null {
+    return null;
+  }
+
   /** A blob URL of the cached bytes, revoked by `release`. */
   async openUrl(sha256: string): Promise<AssetUrl | null> {
     const blob = await this.getBlob(sha256);

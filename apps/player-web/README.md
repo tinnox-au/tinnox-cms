@@ -140,7 +140,18 @@ and keeps everything durable; the browser profile holds nothing.
   blob of a large file is a second copy in Chromium's profile on the card, and a player that
   made one for every play wrote each video again each time it played (board card CMS-59).
   `src/platform/no-playback-blob.test.ts` fails when anything but a store reads a stored asset
-  as a blob or makes a blob URL. A download is still held as one blob before it is stored.
+  as a blob or makes a blob URL.
+- **How a download reaches the store.** The device's store takes a download as it arrives
+  (`PlayerAssetStore.receive`): `DeviceAssetStore` gathers the bytes into parts of 4 MiB and
+  sends each to the supervisor as it fills (`appendPart` of the asset interface), so the page
+  holds one part at a time, whatever the file's size, and makes no blob of it. The supervisor
+  hashes what it appends and keeps the file only when the count and the SHA-256 match; a
+  mismatch comes back as `integrity_mismatch`, as the player's own check gives in the browser.
+  A transfer that breaks is resumed into the same upload; one the server restarts from the
+  first byte restarts the upload; a failed or aborted download tells the supervisor to drop
+  what it holds. Held as one blob, a download took four to five times its size in memory and
+  could not be hashed near 2 GiB (`infra/player-image/README.md` 17.5). The browser's store
+  answers `receive` with null and is handed one checked blob, as before.
 - **What it does not do.** It registers no service worker, opens no IndexedDB and no Cache
   Storage, and never falls back to them. When the supervisor cannot be reached at start, or its
   first read (the registration) fails, the player shows "The player cannot reach its storage on
@@ -209,6 +220,8 @@ A new publication goes through `stagePublication` (`src/core/staging.ts`):
    added 1 MiB or more resets the count. A transfer with no bytes for 30 s is abandoned.
    More bytes than the manifest states stops the transfer at once.
 5. Check the exact length and the SHA-256 digest (WebCrypto). Only then store the bytes.
+   (The device build sends the bytes to the supervisor as they arrive instead, and the
+   supervisor makes both checks before it keeps them: "The device build" above.)
 6. When all assets are stored, read each one back and probe it: images with
    `createImageBitmap`, videos by reaching `canplay` in a detached muted element within
    20 s.
@@ -701,8 +714,10 @@ These are properties of running in a browser. None of them is solved here.
 - **Storage quota.** The quota is the browser's decision and varies with free disk space.
   An update that does not fit is refused and the previous version stays. A download is
   assembled in memory before it is hashed and stored (WebCrypto has no streaming
-  digest), so one asset briefly needs about twice its size in RAM; the 200 MB upload
-  limit can be too much for a small machine.
+  digest), so one asset briefly needs several times its size in RAM (four to five times
+  in Chromium 156, measured on the device build before it stopped doing this); the
+  200 MB upload limit can be too much for a small machine. The device build does not
+  assemble a download: it sends it to the supervisor in parts.
 - **Tab suspension and background throttling.** A hidden or occluded tab has its timers
   throttled, may have video paused, and can be frozen or discarded by the browser to save
   memory. Polling, heartbeats and item timing are then late or stopped, and the portal

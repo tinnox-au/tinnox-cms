@@ -520,6 +520,124 @@ describe('[B18] stagePublication: a failure at any step keeps the previous versi
   });
 });
 
+// The device's store takes a download as it arrives and checks it itself (PlayerAssetStore.receive):
+// the player makes no blob of the file and hands none to put (board cards CMS-62 and CMS-59).
+describe('stagePublication: a store that takes a download as it arrives (the device)', () => {
+  let w: World;
+  beforeEach(async () => {
+    w = await world();
+    w.assets.inParts = true;
+    // A digest of the page's own would need the whole file: the store's check is the check.
+    w.deps = {
+      ...w.deps,
+      digest: async () => {
+        throw new Error('the player hashed a download the store checks itself');
+      },
+    };
+  });
+
+  it('writes each new asset to the store as it arrives, and hands put no blob', async () => {
+    const outcome = await stagePublication(w.next, w.deps);
+    expect(outcome).toEqual({ kind: 'activated', publicationId: w.next.publicationId });
+    expect(w.assets.puts).toBe(0);
+    // Two new assets: each written in order and finished; none abandoned.
+    expect(w.assets.intakeCalls.filter((call) => call === 'finish')).toHaveLength(2);
+    expect(w.assets.intakeCalls).not.toContain('abandon');
+    expect(w.assets.intakeCalls).not.toContain('restart');
+    const written = w.assets.intakeCalls
+      .filter((call) => call.startsWith('write:'))
+      .reduce((sum, call) => sum + Number(call.slice('write:'.length)), 0);
+    expect(written).toBe(w.fresh1.asset.bytes + w.fresh2.asset.bytes);
+    expect(await digestBlob(w.assets.blobs.get(w.fresh1.asset.sha256)!)).toBe(
+      w.fresh1.asset.sha256,
+    );
+    expect(await digestBlob(w.assets.blobs.get(w.fresh2.asset.sha256)!)).toBe(
+      w.fresh2.asset.sha256,
+    );
+    expect(w.assets.deleted).toEqual([w.oldOnly.asset.sha256]);
+  });
+
+  it('resumes an interrupted transfer into the same intake: what arrived stays written', async () => {
+    w.api.script.set(w.fresh1.asset.assetId, [{ kind: 'break', after: 32 }]);
+    const outcome = await stagePublication(w.next, w.deps);
+    expect(outcome.kind).toBe('activated');
+    expect(w.api.calls.fetchMedia.filter((c) => c.assetId === w.fresh1.asset.assetId)).toEqual([
+      { assetId: w.fresh1.asset.assetId, rangeStart: null },
+      { assetId: w.fresh1.asset.assetId, rangeStart: 32 },
+    ]);
+    expect(w.assets.intakeCalls).not.toContain('restart');
+    expect(await digestBlob(w.assets.blobs.get(w.fresh1.asset.sha256)!)).toBe(
+      w.fresh1.asset.sha256,
+    );
+  });
+
+  it('starts the intake over when the server ignores the Range header', async () => {
+    w.api.script.set(w.fresh1.asset.assetId, [
+      { kind: 'break', after: 48 },
+      { kind: 'ignore_range' },
+    ]);
+    const outcome = await stagePublication(w.next, w.deps);
+    expect(outcome.kind).toBe('activated');
+    expect(w.assets.intakeCalls.filter((call) => call === 'restart')).toHaveLength(1);
+    expect(await digestBlob(w.assets.blobs.get(w.fresh1.asset.sha256)!)).toBe(
+      w.fresh1.asset.sha256,
+    );
+  });
+
+  async function expectFailure(code: string): Promise<void> {
+    const outcome = await stagePublication(w.next, w.deps);
+    expect(outcome.kind).toBe('failed');
+    if (outcome.kind === 'failed') expect(outcome.error.code).toBe(code);
+    expectOldVersionIntact(w);
+    // The store was told to keep nothing of the download that failed.
+    expect(w.assets.intakeCalls.at(-1)).toBe('abandon');
+    expect(w.assets.blobs.has(w.fresh1.asset.sha256)).toBe(false);
+  }
+
+  it('the store refuses bytes of the wrong SHA-256: nothing is kept or activated', async () => {
+    const corrupt = w.fresh1.data.slice();
+    corrupt[10] = (corrupt[10]! + 1) % 256;
+    w.api.script.set(w.fresh1.asset.assetId, [{ kind: 'bytes', data: corrupt }]);
+    await expectFailure('integrity_mismatch');
+  });
+
+  it('a download truncated every time is abandoned', async () => {
+    const short = w.fresh1.data.slice(0, 40);
+    w.api.script.set(
+      w.fresh1.asset.assetId,
+      Array.from({ length: 10 }, () => ({ kind: 'bytes', data: short }) as const),
+    );
+    await expectFailure('size_mismatch');
+    expect(w.assets.intakeCalls).not.toContain('finish');
+  });
+
+  it('the store runs out of space while it takes the bytes', async () => {
+    w.assets.putFailure = 'quota';
+    await expectFailure('quota_exceeded');
+    expect(w.state.staging).toBeNull();
+    // A failure of the store ends the download at once: no further attempt at the server.
+    expect(w.api.calls.fetchMedia.filter((c) => c.assetId === w.fresh1.asset.assetId)).toHaveLength(
+      1,
+    );
+  });
+
+  it('the store fails for another reason while it takes the bytes', async () => {
+    w.assets.putFailure = 'error';
+    await expectFailure('storage_error');
+  });
+
+  it('an abort stops the update, and the store is told to keep nothing', async () => {
+    const realFetch = w.api.fetchMedia.bind(w.api);
+    w.api.fetchMedia = async (url, range, signal) => {
+      w.abort.abort();
+      return realFetch(url, range, signal);
+    };
+    await expect(stagePublication(w.next, w.deps)).rejects.toBeInstanceOf(AbortedError);
+    expectOldVersionIntact(w);
+    expect(w.assets.intakeCalls).toEqual(['abandon']);
+  });
+});
+
 describe('stagePublication: a newer publication appears during the update', () => {
   it('does not activate the superseded one and hands back the newer manifest', async () => {
     const w = await world();

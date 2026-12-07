@@ -27,6 +27,19 @@
 // byte count the manifest declares in the query (`?bytes=<n>`). The supervisor hashes the bytes
 // while it writes them to a temporary file and keeps them under their final name only when the
 // count and the hash both match; otherwise it answers 422 and leaves no file.
+//
+// Storing in parts. The device player does not hold a download whole: a file of the largest size
+// a manifest allows is past what the page can keep in memory, and a blob of it is a second copy
+// in Chromium's profile (board cards CMS-62 and CMS-59). It sends the bytes as they arrive, in
+// order, each part the body of one `appendPart` request (at most ASSET_PART_MAX_BYTES), with the
+// byte count the manifest declares (`?bytes=<n>`) and the position of the part's first byte
+// (`&offset=<n>`). A part at offset 0 begins an upload, in place of any other in progress: the
+// device has one at a time, so at most one unfinished file. A later part must start where the
+// upload stands and name the same store, hash, count and media type, or it is answered 409
+// `offset_mismatch` and changes nothing. The supervisor hashes while it appends; the part that
+// completes the count is answered `stored: true` when the SHA-256 matches, and 422 with no file
+// left when it does not, exactly as `put`. `abandonParts` drops an upload that will not finish.
+// Nothing of an upload survives a restart of the supervisor.
 import { MEDIA_MIME_TYPES, MediaMimeTypeSchema } from '@tinnox/contracts';
 import { z } from 'zod';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
@@ -71,8 +84,14 @@ export function assetStoreName(orgId: string, registrationId: string): string {
 export const ASSET_MEDIA_TYPES = MEDIA_MIME_TYPES;
 export const AssetMediaTypeSchema = MediaMimeTypeSchema;
 
-/** The query parameter of `put` that carries the byte count the manifest declares. */
+/** The query parameter of `put` and `appendPart`: the byte count the manifest declares. */
 export const ASSET_BYTES_PARAM = 'bytes';
+
+/** The query parameter of `appendPart`: the position in the asset of the part's first byte. */
+export const ASSET_OFFSET_PARAM = 'offset';
+
+/** The largest body `appendPart` takes. The supervisor holds one part in memory while it appends. */
+export const ASSET_PART_MAX_BYTES = 8 * 1024 * 1024;
 
 export type AssetRouteMethod = 'GET' | 'PUT' | 'DELETE';
 
@@ -128,6 +147,25 @@ export const ASSET_ROUTES = {
   put: {
     method: 'PUT',
     path: path('stores/:store/:sha256'),
+    response: Done,
+  },
+  /** The next part of an asset that arrives in parts (see "Storing in parts" above). */
+  appendPart: {
+    method: 'PUT',
+    path: path('stores/:store/:sha256/parts'),
+    response: z
+      .object({
+        /** The bytes of the asset taken so far, this part included. */
+        received: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        /** True when this part completed the asset and it is now stored under its hash. */
+        stored: z.boolean(),
+      })
+      .strict(),
+  },
+  /** Drops the upload in parts of this hash, if one is in progress; nothing happens otherwise. */
+  abandonParts: {
+    method: 'DELETE',
+    path: path('stores/:store/:sha256/parts'),
     response: Done,
   },
   /** AssetStore.getBlob: the bytes, with their media type, whole or one range of them. */
@@ -201,11 +239,19 @@ export const ASSET_ERROR = {
   not_found: 404,
   /** `read` with a range that lies outside the file. */
   range_not_satisfiable: 416,
-  /** `put`: the body did not have the declared number of bytes. Nothing was stored. */
+  /**
+   * `appendPart`: the part does not start where the upload stands, names another count or media
+   * type than the upload began with, or there is no upload of this hash. Nothing was changed.
+   */
+  offset_mismatch: 409,
+  /**
+   * `put`: the body did not have the declared number of bytes. `appendPart`: the part would pass
+   * the declared count. Nothing was stored.
+   */
   length_mismatch: 422,
-  /** `put`: the SHA-256 of the body is not the one in the path. Nothing was stored. */
+  /** `put`, `appendPart`: the SHA-256 of the bytes is not the one in the path. Nothing was stored. */
   hash_mismatch: 422,
-  /** `put`: storing it would leave less free space than the reserve. Nothing was stored. */
+  /** `put`, `appendPart`: storing it would leave less free space than the reserve. Nothing was stored. */
   quota_exceeded: 507,
 } as const;
 

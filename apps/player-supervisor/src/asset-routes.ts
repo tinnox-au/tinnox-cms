@@ -11,6 +11,8 @@ import { ABSOLUTE } from '@tinnox/contracts';
 import {
   ASSET_BYTES_PARAM,
   ASSET_ERROR,
+  ASSET_OFFSET_PARAM,
+  ASSET_PART_MAX_BYTES,
   ASSET_ROUTES,
   ASSET_STORE_NAME_PATTERN,
   MEDIA_ELEMENT_ROUTE_PATH,
@@ -128,6 +130,27 @@ async function put(store: FileAssetStore, sha256: string, request: LocalRequest)
   return ok('put', {});
 }
 
+async function appendPart(store: FileAssetStore, sha256: string, request: LocalRequest) {
+  const declared = request.query.get(ASSET_BYTES_PARAM) ?? '';
+  const at = request.query.get(ASSET_OFFSET_PARAM) ?? '';
+  const part = request.body;
+  if (!BYTE_COUNT.test(declared) || !BYTE_COUNT.test(at) || part === null || part.length === 0) {
+    return refusal('invalid_request');
+  }
+  const bytes = Number(declared);
+  if (bytes < 1 || bytes > ASSET_PUT_MAX_BYTES) return refusal('invalid_request');
+  return ok(
+    'appendPart',
+    await store.appendPart(sha256, mediaTypeOf(request), bytes, Number(at), part),
+  );
+}
+
+/** How each route takes its body: `put` as a stream, a part whole in memory, the rest none. */
+const BODY: Partial<Record<AssetRouteName, LocalRoute['body']>> = {
+  put: { kind: 'stream', maxBytes: ASSET_PUT_MAX_BYTES },
+  appendPart: { kind: 'buffered', maxBytes: ASSET_PART_MAX_BYTES },
+};
+
 const HANDLERS: { readonly [K in AssetRouteName]: Handler } = {
   listStores: async (media) => ok('listStores', { stores: await media.listStores() }),
   deleteStore: async (media, request) => {
@@ -139,6 +162,11 @@ const HANDLERS: { readonly [K in AssetRouteName]: Handler } = {
   list: inStore(async (store) => ok('list', { hashes: await store.list() })),
   entry: forHash(async (store, sha256) => ok('entry', { entry: await store.entry(sha256) })),
   put: forHash(put),
+  appendPart: forHash(appendPart),
+  abandonParts: forHash(async (store, sha256) => {
+    await store.abandonParts(sha256);
+    return ok('abandonParts', {});
+  }),
   read: forHash(read),
   delete: forHash(async (store, sha256) => {
     await store.delete(sha256);
@@ -170,7 +198,10 @@ export function assetRoutes(media: MediaDirectory | PromiseLike<MediaDirectory>)
       method: definition.method,
       path: definition.path,
       name: logName(name),
-      body: name === 'put' ? { kind: 'stream', maxBytes: ASSET_PUT_MAX_BYTES } : { kind: 'none' },
+      body: BODY[name] ?? { kind: 'none' },
+      // A file in parts is hundreds of requests: one that goes well writes no log line, as for a
+      // read (server.ts says what a line costs the card). The store logs the file once it is kept.
+      ...(name === 'appendPart' ? { routine: true } : {}),
       handle: handled(HANDLERS[name]),
     };
   });

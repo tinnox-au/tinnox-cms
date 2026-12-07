@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LOCAL_REQUEST_HEADER, PLAYER_SECURITY_HEADERS } from '@tinnox/player-state';
 import {
+  ASSET_PART_MAX_BYTES,
   ASSET_PATH_PREFIX,
   ASSET_ROUTES,
   assetRoutePath,
@@ -44,6 +45,11 @@ const NAMES = Object.keys(ASSET_ROUTES) as AssetRouteName[];
 const STORE = assetStoreName(CONTRACT_ORG_A, CONTRACT_REGISTRATION_A);
 const OTHER_STORE = assetStoreName(CONTRACT_ORG_B, CONTRACT_REGISTRATION_B);
 const GIB = 1024 * 1024 * 1024;
+/** The routes that take a body, with the query each needs to be well formed. */
+const BODY_QUERY: Partial<Record<AssetRouteName, string>> = {
+  put: '?bytes=10000',
+  appendPart: '?bytes=10000&offset=0',
+};
 
 /** A media directory that fails the test if any route reaches it. */
 const untouchableMedia = (): MediaDirectory =>
@@ -143,6 +149,7 @@ describe('the asset routes', () => {
 
   afterEach(async () => {
     await running.close();
+    await media.close();
     await rm(dataDir, { recursive: true, force: true });
   });
 
@@ -488,7 +495,7 @@ describe('the asset routes', () => {
       expect((await read()).headers.get('content-type')).toEqual(['video/mp4']);
     });
 
-    it('refuses bytes with another SHA-256 than the path, and leaves no file', async () => {
+    it('[B18] refuses bytes with another SHA-256 than the path, and leaves no file', async () => {
       const other = await contractAsset(2, asset.bytes.length);
       const response = await putAsset({ sha256: other.sha256 });
       expect([response.status, errorCodeOf(response)]).toEqual([422, 'hash_mismatch']);
@@ -613,6 +620,247 @@ describe('the asset routes', () => {
     });
   });
 
+  describe('a store in parts', () => {
+    const partsPath = () => assetRoutePath('appendPart', { store: STORE, sha256: asset.sha256 });
+    const sendPart = (parts: {
+      offset: number | string;
+      body: Uint8Array;
+      bytes?: number | string;
+      sha256?: string;
+      store?: string;
+      type?: string;
+    }) =>
+      assetRequest(port, {
+        method: 'PUT',
+        target: `${assetRoutePath('appendPart', {
+          store: parts.store ?? STORE,
+          sha256: parts.sha256 ?? asset.sha256,
+        })}?bytes=${parts.bytes ?? asset.bytes.length}&offset=${parts.offset}`,
+        headers: [['Content-Type', parts.type ?? asset.mediaType]],
+        body: parts.body,
+      });
+    const answerOf = (response: { readonly bytes: Buffer }): unknown =>
+      JSON.parse(response.bytes.toString('utf8'));
+    const abandon = (sha256 = asset.sha256, store = STORE) =>
+      assetRequest(port, {
+        method: 'DELETE',
+        target: assetRoutePath('abandonParts', { store, sha256 }),
+      });
+    const partials = async (store = STORE) =>
+      (await namesIn(store)).filter((name) => name.startsWith(PARTIAL_PREFIX));
+
+    it('keeps an asset sent in parts once the count is reached and the SHA-256 matches', async () => {
+      const first = await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      expect([first.status, answerOf(first)]).toEqual([200, { received: 4000, stored: false }]);
+      // Not stored yet: one temporary file, no final name, nothing to read.
+      expect(await partials()).toHaveLength(1);
+      expect(await namesIn()).toHaveLength(1);
+      expect((await read()).status).toBe(404);
+      const second = await sendPart({ offset: 4000, body: asset.bytes.subarray(4000, 8000) });
+      expect(answerOf(second)).toEqual({ received: 8000, stored: false });
+      const last = await sendPart({ offset: 8000, body: asset.bytes.subarray(8000) });
+      expect([last.status, answerOf(last)]).toEqual([200, { received: 10_000, stored: true }]);
+      expect(await namesIn()).toEqual([`${asset.sha256}.mp4`]);
+      expect((await read()).bytes).toEqual(Buffer.from(asset.bytes));
+    });
+
+    it('keeps an asset that is one part', async () => {
+      const only = await sendPart({ offset: 0, body: asset.bytes });
+      expect(answerOf(only)).toEqual({ received: 10_000, stored: true });
+      expect((await read()).bytes).toEqual(Buffer.from(asset.bytes));
+    });
+
+    it('[B18] refuses bytes with another SHA-256 than the path at the last part, and leaves no file', async () => {
+      const other = await contractAsset(2, asset.bytes.length);
+      await sendPart({ offset: 0, body: other.bytes.subarray(0, 6000) });
+      const last = await sendPart({ offset: 6000, body: other.bytes.subarray(6000) });
+      expect([last.status, errorCodeOf(last)]).toEqual([422, 'hash_mismatch']);
+      expect(await namesIn()).toEqual([]);
+      expect((await read()).status).toBe(404);
+      // Nothing of it is left to continue.
+      const more = await sendPart({ offset: 6000, body: asset.bytes.subarray(6000) });
+      expect([more.status, errorCodeOf(more)]).toEqual([409, 'offset_mismatch']);
+    });
+
+    it('refuses a part that does not start where the upload stands, and changes nothing', async () => {
+      // No upload at all.
+      const none = await sendPart({ offset: 4000, body: asset.bytes.subarray(4000, 8000) });
+      expect([none.status, errorCodeOf(none)]).toEqual([409, 'offset_mismatch']);
+      expect(await namesIn()).toEqual([]);
+
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      for (const wrong of [
+        // A gap, a part sent twice, another count, another media type.
+        { offset: 5000, body: asset.bytes.subarray(5000, 8000) },
+        { offset: 3000, body: asset.bytes.subarray(3000, 8000) },
+        { offset: 4000, body: asset.bytes.subarray(4000, 8000), bytes: 9000 },
+        { offset: 4000, body: asset.bytes.subarray(4000, 8000), type: 'image/png' },
+      ]) {
+        const response = await sendPart(wrong);
+        expect([response.status, errorCodeOf(response)]).toEqual([409, 'offset_mismatch']);
+      }
+      // Another hash, or the same hash in another store, has no upload to continue.
+      const other = await contractAsset(2, asset.bytes.length);
+      const otherHash = await sendPart({
+        offset: 4000,
+        body: other.bytes.subarray(4000),
+        sha256: other.sha256,
+      });
+      expect(errorCodeOf(otherHash)).toBe('offset_mismatch');
+      const otherStore = await sendPart({
+        offset: 4000,
+        body: asset.bytes.subarray(4000),
+        store: OTHER_STORE,
+      });
+      expect(errorCodeOf(otherStore)).toBe('offset_mismatch');
+      expect(await namesIn(OTHER_STORE)).toEqual([]);
+      // The upload stands where it stood, and still completes.
+      const rest = await sendPart({ offset: 4000, body: asset.bytes.subarray(4000) });
+      expect(answerOf(rest)).toEqual({ received: 10_000, stored: true });
+      expect((await read()).bytes).toEqual(Buffer.from(asset.bytes));
+    });
+
+    it('refuses a part that would pass the declared count, and changes nothing', async () => {
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      const over = await sendPart({
+        offset: 4000,
+        body: new Uint8Array(6001),
+      });
+      expect([over.status, errorCodeOf(over)]).toEqual([422, 'length_mismatch']);
+      const rest = await sendPart({ offset: 4000, body: asset.bytes.subarray(4000) });
+      expect(answerOf(rest)).toEqual({ received: 10_000, stored: true });
+    });
+
+    it('begins anew at offset 0, in place of any upload in progress: one temporary file at most', async () => {
+      const other = await contractAsset(2, 5000, 'image/png');
+      await sendPart({ offset: 0, body: other.bytes.subarray(0, 3000), sha256: other.sha256 });
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000), store: OTHER_STORE });
+      expect(await partials()).toEqual([]);
+      expect(await partials(OTHER_STORE)).toHaveLength(1);
+      // The same upload, restarted: the bytes sent before are not part of it.
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 2000) });
+      expect(await partials(OTHER_STORE)).toEqual([]);
+      expect(await partials()).toHaveLength(1);
+      const rest = await sendPart({ offset: 2000, body: asset.bytes.subarray(2000) });
+      expect(answerOf(rest)).toEqual({ received: 10_000, stored: true });
+      expect(await namesIn()).toEqual([`${asset.sha256}.mp4`]);
+    });
+
+    it('drops an abandoned upload, and only the one named', async () => {
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      const other = await contractAsset(2, asset.bytes.length);
+      // Another hash, another store: not the upload in progress.
+      expect((await abandon(other.sha256)).status).toBe(200);
+      expect((await abandon(asset.sha256, OTHER_STORE)).status).toBe(200);
+      expect(await partials()).toHaveLength(1);
+      const gone = await abandon();
+      expect([gone.status, answerOf(gone)]).toEqual([200, {}]);
+      expect(await namesIn()).toEqual([]);
+      const more = await sendPart({ offset: 4000, body: asset.bytes.subarray(4000) });
+      expect(errorCodeOf(more)).toBe('offset_mismatch');
+      // Nothing to drop is not an error.
+      expect((await abandon()).status).toBe(200);
+    });
+
+    it('ends an upload with its store when the store is deleted', async () => {
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      const deleted = await assetRequest(port, {
+        method: 'DELETE',
+        target: assetRoutePath('deleteStore', { store: STORE }),
+      });
+      expect(deleted.status).toBe(200);
+      const more = await sendPart({ offset: 4000, body: asset.bytes.subarray(4000) });
+      expect([more.status, errorCodeOf(more)]).toEqual([409, 'offset_mismatch']);
+      expect(await media.listStores()).toEqual([]);
+    });
+
+    it('refuses what would leave less than the reserve free, at the first part', async () => {
+      free = GIB + asset.bytes.length - 1;
+      const response = await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      expect([response.status, errorCodeOf(response)]).toEqual([507, 'quota_exceeded']);
+      expect(await namesIn()).toEqual([]);
+    });
+
+    it('refuses a count, an offset, a media type or a part that is not well formed', async () => {
+      const body = asset.bytes.subarray(0, 4000);
+      for (const bad of [
+        { offset: 0, body, bytes: '' },
+        { offset: 0, body, bytes: '0' },
+        { offset: 0, body, bytes: '-1' },
+        { offset: 0, body, bytes: '1e4' },
+        { offset: 0, body, bytes: String(ASSET_PUT_MAX_BYTES + 1) },
+        { offset: '', body },
+        { offset: '-1', body },
+        { offset: '0x0', body },
+        { offset: 0, body, type: 'text/html' },
+        { offset: 0, body: new Uint8Array(0) },
+      ]) {
+        const response = await sendPart(bad);
+        expect([response.status, errorCodeOf(response)], JSON.stringify(bad)).toEqual([
+          400,
+          'invalid_request',
+        ]);
+      }
+      expect(await media.listStores()).toEqual([]);
+    });
+
+    it('refuses a part larger than a part may be, from its declared length', async () => {
+      const response = await assetRequest(port, {
+        method: 'PUT',
+        target: `${partsPath()}?bytes=${ASSET_PUT_MAX_BYTES}&offset=0`,
+        // Declared, not sent: the server answers from the length alone.
+        headers: [
+          ['Content-Type', 'video/mp4'],
+          ['Content-Length', String(ASSET_PART_MAX_BYTES + 1)],
+        ],
+      });
+      expect([response.status, errorCodeOf(response)]).toEqual([413, 'body_too_large']);
+      expect(await namesIn()).toEqual([]);
+    });
+
+    it('removes the temporary file of an upload when the media directory is opened again', async () => {
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      expect(await partials()).toHaveLength(1);
+      // A restart of the supervisor (the old process's open file goes with it): nothing of the
+      // upload is left to continue.
+      await running.close();
+      const stopped = media;
+      media = await MediaDirectory.open(mediaDir, {
+        log: captured.log,
+        reserveBytes: GIB,
+        freeBytes: async () => free,
+      });
+      running = await serve(media, captured.log);
+      port = running.port;
+      expect(await namesIn()).toEqual([]);
+      const more = await sendPart({ offset: 4000, body: asset.bytes.subarray(4000) });
+      expect([more.status, errorCodeOf(more)]).toEqual([409, 'offset_mismatch']);
+      await stopped.close();
+    });
+
+    it('logs no part that went well, one line for the asset kept, and a refusal by its route name', async () => {
+      await sendPart({ offset: 0, body: asset.bytes.subarray(0, 4000) });
+      await sendPart({ offset: 4000, body: asset.bytes.subarray(4000) });
+      await sendPart({ offset: 4000, body: asset.bytes.subarray(4000) });
+      await abandon();
+      const events = captured
+        .events()
+        .filter((event) => event.event === 'request' || event.event === 'media_parts_stored');
+      expect(
+        events.map((event) => [event.event, event['route'] ?? null, event['status'] ?? null]),
+      ).toEqual([
+        ['media_parts_stored', null, null],
+        ['request', 'asset_append_part', 409],
+        ['request', 'asset_abandon_parts', 200],
+      ]);
+      expect(events[0]).toMatchObject({ bytes: 10_000, parts: 2 });
+      const log = captured.lines.join('');
+      expect(log).not.toContain(asset.sha256);
+      expect(log).not.toContain(CONTRACT_ORG_A);
+      expect(log).not.toContain('offset=');
+    });
+  });
+
   it.each([
     ['in upper case', 'A'.repeat(64)],
     ['one digit short', 'a'.repeat(63)],
@@ -624,8 +872,8 @@ describe('the asset routes', () => {
     for (const name of NAMES.filter((n) => ASSET_ROUTES[n].path.includes(':sha256'))) {
       const response = await assetRequest(port, {
         method: ASSET_ROUTES[name].method,
-        target: name === 'put' ? `${target(name)}?bytes=10000` : target(name),
-        ...(name === 'put'
+        target: `${target(name)}${BODY_QUERY[name] ?? ''}`,
+        ...(name in BODY_QUERY
           ? { headers: [['Content-Type', 'video/mp4']] as const, body: asset.bytes }
           : {}),
       });
@@ -724,12 +972,12 @@ describe('the asset routes', () => {
           const response = await assetRequest(guarded.port, {
             bare: true,
             method: route.method,
-            target: name === 'put' ? `${path}?bytes=10000` : path,
+            target: `${path}${BODY_QUERY[name] ?? ''}`,
             headers: [
               ...refused.headers(guarded.port),
-              ...(name === 'put' ? [['Content-Type', 'video/mp4'] as const] : []),
+              ...(name in BODY_QUERY ? [['Content-Type', 'video/mp4'] as const] : []),
             ],
-            ...(name === 'put' ? { body: asset.bytes } : {}),
+            ...(name in BODY_QUERY ? { body: asset.bytes } : {}),
           });
           expect([response.status, errorCodeOf(response)], name).toEqual([
             refused.status,
@@ -759,7 +1007,7 @@ describe('the asset routes', () => {
           ],
         });
         expect([preflight.status, errorCodeOf(preflight)], name).toEqual([405, 'options_refused']);
-        if (name === 'put') continue;
+        if (name in BODY_QUERY) continue;
         const withBody = await assetRequest(port, {
           method: ASSET_ROUTES[name].method,
           target: path,
