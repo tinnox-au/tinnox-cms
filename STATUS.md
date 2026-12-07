@@ -170,6 +170,7 @@ from: CMS-23
 **Notes**
 - 22 Nov: Closes with the adoption plan's steps: LYX-05 in step 3, LYX-04 in step 11, LYX-03 in step 29, LYX-01 and LYX-02 in step 38 (decision D18 of the plan). LYX-01 is a Medium player defect; it can be fixed alone with its unit test if it should not wait for step 38.
 - 23 Nov: LYX-04 and LYX-05 are fixed in pull request 37 (poteto steps 11 and 3). Still open: LYX-03 (step 29), LYX-01 and LYX-02 (step 38).
+- 7 Dec: Correction to the evidence: LYX-03 was fixed in PR 43 (step 29), not PR 62.
 
 **Evidence**
 No work left: all five were already fixed with tests on main. LYX-04, LYX-05 in PR 37; LYX-03 in PR 62 (step 29); LYX-01, LYX-02 in PR 63 (step 38). Adoption plan section 5 records it.
