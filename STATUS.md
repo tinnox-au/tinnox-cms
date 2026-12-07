@@ -368,14 +368,16 @@ Parameter set and main released to test on 4 Dec; the API answers the device ori
 ### CMS-59
 from: CMS-42
 
+from: CMS-42
+
 **Notes**
-- 4 Dec: Step 14 (first-boot setup) merged (PR 89): name, time zone, Wi-Fi and environment from tinnox-setup.txt on the card.
-- 4-5 Dec: Step 15 (player updates) pieces 1 to 12 built, reviewed and merged in PRs 90 to 96 (90: DEC-39); laptop tests UPD-02/03/04 pass, ci.sh check passes. Open: the pilot development root (trust/README.md), piece 13 on the Pi.
-- 5 Dec, Michael: player updates are TINNOX-staff-only (like patches); clients get no control. Recorded in DEC-39. The server step (U7, U10) builds it.
-- 6 Dec: Bench Pi, test image of main ea6031c: pi-checks 40/40 (with #98); step 14 setup file (name, Wi-Fi, zone, update window) works on the Pi and a bad file is refused. Found: black screen instead of 'not set up' after a name change, from CMS-62; fixed in #101.
-- 6 Dec: Step 14 two-devices check: two cards from one image of main with #101, Wi-Fi lines only: each took the tinnox-<serial> name (one Pi, so the same name), Sydney, test, paired as its own screen with its own host keys. Two different names need a second board.
-- 6 Dec: Still open: step 15 on the Pi with a real key and file host, step 17 (CM5), T1 to T5, the field image on the Pi.
-- 6 Dec: 6 Dec: Pilot trust files in main (PR 103): development root and release key 1, test site only; keys offline with Michael. Secret scan allows exactly those two public keys. Next: file host (CMS-69, PR 104) and the update route (CMS-67, PR 102).
+- 4 Dec: Step 14 (first-boot setup) merged (PR 89): name, time zone, Wi-Fi and environment from tinnox-setup.txt.
+- 5 Dec: Step 15 (player updates) pieces 1 to 12 merged (PRs 90 to 96); laptop tests pass. Updates are TINNOX-staff-only (DEC-39).
+- 6 Dec: Bench Pi: pi-checks 40/40; setup file works and a bad one is refused; black screen after a name change fixed (#101). Two-card check passed on one Pi.
+- 6 Dec: Pilot trust files in main (#103), test file host live (CMS-69), update route deployed (CMS-67).
+- 7 Dec: Image with the real keys and file host on the Pi: pi-checks pass, updater gets update_not_offered. Next: staff tool points the screen at release 2.
+- 7 Dec: First content took 4-5 min after pairing. Card zeroing cut in #119; still open: Pi Wi-Fi drops in the first minutes after boot. Next: a first boot on Ethernet.
+- 7 Dec: Still open: step 15 piece 13 on the Pi (update to release 2), step 17 (CM5), T1 to T5, the field image on the Pi.
 
 ### CMS-62
 from: CMS-42
