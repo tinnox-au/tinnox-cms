@@ -383,6 +383,7 @@ from: CMS-42
 - 7 Dec: First content took 4-5 min after pairing. Card zeroing cut in #119; still open: Pi Wi-Fi drops in the first minutes after boot. Next: a first boot on Ethernet.
 - 7 Dec: Still open: step 15 piece 13 on the Pi (update to release 2), step 17 (CM5), T1 to T5, the field image on the Pi.
 - 7 Dec: Pi updated to release 2 over the air: offered 15:33, fetched and verified in 4 s, switched 15:48 in its window, playing 12 s later, trial confirmed in 43 s.
+- 7 Dec: Piece 13 on the Pi: 4 hard resets (download, switch, early and late trial) each back on the old release, whole; black time 2.1 s; trial 43 s (#120).
 
 ### CMS-62
 from: CMS-42
