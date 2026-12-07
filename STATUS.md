@@ -59,7 +59,6 @@ None.
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
-| CMS-14 | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | Michael 6 Dec | - | 6 Dec |
 
 ## In review
 
@@ -69,6 +68,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
 | CMS-70 | 6 Dec | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | #108 |
 | CMS-69 | 6 Dec | Test file host live: https://player-releases.test.tinnox-one.com.au (S3 Sydney + CloudFront), release 2 and key set 1 published, Range 206 checked | #104 |
 | CMS-67 | 6 Dec | Linux player updates, server side: pointer route, staff tool for channels and pins, rollback alert; staff-only (U7, U10) | #102 |
@@ -155,6 +155,9 @@ from: CMS-1
 - 7 Dec: Delegated calls, to review: e-mail times are in UTC; no e-mail on expiry (step 7).
 - 7 Dec: Needs Michael: accept residual RES-119 (no second person or fresh sign-in to send).
 - 7 Dec: 7 Dec: also merged: step 5 player (113), step 6 portal (116). Step 7 e-mail (117) green, taking main in. Step 8 end-to-end with measured delay started.
+
+**Evidence**
+End-to-end journey with no mocks passes in CI: send, show, clear, expiry, offline, restart, old player, roles, other organisation. Not deployed to the test site.
 
 ### CMS-18
 from: CMS-3
