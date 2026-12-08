@@ -1,0 +1,27 @@
+# The reviewed lines of tinnox-fetcher.service (infra/player-image/README.md 19.11), one a line,
+# read as reviewed-unit.lines is: the build guard (hooks/postbuild20-check-supervisor) requires
+# each in the image's unit, and each key but Environment= there once only;
+# infra/player-image/ci.sh requires each in the finished image's inspection. @TINNOX_API_ORIGIN@
+# stands for the recipe's tinnox.api_origin and @TINNOX_FILE_BASE@ for the factory release's file
+# host. A change to the unit that touches one of these lines is made here too, and nowhere else.
+User=tinnox-fetcher
+Group=tinnox-fetcher
+ExecStart=/usr/bin/node /opt/tinnox/fetcher/fetcher.mjs
+Environment=TINNOX_FETCHER_SOCKET=/run/tinnox-fetcher/fetcher.sock
+Environment=TINNOX_FETCHER_API_ORIGIN=@TINNOX_API_ORIGIN@
+Environment=TINNOX_FETCHER_FILE_BASE=@TINNOX_FILE_BASE@
+Restart=always
+RestartSec=5
+StartLimitIntervalSec=0
+TimeoutStopSec=10
+RuntimeDirectory=tinnox-fetcher
+RuntimeDirectoryMode=0750
+UMask=0007
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Before=tinnox-supervisor.service
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

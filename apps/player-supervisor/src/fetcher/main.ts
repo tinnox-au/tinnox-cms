@@ -24,7 +24,9 @@ import { createRelay, FETCHER_PROTOCOL, type RelayLog } from './relay.ts';
 
 /** One JSON object per line on stdout, which the journal keeps: codes and numbers only. */
 const log: RelayLog = (event, fields = {}) => {
-  process.stdout.write(`${JSON.stringify({ ...fields, time: new Date().toISOString(), event })}\n`);
+  // A field of the same name cannot replace the time or the event.
+  const { time: _time, event: _event, ...rest } = fields;
+  process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), event, ...rest })}\n`);
 };
 
 /** Exits once what was written to stdout has gone: a pipe may still hold the last lines. */

@@ -16,6 +16,11 @@
 # nightly restart as their switches say; nothing gives the supervisor's user a privilege (no sudo,
 # no polkit rule, no capability); and the launcher, run from the image as its unit runs it, starts
 # the factory release, which serves every route family and keeps its state across a restart.
+# And the fetcher (board card CMS-63, README.md 19.11): its file, its own user that owns nothing
+# and is in nobody's group, its unit with exactly the reviewed lines and the two addresses of this
+# image, the supervisor's unit back under the loopback-only packet filter with the fetcher's
+# socket and group, and the fetcher run from the image as its unit runs it, asked through its
+# socket by the supervisor's user and shut to the kiosk's.
 
 set -euo pipefail
 fs=$1
@@ -32,6 +37,9 @@ product=player-device-linux
 units=$fs/usr/lib/systemd/system
 unit=$units/tinnox-supervisor.service
 actions=$units/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+fetcher_user=tinnox-fetcher
+fetcher_unit=$units/tinnox-fetcher.service
+fetcher_socket=/run/tinnox-fetcher/fetcher.sock
 
 # The field build has the address allowlist: without it, a link or a new window on the screen
 # could open any site (README.md 17.5).
@@ -44,11 +52,11 @@ fi
 [[ -x $fs/usr/bin/node ]] || fail "no /usr/bin/node"
 version=$(chroot "$fs" /usr/bin/node --version) || fail "the image's Node does not run"
 [[ $version =~ ^v(2[0-9]|[3-9][0-9])\. ]] || fail "the image's Node is $version; the launcher and the release are built for 20.19 or later"
-for f in /opt/tinnox/launcher/launcher.mjs /opt/tinnox/factory/supervisor/main.js; do
+for f in /opt/tinnox/launcher/launcher.mjs /opt/tinnox/fetcher/fetcher.mjs /opt/tinnox/factory/supervisor/main.js; do
    [[ -f $fs$f && ! -L $fs$f ]] || fail "$f is missing or not a file"
    chroot "$fs" /usr/bin/node --check "$f" || fail "Node $version cannot parse $f"
 done
-echo "tinnox: the launcher and the factory supervisor parse on Node $version"
+echo "tinnox: the launcher, the fetcher and the factory supervisor parse on Node $version"
 # The certificate authorities Node checks the API's and the file host's certificates against:
 # Debian's Node reads the system store. The layer names ca-certificates; without its bundle every
 # request of the updater fails, and the smoke run below makes no TLS request that would show it.
@@ -86,13 +94,16 @@ for d in /opt /opt/tinnox; do
 done
 bad=$(find "$fs/opt/tinnox" \( ! -user 0 -o ! -group 0 -o \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \) \) | sed "s|^$fs||")
 [[ -z $bad ]] || fail "not root's, not 0644 or 0755, or not a file or a directory: $bad"
-[[ $(cd "$fs/opt/tinnox" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ') == './BUILD-INFO ./factory ./launcher ./trust ' ]] ||
-   fail "/opt/tinnox holds other things than BUILD-INFO, factory/, launcher/ and trust/"
+[[ $(cd "$fs/opt/tinnox" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ') == './BUILD-INFO ./factory ./fetcher ./launcher ./trust ' ]] ||
+   fail "/opt/tinnox holds other things than BUILD-INFO, factory/, fetcher/, launcher/ and trust/"
 [[ $(cd "$fs/opt/tinnox/trust" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './keyset.json ./roots.json ' ]] ||
    fail "/opt/tinnox/trust holds other files than roots.json and keyset.json"
 [[ $(cd "$fs/opt/tinnox/launcher" && find . -mindepth 1) == './launcher.mjs' ]] ||
    fail "/opt/tinnox/launcher holds other files than launcher.mjs"
 cmp -s "$app/launcher.mjs" "$fs/opt/tinnox/launcher/launcher.mjs" || fail "the launcher in the image is not the one build.sh built"
+[[ $(cd "$fs/opt/tinnox/fetcher" && find . -mindepth 1) == './fetcher.mjs' ]] ||
+   fail "/opt/tinnox/fetcher holds other files than fetcher.mjs"
+cmp -s "$app/fetcher.mjs" "$fs/opt/tinnox/fetcher/fetcher.mjs" || fail "the fetcher in the image is not the one build.sh built"
 for f in trust/roots.json trust/keyset.json; do
    cmp -s "$app/$f" "$fs/opt/tinnox/$f" || fail "/opt/tinnox/$f is not the one build.sh was given"
 done
@@ -100,7 +111,7 @@ info=$fs/opt/tinnox/BUILD-INFO
 grep -qxF "api_origin: $origin" "$info" || fail "BUILD-INFO does not name the API origin $origin"
 [[ $(grep -c '^trust_development_root: ' "$info") == 1 ]] && grep -qxF "trust_development_root: $trust_dev" "$info" ||
    fail "BUILD-INFO does not record trust_development_root: $trust_dev once"
-for f in launcher/launcher.mjs trust/roots.json trust/keyset.json; do
+for f in launcher/launcher.mjs fetcher/fetcher.mjs trust/roots.json trust/keyset.json; do
    grep -qxF "image: $(cd "$fs/opt/tinnox" && sha256sum "$f")" "$info" || fail "BUILD-INFO does not record the SHA-256 of $f"
 done
 # BUILD-INFO holds its records and nothing else: no list of files under the names the device build
@@ -130,15 +141,20 @@ smoke_run() {
    chmod 0755 "$tmp"
    install -d -m 0700 -o "$uid" -g "$gid" "$tmp/data"
    install -m 0644 "${LAYER_DOTD:-$(dirname "$0")/..}/build-smoke.mjs" "$tmp/build-smoke.mjs"
+   install -m 0644 "${LAYER_DOTD:-$(dirname "$0")/..}/fetcher-smoke.mjs" "$tmp/fetcher-smoke.mjs"
+   # The fetcher's runtime directory, as its unit makes it: its user's and its group's, 0750.
+   install -d -m 0750 -o "$fetcher_uid" -g "$fetcher_gid" "$tmp/run"
+   local socket=${tmp#"$fs"}/run/fetcher.sock fetcher_log=$tmp/fetcher.log
    # On any exit, a failure included: no launcher or supervisor left running, /proc unmounted.
    smoke_pid=''
+   fetcher_pid=''
    smoke_proc=''
    if ! mountpoint -q "$fs/proc"; then
       mount -t proc proc "$fs/proc"
       smoke_proc=yes
    fi
    # The launcher's child is found by its command line (the container has no pkill).
-   trap 'if [[ -n $smoke_pid ]]; then kill -KILL "$smoke_pid" 2> /dev/null; wait "$smoke_pid" 2> /dev/null; fi; for p in /proc/[0-9]*; do if grep -qsF /opt/tinnox/factory/supervisor/main.js "$p/cmdline"; then kill -KILL "${p#/proc/}" 2> /dev/null || true; fi; done; if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi' EXIT
+   trap 'if [[ -n $fetcher_pid ]]; then kill -KILL "$fetcher_pid" 2> /dev/null; wait "$fetcher_pid" 2> /dev/null; fi; if [[ -n $smoke_pid ]]; then kill -KILL "$smoke_pid" 2> /dev/null; wait "$smoke_pid" 2> /dev/null; fi; for p in /proc/[0-9]*; do if grep -qsF /opt/tinnox/factory/supervisor/main.js "$p/cmdline"; then kill -KILL "${p#/proc/}" 2> /dev/null || true; fi; done; if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi' EXIT
    # The unit's and the drop-in's Environment= lines, with the data root, the log and the port
    # replaced.
    local -a env=(PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin)
@@ -149,12 +165,13 @@ smoke_run() {
          TINNOX_LAUNCHER_DATA_ROOT) value=${tmp#"$fs"}/data ;;
          TINNOX_SUPERVISOR_LOG_DIR) value=${tmp#"$fs"}/data/player/log ;;
          TINNOX_SUPERVISOR_PORT) value=$port ;;
+         TINNOX_SUPERVISOR_FETCHER_SOCKET) value=$socket ;;
       esac
       env+=("$name=$value")
    done <<< "$env_lines"
    start_launcher() { # each run writes its own log
       log=$tmp/launcher-$1.log
-      chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --clear-groups env -i "${env[@]}" \
+      chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --groups="$fetcher_gid" env -i "${env[@]}" \
          /usr/bin/node /opt/tinnox/launcher/launcher.mjs >> "$log" 2>&1 &
       smoke_pid=$!
       for ((i = 0; i < 300; i++)); do
@@ -172,7 +189,37 @@ smoke_run() {
       wait "$pid" || { cat "$log" >&2; fail "the launcher did not stop cleanly on SIGTERM (above)"; }
       grep -q '"event":"child_exited","code":0' "$log" || { cat "$log" >&2; fail "the launcher's child did not stop cleanly (above)"; }
    }
+   # The fetcher first, as its unit starts it: its own user, its unit's three settings (the socket
+   # in the temporary directory), its unit's umask. It must make its socket for its user and group
+   # only, name the two addresses of its unit, refuse every other and a token for the file host
+   # when the supervisor's user asks, and be shut to the kiosk's user.
+   local -a fetcher_env=(PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin)
+   while IFS= read -r line; do
+      name=${line%%=*} value=${line#*=}
+      [[ $name == TINNOX_FETCHER_SOCKET ]] && value=$socket
+      fetcher_env+=("$name=$value")
+   done <<< "$(sed -n 's/^Environment=//p' "$fetcher_unit")"
+   (umask 0007 && exec chroot "$fs" setpriv --reuid="$fetcher_uid" --regid="$fetcher_gid" --clear-groups env -i "${fetcher_env[@]}" \
+      /usr/bin/node /opt/tinnox/fetcher/fetcher.mjs) >> "$fetcher_log" 2>&1 &
+   fetcher_pid=$!
+   for ((i = 0; i < 300; i++)); do
+      grep -q '"event":"fetcher_started"' "$fetcher_log" && break
+      kill -0 "$fetcher_pid" 2> /dev/null || break
+      sleep 0.1
+   done
+   grep -q '"event":"fetcher_started","protocol":1' "$fetcher_log" || { cat "$fetcher_log" >&2; fail "the fetcher did not start on Node $version with its unit's settings (above)"; }
+   [[ $(stat -c '%F %u %g %a' "$fs$socket") == "socket $fetcher_uid $fetcher_gid 660" ]] ||
+      fail "the fetcher's socket is not a socket of its user and group with mode 0660: $(stat -c '%F %u %g %a' "$fs$socket")"
+   chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --groups="$fetcher_gid" /usr/bin/node "${tmp#"$fs"}/fetcher-smoke.mjs" "$socket" asks "$origin" "$file_base" ||
+      fail "the fetcher did not answer the supervisor's user as reviewed (above)"
+   chroot "$fs" setpriv --reuid="$kiosk_uid" --regid="$kiosk_gid" --init-groups /usr/bin/node "${tmp#"$fs"}/fetcher-smoke.mjs" "$socket" shut ||
+      fail "the kiosk user can open the fetcher's socket (above)"
+   chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --clear-groups /usr/bin/node "${tmp#"$fs"}/fetcher-smoke.mjs" "$socket" shut ||
+      fail "the supervisor's user can open the fetcher's socket without the fetcher's group (above)"
    start_launcher 1
+   # The supervisor of the factory release takes the socket from its unit: its updater asks the
+   # fetcher, never the network.
+   grep -q '"event":"update_network","through":"fetcher"' "$log" || { cat "$log" >&2; fail "the supervisor did not route its updater through the fetcher (above)"; }
    for event in '"event":"launcher_started"' '"event":"keyset_in_use","source":"image"' \
       '"event":"release_checked","sequence":[0-9]*,"factory":true,"result":"ok"' \
       '"event":"child_started","sequence":[0-9]*,"factory":true,"judge":"none","repair":false' \
@@ -189,30 +236,54 @@ smoke_run() {
       cat "$tmp"/launcher-*.log >&2
       fail "the launcher or the supervisor logged a failure (above)"
    fi
+   # The fetcher stops on SIGTERM, cleanly, and logged no refusal but the three it was asked for
+   # (one line a reason: the destination and the token; the POST is a request).
+   kill -TERM "$fetcher_pid"
+   wait "$fetcher_pid" || { cat "$fetcher_log" >&2; fail "the fetcher did not stop cleanly on SIGTERM (above)"; }
+   fetcher_pid=''
+   if grep -q '"event":"\(start_refused\|start_failed\)"' "$fetcher_log"; then
+      cat "$fetcher_log" >&2
+      fail "the fetcher logged a failure (above)"
+   fi
    rm -rf -- "$tmp"
    if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi
    smoke_proc=''
-   echo "tinnox: the launcher started the factory release, which served every route family and kept its state across a restart on Node $version"
+   echo "tinnox: the fetcher answered the supervisor's user and nobody else; the launcher started the factory release, which asks the fetcher, served every route family and kept its state across a restart on Node $version"
 }
 
-# The user: a system account with no password, no login shell, no home and no group but its own;
-# the kiosk is not in its group.
-entry=$(awk -F: -v u=$user '$1 == u' "$fs/etc/passwd")
-[[ -n $entry ]] || fail "no user $user"
-IFS=: read -r _ _ uid gid _ home shell <<< "$entry"
-[[ $uid == 942 && $gid == 942 ]] || fail "$user is not uid and gid 942 (it is $uid:$gid)"
-[[ $home == /nonexistent && $shell == /usr/sbin/nologin ]] || fail "$user has the home $home or the shell $shell"
-case $(awk -F: -v u=$user '$1 == u { print $2 }' "$fs/etc/shadow") in
-   '!'* | '*'*) ;;
-   *) fail "$user has a usable password" ;;
-esac
-groups=$(awk -F: -v u=$user '$4 ~ "(^|,)" u "(,|$)" { print $1 }' "$fs/etc/group")
-[[ -z $groups ]] || fail "$user is in other groups: $groups"
-[[ $(awk -F: -v g="$gid" '$3 == g { print $1 ":" $4 }' "$fs/etc/group") == "$user:" ]] ||
-   fail "the group of $user is not its own, or has members"
-# No privilege for it anywhere: no sudo rule and no polkit rule names it.
-named=$(grep -rlsw -e "$user" "$fs/etc/sudoers" "$fs/etc/sudoers.d" "$fs/etc/polkit-1" "$fs/usr/share/polkit-1" || true)
-[[ -z $named ]] || fail "a sudo or polkit rule names $user: ${named//$fs/}"
+# The users: system accounts with no password, no login shell, no home and no group but their own;
+# nobody else is in their groups (the kiosk above all), and no sudo or polkit rule names them. The
+# supervisor's unit joins the fetcher's group by SupplementaryGroups=, not by /etc/group.
+check_user() { # name number
+   local name=$1 number=$2 entry home shell found_uid found_gid groups named
+   entry=$(awk -F: -v u="$name" '$1 == u' "$fs/etc/passwd")
+   [[ -n $entry ]] || fail "no user $name"
+   IFS=: read -r _ _ found_uid found_gid _ home shell <<< "$entry"
+   [[ $found_uid == "$number" && $found_gid == "$number" ]] || fail "$name is not uid and gid $number (it is $found_uid:$found_gid)"
+   [[ $home == /nonexistent && $shell == /usr/sbin/nologin ]] || fail "$name has the home $home or the shell $shell"
+   case $(awk -F: -v u="$name" '$1 == u { print $2 }' "$fs/etc/shadow") in
+      '!'* | '*'*) ;;
+      *) fail "$name has a usable password" ;;
+   esac
+   groups=$(awk -F: -v u="$name" '$4 ~ "(^|,)" u "(,|$)" { print $1 }' "$fs/etc/group")
+   [[ -z $groups ]] || fail "$name is in other groups: $groups"
+   [[ $(awk -F: -v g="$found_gid" '$3 == g { print $1 ":" $4 }' "$fs/etc/group") == "$name:" ]] ||
+      fail "the group of $name is not its own, or has members"
+   # No privilege for it anywhere: no sudo rule and no polkit rule names it.
+   named=$(grep -rlsw -e "$name" "$fs/etc/sudoers" "$fs/etc/sudoers.d" "$fs/etc/polkit-1" "$fs/usr/share/polkit-1" || true)
+   [[ -z $named ]] || fail "a sudo or polkit rule names $name: ${named//$fs/}"
+}
+check_user "$user" 942
+uid=942 gid=942
+check_user "$fetcher_user" 943
+fetcher_uid=943 fetcher_gid=943
+kiosk_uid=$(awk -F: '$1 == "kiosk" { print $3 }' "$fs/etc/passwd")
+kiosk_gid=$(awk -F: '$1 == "kiosk" { print $4 }' "$fs/etc/passwd")
+[[ -n $kiosk_uid && -n $kiosk_gid ]] || fail "no user kiosk"
+# The fetcher owns no file and no directory anywhere in the image, and neither does its group: it
+# reads its one file as anyone may, and writes only the socket its unit's runtime directory holds.
+owned=$(find "$fs" \( -path "$fs/proc" -o -path "$fs/sys" -o -path "$fs/dev" -o -path "$fs/tmp" \) -prune -o \( -user "$fetcher_uid" -o -group "$fetcher_gid" \) -print | sed "s|^$fs||" | head -n 5)
+[[ -z $owned ]] || fail "something in the image is the fetcher's or its group's: $owned"
 
 # Its directories on /data: its own, mode 0700, in the image and at every boot (tinnox-data-dirs).
 # Step 11's /data/supervisor and /data/log/supervisor are gone (README.md 19.3).
@@ -244,7 +315,8 @@ writable=$(find "$fs/data" -mindepth 1 \( -path "$fs/data/releases" -o -path "$f
 # a section, or Key=value from the first column with no space around the "=", and no line that
 # continues on the next. systemd also takes "  Key = value" and a line ended by a backslash, and
 # a second ProtectSystem= written so would decide while the checks here did not see it.
-for f in "$unit" "$actions"; do
+[[ -f $fetcher_unit && ! -L $fetcher_unit ]] || fail "no tinnox-fetcher.service"
+for f in "$unit" "$actions" "$fetcher_unit"; do
    [[ -f $f ]] || continue
    odd=$(grep -nvE '^([#;].*|\[[A-Za-z]+\]|[A-Za-z]+=.*)?$' "$f" || true)
    [[ -z $odd ]] || fail "${f#"$fs"} has a line that is not a comment, a section or Key=value from the first column: $odd"
@@ -255,19 +327,25 @@ done
 # and each key but Environment= once only: a second line of the same key would decide (a later
 # ProtectSystem=no, TimeoutStopSec=5, or an empty SocketBindDeny= that resets the list). A second
 # Environment= of the same name fails the list of names below.
-reviewed=${LAYER_DOTD:-$(dirname "$0")/..}/reviewed-unit.lines
-[[ -f $reviewed ]] || fail "no reviewed-unit.lines beside the layer's hooks"
-count=0
-while IFS= read -r line; do
-   [[ -z $line || $line == '#'* ]] && continue
-   line=${line//@TINNOX_API_ORIGIN@/$origin}
-   count=$((count + 1))
-   grep -qxF -- "$line" "$unit" || fail "tinnox-supervisor.service lacks the line $line"
-   key=${line%%=*}
-   [[ $key == Environment ]] && continue
-   [[ $(grep -c "^$key=" "$unit") == 1 ]] || fail "tinnox-supervisor.service sets $key= more than once"
-done < "$reviewed"
-((count >= 28)) || fail "reviewed-unit.lines holds $count lines; the reviewed unit has 28"
+# The fetcher's file host is the factory release's own (supervisor/release-config.json, one line).
+file_base=$(sed -n 's|^{"fileBase":"\(.*\)"}$|\1|p' "$fs/opt/tinnox/factory/supervisor/release-config.json")
+[[ $file_base == https://* ]] || fail "the factory release names no https file host in supervisor/release-config.json"
+check_reviewed() { # unit file, its reviewed lines, how many there are
+   local file=$1 reviewed=${LAYER_DOTD:-$(dirname "$0")/..}/$2 least=$3 count=0 line key
+   [[ -f $reviewed ]] || fail "no $2 beside the layer's hooks"
+   while IFS= read -r line; do
+      [[ -z $line || $line == '#'* ]] && continue
+      line=${line//@TINNOX_API_ORIGIN@/$origin}
+      line=${line//@TINNOX_FILE_BASE@/$file_base}
+      count=$((count + 1))
+      grep -qxF -- "$line" "$file" || fail "${file##*/} lacks the line $line"
+      key=${line%%=*}
+      [[ $key == Environment ]] && continue
+      [[ $(grep -c "^$key=" "$file") == 1 ]] || fail "${file##*/} sets $key= more than once"
+   done < "$reviewed"
+   ((count >= least)) || fail "$2 holds $count lines; the reviewed unit has $least"
+}
+check_reviewed "$unit" reviewed-unit.lines 32
 # One writable mount for /data/releases and /data/update (README.md 19.2): systemd makes a mount of
 # each path these settings name, and the kernel refuses a link or a rename between two mounts
 # (EXDEV), so staging (a hard link from update/download into releases) would fail for every update.
@@ -292,19 +370,47 @@ mounts=$(grep -hE '^(BindPaths|BindReadOnlyPaths|ReadOnlyPaths|InaccessiblePaths
 names=$(cat "$unit" "$actions" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
 expected='TINNOX_LAUNCHER_DATA_ROOT TINNOX_LAUNCHER_ENVIRONMENT TINNOX_LAUNCHER_FACTORY_DIR TINNOX_LAUNCHER_PRODUCT TINNOX_LAUNCHER_TRUST_DIR '
 if on tinnox_watchdog_actions; then
-   expected="${expected}TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND "
+   expected="${expected}TINNOX_SUPERVISOR_FETCHER_SOCKET TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND "
 else
-   expected="${expected}TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT "
+   expected="${expected}TINNOX_SUPERVISOR_FETCHER_SOCKET TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT "
 fi
 [[ $names == "$expected" ]] || fail "the launcher's settings are '$names', not the reviewed '$expected'"
 ! grep -qE '^(EnvironmentFile|PassEnvironment|UnsetEnvironment)=' "$unit" "$actions" 2> /dev/null ||
    fail "tinnox-supervisor.service takes settings from elsewhere (EnvironmentFile= or PassEnvironment=)"
-# Step 11's packet filter to loopback would keep the updater from the API and the file host
-# (README.md 19.2, RES-113); the firewall's output chain limits what this user sends instead
-# (postbuild10-check-variant holds its rules). Only IPAddressDeny=multicast may narrow it here.
-filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" 2> /dev/null | grep -vx 'IPAddressDeny=multicast' || true)
-[[ -z $filters ]] ||
-   fail "tinnox-supervisor.service filters packets ($filters), which could keep the updater from the network"
+# The packet filter (README.md 19.2; board card CMS-63 closes RES-113 with it): every packet to or
+# from an address that is not loopback is dropped, whatever the supervisor binds or asks. Exactly
+# these two lines, in the unit (the reviewed lines hold each once): a third IPAddressAllow= would
+# open a way round the fetcher, and the drop-in sets none.
+filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')
+[[ $filters == 'IPAddressAllow=localhost IPAddressDeny=any ' ]] ||
+   fail "tinnox-supervisor.service's packet filter is '$filters', not IPAddressDeny=any with IPAddressAllow=localhost alone"
+! grep -qE '^(PrivateNetwork|IPAccounting|RestrictNetworkInterfaces|DelegateSubgroup|Delegate)=' "$unit" "$actions" 2> /dev/null ||
+   fail "tinnox-supervisor.service sets another network setting than the reviewed ones"
+# The fetcher's unit (README.md 19.11): its reviewed lines; its three settings and no other, with
+# the recipe's API origin, the factory release's file host and the socket the supervisor is given;
+# nothing that takes settings from elsewhere, no packet filter (it is the one program that asks
+# the network, and a filter here would stop every update), no path of its own to write, and
+# nothing that widens who may open its socket.
+check_reviewed "$fetcher_unit" reviewed-fetcher-unit.lines 21
+[[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service ]] || fail "tinnox-fetcher.service is not enabled"
+names=$(sed -n "s/^Environment=//p" "$fetcher_unit" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
+[[ $names == 'TINNOX_FETCHER_API_ORIGIN TINNOX_FETCHER_FILE_BASE TINNOX_FETCHER_SOCKET ' ]] ||
+   fail "the fetcher's settings are '$names', not its three"
+grep -qxF "Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=$fetcher_socket" "$unit" &&
+   grep -qxF "Environment=TINNOX_FETCHER_SOCKET=$fetcher_socket" "$fetcher_unit" ||
+   fail "the supervisor's unit and the fetcher's do not name the same socket, $fetcher_socket"
+! grep -qE '^(EnvironmentFile|PassEnvironment|UnsetEnvironment)=' "$fetcher_unit" ||
+   fail "tinnox-fetcher.service takes settings from elsewhere (EnvironmentFile= or PassEnvironment=)"
+filters=$(grep -hE '^(IP(Address|Ingress|Egress)[A-Za-z]*|PrivateNetwork|RestrictNetworkInterfaces)=' "$fetcher_unit" || true)
+[[ -z $filters ]] || fail "tinnox-fetcher.service filters packets ($filters), which could keep every update from the device"
+writes=$(grep -hE '^(ReadWritePaths|BindPaths|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory|SupplementaryGroups|DynamicUser|ExecStartPre|ExecStartPost|ExecStop|ExecStopPost|ExecReload)=' "$fetcher_unit" || true)
+[[ -z $writes ]] || fail "tinnox-fetcher.service has a setting the reviewed unit does not: $writes"
+[[ $(grep -c '^ExecStart=' "$fetcher_unit") == 1 ]] || fail "tinnox-fetcher.service has more than one ExecStart="
+# Who may open the socket: the fetcher's group, which no user is in (above) and which only the
+# supervisor's unit joins. No other unit of the image names the group or the user.
+joined=$(grep -rlsE '^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=.*tinnox-fetcher' "$fs/etc/systemd" "$units" "$fs/usr/local/lib/systemd" 2> /dev/null |
+   grep -vxF -e "$unit" -e "$fetcher_unit" || true)
+[[ -z $joined ]] || fail "another unit runs as the fetcher's user or joins its group: ${joined//$fs/}"
 # Test limits nowhere systemd or a script could hand them to the launcher: units, drop-ins, the
 # manager's DefaultEnvironment, environment.d, /etc/environment, scripts, /data (RES-111).
 limits=$(grep -rlsF TINNOX_LAUNCHER_TEST_LIMITS "$fs/etc" "$fs/usr/lib/systemd" "$fs/usr/lib/environment.d" \
@@ -317,18 +423,17 @@ unit_dirs=()
 for d in /etc/systemd/system /etc/systemd/system.control /usr/local/lib/systemd/system /usr/lib/systemd/system; do
    [[ ! -d $fs$d ]] || unit_dirs+=("$fs$d")
 done
-dropins=$(find "${unit_dirs[@]}" \( -path '*/tinnox-supervisor.service.d/*' -o -path '*/tinnox-.service.d/*' -o -path '*/service.d/*' \
-   -o -name tinnox-supervisor.service \) ! -path '*.wants/*' |
+dropins=$(find "${unit_dirs[@]}" \( -path '*/tinnox-supervisor.service.d/*' -o -path '*/tinnox-fetcher.service.d/*' -o -path '*/tinnox-.service.d/*' -o -path '*/service.d/*' \
+   -o -name tinnox-supervisor.service -o -name tinnox-fetcher.service \) ! -path '*.wants/*' |
    sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
-expected='/usr/lib/systemd/system/tinnox-supervisor.service '
+expected='/usr/lib/systemd/system/tinnox-fetcher.service /usr/lib/systemd/system/tinnox-supervisor.service '
 if on tinnox_watchdog_actions; then
    expected="$expected/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf "
 fi
-[[ $dropins == "$expected" ]] || fail "the supervisor's unit and drop-ins are not the reviewed ones: $dropins"
+[[ $dropins == "$expected" ]] || fail "the supervisor's and the fetcher's units and drop-ins are not the reviewed ones: $dropins"
 grep -qx 'After=tinnox-supervisor.service' "$units/tinnox-browser.service.d/50-tinnox-supervisor.conf" ||
    fail "tinnox-browser.service does not start after the supervisor"
 # The kiosk user's units and its service manager may not bind the supervisor's port (R6-3, RES-105).
-kiosk_uid=$(awk -F: '$1 == "kiosk" { print $3 }' "$fs/etc/passwd")
 for f in tinnox-browser.service.d tinnox-compositor.service.d "user@$kiosk_uid.service.d"; do
    grep -qx 'SocketBindDeny=tcp:7421' "$units/$f/50-tinnox-supervisor.conf" ||
       fail "${f%.d} may bind the supervisor's port (no SocketBindDeny=tcp:7421)"
@@ -399,4 +504,4 @@ fi
 
 smoke_run
 
-echo "tinnox: $IGconf_tinnox_variant build: supervisor, launcher, trust files and factory release checked"
+echo "tinnox: $IGconf_tinnox_variant build: supervisor, launcher, fetcher, trust files and factory release checked"

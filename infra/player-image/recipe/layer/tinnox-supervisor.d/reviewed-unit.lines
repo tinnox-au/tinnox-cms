@@ -5,6 +5,7 @@
 # the unit that touches one of these lines is made here too, and nowhere else.
 User=tinnox-supervisor
 Group=tinnox-supervisor
+SupplementaryGroups=tinnox-fetcher
 ExecStart=/usr/bin/node /opt/tinnox/launcher/launcher.mjs
 Environment=TINNOX_LAUNCHER_DATA_ROOT=/data
 Environment=TINNOX_LAUNCHER_TRUST_DIR=/opt/tinnox/trust
@@ -15,6 +16,7 @@ Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1
 Environment=TINNOX_SUPERVISOR_PORT=7421
 Environment=TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES=1342177280
 Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/player/log
+Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=/run/tinnox-fetcher/fetcher.sock
 Restart=always
 RestartSec=5
 StartLimitIntervalSec=0
@@ -25,9 +27,11 @@ CapabilityBoundingSet=
 ProtectSystem=strict
 ReadWritePaths=/data
 RequiresMountsFor=/data /data/releases /data/update /data/player
-Wants=tinnox-data-dirs.service
-After=tinnox-data-dirs.service
+Wants=tinnox-data-dirs.service tinnox-fetcher.service
+After=tinnox-data-dirs.service tinnox-fetcher.service
 Before=tinnox-compositor.service tinnox-browser.service
+IPAddressDeny=any
+IPAddressAllow=localhost
 SocketBindAllow=ipv4:tcp:7421
 SocketBindDeny=any
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictAddressFamilies=AF_UNIX AF_INET

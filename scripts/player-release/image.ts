@@ -1,12 +1,15 @@
 // What the device image takes from this repository besides its factory release
-// (infra/player-image/README.md section 19; docs/linux-player-update-design.md, section 2): the
-// launcher (apps/player-supervisor/src/launcher/), and the image check (image-check.ts), which the
+// (infra/player-image/README.md section 19; docs/linux-player-update-design.md, sections 2 and
+// 15): the launcher (apps/player-supervisor/src/launcher/), the fetcher
+// (apps/player-supervisor/src/fetcher/), and the image check (image-check.ts), which the
 // image build runs as its build guard. Each is bundled by esbuild into one ES module for the
 // image's Node 20.19, with the options the supervisor of a release is built with, then checked
 // more strictly than that supervisor: it may load Node 20.19's built-ins and nothing else, not even
 // a file of its own, and it must start on the Node that runs this tool with no configuration and
-// refuse as it should. The launcher is frozen into the image, so it must run from the read-only
-// root with nothing beside it.
+// refuse as it should. The launcher and the fetcher are frozen into the image, so each must run
+// from the read-only root with nothing beside it. The fetcher is the one program of the device
+// that opens a connection to the network, so its bundle may load six built-ins and no other
+// (FETCHER_MODULES): no child process, no socket or TLS module of its own, no file but its socket.
 import { spawnSync } from 'node:child_process';
 import { lstat, readFile, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -16,46 +19,85 @@ import { ToolError } from './common.ts';
 import { importProblems } from './tree.ts';
 
 export const LAUNCHER_ENTRY = 'apps/player-supervisor/src/launcher/main.ts';
+export const FETCHER_ENTRY = 'apps/player-supervisor/src/fetcher/main.ts';
 export const IMAGE_CHECK_ENTRY = 'scripts/player-release/image-check-main.ts';
 
 const ESBUILD = join(REPO_ROOT, 'node_modules', '.bin', 'esbuild');
 
+/** What a bundle may take from some built-ins, as named imports only. */
+export type NamedOnly = ReadonlyMap<string, ReadonlySet<string>>;
+
 /**
- * What a bundle may take from these built-ins, as named imports only (as eslint.config.js holds
- * the launcher's sources): a process is started with spawn alone, and the health check is one
- * request.
+ * The launcher's and the image check's (as eslint.config.js holds the launcher's sources): a
+ * process is started with spawn alone, and the health check is one request.
  */
-const NAMED_ONLY: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+export const LAUNCHER_NAMED_ONLY: NamedOnly = new Map([
   ['node:child_process', new Set(['spawn'])],
   ['node:http', new Set(['request', 'get'])],
 ]);
 
 /**
- * The problems of a bundle that must load Node 20.19's built-ins only, not even a file of its own:
- * the release's check (importProblems, with no file allowed), and from child_process and http no
- * namespace, no default and no name but those of NAMED_ONLY, however the module is reached: an
- * import or an export-from gives those names only, and `import()`, `require()` or `export *` of
- * either module is refused, since each gives the whole module
- * (docs/reviews/2026-12-05-step15/review-12.md, L3). The release's check refuses the name `fork`
- * anywhere; here it is let through when child_process gives the bundle spawn alone, because no
- * `fork` can then reach child_process.fork, and the frozen selection code names a method so.
+ * The fetcher's: a server for its socket and one request at a time, over http or https, and the
+ * body handed on. It starts no process.
  */
-export function bundleImportProblems(name: string, text: string): string[] {
+export const FETCHER_NAMED_ONLY: NamedOnly = new Map([
+  ['node:child_process', new Set<string>()],
+  ['node:http', new Set(['createServer', 'request'])],
+  ['node:https', new Set(['request'])],
+  ['node:stream', new Set(['pipeline'])],
+]);
+/** Every module the fetcher's bundle may load: these, and nothing else of Node's. */
+export const FETCHER_MODULES: ReadonlySet<string> = new Set([
+  'node:fs/promises',
+  'node:http',
+  'node:https',
+  'node:path',
+  'node:process',
+  'node:stream',
+]);
+
+/**
+ * The problems of a bundle that must load Node 20.19's built-ins only, not even a file of its own:
+ * the release's check (importProblems, with no file allowed), and from the modules of `named` no
+ * namespace, no default and no name but those it lists, however the module is reached: an
+ * import or an export-from gives those names only, and `import()`, `require()` or `export *` of
+ * such a module is refused, since each gives the whole module
+ * (docs/reviews/2026-12-05-step15/review-12.md, L3). With `modules`, any other module named by an
+ * import, an export-from, `import()` or `require()` is refused too. The release's check refuses
+ * the name `fork` anywhere; here it is let through when child_process gives the bundle spawn
+ * alone, or nothing, because no `fork` can then reach child_process.fork, and the frozen
+ * selection code names a method so.
+ */
+export function bundleImportProblems(
+  name: string,
+  text: string,
+  named: NamedOnly = LAUNCHER_NAMED_ONLY,
+  modules: ReadonlySet<string> | null = null,
+): string[] {
   const source = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const problems: string[] = [];
   let childProcessNamed = true;
+  const lineOf = (node: ts.Node): number =>
+    source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
   const refuse = (node: ts.Node, specifier: string, how: string): void => {
-    const { line } = source.getLineAndCharacterOfPosition(node.getStart(source));
-    const allowed = [...(NAMED_ONLY.get(specifier) ?? [])].join(' and ');
-    problems.push(`${name}:${line + 1}: ${how} '${specifier}' may give ${allowed} only, by name`);
+    const names = [...(named.get(specifier) ?? [])];
+    const allowed = names.length === 0 ? 'nothing' : `${names.join(' and ')} only, by name`;
+    problems.push(`${name}:${lineOf(node)}: ${how} '${specifier}' may give ${allowed}`);
     if (specifier === 'node:child_process') childProcessNamed = false;
   };
   const namedOnly = (specifier: string, names: readonly string[] | null): boolean => {
-    const allowed = NAMED_ONLY.get(specifier);
+    const allowed = named.get(specifier);
     return allowed === undefined || (names !== null && names.every((n) => allowed.has(n)));
+  };
+  /** A module the bundle names at all: held to `modules` when there is such a list. */
+  const loads = (node: ts.Node, specifier: string): void => {
+    if (modules !== null && !modules.has(specifier)) {
+      problems.push(`${name}:${lineOf(node)}: '${specifier}' is not a module this bundle may load`);
+    }
   };
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node) && ts.isStringLiteral(node.moduleSpecifier)) {
+      loads(node, node.moduleSpecifier.text);
       const clause = node.importClause;
       const bindings = clause?.namedBindings;
       const names =
@@ -73,6 +115,7 @@ export function bundleImportProblems(name: string, text: string): string[] {
       node.moduleSpecifier !== undefined &&
       ts.isStringLiteral(node.moduleSpecifier)
     ) {
+      loads(node, node.moduleSpecifier.text);
       const clause = node.exportClause;
       const names =
         clause !== undefined && ts.isNamedExports(clause)
@@ -90,13 +133,9 @@ export function bundleImportProblems(name: string, text: string): string[] {
           : ts.isIdentifier(callee) && (callee.text === 'require' || callee.text === '__require')
             ? `${callee.text}()`
             : null;
-      if (
-        how !== null &&
-        first !== undefined &&
-        ts.isStringLiteralLike(first) &&
-        NAMED_ONLY.has(first.text)
-      ) {
-        refuse(node, first.text, how);
+      if (how !== null && first !== undefined && ts.isStringLiteralLike(first)) {
+        loads(node, first.text);
+        if (named.has(first.text)) refuse(node, first.text, how);
       }
     }
     ts.forEachChild(node, visit);
@@ -110,7 +149,12 @@ export function bundleImportProblems(name: string, text: string): string[] {
  * Bundles `entry` (a path from the repository root) into `outFile`, which must not exist, and
  * checks its imports. The file is removed again when a check fails.
  */
-async function bundle(entry: string, outFile: string): Promise<string> {
+async function bundle(
+  entry: string,
+  outFile: string,
+  named: NamedOnly = LAUNCHER_NAMED_ONLY,
+  modules: ReadonlySet<string> | null = null,
+): Promise<string> {
   const out = resolve(outFile);
   const exists = await lstat(out).then(
     () => true,
@@ -134,7 +178,7 @@ async function bundle(entry: string, outFile: string): Promise<string> {
     await rm(out, { force: true });
     throw new ToolError(`esbuild could not bundle ${entry}: ${run.stderr}`);
   }
-  const problems = bundleImportProblems(basename(out), await readFile(out, 'utf8'));
+  const problems = bundleImportProblems(basename(out), await readFile(out, 'utf8'), named, modules);
   if (problems.length > 0) {
     await rm(out, { force: true });
     throw new ToolError(
@@ -164,6 +208,19 @@ export async function buildLauncher(outFile: string): Promise<string> {
   if (!startsAndRefuses(out, '"event":"start_refused"', 1)) {
     await rm(out, { force: true });
     throw new ToolError('the bundled launcher did not refuse an empty configuration');
+  }
+  return out;
+}
+
+/**
+ * The fetcher for the image, at `/opt/tinnox/fetcher/fetcher.mjs` there. Started with no
+ * configuration it must say `start_refused` and exit 1.
+ */
+export async function buildFetcher(outFile: string): Promise<string> {
+  const out = await bundle(FETCHER_ENTRY, outFile, FETCHER_NAMED_ONLY, FETCHER_MODULES);
+  if (!startsAndRefuses(out, '"event":"start_refused"', 1)) {
+    await rm(out, { force: true });
+    throw new ToolError('the bundled fetcher did not refuse an empty configuration');
   }
   return out;
 }

@@ -1,0 +1,73 @@
+[Unit]
+Description=TINNOX player fetcher: the updater's requests to the API and the release file host, for the supervisor
+Documentation=file:/opt/tinnox/BUILD-INFO
+# Board card CMS-63 (infra/player-image/README.md 19.11; docs/linux-player-update-design.md,
+# section 15). The supervisor's unit drops every packet that is not loopback, so the updater of
+# the running release asks this program instead, over the Unix socket below, and this program
+# sends a GET only to an address under one of the two it is given here: the device's API origin
+# and the release file host. It is frozen into the image like the launcher: one file on the
+# read-only root, which reads and writes no file but its socket, verifies nothing and decides
+# nothing. The supervisor and the launcher check every byte it hands back, as before.
+# It needs nothing of /data and starts before the supervisor, which only asks it some minutes
+# after its own start, and tries again when a request fails.
+Before=tinnox-supervisor.service
+# Never give up, as the supervisor's unit: without it no update reaches the device.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=tinnox-fetcher
+Group=tinnox-fetcher
+# Its three settings (apps/player-supervisor/src/fetcher/config.ts). customize10-supervisor writes
+# the API origin from tinnox.api_origin and the file host from the factory release's own
+# supervisor/release-config.json, so the two are the launcher's environment and the factory
+# release's file host, and no other.
+Environment=TINNOX_FETCHER_SOCKET=/run/tinnox-fetcher/fetcher.sock
+Environment=TINNOX_FETCHER_API_ORIGIN=@TINNOX_API_ORIGIN@
+Environment=TINNOX_FETCHER_FILE_BASE=@TINNOX_FILE_BASE@
+ExecStart=/usr/bin/node /opt/tinnox/fetcher/fetcher.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+# The socket's directory: /run/tinnox-fetcher, this user's and its group's (0750), gone when the
+# unit stops. The supervisor's unit joins the group (SupplementaryGroups=tinnox-fetcher) and so
+# reaches the socket (0660); the kiosk user and everyone else do not.
+RuntimeDirectory=tinnox-fetcher
+RuntimeDirectoryMode=0750
+UMask=0007
+
+# Sandboxing. It touches no hardware and writes nothing but its socket.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+KeyringMode=private
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# AF_UNIX for its socket and the journal; AF_INET and AF_INET6 for the API and the file host.
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# It listens on no port: a bind() to any is refused. Its requests bind nothing themselves. What it
+# may send is the firewall's chain fetcher_out for its user: port 53 (names) and TCP 443 or the
+# API's port, and nothing on the loopback interface (README.md 16.5).
+SocketBindDeny=any
+# Left out: MemoryDenyWriteExecute= (V8's compiler writes code), PrivateNetwork= and
+# IPAddressDeny= (it is the one program that asks the network), MemoryMax= (a limit that proved
+# too low could only be raised by a new image).
+
+[Install]
+WantedBy=multi-user.target

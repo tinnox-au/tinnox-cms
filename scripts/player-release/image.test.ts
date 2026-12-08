@@ -5,7 +5,14 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IMAGE_PRODUCT } from './build.ts';
-import { bundleImportProblems, buildImageCheck, buildLauncher } from './image.ts';
+import {
+  bundleImportProblems,
+  buildFetcher,
+  buildImageCheck,
+  buildLauncher,
+  FETCHER_MODULES,
+  FETCHER_NAMED_ONLY,
+} from './image.ts';
 import { builtTree, newKey, ORIGIN, temporaryDir, trustFor } from './release-tool.test-support.ts';
 
 describe("the image bundles' import check", () => {
@@ -72,7 +79,62 @@ describe("the image bundles' import check", () => {
   });
 });
 
+describe("the fetcher bundle's import check", () => {
+  const problems = (text: string) =>
+    bundleImportProblems('fetcher.mjs', text, FETCHER_NAMED_ONLY, FETCHER_MODULES);
+
+  it('takes its six modules: a server and a request, a request over TLS, and the body handed on', () => {
+    const text = [
+      'import { chmod, lstat, unlink } from "node:fs/promises";',
+      'import { createServer, request as httpRequest } from "node:http";',
+      'import { request as httpsRequest } from "node:https";',
+      'import { isAbsolute } from "node:path";',
+      'import process from "node:process";',
+      'import { pipeline } from "node:stream";',
+      'export const all = [chmod, lstat, unlink, createServer, httpRequest, httpsRequest, isAbsolute, process, pipeline];',
+    ].join('\n');
+    expect(problems(text)).toEqual([]);
+  });
+
+  it.each([
+    ['a child process', 'import { spawn } from "node:child_process";'],
+    ['a socket of its own', 'import { connect } from "node:net";'],
+    ['TLS of its own', 'import { connect } from "node:tls";'],
+    ['a datagram socket', 'import { createSocket } from "node:dgram";'],
+    ['the file system beyond its promises', 'import { writeFileSync } from "node:fs";'],
+    ['a worker', 'import { Worker } from "node:worker_threads";'],
+    ['https as a whole', 'import https from "node:https";'],
+    ['https.get', 'import { get } from "node:https";'],
+    ['http.get', 'import { get } from "node:http";'],
+    ['a stream class', 'import { Readable } from "node:stream";'],
+    ['import() of a socket module', 'const net = await import("node:net");'],
+    ['require() of a module', 'const dns = require("node:dns");'],
+    ['export-from of another module', 'export { connect } from "node:net";'],
+    ['a file of its own', 'import { x } from "./x.mjs";'],
+    ['a package', 'import { fetch } from "undici";'],
+  ])('refuses %s', (_, text) => {
+    expect(problems(text)).not.toEqual([]);
+  });
+});
+
 describe('the bundles', () => {
+  it('bundle the fetcher into one file that starts on this Node and refuses an empty configuration', async () => {
+    const dir = await temporaryDir();
+    const file = await buildFetcher(join(dir, 'fetcher.mjs'));
+    expect(
+      bundleImportProblems(
+        'fetcher.mjs',
+        await readFile(file, 'utf8'),
+        FETCHER_NAMED_ONLY,
+        FETCHER_MODULES,
+      ),
+    ).toEqual([]);
+    const run = spawnSync(process.execPath, [file], { env: {}, encoding: 'utf8' });
+    expect(run.status).toBe(1);
+    expect(run.stdout).toContain('"event":"start_refused"');
+    expect(run.stdout).toContain('TINNOX_FETCHER_SOCKET');
+  });
+
   it('bundle the launcher into one file that starts on this Node and refuses an empty configuration', async () => {
     const dir = await temporaryDir();
     const file = await buildLauncher(join(dir, 'launcher.mjs'));

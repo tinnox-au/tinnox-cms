@@ -13,8 +13,10 @@ Documentation=file:/opt/tinnox/BUILD-INFO
 # section 14, the fault found on the Pi on 3 December 2026). Wanted, not required, as the kiosk's
 # units: one failing data-dirs.d line must not stop the supervisor and its watchdog.
 RequiresMountsFor=/data /data/releases /data/update /data/player
-Wants=tinnox-data-dirs.service
-After=tinnox-data-dirs.service
+# The fetcher (tinnox-fetcher.service, README.md 19.11) makes the updater's requests: wanted, not
+# required, so that a fetcher that cannot start costs the updates and never the screen.
+Wants=tinnox-data-dirs.service tinnox-fetcher.service
+After=tinnox-data-dirs.service tinnox-fetcher.service
 Before=tinnox-compositor.service tinnox-browser.service
 # Never give up, as the kiosk units: a launcher that keeps failing is tried again every 5 s. The
 # launcher itself never exits for a fault of the device (it falls back to the factory release and
@@ -25,6 +27,8 @@ StartLimitIntervalSec=0
 Type=simple
 User=tinnox-supervisor
 Group=tinnox-supervisor
+# The fetcher's group, for its socket and nothing else: that group owns only /run/tinnox-fetcher.
+SupplementaryGroups=tinnox-fetcher
 # The launcher's settings (apps/player-supervisor/src/launcher/config.ts). The environment is the
 # device's API origin; customize10-supervisor writes it from tinnox.api_origin. No test limits:
 # the build refuses the launcher's test limits anywhere in the image (RES-111).
@@ -43,6 +47,10 @@ Environment=TINNOX_SUPERVISOR_HOST=127.0.0.1
 Environment=TINNOX_SUPERVISOR_PORT=7421
 Environment=TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES=1342177280
 Environment=TINNOX_SUPERVISOR_LOG_DIR=/data/player/log
+# The fetcher's socket: with it set, every request of the supervisor's updater goes through the
+# fetcher (apps/player-supervisor/src/update/http.ts), which the packet filter below leaves as its
+# only way to the network.
+Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=/run/tinnox-fetcher/fetcher.sock
 # The watchdog's restart commands are in tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
 # (step 12); without that drop-in the watchdog only logs what it would have done.
 ExecStart=/usr/bin/node /opt/tinnox/launcher/launcher.mjs
@@ -62,8 +70,8 @@ TimeoutStopSec=30
 OOMScoreAdjust=-500
 UMask=0077
 
-# Sandboxing. The supervisor touches no hardware; it listens on the loopback interface only, and
-# since step 15 it makes outbound HTTPS requests to the API and the file host (README.md 19.2).
+# Sandboxing. The supervisor touches no hardware and reaches nothing but the loopback interface
+# and the fetcher's Unix socket: the updater's requests are the fetcher's to make (README.md 19.2).
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -94,20 +102,22 @@ KeyringMode=private
 RemoveIPC=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
-# AF_UNIX for the journal and the pipes to a restart command; AF_INET for 127.0.0.1, the API and
-# the file host; AF_INET6 for an API or file host reached over IPv6.
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-# A bind() is allowed on TCP port 7421 only, whatever the process tries. Until step 15 the unit
-# also dropped every packet to or from an address other than loopback (IPAddressDeny=any): the
-# updater must reach the API and the file host, so that filter is gone (RES-113). The listener
-# stays loopback-only by the supervisor's own bind address and, while the firewall is loaded, by
-# its input chain; the firewall's output chain lets this user send only on the loopback interface,
-# to port 53 (names) and to TCP 443 or the API's port (README.md 16.5, 17.3 and 19.2).
+# AF_UNIX for the journal, the pipes to a restart command and the fetcher's socket; AF_INET for
+# 127.0.0.1.
+RestrictAddressFamilies=AF_UNIX AF_INET
+# Loopback only, whatever the process tries, as in step 11 and again since the fetcher (board card
+# CMS-63, which closes RES-113 for this image): packets to or from any other address are dropped
+# (a cgroup filter, independent of the firewall, which fails open), and a bind() is allowed on TCP
+# port 7421 only. So a supervisor of any release, taken over or not, is not reachable from the
+# network whatever address it binds, and reaches no host itself: it asks the fetcher, which asks
+# only the API origin and the file host of this image. The firewall's chain supervisor_out says
+# the same a second time (README.md 16.5).
+IPAddressDeny=any
+IPAddressAllow=localhost
 SocketBindAllow=ipv4:tcp:7421
 SocketBindDeny=any
 # Left out: MemoryDenyWriteExecute= (V8's compiler writes code), PrivateNetwork= (the browser must
-# reach the loopback port, and the updater the network), PrivateUsers= (the files on /data belong
-# to this user).
+# reach the loopback port), PrivateUsers= (the files on /data belong to this user).
 
 [Install]
 WantedBy=multi-user.target

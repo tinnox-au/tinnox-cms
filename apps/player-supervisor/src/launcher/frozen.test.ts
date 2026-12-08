@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 // a key assignment.
 const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
   ['8001c53bd722b0c977331036a593e6da4999b4a0a07b3883e89fa0983eb84022', 'fetcher/config.ts'],
-  ['b1b374faab526d2b5ddc16b4c8673e1ecadf397a8d0afd6431229dcefc644963', 'fetcher/main.ts'],
+  ['1c6d4806e2eecc6260b186e7ee42e45683f2e64b48e354675b6ac2eb8bfca2f2', 'fetcher/main.ts'],
   ['eb18044a53f188adb3d0059a72268519c335ce919a04b2709788de943bc1630e', 'fetcher/relay.ts'],
   ['240c176256d2e7b9bf0f86b412a606abd7b53e22106079663d7752cda738d2e4', 'launcher/child.ts'],
   // Changed with the fetcher (board card CMS-63): the launcher passes one more setting of its unit

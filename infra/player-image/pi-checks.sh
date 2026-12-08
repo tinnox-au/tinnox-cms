@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The checks of README.md section 19.9 that a script can run, against a Raspberry Pi running the
-# TEST image on the bench, over SSH. The image build cannot run the supervisor's unit under
-# systemd (its mounts, its filters, the firewall's output chain), so this is where the sandbox and
-# the network path of the updates are checked. Record what it prints, for the commit the image was
+# TEST image on the bench, over SSH. The image build cannot run the supervisor's and the fetcher's
+# units under systemd (their mounts, their filters, the firewall's output chains), so this is
+# where the sandbox and the network path of the updates are checked. Record what it prints, for the commit the image was
 # built from, before any card is flashed for a site (README.md 19.9).
 #
 #   infra/player-image/pi-checks.sh [--read-only] <ssh destination>
@@ -17,16 +17,20 @@
 #   - check 6 makes one empty file in /data/update, hard-links it into /data/releases and removes
 #     both, as the supervisor's user in the unit's own mount namespace; and tries to make a file
 #     in /data/tinnox and in /etc, which must fail (one that got made is removed);
-#   - check 7 sends one request to the API as the supervisor's user, and one to the router's port
-#     80, which the firewall must drop: the drop counter of the chain supervisor_out rises; the
-#     counter after it goes in /run/tinnox-pi-checks.router-drops, so that a later run on the same
-#     boot does not count those drops as the supervisor's;
+#   - check 7 asks the fetcher, through its socket, for the API's update route with no token (one
+#     request to the API, answered 401) and for an address it must refuse; sends one request to
+#     the API as root from inside the supervisor's control group, which the unit's packet filter
+#     must drop; and, unless --read-only, one to the API as the supervisor's user and one to the
+#     router's port 80 as the fetcher's user, which the firewall must drop: the drop counters of
+#     the chains supervisor_out and fetcher_out rise; the supervisor's counter after it goes in
+#     /run/tinnox-pi-checks.supervisor-drops, so that a later run on the same boot does not count
+#     those drops as the supervisor's own;
 #   - checks 4 and 5, run last, stop and start tinnox-supervisor.service and then kill the
 #     launcher: the screen shows the browser's waiting page for some seconds each time; the
 #     pairing, the state and the media stay. The service is started again if the script ends
 #     half-way.
-# --read-only skips checks 4, 5 and 6 and the router request of check 7, and changes nothing but
-# the one request to the API.
+# --read-only skips checks 4, 5 and 6 and the two requests of check 7 the firewall must drop, and
+# changes nothing: it sends the requests through the fetcher and the one from the control group.
 #
 # Not covered, a person does them (README.md 19.9): the page pairs and plays (2), the window key
 # on the card (8), the version in the portal (9, second half), the field image (10).
@@ -80,10 +84,28 @@ with() {
 main_pid() { systemctl show -p MainPID --value "$unit"; }
 health() { wget -q -T 5 -t 1 -O /dev/null http://127.0.0.1:7421/local/health; }
 as_supervisor() { setpriv --reuid=942 --regid=942 --clear-groups "$@"; }
+as_fetcher() { setpriv --reuid=943 --regid=943 --clear-groups "$@"; }
+fetcher_unit=tinnox-fetcher.service
+socket=/run/tinnox-fetcher/fetcher.sock
+# One request to the fetcher through its socket, as the supervisor's user in the fetcher's group
+# (what the supervisor's unit is): prints "<status> <the host's status> <failure> <cause>".
+ask_fetcher() {
+  setpriv --reuid=942 --regid=942 --groups=943 timeout 60 /usr/bin/node -e '
+    const [socketPath, url] = process.argv.slice(1);
+    const r = require("node:http").request(
+      { socketPath, path: url === "about" ? "/v1/about" : "/v1/get", agent: false, headers: url === "about" ? {} : { "tinnox-fetch-url": url } },
+      (res) => { let body = ""; res.on("data", (c) => (body += c)); res.on("end", () => console.log([res.statusCode, res.headers["tinnox-fetcher-status"] || "-", res.headers["tinnox-fetcher-failure"] || "-", res.headers["tinnox-fetcher-cause"] || "-", url === "about" ? body.trim() : ""].join(" ").trim())); });
+    r.on("error", (e) => console.log("error " + (e.code || e.message)));
+    r.end();' "$socket" "$1" 2>&1 || true
+}
 
 uid=$(id -u "$user" 2> /dev/null || true)
 if [ "$uid" != 942 ]; then
   echo "FAIL  0 this is not a TINNOX player image of step 15 (no user $user with uid 942)"
+  exit 1
+fi
+if [ "$(id -u tinnox-fetcher 2> /dev/null || true)" != 943 ]; then
+  echo "FAIL  0 this image has no fetcher (no user tinnox-fetcher with uid 943): it was built before board card CMS-63, and an older copy of this script checks it"
   exit 1
 fi
 if [ ! -x /usr/sbin/sshd ]; then
@@ -188,7 +210,8 @@ else
   done
 fi
 
-# 7. The supervisor reaches the network, and only what it should.
+# 7. The updater reaches the network through the fetcher, and nothing else of the supervisor's
+# does.
 api=$(sed -n 's/^Environment=TINNOX_LAUNCHER_ENVIRONMENT=//p' "/usr/lib/systemd/system/$unit" | head -n 1)
 started=$(systemctl show -p ActiveEnterTimestampMonotonic --value "$unit")
 now=$(awk '{ printf "%d", $1 * 1000000 }' /proc/uptime)
@@ -221,12 +244,97 @@ off=$(printf '%s\n' "$log" | grep -E '"event":"(update_off|update_start_failed)"
 if [ -z "$off" ]; then pass "7 the updater is not off"; else fail "7 the updater is not off" "$(printf '%s' "$off" | cut -c1-200)"; fi
 bpf=$(journal | grep -iE 'bpf|not supported' | tail -n 2 || true)
 if [ -z "$bpf" ]; then pass "7 systemd applied the unit's filters (no bpf or not-supported line)"; else fail "7 systemd applied the unit's filters" "$(printf '%s' "$bpf" | cut -c1-300)"; fi
-dropped() { nft list chain inet tinnox supervisor_out 2> /dev/null | sed -n 's/.*counter packets \([0-9]*\) bytes [0-9]* drop.*/\1/p' | head -n 1; }
-# The drops of this script's own request to the router (below), as an earlier run on this boot
-# left them: the counter it read right after that request, kept in /run, which a restart empties.
-# A counter below it means the firewall was loaded again since, and its count started from zero.
-own_drops=/run/tinnox-pi-checks.router-drops
-before=$(dropped)
+# The fetcher (README.md 19.11): its unit runs it as its own user; its socket is its user's and
+# its group's; the supervisor says it asks the fetcher; and the fetcher, asked as the supervisor's
+# unit asks it, names this image's two addresses, gets an answer from the API (so names, TLS with
+# the image's certificate store, its sandbox and the firewall's chain for its user all let it
+# through) and refuses any other address.
+if [ "$(systemctl is-active "$fetcher_unit")" = active ]; then pass "7 the fetcher's unit is active"; else fail "7 the fetcher's unit is active" "$(systemctl is-active "$fetcher_unit")"; fi
+fetcher_args=$(ps -o uid=,args= -p "$(systemctl show -p MainPID --value "$fetcher_unit")" 2> /dev/null | tr -s ' ' | sed 's/^ //' || true)
+if [ "$fetcher_args" = "943 /usr/bin/node /opt/tinnox/fetcher/fetcher.mjs" ]; then
+  pass "7 the fetcher's main process is the fetcher, as tinnox-fetcher"
+else
+  fail "7 the fetcher's main process is the fetcher, as tinnox-fetcher" "$fetcher_args"
+fi
+got="$(stat -c '%F %u %g %a' "$socket" 2> /dev/null || echo missing); $(stat -c '%u %g %a' "$(dirname "$socket")" 2> /dev/null || echo missing)"
+if [ "$got" = "socket 943 943 660; 943 943 750" ]; then
+  pass "7 the fetcher's socket is its user's and its group's (0660, in a directory 0750)"
+else
+  fail "7 the fetcher's socket is its user's and its group's (0660, in a directory 0750)" "$got"
+fi
+fetcher_bad=$(journalctl -b -u "$fetcher_unit" -o cat --no-pager 2> /dev/null | grep -E '"event":"(start_refused|start_failed)"|bpf|not supported' | tail -n 2 || true)
+if [ -z "$fetcher_bad" ]; then pass "7 no failure of the fetcher in the journal"; else fail "7 no failure of the fetcher in the journal" "$(printf '%s' "$fetcher_bad" | cut -c1-300)"; fi
+if [ -n "$(with "$log" '"event":"update_network"' '"through":"fetcher"')" ]; then
+  pass "7 the supervisor's updater asks the fetcher"
+else
+  fail "7 the supervisor's updater asks the fetcher" "no update_network line with through fetcher: $(with "$log" '"event":"update_network"' | tail -n 1 | cut -c1-200) (a release built before board card CMS-63 asks the network itself, which this image drops)"
+fi
+file_base=$(sed -n 's/^Environment=TINNOX_FETCHER_FILE_BASE=//p' "/usr/lib/systemd/system/$fetcher_unit" | head -n 1)
+out=$(ask_fetcher about)
+if [ "$out" = "200 - - - {\"format\":\"tinnox-fetcher\",\"version\":1,\"apiOrigin\":\"$api\",\"fileBase\":\"$file_base\"}" ]; then
+  pass "7 the fetcher names the image's API origin and file host"
+else
+  fail "7 the fetcher names the image's API origin and file host" "$(printf '%s' "$out" | cut -c1-300)"
+fi
+out=$(ask_fetcher "$api/player/update")
+case $out in
+  '200 '[1-5][0-9][0-9]' - -') pass "7 the fetcher gets an answer from the API over HTTPS (status ${out#200 }, with no token)" ;;
+  *) fail "7 the fetcher gets an answer from the API over HTTPS" "$out (its failure and cause say whether a name, the certificate, the firewall or the network stopped it)" ;;
+esac
+out=$(ask_fetcher "https://example.com/player/update")
+if [ "$out" = '403 - destination -' ]; then
+  pass "7 the fetcher refuses an address under neither of its two"
+else
+  fail "7 the fetcher refuses an address under neither of its two" "$out"
+fi
+out=$(as_supervisor timeout 30 /usr/bin/node -e 'require("node:http").request({ socketPath: process.argv[1], path: "/v1/about" }, () => console.log("opened")).on("error", (e) => console.log(e.code)).end();' "$socket" 2>&1 || true)
+if [ "$out" = EACCES ]; then
+  pass "7 the supervisor's user without the fetcher's group cannot open the socket"
+else
+  fail "7 the supervisor's user without the fetcher's group cannot open the socket" "$out"
+fi
+kiosk=$(id -u kiosk 2> /dev/null || true)
+out=$(setpriv --reuid="$kiosk" --regid="$(id -g kiosk)" --init-groups timeout 30 /usr/bin/node -e 'require("node:http").request({ socketPath: process.argv[1], path: "/v1/about" }, () => console.log("opened")).on("error", (e) => console.log(e.code)).end();' "$socket" 2>&1 || true)
+if [ "$out" = EACCES ]; then pass "7 the kiosk user cannot open the fetcher's socket"; else fail "7 the kiosk user cannot open the fetcher's socket" "$out"; fi
+
+# The supervisor's packet filter (README.md 19.2): systemd says the unit has it, and a request to
+# the API from inside the unit's control group gets nowhere. As root, which the firewall's chains
+# for the two users do not name: what stops it is the unit's own filter. The same request from
+# outside the control group must get through, or the first proves nothing.
+words() { tr -s ' ' '\n' | grep . | sort | tr '\n' ' '; }
+filter="$(systemctl show -p IPAddressDeny --value "$unit" | words)| $(systemctl show -p IPAddressAllow --value "$unit" | words)"
+if [ "$filter" = '0.0.0.0/0 ::/0 | 127.0.0.0/8 ::1/128 ' ]; then
+  pass "7 the supervisor's unit drops every packet but loopback (systemd: deny $filter allow)"
+else
+  fail "7 the supervisor's unit drops every packet but loopback" "IPAddressDeny | IPAddressAllow, as systemd shows them: $filter"
+fi
+group=/sys/fs/cgroup$(systemctl show -p ControlGroup --value "$unit")/cgroup.procs
+rc=0
+wget -q -T 10 -t 1 -O /dev/null "$api/" 2> /dev/null || rc=$?
+if [ "$rc" != 0 ] && [ "$rc" != 8 ]; then
+  skip "7 a request to the API from inside the supervisor's control group gets nowhere" "root cannot reach the API from outside it either (wget exit $rc)"
+elif [ ! -w "$group" ]; then
+  fail "7 a request to the API from inside the supervisor's control group gets nowhere" "no control group at $group"
+else
+  rc=0
+  sh -c 'echo $$ > "$1" && exec wget -q -T 10 -t 1 -O /dev/null "$2/"' sh "$group" "$api" 2> /dev/null || rc=$?
+  if [ "$rc" != 0 ] && [ "$rc" != 8 ]; then
+    pass "7 a request to the API from inside the supervisor's control group gets nowhere (wget exit $rc)"
+  else
+    fail "7 a request to the API from inside the supervisor's control group gets nowhere" "wget exit $rc (0 or 8: the API answered, so the unit's packet filter is not in force)"
+  fi
+  if health; then pass "7 the supervisor still answers on loopback"; else fail "7 the supervisor still answers on loopback" "no answer"; fi
+fi
+
+# The firewall's two chains (README.md 16.5), a second layer: the supervisor's user sends on
+# loopback only, the fetcher's user to port 53 and to TCP 443 or the API's port only.
+dropped() { nft list chain inet tinnox "$1" 2> /dev/null | sed -n 's/.*counter packets \([0-9]*\) bytes [0-9]* drop.*/\1/p' | head -n 1; }
+# The drops of this script's own request as the supervisor's user (below), as an earlier run on
+# this boot left them: the counter it read right after that request, kept in /run, which a restart
+# empties. A counter below it means the firewall was loaded again since, and its count started
+# from zero.
+own_drops=/run/tinnox-pi-checks.supervisor-drops
+before=$(dropped supervisor_out)
 ours=$(cat "$own_drops" 2> /dev/null || true)
 case $ours in '' | *[!0-9]*) ours=0 ;; esac
 if [ -n "$before" ] && [ "$before" -lt "$ours" ]; then ours=0; fi
@@ -236,38 +344,41 @@ elif [ "$before" = "$ours" ]; then
   if [ "$ours" = 0 ]; then
     pass "7 the firewall has dropped nothing the supervisor's user sent"
   else
-    pass "7 the firewall has dropped nothing the supervisor's user sent but an earlier run's request to the router ($ours packets)"
+    pass "7 the firewall has dropped nothing the supervisor's user sent but an earlier run's own request ($ours packets)"
   fi
 else
-  fail "7 the firewall has dropped nothing the supervisor's user sent" "$((before - ours)) packets dropped since the firewall was loaded, besides the $ours of an earlier run's request to the router"
+  fail "7 the firewall has dropped nothing the supervisor's user sent" "$((before - ours)) packets dropped since the firewall was loaded, besides the $ours of an earlier run's own request: a supervisor asked the network itself"
 fi
-rc=0
-as_supervisor wget -q -T 10 -t 1 -O /dev/null "$api/" 2> /dev/null || rc=$?
-# wget's 8 is an error status from the server: the API was reached.
-if [ "$rc" = 0 ] || [ "$rc" = 8 ]; then
-  pass "7 the supervisor's user reaches the API over HTTPS"
-else
-  fail "7 the supervisor's user reaches the API over HTTPS" "wget exit $rc (4 the network, 5 the certificate)"
-fi
-out=$(as_supervisor timeout 30 /usr/bin/node -e 'fetch(process.argv[1]).then((r) => console.log("status " + r.status), (e) => { console.log("failed " + ((e.cause && e.cause.code) || e.message)); process.exit(1); });' "$api/" 2>&1 || true)
-case $out in
-  'status '*) pass "7 Node, as the supervisor's user, gets an answer from the API with the image's certificate store ($out)" ;;
-  *) fail "7 Node, as the supervisor's user, gets an answer from the API with the image's certificate store" "$(printf '%s' "$out" | tail -n 1 | cut -c1-200)" ;;
-esac
 gateway=$(ip -4 route show default 2> /dev/null | awk '{ print $3; exit }')
+fetcher_before=$(dropped fetcher_out)
 if [ "$mode" = read-only ]; then
-  skip "7 the firewall drops a request of the supervisor's user to the router's port 80" "--read-only"
-elif [ -z "$gateway" ] || [ -z "$before" ]; then
-  skip "7 the firewall drops a request of the supervisor's user to the router's port 80" "no default route, or no counter"
+  skip "7 the firewall drops a request of the supervisor's user to the API" "--read-only"
+  skip "7 the firewall drops a request of the fetcher's user to the router's port 80" "--read-only"
 else
-  rc=0
-  as_supervisor wget -q -T 5 -t 1 -O /dev/null "http://$gateway/" 2> /dev/null || rc=$?
-  after=$(dropped)
-  case $after in '' | *[!0-9]*) ;; *) printf '%s\n' "$after" > "$own_drops" ;; esac
-  if [ "$rc" != 0 ] && [ "$rc" != 8 ] && [ "${after:-0}" -gt "$before" ]; then
-    pass "7 the firewall drops a request of the supervisor's user to the router's port 80"
+  if [ -z "$before" ]; then
+    skip "7 the firewall drops a request of the supervisor's user to the API" "no counter"
   else
-    fail "7 the firewall drops a request of the supervisor's user to the router's port 80" "wget exit $rc, dropped packets $before then ${after:-none}"
+    rc=0
+    as_supervisor wget -q -T 5 -t 1 -O /dev/null "$api/" 2> /dev/null || rc=$?
+    after=$(dropped supervisor_out)
+    case $after in '' | *[!0-9]*) ;; *) printf '%s\n' "$after" > "$own_drops" ;; esac
+    if [ "$rc" != 0 ] && [ "$rc" != 8 ] && [ "${after:-0}" -gt "$before" ]; then
+      pass "7 the firewall drops a request of the supervisor's user to the API"
+    else
+      fail "7 the firewall drops a request of the supervisor's user to the API" "wget exit $rc, dropped packets $before then ${after:-none}"
+    fi
+  fi
+  if [ -z "$gateway" ] || [ -z "$fetcher_before" ]; then
+    skip "7 the firewall drops a request of the fetcher's user to the router's port 80" "no default route, or no chain fetcher_out with a counted drop"
+  else
+    rc=0
+    as_fetcher wget -q -T 5 -t 1 -O /dev/null "http://$gateway/" 2> /dev/null || rc=$?
+    fetcher_after=$(dropped fetcher_out)
+    if [ "$rc" != 0 ] && [ "$rc" != 8 ] && [ "${fetcher_after:-0}" -gt "$fetcher_before" ]; then
+      pass "7 the firewall drops a request of the fetcher's user to the router's port 80"
+    else
+      fail "7 the firewall drops a request of the fetcher's user to the router's port 80" "wget exit $rc, dropped packets $fetcher_before then ${fetcher_after:-none}"
+    fi
   fi
 fi
 
