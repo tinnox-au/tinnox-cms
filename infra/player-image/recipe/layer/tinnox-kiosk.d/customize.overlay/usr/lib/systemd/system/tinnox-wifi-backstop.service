@@ -15,6 +15,9 @@ Type=simple
 ExecStart=/usr/libexec/tinnox/wifi-backstop
 Restart=always
 RestartSec=30
+# The driver's mode (WPA3 off until the next boot) outlives a restart of this service.
+RuntimeDirectory=tinnox-wifi-backstop
+RuntimeDirectoryPreserve=yes
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict

@@ -80,8 +80,9 @@ for line in 'name: lobby-1' "environment: $environment" 'timezone: Australia/Per
 done
 check valid '' '   ' 'TINNOX_DEVICE_NAME=' > /dev/null
 # A key of 64 hex digits is taken and said to mean no WPA3 (README.md 15.3); a passphrase is not.
-grep -qxF 'wifi: a key of 64 hex digits: no WPA3' <<< "$(check valid 'WIFI_SSID=Planted' "WIFI_PASSWORD=$(printf '%064d' 7)")" ||
-   fail "device-setup does not say that a key of 64 hex digits means no WPA3"
+hex=$(check valid 'WIFI_SSID=Planted' "WIFI_PASSWORD=$(printf '%064d' 7)")
+grep -qxF 'wifi: a key of 64 hex digits: no WPA3' <<< "$hex" || fail "device-setup does not say that a key of 64 hex digits means no WPA3"
+! grep -qF "$(printf '%064d' 7)" <<< "$hex" || fail "device-setup --check printed the network key"
 ! grep -qF 'no WPA3' <<< "$out" || fail "device-setup says no WPA3 for a passphrase"
 check invalid 'TINNOX_NAME=lobby' > /dev/null
 check invalid 'TINNOX_DEVICE_NAME = lobby' > /dev/null

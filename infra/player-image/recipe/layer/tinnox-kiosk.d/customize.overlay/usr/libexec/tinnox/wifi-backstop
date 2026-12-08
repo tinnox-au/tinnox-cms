@@ -14,14 +14,17 @@
 # twice as long, up to 32 minutes; a connection sets it back to two minutes.
 #
 # 2. A stuck Wi-Fi chip (15.3, CMS-75). On the Pi 5's chip with kernel 6.18 the WPA3 (SAE) login
-# sometimes fails at every attempt ("TX Auth frame operation is failed"), and after a warm reboot
-# the chip can fail every scan (-52) until a power cycle; NetworkManager keeps trying and never
-# gets through. When the kernel has logged either since the last check and wlan0 has not been
-# connected for two minutes, whatever its state, the steps are, two minutes apart while it stays
-# so: bring the profiles up again; reload the driver; reload it again; then reload it without
-# WPA3, so it logs in with WPA2 until the next boot (CMS-74: WPA2 only after repeated failure).
-# Each step needs the fault logged again since the step before. After that, the driver is
-# reloaded (still without WPA3) at the waits of 1.
+# sometimes fails at every attempt ("TX Auth frame operation is failed", every 12 s), and after a
+# warm reboot the chip can fail every scan (-52) until a power cycle; NetworkManager keeps trying
+# and never gets through. Time is counted in blocks of two minutes while wlan0 is not connected.
+# A block in which the kernel logged at least two of those lines leads to the next step; a block
+# with fewer starts the count again, so a line now and then (an access point away or rebooting)
+# never does, and a quiet block starts the steps again from the first. The steps: bring the profiles up again; reload the driver and
+# bring them up; the same again; then, only if WPA3's own lines were among them, reload the driver
+# without WPA3, so it logs in with WPA2 until the next boot (CMS-74: WPA2 only after repeated
+# failure). After that the reload is repeated at waits that double up to 32 minutes. A driver that
+# left no wlan0 after a reload counts as the fault. The mode without WPA3 is kept in
+# /run/tinnox-wifi-backstop (kept across a restart of this service, not of the device).
 # A network key of 64 hex digits (tinnox-setup.txt; device-setup leaves /run/tinnox/wifi-no-wpa3)
 # cannot do WPA3 at all, and NetworkManager would still try it: the driver goes without WPA3 at
 # once. Not on a test build, whose kernel command line already sets the driver's features.
@@ -35,8 +38,11 @@ interval=30 # seconds between checks
 needed=4    # checks in a row before a round: 4 x 30 s = 2 minutes
 max=64      # 32 minutes
 no_wpa3_file=/run/tinnox/wifi-no-wpa3
-# The kernel's lines for the two faults (brcmfmac, raspberrypi/linux issues 7825 and 7730).
-fault_lines='brcmf_cyw_mgmt_tx: TX Auth frame operation is failed|brcmf_cyw_notify_ext_auth_req: Ext Auth request to supplicant failed|brcmf_run_escan: error \(-52\)|brcmf_cfg80211_scan: scan error \(-52\)'
+mode_file=/run/tinnox-wifi-backstop/mode
+# The kernel's lines for the two faults (brcmfmac, raspberrypi/linux issues 7825 and 7730): the
+# WPA3 login's, and a scan's.
+sae_lines='brcmf_cyw_mgmt_tx: TX Auth frame operation is failed|brcmf_cyw_notify_ext_auth_req: Ext Auth request to supplicant failed'
+scan_lines='brcmf_run_escan: error \(-52\)|brcmf_cfg80211_scan: scan error \(-52\)'
 
 # The uuids of the stored Wi-Fi profiles that connect by themselves, highest priority first.
 profiles() {
@@ -51,9 +57,9 @@ state() {
    nmcli -t -g GENERAL.STATE device show wlan0 2> /dev/null | cut -d' ' -f1
 }
 
-# Whether the kernel logged one of the faults since the epoch second $1.
-fault_since() {
-   journalctl -k -q -o cat --no-pager --since "@$1" 2> /dev/null | grep -Eq "$fault_lines"
+# The kernel's lines since the epoch second $1.
+kernel_since() {
+   journalctl -k -q -o cat --no-pager --since "@$1" 2> /dev/null
 }
 
 # The kernel command line sets the driver's features (the test build): leave them as they are.
@@ -74,59 +80,80 @@ bring_up() {
    return 1
 }
 
-# Reloads the driver: $1 is reload or wpa2.
+# Reloads the driver: $1 is reload or wpa2. The mode is kept for a restart of this service.
 driver() {
    if systemctl start "tinnox-wifi-driver@$1.service"; then
       echo "wifi-backstop: the Wi-Fi driver was reloaded ($1)"
+      echo "$1" > "$mode_file" 2> /dev/null || true
    else
       echo "wifi-backstop: the Wi-Fi driver could not be reloaded ($1)"
    fi
 }
 
-mode=reload # what a reload keeps: reload, or wpa2 once WPA3 is off until the next boot
-if [ -e "$no_wpa3_file" ] && [ -n "$(profiles)" ] && ! cmdline_decides; then
+# What a reload keeps: reload, or wpa2 once WPA3 is off until the next boot.
+mode=reload
+if [ "$(cat "$mode_file" 2> /dev/null)" = wpa2 ]; then mode=wpa2; fi
+if [ "$mode" = reload ] && [ -e "$no_wpa3_file" ] && [ -n "$(profiles)" ] && ! cmdline_decides; then
    echo "wifi-backstop: the network key is 64 hex digits, which WPA3 cannot use: the Wi-Fi driver goes without WPA3 until the next boot"
    mode=wpa2
    driver wpa2
 fi
 
+# 1: checks in a row with wlan0 "disconnected", and the wait before a round. 2: the checks of this
+# block with wlan0 not connected, the fault lines in them (all, and WPA3's), the step, and the
+# block's length in checks.
 count=0
 wait=$needed
-fault=''
+down=0
+faults=0
+sae=0
 step=0
+step_wait=$needed
 since=$(date +%s)
 while :; do
    sleep "$interval"
    now=$(date +%s)
-   if fault_since "$since"; then fault=yes; fi
+   lines=$(kernel_since "$since")
    since=$now
    current=$(state)
    if [ "$current" = 100 ] || [ -z "$(profiles)" ]; then
-      count=0 wait=$needed fault='' step=0
+      count=0 wait=$needed down=0 faults=0 sae=0 step=0 step_wait=$needed
       continue
    fi
-   if [ -n "$fault" ] || [ "$current" = 30 ]; then count=$((count + 1)); else count=0; fi
-   [ "$count" -ge "$wait" ] || continue
-   count=0
-   if [ -n "$fault" ]; then
-      fault=''
+   down=$((down + 1))
+   faults=$((faults + $(printf '%s\n' "$lines" | grep -Ec "$sae_lines|$scan_lines")))
+   sae=$((sae + $(printf '%s\n' "$lines" | grep -Ec "$sae_lines")))
+   # No wlan0 after a reload: the driver did not come back, which no kernel line will say.
+   if [ -z "$current" ] && [ "$step" -ge 2 ]; then faults=$((faults + 2)); fi
+   if [ "$down" -ge "$step_wait" ] && [ "$faults" -lt 2 ]; then
+      # The chip is quiet: the steps start again from the first, and the rounds of 1 resume.
+      down=0 faults=0 sae=0 step=0 step_wait=$needed
+   elif [ "$down" -ge "$step_wait" ]; then
       step=$((step + 1))
-      echo "wifi-backstop: wlan0 not connected for $((wait * interval / 60)) minutes and the Wi-Fi chip failing (step $step)"
+      echo "wifi-backstop: wlan0 not connected for $((step_wait * interval / 60)) minutes, $faults lines of the Wi-Fi chip's fault (step $step)"
       case $step in
-         1) bring_up && wait=$needed ;;
+         1) ;;
          2 | 3) driver "$mode" ;;
          *)
-            if [ "$mode" = reload ] && ! cmdline_decides; then
+            if [ "$mode" = reload ] && [ "$sae" -ge 2 ] && ! cmdline_decides; then
                echo "wifi-backstop: WPA2 only until the next boot (CMS-74)"
                mode=wpa2
-            elif [ "$wait" -lt "$max" ]; then
-               wait=$((wait * 2))
+            elif [ "$step_wait" -lt "$max" ]; then
+               step_wait=$((step_wait * 2))
             fi
             driver "$mode"
             ;;
       esac
+      bring_up || true
+      down=0 faults=0 sae=0 count=0
+      # Lines the action caused are not the next step's.
+      since=$(date +%s)
       continue
    fi
+   # While the steps go on, they bring the profiles up themselves.
+   if [ "$current" = 30 ] && [ "$step" = 0 ]; then count=$((count + 1)); else count=0; fi
+   [ "$count" -ge "$wait" ] || continue
+   count=0
    echo "wifi-backstop: wlan0 disconnected for $((wait * interval / 60)) minutes"
    if bring_up; then
       wait=$needed
