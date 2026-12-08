@@ -437,3 +437,6 @@ from: CMS-56
 
 ### CMS-75
 from: CMS-74
+
+**Notes**
+- 8 Dec: 8 Dec, step 1 done: the 2025 kernel fix for this fault is already in the image's kernel 6.18.65 (it went into Linux 6.17), and the fault persists there (raspberrypi/linux issues 7825 and 7730). Next: the recovery.
