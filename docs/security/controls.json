@@ -262,6 +262,15 @@
       "proof": "test"
     },
     {
+      "id": "B19.9",
+      "title": "Linux device image: the fetcher sends a request only to an address under the image's API origin or file host, a token only to the API origin, and its socket is its user's and group's only",
+      "threats": [
+        "T8",
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B20",
       "title": "Emergency messages: Admin and Owner only, the organisation's own screens, an hourly limit, every attempt audited",
       "threats": [
@@ -1064,7 +1073,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:596",
+      "source": "eslint.config.js:598",
       "controls": [
         "B4"
       ],
@@ -1228,7 +1237,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1726",
+      "source": "eslint.config.js:1728",
       "controls": [
         "B16"
       ],
@@ -1245,7 +1254,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2713",
+      "source": "eslint.config.js:2790",
       "controls": [
         "B4"
       ],
@@ -1262,7 +1271,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1261",
+      "source": "eslint.config.js:1263",
       "controls": [
         "B3"
       ],
@@ -1296,7 +1305,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:771",
+      "source": "eslint.config.js:773",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1307,7 +1316,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:803",
+      "source": "eslint.config.js:805",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1318,7 +1327,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1140",
+      "source": "eslint.config.js:1142",
       "controls": [
         "B4",
         "B16"
@@ -1337,7 +1346,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1148",
+      "source": "eslint.config.js:1150",
       "controls": [
         "B4"
       ],
@@ -1354,7 +1363,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1145",
+      "source": "eslint.config.js:1147",
       "controls": [
         "B4"
       ],
@@ -1371,7 +1380,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1195",
+      "source": "eslint.config.js:1197",
       "controls": [
         "B4"
       ],
@@ -1388,7 +1397,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1078",
+      "source": "eslint.config.js:1080",
       "controls": [
         "B11"
       ],
@@ -1405,7 +1414,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1100",
+      "source": "eslint.config.js:1102",
       "threats": [
         "T4"
       ],
@@ -1419,7 +1428,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1012",
+      "source": "eslint.config.js:1014",
       "controls": [
         "B4"
       ],
@@ -1436,7 +1445,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:334",
+      "source": "eslint.config.js:336",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1727,7 +1736,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:287",
+      "source": "eslint.config.js:289",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1738,7 +1747,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2599",
+      "source": "eslint.config.js:2676",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2014,7 +2023,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1562",
+      "source": "eslint.config.js:1564",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2042,7 +2051,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1528",
+      "source": "eslint.config.js:1530",
       "controls": [
         "B16"
       ],
@@ -2056,7 +2065,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1455",
+      "source": "eslint.config.js:1457",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2414,7 +2423,7 @@
       "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-03 by step 11 of docs/linux-player-build-plan.md (section 7, finding R6-3, deferred to step 11 to be recorded); not accepted by anyone yet",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:345",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:482",
       "controls": [
         "B6"
       ],
@@ -2431,7 +2440,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, by taking every recommendation of section 1 of docs/linux-player-update-design.md on 2026-12-04 (board card CMS-55, \"accept recommendations\"; recorded as DEC-39 in pull request 90, open when this was written): U11 (a) recommends running the launcher as the supervisor's user with this residual recorded. The link swap and the key set written back were named afterwards, by piece 1 of step 15; nobody has accepted those two yet.",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:416",
+      "source": "docs/linux-player-update-design.md:417",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1",
@@ -2450,7 +2459,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1145",
+      "source": "infra/player-image/README.md:1150",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2468,7 +2477,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, through U1 (a) of section 1 of docs/linux-player-update-design.md, whose recommendation keeps the factory release unsigned and trusted by its place, taken on 2026-12-04 (board card CMS-55; DEC-39 in pull request 90, open when this was written)",
       "acceptedOn": "2026-12-04",
-      "source": "docs/linux-player-update-design.md:418",
+      "source": "docs/linux-player-update-design.md:419",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2504,7 +2513,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:306",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:406",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2522,7 +2531,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1147",
+      "source": "infra/player-image/README.md:1152",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2533,14 +2542,15 @@
       "findings": [
         "RES-113"
       ],
-      "reason": "Since step 15 the Linux device's supervisor unit no longer drops packets to or from addresses other than loopback (IPAddressDeny=any with IPAddressAllow=localhost, which step 11 showed in QEMU to keep a supervisor bound to every address off the network), because the updater must reach the API and the file host. A supervisor that binds 0.0.0.0:7421 (its bind address is code in an updatable release since step 15) is kept off the network only by the firewall's input chain, which fails open when its rules do not load (infra/player-image/README.md 16.12): the bind filter limits the port, not the address, and the martian filter drops only packets addressed to 127.0.0.0/8. Outbound, the firewall's output chain limits the supervisor's user (uid 942) to the loopback interface, port 53 and TCP 443 or the API origin's port, so a supervisor that was taken over can still reach any host on those ports, and anything while the firewall is not loaded. A separate fetcher frozen into the image, with the supervisor back under the packet filter, would close the first two (docs/reviews/2026-12-05-step15/review-12.md, M1).",
+      "reason": "On an image built between step 15 and board card CMS-63 (the pilot's images) the Linux device's supervisor unit does not drop packets to or from addresses other than loopback (IPAddressDeny=any with IPAddressAllow=localhost, which step 11 showed in QEMU to keep a supervisor bound to every address off the network), because its updater reaches the API and the file host itself. There a supervisor that binds 0.0.0.0:7421 (its bind address is code in an updatable release since step 15) is kept off the network only by the firewall's input chain, which fails open when its rules do not load (infra/player-image/README.md 16.12), and the firewall's output chain limits the supervisor's user (uid 942) to the loopback interface, port 53 and TCP 443 or the API origin's port, so a supervisor that was taken over can still reach any host on those ports, and anything while the firewall is not loaded. Closed for every image built from board card CMS-63 on: a fetcher frozen into the image makes the updater's requests and the supervisor's unit has the packet filter again, which the image build's guard and ci.sh require (control B19.9; docs/linux-player-update-design.md section 15; infra/player-image/README.md 19.11). The residual stays on a pilot device until it is flashed with such an image, and nothing of the fetcher has run on a Pi yet.",
       "owner": "Michael",
       "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the supervisor's network since step 15, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. Before any field device beyond the pilot, a separate fetcher frozen into the image and the supervisor back under the loopback-only packet filter (board card CMS-63).",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-supervisor.service:102",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-supervisor.service:110",
       "round": "2026-12-05-step15",
       "controls": [
-        "B6"
+        "B6",
+        "B19.9"
       ],
       "threats": [
         "T8",
@@ -2556,7 +2566,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:515",
+      "source": "docs/linux-player-update-design.md:524",
       "threats": [
         "T18"
       ],
@@ -2570,7 +2580,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:514",
+      "source": "docs/linux-player-update-design.md:523",
       "threats": [
         "T18"
       ],
@@ -2584,7 +2594,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:514",
+      "source": "docs/linux-player-update-design.md:523",
       "threats": [
         "T18"
       ],
@@ -2612,7 +2622,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:512",
+      "source": "docs/linux-player-update-design.md:521",
       "threats": [
         "T18"
       ],
@@ -2634,6 +2644,25 @@
         "T19"
       ],
       "reviewBy": "2027-03-05"
+    },
+    {
+      "findings": [
+        "RES-120"
+      ],
+      "reason": "What the fetcher of board card CMS-63 leaves (docs/linux-player-update-design.md 13.2 and 15.6). The fetcher's reach is held by its own code and its unit's two addresses, which the image build's guard checks; the firewall lets its user (uid 943) send to any host on port 53 and TCP 443 or the API origin's port, and fails open, so a fault in the fetcher that a taken-over supervisor could use through the socket would reach those hosts. A supervisor that was taken over still talks to the API as the device, whose token it holds (RES-104), and to the file host, with no rate limit; can keep the fetcher's eight places busy while it runs; and still serves the page the kiosk browser runs, whose own requests neither the supervisor's packet filter nor the firewall limits, so through the browser it still reaches any host. The two addresses, the fetcher's protocol and the certificate store its requests are checked against change only with a new image: a release built for another file host fails its trial on such an image, and both hosts must stay on chains to roots the image holds. No test makes a request over TLS, so node:https with the image's certificate store is exercised by nothing but the device. Nothing of the fetcher, its unit, the supervisor's packet filter or the firewall's two chains has run on a Raspberry Pi (infra/player-image/pi-checks.sh, check 7, is written and not run).",
+      "owner": "Michael",
+      "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
+      "acceptedOn": "2026-12-08",
+      "source": "infra/player-image/README.md:1187",
+      "controls": [
+        "B19.9"
+      ],
+      "threats": [
+        "T8",
+        "T18"
+      ],
+      "reviewBy": "2027-03-08",
+      "round": "2026-12-08-cms-63-fetcher"
     }
   ]
 }

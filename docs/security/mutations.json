@@ -3015,8 +3015,8 @@
           "title": "[B19.3] the frozen files"
         }
       ],
-      "failedOn": "2026-12-05",
-      "digest": "5da37d843a962b8250034aac0b91aa3edde9dfb07de95a938354a8b1111b8c16"
+      "failedOn": "2026-12-08",
+      "digest": "113b8633e21e4a2e0146739f45a07aa869a9b020a6cfae0c837d3005e0d28c34"
     },
     {
       "id": "staging-root-not-synced",
@@ -3093,6 +3093,118 @@
       ],
       "failedOn": "2026-12-05",
       "digest": "5f03cd3251e701f68429c1f8d4a6df2463dd9dab4b28ee84123d7faae7f0e581"
+    },
+    {
+      "id": "fetcher-asks-any-address",
+      "change": "The fetcher takes an address under neither of the image's two bases and asks it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.ts",
+          "find": "  return 'destination';",
+          "replace": "  return { url, api: false };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the address a request may name"
+        },
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the relay"
+        },
+        {
+          "file": "apps/player-supervisor/src/update/http.fetcher.test.ts",
+          "title": "[B19.9] cannot name an address the image does not: the fetcher refuses, and says why"
+        }
+      ],
+      "failedOn": "2026-12-08",
+      "digest": "879a3b4c0500036ac401e1dac15a07ec239ae3b92ed470c40ef3d621bbd16b5a"
+    },
+    {
+      "id": "fetcher-sends-token-to-file-host",
+      "change": "The fetcher passes a token on to an address that is not at the API origin",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.ts",
+          "find": "    if (!target.api) return 'authorization';\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the headers sent to a host"
+        },
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the relay"
+        }
+      ],
+      "failedOn": "2026-12-08",
+      "digest": "31dc302798a52923b07b43ddf5807701d4839dfd61e5e088b295a7f7c4b01c6c"
+    },
+    {
+      "id": "fetcher-socket-for-everyone",
+      "change": "The fetcher makes its socket for every user: no umask before it listens, and mode 0666 after",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/main.ts",
+          "find": "  process.umask(0o117);",
+          "replace": "  process.umask(0);"
+        },
+        {
+          "file": "apps/player-supervisor/src/fetcher/main.ts",
+          "find": "chmod(config.socketPath, 0o660)",
+          "replace": "chmod(config.socketPath, 0o666)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/fetcher.process.test.ts",
+          "title": "[B19.9] listens on its socket for its user and group only, asks the two hosts it was given and stops on SIGTERM"
+        }
+      ],
+      "failedOn": "2026-12-08",
+      "digest": "4bb3fde71de1db5bd6656cfccda90f18785f725decbb54944b91e5b00263528f"
+    },
+    {
+      "id": "fetcher-place-kept-after-connection-closes",
+      "change": "The relay no longer gives a request's place back when its connection closes: an answer that was never given the connection (a second request sent on it) keeps its place for as long as the process runs. The server's own one-request-per-connection limit (main.ts) is the second layer and is left",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.ts",
+          "find": "    req.socket.once('close', ended);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the relay"
+        }
+      ],
+      "failedOn": "2026-12-08",
+      "digest": "941baa260ee65e3bd849272e1d74cfa135f0fd86064d5cfac8946166735ec1cb"
+    },
+    {
+      "id": "http-takes-a-redirect-from-the-fetcher",
+      "change": "The updater's GET takes a redirect status as an answer (the fetcher hands every status back and follows nothing; over the supervisor's own fetch, redirect: 'manual' is left)",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/http.ts",
+          "find": "  if (opened.status >= 300 && opened.status < 400) {",
+          "replace": "  if (opened.status === -1) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/http.fetcher.test.ts",
+          "title": "[B19.7] refuses a redirect the fetcher handed back, and the place it names is not asked"
+        }
+      ],
+      "failedOn": "2026-12-08",
+      "digest": "ae65ba2f24a06332dcba9b8801ad4384fa0b22265a4c1f6beca4f591273aa258"
     },
     {
       "id": "update-alert-same-result-again",

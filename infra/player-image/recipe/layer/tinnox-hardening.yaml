@@ -93,7 +93,7 @@ mmdebstrap:
       fi
     # The firewall: our rule set replaces Debian's empty example, and nftables.service loads it
     # at boot, before the network (network-pre.target). The test build adds its two holes in
-    # /etc/tinnox/nftables.d (tinnox-test-access). The supervisor's user may send to the API's
+    # /etc/tinnox/nftables.d (tinnox-test-access). The fetcher's user may send to the API's
     # port (README.md 16.5): the port of tinnox.api_origin, 443 unless it names another.
     - |-
       set -eu

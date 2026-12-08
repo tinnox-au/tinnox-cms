@@ -1,0 +1,49 @@
+# The reviewed lines of tinnox-fetcher.service (infra/player-image/README.md 19.11), one a line:
+# every setting of the unit, in its order. The build guard (hooks/postbuild20-check-supervisor)
+# requires the image's unit to hold exactly these settings and no other, each key but Environment=
+# once; infra/player-image/ci.sh requires the same of the finished image's inspection. So a setting
+# added to the unit (a path bound over its program, a second command, another group) fails the
+# build until it is reviewed here. @TINNOX_API_ORIGIN@ stands for the recipe's tinnox.api_origin
+# and @TINNOX_FILE_BASE@ for the factory release's file host.
+Description=TINNOX player fetcher: the updater's requests to the API and the release file host, for the supervisor
+Documentation=file:/opt/tinnox/BUILD-INFO
+Before=tinnox-supervisor.service
+StartLimitIntervalSec=0
+Type=simple
+User=tinnox-fetcher
+Group=tinnox-fetcher
+Environment=TINNOX_FETCHER_SOCKET=/run/tinnox-fetcher/fetcher.sock
+Environment=TINNOX_FETCHER_API_ORIGIN=@TINNOX_API_ORIGIN@
+Environment=TINNOX_FETCHER_FILE_BASE=@TINNOX_FILE_BASE@
+ExecStart=/usr/bin/node /opt/tinnox/fetcher/fetcher.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=10
+RuntimeDirectory=tinnox-fetcher
+RuntimeDirectoryMode=0750
+UMask=0007
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+KeyringMode=private
+RemoveIPC=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SocketBindDeny=any
+WantedBy=multi-user.target

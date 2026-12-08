@@ -86,11 +86,13 @@ echo
 # and its user, the directories on /data, the watchdog actions of step 12 and the nightly
 # browser restart.
 echo "== supervisor"
-for f in /usr/bin/node /opt/tinnox/launcher/launcher.mjs /opt/tinnox/BUILD-INFO /opt/tinnox/trust/roots.json \
+for f in /usr/bin/node /opt/tinnox/launcher/launcher.mjs /opt/tinnox/fetcher/fetcher.mjs /opt/tinnox/BUILD-INFO /opt/tinnox/trust/roots.json \
          /opt/tinnox/trust/keyset.json /opt/tinnox/factory/release.json /opt/tinnox/factory/supervisor/main.js \
          /opt/tinnox/factory/supervisor/release-config.json /opt/tinnox/factory/bundle/index.html \
          /usr/lib/tinnox/supervisor /usr/share/tinnox/player /usr/lib/systemd/system/tinnox-supervisor.service \
          /etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service \
+         /usr/lib/systemd/system/tinnox-fetcher.service \
+         /etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service \
          /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf \
          /etc/systemd/system/paths.target.wants/tinnox-watchdog-browser.path \
          /etc/systemd/system/paths.target.wants/tinnox-watchdog-reboot.path \
@@ -103,7 +105,7 @@ echo "node: sha256 $(debugfs -R "cat /usr/bin/node" "$root" 2>/dev/null | sha256
 echo "nodejs package: $(awk "\$1 == \"nodejs\" || \$1 ~ /^libnode/ { print \$1 \" \" \$2 }" "$manifest" | tr "\n" " " | sed "s/ \$//" | grep . || echo none)"
 info=$(debugfs -R "cat /opt/tinnox/BUILD-INFO" "$root" 2>/dev/null)
 printf "%s\n" "$info" | sed "s/^/build-info /"
-for f in launcher/launcher.mjs trust/roots.json trust/keyset.json; do
+for f in launcher/launcher.mjs fetcher/fetcher.mjs trust/roots.json trust/keyset.json; do
   sum=$(debugfs -R "cat /opt/tinnox/$f" "$root" 2>/dev/null | sha256sum | cut -d" " -f1)
   if printf "%s\n" "$info" | grep -qx "image: $sum  $f"; then
     echo "$f in the image: the SHA-256 of BUILD-INFO"
@@ -118,6 +120,17 @@ debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service" "$root" 2> /d
   grep -E "^[A-Za-z]+=" | sed "s|^|tinnox-supervisor.service: |" || true
 debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf" "$root" 2>/dev/null |
   grep -E "^[A-Za-z]+=" | sed "s|^|tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: |" || true
+# The fetcher (README.md 19.11): every setting of its unit, held by ci.sh to the layer's
+# reviewed-fetcher-unit.lines, and its file host against the factory release's own.
+fetcher_unit=$(debugfs -R "cat /usr/lib/systemd/system/tinnox-fetcher.service" "$root" 2> /dev/null | grep -E "^[A-Za-z]+=" || true)
+printf "%s\n" "$fetcher_unit" | sed "s|^|tinnox-fetcher.service: |"
+factory_base=$(debugfs -R "cat /opt/tinnox/factory/supervisor/release-config.json" "$root" 2>/dev/null | sed -n "s|^{\"fileBase\":\"\(.*\)\"}\$|\1|p")
+echo "factory release file host: ${factory_base:-none}"
+if [ -n "$factory_base" ] && printf "%s\n" "$fetcher_unit" | grep -qxF "Environment=TINNOX_FETCHER_FILE_BASE=$factory_base"; then
+  echo "fetcher file host: the factory release's"
+else
+  echo "fetcher file host: not the factory release's"
+fi
 for f in tinnox-watchdog-browser.path tinnox-watchdog-browser.service tinnox-watchdog-reboot.path tinnox-watchdog-reboot.service \
          tinnox-browser-nightly.timer tinnox-browser-nightly.service; do
   debugfs -R "cat /usr/lib/systemd/system/$f" "$root" 2>/dev/null | grep -E "^(PathExists|Unit|ExecStartPre|ExecStart|User|TimeoutStartSec|OnCalendar|Persistent)=" | sed "s|^|$f: |" || true
@@ -127,6 +140,11 @@ sv_uid=$(printf "%s\n" "$passwd" | awk -F: "\$1 == \"tinnox-supervisor\" { print
 printf "%s\n" "$passwd" | awk -F: "\$1 == \"tinnox-supervisor\" { print \"user tinnox-supervisor: uid \" \$3 \", home \" \$6 \", shell \" \$7 }"
 sv_groups=$(debugfs -R "cat /etc/group" "$root" 2>/dev/null | awk -F: "\$4 ~ /(^|,)tinnox-supervisor(,|\$)/ { print \$1 }" | tr "\n" " " || true)
 echo "user tinnox-supervisor: other groups: ${sv_groups:-none}"
+printf "%s\n" "$passwd" | awk -F: "\$1 == \"tinnox-fetcher\" { print \"user tinnox-fetcher: uid \" \$3 \", home \" \$6 \", shell \" \$7 }"
+ft_groups=$(debugfs -R "cat /etc/group" "$root" 2>/dev/null | awk -F: "\$4 ~ /(^|,)tinnox-fetcher(,|\$)/ { print \$1 }" | tr "\n" " " || true)
+echo "user tinnox-fetcher: other groups: ${ft_groups:-none}"
+ft_members=$(debugfs -R "cat /etc/group" "$root" 2>/dev/null | awk -F: "\$1 == \"tinnox-fetcher\" { print \$4 }")
+echo "group tinnox-fetcher: members: ${ft_members:-none}"
 for d in /releases /update /player /supervisor /log/supervisor; do
   st=$(debugfs -R "stat $d" "$data" 2>/dev/null)
   mode=$(printf "%s\n" "$st" | sed -n "s/.*Mode: *\([0-7]*\).*/\1/p" | head -n 1)
@@ -339,14 +357,21 @@ debugfs -R "cat /usr/lib/systemd/system/user@$kiosk_uid.service.d/50-tinnox-sand
   grep -E "^[A-Za-z]+=" | sed "s|^|user@kiosk.service.d/50-tinnox-sandbox.conf: |"
 echo "firewall (/etc/nftables.conf, every line but comments and blank lines):"
 debugfs -R "cat /etc/nftables.conf" "$root" 2>/dev/null | sed -e "s/#.*//" -e "s/^[[:space:]]*//" -e "s/[[:space:]]*\$//" | grep -v "^\$" | sed "s/^/  /" || echo "  none"
-# What the user tinnox-supervisor may send (README.md 16.5 and 19.2): the output chain for uid 942.
+# What the users tinnox-supervisor and tinnox-fetcher may send (README.md 16.5, 19.2 and 19.11): the
+# output chains for uid 942 and uid 943.
 fw=$(debugfs -R "cat /etc/nftables.conf" "$root" 2>/dev/null | sed -e "s/#.*//" -e "s/^[[:space:]]*//" -e "s/[[:space:]]*\$//" | grep -v "^\$" || true)
 fw_port=$(printf "%s\n" "$fw" | sed -n "s/^define tinnox_api_port = //p")
 if printf "%s\n" "$fw" | grep -qx "meta skuid 942 jump supervisor_out" &&
-  printf "%s\n" "$fw" | tr "\n" "|" | grep -qF "|chain supervisor_out {|oif lo accept|udp dport 53 accept|tcp dport 53 accept|tcp dport 443 accept|tcp dport \$tinnox_api_port accept|counter drop|}|"; then
-  echo "firewall out for tinnox-supervisor (uid 942): loopback, port 53, TCP 443 and the API port ${fw_port:-none}; the rest dropped and counted"
+  printf "%s\n" "$fw" | tr "\n" "|" | grep -qF "|chain supervisor_out {|oif lo accept|counter drop|}|"; then
+  echo "firewall out for tinnox-supervisor (uid 942): loopback only; the rest dropped and counted"
 else
   echo "firewall out for tinnox-supervisor (uid 942): not as reviewed"
+fi
+if printf "%s\n" "$fw" | grep -qx "meta skuid 943 jump fetcher_out" &&
+  printf "%s\n" "$fw" | tr "\n" "|" | grep -qF "|chain fetcher_out {|udp dport 53 accept|tcp dport 53 accept|tcp dport 443 accept|tcp dport \$tinnox_api_port accept|counter drop|}|"; then
+  echo "firewall out for tinnox-fetcher (uid 943): port 53, TCP 443 and the API port ${fw_port:-none}; the rest dropped and counted, the supervisor's port too"
+else
+  echo "firewall out for tinnox-fetcher (uid 943): not as reviewed"
 fi
 echo "firewall additions (/etc/tinnox/nftables.d):"
 adds=$(mktemp -d)

@@ -106,6 +106,9 @@ export const SUPERVISOR_SETTINGS = [
   'TINNOX_SUPERVISOR_LOG_DIR',
   'TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND',
   'TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND',
+  // The Unix socket of the image's fetcher (src/fetcher/, design section 15). An image that names
+  // it keeps its supervisor off the network, and the supervisor asks the fetcher instead.
+  'TINNOX_SUPERVISOR_FETCHER_SOCKET',
 ] as const;
 
 /** Also passed on: a restart command that is a script may need it. */

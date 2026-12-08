@@ -150,7 +150,7 @@ esac
 overrides="$overrides IGconf_tinnox_trust_development_root=$trust_development_root"
 
 # The factory release (the supervisor and the device player as one release tree, unsigned: U1),
-# the launcher and the image check, from this working tree with the repository's own toolchain,
+# the launcher, the fetcher and the image check, from this working tree with the repository's own toolchain,
 # for the API origin of the recipe (17.2). The container gets them read-only with the trust files
 # and the other inputs, and the layer tinnox-supervisor installs them (README.md 19.1). The
 # release tool's build refuses a file host the device could not reach: http or loopback, or a
@@ -165,6 +165,7 @@ tool build --origin "$api_origin" --file-host "$file_host" --sequence "$factory_
   --version "$version" --out "$app/factory"
 tool sign "$app/factory" --unsigned
 tool launcher --out "$app/launcher.mjs"
+tool fetcher --out "$app/fetcher.mjs"
 tool image-check --out "$app/image-check.mjs"
 cp "$trust/roots.json" "$trust/keyset.json" "$app/trust/"
 # The image's Node (README.md 17.1, DEC-41): the official arm64 archive from nodejs.org, held to the

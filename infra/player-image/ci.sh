@@ -212,6 +212,8 @@ for variant in $variants; do
     'kiosk-browser loopback cache=/data/kiosk/chromium-cache' \
     'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
     'present  /usr/bin/node' 'present  /opt/tinnox/launcher/launcher.mjs' 'present  /opt/tinnox/BUILD-INFO' \
+    'present  /opt/tinnox/fetcher/fetcher.mjs' 'present  /usr/lib/systemd/system/tinnox-fetcher.service' \
+    'present  /etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service' \
     'present  /opt/tinnox/trust/roots.json' 'present  /opt/tinnox/trust/keyset.json' \
     'present  /opt/tinnox/factory/release.json' 'present  /opt/tinnox/factory/supervisor/main.js' \
     'present  /opt/tinnox/factory/supervisor/release-config.json' 'present  /opt/tinnox/factory/bundle/index.html' \
@@ -224,6 +226,7 @@ for variant in $variants; do
     'present  /etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer' \
     'present  /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-supervisor.conf' \
     "build-info api_origin: $api" 'launcher/launcher.mjs in the image: the SHA-256 of BUILD-INFO' \
+    'fetcher/fetcher.mjs in the image: the SHA-256 of BUILD-INFO' \
     'trust/roots.json in the image: the SHA-256 of BUILD-INFO' 'trust/keyset.json in the image: the SHA-256 of BUILD-INFO' \
     "player connect-src 'self' $api" \
     'tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf: Environment='"'"'TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND=["/usr/bin/touch","/run/tinnox-watchdog/restart-browser"]'"'" \
@@ -234,10 +237,12 @@ for variant in $variants; do
     'tinnox-watchdog-reboot.service: ExecStart=/usr/bin/systemctl --no-block reboot' \
     'tinnox-browser-nightly.timer: OnCalendar=*-*-* 03:30:00' \
     'user tinnox-supervisor: other groups: none' \
+    'user tinnox-fetcher: other groups: none' 'group tinnox-fetcher: members: none' \
+    "factory release file host: ${TINNOX_FILE_HOST%/}" "fetcher file host: the factory release's" \
     'data /releases: mode 0700, owner tinnox-supervisor' 'data /update: mode 0700, owner tinnox-supervisor' \
     'data /player: mode 0700, owner tinnox-supervisor' \
     'data /supervisor: mode missing, owner missing' 'data /log/supervisor: mode missing, owner missing' \
-    '  multi-user.target.wants/tinnox-supervisor.service' \
+    '  multi-user.target.wants/tinnox-supervisor.service' '  multi-user.target.wants/tinnox-fetcher.service' \
     '  paths.target.wants/tinnox-watchdog-browser.path' '  paths.target.wants/tinnox-watchdog-reboot.path' \
     '  timers.target.wants/tinnox-browser-nightly.timer'
   # The unit's reviewed lines, the same list the build guard holds the image's unit to
@@ -249,12 +254,33 @@ for variant in $variants; do
     reviewed_lines=$((reviewed_lines + 1))
     expect "$variant" "tinnox-supervisor.service: $(printf '%s\n' "$line" | sed "s|@TINNOX_API_ORIGIN@|$api|")"
   done < "$here/recipe/layer/tinnox-supervisor.d/reviewed-unit.lines"
-  [ "$reviewed_lines" -ge 28 ] || fail "reviewed-unit.lines holds $reviewed_lines lines; the reviewed unit has 28"
-  # No test limits, no data or bundle directory and no other Node for the launcher, and nothing
-  # left of the loopback-only packet filter that would keep the updater off the network
-  # (README.md 19.2).
-  ! grep -Eq '^tinnox-supervisor\.service: (Environment=TINNOX_(LAUNCHER_TEST_LIMITS|LAUNCHER_NODE|SUPERVISOR_DATA_DIR|SUPERVISOR_BUNDLE_DIR)=|EnvironmentFile=|PassEnvironment=|UnsetEnvironment=|IP(Address|Ingress|Egress)[A-Za-z]*=)' \
+  [ "$reviewed_lines" -ge 32 ] || fail "reviewed-unit.lines holds $reviewed_lines lines; the reviewed unit has 32"
+  # No test limits, no data or bundle directory and no other Node for the launcher; and the
+  # packet filter is exactly the two reviewed lines, every packet but loopback dropped (README.md
+  # 19.2; board card CMS-63 closes RES-113 with it): a third line could open a way round the
+  # fetcher.
+  ! grep -Eq '^tinnox-supervisor\.service: (Environment=TINNOX_(LAUNCHER_TEST_LIMITS|LAUNCHER_NODE|SUPERVISOR_DATA_DIR|SUPERVISOR_BUNDLE_DIR)=|EnvironmentFile=|PassEnvironment=|UnsetEnvironment=|PrivateNetwork=)' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's unit sets what the launcher must not get"
+  [ "$(grep -E '^tinnox-supervisor\.service(\.d/[^:]*)?: IP(Address|Ingress|Egress)[A-Za-z]*=' "$here/out/$variant/inspection.txt" | LC_ALL=C sort | tr '\n' '|')" = \
+    'tinnox-supervisor.service: IPAddressAllow=localhost|tinnox-supervisor.service: IPAddressDeny=any|' ] ||
+    fail "the $variant image's supervisor unit does not drop every packet but loopback with exactly IPAddressDeny=any and IPAddressAllow=localhost"
+  # The fetcher's unit (README.md 19.11), by its own reviewed lines: its two addresses are this
+  # run's API origin and the factory release's file host, its settings exactly its three, and
+  # nothing filters its packets or hands it settings from elsewhere.
+  fetcher_lines=0
+  while IFS= read -r line; do
+    case $line in '' | '#'*) continue ;; esac
+    fetcher_lines=$((fetcher_lines + 1))
+    expect "$variant" "tinnox-fetcher.service: $(printf '%s\n' "$line" | sed -e "s|@TINNOX_API_ORIGIN@|$api|" -e "s|@TINNOX_FILE_BASE@|${TINNOX_FILE_HOST%/}|")"
+  done < "$here/recipe/layer/tinnox-supervisor.d/reviewed-fetcher-unit.lines"
+  [ "$fetcher_lines" -ge 42 ] || fail "reviewed-fetcher-unit.lines holds $fetcher_lines lines; the reviewed unit has 42"
+  # And nothing beside them: every setting of the fetcher's unit is a reviewed line.
+  [ "$(grep -c '^tinnox-fetcher\.service: ' "$here/out/$variant/inspection.txt")" = "$fetcher_lines" ] ||
+    fail "the $variant image's fetcher unit has a setting that is not one of its reviewed lines"
+  [ "$(grep -c '^tinnox-fetcher\.service: Environment=' "$here/out/$variant/inspection.txt")" = 3 ] ||
+    fail "the $variant image's fetcher unit has other settings than its three"
+  ! grep -Eq '^tinnox-fetcher\.service: (EnvironmentFile=|PassEnvironment=|UnsetEnvironment=|PrivateNetwork=|IP(Address|Ingress|Egress)[A-Za-z]*=|ReadWritePaths=|SupplementaryGroups=|ExecStartPre=|ExecStartPost=)' \
+    "$here/out/$variant/inspection.txt" || fail "the $variant image's fetcher unit has a setting the reviewed unit does not"
   # Nobody could hand the manager test limits from the kernel command line (RES-111).
   awk '/^== cmdline.txt/ { getline; found = 1; bad = ($0 ~ /systemd\.setenv|TINNOX_/) } END { exit !(found && !bad) }' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's kernel command line sets an environment"
@@ -298,6 +324,7 @@ for variant in $variants; do
   # The image's Node is node.pin's binary, and Debian's is not there (README.md 17.1, DEC-41).
   expect "$variant" "node: sha256 $node_sha256" 'nodejs package: none'
   expect "$variant" 'user tinnox-supervisor: uid 942, home /nonexistent, shell /usr/sbin/nologin' \
+    'user tinnox-fetcher: uid 943, home /nonexistent, shell /usr/sbin/nologin' \
     'tinnox-watchdog-browser.service: TimeoutStartSec=60' 'tinnox-watchdog-reboot.service: TimeoutStartSec=60' \
     'tinnox-browser.service.d: SocketBindDeny=tcp:7421' 'tinnox-compositor.service.d: SocketBindDeny=tcp:7421' \
     'user@kiosk.service.d: SocketBindDeny=tcp:7421'
@@ -328,8 +355,9 @@ for variant in $variants; do
     '  icmp type redirect drop' '  icmpv6 type mld-listener-query ip6 saddr fe80::/10 accept' \
     'user@kiosk.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     '  icmp type echo-request accept' \
-    '  meta skuid 942 jump supervisor_out' '  counter drop' \
-    'firewall out for tinnox-supervisor (uid 942): loopback, port 53, TCP 443 and the API port 443; the rest dropped and counted' \
+    '  meta skuid 942 jump supervisor_out' '  meta skuid 943 jump fetcher_out' '  counter drop' \
+    'firewall out for tinnox-supervisor (uid 942): loopback only; the rest dropped and counted' \
+    "firewall out for tinnox-fetcher (uid 943): port 53, TCP 443 and the API port 443; the rest dropped and counted, the supervisor's port too" \
     '  meta nfproto ipv4 udp sport 67 udp dport 68 accept' \
     'policy ComponentUpdatesEnabled: false' 'policy SafeBrowsingProtectionLevel: 0' \
     'policy NetworkPredictionOptions: 2' 'policy DnsOverHttpsMode: "off"' 'policy BackgroundModeEnabled: false'

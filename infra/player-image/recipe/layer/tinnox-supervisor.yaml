@@ -3,11 +3,13 @@
 # X-Env-Layer-Category: app
 # X-Env-Layer-Desc: The player supervisor and the device player (step 11
 #  of the Linux player plan, README.md section 17) and their updates (step
-#  15, section 19): the pinned official Node; the launcher, the trust files and the
-#  factory release (the supervisor and the device build of the player in
-#  one release tree), all built by build.sh from this repository; a system
-#  user of its own; its unit, which starts the launcher, on 127.0.0.1:7421
-#  before the kiosk; its directories on /data; the kiosk's address
+#  15, section 19): the pinned official Node; the launcher, the fetcher,
+#  the trust files and the factory release (the supervisor and the device
+#  build of the player in one release tree), all built by build.sh from
+#  this repository; a system user of its own; its unit, which starts the
+#  launcher, on 127.0.0.1:7421 before the kiosk, with no packet but
+#  loopback; the fetcher's user and unit, which make the updater's
+#  requests (CMS-63); its directories on /data; the kiosk's address
 #  allowlist, the nightly browser restart, and the watchdog's two actions
 #  (step 12) through root's path units. Both builds of L4 use it.
 # X-Env-Layer-Version: 1.0.0
@@ -26,10 +28,11 @@
 # X-Env-Var-app_dir:
 # X-Env-Var-app_dir-Desc: Where build.sh hands in, inside the build
 #  container, what it built and was given: factory/ and factory.BUILD-INFO
-#  (the release tool's build), launcher.mjs and image-check.mjs (its
-#  launcher and image-check), trust/ (roots.json and keyset.json, from
-#  TINNOX_TRUST_DIR) and node/ (the archive node.pin names, downloaded and
-#  checked). Set by build.sh, not in a configuration file.
+#  (the release tool's build), launcher.mjs, fetcher.mjs and
+#  image-check.mjs (its launcher, fetcher and image-check), trust/
+#  (roots.json and keyset.json, from TINNOX_TRUST_DIR) and node/ (the
+#  archive node.pin names, downloaded and checked). Set by build.sh, not in
+#  a configuration file.
 # X-Env-Var-app_dir-Required: y
 # X-Env-Var-app_dir-Valid: dir
 # X-Env-Var-app_dir-Set: y
@@ -86,6 +89,12 @@ mmdebstrap:
     # else a later image installs (README.md 17.3); the build fails if 942 is taken.
     - chroot "$1" groupadd --system --gid 942 tinnox-supervisor
     - chroot "$1" useradd --system --uid 942 --gid tinnox-supervisor --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX player supervisor' tinnox-supervisor
+    # The fetcher's own system user (board card CMS-63, README.md 19.11): the same form, and a
+    # fixed number too (943, user and group), which the firewall's output chain names. It owns no
+    # file: its group is what lets the supervisor's unit reach its socket.
+    - chroot "$1" groupadd --system --gid 943 tinnox-fetcher
+    - chroot "$1" useradd --system --uid 943 --gid tinnox-fetcher --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX player fetcher' tinnox-fetcher
+    - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-fetcher
     - $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-supervisor
     # The kiosk user's own service manager (user@<uid>.service, started by its session) may not
     # take the supervisor's port either (RES-105, README.md 17.3); the two kiosk units get the

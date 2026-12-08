@@ -125,6 +125,17 @@ describe('loadLauncherConfig', () => {
     expect(config.notPassed).toEqual(['TINNOX_SUPERVISOR_NEW_THING']);
   });
 
+  it("passes on the socket of the image's fetcher, which the supervisor then asks instead of the network", () => {
+    const config = load({
+      ...BASE,
+      TINNOX_SUPERVISOR_FETCHER_SOCKET: '/run/tinnox-fetcher/fetcher.sock',
+    });
+    expect(config.passOn).toEqual([
+      ['TINNOX_SUPERVISOR_FETCHER_SOCKET', '/run/tinnox-fetcher/fetcher.sock'],
+    ]);
+    expect(config.notPassed).toEqual([]);
+  });
+
   it('reads test limits that are shorter than the design, and nothing else', () => {
     const config = load({
       ...BASE,

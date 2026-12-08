@@ -4,14 +4,17 @@
 # 19.1), owned by root and read-only to everyone else, on the read-only root:
 #   /opt/tinnox/factory/            the factory release: the release tool's tree, unsigned (U1)
 #   /opt/tinnox/launcher/launcher.mjs  the launcher, one file
+#   /opt/tinnox/fetcher/fetcher.mjs    the fetcher, one file (CMS-63, README.md 19.11)
 #   /opt/tinnox/trust/roots.json, keyset.json  the build's trust files, never made here
-#   /opt/tinnox/BUILD-INFO          how the factory release was built, the launcher's and the trust
-#                                   files' SHA-256, and the switch trust_development_root
+#   /opt/tinnox/BUILD-INFO          how the factory release was built, the launcher's, the
+#                                   fetcher's and the trust files' SHA-256, and the switch
+#                                   trust_development_root
 # after checking that the factory release was built for the recipe's API origin and that nothing
 # else is in the directory build.sh handed in (its node/, the Node archive, is customize05-node's).
 # The build guard (postbuild20-check-supervisor) then checks all of it with the device's own
-# readers on the image's Node. Then the API origin in the launcher's unit, the directories on
-# /data (17.3, 19.3) and the kiosk's address allowlist (17.5).
+# readers on the image's Node. Then the API origin in the launcher's unit, the API origin and the
+# factory release's file host in the fetcher's unit, the directories on /data (17.3, 19.3) and the
+# kiosk's address allowlist (17.5).
 
 set -euo pipefail
 
@@ -26,8 +29,8 @@ origin=${IGconf_tinnox_api_origin:-}
 [[ -n $app && -d $app ]] || fail "no app directory '$app' (build.sh builds it)"
 # Exactly what build.sh puts there: no link, nothing else.
 present=$(cd "$app" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ')
-[[ $present == './factory ./factory.BUILD-INFO ./image-check.mjs ./launcher.mjs ./node ./trust ' ]] ||
-   fail "the app directory holds '$present', not factory/, factory.BUILD-INFO, image-check.mjs, launcher.mjs, node/ and trust/"
+[[ $present == './factory ./factory.BUILD-INFO ./fetcher.mjs ./image-check.mjs ./launcher.mjs ./node ./trust ' ]] ||
+   fail "the app directory holds '$present', not factory/, factory.BUILD-INFO, fetcher.mjs, image-check.mjs, launcher.mjs, node/ and trust/"
 [[ -z $(find "$app" -type l) ]] || fail "the app directory holds a link"
 [[ $(cd "$app/trust" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './keyset.json ./roots.json ' ]] ||
    fail "trust/ holds other files than roots.json and keyset.json"
@@ -39,13 +42,14 @@ grep -qE '^release: sequence [0-9]+, manifest [0-9a-f]{64}$' "$app/factory.BUILD
 # Nothing of step 11's layout stays: the factory release is the image's one copy of the supervisor
 # and the player.
 rm -rf "$fs/usr/lib/tinnox/supervisor" "$fs/usr/share/tinnox/player"
-install -d -m 0755 -o 0 -g 0 "$fs/opt/tinnox" "$fs/opt/tinnox/launcher" "$fs/opt/tinnox/trust"
+install -d -m 0755 -o 0 -g 0 "$fs/opt/tinnox" "$fs/opt/tinnox/launcher" "$fs/opt/tinnox/fetcher" "$fs/opt/tinnox/trust"
 rm -rf "$fs/opt/tinnox/factory"
 cp -R "$app/factory" "$fs/opt/tinnox/factory"
 chown -R 0:0 "$fs/opt/tinnox/factory"
 find "$fs/opt/tinnox/factory" -type d -exec chmod 0755 {} +
 find "$fs/opt/tinnox/factory" -type f -exec chmod 0644 {} +
 install -m 0644 -o 0 -g 0 "$app/launcher.mjs" "$fs/opt/tinnox/launcher/launcher.mjs"
+install -m 0644 -o 0 -g 0 "$app/fetcher.mjs" "$fs/opt/tinnox/fetcher/fetcher.mjs"
 install -m 0644 -o 0 -g 0 "$app/trust/roots.json" "$fs/opt/tinnox/trust/roots.json"
 install -m 0644 -o 0 -g 0 "$app/trust/keyset.json" "$fs/opt/tinnox/trust/keyset.json"
 # The switch that lets a field build trust a development root (README.md 19.4, RES-110), so the
@@ -54,7 +58,7 @@ trust_dev=n
 if igconf isy tinnox_trust_development_root; then trust_dev=y; fi
 {
    cat "$app/factory.BUILD-INFO"
-   (cd "$fs/opt/tinnox" && sha256sum launcher/launcher.mjs trust/roots.json trust/keyset.json) | sed 's/^/image: /'
+   (cd "$fs/opt/tinnox" && sha256sum launcher/launcher.mjs fetcher/fetcher.mjs trust/roots.json trust/keyset.json) | sed 's/^/image: /'
    echo "trust_development_root: $trust_dev"
 } > "$fs/opt/tinnox/BUILD-INFO"
 chown 0:0 "$fs/opt/tinnox/BUILD-INFO"
@@ -64,6 +68,20 @@ chmod 0644 "$fs/opt/tinnox/BUILD-INFO"
 unit=$fs/usr/lib/systemd/system/tinnox-supervisor.service
 [[ $(grep -c '@TINNOX_API_ORIGIN@' "$unit") == 1 ]] || fail "tinnox-supervisor.service has no single @TINNOX_API_ORIGIN@"
 sed -i "s|@TINNOX_API_ORIGIN@|$origin|" "$unit"
+
+# The fetcher's two addresses (README.md 19.11): the same API origin, and the file host the
+# factory release was built with, read from its own supervisor/release-config.json (one line,
+# exactly {"fileBase":"<base>"}), so the fetcher can never be given another host than the release
+# beside it asks for. https only here, whatever the release tool takes for a loopback test.
+config=$app/factory/supervisor/release-config.json
+[[ -f $config && ! -L $config ]] || fail "the factory release has no supervisor/release-config.json"
+file_base=$(sed -n 's|^{"fileBase":"\(https://[A-Za-z0-9.-]*\(:[0-9]*\)\{0,1\}\(/[A-Za-z0-9._/-]*\)\{0,1\}\)"}$|\1|p' "$config")
+[[ -n $file_base && $(wc -l < "$config") == 1 ]] ||
+   fail "the factory release's release-config.json does not name one https file host"
+fetcher_unit=$fs/usr/lib/systemd/system/tinnox-fetcher.service
+[[ $(grep -c '@TINNOX_API_ORIGIN@' "$fetcher_unit") == 1 && $(grep -c '@TINNOX_FILE_BASE@' "$fetcher_unit") == 1 ]] ||
+   fail "tinnox-fetcher.service has no single @TINNOX_API_ORIGIN@ and @TINNOX_FILE_BASE@"
+sed -i -e "s|@TINNOX_API_ORIGIN@|$origin|" -e "s|@TINNOX_FILE_BASE@|$file_base|" "$fetcher_unit"
 
 # The data partition is made from the image's /data: the directories exist at the first boot, and
 # tinnox-data-dirs.service (usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf) makes them again,
@@ -95,4 +113,4 @@ with open(path, "w") as f:
     f.write("\n")
 EOF
 fi
-echo "tinnox: launcher, factory release and trust files installed for $origin"
+echo "tinnox: launcher, fetcher, factory release and trust files installed for $origin, files from $file_base"
