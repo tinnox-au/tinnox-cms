@@ -6,10 +6,17 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { IMAGE_PRODUCT } from './build.ts';
 import { bundleImportProblems, buildImageCheck, buildLauncher } from './image.ts';
-import { builtTree, newKey, ORIGIN, temporaryDir, trustFor } from './release-tool.test-support.ts';
+import {
+  builtTree,
+  IMAGE_NODE_VERSION,
+  newKey,
+  ORIGIN,
+  temporaryDir,
+  trustFor,
+} from './release-tool.test-support.ts';
 
 describe("the image bundles' import check", () => {
-  it("takes Node 20.19's built-ins, spawn and request by name, and a method named fork", () => {
+  it("takes the image Node's built-ins, spawn and request by name, and a method named fork", () => {
     const text = [
       'import { spawn } from "node:child_process";',
       'import { request, get } from "node:http";',
@@ -23,7 +30,7 @@ describe("the image bundles' import check", () => {
   it.each([
     ['a file of its own', 'import { x } from "./x.mjs";'],
     ['a package', 'import { z } from "zod";'],
-    ['a built-in Node 20.19 lacks', 'import { DatabaseSync } from "node:sqlite";'],
+    ['a built-in the image Node does not list', 'import { connect } from "node:quic";'],
     ['node:vm', 'import vm from "node:vm";'],
     ['fork by name', 'import { fork } from "node:child_process";'],
     ['execFile', 'import { execFile } from "node:child_process";'],
@@ -96,10 +103,11 @@ describe('the bundles', () => {
     await writeFile(join(trust, 'keyset.json'), files.keySet);
     const factory = await builtTree();
     const run = (variant: string, product = IMAGE_PRODUCT) =>
-      spawnSync(process.execPath, [file, trust, factory.dir, product, ORIGIN, variant, 'n'], {
-        env: {},
-        encoding: 'utf8',
-      });
+      spawnSync(
+        process.execPath,
+        [file, trust, factory.dir, product, ORIGIN, variant, 'n', IMAGE_NODE_VERSION],
+        { env: {}, encoding: 'utf8' },
+      );
     const passed = run('field');
     expect(passed.status, passed.stderr).toBe(0);
     expect(passed.stdout.trim().split('\n').at(-1)).toBe('image-check: ok');

@@ -104,23 +104,24 @@ export function checkLimits(files: readonly ReleaseFile[]): void {
 const REQUIRE_NAMES = new Set(['require', '__require']);
 
 /**
- * The Node of the image: Debian trixie's nodejs. The one place the version is written: the
+ * The Node of the image: the official arm64 build pinned in
+ * infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin (24.23.0; DEC-41), as
+ * <major>.<minor> (a test holds the two equal). The one place the version is written here: the
  * release's `requires.node`, the esbuild target (build.ts) and the list below all follow it.
  */
-export const IMAGE_NODE = '20.19';
+export const IMAGE_NODE = '24.23';
 
 /**
- * The built-ins of the image's Node (IMAGE_NODE), written out because the build host runs Node
- * 22.18 or later, whose list is longer (node:sqlite came in 22.5): a module the host has and the
- * image does not would pass the build and fail on the device. This is Node 20's
- * `require('node:module').builtinModules`, each with `node:` in front, and the three modules that
- * exist only with the scheme (node:sea from 20.12, node:test, node:test/reporters). Taken from the
- * Node 20 documentation and compared with Node 23.10's list, which holds these and node:sqlite;
- * not read from a binary of the image's Node. `for` names the Node the list was written for: a
+ * The built-ins of the image's Node (IMAGE_NODE), written out because the build host may run
+ * another Node, whose list can be longer: a module the host has and the image does not would pass
+ * the build and fail on the device. This is `require('node:module').builtinModules` of the pinned
+ * binary itself (node-v24.23.0-linux-arm64, run on Debian 13 on 8 December 2026), each name with
+ * `node:` in front; that list ends with the four modules that exist only with the scheme (node:sea,
+ * node:sqlite, node:test, node:test/reporters). `for` names the Node the list was written for: a
  * change of IMAGE_NODE without a new list is refused (imageNodeBuiltins).
  */
 const IMAGE_NODE_BUILTINS: { readonly for: string; readonly names: ReadonlySet<string> } = {
-  for: '20.19',
+  for: '24.23',
   names: new Set(
     `_http_agent _http_client _http_common _http_incoming _http_outgoing _http_server
    _stream_duplex _stream_passthrough _stream_readable _stream_transform _stream_wrap
@@ -129,7 +130,8 @@ const IMAGE_NODE_BUILTINS: { readonly for: string; readonly names: ReadonlySet<s
    fs/promises http http2 https inspector inspector/promises module net os path path/posix
    path/win32 perf_hooks process punycode querystring readline readline/promises repl stream
    stream/consumers stream/promises stream/web string_decoder sys timers timers/promises tls
-   trace_events tty url util util/types v8 vm wasi worker_threads zlib sea test test/reporters`
+   trace_events tty url util util/types v8 vm wasi worker_threads zlib sea sqlite test
+   test/reporters`
       .split(/\s+/)
       .map((name) => `node:${name.trim()}`),
   ),

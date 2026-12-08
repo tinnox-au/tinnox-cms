@@ -13,6 +13,7 @@ import { IMAGE_PRODUCT } from './build.ts';
 import { encodeSignedFile } from './common.ts';
 import {
   builtTree,
+  IMAGE_NODE_VERSION,
   newKey,
   ORIGIN,
   trustFor,
@@ -31,7 +32,7 @@ function contextOf(trust: TestTrust): ReleaseContext {
     purpose: 'install',
     product: IMAGE_PRODUCT,
     environment: ORIGIN,
-    nodeVersion: '20.19.2',
+    nodeVersion: IMAGE_NODE_VERSION,
   };
 }
 

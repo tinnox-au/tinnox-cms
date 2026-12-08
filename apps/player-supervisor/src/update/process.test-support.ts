@@ -17,7 +17,7 @@ export const SUPERVISOR_ESBUILD_FLAGS = [
   '--bundle',
   '--platform=node',
   '--format=esm',
-  '--target=node20.19',
+  '--target=node24.23',
   '--charset=utf8',
   '--legal-comments=inline',
   '--log-level=warning',

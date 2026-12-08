@@ -8,7 +8,7 @@
 #   infra/player-image/build-device-app.sh <out-dir> <api-origin>
 #
 # <out-dir>/supervisor/supervisor.mjs  apps/player-supervisor, bundled by esbuild into one ES
-#                                      module for Node 20.19 (Debian trixie's nodejs), with zod
+#                                      module for Node 24.23 (the image's pinned Node), with zod
 #                                      and the workspace packages it imports
 # <out-dir>/player/                    apps/player-web built with VITE_PLAYER_PLATFORM=device and
 #                                      VITE_API_BASE_URL=<api-origin>, source maps removed
@@ -75,7 +75,7 @@ fi
 # The supervisor: one file, no node_modules on the device. Run from the repository root, so the
 # module comments in the output name repository paths, the same on every machine.
 (cd "$repo" && clean_env node_modules/.bin/esbuild apps/player-supervisor/src/main.ts \
-  --bundle --platform=node --format=esm --target=node20.19 --charset=utf8 \
+  --bundle --platform=node --format=esm --target=node24.23 --charset=utf8 \
   --legal-comments=inline --log-level=warning --outfile="$out/supervisor/supervisor.mjs")
 # It parses, and it starts and refuses an empty configuration as it should (start_refused, exit 1).
 node --check "$out/supervisor/supervisor.mjs"
@@ -93,7 +93,7 @@ fi
 {
   echo "commit: $(git -C "$repo" describe --always --dirty --abbrev=12 2> /dev/null || echo unknown)"
   echo "api_origin: $origin"
-  echo "supervisor: esbuild $(node -p 'require(process.argv[1]).version' "$repo/node_modules/esbuild/package.json"), target node20.19, format esm"
+  echo "supervisor: esbuild $(node -p 'require(process.argv[1]).version' "$repo/node_modules/esbuild/package.json"), target node24.23, format esm"
   echo "player: vite $(node -p 'require(process.argv[1]).version' "$repo/node_modules/vite/package.json"), VITE_PLAYER_PLATFORM=device"
   echo "built with: node $(node --version)"
   echo "files:"

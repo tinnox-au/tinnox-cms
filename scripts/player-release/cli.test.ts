@@ -5,7 +5,13 @@ import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset
 import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
 import { IMAGE_PRODUCT } from './build.ts';
 import { run } from './cli.ts';
-import { builtTree, FILE_BASE, ORIGIN, temporaryDir } from './release-tool.test-support.ts';
+import {
+  builtTree,
+  FILE_BASE,
+  IMAGE_NODE_VERSION,
+  ORIGIN,
+  temporaryDir,
+} from './release-tool.test-support.ts';
 
 /** Runs a command and returns its exit code and every line it printed. */
 async function cli(argv: string[], env: Record<string, string> = {}) {
@@ -116,7 +122,7 @@ describe('the release tool', () => {
       purpose: 'install',
       product: IMAGE_PRODUCT,
       environment: ORIGIN,
-      nodeVersion: '20.19.0',
+      nodeVersion: IMAGE_NODE_VERSION,
       checkName: false,
     });
     expect(tree.ok).toBe(true);

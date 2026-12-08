@@ -16,7 +16,8 @@
 #   only) and run `npm ci --ignore-scripts` (the lockfile decides every package version; no
 #   install script runs), and a change to those apps, the packages they import (packages/contracts
 #   is the API's contract too, so an API contract change also builds the images) or the lockfile
-#   starts the check too.
+#   starts the check too. Beside it, a job runs the supervisor's, the launcher's and the release
+#   tool's tests on the Node the image runs (node.pin, DEC-41).
 # - Actions > Player image > Run workflow runs the same check on any branch, and publishes nothing.
 # - A tag player-image-v<version> (the owner's to push) builds the field image, and the test
 #   image only when the variable PLAYER_IMAGE_TEST_PUBKEY of the deployment environment
@@ -105,6 +106,32 @@ jobs:
           path: infra/player-image/out/ci/metadata/
           retention-days: 7
           if-no-files-found: warn
+
+  # The supervisor, the launcher, the release tool and the player state on the Node the image
+  # runs (infra/player-image/README.md 17.1, DEC-41): node.pin's version, on arm64 like the Pi.
+  # The other jobs, and CI's unit tests, run them on .nvmrc's Node; every image build also runs
+  # the factory release on the image's own Node (README section 17.6).
+  supervisor-on-image-node:
+    name: Supervisor and release tool on the image's Node
+    if: ${{ github.event_name != 'push' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: pin
+        run: echo "node=$(sed -n 's/^version=//p' infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ steps.pin.outputs.node }}
+      - run: test "$(node --version)" = "v${{ steps.pin.outputs.node }}"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      # One of them drives the device player in headless Chromium through a whole update.
+      - run: npx playwright install --with-deps chromium
+      - run: npx vitest run --project unit --project process apps/player-supervisor scripts/player-release packages/player-state
 
   build-release:
     name: Build the release images
