@@ -10,10 +10,11 @@
 #                                   fetcher's and the trust files' SHA-256, and the switch
 #                                   trust_development_root
 # after checking that the factory release was built for the recipe's API origin and that nothing
-# else is in the directory build.sh handed in. The build guard (postbuild20-check-supervisor) then
-# checks all of it with the device's own readers on the image's Node. Then the API origin in the
-# launcher's unit, the API origin and the factory release's file host in the fetcher's unit, the
-# directories on /data (17.3, 19.3) and the kiosk's address allowlist (17.5).
+# else is in the directory build.sh handed in (its node/, the Node archive, is customize05-node's).
+# The build guard (postbuild20-check-supervisor) then checks all of it with the device's own
+# readers on the image's Node. Then the API origin in the launcher's unit, the API origin and the
+# factory release's file host in the fetcher's unit, the directories on /data (17.3, 19.3) and the
+# kiosk's address allowlist (17.5).
 
 set -euo pipefail
 
@@ -28,8 +29,8 @@ origin=${IGconf_tinnox_api_origin:-}
 [[ -n $app && -d $app ]] || fail "no app directory '$app' (build.sh builds it)"
 # Exactly what build.sh puts there: no link, nothing else.
 present=$(cd "$app" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ')
-[[ $present == './factory ./factory.BUILD-INFO ./fetcher.mjs ./image-check.mjs ./launcher.mjs ./trust ' ]] ||
-   fail "the app directory holds '$present', not factory/, factory.BUILD-INFO, fetcher.mjs, image-check.mjs, launcher.mjs and trust/"
+[[ $present == './factory ./factory.BUILD-INFO ./fetcher.mjs ./image-check.mjs ./launcher.mjs ./node ./trust ' ]] ||
+   fail "the app directory holds '$present', not factory/, factory.BUILD-INFO, fetcher.mjs, image-check.mjs, launcher.mjs, node/ and trust/"
 [[ -z $(find "$app" -type l) ]] || fail "the app directory holds a link"
 [[ $(cd "$app/trust" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './keyset.json ./roots.json ' ]] ||
    fail "trust/ holds other files than roots.json and keyset.json"

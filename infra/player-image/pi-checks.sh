@@ -247,7 +247,7 @@ if [ -z "$bpf" ]; then pass "7 systemd applied the unit's filters (no bpf or not
 # The fetcher (README.md 19.11): its unit runs it as its own user; its socket is its user's and
 # its group's; the supervisor says it asks the fetcher; and the fetcher, asked as the supervisor's
 # unit asks it, names this image's two addresses, gets an answer from the API (so names, TLS with
-# the image's certificate store, its sandbox and the firewall's chain for its user all let it
+# the image's Node's certificate authorities, its sandbox and the firewall's chain for its user all let it
 # through) and refuses any other address.
 if [ "$(systemctl is-active "$fetcher_unit")" = active ]; then pass "7 the fetcher's unit is active"; else fail "7 the fetcher's unit is active" "$(systemctl is-active "$fetcher_unit")"; fi
 fetcher_args=$(ps -o uid=,args= -p "$(systemctl show -p MainPID --value "$fetcher_unit")" 2> /dev/null | tr -s ' ' | sed 's/^ //' || true)

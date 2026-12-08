@@ -100,7 +100,9 @@ for f in /usr/bin/node /opt/tinnox/launcher/launcher.mjs /opt/tinnox/fetcher/fet
          /usr/lib/systemd/system/tinnox-browser.service.d/50-tinnox-supervisor.conf; do
   if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
 done
-echo "nodejs package: $(awk "\$1 == \"nodejs\" { print \$2 }" "$manifest")"
+# The image's Node (README.md 17.1): node.pin's official build, not Debian's package.
+echo "node: sha256 $(debugfs -R "cat /usr/bin/node" "$root" 2>/dev/null | sha256sum | cut -d" " -f1)"
+echo "nodejs package: $(awk "\$1 == \"nodejs\" || \$1 ~ /^libnode/ { print \$1 \" \" \$2 }" "$manifest" | tr "\n" " " | sed "s/ \$//" | grep . || echo none)"
 info=$(debugfs -R "cat /opt/tinnox/BUILD-INFO" "$root" 2>/dev/null)
 printf "%s\n" "$info" | sed "s/^/build-info /"
 for f in launcher/launcher.mjs fetcher/fetcher.mjs trust/roots.json trust/keyset.json; do

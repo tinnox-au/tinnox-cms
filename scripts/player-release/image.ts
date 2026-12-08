@@ -3,20 +3,21 @@
 // 15): the launcher (apps/player-supervisor/src/launcher/), the fetcher
 // (apps/player-supervisor/src/fetcher/), and the image check (image-check.ts), which the
 // image build runs as its build guard. Each is bundled by esbuild into one ES module for the
-// image's Node 20.19, with the options the supervisor of a release is built with, then checked
-// more strictly than that supervisor: it may load Node 20.19's built-ins and nothing else, not even
-// a file of its own, and it must start on the Node that runs this tool with no configuration and
-// refuse as it should. The launcher and the fetcher are frozen into the image, so each must run
-// from the read-only root with nothing beside it. The fetcher is the one program of the device
-// that opens a connection to the network, so its bundle may load six built-ins and no other
-// (FETCHER_MODULES): no child process, no socket or TLS module of its own, no file but its socket.
+// image's Node (IMAGE_NODE of tree.ts), with the options the supervisor of a release is built
+// with, then checked more strictly than that supervisor: it may load that Node's built-ins and
+// nothing else, not even a file of its own, and it must start on the Node that runs this tool
+// with no configuration and refuse as it should. The launcher and the fetcher are frozen into the
+// image, so each must run from the read-only root with nothing beside it. The fetcher is the one
+// program of the device that opens a connection to the network, so its bundle may load six
+// built-ins and no other (FETCHER_MODULES): no child process, no socket or TLS module of its own,
+// no file but its socket.
 import { spawnSync } from 'node:child_process';
 import { lstat, readFile, rm } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
 import { REPO_ROOT, SUPERVISOR_ESBUILD_FLAGS } from './build.ts';
 import { ToolError } from './common.ts';
-import { importProblems } from './tree.ts';
+import { IMAGE_NODE, importProblems } from './tree.ts';
 
 export const LAUNCHER_ENTRY = 'apps/player-supervisor/src/launcher/main.ts';
 export const FETCHER_ENTRY = 'apps/player-supervisor/src/fetcher/main.ts';
@@ -57,7 +58,7 @@ export const FETCHER_MODULES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * The problems of a bundle that must load Node 20.19's built-ins only, not even a file of its own:
+ * The problems of a bundle that must load the image Node's built-ins only, not even a file of its own:
  * the release's check (importProblems, with no file allowed), and from the modules of `named` no
  * namespace, no default and no name but those it lists, however the module is reached: an
  * import or an export-from gives those names only, and `import()`, `require()` or `export *` of
@@ -182,7 +183,7 @@ async function bundle(
   if (problems.length > 0) {
     await rm(out, { force: true });
     throw new ToolError(
-      `${entry} loads what the image does not hold, Node 20.19's built-ins aside:\n  ${problems.join('\n  ')}`,
+      `${entry} loads what the image does not hold, Node ${IMAGE_NODE}'s built-ins aside:\n  ${problems.join('\n  ')}`,
     );
   }
   return out;

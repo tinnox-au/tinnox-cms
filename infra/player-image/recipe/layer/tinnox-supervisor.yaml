@@ -3,10 +3,10 @@
 # X-Env-Layer-Category: app
 # X-Env-Layer-Desc: The player supervisor and the device player (step 11
 #  of the Linux player plan, README.md section 17) and their updates (step
-#  15, section 19): Debian's Node; the launcher, the fetcher, the trust
-#  files and the factory release (the supervisor and the device build of
-#  the player in one release tree), all built by build.sh from this
-#  repository; a system user of its own; its unit, which starts the
+#  15, section 19): the pinned official Node; the launcher, the fetcher,
+#  the trust files and the factory release (the supervisor and the device
+#  build of the player in one release tree), all built by build.sh from
+#  this repository; a system user of its own; its unit, which starts the
 #  launcher, on 127.0.0.1:7421 before the kiosk, with no packet but
 #  loopback; the fetcher's user and unit, which make the updater's
 #  requests (CMS-63); its directories on /data; the kiosk's address
@@ -29,9 +29,10 @@
 # X-Env-Var-app_dir-Desc: Where build.sh hands in, inside the build
 #  container, what it built and was given: factory/ and factory.BUILD-INFO
 #  (the release tool's build), launcher.mjs, fetcher.mjs and
-#  image-check.mjs (its launcher, fetcher and image-check), and trust/
-#  (roots.json and keyset.json, from TINNOX_TRUST_DIR). Set by build.sh,
-#  not in a configuration file.
+#  image-check.mjs (its launcher, fetcher and image-check), trust/
+#  (roots.json and keyset.json, from TINNOX_TRUST_DIR) and node/ (the
+#  archive node.pin names, downloaded and checked). Set by build.sh, not in
+#  a configuration file.
 # X-Env-Var-app_dir-Required: y
 # X-Env-Var-app_dir-Valid: dir
 # X-Env-Var-app_dir-Set: y
@@ -73,13 +74,12 @@
 ---
 mmdebstrap:
   packages:
-    # Debian 13's Node (20.19 on 3 December 2026), kept up to date by Debian's security archive.
-    # The supervisor is bundled for it by build-device-app.sh (README.md section 17.1).
-    - nodejs
-    # The certificate authorities Node checks the API and the file host against (Debian's Node
-    # reads /etc/ssl/certs). Named here because packages are installed without recommends: it
-    # would otherwise be in the image only while another package depends on it.
-    - ca-certificates
+    # Node is not Debian's nodejs (20.19, past its end of life upstream) but the official arm64
+    # build pinned in tinnox-supervisor.d/node.pin, which hooks/customize05-node installs as
+    # /usr/bin/node (README.md section 17.1, DEC-41). It links the C++ runtime: named here
+    # because packages are installed without recommends, and nothing else need bring it. It
+    # checks TLS certificates against its own built-in list of authorities, not /etc/ssl/certs.
+    - libstdc++6
   customize-hooks:
     # The supervisor's own system user: no password, no login shell, no home, no group but its
     # own, and not the kiosk's. It owns /data/releases, /data/update and /data/player (mode 0700),

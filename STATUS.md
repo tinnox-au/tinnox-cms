@@ -57,11 +57,12 @@ None.
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
 | CMS-16 | Playback report (stage C): what each screen played and when, from player reports | Michael 8 Dec | - | 8 Dec |
-| CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | - | 8 Dec |
 
 ## In review
 
-None.
+| Id | Card | Agreed | PR | Since |
+|---|---|---|---|---|
+| CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 
 ## Done, last 14 days
 
@@ -378,6 +379,7 @@ from: CMS-42
 - 7 Dec: Still open: step 17 (CM5), T1 to T5, the field image on the Pi.
 - 7 Dec: Card writes (77 GB a day while looping videos): PR 121 streams media instead of a blob per play; not yet measured on the Pi.
 - 7 Dec: Downloads: the cause was memory, not free space (one blob took 4-5x the file). PR 122 sends them to the supervisor in parts; not yet on the Pi.
+- 8 Dec: 8 Dec: release 4 on the Pi: card writes 45 to 2 MiB/min (PR 121, measured in PR 128).
 
 ### CMS-62
 from: CMS-42
