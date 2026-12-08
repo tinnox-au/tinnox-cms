@@ -15,9 +15,7 @@ reviewed: never
 
 ## You decide
 
-| Id | Decision | With | Since |
-|---|---|---|---|
-| CMS-74 | Revise CMS-57: keep WPA3 on Wi-Fi with an automatic recovery instead of an installer's WPA2-only line? | Michael | 8 Dec |
+None.
 
 ## Waiting on others
 
@@ -111,6 +109,7 @@ None.
 | CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before…: All recommendations of docs/linux-player-update-design.md section 1.… | Michael, 4 Dec |
 | CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the…: Node 24 LTS, official arm64 binaries pinned by checksum, not… | Michael, 7 Dec |
 | CMS-57 | Device Wi-Fi: Ethernet by default at sites; for a Wi-Fi site a per-device WPA2-only line in tinnox-setup.txt; automatic SAE recovery only if installers get it… | Michael, 8 Dec |
+| CMS-74 | Revise CMS-57: Yes: Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure on… | Michael, 8 Dec |
 
 ## Cards
 
