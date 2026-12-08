@@ -34,7 +34,6 @@ None.
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | proposed | - | 24 Nov |
 | CMS-36 | Decide two unaudited writes: an alert episode closed without an e-mail, and the expiry mark on a pairing session; audit or exempt them in D3 (poteto step 16) | proposed | - | 24 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
-| CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | proposed | - | 25 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-63 | Before any device beyond the pilot: a separate update fetcher frozen into the image, supervisor back to loopback-only (closes RES-113) | proposed | - | 5 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
@@ -57,6 +56,7 @@ None.
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
 | CMS-16 | Playback report (stage C): what each screen played and when, from player reports | Michael 8 Dec | - | 8 Dec |
+| CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | Michael 8 Dec | - | 8 Dec |
 
 ## In review
 
