@@ -2414,7 +2414,7 @@
       "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-03 by step 11 of docs/linux-player-build-plan.md (section 7, finding R6-3, deferred to step 11 to be recorded); not accepted by anyone yet",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:330",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:345",
       "controls": [
         "B6"
       ],
@@ -2450,7 +2450,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1144",
+      "source": "infra/player-image/README.md:1145",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2486,7 +2486,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the pilot's field images trusting the development root, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. No field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root in infra/player-image/trust/roots.json (board card CMS-64). Before that, DEC-39 (pull request 90) recorded the development root as a refinement of U2 agreed with Michael on 2026-12-04; the switch that lets a field build trust it was added by the fix round of piece 12 (docs/reviews/2026-12-05-step15/review-12.md, H2).",
       "acceptedOn": "2026-12-05",
-      "source": "scripts/player-release/image-check.ts:79",
+      "source": "scripts/player-release/image-check.ts:85",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2504,7 +2504,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:291",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:306",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2522,7 +2522,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1146",
+      "source": "infra/player-image/README.md:1147",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"

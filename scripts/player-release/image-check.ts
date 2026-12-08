@@ -4,9 +4,12 @@
 // of the release tool bundles it into one file, and the image build runs that on the image's own
 // Node, in the image's root, as its build guard:
 //
-//   node image-check.mjs <trust dir> <factory dir> <product> <environment> <field|test> <y|n>
+//   node image-check.mjs <trust dir> <factory dir> <product> <environment> <field|test> <y|n> [<node>]
 //
-// The last argument is the build switch tinnox.trust_development_root. It prints what it found,
+// The sixth argument is the build switch tinnox.trust_development_root. The seventh, the image's
+// Node version, is for a run on another machine (build.sh, before and after the image build, on
+// the build host's Node): the factory release's `requires.node` is judged against it instead of the
+// running Node. The build guard runs it without, on the image's own Node. It prints what it found,
 // one line each, then `image-check: ok`. It exits 1 with one line that says what is wrong when the
 // roots do not read; when a field image's roots hold a development root and the switch is not y
 // (RES-110: a test image may, and a pilot's field image with the switch); when the switch is y and
@@ -34,7 +37,7 @@ import {
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 
 export const IMAGE_CHECK_USAGE =
-  'usage: image-check <trust dir> <factory dir> <product> <environment> <field|test> <trust_development_root: y|n>';
+  'usage: image-check <trust dir> <factory dir> <product> <environment> <field|test> <trust_development_root: y|n> [<image node version>]';
 
 /** What the check found: its lines, and the refusal that stopped it, if any. */
 export interface ImageCheck {
@@ -52,10 +55,13 @@ export interface ImageUnderCheck {
   readonly variant: 'field' | 'test';
   /** The build switch tinnox.trust_development_root (infra/player-image/README.md 19.4). */
   readonly trustDevelopmentRoot: boolean;
+  /** The image's Node, when the check runs on another one; defaults to the running Node. */
+  readonly nodeVersion?: string;
 }
 
 export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
   const { trustDir, factoryDir, product, environment, variant, trustDevelopmentRoot } = image;
+  const nodeVersion = image.nodeVersion ?? process.versions.node;
   const lines: string[] = [];
   const refuse = (refusal: string): ImageCheck => ({ lines, refusal });
 
@@ -108,9 +114,9 @@ export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
   if (manifest.environment !== environment) {
     return refuse(`the factory release is for another environment than ${environment}`);
   }
-  if (!requirementsMet(manifest.requires)) {
+  if (!requirementsMet(manifest.requires, nodeVersion)) {
     return refuse(
-      `the factory release needs Node ${manifest.requires.node} and launcher protocol ${manifest.requires.launcher}; this is Node ${process.versions.node}`,
+      `the factory release needs Node ${manifest.requires.node} and launcher protocol ${manifest.requires.launcher}; this is Node ${nodeVersion}`,
     );
   }
 
@@ -135,7 +141,8 @@ export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
 
 /** The command: exit 0 when the image passes, 1 when it does not, 64 for a wrong call. */
 export async function main(argv: readonly string[]): Promise<number> {
-  const [trustDir, factoryDir, product, environment, variant, switchValue, ...rest] = argv;
+  const [trustDir, factoryDir, product, environment, variant, switchValue, nodeVersion, ...rest] =
+    argv;
   if (
     trustDir === undefined ||
     factoryDir === undefined ||
@@ -143,6 +150,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     environment === undefined ||
     (variant !== 'field' && variant !== 'test') ||
     (switchValue !== 'y' && switchValue !== 'n') ||
+    (nodeVersion !== undefined && !/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(nodeVersion)) ||
     rest.length > 0
   ) {
     process.stderr.write(`${IMAGE_CHECK_USAGE}\n`);
@@ -155,6 +163,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     environment,
     variant,
     trustDevelopmentRoot: switchValue === 'y',
+    ...(nodeVersion === undefined ? {} : { nodeVersion }),
   });
   for (const line of result.lines) process.stdout.write(`image-check: ${line}\n`);
   if (result.refusal !== null) {

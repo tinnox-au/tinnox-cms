@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LAUNCHER_PROTOCOL,
   MAX_RELEASE_BYTES,
+  nodeVersionAtLeast,
   readUnsignedRelease,
   type ReleaseFile,
 } from '@tinnox/player-supervisor/update/release';
@@ -378,6 +379,9 @@ describe('assembleRelease', () => {
     [{ sequence: 0 }, /sequence must be/],
     [{ minSequence: 8 }, /minimum sequence/],
     [{ version: 'not a version' }, /breaks the format \(manifest\)/],
+    // A device on Node 20.19 would start a supervisor built and checked for the image's Node.
+    [{ node: '20.19' }, /--node 20\.19 is below Node 24\.23, which the supervisor is built and/],
+    [{ node: '24.22' }, /--node 24\.22 is below Node 24\.23/],
   ])('refuses %o', async (change, message) => {
     const inputs = await buildInputs();
     await expect(
@@ -463,8 +467,15 @@ describe('importProblems', () => {
     ['import x from "zod";', "import 'zod' is neither a node: built-in"],
     ['import fs from "fs";', "import 'fs' is neither a node: built-in"],
     ['export * from "@tinnox/contracts";', "export from '@tinnox/contracts' is neither"],
-    ['import x from "node:nothing";', "import 'node:nothing' is not a built-in of Node 20.19"],
-    ['import x from "node:sqlite";', "import 'node:sqlite' is not a built-in of Node 20.19"],
+    [
+      'import x from "node:nothing";',
+      `import 'node:nothing' is not a built-in of Node ${IMAGE_NODE}`,
+    ],
+    [
+      'import { connect } from "node:quic";',
+      `import 'node:quic' is not a built-in of Node ${IMAGE_NODE}`,
+    ],
+    ['import { DatabaseSync } from "node:sqlite";', null],
     ['import { createRequire } from "node:module";', "import 'node:module' is refused"],
     ['import vm from "node:vm";', "import 'node:vm' is refused"],
     ['process.getBuiltinModule("node:module");', "'getBuiltinModule' is refused"],
@@ -507,8 +518,19 @@ describe('importProblems', () => {
     expect(imageNodeBuiltins().has('node:fs')).toBe(true);
     // A new Node for the image needs its own list of built-ins: the old list is not reused.
     expect(() => imageNodeBuiltins('22.18')).toThrow(
-      "the list of Node built-ins is for Node 20.19, and the image's Node is 22.18",
+      `the list of Node built-ins is for Node ${IMAGE_NODE}, and the image's Node is 22.18`,
     );
+  });
+
+  it("builds for a Node the image build's pin runs: in its major, at most its version", async () => {
+    const pin = await readFile(
+      join(REPO_ROOT, 'infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin'),
+      'utf8',
+    );
+    const version = /^version=(\d+\.\d+\.\d+)$/m.exec(pin)?.[1] ?? '';
+    expect(version).not.toBe('');
+    expect(version.split('.')[0]).toBe(IMAGE_NODE.split('.')[0]);
+    expect(nodeVersionAtLeast(version, IMAGE_NODE)).toBe(true);
   });
 
   it("passes the real supervisor, built with build-device-app.sh's esbuild options", async () => {

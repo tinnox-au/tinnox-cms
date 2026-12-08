@@ -18,7 +18,8 @@
 # trust/ here) and are never made by this script. TINNOX_TRUST_DEVELOPMENT_ROOT (y or n, default
 # n) is the switch tinnox.trust_development_root: y lets a field build trust a development root,
 # and is refused when the roots list none. That needs Node 22.18 or later and `npm ci` done at the
-# repository root.
+# repository root. The image's own Node, the official arm64 build pinned in
+# recipe/layer/tinnox-supervisor.d/node.pin, is downloaded from nodejs.org into out/.downloads.
 #
 # The image and what describes it go to out/<variant>/ here, which git ignores. rpi-image-gen's
 # host tools stay in the Docker volume tinnox-player-image-work (`docker volume rm` frees it).
@@ -166,9 +167,40 @@ tool sign "$app/factory" --unsigned
 tool launcher --out "$app/launcher.mjs"
 tool image-check --out "$app/image-check.mjs"
 cp "$trust/roots.json" "$trust/keyset.json" "$app/trust/"
+# The image's Node (README.md 17.1, DEC-41): the official arm64 archive from nodejs.org, held to the
+# SHA-256 in the layer's node.pin, kept in out/.downloads between builds and checked at every use.
+# The layer's customize05-node checks it again and installs its bin/node.
+pin=$here/recipe/layer/tinnox-supervisor.d/node.pin
+node_version=$(sed -n 's/^version=//p' "$pin")
+node_sum=$(sed -n 's/^archive_sha256=//p' "$pin")
+if ! printf '%s' "$node_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || ! printf '%s' "$node_sum" | grep -Eq '^[0-9a-f]{64}$'; then
+  echo "build.sh: $pin needs one version= and one archive_sha256= line" >&2
+  exit 1
+fi
+node_archive=node-v$node_version-linux-arm64.tar.xz
+downloads=$here/out/.downloads
+mkdir -p "$downloads"
+if [ ! -f "$downloads/$node_archive" ]; then
+  echo "build.sh: downloading $node_archive from nodejs.org"
+  curl -fsSL --proto '=https' --tlsv1.2 -o "$downloads/$node_archive.part" "https://nodejs.org/dist/v$node_version/$node_archive"
+  mv "$downloads/$node_archive.part" "$downloads/$node_archive"
+fi
+if command -v sha256sum > /dev/null; then
+  got=$(sha256sum "$downloads/$node_archive" | cut -d' ' -f1)
+else
+  got=$(shasum -a 256 "$downloads/$node_archive" | cut -d' ' -f1)
+fi
+if [ "$got" != "$node_sum" ]; then
+  rm -f "$downloads/$node_archive"
+  echo "build.sh: $node_archive has the SHA-256 $got, not the pinned $node_sum; removed it" >&2
+  exit 1
+fi
+mkdir "$app/node"
+cp "$downloads/$node_archive" "$app/node/"
 # The image check on this machine first, so a wrong trust file stops the build before the image
-# does; the build guard runs it again in the image, on the image's own Node.
-node "$app/image-check.mjs" "$app/trust" "$app/factory" player-device-linux "$api_origin" "$variant" "$trust_development_root"
+# does; the build guard runs it again in the image, on the image's own Node. Here, on this
+# machine's Node, the factory release's requirement is judged against the pinned one.
+node "$app/image-check.mjs" "$app/trust" "$app/factory" player-device-linux "$api_origin" "$variant" "$trust_development_root" "$node_version"
 overrides="$overrides IGconf_tinnox_app_dir=/run/tinnox-input/app"
 # What reads the finished image back (the container has it read-only with the other inputs).
 mkdir "$inputs/inspect"
@@ -241,7 +273,7 @@ ran=no
 # so the inspection needs no reader of its own for the roots, the key set or the release. A
 # refusal here means the image is not what the build guard checked, and stops the build.
 if ! node "$app/image-check.mjs" "$staging/.opt-tinnox/tinnox/trust" "$staging/.opt-tinnox/tinnox/factory" \
-  player-device-linux "$api_origin" "$variant" "$trust_development_root" > "$staging/.image-check" 2>&1; then
+  player-device-linux "$api_origin" "$variant" "$trust_development_root" "$node_version" > "$staging/.image-check" 2>&1; then
   cat "$staging/.image-check" >&2
   echo "build.sh: the trust files or the factory release in the finished image fail the image check (above)" >&2
   exit 1

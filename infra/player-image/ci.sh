@@ -72,6 +72,13 @@ unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_TRUST_DEVELOPMEN
 export TINNOX_WIFI_FILE=none
 # The API origin every image from CI is built for (README.md 17.2, 18.4).
 api=https://app.test.tinnox-one.com.au
+# The image's Node (README.md 17.1): node.pin's binary; and the release's requires.node, the
+# release tool's IMAGE_NODE.
+node_pin=$here/recipe/layer/tinnox-supervisor.d/node.pin
+node_sha256=$(sed -n 's/^node_sha256=//p' "$node_pin")
+node_major_minor=$(sed -n "s/^export const IMAGE_NODE = '\([0-9]*\.[0-9]*\)';\$/\1/p" "$here/../../scripts/player-release/tree.ts")
+printf '%s' "$node_sha256" | grep -Eq '^[0-9a-f]{64}$' || fail "$node_pin has no node_sha256= line"
+[ -n "$node_major_minor" ] || fail "scripts/player-release/tree.ts has no IMAGE_NODE line"
 
 if [ "$mode" = release ]; then
   # The settings of a release first, before anything of git is asked, so that each refusal can be
@@ -277,7 +284,7 @@ for variant in $variants; do
   fi
   grep -Eq '^image-check: key set: version [0-9]+, [0-9]+ keys, [1-9][0-9]* active for this image above sequence [0-9]+, floor [0-9]+$' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's key set admits no release key for it"
-  grep -Eq '^image-check: factory: sequence [0-9]+, version [^,]+, manifest [0-9a-f]{64}, [0-9]+ files, [0-9]+ bytes, state writes [0-9]+, node 20\.19, launcher protocol [0-9]+$' \
+  grep -Eq "^image-check: factory: sequence [0-9]+, version [^,]+, manifest [0-9a-f]{64}, [0-9]+ files, [0-9]+ bytes, state writes [0-9]+, node $(printf '%s' "$node_major_minor" | sed 's/[.]/\\./'), launcher protocol [0-9]+\$" \
     "$here/out/$variant/inspection.txt" || fail "the $variant image's factory release is not one the image check read"
   # BUILD-INFO holds its records only: no list of files under names the image does not have.
   ! grep -Eq '^build-info (files:|[0-9a-f]{64} )' "$here/out/$variant/inspection.txt" ||
@@ -288,8 +295,8 @@ for variant in $variants; do
     'data mount: ext4 rw,noatime,nosuid,nodev,x-systemd.growfs' \
     'data file system inodes per group: 512' \
     'data partition for the launcher: safe (ext4 with a journal, ordered data, barriers on, no fast_commit)'
-  grep -Eq '^nodejs package: (2[0-9]|[3-9][0-9])\.' "$here/out/$variant/inspection.txt" ||
-    fail "the $variant image has no nodejs package of version 20 or later"
+  # The image's Node is node.pin's binary, and Debian's is not there (README.md 17.1, DEC-41).
+  expect "$variant" "node: sha256 $node_sha256" 'nodejs package: none'
   expect "$variant" 'user tinnox-supervisor: uid 942, home /nonexistent, shell /usr/sbin/nologin' \
     'tinnox-watchdog-browser.service: TimeoutStartSec=60' 'tinnox-watchdog-reboot.service: TimeoutStartSec=60' \
     'tinnox-browser.service.d: SocketBindDeny=tcp:7421' 'tinnox-compositor.service.d: SocketBindDeny=tcp:7421' \

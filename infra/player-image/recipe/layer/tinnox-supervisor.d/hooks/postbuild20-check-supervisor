@@ -39,23 +39,38 @@ if [[ $variant == field ]] && ! on tinnox_url_allowlist; then
    fail "url_allowlist is not y; the field build has the address allowlist"
 fi
 
-# Node, and the launcher and the factory release's supervisor parse with it (the image's own
-# Node, run in the image's root: the build host and the Pi are both arm64).
-[[ -x $fs/usr/bin/node ]] || fail "no /usr/bin/node"
+# Node is node.pin's official build (README.md 17.1, DEC-41): /usr/bin/node a file of root's that
+# nobody else may write, with node.pin's SHA-256, the version it names, and no Debian nodejs or
+# libnode beside it. The launcher and the factory release's supervisor parse with it (the image's
+# own Node, run in the image's root: the build host and the Pi are both arm64).
+pin=${LAYER_DOTD:-$(dirname "$0")/..}/node.pin
+pin_version=$(sed -n 's/^version=//p' "$pin")
+pin_sum=$(sed -n 's/^node_sha256=//p' "$pin")
+[[ $pin_version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $pin_sum =~ ^[0-9a-f]{64}$ ]] || fail "node.pin has no version= or node_sha256= line"
+[[ -f $fs/usr/bin/node && ! -L $fs/usr/bin/node ]] || fail "no /usr/bin/node, or it is not a file"
+[[ $(stat -c '%u %g %a' "$fs/usr/bin/node") == '0 0 755' ]] || fail "/usr/bin/node is not root's with mode 0755"
+[[ $(sha256sum "$fs/usr/bin/node" | cut -d' ' -f1) == "$pin_sum" ]] || fail "/usr/bin/node is not the binary node.pin names (v$pin_version)"
+# dpkg-query exits 1 when a name matches no package at all; any other failure means it could not
+# look. A package in any state but not-installed or config-files counts (installed, held,
+# unpacked, half-done).
+debian_node=$(chroot "$fs" dpkg-query -W -f '${Package} ${Status}\n' 'nodejs' 'libnode*' 2> /dev/null) || {
+   [[ $? == 1 ]] || fail "dpkg-query could not read the image's packages"
+}
+if grep -Evq ' (not-installed|config-files)$|^$' <<< "$debian_node"; then
+   fail "Debian's nodejs or libnode is installed beside node.pin's Node"
+fi
 version=$(chroot "$fs" /usr/bin/node --version) || fail "the image's Node does not run"
-[[ $version =~ ^v(2[0-9]|[3-9][0-9])\. ]] || fail "the image's Node is $version; the launcher and the release are built for 20.19 or later"
+[[ $version == "v$pin_version" ]] || fail "the image's Node says $version, not node.pin's v$pin_version"
 for f in /opt/tinnox/launcher/launcher.mjs /opt/tinnox/factory/supervisor/main.js; do
    [[ -f $fs$f && ! -L $fs$f ]] || fail "$f is missing or not a file"
    chroot "$fs" /usr/bin/node --check "$f" || fail "Node $version cannot parse $f"
 done
 echo "tinnox: the launcher and the factory supervisor parse on Node $version"
-# The certificate authorities Node checks the API's and the file host's certificates against:
-# Debian's Node reads the system store. The layer names ca-certificates; without its bundle every
-# request of the updater fails, and the smoke run below makes no TLS request that would show it.
-[[ -s $fs/etc/ssl/certs/ca-certificates.crt && ! -L $fs/etc/ssl/certs/ca-certificates.crt ]] ||
-   fail "no certificate bundle at /etc/ssl/certs/ca-certificates.crt (the package ca-certificates)"
-chroot "$fs" dpkg-query -W -f '${Status}\n' ca-certificates 2> /dev/null | grep -qx 'install ok installed' ||
-   fail "the package ca-certificates is not installed"
+# The certificate authorities Node checks the API's and the file host's certificates against: the
+# official build's own list, compiled into the binary checked above (it does not read
+# /etc/ssl/certs). The smoke run below makes no TLS request that would show an empty one.
+roots=$(chroot "$fs" /usr/bin/node -p 'require("node:tls").rootCertificates.length') || fail "Node cannot list its certificate authorities"
+[[ $roots =~ ^[0-9]+$ && $roots -ge 100 ]] || fail "Node lists $roots certificate authorities, fewer than 100"
 
 # The trust files and the factory release, with the device's own readers on the image's Node
 # (README.md 19.4): the roots read, and hold no development root on the field build unless the

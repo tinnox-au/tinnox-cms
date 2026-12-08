@@ -26,6 +26,7 @@ import {
   ENVIRONMENT,
   LAUNCHER_PROTOCOL,
   MAX_SEQUENCE,
+  nodeVersionAtLeast,
   RELEASE_FILE,
   RELEASE_KIND,
   readManifest,
@@ -114,7 +115,10 @@ export interface ManifestInput {
   readonly minSequence: number;
   /** Defaults to now, to the second. */
   readonly issuedAt?: string;
-  /** The lowest Node the release runs on. Defaults to IMAGE_NODE. */
+  /**
+   * The lowest Node the release runs on. Defaults to IMAGE_NODE; never below it, since the
+   * supervisor is built and its imports checked for IMAGE_NODE whatever this says.
+   */
   readonly node?: string;
 }
 
@@ -153,6 +157,14 @@ function checkInput(input: ManifestInput): void {
   const { minSequence } = input;
   if (!Number.isSafeInteger(minSequence) || minSequence < 0 || minSequence > input.sequence) {
     throw new ToolError('the minimum sequence must be a whole number from 0 to the sequence');
+  }
+  // A device on an older Node would accept the release and start a supervisor bundled and checked
+  // for IMAGE_NODE (DEC-41): a release for such a device is built from a commit whose IMAGE_NODE is
+  // its Node.
+  if (input.node !== undefined && !nodeVersionAtLeast(input.node, IMAGE_NODE)) {
+    throw new ToolError(
+      `--node ${input.node} is below Node ${IMAGE_NODE}, which the supervisor is built and checked for: build a release for an older Node from a commit whose IMAGE_NODE is that Node`,
+    );
   }
 }
 

@@ -2,10 +2,10 @@
 // (infra/player-image/README.md section 19; docs/linux-player-update-design.md, section 2): the
 // launcher (apps/player-supervisor/src/launcher/), and the image check (image-check.ts), which the
 // image build runs as its build guard. Each is bundled by esbuild into one ES module for the
-// image's Node 20.19, with the options the supervisor of a release is built with, then checked
-// more strictly than that supervisor: it may load Node 20.19's built-ins and nothing else, not even
-// a file of its own, and it must start on the Node that runs this tool with no configuration and
-// refuse as it should. The launcher is frozen into the image, so it must run from the read-only
+// image's Node (IMAGE_NODE of tree.ts), with the options the supervisor of a release is built
+// with, then checked more strictly than that supervisor: it may load that Node's built-ins and
+// nothing else, not even a file of its own, and it must start on the Node that runs this tool
+// with no configuration and refuse as it should. The launcher is frozen into the image, so it must run from the read-only
 // root with nothing beside it.
 import { spawnSync } from 'node:child_process';
 import { lstat, readFile, rm } from 'node:fs/promises';
@@ -13,7 +13,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import ts from 'typescript';
 import { REPO_ROOT, SUPERVISOR_ESBUILD_FLAGS } from './build.ts';
 import { ToolError } from './common.ts';
-import { importProblems } from './tree.ts';
+import { IMAGE_NODE, importProblems } from './tree.ts';
 
 export const LAUNCHER_ENTRY = 'apps/player-supervisor/src/launcher/main.ts';
 export const IMAGE_CHECK_ENTRY = 'scripts/player-release/image-check-main.ts';
@@ -31,7 +31,7 @@ const NAMED_ONLY: ReadonlyMap<string, ReadonlySet<string>> = new Map([
 ]);
 
 /**
- * The problems of a bundle that must load Node 20.19's built-ins only, not even a file of its own:
+ * The problems of a bundle that must load the image Node's built-ins only, not even a file of its own:
  * the release's check (importProblems, with no file allowed), and from child_process and http no
  * namespace, no default and no name but those of NAMED_ONLY, however the module is reached: an
  * import or an export-from gives those names only, and `import()`, `require()` or `export *` of
@@ -138,7 +138,7 @@ async function bundle(entry: string, outFile: string): Promise<string> {
   if (problems.length > 0) {
     await rm(out, { force: true });
     throw new ToolError(
-      `${entry} loads what the image does not hold, Node 20.19's built-ins aside:\n  ${problems.join('\n  ')}`,
+      `${entry} loads what the image does not hold, Node ${IMAGE_NODE}'s built-ins aside:\n  ${problems.join('\n  ')}`,
     );
   }
   return out;
