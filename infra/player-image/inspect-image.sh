@@ -298,6 +298,9 @@ if debugfs -R "stat /etc/systemd/system/multi-user.target.wants/tinnox-wifi-back
 else
   echo "tinnox-wifi-backstop.service: not enabled"
 fi
+# Its driver reload (README.md 15.3).
+debugfs -R "cat /usr/lib/systemd/system/tinnox-wifi-driver@.service" "$root" 2>/dev/null |
+  grep -E "^(ExecStart|CapabilityBoundingSet)=" | sed "s|^|tinnox-wifi-driver@.service: |" || true
 echo
 # The device setup of step 14 (README.md section 18): the unit at every boot before
 # NetworkManager, the supervisor and the kiosk; the environment the image talks to and the

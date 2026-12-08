@@ -46,6 +46,9 @@ update_dir=/data/update
 window_file=$update_dir/window.json
 serial_file=/proc/device-tree/serial-number
 
+# A network key of 64 hex digits (a pre-computed WPA key), which WPA3 cannot use (README.md 15.3).
+hex_key() { [[ $1 =~ ^[0-9A-Fa-f]{64}$ ]]; }
+
 log() { # priority (3 error, 4 warning, 6 info), message: to the journal through stderr
    printf '<%s>device-setup: %s\n' "$1" "$2" >&2
 }
@@ -156,7 +159,7 @@ parse() {
          problem="WIFI_SSID must be 1 to 32 bytes"
          return 1
       fi
-      if ! [[ $password =~ ^[\ -~]{8,63}$ || $password =~ ^[0-9a-fA-F]{64}$ ]]; then
+      if ! [[ $password =~ ^[\ -~]{8,63}$ ]] && ! hex_key "$password"; then
          problem="WIFI_PASSWORD must be 8 to 63 printable ASCII characters, or 64 hexadecimal digits"
          return 1
       fi
@@ -195,6 +198,7 @@ if [[ ${1:-} == --check ]]; then
       echo "update window: ${window:-$default_window}"
       if [[ -n $ssid ]]; then
          echo "wifi: a profile, ${#ssid} bytes of network name and ${#password} characters of password"
+         if hex_key "$password"; then echo "wifi: a key of 64 hex digits: no WPA3"; fi
       else
          echo "wifi: none"
       fi
@@ -266,10 +270,13 @@ fi
 # file it came from. NetworkManager reads /run/NetworkManager/system-connections as it reads /etc;
 # nm-known-profiles marks it as connected before (README.md 15.1) and the image's drop-ins keep it
 # trying for ever. WPA personal: NetworkManager offers WPA3 (SAE) as well when the network and the
-# driver have it; the field build keeps the driver's default (README.md section 15, CMS-57).
+# driver have it; the field build keeps the driver's default (README.md section 15, CMS-74). A key
+# of 64 hex digits cannot do WPA3, and NetworkManager 1.52 offers it anyway, so on a network with
+# both the device would never join: /run/tinnox/wifi-no-wpa3 tells the Wi-Fi backstop to run the
+# driver without WPA3 (README.md 15.3).
 # nmcli gets the password as an argument: this runs before sysinit.target, before any user's
 # process could read the arguments.
-rm -f "$wifi_profile"
+rm -f "$wifi_profile" /run/tinnox/wifi-no-wpa3
 if [[ -n $ssid ]]; then
    (
       umask 077
@@ -285,6 +292,14 @@ if [[ -n $ssid ]]; then
       rc=1
    }
    [[ -f $wifi_profile ]] && log 6 "Wi-Fi profile for the network in the setup file"
+   if [[ -f $wifi_profile ]] && hex_key "$password"; then
+      if echo "the network key is 64 hex digits: WPA2 only" > /run/tinnox/wifi-no-wpa3; then
+         log 6 "the network key is 64 hex digits, which WPA3 cannot use: the Wi-Fi driver runs without WPA3"
+      else
+         log 3 "cannot write /run/tinnox/wifi-no-wpa3"
+         rc=1
+      fi
+   fi
 fi
 password=''
 

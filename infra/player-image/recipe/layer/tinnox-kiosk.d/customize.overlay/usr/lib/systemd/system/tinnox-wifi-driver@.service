@@ -1,0 +1,28 @@
+[Unit]
+Description=TINNOX: reload the Wi-Fi driver (%i), for the Wi-Fi backstop
+Documentation=file:/usr/libexec/tinnox/wifi-driver
+# README.md section 15.3 (CMS-75). Started only by tinnox-wifi-backstop.service, as
+# tinnox-wifi-driver@reload.service or @wpa2.service; never enabled. Its one privilege is loading
+# and removing kernel modules; the script takes only those two words.
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tinnox/wifi-driver %i
+TimeoutStartSec=90
+CapabilityBoundingSet=CAP_SYS_MODULE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native

@@ -74,6 +74,11 @@ launcher: not the one build.sh built|printf '\n' >> $fs/opt/tinnox/launcher/laun
 launcher: a second file beside it|cp $fs/opt/tinnox/launcher/launcher.mjs $fs/opt/tinnox/launcher/old.mjs
 launcher: one that never starts the release, with BUILD-INFO made to agree|printf 'process.stdout.write("{\\"event\\":\\"launcher_started\\"}\\n"); setInterval(() => {}, 1000);\n' > $app/launcher.mjs && cp $app/launcher.mjs $fs/opt/tinnox/launcher/launcher.mjs && s=$(cd $fs/opt/tinnox && sha256sum launcher/launcher.mjs) && sed -i "s|^image: .*  launcher/launcher.mjs\$|image: $s|" $fs/opt/tinnox/BUILD-INFO
 launcher: one whose supervisor loses its state, with BUILD-INFO made to agree|perl -0pi -e 's/cwd: config\.playerDir,\n(\s*)env,/cwd: config.playerDir,\n$1env: { ...env, TINNOX_SUPERVISOR_DATA_DIR: "\/tmp\/elsewhere-" + process.pid },/' $fs/opt/tinnox/launcher/launcher.mjs && grep -q elsewhere- $fs/opt/tinnox/launcher/launcher.mjs && cp $fs/opt/tinnox/launcher/launcher.mjs $app/launcher.mjs && s=$(cd $fs/opt/tinnox && sha256sum launcher/launcher.mjs) && sed -i "s|^image: .*  launcher/launcher.mjs\$|image: $s|" $fs/opt/tinnox/BUILD-INFO
+# The Wi-Fi recovery's driver reload (README.md 15.3)
+wifi: the driver unit may do more than load modules|sed -i 's/^CapabilityBoundingSet=CAP_SYS_MODULE$/CapabilityBoundingSet=CAP_SYS_MODULE CAP_NET_ADMIN/' $fs/usr/lib/systemd/system/tinnox-wifi-driver@.service
+wifi: the driver unit runs another command|sed -i 's|^ExecStart=.*|ExecStart=/bin/sh -c %i|' $fs/usr/lib/systemd/system/tinnox-wifi-driver@.service
+wifi: the driver unit enabled|ln -s /usr/lib/systemd/system/tinnox-wifi-driver@.service $fs/etc/systemd/system/multi-user.target.wants/tinnox-wifi-driver@reload.service
+wifi: the driver script missing|rm $fs/usr/libexec/tinnox/wifi-driver
 # The unit: its reviewed lines
 unit: KillMode=control-group|sed -i 's/^KillMode=mixed$/KillMode=control-group/' $fs/usr/lib/systemd/system/tinnox-supervisor.service
 unit: test limits in the unit|sed -i 's|^Environment=TINNOX_LAUNCHER_PRODUCT=.*|&\nEnvironment=TINNOX_LAUNCHER_TEST_LIMITS={"healthyWithinMs":1000}|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
@@ -368,7 +373,7 @@ refuses() { # name, a text the output must hold, then the command with its envir
   local name=$1 want=$2 out rc=0
   shift 2
   out=$(env -u TINNOX_FILE_HOST -u TINNOX_FACTORY_SEQUENCE -u TINNOX_TRUST_DIR -u TINNOX_TRUST_DEVELOPMENT_ROOT \
-    -u TINNOX_SSH_PUBKEY -u TINNOX_RELEASE_TAG -u TINNOX_RELEASE_PUBKEY -u TINNOX_HOSTNAME TINNOX_WIFI_FILE=none \
+    -u TINNOX_SSH_PUBKEY -u TINNOX_RELEASE_TAG -u TINNOX_RELEASE_PUBKEY -u TINNOX_HOSTNAME -u TINNOX_WIFI_SAE TINNOX_WIFI_FILE=none \
     PATH="$inputs/bin:$PATH" "$@" 2>&1) || rc=$?
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 97 ] && printf '%s\n' "$out" | grep -qF -- "$want"; then
     echo "refused: $name"
@@ -395,6 +400,10 @@ refuses "build.sh: a field build with a development root and no switch" 'holds a
   TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$inputs/trustdev" "$here/build.sh" field
 refuses "build.sh: the switch with no development root" 'lists no development root' \
   TINNOX_FILE_HOST=$host TINNOX_TRUST_DIR="$plain" TINNOX_TRUST_DEVELOPMENT_ROOT=y "$here/build.sh" field
+refuses "build.sh: WPA3 kept on a field build" 'TINNOX_WIFI_SAE must be off or on, and on only for the test build' \
+  TINNOX_WIFI_SAE=on "$here/build.sh" field
+refuses "build.sh: TINNOX_WIFI_SAE neither off nor on" 'TINNOX_WIFI_SAE must be off or on' \
+  TINNOX_WIFI_SAE=yes "$here/build.sh" field
 refuses "ci.sh release: no file host" 'TINNOX_FILE_HOST must name' "$here/ci.sh" release
 refuses "ci.sh release: an http file host" 'must be an https address' TINNOX_FILE_HOST=http://files.example.com "$here/ci.sh" release
 refuses "ci.sh release: the placeholder host" 'which is never resolved' TINNOX_FILE_HOST=https://player-releases.invalid "$here/ci.sh" release

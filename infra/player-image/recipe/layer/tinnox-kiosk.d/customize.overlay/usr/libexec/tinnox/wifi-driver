@@ -1,0 +1,32 @@
+#!/bin/sh
+# Run by tinnox-wifi-driver@<mode>.service, which the Wi-Fi backstop starts (README.md section
+# 15.3, board card CMS-75). Reloads the Pi's Wi-Fi driver, brcmfmac and its Cypress part
+# brcmfmac_cyw:
+#   reload   with the image's own options (Raspberry Pi's modprobe file, and the kernel command
+#            line's on the test build): clears a chip that fails every scan (-52) or every WPA3
+#            login, as only a power cycle otherwise does (raspberrypi/linux issue 7730)
+#   wpa2     with WPA3 (SAE) off as well, feature_disable=0x2282000 (Raspberry Pi's three bits and
+#            bit 25, SAE_EXT; README.md 15): the fallback after repeated failure, and for a network
+#            key of 64 hex digits, which WPA3 cannot use. modprobe puts an option given here after
+#            those of its files, so this one wins. Until the driver is loaded again (the next boot).
+# NetworkManager sees wlan0 go and come back and connects its profiles by itself.
+set -eu
+
+case ${1:-} in
+   reload) option='' ;;
+   wpa2) option=feature_disable=0x2282000 ;;
+   *)
+      echo "usage: wifi-driver reload|wpa2" >&2
+      exit 64
+      ;;
+esac
+
+# brcmfmac_cyw first: it holds brcmfmac. Either may already be gone.
+modprobe -r brcmfmac_cyw 2> /dev/null || true
+if ! modprobe -r brcmfmac; then
+   echo "wifi-driver: brcmfmac could not be removed; nothing changed" >&2
+   exit 1
+fi
+# shellcheck disable=SC2086 # $option is empty or one word
+modprobe brcmfmac $option
+echo "wifi-driver: brcmfmac loaded again${option:+ with $option} ($1)"

@@ -6,9 +6,10 @@
 #   infra/player-image/ci.sh check
 #   TINNOX_RELEASE_TAG=player-image-v1 infra/player-image/ci.sh release
 #
-# check    Both builds of L4, the test one with a throwaway key whose private half is deleted
-#          before the build starts, both with throwaway trust files (make-throwaway-trust.sh: a
-#          development root for the test build, a plain root for the field build) whose private
+# check    The Wi-Fi backstop's test (test-wifi-backstop.sh), then both builds of L4, the test
+#          one with a throwaway key whose private half is deleted before the build starts,
+#          both with throwaway trust files (make-throwaway-trust.sh: a development root for the
+#          test build, a plain root for the field build) whose private
 #          keys are deleted too, and a placeholder file host, then the release packaging as a dry
 #          run.
 #          TINNOX_CHECK_PR_HEAD (set by the workflow on a pull request) names the pull request's
@@ -68,7 +69,7 @@ trap 'rm -rf "$keys"' EXIT
 chmod 700 "$keys"
 
 # What this run may not take from the environment of whoever runs it.
-unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_TRUST_DEVELOPMENT_ROOT
+unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_TRUST_DEVELOPMENT_ROOT TINNOX_WIFI_SAE
 export TINNOX_WIFI_FILE=none
 # The API origin every image from CI is built for (README.md 17.2, 18.4).
 api=https://app.test.tinnox-one.com.au
@@ -155,6 +156,10 @@ fi
 
 rm -rf "$ci"
 mkdir -p "$release" "$metadata"
+# Check mode: the Wi-Fi backstop's decisions first, without a device (README.md 15.3).
+if [ "$mode" = check ]; then
+  "$here/test-wifi-backstop.sh"
+fi
 
 # What the inspection (read by build.sh from the finished image file) must say of a variant.
 expect() { # variant, then lines that must appear in its inspection.txt
@@ -400,6 +405,8 @@ for variant in $variants; do
     'logind: HandleHibernateKey=ignore' 'logind: HandleHibernateKeyLongPress=ignore' \
     'ctrl-alt-del.target: masked' 'system.conf.d/50-tinnox-kiosk.conf: CtrlAltDelBurstAction=none' \
     'tinnox-compositor.service: ExecStartPre=-+/usr/bin/chvt 1' 'tinnox-wifi-backstop.service: enabled' \
+    'tinnox-wifi-driver@.service: ExecStart=/usr/libexec/tinnox/wifi-driver %i' \
+    'tinnox-wifi-driver@.service: CapabilityBoundingSet=CAP_SYS_MODULE' \
     'kiosk pointer: not drawn (cursor theme tinnox-none, one transparent pixel)' \
     'NetworkManager: autoconnect-retries-default=0' 'NetworkManager: connection.auth-retries=0' \
     'NetworkManager.service.d: ExecStartPre=-/usr/libexec/tinnox/nm-known-profiles'

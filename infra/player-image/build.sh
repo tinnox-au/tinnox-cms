@@ -10,6 +10,8 @@
 # field  no SSH server, no mDNS responder, no Wi-Fi profile, no sudo grant, and no development
 #        root unless TINNOX_TRUST_DEVELOPMENT_ROOT=y (the pilot's images, README.md 19.4).
 # TINNOX_HOSTNAME sets the host name (default tinnox-player).
+# TINNOX_WIFI_SAE=on (test build only) leaves the Wi-Fi driver its default, WPA3 included, as on the
+#        field build, for the bench run of the Wi-Fi recovery (README.md 15.3); default off.
 # Both builds carry the launcher, the trust files and the factory release (README.md section 19):
 # the release tool (scripts/player-release) builds the factory release for tinnox.api_origin in
 # recipe/config/tinnox-common.yaml and TINNOX_FILE_HOST (required: the https base its supervisor
@@ -111,6 +113,19 @@ if [ "$variant" = test ]; then
     echo "build.sh: no Wi-Fi file ($here/local/wifi.env): the image will have Ethernet only"
   fi
 fi
+# WPA3 in the Wi-Fi driver: off on the test build unless TINNOX_WIFI_SAE=on (README.md 15.3).
+wifi_sae=${TINNOX_WIFI_SAE:-off}
+case $variant:$wifi_sae in
+  test:off | field:off) ;;
+  test:on)
+    overrides="$overrides IGconf_tinnox_wifi_sae=y"
+    echo "build.sh: TINNOX_WIFI_SAE=on: the Wi-Fi driver keeps WPA3, as on the field build"
+    ;;
+  *)
+    echo "build.sh: TINNOX_WIFI_SAE must be off or on, and on only for the test build" >&2
+    exit 64
+    ;;
+esac
 
 started=$(date +%s)
 # The release tool's settings (README.md section 19.1), checked before anything is built.
@@ -223,6 +238,7 @@ docker run --rm --privileged --name "$container" \
   --volume "$staging:/out" \
   --env "VARIANT=$variant" \
   --env "OVERRIDES=$overrides" \
+  --env "WIFI_SAE=$wifi_sae" \
   --env "OWNER=$(id -u):$(id -g)" \
   "$builder" bash -c '
     set -euo pipefail
@@ -248,6 +264,10 @@ docker run --rm --privileged --name "$container" \
     cp -R /opt/tinnox-recipe/. "$recipe"/
     chown -R 0:0 "$recipe"
     chmod -R go-w "$recipe"
+    # TINNOX_WIFI_SAE=on: without the fragment that turns WPA3 off (the guard holds the rest).
+    if [ "$WIFI_SAE" = on ]; then
+      rm "$recipe/layer/tinnox-test-access.d/for/linux-base/cmdline.d/60-brcmfmac-no-sae"
+    fi
     ./rpi-image-gen build -S "$recipe" -c "tinnox-$VARIANT.yaml" -B "$work" -- $OVERRIDES
     # Nothing may come from PyPI (the Dockerfile makes pip index-free): its HTTP cache stays empty.
     if find "$work" -path "*pip-cache/http*" -type f | grep -q .; then
