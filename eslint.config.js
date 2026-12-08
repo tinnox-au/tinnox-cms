@@ -223,6 +223,8 @@ const ENV_READERS = [
   'apps/player-supervisor/src/main.ts',
   // The device's launcher: its configuration is the image's environment (launcher/config.ts).
   'apps/player-supervisor/src/launcher/main.ts',
+  // The device's fetcher: the same (fetcher/config.ts).
+  'apps/player-supervisor/src/fetcher/main.ts',
   'scripts/lib/env.ts',
 ];
 const PROCESS_ENV_MESSAGE =
@@ -2209,7 +2211,10 @@ const SUPERVISOR_PROCESS_FILE = 'apps/player-supervisor/src/restart-command.ts';
 // release's own file host, with none). It holds fetch with `redirect: 'manual'`, refuses every
 // 3xx and any compressed body, and ends a request that stalls or passes its deadline. Only
 // SUPERVISOR_HTTP_CALLERS import httpGet, and each fetch keeps `redirect: 'manual'`
-// (NO_FOLLOWED_REDIRECT below). Not seen by lint: which addresses its callers build; review them.
+// (NO_FOLLOWED_REDIRECT below). On an image with a fetcher (section 15 there) the same GET goes
+// over the fetcher's Unix socket instead, so this one file also takes `request` from node:http.
+// Not seen by lint: which addresses its callers build, and that the request to the fetcher names
+// a socket path and never a host; review them.
 const SUPERVISOR_HTTP_FILE = 'apps/player-supervisor/src/update/http.ts';
 
 // The updater never follows a redirect (docs/linux-player-update-design.md, section 4): every
@@ -2243,8 +2248,11 @@ const SUPERVISOR_HTTP_CALLERS = ['pointer', 'download', 'trial'].map(
 const SUPERVISOR_HTTP_MESSAGE =
   "The supervisor calls out only through httpGet of src/update/http.ts (the updater's pointer and download, and the trial's file host check), which refuses redirects and compressed bodies and ends a request that stalls or passes its deadline. Any other destination or transport is decided in the pull request that needs it, here in eslint.config.js.";
 
-/** The supervisor's import patterns; `process` allows execFile of node:child_process. */
-function supervisorPatterns(process) {
+/**
+ * The supervisor's import patterns; `process` allows execFile of node:child_process, and
+ * `httpNames` are the names a file may take from node:http.
+ */
+function supervisorPatterns(process, httpNames = ['createServer']) {
   const builtins = `fs|fs/promises|path|process|stream|stream/promises|url|crypto|os|events|util|timers|timers/promises|perf_hooks|buffer|http${process ? '|child_process' : ''}`;
   return [
     {
@@ -2255,10 +2263,10 @@ function supervisorPatterns(process) {
     },
     {
       regex: '^node:http$',
-      allowImportNames: ['createServer'],
+      allowImportNames: httpNames,
       allowTypeImports: true,
       message:
-        "The supervisor serves on loopback, and calls out only through the updater's GET of src/update/http.ts (the API's update route and the file host): from node:http it takes createServer only.",
+        "The supervisor serves on loopback, and calls out only through the updater's GET of src/update/http.ts (the API's update route and the file host): from node:http it takes createServer only, and src/update/http.ts takes request only, for the socket of the image's fetcher.",
     },
     ...(process
       ? [
@@ -2324,6 +2332,35 @@ const launcherPatterns = () => [
     allowImportNames: ['spawn'],
     message:
       "The launcher starts one process, the chosen release's supervisor, with a fixed argv and no shell: from node:child_process it takes spawn only.",
+  },
+];
+
+// The fetcher (docs/linux-player-update-design.md, section 15) is frozen into the image as the
+// launcher is, and shares nothing with it or with the supervisor: its own folder and the few
+// built-ins it needs. It is the one program of the device that opens a connection to the network
+// (node:https, and node:http for the tests' loopback hosts), and it serves a Unix socket.
+const FETCHER_FILES = 'apps/player-supervisor/src/fetcher/**';
+const fetcherPatterns = () => [
+  {
+    regex: '^(?!node:(fs/promises|http|https|path|process|stream)$|\\./[a-z-]+\\.ts$)',
+    message: `${FROZEN_MESSAGE} The fetcher imports only the Node built-ins it needs (node:http for its socket's server and a loopback host in tests, node:https for the API and the file host, node:stream for the body, files, paths, the process) and its own folder: nothing of the supervisor, the launcher or the release format.`,
+  },
+  {
+    regex: '^node:http$',
+    allowImportNames: ['createServer', 'request'],
+    allowTypeImports: true,
+    message:
+      'The fetcher serves one Unix socket and asks one host at a time: from node:http it takes createServer and request only.',
+  },
+  {
+    regex: '^node:https$',
+    allowImportNames: ['request'],
+    message: 'The fetcher asks one host at a time: from node:https it takes request only.',
+  },
+  {
+    regex: '^node:stream$',
+    allowImportNames: ['pipeline'],
+    message: 'The fetcher hands a body on as it arrives: from node:stream it takes pipeline only.',
   },
 ];
 
@@ -2538,8 +2575,23 @@ const IMPORT_FACETS = [
     only: ['apps/player-supervisor'],
     group: 'supervisor',
     files: ['apps/player-supervisor/src/**'],
-    ignores: [...TEST_FILES, SUPERVISOR_PROCESS_FILE, LAUNCHER_FILES, ...FROZEN_UPDATE_FILES],
+    ignores: [
+      ...TEST_FILES,
+      SUPERVISOR_PROCESS_FILE,
+      SUPERVISOR_HTTP_FILE,
+      LAUNCHER_FILES,
+      FETCHER_FILES,
+      ...FROZEN_UPDATE_FILES,
+    ],
     patterns: supervisorPatterns(false),
+  },
+  {
+    // ...except the updater's one GET, which on an image with a fetcher goes over the fetcher's
+    // Unix socket: request of node:http, in that one file.
+    only: ['apps/player-supervisor'],
+    group: 'supervisor',
+    files: [SUPERVISOR_HTTP_FILE],
+    patterns: supervisorPatterns(false, ['request']),
   },
   {
     // ...except the watchdog's restart commands (step 12): execFile only, with an argv from the
@@ -2564,6 +2616,14 @@ const IMPORT_FACETS = [
     files: [LAUNCHER_FILES],
     ignores: TEST_FILES,
     patterns: launcherPatterns(),
+  },
+  {
+    // ...and the fetcher its own folder only, with the two modules that open a connection.
+    only: ['apps/player-supervisor'],
+    group: 'supervisor',
+    files: [FETCHER_FILES],
+    ignores: TEST_FILES,
+    patterns: fetcherPatterns(),
   },
   {
     // The updater's GET (step 15) takes any URL and any header: only the pointer (the API's update

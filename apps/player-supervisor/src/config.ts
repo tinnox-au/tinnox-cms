@@ -22,6 +22,12 @@ export interface SupervisorConfig {
    */
   readonly restartBrowserCommand: RestartCommand | null;
   readonly restartDeviceCommand: RestartCommand | null;
+  /**
+   * The Unix socket of the image's fetcher (src/fetcher/), through which every request of the
+   * updater then goes; null on an image without one, where the supervisor asks the network
+   * itself (docs/linux-player-update-design.md, section 15).
+   */
+  readonly fetcherSocket: string | null;
 }
 
 /** An absolute program and its arguments, run with no shell. */
@@ -93,6 +99,7 @@ const EnvSchema = z
     TINNOX_SUPERVISOR_LOG_DIR: absoluteDir.optional(),
     TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND: restartCommand.optional(),
     TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND: restartCommand.optional(),
+    TINNOX_SUPERVISOR_FETCHER_SOCKET: absoluteDir.optional(),
   })
   // The ladder restarts the browser first: with only the device command, three browser restarts
   // that never ran would be counted and the device restarted at the fourth silence.
@@ -120,6 +127,7 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): S
     TINNOX_SUPERVISOR_LOG_DIR: env['TINNOX_SUPERVISOR_LOG_DIR'],
     TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND: env['TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND'],
     TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND: env['TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND'],
+    TINNOX_SUPERVISOR_FETCHER_SOCKET: env['TINNOX_SUPERVISOR_FETCHER_SOCKET'],
   });
   if (!parsed.success) {
     const problems = parsed.error.issues.map(
@@ -138,5 +146,6 @@ export function loadConfig(env: Readonly<Record<string, string | undefined>>): S
       data.TINNOX_SUPERVISOR_LOG_DIR ?? join(data.TINNOX_SUPERVISOR_DATA_DIR, DEFAULT_LOG_DIR_NAME),
     restartBrowserCommand: data.TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND ?? null,
     restartDeviceCommand: data.TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND ?? null,
+    fetcherSocket: data.TINNOX_SUPERVISOR_FETCHER_SOCKET ?? null,
   };
 }

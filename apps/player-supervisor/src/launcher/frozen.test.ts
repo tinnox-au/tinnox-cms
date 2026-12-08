@@ -1,9 +1,11 @@
-// The pin on the frozen files (docs/linux-player-update-design.md, sections 11 and 13): the
-// launcher and the six modules of src/update/ it imports go into the device image and can never be
-// fixed without a visit. A later change to the supervisor's copy of them would leave launchers in
-// the field running the old one, with readers of the selection that disagree. So each file's
-// SHA-256 is pinned here; a change fails this test until the pin is updated in the same change,
-// with the decision it needs. The pin is on the source bytes, comments included.
+// The pin on the frozen files (docs/linux-player-update-design.md, sections 11, 13 and 15): the
+// launcher, the six modules of src/update/ it imports and the fetcher go into the device image and
+// can never be fixed without a visit. A later change to the supervisor's copy of them would leave
+// launchers in the field running the old one, with readers of the selection that disagree, and a
+// change to the fetcher's request or answer would leave releases asking a fetcher that does not
+// understand them. So each file's SHA-256 is pinned here; a change fails this test until the pin
+// is updated in the same change, with the decision it needs. The pin is on the source bytes,
+// comments included.
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
@@ -11,8 +13,15 @@ import { describe, expect, it } from 'vitest';
 // Hash first, then the file: a hash beside a name with "key" in it reads to the secret scan as
 // a key assignment.
 const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
+  ['8001c53bd722b0c977331036a593e6da4999b4a0a07b3883e89fa0983eb84022', 'fetcher/config.ts'],
+  ['b1b374faab526d2b5ddc16b4c8673e1ecadf397a8d0afd6431229dcefc644963', 'fetcher/main.ts'],
+  ['eb18044a53f188adb3d0059a72268519c335ce919a04b2709788de943bc1630e', 'fetcher/relay.ts'],
   ['240c176256d2e7b9bf0f86b412a606abd7b53e22106079663d7752cda738d2e4', 'launcher/child.ts'],
-  ['88fa781736dc5933448c1f89efa61abe4eb505c24a6667d6a0f324c68486fc77', 'launcher/config.ts'],
+  // Changed with the fetcher (board card CMS-63): the launcher passes one more setting of its unit
+  // on, TINNOX_SUPERVISOR_FETCHER_SOCKET. No file's format and no decision of the launcher's
+  // changed, so LAUNCHER_PROTOCOL stays 1; a launcher on a pilot image does not pass the setting
+  // on, and no pilot image sets it.
+  ['7671b243578d2c34b0db0cf8ab4034f46d160a0629f968da98bf6b8029faf618', 'launcher/config.ts'],
   ['409a1731fab71f318524a3ab49a7b5cdb2216fc8cabf1e3921ea0abdfbca2705', 'launcher/disk.ts'],
   ['bd598ec98ebdb0d41e9e902fe46a76d268c9e4bb237f94dcc3829ff5623d9558', 'launcher/facts.ts'],
   ['70eb0b459f6c0f23c852e4de1aab8dc16be51feb1fbb8dfdda8c3c68e787ae84', 'launcher/launcher.ts'],
@@ -30,7 +39,7 @@ const PINNED: Readonly<Record<string, string>> = Object.fromEntries(
 );
 
 const MESSAGE =
-  'This file is frozen into the device image with the launcher. A change to it needs a decision on LAUNCHER_PROTOCOL (src/update/release.ts) and a new device image, since launchers in the field keep the old one: record both in the pull request, then update its hash in src/launcher/frozen.test.ts.';
+  'This file is frozen into the device image with the launcher and the fetcher. A change to it needs a new device image, since devices in the field keep the old one, and a decision: on LAUNCHER_PROTOCOL (src/update/release.ts) for the launcher and the modules of src/update/, on FETCHER_PROTOCOL (src/fetcher/relay.ts) for the fetcher, whose request and answer every installed release relies on. Record both in the pull request, then update its hash in src/launcher/frozen.test.ts.';
 
 const sha256 = async (path: string): Promise<string> =>
   createHash('sha256')
@@ -45,12 +54,15 @@ async function frozenUpdateModules(): Promise<string[]> {
   return [...list.matchAll(/'([a-z-]+)'/g)].map((match) => `update/${match[1]}.ts`);
 }
 
-/** Every file of src/launcher/ that is not a test or test support: all of it runs on the device. */
-async function launcherFiles(): Promise<string[]> {
-  const names = await readdir(new URL('.', import.meta.url));
+/**
+ * Every file of src/launcher/ or src/fetcher/ that is not a test or test support: all of it runs
+ * on the device.
+ */
+async function programFiles(folder: 'launcher' | 'fetcher'): Promise<string[]> {
+  const names = await readdir(new URL(`../${folder}/`, import.meta.url));
   return names
     .filter((name) => name.endsWith('.ts') && !/\.(test|test-support)\.ts$/.test(name))
-    .map((name) => `launcher/${name}`);
+    .map((name) => `${folder}/${name}`);
 }
 
 describe('[B19.3] the frozen files', () => {
@@ -58,11 +70,15 @@ describe('[B19.3] the frozen files', () => {
     expect(await sha256(path), `${path}: ${MESSAGE}`).toBe(PINNED[path]);
   });
 
-  it('are every file of the launcher and every frozen module of src/update/, and no other', async () => {
-    // A new file in src/launcher/ passes the lint rule on the launcher's imports (its own
-    // folder), and a new name in FROZEN_UPDATE_MODULES may be imported by the launcher: either
-    // goes into the image, so either must be pinned.
-    const frozen = [...(await launcherFiles()), ...(await frozenUpdateModules())];
+  it('are every file of the launcher and of the fetcher and every frozen module of src/update/, and no other', async () => {
+    // A new file in src/launcher/ or src/fetcher/ passes the lint rule on that program's imports
+    // (its own folder), and a new name in FROZEN_UPDATE_MODULES may be imported by the launcher:
+    // each goes into the image, so each must be pinned.
+    const frozen = [
+      ...(await programFiles('launcher')),
+      ...(await programFiles('fetcher')),
+      ...(await frozenUpdateModules()),
+    ];
     expect(Object.keys(PINNED).sort()).toEqual(frozen.sort());
   });
 });

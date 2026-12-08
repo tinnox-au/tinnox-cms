@@ -22,6 +22,16 @@ describe('the loopback constants', () => {
 });
 
 describe('loadConfig', () => {
+  it("takes the socket of the image's fetcher as an absolute path, and refuses any other form", () => {
+    expect(
+      loadConfig({ ...DIRS, TINNOX_SUPERVISOR_FETCHER_SOCKET: '/run/tinnox-fetcher/fetcher.sock' })
+        .fetcherSocket,
+    ).toBe('/run/tinnox-fetcher/fetcher.sock');
+    expect(() => loadConfig({ ...DIRS, TINNOX_SUPERVISOR_FETCHER_SOCKET: 'fetcher.sock' })).toThrow(
+      /TINNOX_SUPERVISOR_FETCHER_SOCKET must be an absolute path/,
+    );
+  });
+
   it('listens on the loopback address and the default port unless told another port', () => {
     expect(loadConfig(DIRS)).toEqual({
       host: '127.0.0.1',
@@ -32,6 +42,7 @@ describe('loadConfig', () => {
       logDir: '/data/supervisor/log',
       restartBrowserCommand: null,
       restartDeviceCommand: null,
+      fetcherSocket: null,
     });
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_PORT: '8080' }).port).toBe(8080);
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_HOST: '127.0.0.1' }).host).toBe('127.0.0.1');

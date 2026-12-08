@@ -14,12 +14,22 @@
 // - Nothing here adds a header of its own beyond those: the caller names the token, and only
 //   pointer.ts does, for the API origin.
 //
+// On an image with a fetcher (docs/linux-player-update-design.md, section 15) the supervisor's unit
+// drops every packet that is not loopback, and the same GET goes through the fetcher's Unix socket
+// instead (routeThroughFetcher, called once by main.ts with the unit's
+// TINNOX_SUPERVISOR_FETCHER_SOCKET). The fetcher asks only the image's API origin and file host,
+// follows nothing and hands every status back, so the rules above are still applied here, to its
+// answer. The choice is this module's, not a caller's: once set, no request of the supervisor
+// can leave any other way. A request the fetcher did not pass on is the failure `fetcher`, with
+// its reason as the cause (FETCHER_DESTINATION: an address the image does not name).
+//
 // A failure is a code (HttpFailure), never a URL or a message from the network stack, so it can
 // be logged as it is. A request that never got an answer also carries the network stack's own
 // short code when it gives one (`cause`: ENOTFOUND, ECONNREFUSED, CERT_HAS_EXPIRED, ...), so the
 // log tells a name that does not resolve from a certificate the device does not trust from a
 // refused connection. Only a code of capital letters, digits and `_` is taken: never a message, a
 // host name or an address.
+import { request } from 'node:http';
 import type { UpdateClock } from './clock.ts';
 import { fileBaseOf } from './release-config.ts';
 
@@ -45,12 +55,17 @@ export type HttpFailureCode =
   | 'redirect'
   /** A compressed body. */
   | 'encoding'
+  /** The image's fetcher did not pass the request on; the cause says why (FETCHER_...). */
+  | 'fetcher'
   /** The caller stopped the request. */
   | 'aborted';
 
 export class HttpFailure extends Error {
   readonly code: HttpFailureCode;
-  /** The network stack's own code for a `network` failure, when it gave one; else null. */
+  /**
+   * The network stack's own code for a `network` failure, when it gave one, or the fetcher's
+   * reason for a `fetcher` one; else null.
+   */
   readonly causeCode: string | null;
   constructor(code: HttpFailureCode, causeCode: string | null = null) {
     super(code);
@@ -114,6 +129,123 @@ export function urlUnder(base: string, segments: readonly string[]): URL {
   if (!url.href.startsWith(`${base}/`)) throw new Error('outside the base');
   return url;
 }
+
+// ---------------------------------------------------------------------------------------------
+// The two ways out: this process's own fetch, or the image's fetcher.
+
+/** What either way gives: the host's status and headers, and its body as it arrives. */
+interface Opened {
+  readonly status: number;
+  readonly headers: Headers;
+  /** Null when the answer has no body. */
+  readonly chunks: AsyncIterable<Uint8Array> | null;
+}
+
+async function openDirect(
+  url: URL,
+  headers: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<Opened> {
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: { ...headers, 'accept-encoding': 'identity' },
+    redirect: 'manual',
+    signal,
+  });
+  const stream = response.body;
+  if (stream === null) return { status: response.status, headers: response.headers, chunks: null };
+  const reader = stream.getReader();
+  async function* chunks(): AsyncGenerator<Uint8Array> {
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) return;
+      yield next.value;
+    }
+  }
+  return { status: response.status, headers: response.headers, chunks: chunks() };
+}
+
+/** The fetcher's protocol, version 1 (src/fetcher/relay.ts): fixed for the life of an image. */
+const FETCHER_GET_PATH = '/v1/get';
+const FETCHER_URL_HEADER = 'tinnox-fetch-url';
+const FETCHER_STATUS_HEADER = 'tinnox-fetcher-status';
+const FETCHER_FAILURE_HEADER = 'tinnox-fetcher-failure';
+const FETCHER_CAUSE_HEADER = 'tinnox-fetcher-cause';
+const FETCHER_STATUS = /^[1-9][0-9]{2}$/;
+const FETCHER_REASON = /^[a-z_]{1,32}$/;
+
+/** The failure for an answer of the fetcher's own: the host's trouble as it would read directly. */
+function fetcherFailure(reason: string | undefined, cause: string | undefined): HttpFailure {
+  const code = cause !== undefined && CAUSE_CODE.test(cause) ? cause : null;
+  if (reason === 'network') return new HttpFailure('network', code);
+  if (reason === 'stall') return new HttpFailure('stall');
+  return new HttpFailure(
+    'fetcher',
+    reason !== undefined && FETCHER_REASON.test(reason) ? `FETCHER_${reason.toUpperCase()}` : null,
+  );
+}
+
+function openThroughFetcher(
+  socketPath: string,
+  url: URL,
+  headers: Readonly<Record<string, string>>,
+  signal: AbortSignal,
+): Promise<Opened> {
+  return new Promise((resolve, reject) => {
+    const req = request(
+      {
+        socketPath,
+        path: FETCHER_GET_PATH,
+        method: 'GET',
+        // One connection for one request: nothing is kept open between two.
+        agent: false,
+        headers: { ...headers, [FETCHER_URL_HEADER]: url.href },
+        signal,
+      },
+      (res) => {
+        const one = (name: string): string | undefined => {
+          const value = res.headers[name];
+          return typeof value === 'string' ? value : undefined;
+        };
+        const status = one(FETCHER_STATUS_HEADER);
+        if (res.statusCode !== 200 || status === undefined || !FETCHER_STATUS.test(status)) {
+          res.destroy();
+          reject(fetcherFailure(one(FETCHER_FAILURE_HEADER), one(FETCHER_CAUSE_HEADER)));
+          return;
+        }
+        const passed = new Headers();
+        for (const [name, value] of Object.entries(res.headers)) {
+          if (value === undefined || name.startsWith('tinnox-fetcher') || name === 'connection') {
+            continue;
+          }
+          for (const item of Array.isArray(value) ? value : [value]) {
+            try {
+              passed.append(name, item);
+            } catch {
+              // A header that fetch's own Headers would not hold is left out, as fetch leaves it.
+            }
+          }
+        }
+        resolve({ status: Number(status), headers: passed, chunks: res });
+      },
+    );
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+let fetcherSocket: string | null = null;
+
+/**
+ * From now on every request goes through the fetcher at `socketPath`; null puts fetch back (a
+ * test's own clean-up). Called once, by main.ts, before anything asks.
+ */
+export function routeThroughFetcher(socketPath: string | null): void {
+  fetcherSocket = socketPath;
+}
+
+/** The fetcher's socket when requests go through it, else null. */
+export const fetcherRoute = (): string | null => fetcherSocket;
 
 export interface GetOptions {
   readonly clock: UpdateClock;
@@ -181,46 +313,46 @@ export async function httpGet(url: URL, options: GetOptions): Promise<HttpAnswer
   };
 
   arm();
-  let response: Response;
+  let opened: Opened;
   try {
-    response = await fetch(url, {
-      method: 'GET',
-      headers: { ...options.headers, 'accept-encoding': 'identity' },
-      redirect: 'manual',
-      signal: controller.signal,
-    });
+    opened =
+      fetcherSocket === null
+        ? await openDirect(url, options.headers ?? {}, controller.signal)
+        : await openThroughFetcher(fetcherSocket, url, options.headers ?? {}, controller.signal);
   } catch (error) {
     finish();
-    throw failure(error);
+    // The fetcher's own word stands, unless this request was ended from here first.
+    const ended = failure(error);
+    throw error instanceof HttpFailure && ended.code === 'network' ? error : ended;
   }
-  if (response.status >= 300 && response.status < 400) {
+  if (opened.status >= 300 && opened.status < 400) {
     discard();
     throw new HttpFailure('redirect');
   }
-  const encoding = response.headers.get('content-encoding');
+  const encoding = opened.headers.get('content-encoding');
   if (encoding !== null && encoding.trim().toLowerCase() !== 'identity') {
     discard();
     throw new HttpFailure('encoding');
   }
   arm();
-  const stream = response.body;
+  const { chunks } = opened;
 
   async function* body(): AsyncGenerator<Uint8Array> {
-    if (stream === null) {
+    if (chunks === null) {
       finish();
       return;
     }
-    const reader = stream.getReader();
+    const reader = chunks[Symbol.asyncIterator]();
     let ended = false;
     try {
       for (;;) {
-        let next: Awaited<ReturnType<typeof reader.read>>;
+        let next: IteratorResult<Uint8Array>;
         try {
-          next = await reader.read();
+          next = await reader.next();
         } catch (error) {
           throw failure(error);
         }
-        if (next.done) {
+        if (next.done === true) {
           ended = true;
           return;
         }
@@ -234,7 +366,7 @@ export async function httpGet(url: URL, options: GetOptions): Promise<HttpAnswer
     }
   }
 
-  return { status: response.status, headers: response.headers, body: body(), discard };
+  return { status: opened.status, headers: opened.headers, body: body(), discard };
 }
 
 /** The whole body, or null when it is longer than `maxBytes` (the request is then ended). */

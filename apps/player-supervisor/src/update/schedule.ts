@@ -498,6 +498,8 @@ export class UpdateSchedule {
   #nextCheck = 0;
   #running = false;
   #stopped = false;
+  /** A release was staged while a wake or a replan was deciding: it decides once more. */
+  #staged = false;
   #window: WindowRead | null = null;
   #state: ScheduleStatus['state'] = 'not_checked';
 
@@ -534,17 +536,33 @@ export class UpdateSchedule {
   }
 
   /**
-   * Places the next check again: a download has finished and a release now waits. Never rejects:
-   * its caller is an event of the downloader, with nobody to catch.
+   * A download has finished and a release now waits (also one that was found already staged, just
+   * after a check): the switch is decided now, on what the last check brought, and the next check
+   * placed again. The switch comes at the first moment its conditions hold (design section 8), so
+   * a release staged inside the window does not wait for the next check there. No new pointer is
+   * asked for: an answer older than POINTER_FRESH_MS holds the switch (`pointer_stale`), and the
+   * wake placed here asks. While a wake is deciding, it is told to decide once more. Never
+   * rejects: its caller is an event of the downloader, with nobody to catch.
    */
   async replan(): Promise<void> {
-    if (this.#stopped || this.#running) return;
+    if (this.#stopped) return;
+    if (this.#running) {
+      this.#staged = true;
+      return;
+    }
+    this.#running = true;
     try {
-      this.#window = await readWindow(this.#parts.updateDir);
-      this.#plan();
+      if (await this.#decide()) {
+        // The check that was armed is not needed any more.
+        this.stop();
+        return;
+      }
     } catch (error) {
       this.#failed(error);
+    } finally {
+      this.#running = false;
     }
+    this.#place();
   }
 
   #arm(at: number): void {
@@ -604,7 +622,7 @@ export class UpdateSchedule {
         });
       }
       if (this.#stopped) return;
-      if (await this.#trySwitch()) {
+      if (await this.#decide()) {
         this.#stopped = true;
         return;
       }
@@ -614,6 +632,11 @@ export class UpdateSchedule {
     } finally {
       this.#running = false;
     }
+    this.#place();
+  }
+
+  /** Places the next wake, unless the schedule has stopped. */
+  #place(): void {
     if (this.#stopped) return;
     try {
       this.#plan();
@@ -624,6 +647,19 @@ export class UpdateSchedule {
       this.#failed(error);
       this.#arm(this.#nextCheck);
     }
+  }
+
+  /**
+   * Decides the switch, and once more for each release staged while it was deciding: the facts
+   * are read early in a decision, and a release staged a moment later would otherwise wait for
+   * the next check. True when the request is written and the process is on its way out.
+   */
+  async #decide(): Promise<boolean> {
+    do {
+      this.#staged = false;
+      if (await this.#trySwitch()) return true;
+    } while (this.#staged && !this.#stopped);
+    return false;
   }
 
   /** True when the request is written and the process is on its way out. */

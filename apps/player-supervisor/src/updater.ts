@@ -37,7 +37,7 @@ import {
   type RestartAction,
 } from './watchdog.ts';
 import { readTrialBaseline, type TrialBaseline } from './update/baseline.ts';
-import { systemClock } from './update/clock.ts';
+import { systemClock, type UpdateClock } from './update/clock.ts';
 import { Downloader, RUNNING_STATE } from './update/download.ts';
 import { TRIAL_LIMITS } from './update/keyset.ts';
 import { writeVerdict } from './update/notes.ts';
@@ -499,6 +499,13 @@ export interface UpdatesParts {
   /** Ends the process once step S1 has closed the store. */
   readonly exit: () => void;
   readonly record: Recorder;
+  /** For the tests: a clock they move, in place of the process's. */
+  readonly clock?: UpdateClock;
+  /**
+   * For the tests: their fake API's origin. On a device the API origin is the environment itself,
+   * which is also the name releases are signed for.
+   */
+  readonly apiOrigin?: string;
 }
 
 export interface RunningUpdates {
@@ -514,7 +521,7 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
   let pointerTime: TrustedTime | null = null;
   const downloader = new Downloader({
     fileBase: parts.fileBase,
-    apiOrigin: settings.environment,
+    apiOrigin: parts.apiOrigin ?? settings.environment,
     product: settings.product,
     environment: settings.environment,
     trustDir: settings.trustDir,
@@ -523,8 +530,10 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
     running: { key: settings.release, state: RUNNING_STATE },
     keepFreeBytes: keepFreeBytesOf(parts.mediaReserveBytes),
     record,
-    // A release now waits: the schedule places its wake at the window's opening. replan never
-    // rejects (schedule.ts).
+    ...(parts.clock === undefined ? {} : { clock: parts.clock }),
+    // A release now waits, also one found already staged a moment after the check that named it:
+    // the schedule decides the switch at once, and otherwise places its wake at the window's
+    // opening. replan never rejects (schedule.ts).
     onOutcome: ({ outcome }) => {
       if (outcome.kind === 'staged') void schedule?.replan();
     },

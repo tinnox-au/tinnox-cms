@@ -518,6 +518,8 @@ describe('UpdateSchedule', () => {
     /** Whether a check gets a pointer answer from the API; true by default. */
     readonly pointer?: boolean;
     readonly times?: ScheduleTimes;
+    /** Called at each read of the facts, after the read is counted. */
+    readonly onFactsRead?: () => void;
   }
 
   function make(options: Options = {}) {
@@ -536,6 +538,7 @@ describe('UpdateSchedule', () => {
       facts: () => {
         factsReads += 1;
         if (factsReads === failFactsAt) throw new RangeError('the facts failed');
+        options.onFactsRead?.();
         return facts;
       },
       requestTrial: async (release) => {
@@ -714,6 +717,61 @@ describe('UpdateSchedule', () => {
     clock = 10 * MINUTE; // 23:10: the download finished
     await schedule.replan();
     expect(manual.armedAt()).toBe(30 * MINUTE + OPENING_MARGIN_MS);
+  });
+
+  it('a release staged inside the window is switched to at once, not at the next check there', async () => {
+    // Seen on the bench Pi on 7 December 2026: a supervisor that starts with a release already
+    // downloaded finds it staged a moment after its first check has decided `nothing_waiting`.
+    await writeFile(join(dir, WINDOW_FILE), '{"version":1,"start":"22:00","end":"01:00"}');
+    const { schedule, manual, captured, checks, requested, fire } = make();
+    schedule.start();
+    await fire(); // 23:02, inside the window: the check has its pointer, and nothing waits yet
+    expect(held(captured)).toEqual(['nothing_waiting']);
+    facts = { ...facts, waiting: R13 };
+    await schedule.replan();
+    expect(requested).toEqual([
+      { release: R13, attempt: { kind: 'at', at: API_AT_ZERO + FIRST_CHECK_MS } },
+    ]);
+    // No second check was needed, and nothing is left armed: the process is on its way out.
+    expect(checks).toEqual([FIRST_CHECK_MS]);
+    expect(manual.armedAt()).toBeNull();
+  });
+
+  it('a release staged while the check is still deciding is seen by that same wake', async () => {
+    await writeFile(join(dir, WINDOW_FILE), '{"version":1,"start":"22:00","end":"01:00"}');
+    // The decision reads the facts, then the last attempt from the disk: the release is staged
+    // in between, as a download that ends at that moment would stage it and tell the schedule.
+    let staged = false;
+    const { schedule, captured, requested, fire } = make({
+      onFactsRead: () => {
+        if (staged) return;
+        staged = true;
+        queueMicrotask(() => {
+          facts = { ...facts, waiting: R13 };
+          void schedule.replan();
+        });
+      },
+    });
+    schedule.start();
+    await fire();
+    expect(requested.map((request) => request.release)).toEqual([R13]);
+    expect(held(captured)).toEqual(['nothing_waiting']);
+  });
+
+  it('a release staged with a pointer answer that is no longer fresh waits for the next check', async () => {
+    await writeFile(join(dir, WINDOW_FILE), '{"version":1,"start":"22:00","end":"03:00"}');
+    const { schedule, manual, captured, requested, fire } = make();
+    schedule.start();
+    await fire();
+    facts = { ...facts, waiting: R13 };
+    clock = FIRST_CHECK_MS + POINTER_FRESH_MS + 1; // a download that took longer than 15 minutes
+    await schedule.replan();
+    expect(requested).toEqual([]);
+    expect(held(captured)).toEqual(['nothing_waiting', 'pointer_stale']);
+    // The check that asks for a new pointer is placed, inside the window.
+    expect(manual.armedAt()).toBe(clock + WINDOW_CHECK_MS);
+    await fire();
+    expect(requested).toHaveLength(1);
   });
 
   it('a wake that cannot be placed is logged, and the regular check still comes', async () => {

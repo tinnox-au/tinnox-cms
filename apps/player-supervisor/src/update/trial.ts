@@ -28,8 +28,9 @@
 //      whole file: a release signed again for a key rotation (design 3.2) has another line 1 and
 //      the same manifest, and is the same release.
 // At the end of the window, with rules 1 and 2: an API answer and a definite answer from the file
-// host that it does not hold this release (another manifest, or a 404 or 410) is `failed`
-// (`file_host`). Anything else short of rule 3 is `inconclusive` (the network dropped, the file
+// host that it does not hold this release (another manifest, or a 404 or 410), or the image's
+// fetcher saying that it asks another file host than this release's (design section 15), is
+// `failed` (`file_host`). Anything else short of rule 3 is `inconclusive` (the network dropped, the file
 // host is down, overloaded or refuses every request with 403: a deferral, the old release runs
 // on). Rule 1 or 2 missing: `failed`. So is a browser restart that failed.
 //
@@ -78,7 +79,7 @@ import type { StateCopy } from '../file-state-store.ts';
 import type { Log } from '../log.ts';
 import type { TrialBaseline } from './baseline.ts';
 import { systemClock, type UpdateClock } from './clock.ts';
-import { deadlineFor, httpGet, readBody, urlUnder } from './http.ts';
+import { deadlineFor, httpGet, HttpFailure, readBody, urlUnder } from './http.ts';
 import type { PointerResult } from './pointer.ts';
 import {
   errorCode,
@@ -269,7 +270,11 @@ const isFinal = (result: PointerResult, row: Row): boolean =>
   ((result.kind === 'refused' || noToken(result)) && row === 'revoked');
 
 /** The file host's answers that it does not hold this release: rule 3 fails on them. */
-const DEFINITE_FILE_HOST: ReadonlySet<FileHostCheck> = new Set(['differs', 'missing']);
+const DEFINITE_FILE_HOST: ReadonlySet<FileHostCheck> = new Set([
+  'differs',
+  'missing',
+  'not_the_images',
+]);
 
 export class TrialJudge {
   readonly #parts: TrialJudgeParts;
@@ -570,7 +575,17 @@ export class TrialJudge {
  * release. A 403 is a status: a bucket policy or a CDN that refuses every object answers it for a
  * release it holds, and that would mark every release on trial that night bad for good.
  */
-export type FileHostCheck = 'verified' | 'differs' | 'missing' | 'status' | 'unreachable';
+export type FileHostCheck =
+  | 'verified'
+  | 'differs'
+  | 'missing'
+  /**
+   * The image's fetcher asks another file host than the one this release was built for (design
+   * section 15): the release could never fetch the one after it from this device.
+   */
+  | 'not_the_images'
+  | 'status'
+  | 'unreachable';
 
 /** The statuses that say the file host does not hold the file. */
 const MISSING_STATUSES: ReadonlySet<number> = new Set([404, 410]);
@@ -617,8 +632,12 @@ export async function verifyFileHost(parts: FileHostParts): Promise<FileHostChec
     if (own === null) return 'unreachable';
     const served = bytes === null ? null : manifestBytes(bytes);
     return served !== null && own.equals(served) ? 'verified' : 'differs';
-  } catch {
-    return 'unreachable';
+  } catch (error) {
+    // The fetcher's own word that the address is under neither of the image's two bases. Any
+    // other refusal of its (busy, a request it does not take) says nothing about the release.
+    return error instanceof HttpFailure && error.causeCode === 'FETCHER_DESTINATION'
+      ? 'not_the_images'
+      : 'unreachable';
   }
 }
 
