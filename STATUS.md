@@ -57,7 +57,6 @@ None.
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
 | CMS-16 | Playback report (stage C): what each screen played and when, from player reports | Michael 8 Dec | - | 8 Dec |
-| CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | Michael 8 Dec | - | 8 Dec |
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | - | 8 Dec |
 
 ## In review
@@ -68,6 +67,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 | CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
 | CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
 | CMS-70 | 6 Dec | Sign-in hardening from the tender matrix: SSO design note (TR-01.1), loopback sign-in addresses refused in production (TR-02.2, TR-02.3), identity tests TR-03.4 | #108 |
@@ -282,6 +282,9 @@ from: CMS-37
 
 **Notes**
 - 25 Nov: 25 Nov: the stage 0 image (pull request 42) runs the source on Node 24's type stripping: production dependencies only, no tsx. Left for this card: CI tests the API through tsx on Node 22, so before stage 1 CI tests the image as built or a compiled build replaces it.
+
+**Evidence**
+CI job 'Shipped API image' builds the API, release and worker images with Deploy's script and runs the live check on the running container; a break only it catches was shown. Deploy path not yet run.
 
 ### CMS-40
 from: CMS-32
