@@ -157,6 +157,11 @@ from: CMS-1
 - 7 Dec: Delegated calls, to review: e-mail times are in UTC; no e-mail on expiry.
 - 7 Dec: Michael accepted residual RES-119 explicitly ("Accept RES-119"); the register already records it under decision A of DEC-40.
 
+### CMS-16
+
+**Notes**
+- 8 Dec: Design note merged as PROPOSED (PR 123, docs/portal-v2/stage-c-playback-report.md). Waiting on Michael: decisions A to J of its section 12. No code until then.
+
 ### CMS-18
 from: CMS-3
 
