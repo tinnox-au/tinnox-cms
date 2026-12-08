@@ -126,6 +126,34 @@ jobs:
       # The vitest global setup rebuilds tinnox_test from db/migrations before the tests run.
       - run: npm run test:integration
 
+  # The API as it ships (CMS-39). The jobs above test the source on the Node of .nvmrc through
+  # vitest and tsx; Deploy ships an image in which Node 24 runs the same source with its own
+  # type stripping, production dependencies only, on arm64. This job builds the API, release and
+  # worker images with Deploy's own command (infra/deploy/build-image.sh), on arm64 like Deploy,
+  # migrates with the release image, starts the API and worker images with the server's options
+  # and runs the live check through them (scripts/image-check.sh). It fails when the image cannot
+  # start, cannot reach PostgreSQL, or fails a check. Deploy's guard requires it green on main
+  # (scripts/lib/deploy-guard.ts, REQUIRED_JOBS).
+  shipped-image:
+    name: Shipped API image (arm64 container, PostgreSQL, Keycloak, media worker)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      # For the development tools around the image: setup, seed, sample media, the live check.
+      - run: npm ci
+      - run: npm run setup -- --quiet
+      # The services the image needs, without the compose file's own worker build: the job
+      # builds and runs the worker image as Deploy builds it.
+      - run: docker compose --env-file .env -f infra/docker-compose.yml up -d --wait postgres keycloak mailpit
+      - run: scripts/image-check.sh
+
   secrets:
     name: Secret scan (gitleaks)
     runs-on: ubuntu-24.04

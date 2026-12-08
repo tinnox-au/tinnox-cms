@@ -26,6 +26,7 @@ export const REQUIRED_JOBS: readonly string[] = [
   'Lint, types, unit tests, build, audit',
   'Integration and security-boundary tests (PostgreSQL, API, media worker)',
   'Secret scan (gitleaks)',
+  'Shipped API image (arm64 container, PostgreSQL, Keycloak, media worker)',
 ];
 /** How far back along main's first-parent history a code commit is looked for. */
 export const MAX_COMMITS = 200;

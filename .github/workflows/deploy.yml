@@ -106,25 +106,25 @@ jobs:
       # One tag per commit, written once: the repositories refuse to move a tag. An image
       # that is already there is left alone, so a run can be started again after a
       # failure. The web image carries API_PUBLIC_ORIGIN: after changing that variable,
-      # release a new commit.
+      # release a new commit. infra/deploy/build-image.sh holds each image's Dockerfile, target
+      # and arguments; CI's shipped-image job builds the images it tests with the same script.
       - name: Build and push the images
         run: |
-          build() { # repository, then the arguments of docker build
+          build() { # repository, which is also the image's name in build-image.sh
             local repository=$1
-            shift
             local image="$REGISTRY/tinnox-cms/$repository:$GITHUB_SHA"
             if aws ecr describe-images --repository-name "tinnox-cms/$repository" \
               --image-ids "imageTag=$GITHUB_SHA" >/dev/null 2>&1; then
               echo "tinnox-cms/$repository:$GITHUB_SHA is already in the registry"
               return 0
             fi
-            docker build --pull --tag "$image" "$@" .
+            infra/deploy/build-image.sh "$repository" "$image"
             docker push --quiet "$image"
           }
-          build api --file apps/api/Dockerfile --target runtime
-          build release --file apps/api/Dockerfile --target release
-          build media-worker --file apps/media-worker/Dockerfile
-          build web --file infra/deploy/Dockerfile.web --build-arg "API_PUBLIC_ORIGIN=$API_PUBLIC_ORIGIN"
+          build api
+          build release
+          build media-worker
+          build web
 
       - name: Release on the server
         run: |
