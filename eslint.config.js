@@ -2642,6 +2642,23 @@ const IMPORT_FACETS = [
     ],
   },
   {
+    // The route through the image's fetcher is chosen once, by main.ts from the unit's setting:
+    // no other file may put the supervisor's own fetch back. (On a device the unit's packet
+    // filter is what keeps a request from leaving any other way; this keeps the code honest.)
+    only: ['apps/player-supervisor'],
+    group: 'supervisor-route',
+    files: ['apps/player-supervisor/src/**'],
+    ignores: [...TEST_FILES, 'apps/player-supervisor/src/main.ts'],
+    patterns: [
+      {
+        regex: '(^\\./|/update/)http\\.ts$',
+        importNames: ['routeThroughFetcher'],
+        message:
+          "routeThroughFetcher decides how every request of the updater leaves: only src/main.ts calls it, once, with the unit's TINNOX_SUPERVISOR_FETCHER_SOCKET.",
+      },
+    ],
+  },
+  {
     // The stager and the downloader write through FileOps only (FILE_OPS_ONLY above).
     only: ['apps/player-supervisor'],
     files: FILE_OPS_ONLY,

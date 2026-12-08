@@ -129,7 +129,7 @@ firewall: the supervisor's chain for another user|sed -i 's/meta skuid 942/meta 
 firewall: the fetcher's chain for another user|sed -i 's/meta skuid 943/meta skuid 1000/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 firewall: UDP to any port|sed -i 's/^\t\tudp dport 53 accept$/\t\tmeta l4proto udp accept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 firewall: the supervisor's user may send to port 443 again|sed -i 's/^\t\toif lo accept$/&\n\t\ttcp dport 443 accept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
-firewall: the fetcher may send on loopback|sed -i 's/^\t\tudp dport 53 accept$/\t\toif lo accept\n&/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the fetcher may send anything on loopback|sed -i 's/^\t\tudp dport 53 accept$/\t\toif lo accept\n&/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 unit: no packet filter|sed -i '/^IPAddressDeny=any$/d; /^IPAddressAllow=localhost$/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
 unit: a packet filter that drops nothing|sed -i '/^IPAddressDeny=any$/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
 unit: the packet filter lets every address through|sed -i 's|^IPAddressAllow=localhost$|IPAddressAllow=any|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
@@ -169,6 +169,12 @@ fetcher: it may bind a port|sed -i '/^SocketBindDeny=any$/d' $fs/usr/lib/systemd
 fetcher: a path it may write|sed -i 's|^ProtectSystem=strict$|&\nReadWritePaths=/data|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
 fetcher: Restart=on-failure|sed -i 's/^Restart=always$/Restart=on-failure/' $fs/usr/lib/systemd/system/tinnox-fetcher.service
 fetcher: a line with spaces around the =|sed -i 's|^ProtectSystem=strict$|&\nProtectSystem = no|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a file of the supervisor's bound over its program|sed -i 's|^ProtectSystem=strict$|&\nBindReadOnlyPaths=/data/update/f.mjs:/opt/tinnox/fetcher/fetcher.mjs|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: another root directory|sed -i 's|^ProtectSystem=strict$|&\nRootDirectory=/data/update/root|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a condition that runs a command as root|sed -i 's|^ExecStart=.*|ExecCondition=+/data/update/run\n&|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a working directory on /data|sed -i 's|^ExecStart=.*|&\nWorkingDirectory=/data/update|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: the browser's unit in its group by number|printf '[Service]\nSupplementaryGroups=943\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/60-fetcher.conf
+fetcher: the compositor's unit run as its group by number|printf '[Service]\nGroup=943\n' > $fs/usr/lib/systemd/system/tinnox-compositor.service.d/60-fetcher.conf
 fetcher: a drop-in for it|mkdir -p $fs/etc/systemd/system/tinnox-fetcher.service.d && printf '[Service]\nUser=root\n' > $fs/etc/systemd/system/tinnox-fetcher.service.d/90-root.conf
 fetcher: a second unit file for it in /etc|cp $fs/usr/lib/systemd/system/tinnox-fetcher.service $fs/etc/systemd/system/tinnox-fetcher.service
 fetcher: the kiosk user in its group|sed -i 's/^tinnox-fetcher:x:943:$/&kiosk/' $fs/etc/group && grep -q '^tinnox-fetcher:x:943:kiosk$' $fs/etc/group

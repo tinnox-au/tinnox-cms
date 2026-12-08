@@ -266,7 +266,10 @@ for variant in $variants; do
     fetcher_lines=$((fetcher_lines + 1))
     expect "$variant" "tinnox-fetcher.service: $(printf '%s\n' "$line" | sed -e "s|@TINNOX_API_ORIGIN@|$api|" -e "s|@TINNOX_FILE_BASE@|${TINNOX_FILE_HOST%/}|")"
   done < "$here/recipe/layer/tinnox-supervisor.d/reviewed-fetcher-unit.lines"
-  [ "$fetcher_lines" -ge 21 ] || fail "reviewed-fetcher-unit.lines holds $fetcher_lines lines; the reviewed unit has 21"
+  [ "$fetcher_lines" -ge 42 ] || fail "reviewed-fetcher-unit.lines holds $fetcher_lines lines; the reviewed unit has 42"
+  # And nothing beside them: every setting of the fetcher's unit is a reviewed line.
+  [ "$(grep -c '^tinnox-fetcher\.service: ' "$here/out/$variant/inspection.txt")" = "$fetcher_lines" ] ||
+    fail "the $variant image's fetcher unit has a setting that is not one of its reviewed lines"
   [ "$(grep -c '^tinnox-fetcher\.service: Environment=' "$here/out/$variant/inspection.txt")" = 3 ] ||
     fail "the $variant image's fetcher unit has other settings than its three"
   ! grep -Eq '^tinnox-fetcher\.service: (EnvironmentFile=|PassEnvironment=|UnsetEnvironment=|PrivateNetwork=|IP(Address|Ingress|Egress)[A-Za-z]*=|ReadWritePaths=|SupplementaryGroups=|ExecStartPre=|ExecStartPost=)' \
@@ -347,7 +350,7 @@ for variant in $variants; do
     '  icmp type echo-request accept' \
     '  meta skuid 942 jump supervisor_out' '  meta skuid 943 jump fetcher_out' '  counter drop' \
     'firewall out for tinnox-supervisor (uid 942): loopback only; the rest dropped and counted' \
-    'firewall out for tinnox-fetcher (uid 943): port 53, TCP 443 and the API port 443; the rest dropped and counted, loopback too' \
+    "firewall out for tinnox-fetcher (uid 943): port 53, TCP 443 and the API port 443; the rest dropped and counted, the supervisor's port too" \
     '  meta nfproto ipv4 udp sport 67 udp dport 68 accept' \
     'policy ComponentUpdatesEnabled: false' 'policy SafeBrowsingProtectionLevel: 0' \
     'policy NetworkPredictionOptions: 2' 'policy DnsOverHttpsMode: "off"' 'policy BackgroundModeEnabled: false'

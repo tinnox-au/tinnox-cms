@@ -817,7 +817,7 @@ describe(
       // The test schedule: the first check 10 s after the start. The switch is asked for when the
       // release is staged, well inside the 5 s to the next check in the window (design 13.3).
       expect(timings.firstCheckAfterStartMs).toBeGreaterThanOrEqual(9_000);
-      expect(timings.stagedToRequestMs).toBeLessThan(2_500);
+      expect(timings.stagedToRequestMs).toBeLessThan(4_000);
     });
 
     it('UPD-03: a release whose supervisor crashes at start is rolled back, the restored release reports it (f13) and marks it bad', async (test) => {

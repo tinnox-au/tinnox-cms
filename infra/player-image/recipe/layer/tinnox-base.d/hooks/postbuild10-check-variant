@@ -483,7 +483,7 @@ if on tinnox_hardening_firewall; then
    # Its rule lines are exactly these (README.md 16.5), comments and blank lines aside; on the test
    # build the one added file holds exactly SSH and mDNS, on the field build there is none. The
    # supervisor's user sends only on loopback; the fetcher's user only to port 53 and to TCP 443
-   # or the API origin's port, and not on loopback (16.5, 19.11).
+   # or the API origin's port, on any interface, so never to the supervisor's port (16.5, 19.11).
    api_port=$(sed -n 's|^https://[^/:]*:\([0-9][0-9]*\)$|\1|p' <<< "$IGconf_tinnox_api_origin")
    expected='flush ruleset
 define tinnox_api_port = '"${api_port:-443}"'

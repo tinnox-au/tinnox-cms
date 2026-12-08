@@ -367,7 +367,7 @@ else
 fi
 if printf "%s\n" "$fw" | grep -qx "meta skuid 943 jump fetcher_out" &&
   printf "%s\n" "$fw" | tr "\n" "|" | grep -qF "|chain fetcher_out {|udp dport 53 accept|tcp dport 53 accept|tcp dport 443 accept|tcp dport \$tinnox_api_port accept|counter drop|}|"; then
-  echo "firewall out for tinnox-fetcher (uid 943): port 53, TCP 443 and the API port ${fw_port:-none}; the rest dropped and counted, loopback too"
+  echo "firewall out for tinnox-fetcher (uid 943): port 53, TCP 443 and the API port ${fw_port:-none}; the rest dropped and counted, the supervisor's port too"
 else
   echo "firewall out for tinnox-fetcher (uid 943): not as reviewed"
 fi

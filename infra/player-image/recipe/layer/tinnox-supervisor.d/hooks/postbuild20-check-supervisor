@@ -216,6 +216,28 @@ smoke_run() {
       fail "the kiosk user can open the fetcher's socket (above)"
    chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --clear-groups /usr/bin/node "${tmp#"$fs"}/fetcher-smoke.mjs" "$socket" shut ||
       fail "the supervisor's user can open the fetcher's socket without the fetcher's group (above)"
+   # The same program once more, with a host on loopback for its two addresses (plain http is taken
+   # there only), so that the built fetcher really relays on the image's Node: fetcher-smoke.mjs is
+   # that host, and asks through the socket (its header says what). The image's own fetcher above
+   # is never given an address it would ask.
+   local relay_port=17422 relay_socket=${tmp#"$fs"}/run/relay.sock relay_log=$tmp/relay.log relay_pid
+   (umask 0007 && exec chroot "$fs" setpriv --reuid="$fetcher_uid" --regid="$fetcher_gid" --clear-groups env -i \
+      PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin "TINNOX_FETCHER_SOCKET=$relay_socket" \
+      "TINNOX_FETCHER_API_ORIGIN=http://127.0.0.1:$relay_port" "TINNOX_FETCHER_FILE_BASE=http://127.0.0.1:$relay_port/releases" \
+      /usr/bin/node /opt/tinnox/fetcher/fetcher.mjs) >> "$relay_log" 2>&1 &
+   relay_pid=$!
+   for ((i = 0; i < 300; i++)); do
+      grep -q '"event":"fetcher_started"' "$relay_log" && break
+      kill -0 "$relay_pid" 2> /dev/null || break
+      sleep 0.1
+   done
+   if ! chroot "$fs" setpriv --reuid="$uid" --regid="$gid" --groups="$fetcher_gid" /usr/bin/node "${tmp#"$fs"}/fetcher-smoke.mjs" "$relay_socket" relays "$relay_port"; then
+      kill -KILL "$relay_pid" 2> /dev/null || true
+      cat "$relay_log" >&2
+      fail "the fetcher did not relay as reviewed on Node $version (above)"
+   fi
+   kill -TERM "$relay_pid"
+   wait "$relay_pid" || { cat "$relay_log" >&2; fail "the relaying fetcher did not stop cleanly on SIGTERM (above)"; }
    start_launcher 1
    # The supervisor of the factory release takes the socket from its unit: its updater asks the
    # fetcher, never the network.
@@ -248,7 +270,7 @@ smoke_run() {
    rm -rf -- "$tmp"
    if [[ -n $smoke_proc ]]; then umount "$fs/proc"; fi
    smoke_proc=''
-   echo "tinnox: the fetcher answered the supervisor's user and nobody else; the launcher started the factory release, which asks the fetcher, served every route family and kept its state across a restart on Node $version"
+   echo "tinnox: the fetcher answered the supervisor's user and nobody else, and relayed to a host on loopback; the launcher started the factory release, which asks the fetcher, served every route family and kept its state across a restart on Node $version"
 }
 
 # The users: system accounts with no password, no login shell, no home and no group but their own;
@@ -391,7 +413,15 @@ filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" 2>
 # nothing that takes settings from elsewhere, no packet filter (it is the one program that asks
 # the network, and a filter here would stop every update), no path of its own to write, and
 # nothing that widens who may open its socket.
-check_reviewed "$fetcher_unit" reviewed-fetcher-unit.lines 21
+check_reviewed "$fetcher_unit" reviewed-fetcher-unit.lines 42
+# And no setting beside them: the unit's settings are exactly the reviewed lines, so that a line
+# nobody reviewed (a path bound over the fetcher's program, a root directory, a condition that runs
+# a command, a group) cannot ride along with the reviewed ones
+# (docs/reviews/2026-12-08-cms-63-fetcher/review-opus.md, finding 1).
+unreviewed=$(diff <(grep -E '^[A-Za-z]+=' "$fetcher_unit" | LC_ALL=C sort) \
+   <(grep -E '^[A-Za-z]+=' "${LAYER_DOTD:-$(dirname "$0")/..}/reviewed-fetcher-unit.lines" |
+      sed -e "s|@TINNOX_API_ORIGIN@|$origin|" -e "s|@TINNOX_FILE_BASE@|$file_base|" | LC_ALL=C sort) | grep '^[<>]' | tr '\n' ' ' || true)
+[[ -z $unreviewed ]] || fail "tinnox-fetcher.service's settings are not exactly its reviewed lines: $unreviewed"
 [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service ]] || fail "tinnox-fetcher.service is not enabled"
 names=$(sed -n "s/^Environment=//p" "$fetcher_unit" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
 [[ $names == 'TINNOX_FETCHER_API_ORIGIN TINNOX_FETCHER_FILE_BASE TINNOX_FETCHER_SOCKET ' ]] ||
@@ -407,8 +437,9 @@ writes=$(grep -hE '^(ReadWritePaths|BindPaths|StateDirectory|CacheDirectory|Logs
 [[ -z $writes ]] || fail "tinnox-fetcher.service has a setting the reviewed unit does not: $writes"
 [[ $(grep -c '^ExecStart=' "$fetcher_unit") == 1 ]] || fail "tinnox-fetcher.service has more than one ExecStart="
 # Who may open the socket: the fetcher's group, which no user is in (above) and which only the
-# supervisor's unit joins. No other unit of the image names the group or the user.
-joined=$(grep -rlsE '^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=.*tinnox-fetcher' "$fs/etc/systemd" "$units" "$fs/usr/local/lib/systemd" 2> /dev/null |
+# supervisor's unit joins. No other unit of the image names the group or the user, by name or by
+# number.
+joined=$(grep -rlsE "^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=(.*[[:space:]])?(tinnox-fetcher|$fetcher_uid)([[:space:]]|\$)" "$fs/etc/systemd" "$units" "$fs/usr/local/lib/systemd" 2> /dev/null |
    grep -vxF -e "$unit" -e "$fetcher_unit" || true)
 [[ -z $joined ]] || fail "another unit runs as the fetcher's user or joins its group: ${joined//$fs/}"
 # Test limits nowhere systemd or a script could hand them to the launcher: units, drop-ins, the

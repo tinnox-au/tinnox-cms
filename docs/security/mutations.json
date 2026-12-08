@@ -3169,6 +3169,24 @@
       "digest": "3d2743b730c12145eae1ccd8c60408cc7f5909cffa6a92e836af4450adc9eeba"
     },
     {
+      "id": "fetcher-place-kept-after-connection-closes",
+      "change": "The relay no longer gives a request's place back when its connection closes: an answer that was never given the connection (a second request sent on it) keeps its place for as long as the process runs. The server's own one-request-per-connection limit (main.ts) is the second layer and is left",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.ts",
+          "find": "    req.socket.once('close', ended);\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the relay"
+        }
+      ],
+      "failedOn": "2026-12-08"
+    },
+    {
       "id": "http-takes-a-redirect-from-the-fetcher",
       "change": "The updater's GET takes a redirect status as an answer (the fetcher hands every status back and follows nothing; over the supervisor's own fetch, redirect: 'manual' is left)",
       "edits": [

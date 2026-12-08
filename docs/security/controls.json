@@ -1254,7 +1254,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2773",
+      "source": "eslint.config.js:2790",
       "controls": [
         "B4"
       ],
@@ -1747,7 +1747,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2659",
+      "source": "eslint.config.js:2676",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2423,7 +2423,7 @@
       "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-03 by step 11 of docs/linux-player-build-plan.md (section 7, finding R6-3, deferred to step 11 to be recorded); not accepted by anyone yet",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:436",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:467",
       "controls": [
         "B6"
       ],
@@ -2513,7 +2513,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:369",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:391",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2649,9 +2649,9 @@
       "findings": [
         "RES-120"
       ],
-      "reason": "What the fetcher of board card CMS-63 leaves (docs/linux-player-update-design.md 13.2 and 15.6). The fetcher's reach is held by its own code and its unit's two addresses, which the image build's guard checks; the firewall lets its user (uid 943) send to any host on port 53 and TCP 443 or the API origin's port, and fails open, so a fault in the fetcher that a taken-over supervisor could use through the socket would reach those hosts. A supervisor that was taken over still talks to the API as the device, whose token it holds (RES-104), and to the file host, and can keep the fetcher's eight places busy so that no update is fetched. The two addresses and the fetcher's protocol change only with a new image: a release built for another file host fails its trial on such an image. Nothing of the fetcher, its unit, the supervisor's packet filter or the firewall's two chains has run on a Raspberry Pi (infra/player-image/pi-checks.sh, check 7, is written and not run).",
+      "reason": "What the fetcher of board card CMS-63 leaves (docs/linux-player-update-design.md 13.2 and 15.6). The fetcher's reach is held by its own code and its unit's two addresses, which the image build's guard checks; the firewall lets its user (uid 943) send to any host on port 53 and TCP 443 or the API origin's port, and fails open, so a fault in the fetcher that a taken-over supervisor could use through the socket would reach those hosts. A supervisor that was taken over still talks to the API as the device, whose token it holds (RES-104), and to the file host, with no rate limit; can keep the fetcher's eight places busy while it runs; and still serves the page the kiosk browser runs, whose own requests neither the supervisor's packet filter nor the firewall limits, so through the browser it still reaches any host. The two addresses, the fetcher's protocol and the certificate store its requests are checked against change only with a new image: a release built for another file host fails its trial on such an image, and both hosts must stay on chains to roots the image holds. No test makes a request over TLS, so node:https with the image's certificate store is exercised by nothing but the device. Nothing of the fetcher, its unit, the supervisor's packet filter or the firewall's two chains has run on a Raspberry Pi (infra/player-image/pi-checks.sh, check 7, is written and not run).",
       "owner": "Michael",
-      "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse; nobody has accepted it",
+      "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
       "source": "infra/player-image/README.md:1186",
       "controls": [
@@ -2661,7 +2661,8 @@
         "T8",
         "T18"
       ],
-      "reviewBy": "2027-03-08"
+      "reviewBy": "2027-03-08",
+      "round": "2026-12-08-cms-63-fetcher"
     }
   ]
 }

@@ -68,6 +68,9 @@ async function main(): Promise<void> {
   process.umask(0o117);
   const server = createServer(createRelay(config, log));
   server.maxConnections = 32;
+  // One request on one connection: a second one sent before the first is answered is refused by
+  // Node itself and never reaches the relay, whose answers each close their connection anyway.
+  server.maxRequestsPerSocket = 1;
   server.on('error', (error) => {
     log('start_failed', { code: codeOf(error) });
     exit(1);

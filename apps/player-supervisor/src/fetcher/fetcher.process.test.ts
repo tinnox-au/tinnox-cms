@@ -3,6 +3,7 @@
 // (its user, its sandbox, its runtime directory), the firewall, DNS and TLS to a real host.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -79,6 +80,22 @@ describe('the fetcher process', () => {
     expect(answer.body.toString()).toBe('pointer');
     const refused = await askFetcher(socketPath, { url: 'https://example.com/player/update' });
     expect(refused.headers[FAILURE_HEADER]).toBe('destination');
+
+    // A second request on one connection is never taken: the first is answered and the connection
+    // closed, and the host is asked once.
+    const before = api.requests.length;
+    const get = `GET /v1/get HTTP/1.1\r\nhost: x\r\ntinnox-fetch-url: ${api.origin}/player/update\r\n\r\n`;
+    const socket = connect(socketPath);
+    const said = await new Promise<string>((resolve, reject) => {
+      let text = '';
+      socket.once('error', reject);
+      socket.on('data', (chunk: Buffer) => (text += chunk.toString('latin1')));
+      socket.once('close', () => resolve(text));
+      socket.write(get.repeat(8));
+    });
+    expect(said.match(/^HTTP\/1\.1 \d{3}/gm)).toEqual(['HTTP/1.1 200']);
+    expect(api.requests.length - before).toBe(1);
+    expect((await askFetcher(socketPath, { url: `${api.origin}/player/update` })).status).toBe(200);
 
     fetcher.child.kill('SIGTERM');
     expect(await fetcher.exited).toBe(0);

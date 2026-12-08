@@ -1,6 +1,7 @@
 // The fetcher's relay (docs/linux-player-update-design.md, section 15): what it passes on, what it
 // refuses, and that a request never leaves for an address under neither of its two bases.
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { connect, createServer as createNetServer, type AddressInfo, type Socket } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FetcherConfig } from './config.ts';
 import {
@@ -15,6 +16,8 @@ import {
   answerHeaders,
   CAUSE_HEADER,
   FAILURE_HEADER,
+  RELAY_LIMITS,
+  requestOptions,
   STATUS_HEADER,
   targetOf,
   upstreamHeaders,
@@ -81,6 +84,11 @@ describe('[B19.9] the address a request may name', () => {
     expect(typeof target === 'string' ? null : target.url.href).toBe(address);
   });
 
+  it('takes a query as long as an address a host signs', () => {
+    const signed = `https://files.example.test/releases/p/13/file?X-Amz-Security-Token=${'A'.repeat(3000)}&X-Amz-Signature=${'0'.repeat(64)}`;
+    expect(targetOf(CONFIG, signed)).toMatchObject({ api: false });
+  });
+
   it.each([
     ['another host', 'https://evil.example.test/player/update'],
     ['a host that only starts like the API', 'https://api.example.test.evil.example/player/update'],
@@ -124,7 +132,8 @@ describe('[B19.9] the address a request may name', () => {
     ['a space', 'https://api.example.test/player/up date'],
     ['a line feed', 'https://api.example.test/player/update\nx: y'],
     ['seventeen segments', `https://api.example.test/${Array(17).fill('a').join('/')}`],
-    ['an address of 3,000 characters', `https://api.example.test/${'a'.repeat(3000)}`],
+    ['a segment of 3,000 characters', `https://api.example.test/${'a'.repeat(3000)}`],
+    ['a query of 4,097 characters', `https://api.example.test/player/update?${'a'.repeat(4097)}`],
   ])('refuses %s as a request', (_name, address) => {
     expect(targetOf(CONFIG, address)).toBe('request');
   });
@@ -157,12 +166,31 @@ describe('[B19.9] the headers sent to a host', () => {
     });
   });
 
+  it('passes on the three headers that make a request conditional', () => {
+    const conditional = {
+      'if-range': '"abc123"',
+      'if-none-match': 'W/"abc123"',
+      'if-modified-since': 'Tue, 08 Dec 2026 03:00:00 GMT',
+    };
+    expect(upstreamHeaders(conditional, file)).toMatchObject(conditional);
+  });
+
+  it('asks on a connection of its own, and gives each address of a host seconds, not Node’s 250 ms', () => {
+    expect(requestOptions({ accept: 'a/b' }, RELAY_LIMITS)).toEqual({
+      method: 'GET',
+      headers: { accept: 'a/b' },
+      agent: false,
+      autoSelectFamilyAttemptTimeout: 5_000,
+    });
+  });
+
   it.each([
     ['a token that is not a bearer token', { authorization: 'Basic dXNlcjpwYXNz' }],
     ['a token with a line break', { authorization: 'Bearer abc\r\nx-injected: 1' }],
     ['a range of two parts', { range: 'bytes=0-1,5-9' }],
     ['a range in another unit', { range: 'items=0-1' }],
     ['an accept with a control character', { accept: 'text/plain\u0001' }],
+    ['a condition with a line break', { 'if-none-match': '"a"\r\nx-injected: 1' }],
   ])('refuses %s', (_name, headers) => {
     expect(upstreamHeaders(headers, api)).toBe('request');
   });
@@ -408,9 +436,134 @@ describe('[B19.9] the relay', () => {
       ),
     ).rejects.toThrow();
     await expect.poll(() => files.open()).toBe(0);
-    // And the relay has room again: nothing was left counted as under way.
-    const next = await askFetcher(fetcher.socketPath, { path: ABOUT_PATH });
-    expect(next.status).toBe(200);
+  });
+
+  it('gives its place back when the supervisor goes away: the next request is taken', async () => {
+    let asked = 0;
+    const { files, fetcher } = await rig(
+      {
+        files: (_req, res) => {
+          asked += 1;
+          if (asked > 1) {
+            res.end('second');
+            return;
+          }
+          res.writeHead(200, { 'content-length': '1000000' });
+          res.write(Buffer.alloc(1000));
+        },
+      },
+      // One place only: a place left counted would answer the second request `busy`.
+      { maxActive: 1 },
+    );
+    const url = `${files.origin}/releases/p/1/${'b'.repeat(64)}`;
+    await expect(askFetcher(fetcher.socketPath, { url }, (res) => res.destroy())).rejects.toThrow();
+    await expect.poll(() => files.open()).toBe(0);
+    const next = await askFetcher(fetcher.socketPath, { url });
+    expect(next.headers[STATUS_HEADER]).toBe('200');
+    expect(next.body.toString()).toBe('second');
+  });
+
+  it('keeps no place for requests sent together on one connection: later requests are taken', async () => {
+    // Only the first answer is given the connection, and it closes it; the others never are, and
+    // their places must come back when the connection closes
+    // (docs/reviews/2026-12-08-cms-63-fetcher/review-fable.md, finding 1).
+    const { api, fetcher } = await rig({}, { maxActive: 2 });
+    const get = `GET /v1/get HTTP/1.1\r\nhost: x\r\ntinnox-fetch-url: ${api.origin}/player/update\r\n\r\n`;
+    const socket = connect(fetcher.socketPath);
+    await new Promise<void>((resolve, reject) => {
+      socket.once('error', reject);
+      socket.once('close', () => resolve());
+      socket.resume();
+      socket.write(`GET /v1/about HTTP/1.1\r\nhost: x\r\n\r\n${get.repeat(4)}`);
+    });
+    await expect
+      .poll(
+        async () =>
+          (await askFetcher(fetcher.socketPath, { url: `${api.origin}/player/update` })).status,
+      )
+      .toBe(200);
+    // And again: both places are free, not one.
+    const two = await Promise.all([
+      askFetcher(fetcher.socketPath, { url: `${api.origin}/player/update` }),
+      askFetcher(fetcher.socketPath, { url: `${api.origin}/player/update` }),
+    ]);
+    expect(two.map((answer) => answer.headers[STATUS_HEADER])).toEqual(['200', '200']);
+  });
+
+  it('ends a request whose reader takes no byte for the idle limit: the host is not read meanwhile', async () => {
+    const { files, fetcher } = await rig(
+      {
+        files: (_req, res) => {
+          res.writeHead(200, { 'content-length': String(64 * 1024 * 1024) });
+          res.write(Buffer.alloc(8 * 1024 * 1024));
+        },
+      },
+      { idleMs: 200 },
+    );
+    let reader: IncomingMessage | null = null;
+    const asked = askFetcher(
+      fetcher.socketPath,
+      { url: `${files.origin}/releases/p/1/${'b'.repeat(64)}` },
+      (res) => {
+        reader = res;
+        res.pause();
+      },
+    ).catch(() => 'broke off');
+    // The relay gives the host up once its side has been idle that long, the paused reader's fault.
+    await expect.poll(() => reader !== null && files.open() === 0, { timeout: 3_000 }).toBe(true);
+    (reader as IncomingMessage | null)?.resume();
+    expect(await asked).toBe('broke off');
+  });
+
+  it('gives a client that shuts its sending side after the request no answer, and keeps no place for it', async () => {
+    const { api, fetcher } = await rig({}, { maxActive: 1 });
+    const said = await new Promise<string>((resolve, reject) => {
+      const socket = connect(fetcher.socketPath);
+      let text = '';
+      socket.once('error', reject);
+      socket.on('data', (chunk: Buffer) => (text += chunk.toString('latin1')));
+      socket.once('close', () => resolve(text));
+      socket.end(
+        `GET /v1/get HTTP/1.1\r\nhost: x\r\ntinnox-fetch-url: ${api.origin}/player/update\r\n\r\n`,
+      );
+    });
+    // A rule of protocol 1 (design 15.4): the client keeps its sending side open.
+    expect(said).toBe('');
+    const next = await askFetcher(fetcher.socketPath, { url: `${api.origin}/player/update` });
+    expect(next.headers[STATUS_HEADER]).toBe('200');
+  });
+
+  it('answers that a host gave no answer when it switches protocols unasked, and keeps no place for it', async () => {
+    // A 101 to a request that asked for no upgrade: Node ends the request with no response and
+    // no error.
+    const sockets = new Set<Socket>();
+    const odd = createNetServer((socket) => {
+      sockets.add(socket);
+      socket.once('data', () =>
+        socket.write(
+          'HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n',
+        ),
+      );
+    });
+    await new Promise<void>((resolve) => odd.listen(0, '127.0.0.1', resolve));
+    closers.push(
+      () =>
+        new Promise((resolve) => {
+          for (const socket of sockets) socket.destroy();
+          odd.close(() => resolve());
+        }),
+    );
+    const origin = `http://127.0.0.1:${(odd.address() as AddressInfo).port}`;
+    const fetcher = await startFetcher(
+      { apiOrigin: origin, fileBase: `${origin}/releases` },
+      { maxActive: 1 },
+    );
+    closers.push(() => fetcher.close());
+    for (let i = 0; i < 2; i += 1) {
+      const answer = await askFetcher(fetcher.socketPath, { url: `${origin}/player/update` });
+      expect(answer.status).toBe(502);
+      expect(answer.headers[FAILURE_HEADER]).toBe('network');
+    }
   });
 
   it('answers busy past its limit of requests under way, and takes requests again after', async () => {

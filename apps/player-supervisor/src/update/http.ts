@@ -19,8 +19,9 @@
 // instead (routeThroughFetcher, called once by main.ts with the unit's
 // TINNOX_SUPERVISOR_FETCHER_SOCKET). The fetcher asks only the image's API origin and file host,
 // follows nothing and hands every status back, so the rules above are still applied here, to its
-// answer. The choice is this module's, not a caller's: once set, no request of the supervisor
-// can leave any other way. A request the fetcher did not pass on is the failure `fetcher`, with
+// answer. The choice is this module's, not a caller's, and only main.ts sets it (lint holds
+// that): once set, every request goes through the fetcher. What makes that certain on a device
+// is the unit's packet filter, not this module. A request the fetcher did not pass on is the failure `fetcher`, with
 // its reason as the cause (FETCHER_DESTINATION: an address the image does not name).
 //
 // A failure is a code (HttpFailure), never a URL or a message from the network stack, so it can
@@ -229,7 +230,13 @@ function openThroughFetcher(
         resolve({ status: Number(status), headers: passed, chunks: res });
       },
     );
-    req.on('error', reject);
+    // Before any answer, an error here is of the connection to the fetcher's socket, never of a
+    // host (whose trouble the fetcher reports in an answer): said as such, with the socket's
+    // code, so a missing or shut socket does not read as a host that refused.
+    req.on('error', (error: unknown) => {
+      const code = causeCodeOf(error);
+      reject(new HttpFailure('fetcher', code === null ? 'FETCHER_UNREACHABLE' : `FETCHER_${code}`));
+    });
     req.end();
   });
 }

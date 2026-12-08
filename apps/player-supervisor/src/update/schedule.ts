@@ -562,7 +562,7 @@ export class UpdateSchedule {
     } finally {
       this.#running = false;
     }
-    this.#place();
+    this.#settle();
   }
 
   #arm(at: number): void {
@@ -632,7 +632,17 @@ export class UpdateSchedule {
     } finally {
       this.#running = false;
     }
-    this.#place();
+    this.#settle();
+  }
+
+  /**
+   * After a decision that did not switch: places the next wake, unless a release was staged in the
+   * moment between the decision's last look and its end, which decides once more (replan places
+   * the wake itself).
+   */
+  #settle(): void {
+    if (this.#staged && !this.#stopped) void this.replan();
+    else this.#place();
   }
 
   /** Places the next wake, unless the schedule has stopped. */

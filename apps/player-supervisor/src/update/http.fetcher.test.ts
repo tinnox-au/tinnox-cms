@@ -129,14 +129,21 @@ describe('a GET through the fetcher', () => {
     ]);
   });
 
-  it('fails with the socket’s own code when no fetcher listens', async () => {
+  it('says that the fetcher could not be reached, with the socket’s own code, never as a host’s refusal', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'tf-'));
     closers.push(() => rm(dir, { recursive: true, force: true }));
     routeThroughFetcher(join(dir, 'none'));
     expect(await failureOf(get('https://api.example.test/player/update'))).toEqual([
-      'network',
-      'ENOENT',
+      'fetcher',
+      'FETCHER_ENOENT',
     ]);
+    // A file that is not a listening socket: the socket's own refusal (ECONNREFUSED on Linux,
+    // ENOTSOCK on macOS), not any host's.
+    await writeFile(join(dir, 'left'), '');
+    routeThroughFetcher(join(dir, 'left'));
+    const [code, cause] = await failureOf(get('https://api.example.test/player/update'));
+    expect(code).toBe('fetcher');
+    expect(cause).toMatch(/^FETCHER_E(CONNREFUSED|NOTSOCK)$/);
   });
 
   it('ends a request whose host sends no byte, as a stall', async () => {

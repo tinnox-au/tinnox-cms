@@ -13,8 +13,10 @@
 //   tinnox-fetch-url: <the whole address>      required
 //   authorization: Bearer <token>              only for an address at the API origin
 //   range: bytes=<from>-[<to>]                 optional
-//   accept: <printable ASCII>                  optional
-// Nothing else of the request is read or passed on. The address must be in the URL parser's own
+//   accept, if-range, if-none-match, if-modified-since: <printable ASCII>   optional
+// Nothing else of the request is read or passed on. One request on one connection: a second one
+// on it is never taken (main.ts), and a connection that closes gives its place back whatever
+// became of the answer. The client keeps its sending side open until the answer has ended. The address must be in the URL parser's own
 // form (so no two readers can take it differently), under `<API origin>/` or `<file base>/`, its
 // path made of plain segments (targetOf), with an optional query of unreserved characters.
 //
@@ -34,9 +36,11 @@
 // header or a count of ordinary requests (the card's writes).
 import {
   request as httpRequest,
+  type ClientRequest,
   type IncomingHttpHeaders,
   type IncomingMessage,
   type OutgoingHttpHeaders,
+  type RequestOptions,
   type ServerResponse,
 } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -63,8 +67,17 @@ export interface RelayLimits {
   readonly maxActive: number;
   /** The host's headers must arrive within this long. */
   readonly headersMs: number;
-  /** No byte from the host for this long ends the request. */
+  /**
+   * No byte from the host for this long ends the request. The host's side is not read while the
+   * supervisor does not read, so this is also how long a reader may take no byte.
+   */
   readonly idleMs: number;
+  /**
+   * How long one address of a host is tried before the next one is, when a host has several.
+   * Node's own 250 ms gives up on a slow link: a site with no IPv6 and a host that also publishes
+   * IPv6 addresses would then never connect, since each IPv4 address gets that long and no more.
+   */
+  readonly attemptMs: number;
   /** A reason is logged at most once in this long. */
   readonly logEveryMs: number;
 }
@@ -78,17 +91,32 @@ export const RELAY_LIMITS: RelayLimits = {
   maxActive: 8,
   headersMs: 120_000,
   idleMs: 120_000,
+  attemptMs: 5_000,
   logEveryMs: 10 * 60_000,
 };
 
 export type RelayLog = (event: string, fields?: Readonly<Record<string, string | number>>) => void;
 
-const ADDRESS = /^[\x21-\x7e]{1,2048}$/;
-const QUERY = /^[A-Za-z0-9._~%&=+-]{1,1024}$/;
+// Room for an address a host signs (a signed query runs to a thousand characters and more); the
+// 16 KiB Node allows a request's headers still bounds it.
+const ADDRESS = /^[\x21-\x7e]{1,8192}$/;
+const QUERY = /^[A-Za-z0-9._~%&=+-]{1,4096}$/;
 const MAX_SEGMENTS = 16;
 const AUTHORIZATION = /^Bearer [A-Za-z0-9._~+/=-]{1,2048}$/;
 const RANGE = /^bytes=[0-9]{1,15}-[0-9]{0,15}$/;
-const ACCEPT = /^[\x20-\x7e]{1,256}$/;
+const PRINTABLE = /^[\x20-\x7e]{1,256}$/;
+/**
+ * The headers passed on to either host, each under its pattern: a range, what the answer may be,
+ * and the three that make a request conditional (a resumed download that must be of the same
+ * file, a check that costs nothing when nothing changed). Today's supervisor sends the first two.
+ */
+const PASSED_ON: readonly (readonly [name: string, pattern: RegExp])[] = [
+  ['range', RANGE],
+  ['accept', PRINTABLE],
+  ['if-range', PRINTABLE],
+  ['if-none-match', PRINTABLE],
+  ['if-modified-since', PRINTABLE],
+];
 const CAUSE = /^[A-Z0-9_]{1,48}$/;
 
 /** An address this process will ask, and whether it is at the API origin (a token may go there). */
@@ -142,15 +170,11 @@ export function upstreamHeaders(
     if (!target.api) return 'authorization';
     out['authorization'] = token;
   }
-  const range = one(headers.range);
-  if (headers.range !== undefined) {
-    if (range === undefined || !RANGE.test(range)) return 'request';
-    out['range'] = range;
-  }
-  const accept = one(headers.accept);
-  if (headers.accept !== undefined) {
-    if (accept === undefined || !ACCEPT.test(accept)) return 'request';
-    out['accept'] = accept;
+  for (const [name, pattern] of PASSED_ON) {
+    if (headers[name] === undefined) continue;
+    const value = one(headers[name]);
+    if (value === undefined || !pattern.test(value)) return 'request';
+    out[name] = value;
   }
   return out;
 }
@@ -205,6 +229,23 @@ function refuse(
   res.end();
 }
 
+/**
+ * The options of the one request to a host: a GET, on a connection of its own, with the attempt
+ * time of the limits. (node:net takes that option from the request's; node:http's types do not
+ * name it.)
+ */
+export function requestOptions(
+  headers: Record<string, string>,
+  limits: RelayLimits,
+): RequestOptions & { readonly autoSelectFamilyAttemptTimeout: number } {
+  return {
+    method: 'GET',
+    headers,
+    agent: false,
+    autoSelectFamilyAttemptTimeout: limits.attemptMs,
+  };
+}
+
 /** The request listener of the fetcher's server. */
 export function createRelay(
   config: FetcherConfig,
@@ -256,12 +297,18 @@ export function createRelay(
     }
     if (active >= limits.maxActive) return refused(res, 503, 'busy');
 
-    active += 1;
     let over = false;
     let stalled = false;
     const send = target.url.protocol === 'https:' ? httpsRequest : httpRequest;
     // One connection for one request, and no redirect is ever followed: node:http follows none.
-    const upstream = send(target.url, { method: 'GET', headers, agent: false });
+    let upstream: ClientRequest;
+    try {
+      upstream = send(target.url, requestOptions(headers, limits));
+    } catch {
+      return refuse(res, 502, 'network');
+    }
+    // Counted only once there is a request whose end gives the place back.
+    active += 1;
     const stall = (): void => {
       stalled = true;
       upstream.destroy(new Error('stall'));
@@ -275,17 +322,33 @@ export function createRelay(
     };
     upstream.setTimeout(limits.idleMs, stall);
     // The supervisor went away, or the answer is complete: the host's side ends with it.
-    res.on('close', () => {
+    const ended = (): void => {
       upstream.destroy();
       done();
-    });
+    };
+    res.on('close', ended);
+    // And when the connection itself closes, whatever became of the answer: an answer that was
+    // never given the connection (a second request sent on it before the first was answered)
+    // never closes, and its place would otherwise stay taken for as long as this process runs.
+    req.socket.once('close', ended);
     upstream.on('error', (error) => {
       if (res.headersSent || res.destroyed) res.destroy();
       else if (stalled) refuse(res, 502, 'stall');
       else refuse(res, 502, 'network', causeOf(error));
       done();
     });
+    // A request that ends with no answer and no error (a host that answers 101 to a request that
+    // asked for no upgrade ends so) got no answer: without this its place would be held until the
+    // supervisor gave up, since a second destroy of an ended request does nothing. Once an answer
+    // has begun, its end is the body's to tell (below).
+    let answered = false;
+    upstream.on('close', () => {
+      if (over || answered) return;
+      if (!res.destroyed) refuse(res, 502, stalled ? 'stall' : 'network');
+      done();
+    });
     upstream.on('response', (answer) => {
+      answered = true;
       clearTimeout(timer);
       try {
         res.writeHead(200, answerHeaders(answer.statusCode ?? 0, answer.headers));

@@ -63,7 +63,7 @@ SystemCallFilter=@system-service
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 # It listens on no port: a bind() to any is refused. Its requests bind nothing themselves. What it
 # may send is the firewall's chain fetcher_out for its user: port 53 (names) and TCP 443 or the
-# API's port, and nothing on the loopback interface (README.md 16.5).
+# API's port, on any interface: so nothing to the supervisor's own port (README.md 16.5).
 SocketBindDeny=any
 # Left out: MemoryDenyWriteExecute= (V8's compiler writes code), PrivateNetwork= and
 # IPAddressDeny= (it is the one program that asks the network), MemoryMax= (a limit that proved
