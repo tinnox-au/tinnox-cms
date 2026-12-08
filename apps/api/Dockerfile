@@ -1,7 +1,8 @@
 # syntax=docker/dockerfile:1
 # API image for a deployed environment (docs/deployment-plan-2026-11-24.md, section 3.5).
-# Build context: the repository root.
-#   docker build -f apps/api/Dockerfile -t tinnox-cms-api .
+# Build context: the repository root. Deploy and CI build it with infra/deploy/build-image.sh,
+# which holds the target and arguments of each image:
+#   infra/deploy/build-image.sh api tinnox-cms-api
 #
 # The image contains the API source, the five shared packages it imports and their
 # production dependencies. It contains no secret, no migration, no script and no
@@ -9,7 +10,7 @@
 # every setting arrives through the environment at start.
 #
 # A second image is built from the same file, for a release on a server:
-#   docker build -f apps/api/Dockerfile --target release -t tinnox-cms-release .
+#   infra/deploy/build-image.sh release tinnox-cms-release
 # It adds the migrations, the migration command, the server's compose file and the release
 # script to the same code, and runs the migrations when started. Only the release step
 # runs it, with the migrator's connection string and nothing else (infra/deploy/release.sh).
@@ -18,7 +19,8 @@
 # Because what Node 24 loads here is not what the tests load (vitest and tsx on the Node of
 # .nvmrc), CI tests this image as built (CMS-39): its shipped-image job builds the runtime
 # and release targets with Deploy's own command (infra/deploy/build-image.sh), on arm64,
-# and runs the live check through the running container (scripts/image-check.sh).
+# and runs the live check through the running container (scripts/image-check.sh). The
+# provision target below is tested by no job.
 # Base: the same Node.js 24 (LTS) on Alpine 3.24 as the media worker, pinned by tag and digest.
 
 FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps

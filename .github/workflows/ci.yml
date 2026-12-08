@@ -130,8 +130,9 @@ jobs:
   # vitest and tsx; Deploy ships an image in which Node 24 runs the same source with its own
   # type stripping, production dependencies only, on arm64. This job builds the API, release and
   # worker images with Deploy's own command (infra/deploy/build-image.sh), on arm64 like Deploy,
-  # migrates with the release image, starts the API and worker images with the server's options
-  # and runs the live check through them (scripts/image-check.sh). It fails when the image cannot
+  # migrates with the release image, starts the API image with the container options of
+  # infra/deploy/compose.yml (read from it, with development settings) and the worker through
+  # that file, and runs the live check through them (scripts/image-check.sh). It fails when the image cannot
   # start, cannot reach PostgreSQL, or fails a check. Deploy's guard requires it green on main
   # (scripts/lib/deploy-guard.ts, REQUIRED_JOBS).
   shipped-image:

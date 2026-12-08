@@ -244,7 +244,7 @@ Second month:
 - A load test at the 500-screen target and a 24-hour soak.
 - The ruleset on `main` (CMS-26) and end-to-end tests as a required check.
 - The repository private, on the GitHub Team plan (section 8).
-- A compiled API image in place of `tsx` (section 8).
+- The API image tested in CI as it is built (section 8.3; CMS-39, built 8 Dec).
 - The production hostnames on the product's own domain (section 8).
 
 ## 6. Stage 2 gates: before an uptime promise
@@ -346,9 +346,13 @@ so either CI tests the image as it is built, or the compiled build replaces it.
 As built (8 Dec, CMS-39): CI tests the image as it is built. The CI job "Shipped API image"
 builds the API, release and worker images with the command Deploy uses
 (`infra/deploy/build-image.sh`), on arm64 as Deploy does, migrates a database with the release
-image, starts the API and worker images with the server's options and runs the live check
-(`apps/api/scripts/live-check.mjs`) through them (`scripts/image-check.sh`). Deploy's guard
-requires that job green on `main`. A compiled build was not added: it would need an emitting
+image, requires the API image to refuse development settings in production mode, starts the
+API image with the container options of the server's compose file (read from it) and the
+worker through that file, and runs the live check (`apps/api/scripts/live-check.mjs`) through
+them (`scripts/image-check.sh`). Deploy's guard requires that job green on `main`. What it does
+not cover: the API runs with development settings (plain http, no TLS to the database, so the
+RDS trust bundle is unused), on the runner's network rather than the server's bridge, and
+the provision target and the web image are tested by no job. A compiled build was not added: it would need an emitting
 build for the API and the five packages (their `exports` point at TypeScript source), a
 second set of package entry points, and tests run against the output, and would still leave
 the image itself untested.
