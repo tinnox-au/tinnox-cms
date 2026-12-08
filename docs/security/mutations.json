@@ -3119,7 +3119,7 @@
         }
       ],
       "failedOn": "2026-12-08",
-      "digest": "ee3f1a359cfd0276ae6385af03a0370ff9cc3916387d209027aa8f83a1173466"
+      "digest": "879a3b4c0500036ac401e1dac15a07ec239ae3b92ed470c40ef3d621bbd16b5a"
     },
     {
       "id": "fetcher-sends-token-to-file-host",
@@ -3142,7 +3142,7 @@
         }
       ],
       "failedOn": "2026-12-08",
-      "digest": "a92af2cc9233af3dbbc82bfa7162dacb25253c1ff41e23c980bd4ec6f27c821c"
+      "digest": "31dc302798a52923b07b43ddf5807701d4839dfd61e5e088b295a7f7c4b01c6c"
     },
     {
       "id": "fetcher-socket-for-everyone",
@@ -3166,7 +3166,7 @@
         }
       ],
       "failedOn": "2026-12-08",
-      "digest": "3d2743b730c12145eae1ccd8c60408cc7f5909cffa6a92e836af4450adc9eeba"
+      "digest": "4bb3fde71de1db5bd6656cfccda90f18785f725decbb54944b91e5b00263528f"
     },
     {
       "id": "fetcher-place-kept-after-connection-closes",
@@ -3184,7 +3184,8 @@
           "title": "[B19.9] the relay"
         }
       ],
-      "failedOn": "2026-12-08"
+      "failedOn": "2026-12-08",
+      "digest": "941baa260ee65e3bd849272e1d74cfa135f0fd86064d5cfac8946166735ec1cb"
     },
     {
       "id": "http-takes-a-redirect-from-the-fetcher",
