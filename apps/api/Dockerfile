@@ -15,6 +15,10 @@
 # runs it, with the migrator's connection string and nothing else (infra/deploy/release.sh).
 # Node runs the TypeScript source directly, as the media worker's image does: the
 # repository allows only erasable syntax (tsconfig.base.json), so there is no build step.
+# Because what Node 24 loads here is not what the tests load (vitest and tsx on the Node of
+# .nvmrc), CI tests this image as built (CMS-39): its shipped-image job builds the runtime
+# and release targets with Deploy's own command (infra/deploy/build-image.sh), on arm64,
+# and runs the live check through the running container (scripts/image-check.sh).
 # Base: the same Node.js 24 (LTS) on Alpine 3.24 as the media worker, pinned by tag and digest.
 
 FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps

@@ -137,6 +137,15 @@
       "step": "npm run audit"
     },
     {
+      "id": "B12.1",
+      "title": "Supply chain: the API image Deploy ships, built by Deploy's own command, starts, reaches PostgreSQL and passes the live check in CI",
+      "threats": [
+        "T13"
+      ],
+      "proof": "ci-step",
+      "step": "scripts/image-check.sh"
+    },
+    {
       "id": "B13",
       "title": "Recovery: backup and restore of the database and media",
       "threats": [],

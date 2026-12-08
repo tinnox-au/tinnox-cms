@@ -343,6 +343,16 @@ and the media worker's image already does. So the image holds production depende
 and no development tool. What remains for stage 1: CI tests the API through `tsx` on Node 22,
 so either CI tests the image as it is built, or the compiled build replaces it.
 
+As built (8 Dec, CMS-39): CI tests the image as it is built. The CI job "Shipped API image"
+builds the API, release and worker images with the command Deploy uses
+(`infra/deploy/build-image.sh`), on arm64 as Deploy does, migrates a database with the release
+image, starts the API and worker images with the server's options and runs the live check
+(`apps/api/scripts/live-check.mjs`) through them (`scripts/image-check.sh`). Deploy's guard
+requires that job green on `main`. A compiled build was not added: it would need an emitting
+build for the API and the five packages (their `exports` point at TypeScript source), a
+second set of package entry points, and tests run against the output, and would still leave
+the image itself untested.
+
 ### 8.4 Settled
 
 - The AWS account exists and has an organisation; people sign in through Google (Michael,
