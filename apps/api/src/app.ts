@@ -12,7 +12,7 @@ import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { createRouteCheck, permissionGuard, ROUTE_PERMISSIONS } from './auth/permissions.ts';
 import { requireOperator } from './auth/session.ts';
 import { perMinute, type AppContext } from './context.ts';
-import { HttpError, registerErrorHandling, sendFrameworkError } from './errors.ts';
+import { HttpError, registerErrorHandling, sendFrameworkError } from './errors.js';
 import { createRouteAuditCheck } from './route-audit.ts';
 import {
   registerAlertConfirmRoute,
