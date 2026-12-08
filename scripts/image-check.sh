@@ -57,7 +57,7 @@ work=$(mktemp -d)
 # infra/deploy/compose.yml with this run's images. The edge is never started; its variables
 # are required by the file, so they get values that name nothing.
 deploy_compose() {
-  API_IMAGE="$API_IMAGE" WORKER_IMAGE="$WORKER_IMAGE" WEB_IMAGE=unused.invalid/web \
+  env API_IMAGE="$API_IMAGE" WORKER_IMAGE="$WORKER_IMAGE" WEB_IMAGE=unused.invalid/web \
     PORTAL_HOST=portal.invalid PLAYER_HOST=player.invalid API_ENV_FILE="$work/api.env" \
     docker compose --file infra/deploy/compose.yml --project-name "$PROJECT" "$@"
 }
