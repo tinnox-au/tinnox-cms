@@ -15,9 +15,7 @@ reviewed: never
 
 ## You decide
 
-| Id | Decision | With | Since |
-|---|---|---|---|
-| CMS-57 | Device Wi-Fi: WPA3 login fails at random on the Pi's chip. Choose Ethernet default, a per-device setting or a recovery; check the tender packs | - | 3 Dec |
+None.
 
 ## Waiting on others
 
@@ -99,7 +97,6 @@ None.
 | CMS-31 | 25 Nov | Poteto pyramid refactor, group C: errors and outcomes (steps 23 to 28 of the adoption plan); Michael starts it | #40 |
 | CMS-26 | 25 Nov | Ruleset on main: no force push or deletion, merge or squash only, pull requests and the three CI jobs required (poteto D12, D14); Michael creates it | - |
 | CMS-30 | 24 Nov | Poteto pyramid refactor, group B: the database API (steps 13 to 22 of the adoption plan), built locally first | #39 |
-| CMS-28 | 23 Nov | Poteto pyramid refactor, rest of group A: steps 3, 4, 6, 6a, 11, 12 and 12a to 12c of the adoption plan | #37 |
 
 ## Parked
 
@@ -111,6 +108,7 @@ None.
 |---|---|---|
 | CMS-55 | Decide U1 to U12 of docs/linux-player-update-design.md (signing keys, hosting) before…: All recommendations of docs/linux-player-update-design.md section 1.… | Michael, 4 Dec |
 | CMS-56 | Device supervisor on Debian's Node 20 (as built) or Node 22 from the Node project (as the…: Node 24 LTS, official arm64 binaries pinned by checksum, not… | Michael, 7 Dec |
+| CMS-57 | Device Wi-Fi: Ethernet by default at sites; for a Wi-Fi site a per-device WPA2-only line in tinnox-setup.txt; automatic SAE recovery only if installers get it… | Michael, 8 Dec |
 
 ## Cards
 
@@ -188,12 +186,6 @@ ruleset 'main' active on the default branch, read back through the GitHub API on
 
 ### CMS-27
 from: CMS-23
-
-### CMS-28
-from: CMS-24
-
-**Evidence**
-Merged; CI green on the pull request; every suite and the browser suite passed locally on 23 Nov
 
 ### CMS-29
 from: CMS-28
@@ -352,12 +344,6 @@ from: CMS-42
 
 **Evidence**
 Steps 3, 4 and 11 merged (PRs 84, 85, 86); booted and checked on the Pi 5 on 3 Dec; pairing waits on CMS-58
-
-### CMS-57
-from: CMS-42
-
-**Notes**
-- 3 Dec: As built: the test build turns the chip's WPA3 login off (WPA2 only); the field build keeps the driver default. Evidence and trade-off: infra/player-image/README.md section 15.
 
 ### CMS-58
 from: CMS-42
