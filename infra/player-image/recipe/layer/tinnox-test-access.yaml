@@ -25,6 +25,15 @@
 # X-Env-Var-wifi_file-Required: n
 # X-Env-Var-wifi_file-Valid: string-or-empty
 # X-Env-Var-wifi_file-Set: y
+#
+# X-Env-Var-wifi_sae: n
+# X-Env-Var-wifi_sae-Desc: y keeps the Wi-Fi driver's WPA3 (SAE), as on the
+#  field build, for the bench run of the Wi-Fi recovery (README.md 15.3):
+#  build.sh leaves out the command line fragment and the late check
+#  requires its absence. Set by build.sh from TINNOX_WIFI_SAE=on.
+# X-Env-Var-wifi_sae-Required: n
+# X-Env-Var-wifi_sae-Valid: bool
+# X-Env-Var-wifi_sae-Set: y
 # METAEND
 ---
 mmdebstrap:

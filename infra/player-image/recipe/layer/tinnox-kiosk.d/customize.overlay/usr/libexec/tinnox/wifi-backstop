@@ -1,19 +1,32 @@
 #!/bin/sh
-# Run by tinnox-wifi-backstop.service, for as long as the device runs. README.md section 15.1.
+# Run by tinnox-wifi-backstop.service, for as long as the device runs. README.md sections 15.1
+# and 15.3.
 #
-# NetworkManager blocks a Wi-Fi profile from connecting by itself when an attempt ends in
-# "no-secrets", and lifts the block only when a secret agent registers, which never happens on a
-# sign. nm-known-profiles and 50-tinnox-connect-forever.conf keep an association timeout from
-# getting there, but not a disconnect during the four-way handshake: NetworkManager 1.52 then
-# always asks for a new password (handle_8021x_or_psk_auth_fail), also on a device that was
-# connected. An access point restarting, a weak signal, or anyone in radio range (a network of the
-# same name with another password, or a deauthentication frame at the right moment) can cause it,
-# with the right password stored. The block does not hold a connection brought up on request.
-#
+# 1. A blocked profile (15.1). NetworkManager blocks a Wi-Fi profile from connecting by itself when
+# an attempt ends in "no-secrets", and lifts the block only when a secret agent registers, which
+# never happens on a sign. nm-known-profiles and 50-tinnox-connect-forever.conf keep an
+# association timeout from getting there, but not a disconnect during the four-way handshake:
+# NetworkManager 1.52 then always asks for a new password (handle_8021x_or_psk_auth_fail), also on
+# a device that was connected. The block does not hold a connection brought up on request.
 # So: when wlan0 has been disconnected at every check for two minutes while a stored Wi-Fi profile
 # is set to connect by itself, bring those profiles up, highest autoconnect priority first, until
 # one connects. After a round in which none connected (the network is away), the next round waits
 # twice as long, up to 32 minutes; a connection sets it back to two minutes.
+#
+# 2. A stuck Wi-Fi chip (15.3, CMS-75). On the Pi 5's chip with kernel 6.18 the WPA3 (SAE) login
+# sometimes fails at every attempt ("TX Auth frame operation is failed"), and after a warm reboot
+# the chip can fail every scan (-52) until a power cycle; NetworkManager keeps trying and never
+# gets through. When the kernel has logged either since the last check and wlan0 has not been
+# connected for two minutes, whatever its state, the steps are, two minutes apart while it stays
+# so: bring the profiles up again; reload the driver; reload it again; then reload it without
+# WPA3, so it logs in with WPA2 until the next boot (CMS-74: WPA2 only after repeated failure).
+# Each step needs the fault logged again since the step before. After that, the driver is
+# reloaded (still without WPA3) at the waits of 1.
+# A network key of 64 hex digits (tinnox-setup.txt; device-setup leaves /run/tinnox/wifi-no-wpa3)
+# cannot do WPA3 at all, and NetworkManager would still try it: the driver goes without WPA3 at
+# once. Not on a test build, whose kernel command line already sets the driver's features.
+# The reloads run as tinnox-wifi-driver@reload.service or @wpa2.service, which may load modules;
+# this loop may not.
 #
 # Prints a profile's uuid only, never its name.
 set -u
@@ -21,6 +34,9 @@ set -u
 interval=30 # seconds between checks
 needed=4    # checks in a row before a round: 4 x 30 s = 2 minutes
 max=64      # 32 minutes
+no_wpa3_file=/run/tinnox/wifi-no-wpa3
+# The kernel's lines for the two faults (brcmfmac, raspberrypi/linux issues 7825 and 7730).
+fault_lines='brcmf_cyw_mgmt_tx: TX Auth frame operation is failed|brcmf_cyw_notify_ext_auth_req: Ext Auth request to supplicant failed|brcmf_run_escan: error \(-52\)|brcmf_cfg80211_scan: scan error \(-52\)'
 
 # The uuids of the stored Wi-Fi profiles that connect by themselves, highest priority first.
 profiles() {
@@ -29,29 +45,90 @@ profiles() {
       cut -d' ' -f2 | grep -Ex '[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}'
 }
 
-# 30 is NetworkManager's "disconnected": not "unavailable" (no radio) nor any state of an attempt.
-disconnected() {
-   [ "$(nmcli -t -g GENERAL.STATE device show wlan0 2> /dev/null | cut -d' ' -f1)" = 30 ]
+# NetworkManager's state of wlan0: 30 is "disconnected" (not "unavailable", nor any state of an
+# attempt), 100 "connected". Empty when there is no wlan0 (a driver that did not come back).
+state() {
+   nmcli -t -g GENERAL.STATE device show wlan0 2> /dev/null | cut -d' ' -f1
 }
 
-count=0
-wait=$needed
-while :; do
-   sleep "$interval"
-   if disconnected && [ -n "$(profiles)" ]; then count=$((count + 1)); else count=0; fi
-   [ "$count" -ge "$wait" ] || continue
-   count=0
-   connected=''
+# Whether the kernel logged one of the faults since the epoch second $1.
+fault_since() {
+   journalctl -k -q -o cat --no-pager --since "@$1" 2> /dev/null | grep -Eq "$fault_lines"
+}
+
+# The kernel command line sets the driver's features (the test build): leave them as they are.
+cmdline_decides() {
+   grep -q 'brcmfmac.feature_disable=' /proc/cmdline
+}
+
+# Brings the profiles up, highest priority first, until one connects.
+bring_up() {
    for uuid in $(profiles); do
-      echo "wifi-backstop: wlan0 disconnected for $((wait * interval / 60)) minutes; bringing up the profile $uuid"
+      echo "wifi-backstop: bringing up the profile $uuid"
       if nmcli --wait 90 connection up uuid "$uuid" ifname wlan0 > /dev/null 2>&1; then
          echo "wifi-backstop: $uuid connected"
-         connected=yes
-         break
+         return 0
       fi
       echo "wifi-backstop: $uuid did not connect"
    done
-   if [ -n "$connected" ]; then
+   return 1
+}
+
+# Reloads the driver: $1 is reload or wpa2.
+driver() {
+   if systemctl start "tinnox-wifi-driver@$1.service"; then
+      echo "wifi-backstop: the Wi-Fi driver was reloaded ($1)"
+   else
+      echo "wifi-backstop: the Wi-Fi driver could not be reloaded ($1)"
+   fi
+}
+
+mode=reload # what a reload keeps: reload, or wpa2 once WPA3 is off until the next boot
+if [ -e "$no_wpa3_file" ] && [ -n "$(profiles)" ] && ! cmdline_decides; then
+   echo "wifi-backstop: the network key is 64 hex digits, which WPA3 cannot use: the Wi-Fi driver goes without WPA3 until the next boot"
+   mode=wpa2
+   driver wpa2
+fi
+
+count=0
+wait=$needed
+fault=''
+step=0
+since=$(date +%s)
+while :; do
+   sleep "$interval"
+   now=$(date +%s)
+   if fault_since "$since"; then fault=yes; fi
+   since=$now
+   current=$(state)
+   if [ "$current" = 100 ] || [ -z "$(profiles)" ]; then
+      count=0 wait=$needed fault='' step=0
+      continue
+   fi
+   if [ -n "$fault" ] || [ "$current" = 30 ]; then count=$((count + 1)); else count=0; fi
+   [ "$count" -ge "$wait" ] || continue
+   count=0
+   if [ -n "$fault" ]; then
+      fault=''
+      step=$((step + 1))
+      echo "wifi-backstop: wlan0 not connected for $((wait * interval / 60)) minutes and the Wi-Fi chip failing (step $step)"
+      case $step in
+         1) bring_up && wait=$needed ;;
+         2 | 3) driver "$mode" ;;
+         *)
+            if [ "$mode" = reload ] && ! cmdline_decides; then
+               echo "wifi-backstop: WPA2 only until the next boot (CMS-74)"
+               mode=wpa2
+            elif [ "$wait" -lt "$max" ]; then
+               wait=$((wait * 2))
+            fi
+            driver "$mode"
+            ;;
+      esac
+      continue
+   fi
+   echo "wifi-backstop: wlan0 disconnected for $((wait * interval / 60)) minutes"
+   if bring_up; then
       wait=$needed
    elif [ "$wait" -lt "$max" ]; then
       wait=$((wait * 2))
