@@ -610,6 +610,7 @@ accept: <printable ASCII>            optional
 
 - **The limits are outer bounds.** The supervisor still ends its own request after 60 s without a byte and at its total deadline (5.2, 13.1), and the fetcher ends the host's side when the supervisor goes away. The fetcher's own 120 s only catch a supervisor that never does. There is no limit on a body's size: the fetcher stores nothing, and the supervisor cuts a body off at its declared size.
 - **A change is a new path** (`/v2/…`). A release can ask for it and fall back when the answer is 404.
+- **No proxy.** The fetcher connects to its two hosts directly. A site that reaches the internet only through a proxy (board card CMS-76) needs a fetcher that knows of one: a new image, never a release.
 - **What the fetcher logs:** its start, its stop, and a refusal by its reason, at most once in ten minutes for each. Never an address, a header, or a line for an ordinary request (the card's writes).
 
 ### 15.5 The user, the unit, the socket, the firewall

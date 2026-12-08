@@ -758,8 +758,11 @@ async function runUpToTheSwitch(on: Device, supervisor13: string, expect: TestCo
   const trial = await line(launched, event('trial_started', { sequence: 13 }), 'the trial');
   const restart = on.kiosk.restarts[0] ?? Infinity;
   const awayCalls = on.kiosk.away.filter((at) => at >= requested.at && at <= restart).length;
-  // Downloaded in the background and switched with the old page on screen.
-  expect(phases.length).toBeGreaterThan(20);
+  // Downloaded in the background and switched with the old page on screen. The switch is asked
+  // for the moment the release is staged (design 13.3), not at the next check inside the window,
+  // so from the pointer to the first browser restart is a second or two, not the five and more
+  // it was while the staged release waited for that check: a few samples, each one `playing`.
+  expect(phases.length).toBeGreaterThan(3);
   expect(
     phases.filter((phase) => phase !== 'playing'),
     `the page's phase from ${target.at}: ${sampled.join(', ')}`,
@@ -811,9 +814,10 @@ describe(
         awayCalls,
       };
       await annotate(JSON.stringify(timings));
-      // The test schedule: the first check 10 s after the start, the switch 5 s after the staging.
+      // The test schedule: the first check 10 s after the start. The switch is asked for when the
+      // release is staged, well inside the 5 s to the next check in the window (design 13.3).
       expect(timings.firstCheckAfterStartMs).toBeGreaterThanOrEqual(9_000);
-      expect(timings.stagedToRequestMs).toBeLessThan(15_000);
+      expect(timings.stagedToRequestMs).toBeLessThan(2_500);
     });
 
     it('UPD-03: a release whose supervisor crashes at start is rolled back, the restored release reports it (f13) and marks it bad', async (test) => {

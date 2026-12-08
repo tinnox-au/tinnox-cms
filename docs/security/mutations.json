@@ -3015,8 +3015,8 @@
           "title": "[B19.3] the frozen files"
         }
       ],
-      "failedOn": "2026-12-05",
-      "digest": "5da37d843a962b8250034aac0b91aa3edde9dfb07de95a938354a8b1111b8c16"
+      "failedOn": "2026-12-08",
+      "digest": "113b8633e21e4a2e0146739f45a07aa869a9b020a6cfae0c837d3005e0d28c34"
     },
     {
       "id": "staging-root-not-synced",
@@ -3118,7 +3118,8 @@
           "title": "[B19.9] cannot name an address the image does not: the fetcher refuses, and says why"
         }
       ],
-      "failedOn": "2026-12-08"
+      "failedOn": "2026-12-08",
+      "digest": "ee3f1a359cfd0276ae6385af03a0370ff9cc3916387d209027aa8f83a1173466"
     },
     {
       "id": "fetcher-sends-token-to-file-host",
@@ -3140,7 +3141,8 @@
           "title": "[B19.9] the relay"
         }
       ],
-      "failedOn": "2026-12-08"
+      "failedOn": "2026-12-08",
+      "digest": "a92af2cc9233af3dbbc82bfa7162dacb25253c1ff41e23c980bd4ec6f27c821c"
     },
     {
       "id": "fetcher-socket-for-everyone",
@@ -3163,7 +3165,8 @@
           "title": "[B19.9] listens on its socket for its user and group only, asks the two hosts it was given and stops on SIGTERM"
         }
       ],
-      "failedOn": "2026-12-08"
+      "failedOn": "2026-12-08",
+      "digest": "3d2743b730c12145eae1ccd8c60408cc7f5909cffa6a92e836af4450adc9eeba"
     },
     {
       "id": "http-takes-a-redirect-from-the-fetcher",
@@ -3181,7 +3184,8 @@
           "title": "[B19.7] refuses a redirect the fetcher handed back, and the place it names is not asked"
         }
       ],
-      "failedOn": "2026-12-08"
+      "failedOn": "2026-12-08",
+      "digest": "ae65ba2f24a06332dcba9b8801ad4384fa0b22265a4c1f6beca4f591273aa258"
     },
     {
       "id": "update-alert-same-result-again",
