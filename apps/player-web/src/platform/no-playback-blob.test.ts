@@ -1,6 +1,8 @@
 // Playback never reads a stored asset whole (board card CMS-62). On the device a blob of a large
-// file is a second copy of it in Chromium's profile on the card, and the player made one at each
-// play: 77 GB a day of writes for two looping videos on the bench Pi (7 December 2026). The
+// file is a second copy of it in Chromium's profile, and the player made one at each play: with
+// the profile on the card, 77 GB a day of writes for two looping videos on the bench Pi (7
+// December 2026); with the profile in RAM since CMS-77, a read that fails
+// (infra/player-image/README.md 17.5). The
 // renderer and the staging probe therefore load an asset from the URL its store opens
 // (PlayerAssetStore.openUrl), which on the device is the supervisor's address, streamed by the
 // element. This reads the player's source and fails when anything but a store asks for a stored

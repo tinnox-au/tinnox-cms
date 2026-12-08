@@ -194,6 +194,21 @@ data: data-dirs makes /data/update 0755|sed -i 's|^d /data/update 0700|d /data/u
 data: another tmpfiles file on /data/player|echo 'd /data/player/x 0755 root root -' > $fs/usr/lib/tinnox/data-dirs.d/zz.conf
 data: step 11's /data/supervisor left in the image|mkdir -m 0700 $fs/data/supervisor && chown 942:942 $fs/data/supervisor
 data: data-dirs makes step 11's directory again|echo 'd /data/supervisor 0700 tinnox-supervisor tinnox-supervisor -' >> $fs/usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf
+# The kiosk: Chromium's profile, cache and settings in RAM, the runtime directory's cap, the journal's sync (CMS-77)
+kiosk: the RAM branch's profile on /data|sed -i 's|^    profile=\$XDG_RUNTIME_DIR/chromium$|    profile=/data/kiosk/chromium|' $fs/usr/libexec/tinnox/kiosk-browser && ! grep -q '^    profile=\$XDG_RUNTIME_DIR/' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: the RAM branch's cache on /data|sed -i 's|^    cache=\$XDG_RUNTIME_DIR/chromium-cache$|    cache=/data/kiosk/chromium-cache|' $fs/usr/libexec/tinnox/kiosk-browser && ! grep -q '^    cache=\$XDG_RUNTIME_DIR/' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: Chromium's settings not moved to RAM|sed -i '/^    XDG_CONFIG_HOME=\$XDG_RUNTIME_DIR\/config$/d' $fs/usr/libexec/tinnox/kiosk-browser && ! grep -q '^    XDG_CONFIG_HOME=' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: Chromium's settings directory not exported|sed -i '/^    export XDG_CONFIG_HOME$/d' $fs/usr/libexec/tinnox/kiosk-browser && ! grep -q 'export XDG_CONFIG_HOME' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: RAM chosen without the mount test|sed -i 's|^  if \[ "\${where% \*}" = .*|  if true; then|' $fs/usr/libexec/tinnox/kiosk-browser && grep -qx '  if true; then' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: the disk cache not capped|sed -i 's| --disk-cache-size=33554432||' $fs/usr/libexec/tinnox/kiosk-browser && ! grep -q 'disk-cache-size' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: a second --user-data-dir|sed -i 's|^  --user-data-dir="\$profile" \\$|&\n  --user-data-dir=/run/x \\|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q '^  --user-data-dir=/run/x' $fs/usr/libexec/tinnox/kiosk-browser
+logind: no cap on the runtime directory|sed -i '/^RuntimeDirectorySize=/d' $fs/usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf
+logind: the runtime directory's cap set again in /etc|mkdir -p $fs/etc/systemd/logind.conf.d && printf '[Login]\n' > $fs/etc/systemd/logind.conf.d/90-size.conf && echo 'RuntimeDirectorySize=10%' >> $fs/etc/systemd/logind.conf.d/90-size.conf
+journal: synced every minute again|sed -i 's/^SyncIntervalSec=5min$/SyncIntervalSec=1min/' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf && grep -qx 'SyncIntervalSec=1min' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
+journal: a sync interval in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/etc/systemd/journald.conf.d/90-sync.conf
+journal: debug lines kept, from /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nMaxLevelStore=debug\n' > $fs/etc/systemd/journald.conf.d/90-level.conf
+journal: a sync interval in a later drop-in in /usr/lib|printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/usr/lib/systemd/journald.conf.d/90-x.conf
+journal: the drop-in hidden by an empty one of its name in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\n' > $fs/etc/systemd/journald.conf.d/50-tinnox-journal.conf
 # The device setup
 setup: a reader that takes UTC|sed -i 's|^      if \[\[ \${timezone,,} =~ .*|      if false \&\& [[ x =~ x ]] \&\& false \|\||; s|^         cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC .*|         false; then|' $fs/usr/libexec/tinnox/device-setup
 setup: a reader that takes UTC under another name|sed -i 's|cmp -s "\$zone" /usr/share/zoneinfo/Etc/UTC \|\| cmp -s "\$zone" /usr/share/zoneinfo/Etc/GMT|false|; s#(utc|uct|universal|zulu|gmt|gmt\[+-\]?0|greenwich)#(utc)#' $fs/usr/libexec/tinnox/device-setup
