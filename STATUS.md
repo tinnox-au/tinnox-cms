@@ -379,6 +379,7 @@ from: CMS-42
 - 7 Dec: Still open: step 17 (CM5), T1 to T5, the field image on the Pi.
 - 7 Dec: Card writes (77 GB a day while looping videos): PR 121 streams media instead of a blob per play; not yet measured on the Pi.
 - 7 Dec: Downloads: the cause was memory, not free space (one blob took 4-5x the file). PR 122 sends them to the supervisor in parts; not yet on the Pi.
+- 8 Dec: 8 Dec: release 4 on the Pi: card writes 45 to 2 MiB/min (PR 121, measured in PR 128).
 
 ### CMS-62
 from: CMS-42
