@@ -1,5 +1,5 @@
 // The build's smoke run of the supervisor (README.md sections 17.6 and 19.4):
-// postbuild20-check-supervisor starts the launcher with the image's own Node 20, as its unit does
+// postbuild20-check-supervisor starts the launcher with the image's own Node, as its unit does
 // but on a temporary data root, the launcher starts the factory release's supervisor, and this
 // runs against it. Not installed in the image. node:http only.
 //

@@ -22,7 +22,8 @@ export const USAGE = `npm run player-release -- <command> [options]
       path allowed; http or a loopback host only with a loopback --origin): it goes into
       supervisor/release-config.json, signed.
       --min-sequence withdraws every release below it once this one is confirmed: give the
-      sequence of the oldest release devices may still go back to. --node defaults to ${IMAGE_NODE}.
+      sequence of the oldest release devices may still go back to. --node defaults to ${IMAGE_NODE},
+      and may not be below it.
 
   sign <tree> --roots <roots.json> --keyset <key set> [--key-file <pem>]...
   sign <tree> --unsigned
@@ -48,7 +49,7 @@ export const USAGE = `npm run player-release -- <command> [options]
       Copies signed releases and key sets into the file host's layout under <base>.
 
   launcher --out <new file>
-      Bundles the launcher into one file for the device image's Node; it may load Node 20.19's
+      Bundles the launcher into one file for the device image's Node; it may load Node ${IMAGE_NODE}'s
       built-ins and nothing else (infra/player-image/README.md section 19).
 
   image-check --out <new file>

@@ -28,7 +28,7 @@ Shown on the Pi 5 with the test image, on 3 and 4 December 2026:
 
 - Power-on reaches the player page with nothing typed, on a first boot and on later ones.
 - The read-only root configures itself; a file written to the root is gone after a restart and one on `/data` stays; the journal of earlier boots survives.
-- The supervisor runs on Debian's Node 20, listens on `127.0.0.1:7421` only, refuses a foreign `Host`, and the kiosk user cannot read its state file.
+- The supervisor runs on Node 24.23, the official build pinned by checksum (DEC-41; Debian's Node 20 until 8 December 2026), listens on `127.0.0.1:7421` only, refuses a foreign `Host`, and the kiosk user cannot read its state file.
 - The hardware watchdog is armed at 15 s; the firewall loads; the bootloader is unchanged and its updater is masked.
 - A real USB keyboard is ignored. 200 restarts in a row all rejoined Wi-Fi.
 
@@ -147,7 +147,7 @@ These need a person at the device for about two days elapsed. An agent's part is
 |---|---|---|
 | Whether a Pi 5 always starts by itself when power returns. One cut in five left it off in round 1 | CMS-44; test T2 | Hardware test |
 | RES-105: the supervisor authenticates no caller on loopback. Recorded, pending acceptance | `docs/security/controls.json` | The owner |
-| Node 20 from Debian (past its end of life upstream) or Node 22 | CMS-56; `infra/player-image/README.md` 17.11 | The owner; does not block the pilot |
+| Node: decided on 7 December 2026, Node 24 LTS pinned by checksum, built on 8 December (CMS-73) | CMS-56, DEC-41; `infra/player-image/README.md` 17.1 and 17.11 | The owner follows Node's security releases; the pilot's cards are flashed again with a Node 24 image |
 | If `/data` cannot be mounted, the boot stops at a prompt nobody can use, and the watchdog does not catch it | `infra/player-image/README.md` 16.12 | The owner |
 | The firewall fails open if it cannot load | Same section | The owner |
 | About 4 Wi-Fi joins in 100 are refused at the driver, cause unknown. Every one recovered by retrying | `infra/player-image/README.md` 15.1 and 15.2 | Open |

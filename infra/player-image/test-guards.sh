@@ -53,9 +53,11 @@ trust: roots.json writable by the group|chmod 0664 $fs/opt/tinnox/trust/roots.js
 trust: keyset.json the supervisor's|chown 942:942 $fs/opt/tinnox/trust/keyset.json
 trust: a third file in the trust directory|cp $fs/opt/tinnox/trust/roots.json $fs/opt/tinnox/trust/roots.json.old
 trust: roots.json not the one build.sh was given|printf ' ' >> $app/trust/roots.json
-# The certificate authorities
-certs: no certificate bundle|rm $fs/etc/ssl/certs/ca-certificates.crt
-certs: an empty certificate bundle|: > $fs/etc/ssl/certs/ca-certificates.crt
+# The image's Node (node.pin)
+node: not the pinned binary|printf 'x' >> $fs/usr/bin/node
+node: a link to the binary|mv $fs/usr/bin/node $fs/usr/bin/node-pinned && ln -s node-pinned $fs/usr/bin/node
+node: writable by its group|chmod 0775 $fs/usr/bin/node
+node: Debian's nodejs marked installed|printf 'Package: nodejs\nStatus: install ok installed\nPriority: optional\nSection: javascript\nMaintainer: x\nArchitecture: arm64\nVersion: 20.19.2\nDescription: x\n\n' >> $fs/var/lib/dpkg/status
 # The factory release and BUILD-INFO
 factory: a byte of a bundle file changed|f=$(ls $fs/opt/tinnox/factory/bundle/assets/*.js | head -n 1); printf 'x' | dd of="$f" bs=1 seek=10 conv=notrunc status=none
 factory: an unlisted file|echo x > $fs/opt/tinnox/factory/bundle/extra.txt

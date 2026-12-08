@@ -8,9 +8,12 @@ import { dirname, join } from 'node:path';
 import { afterEach } from 'vitest';
 import { assembleRelease, IMAGE_PRODUCT, type BuiltRelease } from './build.ts';
 import { signingKeyOf, type SigningKey } from './common.ts';
+import { IMAGE_NODE } from './tree.ts';
 import { buildKeySet, rootsFile } from './trust.ts';
 
 export const ORIGIN = 'https://api.example.test';
+/** The image's Node as `process.versions.node` gives it, for a check run on another Node. */
+export const IMAGE_NODE_VERSION = `${IMAGE_NODE}.0`;
 export const FILE_BASE = 'https://files.example.test/player';
 
 const made: string[] = [];

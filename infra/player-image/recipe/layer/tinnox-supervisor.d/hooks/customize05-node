@@ -1,0 +1,52 @@
+#!/bin/bash
+# shellcheck disable=SC2154 # the IGconf_* variables come from rpi-image-gen
+# Installs the image's Node (README.md section 17.1, DEC-41): the official arm64 build that
+# node.pin names, from the archive build.sh downloaded and handed in (app_dir/node/), checked here
+# against node.pin's SHA-256 again. Only its bin/node, as /usr/bin/node (root's, 0755; the unit
+# starts the launcher with it), and its LICENSE, as /usr/share/doc/node/LICENSE: no npm, npx,
+# corepack or headers. The build guard (postbuild20-check-supervisor) holds the binary to node.pin.
+
+set -euo pipefail
+
+fs=$1
+fail() {
+   echo "tinnox: node: $*" >&2
+   exit 1
+}
+
+pin=${LAYER_DOTD:-$(dirname "$0")/..}/node.pin
+app=${IGconf_tinnox_app_dir:-}
+[[ -f $pin ]] || fail "no node.pin beside the layer's hooks"
+version=$(sed -n 's/^version=//p' "$pin")
+archive_sum=$(sed -n 's/^archive_sha256=//p' "$pin")
+node_sum=$(sed -n 's/^node_sha256=//p' "$pin")
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $archive_sum =~ ^[0-9a-f]{64}$ && $node_sum =~ ^[0-9a-f]{64}$ ]] ||
+   fail "node.pin needs one version=, archive_sha256= and node_sha256= line"
+name=node-v$version-linux-arm64
+[[ $(cd "$app/node" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == "./$name.tar.xz " ]] ||
+   fail "the app directory's node/ holds other files than $name.tar.xz (build.sh downloads it)"
+[[ -f $app/node/$name.tar.xz && ! -L $app/node/$name.tar.xz ]] || fail "$name.tar.xz is not a file"
+[[ $(sha256sum "$app/node/$name.tar.xz" | cut -d' ' -f1) == "$archive_sum" ]] ||
+   fail "$name.tar.xz does not have node.pin's SHA-256"
+
+# Debian's Node must not be there as well: its package would own /usr/bin/node. dpkg-query exits 1
+# when a name matches no package at all; any other failure means it could not look. A package in
+# any state but not-installed or config-files counts (installed, held, unpacked, half-done).
+debian_node=$(chroot "$fs" dpkg-query -W -f '${Package} ${Status}\n' 'nodejs' 'libnode*' 2> /dev/null) || {
+   [[ $? == 1 ]] || fail "dpkg-query could not read the image's packages"
+}
+if grep -Evq ' (not-installed|config-files)$|^$' <<< "$debian_node"; then
+   fail "Debian's nodejs or libnode is installed; the image's Node is node.pin's (README.md 17.1)"
+fi
+[[ ! -e $fs/usr/bin/node && ! -L $fs/usr/bin/node ]] || fail "/usr/bin/node is already in the image"
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+tar -xJf "$app/node/$name.tar.xz" -C "$tmp" --no-same-owner --no-same-permissions "$name/bin/node" "$name/LICENSE"
+[[ -f $tmp/$name/bin/node && ! -L $tmp/$name/bin/node ]] || fail "$name.tar.xz has no bin/node file"
+[[ $(sha256sum "$tmp/$name/bin/node" | cut -d' ' -f1) == "$node_sum" ]] ||
+   fail "the archive's bin/node does not have node.pin's node_sha256"
+install -m 0755 -o 0 -g 0 "$tmp/$name/bin/node" "$fs/usr/bin/node"
+install -d -m 0755 -o 0 -g 0 "$fs/usr/share/doc/node"
+install -m 0644 -o 0 -g 0 "$tmp/$name/LICENSE" "$fs/usr/share/doc/node/LICENSE"
+echo "tinnox: installed Node v$version ($name.tar.xz, the official build node.pin names) as /usr/bin/node"

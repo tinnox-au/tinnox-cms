@@ -1,0 +1,20 @@
+# The Node the image runs (README.md 17.1, DEC-41, board cards CMS-56 and CMS-73): the official
+# arm64 build from nodejs.org, pinned by SHA-256, not Debian's nodejs. One place for the version:
+#   build.sh                         downloads node-v<version>-linux-arm64.tar.xz from
+#                                    https://nodejs.org/dist/v<version>/ and checks archive_sha256
+#   hooks/customize05-node           checks it again and installs its bin/node as /usr/bin/node
+#   hooks/postbuild20-check-supervisor  holds /usr/bin/node to node_sha256 and the version
+#   ci.sh                            the inspection
+#   .github/workflows/player-image.yml  the supervisor's tests on this Node
+#   scripts/player-release/tree.ts   IMAGE_NODE, the release's requires.node: the oldest Node of
+#                                    any image releases go to, in this major, at most this version
+#                                    (a test holds it so)
+# The archive's hash is the line for it in the release's SHASUMS256.txt, whose signature by a Node
+# releaser (nodejs/release-keys) was checked when it was pinned (v24.23.0: Antoine du Hamel, key
+# 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356, 8 December 2026); node_sha256 is its bin/node's.
+# To move it within Node 24: all three lines, both builds, and README.md 17.1. Leave IMAGE_NODE
+# where it is while any image with the older Node may take releases: raising it makes every such
+# device reject every later release (requires_unmet), as Node 20 devices do since DEC-41.
+version=24.23.0
+archive_sha256=2887a787e600588c0bac69748f8544b5627aff1e6957634225e6f59940297d7b
+node_sha256=ebaf02f4cae1bc12b64920702fb2eb6691d96345438f4732505d6c0105c52580
