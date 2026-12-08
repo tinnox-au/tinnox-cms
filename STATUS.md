@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 74
+next_id: 75
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -15,7 +15,9 @@ reviewed: never
 
 ## You decide
 
-None.
+| Id | Decision | With | Since |
+|---|---|---|---|
+| CMS-74 | Revise CMS-57: keep WPA3 on Wi-Fi with an automatic recovery instead of an installer's WPA2-only line? | Michael | 8 Dec |
 
 ## Waiting on others
 
