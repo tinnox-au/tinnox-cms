@@ -6,6 +6,9 @@
 # runtime dependencies and ffmpeg (for ffprobe). It contains no application secret and
 # is run with no network, a read-only root filesystem and all capabilities dropped.
 # Base: Node.js 24 (LTS) on Alpine 3.24, pinned by tag and digest.
+# Deploy builds it with infra/deploy/build-image.sh; CI's shipped-image job builds it with the
+# same command and runs it behind the API image (scripts/image-check.sh), and the integration
+# job builds it from this file through compose for tests/integration/media-worker.test.ts.
 
 FROM node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
 WORKDIR /app

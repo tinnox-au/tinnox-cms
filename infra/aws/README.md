@@ -337,13 +337,14 @@ CMS-66) refuses the run unless the code has passed CI: it takes the newest commi
 `main`, at the commit being released, that changed more than `STATUS.md` (board pushes
 skip CI); the commit being released may differ from it in `STATUS.md` only; and every run
 of `ci.yml` (by path, not name) on `main` for that code, from a push or a run by hand in
-this repository, must be finished with all three jobs green, and there must be at least
+this repository, must be finished with all four jobs green, and there must be at least
 one. A missing, unfinished, skipped, cancelled or failed run refuses, naming the commit.
 After a refusal for a missing run, run CI on `main` by hand (Actions, CI, Run workflow),
 or re-run the failed jobs, then start Deploy again. Then a reviewer of the deployment
 environment `test` approves it. The job builds four images for the commit (API, web, media worker and the release
 image, which is the API's code with the migrations, `infra/deploy/compose.yml` and
-`infra/deploy/release.sh`), pushes them, and starts the release document
+`infra/deploy/release.sh`) with `infra/deploy/build-image.sh`, the command CI's shipped-image
+job uses for the API, release and worker images it tests on arm64 (CMS-39), pushes them, and starts the release document
 `tinnox-cms-test-release` on the server with the commit id. On the server, `release.sh`
 of that commit pulls the images, writes the API's settings file, stops the API, runs the
 migrations, starts everything and waits for `/readyz`. If a migration fails the API stays
