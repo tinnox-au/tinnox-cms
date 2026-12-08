@@ -14,7 +14,7 @@ Status: **DECIDED** (DEC-39 of `docs/decisions-2026-11.md`): Michael took every 
 **What the plan's row does not say.**
 
 1. A device flashed without the launcher cannot be updated by this design. When the launcher enters the image is decision U9.
-2. The supervisor makes outbound requests for the first time. Until now it only listened on loopback.
+2. The supervisor makes outbound requests for the first time. Until now it only listened on loopback. (Since board card CMS-63 a third fixed program in the image, the fetcher, makes them for it, and the supervisor is back to loopback: section 15.)
 3. The row's done-when cannot be met inside this step: the alert of UPD-03 and all of UPD-01 and UPD-05 are server work (U7, U10), built afterwards and passing on a laptop (section 14), and UPD-04 and the black time of UPD-02 need the device (U12).
 
 **What two reviews changed.** A confirmed release that crashes at every start is now taken back by the launcher. A trial counts only reports that the new bundle sent. A network drop, a power cut or a fault of the device itself no longer marks a release bad. Key rotation and the choice of release no longer hang on an unsigned file on the file host. The registration is kept safe from a trial that drops it.
@@ -47,6 +47,7 @@ All twelve are decided as recommended (DEC-39, 4 December 2026). The table is ke
 | Path | What | Who writes |
 |---|---|---|
 | `/opt/tinnox/launcher/`, `/opt/tinnox/trust/` | The launcher (one file, `node:` modules only), the root public keys and the first key set. Read-only root | The image |
+| `/opt/tinnox/fetcher/` | The fetcher (one file, `node:` modules only): the updater's requests to the network (section 15). Read-only root | The image |
 | `/opt/tinnox/factory/` | The release the image was built with, in the same shape as any other; unsigned (U1) | The image |
 | `/data/releases/<sequence>-<hash12>/` | One installed release: `release.json`, `bundle/`, `supervisor/`. Files 0444, never changed after the rename | The supervisor, once |
 | `/data/releases/.staging-<random>/`, `.trash-<random>/` | A release being put together; a directory on its way out | The supervisor; the launcher |
@@ -60,7 +61,7 @@ All twelve are decided as recommended (DEC-39, 4 December 2026). The table is ke
 - At most three releases stay on `/data` (current, previous, one waiting), each at most 64 MiB. With a download and a staging tree that is 256 MiB at most. Step 11 raises `TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES` by that much, so update files never use the room kept for the state file.
 - `selection.json` and `marks.json` use the state file's format and write: two lines with a checksum, a previous generation, a synced rename.
 
-**What never updates.** Node, the systemd units, the launcher, the root public keys, the factory release, the product name. They change only with a new image (phase 4).
+**What never updates.** Node, the systemd units, the launcher, the fetcher and the two addresses it asks (section 15), the root public keys, the factory release, the product name. They change only with a new image (phase 4).
 
 **How the running release is chosen.** The supervisor's unit starts the launcher; the launcher starts the supervisor as its child, with an environment that holds only the named `TINNOX_` settings. At each start the launcher:
 
@@ -148,7 +149,7 @@ There is no canonical form. The device never writes the manifest again; it check
 | Wrong device clock | No check uses the device clock, and there is no expiry field. The window uses the API's time (section 5.3) | TLS needs a clock inside the certificate's dates. Step 16 keeps a floor for the page's clock, not for the system clock; step 4's time sync is not built (**unverified**) |
 | Full data partition | Free space is checked before a download; update files have their own 256 MiB. Every file is written beside its target and renamed. A selection write that fails after a healthy trial is tried again every 10 s; the child keeps running and nothing is marked | With no space for the selection no trial starts |
 | Hostile page, or any local process | The updater has no route that takes input. `GET /local/update/status` is read-only and behind `guard.ts`. Reports must name the release that sent them (section 7.1) | Any local process that sends the local header can report as the page (R6-3), so it can make a trial pass or fail (RES-112). It cannot choose what is installed |
-| Supervisor output to the network | The pointer is at most 16 KiB and parsed strictly. The device token goes only to the API origin, never on a request to the file host | New outbound surface: threat T18 of `docs/security/threat-model.md` |
+| Supervisor output to the network | The pointer is at most 16 KiB and parsed strictly. The device token goes only to the API origin, never on a request to the file host. On an image with the fetcher (section 15) the supervisor sends no packet but on loopback: it asks the fetcher, which asks only the image's API origin and file host | New outbound surface: threat T18 of `docs/security/threat-model.md` |
 
 ## 5. Download
 
@@ -387,7 +388,7 @@ Two reviews of the frozen code found states a device could reach and not leave. 
 
 Four more reviews (pieces 4 and 5, 6 and 7, 8, then 9, 10 and the fixes of 8), and a last one of the whole build, changed these. As above, they change the text before section 13; sections 7.1 and 8 now point here where they changed.
 
-- **The file host's address is inside the signed release** (sections 2 and 9). The launcher's environment for its child is frozen in the image, so no new setting can reach a supervisor on a device that exists. The release builder takes `--file-host <base>` and writes `supervisor/release-config.json`, which is listed, hashed and signed like every other file; the supervisor reads it beside its `main.js`. A release is built for one API origin and one file host. The builder refuses an `http` or loopback file host unless the API origin is loopback too, and a file host on a port other than 443 or the API origin's, which the image's firewall would not let the supervisor reach (`infra/player-image/README.md` 16.5). A supervisor with no such file (one run from its source) downloads nothing; its judge still runs.
+- **The file host's address is inside the signed release** (sections 2 and 9; on an image with the fetcher it must also be the image's own, section 15). The launcher's environment for its child is frozen in the image, so no new setting can reach a supervisor on a device that exists. The release builder takes `--file-host <base>` and writes `supervisor/release-config.json`, which is listed, hashed and signed like every other file; the supervisor reads it beside its `main.js`. A release is built for one API origin and one file host. The builder refuses an `http` or loopback file host unless the API origin is loopback too, and a file host on a port other than 443 or the API origin's, which the image's firewall would not let the supervisor reach (`infra/player-image/README.md` 16.5). A supervisor with no such file (one run from its source) downloads nothing; its judge still runs.
 - **Rule 3 also needs the release's own file host** (7.1). A release built with a wrong file host would be confirmed and could then never fetch another one. So rule 3 asks, beside the API's answer, for `<file host>/<product>/<sequence>/release.json` to hold the manifest (line 2) of the `release.json` on the disk. Line 2 only, not the whole file: a release signed again for a key rotation (3.2, 3.3) keeps its manifest and gets a new line 1, and a device that staged it before and trials it after would otherwise fail it and mark a good release bad. At the end of the window, with rules 1 and 2 held and the API answered, a definite answer that the host does not hold this release (another manifest, 404, 410) fails the trial as `file_host`. Anything short of that (no answer, a stall, a 5xx, a 429, a 403, which a bucket policy or a CDN outage gives for every object) is `inconclusive`: a deferral.
 - **Rule 3's API half counts a pointer only** (7.1). Every trial judged on all three rules exists because the release before it got a pointer, so the route exists, and a 404 or a failure inside the trial is no answer. A device that was revoked before the trial holds no token (a revoke removes it), so its supervisor has nothing to ask the API with: there the API's half holds without a request, and by a 401 should a revoked row still hold a token. On a paired device a 401 or a missing token is no answer, and a `revoked` report never confirms: after a pointer it fails the trial, the page's own fault; with a 401, or at the end of the window, it is `inconclusive`, because a token path the new release broke for the page and the supervisor alike looks the same as a real revocation. The page's revoke keeps `state.json.before-trial`, so the restored release puts the registration back; a token the server did revoke is refused again at its next request.
 - **The copy survives a revoke, not a pairing or a reset** (7.1). A new registration the server issued during a trial, or a person's local reset, removes `state.json.before-trial`, so neither is undone by a failed trial (shortcut SH-65 for the reset). A put-back that is cut off keeps the copy until it has committed.
@@ -419,7 +420,15 @@ Each is a residual of `docs/security/controls.json`, with Michael as its owner a
 - **RES-110, the development root on pilot images.** Until hardware root keys exist the pilot's images trust one offline development root key file, so one stolen file signs key sets for every pilot device. The image build refuses it in a field image unless built with the switch `tinnox.trust_development_root: y` (piece 12, `infra/player-image/README.md` 19.4), so the pilot's images are field builds with that switch, which their inspection and release notes print. Accepted for the pilot only (5 December 2026, a call Michael delegated: `infra/player-image/README.md` 19.10): no field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root (board card CMS-64).
 - **RES-111, test limits on an image with a development root.** On such an image the launcher takes `TINNOX_LAUNCHER_TEST_LIMITS` from its unit and tells its child so (`TINNOX_UPDATE_TEST_LIMITS=1`), which also turns on the schedule's test mode (above), with the zone forced to `Australia/Brisbane`. Only the unit, on the read-only root, gates it; every image build refuses the variable in the unit and anywhere systemd could hand it on (piece 12, `infra/player-image/README.md` 19.7), so it is left to whoever can write the root.
 - **RES-112, reports for a trial are not authenticated.** Any local process that sends the local header can report as the page (R6-3, RES-105): it can make a release whose page is broken pass rule 2 of its trial (rules 1 and 3 still come from the supervisor itself), or a good release fail and be marked bad. It cannot choose what is installed.
-- **RES-113, the supervisor's network since step 15.** The updater must reach the API and the file host, so the image's unit no longer drops packets to and from addresses other than loopback (piece 12, `infra/player-image/README.md` 19.2). A supervisor that binds every address is kept off the network only by the firewall's input chain, which fails open; outbound, the firewall's output chain limits the supervisor's user to loopback, port 53 and TCP 443 or the API's port, so a supervisor taken over still reaches any host there. A separate fetcher frozen into the image, with the supervisor back under the packet filter, would close it. Accepted for the pilot only (5 December 2026, a call Michael delegated: `infra/player-image/README.md` 19.10): that fetcher is built before any field device beyond the pilot (board card CMS-63).
+- **RES-113, the supervisor's network on an image without the fetcher.** On the pilot's images (step 15, built before board card CMS-63) the updater must reach the API and the file host itself, so the unit does not drop packets to and from addresses other than loopback. A supervisor that binds every address is kept off the network only by the firewall's input chain, which fails open; outbound, the firewall's output chain limits the supervisor's user to loopback, port 53 and TCP 443 or the API's port, so a supervisor taken over still reaches any host there. Accepted for the pilot only (5 December 2026, a call Michael delegated: `infra/player-image/README.md` 19.10). **Closed for every image built from board card CMS-63 on** (section 15): the fetcher makes the requests and the supervisor's unit drops every packet that is not loopback again. A pilot device keeps this residual until it is flashed with such an image.
+- **RES-120, what the fetcher leaves** (section 15.6). The fetcher's reach is held by its own code and its unit's two addresses: the firewall lets its user send to any host on port 53 and TCP 443 or the API's port, and fails open, so a fault in the fetcher that a taken-over supervisor could use through the socket would reach those. A taken-over supervisor still talks to the API as the device, whose token it holds (RES-104), and to the file host, and can keep the fetcher's eight places busy so that no update is fetched. The two addresses and the fetcher's protocol change only with a new image. Not accepted by anyone yet: for Michael (`infra/player-image/README.md` 19.11).
+
+### 13.3 Amendment of 8 December 2026: a release staged after the check
+
+Seen on the bench Pi on 7 December 2026 (release 3 running, release 4 downloaded, the supervisor restarted): the first check logged `update_target`, then `update_switch_held` with `nothing_waiting`, then `update_staged` with `already: true`, all within 70 ms, and the switch then waited for the next check inside the window, up to 15 minutes later. The check hands the pointer to the downloader and decides the switch at once, while the downloader is still finding out that the release is already under its final name.
+
+- **The switch is decided when a release is staged, not only after a check** (5.1 step 1, 8). The downloader tells the schedule of every staged release, and the schedule decides then on what the last check brought: the same rules, the same pointer answer if it is still fresh (15 minutes), no new request. If a decision is under way at that moment it is made once more when it ends. A release staged outside the window, or with a pointer answer that is no longer fresh, waits for the wake the schedule places, as before. So a download that ends inside the window also switches at once, which is what section 8 says: the first moment the conditions hold.
+- Tests: `apps/player-supervisor/src/update/schedule.test.ts` ("a release staged inside the window is switched to at once", "staged while the check is still deciding", "a pointer answer that is no longer fresh") and `apps/player-supervisor/src/updater.staged.test.ts`, which replays the bench's sequence through the real downloader and schedule; each fails on the code before the change.
 
 ## 14. The server side as built (U7, U10)
 
@@ -534,3 +543,107 @@ Later improvement, not built: `release-publish` fetches `release.json` from the 
 4. **Release order.** Accepted as procedure: the "Release order" steps of 14.2.
 
 **Decided.** What a customer sees (Michael, 6 December 2026: "sounds good to me"). TINNOX's update actions stay in the customer's activity log, under their own category `player_update`. It is not an activity category, so only members with `audit.read` (Admins and Owners) see them in the portal, the same audience as provisioning's rows. Before this change they sat under `display`, an activity category, and Viewers and Editors saw them too. It is done now because `audit_event` is append-only and the category is the first part of the action: a later rename would leave old rows under `display`.
+
+## 15. The fetcher (board card CMS-63)
+
+Written and built on 8 December 2026. It closes RES-113 for every image built from here on. **Built and tested on a laptop; nothing of it has run on a Pi, under systemd or through the firewall** (15.8).
+
+### 15.1 Why
+
+Since step 15 the supervisor both serves the kiosk on `127.0.0.1:7421` and makes the updater's HTTPS requests. So piece 12 took the loopback-only packet filter off its unit and put a firewall chain for its user in its place (RES-113): a supervisor taken over, or a release that binds every address, is then held only by a firewall that fails open, and reaches any host on port 443. The supervisor is the part that changes with every release, runs the largest code and holds the device token, so it is the wrong program to hold the device's one way out.
+
+### 15.2 The split
+
+| Program | In | Does | Does not |
+|---|---|---|---|
+| **The fetcher** (new) | The image, frozen | Listens on a Unix socket. Sends one GET to an address under the image's API origin or under the image's file host, with a token only to the API origin, and hands the status, the headers and the body back as they come | Verify, parse, store or decide anything; follow a redirect; read or write any file but its socket; start a process |
+| **The supervisor** | A release | Decides what to ask and when (the pointer, `release.json`, the files, the key sets, the trial's two requests, repair mode's). Applies every rule to the answer: a redirect and a compressed body refused, the stall and the deadline, the size, the hash, the signature. Writes the downloads and stages the release | Send or receive a packet that is not loopback: its unit drops them |
+| **The launcher** | The image, frozen | As before: checks a release whole before it starts it, and at every start. Passes the socket's path on to the supervisor | Use the network |
+
+- **The fetcher hands over unverified bytes.** It knows no release format and no key. The supervisor verifies what it gets exactly as it verified what it fetched itself, and the launcher checks every file again at every start. So a fetcher that went wrong can do what a hostile file host could already do: withhold, or send bytes that are refused. It is not a new place where trust is put.
+- **Why not verify in the fetcher.** Every check it made would be a check that can never be fixed without a visit, and a wrong one would stop every update on every device. The release format already has two verifiers; a third in frozen code adds a way to fail and no protection.
+- **Why not hand the bytes to the launcher.** The launcher starts and judges releases; a download runs for minutes in the background while a release plays. Putting the download behind the launcher would put it, and its many edge cases (section 5), into frozen code.
+
+### 15.3 Decision: the two addresses are the image's
+
+The fetcher must know where it may send a request without taking the supervisor's word for it. Three ways:
+
+| Option | Verdict |
+|---|---|
+| (a) The API origin and the file host are settings of the fetcher's unit, written by the image build: the recipe's `tinnox.api_origin`, and the file host the factory release was built with | **Taken** |
+| (b) The file host is read from a release's signed `supervisor/release-config.json`, which the fetcher verifies itself against the roots and the key set | Not taken. The fetcher would need the release format, the key sets and their rotation rules, in frozen code. A revoked key would then decide whether a running release may still fetch its replacement, the case section 13 took care to keep open |
+| (c) The supervisor names the host in each request | Not taken. A supervisor taken over would reach any host on 443 again: RES-113 with one more program in the path |
+
+**What (a) costs.** On an image with the fetcher, a release must be built for the image's file host. A release built for another one cannot fetch from this device at all: the fetcher refuses the address (`destination`), the trial's rule 3 reads that as a definite answer (13.1) and fails the trial as `file_host`, and the release is taken back and marked bad, as any release that could never fetch its successor is. The file host can still move, by DNS: it is a hostname TINNOX owns (U4). It cannot be renamed without a new image. The API origin has had exactly this limit since step 11: the bundle and the launcher's unit carry it. The owner decides whether that is acceptable for the field (`infra/player-image/README.md` 19.11).
+
+### 15.4 The protocol, version 1
+
+It is fixed for the life of an image, so it is as small as the supervisor's needs allow and leaves every judgement to the supervisor. The code is `apps/player-supervisor/src/fetcher/relay.ts`.
+
+**The request**, HTTP/1.1 over the Unix socket:
+
+```
+GET /v1/get
+tinnox-fetch-url: <the whole address>
+authorization: Bearer <token>        only for an address at the API origin
+range: bytes=<from>-[<to>]           optional
+accept: <printable ASCII>            optional
+```
+
+| Rule | Why |
+|---|---|
+| The address must be in the URL parser's own form | What is checked is then what is asked: an address the parser would rewrite (a host in capitals, a default port, `..`, a backslash, a tab) is refused, never corrected |
+| It must start with `<API origin>/` or `<file base>/`, and its path is plain segments: letters, digits, `.`, `_`, `-`, never `.` or `..`, at most 16 | No path can leave the base, and no user, fragment or encoded character can hide another host |
+| A query of unreserved characters is allowed, at most 1,024 | The host is what is held, not the path. A later release may need a route or a file the fetcher has never heard of; the pointer's rule (13.1) is that a new fact gets a new path |
+| `authorization` is passed on only when the address is at the API origin; otherwise the whole request is refused | Control B19.6 (the token goes to the API origin only) now also holds in frozen code |
+| GET only. No other header is read or passed on, and no body | What the supervisor has to tell the API goes through the page, as the update result does (7.4) |
+
+**The answer.**
+
+| Case | Answer |
+|---|---|
+| The host answered, with any status | `200`, `tinnox-fetcher-status: <the host's status>`, the host's own headers (but those of one connection, and `Set-Cookie`), the body as it arrives. The host's `Date` is passed on and the fetcher adds none: it is the updater's trusted time (5.3). A redirect is handed back like any other status; nothing is followed |
+| The body breaks off, or stops for 120 s | The answer is broken off. It never ends cleanly short |
+| The host gave no answer | `502`, `tinnox-fetcher-failure: network` or `stall`, and the network stack's short code in `tinnox-fetcher-cause` |
+| A request the fetcher does not take | `tinnox-fetcher-failure: request` (400, 404, 405), `destination` (403), `authorization` (403) or `busy` (503: more than 8 requests under way) |
+| `GET /v1/about` | `{"format":"tinnox-fetcher","version":1,"apiOrigin":…,"fileBase":…}` |
+
+- **The limits are outer bounds.** The supervisor still ends its own request after 60 s without a byte and at its total deadline (5.2, 13.1), and the fetcher ends the host's side when the supervisor goes away. The fetcher's own 120 s only catch a supervisor that never does. There is no limit on a body's size: the fetcher stores nothing, and the supervisor cuts a body off at its declared size.
+- **A change is a new path** (`/v2/…`). A release can ask for it and fall back when the answer is 404.
+- **What the fetcher logs:** its start, its stop, and a refusal by its reason, at most once in ten minutes for each. Never an address, a header, or a line for an ordinary request (the card's writes).
+
+### 15.5 The user, the unit, the socket, the firewall
+
+| | The fetcher | The supervisor (and the launcher) |
+|---|---|---|
+| User | `tinnox-fetcher`, uid and gid 943, no login, no home. Owns no file | `tinnox-supervisor`, 942, as before |
+| Unit | `tinnox-fetcher.service`: `/usr/bin/node /opt/tinnox/fetcher/fetcher.mjs`, three settings (the socket, the API origin, the file host), `Restart=always`, the supervisor's sandbox lines, nothing writable, `SocketBindDeny=any` | `tinnox-supervisor.service`, with `IPAddressDeny=any` and `IPAddressAllow=localhost` back, `RestrictAddressFamilies=AF_UNIX AF_INET`, `SupplementaryGroups=tinnox-fetcher` and the setting `TINNOX_SUPERVISOR_FETCHER_SOCKET` |
+| Socket | `/run/tinnox-fetcher/fetcher.sock`, mode 0660, in a directory 0750, both the fetcher's user's and group's | Reaches it through the group, which nobody else is in: not the kiosk user, not any other unit |
+| Firewall, output | Port 53 and TCP 443 or the API's port; the rest dropped and counted, loopback included | Loopback only; the rest dropped and counted (a second layer under the unit's filter) |
+| Files on `/data` | None; it reads none | As before |
+
+- **It listens on no port.** A Unix socket is not reachable from the network, needs no bind address to get right and no header check: who may ask is a file mode.
+- **Its two addresses** are written into its unit by the image build: the recipe's API origin, which the launcher's unit has too, and the file host read from the factory release's own `release-config.json`. The build refuses an image where they differ from those.
+
+### 15.6 The supervisor's side, and an image without a fetcher
+
+- **One way out, chosen once.** `apps/player-supervisor/src/update/http.ts` stays the one file that calls out. When the unit names a socket (`TINNOX_SUPERVISOR_FETCHER_SOCKET`), `main.ts` routes every request through it for the life of the process; no caller chooses, so none can forget. The rules of sections 4 and 5.2 are applied to the fetcher's answer by the same code as before. A refusal of the fetcher's own is the failure `fetcher`, with its reason as the cause (`FETCHER_DESTINATION`).
+- **The launcher passes one more setting on**, `TINNOX_SUPERVISOR_FETCHER_SOCKET` (`src/launcher/config.ts`). It is the one change to a frozen file. No format and no decision of the launcher's changed, so `LAUNCHER_PROTOCOL` stays 1 and a release needs to know nothing about which launcher started it.
+- **A pilot image has no fetcher** and sets no socket. A release then asks the network itself, as step 15 built it, under RES-113. One release serves both kinds of image. A release built before this change, started on an image with the fetcher, could not fetch anything (its packets are dropped); the factory release of such an image is always a release that knows the fetcher, and the server offers only later ones.
+- **What a supervisor taken over can still do** (RES-120): ask the API as the device, whose token it holds (RES-104); fetch any file of the file host; keep the fetcher's eight places busy, so that no update is fetched until the launcher takes the release back or it is restarted. It cannot reach or be reached by any other host, and it cannot make the fetcher resolve a name other than the two hosts'.
+
+### 15.7 Tests
+
+| What | Where |
+|---|---|
+| The address rule, the headers passed on, the answer; nothing sent to an address under neither base; no token to the file host; no redirect followed; a broken body never a clean end; the limits; the log (control B19.9) | `apps/player-supervisor/src/fetcher/relay.test.ts`, against real hosts on loopback |
+| The process: its socket's mode, a stale socket, its refusals at start, its stop | `apps/player-supervisor/src/fetcher/fetcher.process.test.ts` |
+| The supervisor's GET through a real relay: status, headers, the API's `Date`, a range, redirect, encoding, stall, deadline, stop, a broken body, the fetcher's refusals, no fetcher at all; the trial's `not_the_images` | `apps/player-supervisor/src/update/http.fetcher.test.ts` |
+| **Every case of the download again through a real relay** (58 cases: the pointer, the key sets, `Range`, truncation, corruption, stalls, retries, the token to the API only) | `apps/player-supervisor/src/update/download.fetcher.test.ts`, which runs `download.test.ts` whole a second time |
+| The bundle: six modules of Node's and nothing else | `scripts/player-release/image.test.ts` |
+| The pin on the fetcher's three files | `apps/player-supervisor/src/launcher/frozen.test.ts` (B19.3) |
+| The image: the file, the user, the unit's reviewed lines and two addresses, the socket's group, the packet filter back, the firewall's two chains, and the fetcher started from the image and asked through its socket by the supervisor's user and by the kiosk's | The build guard, the inspection, `ci.sh` and the planted faults of `test-guards.sh` (`infra/player-image/README.md` 19.11) |
+
+### 15.8 Not shown
+
+Nothing ran on a Raspberry Pi. So, unverified until `infra/player-image/pi-checks.sh` passes on the bench (README 19.9, check 7): the fetcher's unit under systemd (its sandbox, its runtime directory, `SocketBindDeny=any` with name lookups); the supervisor's unit reaching the socket through `SupplementaryGroups=` under `ProtectSystem=strict`; that `IPAddressDeny=any` is in force there (step 11 showed it in QEMU; the Pi's kernel was shown to apply the unit's other filters in step 15); the firewall's two chains; a real name lookup and a real TLS handshake from the fetcher; an update fetched end to end through it. No test here uses TLS: the tests' hosts are plain HTTP on loopback, and the https path differs only in the module that opens the connection (`node:https` with Node's defaults, which check the certificate against the system store).

@@ -48,13 +48,17 @@ if (phase === 'asks') {
       said.fileBase === fileBase,
     about.body,
   );
-  const elsewhere = await ask('/v1/get', { 'tinnox-fetch-url': 'https://elsewhere.invalid/player/update' });
+  const elsewhere = await ask('/v1/get', {
+    'tinnox-fetch-url': 'https://elsewhere.invalid/player/update',
+  });
   check(
     'an address under neither base is refused',
     elsewhere.status === 403 && elsewhere.headers['tinnox-fetcher-failure'] === 'destination',
     `${elsewhere.status} ${elsewhere.headers['tinnox-fetcher-failure']}`,
   );
-  const loopback = await ask('/v1/get', { 'tinnox-fetch-url': 'http://127.0.0.1:7421/local/health' });
+  const loopback = await ask('/v1/get', {
+    'tinnox-fetch-url': 'http://127.0.0.1:7421/local/health',
+  });
   check(
     "the supervisor's own port is refused",
     loopback.status === 403 && loopback.headers['tinnox-fetcher-failure'] === 'destination',

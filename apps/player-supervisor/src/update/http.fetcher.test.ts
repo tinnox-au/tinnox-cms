@@ -182,7 +182,7 @@ describe('a GET through the fetcher', () => {
 });
 
 describe('the pointer through the fetcher', () => {
-  it('[B19.6] sends the token to the API, and takes the API’s own time from its answer', async () => {
+  it('sends the token to the API, and takes the API’s own time from its answer', async () => {
     const date = 'Tue, 08 Dec 2026 03:00:00 GMT';
     const { api, files } = await rig({
       api: (_req, res) => {

@@ -3095,6 +3095,95 @@
       "digest": "5f03cd3251e701f68429c1f8d4a6df2463dd9dab4b28ee84123d7faae7f0e581"
     },
     {
+      "id": "fetcher-asks-any-address",
+      "change": "The fetcher takes an address under neither of the image's two bases and asks it",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.ts",
+          "find": "  return 'destination';",
+          "replace": "  return { url, api: false };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the address a request may name"
+        },
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the relay"
+        },
+        {
+          "file": "apps/player-supervisor/src/update/http.fetcher.test.ts",
+          "title": "[B19.9] cannot name an address the image does not: the fetcher refuses, and says why"
+        }
+      ],
+      "failedOn": "2026-12-08"
+    },
+    {
+      "id": "fetcher-sends-token-to-file-host",
+      "change": "The fetcher passes a token on to an address that is not at the API origin",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.ts",
+          "find": "    if (!target.api) return 'authorization';\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the headers sent to a host"
+        },
+        {
+          "file": "apps/player-supervisor/src/fetcher/relay.test.ts",
+          "title": "[B19.9] the relay"
+        }
+      ],
+      "failedOn": "2026-12-08"
+    },
+    {
+      "id": "fetcher-socket-for-everyone",
+      "change": "The fetcher makes its socket for every user: no umask before it listens, and mode 0666 after",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/main.ts",
+          "find": "  process.umask(0o117);",
+          "replace": "  process.umask(0);"
+        },
+        {
+          "file": "apps/player-supervisor/src/fetcher/main.ts",
+          "find": "chmod(config.socketPath, 0o660)",
+          "replace": "chmod(config.socketPath, 0o666)"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/fetcher/fetcher.process.test.ts",
+          "title": "[B19.9] listens on its socket for its user and group only, asks the two hosts it was given and stops on SIGTERM"
+        }
+      ],
+      "failedOn": "2026-12-08"
+    },
+    {
+      "id": "http-takes-a-redirect-from-the-fetcher",
+      "change": "The updater's GET takes a redirect status as an answer (the fetcher hands every status back and follows nothing; over the supervisor's own fetch, redirect: 'manual' is left)",
+      "edits": [
+        {
+          "file": "apps/player-supervisor/src/update/http.ts",
+          "find": "  if (opened.status >= 300 && opened.status < 400) {",
+          "replace": "  if (opened.status === -1) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/player-supervisor/src/update/http.fetcher.test.ts",
+          "title": "[B19.7] refuses a redirect the fetcher handed back, and the place it names is not asked"
+        }
+      ],
+      "failedOn": "2026-12-08"
+    },
+    {
       "id": "update-alert-same-result-again",
       "change": "The rollback alert's claim drops alerted_result IS DISTINCT FROM: the same result is raised again once its hour has passed",
       "edits": [
