@@ -190,6 +190,9 @@ describe('the asset routes', () => {
     expect(element.startsWith(ASSET_PATH_PREFIX)).toBe(false);
     const found = router.match('GET', element);
     expect(found.kind === 'found' ? found.route.name : found.kind).toBe(MEDIA_ELEMENT_LOG_NAME);
+    // An element reads for as long as the video plays: never logged as slow (server.ts).
+    expect(found.kind === 'found' && found.route.paced).toBe(true);
+    expect(routes.filter((route) => route.paced === true)).toHaveLength(1);
     // Nothing else is under the media prefix, and the element's path takes no other method.
     expect(
       routes.filter((route) => route.path.startsWith(MEDIA_PATH_PREFIX)).map((r) => r.method),

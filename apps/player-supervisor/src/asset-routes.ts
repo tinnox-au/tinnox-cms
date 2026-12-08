@@ -212,6 +212,8 @@ export function assetRoutes(media: MediaDirectory | PromiseLike<MediaDirectory>)
     method: 'GET',
     path: MEDIA_ELEMENT_ROUTE_PATH,
     name: MEDIA_ELEMENT_LOG_NAME,
+    // The element reads the file for as long as the video plays (server.ts).
+    paced: true,
     body: { kind: 'none' },
     handle: handled(HANDLERS.read),
   });

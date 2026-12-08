@@ -73,6 +73,21 @@ const testRoutes: readonly LocalRoute[] = [
     },
   },
   {
+    // A read the client takes at its own pace, like a video element's; the same options.
+    method: 'GET',
+    path: '/local/stream',
+    name: 'stream',
+    paced: true,
+    body: { kind: 'none' },
+    handle: async (request) => {
+      const wait = Number(request.query.get('wait') ?? '0');
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      return request.query.has('missing')
+        ? { status: 404, json: { error: 'not_found' } }
+        : { status: 200, json: {} };
+    },
+  },
+  {
     method: 'GET',
     path: '/local/boom',
     name: 'boom',
@@ -560,6 +575,17 @@ describe('the log', () => {
     });
     expect(slow).toMatchObject({ event: 'request', route: 'peek', status: 200 });
     expect((slow as { ms: number }).ms).toBeGreaterThanOrEqual(SLOW_REQUEST_MS);
+  });
+
+  it('writes no line for a read the client paces, however long it takes, but one when it fails', async () => {
+    const before = logLines.length;
+    const local = [['Host', host], LOCAL] as const;
+    await send({ target: `/local/stream?wait=${SLOW_REQUEST_MS + 50}`, headers: local });
+    expect(logLines.slice(before)).toEqual([]);
+    await send({ target: '/local/stream?missing', headers: local });
+    expect(logLines.slice(before).map((line): unknown => JSON.parse(line))).toMatchObject([
+      { event: 'request', route: 'stream', status: 404 },
+    ]);
   });
 
   it('writes one JSON line for a request that changed something, and for one it refused, with no header value, body, query or token', async () => {

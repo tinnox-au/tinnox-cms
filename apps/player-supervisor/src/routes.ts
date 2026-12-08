@@ -64,6 +64,12 @@ export interface LocalRoute {
    * Leave it out for a route that is called when something happens.
    */
   readonly routine?: boolean;
+  /**
+   * True for a read whose answer the client takes at its own pace: a <video> element reads a
+   * stored file for as long as the video plays, so such a request is never "slow", and it writes
+   * a log line only when it is refused or fails.
+   */
+  readonly paced?: boolean;
   readonly body: BodyPolicy;
   handle(request: LocalRequest): Promise<LocalResponse>;
 }

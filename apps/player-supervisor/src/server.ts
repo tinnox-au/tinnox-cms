@@ -12,7 +12,9 @@
 // The log. A request gets one line, with its route's name and its status and never its URL, when
 // it was refused or failed (a status of 400 or more), when it took SLOW_REQUEST_MS or longer, or
 // when it changed something: any method but GET and HEAD, except on a route the page calls on a
-// timer (LocalRoute.routine). A read that went well gets none. The journal is on the device's
+// timer (LocalRoute.routine). A read that went well gets none. A read the client takes at its own
+// pace (LocalRoute.paced: a video element's, which lasts as long as the video plays) is never
+// slow: on the bench Pi each play of a video wrote one line for it (8 December 2026). The journal is on the device's
 // card, and journald rewrites several pages of its file for every line it takes: a playing page
 // makes a request every few seconds (its reports, its heartbeats, each item's read), and a line
 // for each was most of what the journal wrote to the card (board card CMS-59, 7 December 2026).
@@ -84,6 +86,8 @@ interface Outcome {
   readonly code?: string;
   /** True for a read or a timer call: no log line when it went well and quickly. */
   readonly quiet?: boolean;
+  /** True for a read the client takes at its own pace: never logged as slow. */
+  readonly paced?: boolean;
 }
 
 /** The header lookup a route gets: one value, or undefined when missing or repeated. */
@@ -166,6 +170,7 @@ async function handleLocal(
     route: route.name,
     status: response.status,
     quiet: route.method === 'GET' || route.routine === true,
+    paced: route.paced === true,
   };
 }
 
@@ -231,7 +236,8 @@ export async function startSupervisorServer(
     const method = req.method ?? '';
     const finish = (outcome: Outcome) => {
       const ms = Math.round(performance.now() - started);
-      if (outcome.quiet === true && outcome.status < 400 && ms < SLOW_REQUEST_MS) return;
+      const slow = ms >= SLOW_REQUEST_MS && outcome.paced !== true;
+      if (outcome.quiet === true && outcome.status < 400 && !slow) return;
       const fields: LogFields = {
         method: LOGGED_METHODS.has(method) ? method : 'other',
         route: outcome.route,
