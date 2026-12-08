@@ -34,6 +34,7 @@ import { startSupervisorServer } from './server.ts';
 import { stateResetRoute, stateRoutes } from './state-routes.ts';
 import { updateStatusRoute, type UpdateStatusSource } from './update-status.ts';
 import { UPDATE_LOG_NAME } from './update/download.ts';
+import { fetcherRoute, routeThroughFetcher } from './update/http.ts';
 import { HOLDING_PAGE, startRepair, type RunningRepair } from './update/repair.ts';
 import { removeStateCopy, type TrialJudge } from './update/trial.ts';
 import {
@@ -432,6 +433,11 @@ async function main(): Promise<void> {
   if (update.kind === 'off') {
     log('update_off', { reason: update.reason, setting: update.name ?? null });
   }
+  // On an image with a fetcher the unit drops every packet that is not loopback: every request of
+  // the updater goes through the fetcher's socket from here on (design section 15).
+  routeThroughFetcher(config.fetcherSocket);
+  if (settings !== null)
+    log('update_network', { through: fetcherRoute() === null ? 'own' : 'fetcher' });
   const releaseDir = releaseDirOf(config.bundleDir);
   const fileBase = settings === null ? null : await readFileBase(releaseDir);
   if (settings !== null && fileBase === null) record('update_off', { reason: 'no_release_config' });

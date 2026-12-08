@@ -33,6 +33,7 @@ Read once from the environment at start (`src/config.ts`). A wrong value stops t
 | `TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES` | `1073741824` (1 GiB) | The free space the media files must leave on the data partition, for the state file, the log and the browser profile. A whole number of bytes |
 | `TINNOX_SUPERVISOR_LOG_DIR` | `log` in the data directory | Absolute path of the persistent log's directory (the watchdog, below). Made with mode 0700 if it is missing; one that cannot be made does not stop the supervisor. It must not be the bundle directory, inside it or around it |
 | `TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND` | unset: off | The command the watchdog runs to restart the browser, as a JSON array of strings: an absolute program, then at most 15 arguments, for example `["/usr/bin/systemctl","restart","tinnox-kiosk.service"]`. Unset, the watchdog restarts nothing and logs what it would have done |
+| `TINNOX_SUPERVISOR_FETCHER_SOCKET` | unset: none | Absolute path of the Unix socket of the image's fetcher (`src/fetcher/`, "The fetcher" below). Set, every request of the updater goes through it and the supervisor itself opens no connection to the network; unset, on an image without a fetcher, the updater asks the network itself |
 | `TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND` | unset: off | The same for a device restart, for example `["/usr/bin/systemctl","reboot"]`. Refused without the browser command: the ladder would count three browser restarts that never ran and restart the device at the fourth silence |
 
 ## The player state
@@ -182,7 +183,21 @@ A wrong value stops the launcher with `start_refused`, which names the variable 
 | `TINNOX_UPDATE_HEALTHY_WITHIN_MS` | The time a trial's rules must hold within: 100 s on a device, up to five times that when the key set raises it |
 | `TINNOX_UPDATE_TEST_LIMITS` | `1` when the launcher runs under its test limits, so the supervisor may run its test schedule; `0` on every field device |
 
-This environment is frozen with the launcher: a later release cannot get a new setting this way, so what a release needs beyond it is a file of its own (the file host's address, `supervisor/release-config.json`) or a file on `/data` (the window). `src/updater.test.ts` keeps a table of what the launcher of protocol 1 hands over for each kind of start, and reads each row with the supervisor's own reader: a later supervisor must still read what the launcher on the cards writes.
+This environment is frozen with the launcher (the settings it passes on gained one with the fetcher, `TINNOX_SUPERVISOR_FETCHER_SOCKET`, for images built from board card CMS-63 on): a later release cannot get a new setting this way, so what a release needs beyond it is a file of its own (the file host's address, `supervisor/release-config.json`) or a file on `/data` (the window). `src/updater.test.ts` keeps a table of what the launcher of protocol 1 hands over for each kind of start, and reads each row with the supervisor's own reader: a later supervisor must still read what the launcher on the cards writes.
+
+**The fetcher** (`src/fetcher/`, board card CMS-63; `docs/linux-player-update-design.md` section 15). A second small program frozen into the device image, so that the supervisor can be kept off the network: the image's unit drops every packet of the supervisor's that is not loopback, and the updater asks the fetcher over a Unix socket. The fetcher sends a GET only to an address under one of the two its own unit names, the API origin and the release file host, passes a token on only to the API origin, follows no redirect, and hands the status, the headers and the body back as they come. It verifies nothing, stores nothing and reads no file: the supervisor applies every rule to its answer and checks every byte, as it does to what it fetches itself. It imports only six `node:` modules and its own folder, which lint holds (`FETCHER_FILES` in `eslint.config.js`), and `src/launcher/frozen.test.ts` pins its three files too: a change fails until it records a decision on `FETCHER_PROTOCOL` and a new device image.
+
+| Variable | What |
+|---|---|
+| `TINNOX_FETCHER_SOCKET` | The Unix socket it listens on, made with mode 0660; `/run/tinnox-fetcher/fetcher.sock` on a device |
+| `TINNOX_FETCHER_API_ORIGIN` | The device's API origin: https, no path |
+| `TINNOX_FETCHER_FILE_BASE` | The release file host's base address: https, an optional path, no trailing slash |
+
+All three are required; a wrong one stops it with `start_refused`, which names the variable and never its value. Plain `http` is taken for a loopback address only, for the tests.
+
+The request is `GET /v1/get` with the whole address in the header `tinnox-fetch-url`, and optionally `authorization` (for an address at the API origin only), `range` and `accept`; nothing else is read. The address must be in the URL parser's own form and under `<API origin>/` or `<file base>/`, its path made of plain segments. When the host answered, the answer is `200` with the host's status in `tinnox-fetcher-status`, the host's own headers and its body; when it did not, `502` with `tinnox-fetcher-failure: network` or `stall`; a request the fetcher does not take is `request`, `destination`, `authorization` or `busy` in the same header. `GET /v1/about` names its protocol version and its two addresses. `src/fetcher/relay.ts` has the whole of it, and it is fixed for the life of an image: a change is a new path.
+
+On the supervisor's side `src/update/http.ts` stays the one file that calls out. `main.ts` gives it the socket once (`routeThroughFetcher`), it logs `update_network` with `through` `fetcher` or `own`, and from then on no request can leave any other way. A refusal of the fetcher's is the failure `fetcher` in `update.log`, with its reason as `cause` (`FETCHER_DESTINATION`: the release was built for another file host than the image's; the trial then fails as `file_host`).
 
 **The files on `/data`.** Every write is the state file's: a temporary file, synced, renamed, the directory synced.
 

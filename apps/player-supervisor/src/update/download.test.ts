@@ -43,6 +43,7 @@ import {
 } from './stage.test-support.ts';
 import { checkReleaseTree } from './tree-check.ts';
 import { downloadDirOf, PART_SUFFIX } from './stage.ts';
+import { routeFor, through } from './transport.test-support.ts';
 
 const TOKEN = 'A'.repeat(43);
 /** The path on the host of a file of `release`. */
@@ -55,15 +56,19 @@ let device: Device;
 let host: FakeHost;
 let events: { event: string; fields: Record<string, unknown> }[];
 const downloaders: Downloader[] = [];
+/** Ends the route through a fetcher, when download.fetcher.test.ts runs this file. */
+let endRoute: () => Promise<void>;
 
 beforeEach(async () => {
   device = await makeDevice();
   host = await startFakeHost();
+  endRoute = await routeFor(host);
   events = [];
 });
 
 afterEach(async () => {
   for (const downloader of downloaders.splice(0)) await downloader.stop();
+  await endRoute();
   await host.close();
   await cleanup(device);
 });
@@ -308,10 +313,13 @@ describe('failures nothing expected', () => {
         fields: {
           sequence: 13,
           step: 'manifest',
-          reason: 'network',
           retryInMs: RETRY_FIRST_MS,
           file: null,
-          cause: 'ECONNREFUSED',
+          // An image's fetcher asks only the file host the image names: an address under another
+          // one is not asked at all, and the log says so.
+          ...(through.fetcher
+            ? { reason: 'fetcher', cause: 'FETCHER_DESTINATION' }
+            : { reason: 'network', cause: 'ECONNREFUSED' }),
         },
       },
     ]);

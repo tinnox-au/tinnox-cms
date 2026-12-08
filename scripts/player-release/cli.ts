@@ -5,7 +5,7 @@ import { delimiter } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildRelease, IMAGE_PRODUCT } from './build.ts';
 import { ToolError, writeNewFile } from './common.ts';
-import { buildImageCheck, buildLauncher } from './image.ts';
+import { buildFetcher, buildImageCheck, buildLauncher } from './image.ts';
 import { generateKeyFile, readKeyFiles } from './keys.ts';
 import { publishKeySet, publishRelease } from './publish.ts';
 import { signRelease } from './sign.ts';
@@ -51,6 +51,9 @@ export const USAGE = `npm run player-release -- <command> [options]
   launcher --out <new file>
       Bundles the launcher into one file for the device image's Node; it may load Node ${IMAGE_NODE}'s
       built-ins and nothing else (infra/player-image/README.md section 19).
+
+  fetcher --out <new file>
+      Bundles the fetcher the same way; it may load six of Node's built-ins and nothing else.
 
   image-check --out <new file>
       Bundles the image build's check of its trust files and factory release, the same way.`;
@@ -254,6 +257,9 @@ export async function run(
         break;
       case 'launcher':
         await bundled(args, out, 'launcher', buildLauncher);
+        break;
+      case 'fetcher':
+        await bundled(args, out, 'fetcher', buildFetcher);
         break;
       case 'image-check':
         await bundled(args, out, 'image check', buildImageCheck);

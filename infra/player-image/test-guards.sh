@@ -127,15 +127,70 @@ unit: a drop-in for every service (service.d)|mkdir -p $fs/etc/systemd/system/se
 unit: a drop-in for every tinnox- service (tinnox-.service.d)|mkdir -p $fs/usr/lib/systemd/system/tinnox-.service.d && printf '[Service]\nProtectSystem=no\n' > $fs/usr/lib/systemd/system/tinnox-.service.d/90-open.conf
 unit: a drop-in in /usr/local/lib/systemd/system|mkdir -p $fs/usr/local/lib/systemd/system/tinnox-supervisor.service.d && printf '[Service]\nProtectSystem=no\n' > $fs/usr/local/lib/systemd/system/tinnox-supervisor.service.d/90-open.conf
 unit: a line with spaces around the = in the watchdog's drop-in|sed -i 's|^RuntimeDirectoryMode=0700$|&\n ReadWritePaths = /|' $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
-# The network: the firewall's chain for the supervisor's user, and the packet filter
+# The network: the firewall's chains for the supervisor's user and the fetcher's, and the packet filter
 firewall: no jump for the supervisor's user|sed -i '/meta skuid 942 jump supervisor_out/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
-firewall: the supervisor's user may send anything|sed -i 's/^\t\tcounter drop$/\t\taccept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: no jump for the fetcher's user|sed -i '/meta skuid 943 jump fetcher_out/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: both users may send anything|sed -i 's/^\t\tcounter drop$/\t\taccept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 firewall: another API port|sed -i 's/^define tinnox_api_port = 443$/define tinnox_api_port = 8443/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
-firewall: the chain for another user|sed -i 's/meta skuid 942/meta skuid 1000/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the supervisor's chain for another user|sed -i 's/meta skuid 942/meta skuid 1000/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the fetcher's chain for another user|sed -i 's/meta skuid 943/meta skuid 1000/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
 firewall: UDP to any port|sed -i 's/^\t\tudp dport 53 accept$/\t\tmeta l4proto udp accept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
-unit: step 11's packet filter back|sed -i 's|^SocketBindDeny=any$|&\nIPAddressDeny=any\nIPAddressAllow=localhost|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+firewall: the supervisor's user may send to port 443 again|sed -i 's/^\t\toif lo accept$/&\n\t\ttcp dport 443 accept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the fetcher may send anything on loopback|sed -i 's/^\t\tudp dport 53 accept$/\t\toif lo accept\n&/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+unit: no packet filter|sed -i '/^IPAddressDeny=any$/d; /^IPAddressAllow=localhost$/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: a packet filter that drops nothing|sed -i '/^IPAddressDeny=any$/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: the packet filter lets every address through|sed -i 's|^IPAddressAllow=localhost$|IPAddressAllow=any|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: the packet filter lets one more network through|sed -i 's|^IPAddressAllow=localhost$|&\nIPAddressAllow=10.0.0.0/8|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: a second IPAddressDeny= that is empty and resets the list|sed -i 's|^IPAddressDeny=any$|&\nIPAddressDeny=|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
 unit: an egress BPF program|sed -i 's|^SocketBindDeny=any$|&\nIPEgressFilterPath=/sys/fs/bpf/x|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
-EXPECT-PASS: IPAddressDeny=multicast|sed -i 's|^SocketBindDeny=any$|&\nIPAddressDeny=multicast|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: IPAddressDeny=multicast beside the reviewed two|sed -i 's|^SocketBindDeny=any$|&\nIPAddressDeny=multicast|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: a packet filter line in the watchdog's drop-in|echo 'IPAddressAllow=any' >> $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+unit: IPv6 sockets back for the supervisor|sed -i 's|^RestrictAddressFamilies=AF_UNIX AF_INET$|& AF_INET6|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: no fetcher socket for the supervisor|sed -i '/^Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: another socket than the fetcher's|sed -i 's|^Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=.*|Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=/data/update/fetcher.sock|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: the supervisor not in the fetcher's group|sed -i '/^SupplementaryGroups=tinnox-fetcher$/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+unit: the supervisor in one more group|sed -i 's|^SupplementaryGroups=tinnox-fetcher$|& systemd-journal|' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+# The fetcher: its file, its user, its unit and its socket
+fetcher: no fetcher.mjs|rm $fs/opt/tinnox/fetcher/fetcher.mjs
+fetcher: not the one build.sh built|printf '\n' >> $fs/opt/tinnox/fetcher/fetcher.mjs
+fetcher: a second file beside it|cp $fs/opt/tinnox/fetcher/fetcher.mjs $fs/opt/tinnox/fetcher/old.mjs
+fetcher: fetcher.mjs writable by the supervisor|chown 942:942 $fs/opt/tinnox/fetcher/fetcher.mjs
+fetcher: one that asks any address, with BUILD-INFO made to agree|sed -i 's|  return "destination";|  return { url, api: false };|' $fs/opt/tinnox/fetcher/fetcher.mjs && ! grep -q 'return "destination";' $fs/opt/tinnox/fetcher/fetcher.mjs && cp $fs/opt/tinnox/fetcher/fetcher.mjs $app/fetcher.mjs && s=$(cd $fs/opt/tinnox && sha256sum fetcher/fetcher.mjs) && sed -i "s|^image: .*  fetcher/fetcher.mjs\$|image: $s|" $fs/opt/tinnox/BUILD-INFO
+fetcher: one that sends a token to the file host, with BUILD-INFO made to agree|sed -i 's|if (!target.api) return "authorization";||' $fs/opt/tinnox/fetcher/fetcher.mjs && ! grep -q 'return "authorization";' $fs/opt/tinnox/fetcher/fetcher.mjs && cp $fs/opt/tinnox/fetcher/fetcher.mjs $app/fetcher.mjs && s=$(cd $fs/opt/tinnox && sha256sum fetcher/fetcher.mjs) && sed -i "s|^image: .*  fetcher/fetcher.mjs\$|image: $s|" $fs/opt/tinnox/BUILD-INFO
+fetcher: one whose socket anyone may open, with BUILD-INFO made to agree|sed -i 's|process.umask(79);|process.umask(0);|; s|chmod(config.socketPath, 432)|chmod(config.socketPath, 438)|' $fs/opt/tinnox/fetcher/fetcher.mjs && grep -q 'chmod(config.socketPath, 438)' $fs/opt/tinnox/fetcher/fetcher.mjs && cp $fs/opt/tinnox/fetcher/fetcher.mjs $app/fetcher.mjs && s=$(cd $fs/opt/tinnox && sha256sum fetcher/fetcher.mjs) && sed -i "s|^image: .*  fetcher/fetcher.mjs\$|image: $s|" $fs/opt/tinnox/BUILD-INFO
+fetcher: its unit not enabled|rm $fs/etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service
+fetcher: another API origin|sed -i 's|^Environment=TINNOX_FETCHER_API_ORIGIN=.*|Environment=TINNOX_FETCHER_API_ORIGIN=https://app.other.tinnox-one.com.au|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: another file host than the factory release's|sed -i 's|^Environment=TINNOX_FETCHER_FILE_BASE=.*|Environment=TINNOX_FETCHER_FILE_BASE=https://files.other.example|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: another socket than the supervisor is given|sed -i 's|^Environment=TINNOX_FETCHER_SOCKET=.*|Environment=TINNOX_FETCHER_SOCKET=/run/tinnox-fetcher/other.sock|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: one more certificate authority for it|sed -i 's|^Environment=TINNOX_FETCHER_SOCKET=.*|&\nEnvironment=NODE_EXTRA_CA_CERTS=/data/update/ca.pem|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: certificates not checked|sed -i 's|^Environment=TINNOX_FETCHER_SOCKET=.*|&\nEnvironment=NODE_TLS_REJECT_UNAUTHORIZED=0|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: an EnvironmentFile|sed -i 's|^ExecStart=.*|&\nEnvironmentFile=-/data/fetcher.env|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a second User=root|sed -i 's|^User=tinnox-fetcher$|&\nUser=root|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: run as the supervisor's user|sed -i 's|^User=tinnox-fetcher$|User=tinnox-supervisor|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a second ExecStart|sed -i 's|^ExecStart=.*|&\nExecStart=/usr/bin/node /data/update/fetcher.mjs|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a command before it starts|sed -i 's|^ExecStart=.*|ExecStartPre=/bin/true\n&|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a socket directory anyone may enter|sed -i 's|^RuntimeDirectoryMode=0750$|RuntimeDirectoryMode=0755|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a umask that opens its socket to all|sed -i 's|^UMask=0007$|UMask=0000|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a packet filter that would stop every update|sed -i 's|^SocketBindDeny=any$|&\nIPAddressDeny=any|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: it may bind a port|sed -i '/^SocketBindDeny=any$/d' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a path it may write|sed -i 's|^ProtectSystem=strict$|&\nReadWritePaths=/data|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: Restart=on-failure|sed -i 's/^Restart=always$/Restart=on-failure/' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a line with spaces around the =|sed -i 's|^ProtectSystem=strict$|&\nProtectSystem = no|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a file of the supervisor's bound over its program|sed -i 's|^ProtectSystem=strict$|&\nBindReadOnlyPaths=/data/update/f.mjs:/opt/tinnox/fetcher/fetcher.mjs|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: another root directory|sed -i 's|^ProtectSystem=strict$|&\nRootDirectory=/data/update/root|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a condition that runs a command as root|sed -i 's|^ExecStart=.*|ExecCondition=+/data/update/run\n&|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: a working directory on /data|sed -i 's|^ExecStart=.*|&\nWorkingDirectory=/data/update|' $fs/usr/lib/systemd/system/tinnox-fetcher.service
+fetcher: the browser's unit in its group by number|printf '[Service]\nSupplementaryGroups=943\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/60-fetcher.conf
+fetcher: the compositor's unit run as its group by number|printf '[Service]\nGroup=943\n' > $fs/usr/lib/systemd/system/tinnox-compositor.service.d/60-fetcher.conf
+fetcher: a drop-in for it|mkdir -p $fs/etc/systemd/system/tinnox-fetcher.service.d && printf '[Service]\nUser=root\n' > $fs/etc/systemd/system/tinnox-fetcher.service.d/90-root.conf
+fetcher: a second unit file for it in /etc|cp $fs/usr/lib/systemd/system/tinnox-fetcher.service $fs/etc/systemd/system/tinnox-fetcher.service
+fetcher: the kiosk user in its group|sed -i 's/^tinnox-fetcher:x:943:$/&kiosk/' $fs/etc/group && grep -q '^tinnox-fetcher:x:943:kiosk$' $fs/etc/group
+fetcher: the browser's unit in its group|printf '[Service]\nSupplementaryGroups=tinnox-fetcher\n' > $fs/usr/lib/systemd/system/tinnox-browser.service.d/60-fetcher.conf
+fetcher: its user with a shell|sed -i 's|^\(tinnox-fetcher:.*\):/usr/sbin/nologin$|\1:/bin/bash|' $fs/etc/passwd && grep -q '^tinnox-fetcher:.*:/bin/bash$' $fs/etc/passwd
+fetcher: its user in the supervisor's group|sed -i 's/^tinnox-supervisor:x:942:$/&tinnox-fetcher/' $fs/etc/group && grep -q '^tinnox-supervisor:x:942:tinnox-fetcher$' $fs/etc/group
+fetcher: a directory of its own on /data|install -d -m 0700 -o 943 -g 943 $fs/data/fetcher
+fetcher: a file of its group's in /etc|install -m 0640 -g 943 /dev/null $fs/etc/tinnox/fetcher.conf
+fetcher: a sudo rule for it|mkdir -p $fs/etc/sudoers.d && echo 'tinnox-fetcher ALL=(ALL) NOPASSWD: ALL' > $fs/etc/sudoers.d/fetcher
 # The directories on /data
 data: /data/player readable by others|chmod 0755 $fs/data/player
 data: /data/update root's|chown 0:0 $fs/data/update
@@ -184,6 +239,7 @@ in_container() {
   mkdir -p $w/appbase/trust
   cp -a $w/lower/opt/tinnox/factory $w/appbase/factory
   cp $w/lower/opt/tinnox/launcher/launcher.mjs $w/appbase/
+  cp $w/lower/opt/tinnox/fetcher/fetcher.mjs $w/appbase/
   cp $w/lower/opt/tinnox/trust/* $w/appbase/trust/
   sed -n '/^image: /q;p' $w/lower/opt/tinnox/BUILD-INFO > $w/appbase/factory.BUILD-INFO
   cp /in/image-check.mjs $w/appbase/

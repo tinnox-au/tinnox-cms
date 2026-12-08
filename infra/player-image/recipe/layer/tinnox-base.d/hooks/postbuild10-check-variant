@@ -492,8 +492,8 @@ if on tinnox_hardening_firewall; then
    [[ -L $fs/etc/systemd/system/sysinit.target.wants/nftables.service ]] || fail "nftables.service is not enabled"
    # Its rule lines are exactly these (README.md 16.5), comments and blank lines aside; on the test
    # build the one added file holds exactly SSH and mDNS, on the field build there is none. The
-   # supervisor's user sends only on loopback, to port 53 and to TCP 443 or the API origin's port
-   # (19.2, RES-113).
+   # supervisor's user sends only on loopback; the fetcher's user only to port 53 and to TCP 443
+   # or the API origin's port, on any interface, so never to the supervisor's port (16.5, 19.11).
    api_port=$(sed -n 's|^https://[^/:]*:\([0-9][0-9]*\)$|\1|p' <<< "$IGconf_tinnox_api_origin")
    expected='flush ruleset
 define tinnox_api_port = '"${api_port:-443}"'
@@ -517,9 +517,13 @@ type filter hook forward priority filter; policy drop;
 chain output {
 type filter hook output priority filter; policy accept;
 meta skuid 942 jump supervisor_out
+meta skuid 943 jump fetcher_out
 }
 chain supervisor_out {
 oif lo accept
+counter drop
+}
+chain fetcher_out {
 udp dport 53 accept
 tcp dport 53 accept
 tcp dport 443 accept
@@ -600,7 +604,9 @@ case $IGconf_tinnox_variant in
       # and the nightly browser restart (README.md 17). The correction round of 4 December 2026
       # added the Ctrl+Alt+Del mask and tinnox-wifi-backstop.service (README.md 14.8, 15.1: a shell
       # loop that runs nmcli, opens no socket). Step 14 added tinnox-setup.service (README.md 18:
-      # reads the installer's file once at boot, writes files, opens no socket).
+      # reads the installer's file once at boot, writes files, opens no socket). CMS-63 added
+      # tinnox-fetcher.service (README.md 19.11: listens on a Unix socket only, and makes the
+      # updater's outbound requests; held by postbuild20-check-supervisor).
       allowed='apt-daily-upgrade.timer
 apt-daily.timer
 autovt@.service
@@ -613,6 +619,7 @@ getty@tty1.service.d/noclear.conf
 rpi-eeprom-update.service
 serial-getty@.service
 graphical.target.wants/tinnox-compositor.service
+multi-user.target.wants/tinnox-fetcher.service
 multi-user.target.wants/tinnox-supervisor.service
 multi-user.target.wants/tinnox-wifi-backstop.service
 multi-user.target.wants/NetworkManager.service
