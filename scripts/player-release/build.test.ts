@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LAUNCHER_PROTOCOL,
   MAX_RELEASE_BYTES,
+  nodeVersionAtLeast,
   readUnsignedRelease,
   type ReleaseFile,
 } from '@tinnox/player-supervisor/update/release';
@@ -521,14 +522,15 @@ describe('importProblems', () => {
     );
   });
 
-  it('names the Node the image build installs (node.pin), as <major>.<minor>', async () => {
+  it("builds for a Node the image build's pin runs: in its major, at most its version", async () => {
     const pin = await readFile(
       join(REPO_ROOT, 'infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin'),
       'utf8',
     );
-    const version = /^version=(\d+)\.(\d+)\.\d+$/m.exec(pin);
-    expect(version).not.toBeNull();
-    expect(IMAGE_NODE).toBe(`${version?.[1]}.${version?.[2]}`);
+    const version = /^version=(\d+\.\d+\.\d+)$/m.exec(pin)?.[1] ?? '';
+    expect(version).not.toBe('');
+    expect(version.split('.')[0]).toBe(IMAGE_NODE.split('.')[0]);
+    expect(nodeVersionAtLeast(version, IMAGE_NODE)).toBe(true);
   });
 
   it("passes the real supervisor, built with build-device-app.sh's esbuild options", async () => {

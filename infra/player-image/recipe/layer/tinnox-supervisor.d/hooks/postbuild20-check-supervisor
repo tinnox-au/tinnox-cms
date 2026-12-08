@@ -50,9 +50,13 @@ pin_sum=$(sed -n 's/^node_sha256=//p' "$pin")
 [[ -f $fs/usr/bin/node && ! -L $fs/usr/bin/node ]] || fail "no /usr/bin/node, or it is not a file"
 [[ $(stat -c '%u %g %a' "$fs/usr/bin/node") == '0 0 755' ]] || fail "/usr/bin/node is not root's with mode 0755"
 [[ $(sha256sum "$fs/usr/bin/node" | cut -d' ' -f1) == "$pin_sum" ]] || fail "/usr/bin/node is not the binary node.pin names (v$pin_version)"
-# dpkg-query fails when one of the names matches no package at all: read its answer, then match.
-debian_node=$(chroot "$fs" dpkg-query -W -f '${Package} ${Status}\n' 'nodejs' 'libnode*' 2> /dev/null || true)
-if grep -q ' install ok installed$' <<< "$debian_node"; then
+# dpkg-query exits 1 when a name matches no package at all; any other failure means it could not
+# look. A package in any state but not-installed or config-files counts (installed, held,
+# unpacked, half-done).
+debian_node=$(chroot "$fs" dpkg-query -W -f '${Package} ${Status}\n' 'nodejs' 'libnode*' 2> /dev/null) || {
+   [[ $? == 1 ]] || fail "dpkg-query could not read the image's packages"
+}
+if grep -Evq ' (not-installed|config-files)$|^$' <<< "$debian_node"; then
    fail "Debian's nodejs or libnode is installed beside node.pin's Node"
 fi
 version=$(chroot "$fs" /usr/bin/node --version) || fail "the image's Node does not run"

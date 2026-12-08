@@ -122,12 +122,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # The version only: setup-node's copy is held to it by version, not to node.pin's SHA-256.
       - id: pin
-        run: echo "node=$(sed -n 's/^version=//p' infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin)" >> "$GITHUB_OUTPUT"
+        run: |
+          node=$(sed -n 's/^version=//p' infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin)
+          printf '%s\n' "$node" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'
+          echo "node=$node" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ steps.pin.outputs.node }}
-      - run: test "$(node --version)" = "v${{ steps.pin.outputs.node }}"
+      - run: test "$(node --version)" = "v$PINNED_NODE"
+        env:
+          PINNED_NODE: ${{ steps.pin.outputs.node }}
       - run: npm ci --ignore-scripts --no-audit --no-fund
       # One of them drives the device player in headless Chromium through a whole update.
       - run: npx playwright install --with-deps chromium

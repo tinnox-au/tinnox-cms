@@ -104,10 +104,13 @@ export function checkLimits(files: readonly ReleaseFile[]): void {
 const REQUIRE_NAMES = new Set(['require', '__require']);
 
 /**
- * The Node of the image: the official arm64 build pinned in
- * infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin (24.23.0; DEC-41), as
- * <major>.<minor> (a test holds the two equal). The one place the version is written here: the
- * release's `requires.node`, the esbuild target (build.ts) and the list below all follow it.
+ * The Node releases are built for: the oldest Node of any image that may take them, as
+ * <major>.<minor>. Images run the official arm64 build pinned in
+ * infra/player-image/recipe/layer/tinnox-supervisor.d/node.pin (24.23.0; DEC-41); a test holds
+ * this in the pin's major and at most its version. Moving the pin does not move this: raising it
+ * makes every image with an older Node reject every later release (`requires_unmet`). The one
+ * place the version is written here: the release's `requires.node`, the esbuild target
+ * (build.ts) and the list below all follow it.
  */
 export const IMAGE_NODE = '24.23';
 

@@ -72,12 +72,13 @@ unset TINNOX_HOSTNAME TINNOX_SSH_PUBKEY TINNOX_TRUST_DIR TINNOX_TRUST_DEVELOPMEN
 export TINNOX_WIFI_FILE=none
 # The API origin every image from CI is built for (README.md 17.2, 18.4).
 api=https://app.test.tinnox-one.com.au
-# The image's Node (README.md 17.1): node.pin's binary, and the release's requires.node, its
-# <major>.<minor>.
+# The image's Node (README.md 17.1): node.pin's binary; and the release's requires.node, the
+# release tool's IMAGE_NODE.
 node_pin=$here/recipe/layer/tinnox-supervisor.d/node.pin
 node_sha256=$(sed -n 's/^node_sha256=//p' "$node_pin")
-node_major_minor=$(sed -n 's/^version=\([0-9]*\.[0-9]*\)\.[0-9]*$/\1/p' "$node_pin")
-printf '%s' "$node_sha256" | grep -Eq '^[0-9a-f]{64}$' && [ -n "$node_major_minor" ] || fail "$node_pin has no version= or node_sha256= line"
+node_major_minor=$(sed -n "s/^export const IMAGE_NODE = '\([0-9]*\.[0-9]*\)';\$/\1/p" "$here/../../scripts/player-release/tree.ts")
+printf '%s' "$node_sha256" | grep -Eq '^[0-9a-f]{64}$' || fail "$node_pin has no node_sha256= line"
+[ -n "$node_major_minor" ] || fail "scripts/player-release/tree.ts has no IMAGE_NODE line"
 
 if [ "$mode" = release ]; then
   # The settings of a release first, before anything of git is asked, so that each refusal can be

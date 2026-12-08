@@ -29,10 +29,13 @@ name=node-v$version-linux-arm64
 [[ $(sha256sum "$app/node/$name.tar.xz" | cut -d' ' -f1) == "$archive_sum" ]] ||
    fail "$name.tar.xz does not have node.pin's SHA-256"
 
-# Debian's Node must not be there as well: its package would own /usr/bin/node.
-# dpkg-query fails when one of the names matches no package at all: read its answer, then match.
-debian_node=$(chroot "$fs" dpkg-query -W -f '${Package} ${Status}\n' 'nodejs' 'libnode*' 2> /dev/null || true)
-if grep -q ' install ok installed$' <<< "$debian_node"; then
+# Debian's Node must not be there as well: its package would own /usr/bin/node. dpkg-query exits 1
+# when a name matches no package at all; any other failure means it could not look. A package in
+# any state but not-installed or config-files counts (installed, held, unpacked, half-done).
+debian_node=$(chroot "$fs" dpkg-query -W -f '${Package} ${Status}\n' 'nodejs' 'libnode*' 2> /dev/null) || {
+   [[ $? == 1 ]] || fail "dpkg-query could not read the image's packages"
+}
+if grep -Evq ' (not-installed|config-files)$|^$' <<< "$debian_node"; then
    fail "Debian's nodejs or libnode is installed; the image's Node is node.pin's (README.md 17.1)"
 fi
 [[ ! -e $fs/usr/bin/node && ! -L $fs/usr/bin/node ]] || fail "/usr/bin/node is already in the image"
