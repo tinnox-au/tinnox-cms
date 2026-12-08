@@ -40,7 +40,6 @@ None.
 | CMS-71 | Before the production sign-in pool (CMS-37): decide whether e-mail stays a required attribute (docs/sso-design.md question A recommends not required) | proposed | - | 6 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-73 | Before any device beyond the pilot: supervisor on Node 24 LTS (official arm64 binaries, checksum-pinned), CI on 24, pi-checks again, DEC entry | proposed | - | 7 Dec |
-| CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | proposed | - | 8 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
 
 ## To do
@@ -59,6 +58,7 @@ None.
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
 | CMS-16 | Playback report (stage C): what each screen played and when, from player reports | Michael 8 Dec | - | 8 Dec |
 | CMS-39 | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | Michael 8 Dec | - | 8 Dec |
+| CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | - | 8 Dec |
 
 ## In review
 
