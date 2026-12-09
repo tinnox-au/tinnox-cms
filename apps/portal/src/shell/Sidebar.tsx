@@ -187,8 +187,8 @@ export function Sidebar({
   permissions = [],
 }: SidebarProps) {
   const { pathname } = useLocation();
-  const activeId = activeNavId(pathname);
-  const activeGroup = activeGroupId(pathname);
+  const activeId = activeNavId(pathname, permissions);
+  const activeGroup = activeGroupId(pathname, permissions);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(
     () => new Set(activeGroup === null ? [] : [activeGroup]),
   );

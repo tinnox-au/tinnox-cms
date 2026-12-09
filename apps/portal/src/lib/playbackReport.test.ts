@@ -11,6 +11,7 @@ import {
   formatCount,
   formatPlaybackTime,
   formatPlayedAt,
+  groupByScreen,
   itemLabel,
   itemPath,
   localToday,
@@ -24,11 +25,13 @@ import {
   playbackReportPathFor,
   playbackRequestKey,
   playbackRequestOf,
+  playbackSearchEmptyText,
   presetRange,
   rangeProblem,
   screenLabel,
   screenNotes,
   screensChosenLabel,
+  screensProblem,
 } from './playbackReport.ts';
 
 const A = '00000000-0000-4000-8000-000000000001';
@@ -99,11 +102,36 @@ describe('the range limits (section 7.3)', () => {
       message: 'The end date is before the start date.',
     });
     expect(rangeProblem({ from: '2026-11-01', to: '2026-12-02' }, 0)?.message).toBe(
-      'A report for all screens or several screens covers at most 31 days. This period has 32. A report for one screen can cover up to 93 days.',
+      'A report for all screens or several screens can cover up to 31 days. This period is 32 days long. A report for one screen can cover up to 93 days.',
     );
     expect(rangeProblem({ from: '2026-09-01', to: '2026-12-03' }, 1)?.message).toBe(
-      'A report for one screen covers at most 93 days. This period has 94.',
+      'A report for one screen can cover up to 93 days. This period is 94 days long.',
     );
+  });
+
+  it('refuses more than 100 screens, and every screen of an organisation of more than 100', () => {
+    expect(screensProblem(100, null)).toBeNull();
+    expect(screensProblem(101, null)).toBe('A report can cover up to 100 screens. 101 are chosen.');
+    expect(screensProblem(0, 100)).toBeNull();
+    expect(screensProblem(0, null)).toBeNull();
+    expect(screensProblem(0, 1234)).toBe(
+      'A report can cover up to 100 screens, and this organisation has 1,234. Choose up to 100 with "Filter screens".',
+    );
+    // Screens named: the organisation's size does not matter.
+    expect(screensProblem(3, 1234)).toBeNull();
+    const ids = Array.from(
+      { length: 101 },
+      (_, index) => `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+    );
+    const filter = parsePlaybackFilter(
+      new URLSearchParams(ids.map((id) => ['screen', id])),
+      '2026-12-09',
+    );
+    // Every id is kept, so the form can say how many, and nothing is asked.
+    expect(filter.screenIds).toHaveLength(101);
+    expect(playbackRequestOf(filter)).toBeNull();
+    expect(playbackRequestOf({ ...filter, screenIds: [] }, 101)).toBeNull();
+    expect(playbackRequestOf({ ...filter, screenIds: [] }, 100)).not.toBeNull();
   });
 
   it('asks nothing while the range is refused', () => {
@@ -218,11 +246,20 @@ describe('figures (decision F: milliseconds in, words out)', () => {
 
   it('says the obscured time apart, per cause, and nothing when there is none', () => {
     expect(obscuredNotes({ emergency: 0, slate: 0, hidden: 0 })).toEqual([]);
-    expect(obscuredNotes({ emergency: 720_000, slate: 30_000, hidden: 3_600_000 })).toEqual([
-      'Also 12 min under an emergency message (not counted).',
-      'Also 30 s under a slate (not counted).',
-      'Also 1 h on a hidden page (not counted).',
+    expect(obscuredNotes({ emergency: 120_000, slate: 30_000, hidden: 3_600_000 })).toEqual([
+      'Also 2 min while an emergency message was showing (not counted).',
+      'Also 30 s while a placeholder screen was showing (not counted).',
+      'Also 1 h while the browser page was hidden (not counted).',
     ]);
+  });
+
+  it('says what an empty search covered, and only the rows shown when the list was cut', () => {
+    expect(playbackSearchEmptyText(false)).toBe(
+      'Nothing in this list has those words in its item or screen name.',
+    );
+    expect(playbackSearchEmptyText(true)).toBe(
+      'Nothing in this list has those words in its item or screen name. Only the 1,000 rows shown here were searched.',
+    );
   });
 
   it('counts the rows, and the rows a search leaves', () => {
@@ -286,11 +323,39 @@ describe('section 8.2: what is said about each screen', () => {
       },
     ]);
     expect(SCREEN_NOTE.recordsLost).toBe(
-      'Some records for this screen are missing: the player was offline for too long.',
+      'Some playback for this screen is missing: the player had no connection for too long.',
     );
     expect(SCREEN_NOTE.overDailyLimit).toBe(
-      'Some records for this screen are missing: this screen reported more than the daily limit.',
+      'Some playback for this screen is missing: it logged more than TINNOX keeps for one screen in a day.',
     );
+  });
+});
+
+describe('section 8.1: grouped by screen, then item', () => {
+  it('orders screens by their total time and items by time within each screen', () => {
+    const other: PlaybackScreenRef = { ...LOBBY, id: B, name: 'Foyer' };
+    const item = (name: string) => ({ type: 'image' as const, id: A, name, deleted: false });
+    const make = (display: PlaybackScreenRef, name: string, onScreenMs: number) => ({
+      display,
+      item: item(name),
+      day: null,
+      plays: 1,
+      onScreenMs,
+      obscuredMs: { emergency: 0, slate: 0, hidden: 0 },
+      firstEndedAt: '2026-12-08T00:00:00.000Z',
+      lastEndedAt: '2026-12-08T00:00:00.000Z',
+      uncertainRecords: 0,
+    });
+    const groups = groupByScreen([
+      make(other, 'Foyer big', 1500),
+      make(LOBBY, 'Lobby small', 1000),
+      make(LOBBY, 'Lobby big', 1200),
+    ]);
+    expect(groups.map((group) => [group.display.name, group.onScreenMs])).toEqual([
+      ['Lobby', 2200],
+      ['Foyer', 1500],
+    ]);
+    expect(groups[0]?.rows.map((row) => row.item?.name)).toEqual(['Lobby big', 'Lobby small']);
   });
 });
 
@@ -310,6 +375,8 @@ describe('wording (decision H)', () => {
       for (const word of PLAYBACK_FORBIDDEN_CLAIMS) expect(text.toLowerCase()).not.toContain(word);
       expect(text).not.toMatch(/\bdisplay/i);
       expect(text).not.toMatch(/\bonline\b/i);
+      expect(text).not.toMatch(/\boffline\b/i);
+      expect(text).not.toMatch(/\brecords?\b/i);
     }
     expect(words.PLAYBACK_EVIDENCE_TEXT.startsWith('Logged by the player.')).toBe(true);
   });

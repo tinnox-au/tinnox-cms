@@ -248,14 +248,14 @@ export interface Endpoints {
     signal?: AbortSignal,
   ): Promise<PlaybackReportResponse>;
   /**
-   * One of the report's two CSV files, as text (`report.read`). A detail file over 250 000 rows
+   * One of the report's two CSV files, its bytes as sent (`report.read`). A detail file over 250 000 rows
    * is `422 report_too_large`, answered before any byte of the file.
    */
   getPlaybackExport(
     request: PlaybackReportRequest,
     kind: PlaybackExportKind,
     signal?: AbortSignal,
-  ): Promise<string>;
+  ): Promise<Blob>;
 
   /** Every member of the organisation, removed ones included. Never an e-mail address. */
   listMembers(signal?: AbortSignal): Promise<MemberDto[]>;
@@ -555,7 +555,7 @@ export function createEndpoints(client: ApiClient): Endpoints {
       );
     },
     getPlaybackExport(request, kind, signal) {
-      return client.requestText({
+      return client.requestBlob({
         ...get(`${ROUTES.reportsPlaybackExport}?${playbackQueryString(request, { kind })}`, signal),
         headers: { accept: 'text/csv, application/json' },
       });

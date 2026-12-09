@@ -88,10 +88,20 @@ describe('RequirePermission on the routes of App.tsx', () => {
     expect(GUARDED.map(({ path }) => path).sort()).toEqual(Object.keys(STAND_IN_HEADINGS).sort());
   });
 
-  // The playback report's key is every role's (CMS-16 decision A): a Viewer opens it.
-  for (const { path, heading } of GUARDED.filter(
-    ({ permission }) => !permissionsOf('viewer').includes(permission),
-  )) {
+  // Written out, not derived from the role table: the report's key is every role's (CMS-16
+  // decision A), so a Viewer opens it and is not in this list.
+  const VIEWER_REFUSED = ['/users', '/screens/new', '/settings/alerts'] as const;
+
+  it('refuses a Viewer exactly the listed pages among the guarded ones', () => {
+    expect(
+      GUARDED.filter(({ permission }) => !permissionsOf('viewer').includes(permission)).map(
+        ({ path }) => path,
+      ),
+    ).toEqual([...VIEWER_REFUSED]);
+  });
+
+  for (const path of VIEWER_REFUSED) {
+    const heading = STAND_IN_HEADINGS[path];
     it(`shows a Viewer on ${path} that the role does not allow the page`, async () => {
       const screen = await renderAt('viewer', path);
       await expect

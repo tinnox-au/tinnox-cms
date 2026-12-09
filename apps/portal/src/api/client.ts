@@ -212,8 +212,11 @@ export interface ApiClient {
   request<T>(options: RequestOptions, schema: z.ZodType<T>): Promise<T>;
   /** Calls the API and ignores any response body. */
   requestNoContent(options: RequestOptions): Promise<void>;
-  /** Calls the API and returns the body as text, unchecked: a file such as a CSV export. */
-  requestText(options: RequestOptions): Promise<string>;
+  /**
+   * Calls the API and returns a successful body as a Blob, its bytes untouched: a file such as a
+   * CSV export. An error answer is read as the API's error envelope, as for `request`.
+   */
+  requestBlob(options: RequestOptions): Promise<Blob>;
   /** `GET /api/session`; remembers the CSRF token in memory. */
   loadSession(signal?: AbortSignal): Promise<SessionResponse>;
   getCsrfToken(): string | null;
@@ -280,7 +283,8 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   async function send(
     options: RequestOptions,
     sentWith: Credential | null,
-  ): Promise<{ status: number; text: string }> {
+    readAs: 'text' | 'blob' = 'text',
+  ): Promise<{ status: number; text: string; blob: Blob | null }> {
     const method = options.method ?? 'GET';
     const headers: Record<string, string> = { accept: 'application/json', ...options.headers };
     // The one public write: the alert confirmation page has no session, so no CSRF token.
@@ -310,10 +314,12 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     if (options.signal !== undefined) init.signal = options.signal;
 
     let response: Response;
-    let text: string;
+    let text = '';
+    let blob: Blob | null = null;
     try {
       response = await transport(options.path, init);
-      text = await response.text();
+      if (response.ok && readAs === 'blob') blob = await response.blob();
+      else text = await response.text();
     } catch (error) {
       if (isAbortError(error) || options.signal?.aborted === true) {
         throw new ApiRequestError({
@@ -330,7 +336,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
         fromApi: false,
       });
     }
-    if (response.ok) return { status: response.status, text };
+    if (response.ok) return { status: response.status, text, blob };
     throw errorFromResponse(
       response.status,
       text,
@@ -341,11 +347,12 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
 
   async function sendWithRecovery(
     options: RequestOptions,
-  ): Promise<{ status: number; text: string }> {
+    readAs: 'text' | 'blob' = 'text',
+  ): Promise<{ status: number; text: string; blob: Blob | null }> {
     // The member the request is made for: the one whose token it carries.
     const sentWith = credential;
     try {
-      return await send(options, sentWith);
+      return await send(options, sentWith, readAs);
     } catch (error) {
       if (!isApiRequestError(error)) throw error;
       // A rejected CSRF token means the request was not carried out. The token may simply be
@@ -366,7 +373,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
           throw error;
         }
         try {
-          return await send(options, now);
+          return await send(options, now, readAs);
         } catch (retryError) {
           if (isApiRequestError(retryError)) noticeRefusal(retryError, options);
           throw retryError;
@@ -425,8 +432,9 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     await sendWithRecovery(options);
   }
 
-  async function requestText(options: RequestOptions): Promise<string> {
-    return (await sendWithRecovery(options)).text;
+  async function requestBlob(options: RequestOptions): Promise<Blob> {
+    const { blob } = await sendWithRecovery(options, 'blob');
+    return blob ?? new Blob([]);
   }
 
   async function loadSession(signal?: AbortSignal): Promise<SessionResponse> {
@@ -451,7 +459,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   return {
     request,
     requestNoContent,
-    requestText,
+    requestBlob,
     loadSession,
     getCsrfToken: () => credential?.csrfToken ?? null,
     clearSession: () => {

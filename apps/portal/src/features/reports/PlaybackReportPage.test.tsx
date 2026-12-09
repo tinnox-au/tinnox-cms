@@ -19,7 +19,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
-import { display } from '../../dialogScans.test-support.tsx';
+import { display, tag } from '../../dialogScans.test-support.tsx';
 import { localToday, presetRange } from '../../lib/playbackReport.ts';
 import { WithSession } from '../../session/session.test-support.tsx';
 import { PlaybackReportPage } from './PlaybackReportPage.tsx';
@@ -51,11 +51,11 @@ const {
 } = vi.hoisted(() => ({
   getPlaybackReport: vi.fn<(request: ReportRequest) => Promise<PlaybackReportResponse>>(),
   getPlaybackExport:
-    vi.fn<(request: Omit<ReportRequest, 'groupBy'>, kind: PlaybackExportKind) => Promise<string>>(),
+    vi.fn<(request: Omit<ReportRequest, 'groupBy'>, kind: PlaybackExportKind) => Promise<Blob>>(),
   listDisplays: vi.fn<() => Promise<DisplayDto[]>>(),
   listDisplayStatuses: vi.fn<() => Promise<DeliveryStatusView[]>>(),
   listTags: vi.fn<() => Promise<TagDto[]>>(),
-  saveCsv: vi.fn<(fileName: string, text: string) => void>(),
+  saveCsv: vi.fn<(fileName: string, file: Blob) => Promise<void>>(),
 }));
 vi.mock('../../api/index.ts', () => ({
   api: { getPlaybackReport, getPlaybackExport, listDisplays, listDisplayStatuses, listTags },
@@ -83,8 +83,15 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-async function renderAt(address = '/reports/playback', answer: PlaybackReportResponse = report()) {
+/** Renders the page at `address`; the organisation has the screens given (two by default). */
+async function renderAt(
+  address = '/reports/playback',
+  answer: PlaybackReportResponse = report(),
+  screens: readonly DisplayDto[] = [display(1), display(2)],
+) {
   getPlaybackReport.mockResolvedValue(answer);
+  listDisplays.mockResolvedValue([...screens]);
+  saveCsv.mockResolvedValue(undefined);
   return render(
     <WithSession role="viewer">
       <MemoryRouter initialEntries={[address]}>
@@ -118,12 +125,17 @@ describe('PlaybackReportPage: the report', () => {
 
     const intro = screen.getByTestId('playback-intro').element().textContent ?? '';
     expect(intro).toContain(
-      'Logged by the player. Each player reports what its software showed. It cannot see whether the panel was on.',
+      'Logged by the player. Each player logs what it showed. It cannot tell whether the screen was switched on.',
     );
-    expect(intro).toContain('Records can be missing');
+    expect(intro).toContain('Some playback can be missing from this report');
+    expect(intro).toContain(
+      'Time when something else was showing is listed separately and is not counted: an emergency message, a placeholder screen, or a browser page that was hidden.',
+    );
     await expect
       .element(
-        screen.getByText("Days are counted on each screen's own clock, in its site's time zone."),
+        screen.getByText(
+          "Each day runs from midnight to midnight in the time zone of the screen's site.",
+        ),
       )
       .toBeVisible();
     await expect.element(screen.getByTestId('playback-screens')).toMatchTextContent('All screens');
@@ -139,7 +151,7 @@ describe('PlaybackReportPage: the report', () => {
     // 600 000 ms counted; 720 000 ms under an emergency message, apart and not counted.
     const film = rowText(screen, 'Welcome film');
     expect(film).toContain('10 min');
-    expect(film).toContain('Also 12 min under an emergency message (not counted).');
+    expect(film).toContain('Also 12 min while an emergency message was showing (not counted).');
     expect(film).not.toContain('22 min');
     // The time is in the screen's own zone (Melbourne), named.
     expect(film).toMatch(/8 Dec 2026.*AEDT/);
@@ -148,8 +160,11 @@ describe('PlaybackReportPage: the report', () => {
   it('names a deleted screen and a deleted app, and marks a row whose time is uncertain', async () => {
     const screen = await renderAt();
     await expect.element(screen.getByText('Deleted app')).toBeVisible();
+    const old = screen.getByTestId(`playback-screen-${OLD_SIGN.id}`);
+    await expect
+      .element(old.getByRole('heading', { level: 2, name: 'Old sign (deleted)' }))
+      .toBeVisible();
     const gone = rowText(screen, 'Deleted app');
-    expect(gone).toContain('Old sign (deleted)');
     expect(gone).toContain('45 s');
     expect(gone).toContain("Time uncertain: the player's clock was not set.");
     expect(rowText(screen, 'Breakfast menu')).not.toContain('Time uncertain');
@@ -157,17 +172,80 @@ describe('PlaybackReportPage: the report', () => {
     await expect
       .element(screen.getByRole('link', { name: 'Old sign (deleted)' }))
       .not.toBeInTheDocument();
-    await expect.element(screen.getByRole('link', { name: 'Lobby' }).first()).toBeVisible();
+    await expect.element(screen.getByRole('link', { name: 'Lobby' })).toBeVisible();
   });
 
-  it('is a table with a caption and column headers', async () => {
+  it('keeps the uncertain note in the time column, which shows at any width', async () => {
     const screen = await renderAt();
-    await expect.element(screen.getByText('Welcome film')).toBeVisible();
-    const table = screen.getByRole('table', { name: 'Playback by screen and item' });
-    await expect.element(table).toBeVisible();
-    for (const header of ['Screen', 'Item', 'Plays', 'Time on screen', 'Last played']) {
+    await expect.element(screen.getByText('Deleted app')).toBeVisible();
+    const cells = screen
+      .getByRole('row', { name: /Deleted app/ })
+      .getByRole('cell')
+      .elements();
+    const timeCell = cells.find((cell) => (cell.textContent ?? '').includes('45 s'));
+    expect(timeCell?.textContent).toContain("Time uncertain: the player's clock was not set.");
+    expect(timeCell?.textContent).not.toMatch(/Dec 2026/);
+  });
+
+  it('shows a thumbnail for media rows and an icon for apps and deleted media', async () => {
+    const screen = await renderAt(
+      '/reports/playback',
+      report({
+        rows: [row(), row({ item: { ...MENU, id: FOYER.id, name: 'Old poster', deleted: true } })],
+      }),
+    );
+    await expect.element(screen.getByText('Old poster (deleted)')).toBeVisible();
+    const menu = screen.getByRole('row', { name: /Breakfast menu/ }).element();
+    expect(menu.querySelector('[data-status="ready"]')).not.toBeNull();
+    expect(menu.querySelector('.tx-playback-item-icon')).toBeNull();
+    const poster = screen.getByRole('row', { name: /Old poster/ }).element();
+    expect(poster.querySelector('[data-status="ready"]')).toBeNull();
+    expect(poster.querySelector('.tx-playback-item-icon')).not.toBeNull();
+    await screen.unmount();
+
+    const apps = await renderAt();
+    await expect.element(apps.getByText('Deleted app')).toBeVisible();
+    const app = apps.getByRole('row', { name: /Deleted app/ }).element();
+    expect(app.querySelector('.tx-playback-item-icon')).not.toBeNull();
+  });
+
+  it('puts each screen under its own heading, screens by total time, items by time within', async () => {
+    const screen = await renderAt(
+      '/reports/playback',
+      report({
+        // The server's order, by row time: Foyer's one row is the largest; Lobby has more in all.
+        rows: [
+          row({ display: FOYER, onScreenMs: 1_500_000 }),
+          row({ display: LOBBY, item: { ...MENU, name: 'Small' }, onScreenMs: 1_000_000 }),
+          row({
+            display: LOBBY,
+            item: { ...MENU, id: OLD_SIGN.id, name: 'Big' },
+            onScreenMs: 1_200_000,
+          }),
+        ],
+        screens: [screenState(LOBBY), screenState(FOYER)],
+      }),
+    );
+    await expect.element(screen.getByText('Big')).toBeVisible();
+    const headings = screen
+      .getByRole('heading', { level: 2 })
+      .elements()
+      .map((heading) => heading.textContent);
+    expect(headings).toEqual(['Lobby', 'Foyer']);
+    await expect
+      .element(screen.getByTestId(`playback-screen-${LOBBY.id}`))
+      .toMatchTextContent('36 min 40 s on screen');
+    const table = screen.getByRole('table', { name: 'Playback on Lobby' });
+    for (const header of ['Item', 'Plays', 'Time on screen', 'Last played']) {
       await expect.element(table.getByRole('columnheader', { name: header })).toBeInTheDocument();
     }
+    const firstIsBig = table
+      .getByRole('row')
+      .elements()
+      .slice(1)
+      .map((tr) => (tr.textContent ?? '').includes('Big'));
+    expect(firstIsBig).toEqual([true, false]);
+    await expect.element(screen.getByRole('table', { name: 'Playback on Foyer' })).toBeVisible();
   });
 
   it('groups by item across screens when asked, and drops the screen column', async () => {
@@ -185,19 +263,57 @@ describe('PlaybackReportPage: the report', () => {
     await screen.getByRole('radio', { name: 'Item' }).click();
     await expect.element(screen.getByRole('table', { name: 'Playback by item' })).toBeVisible();
     expect(lastRequest()?.groupBy).toBe('item');
-    await expect
-      .element(screen.getByRole('columnheader', { name: 'Screen' }))
-      .not.toBeInTheDocument();
+    await expect.element(screen.getByRole('heading', { level: 2 })).not.toBeInTheDocument();
   });
 
   it('narrows the rows shown with the item search', async () => {
     const screen = await renderAt();
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
-    await screen.getByRole('searchbox', { name: 'Search items' }).fill('film');
+    await screen.getByRole('searchbox', { name: 'Search items and screens' }).fill('film');
     await expect.element(screen.getByText('Breakfast menu')).not.toBeInTheDocument();
     await expect
       .element(screen.getByTestId('playback-count'))
       .toMatchTextContent('1 of 3 rows match');
+    // Old sign has nothing left, so its heading goes.
+    await expect
+      .element(screen.getByTestId(`playback-screen-${OLD_SIGN.id}`))
+      .not.toBeInTheDocument();
+  });
+
+  it('says only the rows shown were searched when the list was cut', async () => {
+    const screen = await renderAt('/reports/playback', fullReport());
+    await expect.element(screen.getByTestId('playback-more')).toBeVisible();
+    await screen.getByRole('searchbox', { name: 'Search items and screens' }).fill('no such item');
+    await expect
+      .element(
+        screen.getByText(
+          'Nothing in this list has those words in its item or screen name. Only the 1,000 rows shown here were searched.',
+        ),
+      )
+      .toBeVisible();
+  });
+
+  it('shows the newer filter when an older answer arrives after it', async () => {
+    const older = deferred<PlaybackReportResponse>();
+    const newer = report({
+      groupBy: 'item',
+      rows: [row({ display: null, item: { ...MENU, name: 'Newer answer' } })],
+    });
+    getPlaybackReport.mockReturnValueOnce(older.promise).mockResolvedValue(newer);
+    listDisplays.mockResolvedValue([]);
+    const screen = await render(
+      <WithSession role="viewer">
+        <MemoryRouter initialEntries={['/reports/playback']}>
+          <PlaybackReportPage />
+        </MemoryRouter>
+      </WithSession>,
+    );
+    await screen.getByRole('radio', { name: 'Item' }).click();
+    await expect.element(screen.getByText('Newer answer')).toBeVisible();
+    older.resolve(report());
+    await new Promise((done) => setTimeout(done, 50));
+    await expect.element(screen.getByText('Newer answer')).toBeVisible();
+    await expect.element(screen.getByText('Welcome film')).not.toBeInTheDocument();
   });
 });
 
@@ -205,6 +321,7 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
   it('shows the table busy while the report loads, then the rows', async () => {
     const answer = deferred<PlaybackReportResponse>();
     getPlaybackReport.mockReturnValue(answer.promise);
+    listDisplays.mockResolvedValue([]);
     const screen = await render(
       <WithSession role="viewer">
         <MemoryRouter initialEntries={['/reports/playback']}>
@@ -216,7 +333,7 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
     expect(screen.getByTestId('playback-count').element().textContent).toBe('');
     answer.resolve(report());
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
-    await expect.element(screen.getByRole('table')).not.toHaveAttribute('aria-busy');
+    await expect.element(screen.getByRole('table').first()).not.toHaveAttribute('aria-busy');
   });
 
   it('says plainly that the report could not be loaded, as an alert, and tries again', async () => {
@@ -228,6 +345,7 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
         fromApi: true,
       }),
     );
+    listDisplays.mockResolvedValue([]);
     const screen = await render(
       <WithSession role="viewer">
         <MemoryRouter initialEntries={['/reports/playback']}>
@@ -243,13 +361,13 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
   });
 
-  it('says no playback was reported when the period has no records', async () => {
+  it('says no playback was logged when the period has none', async () => {
     const screen = await renderAt(
       '/reports/playback',
       report({ rows: [], screens: [screenState(LOBBY)] }),
     );
     await expect
-      .element(screen.getByRole('heading', { name: 'No playback was reported in this period.' }))
+      .element(screen.getByRole('heading', { name: 'No playback was logged in this period.' }))
       .toBeVisible();
     await expect.element(screen.getByRole('table')).not.toBeInTheDocument();
   });
@@ -276,31 +394,47 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
     await expect.element(foyer).toMatchTextContent('This player has not reported playback.');
     await expect
       .element(foyer)
-      .toMatchTextContent('A browser player starts to report once its page is reloaded.');
+      .toMatchTextContent(
+        'A player running in a browser starts to report when its page is reloaded. A player on a device starts to report after it is updated.',
+      );
     const old = screen.getByTestId(`playback-screen-note-${OLD_SIGN.id}`);
     await expect.element(old).toMatchTextContent('Old sign (deleted)');
     await expect
       .element(old)
       .toMatchTextContent(
-        'Some records for this screen are missing: the player was offline for too long.',
+        'Some playback for this screen is missing: the player had no connection for too long.',
       );
     await expect
       .element(old)
       .toMatchTextContent(
-        'Some records for this screen are missing: this screen reported more than the daily limit.',
+        'Some playback for this screen is missing: it logged more than TINNOX keeps for one screen in a day.',
       );
   });
 
-  it('shows the notes with an empty report too', async () => {
+  it('says only that a screen never reported, not also that nothing was logged', async () => {
     const screen = await renderAt(
       `/reports/playback?screen=${FOYER.id}`,
       report({ rows: [], screens: [screenState(FOYER, { everReported: false })] }),
     );
     await expect.element(screen.getByText('This player has not reported playback.')).toBeVisible();
     await expect
-      .element(screen.getByText('No playback was reported in this period.'))
-      .toBeVisible();
+      .element(screen.getByText('No playback was logged in this period.'))
+      .not.toBeInTheDocument();
     await expect.element(screen.getByTestId('playback-screens')).toMatchTextContent('Foyer');
+  });
+
+  it('still says nothing was logged when other screens did report', async () => {
+    const screen = await renderAt(
+      '/reports/playback',
+      report({
+        rows: [],
+        screens: [screenState(LOBBY), screenState(FOYER, { everReported: false })],
+      }),
+    );
+    await expect.element(screen.getByText('This player has not reported playback.')).toBeVisible();
+    await expect
+      .element(screen.getByRole('heading', { name: 'No playback was logged in this period.' }))
+      .toBeVisible();
   });
 
   it('says the list is cut at 1 000 rows and points to the summary file when more matched', async () => {
@@ -308,7 +442,7 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
     await expect
       .element(screen.getByTestId('playback-more'))
       .toMatchTextContent(
-        'This list shows the 1,000 rows with the most time on screen. More rows matched. The summary file has every row.',
+        'This list shows the 1,000 rows with the most time on screen. More rows matched than can be shown here. The summary file has every row.',
       );
     await expect.element(screen.getByTestId('playback-count')).toMatchTextContent('1,000 rows');
   });
@@ -335,7 +469,7 @@ describe('PlaybackReportPage: the period and its limits', () => {
     await expect
       .element(
         screen.getByText(
-          'A report for all screens or several screens covers at most 31 days. This period has 32. A report for one screen can cover up to 93 days.',
+          'A report for all screens or several screens can cover up to 31 days. This period is 32 days long. A report for one screen can cover up to 93 days.',
         ),
       )
       .toBeVisible();
@@ -361,10 +495,21 @@ describe('PlaybackReportPage: the period and its limits', () => {
     await screen.getByLabelText('To').fill('2026-12-03');
     await expect
       .element(
-        screen.getByText('A report for one screen covers at most 93 days. This period has 94.'),
+        screen.getByText(
+          'A report for one screen can cover up to 93 days. This period is 94 days long.',
+        ),
       )
       .toBeVisible();
     expect(getPlaybackReport).toHaveBeenCalledTimes(asked);
+    // The removal of the report is said, not only shown.
+    const announce = screen.getByTestId('playback-announce');
+    await expect.element(announce).toHaveAttribute('role', 'status');
+    await expect
+      .element(announce)
+      .toHaveTextContent(
+        'No report is shown. A report for one screen can cover up to 93 days. This period is 94 days long.',
+      );
+    await expect.element(screen.getByRole('table')).not.toBeInTheDocument();
   });
 
   it('refuses an end date before the start date', async () => {
@@ -373,28 +518,37 @@ describe('PlaybackReportPage: the period and its limits', () => {
     expect(getPlaybackReport).not.toHaveBeenCalled();
   });
 
-  it('starts the dates from the period shown when "Dates" is chosen', async () => {
+  it('starts the dates from the period shown when "Custom dates" is chosen', async () => {
     const screen = await renderAt();
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
-    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Dates');
+    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Custom dates');
     await expect.element(screen.getByLabelText('From')).toHaveValue(LAST_7.from);
     await expect.element(screen.getByLabelText('To')).toHaveValue(LAST_7.to);
   });
 
   it('narrows the report to the screens chosen in the picker, with its search and tag filter', async () => {
-    listDisplays.mockResolvedValue([
-      display(1, { id: LOBBY.id, name: 'Lobby' }),
-      display(2, { id: FOYER.id, name: 'Foyer' }),
-    ]);
+    const floor = { ...tag(60, 'Ground floor'), scope: 'display' as const };
+    const screens = [
+      display(1, { id: LOBBY.id, name: 'Lobby', tagIds: [floor.id] }),
+      display(2, { id: FOYER.id, name: 'Foyer', tagIds: [floor.id] }),
+      display(3, { name: 'Roof', tagIds: [] }),
+    ];
     listDisplayStatuses.mockResolvedValue([]);
-    listTags.mockResolvedValue([]);
-    const screen = await renderAt();
+    listTags.mockResolvedValue([floor]);
+    const screen = await renderAt('/reports/playback', report(), screens);
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
     await screen.getByRole('button', { name: 'Filter screens' }).click();
     const picker = screen.getByTestId('playback-screen-picker');
     await expect
       .element(picker.getByRole('heading', { name: 'Screens in the report' }))
       .toBeVisible();
+    await expect.element(picker.getByRole('checkbox', { name: /^Roof/ })).toBeVisible();
+    // The tag filter leaves the two screens on the ground floor.
+    await picker.getByTestId('playback-screen-picker-tags').getByText('Ground floor').click();
+    await expect.element(picker.getByRole('checkbox', { name: /^Roof/ })).not.toBeInTheDocument();
+    // The search leaves Foyer.
+    await picker.getByRole('searchbox', { name: 'Search screens' }).fill('Foy');
+    await expect.element(picker.getByRole('checkbox', { name: /^Lobby/ })).not.toBeInTheDocument();
     await picker.getByRole('checkbox', { name: /^Foyer/ }).click();
     await picker.getByRole('button', { name: 'Show 1 screen' }).click();
     await expect.poll(() => lastRequest()?.displayIds).toEqual([FOYER.id]);
@@ -404,15 +558,53 @@ describe('PlaybackReportPage: the period and its limits', () => {
   });
 });
 
+describe('PlaybackReportPage: the screens limit', () => {
+  it('refuses more than 100 chosen screens in the form, and asks nothing', async () => {
+    const ids = Array.from(
+      { length: 101 },
+      (_, index) => `00000000-0000-4000-8000-${String(500 + index).padStart(12, '0')}`,
+    );
+    const screen = await renderAt(`/reports/playback?${ids.map((id) => `screen=${id}`).join('&')}`);
+    await expect
+      .element(screen.getByText('A report can cover up to 100 screens. 101 are chosen.').first())
+      .toBeVisible();
+    await expect
+      .element(screen.getByRole('group', { name: 'Screens' }))
+      .toHaveAttribute('aria-describedby');
+    await expect.element(screen.getByTestId('playback-screens')).toMatchTextContent('101 screens');
+    expect(getPlaybackReport).not.toHaveBeenCalled();
+  });
+
+  it('says beforehand that "All screens" cannot cover an organisation of more than 100', async () => {
+    const many = Array.from({ length: 101 }, (_, index) => display(1000 + index));
+    const screen = await renderAt('/reports/playback', report(), many);
+    await expect.element(screen.getByTestId('playback-blocked')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('playback-blocked'))
+      .toMatchTextContent(
+        'A report can cover up to 100 screens, and this organisation has 101. Choose up to 100 with "Filter screens".',
+      );
+    await expect.element(screen.getByRole('table')).not.toBeInTheDocument();
+  });
+});
+
 describe('PlaybackReportPage: the two downloads', () => {
   it('fetches the summary and the detail file through the export route and saves each', async () => {
-    getPlaybackExport.mockResolvedValue('date_local,plays\r\n');
+    const file = new Blob(['date_local,plays\r\n']);
+    getPlaybackExport.mockResolvedValue(file);
     const screen = await renderAt(`/reports/playback?screen=${LOBBY.id}`);
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
     await expect
       .element(
         screen.getByText(
-          'The files name screens, items and tags as they are now, not as they were when the item played.',
+          'The downloaded files use the names and tags that screens and items have now, not the ones they had when the item played.',
+        ),
+      )
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByText(
+          'The summary file has one row per screen, item and day. The detail file has one row per logged play, each covering at most 5 minutes of one item.',
         ),
       )
       .toBeVisible();
@@ -426,7 +618,7 @@ describe('PlaybackReportPage: the two downloads', () => {
     );
     expect(saveCsv).toHaveBeenLastCalledWith(
       `playback-summary-${LAST_7.from}-to-${LAST_7.to}.csv`,
-      'date_local,plays\r\n',
+      file,
     );
 
     await screen.getByRole('button', { name: 'Download detail (CSV)' }).click();
@@ -438,7 +630,7 @@ describe('PlaybackReportPage: the two downloads', () => {
     );
     expect(saveCsv).toHaveBeenLastCalledWith(
       `playback-detail-${LAST_7.from}-to-${LAST_7.to}.csv`,
-      'date_local,plays\r\n',
+      file,
     );
   });
 
@@ -459,7 +651,7 @@ describe('PlaybackReportPage: the two downloads', () => {
     await expect
       .element(alert)
       .toMatchTextContent(
-        'It can hold at most 250,000 records. A shorter period or fewer screens makes it smaller.',
+        'It can hold at most 250,000 rows. Choose a shorter period or fewer screens.',
       );
     expect(saveCsv).not.toHaveBeenCalled();
   });
@@ -479,9 +671,34 @@ describe('PlaybackReportPage: the two downloads', () => {
     await expect
       .element(screen.getByRole('alert'))
       .toMatchTextContent('The summary file was not downloaded');
-    getPlaybackExport.mockResolvedValue('x\r\n');
+    getPlaybackExport.mockResolvedValue(new Blob(['x\r\n']));
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+  });
+
+  it('drops a download whose filter has changed: nothing is saved or reported under the new one', async () => {
+    const answer = deferred<Blob>();
+    getPlaybackExport.mockReturnValue(answer.promise);
+    const screen = await renderAt();
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    await screen.getByRole('button', { name: 'Download summary (CSV)' }).click();
+    await expect.poll(() => getPlaybackExport.mock.calls.length).toBe(1);
+    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Yesterday');
+    answer.reject(
+      new ApiRequestError({ status: 500, code: 'internal_error', message: 'Late.', fromApi: true }),
+    );
+    await new Promise((done) => setTimeout(done, 50));
+    expect(screen.getByText('The summary file was not downloaded').query()).toBeNull();
+    expect(saveCsv).not.toHaveBeenCalled();
+    // And a file that does arrive late is not saved either.
+    const late = deferred<Blob>();
+    getPlaybackExport.mockReturnValue(late.promise);
+    await screen.getByRole('button', { name: 'Download detail (CSV)' }).click();
+    await expect.poll(() => getPlaybackExport.mock.calls.length).toBe(2);
+    await screen.getByRole('radio', { name: 'Item' }).click();
+    late.resolve(new Blob(['x']));
+    await new Promise((done) => setTimeout(done, 50));
+    expect(saveCsv).not.toHaveBeenCalled();
   });
 });
 
@@ -504,6 +721,8 @@ describe('PlaybackReportPage: wording (decision H)', () => {
     }
     expect(said, 'operators read "screen"').not.toMatch(/\bdisplays?\b/i);
     expect(said, 'a screen is never called online').not.toMatch(/\bonline\b/i);
+    expect(said, 'member text says playback or rows').not.toMatch(/\brecords?\b/i);
+    expect(said, 'member text never says offline').not.toMatch(/\boffline\b/i);
   }
 
   it('never says proof, audited, verified, display or online, in any state', async () => {
@@ -533,7 +752,7 @@ describe('PlaybackReportPage: wording (decision H)', () => {
     await expect.element(screen.getByText('The detail file is too large')).toBeVisible();
     const said = everythingSaid();
     expect(said).toContain('Logged by the player');
-    expect(said).toContain('Also 2 s under a slate (not counted).');
+    expect(said).toContain('Also 2 s while a placeholder screen was showing (not counted).');
     expectHonestWords(said);
     await screen.unmount();
 
@@ -542,7 +761,7 @@ describe('PlaybackReportPage: wording (decision H)', () => {
       '/reports/playback?period=custom&from=2026-10-01&to=2026-12-01',
       report({ rows: [] }),
     );
-    await expect.element(empty.getByText(/covers at most 31 days/)).toBeVisible();
+    await expect.element(empty.getByText(/can cover up to 31 days/).first()).toBeVisible();
     expectHonestWords(everythingSaid());
   });
 

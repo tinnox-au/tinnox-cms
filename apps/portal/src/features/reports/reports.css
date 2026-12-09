@@ -34,7 +34,7 @@
   gap: var(--s-1);
 }
 
-.tx-playback-filters__screens-row {
+.tx-playback-filters__screens .tx-field-group__controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -89,4 +89,42 @@
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
+}
+
+/* ---------- One screen of the "Screen and item" view ---------- */
+
+.tx-playback-screen {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.tx-playback-screen__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+}
+
+.tx-playback-screen__name {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+}
+
+.tx-playback-screen__total {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-playback-item-icon {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--ink-2);
+}
+
+.tx-playback-blocked {
+  color: var(--ink-2);
 }

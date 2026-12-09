@@ -17,6 +17,7 @@ import {
   PLAYBACK_MAX_DAYS_ONE_SCREEN,
   PLAYBACK_MAX_DISPLAYS,
   PLAYBACK_SUMMARY_MAX_ROWS,
+  PLAY_RECORD_MAX_DURATION_MS,
   playbackRangeDays,
   type PlaybackExportKind,
   type PlaybackGroupBy,
@@ -31,32 +32,42 @@ import {
 // ---------------------------------------------------------------------------------------------
 
 /** Above the table (section 8.1): the evidence and what it cannot see. */
-export const PLAYBACK_EVIDENCE_TEXT = `${PLAYBACK_EVIDENCE_LABEL}. Each player reports what its software showed. It cannot see whether the panel was on.`;
-/** Records may be missing (sections 2.3 and 8.2): a gap is not a sign that nothing played. */
+export const PLAYBACK_EVIDENCE_TEXT = `${PLAYBACK_EVIDENCE_LABEL}. Each player logs what it showed. It cannot tell whether the screen was switched on.`;
+/**
+ * Playback may be missing (sections 2.3 and 8.2): a gap is not a sign that nothing played.
+ * Member text says "playback" for what a player did and "rows" for lines of a table or file;
+ * never "records" or "offline".
+ */
 export const PLAYBACK_GAPS_TEXT =
-  'Records can be missing, for example when a player was off, offline for a long time or restarted. A gap does not always mean that nothing played.';
-/** Decision F: obscured time is apart. */
+  'Some playback can be missing from this report, for example when a player was switched off, had no connection for a long time, or restarted. A gap does not always mean that nothing played.';
+/**
+ * Decision F: obscured time is apart. A slate has no member-facing name in the portal or the
+ * player's documents, so it is "a placeholder screen" here.
+ */
 export const PLAYBACK_OBSCURED_TEXT =
-  'Time under an emergency message, under a slate or on a hidden page is shown apart and is not counted.';
+  'Time when something else was showing is listed separately and is not counted: an emergency message, a placeholder screen, or a browser page that was hidden.';
 /** Decision G, beside the period. */
 export const PLAYBACK_DAYS_HINT =
-  "Days are counted on each screen's own clock, in its site's time zone.";
+  "Each day runs from midnight to midnight in the time zone of the screen's site.";
 /** Beside the downloads (section 7.4). */
 export const PLAYBACK_NAMES_NOTE =
-  'The files name screens, items and tags as they are now, not as they were when the item played.';
-/** Section 8.2: no records in the range. */
-export const PLAYBACK_NOTHING_REPORTED = 'No playback was reported in this period.';
-/** Section 8.2: a row with records marked "time uncertain". */
+  'The downloaded files use the names and tags that screens and items have now, not the ones they had when the item played.';
+/** Beside the downloads: how the two files differ (sections 7.2 and 7.4). */
+export const PLAYBACK_FILES_NOTE = `The summary file has one row per screen, item and day. The detail file has one row per logged play, each covering at most ${String(PLAY_RECORD_MAX_DURATION_MS / 60_000)} minutes of one item.`;
+/** Section 8.2: nothing logged in the range. */
+export const PLAYBACK_NOTHING_REPORTED = 'No playback was logged in this period.';
+/** Section 8.2: a row with plays marked "time uncertain". */
 export const PLAYBACK_TIME_UNCERTAIN = "Time uncertain: the player's clock was not set.";
 
 /** Section 8.2: what the page says about one screen of the response's `screens`. */
 export const SCREEN_NOTE = {
   neverReported: 'This player has not reported playback.',
   neverReportedHint:
-    'A browser player starts to report once its page is reloaded. A device starts once it is updated.',
-  recordsLost: 'Some records for this screen are missing: the player was offline for too long.',
+    'A player running in a browser starts to report when its page is reloaded. A player on a device starts to report after it is updated.',
+  recordsLost:
+    'Some playback for this screen is missing: the player had no connection for too long.',
   overDailyLimit:
-    'Some records for this screen are missing: this screen reported more than the daily limit.',
+    'Some playback for this screen is missing: it logged more than TINNOX keeps for one screen in a day.',
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -73,7 +84,7 @@ export const PLAYBACK_PERIOD_LABELS: { readonly [P in PlaybackPeriod]: string } 
   last7: 'Last 7 days',
   last30: 'Last 30 days',
   lastMonth: 'Last month',
-  custom: 'Dates',
+  custom: 'Custom dates',
 };
 
 const DAY_MS = 86_400_000;
@@ -149,10 +160,27 @@ export function rangeProblem(range: DateRange, screenCount: number): RangeProble
     field: 'to',
     message:
       screenCount === 1
-        ? `A report for one screen covers at most ${String(max)} days. This period has ${String(days)}.`
-        : `A report for all screens or several screens covers at most ${String(max)} days. This period has ${String(days)}. A report for one screen can cover up to ${String(PLAYBACK_MAX_DAYS_ONE_SCREEN)} days.`,
+        ? `A report for one screen can cover up to ${String(max)} days. This period is ${String(days)} days long.`
+        : `A report for all screens or several screens can cover up to ${String(max)} days. This period is ${String(days)} days long. A report for one screen can cover up to ${String(PLAYBACK_MAX_DAYS_ONE_SCREEN)} days.`,
   };
 }
+
+/**
+ * The screens limit (section 7.3): at most 100 named, and a request for every screen is refused
+ * when the organisation has more. `screenCount` is the organisation's screens, when known.
+ */
+export function screensProblem(chosen: number, screenCount: number | null): string | null {
+  if (chosen > PLAYBACK_MAX_DISPLAYS) {
+    return `A report can cover up to ${String(PLAYBACK_MAX_DISPLAYS)} screens. ${formatCount(chosen)} are chosen.`;
+  }
+  if (chosen === 0 && screenCount !== null && screenCount > PLAYBACK_MAX_DISPLAYS) {
+    return `A report can cover up to ${String(PLAYBACK_MAX_DISPLAYS)} screens, and this organisation has ${formatCount(screenCount)}. Choose up to ${String(PLAYBACK_MAX_DISPLAYS)} with "Filter screens".`;
+  }
+  return null;
+}
+
+/** The days in the picker's description, from the contract's limits. */
+export const PLAYBACK_PICKER_TEXT = `A report for one screen can cover up to ${String(PLAYBACK_MAX_DAYS_ONE_SCREEN)} days. A report for several screens can cover up to ${String(PLAYBACK_MAX_DAYS)} days, and for at most ${String(PLAYBACK_MAX_DISPLAYS)} screens.`;
 
 // ---------------------------------------------------------------------------------------------
 // The filter, kept in the address
@@ -187,8 +215,9 @@ export function parsePlaybackFilter(params: URLSearchParams, today: string): Pla
     const key = id.toLowerCase();
     if (!DisplayIdSchema.safeParse(id).success || seen.has(key)) continue;
     seen.add(key);
+    // Every id is kept, beyond 100 too: the form refuses that many (screensProblem), rather
+    // than dropping some without a word.
     screenIds.push(id);
-    if (screenIds.length === PLAYBACK_MAX_DISPLAYS) break;
   }
   return {
     period,
@@ -224,8 +253,12 @@ export interface PlaybackRequest {
   readonly groupBy: PlaybackGroupBy;
 }
 
-export function playbackRequestOf(filter: PlaybackFilter): PlaybackRequest | null {
+export function playbackRequestOf(
+  filter: PlaybackFilter,
+  screenCount: number | null = null,
+): PlaybackRequest | null {
   if (rangeProblem(filter.range, filter.screenIds.length) !== null) return null;
+  if (screensProblem(filter.screenIds.length, screenCount) !== null) return null;
   return {
     from: filter.range.from,
     to: filter.range.to,
@@ -263,7 +296,7 @@ export const PLAYBACK_DOWNLOAD_LABELS: { readonly [K in PlaybackExportKind]: str
 /** Said when the server refuses a detail file as too large (`422 report_too_large`). */
 export const PLAYBACK_TOO_LARGE = {
   title: 'The detail file is too large',
-  text: `It can hold at most ${PLAYBACK_DETAIL_MAX_ROWS.toLocaleString('en-AU')} records. A shorter period or fewer screens makes it smaller.`,
+  text: `It can hold at most ${PLAYBACK_DETAIL_MAX_ROWS.toLocaleString('en-AU')} rows. Choose a shorter period or fewer screens.`,
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -301,12 +334,12 @@ export function formatPlaybackTime(ms: number): string {
 }
 
 const OBSCURED_WORDS = {
-  emergency: 'under an emergency message',
-  slate: 'under a slate',
-  hidden: 'on a hidden page',
+  emergency: 'while an emergency message was showing',
+  slate: 'while a placeholder screen was showing',
+  hidden: 'while the browser page was hidden',
 } as const;
 
-/** "Also 12 min under an emergency message (not counted).", one per cause with time. */
+/** "Also 2 min while an emergency message was showing (not counted).", one per cause with time. */
 export function obscuredNotes(obscuredMs: PlaybackSummaryRow['obscuredMs']): string[] {
   return (['emergency', 'slate', 'hidden'] as const)
     .filter((cause) => obscuredMs[cause] > 0)
@@ -323,7 +356,50 @@ export function playbackCountLabel(shown: number, total: number, searching: bool
 }
 
 /** Section 7.3: the list stops at 1 000 rows, and the summary file has them all. */
-export const PLAYBACK_MORE_TEXT = `This list shows the ${formatCount(PLAYBACK_SUMMARY_MAX_ROWS)} rows with the most time on screen. More rows matched. The summary file has every row.`;
+export const PLAYBACK_MORE_TEXT = `This list shows the ${formatCount(PLAYBACK_SUMMARY_MAX_ROWS)} rows with the most time on screen. More rows matched than can be shown here. The summary file has every row.`;
+
+/** Under an empty search: what was searched; when the list was cut, only the rows shown. */
+export function playbackSearchEmptyText(more: boolean): string {
+  const base = 'Nothing in this list has those words in its item or screen name.';
+  return more
+    ? `${base} Only the ${formatCount(PLAYBACK_SUMMARY_MAX_ROWS)} rows shown here were searched.`
+    : base;
+}
+
+/** One screen's rows of the "Screen and item" view, and its counted time. */
+export interface ScreenGroup {
+  readonly display: PlaybackScreenRef;
+  readonly rows: readonly PlaybackSummaryRow[];
+  readonly onScreenMs: number;
+}
+
+/**
+ * Section 8.1: the rows grouped by screen, screens ordered by their total time on screen, items
+ * by their time within the screen. Ties keep the server's order.
+ */
+export function groupByScreen(rows: readonly PlaybackSummaryRow[]): ScreenGroup[] {
+  const groups = new Map<
+    string,
+    { display: PlaybackScreenRef; rows: PlaybackSummaryRow[]; onScreenMs: number }
+  >();
+  for (const row of rows) {
+    if (row.display === null) continue;
+    const key = row.display.id.toLowerCase();
+    let group = groups.get(key);
+    if (group === undefined) {
+      group = { display: row.display, rows: [], onScreenMs: 0 };
+      groups.set(key, group);
+    }
+    group.rows.push(row);
+    group.onScreenMs += row.onScreenMs;
+  }
+  return [...groups.values()]
+    .map((group) => ({
+      ...group,
+      rows: [...group.rows].sort((a, b) => b.onScreenMs - a.onScreenMs),
+    }))
+    .sort((a, b) => b.onScreenMs - a.onScreenMs);
+}
 
 // ---------------------------------------------------------------------------------------------
 // Names and times

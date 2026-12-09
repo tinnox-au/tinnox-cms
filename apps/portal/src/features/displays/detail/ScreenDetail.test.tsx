@@ -215,3 +215,16 @@ describe('ScreenDetail: "Delete screen"', () => {
     expect(screen.getByRole('separator').query()).toBeNull();
   });
 });
+
+describe('ScreenDetail: the playback report link (CMS-16, section 8.1)', () => {
+  it('opens the playback report filtered to this screen, for every role with report.read', async () => {
+    for (const role of ['viewer', 'owner'] as const) {
+      const { screen } = await renderDetail(role);
+      const link = screen.getByTestId('editor-page-actions').getByRole('link', {
+        name: 'Playback report',
+      });
+      await expect.element(link).toHaveAttribute('href', `/reports/playback?screen=${DISPLAY.id}`);
+      await screen.unmount();
+    }
+  });
+});
