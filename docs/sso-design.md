@@ -159,7 +159,7 @@ What follows from that, to be said plainly to clients and in the portal's wordin
 
 Recommended: **(b)**, after the trial in section 9 shows local sign-in and provisioning unchanged on a pool made that way. (a) is an acceptable fallback, not a mistake.
 
-Decided by Michael on 2026-12-09: **(b)** ("Yes proceed with option b and complete this card here"), recorded as DEC-44. `identity.yml` creates every new pool with e-mail not required, and `verify-identity.sh` checks it. The trial's items 1 to 4 were run on 2026-12-09 (section 9.1) and support it: with e-mail required, a client's provider that sends no e-mail is refused. Still to do on card CMS-71: recreating the test pool.
+Decided by Michael on 2026-12-09: **(b)** ("Yes proceed with option b and complete this card here"), recorded as DEC-44. `identity.yml` creates every new pool with e-mail not required, and `verify-identity.sh` checks it. The trial's items 1 to 4 were run on 2026-12-09 (section 9.1) and support it: with e-mail required, a client's provider that sends no e-mail is refused. The test pool was recreated from this template on 2026-12-09: `verify-identity.sh test` passed, and the one test member, the organisation's Owner, was moved to the new account with `restore-owner` (the old membership renamed first, since names stay taken by removed members). The old pool is deleted.
 
 **B. How a federated person's membership is first created.**
 - (a) Staff complete the invite after the person's first sign-in, matched inside the organisation's own provider (section 4).
