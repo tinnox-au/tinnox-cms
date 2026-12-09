@@ -159,7 +159,7 @@ What follows from that, to be said plainly to clients and in the portal's wordin
 
 Recommended: **(b)**, after the trial in section 9 shows local sign-in and provisioning unchanged on a pool made that way. (a) is an acceptable fallback, not a mistake.
 
-Decided by Michael on 2026-12-09: **(b)** ("Yes proceed with option b and complete this card here"), recorded as DEC-44. `identity.yml` creates every new pool with e-mail not required, and `verify-identity.sh` checks it. Still to do on card CMS-71: the trial's items 1 to 3 (section 9), then recreating the test pool.
+Decided by Michael on 2026-12-09: **(b)** ("Yes proceed with option b and complete this card here"), recorded as DEC-44. `identity.yml` creates every new pool with e-mail not required, and `verify-identity.sh` checks it. The trial's items 1 to 4 were run on 2026-12-09 (section 9.1) and support it: with e-mail required, a client's provider that sends no e-mail is refused. Still to do on card CMS-71: recreating the test pool.
 
 **B. How a federated person's membership is first created.**
 - (a) Staff complete the invite after the person's first sign-in, matched inside the organisation's own provider (section 4).
@@ -208,6 +208,21 @@ A scratch pool made from `identity.yml` with `Required: false`, in Sydney, delet
 8. What Cognito's sign-in pages show a local user once a provider is attached to the app client, with the default display and with "Domain search input".
 
 Items 1 to 3 bear on the fixed settings and come before CMS-37. Items 4 to 8 can wait for the build, but cost little once the pool is up.
+
+### 9.1 Results, 2026-12-09 (CMS-71)
+
+Run on two throwaway pools in Sydney made from `identity.yml`, one with e-mail not required (this change) and one with e-mail required (the template before it), each with the local development Keycloak attached as a SAML provider (signed assertions, persistent NameID, `email` mapped to `email`), and a second app client that allows that provider. Both pools, their stacks and the Keycloak realm were deleted the same day. Nothing in the test or any other environment was touched.
+
+| Item | Result |
+|---|---|
+| 1. Local sign-in, authenticator and provisioning, e-mail not required | **Works.** A person created with `admin-create-user` (as the runbook does) received Cognito's invitation, signed in through managed login with the temporary password, set a password and an authenticator, and reached the app client's callback with a code (Michael, by hand). `provision-member`'s lookup (`list-users` filtered on `email`) finds the person as before. |
+| 2. Federated first sign-in whose e-mail equals a local user's | **Not refused: a second profile.** On both pools Cognito created `kctrial_<NameID>` (`EXTERNAL_PROVIDER`) beside the local user, both with the same e-mail. E-mail is therefore not unique across a local and a federated profile, whatever `UsernameAttributes` says. This confirms section 3's rule: a membership is found by subject and provider, never by e-mail, and a member moving to SSO gets a new subject that staff attach (question B). |
+| 3. Federated first sign-in with no e-mail | **Decides question A.** E-mail required: refused, the callback gets `error=server_error` with "Invalid user attributes: emails: The attribute emails is required". E-mail not required: signs in, and the profile has no e-mail. |
+| 4. `AllowAdminCreateUserOnly: true` and federated profiles | **Does not stop them.** Every first federated sign-in above created a profile on a pool where only an administrator may create users. Whoever a client's provider lets through gets a Cognito profile; it is the API's membership check that admits or refuses them (section 4). |
+| 7. Generated user name | Partly answered: Keycloak's persistent NameID `G-…` became `kctrial_g-…`, lower-cased as AWS says. `cognito:username` against `sub` was not read. |
+| 5, 6, 8 | Not run; they wait for the build. |
+
+Two notes for whoever runs these again. The local Keycloak's sign-in address is plain `http://localhost`, and Cognito accepted it in the provider's metadata (the browser makes every hop to it). And Keycloak's own user profile requires an e-mail by default, so a "no e-mail" person only reaches Cognito once that requirement is removed in the trial realm.
 
 ## 10. Sources
 
