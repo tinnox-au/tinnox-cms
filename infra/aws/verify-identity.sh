@@ -111,6 +111,8 @@ check 'only an administrator creates accounts' \
   "$(jq -r .AdminCreateUserConfig.AllowAdminCreateUserOnly <<<"$pool")" true
 check 'people sign in with their e-mail address' \
   "$(jq -rc '.UsernameAttributes // []' <<<"$pool")" '["email"]'
+check 'an e-mail address is not required of everyone (DEC-44)' \
+  "$(jq -r '[.SchemaAttributes[]? | select(.Name == "email") | .Required][0] // false' <<<"$pool")" false
 check 'nobody recovers an account alone' \
   "$(jq -rc '[.AccountRecoverySetting.RecoveryMechanisms[]?.Name]' <<<"$pool")" '["admin_only"]'
 check 'the pool cannot be deleted by accident' "$(jq -r .DeletionProtection <<<"$pool")" ACTIVE

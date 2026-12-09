@@ -159,6 +159,8 @@ What follows from that, to be said plainly to clients and in the portal's wordin
 
 Recommended: **(b)**, after the trial in section 9 shows local sign-in and provisioning unchanged on a pool made that way. (a) is an acceptable fallback, not a mistake.
 
+Decided by Michael on 2026-12-09: **(b)** ("Yes proceed with option b and complete this card here"), recorded as DEC-44. `identity.yml` creates every new pool with e-mail not required, and `verify-identity.sh` checks it. Still to do on card CMS-71: the trial's items 1 to 3 (section 9), then recreating the test pool.
+
 **B. How a federated person's membership is first created.**
 - (a) Staff complete the invite after the person's first sign-in, matched inside the organisation's own provider (section 4).
 - (b) Just-in-time: anyone the client's provider lets through becomes a Viewer, or gets a role from a group claim.

@@ -70,8 +70,12 @@ Resources:
       UsernameConfiguration:
         CaseSensitive: false
       AutoVerifiedAttributes: [email]
+      # Not required (DEC-44, CMS-71): a local user still has an e-mail address, because it
+      # is the sign-in name, but a client's own identity provider (SSO, docs/sso-design.md)
+      # need not send one for every person. Cognito never lets this change on an existing
+      # pool: a pool made with Required: true keeps it.
       Schema:
-        - { Name: email, AttributeDataType: String, Required: true, Mutable: true }
+        - { Name: email, AttributeDataType: String, Required: false, Mutable: true }
       UserAttributeUpdateSettings:
         AttributesRequireVerificationBeforeUpdate: [email]
       # People do not register themselves: TINNOX creates each account.
@@ -157,7 +161,8 @@ Resources:
       # With the scope "openid" the ID token carries every attribute the client may
       # read. The API needs none of them, and the rule is no name or e-mail in the token.
       ReadAttributes: [email_verified]
-      # Cognito requires write access to a required attribute; without the scope
+      # Cognito requires write access to an attribute an identity provider's mapping
+      # writes, and did to the e-mail while it was required; without the scope
       # aws.cognito.signin.user.admin no user can use it.
       WriteAttributes: [email]
 
