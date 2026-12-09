@@ -385,6 +385,16 @@ pre=$(grep -lsE '^[[:space:]]*ExecStartPre[[:space:]]*=' "$fs"/{etc,run,usr/loca
 # The backstop for a blocked Wi-Fi profile (15.1): enabled, and its script executable.
 [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-wifi-backstop.service && -x $fs/usr/libexec/tinnox/wifi-backstop ]] ||
    fail "tinnox-wifi-backstop.service is not enabled, or its script is missing"
+# Its driver reload (15.3, CMS-75): a template only the backstop starts, never enabled, whose one
+# privilege is loading modules, running the script that takes reload or wpa2 only.
+driver_unit=$fs/usr/lib/systemd/system/tinnox-wifi-driver@.service
+[[ -f $driver_unit && -x $fs/usr/libexec/tinnox/wifi-driver ]] || fail "tinnox-wifi-driver@.service or its script is missing"
+[[ $(grep -c '^CapabilityBoundingSet=' "$driver_unit") == 1 ]] && grep -qx 'CapabilityBoundingSet=CAP_SYS_MODULE' "$driver_unit" ||
+   fail "tinnox-wifi-driver@.service may do more than load modules"
+[[ $(grep -c '^ExecStart=' "$driver_unit") == 1 ]] && grep -qx 'ExecStart=/usr/libexec/tinnox/wifi-driver %i' "$driver_unit" ||
+   fail "tinnox-wifi-driver@.service does not run the wifi-driver script"
+[[ -z $(find "$fs/etc/systemd/system" "$fs/usr/lib/systemd/system" -name 'tinnox-wifi-driver@*' ! -name 'tinnox-wifi-driver@.service' 2> /dev/null) ]] ||
+   fail "tinnox-wifi-driver@ is enabled, or has a drop-in or an instance file; only the backstop starts it"
 
 # Both builds: the hardening of step 4 (README.md section 16), piece by piece as its switches
 # say. The kernel command line (overlayroot=) is checked by late/preimage90-check-cmdline and

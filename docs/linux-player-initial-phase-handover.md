@@ -153,7 +153,7 @@ These need a person at the device for about two days elapsed. An agent's part is
 | About 4 Wi-Fi joins in 100 are refused at the driver, cause unknown. Every one recovered by retrying | `infra/player-image/README.md` 15.1 and 15.2 | Open |
 | `/data` was repaired by fsck once in 41 restarts; not seen again in 200 | `infra/player-image/README.md` 14.8 | Open; watch for it in T4 |
 | No backstop if another tab or window covers the player: the page keeps reporting alive, so the watchdog does not act. Keyboards are ignored, which closes the known way in | `infra/player-image/README.md` 14.8 | Later; needs a change to the player |
-| The test build uses WPA2 only (WPA3 fails at random on the Pi's chip). The field build is unchanged | CMS-57; `infra/player-image/README.md` 15 | The owner, before a product ships |
+| The test build uses WPA2 only (WPA3 fails at random on the Pi's chip). The field build keeps WPA3, with an automatic recovery and WPA2 only after repeated failure (decided 8 December 2026) | CMS-57, CMS-74, built by CMS-75; `infra/player-image/README.md` 15 and 15.3 | The bench run of 15.3 before a Wi-Fi site |
 
 Not needed for this phase: the release settings before the first image tag (CMS-48; local builds are enough for the pilot), the update design decisions (CMS-55), and the remaining plan steps (CMS-59).
 
