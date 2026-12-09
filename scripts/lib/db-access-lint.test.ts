@@ -1227,6 +1227,7 @@ describe('the unscoped helpers (AG-2.2)', { timeout: 30_000 }, () => {
     'sessionPurgeExpired',
     'pairingPurge',
     'heartbeatLogPurge',
+    'playRecordPurge',
     'membershipByOidcSub',
   ];
   const CROSS_ORG_MESSAGE =

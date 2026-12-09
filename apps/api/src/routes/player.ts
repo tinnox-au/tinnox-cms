@@ -11,7 +11,7 @@
  *
  * Pairing does not know its organisation when it starts, so create, poll and complete run in
  * changePreOrg, held to the route's entry in OTHER_ROUTE_AUDIT. What a player changes with its
- * credential (giving it up, the heartbeat) runs in changeAsDevice, for the organisation of the
+ * credential (giving it up, the heartbeat, its play records) runs in changeAsDevice, for the organisation of the
  * credential. Each change returns its audit event, or says why it records none, and the wrapper
  * writes the row on that transaction. A refused credential has no change to pair with and is
  * recorded on its own (auditStandalone, D2). The manifest, the media addresses, the media
@@ -28,6 +28,9 @@ import {
   MediaUrlQuerySchema,
   MediaUrlsRequestSchema,
   OpaqueTokenSchema,
+  PLAY_BATCHES_PER_MINUTE,
+  PlayBatchEnvelopeSchema,
+  PlayBatchResponseSchema,
   PLAYER_PREFIX,
   PlayerUpdatePointerSchema,
   ROUTES,
@@ -40,6 +43,7 @@ import {
   type MediaUrlsResponse,
   type PairingCreateResponse,
   type PairingPollResponse,
+  type PlayBatchResponse,
   type PlayerUpdatePointer,
 } from '@tinnox/contracts';
 import {
@@ -86,6 +90,7 @@ import {
   emergencyTargetsDisplay,
   recordEmergencyFirstReport,
 } from '../player-emergency.ts';
+import { storePlayBatch } from '../player-plays.ts';
 import { routeStatement } from '../route-audit.ts';
 import {
   buildMediaUrl,
@@ -913,6 +918,73 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
           audit: unaudited('telemetry'),
         };
       });
+    },
+  );
+
+  /* --------------------------------------------------------- play records */
+
+  // The playback report's device side (CMS-16; docs/portal-v2/stage-c-playback-report.md section
+  // 3; docs/player-protocol-v1.md section 13). A route of its own: it shares no statement, no
+  // row lock, no rate-limit bucket and no version with the heartbeat above.
+  //
+  // Every answer but a broken envelope (400), a body over the limit (413), a refused credential
+  // (401), the rate limit (429) and a fault (5xx) is a 200, because a player keeps a batch that
+  // is not answered 200: a record the server will not store is dropped and counted, never
+  // refused. The display, the registration and the organisation are the credential's; the body
+  // names none of them.
+  app.post(
+    local(ROUTES.playerPlays),
+    {
+      bodyLimit: ABSOLUTE.maxPlayBatchBodyBytes,
+      config: credentialLimit(PLAY_BATCHES_PER_MINUTE),
+    },
+    async (request): Promise<PlayBatchResponse> => {
+      const device = await authenticate(request);
+      const envelope = parseInput(PlayBatchEnvelopeSchema, request.body, 'batch');
+
+      // What this stores is telemetry (D3): the route's statement in OTHER_ROUTE_AUDIT says so.
+      const result = await changeAsDevice(ctx, request, device, async (tx) => {
+        const stored = await storePlayBatch(tx, device, envelope);
+        return {
+          value: stored,
+          audit: unaudited(
+            stored.outcome === 'duplicate'
+              ? 'idempotent_replay'
+              : stored.outcome === 'revoked'
+                ? 'nothing_changed'
+                : 'telemetry',
+          ),
+        };
+      });
+
+      // After the commit, and ids and counts only (section 9). A stored batch with nothing
+      // dropped and nothing odd says nothing: it is one a minute per screen.
+      const { reply, outcome, droppedBy, overlapping } = result;
+      const facts = {
+        displayId: device.displayId,
+        registrationId: device.registrationId,
+        batchId: envelope.batchId,
+        outcome,
+        stored: reply.stored,
+        dropped: reply.dropped,
+        droppedBy,
+      };
+      if (droppedBy.manifest !== undefined) {
+        request.log.error(facts, 'a stored manifest could not be read for a play record');
+      } else if (reply.dropped > 0) {
+        request.log.info(facts, 'play records were dropped');
+      }
+      // One player shows one item at a time in a zone: records that share time are the sign of
+      // a cloned player or of records made by hand (section 6.2, T7 and T8). Stored all the same.
+      if (overlapping.inBatch > 0 || overlapping.withStored > 0) {
+        request.log.warn(
+          { ...facts, overlapping },
+          'play records overlap in a zone of one display',
+        );
+      }
+      const answer = PlayBatchResponseSchema.safeParse(reply);
+      if (!answer.success) throw new Error('play batch reply failed schema validation');
+      return answer.data;
     },
   );
 }

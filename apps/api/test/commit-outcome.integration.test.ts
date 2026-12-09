@@ -1144,6 +1144,60 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     at: /^\s*INSERT INTO heartbeat_log/,
     audits: [],
   },
+  // Telemetry too (CMS-16): one statement writes the batch and its records, and the faults
+  // strike there. The player keeps a batch that is not answered 200 and sends it again under
+  // the same id, so after a lost COMMIT answer the repeat is a duplicate and stores nothing more.
+  'POST /player/plays': {
+    through: 'changeAsDevice',
+    arrange: async () => {
+      const display = await pairedDisplay('Logging screen');
+      const image = await readyImage(t, owner);
+      const { publicationId } = await publishImages(owner, display.id, [image.id]);
+      let batch: unknown;
+      const send = (): Promise<Response> =>
+        asPlayer(display.player, 'POST', '/player/plays', batch);
+      const stored = async () => ({
+        batches: await countOf('play_batch', 'display_id', display.id),
+        records: await countOf('play_record', 'display_id', display.id),
+      });
+      return {
+        // A batch of its own for each mode, as a player makes one.
+        prepare: () => {
+          batch = {
+            schemaVersion: 1,
+            batchId: randomUUID(),
+            sentAt: new Date().toISOString(),
+            lost: 0,
+            records: [
+              {
+                publicationId,
+                itemIndex: 0,
+                zone: 0,
+                endedAt: new Date(Date.now() - 20_000).toISOString(),
+                durationMs: 5000,
+                plays: 1,
+                end: 'completed',
+                obscured: 'none',
+                clock: 'server',
+              },
+            ],
+          };
+          return Promise.resolve();
+        },
+        send,
+        state: stored,
+        afterUnknown: async () => {
+          const before = await stored();
+          const repeat = await send();
+          expect(repeat.status).toBe(200);
+          expect(await repeat.json()).toEqual({ stored: 0, dropped: 0, duplicate: true });
+          expect(await stored()).toEqual(before);
+        },
+      };
+    },
+    at: /INSERT INTO play_batch/,
+    audits: [],
+  },
 };
 
 const isRow = (entry: Row | NoTransaction): entry is Row => 'through' in entry;
@@ -1762,6 +1816,7 @@ describe('the desired pointer moves only to a publication the request inserted f
     'POST /api/emergency-messages/:id/clear': 200,
     'POST /player/media-urls': 200,
     'POST /player/heartbeat': 200,
+    'POST /player/plays': 200,
   };
   const BY_METHOD: Readonly<Record<string, number>> = {
     GET: 200,
@@ -1855,7 +1910,7 @@ describe('the desired pointer moves only to a publication the request inserted f
     ('published' | undefined)?,
   ];
   /** The rows of TABLE whose arrange already publishes to the screen they act on. */
-  const PUBLISHED_IN_TABLE = new Set(['POST /player/media-urls']);
+  const PUBLISHED_IN_TABLE = new Set(['POST /player/media-urls', 'POST /player/plays']);
   /**
    * The routes that act on one screen: those of a display, and every player route but the one
    * that starts a pairing, which has no display yet.

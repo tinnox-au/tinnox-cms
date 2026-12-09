@@ -466,6 +466,33 @@ export async function heartbeatLogPurge(db: AnyScope, olderThanSeconds: number):
   return rows[0]?.n ?? 0;
 }
 
+export interface PlayRecordPurgeResult {
+  /** Batch rows removed; less than `maxBatches` when nothing that old is left. */
+  readonly batches: number;
+  /** Record rows removed with them. */
+  readonly records: number;
+}
+
+/**
+ * Removes the oldest play batches received more than `olderThanSeconds` ago (at least nine
+ * days), and their records with them, in every organisation: at most `maxBatches` (1 to 10 000)
+ * batches a call, so at most 101 rows for each. A caller goes on while `batches` equals what it
+ * asked for, each call on a handle that commits it by itself (apps/api/src/housekeeping.ts).
+ */
+export async function playRecordPurge(
+  db: AnyScope,
+  olderThanSeconds: number,
+  maxBatches: number,
+): Promise<PlayRecordPurgeResult> {
+  const { rows } = await statementsOf(db).query<{ batches: number; records: number }>(
+    'SELECT batches, records FROM sec.play_record_purge($1, $2)',
+    [olderThanSeconds, maxBatches],
+  );
+  const r = only(rows);
+  if (r === null) throw new Error('sec.play_record_purge returned no row');
+  return { batches: r.batches, records: r.records };
+}
+
 export interface DeviceLookup {
   readonly registrationId: string;
   readonly orgId: OrgId;

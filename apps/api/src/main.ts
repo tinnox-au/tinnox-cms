@@ -17,7 +17,7 @@ import { buildApp } from './app.ts';
 import { createIdentityProvider } from './auth/oidc.ts';
 import { ConfigError, loadConfig, runtimeEnv, type AppConfig } from './config.ts';
 import type { AppContext } from './context.ts';
-import { runHousekeeping } from './housekeeping.ts';
+import { purgePlayRecords, runHousekeeping } from './housekeeping.ts';
 import { createLogger } from './logger.ts';
 import { createMailer, type Mailer } from './mail.ts';
 import { MediaPipeline } from './media/pipeline.ts';
@@ -101,6 +101,18 @@ async function main(): Promise<void> {
       logger.info(result, 'housekeeping finished');
     } catch (error) {
       logger.error({ err: error }, 'housekeeping failed');
+    }
+    // Apart from the above: a failure there does not skip this hour's purge of play records,
+    // and a failure here loses nothing of that line (CMS-16).
+    try {
+      const { error, ...purged } = await purgePlayRecords({ db, limits });
+      if (purged.stopped === 'failed') {
+        logger.error({ err: error, ...purged }, 'play record purge failed');
+      } else {
+        logger.info(purged, 'play record purge finished');
+      }
+    } catch (error) {
+      logger.error({ err: error }, 'play record purge failed');
     }
   };
   const housekeepingTimer = setInterval(() => void housekeeping(), HOUSEKEEPING_INTERVAL_MS);
