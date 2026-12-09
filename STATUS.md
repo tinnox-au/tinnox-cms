@@ -169,6 +169,11 @@ from: CMS-1
 - 9 Dec: Step 1 (contracts, report.read) merged (PR 132). Next: step 2 migration and step 5 player 0.7.0 in parallel.
 - 9 Dec: Merged: step 5 player 0.7.0 (PR 134) and step 6 portal page (PR 136). Open: step 2 migration (PR 135), step 3 device route (PR 138), step 4 report API (PR 139). Daily totals are card CMS-78.
 
+### CMS-17
+
+**Notes**
+- 9 Dec: 9 Dec: Design note PROPOSED (PR 140, docs/portal-v2/stage-c-documents.md): PDF as page images, audio deferred. Waiting on Michael: decisions A to E of section 10. No code until then.
+
 ### CMS-18
 from: CMS-3
 
