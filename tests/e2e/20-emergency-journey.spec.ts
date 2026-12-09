@@ -5,8 +5,8 @@
  * LIMIT_HEARTBEAT_INTERVAL_SECONDS), the production player build in its own browser context per
  * screen, and the production portal. No operator or player route is answered by this file, with
  * one named exception: the old-player test refuses the player's version 2 heartbeats at the
- * network edge, as an API without version 2 does, so that player 0.6.0 falls back to the version
- * 1 reports a 0.5.0 player sends; its version 1 reports reach the real API.
+ * network edge, as an API without version 2 does, so that the player (0.6.0 and later) falls
+ * back to the version 1 reports a 0.5.0 player sends; its version 1 reports reach the real API.
  *
  * The overlay is read from the player's own `#emergency` layer by a MutationObserver installed
  * before the page's scripts run (support/emergency.ts), so each time is the DOM change itself.

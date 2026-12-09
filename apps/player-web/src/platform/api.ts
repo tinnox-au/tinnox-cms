@@ -7,6 +7,7 @@ import {
   MediaUrlsResponseSchema,
   PairingCreateResponseSchema,
   PairingPollResponseSchema,
+  PlayBatchResponseSchema,
   PLAYER_PREFIX,
   ROUTES,
   type Heartbeat,
@@ -15,6 +16,8 @@ import {
   type MediaUrlsResponse,
   type PairingCreateResponse,
   type PairingPollResponse,
+  type PlayBatch,
+  type PlayBatchResponse,
 } from '@tinnox/contracts';
 import { z } from 'zod';
 import { AbortedError, PlayerFault, RevokedError } from '../core/errors.ts';
@@ -45,6 +48,7 @@ export const PLAYER_ROUTE = {
   mediaUrls: `POST ${ROUTES.playerMediaUrls}`,
   media: `GET ${ROUTES.playerMediaPattern}`,
   heartbeat: `POST ${ROUTES.playerHeartbeat}`,
+  plays: `POST ${ROUTES.playerPlays}`,
   registration: `DELETE ${PLAYER_PREFIX}/registration`,
 } as const;
 type PlayerRoute = (typeof PLAYER_ROUTE)[keyof typeof PLAYER_ROUTE];
@@ -289,6 +293,11 @@ export class PlayerHttpApi {
      * Best effort; resolves false when the server could not be told.
      */
     releaseRegistration(timeoutMs: number): Promise<boolean>;
+    /**
+     * `POST /player/plays` (CMS-16): one batch of play records. `keepalive` lets the browser
+     * finish the request after the page has gone (the last batch on `pagehide`).
+     */
+    plays(batch: PlayBatch, signal?: AbortSignal, keepalive?: boolean): Promise<PlayBatchResponse>;
   } {
     const auth = bearer(deviceToken);
     const origin = this.origin;
@@ -438,6 +447,32 @@ export class PlayerHttpApi {
         } catch {
           return false;
         }
+      },
+
+      plays: async (batch, signal, keepalive = false): Promise<PlayBatchResponse> => {
+        const what = 'play records';
+        return this.#request(
+          what,
+          PLAYER_ROUTE.plays,
+          ROUTES.playerPlays,
+          {
+            method: 'POST',
+            headers: { ...auth, 'content-type': 'application/json' },
+            body: JSON.stringify(batch),
+            ...(keepalive ? { keepalive: true } : {}),
+            ...(signal ? { signal } : {}),
+          },
+          async (response) => {
+            // 401 is revocation; 404 (an API without the route), 413 and the rest carry their
+            // status for the sender (core/play-sender.ts), which decides what each means.
+            const guarded = await guard(what, response);
+            if (guarded.status !== 200) return this.#fail(what, response);
+            const parsed = PlayBatchResponseSchema.safeParse(await readJson(guarded, what));
+            if (!parsed.success)
+              throw new PlayerFault('internal_error', `${what}: unexpected response shape`);
+            return parsed.data;
+          },
+        );
       },
 
       heartbeat: async (heartbeat, signal): Promise<HeartbeatResponse | HeartbeatResponseV2> => {

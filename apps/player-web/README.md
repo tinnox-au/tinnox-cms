@@ -488,6 +488,74 @@ Decided in `docs/portal-v2/stage-c-emergency.md` (DEC-40); `core/emergency.ts`,
 - The next heartbeat (after the 2 s minimum gap) names the message drawn; one that could not
   be drawn is not reported. Diagnostics show the heartbeat version and the message.
 
+### Play records
+
+Since `player-web/0.7.0` (CMS-16; `docs/portal-v2/stage-c-playback-report.md`, DEC-42) the
+player notes what each zone put on a visible page and sends it to `POST /player/plays`
+(`docs/player-protocol-v1.md` section 13). The heartbeat and its versions are not touched.
+`core/play-recorder.ts`, `core/play-queue.ts`, `core/play-sender.ts`.
+
+- **A record** is one item in one zone for at most 300 s. It opens when the item is revealed
+  and closes when the item leaves the screen: the next item is revealed, the stage is cleared,
+  or the zone's loop stops. `end` says how the item's own time ended: `completed` (its hold ran
+  out, or its video ended by itself), `cut` (a wake, a schedule edge, or the loop stopped),
+  `failed` (its video broke or stalled), or `running` (the record was split, below).
+  `durationMs` is the whole time it was visible, on the monotonic clock; `endedAt` and `clock`
+  come from the player's clock. `itemIndex` is into the publication's `assets`, so a band's
+  record names its zone's offset plus its index in the zone.
+- **Passes.** An item that follows itself (shown alone) keeps one record, and `plays` counts
+  each completed pass. A pass is counted when the hold ends (or the video ends), on the record
+  open at that moment, and never on a later fragment.
+- **Splits.** At 300 s, and whenever what is over the content changes, the open records close as
+  `running` and new ones open for the same items. The new fragment keeps whether the item's own
+  time had ended, but not its passes, so a fragment can end `completed` with `plays: 0`.
+- **`obscured`**: `hidden` when the page is hidden, else `emergency` while an emergency message
+  is drawn, else `slate` while a full-window screen (the waiting or fault slate) is up, else
+  `none`. The diagnostics panel does not count: a person at the screen opens it, and it covers a
+  strip at the side.
+- **No record** for an item that never became visible, or for 0 ms. A late 300 s timer (a
+  hidden page) cuts the record at 300 000 ms. `plays` is held to the server's bound (the
+  record's time divided by the item's duration in the manifest, plus one), so a late timer or a
+  video shorter than its manifest duration under-claims instead of being dropped whole.
+- **A record closed by a stop or a clear** ends as its item's own time ended when it had (a
+  completed pass stays `completed`), and `cut` when it had not. The first record after a slate
+  opens once the slate is down, so it is not marked `slate`.
+- **Faults in the recorder** are logged once and swallowed: they never count as an item
+  failure, delay a heartbeat or an emergency message's countdown, or stop playback.
+- **The queue is in memory** (decision E): at most 20 000 records, the batch in flight
+  included, and nothing older than 7 days. The oldest go first, and every record dropped is
+  counted in `lost`, which the next batch carries until a batch that reported it is stored. A
+  restart of the page loses the queue and the open records.
+- **Sending.** A batch of at most 100 goes when 50 records wait or the oldest has waited 60 s,
+  and at most one every 5 s, so a backlog drains at 1 200 records a minute. A batch keeps its id
+  (`crypto.randomUUID()`) and records at every attempt; `sentAt` is stamped again. Every `200`
+  forgets it, a duplicate included. `400` drops it and says so in the console (it would be
+  refused for ever). `413` halves it, on the backoff: the older half under a new id, the rest
+  back in front of the queue; a single record still too large is dropped. `401` is revocation,
+  as on every route. `404` (an API without the route) keeps the batch and asks again an hour
+  later, with the same id, while recording goes on. Every other answer (any other `4xx`, such as
+  a `403` from a proxy, a `408` or a `429`; a `5xx`; a timeout; offline; a `200` that is not a
+  reply) keeps the batch and retries it with the same id on the backoff: from 5 s, doubling, to
+  a nominal 5 minutes, each wait 50 to 100 % of the nominal value (jitter), and never before a
+  `Retry-After`. Once the backoff is full that is one request every 2.5 to 5 minutes: at most 24
+  an hour, 29 in the first hour. A batch that never gets through is dropped by the 7-day limit
+  and counted in `lost`.
+- **The storage-lost reload** sends the last batch before it drops the session.
+- **On `pagehide`** the open records close (as their item's time ended, or `cut`) and one last
+  batch goes with `keepalive`: the batch in flight if there is one, else the oldest waiting.
+  Best effort; a killed browser or a power cut sends nothing. New fragments open, so a page that
+  lives on keeps recording.
+- Diagnostics show the records waiting, the records lost, the last batch stored and the last
+  problem.
+
+**Release order.** The API with `POST /player/plays` is deployed before 0.7.0 is served or
+released. Until then a 0.7.0 player plays exactly as before and keeps at most 20 000 records.
+Against today's API the `404` for this route carries no CORS header, so the browser shows it
+to the player as a network error and the one-hour rule does not apply: the player retries on its
+backoff, one request every 2.5 to 5 minutes once it is full (at most 24 an hour per screen).
+The one-hour rule applies only to an API that answers `404` with CORS headers (a rolled-back
+API that still has them).
+
 ### Revocation
 
 Any `401` on the manifest, media-URL or heartbeat call means the server no longer
@@ -615,6 +683,8 @@ on 2026-11-14.
   header is sent). 200 or 206 with the bytes; 401, 403 or 410 mean "get new URLs"; 404 is
   final for that asset.
 - `POST /player/heartbeat` → 200 `HeartbeatResponse`.
+- `POST /player/plays` → 200 `PlayBatchResponse` (since 0.7.0; see "Play records" for every
+  other answer).
 - `DELETE /player/registration` → 204 or 200. Not in `ROUTES`; see the protocol document.
 - 401 on any bearer-authenticated call means revoked.
 - Redirects are refused on every call.
@@ -666,6 +736,16 @@ fakes for the state store, the asset store, the API and the presenter, plus
 - apps: the hold time is `durationMs`, apps ignore windows and obey working hours, and a
   publication of apps only activates with no media request;
 - heartbeat contents, sequence numbers across reloads, no queue while offline;
+- play records (`core/play-recorder.test.ts`, `play-queue.test.ts`, `play-sender.test.ts`):
+  each end, the 300 s split, the split on `obscured` with a pass counted once, zones and their
+  offsets, `pagehide`; the queue's 20 000 and 7-day limits and `lost`; the sender through the
+  real HTTP client against a mocked fetch: when a batch goes, catch-up, success, duplicate,
+  `400`, a lasting `403` (retried until the 7-day limit counts it in `lost`), `408`, `413` (one
+  record, and a lasting one on the backoff), `5xx`, `429` and `503` with `Retry-After`, offline
+  with the jitter at its bounds, `lost` on the wire, `404` once an hour, `401`, and the
+  `keepalive` batch (in flight or waiting); the bound on `plays`; a fault in the recorder; the
+  first record after a slate; and in Chromium (`app.browser.test.ts`) the order of `obscured`
+  and the `pagehide` batch;
 - the HTTP client (headers, no credential on other origins, status mapping) and the
   IndexedDB store (atomic activation, registration replacement, revocation).
 

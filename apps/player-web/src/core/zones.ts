@@ -22,6 +22,18 @@ export interface ZoneSetDeps {
   readonly signal: AbortSignal;
 }
 
+/**
+ * Where each zone's view starts in its publication's flat `assets` list: a zone's loop counts in
+ * its view, a play record in the publication (stage-c-playback-report.md 2.2). Set by `adopt`;
+ * a manifest that is not a zone view starts at 0.
+ */
+const VIEW_OFFSETS = new WeakMap<Manifest, number>();
+
+/** The index in the publication's `assets` of the view's item 0. */
+export function viewOffset(view: Manifest): number {
+  return VIEW_OFFSETS.get(view) ?? 0;
+}
+
 interface Zone {
   readonly presenter: ZonePresenter;
   readonly loop: { start(): void; wake(): void };
@@ -55,6 +67,11 @@ export class ZoneSet {
     if ((next?.publicationId ?? null) === this.#publicationId) return this.#views[0] ?? null;
     this.#publicationId = next?.publicationId ?? null;
     this.#views = next === null ? [] : manifestZones(next);
+    let from = 0;
+    for (const view of this.#views) {
+      VIEW_OFFSETS.set(view, from);
+      from += view.assets.length;
+    }
 
     // Gone zones stop first, so their decoders are released before a new zone starts.
     for (const [n, zone] of this.#zones) {
