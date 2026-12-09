@@ -464,6 +464,11 @@ from: CMS-74
 **Notes**
 - 8 Dec: 8 Dec, step 1 done: the 2025 kernel fix for this fault is already in the image's kernel 6.18.65 (it went into Linux 6.17), and the fault persists there (raspberrypi/linux issues 7825 and 7730). Next: the recovery.
 
+### CMS-77
+
+**Notes**
+- 9 Dec: T2 9 Dec: each power cut leaves an unclean journal file (8 MiB .journal~); with SystemMaxUse=64M only the last 5 boots are kept
+
 ### CMS-78
 from: CMS-16
 
