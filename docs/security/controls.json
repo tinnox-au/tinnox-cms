@@ -2459,7 +2459,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1158",
+      "source": "infra/player-image/README.md:1162",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2531,7 +2531,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1160",
+      "source": "infra/player-image/README.md:1164",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2653,7 +2653,7 @@
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
-      "source": "infra/player-image/README.md:1195",
+      "source": "infra/player-image/README.md:1199",
       "controls": [
         "B19.9"
       ],
