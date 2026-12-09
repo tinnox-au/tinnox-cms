@@ -109,6 +109,32 @@ describe('assembleRelease', () => {
     await expect(assembleRelease(input)).rejects.toThrow(/exists; give a new directory/);
   });
 
+  it('refuses a manifest longer than the release key in AWS KMS signs, and removes what it wrote', async () => {
+    const asset = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [
+          `assets/chunk-${String(index).padStart(3, '0')}.js`,
+          `export const n = ${index};\n`,
+        ]),
+      );
+    const input = (player: Record<string, string>) =>
+      buildInputs(player).then((inputs) => ({
+        ...inputs,
+        environment: ORIGIN,
+        fileBase: FILE_BASE,
+        sequence: 1,
+        version: '1',
+        minSequence: 0,
+      }));
+    // Each listed file takes about 120 bytes of the 4096: some tens fit, as many again do not.
+    await assembleRelease(await input({ ...PLAYER_FILES, ...asset(20) }));
+    const long = await input({ ...PLAYER_FILES, ...asset(40) });
+    await expect(assembleRelease(long)).rejects.toThrow(
+      /signed message of \d+ bytes; the release key in AWS KMS signs at most 4096 \(46 files/,
+    );
+    expect(await exists(long.outDir)).toBe(false);
+  });
+
   it('refuses a link in the player build, and removes what it wrote', async () => {
     const inputs = await buildInputs();
     await symlink('/etc/hosts', join(inputs.playerDir, 'hosts'));
