@@ -148,7 +148,10 @@ export type DocumentPagePlan =
  */
 export function documentPagePlan(
   pageCount: number,
-  item: Pick<PlaylistDocumentItemInput, 'pageDurationMs' | 'pageExceptions'>,
+  item: {
+    readonly pageDurationMs: number;
+    readonly pageExceptions: readonly DocumentPageException[];
+  },
 ): DocumentPagePlan {
   const own = new Map<number, number>();
   for (const e of item.pageExceptions) {
