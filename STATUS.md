@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 78
+next_id: 79
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -39,6 +39,7 @@ None.
 | CMS-71 | Before the production sign-in pool (CMS-37): decide whether e-mail stays a required attribute (docs/sso-design.md question A recommends not required) | proposed | - | 6 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
+| CMS-78 | Playback report daily totals (play_day): needed before a fleet near 100 screens; until then a too-large report is refused clearly | proposed | - | 9 Dec |
 
 ## To do
 
@@ -441,3 +442,6 @@ from: CMS-74
 
 **Notes**
 - 8 Dec: 8 Dec, step 1 done: the 2025 kernel fix for this fault is already in the image's kernel 6.18.65 (it went into Linux 6.17), and the fault persists there (raspberrypi/linux issues 7825 and 7730). Next: the recovery.
+
+### CMS-78
+from: CMS-16
