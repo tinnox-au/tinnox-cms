@@ -450,6 +450,7 @@ from: CMS-70
 
 **Notes**
 - 9 Dec: 9 Dec: Michael chose option b (DEC-44). Template and verify check changed in draft PR; trial (sso-design section 9 items 1-3) waits for an AWS sign-in on Michael's Mac; test pool recreation needs his OK.
+- 9 Dec: 9 Dec: trial run on two throwaway pools (sso-design 9.1): with e-mail required, an SSO user whose provider sends none is refused; not required, signed in; local sign-in with authenticator works (Michael). Pools and Keycloak realm deleted. Left: recreate the test pool.
 
 ### CMS-72
 from: CMS-59
