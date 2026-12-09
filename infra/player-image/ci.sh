@@ -171,6 +171,11 @@ expect() { # variant, then lines that must appear in its inspection.txt
   done
 }
 
+# pi-card-writes.sh measures the card's writes on a bench Pi and never runs here (README.md 17.9,
+# check 8): its syntax at least, the part that runs on the device included.
+bash -n "$here/pi-card-writes.sh" || fail "pi-card-writes.sh does not parse"
+"$here/pi-card-writes.sh" --print-remote | bash -n || fail "the device part of pi-card-writes.sh does not parse"
+
 for variant in $variants; do
   df -h "$here" || true # the runner's free space, for a build that runs out of it
   trust_dir=''
@@ -212,9 +217,13 @@ for variant in $variants; do
   # README.md 18.4), the kiosk on the supervisor's address with the allowlist, the unit as its own
   # user starting the launcher with the reviewed settings, on 127.0.0.1:7421 only, its directories
   # on /data its own with mode 0700, the two path units and the nightly restart.
+  # shellcheck disable=SC2016 # kiosk-browser's lines, unexpanded
   expect "$variant" 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' \
-    'kiosk-browser loopback profile=/data/kiosk/chromium' \
-    'kiosk-browser loopback cache=/data/kiosk/chromium-cache' \
+    'kiosk-browser loopback, in RAM: profile=$XDG_RUNTIME_DIR/chromium' \
+    'kiosk-browser loopback, in RAM: cache=$XDG_RUNTIME_DIR/chromium-cache' \
+    'kiosk-browser loopback, in RAM: XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config' \
+    'kiosk-browser loopback, fallback on the card: profile=/data/kiosk/chromium' \
+    'kiosk-browser loopback, fallback on the card: cache=/data/kiosk/chromium-cache' \
     'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
     'present  /usr/bin/node' 'present  /opt/tinnox/launcher/launcher.mjs' 'present  /opt/tinnox/BUILD-INFO' \
     'present  /opt/tinnox/fetcher/fetcher.mjs' 'present  /usr/lib/systemd/system/tinnox-fetcher.service' \
@@ -347,6 +356,8 @@ for variant in $variants; do
     'journald.conf.d/50-tinnox-journal.conf: SystemMaxUse=64M' \
     'journald.conf.d/50-tinnox-journal.conf: SystemKeepFree=256M' \
     'journald.conf.d/50-tinnox-journal.conf: RuntimeMaxUse=32M' \
+    'journald.conf.d/50-tinnox-journal.conf: MaxLevelStore=info' \
+    'journald.conf.d/50-tinnox-journal.conf: SyncIntervalSec=5min' \
     'tinnox-browser.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     'tinnox-compositor.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     '  type filter hook input priority filter; policy drop;' \
@@ -403,6 +414,7 @@ for variant in $variants; do
     'logind: HandlePowerKeyLongPress=ignore' 'logind: HandleRebootKey=ignore' \
     'logind: HandleRebootKeyLongPress=ignore' 'logind: HandleSuspendKey=ignore' 'logind: HandleSuspendKeyLongPress=ignore' \
     'logind: HandleHibernateKey=ignore' 'logind: HandleHibernateKeyLongPress=ignore' \
+    'logind: RuntimeDirectorySize=256M' \
     'ctrl-alt-del.target: masked' 'system.conf.d/50-tinnox-kiosk.conf: CtrlAltDelBurstAction=none' \
     'tinnox-compositor.service: ExecStartPre=-+/usr/bin/chvt 1' 'tinnox-wifi-backstop.service: enabled' \
     'tinnox-wifi-driver@.service: ExecStart=/usr/libexec/tinnox/wifi-driver %i' \
@@ -444,8 +456,10 @@ for variant in $variants; do
        /^Wi-Fi profiles/ { next_line = 1 }
        END { exit !(seen && ok) }' \
     "$here/out/$variant/inspection.txt" || fail "the $variant image has a Wi-Fi profile"
-  # The image's Chromium, started by its own kiosk-browser, reads a 64 MiB asset as a blob, as
-  # the device player does (README.md 17.6; with the profile in RAM it could not, CMS-62).
+  # The image's Chromium, started by its own kiosk-browser with the profile, the cache and the
+  # settings in RAM, stores a 64 MiB asset and plays it from the supervisor without writing it to
+  # the card again; with the runtime directory too small, kiosk-browser falls back to /data
+  # (README.md 17.6; CMS-62, CMS-59, CMS-77).
   "$here/check-large-media.sh" "$variant"
 done
 

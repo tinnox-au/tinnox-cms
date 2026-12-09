@@ -15,17 +15,18 @@
 # Since step 11 the address is the supervisor's, http://127.0.0.1:7421/ (tinnox.player_url in
 # recipe/config/tinnox-common.yaml; README.md section 17.5). For an address on 127.0.0.1 this
 # waits until the supervisor answers its health check before Chromium starts, and gives Chromium
-# a new, empty profile and cache on /data, emptied before every start: the pairing, the
-# credential and the media are the supervisor's, so the profile holds nothing that must last.
-# Not in RAM: with the profile in the session's runtime directory, Chromium on the Pi could not
-# load a 58 MB video from the supervisor (board card CMS-62, 4 December 2026). For an https
-# address (the browser player of phase 1) the profile on /data is kept, because the pairing then
-# lives in it.
+# a new, empty profile, cache and settings directory in RAM (the session's runtime directory),
+# emptied before every start: the pairing, the credential and the media are the supervisor's, so
+# the profile holds nothing that must last, and none of it is written to the card (board card
+# CMS-77). Only when the runtime directory is not a RAM file system of its own with room to spare
+# do they go to /data instead, and the journal says so. For an https address (the browser player
+# of phase 1) the profile on /data is kept, because the pairing then lives in it.
 set -eu
 
 conf=/data/tinnox/player.conf
-# The profile, on /data (the kiosk's home). An https address (phase 1) keeps it and its cache;
-# an address on 127.0.0.1 gets both emptied at each start and the cache capped (below).
+# The profile, on /data (the kiosk's home), for an https address (phase 1), which keeps it and its
+# cache, and for the not-set-up page. An address on 127.0.0.1 gets a profile, a capped cache and
+# Chromium's settings in RAM instead, all three emptied at each start (below).
 profile=/data/kiosk/chromium
 cache=''
 
@@ -137,15 +138,38 @@ if [ -n "$port" ]; then
     fi
     sleep 1
   done
-  # The profile and the cache on /data, emptied before every start, so a profile from before a
-  # power cut is never read (a profile left by an https address goes the same way). The disk
-  # cache is capped at 32 MiB. Not in the session's runtime directory in RAM: there Chromium on
-  # the Pi could not load a 58 MB video from the supervisor, with or without the cap, and on
-  # /data the same video played within 12 s (CMS-62). The cost is the profile's writes to the
-  # card (README.md 17.10).
-  profile=/data/kiosk/chromium
-  cache=/data/kiosk/chromium-cache
-  rm -rf -- "$profile" "$cache" || log 4 "could not empty $profile or $cache; Chromium starts with what is left"
+  # The profile, the cache and Chromium's settings (its crash-report settings, which it rewrites
+  # at every start: XDG_CONFIG_HOME) in the session's runtime directory, a RAM file system that
+  # logind empties when the session ends and caps at 256 MiB (RuntimeDirectorySize in
+  # logind.conf.d/50-tinnox-kiosk.conf). All three are emptied before every start, so a profile
+  # from before a power cut is never read, and nothing of the browser should be written to the
+  # card while it plays (CMS-77; README.md 17.5; unverified pending runtime: pi-card-writes.sh,
+  # README.md 17.9 check 8). The disk cache is capped at 32 MiB. From 4 to 8 December 2026 they
+  # were on /data, because on the Pi a 58 MB video did not play with them in RAM (CMS-62): the
+  # page then read each asset whole as a blob, and Chromium keeps no large blob read from a
+  # response when its profile's file system has less than some 4 to 5 GiB free, which no runtime
+  # directory has. That rule was shown in the container only; that it was the cause on the Pi is
+  # inferred, unverified pending runtime (the same check 8). Since CMS-59 the page streams every
+  # asset from the supervisor's media address and makes no blob of it. Only when the runtime directory is not a RAM file
+  # system mounted there with 128 MiB free (logind did not make it, or something filled it) do
+  # they go to /data, as before CMS-77, and the journal says so. Whatever an earlier start or an
+  # https address left on /data goes too.
+  rm -rf -- "$XDG_RUNTIME_DIR/chromium" "$XDG_RUNTIME_DIR/chromium-cache" "$XDG_RUNTIME_DIR/config" \
+    /data/kiosk/chromium /data/kiosk/chromium-cache ||
+    log 4 "could not empty Chromium's profile or cache; Chromium starts with what is left"
+  where=$(findmnt -bnr -o TARGET,FSTYPE,AVAIL -T "$XDG_RUNTIME_DIR" 2> /dev/null || true)
+  free=${where##* }
+  case $free in '' | *[!0-9]*) free=0 ;; esac
+  if [ "${where% *}" = "$XDG_RUNTIME_DIR tmpfs" ] && [ "$free" -ge 134217728 ]; then
+    profile=$XDG_RUNTIME_DIR/chromium
+    cache=$XDG_RUNTIME_DIR/chromium-cache
+    XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+    export XDG_CONFIG_HOME
+  else
+    log 4 "Chromium's profile is on the card, not in RAM: $XDG_RUNTIME_DIR is not a RAM file system of its own with 128 MiB free (findmnt: ${where:-nothing})"
+    profile=/data/kiosk/chromium
+    cache=/data/kiosk/chromium-cache
+  fi
 fi
 
 # Chromium's lock on the profile, which a power cut leaves behind. Chromium clears its own stale

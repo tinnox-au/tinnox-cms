@@ -275,8 +275,10 @@ export class DeviceAssetStore implements PlayerAssetStore {
   /**
    * The supervisor's address for a <video> or <img> element, which streams the file from it and
    * keeps no copy: nothing is read here but the entry, and there is nothing to release. Playback
-   * never goes through getBlob: a blob of a large file is a second copy in Chromium's profile on
-   * the card, written again at each play (board card CMS-62).
+   * never goes through getBlob: a blob of a large file is a second copy in Chromium's profile,
+   * written to the card again at each play when the profile is there (an https address or
+   * kiosk-browser's fallback), and not readable at all with the profile in RAM (board cards
+   * CMS-62 and CMS-77; infra/player-image/README.md 17.5).
    */
   async openUrl(sha256: string): Promise<AssetUrl | null> {
     checkHash(sha256);
