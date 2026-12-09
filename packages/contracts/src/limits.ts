@@ -29,6 +29,12 @@ export const LimitsSchema = z
     heartbeatStaleAfterSeconds: positiveInt,
     /** How long the raw heartbeat history is kept (diagnostics only; delivery state is separate). */
     heartbeatLogRetentionHours: positiveInt.max(24 * 366),
+    /**
+     * How long play records are kept, counted from the server's receive time (CMS-16 section
+     * 5.5). More than the 8 days a record may be back-dated (`PLAY_RECORD_MAX_AGE_MS`), so a
+     * batch replayed after its rows are purged is refused by that window.
+     */
+    playRecordRetentionDays: positiveInt.min(9).max(366),
     mediaInspectionTimeoutMs: positiveInt,
   })
   .strict()
@@ -65,6 +71,7 @@ export const DEFAULT_LIMITS: Limits = Object.freeze({
   heartbeatIntervalSeconds: 15,
   heartbeatStaleAfterSeconds: 60,
   heartbeatLogRetentionHours: 24,
+  playRecordRetentionDays: 93,
   mediaInspectionTimeoutMs: 30_000,
 });
 
@@ -90,6 +97,7 @@ export const LIMIT_ENV_VARS: { readonly [K in keyof Limits]: string } = Object.f
   heartbeatIntervalSeconds: 'LIMIT_HEARTBEAT_INTERVAL_SECONDS',
   heartbeatStaleAfterSeconds: 'LIMIT_HEARTBEAT_STALE_AFTER_SECONDS',
   heartbeatLogRetentionHours: 'LIMIT_HEARTBEAT_LOG_RETENTION_HOURS',
+  playRecordRetentionDays: 'LIMIT_PLAY_RECORD_RETENTION_DAYS',
   mediaInspectionTimeoutMs: 'LIMIT_MEDIA_INSPECTION_TIMEOUT_MS',
 });
 
@@ -123,6 +131,8 @@ export const ABSOLUTE = Object.freeze({
   maxHeartbeatErrors: 10,
   maxErrorMessageLength: 300,
   maxHeartbeatBodyBytes: 16 * 1024,
+  /** `POST /player/plays`: 100 records of about 200 bytes each (CMS-16 section 3.2). */
+  maxPlayBatchBodyBytes: 32 * 1024,
   maxJsonBodyBytes: 256 * 1024,
 });
 

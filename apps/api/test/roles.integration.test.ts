@@ -116,6 +116,7 @@ describe('roles enforced by the API', () => {
       expect(session.authenticated && session.user.permissions).toEqual([
         'org.read',
         'activity.read',
+        'report.read',
       ]);
     });
   });

@@ -534,3 +534,37 @@ Added 6 December 2026 (CMS-67), within version 1: one route and no heartbeat fie
 - **The answer never grows.** Every installed supervisor reads it with the strict schema, so a new fact needs a new path, never a new field.
 - Only TINNOX staff write what it reads (DEC-39); nothing on the device or in the portal changes it. It writes no audit row (a read).
 - Rate limit: 10 requests per minute per credential.
+
+## 13. Play records
+
+Added 9 December 2026 (CMS-16, `docs/portal-v2/stage-c-playback-report.md`), within version 1: one route and no heartbeat field or version. Status: the schemas are in `packages/contracts/src/playback.ts` (build step 1). The route is not built yet (step 3), and no player sends records yet (player 0.7.0, step 5). The API with the route is deployed before a player that sends records is served or released.
+
+### `POST /player/plays`
+
+`Authorization: Bearer <deviceToken>`. Body `PlayBatchEnvelopeSchema`, at most 32 KiB (`ABSOLUTE.maxPlayBatchBodyBytes`):
+
+```json
+{ "schemaVersion": 1, "batchId": "uuid made by the player", "sentAt": "2026-12-08T03:10:00.000Z",
+  "lost": 0,
+  "records": [ { "publicationId": "uuid", "itemIndex": 3, "zone": 0, "endedAt": "2026-12-08T03:09:41.000Z",
+                 "durationMs": 10000, "plays": 1, "end": "completed", "obscured": "none", "clock": "server" } ] }
+```
+
+- A record (`PlayRecordSchema`) is one item, in one zone, for 1 to 300 000 ms on screen. `end` is `completed`, `running`, `cut` or `failed`; a `completed` record has `plays` of at least 1. `obscured` is `none`, `emergency`, `slate` or `hidden`; only `none` counts as played. `clock` is `server`, `floor` or `device`. No media id, name or display id: the server reads the item from the publication it stored, and the display is the credential's.
+- The envelope is strict, with 1 to 100 records, each a JSON object; breaking it is `400 validation_failed`. Each record is then checked on its own (`splitPlayRecords`): a record that fails, names a publication that is not this display's, an index past its list, a `zone` that is not the run its index lies in, or an `endedAt` more than 8 days before or 5 minutes after the server's receive time, is dropped and counted, and the rest is stored.
+- `batchId` and the records stay the same at every attempt; `sentAt` is stamped again. `lost` counts records the player dropped from its queue (full at 20 000, or older than 7 days) since its last stored batch.
+
+Reply `200` (`PlayBatchResponseSchema`): `{ "stored": 98, "dropped": 2, "duplicate": false }`. Every `200` tells the player to forget the batch: a repeat of a `batchId` for this display is `duplicate: true` with nothing stored or counted; a registration revoked after its credential was accepted, and a display over 400 000 records in 24 hours, get `stored: 0`.
+
+| Response | Player |
+|---|---|
+| `200` | Forgets the batch |
+| `400 validation_failed` | Drops the batch and notes a local error |
+| `413 payload_too_large` | Halves the batch and sends again |
+| `401 device_revoked` | Clears everything, as for every route |
+| `404` (an API without the route) | Keeps recording; tries again in an hour (`PLAY_ROUTE_MISSING_RETRY_MS`) |
+| `429`, `5xx`, timeout, offline | Keeps the batch with the same `batchId`; retries with backoff and `Retry-After` |
+
+- The player sends when 50 records wait or the oldest has waited 60 s, and catches up after an outage at one batch every 5 s at most. Rate limit: 30 requests per minute per credential.
+- The server stamps its own receive time and keeps `sentAt`; it never rewrites `endedAt`. A row is marked "time uncertain" when `clock` is not `server`, or when `sentAt` and the receive time differ by more than 2 minutes (`isPlayTimeUncertain`).
+- Records are telemetry: no audit row. They are kept 93 days from their receive time (`LIMIT_PLAY_RECORD_RETENTION_DAYS`).

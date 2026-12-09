@@ -2212,7 +2212,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "packages/contracts/src/errors.ts:59",
+      "source": "packages/contracts/src/errors.ts:62",
       "reviewBy": "2027-02-15"
     },
     {

@@ -9,8 +9,12 @@ import {
 } from '@tinnox/contracts';
 
 const VIEWER = ['org.read', 'activity.read'] as const;
+// report.read is every role's: the playback report (CMS-16 decision A, 9 Dec 2026). A constant of
+// its own keeps the line above as a mutation of docs/security/mutations.json finds it.
+const REPORTS = ['report.read'] as const;
 const EDITOR = [
   ...VIEWER,
+  ...REPORTS,
   'content.write',
   'content.delete',
   'media.delete',
@@ -38,7 +42,7 @@ export const ROLE_PERMISSIONS: { readonly [R in Role]: readonly PermissionKey[] 
   owner: Object.freeze(ADMIN),
   admin: Object.freeze(ADMIN),
   editor: Object.freeze(EDITOR),
-  viewer: Object.freeze(VIEWER),
+  viewer: Object.freeze([...VIEWER, ...REPORTS]),
 });
 export const ROLE_RANK: { readonly [R in Role]: number } = Object.freeze({
   owner: 3,
