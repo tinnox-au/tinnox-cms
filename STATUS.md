@@ -170,6 +170,7 @@ from: CMS-1
 - 9 Dec: Merged: step 5 player 0.7.0 (PR 134) and step 6 portal page (PR 136). Open: step 2 migration (PR 135), step 3 device route (PR 138), step 4 report API (PR 139). Daily totals are card CMS-78.
 - 9 Dec: Step 2 migration merged (PR 135): play_batch and play_record with the stored time-uncertain flag and the covering report index.
 - 9 Dec: Step 3 device route merged (PR 138): POST /player/plays, the purge, threat T20, control B21. Residuals RES-122 (purge) and RES-123 (false history) are pending Michael's acceptance.
+- 9 Dec: Step 4 report API merged (PR 139): report, summary and detail CSV, control B22. A 100-screen month is refused as too large until CMS-78. Left: step 7 end-to-end.
 
 ### CMS-17
 
