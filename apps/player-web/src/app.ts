@@ -265,10 +265,7 @@ export class PlayerApp {
     // effort: the write may not land before the page goes (core/clock.ts, OFF-06).
     addEventListener('pagehide', () => {
       this.#saveClock(true);
-      // The open play records close and one last batch goes, best effort (section 3.5).
-      const plays = this.#session?.plays;
-      plays?.recorder.closeForUnload();
-      plays?.sender.sendOnUnload();
+      this.#sendLastPlays();
     });
 
     addEventListener('online', () => {
@@ -368,6 +365,8 @@ export class PlayerApp {
     this.#reloading = true;
     console.warn(`player: storage connection lost (${reason}); restarting`);
     this.#pairingAbort?.abort();
+    // The reload's pagehide finds no session: the last batch goes now.
+    this.#sendLastPlays();
     const session = this.#session;
     this.#session = null;
     session?.abort.abort();
@@ -885,7 +884,32 @@ export class PlayerApp {
   }
 
   #updateObscured(): void {
-    this.#session?.plays.recorder.setObscured(this.#obscured());
+    const recorder = this.#session?.plays.recorder;
+    if (recorder === undefined) return;
+    let obscured: PlayRecordObscured;
+    try {
+      obscured = this.#obscured();
+    } catch (err) {
+      // Never let play records stop a screen update, a report or the message's countdown.
+      console.error('player: could not tell what is over the content', err);
+      return;
+    }
+    recorder.setObscured(obscured);
+  }
+
+  /**
+   * The page is going (or reloading): the open play records close and one last batch goes with
+   * `keepalive`, best effort (section 3.5). Never throws.
+   */
+  #sendLastPlays(): void {
+    const plays = this.#session?.plays;
+    if (plays === undefined) return;
+    plays.recorder.closeForUnload();
+    try {
+      plays.sender.sendOnUnload();
+    } catch (err) {
+      console.error('player: the last play records could not be sent', err);
+    }
   }
 
   async #heartbeatSnapshot(): Promise<HeartbeatSnapshot | null> {

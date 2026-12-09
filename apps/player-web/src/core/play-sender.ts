@@ -15,9 +15,11 @@ import { retryAfterMsOf, retryDelay } from './retry-after.ts';
 import type { Clock, Sleep } from './types.ts';
 
 /**
- * After a failure that may pass (`429`, `5xx`, a timeout, offline, a reply that is not a reply):
- * from 5 s, doubling, to 5 minutes, so a screen that cannot reach the API sends at most about a
- * dozen requests an hour once the backoff is full.
+ * After a failure that may pass (any `4xx` but `400`, `401`, `404` and `413`; a `5xx`; a timeout;
+ * offline; a reply that is not a reply), and after a `413`: from 5 s, doubling, to a nominal
+ * 5 minutes. The jitter takes 50 to 100 % of the nominal value, so once the backoff is full a
+ * screen that cannot reach the API sends one request every 2.5 to 5 minutes: at most 24 an hour,
+ * and at most 29 in the first hour.
  */
 export const PLAY_SEND_BACKOFF: BackoffPolicy = {
   baseMs: PLAY_BATCH_CATCH_UP_INTERVAL_MS,
@@ -41,7 +43,7 @@ export interface PlaySenderDeps {
   /** The session's lifetime. */
   readonly signal: AbortSignal;
   onRevoked(): void;
-  /** A batch was refused for good (`400`, another `4xx`, or a `413` of one record). Local only. */
+  /** A batch was refused for good (`400`, or a `413` of one record). Local only. */
   onDropped?(message: string): void;
 }
 
@@ -151,17 +153,26 @@ export class PlaySender {
       return 'missing';
     }
     if (status === 413) {
-      if (store.halve(pending.batchId)) return 'halved';
+      if (store.halve(pending.batchId)) {
+        // On the backoff, so a server that refuses every size is not asked every 5 s.
+        this.#failures += 1;
+        this.#retryAfterMs = null;
+        this.#status = { ...this.#status, lastProblem: 'HTTP 413; the batch was halved' };
+        return 'halved';
+      }
       this.#drop('play records: a single record was too large (HTTP 413); dropped');
       return 'dropped';
     }
-    if (status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429) {
-      // 400 is a bug in this player or a server that refuses this schema version; no other
-      // version exists to fall back to. Kept, it would be refused for ever.
+    if (status === 400) {
+      // A bug in this player, or a server that refuses this schema version; no other version
+      // exists to fall back to. Kept, it would be refused for ever (section 3.2).
       store.discard(pending.batchId);
-      this.#drop(`play records: a batch was refused (HTTP ${String(status)}) and dropped`);
+      this.#drop('play records: a batch was refused (HTTP 400) and dropped');
       return 'dropped';
     }
+    // Any other answer may pass (a 403 from a proxy, a 408, a 429, a 5xx, offline): the same
+    // batch again on the backoff. If it never passes, the queue's 7-day limit drops the batch
+    // and counts its records in `lost`, so the report can say records are missing.
     this.#failures += 1;
     this.#retryAfterMs = retryAfterMsOf(err);
     this.#status = {
@@ -235,7 +246,7 @@ export class PlaySender {
       retrying = outcome === 'retry' || outcome === 'missing' || outcome === 'halved';
       let wait = PLAY_BATCH_CATCH_UP_INTERVAL_MS;
       if (outcome === 'missing') wait = PLAY_ROUTE_MISSING_RETRY_MS;
-      if (outcome === 'retry') {
+      if (outcome === 'retry' || outcome === 'halved') {
         wait = retryDelay(
           backoffDelay(PLAY_SEND_BACKOFF, this.#failures, random),
           this.#retryAfterMs,

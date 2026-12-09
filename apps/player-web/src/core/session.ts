@@ -29,7 +29,10 @@ export interface PlaybackSessionDeps {
   readonly timings?: PlaybackTimings;
   /**
    * Play records (CMS-16): what every zone reveals, ends and clears, with the item's index in the
-   * publication, and the stop of each zone's loop. Told before `onEvent` and `onZoneEvent`.
+   * publication, and the stop of each zone's loop. A reveal is told after `onEvent` and
+   * `onZoneEvent`, so a slate the app takes down for it is gone before its record opens; every
+   * other event before them, so a clear closes the record before a slate goes up. A fault here
+   * never reaches the loops.
    */
   readonly plays?: { onZoneEvent(zone: number, event: ZonePlayEvent): void };
 }
@@ -41,7 +44,12 @@ function playEventOf(event: PlaybackEvent, loop: PlaybackLoop): ZonePlayEvent | 
       // The position is the step just revealed: a zone's loop counts in its own view.
       const view = loop.position?.manifest;
       const offset = view === undefined ? 0 : viewOffset(view);
-      return { type: 'shown', publicationId: event.publicationId, itemIndex: offset + event.index };
+      return {
+        type: 'shown',
+        publicationId: event.publicationId,
+        itemIndex: offset + event.index,
+        itemDurationMs: view?.assets[event.index]?.durationMs ?? 0,
+      };
     }
     case 'item_ended':
       return { type: 'ended', end: event.end };
@@ -71,16 +79,39 @@ export class PlaybackSession {
   constructor(deps: PlaybackSessionDeps) {
     const { clock, sleep, random, signal, plays } = deps;
     const timings = deps.timings ?? DEFAULT_PLAYBACK_TIMINGS;
-    const record = (zone: number, event: PlaybackEvent, loop: PlaybackLoop): void => {
-      const played = playEventOf(event, loop);
-      if (played !== null) plays?.onZoneEvent(zone, played);
+    let warned = false;
+    const tell = (zone: number, played: ZonePlayEvent): void => {
+      try {
+        plays?.onZoneEvent(zone, played);
+      } catch (err) {
+        // Never an item failure, never a missed screen update: log once and play on.
+        if (!warned) console.error('player: play records failed; playback goes on', err);
+        warned = true;
+      }
+    };
+    /** Tells the recorder about `event`, around the screen's own handling of it (`handle`). */
+    const handled = (
+      zone: number,
+      event: PlaybackEvent,
+      loop: PlaybackLoop,
+      handle: () => void,
+    ): void => {
+      let played: ZonePlayEvent | null;
+      try {
+        played = plays === undefined ? null : playEventOf(event, loop);
+      } catch {
+        played = null;
+      }
+      if (played !== null && played.type !== 'shown') tell(zone, played);
+      handle();
+      if (played?.type === 'shown') tell(zone, played);
     };
     const recordStop = (zone: number, loopSignal: AbortSignal): void => {
       if (plays === undefined) return;
       loopSignal.addEventListener(
         'abort',
         () => {
-          plays.onZoneEvent(zone, { type: 'stopped' });
+          tell(zone, { type: 'stopped' });
         },
         { once: true },
       );
@@ -100,8 +131,9 @@ export class PlaybackSession {
             random,
             signal: zoneSignal,
             onEvent: (event) => {
-              record(zone, event, loop);
-              deps.onZoneEvent(zone, event);
+              handled(zone, event, loop, () => {
+                deps.onZoneEvent(zone, event);
+              });
             },
           },
           timings,
@@ -138,8 +170,9 @@ export class PlaybackSession {
         random,
         signal,
         onEvent: (event) => {
-          record(0, event, main);
-          deps.onEvent(event);
+          handled(0, event, main, () => {
+            deps.onEvent(event);
+          });
         },
       },
       timings,

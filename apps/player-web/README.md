@@ -514,7 +514,14 @@ player notes what each zone put on a visible page and sends it to `POST /player/
   `none`. The diagnostics panel does not count: a person at the screen opens it, and it covers a
   strip at the side.
 - **No record** for an item that never became visible, or for 0 ms. A late 300 s timer (a
-  hidden page) cuts the record at 300 000 ms.
+  hidden page) cuts the record at 300 000 ms. `plays` is held to the server's bound (the
+  record's time divided by the item's duration in the manifest, plus one), so a late timer or a
+  video shorter than its manifest duration under-claims instead of being dropped whole.
+- **A record closed by a stop or a clear** ends as its item's own time ended when it had (a
+  completed pass stays `completed`), and `cut` when it had not. The first record after a slate
+  opens once the slate is down, so it is not marked `slate`.
+- **Faults in the recorder** are logged once and swallowed: they never count as an item
+  failure, delay a heartbeat or an emergency message's countdown, or stop playback.
 - **The queue is in memory** (decision E): at most 20 000 records, the batch in flight
   included, and nothing older than 7 days. The oldest go first, and every record dropped is
   counted in `lost`, which the next batch carries until a batch that reported it is stored. A
@@ -522,12 +529,18 @@ player notes what each zone put on a visible page and sends it to `POST /player/
 - **Sending.** A batch of at most 100 goes when 50 records wait or the oldest has waited 60 s,
   and at most one every 5 s, so a backlog drains at 1 200 records a minute. A batch keeps its id
   (`crypto.randomUUID()`) and records at every attempt; `sentAt` is stamped again. Every `200`
-  forgets it, a duplicate included. `400`, and any other `4xx` but `408` and `429`, drop it and
-  say so in the console (it would be refused for ever). `413` halves it: the older half under a
-  new id, the rest back in front of the queue. `401` is revocation, as on every route. `404` (an
-  API without the route) keeps the batch and asks again an hour later, with the same id, while
-  recording goes on. `408`, `429`, `5xx`, a timeout, offline, or a `200` that is not a reply keep
-  the batch and retry from 5 s, doubling, to 5 minutes, and never before a `Retry-After`.
+  forgets it, a duplicate included. `400` drops it and says so in the console (it would be
+  refused for ever). `413` halves it, on the backoff: the older half under a new id, the rest
+  back in front of the queue; a single record still too large is dropped. `401` is revocation,
+  as on every route. `404` (an API without the route) keeps the batch and asks again an hour
+  later, with the same id, while recording goes on. Every other answer (any other `4xx`, such as
+  a `403` from a proxy, a `408` or a `429`; a `5xx`; a timeout; offline; a `200` that is not a
+  reply) keeps the batch and retries it with the same id on the backoff: from 5 s, doubling, to
+  a nominal 5 minutes, each wait 50 to 100 % of the nominal value (jitter), and never before a
+  `Retry-After`. Once the backoff is full that is one request every 2.5 to 5 minutes: at most 24
+  an hour, 29 in the first hour. A batch that never gets through is dropped by the 7-day limit
+  and counted in `lost`.
+- **The storage-lost reload** sends the last batch before it drops the session.
 - **On `pagehide`** the open records close (as their item's time ended, or `cut`) and one last
   batch goes with `keepalive`: the batch in flight if there is one, else the oldest waiting.
   Best effort; a killed browser or a power cut sends nothing. New fragments open, so a page that
@@ -536,10 +549,12 @@ player notes what each zone put on a visible page and sends it to `POST /player/
   problem.
 
 **Release order.** The API with `POST /player/plays` is deployed before 0.7.0 is served or
-released. Until then a 0.7.0 player plays exactly as before: it records, keeps at most 20 000
-records, and asks once an hour. If the API's `404` carries no CORS header, the browser shows it
-to the player as a network error, and the player retries on its backoff instead, at most about
-one request every 5 minutes; nothing else changes.
+released. Until then a 0.7.0 player plays exactly as before and keeps at most 20 000 records.
+Against today's API the `404` for this route carries no CORS header, so the browser shows it
+to the player as a network error and the one-hour rule does not apply: the player retries on its
+backoff, one request every 2.5 to 5 minutes once it is full (at most 24 an hour per screen).
+The one-hour rule applies only to an API that answers `404` with CORS headers (a rolled-back
+API that still has them).
 
 ### Revocation
 
@@ -725,8 +740,12 @@ fakes for the state store, the asset store, the API and the presenter, plus
   each end, the 300 s split, the split on `obscured` with a pass counted once, zones and their
   offsets, `pagehide`; the queue's 20 000 and 7-day limits and `lost`; the sender through the
   real HTTP client against a mocked fetch: when a batch goes, catch-up, success, duplicate,
-  `400` and other `4xx`, `413`, `5xx`, `429` with `Retry-After`, offline, `404` once an hour,
-  `401`, and the `keepalive` batch;
+  `400`, a lasting `403` (retried until the 7-day limit counts it in `lost`), `408`, `413` (one
+  record, and a lasting one on the backoff), `5xx`, `429` and `503` with `Retry-After`, offline
+  with the jitter at its bounds, `lost` on the wire, `404` once an hour, `401`, and the
+  `keepalive` batch (in flight or waiting); the bound on `plays`; a fault in the recorder; the
+  first record after a slate; and in Chromium (`app.browser.test.ts`) the order of `obscured`
+  and the `pagehide` batch;
 - the HTTP client (headers, no credential on other origins, status mapping) and the
   IndexedDB store (atomic activation, registration replacement, revocation).
 

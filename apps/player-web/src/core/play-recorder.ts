@@ -1,5 +1,6 @@
 import {
   PLAY_RECORD_MAX_DURATION_MS,
+  PLAY_RECORD_MAX_PLAYS,
   PlayRecordSchema,
   type PlayRecord,
   type PlayRecordClock,
@@ -24,8 +25,16 @@ import type { Clock } from './types.ts';
 
 /** What the session tells the recorder about one zone. */
 export type ZonePlayEvent =
-  /** An item was revealed. `itemIndex` is into the publication's flat `assets` list. */
-  | { readonly type: 'shown'; readonly publicationId: string; readonly itemIndex: number }
+  /**
+   * An item was revealed. `itemIndex` is into the publication's flat `assets` list;
+   * `itemDurationMs` is the item's own duration in the manifest, which bounds its passes.
+   */
+  | {
+      readonly type: 'shown';
+      readonly publicationId: string;
+      readonly itemIndex: number;
+      readonly itemDurationMs: number;
+    }
   /** The item's own time ended; it stays on screen. */
   | { readonly type: 'ended'; readonly end: ItemEnd }
   /** The stage of the zone was cleared: nothing is on it. */
@@ -47,6 +56,7 @@ export interface PlayRecorderDeps {
 interface OpenRecord {
   readonly publicationId: string;
   readonly itemIndex: number;
+  readonly itemDurationMs: number;
   readonly zone: number;
   readonly obscured: PlayRecordObscured;
   readonly openedAt: number;
@@ -56,10 +66,22 @@ interface OpenRecord {
   cancelTimer: () => void;
 }
 
+/**
+ * The most passes the server accepts in a record (section 2.2): its time divided by the item's
+ * own duration, plus one. A late timer or a video shorter than its manifest duration could count
+ * more; the record then claims this many, so it is stored rather than dropped whole.
+ */
+export function maxPlays(durationMs: number, itemDurationMs: number): number {
+  // Unknown: only the contract's own bound.
+  if (!(itemDurationMs > 0)) return PLAY_RECORD_MAX_PLAYS;
+  return Math.floor(durationMs / itemDurationMs) + 1;
+}
+
 export class PlayRecorder {
   readonly #deps: PlayRecorderDeps;
   readonly #open = new Map<number, OpenRecord>();
   #obscured: PlayRecordObscured = 'none';
+  #warned = false;
 
   constructor(deps: PlayRecorderDeps) {
     this.#deps = deps;
@@ -75,7 +97,28 @@ export class PlayRecorder {
     return this.#open.size;
   }
 
+  /**
+   * Every entry point goes through here: a fault in the recorder (or in the queue behind it) is
+   * logged once and swallowed, so it can never reach the play loop, the heartbeat or the
+   * emergency message. Playback goes on; at worst a record is missing.
+   */
+  #guard(run: () => void): void {
+    try {
+      run();
+    } catch (err) {
+      if (this.#warned) return;
+      this.#warned = true;
+      console.error('player: play records failed; playback goes on', err);
+    }
+  }
+
   onZoneEvent(zone: number, event: ZonePlayEvent): void {
+    this.#guard(() => {
+      this.#onZoneEvent(zone, event);
+    });
+  }
+
+  #onZoneEvent(zone: number, event: ZonePlayEvent): void {
     const open = this.#open.get(zone);
     switch (event.type) {
       case 'shown': {
@@ -90,7 +133,7 @@ export class PlayRecorder {
           return;
         }
         if (open !== undefined) this.#close(open, open.ended ?? 'cut');
-        this.#start(zone, event.publicationId, event.itemIndex, 0, null);
+        this.#start(zone, event.publicationId, event.itemIndex, event.itemDurationMs, null);
         return;
       }
       case 'ended':
@@ -111,9 +154,11 @@ export class PlayRecorder {
    * ended, but not its passes, which were counted on the fragment open when they ended.
    */
   setObscured(obscured: PlayRecordObscured): void {
-    if (obscured === this.#obscured) return;
-    this.#obscured = obscured;
-    for (const open of [...this.#open.values()]) this.#split(open, 'running');
+    this.#guard(() => {
+      if (obscured === this.#obscured) return;
+      this.#obscured = obscured;
+      for (const open of [...this.#open.values()]) this.#split(open, 'running');
+    });
   }
 
   /**
@@ -122,34 +167,39 @@ export class PlayRecorder {
    * lives on (restored from the back-forward cache) keeps recording.
    */
   closeForUnload(): void {
-    for (const open of [...this.#open.values()]) this.#split(open, open.ended ?? 'cut');
+    this.#guard(() => {
+      for (const open of [...this.#open.values()]) this.#split(open, open.ended ?? 'cut');
+    });
   }
 
   #split(open: OpenRecord, end: PlayRecordEnd): void {
     this.#close(open, end);
-    this.#start(open.zone, open.publicationId, open.itemIndex, 0, open.ended);
+    this.#start(open.zone, open.publicationId, open.itemIndex, open.itemDurationMs, open.ended);
   }
 
   #start(
     zone: number,
     publicationId: string,
     itemIndex: number,
-    plays: number,
+    itemDurationMs: number,
     ended: ItemEnd | null,
   ): void {
     const record: OpenRecord = {
       publicationId,
       itemIndex,
+      itemDurationMs,
       zone,
       obscured: this.#obscured,
       openedAt: this.#deps.monotonic.now(),
-      plays,
+      plays: 0,
       ended,
       cancelTimer: () => undefined,
     };
     record.cancelTimer = this.#deps.setTimer(() => {
       // 300 seconds: the item is still on screen.
-      if (this.#open.get(zone) === record) this.#split(record, 'running');
+      this.#guard(() => {
+        if (this.#open.get(zone) === record) this.#split(record, 'running');
+      });
     }, PLAY_RECORD_MAX_DURATION_MS);
     this.#open.set(zone, record);
   }
@@ -165,6 +215,7 @@ export class PlayRecorder {
       open.plays > 0 ? Math.max(1, elapsed) : elapsed,
     );
     if (!(durationMs >= 1)) return;
+    const plays = Math.min(open.plays, maxPlays(durationMs, open.itemDurationMs));
     const { ms, clock } = this.#deps.wallTime();
     const parsed = PlayRecordSchema.safeParse({
       publicationId: open.publicationId,
@@ -172,7 +223,7 @@ export class PlayRecorder {
       zone: open.zone,
       endedAt: new Date(ms).toISOString(),
       durationMs,
-      plays: open.plays,
+      plays,
       end,
       obscured: open.obscured,
       clock,

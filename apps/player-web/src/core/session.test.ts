@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerFault } from './errors.ts';
 import { makeAppItem, makeAsset, makeManifestV5 } from './fakes.test-support.ts';
 import type { PlaybackEvent, ShownItem } from './playback.ts';
-import type { ZonePlayEvent } from './play-recorder.ts';
+import { PlayRecorder, type ZonePlayEvent } from './play-recorder.ts';
+import type { PlayRecord } from '@tinnox/contracts';
 import { PlaybackSession } from './session.ts';
 import { sleep } from './timing.ts';
 import type { ZonePresenter } from './zones.ts';
@@ -344,8 +345,14 @@ describe('PlaybackSession: what play records are told (CMS-16)', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     const id = manifest.publicationId;
     expect([...w.plays].sort((a, b) => a.zone - b.zone)).toEqual([
-      { zone: 0, event: { type: 'shown', publicationId: id, itemIndex: 0 } },
-      { zone: 1, event: { type: 'shown', publicationId: id, itemIndex: 2 } },
+      {
+        zone: 0,
+        event: { type: 'shown', publicationId: id, itemIndex: 0, itemDurationMs: HOUR },
+      },
+      {
+        zone: 1,
+        event: { type: 'shown', publicationId: id, itemIndex: 2, itemDurationMs: HOUR },
+      },
     ]);
   });
 
@@ -391,5 +398,63 @@ describe('PlaybackSession: what play records are told (CMS-16)', () => {
     await vi.advanceTimersByTimeAsync(1_000);
     expect(w.plays).toContainEqual({ zone: 1, event: { type: 'cleared' } });
     expect(w.plays.some((p) => p.zone === 1 && p.event.type === 'shown')).toBe(false);
+  });
+});
+
+describe('PlaybackSession with the real recorder (CMS-16)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens the first record after a slate as none: the slate is down before the record opens', async () => {
+    // The monotonic clock moves 2 ms while the app handles the reveal (takes the slate down).
+    let mono = 0;
+    const records: PlayRecord[] = [];
+    const recorder = new PlayRecorder({
+      monotonic: { now: () => mono },
+      wallTime: () => ({ ms: Date.now(), clock: 'server' }),
+      setTimer: (run, ms) => {
+        const timer = setTimeout(run, ms);
+        return () => {
+          clearTimeout(timer);
+        };
+      },
+      onRecord: (record) => records.push(record),
+    });
+    // The waiting slate is up when the session starts.
+    recorder.setObscured('slate');
+    const abort = new AbortController();
+    const manifest = publication([MAIN]);
+    const presenter: ZonePresenter = {
+      show: async (): Promise<ShownItem> => ({ finished: null }),
+      clear: () => undefined,
+      inUse: () => new Set(),
+      remove: () => undefined,
+    };
+    const session = new PlaybackSession({
+      loadActive: async () => manifest,
+      presenter,
+      createPresenter: () => presenter,
+      clock: { now: () => Date.now() },
+      sleep,
+      random: () => 0,
+      signal: abort.signal,
+      onEvent: (event) => {
+        if (event.type !== 'item_started') return;
+        mono += 2;
+        // What app.ts does on item_started: the slate goes, and obscured is told.
+        recorder.setObscured('none');
+      },
+      onZoneEvent: () => undefined,
+      plays: recorder,
+    });
+    session.start();
+    await vi.advanceTimersByTimeAsync(0);
+    mono += 5_000;
+    abort.abort();
+    expect(records.map((r) => [r.obscured, r.durationMs])).toEqual([['none', 5_000]]);
   });
 });

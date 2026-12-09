@@ -2,8 +2,8 @@
 // way a record ends, the 300 s split, the split when what is over the content changes, and the
 // rule that a pass is counted once, on the record open when the item's own time ends.
 import { PLAY_RECORD_MAX_DURATION_MS, PlayRecordSchema, type PlayRecord } from '@tinnox/contracts';
-import { describe, expect, it } from 'vitest';
-import { PlayRecorder, type ZonePlayEvent } from './play-recorder.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { maxPlays, PlayRecorder, type ZonePlayEvent } from './play-recorder.ts';
 
 const PUB = '3b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a6b';
 const OTHER = '3b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a6c';
@@ -50,8 +50,9 @@ function harness(clock: 'server' | 'floor' | 'device' = 'server') {
     event(zone: number, event: ZonePlayEvent) {
       recorder.onZoneEvent(zone, event);
     },
-    shown(itemIndex: number, zone = 0, publicationId = PUB) {
-      recorder.onZoneEvent(zone, { type: 'shown', publicationId, itemIndex });
+    /** `itemDurationMs` is the item's duration in the manifest; 1 s unless a test says otherwise. */
+    shown(itemIndex: number, zone = 0, publicationId = PUB, itemDurationMs = 1_000) {
+      recorder.onZoneEvent(zone, { type: 'shown', publicationId, itemIndex, itemDurationMs });
     },
     ended(end: 'completed' | 'cut' | 'failed', zone = 0) {
       recorder.onZoneEvent(zone, { type: 'ended', end });
@@ -371,5 +372,93 @@ describe('zones (section 2.4)', () => {
     h.advance(1_000);
     h.shown(1, 0);
     expect(h.records.at(-1)).toMatchObject({ zone: 0, durationMs: 1_000, end: 'cut' });
+  });
+});
+
+describe('the bound on passes (section 2.2)', () => {
+  it('is the record’s time divided by the item’s own duration, plus one', () => {
+    expect(maxPlays(300_000, 10_000)).toBe(31);
+    expect(maxPlays(9_999, 10_000)).toBe(1);
+    expect(maxPlays(1, 10_000)).toBe(1);
+  });
+
+  it('holds a record whose timer fired late to the bound, so the server does not drop it whole', () => {
+    const h = harness();
+    h.shown(0, 0, PUB, 10_000);
+    // A hidden page: the 300 s timer does not run, and 40 passes of 10 s go by.
+    for (let pass = 0; pass < 40; pass += 1) {
+      h.advance(10_000, false);
+      h.ended('completed');
+      h.shown(0, 0, PUB, 10_000);
+    }
+    h.event(0, { type: 'stopped' });
+    expect(h.records).toEqual([
+      expect.objectContaining({ durationMs: PLAY_RECORD_MAX_DURATION_MS, plays: 31 }),
+    ]);
+  });
+
+  it('holds a video shorter than its manifest duration to the bound', () => {
+    const h = harness();
+    // The manifest says 10 s; the file plays 2 s and ends by itself, ten times.
+    h.shown(3, 0, PUB, 10_000);
+    for (let pass = 0; pass < 10; pass += 1) {
+      h.advance(2_000);
+      h.ended('completed');
+      h.shown(3, 0, PUB, 10_000);
+    }
+    h.event(0, { type: 'cleared' });
+    expect(h.records).toEqual([expect.objectContaining({ durationMs: 20_000, plays: 3 })]);
+  });
+
+  it('keeps the bound on the fragments of a split', () => {
+    const h = harness();
+    h.shown(0, 0, PUB, 10_000);
+    h.advance(5_000);
+    h.recorder.setObscured('emergency');
+    for (let pass = 0; pass < 5; pass += 1) {
+      h.advance(1_000);
+      h.ended('completed');
+      h.shown(0, 0, PUB, 10_000);
+    }
+    h.event(0, { type: 'stopped' });
+    expect(h.records.at(-1)).toMatchObject({ obscured: 'emergency', durationMs: 5_000, plays: 1 });
+  });
+});
+
+describe('faults', () => {
+  it('a fault behind the recorder is logged once and never thrown to the caller', () => {
+    const errors: unknown[] = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args) => {
+      errors.push(args);
+    });
+    try {
+      const recorder = new PlayRecorder({
+        monotonic: { now: () => 0 },
+        wallTime: () => ({ ms: WALL_AT_ZERO, clock: 'server' }),
+        setTimer: () => {
+          throw new Error('injected: no timers');
+        },
+        onRecord: () => undefined,
+      });
+      expect(() => {
+        recorder.onZoneEvent(0, {
+          type: 'shown',
+          publicationId: PUB,
+          itemIndex: 0,
+          itemDurationMs: 1,
+        });
+        recorder.onZoneEvent(1, {
+          type: 'shown',
+          publicationId: PUB,
+          itemIndex: 0,
+          itemDurationMs: 1,
+        });
+        recorder.setObscured('slate');
+        recorder.closeForUnload();
+      }).not.toThrow();
+      expect(errors).toHaveLength(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

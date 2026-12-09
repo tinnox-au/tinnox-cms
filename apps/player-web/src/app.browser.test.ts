@@ -4,6 +4,7 @@
 // reset (docs/linux-player-build-plan.md, step 9), and the player's clock wired to the store and
 // the heartbeat (step 16, OFF-06). It runs in the component project, in headless Chromium, because
 // PlayerApp needs a real DOM.
+import type { PlayBatch } from '@tinnox/contracts';
 import { contractPairing, contractRegistration } from '@tinnox/player-state/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -505,12 +506,19 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
       revoked: false,
       malformed: false,
       reports: [] as Report[],
+      /** Batches of play records (CMS-16), with whether each was sent with `keepalive`. */
+      plays: [] as { body: PlayBatch; keepalive: boolean }[],
     };
     vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input instanceof Request ? input.url : input);
       if (s.revoked) return new Response(null, { status: 401 });
       if (s.down) throw new TypeError('Failed to fetch');
       if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      if (url.endsWith('/player/plays')) {
+        const body = JSON.parse(init?.body as string) as PlayBatch;
+        s.plays.push({ body, keepalive: init?.keepalive === true });
+        return Response.json({ stored: body.records.length, dropped: 0, duplicate: false });
+      }
       if (!url.endsWith('/player/heartbeat')) return new Response(null, { status: 404 });
       const report = JSON.parse(init?.body as string) as Report;
       s.reports.push(report);
@@ -644,6 +652,56 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     expect(app.phase).toBe('playing');
     s.message = null;
     await app.reset();
+  }, 30_000);
+
+  it('play records: hidden, then an emergency message, then a slate is over the content; the last batch goes on pagehide', async () => {
+    const s = server();
+    const { app, shown, overlay } = await playing();
+    const screen = document.getElementById('screen')!;
+    const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 30));
+    const visibility = (state: 'hidden' | 'visible'): void => {
+      Object.defineProperty(document, 'visibilityState', { value: state, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      await pause();
+      s.message = MESSAGE;
+      await vi.waitFor(() => expect(shown()).toBe(true), { timeout: 5_000 });
+      await pause();
+      // A slate too, and the page hidden: hidden wins over both.
+      screen.hidden = false;
+      visibility('hidden');
+      await pause();
+      // Visible again: the message wins over the slate.
+      visibility('visible');
+      await pause();
+      // The message comes down: the slate is left.
+      s.message = null;
+      await vi.waitFor(() => expect(overlay().hidden).toBe(true), { timeout: 5_000 });
+      await pause();
+      screen.hidden = true;
+      visibility('visible');
+      await pause();
+      expect(s.plays).toEqual([]);
+      dispatchEvent(new Event('pagehide'));
+      await vi.waitFor(() => expect(s.plays).toHaveLength(1));
+      const [last] = s.plays;
+      expect(last?.keepalive).toBe(true);
+      expect(last?.body.records.map((r) => r.obscured)).toEqual([
+        'none',
+        'emergency',
+        'hidden',
+        'emergency',
+        'slate',
+        'none',
+      ]);
+      expect(last?.body.records.at(-1)?.end).toBe('cut');
+      expect(last?.body.records.every((r) => r.zone === 0 && r.itemIndex === 0)).toBe(true);
+      expect(app.phase).toBe('playing');
+    } finally {
+      Reflect.deleteProperty(document, 'visibilityState');
+      await app.reset();
+    }
   }, 30_000);
 
   it('takes the message down when the server revokes the player', async () => {
