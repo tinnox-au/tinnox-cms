@@ -69,6 +69,9 @@ mode=$1
 script_commit=$2
 unit=tinnox-supervisor.service
 user=tinnox-supervisor
+# Matched on the command line, not the process name: Node 24 names its main thread "MainThread",
+# so `pgrep node` finds no process of the launcher or the supervisor at all.
+node_cmd='^/usr/bin/node '
 passed=0 failed=0 skipped=0
 pass() { echo "pass  $1"; passed=$((passed + 1)); }
 fail() { echo "FAIL  $1: $2"; failed=$((failed + 1)); }
@@ -430,7 +433,7 @@ else
   done
   got="$(systemctl show -p KillMode --value "$unit") $(systemctl show -p Result --value "$unit")"
   if [ "$got" = 'mixed success' ]; then pass "4 the unit stopped with KillMode mixed and the result success"; else fail "4 the unit stopped with KillMode mixed and the result success" "$got"; fi
-  left=$(pgrep -u "$user" -a node || true)
+  left=$(pgrep -u "$user" -a -f "$node_cmd" || true)
   if [ -z "$left" ]; then pass "4 no process of $user is left"; else fail "4 no process of $user is left" "$(printf '%s' "$left" | tr '\n' ';')"; fi
   systemctl start "$unit"
   trap - EXIT
@@ -452,11 +455,11 @@ else
     sleep 1
   done
   if [ "$back" = yes ]; then pass "5 a new launcher with a child within 40 s of the kill"; else fail "5 a new launcher with a child within 40 s of the kill" "main pid $(main_pid)"; fi
-  count=$(pgrep -u "$user" node | grep -c . || true)
+  count=$(pgrep -u "$user" -f "$node_cmd" | grep -c . || true)
   if [ "$count" = 2 ] && { [ -z "$old_child" ] || ! kill -0 "$old_child" 2> /dev/null; }; then
     pass "5 one launcher and one child, the old child gone"
   else
-    fail "5 one launcher and one child, the old child gone" "$(pgrep -u "$user" -a node | tr '\n' ';')"
+    fail "5 one launcher and one child, the old child gone" "$(pgrep -u "$user" -a -f "$node_cmd" | tr '\n' ';')"
   fi
   up=no
   for _ in $(seq 60); do
