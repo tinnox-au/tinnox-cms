@@ -56,6 +56,10 @@ const EMERGENCY_KEY =
   'The trigger (apps/api/src/routes/emergency.ts) takes an advisory lock on the organisation and the Idempotency-Key, then looks the key up, before it inserts: a second request with the same key waits for the first and answers its message, so the insert never meets the key. A violation would be a bug, answered with a 500.';
 const EMERGENCY_HEARTBEAT =
   "Written by the heartbeat (step 4 of CMS-14; apps/api/src/player-emergency.ts, routes/player.ts) for the display of the verified device credential, which the same transaction has read, and only for a message it has just found under row-level security to target that display, or the one already stored for it. Messages and displays are never deleted (grants.json; deleted_at, 0017). The first report's row is written with ON CONFLICT on its key, so a repeat is absorbed, not refused.";
+const PLAY_NOT_BUILT =
+  'No route writes play batches or records yet (0021 is step 2 of CMS-16; docs/portal-v2/stage-c-playback-report.md section 11). POST /player/plays of step 3 will write a batch and its records in one statement, for the display and registration of the verified device credential, and only records it has joined to a publication of that display under row-level security, with the item read from the stored manifest (section 5.2). Displays, publications and media rows are never deleted (grants.json; deleted_at). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
+const PLAY_BATCH_ONCE =
+  'The idempotency key of a play batch (0021; docs/portal-v2/stage-c-playback-report.md section 3.2). No route writes it yet: POST /player/plays of step 3 (CMS-16) will answer a second batch with the same id for the display as a duplicate with 200, by ON CONFLICT on this key or a lookup under a lock, never as a refusal. The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 
 export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   // Foreign keys on the organisation alone.
@@ -208,6 +212,20 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   emergency_target_display_fk: EMERGENCY_TRIGGER,
   emergency_target_message_fk: EMERGENCY_MESSAGE,
   emergency_target_pkey: EMERGENCY_TRIGGER,
+
+  // Play records (0021).
+  play_batch_display_fk: PLAY_NOT_BUILT,
+  play_batch_id_org_id_display_id_key: COMPOSITE_TARGET,
+  play_batch_once: PLAY_BATCH_ONCE,
+  play_batch_org_id_fkey: ORG_ONLY,
+  play_batch_pkey: GENERATED_ID,
+  play_batch_registration_fk: REGISTRATION,
+  play_record_batch_fk: PLAY_NOT_BUILT,
+  play_record_display_fk: PLAY_NOT_BUILT,
+  play_record_media_fk: PLAY_NOT_BUILT,
+  play_record_org_id_fkey: ORG_ONLY,
+  play_record_pkey: GENERATED_ID,
+  play_record_publication_fk: PLAY_NOT_BUILT,
 
   // Named guards.
   emergency_message_guard:

@@ -85,6 +85,10 @@ const PLAYER_UPDATE =
   "Holds what TINNOX's staff update tool writes (a product, a channel, a release's sequence, manifest hash and key set version; docs/linux-player-update-design.md section 14.1), or what the alert check stores after it parsed a heartbeat's version string (display_update_alerted_shape): never a request field that a contract parses for a route. The product, sequence and hash rules are those of packages/contracts/src/player-update.ts, which the API's pointer answer is parsed with. A violation is refused to staff by the tool, or is a bug, a 500.";
 const EMERGENCY =
   'Twin of a rule of packages/contracts/src/emergency.ts (EMERGENCY_SEVERITIES, EMERGENCY_SCOPES, the heading and body limits, EMERGENCY_MAX_DURATION_MINUTES), which the trigger route of step 3 (CMS-14; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0020.integration.test.ts holds the same limits on the database side, restated there and pinned in packages/contracts/src/emergency.test.ts. The contract counts UTF-16 code units and the database characters, so the database is never the stricter.';
+const PLAY_RECORD =
+  'Twin of a bound or closed list of packages/contracts/src/playback.ts (PlayRecordSchema: the item index, zone, duration and plays bounds, PLAY_RECORD_ENDS, PLAY_RECORD_OBSCURED, PLAY_RECORD_CLOCKS; PLAYBACK_EVIDENCE_TYPES), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will check for each record before it writes, dropping and counting a record that fails. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side, restated there and pinned in packages/contracts/src/playback.test.ts.';
+const PLAY_BATCH =
+  'Holds the counts the server writes for a stored play batch (records stored, records dropped, whether the display was over its daily limit), or the bound of the batch contract of packages/contracts/src/playback.ts (PLAY_BATCH_MAX_RECORDS; `lost` from zero), which POST /player/plays of step 3 (CMS-16; no route writes these tables yet) will parse before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0021.integration.test.ts holds the same bounds on the database side.';
 const AUDIT =
   'An audit_event field, written by the audit writer from the closed shapes of packages/contracts (AuditEventShapes), never from a request.';
 
@@ -218,6 +222,21 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.pairing_session.pairing_session_failed_attempts_check': { reason: SERVER_VALUE },
   'public.pairing_session.pairing_session_polling_token_hash_check': { reason: SERVER_VALUE },
   'public.pairing_session.pairing_session_status_check': { reason: SERVER_VALUE },
+
+  'public.play_batch.play_batch_dropped_range': { reason: PLAY_BATCH },
+  'public.play_batch.play_batch_lost_range': { reason: PLAY_BATCH },
+  'public.play_batch.play_batch_over_limit_stores_nothing': { reason: ROW_STATE },
+  'public.play_batch.play_batch_records_range': { reason: PLAY_BATCH },
+  'public.play_batch.play_batch_size': { reason: PLAY_BATCH },
+  'public.play_record.play_record_clock_known': { reason: PLAY_RECORD },
+  'public.play_record.play_record_duration_range': { reason: PLAY_RECORD },
+  'public.play_record.play_record_end_reason_known': { reason: PLAY_RECORD },
+  'public.play_record.play_record_evidence_type_known': { reason: PLAY_RECORD },
+  'public.play_record.play_record_item_index_range': { reason: PLAY_RECORD },
+  'public.play_record.play_record_obscured_known': { reason: PLAY_RECORD },
+  'public.play_record.play_record_one_item': { reason: SERVER_VALUE },
+  'public.play_record.play_record_plays_range': { reason: PLAY_RECORD },
+  'public.play_record.play_record_zone_range': { reason: PLAY_RECORD },
 
   'public.player_channel.player_channel_keyset_range': { reason: PLAYER_UPDATE },
   'public.player_channel.player_channel_name_shape': { reason: PLAYER_UPDATE },

@@ -1616,6 +1616,37 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
+    // No route writes the play record tables yet (0021 is step 2 of CMS-16): one batch with one
+    // record in each organisation, written as the migrator. Step 3 replaces this with a batch
+    // sent to POST /player/plays.
+    for (const [org, world] of [
+      [orgA, a],
+      [orgB, b],
+    ] as const) {
+      await asMigratorIn(org.orgId, (migrator) =>
+        migrator.query(
+          `WITH stored AS (
+             INSERT INTO play_batch
+               (org_id, display_id, registration_id, batch_id, sent_at, records, dropped, lost)
+             VALUES ($1, $2, $3, gen_random_uuid(), now(), 1, 0, 0)
+             RETURNING id
+           )
+           INSERT INTO play_record
+             (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
+              duration_ms, plays, end_reason, obscured, clock, evidence_type)
+           SELECT $1, $2, stored.id, $4, 0, 0, $5, now(), 5000, 1, 'completed', 'none', 'server',
+                  'logged'
+           FROM stored`,
+          [
+            org.orgId,
+            world.displayId,
+            world.player.registrationId,
+            world.publicationId,
+            world.mediaId,
+          ],
+        ),
+      );
+    }
     const client = await appClient('asks the database what the runtime role can read');
     try {
       const role = await client.query<{ current_user: string; bypass: boolean; super: boolean }>(
