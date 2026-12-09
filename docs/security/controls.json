@@ -2678,7 +2678,7 @@
       ],
       "reason": "The production release key of board card CMS-68 (docs/linux-player-update-design.md 16.4, infra/aws/release-signing.yml) denies kms:Sign to every principal but the signing role, which only a job naming the GitHub environment player-release-signing can take. The account still administers the key and the role, as every KMS key needs, so an administrator of the AWS account (or a principal given kms:PutKeyPolicy or iam:UpdateAssumeRolePolicy) can rewrite the key's policy or the role's trust and then sign any release within the key's range of sequences, and can disable the key or schedule its deletion, which nothing denies. CloudTrail records each call, and nothing alerts on any. The role's trust proves the repository and the environment only: AWS cannot tell which workflow file asked (scripts/player-release/workflow.test.ts holds that only the signing workflow names the environment), and the environment's branch rule and reviewer are GitHub settings, outside git, that a repository administrator can change. Nothing of the key, its policy, the role or the workflow has been created or run against AWS.",
       "owner": "Michael",
-      "acceptedBy": "open: left open by the build of board card CMS-68 on 2026-12-09 (docs/linux-player-update-design.md 16.6), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
+      "acceptedBy": "Michael, 2026-12-09 chat, asked to accept or refuse RES-121 as worded in pull request 133: \"accept\"",
       "acceptedOn": "2026-12-09",
       "source": "infra/aws/README.md:347",
       "controls": [

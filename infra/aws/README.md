@@ -344,7 +344,8 @@ What holds, and what does not:
   role may sign only plain Ed25519 over the raw message. The account's administrators keep
   the key's administration, as every KMS key needs, so an administrator can change the
   key's policy, or the role's trust, and then sign, and can disable the key or schedule its
-  deletion: CloudTrail records each, and nothing alerts on any (RES-121, open).
+  deletion: CloudTrail records each, and nothing alerts on any (RES-121, accepted by Michael on 9
+  December 2026).
 - The role trusts a GitHub subject that proves the repository and the environment, not the
   branch or the event; the environment's branch rule and reviewer, set in GitHub, do the
   rest. AWS cannot tell which workflow file asked, so no other workflow may name the
