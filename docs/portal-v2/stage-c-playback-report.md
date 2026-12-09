@@ -446,7 +446,7 @@ Status is a word, never colour alone; the page and its dialog join the route man
 | Detail CSV, one typical screen, 31 days | About 134 000 rows, about 50 MB | About 370 bytes a row |
 | Player memory | 3 to 6 MB for a full queue; nothing on disk | 3.4 |
 
-Step 7 measures the first three rows; step 4 measures the summary and the purge on a seeded table. What step 7 measured is in section 11.1; the first and third rows held, and the second was not run.
+Step 7 measures the first three rows; step 4 measures the summary and the purge on a seeded table. What step 7 measured is in section 11.1: the first row held (65 s); the second (an item shown alone) and the third (a backlog draining after an outage) were not run.
 
 ## 11. Build plan
 
@@ -472,48 +472,58 @@ Later cards, not steps: Huidu "sampled" rows (M3); report files on a timetable; 
 
 ### 11.1 Step 7 as built: what the journey verified, and what it did not
 
-`tests/e2e/21-playback-report-journey.spec.ts` with `tests/e2e/support/playback.ts`, run on 9 December 2026 against the real stack on a development machine (Keycloak sign-in, the API process, the production builds of player 0.7.0 and the portal, Chromium). No route is answered by the test, with one exception named in its header: the old-player screen's `POST /player/plays` is dropped at the network edge. What a screen showed is read from the player's own DOM, each change of the main zone's revealed layer stamped by a MutationObserver; the page and the test share one clock.
+`tests/e2e/21-playback-report-journey.spec.ts` with `tests/e2e/support/playback.ts`, run on 9 December 2026 against the real stack on a development machine (Keycloak sign-in, the API process, the production builds of player 0.7.0 and the portal, Chromium). No route is answered by the test, with one exception named in its header: one screen's `POST /player/plays` is dropped at the network edge.
 
-**How it stays short.** The player sends when 50 records wait or the oldest has waited 60 s. The journey waits for that once. Every other comparison sends the player page away (`about:blank`): its `pagehide` closes the open records and sends one last batch with `keepalive` (3.5), and the page stays away until the screen is needed again, so nothing arrives later to spoil a comparison. No switch was added to the product.
+**What the comparison rests on.** What a screen showed is read from the player's own DOM: each change of the main zone's revealed layer is stamped by a MutationObserver, on the same clock as the test. That measure is independent of the recorder, the queue, the sender, the server and the page, but not of the play loop, which decides what is revealed; and it shows what was in the DOM, not that pixels were painted.
 
-**Verified, on the simulator (a browser player):**
+**How it stays short.** The player sends when 50 records wait or the oldest has waited 60 s. The journey waits for that once. Every other comparison navigates the player page away (`about:blank`): its `pagehide` closes the open records and sends one last batch with `keepalive` (3.5), and the page stays away until the screen is needed again. Before navigating, the test waits for any ordinary batch in flight to be answered; after, it waits until every batch of that load is stored, by its batch id, and one more whose id the page had not sent before (Playwright does not report a `keepalive` request sent as the page goes), so an ordinary batch that lands near the navigation is never taken for the last one. No switch was added to the product.
 
-- **The journey (MON-06).** An Admin pushes a playlist of two 5-second images from the portal; the paired player plays it; its batches are stored; the "Playback report" page shows the screen and both items. For each item, the report's time on screen was within 1 s plus 50 ms per showing of the time the DOM showed it, and its plays were the passes the DOM showed completed (one more allowed for the item on screen at each cut, and one either way for a pass that ended within a second of an emergency message's edge). In the runs the time differed by under 10 ms per item and the plays were exact, for about 9 showings per item after the first load and about 21 after the third; that is the "within 1 %" of MON-06 on a few minutes of play, not on its hour. The page shows the API's figures, in words.
-- **The last batch on `pagehide`** (unverified pending runtime until now): a `keepalive` request that needs a CORS preflight is sent by Chromium as the page goes, and was stored 19 to 166 ms after the navigation, every time.
-- **Upload after an outage.** A player started with no network plays from its own stores; its first batch fails; when the network is back the same batch is sent again on the backoff (5.9 to 8.4 s later) and the report holds every record. Its records carry the device's clock, because no heartbeat reply had set it in that run, so they are marked "time uncertain" (3.6) and the page says so on the row; the queue lost nothing, so the screen has no "missing" note.
-- **Decision F.** An emergency message sent while content plays, then cleared: the time under it is stored with `obscured: 'emergency'`, left out of plays and time on screen, and shown on the row as "Also … while an emergency message was showing (not counted)." The time apart matched the overlay's time on screen within 10 ms (overlays of 15.5 and 17.7 s).
-- **Both files (E2E-03).** The summary and the detail file arrive as downloads from the page, start with the byte-order mark, end their lines in CRLF, parse as CSV with exactly the contract's columns, say `logged` on every row, and add up, per item, to the page's plays, time, time under the message and uncertain rows. The detail file has one row per stored record. A month's file is not made: the records cover minutes, and a 47-day request for one screen is checked in the form only.
+**Asserted, on the simulator (a browser player):**
+
+- **The journey (MON-06).** An Admin pushes a playlist of two 5-second images from the portal; the paired player plays it; its batches are stored; the "Playback report" page shows the screen and both items, with the API's figures in words. For each item, the report's time on screen is within 250 ms plus 20 ms per showing, and within 1 %, of the time the DOM showed it outside any emergency message. Its plays equal the passes the DOM showed completed with nothing over the content; one more is allowed only for the item on screen at a navigation away that had been up for its whole hold, and one either way for a pass that ended within 1 s of an emergency message's edge. In the runs the time differed by under 10 ms an item and the plays were exact.
+- **The last batch when the page is navigated away** (unverified pending runtime until now): a `keepalive` request that needs a CORS preflight is sent by Chromium as the page goes, and was stored 15 to 166 ms after the navigation every time. A browser closed or killed is a different case and was not run.
+- **A failed batch sent again.** A player started with no network plays from its own stores; its first batch fails; when the network is back the batch with the same id is answered and stored. Every record that ended before the server first answered that load is marked "time uncertain" (3.6; its clock had no server reading), and the page says so on each row; the queue lost nothing, so the screen has no "missing" note.
+- **Decision F.** An emergency message sent while content plays, then cleared: the time under it is apart, left out of plays and time on screen, and shown on the row as "Also … while an emergency message was showing (not counted)." The time apart is within 250 ms of the overlay's time on screen (measured within 10 ms, overlays of 15.5 to 17.7 s).
+- **Both files (E2E-03).** The summary and the detail file arrive as downloads from the page, start with the byte-order mark, end their lines in CRLF, parse as CSV with exactly the contract's columns, say `logged` on every row, and add up, per item, to the page's plays, time, time under the message and uncertain rows. The detail file has one row per stored record. They cover minutes of records, not a month.
+- **Wording.** The page, after the plain journey, with the emergency note and with the "time uncertain" note, and both files, never use "audited", "verified", "certified", "guaranteed" or "proof".
 - **Honest states (8.2).** A paired screen that never got content has the note "This player has not reported playback." and no "nothing logged" line; a screen that did report, over days with no records, shows "No playback was logged in this period."
 - **Decision A.** The Owner, the Admin, the Editor and the Viewer each open the report in the portal and see the same figures.
-- **Another organisation** lists none of these screens or items; asking for one of them by id, summary or export, is the same `404` as an id never issued; its page shows the load error and no figure.
-- **The form** refuses more than 31 days for several screens before asking the API, with the reason in words; the screen page's "Playback report" link opens the report for that screen, which may then cover the same 47 days.
-- **An old player.** A screen whose batches never reach the server still plays both images, and its heartbeats are answered; the report says it has not reported.
+- **Another organisation** lists its own screen and none of these screens or items. Asking for one of these screens by id, alone or beside its own screen, for the summary and for both files, is answered `404 not_found` "The screen was not found.", as an id never issued is; its page shows the load error and no figure.
+- **The form** refuses more than 31 days for several screens and 94 days for one, before asking the API, with the reason in words, and asks for and shows 93 days for one screen. The screen page's "Playback report" link opens the report for that screen.
+- **A player whose play batches all fail** (dropped at the network edge) still plays both images, and its heartbeats are answered; the report says it has not reported. This is a 0.7.0 player, not an older one: the suite has no build of an older player.
 
-**Measured** (development machine, local Docker; one sample per run unless said; the evidence file is `playback-latency.json`):
+**Measured** (development machine, local Docker; the evidence file is `playback-latency.json`):
 
 | | Measured | Section 10 derived |
 |---|---|---|
-| Push answered → first batch stored (ordinary path) | 72.9 to 77.2 s over eight runs: about 8 to 12 s to get the publication and show it, 5 s for the first image to leave the screen, then the 60 s wait | |
+| Push answered → first batch stored (ordinary path) | 72.9 to 77.2 s over eleven runs: about 8 to 12 s to get the publication and show it, 5 s for the first image to leave the screen, then the 60 s wait | |
 | First item on screen → first batch stored | 65.04 to 65.05 s, every run | Up to about 65 s online |
-| Batch stored → visible in the report | 151 to 379 ms over eight runs: the time to open the page (the report keeps no cache) | |
-| `pagehide` → its batch stored | 19 to 166 ms, every time it was measured (two or three times a run) | |
-| Back online → the batch that failed offline stored | 5.9 to 8.4 s over four runs; the backoff waits 2.5 to 5 s after one failure and 5 to 10 s after two | |
+| Batch stored → visible in the report | 151 to 379 ms over eleven runs: the time to open the page (the report keeps no cache) | |
+| Navigation away → its batch stored | 15 to 166 ms, every time it was measured | |
+| Back online → the batch that failed offline stored | 5.3 to 8.4 s over seven runs; the backoff waits 2.5 to 5 s after one failure and 5 to 10 s after two | Not the backlog of section 10's third row: one batch, not a drained queue |
 
 **Unverified**, not run by this file:
 
-- **The Linux device.** Everything above is the browser player; nothing ran on a device or under the supervisor (`18-device-player.spec.ts` does not look at play records).
-- **A restart mid-queue.** A reload that drops records still queued, and a restart while offline with records waiting, are not run; the cut here always happens with the queue online.
-- **The daily limit** (400 000 records a day) and the "more than the daily limit" note: integration tests only.
-- **A forged or replayed batch end to end**: integration tests only (`apps/api` tests of step 3). The journey sends only what the real player sends.
-- **A hidden page** (`obscured: 'hidden'`) and timers on a hidden page: a headless Chromium page stays visible, so neither was run.
-- **Zones of a layout and apps** in the report: the journey has one zone and two images.
-- **The `404` of an API without the route, seen from a browser**: read at integration (5.6); not run here.
-- **MON-06's hour**: the journey plays for minutes, not an hour; and the HW run.
-- **A download that fails part-way** (7.3): not run.
+- **The Linux device.** Everything above is the browser player; nothing ran on a device or under the supervisor.
+- **A browser closed or killed**, and a restart that drops queued records (mid-queue, or offline with records waiting).
+- **A backlog draining** after a long outage (section 10, third row), and an item shown alone (second row).
+- **An item that follows itself** (one record with a count) **and the 300 s split.**
+- **Video items and fade transitions**; the journey has two images and cuts.
+- **Zones of a layout and apps** in the report.
+- **A hidden page** (`obscured: 'hidden'`) and timers on a hidden page: a headless Chromium page stays visible.
+- **A month's file** (E2E-03 asks for a month); the files cover minutes of records.
+- **The limits beyond the form's**: 93 days answered by the API with records in them, 100 screens, `report_too_large`, and a download that fails part-way.
+- **Grouping by item and by day**, and day boundaries on the site's clock.
+- **Deleted screens or media** in the report.
+- **`recordsLost` shown on the page** ("Some playback for this screen is missing"); only its absence was checked.
+- **The daily limit** and its note: integration tests only.
+- **A forged or replayed batch end to end**: integration tests only.
+- **The `404` of an API without the route, seen from a browser**: read at integration (5.6).
+- **MON-06's hour** and the HW run.
 
-**Found by the journey, not fixed:**
+**Found by the journey, not fixed here:**
 
-- **Quick changes of the filter are refused.** Each change of the form is a request, and the API answers a member's third report request while two still run with `429` ("A report is still being made. Try again in a moment.", `apps/api/src/routes/reports.ts`). The portal aborts its old request, but the server keeps the slot until the old query ends. A first draft of the test chose "Custom dates" and changed both dates within milliseconds, and the third request was answered `429`. A probe that did the same three times (not kept) was refused in two of the three: the page then showed "A report is still being made. Try again in a moment." with "Try again" instead of the report asked for, which is the newest filter. A person who types a date segment by segment may change the filter as quickly; that was not tried. Not changed here: the fix (a retry after `Retry-After` in the page, or one request at a time) is a choice for the page's owner.
+- **Quick changes of the filter are refused.** Each change of the form is a request, and the API answers a member's third report request while two still run with `429` ("A report is still being made. Try again in a moment.", `apps/api/src/routes/reports.ts`). The portal aborts its old request, but the server keeps the slot until the old query ends. A first draft of the test chose "Custom dates" and changed both dates within milliseconds, and the third request was answered `429`; a probe that did the same three times (not kept) was refused in two of the three, and the page then showed that message with "Try again" instead of the newest report. A change of the page's own (a retry when busy) is being made separately.
 - **The presets count from the browser's day, the report from the site's (decision G).** In a browser in UTC, a Melbourne screen's records from 13:00 UTC fall on the site's next day, after the end of "Last 7 days", so they are missing from the default report until midnight UTC. The test asks for yesterday to tomorrow for that reason. Not a defect of the rule as decided; it is a surprise for a member reading a screen in another zone.
 
 ## 12. Decisions for Michael

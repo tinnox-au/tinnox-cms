@@ -3,9 +3,10 @@
  * sections 2, 3, 7 and 8; acceptance tests MON-06, E2E-03 and HUI-05). Everything is the real
  * stack: Keycloak sign-in, the API process, the production player build (0.7.0) in its own browser
  * context per screen, and the production portal. No operator or player route is answered by this
- * file, with one named exception, as in 20-emergency-journey.spec.ts: the old-player screen's
+ * file, with one named exception, as in 20-emergency-journey.spec.ts: the "failing" screen's
  * `POST /player/plays` is dropped at the network edge, so the server never hears a play record from
- * it, as from a player before 0.7.0; its heartbeats and media reach the real API unchanged. The
+ * it; its heartbeats and media reach the real API unchanged. That is a 0.7.0 player whose batches
+ * all fail, not an older player: the suite has no build of one. The
  * outage is the browser context's offline switch, as in the rest of the suite.
  *
  * How the test stays short without a switch in the product. The player sends a batch when 50
@@ -39,6 +40,7 @@ import { encodePng, type Rgb } from '../support/png.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import {
   clearMessage,
+  messageStatus,
   recordBeats,
   sendMessage,
   summarise,
@@ -69,13 +71,15 @@ import {
   rowTestId,
   screensQuery,
   sendPlayerAway,
+  storedBatchIds,
+  uncertaintyBetween,
   showings,
   storedTotals,
   sumOf,
-  waitForNewBatch,
   watchShowings,
   type Observed,
   type PlayPost,
+  type PlaySend,
   type Span,
 } from './support/playback.ts';
 import {
@@ -96,10 +100,12 @@ const HOLD_MS = 5_000;
  * How far the report's time for one item may be from what the DOM showed. Each showing has two
  * edges, each stamped by a different observer of the same reveal (the player's recorder and the
  * MutationObserver), a few milliseconds apart; the cut adds the time from the last DOM read to
- * the page's `pagehide` at the start of the navigation. So 50 ms per showing and 1 s for the cut
- * and the first reveal. In the runs of 9 December 2026 the difference was under 10 ms an item.
+ * the page's `pagehide` at the start of the navigation. So 20 ms per showing and 250 ms for the
+ * cuts and the first reveal. In the runs of 9 December 2026 the difference was under 10 ms an
+ * item. The counted time is also held to MON-06's 1 % (`ONE_PERCENT`).
  */
-const timeSlack = (showings: number): number => 1_000 + 50 * showings;
+const timeSlack = (showings: number): number => 250 + 20 * showings;
+const ONE_PERCENT = 0.01;
 /**
  * Under a slate: the moment between the first reveal and the slate's removal. Not counted, and
  * small; the bound says how small it was allowed to be.
@@ -113,6 +119,7 @@ interface Screen {
   readonly page: Page;
   readonly beats: Beat[];
   readonly posts: PlayPost[];
+  readonly sends: PlaySend[];
   readonly displayId: string;
 }
 
@@ -123,13 +130,15 @@ let imageA: MediaItem;
 let imageB: MediaItem;
 let playlistId = '';
 const playlistName = `ZZ play ${runId}`;
-const screens = {} as Record<'journey' | 'silent' | 'old', Screen>;
-/** The old-player screen's batches dropped at the network edge. */
-let oldPlayerDropped = 0;
+const screens = {} as Record<'journey' | 'silent' | 'failing', Screen>;
+/** The failing screen's play batches dropped at the network edge. */
+let droppedBatches = 0;
 /** What the journey screen showed, per media id, over every load so far. */
 const observed = new Map<string, Observed>();
-/** How many times the journey player was sent away (each a `pagehide` batch). */
-let cuts = 0;
+/** Where the journey player's current load starts in its `sends`. */
+let loadSends = 0;
+/** The emergency message of test 2, cleared in `afterAll` if a failure left it up. */
+let emergencyId: string | null = null;
 /** Spans an emergency message was on the journey screen. */
 const emergencySpans: Span[] = [];
 /** Figures for `playback-latency.json`. */
@@ -175,13 +184,13 @@ async function newScreen(
   await watchEmergencyLayer(page);
   await watchShowings(page);
   const beats = recordBeats(page);
-  const posts = recordPlayPosts(page);
+  const { posts, sends } = recordPlayPosts(page);
   const name = `ZZ play ${label} ${runId}`;
   const { id } = await api.createDisplay({ name, canvas: { width: 1920, height: 1080 } });
   await openPlayer(page);
   expect((await api.claim(id, await pairingCode(page))).status()).toBe(200);
   await expectPhase(page, 'idle');
-  return { label, name, context, page, beats, posts, displayId: id };
+  return { label, name, context, page, beats, posts, sends, displayId: id };
 }
 
 /** Waits until the screen plays its publication and shows one of the two images. */
@@ -205,20 +214,49 @@ async function waitForContent(screen: Screen, publicationId?: string): Promise<v
   await expectPhase(screen.page, 'playing');
 }
 
+/** Opens the journey player again; the batches it sends from now on belong to this load. */
+async function reopenJourney(): Promise<void> {
+  loadSends = screens.journey.sends.length;
+  await openPlayer(screens.journey.page);
+}
+
 /**
- * Sends the journey player away, folds what it showed into `observed`, and waits until the batch
- * of its `pagehide` is stored. Returns how long that took from the navigation.
+ * Sends the journey player away, folds what it showed into `observed`, and waits until every
+ * batch of this load is stored, by its id: the ordinary ones, and the one its `pagehide` sent.
+ * Playwright does not report a `keepalive` request sent as the page goes, so that one is known
+ * as the stored batch whose id the page never sent before. An ordinary batch still in flight is
+ * waited for before the cut, since the `pagehide` would send that same batch again (3.5) and
+ * nothing new. So a batch that lands just before the cut cannot be taken for the last one.
  */
 async function cutJourney(): Promise<number> {
   const { journey } = screens;
   expect(await cspViolations(journey.page), 'CSP violations on the journey player').toEqual([]);
-  const before = await storedTotals(orgId, journey.displayId);
+  const answered = (): boolean => {
+    const sent = journey.sends.slice(loadSends).map((send) => send.batchId);
+    const done = journey.posts.map((post) => post.batchId);
+    return sent.every((id) => done.filter((d) => d === id).length >= 1);
+  };
+  await expect
+    .poll(answered, { message: 'an ordinary batch in flight', timeout: 30_000, intervals: [50] })
+    .toBe(true);
+  const before = await storedBatchIds(orgId, journey.displayId);
   const { cutAt, log } = await sendPlayerAway(journey.page);
-  foldShowings(log, cutAt, emergencySpans, observed);
-  cuts += 1;
-  await waitForNewBatch(orgId, journey.displayId, before.batches);
+  foldShowings(log, cutAt, HOLD_MS, emergencySpans, observed);
+  const known = new Set(journey.sends.slice(loadSends).map((send) => send.batchId ?? ''));
+  await expect
+    .poll(
+      async () => {
+        const stored = await storedBatchIds(orgId, journey.displayId);
+        const missing = [...known].filter((id) => !stored.has(id));
+        const last = [...stored].filter((id) => !before.has(id) && !known.has(id));
+        return { missing, lastStored: last.length === 1 };
+      },
+      { message: 'waiting for the batches of this load', timeout: 30_000, intervals: [100] },
+    )
+    .toEqual({ missing: [], lastStored: true });
   const landed = Date.now() - cutAt;
   note('pagehide to batch stored', landed);
+  loadSends = journey.sends.length;
   return landed;
 }
 
@@ -237,10 +275,10 @@ async function journeyReport(api: OperatorApi): Promise<PlaybackReportResponse> 
 /**
  * The report agrees with what the DOM showed, item by item: the counted time with the time shown
  * outside any emergency message, the emergency time apart, the plays with the completed showings
- * that ended outside the message (one more per cut is allowed, for the item on screen at the cut
- * whose hold may have ended in the moment before the page went, and one either way for each pass
- * that ended within a second of the message's edges), nothing on a hidden page, and a moment
- * under the slate at most.
+ * that ended outside the message (one more is allowed only for the item on screen at a cut that
+ * had been up for its whole hold, whose pass may have been counted just before the page went, and
+ * one either way for each pass that ended within a second of the message's edges), nothing on a
+ * hidden page, and a moment under the slate at most.
  */
 function expectReportMatchesScreen(report: PlaybackReportResponse): void {
   const { journey } = screens;
@@ -250,14 +288,17 @@ function expectReportMatchesScreen(report: PlaybackReportResponse): void {
     if (row === undefined) continue;
     const slack = timeSlack(seen.showings);
     const what = `${mediaId}: report ${JSON.stringify(row)}, screen ${JSON.stringify(seen)}`;
-    expect(Math.abs(row.onScreenMs - (seen.shownMs - seen.obscuredMs)), what).toBeLessThanOrEqual(
-      slack,
-    );
+    const counted = seen.shownMs - seen.obscuredMs;
+    const off = Math.abs(row.onScreenMs - counted);
+    expect(off, what).toBeLessThanOrEqual(slack);
+    expect(off, `${what}: within 1 %`).toBeLessThanOrEqual(counted * ONE_PERCENT);
     expect(Math.abs(row.obscuredMs.emergency - seen.obscuredMs), what).toBeLessThanOrEqual(slack);
     expect(row.obscuredMs.hidden, what).toBe(0);
     expect(row.obscuredMs.slate, what).toBeLessThanOrEqual(SLATE_SLACK_MS);
     expect(row.plays, what).toBeGreaterThanOrEqual(seen.countedPasses - seen.nearEdge);
-    expect(row.plays, what).toBeLessThanOrEqual(seen.countedPasses + seen.nearEdge + cuts);
+    expect(row.plays, what).toBeLessThanOrEqual(
+      seen.countedPasses + seen.nearEdge + seen.passAtCut,
+    );
   }
   const journeyRows = report.rows.filter((row) => row.display?.id === journey.displayId);
   expect(journeyRows.map((row) => row.item?.id).sort()).toEqual([...observed.keys()].sort());
@@ -318,19 +359,23 @@ test.beforeAll(async ({ browser }) => {
   screens.journey = await newScreen(browser, 'journey', admin.api);
   // Paired, never given content: its player has nothing to log and sends no batch.
   screens.silent = await newScreen(browser, 'silent', admin.api);
-  // An old player: the server never receives a batch from it (see the file's header).
-  screens.old = await newScreen(browser, 'old', admin.api, async (context) => {
+  // Every play batch of this one fails at the network edge (see the file's header).
+  screens.failing = await newScreen(browser, 'failing', admin.api, async (context) => {
     await context.route(`${API_URL}/player/plays`, async (route) => {
-      if (route.request().method() === 'POST') oldPlayerDropped += 1;
+      if (route.request().method() === 'POST') droppedBatches += 1;
       await route.abort('failed');
     });
   });
-  const { publicationId } = await admin.api.publish(playlistId, screens.old.displayId);
-  await waitForContent(screens.old, publicationId);
+  const { publicationId } = await admin.api.publish(playlistId, screens.failing.displayId);
+  await waitForContent(screens.failing, publicationId);
 });
 
 test.afterAll(async () => {
   writeLatencyReport();
+  // A failure in test 2 must not leave a 15-minute message up for the specs after this one.
+  if (emergencyId !== null && (await messageStatus(admin.api, emergencyId)) === 'active') {
+    await clearMessage(admin.api, emergencyId);
+  }
   for (const screen of Object.values(screens)) await screen.context.close();
   await admin.context.close();
   await otherOrg.context.close();
@@ -375,12 +420,15 @@ test('MON-06: a member pushes from the portal, the player logs what it shows, an
     note('first item on screen to first batch stored', first.at - firstRevealAt);
   }
 
-  // Stored to visible: the report keeps no cache, so it is the time to open the page.
+  // Stored to visible: the report keeps no cache, so it is the time to open the page and see the
+  // screen's rows. (`openReport` then waits for the page to be quiet, which is not part of it.)
+  await page.goto(`${PORTAL_URL}/reports/playback?${aroundToday(journey.displayId)}`);
+  await expect(page.getByTestId(`playback-screen-${journey.displayId}`)).toBeVisible();
+  note('first batch stored to visible in the report', Date.now() - first.at);
   const report = await openReport(page, aroundToday(journey.displayId));
   const firstRow = report.rows.find((r) => r.display?.id === journey.displayId);
   expect(firstRow, 'the first batch is in the report').toBeDefined();
   if (firstRow !== undefined) await expect(page.getByTestId(rowTestId(firstRow))).toBeVisible();
-  note('first batch stored to visible in the report', Date.now() - first.at);
   await expect(page.getByTestId('playback-intro')).toContainText('Logged by the player.');
 
   // Let it run a while longer, then cut, and compare everything shown with the report.
@@ -405,7 +453,9 @@ test('MON-06: a member pushes from the portal, the player logs what it shows, an
 test('decision F: time under an emergency message is logged apart, shown as "not counted", and left out of the totals', async () => {
   test.setTimeout(300_000);
   const { journey } = screens;
-  await openPlayer(journey.page);
+  // The ordinary batch of this load (about 65 s after it starts) may land during this phase on a
+  // slow runner; the cut waits for every batch of the load by its id, so that cannot spoil it.
+  await reopenJourney();
   await waitForContent(journey);
   await journey.page.waitForTimeout(HOLD_MS + 1_000);
   const heading = `ZZ play emergency ${runId}`;
@@ -413,6 +463,7 @@ test('decision F: time under an emergency message is logged apart, shown as "not
     heading,
     target: { scope: 'screens', displayIds: [journey.displayId] },
   });
+  emergencyId = sent.id;
   const shownAt = await waitForShown(journey.page, heading, sent.answeredAt - 1_000);
   // Long enough that both images play under it.
   await journey.page.waitForTimeout(2 * HOLD_MS + 2_000);
@@ -433,7 +484,7 @@ test('decision F: time under an emergency message is logged apart, shown as "not
     type: 'emergency compared',
     description: JSON.stringify({ overlayMs, reportedApartMs: apart }),
   });
-  expect(Math.abs(apart - overlayMs), `overlay ${String(overlayMs)} ms`).toBeLessThanOrEqual(1_000);
+  expect(Math.abs(apart - overlayMs), `overlay ${String(overlayMs)} ms`).toBeLessThanOrEqual(250);
   for (const row of api.rows) expect(row.obscuredMs.emergency).toBeGreaterThan(0);
   for (const row of api.rows) expect(row.uncertainRecords).toBe(0);
 
@@ -444,6 +495,8 @@ test('decision F: time under an emergency message is logged apart, shown as "not
   await expect(page.getByTestId('playback-intro')).toContainText(
     'Time when something else was showing is listed separately and is not counted',
   );
+  // Again with the emergency wording on the page.
+  expectNoClaims(await page.getByTestId('playback-page').innerText(), 'the page');
 });
 
 test('MON-06 after an outage: a player started while offline plays from its stores, its failed batch is sent when it is back, the report holds every record and marks the time uncertain', async () => {
@@ -453,7 +506,7 @@ test('MON-06 after an outage: a player started while offline plays from its stor
   // server in this run, so every record made before one arrives is "time uncertain" (3.6).
   const offlineAt = Date.now();
   await journey.context.setOffline(true);
-  await openPlayer(journey.page);
+  await reopenJourney();
   await waitForContent(journey);
   // The first batch of this load is due 60 s after its first record; offline, it fails.
   const failed = (): PlayPost | undefined =>
@@ -465,22 +518,46 @@ test('MON-06 after an outage: a player started while offline plays from its stor
       intervals: [250],
     })
     .toBe(true);
+  const failedId = failed()?.batchId ?? null;
+  expect(failedId, 'the failed batch has an id').not.toBeNull();
   // It kept playing from its own stores.
   await expectPhase(journey.page, 'playing');
   await journey.page.waitForTimeout(HOLD_MS);
   const onlineAt = Date.now();
   await journey.context.setOffline(false);
+  // The same batch, by its id, is answered and stored once the network is back.
   const stored = (): PlayPost | undefined =>
-    journey.posts.find((p) => p.at >= onlineAt && p.status === 200 && (p.stored ?? 0) > 0);
+    journey.posts.find(
+      (p) => p.at >= onlineAt && p.status === 200 && (p.stored ?? 0) > 0 && p.batchId === failedId,
+    );
   await expect
     .poll(() => stored() !== undefined, {
-      message: 'waiting for the batch to be sent again once online',
+      message: 'waiting for the failed batch to be sent again once online',
       timeout: 60_000,
       intervals: [100],
     })
     .toBe(true);
   note('back online to the failed batch stored', (stored()?.at ?? 0) - onlineAt);
+  expect((await storedBatchIds(orgId, journey.displayId)).has(failedId ?? '')).toBe(true);
+  const firstAnswer = await waitForBeat(
+    journey.beats,
+    'the first heartbeat answered after the outage',
+    onlineAt,
+    (beat) => beat.status === 200,
+  );
   await cutJourney();
+
+  // Every record that ended before the server first answered this load carries an unconfirmed
+  // clock and is marked "time uncertain" (3.6). A second off the answer is left out: the record's
+  // time and the answer's arrival are read by different clocks of this machine.
+  const before = await uncertaintyBetween(
+    orgId,
+    journey.displayId,
+    offlineAt,
+    firstAnswer.at - 1_000,
+  );
+  expect(before.uncertain, 'records made before the first answer').toBeGreaterThan(0);
+  expect(before.certain, 'records made before the first answer, not marked').toBe(0);
 
   const api = await journeyReport(admin.api);
   expectReportMatchesScreen(api);
@@ -497,6 +574,8 @@ test('MON-06 after an outage: a player started while offline plays from its stor
     );
   }
   await expect(page.getByTestId('playback-screen-notes')).toHaveCount(0);
+  // Again with the "time uncertain" wording on the page.
+  expectNoClaims(await page.getByTestId('playback-page').innerText(), 'the page');
 });
 
 test('E2E-03: both downloads arrive, parse as CSV with the contract’s columns, and agree with the page', async () => {
@@ -625,39 +704,59 @@ test('decision A: the Owner, the Editor and the Viewer open the report and see t
   }
 });
 
-test('another organisation sees nothing of it: its report lists none of these screens or items, and asking by id is the 404 of an unknown screen', async () => {
+test('another organisation sees nothing of it: its report lists none of these screens or items, and asking by id, alone or beside its own screen, is the 404 of an unknown screen', async () => {
   const { journey } = screens;
   const page = otherOrg.page;
-  const theirs = await openReport(page, '');
+  // A screen of its own, so a request can name one of each.
+  const own = await otherOrg.api.createDisplay({
+    name: `ZZ play other org ${runId}`,
+    canvas: { width: 1920, height: 1080 },
+  });
+  const theirs = await openReport(page, aroundToday());
   const ids = theirs.screens.map((s) => s.display.id);
+  expect(ids).toContain(own.id);
   for (const screen of Object.values(screens)) expect(ids).not.toContain(screen.displayId);
   for (const row of theirs.rows) {
     expect([imageA.id, imageB.id]).not.toContain(row.item?.id);
   }
-  const text = await page.getByTestId('playback-page').innerText();
-  expect(text).not.toContain(runId);
+  expect(await page.getByTestId('playback-page').innerText()).not.toContain(
+    `ZZ play journey ${runId}`,
+  );
 
-  const ask = async (displayId: string, path: string) => {
-    const params = new URLSearchParams({ from: localDate(-1), to: localDate(1), displayId });
-    if (path.endsWith('export')) params.set('kind', 'detail');
+  const ask = async (displayIds: readonly string[], path: string, kind?: string) => {
+    const params = new URLSearchParams({ from: localDate(-1), to: localDate(1) });
+    for (const id of displayIds) params.append('displayId', id);
+    if (kind !== undefined) params.set('kind', kind);
     const response = await otherOrg.api.get(`${path}?${params.toString()}`);
+    if (response.ok()) return { status: response.status() };
     const body = (await response.json()) as { error?: { code: string; message: string } };
     return { status: response.status(), code: body.error?.code, message: body.error?.message };
   };
-  for (const path of ['/api/reports/playback', '/api/reports/playback/export']) {
-    const unknown = await ask(randomUUID(), path);
-    expect(unknown.status, path).toBe(404);
-    expect(await ask(journey.displayId, path), path).toEqual(unknown);
+  const unknown = { status: 404, code: 'not_found', message: 'The screen was not found.' };
+  const asks: [string, string | undefined][] = [
+    ['/api/reports/playback', undefined],
+    ['/api/reports/playback/export', 'summary'],
+    ['/api/reports/playback/export', 'detail'],
+  ];
+  for (const [path, kind] of asks) {
+    const what = `${path} ${kind ?? ''}`;
+    expect(await ask([randomUUID()], path, kind), what).toEqual(unknown);
+    expect(await ask([journey.displayId], path, kind), what).toEqual(unknown);
+    expect(await ask([own.id, journey.displayId], path, kind), what).toEqual(unknown);
+    // Its own screen alone is answered, as the control.
+    expect((await ask([own.id], path, kind)).status, what).toBe(200);
   }
   // The page asked for this organisation's screen: the error, never a figure.
   const answer = page.waitForResponse((r) => r.url().includes('/api/reports/playback?'));
-  await page.goto(`${PORTAL_URL}/reports/playback?${screensQuery(journey.displayId)}`);
+  await page.goto(`${PORTAL_URL}/reports/playback?${aroundToday(journey.displayId)}`);
   expect((await answer).status()).toBe(404);
   await expect(page.getByText('The playback report could not be loaded')).toBeVisible();
-  expect(await page.getByTestId('playback-page').innerText()).not.toContain(runId);
+  expect(await page.getByTestId('playback-page').innerText()).not.toContain(
+    `ZZ play journey ${runId}`,
+  );
 });
 
-test('the form refuses more than 31 days for several screens before asking, and the screen page’s "Playback report" link opens the report for that screen, which may cover 93', async () => {
+test('the form refuses more than 31 days for several screens and more than 93 for one before asking, accepts 93 for one, and the screen page’s "Playback report" link opens the report for that screen', async () => {
   const { journey, silent } = screens;
   const page = admin.page;
   await openReport(page, aroundToday(journey.displayId, silent.displayId));
@@ -691,16 +790,21 @@ test('the form refuses more than 31 days for several screens before asking, and 
   ]);
   await expect(page.getByTestId('playback-screens')).toHaveText(journey.name);
 
-  // One screen: the same 47 days are asked for and shown. The dates start from yesterday to
-  // tomorrow, so one change of the form makes the range. (Each change of the filter is a request,
-  // and the API answers a member's third report request while two still run with 429, "A report
-  // is still being made"; three quick changes in the form were refused that way in a first draft
-  // of this test. That is reported with this file, not tested here.)
+  // One screen: 94 days are refused in the form, 93 are asked for and shown. The dates start
+  // from yesterday to tomorrow, so one change of the form makes each range, and only the second
+  // is a request. (Each change of the filter is a request, and the API answers a member's third
+  // report request while two still run with 429; that is reported with this file.)
   await openReport(page, aroundToday(journey.displayId));
+  asked.length = 0;
+  await page.getByTestId('playback-from').fill(localDate(-92));
+  const oneScreen = 'A report for one screen can cover up to 93 days. This period is 94 days long.';
+  await expect(page.getByTestId('playback-blocked')).toHaveText(`No report is shown. ${oneScreen}`);
+  await expect(page.getByTestId(`playback-screen-${journey.displayId}`)).toHaveCount(0);
+  expect(asked.filter((url) => url.includes(`from=${localDate(-92)}`))).toEqual([]);
   const wide = page.waitForResponse(
-    (r) => r.url().includes('/api/reports/playback?') && r.url().includes(`from=${localDate(-45)}`),
+    (r) => r.url().includes('/api/reports/playback?') && r.url().includes(`from=${localDate(-91)}`),
   );
-  await page.getByTestId('playback-from').fill(localDate(-45));
+  await page.getByTestId('playback-from').fill(localDate(-91));
   const wideAnswer = await wide;
   expect(wideAnswer.status()).toBe(200);
   expect(wideAnswer.url()).toContain(`to=${localDate(1)}`);
@@ -708,42 +812,42 @@ test('the form refuses more than 31 days for several screens before asking, and 
   await expect(page.getByTestId(`playback-screen-${journey.displayId}`)).toBeVisible();
 });
 
-test('an old player that sends no play records still plays and heartbeats against the same server, and the report says it has not reported', async () => {
+test('a player whose play batches all fail keeps playing and heartbeating against the same server, and the report says it has not reported', async () => {
   test.setTimeout(240_000);
-  const { old } = screens;
-  // It tried to send at least once (a 0.7.0 player whose batches never arrive), and none arrived.
+  const { failing } = screens;
+  // It tried to send at least once, and none of its batches arrived.
   await expect
-    .poll(() => oldPlayerDropped, { timeout: 120_000, message: 'a batch dropped at the edge' })
+    .poll(() => droppedBatches, { timeout: 120_000, message: 'a batch dropped at the edge' })
     .toBeGreaterThan(0);
-  expect(old.posts.filter((p) => p.status !== 0)).toEqual([]);
-  expect((await storedTotals(orgId, old.displayId)).batches).toBe(0);
+  expect(failing.posts.filter((p) => p.status !== 0)).toEqual([]);
+  expect((await storedTotals(orgId, failing.displayId)).batches).toBe(0);
 
   const since = Date.now();
-  await waitForBeat(old.beats, 'an accepted heartbeat', since, (beat) => beat.status === 200);
-  await expectPhase(old.page, 'playing');
+  await waitForBeat(failing.beats, 'an accepted heartbeat', since, (beat) => beat.status === 200);
+  await expectPhase(failing.page, 'playing');
   await waitForLayer(
-    old.page,
+    failing.page,
     'its content, still changing',
     (info) => info.assetId === imageA.id,
     2 * HOLD_MS + 5_000,
   );
   await waitForLayer(
-    old.page,
+    failing.page,
     'its other image',
     (info) => info.assetId === imageB.id,
     2 * HOLD_MS + 5_000,
   );
-  const status = await admin.api.status(old.displayId);
+  const status = await admin.api.status(failing.displayId);
   expect(status.desired?.publicationId).toBeTruthy();
 
-  const report = await openReport(admin.page, aroundToday(old.displayId));
+  const report = await openReport(admin.page, aroundToday(failing.displayId));
   expect(report.rows).toEqual([]);
   expect(report.screens[0]?.everReported).toBe(false);
-  await expect(admin.page.getByTestId(`playback-screen-note-${old.displayId}`)).toContainText(
+  await expect(admin.page.getByTestId(`playback-screen-note-${failing.displayId}`)).toContainText(
     'This player has not reported playback.',
   );
   // The journey screen's page is away by now; the two still open saw no violation.
-  for (const screen of [screens.silent, old]) {
+  for (const screen of [screens.silent, failing]) {
     expect(await cspViolations(screen.page), screen.label).toEqual([]);
   }
 });

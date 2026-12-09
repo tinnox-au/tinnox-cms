@@ -5,7 +5,7 @@
  * files it saved, and the rows the server stored (read as the migrator). Nothing here answers a
  * request for the API.
  */
-import { expect, type Page, type Response } from '@playwright/test';
+import { expect, type Page, type Request, type Response } from '@playwright/test';
 import {
   PLAYBACK_CSV_BOM,
   type PlaybackReportResponse,
@@ -91,6 +91,11 @@ export interface Observed {
   countedPasses: number;
   /** Completed showings that ended within `EDGE_MS` of a span's edge: either side is honest. */
   nearEdge: number;
+  /**
+   * Cuts at which this item was the one on screen and had been up for its whole hold, so its
+   * pass may have been counted just before the page went. At most one item per cut.
+   */
+  passAtCut: number;
   /** Showings in all, the last one (cut by the page going) included. */
   showings: number;
 }
@@ -113,12 +118,20 @@ function overlap(a: Span, b: Span): number {
 }
 
 /**
+ * The hold may end within this much of the cut, as the DOM measures it, and still be counted on
+ * either side: the DOM stamp and the player's timer are a few milliseconds apart.
+ */
+const CUT_EDGE_MS = 100;
+
+/**
  * Folds a load's showings into per-item figures, up to `cutAt` (when the page was sent away).
- * `obscured` are the spans an emergency message was on screen.
+ * `obscured` are the spans an emergency message was on screen. `holdMs` is each item's hold: the
+ * showing on screen at the cut completed a pass inside it only if it had been up that long.
  */
 export function foldShowings(
   log: readonly Showing[],
   cutAt: number,
+  holdMs: number,
   obscured: readonly Span[] = [],
   into: Map<string, Observed> = new Map(),
 ): Map<string, Observed> {
@@ -133,6 +146,7 @@ export function foldShowings(
       completed: 0,
       countedPasses: 0,
       nearEdge: 0,
+      passAtCut: 0,
       showings: 0,
     };
     item.shownMs += end - showing.at;
@@ -142,6 +156,9 @@ export function foldShowings(
       item.completed += 1;
       if (!within(next.at, obscured)) item.countedPasses += 1;
       if (nearAnEdge(next.at, obscured)) item.nearEdge += 1;
+    } else if (end - showing.at >= holdMs - CUT_EDGE_MS && !within(cutAt, obscured)) {
+      // On screen at the cut, and up for its whole hold: that pass may have been counted.
+      item.passAtCut += 1;
     }
     into.set(showing.assetId, item);
   });
@@ -173,25 +190,48 @@ export interface PlayPost {
   readonly status: number;
   readonly records: number;
   readonly stored: number | null;
+  /** The batch's own id, as the player made it; the same at every attempt. */
+  readonly batchId: string | null;
+}
+
+/** One `POST /player/plays` as it left the page, answered or not. */
+export interface PlaySend {
+  /** `Date.now()` in this process when the request was issued. */
+  readonly at: number;
+  readonly batchId: string | null;
 }
 
 const PLAYS_URL = `${API_URL}/player/plays`;
 
-/** Records every play batch of `page` into the returned array, answered or failed. */
-export function recordPlayPosts(page: Page): PlayPost[] {
+function bodyOf(body: string | null): { records: number; batchId: string | null } {
+  try {
+    const parsed = (body === null ? {} : JSON.parse(body)) as {
+      records?: unknown[];
+      batchId?: string;
+    };
+    return { records: parsed.records?.length ?? 0, batchId: parsed.batchId ?? null };
+  } catch {
+    return { records: 0, batchId: null };
+  }
+}
+
+/**
+ * Records every play batch of `page`: each request as it leaves (`sends`, which also sees the
+ * `keepalive` request of `pagehide`, whose answer reaches no page), and each answer or failure
+ * (`posts`).
+ */
+export function recordPlayPosts(page: Page): { posts: PlayPost[]; sends: PlaySend[] } {
   const posts: PlayPost[] = [];
-  const recordsOf = (body: string | null): number => {
-    try {
-      const parsed = (body === null ? {} : JSON.parse(body)) as { records?: unknown[] };
-      return parsed.records?.length ?? 0;
-    } catch {
-      return 0;
-    }
-  };
+  const sends: PlaySend[] = [];
+  page.on('request', (request) => {
+    if (request.url() !== PLAYS_URL || request.method() !== 'POST') return;
+    sends.push({ at: Date.now(), batchId: bodyOf(request.postData()).batchId });
+  });
   page.on('response', (response) => {
     const request = response.request();
     if (request.url() !== PLAYS_URL || request.method() !== 'POST') return;
     const at = Date.now();
+    const sent = bodyOf(request.postData());
     void response
       .json()
       .catch(() => ({}))
@@ -199,16 +239,18 @@ export function recordPlayPosts(page: Page): PlayPost[] {
         posts.push({
           at,
           status: response.status(),
-          records: recordsOf(request.postData()),
+          records: sent.records,
           stored: answer.stored ?? null,
+          batchId: sent.batchId,
         });
       });
   });
   page.on('requestfailed', (request) => {
     if (request.url() !== PLAYS_URL || request.method() !== 'POST') return;
-    posts.push({ at: Date.now(), status: 0, records: recordsOf(request.postData()), stored: null });
+    const sent = bodyOf(request.postData());
+    posts.push({ at: Date.now(), status: 0, stored: null, ...sent });
   });
-  return posts;
+  return { posts, sends };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -251,28 +293,56 @@ export async function storedTotals(orgId: string, displayId: string): Promise<St
   }
 }
 
-/** Waits until the server holds more batches for the display than `before`; returns when seen. */
-export async function waitForNewBatch(
+/** Runs `read` as the migrator under the organisation's row-level security. */
+async function asMigrator<T>(orgId: string, read: (client: pg.Client) => Promise<T>): Promise<T> {
+  const client = new pg.Client({ connectionString: e2eUrls().migrator });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query("SELECT set_config('app.org_id', $1, true)", [orgId]);
+    const result = await read(client);
+    await client.query('COMMIT');
+    return result;
+  } finally {
+    await client.end();
+  }
+}
+
+/** The batch ids the server stored for the display. */
+export function storedBatchIds(orgId: string, displayId: string): Promise<Set<string>> {
+  return asMigrator(orgId, async (client) => {
+    const { rows } = await client.query<{ batch_id: string }>(
+      'SELECT batch_id FROM play_batch WHERE display_id = $1',
+      [displayId],
+    );
+    return new Set(rows.map((row) => row.batch_id));
+  });
+}
+
+/**
+ * How many of the display's records that ended in `[from, to)` (the player's `endedAt`, in
+ * milliseconds since the epoch) are marked "time uncertain", and how many are not.
+ */
+export function uncertaintyBetween(
   orgId: string,
   displayId: string,
-  before: number,
-  timeoutMs = 30_000,
-): Promise<StoredTotals> {
-  let last: StoredTotals = { records: 0, batches: 0, durationMs: 0 };
-  await expect
-    .poll(
-      async () => {
-        last = await storedTotals(orgId, displayId);
-        return last.batches > before;
-      },
-      {
-        message: 'waiting for the batch sent on pagehide to be stored',
-        timeout: timeoutMs,
-        intervals: [100],
-      },
-    )
-    .toBe(true);
-  return last;
+  from: number,
+  to: number,
+): Promise<{ uncertain: number; certain: number }> {
+  return asMigrator(orgId, async (client) => {
+    const { rows } = await client.query<{ uncertain: string; certain: string }>(
+      `SELECT count(*) FILTER (WHERE time_uncertain) AS uncertain,
+              count(*) FILTER (WHERE NOT time_uncertain) AS certain
+       FROM play_record
+       WHERE display_id = $1 AND ended_at >= to_timestamp($2 / 1000.0)
+         AND ended_at < to_timestamp($3 / 1000.0)`,
+      [displayId, from, to],
+    );
+    return {
+      uncertain: Number(rows[0]?.uncertain ?? 0),
+      certain: Number(rows[0]?.certain ?? 0),
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -289,13 +359,78 @@ export function isReportResponse(response: Response): boolean {
   );
 }
 
-/** Opens the report at `query` and returns the summary the page received (status 200). */
+/** How long the page must ask nothing more before its report is taken as the one it shows. */
+const REPORT_QUIET_MS = 750;
+
+/**
+ * Opens the report at `query` and returns the summary the page shows. The page may ask more than
+ * once on opening (a later answer, such as the organisation's screen count, rebuilds the
+ * request), so this waits until no report request is in flight and none has started for
+ * `REPORT_QUIET_MS`, and returns the last answer, which must be a 200 for the dates the address
+ * names. The page's own loading state must be over too.
+ */
 export async function openReport(page: Page, query: string): Promise<PlaybackReportResponse> {
-  const answer = page.waitForResponse(isReportResponse);
-  await page.goto(`${PORTAL_URL}/reports/playback${query === '' ? '' : `?${query}`}`);
-  const response = await answer;
+  let pending = 0;
+  let lastChange = Date.now();
+  let last: Response | null = null;
+  const isReport = (url: string, method: string): boolean => {
+    const parsed = new URL(url);
+    return (
+      parsed.origin === PORTAL_URL &&
+      parsed.pathname === '/api/reports/playback' &&
+      method === 'GET'
+    );
+  };
+  const onRequest = (request: Request): void => {
+    if (!isReport(request.url(), request.method())) return;
+    pending += 1;
+    lastChange = Date.now();
+  };
+  const onDone = (request: Request): void => {
+    if (!isReport(request.url(), request.method())) return;
+    pending -= 1;
+    lastChange = Date.now();
+  };
+  const onResponse = (response: Response): void => {
+    if (isReportResponse(response)) last = response;
+  };
+  page.on('request', onRequest);
+  page.on('requestfinished', onDone);
+  page.on('requestfailed', onDone);
+  page.on('response', onResponse);
+  try {
+    await page.goto(`${PORTAL_URL}/reports/playback${query === '' ? '' : `?${query}`}`);
+    await expect
+      .poll(() => last !== null && pending === 0 && Date.now() - lastChange >= REPORT_QUIET_MS, {
+        message: 'waiting for the report page to stop asking',
+        timeout: 30_000,
+        intervals: [100],
+      })
+      .toBe(true);
+  } finally {
+    page.off('request', onRequest);
+    page.off('requestfinished', onDone);
+    page.off('requestfailed', onDone);
+    page.off('response', onResponse);
+  }
+  const response = last as Response | null;
+  if (response === null) throw new Error('the report page asked for no report');
   expect(response.status(), await response.text()).toBe(200);
-  return (await response.json()) as PlaybackReportResponse;
+  const report = (await response.json()) as PlaybackReportResponse;
+  const wanted = new URLSearchParams(query);
+  if (wanted.get('period') === 'custom') {
+    expect([report.from, report.to]).toEqual([wanted.get('from'), wanted.get('to')]);
+  }
+  // Not loading: the count above the table, the empty state or a screen's note is drawn.
+  await expect(
+    page
+      .getByTestId('playback-count')
+      .filter({ hasText: /\S/ })
+      .or(page.getByText('No playback was logged in this period.'))
+      .or(page.getByTestId('playback-screen-notes'))
+      .first(),
+  ).toBeVisible();
+  return report;
 }
 
 /** `screen=a&screen=b`, the page's own address for those screens (lib/playbackReport.ts). */
