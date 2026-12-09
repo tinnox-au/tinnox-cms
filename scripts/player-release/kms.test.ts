@@ -7,11 +7,11 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset';
-import { verifyRelease } from '@tinnox/player-supervisor/update/release';
+import { RELEASE_KIND, verifyRelease } from '@tinnox/player-supervisor/update/release';
 import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
 import { IMAGE_PRODUCT } from './build.ts';
 import { run } from './cli.ts';
-import { signingKeyOf } from './common.ts';
+import { signFile, signingKeyOf } from './common.ts';
 import {
   awsErrorCode,
   KMS_MESSAGE_MAX_BYTES,
@@ -232,6 +232,16 @@ describe('[B19.10] a release key in AWS KMS', () => {
     }
     // Nothing was written: the factory form the builder left is still there.
     expect((await readFile(join(built.dir, 'release.json'))).equals(before)).toBe(true);
+  });
+
+  it('writes no signed file with a signature that does not verify with the key KMS named', async () => {
+    const signer = await kmsSigner(
+      KEY_ARN,
+      fakeKms({ signWith: generateKeyPairSync('ed25519').privateKey }).aws,
+    );
+    await expect(signFile(RELEASE_KIND, Buffer.from('{"a":1}'), [signer])).rejects.toThrow(
+      /does not verify with its key/,
+    );
   });
 
   it('refuses a message longer than KMS signs, without asking it', async () => {

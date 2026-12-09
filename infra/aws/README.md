@@ -311,15 +311,19 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
    aws cloudformation create-stack --stack-name tinnox-cms-production-release-signing --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-release-signing.yml --capabilities CAPABILITY_IAM --tags Key=project,Value=tinnox-cms Key=environment,Value=production --parameters ParameterKey=GitHubProviderArn,ParameterValue=arn:aws:iam::…:oidc-provider/token.actions.githubusercontent.com
    ```
 
-   Created without `--disable-rollback`, like the file host: if Sydney refuses the key spec
+   If the creation fails with `MalformedPolicyDocumentException` naming the role, KMS did not
+   see the new role yet: the rollback removes what was made, and creating the stack again
+   usually passes. Created without `--disable-rollback`, like the file host: if Sydney refuses the key spec
    `ECC_NIST_EDWARDS25519`, the stack's events say so and the rollback removes what it made
    (the key is kept only once a creation has succeeded, `RetainExceptOnCreate`). Then
    turn on termination protection and read the outputs `ReleaseKeyArn`,
    `ReleaseKeyAliasArn` and `SigningRoleArn`.
-3. **The environment's variables**: `PLAYER_RELEASE_KMS_KEY` (`ReleaseKeyArn`),
-   `PLAYER_RELEASE_SIGNING_ROLE` (`SigningRoleArn`), `PLAYER_RELEASE_API_ORIGIN` (the
-   production API's origin) and `PLAYER_RELEASE_FILE_HOST` (the production file host, a
-   stack of `release-files.yml` for production, not created either). None is a secret.
+3. **The variables.** Of the environment `player-release-signing`:
+   `PLAYER_RELEASE_KMS_KEY` (`ReleaseKeyArn`) and `PLAYER_RELEASE_SIGNING_ROLE`
+   (`SigningRoleArn`). Of the repository, because the build job names no environment:
+   `PLAYER_RELEASE_API_ORIGIN` (the production API's origin) and `PLAYER_RELEASE_FILE_HOST`
+   (the production file host, a stack of `release-files.yml` for production, not created
+   either). None is a secret.
 4. **The key set.** From the checkout, with an AWS session that may read the key (an
    administrator of the account): `npm run player-release -- kms-key --kms-key
    <ReleaseKeyAliasArn>` prints the public key and key id. Put that public key in a key
@@ -327,9 +331,10 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
    sequences that starts above every other key's, and sign the set with the roots, offline
    (`infra/player-image/trust/README.md`). Publish the set to the production file host.
 5. **The first signing run.** Actions, Player release, Run workflow on `main`, with the
-   sequence, the oldest sequence devices may go back to, and the key set's version;
-   approve the run when it waits for the environment. It builds, signs through KMS and
-   keeps the signed tree as an artifact for 7 days. Publish it as step 4 of the file host
+   sequence, the oldest sequence devices may go back to, and the key set's version. The
+   run refuses a commit whose code has not passed CI, builds with no credential, then waits
+   for your approval at the environment; approve it, and it signs through KMS and keeps the
+   signed tree as the artifact `player-release-signed` for 7 days. Publish it as step 4 of the file host
    above. The run is the first time anything here meets AWS: a refusal of the tool prints
    the AWS error code only.
 
@@ -338,10 +343,12 @@ What holds, and what does not:
 - `kms:Sign` is denied to every principal but the role by the key's own policy, and the
   role may sign only plain Ed25519 over the raw message. The account's administrators keep
   the key's administration, as every KMS key needs, so an administrator can change the
-  policy and then sign: CloudTrail records both (RES-121, open).
+  key's policy, or the role's trust, and then sign, and can disable the key or schedule its
+  deletion: CloudTrail records each, and nothing alerts on any (RES-121, open).
 - The role trusts a GitHub subject that proves the repository and the environment, not the
   branch or the event; the environment's branch rule and reviewer, set in GitHub, do the
-  rest, and the workflow also refuses a commit that is not `main`'s newest.
+  rest. AWS cannot tell which workflow file asked, so no other workflow may name the
+  environment or the role (`scripts/player-release/workflow.test.ts`).
 - The stack keeps the key when the stack is deleted or the key replaced, because the key
   set names its public half: a lost key means a new key set signed by the roots before
   another release can install. To retire it for good, schedule its deletion in the KMS

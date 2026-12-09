@@ -11,8 +11,9 @@
 //
 // The tool calls the AWS CLI (version 2), not an SDK: nothing is added to the lockfile, and the
 // credentials are whatever the CLI finds, in the signing workflow the role the job took through
-// OpenID Connect. Its error output is not printed, because the repository's workflow logs are
-// public and it names the account and the role: only the error's code is.
+// OpenID Connect. A failed call prints only its error code: the code says what to fix, and the
+// CLI's message would also carry the caller's identity and the request into the run's log, which
+// the code does not need. The key's ARN is not secret and appears in messages.
 import { execFile } from 'node:child_process';
 import { createPublicKey, type KeyObject } from 'node:crypto';
 import { keyIdOf } from '@tinnox/player-supervisor/update/release';

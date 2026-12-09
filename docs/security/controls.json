@@ -272,7 +272,7 @@
     },
     {
       "id": "B19.10",
-      "title": "Linux device releases: a production release is signed only through the release key in AWS KMS in Sydney, as plain Ed25519 over the raw message, and no signature is written that does not verify with that key's public half",
+      "title": "Linux device releases: the release tool signs with a key in AWS KMS only in Sydney, as plain Ed25519 over the raw message, and writes no signature that does not verify with that key's public half; only the sign job of the player release workflow may name the key's environment",
       "threats": [
         "T18"
       ],
@@ -2676,18 +2676,19 @@
       "findings": [
         "RES-121"
       ],
-      "reason": "The production release key of board card CMS-68 (docs/linux-player-update-design.md 16.4, infra/aws/release-signing.yml) denies kms:Sign to every principal but the signing role, which only a job naming the GitHub environment player-release-signing can take. The account still administers the key, as every KMS key needs, so an administrator of the AWS account (or a role given kms:PutKeyPolicy) can rewrite the key's policy and then sign any release within the key's range of sequences; CloudTrail records both calls, but nothing alerts on them. The role's trust proves the repository and the environment only: the environment's branch rule and its reviewer are GitHub settings, outside git, and a repository administrator can change them. Nothing of the key, its policy, the role or the workflow has been created or run against AWS.",
+      "reason": "The production release key of board card CMS-68 (docs/linux-player-update-design.md 16.4, infra/aws/release-signing.yml) denies kms:Sign to every principal but the signing role, which only a job naming the GitHub environment player-release-signing can take. The account still administers the key and the role, as every KMS key needs, so an administrator of the AWS account (or a principal given kms:PutKeyPolicy or iam:UpdateAssumeRolePolicy) can rewrite the key's policy or the role's trust and then sign any release within the key's range of sequences, and can disable the key or schedule its deletion, which nothing denies. CloudTrail records each call, and nothing alerts on any. The role's trust proves the repository and the environment only: AWS cannot tell which workflow file asked (scripts/player-release/workflow.test.ts holds that only the signing workflow names the environment), and the environment's branch rule and reviewer are GitHub settings, outside git, that a repository administrator can change. Nothing of the key, its policy, the role or the workflow has been created or run against AWS.",
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-68 on 2026-12-09 (docs/linux-player-update-design.md 16.6), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-09",
-      "source": "infra/aws/README.md:341",
+      "source": "infra/aws/README.md:347",
       "controls": [
         "B19.10"
       ],
       "threats": [
         "T18"
       ],
-      "reviewBy": "2027-03-09"
+      "reviewBy": "2027-03-09",
+      "round": "2026-12-09-cms-68-kms"
     }
   ]
 }
