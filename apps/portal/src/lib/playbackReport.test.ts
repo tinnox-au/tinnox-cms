@@ -4,6 +4,7 @@ import {
   type PlaybackScreenRef,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
+import { ApiRequestError } from '../api/client.ts';
 import * as words from './playbackReport.ts';
 import {
   SCREEN_NOTE,
@@ -382,5 +383,32 @@ describe('wording (decision H)', () => {
       expect(text).not.toMatch(/\brecords?\b/i);
     }
     expect(words.PLAYBACK_EVIDENCE_TEXT.startsWith('Logged by the player.')).toBe(true);
+  });
+});
+
+describe('playbackBusyWaitMs: only the busy answer is waited out', () => {
+  const error = (message: string, retryAfterMs: number | null, status = 429) =>
+    new ApiRequestError({
+      status,
+      code: 'rate_limited',
+      message,
+      fromApi: true,
+      retryAfterMs,
+    });
+
+  it("waits the API's Retry-After, at least a second, for the busy answer", () => {
+    expect(words.playbackBusyWaitMs(error(words.PLAYBACK_BUSY_MESSAGE, 2_000))).toBe(2_000);
+    expect(words.playbackBusyWaitMs(error(words.PLAYBACK_BUSY_MESSAGE, 0))).toBe(1_000);
+  });
+
+  it('shows anything else at once: the rate limits, a long wait, no wait, another error', () => {
+    // The per-minute and global limits share the code; their message differs.
+    expect(
+      words.playbackBusyWaitMs(error('Too many requests. Try again in 1 second.', 1_000)),
+    ).toBeNull();
+    expect(words.playbackBusyWaitMs(error(words.PLAYBACK_BUSY_MESSAGE, 6_000))).toBeNull();
+    expect(words.playbackBusyWaitMs(error(words.PLAYBACK_BUSY_MESSAGE, null))).toBeNull();
+    expect(words.playbackBusyWaitMs(error(words.PLAYBACK_BUSY_MESSAGE, 2_000, 503))).toBeNull();
+    expect(words.playbackBusyWaitMs(new Error(words.PLAYBACK_BUSY_MESSAGE))).toBeNull();
   });
 });

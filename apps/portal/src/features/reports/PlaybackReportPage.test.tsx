@@ -269,6 +269,8 @@ describe('PlaybackReportPage: the report', () => {
       }),
     );
     await screen.getByRole('radio', { name: 'Item' }).click();
+    // The request goes once the filter has settled; the answer's rows show then.
+    await expect.element(screen.getByText('Other')).toBeVisible();
     await expect.element(screen.getByRole('table', { name: 'Playback by item' })).toBeVisible();
     expect(lastRequest()?.groupBy).toBe('item');
     await expect.element(screen.getByRole('heading', { level: 2 })).not.toBeInTheDocument();
