@@ -67,8 +67,14 @@ const WireTimeSchema = UtcTimestampSchema.max(40).refine(
  * - `zone`: 0 to 3; 0 without a layout.
  * - `endedAt`: when the record closed, on the player's clock.
  * - `durationMs`: time on screen in this record, on the monotonic clock.
- * - `plays`: completed passes inside this record. A record that ended `completed` holds at
- *   least the pass that completed.
+ * - `plays`: completed passes inside this record (section 2.1). A pass is counted at the moment
+ *   its hold ends (or its video ends by itself), on the record that is open at that moment, and
+ *   never again on a later fragment of the same showing. The item stays on screen after its
+ *   hold until the next one is revealed, and a change of `obscured` in that time splits the
+ *   record, so a record can end `completed` with `plays: 0`.
+ *
+ * Strict: a record with an unknown field is dropped and counted, and the batch still gets its
+ * `200`. A new record field therefore comes with a new `schemaVersion`, never on its own.
  */
 export const PlayRecordSchema = z
   .object({
@@ -90,11 +96,7 @@ export const PlayRecordSchema = z
     obscured: PlayRecordObscuredSchema,
     clock: PlayRecordClockSchema,
   })
-  .strict()
-  .refine((record) => record.end !== 'completed' || record.plays >= 1, {
-    path: ['plays'],
-    message: 'a completed record holds at least one completed pass',
-  });
+  .strict();
 export type PlayRecord = z.infer<typeof PlayRecordSchema>;
 
 // ---------------------------------------------------------------------------------------------
@@ -445,9 +447,18 @@ export const PlaybackReportResponseSchema = z
     from: LocalDateSchema,
     to: LocalDateSchema,
     groupBy: PlaybackGroupBySchema,
+    /**
+     * Ordered by `onScreenMs`, largest first, before the cap: a page cut at 1 000 rows is the
+     * top of the list.
+     */
     rows: z.array(PlaybackSummaryRowSchema).max(PLAYBACK_SUMMARY_MAX_ROWS),
     /** More rows matched than were returned: narrow the filter. */
     more: z.boolean(),
+    /**
+     * At most 100. Step 4's refusal of a request for every screen when there are more than 100
+     * must count the deleted screens that still have records in the range, which are listed
+     * here too; otherwise this answer would break its own schema.
+     */
     screens: z.array(PlaybackScreenStateSchema).max(PLAYBACK_MAX_DISPLAYS),
   })
   .strict()

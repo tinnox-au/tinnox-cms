@@ -5,6 +5,7 @@ import {
   DEFAULT_LIMITS,
   LIMIT_ENV_VARS,
   LocalDateSchema,
+  PERMISSION_KEYS,
   PLAYBACK_DETAIL_CSV_COLUMNS,
   PLAYBACK_FORBIDDEN_CLAIMS,
   PLAYBACK_MAX_DAYS,
@@ -94,14 +95,13 @@ describe('PlayRecordSchema (section 2.2)', () => {
     expect(ok(PlayRecordSchema, { ...RECORD, durationMs: 1.5 })).toBe(false);
   });
 
-  it('holds plays to 0 to 300 000, and a completed record to at least one', () => {
+  it('holds plays to 0 to 300 000, with any end', () => {
     expect(PLAY_RECORD_MAX_PLAYS).toBe(300_000);
     expect(ok(PlayRecordSchema, { ...RECORD, end: 'running', plays: 0 })).toBe(true);
     expect(ok(PlayRecordSchema, { ...RECORD, plays: 300_000 })).toBe(true);
     expect(ok(PlayRecordSchema, { ...RECORD, plays: 300_001 })).toBe(false);
     expect(ok(PlayRecordSchema, { ...RECORD, plays: -1 })).toBe(false);
-    expect(ok(PlayRecordSchema, { ...RECORD, end: 'completed', plays: 0 })).toBe(false);
-    for (const end of ['running', 'cut', 'failed'])
+    for (const end of PLAY_RECORD_ENDS)
       expect(ok(PlayRecordSchema, { ...RECORD, end, plays: 0 }), end).toBe(true);
   });
 
@@ -117,13 +117,29 @@ describe('PlayRecordSchema (section 2.2)', () => {
     expect(ok(PlayRecordSchema, { ...RECORD, itemIndex: -1 })).toBe(false);
   });
 
+  it('accepts a completed fragment with no pass: the hold ended in the record before it', () => {
+    // The hold ends in a record with obscured none (plays 1); an emergency message goes up while
+    // the item waits for the next reveal, so the second fragment ends completed with plays 0.
+    const before = { ...RECORD, end: 'running', plays: 1, obscured: 'none' };
+    const after = {
+      ...RECORD,
+      end: 'completed',
+      plays: 0,
+      obscured: 'emergency',
+      durationMs: 4_000,
+    };
+    expect(ok(PlayRecordSchema, before)).toBe(true);
+    expect(ok(PlayRecordSchema, after)).toBe(true);
+  });
+
   it('takes endedAt as bounded UTC time only', () => {
     expect(ok(PlayRecordSchema, { ...RECORD, endedAt: '2026-12-08T03:09:41Z' })).toBe(true);
     expect(ok(PlayRecordSchema, { ...RECORD, endedAt: '2026-12-08T13:09:41+10:00' })).toBe(false);
     expect(ok(PlayRecordSchema, { ...RECORD, endedAt: '0000-01-01T00:00:00Z' })).toBe(false);
-    expect(
-      ok(PlayRecordSchema, { ...RECORD, endedAt: `2026-12-08T03:09:41.${'1'.repeat(30)}Z` }),
-    ).toBe(false);
+    const ofLength = (n: number) => `2026-12-08T03:09:41.${'1'.repeat(n - 21)}Z`;
+    expect(ofLength(40)).toHaveLength(40);
+    expect(ok(PlayRecordSchema, { ...RECORD, endedAt: ofLength(40) })).toBe(true);
+    expect(ok(PlayRecordSchema, { ...RECORD, endedAt: ofLength(41) })).toBe(false);
     expect(ok(PlayRecordSchema, { ...RECORD, endedAt: 'yesterday' })).toBe(false);
   });
 
@@ -266,6 +282,7 @@ describe('the report query (section 7.2, 7.3)', () => {
   const Q = { from: '2026-11-01', to: '2026-11-30' };
 
   it('names the routes and the permission', () => {
+    expect(PERMISSION_KEYS).toContain('report.read');
     expect(ROUTES.reportsPlayback).toBe('/api/reports/playback');
     expect(ROUTES.reportsPlaybackExport).toBe('/api/reports/playback/export');
   });
@@ -284,9 +301,12 @@ describe('the report query (section 7.2, 7.3)', () => {
     expect(ok(PlaybackReportQuerySchema, { ...Q, displayId: ids(100) })).toBe(true);
     expect(ok(PlaybackReportQuerySchema, { ...Q, displayId: ids(101) })).toBe(false);
     expect(ok(PlaybackReportQuerySchema, { ...Q, displayId: [] })).toBe(false);
-    expect(ok(PlaybackReportQuerySchema, { ...Q, displayId: [U(1), U(1).toUpperCase()] })).toBe(
-      false,
-    );
+    expect(
+      ok(PlaybackReportQuerySchema, {
+        ...Q,
+        displayId: ['0000000a-000b-4c00-8d00-00000000000e', '0000000A-000B-4C00-8D00-00000000000E'],
+      }),
+    ).toBe(false);
     expect(ok(PlaybackReportQuerySchema, { ...Q, displayId: 'not-a-uuid' })).toBe(false);
   });
 
@@ -512,10 +532,27 @@ describe('the CSV files (section 7.4)', () => {
     ]);
   });
 
-  it('has the summary columns, each once', () => {
-    for (const column of ['date_local', 'screen_id', 'item_id', 'plays', 'duration_ms'])
-      expect(PLAYBACK_SUMMARY_CSV_COLUMNS).toContain(column);
-    expect(new Set(PLAYBACK_SUMMARY_CSV_COLUMNS).size).toBe(PLAYBACK_SUMMARY_CSV_COLUMNS.length);
+  it('has the summary columns, in order', () => {
+    expect(PLAYBACK_SUMMARY_CSV_COLUMNS).toEqual([
+      'date_local',
+      'time_zone',
+      'screen_id',
+      'screen_name',
+      'screen_tags',
+      'item_type',
+      'item_id',
+      'item_name',
+      'item_tags',
+      'plays',
+      'duration_ms',
+      'emergency_ms',
+      'slate_ms',
+      'hidden_ms',
+      'first_played_until_utc',
+      'last_played_until_utc',
+      'uncertain_records',
+      'evidence_type',
+    ]);
   });
 
   it('never claims more than the player said', () => {
