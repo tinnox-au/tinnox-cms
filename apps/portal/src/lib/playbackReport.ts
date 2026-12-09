@@ -11,7 +11,6 @@ import {
   DisplayIdSchema,
   LocalDateSchema,
   PLAYBACK_DELETED_APP_NAME,
-  PLAYBACK_DETAIL_MAX_ROWS,
   PLAYBACK_EVIDENCE_LABEL,
   PLAYBACK_MAX_DAYS,
   PLAYBACK_MAX_DAYS_ONE_SCREEN,
@@ -25,6 +24,7 @@ import {
   type PlaybackScreenRef,
   type PlaybackScreenState,
   type PlaybackSummaryRow,
+  PLAYBACK_UNKNOWN_ITEM_NAME,
 } from '@tinnox/contracts';
 
 // ---------------------------------------------------------------------------------------------
@@ -293,10 +293,16 @@ export const PLAYBACK_DOWNLOAD_LABELS: { readonly [K in PlaybackExportKind]: str
   detail: 'Download detail (CSV)',
 };
 
-/** Said when the server refuses a detail file as too large (`422 report_too_large`). */
-export const PLAYBACK_TOO_LARGE = {
-  title: 'The detail file is too large',
-  text: `It can hold at most ${PLAYBACK_DETAIL_MAX_ROWS.toLocaleString('en-AU')} rows. Choose a shorter period or fewer screens.`,
+/**
+ * Titles for a report or a file the server refused as too large (`422 report_too_large`). Under
+ * the title the page shows the server's own message, which says why: too many rows for the
+ * detail file, or too slow to make in one go. It offers no Try again, since asking again fails
+ * the same way.
+ */
+export const PLAYBACK_TOO_LARGE_TITLES = {
+  report: 'This report is too large',
+  summary: 'The summary file is too large',
+  detail: 'The detail file is too large',
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -410,9 +416,14 @@ export function screenLabel(screen: PlaybackScreenRef): string {
   return screen.deleted ? `${screen.name} (deleted)` : screen.name;
 }
 
-/** An item's name: "Deleted app" when its row is gone, "(deleted)" after a deleted media item. */
+/**
+ * An item's name: "Deleted app" for an app whose row is gone, "Unknown item" for a media id that
+ * names no media item of the organisation, "(deleted)" after a deleted media item.
+ */
 export function itemLabel(item: PlaybackItemRef): string {
-  if (item.name === null) return PLAYBACK_DELETED_APP_NAME;
+  if (item.name === null) {
+    return item.type === 'app' ? PLAYBACK_DELETED_APP_NAME : PLAYBACK_UNKNOWN_ITEM_NAME;
+  }
   return item.deleted ? `${item.name} (deleted)` : item.name;
 }
 

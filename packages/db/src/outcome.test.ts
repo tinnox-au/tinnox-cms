@@ -13,7 +13,14 @@ import {
   STAGE_C_CONSTRAINTS,
   type ConstraintName,
 } from './constraints.ts';
-import { classifyDbError, isLockTimeout, settle, type DbFailure, type TxEnd } from './outcome.ts';
+import {
+  classifyDbError,
+  isLockTimeout,
+  isStatementTimeout,
+  settle,
+  type DbFailure,
+  type TxEnd,
+} from './outcome.ts';
 
 /** What PostgreSQL sends when it refuses a statement, as the pg driver parses it. */
 function serverError(code: string | undefined, constraint?: string): pg.DatabaseError {
@@ -148,6 +155,15 @@ describe('classifyDbError (step 25)', () => {
     const lookalike = Object.assign(new Error('lock timeout'), { code: '55P03' });
     expect(isLockTimeout(classifyDbError(lookalike))).toBe(false);
     expect(isLockTimeout(classifyDbError(commitFailure(serverError('57P01'))))).toBe(false);
+  });
+
+  it('tells a statement timeout from the other transient failures (CMS-16)', () => {
+    expect(isStatementTimeout(classifyDbError(serverError('57014')))).toBe(true);
+    for (const code of ['40001', '40P01', '55P03', '23505', '42501']) {
+      expect(isStatementTimeout(classifyDbError(serverError(code))), code).toBe(false);
+    }
+    const lookalike = Object.assign(new Error('statement timeout'), { code: '57014' });
+    expect(isStatementTimeout(classifyDbError(lookalike))).toBe(false);
   });
 
   it('returns a closed union', () => {

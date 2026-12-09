@@ -252,6 +252,23 @@ Storage price: RDS gp3 Single-AZ at US$0.138 per GB-month, twice that for Multi-
 - **Why not roll up now.** A daily total per screen and item makes the summary fast at any size, but it is a second table to keep exactly in step with the first. At pilot size the summary can be computed from the records (decision B).
 - **The gate.** Step 4 measures the summary and the purge on a seeded table of 40 million rows, at the largest request 7.3 allows (100 screens, 31 days) and against the pool's 15-second statement timeout (`packages/db/src/pool.ts:70`). If that summary takes more than 5 seconds, or when the table passes 100 million rows, the next step is `play_day` (display, day in the site's zone, item, plays, milliseconds), written in the same transaction as the batch. That table is also the seam for retention per plan: daily totals for 13 or 25 months, records for 93 days.
 
+**As measured** (step 4, 9 December 2026; PR 139). **The gate is tripped at about 100 typical screens.** The seeded table: 40.2 million records, 100 typical screens over 93 days, 6.7 million batches, on local Docker PostgreSQL 17 (128 MB `shared_buffers`, 4 MB `work_mem`, two parallel workers):
+
+| Request | Records joined to batches for "time uncertain" (step 4 as first built; rows grouped by screen) | Reviewer, rows interleaved by time | Stored flag and covering index (step 2 as rebased; re-seeded here with rows interleaved by time) |
+|---|---|---|---|
+| Summary, 100 screens, 31 days (the largest request) | 14.3 to 17.3 s; through the API, the 15 s statement timeout in every run | 14.7 s and 15.6 s | 8.5 s (reviewer); here 12.6 s in SQL (a parallel scan of the whole table, which the planner prefers to the 8.5 GB index for a third of the rows); through the API, refused with `422` at the 15 s timeout in every run |
+| Summary, 100 screens, 7 days | 9.9 s | | about 2 s (reviewer); here 3.9 s (11.2 s the first time, read from disk) |
+| Summary, 1 screen, 93 days | 1.3 s | | 0.12 s (reviewer); here 1.1 s (3.8 s the first time) |
+| Summary, 1 screen, 31 days | 0.3 to 0.6 s | | here 0.29 s |
+
+Even with the stored flag and the covering index, the largest request takes more than 5 s, so **daily totals (`play_day`, step 9) are needed before a fleet of that size**. A request the database cannot finish within the statement timeout is answered `422 report_too_large`, asking for fewer screens or a shorter period, before any byte is sent; it is never a 500. Each member may have at most 2 report requests in flight per route (a third gets `429` with a short `Retry-After`), so one member holds at most 2 of the pool's 15 connections per route at any moment. That limit is per API process. A rate of 30 requests a minute per member and route is a backstop. Limits of this build, recorded rather than fixed:
+
+- SQLSTATE 57014 also follows an administrator's cancel of a statement, and such a cancel is then answered as "too large".
+- The two-connection bound covers the report's own statements, not the short session and permission lookups that run before a slot is taken.
+- A site zone given as an abbreviation (`AEST`) or in POSIX form (`UTC+10`) is not a zone name PostgreSQL lists, so that screen's days are counted in UTC and the report says so.
+- The summary file reads its screens one after another, so it is not one point in time: a record stored while it streams may count for a screen read later. Record ids are given at insert, not at commit, so no bound by id would make it one. The detail file keeps the highest id of its bounded count, which only this organisation's rows decide, as a bound for its pages.
+- The first screen of the summary file is read before any byte is sent, so a summary too large to make is refused with the 422. `play_day` has a question of its own for step 9: a stored local day cannot follow a site's later change of zone, which section 7.5 promises (past records shown in the new zone). Step 9 settles it: rebuild the day totals when a site's zone changes, keep them in UTC hours and add the hours up per zone when the report is read, or narrow that promise.
+
 ### 5.5 Retention (decision C)
 
 Two sources disagree. Y4 records what Yodeck does: "data kept for up to 3 months". The spec's plan table says 31 days, 13 months and 25 months by plan (`docs/tinnox-mvp-spec.md:442`), and G6 says "retention per plan (N3)". Plans and entitlements are not built (N3).
