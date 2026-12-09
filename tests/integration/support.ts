@@ -5,6 +5,7 @@
  * the API (apps/api/test/support.ts) and is re-exported here.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
@@ -111,6 +112,40 @@ export function sendHeartbeat(t: TestApp, player: PairedPlayer, body: string): P
     method: 'POST',
     headers: { ...player.headers, 'content-type': 'application/json' },
     body,
+  });
+}
+
+/**
+ * Sends one play record of the first item of `publicationId`, ended 20 seconds ago, as a batch
+ * with an id of its own (POST /player/plays, CMS-16).
+ */
+export function sendPlayRecord(
+  t: TestApp,
+  player: PairedPlayer,
+  publicationId: string,
+): Promise<Response> {
+  return fetch(`${t.url}/player/plays`, {
+    method: 'POST',
+    headers: { ...player.headers, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      schemaVersion: 1,
+      batchId: randomUUID(),
+      sentAt: new Date().toISOString(),
+      lost: 0,
+      records: [
+        {
+          publicationId,
+          itemIndex: 0,
+          zone: 0,
+          endedAt: new Date(Date.now() - 20_000).toISOString(),
+          durationMs: 5000,
+          plays: 1,
+          end: 'completed',
+          obscured: 'none',
+          clock: 'server',
+        },
+      ],
+    }),
   });
 }
 

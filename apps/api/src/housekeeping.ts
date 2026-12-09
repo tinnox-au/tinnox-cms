@@ -6,6 +6,7 @@ import type { Limits } from '@tinnox/contracts';
 import {
   heartbeatLogPurge,
   pairingPurge,
+  playRecordPurge,
   poolAsTx,
   sessionPurgeExpired,
   type Database,
@@ -19,6 +20,15 @@ export interface HousekeepingDeps {
   readonly media: MediaPipeline;
   readonly limits: Limits;
 }
+
+/**
+ * The play record purge (sec.play_record_purge, migration 0021): batches a round, so a round
+ * deletes at most 50 500 rows and holds them for one short transaction, and rounds a run, so a
+ * run ends. 500 000 batches an hour is far above what arrives (1 440 a day per screen that
+ * plays around the clock); a run that stops at the bound says so and the next hour goes on.
+ */
+const PLAY_PURGE_BATCHES_PER_ROUND = 500;
+const PLAY_PURGE_MAX_ROUNDS = 1000;
 
 export interface HousekeepingResult {
   readonly sessions: number;
@@ -36,4 +46,61 @@ export async function runHousekeeping(deps: HousekeepingDeps): Promise<Housekeep
   const heartbeats = await heartbeatLogPurge(tx, deps.limits.heartbeatLogRetentionHours * 3600);
   const jobFiles = await deps.media.sweep();
   return { sessions, pairings, temp, heartbeats, jobFiles };
+}
+
+export interface PlayRecordPurgeDeps {
+  readonly db: Database;
+  readonly limits: Limits;
+  /** The size of the purge; the defaults above. For tests. */
+  readonly size?: { readonly batchesPerRound: number; readonly maxRounds: number };
+}
+
+export interface PlayRecordPurgeRun {
+  /** Play batches and their records this run removed. */
+  readonly batches: number;
+  readonly records: number;
+  readonly rounds: number;
+  /**
+   * Why the run ended, as it saw it:
+   * - `short_round`: a round removed fewer batches than it asked for. Nothing that old was left
+   *   when that round ran, or another API instance was removing the same batches at that moment
+   *   (the two then wait for each other's rows and one of them removes none), so this is not a
+   *   claim that nothing old remains. The next hour's run removes what is left.
+   * - `round_bound`: every round was full and the run stopped at its bound; old batches remain.
+   * - `failed`: a round failed, and `error` is what it threw; the counts are the rounds before it.
+   */
+  readonly stopped: 'short_round' | 'round_bound' | 'failed';
+  readonly error?: unknown;
+}
+
+/**
+ * Removes play batches older than the retention, with their records, in rounds: each round is
+ * one statement on a handle that commits it by itself. Apart from `runHousekeeping`, so that
+ * neither keeps the other from running or from reporting what it did (main.ts logs each). Never
+ * throws for a failing round: it returns what the rounds before it removed.
+ */
+export async function purgePlayRecords(deps: PlayRecordPurgeDeps): Promise<PlayRecordPurgeRun> {
+  const tx = poolAsTx(deps.db);
+  const { batchesPerRound, maxRounds } = deps.size ?? {
+    batchesPerRound: PLAY_PURGE_BATCHES_PER_ROUND,
+    maxRounds: PLAY_PURGE_MAX_ROUNDS,
+  };
+  const olderThanSeconds = deps.limits.playRecordRetentionDays * 86_400;
+  let batches = 0;
+  let records = 0;
+  let rounds = 0;
+  while (rounds < maxRounds) {
+    let removed;
+    try {
+      removed = await playRecordPurge(tx, olderThanSeconds, batchesPerRound);
+    } catch (error) {
+      return { batches, records, rounds, stopped: 'failed', error };
+    }
+    rounds += 1;
+    batches += removed.batches;
+    records += removed.records;
+    if (removed.batches < batchesPerRound)
+      return { batches, records, rounds, stopped: 'short_round' };
+  }
+  return { batches, records, rounds, stopped: 'round_bound' };
 }

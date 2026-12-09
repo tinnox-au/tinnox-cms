@@ -53,6 +53,7 @@ import {
   ManifestResponseSchema,
   MediaUrlsResponseSchema,
 } from './player.ts';
+import { PlayBatchResponseSchema } from './playback.ts';
 import { PlayerUpdatePointerSchema } from './player-update.ts';
 import {
   PlaylistDtoSchema,
@@ -232,6 +233,7 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   ),
   // 404 (the error envelope) when no update is offered to the display.
   [`GET ${ROUTES.playerUpdate}`]: json(PlayerUpdatePointerSchema),
+  [`POST ${ROUTES.playerPlays}`]: json(PlayBatchResponseSchema),
 });
 
 /** An answer as the server is about to send it. */

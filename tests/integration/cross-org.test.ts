@@ -27,6 +27,7 @@ import {
   requestMediaUrls,
   scheduleEvent,
   sendHeartbeat,
+  sendPlayRecord,
   signedMediaUrl,
   signIn,
   startTestApp,
@@ -913,7 +914,14 @@ describe('organisation isolation through the API', () => {
     // The message, where given, proves which lookup refused: a 404 of the caller's own object in
     // the path, gone or stale, would otherwise answer the same for both ids (SEC-4 of the group C
     // review).
-    type Probe = readonly [AnsweredErrorCode, (x: Ids) => Promise<Response>, Details?, string?];
+    // `dropped` is the one answer here that is no error: POST /player/plays stores nothing of a
+    // record whose publication is not the display's, counts it, and answers 200 (CMS-16).
+    type Probe = readonly [
+      AnsweredErrorCode | 'dropped',
+      (x: Ids) => Promise<Response>,
+      Details?,
+      string?,
+    ];
     type CrossOrgCase = { readonly none: string } | { readonly probes: readonly Probe[] };
 
     // A code A's operator claimed for a screen of A and no player has collected: the one kind of
@@ -1323,6 +1331,10 @@ describe('organisation isolation through the API', () => {
       'DELETE /player/registration': none('the device credential names the registration'),
       'GET /player/manifest': none('the device credential names the display'),
       'GET /player/update': none('the device credential names the display'),
+      // The one id a batch names is the publication of each record. A's publication and one
+      // never issued both answer 200 with the record dropped and counted: the route never
+      // refuses a record, because a player keeps a batch that is not answered 200.
+      'POST /player/plays': probes(['dropped', (x) => sendPlayRecord(t, player, x.publicationId)]),
       'POST /player/media-urls': probes(
         notFound(
           (x) => requestMediaUrls(t, player, x.publicationId, [b.mediaId]),
@@ -1477,6 +1489,13 @@ describe('organisation isolation through the API', () => {
           `${what}: another organisation's id answered ${JSON.stringify(real)}, an unknown id ${JSON.stringify(none)}`,
         );
       }
+      if (code === 'dropped') {
+        const expected = { stored: 0, dropped: 1, duplicate: false };
+        if (real.status !== 200 || JSON.stringify(real.body) !== JSON.stringify(expected)) {
+          wrong.push(`${what}: answered ${JSON.stringify(real)}, expected a dropped record`);
+        }
+        return;
+      }
       const error = (
         real.body as {
           error?: { code?: string; message?: string; details?: Detail[] };
@@ -1616,36 +1635,12 @@ describe('organisation isolation through the API', () => {
         ),
       );
     }
-    // No route writes the play record tables yet (0021 is step 2 of CMS-16): one batch with one
-    // record in each organisation, written as the migrator. Step 3 replaces this with a batch
-    // sent to POST /player/plays.
-    for (const [org, world] of [
-      [orgA, a],
-      [orgB, b],
-    ] as const) {
-      await asMigratorIn(org.orgId, (migrator) =>
-        migrator.query(
-          `WITH stored AS (
-             INSERT INTO play_batch
-               (org_id, display_id, registration_id, batch_id, sent_at, records, dropped, lost)
-             VALUES ($1, $2, $3, gen_random_uuid(), now(), 1, 0, 0)
-             RETURNING id
-           )
-           INSERT INTO play_record
-             (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-              duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
-           SELECT $1, $2, stored.id, $4, 0, 0, $5, now(), 5000, 1, 'completed', 'none', 'server',
-                  false, 'logged'
-           FROM stored`,
-          [
-            org.orgId,
-            world.displayId,
-            world.player.registrationId,
-            world.publicationId,
-            world.mediaId,
-          ],
-        ),
-      );
+    // Each organisation's player has stored a batch with one record of its own publication
+    // (POST /player/plays, CMS-16), so both play record tables hold rows of both.
+    for (const world of [a, b]) {
+      const stored = await sendPlayRecord(t, world.player, world.publicationId);
+      expect(stored.status).toBe(200);
+      expect(await stored.json()).toEqual({ stored: 1, dropped: 0, duplicate: false });
     }
     const client = await appClient('asks the database what the runtime role can read');
     try {

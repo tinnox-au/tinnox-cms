@@ -157,6 +157,9 @@ export const OTHER_ROUTE_AUDIT: Readonly<Record<string, OtherRouteAudit>> = Obje
   [`GET ${ROUTES.playerMediaPattern}`]: other(noAudit('read_only')),
   [`POST ${ROUTES.playerHeartbeat}`]: other(noAudit('telemetry'), DEVICE_GUARD),
   [`GET ${ROUTES.playerUpdate}`]: other(noAudit('read_only'), DEVICE_GUARD),
+  // Play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md
+  // section 5.2): a batch and its records are stored with no audit row.
+  [`POST ${ROUTES.playerPlays}`]: other(noAudit('telemetry'), DEVICE_GUARD),
 });
 
 /**

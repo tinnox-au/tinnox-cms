@@ -684,8 +684,8 @@
           "title": "[S16] requires a well-formed device credential on every credentialed route"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "4e7a3c07c90e5c66d28525cc8e87fd18d2272d89d6df6253ffbdbf4895fb5048"
+      "failedOn": "2026-12-09",
+      "digest": "51fe91907ad82e8799b647862f9a37aed2c15e436537b588119470c62fed39bd"
     },
     {
       "id": "claim-rate-limit-raised",
@@ -730,8 +730,8 @@
           "title": "[B6][S16] throttles random bearer tokens per client address and audits per client, not per token"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "23095d018fc01abe46ea3557de084144991266aed94378981fb9e3bd45587f29"
+      "failedOn": "2026-12-09",
+      "digest": "c4c9131bcea4e60e23a69a2093520c8e4c8e68fe00d6b42985b1db291a3ae567"
     },
     {
       "id": "heartbeat-log-unsampled",
@@ -830,7 +830,7 @@
         }
       ],
       "failedOn": "2026-12-09",
-      "digest": "0a87317ad74f0ae8ac633af31033ac18d23d1a661420b6a49c5d2a0ef8f7635a"
+      "digest": "95554323c21ec385d6f442171d4958716eb1d813f921c1a5a06cdb2d41435ce0"
     },
     {
       "id": "screen-isolation-off",
@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "2a9e65adf2ad099636d8f9abbbaf30bf3e5e09c740d62cd29709b95232e4271f"
+      "failedOn": "2026-12-09",
+      "digest": "36f10be868625f2e5fb9c552c8b68db6351f92f12686002e342e91c3639e3d81"
     },
     {
       "id": "member-isolation-off",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "e7e6809dbdb27da9cad6a5b88f0b7c3304e2adf4ecf45ecc3af56f1b1a70257f"
+      "failedOn": "2026-12-09",
+      "digest": "55b8f9cd42553e1d4ddc3b307241be62f3531de086bf071ebe4bd3afa1b7dbc2"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -3405,6 +3405,215 @@
       ],
       "failedOn": "2026-12-09",
       "digest": "40b5bc805d23447b02e41346dcc46f93726dbb9280792837753ff86cbf2391ca"
+    },
+    {
+      "id": "play-record-zone-unchecked",
+      "change": "A play record is no longer held to the zone its item plays in: a record of a layout's band item that says it played in the main zone, or in a zone the layout does not have, is stored as sent",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "  if (record.zone !== facts.zone) return 'zone';\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] holds the zone of a layout to the run of the list the index lies in"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "d9d763def518cebf1759ef4bb1d7971362014c81063a59f1764da1d713d6c50c"
+    },
+    {
+      "id": "play-record-window-off",
+      "change": "The time window of a play record is not judged: a record that says it ended more than 8 days before the server received it, or more than 5 minutes after, is stored with that time",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "  if (time !== null) return time;\n",
+          "replace": "  void time;\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] holds the window of endedAt on the database’s clock: 8 days back, 5 minutes ahead"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "74a6b105acac6f8c5fcec70a5dd1e6a63831dce2e32490a8fb278f9ac55888a6"
+    },
+    {
+      "id": "play-record-plays-unbounded",
+      "change": "The passes a play record claims are no longer held to what fits its time on screen at the item's own duration: a record of 5 seconds of a 5-second image that claims three passes, or 300 000, is stored (the table's own CHECK allows up to 300 000)",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "  if (record.plays > maxPlaysOf(record.durationMs, facts.durationMs)) return 'plays';\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] holds plays to what fits in the time on screen at the item’s own duration, plus one"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "ce04cc87db5023c5a186dafb83ef5184a86d17ef7f675a395814e4ecbc813f07"
+    },
+    {
+      "id": "play-record-any-display-publication",
+      "change": "The publication a play record names is looked up in the credential's organisation but no longer for the credential's display, so a record that names a sibling display's publication is taken for the write instead of being dropped and counted. Two layers are left: row-level security still hides another organisation's publication, and the foreign key play_record_publication_fk (publication, organisation, display) refuses the row, so the batch fails instead of answering as an id never issued",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "  WHERE p.id = ANY($4::uuid[]) AND p.org_id = app_org_id() AND p.display_id = $1\n",
+          "replace": "  WHERE p.id = ANY($4::uuid[]) AND p.org_id = app_org_id() AND $1::uuid IS NOT NULL\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] answers another organisation’s and another display’s publication exactly as one never issued"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "d05352ef90a017701b26f8c7d2ec58b1ed76fc2d17f7780bbb8bf3564c402388"
+    },
+    {
+      "id": "play-batch-body-limit-off",
+      "change": "POST /player/plays takes a body up to the API's general limit of 256 KiB instead of its own 32 KiB, so a batch body of 32 KiB and one byte is parsed and stored instead of answering 413",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "      bodyLimit: ABSOLUTE.maxPlayBatchBodyBytes,\n",
+          "replace": "      bodyLimit: ABSOLUTE.maxJsonBodyBytes,\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] refuses a body over 32 KiB with 413 payload_too_large, and accepts one just under"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "e92db1af2c099e15b85caba6f3ed18a481c9af68e763f6672d75b4068ed1a520"
+    },
+    {
+      "id": "play-batch-written-after-revocation",
+      "change": "The write of a play batch no longer depends on the registration still being the display's active one: a request already past its credential lookup stores its batch and records after the player was revoked",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "  WHERE EXISTS (SELECT 1 FROM active)\n",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] stores nothing of a batch whose registration was revoked after the credential was accepted, and answers 200 (D8)"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "670aab945989d74c9c79502a713caf410c2a6d779100e77b853c148acd1577dc"
+    },
+    {
+      "id": "play-daily-limit-off",
+      "change": "The daily limit of play records per display admits any number: a batch that takes the display past 400 000 records in 24 hours is stored, and no batch row is marked over the limit",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "batch.stored_today + kept.length > PLAY_RECORDS_PER_DISPLAY_PER_DAY;",
+          "replace": "batch.stored_today + kept.length > PLAY_RECORDS_PER_DISPLAY_PER_DAY * 1000;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] stores a batch that reaches the limit, and none of one that would pass it"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "ae446f23714ea6e74d63c4effacd2d35ec44eaced8ca95c9f528d19064f786dc"
+    },
+    {
+      "id": "play-batch-rate-limit-off",
+      "change": "POST /player/plays is limited to 30 000 batches a minute per credential instead of 30, so the thirty-first batch of a minute is answered 200 instead of 429",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/player.ts",
+          "find": "      config: credentialLimit(PLAY_BATCHES_PER_MINUTE),\n",
+          "replace": "      config: credentialLimit(PLAY_BATCHES_PER_MINUTE * 1000),\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] answers 429 rate_limited after 30 batches a minute per credential, readable by the player, and leaves the heartbeat and other players alone"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "fc2e6903d1d7f1a8c0e43b90078d09b075d6b117fa50c0dea1af9d42b4accdbf"
+    },
+    {
+      "id": "play-record-index-past-the-list",
+      "change": "An index past the end of a publication's list is no longer read as no item: it is read as the last item of the list, so a record that names an item the publication does not hold is stored as that last item instead of being dropped and counted",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "  m.d -> 'assets' -> n.item_index AS item\n",
+          "replace": "  m.d -> 'assets' -> LEAST(n.item_index, jsonb_array_length(m.d -> 'assets') - 1) AS item\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] drops a record whose index is past the end of its publication’s list, and stores it as no other item"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "7c732bc6b335bacc209b8116f56f3b9dba79cb7b9fa49030c656ea4a9cee14c2"
+    },
+    {
+      "id": "play-record-item-not-its-own",
+      "change": "The media or app id of a play record is no longer read from the stored manifest at the record's own index: every record is given the publication's first item, so a row says something played that the record did not name",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "  m.d -> 'assets' -> n.item_index AS item\n",
+          "replace": "  m.d -> 'assets' -> 0 AS item\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] stores every record once, for the display, registration and organisation of the credential, with the item read from the manifest"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "2c22183ec1de25277fb780b10095dd589261c77df3754c6229972d1364df56e9"
+    },
+    {
+      "id": "play-record-time-mark-ignores-skew",
+      "change": "The \"time uncertain\" mark of a play record no longer reads the batch: a record on the server clock is stored as certain however far the batch's sentAt is from the receive time. The clock's half is left, which the table's own CHECK holds too",
+      "edits": [
+        {
+          "file": "apps/api/src/player-plays.ts",
+          "find": "         n.clock <> 'server' OR $21::boolean, $9::text\n",
+          "replace": "         n.clock <> 'server' OR ($21::boolean AND false), $9::text\n"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/player-plays.integration.test.ts",
+          "title": "[B21] marks a record \"time uncertain\" at insert: a clock that is not the server’s, or a batch sent more than two minutes from when it arrived"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "a4a5a54fde266eae7052218e6f7d15b428d457635e644f09c0d48c50901c2164"
     }
   ]
 }

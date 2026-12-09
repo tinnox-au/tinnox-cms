@@ -334,6 +334,7 @@ describe('the handle each wrapper takes (D2, CX-01, AG-2.1, AG-2.2)', () => {
       | 'sessionPurgeExpired'
       | 'pairingPurge'
       | 'heartbeatLogPurge'
+      | 'playRecordPurge'
       | 'deviceByTokenHash'
       | 'deviceByRegistrationId'
       | 'mediaProcessingJobs'

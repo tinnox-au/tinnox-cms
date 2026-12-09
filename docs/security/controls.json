@@ -287,6 +287,14 @@
       "proof": "test"
     },
     {
+      "id": "B21",
+      "title": "Play records: stored only for the credential's own display, from its stored manifest, once per batch, within the limits",
+      "threats": [
+        "T20"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1025,7 +1033,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:277",
+      "source": "apps/api/src/routes/player.ts:282",
       "controls": [
         "B11",
         "B5"
@@ -1098,7 +1106,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/sec.ts:515",
+      "source": "packages/db/src/sec.ts:542",
       "threats": [
         "T1"
       ],
@@ -1262,7 +1270,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2790",
+      "source": "eslint.config.js:2791",
       "controls": [
         "B4"
       ],
@@ -1514,7 +1522,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:664",
+      "source": "apps/api/src/routes/player.ts:669",
       "controls": [
         "B4",
         "B7"
@@ -1643,7 +1651,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1657",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1711",
       "controls": [
         "B2.2"
       ],
@@ -1755,7 +1763,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2676",
+      "source": "eslint.config.js:2677",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2698,6 +2706,27 @@
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded by the review of PR 135 (2026-12-09)",
       "source": "db/migrations/0021_play_records.sql:288",
+      "reviewBy": "2027-03-09",
+      "threats": [
+        "T20"
+      ]
+    },
+    {
+      "findings": [
+        "RES-123"
+      ],
+      "reason": "A play record is the player's own word (docs/portal-v2/stage-c-playback-report.md section 6.2; CMS-16, DEC-42). Whoever holds a device token, a changed player or a copy of one, can store plays that never happened through POST /player/plays, for that one display and for items that were really published to it, up to 8 days back and 400 000 records a day, until the player is revoked; nothing in the system can tell such a record from a true one. A cloned player (two copies with one token) records honestly in both places and doubles every count of its screen: records that share time in a zone are counted and logged, not refused. The server holds what it can: the display is the credential's, the item is read from the stored manifest, the time window, the bound of plays, one batch once, and the registration kept on every batch so a stolen credential's records can be told apart afterwards. The report says \"logged by the player\" and never \"audited\" or \"verified\". Evidence a player cannot forge alone is the deferred advertising work (spec 6.11). Recorded at step 3 of CMS-16 for the owner's decision.",
+      "owner": "Michael",
+      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-09 by step 3 of CMS-16 (docs/portal-v2/stage-c-playback-report.md section 6.2, \"What stays open\"); not accepted by anyone yet",
+      "source": "apps/api/src/player-plays.ts:18",
+      "controls": [
+        "B21"
+      ],
+      "threats": [
+        "T7",
+        "T8",
+        "T20"
+      ],
       "reviewBy": "2027-03-09"
     }
   ]
