@@ -279,6 +279,9 @@ describe('names and times', () => {
     expect(itemLabel({ ...item, deleted: true })).toBe('Menu (deleted)');
     expect(itemPath({ ...item, deleted: true })).toBeNull();
     expect(itemLabel({ type: 'app', id: B, name: null, deleted: true })).toBe('Deleted app');
+    // A media id that names no media item of the organisation (step 4): never "Deleted app".
+    expect(itemLabel({ type: 'image', id: B, name: null, deleted: true })).toBe('Unknown item');
+    expect(itemLabel({ type: 'video', id: B, name: null, deleted: true })).toBe('Unknown item');
     expect(itemPath({ type: 'app', id: B, name: 'Clock', deleted: false })).toBe(`/apps/${B}`);
   });
 

@@ -27,8 +27,11 @@ export const API_ERROR_CODES = [
   // (D24, adoption plan step 41c). The client keeps its draft and offers the current version.
   'stale',
   'publication_rejected',
-  // 422 of the playback report's detail export (CMS-16 section 7.3): more rows than
-  // PLAYBACK_DETAIL_MAX_ROWS match, counted before any byte is sent. The message says how to narrow.
+  // 422 of the playback report (CMS-16 section 7.3), sent before any byte of an answer: the
+  // detail export matches more rows than PLAYBACK_DETAIL_MAX_ROWS, or the summary or an export
+  // ran past the database's statement timeout. The message says how to narrow (fewer screens, a
+  // shorter period, one item); sending the same request again would fail the same way, so there
+  // is no Retry-After.
   'report_too_large',
   'pairing_code_invalid',
   'pairing_expired',

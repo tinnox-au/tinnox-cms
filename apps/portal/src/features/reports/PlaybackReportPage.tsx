@@ -27,7 +27,7 @@ import {
   PLAYBACK_PERIOD_LABELS,
   PLAYBACK_PICKER_TEXT,
   PLAYBACK_TIME_UNCERTAIN,
-  PLAYBACK_TOO_LARGE,
+  PLAYBACK_TOO_LARGE_TITLES,
   formatCount,
   formatPlaybackTime,
   formatPlayedAt,
@@ -91,6 +91,80 @@ interface Loaded {
   /** The request the report answers (`playbackRequestKey`); empty when nothing was asked. */
   readonly key: string;
   readonly report: PlaybackReportResponse | null;
+}
+
+/**
+ * A failed load or download, shown by its cause. `report_too_large` and `rate_limited` show the
+ * server's own message, which says which limit was met (too many rows, too slow, two reports
+ * still being made, or too many requests); too large has no Try again, since asking again fails
+ * the same way. Anything else is an ErrorNotice, with its code and request reference.
+ */
+function FailureNotice({
+  error,
+  title,
+  tooLargeTitle,
+  onRetry,
+  onDismiss,
+}: {
+  readonly error: unknown;
+  readonly title: string;
+  readonly tooLargeTitle: string;
+  readonly onRetry: () => void;
+  readonly onDismiss?: () => void;
+}): ReactNode {
+  if (isApiRequestError(error) && error.code === 'report_too_large') {
+    return (
+      <Banner
+        tone="danger"
+        live="assertive"
+        title={tooLargeTitle}
+        {...(onDismiss === undefined ? {} : { onDismiss })}
+      >
+        {error.message}
+      </Banner>
+    );
+  }
+  if (isApiRequestError(error) && error.code === 'rate_limited') {
+    return (
+      <Banner
+        tone="warn"
+        live="polite"
+        actions={
+          <Button variant="secondary" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+        {...(onDismiss === undefined ? {} : { onDismiss })}
+      >
+        {error.message}
+      </Banner>
+    );
+  }
+  return (
+    <ErrorNotice
+      error={error}
+      title={title}
+      onRetry={onRetry}
+      {...(onDismiss === undefined ? {} : { onDismiss })}
+    />
+  );
+}
+
+/**
+ * A failed report load with the request it was for. The page shows a failure only under the
+ * filter it belongs to: after a change of filter, an earlier request's failure (a 429 among
+ * them) is never shown while the new one loads.
+ */
+class ReportLoadError extends Error {
+  readonly key: string;
+  readonly failure: unknown;
+
+  constructor(key: string, failure: unknown) {
+    super('the playback report was not loaded');
+    this.name = 'ReportLoadError';
+    this.key = key;
+    this.failure = failure;
+  }
 }
 
 type GroupChoice = PlaybackFilter['groupBy'];
@@ -253,16 +327,23 @@ export function PlaybackReportPage() {
   const load = useCallback(
     async (signal: AbortSignal): Promise<Loaded> => {
       if (request === null) return { key: '', report: null };
-      const report = await api.getPlaybackReport(
-        {
-          from: request.from,
-          to: request.to,
-          displayIds: request.displayIds,
-          groupBy: request.groupBy,
-        },
-        signal,
-      );
-      return { key: playbackRequestKey(request), report };
+      const asked = playbackRequestKey(request);
+      try {
+        const report = await api.getPlaybackReport(
+          {
+            from: request.from,
+            to: request.to,
+            displayIds: request.displayIds,
+            groupBy: request.groupBy,
+          },
+          signal,
+        );
+        return { key: asked, report };
+      } catch (error) {
+        // An abort stays an abort, so useLoad drops it.
+        if (isAbort(error)) throw error;
+        throw new ReportLoadError(asked, error);
+      }
     },
     [request],
   );
@@ -283,9 +364,21 @@ export function PlaybackReportPage() {
   const report =
     state.status === 'ready' && state.data.key === key && key !== '' ? state.data.report : null;
   const switching = request !== null && state.status === 'ready' && state.data.key !== key;
-  const switchError = switching && state.refreshError !== null ? state.refreshError : null;
-  const loading = request !== null && (state.status === 'loading' || switching);
-  const loadError = request === null ? null : state.status === 'error' ? state.error : switchError;
+  // A failure is this filter's only when its request was this filter's.
+  const ownFailure = (error: unknown): unknown =>
+    error instanceof ReportLoadError ? (error.key === key ? error.failure : null) : error;
+  const failed = state.status === 'error' ? ownFailure(state.error) : null;
+  const switchError =
+    switching && state.refreshError !== null ? ownFailure(state.refreshError) : null;
+  const loading =
+    request !== null &&
+    (state.status === 'loading' || switching || (state.status === 'error' && failed === null));
+  const loadError = request === null ? null : (failed ?? switchError);
+  // A refresh of the report on screen that failed, this filter's only (unwrapped like the others).
+  const refreshFailure =
+    request !== null && state.status === 'ready' && !switching && state.refreshError !== null
+      ? ownFailure(state.refreshError)
+      : null;
 
   const known = useMemo(() => {
     const names = new Map(picked);
@@ -496,35 +589,23 @@ export function PlaybackReportPage() {
       </div>
       <p className="tx-small tx-muted">{PLAYBACK_FILES_NOTE}</p>
       <p className="tx-small tx-muted">{PLAYBACK_NAMES_NOTE}</p>
-      {downloadFailure !== null &&
-        (isApiRequestError(downloadFailure.error) &&
-        downloadFailure.error.code === 'report_too_large' ? (
-          <Banner
-            tone="danger"
-            live="assertive"
-            title={PLAYBACK_TOO_LARGE.title}
-            onDismiss={() => {
-              setDownloadFailure(null);
-            }}
-          >
-            {PLAYBACK_TOO_LARGE.text}
-          </Banner>
-        ) : (
-          <ErrorNotice
-            error={downloadFailure.error}
-            title={
-              downloadFailure.kind === 'summary'
-                ? 'The summary file was not downloaded'
-                : 'The detail file was not downloaded'
-            }
-            onRetry={() => {
-              download(downloadFailure.kind);
-            }}
-            onDismiss={() => {
-              setDownloadFailure(null);
-            }}
-          />
-        ))}
+      {downloadFailure !== null && (
+        <FailureNotice
+          error={downloadFailure.error}
+          title={
+            downloadFailure.kind === 'summary'
+              ? 'The summary file was not downloaded'
+              : 'The detail file was not downloaded'
+          }
+          tooLargeTitle={PLAYBACK_TOO_LARGE_TITLES[downloadFailure.kind]}
+          onRetry={() => {
+            download(downloadFailure.kind);
+          }}
+          onDismiss={() => {
+            setDownloadFailure(null);
+          }}
+        />
+      )}
     </div>
   );
 
@@ -589,9 +670,10 @@ export function PlaybackReportPage() {
       );
   } else if (loadError !== null) {
     content = (
-      <ErrorNotice
+      <FailureNotice
         error={loadError}
         title="The playback report could not be loaded"
+        tooLargeTitle={PLAYBACK_TOO_LARGE_TITLES.report}
         onRetry={reload}
       />
     );
@@ -683,10 +765,11 @@ export function PlaybackReportPage() {
           {blocked === null ? '' : `No report is shown. ${blocked}`}
         </p>
         {downloads}
-        {state.status === 'ready' && !switching && state.refreshError !== null && (
-          <ErrorNotice
-            error={state.refreshError}
+        {refreshFailure !== null && (
+          <FailureNotice
+            error={refreshFailure}
             title="The playback report could not be refreshed"
+            tooLargeTitle={PLAYBACK_TOO_LARGE_TITLES.report}
             onRetry={reload}
           />
         )}
