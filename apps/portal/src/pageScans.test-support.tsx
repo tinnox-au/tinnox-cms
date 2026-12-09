@@ -103,6 +103,14 @@ const MEDIA_ITEMS: MediaDto[] = [
   media(2, 'video', { name: 'Welcome film' }),
   media(3, 'image', { name: 'Lunch specials', status: 'processing' }),
   FAILED,
+  // A PDF document (CMS-17): listed with its page count, never its pages.
+  media(45, 'image', {
+    kind: 'document',
+    mimeType: 'application/pdf',
+    name: 'Visitor guide',
+    originalName: 'visitor-guide.pdf',
+    pageCount: 12,
+  }),
 ];
 
 const MEDIA_LIST: MediaListResponse = {
@@ -377,8 +385,8 @@ export const PAGE_SCANS = {
   '/media/audio': { at: '/media/audio', name: 'media, audio', ready: heading('Audio') },
   '/media/documents': {
     at: '/media/documents',
-    name: 'media, documents',
-    ready: heading('Documents'),
+    name: 'media library, documents',
+    ready: (screen) => screen.getByText('Visitor guide'),
   },
   '/media/web-pages': {
     at: '/media/web-pages',

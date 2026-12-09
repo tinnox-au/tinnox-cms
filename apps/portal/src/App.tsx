@@ -128,7 +128,7 @@ const ELEMENTS = {
   '/media/images': lazyPage(mediaLibrary, (m) => <m.MediaLibraryPage kind="image" />),
   '/media/videos': lazyPage(mediaLibrary, (m) => <m.MediaLibraryPage kind="video" />),
   '/media/audio': lazyPage(planned, (m) => <m.PlannedPage section="audio" />),
-  '/media/documents': lazyPage(planned, (m) => <m.PlannedPage section="documents" />),
+  '/media/documents': lazyPage(mediaLibrary, (m) => <m.MediaLibraryPage kind="document" />),
   '/media/web-pages': lazyPage(planned, (m) => <m.PlannedPage section="web-pages" />),
   '/media/:id': lazyPage(mediaDetail, (m) => <m.MediaDetailPage />),
 

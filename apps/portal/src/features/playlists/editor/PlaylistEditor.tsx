@@ -16,6 +16,7 @@ import {
   addedAnnouncement,
   addEntry,
   capacityMessage,
+  SHUFFLED_DOCUMENT_MESSAGE,
   carryItemKeys,
   editorDraftFromPlaylist,
   entryName,
@@ -159,7 +160,11 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
     const result = addEntry(draft, entry, crypto.randomUUID(), limits, slot);
     if (!result.ok) {
       announce(
-        result.reason === 'full' ? capacityMessage(limits) : 'Only ready media can be added.',
+        result.reason === 'full'
+          ? capacityMessage(limits)
+          : result.reason === 'shuffled'
+            ? SHUFFLED_DOCUMENT_MESSAGE
+            : 'Only ready media can be added.',
       );
       return null;
     }

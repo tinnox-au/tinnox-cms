@@ -94,8 +94,16 @@ function MediaFacts({ media }: { readonly media: MediaDto }) {
       <Fact label="Kind" testId="media-detail-fact-kind">
         {mediaKindFact(media)}
       </Fact>
+      {media.pageCount !== null && (
+        <Fact label="Pages" testId="media-detail-fact-pages">
+          <span className="tx-num">{media.pageCount}</span>
+        </Fact>
+      )}
       {dimensions !== null && (
-        <Fact label="Dimensions" testId="media-detail-fact-dimensions">
+        <Fact
+          label={media.kind === 'document' ? 'First page' : 'Dimensions'}
+          testId="media-detail-fact-dimensions"
+        >
           <span className="tx-num">{dimensions}</span>
         </Fact>
       )}

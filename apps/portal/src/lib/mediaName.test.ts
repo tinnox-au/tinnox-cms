@@ -60,18 +60,58 @@ describe('media measures', () => {
   });
 
   it('gives the details of an image and of a video', () => {
-    expect(mediaDetailsLabel({ kind: 'image', width: 1920, height: 1080, durationMs: null })).toBe(
-      '1920 × 1080 px',
-    );
-    expect(mediaDetailsLabel({ kind: 'video', width: 1280, height: 720, durationMs: 12_000 })).toBe(
-      '1280 × 720 px · 0:12',
-    );
     expect(
-      mediaDetailsLabel({ kind: 'video', width: null, height: null, durationMs: 12_000 }),
+      mediaDetailsLabel({
+        kind: 'image',
+        width: 1920,
+        height: 1080,
+        durationMs: null,
+        pageCount: null,
+      }),
+    ).toBe('1920 × 1080 px');
+    expect(
+      mediaDetailsLabel({
+        kind: 'video',
+        width: 1280,
+        height: 720,
+        durationMs: 12_000,
+        pageCount: null,
+      }),
+    ).toBe('1280 × 720 px · 0:12');
+    expect(
+      mediaDetailsLabel({
+        kind: 'video',
+        width: null,
+        height: null,
+        durationMs: 12_000,
+        pageCount: null,
+      }),
     ).toBe('0:12');
     expect(
-      mediaDetailsLabel({ kind: 'image', width: null, height: null, durationMs: null }),
+      mediaDetailsLabel({
+        kind: 'image',
+        width: null,
+        height: null,
+        durationMs: null,
+        pageCount: null,
+      }),
     ).toBeNull();
+  });
+
+  it("gives a document's page count, or null while it is converting", () => {
+    const document = { kind: 'document', width: 2716, height: 3840, durationMs: null } as const;
+    expect(mediaDetailsLabel({ ...document, pageCount: 12 })).toBe('12 pages');
+    expect(mediaDetailsLabel({ ...document, pageCount: 1 })).toBe('1 page');
+    expect(mediaDetailsLabel({ ...document, pageCount: null })).toBeNull();
+  });
+
+  it('says a document being processed is converting', () => {
+    expect(presentMediaStatus('processing', 'document')).toEqual({
+      tone: 'warn',
+      label: 'Converting',
+    });
+    expect(presentMediaStatus('processing', 'image').label).toBe('Processing');
+    expect(presentMediaStatus('ready', 'document').label).toBe('Ready');
   });
 
   it('gives the size, or null while it is not known', () => {

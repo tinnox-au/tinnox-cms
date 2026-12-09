@@ -1,0 +1,138 @@
+import type { AppDto, MediaListResponse, PlaylistDto } from '@tinnox/contracts';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { render } from 'vitest-browser-react';
+import { ID, media } from '../../../lib/mediaLibrary.test-support.ts';
+import { WithSession } from '../../../session/session.test-support.tsx';
+import { ToastProvider } from '../../../ui/index.ts';
+import { PushContext, type PushContextValue } from '../../push/PushContext.tsx';
+import { PlaylistEditor } from './PlaylistEditor.tsx';
+
+const { listMedia, listApps } = vi.hoisted(() => ({
+  listMedia: vi.fn<() => Promise<MediaListResponse>>(),
+  listApps: vi.fn<() => Promise<AppDto[]>>(),
+}));
+vi.mock('../../../api/index.ts', () => ({ api: { listMedia, listApps } }));
+vi.mock('../../../shell/EditorPage.tsx', async () => {
+  const { EditorPageFrame } = await import('../../../shell/EditorPage.test-support.tsx');
+  return { EditorPage: EditorPageFrame };
+});
+
+const T = '2026-12-09T03:00:00.000Z';
+const BROCHURE = media(4, 'image', {
+  kind: 'document',
+  mimeType: 'application/pdf',
+  name: 'Brochure',
+  originalName: 'brochure.pdf',
+  pageCount: 3,
+});
+
+const PLAYLIST: PlaylistDto = {
+  id: ID(7),
+  name: 'Foyer loop',
+  description: null,
+  items: [
+    {
+      id: ID(3),
+      position: 0,
+      documentId: BROCHURE.id,
+      pageDurationMs: 10_000,
+      fit: 'contain',
+      pageExceptions: [],
+      media: BROCHURE,
+    },
+  ],
+  transition: 'cut',
+  shuffle: false,
+  createdAt: T,
+  updatedAt: T,
+};
+
+const PUSH: PushContextValue = {
+  plan: null,
+  planError: null,
+  pendingCount: null,
+  refresh: () => undefined,
+  openDialog: () => undefined,
+  openPush: () => undefined,
+  refreshPending: () => undefined,
+};
+
+async function renderAsEditor() {
+  listMedia.mockResolvedValue({
+    items: [BROCHURE],
+    storage: { usedBytes: 0, limitBytes: 1_000_000 },
+  });
+  listApps.mockResolvedValue([]);
+  const router = createMemoryRouter(
+    [{ path: '/playlists/:id', element: <PlaylistEditor initial={PLAYLIST} /> }],
+    { initialEntries: [`/playlists/${PLAYLIST.id}`] },
+  );
+  return render(
+    <WithSession role="editor">
+      <ToastProvider>
+        <PushContext value={PUSH}>
+          <RouterProvider router={router} />
+        </PushContext>
+      </ToastProvider>
+    </WithSession>,
+  );
+}
+
+describe('PlaylistEditor: a document item (CMS-17)', () => {
+  it('shows its time per page, its pages, the expanded count and why shuffle is off', async () => {
+    const screen = await renderAsEditor();
+    await expect.element(screen.getByText('Time per page')).toBeVisible();
+    await expect
+      .element(screen.getByTestId('playlist-editor-item-pages-summary'))
+      .toHaveTextContent('3 pages × 10 s = 30 s');
+    await expect
+      .element(screen.getByTestId('playlist-editor-expanded-count'))
+      .toHaveTextContent('Plays as 3 items on screens: each page of a document counts as one.');
+    await expect
+      .element(
+        screen.getByText(
+          'Off while the playlist holds a document: shuffling would scatter its pages.',
+        ),
+      )
+      .toBeVisible();
+    await expect.element(screen.getByTestId('playlist-editor-shuffle')).toBeDisabled();
+  });
+
+  it('skips a page and gives another its own time in the Pages panel', async () => {
+    const screen = await renderAsEditor();
+    await screen.getByTestId('playlist-editor-item-pages').click();
+    const dialog = screen.getByTestId('playlist-editor-pages-dialog');
+    await expect.element(dialog.getByRole('heading', { name: 'Pages of Brochure' })).toBeVisible();
+    expect(dialog.getByTestId('playlist-editor-page').elements()).toHaveLength(3);
+
+    await dialog.getByRole('checkbox', { name: 'Skip page 1' }).click();
+    await dialog.getByRole('textbox', { name: /Own time for page 3/ }).fill('25');
+    await expect
+      .element(dialog.getByTestId('playlist-editor-pages-total'))
+      .toHaveTextContent('2 of 3 pages, 35 s in all');
+    await dialog.getByTestId('playlist-editor-pages-apply').click();
+
+    await expect.element(dialog).not.toBeVisible();
+    await expect
+      .element(screen.getByTestId('playlist-editor-item-pages-summary'))
+      .toHaveTextContent('2 of 3 pages, 35 s in all');
+    await expect
+      .element(screen.getByTestId('playlist-editor-expanded-count'))
+      .toHaveTextContent('Plays as 2 items on screens: each page of a document counts as one.');
+  });
+
+  it('refuses to apply a panel that skips every page', async () => {
+    const screen = await renderAsEditor();
+    await screen.getByTestId('playlist-editor-item-pages').click();
+    const dialog = screen.getByTestId('playlist-editor-pages-dialog');
+    for (const page of [1, 2, 3]) {
+      await dialog.getByRole('checkbox', { name: `Skip page ${String(page)}` }).click();
+    }
+    await dialog.getByTestId('playlist-editor-pages-apply').click();
+    await expect
+      .element(dialog.getByText('Every page is skipped. Play at least one page.'))
+      .toBeVisible();
+    await expect.element(dialog).toBeInTheDocument();
+  });
+});

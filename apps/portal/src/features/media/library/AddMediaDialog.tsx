@@ -1,4 +1,4 @@
-import { MANIFEST_MEDIA_TYPES, type MediaDto } from '@tinnox/contracts';
+import { MEDIA_MIME_TYPES, type MediaDto } from '@tinnox/contracts';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { formatBytes } from '../../../lib/format.ts';
@@ -32,7 +32,7 @@ import { MediaFailureNote } from './MediaParts.tsx';
 import './mediaLibrary.css';
 import type { UploadQueue } from './useUploadQueue.ts';
 
-type AddTab = 'upload' | 'stock' | 'web' | 'document' | 'audio';
+type AddTab = 'upload' | 'stock' | 'web' | 'audio';
 
 const TABS: readonly TabItem<AddTab>[] = [
   { id: 'upload', label: 'Upload' },
@@ -51,13 +51,6 @@ const TABS: readonly TabItem<AddTab>[] = [
     note: 'Planned',
   },
   {
-    id: 'document',
-    label: 'Document',
-    disabled: true,
-    disabledReason: 'Planned for stage C: PDF documents',
-    note: 'Planned',
-  },
-  {
     id: 'audio',
     label: 'Audio',
     disabled: true,
@@ -73,6 +66,7 @@ export interface AddMediaDialogProps {
   /** The library list as last read, by id: where an uploaded file's check is followed. */
   readonly listed: ReadonlyMap<string, MediaDto>;
   readonly maxUploadBytes: number;
+  readonly maxDocumentPages: number;
   /** True while files from the computer are dragged over the window. */
   readonly dragging: boolean;
 }
@@ -89,6 +83,7 @@ export function AddMediaDialog({
   queue,
   listed,
   maxUploadBytes,
+  maxDocumentPages,
   dragging,
 }: AddMediaDialogProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -107,9 +102,10 @@ export function AddMediaDialog({
   const compact = queue.entries.length > 0;
   const help = (
     <p className="tx-small tx-muted">
-      JPEG and PNG images and MP4 video (H.264), up to {formatBytes(maxUploadBytes)} per file. Every
-      file is inspected by the server before it can be used; video plays muted. Uploads carry on
-      while you stay in the media library.
+      JPEG and PNG images, MP4 video (H.264) and PDF documents of up to {maxDocumentPages} pages, up
+      to {formatBytes(maxUploadBytes)} per file. Every file is inspected by the server before it can
+      be used, and each page of a PDF becomes an image; video plays muted. Uploads carry on while
+      you stay in the media library.
     </p>
   );
 
@@ -199,8 +195,7 @@ export function AddMediaDialog({
                 aria-hidden="true"
                 type="file"
                 multiple
-                // The types the server takes today; PDF joins with CMS-17 step 6.
-                accept={MANIFEST_MEDIA_TYPES.join(',')}
+                accept={MEDIA_MIME_TYPES.join(',')}
                 data-testid="media-library-file-input"
                 onChange={choose}
               />

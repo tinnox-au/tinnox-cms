@@ -7,7 +7,7 @@ import type {
   PlaylistSummaryDto,
 } from '@tinnox/contracts';
 import { countOf, type BulkOutcome } from './bulkOutcome.ts';
-import { documentItemInput } from './documentItem.ts';
+import { documentItemInput, newDocumentItem } from './documentItem.ts';
 import { DEFAULT_IMAGE_SECONDS } from './playlistDraft.ts';
 
 /**
@@ -37,7 +37,8 @@ export function appendedItemDurationMs(
 /**
  * The body of `PUT /api/playlists/:id` that adds one file to the end of a playlist and
  * changes nothing else: the name and every existing item go back as they were read, in play
- * order. The description is left out, which keeps the stored one.
+ * order. The description is left out, which keeps the stored one. A document goes in as a
+ * document item of every page (`newDocumentItem`); the caller refuses a shuffled playlist.
  */
 export function playlistWithMediaAppended(
   playlist: Pick<PlaylistDto, 'name' | 'items'>,
@@ -57,7 +58,9 @@ export function playlistWithMediaAppended(
     name: playlist.name,
     items: [
       ...existing,
-      { mediaId: media.id, durationMs: appendedItemDurationMs(media, limits), fit: null },
+      media.kind === 'document'
+        ? newDocumentItem(media.id)
+        : { mediaId: media.id, durationMs: appendedItemDurationMs(media, limits), fit: null },
     ],
   };
 }

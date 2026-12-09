@@ -25,7 +25,9 @@ import {
   type Transition,
 } from '@tinnox/contracts';
 import { planRowContent } from './assignedContent.ts';
-import { durationFieldText } from './duration.ts';
+import { SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
+import { durationFieldText, parseImageDuration } from './duration.ts';
+import { formatDurationMs } from './format.ts';
 import { countLabel, matchesSearch } from './listView.ts';
 import { formatClock, mediaDetailsLabel, mediaDisplayName, mediaKindLabel } from './mediaName.ts';
 import { APP_TYPE_LABELS } from './apps.ts';
@@ -34,6 +36,7 @@ import {
   appendMedia,
   DEFAULT_IMAGE_SECONDS,
   draftFromPlaylist,
+  documentItemPages,
   draftLoopMs,
   isDirty,
   itemName,
@@ -41,6 +44,7 @@ import {
   moveItem,
   updateItem,
   validateDraft,
+  type DraftDocumentItem,
   type DraftErrors,
   type DraftItem,
   type PlaylistDraft,
@@ -268,6 +272,8 @@ export function listProblems(draft: EditorDraft, errors: EditorErrors): readonly
  * the portal's 10 seconds. A video plays for its own length and has no field.
  */
 export function initialDurationText(media: Pick<MediaDto, 'kind' | 'defaultDurationMs'>): string {
+  // A document's time per page starts at the portal's 10 seconds; it has no default of its own.
+  if (media.kind === 'document') return DEFAULT_IMAGE_SECONDS;
   if (media.kind !== 'image') return '';
   return media.defaultDurationMs === null
     ? DEFAULT_IMAGE_SECONDS
@@ -286,7 +292,7 @@ export function capacityMessage(limits: DraftLimits): string {
 
 export type AddResult =
   | { readonly ok: true; readonly draft: EditorDraft; readonly index: number }
-  | { readonly ok: false; readonly reason: 'full' | 'not_ready' };
+  | { readonly ok: false; readonly reason: 'full' | 'not_ready' | 'shuffled' };
 
 /** What the library offers to add: a ready media item or an app. */
 export type LibraryEntry =
@@ -299,7 +305,8 @@ export function entryName(entry: LibraryEntry): string {
 
 /**
  * Adds a media item or an app to the draft: at the end, or at `slot` (0 puts it first; the
- * number of items puts it last). Only ready media can be added, and never past the item limit.
+ * number of items puts it last). Only ready media can be added, never past the item limit, and
+ * a document never to a shuffled playlist, which would scatter its pages (CMS-17 section 6).
  */
 export function addEntry(
   draft: EditorDraft,
@@ -312,6 +319,9 @@ export function addEntry(
     return { ok: false, reason: 'not_ready' };
   }
   if (remainingCapacity(draft, limits) === 0) return { ok: false, reason: 'full' };
+  if (entry.kind === 'media' && entry.media.kind === 'document' && draft.shuffle) {
+    return { ok: false, reason: 'shuffled' };
+  }
   const end = draft.items.length;
   const appended =
     entry.kind === 'app'
@@ -417,6 +427,70 @@ export function fitLabel(fit: FitMode | null): string {
   return FIT_CHOICES.find((choice) => choice.value === fit)?.label ?? 'Screen default';
 }
 
+/** Why a playlist that holds a document cannot be shuffled, or null when it can. */
+export function shuffleHoldReason(draft: PlaylistDraft): string | null {
+  return draft.items.some((item) => item.source === 'document')
+    ? 'Off while the playlist holds a document: shuffling would scatter its pages.'
+    : null;
+}
+
+/** Said when a document is added to a shuffled playlist. */
+export const SHUFFLED_DOCUMENT_MESSAGE = SHUFFLE_SCATTERS_PAGES;
+
+/**
+ * One line on what a document item plays: "12 pages × 10 s = 2 min 0 s", or, with pages of
+ * their own time or skipped, "10 of 12 pages, 2 min 30 s in all". Null while it cannot be told
+ * (the time per page is not a valid number, or the document has no pages yet).
+ */
+export function documentItemSummary(
+  item: DraftDocumentItem,
+  limits: Pick<Limits, 'minImageItemDurationMs' | 'maxImageItemDurationMs'>,
+): string | null {
+  const pages = documentItemPages(item, limits);
+  const count = item.media.pageCount;
+  const perPage = parseImageDuration(item.durationText, limits);
+  if (pages === null || count === null || !perPage.ok) return null;
+  const total = formatDurationMs(pages.reduce((sum, page) => sum + page.durationMs, 0));
+  if (item.pageExceptions.length === 0) {
+    return `${countLabel(count, 'page')} × ${formatDurationMs(perPage.ms)} = ${total}`;
+  }
+  return `${pages.length} of ${countLabel(count, 'page')}, ${total} in all`;
+}
+
+/**
+ * How many items the screens get: a document counts once for each page it plays (section 6,
+ * the route's item limit counts them so at push). Null while a document's pages cannot be told.
+ */
+export function expandedItemCount(draft: PlaylistDraft, limits: DraftLimits): number | null {
+  let count = 0;
+  for (const item of draft.items) {
+    if (item.source !== 'document') {
+      count += 1;
+      continue;
+    }
+    const pages = documentItemPages(item, limits);
+    if (pages === null) return null;
+    count += pages.length;
+  }
+  return count;
+}
+
+/**
+ * The line under the sequence's count when the playlist holds a document: "Plays as 34 items
+ * on screens: each page of a document counts as one." Null for a playlist without one.
+ */
+export function expandedCountLabel(draft: PlaylistDraft, limits: DraftLimits): string | null {
+  if (!draft.items.some((item) => item.source === 'document')) return null;
+  const expanded = expandedItemCount(draft, limits);
+  if (expanded === null) return 'Each page of a document counts as one item on screens.';
+  return `Plays as ${countLabel(expanded)} on screens: each page of a document counts as one.`;
+}
+
+/** The fit choices of a document: no "screen default", a page is fitted whole unless chosen. */
+export const DOCUMENT_FIT_CHOICES: readonly FitChoice[] = FIT_CHOICES.filter(
+  (choice) => choice.value !== null,
+);
+
 /** "3 items". */
 export function sequenceCountLabel(draft: PlaylistDraft): string {
   return countLabel(draft.items.length);
@@ -448,7 +522,7 @@ export function durationRuleText(
 ): string {
   return `Images stay on screen for ${secondsText(limits.minImageItemDurationMs)} to ${secondsText(
     limits.maxImageItemDurationMs,
-  )} seconds each, and so do apps. Videos play muted for their own length.`;
+  )} seconds each, and so do apps and each page of a document. Videos play muted for their own length.`;
 }
 
 /** Bounds of the seconds stepper, in whole seconds inside the configured limits. */
@@ -567,7 +641,7 @@ export function mediaOnlyFilters(filters: LibraryFilters): boolean {
  * no folder or tag filter is on; "Apps" ignores those filters (the page disables them).
  */
 export function filterApps(apps: readonly AppDto[], filters: LibraryFilters): readonly AppDto[] {
-  if (filters.kind === 'image' || filters.kind === 'video') return [];
+  if (filters.kind !== 'all' && filters.kind !== 'app') return [];
   if (filters.kind === 'all' && mediaOnlyFilters(filters)) return [];
   return apps.filter((app) => matchesSearch([app.name], filters.query));
 }
@@ -590,7 +664,7 @@ export function libraryCountLabel(
 
 /** The line under a library card's name: "Image · 1920 × 1080 px", "Video · 1280 × 720 px · 0:12". */
 export function libraryMetaLabel(
-  media: Pick<MediaDto, 'kind' | 'width' | 'height' | 'durationMs'>,
+  media: Pick<MediaDto, 'kind' | 'width' | 'height' | 'durationMs' | 'pageCount'>,
 ): string {
   const details = mediaDetailsLabel(media);
   return details === null

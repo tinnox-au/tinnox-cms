@@ -8,20 +8,21 @@
  * opens each with fixture props, in its first state, so a screen reader's view of every dialog
  * is checked in the CI quality job.
  */
-import type {
-  AlertRecipientDto,
-  AppDto,
-  AuditEventDto,
-  DisplayDto,
-  FolderDto,
-  InviteDto,
-  LayoutDto,
-  MediaDto,
-  MemberDto,
-  PlaylistSummaryDto,
-  PushPlanResponse,
-  ScheduleSummaryDto,
-  TagDto,
+import {
+  DEFAULT_LIMITS,
+  type AlertRecipientDto,
+  type AppDto,
+  type AuditEventDto,
+  type DisplayDto,
+  type FolderDto,
+  type InviteDto,
+  type LayoutDto,
+  type MediaDto,
+  type MemberDto,
+  type PlaylistSummaryDto,
+  type PushPlanResponse,
+  type ScheduleSummaryDto,
+  type TagDto,
 } from '@tinnox/contracts';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
@@ -46,6 +47,7 @@ import { AddMediaDialog } from './features/media/library/AddMediaDialog.tsx';
 import { DeleteMediaDialog } from './features/media/library/DeleteMediaDialog.tsx';
 import { DeleteFolderDialog, FolderNameDialog } from './features/media/library/FolderDialogs.tsx';
 import { LeaveWhileUploadingDialog } from './features/media/library/MediaLibrary.tsx';
+import { DocumentPagesDialog } from './features/playlists/editor/DocumentPagesDialog.tsx';
 import { DiscardChangesDialog } from './features/playlists/editor/PlaylistEditor.tsx';
 import { AssignToScreens } from './features/playlists/list/AssignToScreens.tsx';
 import { DeletePlaylistsDialog } from './features/playlists/list/DeletePlaylistsDialog.tsx';
@@ -1261,7 +1263,35 @@ export const DIALOG_SCANS: Readonly<Record<string, DialogEntry>> = {
               }}
               listed={new Map()}
               maxUploadBytes={100_000_000}
+              maxDocumentPages={50}
               dragging={false}
+            />
+          </Host>
+        ),
+      },
+    ],
+  },
+  'features/playlists/editor/DocumentPagesDialog.tsx': {
+    scans: [
+      {
+        dialog: 'DocumentPagesDialog',
+        name: 'pages of a document item',
+        element: () => (
+          <Host>
+            <DocumentPagesDialog
+              open
+              onClose={noop}
+              documentId={ID(5)}
+              name="Brochure"
+              pageCount={3}
+              pageDurationMs={10_000}
+              exceptions={[
+                { page: 2, durationMs: 0 },
+                { page: 3, durationMs: 20_000 },
+              ]}
+              limits={DEFAULT_LIMITS}
+              readOnly={false}
+              onApply={noop}
             />
           </Host>
         ),

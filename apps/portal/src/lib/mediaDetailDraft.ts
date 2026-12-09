@@ -10,7 +10,7 @@ import {
   type PlaylistItemInput,
   type PlaylistInput,
 } from '@tinnox/contracts';
-import { documentItemInput } from './documentItem.ts';
+import { documentItemInput, newDocumentItem, SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
 import { DEFAULT_IMAGE_SECONDS } from './playlistDraft.ts';
@@ -419,6 +419,9 @@ export function appendToPlaylistBody(
       message: `This playlist already holds ${playlist.items.length} items. A playlist can hold at most ${limits.maxPlaylistItems}.`,
     };
   }
+  if (media.kind === 'document' && playlist.shuffle) {
+    return { ok: false, message: SHUFFLE_SCATTERS_PAGES };
+  }
   const ordered = [...playlist.items].sort((a, b) => a.position - b.position);
   const items: PlaylistItemInput[] = ordered.map((item) =>
     'appId' in item
@@ -432,12 +435,16 @@ export function appendToPlaylistBody(
             fit: item.fit,
           },
   );
-  items.push({
-    mediaId: media.id,
-    durationMs:
-      media.kind === 'image' ? (media.defaultDurationMs ?? STANDARD_IMAGE_DURATION_MS) : null,
-    fit: null,
-  });
+  items.push(
+    media.kind === 'document'
+      ? newDocumentItem(media.id)
+      : {
+          mediaId: media.id,
+          durationMs:
+            media.kind === 'image' ? (media.defaultDurationMs ?? STANDARD_IMAGE_DURATION_MS) : null,
+          fit: null,
+        },
+  );
   const parsed = PlaylistInputSchema.safeParse({ name: playlist.name, items });
   if (!parsed.success) {
     return {

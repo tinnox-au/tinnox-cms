@@ -1,17 +1,27 @@
-import type { FitMode } from '@tinnox/contracts';
-import type { DragEvent } from 'react';
+import type { FitMode, Limits } from '@tinnox/contracts';
+import { useState, type DragEvent } from 'react';
 import { mediaFailureText } from '../../../lib/mediaDetailFacts.ts';
 import { mediaDisplayName, presentMediaStatus } from '../../../lib/mediaName.ts';
 import type { DraftItem, ItemChange } from '../../../lib/playlistDraft.ts';
 import {
   appMetaLabel,
+  DOCUMENT_FIT_CHOICES,
+  documentItemSummary,
   FIT_CHOICES,
   fitLabel,
   itemNotReadyMessage,
   libraryMetaLabel,
   videoLengthLabel,
 } from '../../../lib/playlistEditor.ts';
-import { ArrowLeft, ArrowRight, ChevronDown, GripVertical, Trash } from '../../../ui/icons.ts';
+import { parseImageDuration } from '../../../lib/duration.ts';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  FileText,
+  GripVertical,
+  Trash,
+} from '../../../ui/icons.ts';
 import {
   Button,
   cx,
@@ -27,7 +37,17 @@ import {
 } from '../../../ui/index.ts';
 import { MediaThumb } from '../../shared/index.ts';
 import { APP_TYPE_ICONS } from '../../apps/appIcons.ts';
+import { DocumentPagesDialog } from './DocumentPagesDialog.tsx';
 import './playlistEditor.css';
+
+/** The time per page as typed, or the portal's 10 seconds while it is not a valid number. */
+function pageDurationMs(
+  text: string,
+  limits: Pick<Limits, 'minImageItemDurationMs' | 'maxImageItemDurationMs'>,
+): number {
+  const parsed = parseImageDuration(text, limits);
+  return parsed.ok ? parsed.ms : 10_000;
+}
 
 /** The controls of a tile that keep focus across a move; marked with `data-action`. */
 export type TileAction = 'earlier' | 'later' | 'remove';
@@ -39,6 +59,8 @@ export interface SequenceTileProps {
   readonly count: number;
   readonly error: string | undefined;
   readonly bounds: { readonly min: number; readonly max: number };
+  /** The image limits: a document's time per page and its pages' own times keep to them. */
+  readonly limits: Pick<Limits, 'minImageItemDurationMs' | 'maxImageItemDurationMs'>;
   /** A dragged item would land just before this tile, or (for the last tile) just after it. */
   readonly dropBefore: boolean;
   readonly dropAfter: boolean;
@@ -69,6 +91,7 @@ export function SequenceTile({
   count,
   error,
   bounds,
+  limits,
   dropBefore,
   dropAfter,
   dragging,
@@ -80,12 +103,14 @@ export function SequenceTile({
   onDragStart,
   onDragEnd,
 }: SequenceTileProps) {
-  const media = item.source === 'media' ? item.media : null;
+  const media = item.source === 'app' ? null : item.media;
+  const [pagesOpened, setPagesOpened] = useState(0);
+  const [pagesOpen, setPagesOpen] = useState(false);
   const name = item.source === 'app' ? item.app.name : mediaDisplayName(item.media);
   const position = index + 1;
   const notReady = media === null ? null : itemNotReadyMessage(media);
   const failure = media?.status === 'failed' ? mediaFailureText(media) : null;
-  const status = presentMediaStatus(media?.status ?? 'ready');
+  const status = presentMediaStatus(media?.status ?? 'ready', media?.kind);
 
   return (
     <li
@@ -148,7 +173,66 @@ export function SequenceTile({
           </div>
         )}
 
-        {media === null || media.kind === 'image' ? (
+        {item.source === 'document' ? (
+          <>
+            <Field label="Time per page" error={error} className="tx-playlist-editor-tile__field">
+              {(control) => (
+                <Stepper
+                  {...control}
+                  value={item.durationText}
+                  min={bounds.min}
+                  max={bounds.max}
+                  unit="s"
+                  stepLabel={`time per page of ${name}`}
+                  disabled={locked}
+                  data-testid="playlist-editor-item-duration"
+                  onChange={(durationText) => {
+                    if (!locked) onChange({ durationText });
+                  }}
+                />
+              )}
+            </Field>
+            <p className="tx-playlist-editor-tile__pages">
+              <span className="tx-num" data-testid="playlist-editor-item-pages-summary">
+                {documentItemSummary(item, limits) ?? 'Pages not known yet'}
+              </span>
+              {item.media.pageCount !== null && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  icon={FileText}
+                  aria-label={`Pages of ${name}`}
+                  data-testid="playlist-editor-item-pages"
+                  onClick={() => {
+                    setPagesOpened((n) => n + 1);
+                    setPagesOpen(true);
+                  }}
+                >
+                  Pages
+                </Button>
+              )}
+            </p>
+            {item.media.pageCount !== null && pagesOpened > 0 && (
+              <DocumentPagesDialog
+                key={pagesOpened}
+                open={pagesOpen}
+                onClose={() => {
+                  setPagesOpen(false);
+                }}
+                documentId={item.media.id}
+                name={name}
+                pageCount={item.media.pageCount}
+                pageDurationMs={pageDurationMs(item.durationText, limits)}
+                exceptions={item.pageExceptions}
+                limits={limits}
+                readOnly={readOnly}
+                onApply={(pageExceptions) => {
+                  if (!locked) onChange({ pageExceptions });
+                }}
+              />
+            )}
+          </>
+        ) : media === null || media.kind === 'image' ? (
           <Field label="Seconds on screen" error={error} className="tx-playlist-editor-tile__field">
             {(control) => (
               <Stepper
@@ -178,13 +262,13 @@ export function SequenceTile({
           </div>
         )}
 
-        {item.source === 'media' && readOnly && (
+        {item.source !== 'app' && readOnly && (
           <div className="tx-playlist-editor-tile__fit">
             <span className="tx-playlist-editor-tile__label">Fit</span>
             <span className="tx-playlist-editor-tile__value">{fitLabel(item.fit)}</span>
           </div>
         )}
-        {item.source === 'media' && !readOnly && (
+        {item.source !== 'app' && !readOnly && (
           <div className="tx-playlist-editor-tile__fit">
             <span className="tx-playlist-editor-tile__label" aria-hidden="true">
               Fit
@@ -206,7 +290,7 @@ export function SequenceTile({
                 </Button>
               )}
             >
-              {FIT_CHOICES.map((choice) => (
+              {(item.source === 'document' ? DOCUMENT_FIT_CHOICES : FIT_CHOICES).map((choice) => (
                 <MenuItem
                   key={choice.id}
                   type="radio"

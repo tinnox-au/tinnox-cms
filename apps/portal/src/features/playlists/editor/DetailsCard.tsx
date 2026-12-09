@@ -2,7 +2,11 @@ import { ABSOLUTE, type PlaylistDto, type Transition } from '@tinnox/contracts';
 import type { RefObject } from 'react';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { guidanceText, PLAYLIST_SAVE_REPLACES } from '../../../lib/guidance.ts';
-import type { EditorDraft, EditorErrors } from '../../../lib/playlistEditor.ts';
+import {
+  shuffleHoldReason,
+  type EditorDraft,
+  type EditorErrors,
+} from '../../../lib/playlistEditor.ts';
 import {
   Card,
   CardHeader,
@@ -124,9 +128,13 @@ export function DetailsCard({
         </FieldGroup>
         <Switch
           label="Shuffle"
-          hint="Plays every item once per round, in a new order each round."
+          hint={
+            shuffleHoldReason(draft) ??
+            'Plays every item once per round, in a new order each round.'
+          }
           checked={draft.shuffle}
-          disabled={locked}
+          // Off while the playlist holds a document (CMS-17 section 6); one already on may go off.
+          disabled={locked || (shuffleHoldReason(draft) !== null && !draft.shuffle)}
           data-testid="playlist-editor-shuffle"
           onChange={(shuffle) => {
             onChange({ ...draft, shuffle });
