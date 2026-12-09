@@ -206,6 +206,17 @@ Read, not edited: `docs/linux-player-build-plan.md`, `docs/linux-player-update-d
 - CHECKs twin the contract: `duration_ms` 1 to 300 000, `zone` 0 to 3, `plays` 0 to 300 000 (the bound against the item's own duration is the server's, 2.2), the three enums.
 - Forced row-level security and the tenant policy on both.
 
+**As built** (step 2, `db/migrations/0021_play_records.sql`; its header gives the reasons). Eight things differ from the sketch above:
+
+- `play_record.end_reason` holds the record's `end`: `END` is a reserved word in SQL.
+- `play_batch.over_limit` (boolean) is new. A batch that arrived over the daily limit and one whose records were all invalid both store `records = 0`; 8.2 needs to tell them apart.
+- A record's key into its batch is `(batch, org_id, display_id)`, so a record cannot sit in a batch of another display.
+- `play_record.media_id` has no foreign key. A media item that was never published is deleted for good, and each such delete would have to search `play_record` for records that name it. The id is read from the manifest of a publication the record's own key pins to its display, and a published item keeps its row, so the key added nothing.
+- `play_batch` has a third index, `(display_id, registration_id)`, for 8.2's "has this screen's current player ever reported", and the daily-limit index carries `records` so the sum reads no table row.
+- `play_record.time_uncertain` (boolean) stores the "time uncertain" mark of 3.6 on the record. Step 3 computes it once at insert, as `isPlayTimeUncertain` defines it; it can never change, because no record or batch can be updated. The report then never joins `play_batch` for it.
+- `play_record_report_idx` is `(org_id, display_id, ended_at, id) INCLUDE (media_id, app_id, duration_ms, plays, obscured, clock, time_uncertain)`, so the summary is answered from the index alone. Measured by the review of step 4 on 2026-12-09 (40.2 million records, 100 screens, 93 days): the largest allowed request went from 14.7 s to 7.3 s with the stored mark alone; with the wider index, 100 screens for 7 days from 10.8 s to about 2 s and one screen for 93 days from 1.6 s to 0.12 s. The index is 4.7 GB per 40 million records against 2.6 GB, so the sizes of 5.3 are about a fifth higher.
+- The runtime role's `INSERT` is granted column by column, on every column but `id` and `received_at`: the database stamps the receive time. The purge is `sec.play_record_purge(older_than_seconds, max_batches)`, bounded by batches (at most 100 records each) and at least nine days; it returns `(batches, records)`.
+
 ### 5.2 Who writes
 
 - **`tinnox_app`**, on the device's own organisation handle, through `changeAsDevice` (`apps/api/src/auth/device.ts:75`), as the heartbeat does. Grants: `SELECT, INSERT` on both tables. **No `UPDATE` and no `DELETE`**: the application cannot edit or remove a record. That is part of what "logged" may claim.

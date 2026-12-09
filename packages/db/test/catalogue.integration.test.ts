@@ -1194,6 +1194,19 @@ describe('[B4] tenant tables', () => {
         'INSERT INTO emergency_delivery (emergency_id, display_id, org_id) VALUES ($1, $2, $3)',
         [emergencyId, org.displayId, org.orgId],
       );
+      const batch = await arrange.query<{ id: string }>(
+        `INSERT INTO play_batch
+           (org_id, display_id, registration_id, batch_id, sent_at, records, dropped, lost)
+         VALUES ($1, $2, $3, gen_random_uuid(), now(), 1, 0, 0) RETURNING id`,
+        [org.orgId, org.displayId, registrationId],
+      );
+      await arrange.query(
+        `INSERT INTO play_record
+           (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
+            duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
+         VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 10000, 1, 'completed', 'none', 'server', false, 'logged')`,
+        [org.orgId, org.displayId, batch.rows[0]?.id, org.publicationId, org.mediaId],
+      );
       await arrange.query('COMMIT');
     } catch (error) {
       await arrange.query('ROLLBACK');

@@ -139,9 +139,15 @@ describe('migration 0019 on a database that already holds organisations, members
 
   it('takes exactly the three unused privileges from tinnox_definer and leaves every other', async () => {
     for (const line of REVOKED) expect(before).toContain(line);
-    expect(await definerPrivileges(clients().migrator)).toEqual(
-      before.filter((line) => !REVOKED.includes(line)),
-    );
+    // The upgrade also applies the later files. 0021 gives the definer what sec.play_record_purge
+    // reads and removes, on two tables that did not exist at 0019
+    // (migration-0021.integration.test.ts holds those).
+    const grantedLater = ['play_batch: ', 'play_record: '];
+    expect(
+      (await definerPrivileges(clients().migrator)).filter(
+        (line) => !grantedLater.some((table) => line.startsWith(table)),
+      ),
+    ).toEqual(before.filter((line) => !REVOKED.includes(line)));
   });
 
   it('leaves the definer the eight other invite columns and UPDATE (status)', async () => {

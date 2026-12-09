@@ -590,6 +590,9 @@ describe('forced row-level security after migration 0005', () => {
         'emergency_message',
         'emergency_target',
         'emergency_delivery',
+        // 0021, applied with the rest.
+        'play_batch',
+        'play_record',
         'session',
         'site',
         'tag',

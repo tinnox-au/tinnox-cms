@@ -340,6 +340,11 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'status is NOT NULL and every other term is an IS NOT NULL test.',
   ),
 
+  'public.play_record.play_record_one_item': total(
+    'CHECK ((num_nonnulls(media_id, app_id) = 1))',
+    ['app_id', 'media_id'],
+    'num_nonnulls() is never NULL: a record with neither a media item nor an app, or with both, is refused.',
+  ),
   'public.player_registration.player_registration_revocation_pair': total(
     'CHECK (((revoked_at IS NULL) = (revoked_reason IS NULL)))',
     ['revoked_at', 'revoked_reason'],

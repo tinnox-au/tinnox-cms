@@ -195,6 +195,8 @@ describe('the chain from 0004 to the newest migration', () => {
       organization: 7,
       pairing_claim_failure: 0,
       pairing_session: 9,
+      play_batch: 2,
+      play_record: 2,
       player_channel: 1,
       player_registration: 2,
       player_release: 2,

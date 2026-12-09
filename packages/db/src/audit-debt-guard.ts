@@ -96,6 +96,10 @@ export const EXEMPT_TABLES: Readonly<Record<string, string>> = {
     'plan section 2.1 C and D3: the delivery state a heartbeat reports is telemetry; the desired publication is written by a publish, whose publication row is audited',
   emergency_delivery:
     "D3: the first time a display's heartbeat names an emergency message is telemetry, as the heartbeat is (docs/portal-v2/stage-c-emergency.md section 7); the trigger and the clear of the message are audited as emergency.trigger and emergency.clear",
+  play_batch:
+    'D3: play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md section 5.2); a batch row is the receipt of what a player sent, and the hourly purge only removes rows past their retention',
+  play_record:
+    "D3: play records are telemetry, as heartbeats are (docs/portal-v2/stage-c-playback-report.md sections 5.2 and 6.1): the player's own log of what it showed, kept in its own table and never an audit row; the hourly purge only removes rows past their retention",
   login_state:
     'D3: pre-sign-in login state grants nothing, and the outcome of the sign-in it belongs to is audited at the callback',
 };
@@ -125,6 +129,7 @@ export const EXEMPT_FUNCTIONS: Readonly<Record<string, string>> = {
     'D3: purge; drops the id token of ended sessions and deletes sessions ended over a day ago',
   'sec.pairing_purge': 'D3: purge; deletes pairing sessions past their retention',
   'sec.heartbeat_log_purge': 'D3: purge; deletes heartbeat history past its retention',
+  'sec.play_record_purge': 'D3: purge; deletes play batches and their records past their retention',
 };
 
 /** The shapes of write that EXEMPT_SHAPES can name; NOTE_FUNCTION has a branch for each. */
