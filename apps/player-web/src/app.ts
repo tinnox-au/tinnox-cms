@@ -4,6 +4,7 @@ import {
   manifestV2Facts,
   type PairingPollResponse,
   type PlayerError,
+  type PlayRecordObscured,
 } from '@tinnox/contracts';
 import { API_ORIGIN, IS_PRODUCTION_BUILD } from './config.ts';
 import { backoffDelay, type BackoffPolicy } from './core/backoff.ts';
@@ -21,6 +22,9 @@ import {
 } from './core/pairing-clock.ts';
 import { heartbeatStateFor, PlayerMachine, type PlayerPhase } from './core/machine.ts';
 import type { PlaybackEvent } from './core/playback.ts';
+import { MemoryPlayQueue } from './core/play-queue.ts';
+import { PlayRecorder } from './core/play-recorder.ts';
+import { PlaySender } from './core/play-sender.ts';
 import { PlaybackSession } from './core/session.ts';
 import { SyncLoop } from './core/sync.ts';
 import { coveringSlices } from './core/time-rules.ts';
@@ -98,6 +102,16 @@ interface Session {
    * page, starts without one (stage-c-emergency.md section 4, rule 5).
    */
   readonly emergency: EmergencyState;
+  /**
+   * Play records (CMS-16, stage-c-playback-report.md): the recorder of every zone, the queue in
+   * memory (decision E) and the sender. Dropped with the session: a revoke, a reset or a new
+   * pairing starts with none.
+   */
+  readonly plays: {
+    readonly recorder: PlayRecorder;
+    readonly queue: MemoryPlayQueue;
+    readonly sender: PlaySender;
+  };
   /** Tells the server this player gives up its credential. Best effort. */
   readonly release: () => Promise<boolean>;
   staging: StagingRecord | null;
@@ -131,6 +145,8 @@ function bytes(value: number): string {
  */
 export class PlayerApp {
   readonly #stage: HTMLElement;
+  /** The full-window information screens' root: a slate over the content when not hidden. */
+  readonly #screenRoot: HTMLElement;
   readonly #screens: Screens;
   readonly #emergencyLayer: EmergencyLayer;
   readonly #diagnostics: Diagnostics;
@@ -174,6 +190,7 @@ export class PlayerApp {
       this.#environment.monotonicClock,
     );
     this.#stage = stage;
+    this.#screenRoot = screenRoot;
     this.#screens = new Screens(screenRoot);
     this.#emergencyLayer = new EmergencyLayer(screenRoot);
     this.#diagnostics = new Diagnostics(
@@ -248,6 +265,10 @@ export class PlayerApp {
     // effort: the write may not land before the page goes (core/clock.ts, OFF-06).
     addEventListener('pagehide', () => {
       this.#saveClock(true);
+      // The open play records close and one last batch goes, best effort (section 3.5).
+      const plays = this.#session?.plays;
+      plays?.recorder.closeForUnload();
+      plays?.sender.sendOnUnload();
     });
 
     addEventListener('online', () => {
@@ -258,6 +279,7 @@ export class PlayerApp {
       this.#session?.heartbeat.notifyChange();
     });
     document.addEventListener('visibilitychange', () => {
+      this.#updateObscured();
       if (document.visibilityState === 'hidden') this.#saveClock(true);
       if (document.visibilityState === 'visible') {
         this.#session?.emergency.check();
@@ -581,6 +603,7 @@ export class PlayerApp {
         // Taking down is always right; drawing only for the session that is current.
         if (shown === null) layer.hide();
         else if (this.#session?.emergency === emergency) layer.show(shown.message);
+        this.#updateObscured();
         // Report what is drawn now, after the minimum gap (section 6).
         this.#session?.heartbeat.notifyChange();
       },
@@ -594,6 +617,38 @@ export class PlayerApp {
         })
         .catch(() => undefined);
     };
+
+    const playQueue = new MemoryPlayQueue({
+      monotonic: this.#environment.monotonicClock,
+      newId: () => crypto.randomUUID(),
+    });
+    const playSender = new PlaySender({
+      store: playQueue,
+      send: (batch, sendSignal, keepalive) => deviceApi.plays(batch, sendSignal, keepalive),
+      clock,
+      sleep,
+      random: Math.random,
+      signal,
+      onRevoked,
+      onDropped: (message) => {
+        // Local only, as a refused heartbeat is: not a fault of the screen's content.
+        console.warn(`player: ${message}`);
+      },
+    });
+    const playRecorder = new PlayRecorder({
+      monotonic: this.#environment.monotonicClock,
+      wallTime: () => ({ ms: this.#clock.now(), clock: this.#clock.status.source }),
+      setTimer: (run, ms) => {
+        const timer = setTimeout(run, ms);
+        return () => {
+          clearTimeout(timer);
+        };
+      },
+      onRecord: (record) => {
+        playQueue.push(record);
+        playSender.notify();
+      },
+    });
 
     const playback = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
@@ -610,6 +665,7 @@ export class PlayerApp {
       onZoneEvent: (_zone, event) => {
         if (event.type === 'item_failed') this.#report(event.error);
       },
+      plays: playRecorder,
     });
 
     const sync = new SyncLoop(
@@ -702,6 +758,7 @@ export class PlayerApp {
               this.#session?.emergency === emergency
             ) {
               layer.show(shown.message);
+              this.#updateObscured();
             }
           } catch (err) {
             console.error('player: the emergency message could not be applied', err);
@@ -735,21 +792,33 @@ export class PlayerApp {
       playback,
       stage,
       emergency,
+      plays: { recorder: playRecorder, queue: playQueue, sender: playSender },
       release: () => deviceApi.releaseRegistration(RELEASE_TIMEOUT_MS),
       staging: null,
       rendering: null,
       nothingDue: false,
     };
     this.#screens.slate(displayName, WAITING_TEXT);
+    this.#updateObscured();
     placeEmergency();
     playback.start();
     sync.start();
     heartbeat.start();
+    playSender.start();
   }
 
   #onPlaybackEvent(event: PlaybackEvent, displayName: string): void {
     const session = this.#session;
     if (session === null) return;
+    try {
+      this.#applyPlaybackEvent(session, event, displayName);
+    } finally {
+      // A slate went up or came down: what is over the other zones changed.
+      this.#updateObscured();
+    }
+  }
+
+  #applyPlaybackEvent(session: Session, event: PlaybackEvent, displayName: string): void {
     switch (event.type) {
       // shortcut: heartbeat v1 reports the main zone; a band can play while the screen reports idle. Heartbeat v2 with per-zone state if support needs it.
       case 'item_started': {
@@ -773,6 +842,9 @@ export class PlayerApp {
         }
         break;
       }
+      case 'item_ended':
+        // Play records only (the session tells the recorder); the item stays on screen.
+        break;
       case 'version_adopted':
         // Nothing to do yet: the old item stays visible until the new one can be shown.
         break;
@@ -798,6 +870,22 @@ export class PlayerApp {
         else this.#screens.slate(displayName, WAITING_TEXT);
         break;
     }
+  }
+
+  /**
+   * What is over the content now, for play records (section 2.3): a hidden page, then an
+   * emergency message drawn, then a slate. The diagnostics panel does not count: a person at the
+   * screen opens it, and it covers only a strip at the side.
+   */
+  #obscured(): PlayRecordObscured {
+    if (document.visibilityState === 'hidden') return 'hidden';
+    if (this.#emergencyLayer.shownId !== null) return 'emergency';
+    if (!this.#screenRoot.hidden) return 'slate';
+    return 'none';
+  }
+
+  #updateObscured(): void {
+    this.#session?.plays.recorder.setObscured(this.#obscured());
   }
 
   async #heartbeatSnapshot(): Promise<HeartbeatSnapshot | null> {
@@ -934,6 +1022,7 @@ export class PlayerApp {
       });
       const sync = session.sync.status;
       const hb = session.heartbeat.status;
+      const plays = session.plays.sender.status;
       const manifest = active?.manifest ?? null;
       const facts = manifest === null ? null : manifestV2Facts(manifest);
       const timeZone = facts?.timeZone ?? null;
@@ -1030,6 +1119,17 @@ export class PlayerApp {
           ],
           ['Heartbeat sequence', hb.lastSeq === null ? '—' : String(hb.lastSeq)],
           ['Heartbeat problem', hb.lastFailure ?? 'none'],
+          [
+            'Play records',
+            `${String(session.plays.queue.waiting)} waiting, ${String(session.plays.queue.lost)} lost (kept in memory only)`,
+          ],
+          ['Last play batch stored', plays.lastStoredAt ?? 'not yet'],
+          [
+            'Play records problem',
+            plays.routeMissing
+              ? 'the server has no play record route (HTTP 404); tried again every hour'
+              : (plays.lastProblem ?? 'none'),
+          ],
         ],
       });
       const shown = session.emergency.shown;

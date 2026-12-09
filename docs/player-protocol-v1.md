@@ -537,7 +537,7 @@ Added 6 December 2026 (CMS-67), within version 1: one route and no heartbeat fie
 
 ## 13. Play records
 
-Added 9 December 2026 (CMS-16, `docs/portal-v2/stage-c-playback-report.md`), within version 1: one route and no heartbeat field or version. Status: the schemas are in `packages/contracts/src/playback.ts` (build step 1). The route is not built yet (step 3), and no player sends records yet (player 0.7.0, step 5). The API with the route is deployed before a player that sends records is served or released.
+Added 9 December 2026 (CMS-16, `docs/portal-v2/stage-c-playback-report.md`), within version 1: one route and no heartbeat field or version. Status: the schemas are in `packages/contracts/src/playback.ts` (build step 1). The route is not built yet (step 3). `player-web/0.7.0` sends records (step 5, `apps/player-web/README.md`, "Play records"). The API with the route is deployed before a player that sends records is served or released; until then a 0.7.0 player keeps recording in memory and asks once an hour (or, if the browser sees the `404` as a network error for want of a CORS header, on its backoff of at most 5 minutes).
 
 ### `POST /player/plays`
 
@@ -566,5 +566,6 @@ Reply `200` (`PlayBatchResponseSchema`): `{ "stored": 98, "dropped": 2, "duplica
 | `429`, `5xx`, timeout, offline | Keeps the batch with the same `batchId`; retries with backoff and `Retry-After` |
 
 - The player sends when 50 records wait or the oldest has waited 60 s, and catches up after an outage at one batch every 5 s at most. Rate limit: 30 requests per minute per credential.
+- `player-web/0.7.0` also: drops a batch refused with any other `4xx` but `408` and `429`, as it does on `400`; retries `408`, `429`, `5xx`, a timeout, offline and a `200` that is not a `PlayBatchResponse` with the same `batchId`, from 5 s doubling to 5 minutes and never before a `Retry-After`; on `413` keeps the older half under a new `batchId` (the refused one was not stored) and puts the rest back; on `pagehide` sends one last batch with `keepalive`.
 - The server stamps its own receive time and keeps `sentAt`; it never rewrites `endedAt`. A row is marked "time uncertain" when `clock` is not `server`, or when `sentAt` and the receive time differ by more than 2 minutes (`isPlayTimeUncertain`).
 - Records are telemetry: no audit row. They are kept 93 days from their receive time (`LIMIT_PLAY_RECORD_RETENTION_DAYS`).

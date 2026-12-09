@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerFault } from './errors.ts';
 import { makeAppItem, makeAsset, makeManifestV5 } from './fakes.test-support.ts';
 import type { PlaybackEvent, ShownItem } from './playback.ts';
+import type { ZonePlayEvent } from './play-recorder.ts';
 import { PlaybackSession } from './session.ts';
 import { sleep } from './timing.ts';
 import type { ZonePresenter } from './zones.ts';
@@ -40,6 +41,7 @@ function world() {
   const slow = new Map<number, number>();
   const removed: number[] = [];
   const events: { zone: number; event: PlaybackEvent }[] = [];
+  const plays: { zone: number; event: ZonePlayEvent }[] = [];
   const abort = new AbortController();
   let active: Manifest | null = null;
   /** Reads of the active version still to fail (an IndexedDB error). */
@@ -79,9 +81,11 @@ function world() {
     signal: abort.signal,
     onEvent: (event) => events.push({ zone: 0, event }),
     onZoneEvent: (zone, event) => events.push({ zone, event }),
+    plays: { onZoneEvent: (zone, event) => plays.push({ zone, event }) },
   });
   return {
     session,
+    plays,
     shown,
     failing,
     slow,
@@ -315,5 +319,77 @@ describe('PlaybackSession.wake (LYX-02)', () => {
     expect(w.of(1)).toEqual([]);
     await vi.advanceTimersByTimeAsync(600);
     expect(w.of(1)).toEqual([band]);
+  });
+});
+
+describe('PlaybackSession: what play records are told (CMS-16)', () => {
+  let w: ReturnType<typeof world>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    w = world();
+  });
+  afterEach(() => {
+    w.abort.abort();
+    vi.useRealTimers();
+  });
+
+  it('gives each zone’s item its index in the publication, not in the zone’s view', async () => {
+    const manifest = makeManifestV5([
+      { rect: MAIN, items: [still(), still()] },
+      { rect: BAND, items: [still()] },
+    ]);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    const id = manifest.publicationId;
+    expect([...w.plays].sort((a, b) => a.zone - b.zone)).toEqual([
+      { zone: 0, event: { type: 'shown', publicationId: id, itemIndex: 0 } },
+      { zone: 1, event: { type: 'shown', publicationId: id, itemIndex: 2 } },
+    ]);
+  });
+
+  it('tells how an item’s time ended: completed at the end of its hold, cut by a wake', async () => {
+    const manifest = makeManifestV5([{ rect: MAIN, items: [makeAppItem(10_000), still()] }]);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(10_000);
+    w.activate(publication([MAIN]));
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.plays.map((p) => (p.event.type === 'ended' ? p.event.end : p.event.type))).toEqual([
+      'shown',
+      'completed',
+      'shown',
+      'cut',
+      'shown',
+    ]);
+  });
+
+  it('says a zone stopped when it is removed, and every zone when the session ends', async () => {
+    w.activate(publication(THREE));
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    w.activate(publication([MAIN, BAND]));
+    w.session.wake();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.plays.filter((p) => p.event.type === 'stopped').map((p) => p.zone)).toEqual([2]);
+    w.abort.abort();
+    expect(
+      w.plays
+        .filter((p) => p.event.type === 'stopped')
+        .map((p) => p.zone)
+        .sort(),
+    ).toEqual([0, 1, 2]);
+  });
+
+  it('tells a clear when a zone has nothing left to show', async () => {
+    const manifest = publication([MAIN, BAND]);
+    w.failing.add(itemId(manifest.assets[1]!));
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(w.plays).toContainEqual({ zone: 1, event: { type: 'cleared' } });
+    expect(w.plays.some((p) => p.zone === 1 && p.event.type === 'shown')).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import {
   type Manifest,
   type ManifestItem,
   type PlayerError,
+  type PlayRecordEnd,
   type Transition,
 } from '@tinnox/contracts';
 import { AbortedError, PlayerFault, toPlayerError } from './errors.ts';
@@ -169,8 +170,26 @@ export interface Presenter {
   clear(): void;
 }
 
+/**
+ * Why an item's own time ended (play records, CMS-16, stage-c-playback-report.md 2.1): its hold
+ * ran out or its video ended by itself (`completed`), it was taken off early by a wake or a
+ * schedule edge (`cut`), or its video broke or stalled (`failed`).
+ */
+export type ItemEnd = Exclude<PlayRecordEnd, 'running'>;
+
 export type PlaybackEvent =
   | { readonly type: 'item_started'; readonly publicationId: string; readonly index: number }
+  /**
+   * The item's own time ended (`ItemEnd`). It stays on screen until the next item is revealed
+   * (`item_started`) or the stage is cleared (`no_content`, `all_failed`); a stop of the loop
+   * (its signal) emits nothing.
+   */
+  | {
+      readonly type: 'item_ended';
+      readonly publicationId: string;
+      readonly index: number;
+      readonly end: ItemEnd;
+    }
   | { readonly type: 'version_adopted'; readonly publicationId: string }
   | { readonly type: 'item_failed'; readonly error: PlayerError }
   /**
@@ -342,17 +361,29 @@ export class PlaybackLoop {
       const asset = step.manifest.assets[step.index];
       const publicationId = step.manifest.publicationId;
       this.#inVideo = asset?.kind === 'video';
+      /** The item was revealed: a failure from here on is its video's, and ends its time. */
+      let revealed = false;
 
       try {
         if (asset === undefined)
           throw new PlayerFault('internal_error', 'playlist index out of range');
         const shown = await presenter.show(asset, step.manifest, signal, step.transition);
+        revealed = true;
         this.#deps.onEvent({ type: 'item_started', publicationId, index: step.index });
         awaySince = null;
-        await this.#hold(step, asset, shown, skipSlices);
+        const end = await this.#hold(step, asset, shown, skipSlices);
+        this.#deps.onEvent({ type: 'item_ended', publicationId, index: step.index, end });
         consecutiveFailures = 0;
       } catch (err) {
         if (err instanceof AbortedError || signal.aborted) return;
+        if (revealed) {
+          this.#deps.onEvent({
+            type: 'item_ended',
+            publicationId,
+            index: step.index,
+            end: 'failed',
+          });
+        }
         // The video is off screen: the pause or idle wait below is one a wake ends.
         this.#inVideo = false;
         this.#deps.onEvent({
@@ -426,7 +457,9 @@ export class PlaybackLoop {
   }
 
   /**
-   * Keeps the item on screen for its time. Throws a PlayerFault when a video breaks or stalls.
+   * Keeps the item on screen for its time and says how that time ended: `completed` when it ran
+   * out (a still's hold, or a video that ended by itself), `cut` when a wake or a schedule edge
+   * ended a still's hold early. Throws a PlayerFault when a video breaks or stalls.
    * `skipSlices` is the set the step was chosen with: with any other set a skipped event
    * playlist would look chosen, and every still of the default playlist would be cut at each minute.
    */
@@ -435,7 +468,7 @@ export class PlaybackLoop {
     asset: ManifestItem,
     shown: ShownItem,
     skipSlices: ReadonlySet<number>,
-  ): Promise<void> {
+  ): Promise<ItemEnd> {
     const { sleep, signal, clock } = this.#deps;
     if (shown.finished === null) {
       // A still image or an app has no timeline of its own, so a freshly activated version
@@ -444,6 +477,7 @@ export class PlaybackLoop {
       this.#wake = wake;
       // Woken while the item was being revealed: the reveal has finished, and the hold ends now.
       if (this.#woken) wake.abort();
+      let end: ItemEnd = 'completed';
       try {
         // With a schedule (v4) the hold sleeps in parts to the next wall-clock minute and ends
         // early when the item may no longer be shown: rules have minute granularity, so a
@@ -459,6 +493,7 @@ export class PlaybackLoop {
             scheduled &&
             !playableIndexes(step.manifest, clock.now(), skipSlices).includes(step.index)
           ) {
+            end = 'cut';
             break;
           }
           const part = scheduled ? Math.min(remaining, 60_000 - (clock.now() % 60_000)) : remaining;
@@ -469,10 +504,12 @@ export class PlaybackLoop {
         }
       } catch {
         if (signal.aborted) throw new AbortedError();
+        // Woken: a version was activated.
+        end = 'cut';
       } finally {
         this.#wake = null;
       }
-      return;
+      return end;
     }
     const timer = new AbortController();
     const watchdog = sleep(holdTimeMs(asset), AbortSignal.any([signal, timer.signal])).then(
@@ -489,6 +526,7 @@ export class PlaybackLoop {
           { assetId: isMediaItem(asset) ? asset.assetId : null },
         );
       }
+      return 'completed';
     } finally {
       timer.abort();
     }

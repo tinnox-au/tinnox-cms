@@ -6,8 +6,9 @@ import {
   type PlaybackTimings,
   type Presenter,
 } from './playback.ts';
+import type { ZonePlayEvent } from './play-recorder.ts';
 import type { Clock, Sleep } from './types.ts';
-import { ZoneSet, type ZonePresenter } from './zones.ts';
+import { viewOffset, ZoneSet, type ZonePresenter } from './zones.ts';
 
 export interface PlaybackSessionDeps {
   /** The active version from durable state; the main zone reads it at every item boundary. */
@@ -26,6 +27,31 @@ export interface PlaybackSessionDeps {
   /** What zone `zone` (1 or more) plays. */
   onZoneEvent(zone: number, event: PlaybackEvent): void;
   readonly timings?: PlaybackTimings;
+  /**
+   * Play records (CMS-16): what every zone reveals, ends and clears, with the item's index in the
+   * publication, and the stop of each zone's loop. Told before `onEvent` and `onZoneEvent`.
+   */
+  readonly plays?: { onZoneEvent(zone: number, event: ZonePlayEvent): void };
+}
+
+/** A loop's event as a play record sees it; null for the events it does not need. */
+function playEventOf(event: PlaybackEvent, loop: PlaybackLoop): ZonePlayEvent | null {
+  switch (event.type) {
+    case 'item_started': {
+      // The position is the step just revealed: a zone's loop counts in its own view.
+      const view = loop.position?.manifest;
+      const offset = view === undefined ? 0 : viewOffset(view);
+      return { type: 'shown', publicationId: event.publicationId, itemIndex: offset + event.index };
+    }
+    case 'item_ended':
+      return { type: 'ended', end: event.end };
+    case 'no_content':
+    case 'all_failed':
+      return { type: 'cleared' };
+    case 'version_adopted':
+    case 'item_failed':
+      return null;
+  }
 }
 
 /**
@@ -43,14 +69,29 @@ export class PlaybackSession {
   #zonesDue = false;
 
   constructor(deps: PlaybackSessionDeps) {
-    const { clock, sleep, random, signal } = deps;
+    const { clock, sleep, random, signal, plays } = deps;
     const timings = deps.timings ?? DEFAULT_PLAYBACK_TIMINGS;
+    const record = (zone: number, event: PlaybackEvent, loop: PlaybackLoop): void => {
+      const played = playEventOf(event, loop);
+      if (played !== null) plays?.onZoneEvent(zone, played);
+    };
+    const recordStop = (zone: number, loopSignal: AbortSignal): void => {
+      if (plays === undefined) return;
+      loopSignal.addEventListener(
+        'abort',
+        () => {
+          plays.onZoneEvent(zone, { type: 'stopped' });
+        },
+        { once: true },
+      );
+    };
     this.#presenter = deps.presenter;
     this.#loadActive = () => deps.loadActive();
     this.#zones = new ZoneSet({
       createPresenter: (zone) => deps.createPresenter(zone),
-      createLoop: (zone, presenter, loadActive, zoneSignal) =>
-        new PlaybackLoop(
+      createLoop: (zone, presenter, loadActive, zoneSignal) => {
+        recordStop(zone, zoneSignal);
+        const loop: PlaybackLoop = new PlaybackLoop(
           {
             loadActive,
             presenter,
@@ -59,15 +100,19 @@ export class PlaybackSession {
             random,
             signal: zoneSignal,
             onEvent: (event) => {
+              record(zone, event, loop);
               deps.onZoneEvent(zone, event);
             },
           },
           timings,
-        ),
+        );
+        return loop;
+      },
       signal,
     });
     const zones = this.#zones;
-    this.#main = new PlaybackLoop(
+    recordStop(0, signal);
+    const main: PlaybackLoop = new PlaybackLoop(
       {
         loadActive: async () => {
           // Taken before the read: a wake during it is for the next read, which sees its version.
@@ -93,11 +138,13 @@ export class PlaybackSession {
         random,
         signal,
         onEvent: (event) => {
+          record(0, event, main);
           deps.onEvent(event);
         },
       },
       timings,
     );
+    this.#main = main;
   }
 
   /** Starts the main loop; it starts the zones of each publication it adopts. */

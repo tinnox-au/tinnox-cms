@@ -448,6 +448,66 @@ describe('PlaybackLoop', () => {
     expect(started()).toEqual([0, 0, 0, 0]);
   });
 
+  describe('item_ended (play records, CMS-16)', () => {
+    const ends = (): string[] =>
+      events.flatMap((e) =>
+        e.type === 'item_started'
+          ? [`start ${String(e.index)}`]
+          : e.type === 'item_ended'
+            ? [`${e.end} ${String(e.index)}`]
+            : [],
+      );
+
+    it('says completed when a still’s hold runs out, before the next item starts', async () => {
+      active = await manifestOf({ durationMs: 3_000 }, { durationMs: 5_000 });
+      loop(stage()).start();
+      await vi.advanceTimersByTimeAsync(8_000);
+      expect(ends()).toEqual(['start 0', 'completed 0', 'start 1', 'completed 1', 'start 0']);
+    });
+
+    it('says completed when a video ends by itself', async () => {
+      active = await manifestOf({ kind: 'video', durationMs: 10_000 }, { durationMs: 1_000 });
+      loop(stage(4_000)).start();
+      await vi.advanceTimersByTimeAsync(4_000);
+      expect(ends()).toEqual(['start 0', 'completed 0', 'start 1']);
+    });
+
+    it('says failed when a video breaks or stalls, and nothing for an item never shown', async () => {
+      active = await manifestOf(
+        { kind: 'video', durationMs: 10_000 },
+        { kind: 'video', durationMs: 10_000 },
+        { durationMs: 1_000 },
+      );
+      const s = stage();
+      s.behaviour.set(active.assets[0]!.assetId, 'video_errors');
+      s.behaviour.set(active.assets[1]!.assetId, 'video_stalls');
+      s.behaviour.set(active.assets[2]!.assetId, 'fail_to_show');
+      loop(s).start();
+      await vi.advanceTimersByTimeAsync(500 + 500 + 17_500);
+      expect(ends()).toEqual(['start 0', 'failed 0', 'start 1', 'failed 1']);
+    });
+
+    it('says cut when a wake ends a still’s hold early', async () => {
+      active = await manifestOf({ durationMs: 60_000 });
+      const l = loop(stage());
+      l.start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      active = await manifestOf({ durationMs: 60_000 });
+      l.wake();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(ends()).toEqual(['start 0', 'cut 0', 'start 0']);
+    });
+
+    it('says nothing when the loop is stopped', async () => {
+      active = await manifestOf({ durationMs: 60_000 });
+      loop(stage()).start();
+      await vi.advanceTimersByTimeAsync(1_000);
+      abort.abort();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(ends()).toEqual(['start 0']);
+    });
+  });
+
   it('advances a video when it ends, not when the manifest duration elapses', async () => {
     active = await manifestOf({ kind: 'video', durationMs: 10_000 }, { durationMs: 1_000 });
     const s = stage(4_000);
