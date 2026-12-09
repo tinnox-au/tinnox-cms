@@ -29,7 +29,7 @@
     "player-release": "tsx scripts/player-release/main.ts",
     "build": "npm run build --workspaces --if-present && npm run build:device -w @tinnox/player-web",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p scripts/tsconfig.json && tsc -p tsconfig.json",
-    "lint": "node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . --max-warnings=0",
+    "lint": "node --max-old-space-size=6144 node_modules/eslint/bin/eslint.js . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run --project unit --project process",
