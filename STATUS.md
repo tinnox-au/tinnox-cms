@@ -45,7 +45,6 @@ None.
 | Id | Card | Agreed | PR | Since |
 |---|---|---|---|---|
 | CMS-45 | Poteto step 37: add End-to-end to the ruleset on main once 20 nightly runs pass at first attempt, each job under 30 min (D14) | Michael 29 Nov | - | 29 Nov |
-| CMS-68 | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | Michael 6 Dec | - | 6 Dec |
 
 ## In progress
 
@@ -55,6 +54,7 @@ None.
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
 | CMS-16 | Playback report (stage C): what each screen played and when, from player reports | Michael 8 Dec | - | 8 Dec |
+| CMS-68 | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | Michael 6 Dec | - | 9 Dec |
 
 ## In review
 
