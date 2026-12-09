@@ -366,7 +366,7 @@ Not simulated: power, the card, systemd, the Pi's speed.
 | The image's Node on the Pi (24.23 since CMS-73, 13.1): `node:crypto` as above, `fs.statfs`, `fetch` with `Range` and `redirect: 'manual'`, `Intl` with time zones | Run in part on Node 23.10 on macOS when this was written; since 8 December 2026 the supervisor's tests, the fake file host's `Range` and redirects included, run on Node 24.23 on arm64 Linux (the player image workflow), and every image build runs the factory release on it. Not on a Pi |
 | The supervisor builds to plain JavaScript with no outside import | **Unverified** |
 | The API's pointer answer carries a `Date` that no cache rewrote | The route sends Node's own `Date`, no `Age` and `no-store` (`apps/api/test/player-update.integration.test.ts`, "answers with the headers the device takes its trusted time from, also with no Origin header (14.3)"). Behind a CDN or load balancer: **unverified** |
-| A static host serves `Range`; a cloud key service offers Ed25519 | **Unverified** for any host or service named in U1 and U4 |
+| A static host serves `Range`; a cloud key service offers Ed25519 | The test file host serves `Range` (206 checked, CMS-69). AWS KMS offers plain Ed25519 in all Regions by its announcement of 7 November 2025, for a message of at most 4096 bytes (section 16.2); **unverified** in Sydney until the first signing run |
 | Step 14 gives the device its environment, time zone and update settings | **Unverified**; not built. The API origin is written into the bundle, so each environment needs its own release |
 | The old page keeps playing while its `/local/` calls fail for some seconds | It did not: an item that could not be read counted as failed, and a short playlist went `faulted` (cleared screen, `error` heartbeat, 30 s before a retry). Playback now keeps the item on screen while the supervisor is away (`PlaybackTimings.storeAwayMs`, 60 s); `device-update.process.test.ts` shows it on a laptop. The time on the Pi is **unverified** |
 | 100 s is enough for a healthy trial on the Pi, and the black time is under 30 s | Holds on the bench Pi 5 (piece 13, 7 December 2026, test image with the pilot's keys and the test file host): two healthy trials confirmed in 43 s; the browser was stopped and the new page read its first media 2.1 s later (journal times; it reported `playing` at its next 10 s mark) |
@@ -658,3 +658,51 @@ Nothing ran on a Raspberry Pi. So, unverified until `infra/player-image/pi-check
 
 Two reviewers that built none of it read the change before it was frozen into any image (`docs/reviews/2026-12-08-cms-63-fetcher/`, with the outcome of every finding). Fixed: one write of several requests on one connection took every place of the fetcher for as long as its process ran; each address of a dual-stack host was given 250 ms; a `101` from a host was never answered; the build guard judged the fetcher's unit by a list of refused settings, so a path bound over its program passed, and looked for its group by name only; the query was too short for a signed address and no conditional header was passed on; the supervisor could not tell a missing fetcher from a host that refused; a release staged in the moment a decision ended still waited for the next check; and the built fetcher had never relayed a request on the image's Node. Left for the owner: RES-120 as now worded, a second file host name in the image as a reserve, and the image's certificate store. Recorded here from the same round: a file base with a path holds releases to that path, so a bare origin is the better file base; an address that is both malformed and for another host is refused as a `request`, which the trial reads as no answer, so such a release is deferred each night rather than marked bad.
 
+
+## 16. The production release key in AWS KMS (board card CMS-68)
+
+Written on 9 December 2026 on `main` at `92e9d3e`. U1 took a key service before the first site nobody visits, and DEC-39 named it: AWS KMS in Sydney, plain Ed25519. This section is what was built for it; nothing of it has been created in AWS or run against KMS.
+
+### 16.1 What signs what
+
+| Environment | Release key | Signed by | Where (U1, U6) |
+|---|---|---|---|
+| Test (`app.test.tinnox-one.com.au`) | A key file | A person, by hand: `sign --key-file` | Michael's machine, as before (U6: test only) |
+| Production | An Ed25519 key in AWS KMS that never leaves it (`ECC_NIST_EDWARDS25519`) | The job of `.github/workflows/player-release.yml`, after the owner approves it: `sign --kms-key` | KMS in `ap-southeast-2`, through the role of `infra/aws/release-signing.yml` |
+
+The roots are unchanged (U2, board card CMS-64): they sign key sets only and never sit in KMS or a workflow. The production key reaches devices as any release key does, as a record of a key set the roots sign, limited to the product, the production environment and a range of sequences (section 3.3).
+
+### 16.2 The algorithm and its one limit
+
+KMS signs an `ECC_NIST_EDWARDS25519` key with `ED25519_SHA_512` over a `RAW` message, which is plain Ed25519, the one algorithm the frozen launcher accepts (3.3). Its other Ed25519 algorithm, `ED25519_PH_SHA_512` over a `DIGEST`, is Ed25519ph, a different signature the launcher would refuse; the key's policy allows neither it nor a `DIGEST` message, and the tool never asks for it. AWS's `Sign` reference (read 9 December 2026) gives the message a maximum of **4096 bytes** and requires `RAW` with `ED25519_SHA_512`; its announcement of 7 November 2025 says Ed25519 keys are offered in all Regions, which covers Sydney, though no page names Sydney itself. Whether the signature KMS returns is plain RFC 8032 Ed25519 is not stated on the `Sign` page; the tool checks every signature it gets with the key's public half before it writes it, so a different signature is refused, not shipped.
+
+The signed message is the kind's prefix (25 bytes) and line 2 of `release.json`, so **a release's manifest must stay under 4071 bytes**. Release 4 on the test file host lists six files in 1100 bytes, and each file adds about 120 bytes, so about 30 files fit. The device format allows 256 KiB and 200 files (3.2); the bound is the key service's, and the device's limits stay as they are. `build` refuses a manifest past the bound for every environment, since a test release is the same tree, so a bundle that grows too many files fails the image workflow's check before anything is signed. Should the bundle need more files, the remedies are fewer, larger files (the device build is a handful of files today), not Ed25519ph, which would need a new launcher and so a visit to every device.
+
+### 16.3 The release tool
+
+- `sign <tree> --roots … --keyset … --kms-key <ARN>` (also `TINNOX_RELEASE_KMS_KEY`). The key is named by the ARN of the key or of its alias in `ap-southeast-2`; a bare id, a bare alias and any other Region are refused before KMS is asked. The tool reads the key's public half (`GetPublicKey`) and refuses a key that is not an `ECC_NIST_EDWARDS25519` key for `SIGN_VERIFY` with `ED25519_SHA_512`, or whose key is in another account than the alias. It then asks KMS to sign the message, refuses an answer from another key or algorithm or of another length, and checks the signature with the public key it read. Everything a key file's signature goes through then follows unchanged: the key may not be a root, and the release must verify under the key set devices hold (`scripts/player-release/sign.ts`). Key files and KMS keys can sign one release together (a rotation), at most four, never the same key twice.
+- `kms-key --kms-key <ARN>` prints the key's public half and key id for the key set's spec, and signs nothing.
+- The tool calls the AWS CLI (version 2), not an SDK, so nothing is added to the lockfile; it uses whatever credentials the CLI finds. It prints only the error code of a failed call, never the CLI's message, because the workflow's log is public and the message names the account and the role (`scripts/player-release/kms.ts`).
+
+### 16.4 The key, the role and the job
+
+`infra/aws/release-signing.yml`, one stack in Sydney, creates:
+
+- **The key**, kept by the stack on replacement or deletion (the key set names its public half), with a 30-day wait before any deletion. KMS never rotates an asymmetric key; rotating the release key is a new key in a new key set (3.3).
+- **The key's policy.** The account administers it, as every KMS key needs. `kms:Sign` is denied to every principal but the signing role, which no IAM permission overrides; the role may sign only with `ED25519_SHA_512` over `RAW`, and read the public key. To sign otherwise an administrator must first change the key's policy, which CloudTrail records (`PutKeyPolicy`); the account's trail (`account.yml`) also records every `Sign`.
+- **The role**, taken through GitHub's OpenID Connect by a job of this repository that names the deployment environment `player-release-signing`, the subject compared whole. It holds no policy of its own, so a session of it can do nothing but sign with this key; a session lasts 15 minutes.
+
+The job (`.github/workflows/player-release.yml`) is started by hand on `main`, and refuses a commit that is not `main`'s newest. It names the environment, which allows `main` only and has the owner as required reviewer whom administrators may not bypass, so nothing of it runs before the owner approves. It builds the release before it takes the role, reads the key set devices hold from the file host, takes the role, signs, and keeps the signed tree as an artifact for 7 days. It has no write permission and publishes nothing: a person publishes the tree with their own AWS session (`infra/aws/README.md`, the release file host, step 4). Those controls on the environment live in GitHub's settings, outside git, as for the image release (CMS-48).
+
+### 16.5 Tests
+
+| What | Where |
+|---|---|
+| A release signed through KMS is byte for byte the one a key file of the same key signs, and a device's `verifyRelease` and tree check pass it; the calls the tool makes (Sydney, the key the alias names, `RAW`, `ED25519_SHA_512`); the key references refused before KMS is asked; a key of another spec, use, algorithm or account; an answer from another key, of another length or algorithm, or a signature that does not verify; a message over 4096 bytes not sent; the same key twice; only the error code printed; `sign --kms-key`, `TINNOX_RELEASE_KMS_KEY`, a KMS key the key set does not name or that is a root, `kms-key` (control B19.10) | `scripts/player-release/kms.test.ts`, against a stand-in for the AWS CLI that answers as KMS does |
+| A manifest past the bound refused at build, its directory removed | `scripts/player-release/build.test.ts` |
+
+### 16.6 Not shown, and for the owner
+
+Nothing here has run against AWS. Unverified until the first signing run: that Sydney creates an `ECC_NIST_EDWARDS25519` key; that KMS's signature is plain Ed25519 (the tool refuses it if not); the key's policy and the role's trust as AWS evaluates them (the deny on every other principal, the conditions on the algorithm and message type); the job on GitHub's runner with the AWS CLI it has. No linter or AWS validation has read the template; it was parsed as YAML only.
+
+For the owner, in this order (`infra/aws/README.md`, the production release key): create the environment `player-release-signing` with its protections; create the stack; set the environment's four variables; print the key's public half with `kms-key` and make a key set that names it for production only (with the roots, offline); then the first signing run. The account's administrators can change the key's policy and then sign (RES-121, open); the test key stays a file (U6).

@@ -271,6 +271,14 @@
       "proof": "test"
     },
     {
+      "id": "B19.10",
+      "title": "Linux device releases: a production release is signed only through the release key in AWS KMS in Sydney, as plain Ed25519 over the raw message, and no signature is written that does not verify with that key's public half",
+      "threats": [
+        "T18"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B20",
       "title": "Emergency messages: Admin and Owner only, the organisation's own screens, an hourly limit, every attempt audited",
       "threats": [
@@ -2663,6 +2671,23 @@
       ],
       "reviewBy": "2027-03-08",
       "round": "2026-12-08-cms-63-fetcher"
+    },
+    {
+      "findings": [
+        "RES-121"
+      ],
+      "reason": "The production release key of board card CMS-68 (docs/linux-player-update-design.md 16.4, infra/aws/release-signing.yml) denies kms:Sign to every principal but the signing role, which only a job naming the GitHub environment player-release-signing can take. The account still administers the key, as every KMS key needs, so an administrator of the AWS account (or a role given kms:PutKeyPolicy) can rewrite the key's policy and then sign any release within the key's range of sequences; CloudTrail records both calls, but nothing alerts on them. The role's trust proves the repository and the environment only: the environment's branch rule and its reviewer are GitHub settings, outside git, and a repository administrator can change them. Nothing of the key, its policy, the role or the workflow has been created or run against AWS.",
+      "owner": "Michael",
+      "acceptedBy": "open: left open by the build of board card CMS-68 on 2026-12-09 (docs/linux-player-update-design.md 16.6), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
+      "acceptedOn": "2026-12-09",
+      "source": "infra/aws/README.md:341",
+      "controls": [
+        "B19.10"
+      ],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-09"
     }
   ]
 }

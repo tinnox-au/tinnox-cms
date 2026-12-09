@@ -31,6 +31,7 @@ import {
   RELEASE_KIND,
   readManifest,
   readUnsignedRelease,
+  signedMessage,
   SUPERVISOR_ENTRY,
   type ReleaseFile,
 } from '@tinnox/player-supervisor/update/release';
@@ -42,6 +43,7 @@ import {
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import { bodyOf, encodeSignedFile, sha256Hex, ToolError, writeNewFile } from './common.ts';
+import { KMS_MESSAGE_MAX_BYTES } from './kms.ts';
 import { checkLimits, checkSupervisorImports, IMAGE_NODE, listReleaseFiles } from './tree.ts';
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -338,6 +340,15 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
     const body = bodyOf(releaseManifest(input, files));
     const parsed = readManifest(JSON.parse(body.toString('utf8')));
     if (!parsed.ok) throw new ToolError(`the manifest breaks the format (${parsed.reason})`);
+    // The production key is in AWS KMS, which signs at most this much as plain Ed25519 (kms.ts).
+    // A test release is the same tree, so the bound holds for every release, and the image
+    // build's check finds a manifest that grew too long before any release is signed.
+    const message = signedMessage(RELEASE_KIND, body).length;
+    if (message > KMS_MESSAGE_MAX_BYTES) {
+      throw new ToolError(
+        `the manifest makes a signed message of ${message} bytes; the release key in AWS KMS signs at most ${KMS_MESSAGE_MAX_BYTES} (${files.length} files: fewer, or shorter paths)`,
+      );
+    }
     const releaseFile = encodeSignedFile(RELEASE_KIND, body, []);
     const read = readUnsignedRelease(releaseFile);
     if (!read.ok) throw new ToolError(`release.json does not read back (${read.reason})`);

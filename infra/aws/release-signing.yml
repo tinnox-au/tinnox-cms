@@ -1,0 +1,150 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  TINNOX CMS, the production release key of the Linux device player (DEC-39 U1, U6; board card
+  CMS-68): an Ed25519 key in AWS KMS that never leaves it, and the role the signing job of the
+  workflow player-release.yml takes through OpenID Connect, the only principal that may sign
+  with it. One stack, in Sydney. See infra/aws/README.md and
+  docs/linux-player-update-design.md section 16.
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label: { default: GitHub }
+        Parameters: [GitHubProviderArn, GitHubSubjectPrefix, GitHubEnvironment]
+
+Parameters:
+  GitHubProviderArn:
+    Type: String
+    AllowedPattern: '^arn:aws:iam::[0-9]{12}:oidc-provider/token\.actions\.githubusercontent\.com$'
+    Description: >-
+      The account's identity provider for GitHub Actions, which delivery.yml created (an account
+      holds one). Read it in IAM, Identity providers.
+  GitHubSubjectPrefix:
+    Type: String
+    Default: repo:tinnox-au@294503549/tinnox-cms@1444166513
+    AllowedPattern: '^repo:[A-Za-z0-9_.-]+@[0-9]+/[A-Za-z0-9_.-]+@[0-9]+$'
+    Description: >-
+      Start of the subject in the repository's tokens, with the organisation and repository ids
+      that never change, as in delivery.yml.
+  GitHubEnvironment:
+    Type: String
+    Default: player-release-signing
+    AllowedPattern: '^[A-Za-z0-9_-]{1,64}$'
+    Description: >-
+      The GitHub deployment environment whose jobs may take the role. Create it first, limited
+      to the main branch, with the owner as required reviewer whom administrators may not
+      bypass (infra/aws/README.md, the release key).
+
+Rules:
+  SydneyOnly:
+    Assertions:
+      - Assert: !Equals [!Ref 'AWS::Region', ap-southeast-2]
+        AssertDescription: >-
+          The release key is in Sydney (DEC-39): the release tool refuses a key in any other
+          Region, and the data stays in Australia (DEC-13).
+
+Resources:
+  # Only a job of this repository that names the deployment environment gets the role: the
+  # subject is compared whole, with no wildcard. The subject proves the repository and the
+  # environment, nothing else: which branch and which people may use the environment is set
+  # in GitHub (main only, the owner's approval), and must be in place before this stack
+  # exists, because GitHub creates a missing environment, unprotected, for the first job that
+  # names it. No workflow triggered by pull_request_target may name it.
+  #
+  # The role holds no policy: the key's own policy below lets it read the public key and sign,
+  # and nothing else in the account. So a session of it can do nothing but sign releases.
+  SigningRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: !Sub 'TINNOX CMS - GitHub Actions, signs Linux player releases, environment ${GitHubEnvironment}'
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHubProviderArn
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub '${GitHubSubjectPrefix}:environment:${GitHubEnvironment}'
+
+  # ECC_NIST_EDWARDS25519 with ED25519_SHA_512 over a RAW message is plain Ed25519, the only
+  # algorithm the frozen launcher accepts (design 3.3). An asymmetric key is never rotated by
+  # KMS: rotating the release key is a new key, named in a new key set the roots sign (design
+  # 3.3). A replacement or a deletion of this resource would lose the key whose public half
+  # the key set names, so the stack keeps it either way, and a deletion waits 30 days. A
+  # first creation that fails removes it (RetainExceptOnCreate): no key set names it yet.
+  ReleaseKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: RetainExceptOnCreate
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: TINNOX CMS - production release key of the Linux device player (Ed25519)
+      KeySpec: ECC_NIST_EDWARDS25519
+      KeyUsage: SIGN_VERIFY
+      MultiRegion: false
+      Enabled: true
+      PendingWindowInDays: 30
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          # The account administers the key, as every KMS key needs: without it a mistake in
+          # this policy would leave a key nobody can manage. Signing is taken back from
+          # everyone but the role by the Deny below, which no IAM permission overrides; to
+          # sign otherwise, an administrator must change this policy first, which CloudTrail
+          # records (PutKeyPolicy).
+          - Sid: TheAccountAdministers
+            Effect: Allow
+            Principal:
+              AWS: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:root'
+            Action: kms:*
+            Resource: '*'
+          - Sid: NobodyButTheSigningRoleSigns
+            Effect: Deny
+            Principal: '*'
+            Action: kms:Sign
+            Resource: '*'
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !GetAtt SigningRole.Arn
+          # Plain Ed25519 over the raw message only: never the pre-hashed Ed25519ph, a
+          # different signature the device refuses.
+          - Sid: TheSigningRoleSignsPlainEd25519
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt SigningRole.Arn
+            Action: kms:Sign
+            Resource: '*'
+            Condition:
+              StringEquals:
+                kms:SigningAlgorithm: ED25519_SHA_512
+                kms:MessageType: RAW
+          - Sid: TheSigningRoleReadsThePublicKey
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt SigningRole.Arn
+            Action: kms:GetPublicKey
+            Resource: '*'
+
+  ReleaseKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/tinnox-player-release-production
+      TargetKeyId: !Ref ReleaseKey
+
+Outputs:
+  ReleaseKeyArn:
+    Description: >-
+      The key's ARN: the variable PLAYER_RELEASE_KMS_KEY of the deployment environment, and what
+      `npm run player-release -- sign --kms-key` takes.
+    Value: !GetAtt ReleaseKey.Arn
+  ReleaseKeyAliasArn:
+    Description: The alias's ARN, which the release tool also takes.
+    Value: !Sub 'arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:${ReleaseKeyAlias}'
+  SigningRoleArn:
+    Description: >-
+      The role for aws-actions/configure-aws-credentials in the signing job: the variable
+      PLAYER_RELEASE_SIGNING_ROLE of the deployment environment.
+    Value: !GetAtt SigningRole.Arn

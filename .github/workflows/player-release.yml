@@ -1,0 +1,129 @@
+# Builds a Linux player release from main and signs it with the production release key, which
+# never leaves AWS KMS (DEC-39 U1, U6; docs/linux-player-update-design.md section 16; board card
+# CMS-68). It is the one job the key's signing role trusts (infra/aws/release-signing.yml).
+#
+# - Run by hand only (Actions > Player release > Run workflow), on main. The job names the
+#   deployment environment player-release-signing, which allows main only and has the owner as
+#   required reviewer whom administrators may not bypass, so nothing of it runs before the owner
+#   approves. The role trusts a token whose subject names that environment, nothing else.
+# - It publishes nothing and holds no write permission: the signed tree is kept as an artifact
+#   for 7 days, and a person publishes it with their own AWS session (infra/aws/README.md, the
+#   release file host, step 4). Release files are public, so the artifact holds nothing secret.
+# - The test site's releases are not signed here: its key is a file (U6), signed by hand.
+# - The inputs reach the commands as environment variables, never written into a script, and the
+#   release tool refuses anything but a whole number.
+name: Player release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sequence:
+        description: The release's sequence, above every release published for production
+        required: true
+        type: string
+      min-sequence:
+        description: The oldest release devices may still go back to (--min-sequence)
+        required: true
+        type: string
+      keyset-version:
+        description: The key set devices hold, as the file host publishes it (keyset-<n>)
+        required: true
+        type: string
+
+permissions: {}
+
+# One signing at a time, never cancelled: a signature half made is nothing to lose, but two
+# runs for one sequence would build two trees.
+concurrency:
+  group: player-release
+  cancel-in-progress: false
+
+jobs:
+  sign:
+    name: Build and sign the release (production key, AWS KMS)
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    environment: player-release-signing
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SEQUENCE: ${{ inputs.sequence }}
+      MIN_SEQUENCE: ${{ inputs.min-sequence }}
+      KEYSET_VERSION: ${{ inputs.keyset-version }}
+      # The production API's origin and file host, as the production image holds them.
+      API_ORIGIN: ${{ vars.PLAYER_RELEASE_API_ORIGIN }}
+      FILE_HOST: ${{ vars.PLAYER_RELEASE_FILE_HOST }}
+      # Outputs of the stack tinnox-cms-production-release-signing.
+      KMS_KEY: ${{ vars.PLAYER_RELEASE_KMS_KEY }}
+      SIGNING_ROLE: ${{ vars.PLAYER_RELEASE_SIGNING_ROLE }}
+    steps:
+      - name: Check the settings and the inputs
+        run: |
+          missing=0
+          for name in API_ORIGIN FILE_HOST KMS_KEY SIGNING_ROLE; do
+            if [ -z "${!name}" ]; then
+              echo "::error::the variable for $name is not set in the deployment environment player-release-signing"
+              missing=1
+            fi
+          done
+          for name in SEQUENCE MIN_SEQUENCE KEYSET_VERSION; do
+            if ! printf '%s\n' "${!name}" | grep -Eqx '[0-9]{1,15}'; then
+              echo "::error::$name must be a whole number"
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      # The whole history and origin/main, to refuse a commit that is no longer main's head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Refuse a commit that is not main's newest
+        run: test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          # No cache restored from other runs into the job that signs a release.
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # Built before the role is taken: the build runs the repository's toolchain, and holds
+      # no credential while it does.
+      - name: Build the release
+        run: |
+          npm run player-release -- build --origin "$API_ORIGIN" --file-host "$FILE_HOST" \
+            --sequence "$SEQUENCE" --min-sequence "$MIN_SEQUENCE" \
+            --version "${GITHUB_SHA::12}" --out "$RUNNER_TEMP/release/$SEQUENCE"
+
+      # The key set devices hold, from the file host they read it from. The release tool checks
+      # it under the image's roots before it trusts it.
+      - name: Read the key set devices hold
+        run: |
+          curl --fail --silent --show-error --proto '=https' --max-time 60 \
+            --output "$RUNNER_TEMP/keyset" "${FILE_HOST%/}/player-device-linux/keyset-$KEYSET_VERSION"
+
+      - name: Take the signing role
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          role-to-assume: ${{ vars.PLAYER_RELEASE_SIGNING_ROLE }}
+          aws-region: ap-southeast-2
+          role-session-name: player-release-${{ github.run_id }}-${{ github.run_attempt }}
+          role-duration-seconds: 900
+
+      - name: Sign with the key in AWS KMS
+        run: |
+          npm run player-release -- sign "$RUNNER_TEMP/release/$SEQUENCE" \
+            --roots infra/player-image/trust/roots.json --keyset "$RUNNER_TEMP/keyset" \
+            --kms-key "$KMS_KEY"
+
+      - name: Keep the signed release
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: player-release-${{ inputs.sequence }}
+          path: |
+            ${{ runner.temp }}/release/
+          retention-days: 7
+          if-no-files-found: error

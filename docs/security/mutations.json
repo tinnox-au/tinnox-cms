@@ -3329,6 +3329,82 @@
       ],
       "failedOn": "2026-12-07",
       "digest": "1e036bcd22531a04e4994c8955891f0cea0933762b4251847d6f8d26b3be2599"
+    },
+    {
+      "id": "kms-signature-unchecked",
+      "change": "The release tool writes the signature KMS answers with without checking it with the key's public half",
+      "edits": [
+        {
+          "file": "scripts/player-release/common.ts",
+          "find": "    if (sig.length !== 64 || !verify(null, message, signer.publicKey, sig)) {",
+          "replace": "    if (sig.length !== 64 && !verify(null, message, signer.publicKey, sig)) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/kms.test.ts",
+          "title": "[B19.10] a release key in AWS KMS"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "b102f108d1914e6f18ae44248f3292130d5c39c70ee1b4cf082ed24add2947c7"
+    },
+    {
+      "id": "kms-prehashed-ed25519",
+      "change": "The release tool asks KMS to sign a digest, Ed25519ph, which the frozen launcher refuses",
+      "edits": [
+        {
+          "file": "scripts/player-release/kms.ts",
+          "find": "        '--message-type',\n        'RAW',",
+          "replace": "        '--message-type',\n        'DIGEST',"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/kms.test.ts",
+          "title": "[B19.10] a release key in AWS KMS"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "5f7b9e08afea29f10e24753f823caed5adf0a2ca3da91eb5646534b4e27c2737"
+    },
+    {
+      "id": "kms-key-any-region",
+      "change": "The release tool takes a key in any Region, not only Sydney",
+      "edits": [
+        {
+          "file": "scripts/player-release/kms.ts",
+          "find": "  /^arn:aws:kms:ap-southeast-2:[0-9]{12}:(?:key",
+          "replace": "  /^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:(?:key"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/kms.test.ts",
+          "title": "[B19.10] a release key in AWS KMS"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "315d8b1fae29cd5aacb4c546b2a730ece7533f546ee53165e261c403c32d2c8a"
+    },
+    {
+      "id": "kms-key-not-in-key-set",
+      "change": "A release signed through KMS is written without being checked against the key set devices hold",
+      "edits": [
+        {
+          "file": "scripts/player-release/sign.ts",
+          "find": "  if (input.trust !== undefined) checkTrust(bytes, manifest, input.keys, input.trust);",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/player-release/kms.test.ts",
+          "title": "[B19.10] sign --kms-key"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "40b5bc805d23447b02e41346dcc46f93726dbb9280792837753ff86cbf2391ca"
     }
   ]
 }

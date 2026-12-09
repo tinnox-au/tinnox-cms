@@ -149,7 +149,7 @@ describe('the release tool', () => {
     const refused = await cli(['sign', built.dir]);
     expect(refused).toEqual({
       code: 1,
-      text: 'player-release: no key: give --key-file, set TINNOX_RELEASE_KEY_FILE, or say --unsigned',
+      text: 'player-release: no key: give --key-file or --kms-key, set TINNOX_RELEASE_KEY_FILE or TINNOX_RELEASE_KMS_KEY, or say --unsigned',
     });
     expect((await cli(['sign', built.dir, '--unsigned', '--roots', 'roots.json'])).text).toBe(
       'player-release: --unsigned takes no --roots or --keyset',
