@@ -8,7 +8,7 @@ import {
 } from '@tinnox/contracts';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { isAbort, isApiRequestError } from '../../api/client.ts';
+import { ApiRequestError, isAbort, isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { matchesSearch } from '../../lib/listView.ts';
@@ -25,7 +25,10 @@ import {
   PLAYBACK_OBSCURED_TEXT,
   PLAYBACK_PERIODS,
   PLAYBACK_PERIOD_LABELS,
+  PLAYBACK_BUSY_RETRIES,
   PLAYBACK_PICKER_TEXT,
+  PLAYBACK_SETTLE_MS,
+  playbackBusyWaitMs,
   PLAYBACK_TIME_UNCERTAIN,
   PLAYBACK_TOO_LARGE_TITLES,
   formatCount,
@@ -52,6 +55,7 @@ import {
   screensProblem,
   type PlaybackFilter,
   type PlaybackPeriod,
+  type PlaybackRequest,
 } from '../../lib/playbackReport.ts';
 import { Page } from '../../shell/Page.tsx';
 import {
@@ -165,6 +169,41 @@ class ReportLoadError extends Error {
     this.key = key;
     this.failure = failure;
   }
+}
+
+/** The request a load is for, with its key; null request when the filter is refused. */
+interface Settled {
+  readonly key: string;
+  readonly request: PlaybackRequest | null;
+}
+
+/** The key of the answer before any request was settled: never a filter's key. */
+const NOT_ASKED = '\u0000not-asked';
+
+/** Waits `ms`, or rejects as an aborted request as soon as `signal` aborts. */
+function waitUnlessAborted(ms: number, signal: AbortSignal): Promise<void> {
+  const aborted = () =>
+    new ApiRequestError({
+      status: 0,
+      code: 'aborted',
+      message: 'The request was cancelled.',
+      fromApi: false,
+    });
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(aborted());
+      return;
+    }
+    const onAbort = () => {
+      window.clearTimeout(timer);
+      reject(aborted());
+    };
+    const timer = window.setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 type GroupChoice = PlaybackFilter['groupBy'];
@@ -324,28 +363,58 @@ export function PlaybackReportPage() {
     keyNow.current = key;
   });
 
+  // The request the report is loaded for: the filter's, once it has stayed the same for
+  // PLAYBACK_SETTLE_MS (at once on the first load), so a burst of changes sends one request. Held
+  // by its key, so a new object for the same filter (the screen count arriving) sends nothing.
+  // "All screens" waits for the screen count, which may refuse it (more than 100 screens).
+  const [settled, setSettled] = useState<Settled | null>(null);
+  const countPending = filter.screenIds.length === 0 && screensRead.status === 'loading';
+  useEffect(() => {
+    if (countPending || (settled !== null && settled.key === key)) return undefined;
+    // A timer even for the first load: StrictMode's trial mount clears it, so it sends nothing.
+    const timer = window.setTimeout(
+      () => {
+        setSettled({ key, request });
+      },
+      settled === null ? 0 : PLAYBACK_SETTLE_MS,
+    );
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [countPending, key, request, settled]);
+
   const load = useCallback(
     async (signal: AbortSignal): Promise<Loaded> => {
-      if (request === null) return { key: '', report: null };
-      const asked = playbackRequestKey(request);
-      try {
-        const report = await api.getPlaybackReport(
-          {
-            from: request.from,
-            to: request.to,
-            displayIds: request.displayIds,
-            groupBy: request.groupBy,
-          },
-          signal,
-        );
-        return { key: asked, report };
-      } catch (error) {
-        // An abort stays an abort, so useLoad drops it.
-        if (isAbort(error)) throw error;
-        throw new ReportLoadError(asked, error);
+      if (settled === null) return { key: NOT_ASKED, report: null };
+      const asked = settled.request;
+      if (asked === null) return { key: '', report: null };
+      // A busy answer (both of the member's report slots taken) is waited out a few times
+      // before it is shown; the page stays in its loading state meanwhile. A change of filter
+      // aborts the signal, which drops the wait and the retry with it.
+      for (let retries = 0; ; retries += 1) {
+        try {
+          const report = await api.getPlaybackReport(
+            {
+              from: asked.from,
+              to: asked.to,
+              displayIds: asked.displayIds,
+              groupBy: asked.groupBy,
+            },
+            signal,
+          );
+          return { key: settled.key, report };
+        } catch (error) {
+          // An abort stays an abort, so useLoad drops it.
+          if (isAbort(error)) throw error;
+          const wait = playbackBusyWaitMs(error);
+          if (wait === null || retries >= PLAYBACK_BUSY_RETRIES) {
+            throw new ReportLoadError(settled.key, error);
+          }
+          await waitUnlessAborted(wait, signal);
+        }
       }
     },
-    [request],
+    [settled],
   );
   const { state, reload } = useLoad(load);
   const [query, setQuery] = useState('');

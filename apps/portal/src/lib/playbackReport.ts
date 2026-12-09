@@ -26,6 +26,7 @@ import {
   type PlaybackSummaryRow,
   PLAYBACK_UNKNOWN_ITEM_NAME,
 } from '@tinnox/contracts';
+import { isApiRequestError } from '../api/client.ts';
 
 // ---------------------------------------------------------------------------------------------
 // The words of the page (section 8)
@@ -508,4 +509,41 @@ export function screensChosenLabel(
     return only === undefined ? '1 screen' : screenLabel(only);
   }
   return `${String(screenIds.length)} screens`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Requests: settled before sending, and a busy answer waited out
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * How long the filter must stay the same before the report is asked for. The API runs at most
+ * two report requests per member and route at once, and keeps running one the browser aborted
+ * until its statement ends, so a burst of clicks or typed dates must cost one request.
+ */
+export const PLAYBACK_SETTLE_MS = 400;
+/** How often a load answered "a report is still being made" is sent again by itself. */
+export const PLAYBACK_BUSY_RETRIES = 3;
+/** The longest wait taken at the server's word; a longer `Retry-After` is not a busy answer. */
+export const PLAYBACK_BUSY_MAX_WAIT_MS = 5_000;
+/**
+ * The API's answer when the member's two report slots are taken (`reportBusy` in
+ * `apps/api/src/routes/reports.ts`, `Retry-After: 2`). It shares `429 rate_limited` with the
+ * per-minute limit and the global one, which say "Too many requests…" and give the rest of their
+ * window as `Retry-After`; only this message tells the busy answer apart, so it is matched
+ * exactly, together with a short `Retry-After`.
+ */
+export const PLAYBACK_BUSY_MESSAGE = 'A report is still being made. Try again in a moment.';
+
+/**
+ * The wait before sending a load again after `error`, when it is the busy answer with a short
+ * `Retry-After` (at least a second); null for anything else, which is shown at once.
+ */
+export function playbackBusyWaitMs(error: unknown): number | null {
+  if (!isApiRequestError(error) || error.status !== 429 || error.code !== 'rate_limited') {
+    return null;
+  }
+  if (!error.fromApi || error.message !== PLAYBACK_BUSY_MESSAGE) return null;
+  const asked = error.retryAfterMs;
+  if (asked === null || asked > PLAYBACK_BUSY_MAX_WAIT_MS) return null;
+  return Math.max(1_000, asked);
 }
