@@ -18,3 +18,13 @@ regexes = [
   '''^1lvNUY5euGjV1gYrwcm1KO\+b6qdvuxbvqjywQ2nfVIk=$''',
   '''^CrV3w2TZEiM2dX6aNSe/1qWGN2mKVptcZsLX3movQf4=$''',
 ]
+
+# The name of AWS KMS's Ed25519 key spec, not a value of any key (scripts/player-release/kms.ts,
+# infra/aws/release-signing.yml; board card CMS-68). The default rule generic-api-key matches it
+# after the word KeySpec.
+[[allowlists]]
+description = "the AWS KMS key spec name for Ed25519"
+regexTarget = "secret"
+regexes = [
+  '''^ECC_NIST_EDWARDS25519$''',
+]

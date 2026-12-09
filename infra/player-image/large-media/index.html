@@ -6,15 +6,16 @@
   <script>
     // check-large-media.sh's page, served by the image's own supervisor as its bundle. It does
     // with one large file what the device player does with a video (README.md 17.6):
-    //   1. the control of the card's count: reads it whole as a blob, which Chromium keeps in its
-    //      profile, and reports its size and SHA-256. The player no longer does this;
+    //   1. says it is ready, once Chromium has loaded it (the script then looks at where the
+    //      profile is);
     //   2. downloads it to the supervisor in parts as it arrives, with no blob, as
     //      DeviceAssetStore.receive does (apps/player-web/src/platform/device-asset-store.ts);
     //   3. plays it PLAYS times from the supervisor's media address in a new <video> element each
     //      time, as the renderer does (apps/player-web/src/ui/presenter.ts), to the end;
+    //   then, for the record, says which of the files of BLOBS it can read whole as a blob, as the
+    //      player did with every asset until 7 December 2026 (CMS-59, CMS-62);
     //   4. once the script has filled the card to just above the supervisor's reserve: downloads
-    //      a second file in parts, which must be stored; says whether the same file reads as a
-    //      blob there (it did not, 7 December 2026); and asks to store more than the reserve
+    //      a second file in parts, which must be stored, and asks to store more than the reserve
     //      leaves, which the supervisor must refuse.
     // Each step waits for the script (a file it adds to the bundle), which measures the writes to
     // the card between them. A line to the console is a line of the report.
@@ -22,6 +23,14 @@
     // The size of a part the player sends (DEVICE_PART_BYTES).
     const PART = 4 * 1024 * 1024;
     const STORE = '5c0f6a11-9d57-4a36-8a9e-2d1e4c7b3a03_7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2a02';
+    // The files of the blob record and their sizes in MiB; the script cuts the smaller ones from
+    // large.bin.
+    const BLOBS = [
+      ['blob-1.bin', 1],
+      ['blob-4.bin', 4],
+      ['blob-16.bin', 16],
+      ['large.bin', 64],
+    ];
     const say = (line) => console.log('CHECK-LARGE-MEDIA ' + line);
     const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const told = async (name) => {
@@ -34,8 +43,6 @@
         await pause(500);
       }
     };
-    const hexOf = (buffer) =>
-      Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
     const partsPath = (hex) => '/local/assets/stores/' + STORE + '/' + hex + '/parts';
     const sendPart = (hex, total, offset, part) =>
       fetch(partsPath(hex) + '?bytes=' + total + '&offset=' + offset, {
@@ -127,16 +134,9 @@
         video.load();
       });
     (async () => {
-      let step = 'read';
+      let step = 'start';
       try {
-        let blob = await (await fetch('/large.bin')).blob();
-        say(
-          'read ' +
-            blob.size +
-            ' ' +
-            hexOf(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())),
-        );
-        blob = null;
+        say('ready');
 
         step = 'store';
         await told('go-store.txt');
@@ -154,19 +154,30 @@
         }
         say('played ' + PLAYS + ' ' + Math.round(seconds));
 
+        // For the record, not for the verdict: whether Chromium holds each file whole as a blob
+        // read from a response, its last byte read back, with its profile where kiosk-browser put it.
+        step = 'blobs';
+        await told('go-blobs.txt');
+        const held = [];
+        for (const [name, mib] of BLOBS) {
+          try {
+            const blob = await (await fetch('/' + name, { cache: 'no-store' })).blob();
+            await blob.slice(-1).arrayBuffer();
+            held.push(
+              mib +
+                ' MiB ' +
+                (blob.size === mib * 1024 * 1024 ? 'held' : 'short, ' + blob.size + ' bytes'),
+            );
+          } catch (e) {
+            held.push(mib + ' MiB refused (' + e.name + ': ' + e.message + ')');
+          }
+        }
+        say('blobs ' + held.join(', '));
+
         step = 'full';
         await told('go-full.txt');
         const second = await download('second.bin');
         say('full-stored ' + second.parts + ' ' + second.hex);
-        // For the record, not for the verdict: whether Chromium holds the same file as a blob
-        // with this little space left.
-        let held = 'held';
-        try {
-          await (await fetch('/second.bin', { cache: 'no-store' })).blob();
-        } catch (e) {
-          held = 'refused ' + e.name + ': ' + e.message;
-        }
-        say('full-blob ' + held);
         // More than the reserve leaves: the first part must be refused, whatever its bytes.
         const size = Number(
           (await fetch('/second.bin', { method: 'HEAD' })).headers.get('content-length'),

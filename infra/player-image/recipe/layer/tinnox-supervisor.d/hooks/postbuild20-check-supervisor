@@ -494,23 +494,44 @@ localnet=$(grep -rlsE '^[[:space:]]*-?net[./]ipv4[./]conf[./][^=]*route_localnet
 [[ -z $localnet ]] || fail "something sets route_localnet: ${localnet//$fs/}"
 
 # The kiosk opens the supervisor's page, on the same port (finding B-6), waits for its health check
-# and gives Chromium a profile and a capped cache on /data, emptied at each start (README.md 17.5).
+# and gives Chromium a profile, a capped cache and its settings in the session's runtime directory
+# in RAM, emptied at each start, or on /data when that directory is not a RAM file system of its
+# own with 128 MiB free (CMS-77, README.md 17.5).
 grep -qx 'TINNOX_PLAYER_URL=http://127.0.0.1:7421/' "$fs/data/tinnox/player.conf" ||
    fail "the kiosk's address is not http://127.0.0.1:7421/"
 browser=$fs/usr/libexec/tinnox/kiosk-browser
 [[ -x $fs/usr/bin/wget ]] || fail "no /usr/bin/wget for kiosk-browser's health check"
 # shellcheck disable=SC2016,SC1003 # the lines as kiosk-browser has them
-for line in '  profile=/data/kiosk/chromium' '  cache=/data/kiosk/chromium-cache' \
-   '  rm -rf -- "$profile" "$cache" || log 4 "could not empty $profile or $cache; Chromium starts with what is left"' \
-   '  until health && sleep 1 && health; do' '  deadline=$(($(uptime_s) + 60))' '      "http://127.0.0.1:$port/local/health"' \
+for line in '  until health && sleep 1 && health; do' '  deadline=$(($(uptime_s) + 60))' '      "http://127.0.0.1:$port/local/health"' \
+   '  rm -rf -- "$XDG_RUNTIME_DIR/chromium" "$XDG_RUNTIME_DIR/chromium-cache" "$XDG_RUNTIME_DIR/config" \' \
+   '    /data/kiosk/chromium /data/kiosk/chromium-cache ||' \
+   '  where=$(findmnt -bnr -o TARGET,FSTYPE,AVAIL -T "$XDG_RUNTIME_DIR" 2> /dev/null || true)' \
+   '  free=${where##* }' "  case \$free in '' | *[!0-9]*) free=0 ;; esac" \
+   '  if [ "${where% *}" = "$XDG_RUNTIME_DIR tmpfs" ] && [ "$free" -ge 134217728 ]; then' \
+   '    export XDG_CONFIG_HOME' '  --user-data-dir="$profile" \' \
    '  ${cache:+"--disk-cache-dir=$cache" --disk-cache-size=33554432} \'; do
    grep -qxF -- "$line" "$browser" || fail "kiosk-browser lacks the line: $line"
 done
-# Not in RAM (CMS-62): in the session's runtime directory Chromium on the Pi could not load a 58 MB
-# video from the supervisor. No profile, cache or XDG_CONFIG_HOME under XDG_RUNTIME_DIR, or /run or
-# /tmp (both RAM file systems on the image), in any form.
-ram=$(grep -nE '^[^#]*(profile|cache|XDG_CONFIG_HOME|user-data-dir|disk-cache-dir)[^#]*(XDG_RUNTIME_DIR|/run/|/tmp/|/dev/shm)' "$browser" || true)
-[[ -z $ram ]] || fail "kiosk-browser puts Chromium's profile or cache in RAM: $ram"
+# Every line that sets where the profile, the cache, the settings or another of Chromium's or
+# Mesa's directories go is one of the reviewed ones, in order: the top level's for an https address
+# and the not-set-up page, the RAM branch's three, and the fallback's two. A changed, added or
+# removed line fails. Which branch runs is decided on the device; check-large-media.sh runs both.
+want=$(
+   cat << 'EOF'
+profile=/data/kiosk/chromium
+cache=''
+    profile=$XDG_RUNTIME_DIR/chromium
+    cache=$XDG_RUNTIME_DIR/chromium-cache
+    XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config
+    profile=/data/kiosk/chromium
+    cache=/data/kiosk/chromium-cache
+EOF
+)
+have=$(grep -E '^[[:space:]]*(export[[:space:]]+)?(profile|cache|HOME|XDG_(CONFIG|CACHE|DATA|STATE)_HOME|MESA_[A-Z_]*)=' "$browser" || true)
+[[ $have == "$want" ]] || fail "kiosk-browser's profile, cache or settings lines are not the reviewed ones: $(printf '%s' "$have" | tr '\n' ';')"
+# Chromium is given one profile and one cache directory, on the two reviewed lines above.
+[[ $(grep -cE '^[^#]*(user-data-dir|disk-cache-dir)' "$browser") == 2 ]] ||
+   fail "kiosk-browser names Chromium's profile or cache directory on more lines than the two reviewed ones"
 
 # The address allowlist is held whole by the base check (postbuild10-check-variant).
 

@@ -35,6 +35,8 @@ npm run player-release -- keyset --spec ~/tinnox-keys/keyset-1.json --roots infr
 
 Commit `roots.json` and `keyset.json`, never a `.pem`. `release-1.pem` signs releases (`sign`), where signing happens (U1); `pilot-root.pem` signs only key sets, a few times in the product's life, and stays offline. The sequences 1 to 999999 bound what a leaked release key can sign; the next key's range starts above it.
 
+`release-1.pem` is the test site's key (U6). Production releases are signed by a key that never leaves AWS KMS (`docs/linux-player-update-design.md` section 16, `infra/aws/README.md`, the production release key): print its public half with `npm run player-release -- kms-key --kms-key <its ARN>`, and name it in a key set with the production API's origin as its only environment and a range above every other key's.
+
 ## The roots of the hardware keys (U2)
 
 Three roots, any two needed: `roots` with three `--root <ROOT>` (no `--development-root`) and `--threshold 2`, and a key set signed by two of them. Field images are then built without the switch, which the build refuses once the roots list no development root. The release tool signs with key files only (`--root-key-file`); signing with a key that never leaves a hardware token is not built yet.

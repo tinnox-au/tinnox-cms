@@ -1,8 +1,9 @@
 # AWS infrastructure for a deployed environment
 
-Six CloudFormation templates, in Sydney (ap-southeast-2): four that create what stage 0
+Seven CloudFormation templates, in Sydney (ap-southeast-2): four that create what stage 0
 of `docs/deployment-plan-2026-11-24.md` runs on, `account.yml` for the account as a
-whole, and `release-files.yml`, the file host of the Linux device player's updates. They
+whole, `release-files.yml`, the file host of the Linux device player's updates, and
+`release-signing.yml`, the key that signs that player's production releases. They
 create infrastructure only. They start no container, hold no secret and run no
 migration: `bootstrap.sh` and a release do that (section 4).
 
@@ -59,6 +60,7 @@ Spend limits ended with activation. A budget warning by e-mail takes their place
 | `delivery.yml` | `tinnox-cms-delivery` | Four image repositories, the GitHub identity provider, the deploy role | under US$1 |
 | `account.yml` | `tinnox-account` | For the whole account, not the CMS alone: a CloudTrail trail of management events from every Region into its own bucket (kept a year), and a monthly budget that e-mails a warning | cents |
 | `release-files.yml` | `tinnox-cms-test-release-files` | The Linux device player's file host (DEC-39, U4): a private, versioned bucket and a CloudFront distribution on `player-releases.test.tinnox-one.com.au`, with a function that refuses a listing | cents |
+| `release-signing.yml` | `tinnox-cms-production-release-signing` | The Linux device player's production release key (DEC-39, U1, U6; CMS-68): an Ed25519 key in KMS that never leaves it, and the role the signing workflow takes, the only principal that may sign with it. Created on 9 December 2026 | about US$1 |
 
 The costs are estimates from the prices of 24 November 2026: server US$15.50 (t4g.small),
 disks US$4.40, public address US$3.65, key US$1, snapshots and logs about US$1; database
@@ -284,6 +286,91 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
    `TINNOX_FILE_HOST` of a bench image build, and the variable `PLAYER_IMAGE_FILE_HOST` of
    the GitHub deployment environment `player-image-release`, which a tag's image build
    reads (`infra/player-image/README.md` 19.1).
+
+### The production release key (`release-signing.yml`)
+
+Written on 9 December 2026 (board card CMS-68). **Created the same day** from CloudShell as
+`tinnox-cms-production-release-signing`, from the template of pull request 133, with no role
+attached to the stack, and termination protection on (what it showed is below the steps).
+The GitHub environment `player-release-signing` was created the same day with `gh api`, as
+step 1 says (main only; the owner as required reviewer, who may approve his own run;
+administrators may not bypass), with its two variables of step 3. Not done yet: the
+repository's two variables of step 3 (production has no API origin or file host yet), the
+production key set (step 4) and the first signing run (step 5). The production releases of
+the Linux device player are signed with an Ed25519 key that never leaves KMS
+(`docs/linux-player-update-design.md` section 16), by the job of
+`.github/workflows/player-release.yml` and nothing else. The test site's release key stays
+a key file (U6). The roots that sign key sets are not here (U2, CMS-64). The key costs about
+US$1 a month, like the secrets key; a few `Sign` calls per release cost fractions of a cent
+(not read from a price list on the day: confirm in the KMS pricing page).
+
+1. **The GitHub environment, first.** In the repository's settings, Environments, create
+   `player-release-signing`: deployment branches `main` only, the owner as required
+   reviewer, and "Allow administrators to bypass" off (as `player-image-release`, CMS-48).
+   It must exist with these before the stack: GitHub creates a missing environment,
+   unprotected, for the first job that names it, and the role trusts whatever job names it.
+2. **The stack, in Sydney**, from CloudShell as in step 0 of this section, as
+   `tinnox-cms-production-release-signing`. It creates a role, so `--capabilities
+   CAPABILITY_IAM`. `GitHubProviderArn` is the identity provider `delivery.yml` created (IAM,
+   Identity providers; an account holds one):
+
+   ```bash
+   aws cloudformation create-stack --stack-name tinnox-cms-production-release-signing --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-release-signing.yml --capabilities CAPABILITY_IAM --tags Key=project,Value=tinnox-cms Key=environment,Value=production --parameters ParameterKey=GitHubProviderArn,ParameterValue=arn:aws:iam::…:oidc-provider/token.actions.githubusercontent.com
+   ```
+
+   If the creation fails with `MalformedPolicyDocumentException` naming the role, KMS did not
+   see the new role yet: the rollback removes what was made, and creating the stack again
+   usually passes. Created without `--disable-rollback`, like the file host: if Sydney refuses the key spec
+   `ECC_NIST_EDWARDS25519`, the stack's events say so and the rollback removes what it made
+   (the key is kept only once a creation has succeeded, `RetainExceptOnCreate`). Then
+   turn on termination protection and read the outputs `ReleaseKeyArn`,
+   `ReleaseKeyAliasArn` and `SigningRoleArn`.
+3. **The variables.** Of the environment `player-release-signing`:
+   `PLAYER_RELEASE_KMS_KEY` (`ReleaseKeyArn`) and `PLAYER_RELEASE_SIGNING_ROLE`
+   (`SigningRoleArn`). Of the repository, because the build job names no environment:
+   `PLAYER_RELEASE_API_ORIGIN` (the production API's origin) and `PLAYER_RELEASE_FILE_HOST`
+   (the production file host, a stack of `release-files.yml` for production, not created
+   either). None is a secret.
+4. **The key set.** From the checkout, with an AWS session that may read the key (an
+   administrator of the account): `npm run player-release -- kms-key --kms-key
+   <ReleaseKeyAliasArn>` prints the public key and key id. Put that public key in a key
+   set's spec with the production API's origin as its only environment, a range of
+   sequences that starts above every other key's, and sign the set with the roots, offline
+   (`infra/player-image/trust/README.md`). Publish the set to the production file host.
+5. **The first signing run.** Actions, Player release, Run workflow on `main`, with the
+   sequence, the oldest sequence devices may go back to, and the key set's version. The
+   run refuses a commit whose code has not passed CI, builds with no credential, then waits
+   for your approval at the environment; approve it, and it signs through KMS and keeps the
+   signed tree as the artifact `player-release-signed` for 7 days. Publish it as step 4 of the file host
+   above. The run is the first time anything here meets AWS: a refusal of the tool prints
+   the AWS error code only.
+
+**Seen on 9 December 2026**, from CloudShell as the account's administrator, after the
+stack completed: the stack's `RoleARN` is empty and termination protection is on; the key
+is `ECC_NIST_EDWARDS25519` for `SIGN_VERIFY` with `ED25519_SHA_512` (and
+`ED25519_PH_SHA_512`, which the key's policy allows nobody), so Sydney offers it; its key
+id is `5c8ef53280076e70`, the same by the CLI and by the device's `keyIdOf`; and
+`aws kms sign` with `ED25519_SHA_512` over a `RAW` message, as that administrator, was
+refused with `AccessDeniedException`, so the key's Deny holds for an administrator who has
+not changed the policy. Not seen yet: a signature by the role, which needs the GitHub
+environment and a run of the workflow.
+
+What holds, and what does not:
+
+- `kms:Sign` is denied to every principal but the role by the key's own policy, and the
+  role may sign only plain Ed25519 over the raw message. The account's administrators keep
+  the key's administration, as every KMS key needs, so an administrator can change the
+  key's policy, or the role's trust, and then sign, and can disable the key or schedule its
+  deletion: CloudTrail records each, and nothing alerts on any (RES-121, accepted by Michael on 9
+  December 2026).
+- The role trusts a GitHub subject that proves the repository and the environment, not the
+  branch or the event; the environment's branch rule and reviewer, set in GitHub, do the
+  rest. AWS cannot tell which workflow file asked, so no other workflow may name the
+  environment or the role (`scripts/player-release/workflow.test.ts`).
+- The stack keeps the key when the stack is deleted or the key replaced, because the key
+  set names its public half: a lost key means a new key set signed by the roots before
+  another release can install. To retire it for good, schedule its deletion in the KMS
+  console (30 days) once no device's key set needs a release it signs.
 
 ## 4. Before the first release, and what a release does
 
@@ -540,6 +627,8 @@ What stays behind on purpose, and keeps costing until removed by hand:
   stack;
 - for the delivery stack: every image repository must be emptied before it can be deleted
   (four once the stack is updated: `api`, `web`, `media-worker`, `release`);
+- for the production release key: the KMS key (US$1 a month) and its alias, until its
+  deletion is scheduled in the KMS console;
 - for the release file host: the bucket, with every version of every file. Deleting the
   stack removes the distribution, so every device whose releases name the host name can
   no longer update or repair until the name answers again. Remove the CNAME of the host

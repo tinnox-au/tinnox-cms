@@ -38,7 +38,8 @@ export const DEFAULT_LOG_DIR_NAME = 'log';
 
 /**
  * The free space the media files leave on the data partition unless the configuration names
- * another amount: room for the state file, the persistent log and the browser profile.
+ * another amount: room for the state file, the persistent log and, on a device whose browser
+ * profile could not go to RAM (infra/player-image/README.md 17.5), that profile.
  */
 export const DEFAULT_MEDIA_RESERVE_BYTES = 1024 * 1024 * 1024;
 
