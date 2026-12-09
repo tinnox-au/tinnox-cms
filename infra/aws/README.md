@@ -60,7 +60,7 @@ Spend limits ended with activation. A budget warning by e-mail takes their place
 | `delivery.yml` | `tinnox-cms-delivery` | Four image repositories, the GitHub identity provider, the deploy role | under US$1 |
 | `account.yml` | `tinnox-account` | For the whole account, not the CMS alone: a CloudTrail trail of management events from every Region into its own bucket (kept a year), and a monthly budget that e-mails a warning | cents |
 | `release-files.yml` | `tinnox-cms-test-release-files` | The Linux device player's file host (DEC-39, U4): a private, versioned bucket and a CloudFront distribution on `player-releases.test.tinnox-one.com.au`, with a function that refuses a listing | cents |
-| `release-signing.yml` | `tinnox-cms-production-release-signing` | The Linux device player's production release key (DEC-39, U1, U6; CMS-68): an Ed25519 key in KMS that never leaves it, and the role the signing workflow takes, the only principal that may sign with it. Not created yet | about US$1 |
+| `release-signing.yml` | `tinnox-cms-production-release-signing` | The Linux device player's production release key (DEC-39, U1, U6; CMS-68): an Ed25519 key in KMS that never leaves it, and the role the signing workflow takes, the only principal that may sign with it. Created on 9 December 2026 | about US$1 |
 
 The costs are estimates from the prices of 24 November 2026: server US$15.50 (t4g.small),
 disks US$4.40, public address US$3.65, key US$1, snapshots and logs about US$1; database
@@ -289,7 +289,10 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
 
 ### The production release key (`release-signing.yml`)
 
-Written on 9 December 2026 (board card CMS-68); **not created**. The production releases of
+Written on 9 December 2026 (board card CMS-68). **Created the same day** from CloudShell as
+`tinnox-cms-production-release-signing`, from the template of pull request 133, with no role
+attached to the stack, and termination protection on (what it showed is below the steps).
+The GitHub environment, its variables and the production key set do not exist yet. The production releases of
 the Linux device player are signed with an Ed25519 key that never leaves KMS
 (`docs/linux-player-update-design.md` section 16), by the job of
 `.github/workflows/player-release.yml` and nothing else. The test site's release key stays
@@ -337,6 +340,16 @@ US$1 a month, like the secrets key; a few `Sign` calls per release cost fraction
    signed tree as the artifact `player-release-signed` for 7 days. Publish it as step 4 of the file host
    above. The run is the first time anything here meets AWS: a refusal of the tool prints
    the AWS error code only.
+
+**Seen on 9 December 2026**, from CloudShell as the account's administrator, after the
+stack completed: the stack's `RoleARN` is empty and termination protection is on; the key
+is `ECC_NIST_EDWARDS25519` for `SIGN_VERIFY` with `ED25519_SHA_512` (and
+`ED25519_PH_SHA_512`, which the key's policy allows nobody), so Sydney offers it; its key
+id is `5c8ef53280076e70`, the same by the CLI and by the device's `keyIdOf`; and
+`aws kms sign` with `ED25519_SHA_512` over a `RAW` message, as that administrator, was
+refused with `AccessDeniedException`, so the key's Deny holds for an administrator who has
+not changed the policy. Not seen yet: a signature by the role, which needs the GitHub
+environment and a run of the workflow.
 
 What holds, and what does not:
 
