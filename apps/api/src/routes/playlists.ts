@@ -240,6 +240,8 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           const present: Record<PlaylistItemKind, boolean> = {
             image: r.has_image,
             video: r.has_video,
+            // shortcut: no playlist holds a document until CMS-17 step 5 stores document items.
+            document: false,
             app: r.has_app,
           };
           return {
@@ -304,6 +306,19 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
     const input = parseInput(PlaylistReplaceSchema, request.body, 'playlist');
+    // shortcut: a document item is refused until CMS-17 step 5 stores and publishes it.
+    const items = input.items.map((item, index) => {
+      if (!('documentId' in item)) return item;
+      throw new HttpError('validation_failed', 'The playlist has items that cannot be saved.', {
+        details: [
+          {
+            path: `items[${index}]`,
+            message: 'Documents cannot be added to a playlist yet.',
+            code: 'unsupported_media_type',
+          },
+        ],
+      });
+    });
     return changeAsOperator(
       ctx,
       request,
@@ -313,10 +328,10 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           throw notFound('The playlist');
         }
 
-        const refs = itemRefs(input.items);
+        const refs = itemRefs(items);
         const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);
         const appsById = await loadAppRecords(tx, refs.appIds, true);
-        const issues = validatePlaylist(input.items, mediaById, appsById, limits, {
+        const issues = validatePlaylist(items, mediaById, appsById, limits, {
           mode: 'draft',
         });
         if (issues.length > 0) {
@@ -329,7 +344,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           'DELETE FROM playlist_item WHERE playlist_id = $1 AND org_id = app_org_id()',
           [id],
         );
-        if (input.items.length > 0) {
+        if (items.length > 0) {
           await tx.query(
             `INSERT INTO playlist_item
                (org_id, playlist_id, position, media_id, app_id, duration_ms, fit)
@@ -338,10 +353,10 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                   WITH ORDINALITY AS t(media_id, app_id, duration_ms, fit, ordinal)`,
             [
               id,
-              input.items.map((item) => (isAppDraftItem(item) ? null : item.mediaId)),
-              input.items.map((item) => (isAppDraftItem(item) ? item.appId : null)),
-              input.items.map((item) => item.durationMs),
-              input.items.map((item) => (isAppDraftItem(item) ? null : item.fit)),
+              items.map((item) => (isAppDraftItem(item) ? null : item.mediaId)),
+              items.map((item) => (isAppDraftItem(item) ? item.appId : null)),
+              items.map((item) => item.durationMs),
+              items.map((item) => (isAppDraftItem(item) ? null : item.fit)),
             ],
           );
         }

@@ -52,8 +52,10 @@ export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
   const ordered = [...playlist.items].sort((a, b) => a.position - b.position);
   return {
     name: playlist.name,
-    items: ordered.map((item): DraftItem =>
-      'appId' in item
+    items: ordered.map((item): DraftItem => {
+      // shortcut: the API stores no document item until CMS-17 step 5; the editor's own is step 6.
+      if ('documentId' in item) throw new Error('The editor cannot show a document item yet.');
+      return 'appId' in item
         ? {
             source: 'app',
             key: item.id,
@@ -71,8 +73,8 @@ export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
                   ? DEFAULT_IMAGE_SECONDS
                   : '',
             fit: item.fit,
-          },
-    ),
+          };
+    }),
   };
 }
 

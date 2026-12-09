@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { CanvasSchema, FitModeSchema } from './canvas.ts';
 import { DeliveryRouteIdSchema } from './display.ts';
-import { MediaMimeTypeSchema } from './media.ts';
+import { ManifestMediaTypeSchema } from './manifest.ts';
 
 /**
  * What one delivery route can show. A publication is checked against the
@@ -13,7 +13,7 @@ export const CapabilityProfileSchema = z
     profileVersion: z.number().int().positive(),
     /** Short human-readable route name used in rejection messages. */
     label: z.string().min(1).max(80),
-    mediaTypes: z.array(MediaMimeTypeSchema).min(1),
+    mediaTypes: z.array(ManifestMediaTypeSchema).min(1),
     /** Codec names as reported by media inspection (ffprobe codec_name). */
     videoCodecs: z.array(z.string().min(1).max(40)),
     fitModes: z.array(FitModeSchema).min(1),

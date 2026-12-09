@@ -90,6 +90,26 @@ describe('validatePlaylist', () => {
     expect(issues[0]?.message).toContain('Item 2');
   });
 
+  it('refuses a document as a media item, and never resolves one into a manifest', () => {
+    const pdf = '22222222-2222-4222-8222-000000000007';
+    const records = library();
+    const jpeg = records.get(ID.jpeg);
+    if (jpeg === undefined) throw new Error('fixture');
+    records.set(pdf, { ...jpeg, id: pdf, kind: 'document', mimeType: 'application/pdf' });
+    for (const mode of ['draft', 'publish'] as const) {
+      const issues = validatePlaylist([image(pdf)], records, apps(), limits, { mode });
+      expect(issues).toEqual([
+        {
+          index: 0,
+          code: 'unsupported_media_type',
+          message: 'Item 1 is a document; add it to the playlist as a document item.',
+        },
+      ]);
+    }
+    const draft = buildPublicationDraft(display(), [image(pdf)], records, apps(), limits, playback);
+    expect(draft.ok).toBe(false);
+  });
+
   it('enforces image duration rules and forbids custom video durations', () => {
     const issues = validatePlaylist(
       [

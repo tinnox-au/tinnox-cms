@@ -1,4 +1,4 @@
-import type { Limits } from '@tinnox/contracts';
+import { ManifestMediaTypeSchema, type Limits } from '@tinnox/contracts';
 import { isAppDraftItem } from './types.ts';
 import type {
   AppRecord,
@@ -78,6 +78,14 @@ export function validatePlaylist(
         index,
         code: 'media_missing',
         message: `Item ${n} refers to media that does not exist or was deleted.`,
+      });
+      return;
+    }
+    if (media.kind === 'document') {
+      issues.push({
+        index,
+        code: 'unsupported_media_type',
+        message: `Item ${n} is a document; add it to the playlist as a document item.`,
       });
       return;
     }
@@ -169,11 +177,13 @@ export function buildPublicationDraft(
       return;
     }
     const media = mediaById.get(item.mediaId);
-    // validatePlaylist guarantees presence and readiness; these checks guard against
-    // a "ready" row with missing inspection data, which must never reach a manifest.
+    const mediaType = ManifestMediaTypeSchema.safeParse(media?.mimeType);
+    // validatePlaylist guarantees presence, readiness and a kind a manifest carries; these checks
+    // guard against a "ready" row with missing inspection data, which must never reach a manifest.
     if (
       media === undefined ||
-      media.mimeType === null ||
+      media.kind === 'document' ||
+      !mediaType.success ||
       media.bytes === null ||
       media.sha256 === null ||
       media.width === null ||
@@ -207,7 +217,7 @@ export function buildPublicationDraft(
     resolved.push({
       assetId: media.id,
       kind: media.kind,
-      mediaType: media.mimeType,
+      mediaType: mediaType.data,
       codec: media.codec,
       bytes: media.bytes,
       sha256: media.sha256,

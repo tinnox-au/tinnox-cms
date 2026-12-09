@@ -46,6 +46,9 @@ export const ROUTES = Object.freeze({
   /** GET: the playlists and displays that use a media item. */
   mediaUsagePattern: '/api/media/:id/usage',
   mediaUsage: (id: string) => `/api/media/${enc(id)}/usage`,
+  /** GET: page `n` of a document as a JPEG (`MediaPageParamsSchema`). */
+  mediaPagePattern: '/api/media/:id/pages/:n',
+  mediaPage: (id: string, n: number) => `/api/media/${enc(id)}/pages/${enc(String(n))}`,
 
   /** GET (optional `?scope=`), POST. */
   tags: '/api/tags',

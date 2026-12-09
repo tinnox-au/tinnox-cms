@@ -12,6 +12,7 @@ const limits: Limits = {
   maxVideoWidthPx: 3840,
   maxVideoHeightPx: 2160,
   maxVideoDurationMs: 600_000,
+  maxDocumentPages: 50,
   timeoutMs: 30_000,
 };
 const dir = mkdtempSync(join(tmpdir(), 'tinnox-inspect-'));
@@ -49,5 +50,20 @@ describe('image thumbnail', () => {
     const { result, thumb } = await inspect('turned.jpg', jpeg);
     expect(result).toMatchObject({ width: 100, height: 200 });
     expect(thumb).toMatchObject({ format: 'jpeg', width: 100, height: 200 });
+  });
+});
+
+describe('a PDF', () => {
+  it('is refused as unsupported until the worker renders documents (CMS-17 step 2)', async () => {
+    const path = join(dir, 'brochure.pdf');
+    writeFileSync(
+      path,
+      Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer\n%%EOF\n'),
+    );
+    expect(await inspectFile(path, limits, 30_000)).toEqual({
+      outcome: 'rejected',
+      errorCode: 'unsupported_type',
+      errorDetail: 'detected application/pdf',
+    });
   });
 });

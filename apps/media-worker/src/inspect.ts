@@ -8,10 +8,10 @@
 import { execFile } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import {
-  MEDIA_MIME_TYPES,
+  MANIFEST_MEDIA_TYPES,
+  type ManifestMediaType,
   type MediaErrorCode,
   type MediaJobSpec,
-  type MediaMimeType,
 } from '@tinnox/contracts';
 import { fileTypeFromFile } from 'file-type';
 import sharp from 'sharp';
@@ -23,7 +23,7 @@ export type Inspection =
   | {
       readonly outcome: 'accepted';
       readonly kind: 'image' | 'video';
-      readonly mimeType: MediaMimeType;
+      readonly mimeType: ManifestMediaType;
       readonly width: number;
       readonly height: number;
       readonly durationMs: number | null;
@@ -44,8 +44,9 @@ function rejected(errorCode: MediaErrorCode, errorDetail: string | null = null):
   return { outcome: 'rejected', errorCode, errorDetail };
 }
 
-function isSupportedMime(mime: string): mime is MediaMimeType {
-  return (MEDIA_MIME_TYPES as readonly string[]).includes(mime);
+/** The types this worker inspects. A PDF is refused as `unsupported_type` until CMS-17 step 2. */
+function isSupportedMime(mime: string): mime is ManifestMediaType {
+  return (MANIFEST_MEDIA_TYPES as readonly string[]).includes(mime);
 }
 
 sharp.cache(false);

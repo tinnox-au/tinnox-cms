@@ -32,6 +32,7 @@ export function media(
     height: 1080,
     durationMs: kind === 'video' ? 12_500 : null,
     codec: kind === 'video' ? 'h264' : null,
+    pageCount: null,
     errorCode: null,
     errorDetail: null,
     createdAt: T,

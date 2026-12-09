@@ -2,6 +2,7 @@ import {
   ABSOLUTE,
   DescriptionInputSchema,
   NameSchema,
+  PLAYLIST_ITEM_KINDS,
   PLAYLIST_PREVIEW_COUNT,
   type AppDto,
   type DisplayDto,
@@ -14,6 +15,7 @@ import {
   type PushPlanRow,
   type WorkingHours,
 } from '@tinnox/contracts';
+import { documentItemLengthMs } from './documentItem.ts';
 import { playlistSummaryLabel } from './mediaName.ts';
 import { patchOf } from './patchOf.ts';
 import type { WriteErrorWords } from './writeFailure.ts';
@@ -492,14 +494,19 @@ export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): Ass
       loopMs += item.durationMs;
       continue;
     }
-    const length = item.media.kind === 'video' ? item.media.durationMs : item.durationMs;
+    const length =
+      'documentId' in item
+        ? documentItemLengthMs(item)
+        : item.media.kind === 'video'
+          ? item.media.durationMs
+          : item.durationMs;
     loopMs += length ?? 0;
-    if (!kindById.has(item.mediaId)) {
-      kindById.set(item.mediaId, item.media.kind);
-      if (previewMediaIds.length < PLAYLIST_PREVIEW_COUNT) previewMediaIds.push(item.mediaId);
+    if (!kindById.has(item.media.id)) {
+      kindById.set(item.media.id, item.media.kind);
+      if (previewMediaIds.length < PLAYLIST_PREVIEW_COUNT) previewMediaIds.push(item.media.id);
     }
   }
-  const kinds = (['image', 'video', 'app'] as const).filter((kind) =>
+  const kinds = PLAYLIST_ITEM_KINDS.filter((kind) =>
     items.some((item) => ('appId' in item ? 'app' : item.media.kind) === kind),
   );
   const head = items[0];

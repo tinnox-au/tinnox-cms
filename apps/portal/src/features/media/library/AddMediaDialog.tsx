@@ -1,4 +1,4 @@
-import { MEDIA_MIME_TYPES, type MediaDto } from '@tinnox/contracts';
+import { MANIFEST_MEDIA_TYPES, type MediaDto } from '@tinnox/contracts';
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { formatBytes } from '../../../lib/format.ts';
@@ -199,7 +199,8 @@ export function AddMediaDialog({
                 aria-hidden="true"
                 type="file"
                 multiple
-                accept={MEDIA_MIME_TYPES.join(',')}
+                // The types the server takes today; PDF joins with CMS-17 step 6.
+                accept={MANIFEST_MEDIA_TYPES.join(',')}
                 data-testid="media-library-file-input"
                 onChange={choose}
               />

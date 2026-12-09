@@ -19,6 +19,7 @@ const FORMAT_LABELS: { readonly [K in MediaMimeType]: string } = {
   'image/jpeg': 'JPEG',
   'image/png': 'PNG',
   'video/mp4': 'MP4',
+  'application/pdf': 'PDF',
 };
 
 /** "JPEG", "PNG" or "MP4"; null while the type is not known (processing or failed media). */
@@ -74,6 +75,11 @@ export const MEDIA_ERROR_FACTS: { readonly [K in MediaErrorCode]: string } = {
   empty_file: 'The file is empty.',
   inspection_timeout: 'The file took too long to inspect and was rejected.',
   inspection_failed: 'The file could not be inspected.',
+  document_encrypted: 'This PDF is protected with a password.',
+  document_too_many_pages: 'This PDF has more than 50 pages.',
+  document_render_failed: 'A page of this PDF could not be converted.',
+  document_too_large_for_quota:
+    'The pages of this PDF would take the organisation over its storage limit.',
 };
 
 /**
@@ -108,6 +114,10 @@ export const MEDIA_ERROR_GUIDANCE: { readonly [K in MediaErrorCode]: Guided } = 
   empty_file: guidedFailure('empty_file'),
   inspection_timeout: guidedFailure('inspection_timeout'),
   inspection_failed: guidedFailure('inspection_failed'),
+  document_encrypted: guidedFailure('document_encrypted'),
+  document_too_many_pages: guidedFailure('document_too_many_pages'),
+  document_render_failed: guidedFailure('document_render_failed'),
+  document_too_large_for_quota: guidedFailure('document_too_large_for_quota'),
 };
 
 /**

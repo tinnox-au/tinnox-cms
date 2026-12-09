@@ -28,6 +28,7 @@ export const LIBRARY_TITLES: { readonly [K in LibraryKind]: string } = {
   all: 'All media',
   image: 'Images',
   video: 'Videos',
+  document: 'Documents',
 };
 
 const NOUNS: {
@@ -36,6 +37,7 @@ const NOUNS: {
   all: { one: 'file', many: 'files' },
   image: { one: 'image', many: 'images' },
   video: { one: 'video', many: 'videos' },
+  document: { one: 'document', many: 'documents' },
 };
 
 /** "file", "image" or "video", and the plural, for counts and empty states. */

@@ -275,11 +275,11 @@ describe('playlists: description, summary, duplicate and delete', () => {
       const duplicate = await alice.fetch(`/api/playlists/${id}/duplicate`, { method: 'POST' });
       expect(duplicate.status).toBe(201);
       const copy = PlaylistDuplicateResponseSchema.parse(await duplicate.json());
-      expect(copy.items.map((item) => ('appId' in item ? item.appId : item.mediaId))).toEqual([
-        app.id,
-        image.id,
-        app.id,
-      ]);
+      expect(
+        copy.items.map((item) =>
+          'appId' in item ? item.appId : 'mediaId' in item ? item.mediaId : item.documentId,
+        ),
+      ).toEqual([app.id, image.id, app.id]);
     });
 
     it('refuses an app item that has a fit, a duration out of range, or an unknown app', async () => {
@@ -336,7 +336,9 @@ describe('playlists: description, summary, duplicate and delete', () => {
         playlist.items.map((item) =>
           'mediaId' in item
             ? [item.position, item.mediaId, item.durationMs, item.fit]
-            : [item.position, item.appId, item.durationMs],
+            : 'appId' in item
+              ? [item.position, item.appId, item.durationMs]
+              : [item.position, item.documentId],
         );
       expect(shape(copy)).toEqual(shape(source));
       // New rows, not shared ones: editing the copy cannot touch the original.

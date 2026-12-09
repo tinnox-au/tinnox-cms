@@ -21,6 +21,7 @@ const EXTENSIONS: Readonly<Record<MediaMimeType, string>> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'video/mp4': 'mp4',
+  'application/pdf': 'pdf',
 };
 
 export interface ServeObjectInput {

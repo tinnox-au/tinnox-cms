@@ -93,6 +93,7 @@ const mediaDto = (o: Record<string, unknown> = {}) => ({
   height: 4,
   durationMs: null,
   codec: null,
+  pageCount: null,
   errorCode: null,
   errorDetail: null,
   createdAt: NOW,
@@ -556,13 +557,17 @@ describe('playlists', () => {
       summary({ totalDurationMs: ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxItemDurationMs + 1 }),
       summary({ kinds: ['image', 'video', 'app', 'image'] }),
       summary({ kinds: ['audio'] }),
+      summary({ kinds: ['video', 'image'] }),
       summary({ previewMediaIds: [U(1), U(2), U(3), U(4), U(5)] }),
       summary({ previewMediaIds: ['https://example.invalid/a.png'] }),
       summary({ assignedDisplayCount: -1 }),
       summary({ deletedAt: NOW }),
     ];
     bad.forEach((b, i) => expect(ok(PlaylistSummaryDtoSchema, b), `case ${i}`).toBe(false));
-    expect(MEDIA_KINDS).toHaveLength(2);
+    expect(MEDIA_KINDS).toHaveLength(3);
+    expect(
+      ok(PlaylistSummaryDtoSchema, summary({ kinds: ['image', 'video', 'document', 'app'] })),
+    ).toBe(true);
     expect(ok(PlaylistSummaryDtoSchema, summary({ kinds: ['image', 'video', 'app'] }))).toBe(true);
   });
 
@@ -1492,8 +1497,8 @@ describe('errors and routes', () => {
       const build = routes[key.slice(0, -'Pattern'.length)];
       expect(typeof build, key).toBe('function');
       const pattern = routes[key] as string;
-      const built = (build as (id: string) => string)(U(7));
-      expect(built, key).toBe(pattern.replace(/:[A-Za-z]+/, U(7)));
+      const built = (build as (id: string, n: number) => string)(U(7), 2);
+      expect(built, key).toBe(pattern.replace(/:[A-Za-z]+/, U(7)).replace(/:n$/, '2'));
     }
   });
 });
