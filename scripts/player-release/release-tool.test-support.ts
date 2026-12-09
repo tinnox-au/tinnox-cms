@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach } from 'vitest';
 import { assembleRelease, IMAGE_PRODUCT, type BuiltRelease } from './build.ts';
-import { signingKeyOf, type SigningKey } from './common.ts';
+import { signingKeyOf, type Signer, type SigningKey } from './common.ts';
 import { IMAGE_NODE } from './tree.ts';
 import { buildKeySet, rootsFile } from './trust.ts';
 
@@ -96,7 +96,7 @@ export interface TestTrust {
 
 /** A key set spec naming `releaseKeys`, each active for sequences `from` to `to`. */
 export const specFor = (
-  releaseKeys: readonly SigningKey[],
+  releaseKeys: readonly Signer[],
   options: { version?: number; from?: number; to?: number; extra?: object } = {},
 ): string =>
   JSON.stringify({
@@ -113,7 +113,7 @@ export const specFor = (
 
 /** Three roots (any two sign a key set) and key set version 1 naming `releaseKeys`. */
 export function trustFor(
-  releaseKeys: readonly SigningKey[],
+  releaseKeys: readonly Signer[],
   options: { from?: number; to?: number } = {},
 ): TestTrust {
   const rootKeys = [newKey(), newKey(), newKey()];

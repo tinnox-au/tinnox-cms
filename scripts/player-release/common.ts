@@ -3,7 +3,7 @@
 // the format's only writer, so it writes exactly what the device's readers
 // (apps/player-supervisor/src/update/release.ts and keyset.ts) accept, and checks each file with
 // them before it writes it.
-import { createHash, createPublicKey, sign, type KeyObject } from 'node:crypto';
+import { createHash, createPublicKey, sign, verify, type KeyObject } from 'node:crypto';
 import { open, rename, rm, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import {
@@ -78,15 +78,25 @@ export function parseStrictJson(text: string, what: string): unknown {
   return JSON.parse(text);
 }
 
-/** An Ed25519 private key with its public half, as the envelope and the key records name it. */
-export interface SigningKey {
-  readonly privateKey: KeyObject;
+/**
+ * An Ed25519 key that signs a release: a key file's private key (SigningKey) or a key that never
+ * leaves AWS KMS (kms.ts). Its public half is known before it signs, as the envelope and the key
+ * records name it.
+ */
+export interface Signer {
   readonly publicKey: KeyObject;
   /** The raw 32-byte public key. */
   readonly raw: Buffer;
   /** `raw` in base64, as roots.json and a key record hold it. */
   readonly base64: string;
   readonly keyId: string;
+  /** The plain Ed25519 signature of `message`: 64 bytes. */
+  readonly sign: (message: Buffer) => Promise<Buffer>;
+}
+
+/** An Ed25519 private key held in this process, with its public half. */
+export interface SigningKey extends Signer {
+  readonly privateKey: KeyObject;
 }
 
 /** The signing key of an Ed25519 private key; refuses any other kind of key. */
@@ -97,21 +107,20 @@ export function signingKeyOf(privateKey: KeyObject, what: string): SigningKey {
   const publicKey = createPublicKey(privateKey);
   const raw = Buffer.from(publicKey.export({ format: 'jwk' }).x ?? '', 'base64url');
   if (raw.length !== 32) throw new ToolError(`${what}: its public key is not 32 bytes`);
-  return { privateKey, publicKey, raw, base64: raw.toString('base64'), keyId: keyIdOf(raw) };
+  return {
+    privateKey,
+    publicKey,
+    raw,
+    base64: raw.toString('base64'),
+    keyId: keyIdOf(raw),
+    sign: (message) => Promise.resolve(sign(null, message, privateKey)),
+  };
 }
 
 const LF = Buffer.from('\n', 'ascii');
 
-/**
- * The two lines of a signed file: the envelope, then `body`, each ended by one line feed. Each
- * key signs the kind's prefix and the body. No keys gives the factory form, an envelope with no
- * signatures.
- */
-export function encodeSignedFile(
-  kind: SignedKind,
-  body: Buffer,
-  keys: readonly SigningKey[],
-): Buffer {
+/** Refuses a line 2 the format does not allow, and a list of keys it cannot hold. */
+function checkSignable(kind: SignedKind, body: Buffer, keyIds: readonly string[]): void {
   if (body.length === 0 || body.length > kind.maxBodyBytes) {
     throw new ToolError(
       `line 2 is ${body.length} bytes; the format allows 1 to ${kind.maxBodyBytes}`,
@@ -120,25 +129,84 @@ export function encodeSignedFile(
   if (body.includes(LF) || body.includes(0x0d)) {
     throw new ToolError('line 2 holds a line end; it must be one line');
   }
-  if (keys.length > MAX_SIGNATURES) {
-    throw new ToolError(`${keys.length} keys given; a signed file holds at most ${MAX_SIGNATURES}`);
+  if (keyIds.length > MAX_SIGNATURES) {
+    throw new ToolError(
+      `${keyIds.length} keys given; a signed file holds at most ${MAX_SIGNATURES}`,
+    );
   }
-  const keyIds = new Set(keys.map((key) => key.keyId));
-  if (keyIds.size !== keys.length) throw new ToolError('the same key is given twice');
-  const message = signedMessage(kind, body);
+  if (new Set(keyIds).size !== keyIds.length) throw new ToolError('the same key is given twice');
+}
+
+interface EnvelopeSignature {
+  readonly keyId: string;
+  readonly sig: Buffer;
+}
+
+function assemble(
+  kind: SignedKind,
+  body: Buffer,
+  signatures: readonly EnvelopeSignature[],
+): Buffer {
   const envelope = JSON.stringify({
     format: kind.envelopeFormat,
     version: 1,
     bytes: body.length,
-    signatures: keys.map((key) => ({
-      keyId: key.keyId,
-      sig: sign(null, message, key.privateKey).toString('base64'),
-    })),
+    signatures: signatures.map(({ keyId, sig }) => ({ keyId, sig: sig.toString('base64') })),
   });
   if (envelope.length > ENVELOPE_MAX_BYTES) {
     throw new ToolError(`the envelope is ${envelope.length} bytes; at most ${ENVELOPE_MAX_BYTES}`);
   }
   return Buffer.concat([Buffer.from(envelope, 'ascii'), LF, body, LF]);
+}
+
+/**
+ * The two lines of a signed file: the envelope, then `body`, each ended by one line feed. Each
+ * key signs the kind's prefix and the body. No keys gives the factory form, an envelope with no
+ * signatures. For keys held in this process: key sets and the factory form.
+ */
+export function encodeSignedFile(
+  kind: SignedKind,
+  body: Buffer,
+  keys: readonly SigningKey[],
+): Buffer {
+  checkSignable(
+    kind,
+    body,
+    keys.map((key) => key.keyId),
+  );
+  const message = signedMessage(kind, body);
+  return assemble(
+    kind,
+    body,
+    keys.map((key) => ({ keyId: key.keyId, sig: sign(null, message, key.privateKey) })),
+  );
+}
+
+/**
+ * encodeSignedFile for any signer, a key in AWS KMS included. Each signature is checked with the
+ * signer's public key before it is put in the envelope, so a key service that answers with
+ * anything but that key's plain Ed25519 signature of these bytes is refused here.
+ */
+export async function signFile(
+  kind: SignedKind,
+  body: Buffer,
+  signers: readonly Signer[],
+): Promise<Buffer> {
+  checkSignable(
+    kind,
+    body,
+    signers.map((signer) => signer.keyId),
+  );
+  const message = signedMessage(kind, body);
+  const signatures: EnvelopeSignature[] = [];
+  for (const signer of signers) {
+    const sig = await signer.sign(message);
+    if (sig.length !== 64 || !verify(null, message, signer.publicKey, sig)) {
+      throw new ToolError(`the signature of key ${signer.keyId} does not verify with its key`);
+    }
+    signatures.push({ keyId: signer.keyId, sig });
+  }
+  return assemble(kind, body, signatures);
 }
 
 /** Line 2 of a signed file the tool wrote, as one line of JSON text. */

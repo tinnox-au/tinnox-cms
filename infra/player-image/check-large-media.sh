@@ -1,15 +1,18 @@
 #!/usr/bin/env bash
 # Does with a large media file, through a built image's own Chromium, kiosk-browser and
-# supervisor, what the device player does with a video (README.md 17.6, board cards CMS-62 and
-# CMS-59): the page reads 64 MiB whole as a blob, the control of the card's write count (with
-# Chromium's profile in RAM this fails, as a 58 MB video failed on the Pi); downloads it to the
-# supervisor in parts, as the player does, which must write one copy to the card and no blob;
-# plays it three times from the supervisor's media address, which must write next to nothing
-# (played from a blob, each play wrote the file to the card again: 77 GB a day on the Pi); and,
-# with the card filled down to the supervisor's reserve and 96 MiB, downloads a second file,
-# which must be stored, and is refused a third. Then the page that says the player is not set
-# up, with a lock left in the profile under the device's former name, must start and stay up:
-# without the lock's removal the screen stayed black on the Pi.
+# supervisor, what the device player does with a video (README.md 17.6, board cards CMS-62, CMS-59
+# and CMS-77): kiosk-browser must start Chromium with its profile, cache and settings in the
+# runtime directory, a tmpfs of the size the image's logind drop-in sets, emptied of what an
+# earlier start left; the page downloads 64 MiB to the supervisor in parts, as the player does,
+# which must write one copy to the card and no blob (the control of the card's count); plays it
+# three times from the supervisor's media address, which must write next to nothing to the card
+# or to RAM (played from a blob, each play wrote the file to the card again: 77 GB a day on the
+# Pi); records which blob sizes Chromium still reads with its profile in RAM; and, with the card
+# filled down to the supervisor's reserve and 96 MiB, downloads a second file, which must be
+# stored, and is refused a third. Then, with the runtime directory too small, kiosk-browser must
+# fall back to the card and the page still start; and the page that says the player is not set up,
+# with a lock left in the profile under the device's former name, must start and stay up: without
+# the lock's removal the screen stayed black on the Pi.
 #
 #   infra/player-image/check-large-media.sh test|field [kiosk-browser|-] [supervisor-directory]
 #
@@ -25,7 +28,7 @@ variant=${1:-}
 case $variant in
   test | field) ;;
   *)
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2
     exit 64
     ;;
 esac

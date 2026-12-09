@@ -7,6 +7,7 @@ import { buildRelease, IMAGE_PRODUCT } from './build.ts';
 import { ToolError, writeNewFile } from './common.ts';
 import { buildFetcher, buildImageCheck, buildLauncher } from './image.ts';
 import { generateKeyFile, readKeyFiles } from './keys.ts';
+import { kmsSigner, kmsSigners, runAws, type AwsRunner } from './kms.ts';
 import { publishKeySet, publishRelease } from './publish.ts';
 import { signRelease } from './sign.ts';
 import { IMAGE_NODE } from './tree.ts';
@@ -25,11 +26,13 @@ export const USAGE = `npm run player-release -- <command> [options]
       sequence of the oldest release devices may still go back to. --node defaults to ${IMAGE_NODE},
       and may not be below it.
 
-  sign <tree> --roots <roots.json> --keyset <key set> [--key-file <pem>]...
+  sign <tree> --roots <roots.json> --keyset <key set> [--key-file <pem>]... [--kms-key <ARN>]...
   sign <tree> --unsigned
-      Signs the tree's manifest with each Ed25519 key (PKCS#8 PEM files; also
-      TINNOX_RELEASE_KEY_FILE, paths separated by '${delimiter}'). The release must verify under
-      the key set devices will hold, and no key may be a root. --unsigned writes the factory form.
+      Signs the tree's manifest with each Ed25519 key: PKCS#8 PEM files (also
+      TINNOX_RELEASE_KEY_FILE, paths separated by '${delimiter}'), and keys in AWS KMS in
+      ap-southeast-2 named by the ARN of the key or its alias (also TINNOX_RELEASE_KMS_KEY), signed
+      through the AWS CLI with the credentials it finds. The release must verify under the key set
+      devices will hold, and no key may be a root. --unsigned writes the factory form.
 
   keyset --spec <spec.json> --roots <roots.json> --root-key-file <pem>... --out <new file>
          [--held <key set>]
@@ -44,6 +47,10 @@ export const USAGE = `npm run player-release -- <command> [options]
   keygen --out <new file>
       Makes an Ed25519 key pair, writes the private key (mode 0600) outside every git working
       tree, and prints the public key and its key id.
+
+  kms-key --kms-key <ARN>
+      Prints the public key and key id of a release key in AWS KMS, for a key set's spec. Reads
+      it with the AWS CLI; signs nothing.
 
   publish --base <dir> [--tree <signed tree>]... [--keyset <key set>]... [--product <name>]
       Copies signed releases and key sets into the file host's layout under <base>.
@@ -104,12 +111,18 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
   out(`files: ${built.files}, bytes: ${built.totalBytes}, manifest: ${built.manifestHash}`);
 }
 
-async function sign(args: string[], env: Env, out: (line: string) => void): Promise<void> {
+async function sign(
+  args: string[],
+  env: Env,
+  out: (line: string) => void,
+  aws: AwsRunner,
+): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
     options: {
       'key-file': { type: 'string', multiple: true },
+      'kms-key': { type: 'string', multiple: true },
       unsigned: { type: 'boolean' },
       roots: { type: 'string' },
       keyset: { type: 'string' },
@@ -118,11 +131,19 @@ async function sign(args: string[], env: Env, out: (line: string) => void): Prom
   const [dir, ...rest] = positionals;
   if (dir === undefined || rest.length > 0) throw new ToolError('sign takes one release tree');
   const paths = [...(values['key-file'] ?? []), ...fromEnv(env, 'TINNOX_RELEASE_KEY_FILE')];
-  if (values.unsigned === true && paths.length > 0) {
+  // An ARN holds ':', the path delimiter, so the variable names one key.
+  const kmsKeys = [
+    ...(values['kms-key'] ?? []),
+    ...(env['TINNOX_RELEASE_KMS_KEY'] ? [env['TINNOX_RELEASE_KMS_KEY']] : []),
+  ];
+  const given = paths.length + kmsKeys.length;
+  if (values.unsigned === true && given > 0) {
     throw new ToolError('--unsigned takes no key');
   }
-  if (values.unsigned !== true && paths.length === 0) {
-    throw new ToolError('no key: give --key-file, set TINNOX_RELEASE_KEY_FILE, or say --unsigned');
+  if (values.unsigned !== true && given === 0) {
+    throw new ToolError(
+      'no key: give --key-file or --kms-key, set TINNOX_RELEASE_KEY_FILE or TINNOX_RELEASE_KMS_KEY, or say --unsigned',
+    );
   }
   let trust: { roots: Buffer; keySet: Buffer } | undefined;
   if (values.unsigned === true) {
@@ -136,7 +157,11 @@ async function sign(args: string[], env: Env, out: (line: string) => void): Prom
       keySet: await readFile(required(values.keyset, 'keyset')),
     };
   }
-  const signed = await signRelease({ dir, keys: await readKeyFiles(paths), trust });
+  const keys = [...(await readKeyFiles(paths)), ...(await kmsSigners(kmsKeys, aws))];
+  if (new Set(keys.map((key) => key.keyId)).size !== keys.length) {
+    throw new ToolError('the same key is given twice');
+  }
+  const signed = await signRelease({ dir, keys, trust });
   out(
     signed.keyIds.length === 0
       ? `wrote the unsigned release.json of ${dir}`
@@ -200,6 +225,13 @@ async function keygen(args: string[], out: (line: string) => void): Promise<void
   out(`key id: ${made.keyId}`);
 }
 
+async function kmsKey(args: string[], out: (line: string) => void, aws: AwsRunner): Promise<void> {
+  const { values } = parseArgs({ args, options: { 'kms-key': { type: 'string' } } });
+  const signer = await kmsSigner(required(values['kms-key'], 'kms-key'), aws);
+  out(`public key: ${signer.base64}`);
+  out(`key id: ${signer.keyId}`);
+}
+
 async function publish(args: string[], out: (line: string) => void): Promise<void> {
   const { values } = parseArgs({
     args,
@@ -233,6 +265,7 @@ export async function run(
   env: Env,
   out: (line: string) => void = console.log,
   err: (line: string) => void = console.error,
+  aws: AwsRunner = runAws,
 ): Promise<number> {
   const [command, ...args] = argv;
   try {
@@ -241,7 +274,7 @@ export async function run(
         await build(args, out);
         break;
       case 'sign':
-        await sign(args, env, out);
+        await sign(args, env, out, aws);
         break;
       case 'keyset':
         await keyset(args, env, out);
@@ -251,6 +284,9 @@ export async function run(
         break;
       case 'keygen':
         await keygen(args, out);
+        break;
+      case 'kms-key':
+        await kmsKey(args, out, aws);
         break;
       case 'publish':
         await publish(args, out);
