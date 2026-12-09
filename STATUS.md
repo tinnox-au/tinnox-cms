@@ -164,6 +164,7 @@ from: CMS-1
 - 8 Dec: Design note merged as PROPOSED (PR 123, docs/portal-v2/stage-c-playback-report.md). Waiting on Michael: decisions A to J of its section 12. No code until then.
 - 9 Dec: 9 Dec: Michael decided A to J of the design note, section 12: option a for each (his words: "All a"). Decision row and DECIDED status follow in a PR; build starts with step 1 (contracts).
 - 9 Dec: Decision recorded as DEC-42 and the design note set to DECIDED (PR 131).
+- 9 Dec: Step 1 (contracts, report.read) merged (PR 132). Next: step 2 migration and step 5 player 0.7.0 in parallel.
 
 ### CMS-18
 from: CMS-3
