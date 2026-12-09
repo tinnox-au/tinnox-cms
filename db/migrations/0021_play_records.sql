@@ -26,7 +26,8 @@
 --       the API or a player supplied (sections 3.6 and 6.2).
 --   play_record
 --     SELECT: the summary and the two exports (step 4).
---     INSERT (every column but id and received_at): the records of a batch (step 3).
+--     INSERT (every column but id and received_at): the records of a batch (step 3),
+--       time_uncertain among them.
 --   No UPDATE and no DELETE on either: the application cannot edit or remove a record or a
 --   batch. That is part of what "logged" may claim (section 5.2).
 -- tinnox_definer, for sec.play_record_purge alone:
@@ -48,6 +49,10 @@
 --     returns both counts; a caller goes on while `batches` equals what it asked for.
 --   - play_record.media_id has no foreign key, against the note's sketch (section 5.1): see the
 --     comment at the column.
+--   - play_record.time_uncertain stores the "time uncertain" mark of section 3.6 on the record,
+--     and play_record_report_idx carries the columns the summary reads. Both come from the
+--     measurement of step 4 and its review on 2026-12-09: see the comments at the column and at
+--     the index.
 --
 -- Held by the application, not here: that the item a record names is in the publication's
 -- stored manifest, in the zone the record gives, and that `plays` fits the item's own duration
@@ -58,7 +63,7 @@
 -- display (as heartbeat_log's key does), so step 3 must take both display_id and
 -- registration_id from the verified credential, never from the request; 400 000 records per
 -- display in 24 hours (section 3.3); that play_batch.records is the number of record rows
--- stored; that a media_id is the organisation's (it is read from the stored manifest).
+-- stored; the half of time_uncertain that reads the batch's sent_at; that a media_id is the organisation's (it is read from the stored manifest).
 --
 -- Locks: no existing table is altered. SHARE ROW EXCLUSIVE on organization, display,
 -- player_registration and publication from the CREATE TABLE that names each to commit, for the
@@ -172,6 +177,13 @@ CREATE TABLE public.play_record (
   obscured       text NOT NULL,
   -- Which reading the player's clock gave for ended_at.
   clock          text NOT NULL,
+  -- The "time uncertain" mark of section 3.6, stored so the report never joins play_batch for
+  -- it. Step 3 computes it once, in the statement that stores the record, exactly as
+  -- isPlayTimeUncertain of packages/contracts/src/playback.ts defines it: true when clock is not
+  -- 'server', or when the batch's sent_at and its received_at differ by more than two minutes
+  -- (PLAY_TIME_UNCERTAIN_SKEW_MS), either way. It can never change afterwards: no role but the
+  -- owner may update a record or a batch, so none of its three inputs can move.
+  time_uncertain boolean NOT NULL,
   -- 'logged' for every row a player sends; 'sampled' is reserved for Huidu rows (M3).
   evidence_type  text NOT NULL,
   CONSTRAINT play_record_item_index_range CHECK (item_index BETWEEN 0 AND 499),
@@ -183,6 +195,9 @@ CREATE TABLE public.play_record (
   CONSTRAINT play_record_obscured_known
     CHECK (obscured IN ('none', 'emergency', 'slate', 'hidden')),
   CONSTRAINT play_record_clock_known CHECK (clock IN ('server', 'floor', 'device')),
+  -- The half of the mark this row can hold by itself: a clock that was not the server's is
+  -- always uncertain. The other half reads the batch (held by the application).
+  CONSTRAINT play_record_time_uncertain_clock CHECK (time_uncertain OR clock = 'server'),
   CONSTRAINT play_record_evidence_type_known CHECK (evidence_type IN ('logged', 'sampled')),
   -- num_nonnulls is never NULL, so a row with neither or both is refused, not passed (0008).
   CONSTRAINT play_record_one_item CHECK (num_nonnulls(media_id, app_id) = 1),
@@ -199,8 +214,23 @@ CREATE TABLE public.play_record (
 );
 -- The report and the export: one display's records in a range of ended_at, paged by
 -- (ended_at, id) after the last row sent (section 7.3).
+--
+-- It carries what the summary reads of a record, so the summary is answered from the index
+-- alone: the item (media_id, app_id), the figures (duration_ms, plays), what decides whether
+-- they count (obscured) and the time mark (time_uncertain, and clock, which is half of it).
+-- Not end_reason, zone, item_index, publication_id or evidence_type: only the detail file
+-- reads those, and it fetches the rows it sends anyway.
+--
+-- Measured by the review of step 4 on 2026-12-09, on 40.2 million records of 100 screens over
+-- 93 days. Storing time_uncertain alone took the largest request the report allows from
+-- 14.7 s, past the 15 s statement timeout, to 7.3 s. With these columns in the index as well:
+-- 100 screens for 7 days from 10.8 s to about 2 s, one screen for 93 days from 1.6 s to
+-- 0.12 s, and no temporary files. The cost: 4.7 GB for this index per 40 million records,
+-- against 2.6 GB for the key alone. No extended statistics: measured, they made the plan worse
+-- without these columns, and they can be added later without a blocking lock.
 CREATE INDEX play_record_report_idx
-  ON public.play_record (org_id, display_id, ended_at, id);
+  ON public.play_record (org_id, display_id, ended_at, id)
+  INCLUDE (media_id, app_id, duration_ms, plays, obscured, clock, time_uncertain);
 -- The purge, and the foreign key's own check when a batch row is deleted.
 CREATE INDEX play_record_batch_idx ON public.play_record (batch);
 -- No index on publication_id for its key's own check: publications are never deleted
@@ -228,7 +258,8 @@ GRANT INSERT (org_id, display_id, registration_id, batch_id, sent_at, records, d
 
 GRANT SELECT ON public.play_record TO tinnox_app;
 GRANT INSERT (org_id, display_id, batch, publication_id, item_index, zone, media_id, app_id,
-              ended_at, duration_ms, plays, end_reason, obscured, clock, evidence_type)
+              ended_at, duration_ms, plays, end_reason, obscured, clock, time_uncertain,
+              evidence_type)
   ON public.play_record TO tinnox_app;
 
 -- What sec.play_record_purge reads and removes; no column a player sent.

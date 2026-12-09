@@ -2674,7 +2674,7 @@
     },
     {
       "findings": [
-        "RES-122"
+        "RES-121"
       ],
       "reason": "The production release key of board card CMS-68 (docs/linux-player-update-design.md 16.4, infra/aws/release-signing.yml) denies kms:Sign to every principal but the signing role, which only a job naming the GitHub environment player-release-signing can take. The account still administers the key and the role, as every KMS key needs, so an administrator of the AWS account (or a principal given kms:PutKeyPolicy or iam:UpdateAssumeRolePolicy) can rewrite the key's policy or the role's trust and then sign any release within the key's range of sequences, and can disable the key or schedule its deletion, which nothing denies. CloudTrail records each call, and nothing alerts on any. The role's trust proves the repository and the environment only: AWS cannot tell which workflow file asked (scripts/player-release/workflow.test.ts holds that only the signing workflow names the environment), and the environment's branch rule and reviewer are GitHub settings, outside git, that a repository administrator can change. The key, its policy and the role were created on 9 December 2026, and kms:Sign as the account's administrator was refused; the workflow has not run.",
       "owner": "Michael",
@@ -2697,7 +2697,7 @@
       "reason": "sec.play_record_purge (0021, CMS-16) deletes play batches and their records in every organisation, and tinnox_app may call it, as it may every sec.* function (AGENTS.md section 1). The retention is the caller's argument, and the function refuses only an age under nine days, the floor that keeps a replayed batch refused (docs/portal-v2/stage-c-playback-report.md sections 3.2 and 5.5). So a compromised runtime role can remove every organisation's play records older than nine days, 10 000 batches a call, where the configured retention is 93 days; it cannot remove newer ones, and it cannot edit any (no UPDATE or DELETE grant on either table). sec.heartbeat_log_purge has the same shape with a floor of one hour, over data kept for a day. A floor at the configured retention would need the limit in the database. Recorded at step 2 of CMS-16 for the owner's decision.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded by the review of PR 135 (2026-12-09)",
-      "source": "db/migrations/0021_play_records.sql:257",
+      "source": "db/migrations/0021_play_records.sql:288",
       "reviewBy": "2027-03-09"
     }
   ]

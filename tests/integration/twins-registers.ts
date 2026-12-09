@@ -236,6 +236,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.play_record.play_record_obscured_known': { reason: PLAY_RECORD },
   'public.play_record.play_record_one_item': { reason: SERVER_VALUE },
   'public.play_record.play_record_plays_range': { reason: PLAY_RECORD },
+  'public.play_record.play_record_time_uncertain_clock': { reason: ROW_STATE },
   'public.play_record.play_record_zone_range': { reason: PLAY_RECORD },
 
   'public.player_channel.player_channel_keyset_range': { reason: PLAYER_UPDATE },

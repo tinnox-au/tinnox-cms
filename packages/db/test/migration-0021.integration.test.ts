@@ -195,6 +195,7 @@ interface PlayRecord {
   endReason?: string | null;
   obscured?: string | null;
   clock?: string | null;
+  timeUncertain?: boolean | null;
   evidenceType?: string | null;
 }
 
@@ -208,9 +209,9 @@ function storeRecord(
     org,
     `INSERT INTO play_record
        (org_id, display_id, batch, publication_id, item_index, zone, media_id, app_id, ended_at,
-        duration_ms, plays, end_reason, obscured, clock, evidence_type)
+        duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, ${r.endedAt ?? "now() - interval '10 seconds'"},
-             $9, $10, $11, $12, $13, $14)
+             $9, $10, $11, $12, $13, $14, $15)
      RETURNING id`,
     [
       r.orgId ?? org.orgId,
@@ -230,6 +231,8 @@ function storeRecord(
       r.endReason === undefined ? 'completed' : r.endReason,
       r.obscured === undefined ? 'none' : r.obscured,
       r.clock === undefined ? 'server' : r.clock,
+      // As step 3 will set it for a batch sent on time: uncertain when the clock was not the server's.
+      r.timeUncertain === undefined ? (r.clock ?? 'server') !== 'server' : r.timeUncertain,
       r.evidenceType === undefined ? 'logged' : r.evidenceType,
     ],
   );
@@ -252,9 +255,9 @@ async function sendBatch(org: Org, batchId: string, records: number): Promise<nu
      )
      INSERT INTO play_record
        (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-        duration_ms, plays, end_reason, obscured, clock, evidence_type)
+        duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
      SELECT app_org_id(), $1, batch.id, $5, 0, 0, $6, now() - make_interval(secs => n), 10000, 1,
-            'completed', 'none', 'server', 'logged'
+            'completed', 'none', 'server', false, 'logged'
      FROM batch, generate_series(1, $4::integer) AS n`,
     [org.displayId, org.registrationId, batchId, records, org.publicationId, org.mediaId],
   );
@@ -351,6 +354,7 @@ describe('grants', () => {
       'org_id',
       'plays',
       'publication_id',
+      'time_uncertain',
       'zone',
     ]);
     for (const table of TABLES) {
@@ -491,9 +495,9 @@ describe('what the runtime role can do with a batch and its records', () => {
     const own = await stored(a);
     const record = `INSERT INTO play_record
        (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-        duration_ms, plays, end_reason, obscured, clock, evidence_type`;
+        duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type`;
     const recordValues = `VALUES (app_org_id(), $1, $2, $3, 0, 0, $4, now(), 1000, 1, 'completed',
-        'none', 'server', 'logged'`;
+        'none', 'server', false, 'logged'`;
     const values = [a.displayId, own, a.publicationId, a.mediaId];
     expect(
       await pgCode(
@@ -597,8 +601,8 @@ describe('an organisation reaches only its own play records', () => {
         noOrg.query(
           `INSERT INTO play_record
              (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-              duration_ms, plays, end_reason, obscured, clock, evidence_type)
-           VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 1000, 1, 'completed', 'none', 'server', 'logged')`,
+              duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
+           VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 1000, 1, 'completed', 'none', 'server', false, 'logged')`,
           [a.orgId, a.displayId, mine, a.publicationId, a.mediaId],
         ),
       ),
@@ -802,6 +806,44 @@ describe('the rules of a play record', () => {
     }
   });
 
+  it("stores the time mark with the record, and never calls a clock that was not the server's certain", async () => {
+    // Section 3.6, isPlayTimeUncertain: the clock half is held here; the half that reads the
+    // batch's sent_at is step 3's.
+    const mark = refused('play_record_time_uncertain_clock');
+    for (const clock of ['floor', 'device']) {
+      expect(await violation({ clock, timeUncertain: false }), clock).toEqual(mark);
+      expect(await violation({ clock, timeUncertain: true }), clock).toBeNull();
+    }
+    // A server clock in a batch whose sentAt was skewed is uncertain too.
+    expect(await violation({ clock: 'server', timeUncertain: true })).toBeNull();
+    expect(await violation({ clock: 'server', timeUncertain: false })).toBeNull();
+    expect(await pgCode(storeRecord(a, batch, { timeUncertain: null }))).toBe(PG.notNull);
+  });
+
+  it('answers the summary from the report index alone', async () => {
+    // The columns the summary of step 4 reads of a record, with no table row fetched.
+    // On a table this small the planner would read it whole: the two SETs leave it the index.
+    const { rows } = await withOrg(clients().pool, a.orgId, async (tx) => {
+      await tx.query('SET LOCAL enable_seqscan = off');
+      await tx.query('SET LOCAL enable_bitmapscan = off');
+      return tx.query<{ 'QUERY PLAN': string }>(
+        `EXPLAIN (COSTS OFF)
+       SELECT r.display_id, r.media_id, r.app_id,
+              sum(r.plays) FILTER (WHERE r.obscured = 'none'),
+              sum(r.duration_ms) FILTER (WHERE r.obscured <> 'none'),
+              min(r.ended_at), max(r.ended_at),
+              count(*) FILTER (WHERE r.time_uncertain), count(*) FILTER (WHERE r.clock <> 'server')
+       FROM play_record r
+       WHERE r.org_id = app_org_id() AND r.display_id = $1
+         AND r.ended_at >= now() - interval '1 day' AND r.ended_at < now()
+       GROUP BY r.display_id, r.media_id, r.app_id`,
+        [a.displayId],
+      );
+    });
+    const plan = rows.map((row) => row['QUERY PLAN']).join('\n');
+    expect(plan).toMatch(/Index Only Scan using play_record_report_idx/);
+  });
+
   it('names exactly one item: a media item or an app', async () => {
     const one = refused('play_record_one_item');
     expect(await violation({ mediaId: null, appId: null })).toEqual(one);
@@ -952,7 +994,10 @@ describe('the indexes the limit, the report and the purge are written for', () =
     expect(defs).toMatch(/play_batch_display_registration_idx .*\(display_id, registration_id\)/);
     expect(defs).toMatch(/play_batch_received_idx .*\(received_at\)/);
     expect(defs).toMatch(/UNIQUE INDEX play_batch_once .*\(display_id, batch_id\)/);
-    expect(defs).toMatch(/play_record_report_idx .*\(org_id, display_id, ended_at, id\)/);
+    // One index for the report, with what the summary reads carried in it.
+    expect(defs).toMatch(
+      /play_record_report_idx .*\(org_id, display_id, ended_at, id\) INCLUDE \(media_id, app_id, duration_ms, plays, obscured, clock, time_uncertain\)/,
+    );
     expect(defs).toMatch(/play_record_batch_idx .*\(batch\)/);
     expect(rows).toHaveLength(9);
   });
@@ -973,9 +1018,9 @@ describe('sec.play_record_purge', () => {
        ), stored AS (
          INSERT INTO play_record
            (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-            received_at, duration_ms, plays, end_reason, obscured, clock, evidence_type)
+            received_at, duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
          SELECT $1, $2, batch.id, $6, 0, 0, $7, ${r.endedAt ?? 'batch.received_at'},
-                batch.received_at, 10000, 1, 'completed', 'none', 'server', 'logged'
+                batch.received_at, 10000, 1, 'completed', 'none', 'server', false, 'logged'
          FROM batch, generate_series(1, $5::integer)
        )
        SELECT id FROM batch`,

@@ -25,9 +25,9 @@ async function seed(client: SqlClient): Promise<void> {
          )
          INSERT INTO play_record
            (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-            received_at, duration_ms, plays, end_reason, obscured, clock, evidence_type)
+            received_at, duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
          SELECT $1, $2, stored.id, $5, 0, 0, $6, stored.received_at - interval '20 seconds',
-                stored.received_at, 5000, 1, 'completed', 'none', 'server', 'logged'
+                stored.received_at, 5000, 1, 'completed', 'none', 'server', false, 'logged'
          FROM stored`,
         [A.org, A.published, A.registration, batchId, A.publication1, A.media, age],
       );

@@ -226,6 +226,7 @@
           "INSERT (org_id)",
           "INSERT (plays)",
           "INSERT (publication_id)",
+          "INSERT (time_uncertain)",
           "INSERT (zone)",
           "SELECT"
         ]

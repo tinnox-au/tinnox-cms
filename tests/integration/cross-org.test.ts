@@ -1633,9 +1633,9 @@ describe('organisation isolation through the API', () => {
            )
            INSERT INTO play_record
              (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-              duration_ms, plays, end_reason, obscured, clock, evidence_type)
+              duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
            SELECT $1, $2, stored.id, $4, 0, 0, $5, now(), 5000, 1, 'completed', 'none', 'server',
-                  'logged'
+                  false, 'logged'
            FROM stored`,
           [
             org.orgId,

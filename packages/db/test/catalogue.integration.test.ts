@@ -1203,8 +1203,8 @@ describe('[B4] tenant tables', () => {
       await arrange.query(
         `INSERT INTO play_record
            (org_id, display_id, batch, publication_id, item_index, zone, media_id, ended_at,
-            duration_ms, plays, end_reason, obscured, clock, evidence_type)
-         VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 10000, 1, 'completed', 'none', 'server', 'logged')`,
+            duration_ms, plays, end_reason, obscured, clock, time_uncertain, evidence_type)
+         VALUES ($1, $2, $3, $4, 0, 0, $5, now(), 10000, 1, 'completed', 'none', 'server', false, 'logged')`,
         [org.orgId, org.displayId, batch.rows[0]?.id, org.publicationId, org.mediaId],
       );
       await arrange.query('COMMIT');
