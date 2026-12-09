@@ -229,7 +229,7 @@ ran, also when the route answered 500 or product code caught the error.
 - **Exempt, by D3**: the tables `heartbeat_log`, `display_delivery` and `login_state`; the columns
   `session.last_seen_at` and `pairing_session.failed_attempts`; writes made inside the three
   purge functions. The lists, with their reasons, are at the top of the guard's file.
-- **Exempt by shape, kept as built at step 20** (whether they are audited is open, CMS-36):
+- **Exempt by shape, by D3** (kept as built at step 20, exempted on CMS-36):
   a `DELETE` on `display_alert`, which is the alert check closing an offline episode without an
   e-mail (`alert_closed_silently`); and an `UPDATE` of `pairing_session` that changes only its
   `status`, from pending or claimed to expired, on a row whose time has passed, which is

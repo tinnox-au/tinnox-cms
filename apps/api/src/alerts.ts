@@ -302,7 +302,7 @@ async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Chan
   const value = { offline, online, closed, outbox };
   if (events.length > 0) return { value, audit: events };
   // No transition was recorded. An episode closed without an e-mail is still a change, left
-  // unaudited as before (alert_closed_silently, granted by the display_alerts row of JOB_AUDIT);
+  // unaudited, exempt under D3 (alert_closed_silently, CMS-36; granted by the display_alerts row of JOB_AUDIT);
   // otherwise this run changed nothing.
   return {
     value,

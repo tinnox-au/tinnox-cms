@@ -82,9 +82,9 @@ describe('pairing codes and device credentials', () => {
       [pairing.pairingId],
     );
     await expectError(await claim(alice, display.id, pairing.code), 'pairing_code_invalid');
-    // The poll marks the session expired and writes no audit row, as today: step 20 kept it as built and
-    // names it pairing_expired_by_time, and the audit-debt guard lets that shape through
-    // (EXEMPT_SHAPES; whether it is audited is open, CMS-36).
+    // The poll marks the session expired and writes no audit row, as today: D3 exempts it (CMS-36) and
+    // it names it pairing_expired_by_time, and the audit-debt guard lets that shape through
+    // (EXEMPT_SHAPES).
     const poll = await pollPairing(t, pairing);
     expect(((await poll.json()) as { status: string }).status).toBe('expired');
     const after = (await (await alice.fetch(`/api/displays/${display.id}`)).json()) as {
