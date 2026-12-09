@@ -27,6 +27,9 @@ export const API_ERROR_CODES = [
   // (D24, adoption plan step 41c). The client keeps its draft and offers the current version.
   'stale',
   'publication_rejected',
+  // 422 of the playback report's detail export (CMS-16 section 7.3): more rows than
+  // PLAYBACK_DETAIL_MAX_ROWS match, counted before any byte is sent. The message says how to narrow.
+  'report_too_large',
   'pairing_code_invalid',
   'pairing_expired',
   'pairing_locked',
@@ -82,6 +85,7 @@ export const STATUS_OF = Object.freeze({
   last_owner: 409,
   stale: 409,
   publication_rejected: 422,
+  report_too_large: 422,
   pairing_code_invalid: 400,
   // No route answers it today: a poll of an expired pairing answers 200 { status: 'expired' },
   // and a claim of an expired code answers pairing_code_invalid. 400, as that code.

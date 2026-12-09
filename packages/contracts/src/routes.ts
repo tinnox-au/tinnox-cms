@@ -139,6 +139,11 @@ export const ROUTES = Object.freeze({
   emergencyMessageClearPattern: '/api/emergency-messages/:id/clear',
   emergencyMessageClear: (id: string) => `/api/emergency-messages/${enc(id)}/clear`,
 
+  /** GET: the playback report's summary, JSON (report.read; `PlaybackReportQuerySchema`). CMS-16. */
+  reportsPlayback: '/api/reports/playback',
+  /** GET `?kind=summary|detail`: the report as a CSV file, streamed (report.read). */
+  reportsPlaybackExport: '/api/reports/playback/export',
+
   playerPairing: '/player/pairing',
   playerPairingPollPattern: '/player/pairing/:id',
   playerPairingPoll: (id: string) => `/player/pairing/${enc(id)}`,
@@ -149,6 +154,8 @@ export const ROUTES = Object.freeze({
   playerHeartbeat: '/player/heartbeat',
   /** GET: which release a Linux device should run (docs/linux-player-update-design.md 14.3). */
   playerUpdate: PLAYER_UPDATE_PATH,
+  /** POST: a batch of play records (CMS-16; `PlayBatchEnvelopeSchema`). Device token. */
+  playerPlays: '/player/plays',
 });
 
 export const HEADERS = Object.freeze({

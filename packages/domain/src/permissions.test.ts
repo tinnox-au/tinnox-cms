@@ -40,6 +40,8 @@ const TABLE: Readonly<Record<PermissionKey, readonly [boolean, boolean, boolean,
   'alerts.manage': [false, false, true, true],
   // CMS-14 decision A (6 Dec 2026): Admin and Owner only, never an Editor.
   'emergency.trigger': [false, false, true, true],
+  // CMS-16 decision A (9 Dec 2026): every role reads the playback report.
+  'report.read': [true, true, true, true],
 };
 const COLUMN: Readonly<Record<Role, number>> = { viewer: 0, editor: 1, admin: 2, owner: 3 };
 const holds = (role: Role, key: PermissionKey) => TABLE[key][COLUMN[role]];
@@ -74,6 +76,16 @@ describe('ROLE_PERMISSIONS', () => {
     expect(permissionsOf('editor')).not.toContain('emergency.trigger');
   });
 
+  it('gives report.read to all four roles (CMS-16 decision A)', () => {
+    expect(ROLES.filter((role) => can(role, 'report.read'))).toEqual([
+      'owner',
+      'admin',
+      'editor',
+      'viewer',
+    ]);
+    for (const role of ROLES) expect(permissionsOf(role), role).toContain('report.read');
+  });
+
   it('cannot be changed at run time', () => {
     expect(Object.isFrozen(ROLE_PERMISSIONS)).toBe(true);
     for (const role of ROLES) expect(Object.isFrozen(ROLE_PERMISSIONS[role]), role).toBe(true);
@@ -81,14 +93,14 @@ describe('ROLE_PERMISSIONS', () => {
 });
 
 describe('can', () => {
-  it('answers all 68 role and key pairs from the table', () => {
+  it('answers all 72 role and key pairs from the table', () => {
     let pairs = 0;
     for (const role of ROLES)
       for (const key of PERMISSION_KEYS) {
         expect(can(role, key), `${role} ${key}`).toBe(holds(role, key));
         pairs += 1;
       }
-    expect(pairs).toBe(68);
+    expect(pairs).toBe(72);
   });
 
   it('refuses a value that is not a role', () => {
@@ -99,7 +111,7 @@ describe('can', () => {
 
 describe('permissionsOf', () => {
   it('lists the role keys in PERMISSION_KEYS order', () => {
-    expect(permissionsOf('viewer')).toEqual(['org.read', 'activity.read']);
+    expect(permissionsOf('viewer')).toEqual(['org.read', 'activity.read', 'report.read']);
     expect(permissionsOf('owner')).toEqual([...PERMISSION_KEYS]);
     for (const role of ROLES)
       expect(permissionsOf(role), role).toEqual(PERMISSION_KEYS.filter((key) => holds(role, key)));

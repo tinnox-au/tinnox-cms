@@ -180,6 +180,7 @@ export const ERROR_STATUS = Object.freeze({
   unsupported_media_type: 415,
   range_not_satisfiable: 416,
   publication_rejected: 422,
+  report_too_large: 422,
   rate_limited: 429,
   pairing_locked: 429,
   internal_error: 500,

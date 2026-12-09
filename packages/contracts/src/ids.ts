@@ -81,6 +81,19 @@ export const LocalTimeSchema = z
 export type LocalTime = z.infer<typeof LocalTimeSchema>;
 
 /**
+ * Calendar date without a zone, YYYY-MM-DD, read in the zone of each screen's site (the
+ * playback report's range, CMS-16 section 7.5). Year 1000 or later: PostgreSQL has no year 0.
+ */
+export const LocalDateSchema = z
+  .string()
+  .regex(/^[1-9]\d{3}-\d{2}-\d{2}$/, 'expected YYYY-MM-DD')
+  .refine((v) => {
+    const date = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === v;
+  }, 'not a real date');
+export type LocalDate = z.infer<typeof LocalDateSchema>;
+
+/**
  * IANA time zone name. Length only: an older player's time zone data must not
  * reject a whole manifest over a zone name. The server checks the zone when it
  * builds a manifest; the player fails open.
