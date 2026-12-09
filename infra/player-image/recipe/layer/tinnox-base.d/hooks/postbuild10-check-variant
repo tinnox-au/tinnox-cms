@@ -115,14 +115,17 @@ case ${IGconf_tinnox_power_button:-} in
 esac
 [[ $IGconf_tinnox_variant != field || $IGconf_tinnox_power_button == ignore ]] ||
    fail "power_button is $IGconf_tinnox_power_button; the board's power button must not power a field device off"
+# The kiosk's runtime directory holds Chromium's profile since CMS-77 (README.md 17.5): a fixed cap
+# of 256 MiB, which no other logind configuration may change.
 for line in "HandlePowerKey=$IGconf_tinnox_power_button" HandlePowerKeyLongPress=ignore HandleRebootKey=ignore HandleRebootKeyLongPress=ignore \
-   HandleSuspendKey=ignore HandleSuspendKeyLongPress=ignore HandleHibernateKey=ignore HandleHibernateKeyLongPress=ignore; do
+   HandleSuspendKey=ignore HandleSuspendKeyLongPress=ignore HandleHibernateKey=ignore HandleHibernateKeyLongPress=ignore \
+   RuntimeDirectorySize=256M; do
    grep -qx "$line" "$logind" || fail "logind's drop-in lacks $line"
 done
-other=$(grep -lsE '^[[:space:]]*(NAutoVTs|ReserveVT|Handle[A-Za-z]*Key[A-Za-z]*)[[:space:]]*=' "$fs/etc/systemd/logind.conf" \
+other=$(grep -lsE '^[[:space:]]*(NAutoVTs|ReserveVT|Handle[A-Za-z]*Key[A-Za-z]*|RuntimeDirectory(Size|InodesMax))[[:space:]]*=' "$fs/etc/systemd/logind.conf" \
    "$fs"/etc/systemd/logind.conf.d/* "$fs"/run/systemd/logind.conf.d/* "$fs"/usr/local/lib/systemd/logind.conf.d/* \
    "$fs"/usr/lib/systemd/logind.conf.d/* | grep -vxF "$logind" || true)
-[[ -z $other ]] || fail "another logind configuration sets the virtual terminals or the keys: ${other//$fs/}"
+[[ -z $other ]] || fail "another logind configuration sets the virtual terminals, the keys or the runtime directory's size: ${other//$fs/}"
 for dir in etc/systemd run/systemd usr/local/lib/systemd; do
    [[ ! -e $fs/$dir/logind.conf.d/50-tinnox-kiosk.conf ]] || fail "/$dir/logind.conf.d/50-tinnox-kiosk.conf hides the kiosk's logind drop-in"
 done
@@ -465,13 +468,22 @@ if on tinnox_hardening_overlay; then
    grep -Eq '^(usr/)?s?bin/sha256sum$' <<< "$contents" || fail "the initramfs has no sha256sum (tinnox-machine-id needs it)"
 fi
 journald=$fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
-for line in Storage=auto SystemMaxUse=64M SystemKeepFree=256M RuntimeMaxUse=32M; do
+# What it keeps and how often it syncs to the card (README.md 16.4; SyncIntervalSec since CMS-77:
+# each sync costs the card writes, and debug lines would cost more).
+for line in Storage=auto SystemMaxUse=64M SystemKeepFree=256M RuntimeMaxUse=32M MaxLevelStore=info SyncIntervalSec=5min; do
    grep -qx "$line" "$journald" || fail "the journal's configuration lacks $line"
 done
-# journald reads /etc after /usr/lib: nothing there may change where or how much it keeps.
-others=$(grep -rlsE '^[[:space:]]*(Storage|SystemMaxUse|SystemKeepFree|SystemMaxFileSize|RuntimeMaxUse)=' \
-   "$fs/etc/systemd/journald.conf" "$fs/etc/systemd/journald.conf.d" || true)
-[[ -z $others ]] || fail "something in /etc changes the journal's storage or caps: ${others//$fs/}"
+# journald orders its drop-ins by file name across /etc, /run, /usr/local/lib and /usr/lib, and
+# the last one wins: no other journald configuration, in any of those folders or journald.conf
+# itself, may change where or how much it keeps, or how often it writes, and no file of the same
+# name may hide this one.
+others=$(grep -lsE '^[[:space:]]*(Storage|SystemMaxUse|SystemKeepFree|SystemMaxFileSize|RuntimeMaxUse|RuntimeMaxFileSize|SyncIntervalSec|MaxLevelStore)[[:space:]]*=' \
+   "$fs/etc/systemd/journald.conf" "$fs"/etc/systemd/journald.conf.d/* "$fs"/run/systemd/journald.conf.d/* \
+   "$fs"/usr/local/lib/systemd/journald.conf.d/* "$fs"/usr/lib/systemd/journald.conf.d/* | grep -vxF "$journald" || true)
+[[ -z $others ]] || fail "another journald configuration changes the journal's storage, caps, level or sync interval: ${others//$fs/}"
+for dir in etc/systemd run/systemd usr/local/lib/systemd; do
+   [[ ! -e $fs/$dir/journald.conf.d/50-tinnox-journal.conf ]] || fail "/$dir/journald.conf.d/50-tinnox-journal.conf hides the journal's drop-in"
+done
 [[ -d $fs/data/log/journal &&
    $(stat -c '%g' "$fs/data/log/journal") == "$(chroot "$fs" getent group systemd-journal | cut -d: -f3)" ]] ||
    fail "/data/log/journal is missing or not the systemd-journal group's"

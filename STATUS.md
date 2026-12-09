@@ -412,6 +412,8 @@ from: CMS-59
 **Notes**
 - 6 Dec: 6 Dec, Michael: the test-site release key stays a key file (test only, U6); the Pi test of step 15 runs without KMS or YubiKeys. To do: confirm Sydney offers ECC_NIST_EDWARDS25519, a KMS path in the release tool's sign, an AWS role only the approved signing job can use. Roots stay CMS-64.
 - 9 Dec: From the CMS session: PR 133's branch makes the secret scan fail on main and every open PR (it reads all branches). Four generic-api-key findings: release-signing.yml line 85, kms.ts line 27, kms.test.ts lines 70 and 71. Not touched by us.
+- 9 Dec: 9 Dec: Michael accepted RES-121 ("accept"). Stack tinnox-cms-production-release-signing created in Sydney from CloudShell: Ed25519 key exists, admin's kms:Sign refused. Still to do: GitHub environment player-release-signing with its variables, the production key set, first signing run.
+- 9 Dec: 9 Dec: GitHub environment player-release-signing created (main only, Michael reviews, no admin bypass) with its KMS key and role variables. Still to do: production API origin and file host, production key set, first signing run.
 
 ### CMS-69
 from: CMS-59

@@ -31,12 +31,12 @@ import {
 } from '@tinnox/player-supervisor/update/keyset';
 import { checkFactoryTree, checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
 import {
-  encodeSignedFile,
   parseStrictJson,
   replaceFile,
   sha256Hex,
+  signFile,
   ToolError,
-  type SigningKey,
+  type Signer,
 } from './common.ts';
 import { listReleaseFiles } from './tree.ts';
 
@@ -49,8 +49,11 @@ export interface TrustFiles {
 export interface SignInput {
   /** The release tree, as `build` made it. */
   readonly dir: string;
-  /** The keys to sign with; none writes the factory form, an envelope with no signatures. */
-  readonly keys: readonly SigningKey[];
+  /**
+   * The keys to sign with, key files or keys in AWS KMS; none writes the factory form, an envelope
+   * with no signatures.
+   */
+  readonly keys: readonly Signer[];
   readonly trust?: TrustFiles;
 }
 
@@ -77,7 +80,7 @@ const sameFiles = (a: readonly ReleaseFile[], b: readonly ReleaseFile[]): boolea
  * A key set that holds only `keys`, each allowed this release's product, environment and
  * sequence: to check the signatures alone, with the device's own verifyRelease.
  */
-function keySetOf(keys: readonly SigningKey[], manifest: ReleaseManifest): KeySet {
+function keySetOf(keys: readonly Signer[], manifest: ReleaseManifest): KeySet {
   const records = new Map<string, KeyRecord>(
     keys.map((key) => [
       key.keyId,
@@ -129,7 +132,7 @@ export function readReleaseBody(bytes: Uint8Array): {
 function checkTrust(
   bytes: Buffer,
   manifest: ReleaseManifest,
-  keys: readonly SigningKey[],
+  keys: readonly Signer[],
   trust: TrustFiles,
 ): void {
   const roots = readRoots(trust.roots);
@@ -161,7 +164,7 @@ export async function signRelease(input: SignInput): Promise<SignedRelease> {
     );
   }
 
-  const bytes = encodeSignedFile(RELEASE_KIND, body, input.keys);
+  const bytes = await signFile(RELEASE_KIND, body, input.keys);
   // What a device reads: line 2 unchanged, each signature good on its own.
   const reread = readReleaseBody(bytes);
   if (!reread.body.equals(body)) throw new ToolError('line 2 changed while signing');

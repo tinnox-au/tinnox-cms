@@ -66,10 +66,16 @@ echo "== kiosk"
 debugfs -R "cat /tinnox/player.conf" "$data" 2>/dev/null | grep "^TINNOX_PLAYER_URL=" || echo "TINNOX_PLAYER_URL: none"
 # The managed policy, parsed: Chromium ignores a file that is not valid JSON.
 debugfs -R "cat /etc/chromium/policies/managed/tinnox-kiosk.json" "$root" 2> /dev/null | python3 "$here/inspect-policy.py"
-# Where Chromium keeps its profile and cache for the supervisor address (README.md 17.5;
-# in RAM it could not play a large video, CMS-62).
-debugfs -R "cat /usr/libexec/tinnox/kiosk-browser" "$root" 2>/dev/null |
-  grep -E "^  (profile|cache)=" | sed "s|^  |kiosk-browser loopback |" || echo "kiosk-browser loopback: no profile line"
+# Where Chromium keeps its profile, cache and settings for the supervisor address (README.md 17.5,
+# CMS-77): in the session's runtime directory in RAM, and the fallback on the card when that
+# directory is not a RAM file system of its own with room to spare. The lines as kiosk-browser
+# has them, unexpanded.
+browser_lines=$(debugfs -R "cat /usr/libexec/tinnox/kiosk-browser" "$root" 2>/dev/null |
+  grep -E "^    (profile|cache|XDG_CONFIG_HOME)=" || true)
+printf "%s\n" "$browser_lines" | grep -E "^    [A-Za-z_]+=[$]XDG_RUNTIME_DIR/" |
+  sed "s|^    |kiosk-browser loopback, in RAM: |" || echo "kiosk-browser loopback, in RAM: no line"
+printf "%s\n" "$browser_lines" | grep -E "^    [A-Za-z_]+=/data/" |
+  sed "s|^    |kiosk-browser loopback, fallback on the card: |" || echo "kiosk-browser loopback, fallback on the card: no line"
 stats=$(debugfs -R stats "$root" 2>/dev/null)
 free=$(printf "%s\n" "$stats" | sed -n "s/^Free blocks: *//p")
 reserved=$(printf "%s\n" "$stats" | sed -n "s/^Reserved block count: *//p")
@@ -248,9 +254,11 @@ if [ "$keys" = ignored ]; then
 else
   echo "kiosk key presses: reach the kiosk"
 fi
-logind_keys=$(debugfs -R "cat /usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf" "$root" 2>/dev/null |
-  grep -E "^Handle[A-Za-z]*Key[A-Za-z]*=" || true)
+logind_conf=$(debugfs -R "cat /usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf" "$root" 2>/dev/null || true)
+logind_keys=$(printf "%s\n" "$logind_conf" | grep -E "^Handle[A-Za-z]*Key[A-Za-z]*=" || true)
 printf "%s\n" "$logind_keys" | sed "/^\$/d; s|^|logind: |"
+# The cap of the kiosk's runtime directory, which holds Chromium's profile (README.md 17.5).
+printf "%s\n" "$logind_conf" | grep -E "^RuntimeDirectorySize=" | sed "s|^|logind: |" || echo "logind: no RuntimeDirectorySize"
 # The power button of the board (power_button; README.md section 14.8): it powers the device
 # off when logind watches it (the rule excepts it, or there is no rule) and acts on its press.
 excepted=n
