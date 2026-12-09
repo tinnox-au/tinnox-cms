@@ -46,22 +46,28 @@
 --   - sec.play_record_purge bounds a call by batches, not rows: a batch holds at most 100
 --     records (play_batch_size), so a call removes at most 101 rows per batch asked for. It
 --     returns both counts; a caller goes on while `batches` equals what it asked for.
+--   - play_record.media_id has no foreign key, against the note's sketch (section 5.1): see the
+--     comment at the column.
 --
 -- Held by the application, not here: that the item a record names is in the publication's
 -- stored manifest, in the zone the record gives, and that `plays` fits the item's own duration
 -- (section 2.2; read from publication.manifest in the statement that stores the batch); the
 -- window of ended_at against the receive time, 8 days before to 5 minutes after (section 3.2);
--- that the registration is still the display's active one (D8); 400 000 records per display in
--- 24 hours (section 3.3); that play_batch.records is the number of record rows stored.
+-- that the registration is still the display's active one (D8), and is that display's at all:
+-- play_batch_registration_fk ties a registration to the organisation, not to the batch's
+-- display (as heartbeat_log's key does), so step 3 must take both display_id and
+-- registration_id from the verified credential, never from the request; 400 000 records per
+-- display in 24 hours (section 3.3); that play_batch.records is the number of record rows
+-- stored; that a media_id is the organisation's (it is read from the stored manifest).
 --
 -- Locks: no existing table is altered. SHARE ROW EXCLUSIVE on organization, display,
--- player_registration, publication and media from the CREATE TABLE that names each to commit,
--- for the new foreign keys: writes to those tables wait, reads do not. Both new tables are
--- empty, so nothing is validated or rewritten; on an idle system this is milliseconds. If a
--- long transaction holds one of the five, the file waits for it up to the runner's lock_timeout
--- (30 s) and then fails, and for that time heartbeats (display rows are locked by a publish),
--- publishes, uploads and pairing completions queue behind it: run it while the API is quiet. An
--- API from before 0021 keeps working: it names none of this.
+-- player_registration and publication from the CREATE TABLE that names each to commit, for the
+-- new foreign keys: writes to those tables wait, reads do not. Both new tables are empty, so
+-- nothing is validated or rewritten; on an idle system this is milliseconds. If a long
+-- transaction holds one of the four, the file waits for it up to the runner's lock_timeout
+-- (30 s) and then fails, and for that time publishes, screen edits and pairing completions
+-- queue behind it: run it while the API is quiet. An API from before 0021 keeps working: it
+-- names none of this.
 
 -- ------------------------------------------------------------------- 1. play_batch
 
@@ -98,20 +104,28 @@ CREATE TABLE public.play_batch (
   CONSTRAINT play_batch_dropped_range CHECK (dropped >= 0),
   CONSTRAINT play_batch_size CHECK (records + dropped <= 100),
   CONSTRAINT play_batch_lost_range CHECK (lost >= 0),
+  -- Step 3 stores a batch whole or not at all against the daily limit: a batch that would pass
+  -- the limit stores none of its records, never the part that still fits (section 3.2).
   CONSTRAINT play_batch_over_limit_stores_nothing CHECK (NOT over_limit OR records = 0),
   CONSTRAINT play_batch_display_fk FOREIGN KEY (display_id, org_id)
     REFERENCES public.display (id, org_id),
   CONSTRAINT play_batch_registration_fk FOREIGN KEY (registration_id, org_id)
     REFERENCES public.player_registration (id, org_id)
 );
--- The daily limit: the records a display stored in the last 24 hours, summed from its batches.
--- Also "has this screen's player ever reported" and the batches received in a report's range.
-CREATE INDEX play_batch_display_received_idx ON public.play_batch (display_id, received_at);
+-- The daily limit: the records a display stored in the last 24 hours, summed from its batches
+-- on every batch it sends. `records` is in the index, so the sum reads no table row. Also the
+-- batches received in a report's range.
+CREATE INDEX play_batch_display_received_idx
+  ON public.play_batch (display_id, received_at) INCLUDE (records);
+-- The report's "was a batch ever stored for this screen's current player" (section 8.2;
+-- PlaybackScreenStateSchema.everReported), asked per screen with its active registration.
+CREATE INDEX play_batch_display_registration_idx
+  ON public.play_batch (display_id, registration_id);
 -- The purge: the oldest batches of every organisation.
 CREATE INDEX play_batch_received_idx ON public.play_batch (received_at);
--- No index on registration_id: registrations are never deleted (a revocation is a status) and
--- their keys never change, so nothing searches for the batches that point at one. The same for
--- the display: a deleted screen keeps its row (0017).
+-- No index for the foreign keys' own checks: registrations are never deleted (a revocation is
+-- a status; tinnox_app holds no DELETE on player_registration) and a deleted screen keeps its
+-- row (0017), and their keys never change.
 
 -- ------------------------------------------------------------------ 2. play_record
 
@@ -131,7 +145,18 @@ CREATE TABLE public.play_record (
   -- 0 without a layout.
   zone           smallint NOT NULL,
   -- What the item was, read by the server from the stored manifest, never sent by the player:
-  -- a media item or an app, exactly one.
+  -- a media item or an app, exactly one. Neither has a foreign key.
+  --   app_id: an app row has no soft delete (0007), so a deleted app's records keep the id and
+  --   the report shows "Deleted app" (section 5.1).
+  --   media_id: the note's sketch has a key to media (id, org_id); it is left out. A media item
+  --   that was never published is deleted for good (tinnox_app holds DELETE on media;
+  --   apps/api/src/routes/media.ts), and each such delete would check the key by searching
+  --   play_record, the largest table there is: a scan past the statement timeout, or an index
+  --   on every record to serve it, and a lookup in media for every record stored. The key adds
+  --   nothing the write does not already hold: step 3 reads the id from the manifest of a
+  --   publication that play_record_publication_fk pins to this display and organisation, and
+  --   a published item keeps its row (publication_asset refers to it, 0001). The report reads
+  --   media under row-level security, so an id of another organisation would name nothing.
   media_id       uuid,
   app_id         uuid,
   -- When the record closed, on the player's clock. Never rewritten (section 3.6).
@@ -170,12 +195,7 @@ CREATE TABLE public.play_record (
   -- With the organisation and the display in the key: a record can name only a publication of
   -- its own display (section 6.2).
   CONSTRAINT play_record_publication_fk FOREIGN KEY (publication_id, org_id, display_id)
-    REFERENCES public.publication (id, org_id, display_id),
-  -- A deleted media item keeps its row and its name (deleted_at), so the report can name it.
-  CONSTRAINT play_record_media_fk FOREIGN KEY (media_id, org_id)
-    REFERENCES public.media (id, org_id)
-  -- app_id has no foreign key: an app row has no soft delete (0007), so a deleted app's records
-  -- keep the id and the report shows "Deleted app" (section 5.1).
+    REFERENCES public.publication (id, org_id, display_id)
 );
 -- The report and the export: one display's records in a range of ended_at, paged by
 -- (ended_at, id) after the last row sent (section 7.3).
@@ -183,8 +203,10 @@ CREATE INDEX play_record_report_idx
   ON public.play_record (org_id, display_id, ended_at, id);
 -- The purge, and the foreign key's own check when a batch row is deleted.
 CREATE INDEX play_record_batch_idx ON public.play_record (batch);
--- No index on publication_id or media_id alone: publications and media rows are never deleted
--- and their keys never change, so nothing searches for the records that point at one.
+-- No index on publication_id for its key's own check: publications are never deleted
+-- (tinnox_app holds no DELETE on publication, and publication_immutable refuses a change), so
+-- nothing searches for the records that point at one. The same for the display (0017). A
+-- report filtered to one item reads the display's range of play_record_report_idx.
 
 -- ------------------------------------------------------------- 3. RLS and grants
 
@@ -227,6 +249,14 @@ SET LOCAL ROLE tinnox_definer;
 -- a batch is refused by that window only once its batch row is older (section 5.5), so a
 -- shorter retention would store a replayed batch twice. The same floor as
 -- LIMIT_PLAY_RECORD_RETENTION_DAYS (packages/contracts/src/limits.ts).
+--
+-- Step 3 calls it in small rounds, each in a transaction of its own, not inside the one
+-- transaction housekeeping runs its other purges in: 10 000 batches can be a million record
+-- rows, deleted in one statement and held until that transaction ends.
+--
+-- RES-122 (docs/security/controls.json): tinnox_app may call this, as every sec.* function, so
+-- a compromised runtime role can remove every organisation's play records older than nine
+-- days. The floor is all that bounds it; the retention itself is the caller's argument.
 CREATE FUNCTION sec.play_record_purge(p_older_than_seconds integer, p_max_batches integer)
   RETURNS TABLE (batches integer, records integer)
   LANGUAGE plpgsql VOLATILE SECURITY DEFINER

@@ -654,7 +654,7 @@ describe('an organisation reaches only its own play records', () => {
     ).toBe(PG.rlsViolation);
   });
 
-  it('cannot tie its own rows to a display, player, batch, publication or media item of the other organisation', async () => {
+  it('cannot tie its own rows to a display, player, batch or publication of the other organisation', async () => {
     expect(await pgViolation(storeBatch(a, { displayId: b.displayId }))).toEqual(
       refused('play_batch_display_fk', PG.foreignKey),
     );
@@ -668,24 +668,31 @@ describe('an organisation reaches only its own play records', () => {
     expect(await pgViolation(storeRecord(a, mine, { publicationId: b.publicationId }))).toEqual(
       refused('play_record_publication_fk', PG.foreignKey),
     );
-    expect(await pgViolation(storeRecord(a, mine, { mediaId: b.mediaId }))).toEqual(
-      refused('play_record_media_fk', PG.foreignKey),
-    );
     const onTheirDisplay = await pgViolation(storeRecord(a, mine, { displayId: b.displayId }));
     expect(onTheirDisplay?.code).toBe(PG.foreignKey);
   });
 
   it('gives an id that was never issued the answer the other organisation gets', async () => {
     // Section 6.2: probing with another organisation's ids learns nothing an unknown id does not.
-    for (const [what, known, constraint] of [
-      ['publicationId', b.publicationId, 'play_record_publication_fk'],
-      ['mediaId', b.mediaId, 'play_record_media_fk'],
-    ] as const) {
-      const other = await pgViolation(storeRecord(a, mine, { [what]: known }));
-      const never = await pgViolation(storeRecord(a, mine, { [what]: randomUUID() }));
-      expect(other, what).toEqual(refused(constraint, PG.foreignKey));
-      expect(never, what).toEqual(other);
-    }
+    const other = await pgViolation(storeRecord(a, mine, { publicationId: b.publicationId }));
+    const never = await pgViolation(storeRecord(a, mine, { publicationId: randomUUID() }));
+    expect(other).toEqual(refused('play_record_publication_fk', PG.foreignKey));
+    expect(never).toEqual(other);
+    // media_id has no key (the id is the server's, read from the stored manifest), so neither
+    // is refused, and neither tells the other apart.
+    expect(await pgViolation(storeRecord(a, mine, { mediaId: b.mediaId }))).toBeNull();
+    expect(await pgViolation(storeRecord(a, mine, { mediaId: randomUUID() }))).toBeNull();
+  });
+
+  it("names nothing through a media id of the other organisation: the report's read of media is its own", async () => {
+    const id = (await storeRecord(a, mine, { mediaId: b.mediaId })).rows[0]?.id;
+    const named = await asApp<{ media_id: string; name: string | null }>(
+      a,
+      `SELECT r.media_id, m.original_name AS name
+       FROM play_record r LEFT JOIN media m ON m.id = r.media_id WHERE r.id = $1`,
+      [id],
+    );
+    expect(named.rows).toEqual([{ media_id: b.mediaId, name: null }]);
   });
 
   it("cannot name a publication of another display, or put a record in another display's batch", async () => {
@@ -803,9 +810,34 @@ describe('the rules of a play record', () => {
     expect(await violation({ appId: a.appId })).toBeNull();
     // An app has no soft delete, so its id is kept with no key: a deleted app's records stay.
     expect(await violation({ appId: randomUUID() })).toBeNull();
-    expect(await violation({ mediaId: randomUUID() })).toEqual(
-      refused('play_record_media_fk', PG.foreignKey),
+  });
+
+  it('does not stand in the way of deleting a media item, and keeps the record', async () => {
+    // A never-published item is deleted for good (routes/media.ts). No key from play_record
+    // points at media, so the delete searches no play record.
+    const mediaId = randomUUID();
+    await asOwnerIn(
+      a,
+      `INSERT INTO media (id, org_id, kind, status, original_name)
+       VALUES ($1, $2, 'image', 'processing', 'unpublished.png')`,
+      [mediaId, a.orgId],
     );
+    const id = (await storeRecord(a, batch, { mediaId })).rows[0]?.id;
+    expect((await asApp(a, 'DELETE FROM media WHERE id = $1', [mediaId])).rowCount).toBe(1);
+    expect(
+      (await asApp(a, 'SELECT 1 FROM play_record WHERE id = $1 AND media_id = $2', [id, mediaId]))
+        .rowCount,
+    ).toBe(1);
+    const { rows } = await clients().migrator.query(
+      `SELECT conname FROM pg_constraint
+       WHERE contype = 'f' AND conrelid = 'public.play_record'::regclass ORDER BY 1`,
+    );
+    expect(rows.map((r: { conname: string }) => r.conname)).toEqual([
+      'play_record_batch_fk',
+      'play_record_display_fk',
+      'play_record_org_id_fkey',
+      'play_record_publication_fk',
+    ]);
   });
 
   it('requires its batch, its publication and its end time', async () => {
@@ -906,19 +938,23 @@ describe('the rules of a batch', () => {
 });
 
 describe('the indexes the limit, the report and the purge are written for', () => {
-  it('are the two of each table, besides its keys', async () => {
+  it('are the three of the batches and the two of the records, besides their keys', async () => {
     const { rows } = await clients().migrator.query<{ indexdef: string }>(
       `SELECT indexdef FROM pg_indexes
        WHERE schemaname = 'public' AND tablename = ANY ($1) ORDER BY indexname`,
       [[...TABLES]],
     );
     const defs = rows.map((r) => r.indexdef).join('\n');
-    expect(defs).toMatch(/play_batch_display_received_idx .*\(display_id, received_at\)/);
+    // `records` rides in the index, so the daily-limit sum reads no table row.
+    expect(defs).toMatch(
+      /play_batch_display_received_idx .*\(display_id, received_at\) INCLUDE \(records\)/,
+    );
+    expect(defs).toMatch(/play_batch_display_registration_idx .*\(display_id, registration_id\)/);
     expect(defs).toMatch(/play_batch_received_idx .*\(received_at\)/);
     expect(defs).toMatch(/UNIQUE INDEX play_batch_once .*\(display_id, batch_id\)/);
     expect(defs).toMatch(/play_record_report_idx .*\(org_id, display_id, ended_at, id\)/);
     expect(defs).toMatch(/play_record_batch_idx .*\(batch\)/);
-    expect(rows).toHaveLength(8);
+    expect(rows).toHaveLength(9);
   });
 });
 

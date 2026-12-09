@@ -108,7 +108,7 @@ export const SEC_FUNCTIONS: Readonly<Record<string, SecFunction>> = {
   'sec.play_record_purge(integer,integer)': {
     returns: 'TABLE(batches integer, records integer)',
     crossOrg: true,
-    why: "Housekeeping removes the play batches of every organisation, and their records with them, by the age of the server's own receive time (at least nine days, so a replayed batch is still refused by the 8-day window), never by anything a player sent; at most the number of batches asked for (1 to 10 000) a call. It reads only play_batch.id and received_at and play_record.batch, and returns two counts (docs/portal-v2/stage-c-playback-report.md section 5.2).",
+    why: "Housekeeping removes the play batches of every organisation, and their records with them, by the age of the server's own receive time (at least nine days, so a replayed batch is still refused by the 8-day window), never by anything a player sent; at most the number of batches asked for (1 to 10 000) a call. It reads only play_batch.id and received_at and play_record.batch, and returns two counts (docs/portal-v2/stage-c-playback-report.md section 5.2). What a compromised runtime role could remove with it is residual RES-122.",
   },
   'sec.player_update_target(text,text,bigint)': {
     returns: 'TABLE(sequence bigint, manifest_sha256 text, keyset_version integer)',
