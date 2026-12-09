@@ -1,6 +1,6 @@
 # Portal v2, stage C: playback report (CMS-16 design)
 
-Date: 2026-12-08. Status: **PROPOSED**. Nothing is decided and nothing is built; the open points are the lettered questions of section 12. Card CMS-16. Every claim about existing code or documents was read at `origin/main` `c20552e`; nothing was run, and every figure in section 10 is derived, not measured. Written by Fable; reviewed against the code by Opus, whose confirmed findings are folded in.
+Date: 2026-12-08. Status: **DECIDED**, 2026-12-09 (DEC-42, `../decisions-2026-11.md`): option a for every lettered question of section 12. Nothing is built. Still open: the five questions for the Linux team in section 4. Card CMS-16. Every claim about existing code or documents was read at `origin/main` `c20552e`; nothing was run, and every figure in section 10 is derived, not measured. Written by Fable; reviewed against the code by Opus, whose confirmed findings are folded in.
 
 Sources: `docs/tinnox-mvp-spec.md:154-157` (section 6.11), `:285` (times in UTC, shown in the site's local time), `:442` (retention per plan) and `:465` (evidence per route); backlog item G6 (`docs/implementation-backlog.md:99`); acceptance tests MON-06, E2E-03 and HUI-05 (`docs/acceptance-tests.md:149`, `:160`, `:207`); closed question Y4 (`docs/open-questions.md:83`); the reserved permission row (`docs/portal-v2/stage-c-roles-decision.md:136`; `docs/portal-v2/stage-c.md:52`); gap 7 of `docs/yodeck-gap-analysis-2026-11-28.md:113`, with `:400` and `:425-428`. Scope rule, as for CMS-14: the generic core now; advertising reports, invoicing and "audited" proof later.
 
@@ -245,7 +245,7 @@ Storage price: RDS gp3 Single-AZ at US$0.138 per GB-month, twice that for Multi-
 
 Two sources disagree. Y4 records what Yodeck does: "data kept for up to 3 months". The spec's plan table says 31 days, 13 months and 25 months by plan (`docs/tinnox-mvp-spec.md:442`), and G6 says "retention per plan (N3)". Plans and entitlements are not built (N3).
 
-Recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first.
+Decided (DEC-42), as recommended: one figure for every organisation now, **93 days**, as a server limit (`LIMIT_PLAY_RECORD_RETENTION_DAYS`, beside the heartbeat log's, `packages/contracts/src/limits.ts:92`), counted from `received_at`. E2E-03 asks for a month; 93 days covers any three whole calendar months. Per-plan retention comes with N3, and the longer figures need `play_day` first.
 
 Batch rows are purged with their records. A replay of a batch older than that is refused by the 8-day rule of 3.2, so the unique key does not need to outlive the rows.
 
@@ -426,23 +426,23 @@ Later cards, not steps: Huidu "sampled" rows (M3); report files on a timetable; 
 
 ## 12. Decisions for Michael
 
-Each can be answered as "A -> a". The recommended option is first in every row.
+Answered by Michael on 2026-12-09 ("All a"): **option a for every letter**, recorded as DEC-42. The recommended option is first in every row; the options not chosen are kept as the record of what was considered.
 
-| | Question | Options | Recommended | What the recommendation costs |
-|---|---|---|---|---|
-| A | Who may read the report | a) All four roles, through a new key `report.read`. b) Editor and up. c) Admin and Owner only. | **a.** It is what the roles record reserved, and a Viewer already sees all content and status. | A Viewer can download how often everything played. |
-| B | What is stored | a) Every play record for the whole retention; the summary is computed when asked. b) The same, plus daily totals written with each batch. c) Daily totals only, no per-play rows. | **a.** One table, nothing to keep in step. Step 4 measures it, and 5.4 names the figure at which b is added. | The summary for many screens over a month may take seconds. With c the build is smallest, but MON-06 and the Y4 detail file cannot be met. |
-| C | How long records are kept | a) 93 days for every organisation now; per plan when plans exist (N3). b) 31 days for everyone. c) The spec's 31 days, 13 months and 25 months by plan, now. | **a.** Y4's "3 months", and enough for E2E-03. | The spec's 13 and 25 months are not met until N3 and daily totals exist. c needs plans, which are not built. |
-| D | How records travel | a) A route of their own, `POST /player/plays`. b) Inside the heartbeat, as a new version. | **a.** No heartbeat version, no order to agree with the Linux team, no risk to the emergency reply. | One more request a minute per screen. |
-| E | A restart of the player | a) The queue is in memory now; ask the Linux team for a durable queue (step 8). b) Hold the feature on devices until the durable queue exists. c) Also store the queue in the browser player's IndexedDB now. | **a.** | A restart loses up to a minute of queued records and the open record of each zone (at most 300 seconds each) online, and a whole outage if the device restarts while offline. The report says records may be missing; it cannot always say which. |
-| F | Plays under an emergency message or a slate, or on a hidden page | a) Recorded, marked, and left out of the totals. b) Not recorded. c) Counted as played. | **a.** The gap is explained and the totals stay honest. | Two figures on the page where one would be simpler. |
-| G | What a date range means | a) Days on each screen's own clock (its site's zone). b) Days in the reader's browser zone. c) UTC days. | **a.** It is the spec's rule, and "November" means November on that sign. | A report across zones covers slightly different hours per screen. |
-| H | The name and the claim | a) "Playback report", evidence "Logged by the player"; the words "proof", "audited" and "verified" appear nowhere in the product. b) Call it "Proof of play". | **a.** | Tenders that ask for "proof of play" are answered with a sentence that explains the term. |
-| I | Is a download recorded in the audit log | a) No: it is a read, and reads are not audited (D3). b) Yes, one row per export, naming who and the range. | **a.** | Nobody can later see who downloaded a report. b changes the audit rule for one route. |
-| J | Is recording on for everyone | a) Yes, for every organisation, with no switch. b) A switch per organisation, off by default, as Yodeck has. c) Only on a paid plan. | **a.** Plans are not built, and the data is cheap and holds nothing personal. | Storage grows for customers who never open the report: about 108 MB per typical screen. |
+| | Question | Options | Recommended | What the recommendation costs | Decided |
+|---|---|---|---|---|---|
+| A | Who may read the report | a) All four roles, through a new key `report.read`. b) Editor and up. c) Admin and Owner only. | **a.** It is what the roles record reserved, and a Viewer already sees all content and status. | A Viewer can download how often everything played. | **a** |
+| B | What is stored | a) Every play record for the whole retention; the summary is computed when asked. b) The same, plus daily totals written with each batch. c) Daily totals only, no per-play rows. | **a.** One table, nothing to keep in step. Step 4 measures it, and 5.4 names the figure at which b is added. | The summary for many screens over a month may take seconds. With c the build is smallest, but MON-06 and the Y4 detail file cannot be met. | **a** |
+| C | How long records are kept | a) 93 days for every organisation now; per plan when plans exist (N3). b) 31 days for everyone. c) The spec's 31 days, 13 months and 25 months by plan, now. | **a.** Y4's "3 months", and enough for E2E-03. | The spec's 13 and 25 months are not met until N3 and daily totals exist. c needs plans, which are not built. | **a** |
+| D | How records travel | a) A route of their own, `POST /player/plays`. b) Inside the heartbeat, as a new version. | **a.** No heartbeat version, no order to agree with the Linux team, no risk to the emergency reply. | One more request a minute per screen. | **a** |
+| E | A restart of the player | a) The queue is in memory now; ask the Linux team for a durable queue (step 8). b) Hold the feature on devices until the durable queue exists. c) Also store the queue in the browser player's IndexedDB now. | **a.** | A restart loses up to a minute of queued records and the open record of each zone (at most 300 seconds each) online, and a whole outage if the device restarts while offline. The report says records may be missing; it cannot always say which. | **a** |
+| F | Plays under an emergency message or a slate, or on a hidden page | a) Recorded, marked, and left out of the totals. b) Not recorded. c) Counted as played. | **a.** The gap is explained and the totals stay honest. | Two figures on the page where one would be simpler. | **a** |
+| G | What a date range means | a) Days on each screen's own clock (its site's zone). b) Days in the reader's browser zone. c) UTC days. | **a.** It is the spec's rule, and "November" means November on that sign. | A report across zones covers slightly different hours per screen. | **a** |
+| H | The name and the claim | a) "Playback report", evidence "Logged by the player"; the words "proof", "audited" and "verified" appear nowhere in the product. b) Call it "Proof of play". | **a.** | Tenders that ask for "proof of play" are answered with a sentence that explains the term. | **a** |
+| I | Is a download recorded in the audit log | a) No: it is a read, and reads are not audited (D3). b) Yes, one row per export, naming who and the range. | **a.** | Nobody can later see who downloaded a report. b changes the audit rule for one route. | **a** |
+| J | Is recording on for everyone | a) Yes, for every organisation, with no switch. b) A switch per organisation, off by default, as Yodeck has. c) Only on a paid plan. | **a.** Plans are not built, and the data is cheap and holds nothing personal. | Storage grows for customers who never open the report: about 108 MB per typical screen. | **a** |
 
 Not a decision for Michael, but waiting on others: the five questions for the Linux team in section 4.
 
 ## 13. Register entry
 
-None yet. When section 12 is answered, the decisions become a DEC row in `docs/decisions-2026-11.md`, as DEC-40 was written for CMS-14, and this page's status changes to DECIDED.
+DEC-42 in `docs/decisions-2026-11.md`, added 2026-12-09.
