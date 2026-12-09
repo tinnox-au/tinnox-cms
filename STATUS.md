@@ -32,7 +32,6 @@ None.
 | CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | proposed | - | 24 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
-| CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
@@ -70,6 +69,7 @@ None.
 | CMS-73 | 9 Dec | Supervisor on Node 24.23 on bench Pi 8 Dec, pi-checks 52/52 (pgrep fix PR 130); DEC-41 | #124 |
 | CMS-68 | 9 Dec | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | #133 |
 | CMS-63 | 9 Dec | Fetcher frozen in image, supervisor loopback-only; pi-checks 52/52 on bench Pi 8 Dec, release 4 fetched through it | #126 |
+| CMS-44 | 9 Dec | T2 9 Dec: 20 of 20 power cuts started by themselves on Pi 5 (27 W PSU, bootloader 11 May); CM5 power-on stays with step 17 | #147 |
 | CMS-16 | 9 Dec | Playback report (stage C): what each screen played and when, from player reports | #144 |
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 | CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
