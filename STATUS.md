@@ -174,6 +174,7 @@ from: CMS-1
 
 **Notes**
 - 9 Dec: 9 Dec: Design note PROPOSED (PR 140, docs/portal-v2/stage-c-documents.md): PDF as page images, audio deferred. Waiting on Michael: decisions A to E of section 10. No code until then.
+- 9 Dec: 9 Dec: Michael decided A to E of the design note: option a for each, B with Yodeck's per-page times and skipped pages ('Yes, follow your recommendations'); recorded as DEC-43 in PR 140. Next: build steps 1 (contracts) and 2 (worker confinement, measured on the test server).
 
 ### CMS-18
 from: CMS-3
