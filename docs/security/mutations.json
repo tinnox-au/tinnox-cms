@@ -3347,7 +3347,7 @@
         }
       ],
       "failedOn": "2026-12-09",
-      "digest": "b102f108d1914e6f18ae44248f3292130d5c39c70ee1b4cf082ed24add2947c7"
+      "digest": "172130f974c0231818c070027e6e6d91ebfac3b656aa2d345c2c7bf8d6dbf803"
     },
     {
       "id": "kms-prehashed-ed25519",
@@ -3366,7 +3366,7 @@
         }
       ],
       "failedOn": "2026-12-09",
-      "digest": "5f7b9e08afea29f10e24753f823caed5adf0a2ca3da91eb5646534b4e27c2737"
+      "digest": "e7057dbd4130dbc2b509f05f0188735ae4d9d9f70ba32b6ee1104baf86deb811"
     },
     {
       "id": "kms-key-any-region",
@@ -3385,7 +3385,7 @@
         }
       ],
       "failedOn": "2026-12-09",
-      "digest": "315d8b1fae29cd5aacb4c546b2a730ece7533f546ee53165e261c403c32d2c8a"
+      "digest": "e8fa6e6597d5a12fee95fc0c52fc7da54c6d3f88f5ee8d31c2cfd8b7af3ecb04"
     },
     {
       "id": "kms-key-not-in-key-set",
