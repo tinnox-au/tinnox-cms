@@ -62,13 +62,13 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
-| CMS-68 | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | Michael 6 Dec | #133 | 9 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-73 | 9 Dec | Supervisor on Node 24.23 on bench Pi 8 Dec, pi-checks 52/52 (pgrep fix PR 130); DEC-41 | #124 |
+| CMS-68 | 9 Dec | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | #133 |
 | CMS-63 | 9 Dec | Fetcher frozen in image, supervisor loopback-only; pi-checks 52/52 on bench Pi 8 Dec, release 4 fetched through it | #126 |
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 | CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
@@ -415,6 +415,9 @@ from: CMS-59
 - 9 Dec: From the CMS session: PR 133's branch makes the secret scan fail on main and every open PR (it reads all branches). Four generic-api-key findings: release-signing.yml line 85, kms.ts line 27, kms.test.ts lines 70 and 71. Not touched by us.
 - 9 Dec: 9 Dec: Michael accepted RES-121 ("accept"). Stack tinnox-cms-production-release-signing created in Sydney from CloudShell: Ed25519 key exists, admin's kms:Sign refused. Still to do: GitHub environment player-release-signing with its variables, the production key set, first signing run.
 - 9 Dec: 9 Dec: GitHub environment player-release-signing created (main only, Michael reviews, no admin bypass) with its KMS key and role variables. Still to do: production API origin and file host, production key set, first signing run.
+
+**Evidence**
+PR 133 merged; key and signing role created in Sydney 9 Dec, admin's kms:Sign refused; environment player-release-signing set up
 
 ### CMS-69
 from: CMS-59
