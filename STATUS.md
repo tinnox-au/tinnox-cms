@@ -52,7 +52,6 @@ None.
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
-| CMS-16 | Playback report (stage C): what each screen played and when, from player reports | Michael 8 Dec | - | 8 Dec |
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-36 | Decide two unaudited writes: an alert episode closed without an e-mail, and the expiry mark on a pairing session; audit or exempt them in D3 (poteto step 16) | Michael 9 Dec | - | 9 Dec |
 | CMS-71 | Before the production sign-in pool (CMS-37): decide whether e-mail stays a required attribute (docs/sso-design.md question A recommends not required) | Michael 9 Dec | - | 9 Dec |
@@ -71,6 +70,7 @@ None.
 | CMS-73 | 9 Dec | Supervisor on Node 24.23 on bench Pi 8 Dec, pi-checks 52/52 (pgrep fix PR 130); DEC-41 | #124 |
 | CMS-68 | 9 Dec | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | #133 |
 | CMS-63 | 9 Dec | Fetcher frozen in image, supervisor loopback-only; pi-checks 52/52 on bench Pi 8 Dec, release 4 fetched through it | #126 |
+| CMS-16 | 9 Dec | Playback report (stage C): what each screen played and when, from player reports | #144 |
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 | CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
 | CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
@@ -171,6 +171,9 @@ from: CMS-1
 - 9 Dec: Step 2 migration merged (PR 135): play_batch and play_record with the stored time-uncertain flag and the covering report index.
 - 9 Dec: Step 3 device route merged (PR 138): POST /player/plays, the purge, threat T20, control B21. Residuals RES-122 (purge) and RES-123 (false history) are pending Michael's acceptance.
 - 9 Dec: Step 4 report API merged (PR 139): report, summary and detail CSV, control B22. A 100-screen month is refused as too large until CMS-78. Left: step 7 end-to-end.
+
+**Evidence**
+Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end journey with no mocks green in CI: plays exact, time within 1 %. Not deployed. Daily totals are CMS-78.
 
 ### CMS-17
 
