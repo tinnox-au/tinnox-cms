@@ -5,7 +5,9 @@ import { render } from 'vitest-browser-react';
 import { routes } from '../App.tsx';
 import { PushContext, type PushContextValue } from '../features/push/PushContext.tsx';
 import { ROUTE_MANIFEST, type GuardedPath } from '../routes.manifest.ts';
-import { WithSession } from '../session/session.test-support.tsx';
+import { permissionsOf } from '@tinnox/domain';
+import { AuthenticatedProvider } from '../session/AuthenticatedSession.tsx';
+import { sessionFor, WithSession } from '../session/session.test-support.tsx';
 import { ShellContext, type ShellContextValue } from './ShellContext.ts';
 
 // The guarded pages themselves, replaced by their headings: the test is about the guard.
@@ -13,6 +15,9 @@ vi.mock('../features/users/UsersPage.tsx', () => ({ UsersPage: () => <h1>Users</
 vi.mock('../features/settings/AlertsPage.tsx', () => ({ AlertsPage: () => <h1>Alerts</h1> }));
 vi.mock('../features/displays/DisplayWizardPage.tsx', () => ({
   DisplayWizardPage: () => <h1>Add a screen</h1>,
+}));
+vi.mock('../features/reports/PlaybackReportPage.tsx', () => ({
+  PlaybackReportPage: () => <h1>Playback report</h1>,
 }));
 
 const SHELL: ShellContextValue = {
@@ -48,11 +53,14 @@ const STAND_IN_HEADINGS = {
   '/users': 'Users',
   '/screens/new': 'Add a screen',
   '/settings/alerts': 'Alerts',
+  '/reports/playback': 'Playback report',
 } as const satisfies Record<GuardedPath, string>;
 
 /** The guarded routes of routes.manifest.ts, and the heading each page's stand-in shows. */
 const GUARDED = ROUTE_MANIFEST.flatMap((entry) =>
-  'permission' in entry ? [{ path: entry.path, heading: STAND_IN_HEADINGS[entry.path] }] : [],
+  'permission' in entry
+    ? [{ path: entry.path, permission: entry.permission, heading: STAND_IN_HEADINGS[entry.path] }]
+    : [],
 );
 
 /** Renders App.tsx's guarded routes as `role`, starting at `path`, inside the real page frame. */
@@ -80,7 +88,10 @@ describe('RequirePermission on the routes of App.tsx', () => {
     expect(GUARDED.map(({ path }) => path).sort()).toEqual(Object.keys(STAND_IN_HEADINGS).sort());
   });
 
-  for (const { path, heading } of GUARDED) {
+  // The playback report's key is every role's (CMS-16 decision A): a Viewer opens it.
+  for (const { path, heading } of GUARDED.filter(
+    ({ permission }) => !permissionsOf('viewer').includes(permission),
+  )) {
     it(`shows a Viewer on ${path} that the role does not allow the page`, async () => {
       const screen = await renderAt('viewer', path);
       await expect
@@ -97,6 +108,44 @@ describe('RequirePermission on the routes of App.tsx', () => {
       await expect.element(screen.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
     });
   }
+
+  it('opens the playback report to all four roles, which hold report.read', async () => {
+    for (const role of ['viewer', 'editor', 'admin', 'owner'] as const) {
+      expect(permissionsOf(role)).toContain('report.read');
+      const screen = await renderAt(role, '/reports/playback');
+      await expect.element(screen.getByRole('heading', { name: 'Playback report' })).toBeVisible();
+      expect(screen.getByText("Your role doesn't allow this").query()).toBeNull();
+      await screen.unmount();
+    }
+  });
+
+  it('shows the page of a role that may not to a session without report.read', async () => {
+    const router = createMemoryRouter([appRoute('/reports/playback')], {
+      initialEntries: ['/reports/playback'],
+    });
+    const viewer = sessionFor('viewer');
+    const screen = await render(
+      <AuthenticatedProvider
+        session={{
+          ...viewer,
+          user: {
+            ...viewer.user,
+            permissions: viewer.user.permissions.filter((key) => key !== 'report.read'),
+          },
+        }}
+      >
+        <ShellContext value={SHELL}>
+          <PushContext value={PUSH}>
+            <RouterProvider router={router} />
+          </PushContext>
+        </ShellContext>
+      </AuthenticatedProvider>,
+    );
+    await expect
+      .element(screen.getByRole('heading', { level: 1, name: "Your role doesn't allow this" }))
+      .toBeVisible();
+    expect(screen.getByRole('heading', { name: 'Playback report' }).query()).toBeNull();
+  });
 
   it('opens the screen wizard to an Editor, but not the Users page', async () => {
     const wizard = await renderAt('editor', '/screens/new');

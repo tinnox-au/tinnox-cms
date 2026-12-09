@@ -469,6 +469,100 @@ describe('endpoints: reads', () => {
   });
 });
 
+describe('endpoints: the playback report (CMS-16)', () => {
+  const REPORT = {
+    from: '2026-12-01',
+    to: '2026-12-07',
+    groupBy: 'item',
+    rows: [
+      {
+        display: null,
+        item: { type: 'image', id: MEDIA, name: 'Poster', deleted: false },
+        day: null,
+        plays: 3,
+        onScreenMs: 30_000,
+        obscuredMs: { emergency: 0, slate: 0, hidden: 0 },
+        firstEndedAt: AT,
+        lastEndedAt: AT,
+        uncertainRecords: 0,
+      },
+    ],
+    more: false,
+    screens: [],
+  };
+
+  it('asks the summary with the dates, each screen once per displayId, and the grouping', async () => {
+    const { api, last } = await harness(REPORT);
+    expect(
+      await api.getPlaybackReport({
+        from: '2026-12-01',
+        to: '2026-12-07',
+        displayIds: [DISPLAY, OTHER_DISPLAY],
+        groupBy: 'item',
+      }),
+    ).toEqual(REPORT);
+    expect(last().path).toBe(
+      `${ROUTES.reportsPlayback}?from=2026-12-01&to=2026-12-07&displayId=${DISPLAY}&displayId=${OTHER_DISPLAY}&groupBy=item`,
+    );
+    expect(last().method).toBe('GET');
+    expect(last().headers[HEADERS.csrf]).toBeUndefined();
+    // No screen named: every screen of the organisation.
+    await api.getPlaybackReport({
+      from: '2026-12-01',
+      to: '2026-12-07',
+      displayIds: [],
+      groupBy: 'screen_item',
+    });
+    expect(last().path).toBe(
+      `${ROUTES.reportsPlayback}?from=2026-12-01&to=2026-12-07&groupBy=screen_item`,
+    );
+  });
+
+  it('refuses a summary that breaks the contract', async () => {
+    const { api } = await harness({ ...REPORT, more: true });
+    const error = await rejection(
+      api.getPlaybackReport({
+        from: '2026-12-01',
+        to: '2026-12-07',
+        displayIds: [],
+        groupBy: 'item',
+      }),
+    );
+    expect(error.code).toBe('invalid_response');
+  });
+
+  it('fetches each CSV file from the export route as text, with its kind', async () => {
+    const paths: string[] = [];
+    const accepts: string[] = [];
+    const fetch: FetchLike = (path, init) => {
+      paths.push(path);
+      accepts.push((init.headers as Record<string, string>).accept ?? '');
+      return Promise.resolve(new Response('screen_id,plays\r\n', { status: 200 }));
+    };
+    const api = createEndpoints(createApiClient({ fetch, onUnauthenticated: () => undefined }));
+    const request = { from: '2026-12-01', to: '2026-12-07', displayIds: [DISPLAY] };
+    expect(await api.getPlaybackExport(request, 'summary')).toBe('screen_id,plays\r\n');
+    expect(await api.getPlaybackExport(request, 'detail')).toBe('screen_id,plays\r\n');
+    expect(paths).toEqual([
+      `${ROUTES.reportsPlaybackExport}?from=2026-12-01&to=2026-12-07&displayId=${DISPLAY}&kind=summary`,
+      `${ROUTES.reportsPlaybackExport}?from=2026-12-01&to=2026-12-07&displayId=${DISPLAY}&kind=detail`,
+    ]);
+    expect(accepts).toEqual(['text/csv, application/json', 'text/csv, application/json']);
+  });
+
+  it('turns a refused detail file into report_too_large', async () => {
+    const { api } = await harness(
+      { error: { code: 'report_too_large', message: 'The detail file would have 300000 rows.' } },
+      422,
+    );
+    const error = await rejection(
+      api.getPlaybackExport({ from: '2026-12-01', to: '2026-12-07', displayIds: [] }, 'detail'),
+    );
+    expect(error.code).toBe('report_too_large');
+    expect(error.status).toBe(422);
+  });
+});
+
 describe('endpoints: changes', () => {
   it('sends each change with its method, path, body and the CSRF token', async () => {
     const cases: [

@@ -1,0 +1,316 @@
+import {
+  PLAYBACK_FORBIDDEN_CLAIMS,
+  PlaybackReportQuerySchema,
+  type PlaybackScreenRef,
+} from '@tinnox/contracts';
+import { describe, expect, it } from 'vitest';
+import * as words from './playbackReport.ts';
+import {
+  SCREEN_NOTE,
+  addDays,
+  formatCount,
+  formatPlaybackTime,
+  formatPlayedAt,
+  itemLabel,
+  itemPath,
+  localToday,
+  maxRangeDays,
+  obscuredNotes,
+  parsePlaybackFilter,
+  playbackCountLabel,
+  playbackFileName,
+  playbackFilterParams,
+  playbackQueryString,
+  playbackReportPathFor,
+  playbackRequestKey,
+  playbackRequestOf,
+  presetRange,
+  rangeProblem,
+  screenLabel,
+  screenNotes,
+  screensChosenLabel,
+} from './playbackReport.ts';
+
+const A = '00000000-0000-4000-8000-000000000001';
+const B = '00000000-0000-4000-8000-000000000002';
+const LOBBY: PlaybackScreenRef = {
+  id: A,
+  name: 'Lobby',
+  deleted: false,
+  timeZone: 'Australia/Melbourne',
+};
+
+describe('dates', () => {
+  it('reads today in the browser zone and counts days on local dates', () => {
+    expect(localToday(new Date(2026, 11, 9, 23, 59))).toBe('2026-12-09');
+    expect(addDays('2026-12-01', -1)).toBe('2026-11-30');
+    expect(addDays('2024-02-28', 1)).toBe('2024-02-29');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+  });
+
+  it('gives each preset its days, both ends counted', () => {
+    const today = '2026-12-09';
+    expect(presetRange('yesterday', today)).toEqual({ from: '2026-12-08', to: '2026-12-08' });
+    expect(presetRange('last7', today)).toEqual({ from: '2026-12-03', to: '2026-12-09' });
+    expect(presetRange('last30', today)).toEqual({ from: '2026-11-10', to: '2026-12-09' });
+    expect(presetRange('lastMonth', today)).toEqual({ from: '2026-11-01', to: '2026-11-30' });
+    expect(presetRange('lastMonth', '2026-01-15')).toEqual({
+      from: '2025-12-01',
+      to: '2025-12-31',
+    });
+    expect(presetRange('lastMonth', '2024-03-31')).toEqual({
+      from: '2024-02-01',
+      to: '2024-02-29',
+    });
+  });
+});
+
+describe('the range limits (section 7.3)', () => {
+  it('allows 93 days for exactly one screen and 31 otherwise', () => {
+    expect(maxRangeDays(1)).toBe(93);
+    expect(maxRangeDays(0)).toBe(31);
+    expect(maxRangeDays(2)).toBe(31);
+  });
+
+  it.each([
+    ['31 days, all screens', '2026-11-01', '2026-12-01', 0, false],
+    ['32 days, all screens', '2026-11-01', '2026-12-02', 0, true],
+    ['32 days, two screens', '2026-11-01', '2026-12-02', 2, true],
+    ['32 days, one screen', '2026-11-01', '2026-12-02', 1, false],
+    ['93 days, one screen', '2026-09-01', '2026-12-02', 1, false],
+    ['94 days, one screen', '2026-09-01', '2026-12-03', 1, true],
+    ['one day', '2026-12-02', '2026-12-02', 0, false],
+  ])('%s: refused is %s, as the contract refuses it', (_name, from, to, screens, refused) => {
+    const range = { from, to };
+    expect(rangeProblem(range, screens) !== null).toBe(refused);
+    const displayId = [A, B, '00000000-0000-4000-8000-000000000003'].slice(0, screens);
+    const query = { from, to, ...(screens === 0 ? {} : { displayId }) };
+    expect(PlaybackReportQuerySchema.safeParse(query).success).toBe(!refused);
+  });
+
+  it('says plainly what is wrong, on the field it belongs to', () => {
+    expect(rangeProblem({ from: '', to: '2026-12-02' }, 0)).toEqual({
+      field: 'from',
+      message: 'A start date is needed.',
+    });
+    expect(rangeProblem({ from: '2026-12-02', to: '' }, 0)?.field).toBe('to');
+    expect(rangeProblem({ from: '2026-12-02', to: '2026-12-01' }, 0)).toEqual({
+      field: 'to',
+      message: 'The end date is before the start date.',
+    });
+    expect(rangeProblem({ from: '2026-11-01', to: '2026-12-02' }, 0)?.message).toBe(
+      'A report for all screens or several screens covers at most 31 days. This period has 32. A report for one screen can cover up to 93 days.',
+    );
+    expect(rangeProblem({ from: '2026-09-01', to: '2026-12-03' }, 1)?.message).toBe(
+      'A report for one screen covers at most 93 days. This period has 94.',
+    );
+  });
+
+  it('asks nothing while the range is refused', () => {
+    const filter = parsePlaybackFilter(
+      new URLSearchParams('period=custom&from=2026-09-01&to=2026-12-03'),
+      '2026-12-09',
+    );
+    expect(playbackRequestOf(filter)).toBeNull();
+    expect(playbackRequestKey(null)).toBe('');
+    const one = { ...filter, screenIds: [A] };
+    expect(playbackRequestOf(one)).toBeNull();
+    const ninetyThree = { ...one, range: { from: '2026-09-01', to: '2026-12-02' } };
+    expect(playbackRequestOf(ninetyThree)).toEqual({
+      from: '2026-09-01',
+      to: '2026-12-02',
+      displayIds: [A],
+      groupBy: 'screen_item',
+    });
+  });
+});
+
+describe('the filter in the address', () => {
+  const today = '2026-12-09';
+
+  it('defaults to the last 7 days, every screen, by screen and item', () => {
+    expect(parsePlaybackFilter(new URLSearchParams(), today)).toEqual({
+      period: 'last7',
+      range: { from: '2026-12-03', to: '2026-12-09' },
+      screenIds: [],
+      groupBy: 'screen_item',
+    });
+  });
+
+  it('reads the dates, the screens once each, and the grouping; ignores the rest', () => {
+    const filter = parsePlaybackFilter(
+      new URLSearchParams(
+        `period=custom&from=2026-11-01&to=2026-11-30&screen=${A}&screen=${A.toUpperCase()}&screen=nope&screen=${B}&group=item`,
+      ),
+      today,
+    );
+    expect(filter).toEqual({
+      period: 'custom',
+      range: { from: '2026-11-01', to: '2026-11-30' },
+      screenIds: [A, B],
+      groupBy: 'item',
+    });
+    expect(
+      parsePlaybackFilter(new URLSearchParams('period=decade&group=day'), today),
+    ).toMatchObject({ period: 'last7', groupBy: 'screen_item' });
+  });
+
+  it('writes back only what differs from the defaults, and reads it again the same', () => {
+    expect(playbackFilterParams(parsePlaybackFilter(new URLSearchParams(), today)).toString()).toBe(
+      '',
+    );
+    const filter = parsePlaybackFilter(
+      new URLSearchParams(`period=custom&from=2026-11-01&to=2026-11-30&screen=${A}&group=item`),
+      today,
+    );
+    const params = playbackFilterParams(filter);
+    expect(params.toString()).toBe(
+      `period=custom&from=2026-11-01&to=2026-11-30&screen=${A}&group=item`,
+    );
+    expect(parsePlaybackFilter(params, today)).toEqual(filter);
+    expect(playbackReportPathFor(A)).toBe(`/reports/playback?screen=${A}`);
+  });
+
+  it('builds the API query as PlaybackReportQuerySchema reads it', () => {
+    const query = playbackQueryString(
+      { from: '2026-11-01', to: '2026-11-30', displayIds: [A, B] },
+      { groupBy: 'item' },
+    );
+    expect(query).toBe(`from=2026-11-01&to=2026-11-30&displayId=${A}&displayId=${B}&groupBy=item`);
+    const params = new URLSearchParams(query);
+    const parsed = PlaybackReportQuerySchema.parse({
+      from: params.get('from'),
+      to: params.get('to'),
+      displayId: params.getAll('displayId'),
+      groupBy: params.get('groupBy'),
+    });
+    expect(parsed.displayId).toEqual([A, B]);
+    expect(playbackFileName('detail', { from: '2026-11-01', to: '2026-11-30' })).toBe(
+      'playback-detail-2026-11-01-to-2026-11-30.csv',
+    );
+  });
+});
+
+describe('figures (decision F: milliseconds in, words out)', () => {
+  it.each([
+    [0, '0 s'],
+    [-5, '0 s'],
+    [400, 'under 1 s'],
+    [1000, '1 s'],
+    [45_000, '45 s'],
+    [59_499, '59 s'],
+    [59_500, '1 min'],
+    [125_000, '2 min 5 s'],
+    [720_000, '12 min'],
+    [3_599_000, '59 min 59 s'],
+    [3_600_000, '1 h'],
+    [11_520_000, '3 h 12 min'],
+    [11_549_000, '3 h 12 min'],
+    [3_600_000 * 1234 + 60_000, '1,234 h 1 min'],
+  ])('%d ms reads "%s"', (ms, text) => {
+    expect(formatPlaybackTime(ms)).toBe(text);
+  });
+
+  it('counts with thousands separators', () => {
+    expect(formatCount(0)).toBe('0');
+    expect(formatCount(1234567)).toBe('1,234,567');
+  });
+
+  it('says the obscured time apart, per cause, and nothing when there is none', () => {
+    expect(obscuredNotes({ emergency: 0, slate: 0, hidden: 0 })).toEqual([]);
+    expect(obscuredNotes({ emergency: 720_000, slate: 30_000, hidden: 3_600_000 })).toEqual([
+      'Also 12 min under an emergency message (not counted).',
+      'Also 30 s under a slate (not counted).',
+      'Also 1 h on a hidden page (not counted).',
+    ]);
+  });
+
+  it('counts the rows, and the rows a search leaves', () => {
+    expect(playbackCountLabel(1, 1, false)).toBe('1 row');
+    expect(playbackCountLabel(12, 12, false)).toBe('12 rows');
+    expect(playbackCountLabel(3, 1000, true)).toBe('3 of 1,000 rows match');
+  });
+});
+
+describe('names and times', () => {
+  it('marks deleted screens and items, and names a gone app', () => {
+    expect(screenLabel(LOBBY)).toBe('Lobby');
+    expect(screenLabel({ ...LOBBY, deleted: true })).toBe('Lobby (deleted)');
+    const item = { type: 'image' as const, id: B, name: 'Menu', deleted: false };
+    expect(itemLabel(item)).toBe('Menu');
+    expect(itemPath(item)).toBe(`/media/${B}`);
+    expect(itemLabel({ ...item, deleted: true })).toBe('Menu (deleted)');
+    expect(itemPath({ ...item, deleted: true })).toBeNull();
+    expect(itemLabel({ type: 'app', id: B, name: null, deleted: true })).toBe('Deleted app');
+    expect(itemPath({ type: 'app', id: B, name: 'Clock', deleted: false })).toBe(`/apps/${B}`);
+  });
+
+  it("shows a time in the screen's own zone, with the zone named", () => {
+    const iso = '2026-12-08T03:09:41.000Z';
+    expect(formatPlayedAt(iso, 'Australia/Melbourne')).toMatch(/8 Dec 2026.*2:09.*pm.*AEDT/i);
+    expect(formatPlayedAt(iso, 'Australia/Perth')).toMatch(/8 Dec 2026.*11:09.*am.*AWST/i);
+    // An unknown zone falls back to the browser's, still named; a bad time is shown as given.
+    expect(formatPlayedAt(iso, 'Mars/Olympus')).toMatch(/2026/);
+    expect(formatPlayedAt('not a time', undefined)).toBe('not a time');
+  });
+
+  it('names the screens of the filter', () => {
+    const known = new Map([[A, LOBBY]]);
+    expect(screensChosenLabel([], known)).toBe('All screens');
+    expect(screensChosenLabel([A.toUpperCase()], known)).toBe('Lobby');
+    expect(screensChosenLabel([B], known)).toBe('1 screen');
+    expect(screensChosenLabel([A, B], known)).toBe('2 screens');
+  });
+});
+
+describe('section 8.2: what is said about each screen', () => {
+  it('says what each flag of the response allows, and nothing for a screen with none', () => {
+    const notes = screenNotes([
+      { display: LOBBY, everReported: true, recordsLost: false, overDailyLimit: false },
+      {
+        display: { ...LOBBY, id: B, name: 'Foyer' },
+        everReported: false,
+        recordsLost: true,
+        overDailyLimit: true,
+      },
+    ]);
+    expect(notes).toEqual([
+      {
+        display: { ...LOBBY, id: B, name: 'Foyer' },
+        lines: [
+          SCREEN_NOTE.neverReported,
+          SCREEN_NOTE.neverReportedHint,
+          SCREEN_NOTE.recordsLost,
+          SCREEN_NOTE.overDailyLimit,
+        ],
+      },
+    ]);
+    expect(SCREEN_NOTE.recordsLost).toBe(
+      'Some records for this screen are missing: the player was offline for too long.',
+    );
+    expect(SCREEN_NOTE.overDailyLimit).toBe(
+      'Some records for this screen are missing: this screen reported more than the daily limit.',
+    );
+  });
+});
+
+describe('wording (decision H)', () => {
+  /** Every sentence the module holds, from its string constants and tables. */
+  const texts = Object.values(words).flatMap((value): string[] => {
+    if (typeof value === 'string') return [value];
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+      return Object.values(value).filter((entry): entry is string => typeof entry === 'string');
+    }
+    return [];
+  });
+
+  it('never claims more than the player logged', () => {
+    expect(texts.length).toBeGreaterThan(15);
+    for (const text of texts) {
+      for (const word of PLAYBACK_FORBIDDEN_CLAIMS) expect(text.toLowerCase()).not.toContain(word);
+      expect(text).not.toMatch(/\bdisplay/i);
+      expect(text).not.toMatch(/\bonline\b/i);
+    }
+    expect(words.PLAYBACK_EVIDENCE_TEXT.startsWith('Logged by the player.')).toBe(true);
+  });
+});

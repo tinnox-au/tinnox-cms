@@ -9,6 +9,7 @@ import {
 import { EmergencyBanner } from '../features/emergency/EmergencyBanner.tsx';
 import { EmergencyProvider } from '../features/emergency/EmergencyContext.tsx';
 import { PushProvider } from '../features/push/PushContext.tsx';
+import { useSession } from '../session/AuthenticatedSession.tsx';
 import { useSessionState } from '../session/SessionContext.tsx';
 import { ToastProvider, cx } from '../ui/index.ts';
 import { normalisePath } from './nav.ts';
@@ -50,6 +51,7 @@ export function AppShell() {
 
   // --- Sign-out: the behaviour of the M0 top bar, now started from the account menu. ---
   const { signOut } = useSessionState();
+  const permissions = useSession().user.permissions;
   const [signOutBusy, setSignOutBusy] = useState(false);
   const [signOutError, setSignOutError] = useState<unknown>(null);
   const startSignOut = useCallback(() => {
@@ -165,6 +167,7 @@ export function AppShell() {
                     setCollapsed((value) => !value);
                   }}
                   onNavigate={handleNavigate}
+                  permissions={permissions}
                 />
                 <div className="tx-shell__column">
                   <NewBuildNotice />

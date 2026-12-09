@@ -1,0 +1,92 @@
+/*
+ * The playback report (docs/portal-v2/stage-c-playback-report.md, section 8). Tokens only;
+ * class prefix `tx-playback`.
+ */
+
+.tx-playback-intro {
+  display: grid;
+  gap: var(--s-1);
+  max-inline-size: 72ch;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.tx-playback-intro > p:first-child {
+  color: var(--ink);
+}
+
+/* ---------- Filters ---------- */
+
+.tx-playback-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-3) var(--s-4);
+}
+
+.tx-playback-filters__period {
+  max-inline-size: 36ch;
+}
+
+.tx-playback-filters__screens {
+  display: grid;
+  gap: var(--s-1);
+}
+
+.tx-playback-filters__screens-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.tx-playback-filters__chosen {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.tx-playback-filters > .tx-field__error {
+  flex-basis: 100%;
+}
+
+/* ---------- Downloads ---------- */
+
+.tx-playback-downloads {
+  display: grid;
+  gap: var(--s-2);
+}
+
+.tx-playback-downloads__buttons,
+.tx-playback-toolbar__start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-3);
+}
+
+/* ---------- Notes and cells ---------- */
+
+.tx-playback-notes {
+  display: grid;
+  gap: var(--s-1);
+  margin: 0;
+  padding-inline-start: var(--s-5);
+}
+
+.tx-playback-time,
+.tx-playback-last {
+  display: grid;
+  gap: 2px;
+}
+
+.tx-playback-time__total {
+  font-variant-numeric: tabular-nums;
+}
+
+.tx-playback-time__apart,
+.tx-playback-last__note {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}

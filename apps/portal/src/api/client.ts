@@ -212,6 +212,8 @@ export interface ApiClient {
   request<T>(options: RequestOptions, schema: z.ZodType<T>): Promise<T>;
   /** Calls the API and ignores any response body. */
   requestNoContent(options: RequestOptions): Promise<void>;
+  /** Calls the API and returns the body as text, unchecked: a file such as a CSV export. */
+  requestText(options: RequestOptions): Promise<string>;
   /** `GET /api/session`; remembers the CSRF token in memory. */
   loadSession(signal?: AbortSignal): Promise<SessionResponse>;
   getCsrfToken(): string | null;
@@ -423,6 +425,10 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
     await sendWithRecovery(options);
   }
 
+  async function requestText(options: RequestOptions): Promise<string> {
+    return (await sendWithRecovery(options)).text;
+  }
+
   async function loadSession(signal?: AbortSignal): Promise<SessionResponse> {
     let session: SessionResponse;
     try {
@@ -445,6 +451,7 @@ export function createApiClient(deps: ApiClientDeps): ApiClient {
   return {
     request,
     requestNoContent,
+    requestText,
     loadSession,
     getCsrfToken: () => credential?.csrfToken ?? null,
     clearSession: () => {

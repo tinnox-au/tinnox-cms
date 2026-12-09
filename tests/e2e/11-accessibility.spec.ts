@@ -164,6 +164,7 @@ const SCANS = {
   '/settings/alerts': { name: 'alert addresses', heading: 'Alerts' },
   '/audit': { name: 'audit', heading: /Activity|Audit/ },
   '/emergency': { name: 'emergency messages', heading: 'Emergency messages' },
+  '/reports/playback': { name: 'playback report', heading: 'Playback report' },
   '/*': { name: 'page not found', heading: 'Page not found', at: `/no-page-here-${runId}` },
 } satisfies Record<PagePath, PageScan>;
 
@@ -309,6 +310,8 @@ const VIEWER_WALK = {
   '/settings/alerts': 'the Forbidden page',
   '/audit': 'the page',
   '/emergency': 'the page',
+  // report.read is every role's (CMS-16 decision A).
+  '/reports/playback': 'the page',
   '/*': 'the page',
 } satisfies Record<PagePath, ViewerMeets>;
 
@@ -400,6 +403,7 @@ const VIEWER_PAGE_CONTROLS: readonly AllowedControl<WalkStep>[] = [
       '/screens',
       '/settings/tags',
       '/audit',
+      '/reports/playback',
     ],
     name: /^Search\b/,
     reason: 'A list search narrows the rows shown.',
@@ -423,6 +427,12 @@ const VIEWER_PAGE_CONTROLS: readonly AllowedControl<WalkStep>[] = [
   { at: ['/apps'], name: /^Type$/, reason: 'The Apps page filter by app type.' },
   { at: ['/audit'], name: /^Category$/, reason: 'The audit log filter by category.' },
   { at: ['/audit'], name: /^Result$/, reason: 'The audit log filter by result.' },
+  {
+    at: ['/reports/playback'],
+    name: /^(Period|From|To|Group by)$/,
+    reason:
+      'The playback report filters: the period, its dates and the grouping change only what the report shows.',
+  },
   {
     at: ['/apps/:id', 'app editor, low contrast', '/layouts/:id'],
     name: /^Preview on$/,

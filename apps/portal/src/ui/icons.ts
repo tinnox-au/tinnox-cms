@@ -61,6 +61,7 @@ export {
   Blocks,
   Building,
   CalendarDays,
+  ChartColumn,
   Clock,
   FileText,
   Film,

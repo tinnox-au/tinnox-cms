@@ -1,3 +1,4 @@
+import { permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_NAV,
@@ -6,6 +7,7 @@ import {
   activeGroupId,
   activeNavId,
   documentTitle,
+  navFor,
   isAtOrBelow,
   navItemName,
   normalisePath,
@@ -23,6 +25,7 @@ describe('navigation data', () => {
       'Layouts',
       'Schedules',
       'Screens',
+      'Reports',
     ]);
     const media = PRIMARY_NAV.find((item) => item.kind === 'group');
     expect(media?.kind === 'group' ? media.children.map((child) => child.label) : []).toEqual([
@@ -74,6 +77,29 @@ describe('navigation data', () => {
   });
 });
 
+describe('navFor', () => {
+  it('lists Reports, the playback report, only to a member whose role holds report.read', () => {
+    const reports = PRIMARY_NAV.find((item) => item.id === 'reports');
+    expect(reports).toMatchObject({ to: '/reports/playback', permission: 'report.read' });
+    // Every role holds it today (CMS-16 decision A), so every role sees the entry.
+    for (const role of ['owner', 'admin', 'editor', 'viewer'] as const) {
+      expect(navFor(PRIMARY_NAV, permissionsOf(role)).map((item) => item.id)).toContain('reports');
+    }
+    // A role without the key would not.
+    const without = permissionsOf('viewer').filter((key) => key !== 'report.read');
+    expect(navFor(PRIMARY_NAV, without).map((item) => item.id)).not.toContain('reports');
+    expect(navFor(PRIMARY_NAV, []).map((item) => item.id)).not.toContain('reports');
+  });
+
+  it('keeps every entry that names no key, and the groups', () => {
+    const open = PRIMARY_NAV.filter(
+      (item) => item.kind === 'group' || item.permission === undefined,
+    );
+    expect(navFor(PRIMARY_NAV, [])).toEqual(open);
+    expect(navFor(FOOTER_NAV, [])).toEqual(FOOTER_NAV);
+  });
+});
+
 describe('normalisePath', () => {
   it('drops trailing slashes and keeps the root', () => {
     expect(normalisePath('/media/')).toBe('/media');
@@ -117,6 +143,7 @@ describe('activeNavId', () => {
     ['/screens/0b6f1c1e-6c1e-4b7e-9a51-0d6f3c1f2a10', 'screens'],
     ['/settings', 'settings'],
     ['/settings/tags', 'settings'],
+    ['/reports/playback', 'reports'],
   ])('%s is %s', (path, id) => {
     expect(activeNavId(path)).toBe(id);
   });

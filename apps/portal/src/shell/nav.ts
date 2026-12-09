@@ -8,6 +8,7 @@ import {
   AudioLines,
   Blocks,
   CalendarDays,
+  ChartColumn,
   FileText,
   Film,
   FolderOpen,
@@ -98,6 +99,16 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { kind: 'link', id: 'layouts', label: 'Layouts', to: '/layouts', icon: LayoutTemplate },
   { kind: 'link', id: 'schedules', label: 'Schedules', to: '/schedules', icon: CalendarDays },
   { kind: 'link', id: 'screens', label: 'Screens', to: '/screens', icon: Monitor },
+  // The playback report (CMS-16, section 8.1 of docs/portal-v2/stage-c-playback-report.md): one
+  // page for now, under the name of the section it starts.
+  {
+    kind: 'link',
+    id: 'reports',
+    label: 'Reports',
+    to: '/reports/playback',
+    icon: ChartColumn,
+    permission: 'report.read',
+  },
 ];
 
 /** Sidebar, bottom. */
@@ -125,6 +136,19 @@ export const ACCOUNT_NAV: readonly NavLinkItem[] = [
     icon: Megaphone,
   },
 ];
+
+/** The entries a member whose role holds `permissions` sees: a link without a key is everyone's. */
+export function navFor<T extends NavItem>(
+  items: readonly T[],
+  permissions: readonly PermissionKey[],
+): T[] {
+  return items.filter(
+    (item) =>
+      item.kind === 'group' ||
+      item.permission === undefined ||
+      permissions.includes(item.permission),
+  );
+}
 
 /** Every sidebar link, groups flattened, in reading order. */
 export function sidebarLinks(): readonly NavLinkItem[] {
