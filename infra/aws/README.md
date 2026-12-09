@@ -292,7 +292,11 @@ overwritten or deleted by mistake can be put back from the S3 console (Show vers
 Written on 9 December 2026 (board card CMS-68). **Created the same day** from CloudShell as
 `tinnox-cms-production-release-signing`, from the template of pull request 133, with no role
 attached to the stack, and termination protection on (what it showed is below the steps).
-The GitHub environment, its variables and the production key set do not exist yet. The production releases of
+The GitHub environment `player-release-signing` was created the same day with `gh api`, as
+step 1 says (main only; the owner as required reviewer, who may approve his own run;
+administrators may not bypass), with its two variables of step 3. Not done yet: the
+repository's two variables of step 3 (production has no API origin or file host yet), the
+production key set (step 4) and the first signing run (step 5). The production releases of
 the Linux device player are signed with an Ed25519 key that never leaves KMS
 (`docs/linux-player-update-design.md` section 16), by the job of
 `.github/workflows/player-release.yml` and nothing else. The test site's release key stays
