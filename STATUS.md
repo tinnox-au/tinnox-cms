@@ -35,7 +35,6 @@ None.
 | CMS-36 | Decide two unaudited writes: an alert episode closed without an e-mail, and the expiry mark on a pairing session; audit or exempt them in D3 (poteto step 16) | proposed | - | 24 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
 | CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
-| CMS-63 | Before any device beyond the pilot: a separate update fetcher frozen into the image, supervisor back to loopback-only (closes RES-113) | proposed | - | 5 Dec |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
 | CMS-71 | Before the production sign-in pool (CMS-37): decide whether e-mail stays a required attribute (docs/sso-design.md question A recommends not required) | proposed | - | 6 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
@@ -69,6 +68,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-63 | 9 Dec | Fetcher frozen in image, supervisor loopback-only; pi-checks 52/52 on bench Pi 8 Dec, release 4 fetched through it | #126 |
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 | CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
 | CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
@@ -100,7 +100,6 @@ None.
 | CMS-4 | 28 Nov | Real-hardware check on Raspberry Pi 5 (8GB) under Linux: the browser player in Chromium kiosk mode on a monitor | - |
 | CMS-31 | 25 Nov | Poteto pyramid refactor, group C: errors and outcomes (steps 23 to 28 of the adoption plan); Michael starts it | #40 |
 | CMS-26 | 25 Nov | Ruleset on main: no force push or deletion, merge or squash only, pull requests and the three CI jobs required (poteto D12, D14); Michael creates it | - |
-| CMS-30 | 24 Nov | Poteto pyramid refactor, group B: the database API (steps 13 to 22 of the adoption plan), built locally first | #39 |
 
 ## Parked
 
@@ -202,16 +201,6 @@ from: CMS-28
 
 **Evidence**
 PR 107 merged after PR 102; all CI green including the full quality job and End-to-end; migration 0019 with its upgrade test
-
-### CMS-30
-from: CMS-28
-
-**Notes**
-- 24 Nov: Paused 24 Nov 2026 at Michael's request, after step 20. Steps 13 to 20 are built and verified locally on the branch refactor/poteto-pyramid-group-b: not pushed, no pull request. Left: steps 21 and 22, the whole-branch review, the as-built section of the plan, then one pull request.
-- 24 Nov: Steps 13 to 20 merged in pull request 38 on 24 Nov 2026, CI green. Still to build: steps 21 and 22, then the whole-branch review of group B and the as-built section of the plan.
-
-**Evidence**
-Steps 13 to 20 merged in pull request 38 and steps 21 and 22 with the whole-branch review fixes in pull request 39, both with CI green; plan section 6.3 records what was built
 
 ### CMS-31
 from: CMS-30
