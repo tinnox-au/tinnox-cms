@@ -7,6 +7,7 @@ import { guidanceText, PICKER_NO_SCREENS } from '../../lib/guidance.ts';
 import { assignedContent } from '../../lib/assignedContent.ts';
 import { countOf } from '../../lib/bulkOutcome.ts';
 import { matchesSearch } from '../../lib/listView.ts';
+import { matchesTagFilter } from '../../lib/tagColours.ts';
 import { setMany, summariseSelection, toggleOne } from '../../lib/selection.ts';
 import { useCan } from '../../session/AuthenticatedSession.tsx';
 import type { SaveFailure, WriteErrorWords } from '../../lib/writeFailure.ts';
@@ -26,9 +27,11 @@ import {
 } from '../../ui/index.ts';
 import { PickRow, PickRowSkeletons } from './PickRow.tsx';
 import { ScreenStatusPill } from './ScreenStatusPill.tsx';
+import { TagFilter } from './TagFilter.tsx';
 import './shared.css';
 import { useLoadWhileOpen } from './useLoadWhileOpen.ts';
 import { useSettledFocus } from './useSettledFocus.ts';
+import { useTags } from './useTags.ts';
 import { PICKER_WORDS } from './pickerWords.ts';
 
 export interface ScreenPickerDialogProps {
@@ -72,6 +75,8 @@ export interface ScreenPickerDialogProps {
   readonly failureWords?: WriteErrorWords;
   /** Default `shared-screen-picker`. */
   readonly testId?: string;
+  /** Adds the screens list's tag filter under the search, as the emergency panel has. */
+  readonly tagFilter?: boolean;
 }
 
 interface ScreensData {
@@ -129,6 +134,7 @@ export function ScreenPickerDialog({
   failure = null,
   failureWords = PICKER_WORDS,
   testId = 'shared-screen-picker',
+  tagFilter = false,
 }: ScreenPickerDialogProps) {
   const busy = busyGiven || savesPending(drafts);
   const groupName = useId();
@@ -138,12 +144,14 @@ export function ScreenPickerDialog({
     () => new Set(initialSelectedIds ?? []),
   );
   const [query, setQuery] = useState('');
+  const [tagIds, setTagIds] = useState<ReadonlySet<string>>(new Set());
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
       setSelected(new Set(initialSelectedIds ?? []));
       setQuery('');
+      setTagIds(new Set());
     }
   }
 
@@ -152,17 +160,18 @@ export function ScreenPickerDialog({
 
   const displays = state.status === 'ready' ? state.data.displays : [];
   const reasonFor = (display: DisplayDto) => disabledReason?.(display) ?? null;
-  const shown = displays.filter((display) =>
-    matchesSearch(
-      [
-        display.name,
-        display.assignedPlaylist?.name,
-        display.assignedSchedule?.name,
-        display.assignedLayout?.name,
-        display.description,
-      ],
-      query,
-    ),
+  const shown = displays.filter(
+    (display) =>
+      matchesSearch(
+        [
+          display.name,
+          display.assignedPlaylist?.name,
+          display.assignedSchedule?.name,
+          display.assignedLayout?.name,
+          display.description,
+        ],
+        query,
+      ) && matchesTagFilter(display.tagIds, tagIds),
   );
   // Only screens that still exist and may be chosen count, whatever was ticked before.
   const chosen = displays.filter(
@@ -171,7 +180,7 @@ export function ScreenPickerDialog({
   const selectableShownIds = shown.filter((d) => reasonFor(d) === null).map((d) => d.id);
   const shownSummary = summariseSelection(selectableShownIds, selected);
   const canConfirm = state.status === 'ready' && chosen.length > 0;
-  const searching = query.trim() !== '';
+  const searching = query.trim() !== '' || tagIds.size > 0;
 
   const confirm = () => {
     if (!canConfirm || busy) return;
@@ -233,6 +242,9 @@ export function ScreenPickerDialog({
             data-autofocus
             data-testid={`${testId}-search`}
           />
+        )}
+        {tagFilter && state.status === 'ready' && displays.length > 0 && (
+          <PickerTagFilter selected={tagIds} onChange={setTagIds} testId={`${testId}-tags`} />
         )}
         {state.status === 'loading' && (
           <SkeletonGroup label="Loading screens" className="tx-shared-picklist">
@@ -351,13 +363,14 @@ export function ScreenPickerDialog({
                   <Button
                     onClick={() => {
                       setQuery('');
+                      setTagIds(new Set());
                     }}
                   >
-                    Clear search
+                    {tagFilter ? 'Clear filters' : 'Clear search'}
                   </Button>
                 }
               >
-                Try another name.
+                {tagFilter ? 'Try another name or tag.' : 'Try another name.'}
               </EmptyState>
             )}
           </>
@@ -365,6 +378,20 @@ export function ScreenPickerDialog({
       </div>
     </Dialog>
   );
+}
+
+/** The tag filter, mounted only where asked for, so the screen tags are read only then. */
+function PickerTagFilter({
+  selected,
+  onChange,
+  testId,
+}: {
+  readonly selected: ReadonlySet<string>;
+  readonly onChange: (selected: ReadonlySet<string>) => void;
+  readonly testId: string;
+}) {
+  const tags = useTags('display');
+  return <TagFilter tags={tags} selected={selected} onChange={onChange} testId={testId} />;
 }
 
 function ErrorText({ error }: { readonly error: unknown }) {

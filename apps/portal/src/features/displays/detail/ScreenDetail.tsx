@@ -13,9 +13,11 @@ import {
   screenDetailTabOf,
   type ScreenDetailOpenTabId,
 } from '../../../lib/screenDetail.ts';
-import { useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
+import { playbackReportPathFor } from '../../../lib/playbackReport.ts';
+import { useCan, useCanAtMount } from '../../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../../shell/EditorPage.tsx';
-import { ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
+import { ChartColumn } from '../../../ui/icons.ts';
+import { ButtonLink, ConfirmDialog, ErrorNotice, useToast } from '../../../ui/index.ts';
 import { usePush } from '../../push/PushContext.tsx';
 import { useNewTag, useTags } from '../../shared/index.ts';
 import { DeleteScreenDialog, type ScreenToDelete } from '../DeleteScreenDialog.tsx';
@@ -153,12 +155,26 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
   };
 
   const [deleting, setDeleting] = useState<ScreenToDelete | null>(null);
+  const canReadReport = useCan('report.read');
 
   return (
     <EditorPage
       title={display.name}
       back={back}
       drafts={allDrafts}
+      actions={
+        // The playback report filtered to this screen (CMS-16, section 8.1).
+        canReadReport ? (
+          <ButtonLink
+            variant="ghost"
+            icon={ChartColumn}
+            to={playbackReportPathFor(display.id)}
+            data-testid="screen-detail-playback-report"
+          >
+            Playback report
+          </ButtonLink>
+        ) : undefined
+      }
       status={
         dirty ? (
           <span role="status" data-testid="screen-detail-unsaved">

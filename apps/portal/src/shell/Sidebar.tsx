@@ -11,6 +11,7 @@ import {
   Tooltip,
   Truncate,
 } from '../ui/index.ts';
+import type { PermissionKey } from '@tinnox/contracts';
 import { ChevronDown, PanelLeftClose, PanelLeftOpen, X } from '../ui/icons.ts';
 import {
   FOOTER_NAV,
@@ -18,6 +19,7 @@ import {
   PRIMARY_NAV,
   activeGroupId,
   activeNavId,
+  navFor,
   navItemName,
   type NavGroupItem,
   type NavLinkItem,
@@ -36,6 +38,11 @@ export interface SidebarProps {
   readonly onToggleCollapsed: () => void;
   /** A navigation link was pressed. The shell closes the drawer and moves focus to the page. */
   readonly onNavigate: (to: string) => void;
+  /**
+   * The signed-in member's keys: a link that names a key is listed only when they hold it.
+   * Without them, only the links every member sees.
+   */
+  readonly permissions?: readonly PermissionKey[];
 }
 
 interface RowContext {
@@ -177,10 +184,11 @@ export function Sidebar({
   collapsed,
   onToggleCollapsed,
   onNavigate,
+  permissions = [],
 }: SidebarProps) {
   const { pathname } = useLocation();
-  const activeId = activeNavId(pathname);
-  const activeGroup = activeGroupId(pathname);
+  const activeId = activeNavId(pathname, permissions);
+  const activeGroup = activeGroupId(pathname, permissions);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(
     () => new Set(activeGroup === null ? [] : [activeGroup]),
   );
@@ -221,7 +229,7 @@ export function Sidebar({
       <nav className="tx-sidebar__nav" aria-label="Main">
         <div className="tx-sidebar__scroll">
           <ul className="tx-nav__list" role="list">
-            {PRIMARY_NAV.map((item) =>
+            {navFor(PRIMARY_NAV, permissions).map((item) =>
               item.kind === 'link' ? (
                 <li key={item.id}>
                   <NavLinkRow item={item} context={context} />
@@ -244,7 +252,7 @@ export function Sidebar({
         </div>
         <div className="tx-sidebar__foot">
           <ul className="tx-nav__list" role="list">
-            {FOOTER_NAV.map((item) => (
+            {navFor(FOOTER_NAV, permissions).map((item) => (
               <li key={item.id}>
                 <NavLinkRow item={item} context={context} />
               </li>

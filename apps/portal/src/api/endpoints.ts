@@ -31,6 +31,7 @@ import {
   PlaylistDuplicateResponseSchema,
   PlaylistListResponseSchema,
   PlaylistSummaryDtoSchema,
+  PlaybackReportResponseSchema,
   PublishResponseSchema,
   PushPlanResponseSchema,
   PushResponseSchema,
@@ -73,6 +74,9 @@ import {
   type MemberPatch,
   type MemberSignOutResponse,
   type OverviewResponse,
+  type PlaybackExportKind,
+  type PlaybackGroupBy,
+  type PlaybackReportResponse,
   type PairingClaimResponse,
   type PlaylistDto,
   type PlaylistInput,
@@ -94,6 +98,7 @@ import {
 } from '@tinnox/contracts';
 import { z } from 'zod';
 import type { ChangedFields } from '../lib/patchOf.ts';
+import { playbackQueryString } from '../lib/playbackReport.ts';
 import type { ApiClient } from './client.ts';
 
 /** `POST /api/playlists` may answer with the full playlist or its summary; only the id is used. */
@@ -116,6 +121,15 @@ export interface AuditQuery {
   /** Only events of this category: the part of the action before the first dot. */
   readonly category?: AuditCategory;
   readonly result?: AuditResult;
+}
+
+/** Query of the playback report and its export (`PlaybackReportQuerySchema`). */
+export interface PlaybackReportRequest {
+  /** Local dates, both included, on each screen's own clock (decision G). */
+  readonly from: string;
+  readonly to: string;
+  /** Screens named, 1 to 100; empty means every screen of the organisation. */
+  readonly displayIds: readonly string[];
 }
 
 /**
@@ -224,6 +238,24 @@ export interface Endpoints {
   getOverview(signal?: AbortSignal): Promise<OverviewResponse>;
 
   listAudit(query: AuditQuery, signal?: AbortSignal): Promise<AuditListResponse>;
+
+  /**
+   * The playback report's summary (`report.read`; CMS-16): rows ordered by time on screen, at
+   * most 1 000 with `more`, and what is known about each screen. 400 when the range is too long.
+   */
+  getPlaybackReport(
+    request: PlaybackReportRequest & { readonly groupBy: PlaybackGroupBy },
+    signal?: AbortSignal,
+  ): Promise<PlaybackReportResponse>;
+  /**
+   * One of the report's two CSV files, its bytes as sent (`report.read`). A detail file over 250 000 rows
+   * is `422 report_too_large`, answered before any byte of the file.
+   */
+  getPlaybackExport(
+    request: PlaybackReportRequest,
+    kind: PlaybackExportKind,
+    signal?: AbortSignal,
+  ): Promise<Blob>;
 
   /** Every member of the organisation, removed ones included. Never an e-mail address. */
   listMembers(signal?: AbortSignal): Promise<MemberDto[]>;
@@ -511,6 +543,22 @@ export function createEndpoints(client: ApiClient): Endpoints {
         get(`${ROUTES.audit}?${params.toString()}`, signal),
         AuditListResponseSchema,
       );
+    },
+
+    getPlaybackReport(request, signal) {
+      return client.request(
+        get(
+          `${ROUTES.reportsPlayback}?${playbackQueryString(request, { groupBy: request.groupBy })}`,
+          signal,
+        ),
+        PlaybackReportResponseSchema,
+      );
+    },
+    getPlaybackExport(request, kind, signal) {
+      return client.requestBlob({
+        ...get(`${ROUTES.reportsPlaybackExport}?${playbackQueryString(request, { kind })}`, signal),
+        headers: { accept: 'text/csv, application/json' },
+      });
     },
 
     async listMembers(signal) {

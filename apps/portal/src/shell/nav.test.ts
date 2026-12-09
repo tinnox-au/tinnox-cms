@@ -1,3 +1,5 @@
+import { PERMISSION_KEYS, type PermissionKey } from '@tinnox/contracts';
+import { permissionsOf } from '@tinnox/domain';
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_NAV,
@@ -6,6 +8,7 @@ import {
   activeGroupId,
   activeNavId,
   documentTitle,
+  navFor,
   isAtOrBelow,
   navItemName,
   normalisePath,
@@ -23,6 +26,7 @@ describe('navigation data', () => {
       'Layouts',
       'Schedules',
       'Screens',
+      'Reports',
     ]);
     const media = PRIMARY_NAV.find((item) => item.kind === 'group');
     expect(media?.kind === 'group' ? media.children.map((child) => child.label) : []).toEqual([
@@ -37,14 +41,18 @@ describe('navigation data', () => {
   });
 
   it('marks exactly the entries whose page is a Planned page', () => {
-    const planned = sidebarLinks()
+    const planned = sidebarLinks(PERMISSION_KEYS)
       .filter((link) => link.planned === true)
       .map((link) => link.to);
     expect(planned).toEqual(['/media/audio', '/media/documents', '/media/web-pages']);
     // Built in stage B, slice 3.
-    expect(sidebarLinks().find((link) => link.to === '/schedules')?.planned).toBeUndefined();
+    expect(
+      sidebarLinks(PERMISSION_KEYS).find((link) => link.to === '/schedules')?.planned,
+    ).toBeUndefined();
     // Built in stage B, slice 4.
-    expect(sidebarLinks().find((link) => link.to === '/layouts')?.planned).toBeUndefined();
+    expect(
+      sidebarLinks(PERMISSION_KEYS).find((link) => link.to === '/layouts')?.planned,
+    ).toBeUndefined();
   });
 
   it('lists the account menu as Settings, Users, Audit log, Emergency messages', () => {
@@ -66,11 +74,57 @@ describe('navigation data', () => {
   });
 
   it('gives every link a unique id and a route without a trailing slash', () => {
-    const links = [...sidebarLinks(), ...ACCOUNT_NAV];
+    const links = [...sidebarLinks(PERMISSION_KEYS), ...ACCOUNT_NAV];
     expect(new Set(links.map((link) => link.id)).size).toBe(links.length);
     for (const link of links) {
       expect(link.to).toMatch(/^\/[a-z-]+(\/[a-z-]+)?$/u);
     }
+  });
+});
+
+describe('navFor', () => {
+  it('lists Reports, the playback report, only to a member whose role holds report.read', () => {
+    const reports = PRIMARY_NAV.find((item) => item.id === 'reports');
+    expect(reports).toMatchObject({ to: '/reports/playback', permission: 'report.read' });
+    // Every role holds it today (CMS-16 decision A), so every role sees the entry.
+    for (const role of ['owner', 'admin', 'editor', 'viewer'] as const) {
+      expect(navFor(PRIMARY_NAV, permissionsOf(role)).map((item) => item.id)).toContain('reports');
+    }
+    // A role without the key would not.
+    const without = permissionsOf('viewer').filter((key) => key !== 'report.read');
+    expect(navFor(PRIMARY_NAV, without).map((item) => item.id)).not.toContain('reports');
+    expect(navFor(PRIMARY_NAV, []).map((item) => item.id)).not.toContain('reports');
+  });
+
+  it('keeps every entry that names no key, and the groups', () => {
+    const open = PRIMARY_NAV.filter(
+      (item) => item.kind === 'group' || item.permission === undefined,
+    );
+    expect(navFor(PRIMARY_NAV, [])).toEqual(open);
+    expect(navFor(FOOTER_NAV, [])).toEqual(FOOTER_NAV);
+  });
+
+  it("checks a group's children too, and drops a group left empty", () => {
+    const icon = FOOTER_NAV[0]?.icon;
+    if (icon === undefined) throw new Error('the footer has no entry');
+    const keyed = (id: string, permission: PermissionKey) =>
+      ({ kind: 'link', id, label: id, to: `/${id}`, icon, permission }) as const;
+    const group = {
+      kind: 'group',
+      id: 'g',
+      label: 'G',
+      icon,
+      children: [keyed('a', 'report.read'), keyed('b', 'member.read')],
+    } as const;
+    expect(navFor([group], ['report.read'])).toEqual([{ ...group, children: [group.children[0]] }]);
+    expect(navFor([group], [])).toEqual([]);
+  });
+
+  it('lists in sidebarLinks only what the keys allow', () => {
+    expect(sidebarLinks(PERMISSION_KEYS).map((link) => link.id)).toContain('reports');
+    expect(sidebarLinks([]).map((link) => link.id)).not.toContain('reports');
+    expect(activeNavId('/reports/playback', [])).toBeNull();
+    expect(activeNavId('/reports/playback', ['report.read'])).toBe('reports');
   });
 });
 
@@ -117,6 +171,7 @@ describe('activeNavId', () => {
     ['/screens/0b6f1c1e-6c1e-4b7e-9a51-0d6f3c1f2a10', 'screens'],
     ['/settings', 'settings'],
     ['/settings/tags', 'settings'],
+    ['/reports/playback', 'reports'],
   ])('%s is %s', (path, id) => {
     expect(activeNavId(path)).toBe(id);
   });
@@ -142,7 +197,7 @@ describe('activeGroupId', () => {
 
 describe('navItemName', () => {
   it('says when an entry is planned', () => {
-    const links = sidebarLinks();
+    const links = sidebarLinks(PERMISSION_KEYS);
     const audio = links.find((link) => link.id === 'media-audio');
     const playlists = links.find((link) => link.id === 'playlists');
     expect(audio === undefined ? '' : navItemName(audio)).toBe('Audio (planned)');

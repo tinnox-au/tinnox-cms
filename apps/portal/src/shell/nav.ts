@@ -3,11 +3,12 @@
  * the account menu list, in order, and the pure rules that decide which entry is current.
  * No DOM and no React here; `Sidebar.tsx` and `AccountMenu.tsx` render it.
  */
-import type { PermissionKey } from '@tinnox/contracts';
+import { PERMISSION_KEYS, type PermissionKey } from '@tinnox/contracts';
 import {
   AudioLines,
   Blocks,
   CalendarDays,
+  ChartColumn,
   FileText,
   Film,
   FolderOpen,
@@ -98,6 +99,16 @@ export const PRIMARY_NAV: readonly NavItem[] = [
   { kind: 'link', id: 'layouts', label: 'Layouts', to: '/layouts', icon: LayoutTemplate },
   { kind: 'link', id: 'schedules', label: 'Schedules', to: '/schedules', icon: CalendarDays },
   { kind: 'link', id: 'screens', label: 'Screens', to: '/screens', icon: Monitor },
+  // The playback report (CMS-16, section 8.1 of docs/portal-v2/stage-c-playback-report.md): one
+  // page for now, under the name of the section it starts.
+  {
+    kind: 'link',
+    id: 'reports',
+    label: 'Reports',
+    to: '/reports/playback',
+    icon: ChartColumn,
+    permission: 'report.read',
+  },
 ];
 
 /** Sidebar, bottom. */
@@ -126,11 +137,37 @@ export const ACCOUNT_NAV: readonly NavLinkItem[] = [
   },
 ];
 
-/** Every sidebar link, groups flattened, in reading order. */
-export function sidebarLinks(): readonly NavLinkItem[] {
+function linkAllowed(link: NavLinkItem, permissions: readonly PermissionKey[]): boolean {
+  return link.permission === undefined || permissions.includes(link.permission);
+}
+
+/**
+ * The entries a member whose role holds `permissions` sees: a link without a key is everyone's;
+ * a group keeps only the children the member may open and is left out when none is left.
+ */
+export function navFor(
+  items: readonly NavLinkItem[],
+  permissions: readonly PermissionKey[],
+): NavLinkItem[];
+export function navFor(items: readonly NavItem[], permissions: readonly PermissionKey[]): NavItem[];
+export function navFor(
+  items: readonly NavItem[],
+  permissions: readonly PermissionKey[],
+): NavItem[] {
+  return items.flatMap((item): NavItem[] => {
+    if (item.kind === 'link') return linkAllowed(item, permissions) ? [item] : [];
+    const children = item.children.filter((child) => linkAllowed(child, permissions));
+    return children.length === 0 ? [] : [{ ...item, children }];
+  });
+}
+
+/** Every sidebar link a member holding `permissions` sees, groups flattened, in reading order. */
+export function sidebarLinks(permissions: readonly PermissionKey[]): readonly NavLinkItem[] {
   return [
-    ...PRIMARY_NAV.flatMap((item) => (item.kind === 'group' ? item.children : [item])),
-    ...FOOTER_NAV,
+    ...navFor(PRIMARY_NAV, permissions).flatMap((item) =>
+      item.kind === 'group' ? item.children : [item],
+    ),
+    ...navFor(FOOTER_NAV, permissions),
   ];
 }
 
@@ -153,9 +190,12 @@ export function isAtOrBelow(pathname: string, to: string): boolean {
  * The deepest matching link wins, so `/media/images` is Images while `/media/<id>` (a media
  * item's page) is All media, and `/settings/tags` is Settings.
  */
-export function activeNavId(pathname: string): string | null {
+export function activeNavId(
+  pathname: string,
+  permissions: readonly PermissionKey[] = PERMISSION_KEYS,
+): string | null {
   let best: NavLinkItem | null = null;
-  for (const link of sidebarLinks()) {
+  for (const link of sidebarLinks(permissions)) {
     if (!isAtOrBelow(pathname, link.to)) continue;
     if (best === null || link.to.length > best.to.length) best = link;
   }
@@ -163,8 +203,11 @@ export function activeNavId(pathname: string): string | null {
 }
 
 /** The id of the sidebar group that holds the current link, or null. */
-export function activeGroupId(pathname: string): string | null {
-  const active = activeNavId(pathname);
+export function activeGroupId(
+  pathname: string,
+  permissions: readonly PermissionKey[] = PERMISSION_KEYS,
+): string | null {
+  const active = activeNavId(pathname, permissions);
   if (active === null) return null;
   for (const item of PRIMARY_NAV) {
     if (item.kind === 'group' && item.children.some((child) => child.id === active)) {

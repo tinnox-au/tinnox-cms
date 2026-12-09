@@ -1,0 +1,711 @@
+import {
+  PLAYBACK_REPORT_TITLE,
+  type DisplayDto,
+  type PlaybackExportKind,
+  type PlaybackReportResponse,
+  type PlaybackScreenRef,
+  type PlaybackSummaryRow,
+} from '@tinnox/contracts';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { isAbort, isApiRequestError } from '../../api/client.ts';
+import { api } from '../../api/index.ts';
+import { useLoad } from '../../hooks/useLoad.ts';
+import { matchesSearch } from '../../lib/listView.ts';
+import {
+  ITEM_TYPE_LABELS,
+  PLAYBACK_DAYS_HINT,
+  PLAYBACK_DOWNLOAD_LABELS,
+  PLAYBACK_EVIDENCE_TEXT,
+  PLAYBACK_FILES_NOTE,
+  PLAYBACK_GAPS_TEXT,
+  PLAYBACK_MORE_TEXT,
+  PLAYBACK_NAMES_NOTE,
+  PLAYBACK_NOTHING_REPORTED,
+  PLAYBACK_OBSCURED_TEXT,
+  PLAYBACK_PERIODS,
+  PLAYBACK_PERIOD_LABELS,
+  PLAYBACK_PICKER_TEXT,
+  PLAYBACK_TIME_UNCERTAIN,
+  PLAYBACK_TOO_LARGE,
+  formatCount,
+  formatPlaybackTime,
+  formatPlayedAt,
+  groupByScreen,
+  itemLabel,
+  itemPath,
+  localToday,
+  obscuredNotes,
+  parsePlaybackFilter,
+  playbackCountLabel,
+  playbackFileName,
+  playbackFilterParams,
+  playbackRequestKey,
+  playbackRequestOf,
+  playbackRowKey,
+  playbackSearchEmptyText,
+  presetRange,
+  rangeProblem,
+  screenLabel,
+  screenNotes,
+  screensChosenLabel,
+  screensProblem,
+  type PlaybackFilter,
+  type PlaybackPeriod,
+} from '../../lib/playbackReport.ts';
+import { Page } from '../../shell/Page.tsx';
+import {
+  Blocks,
+  ChartColumn,
+  Download,
+  Film,
+  Funnel,
+  Image,
+  RefreshCw,
+  SearchX,
+  X,
+} from '../../ui/icons.ts';
+import {
+  Banner,
+  Button,
+  DataTable,
+  type DataTableColumn,
+  EmptyState,
+  ErrorNotice,
+  Field,
+  FieldGroup,
+  Icon,
+  IconButton,
+  NameCell,
+  SearchField,
+  Segmented,
+  Select,
+  TextInput,
+} from '../../ui/index.ts';
+import { PreviewThumb } from '../shared/MediaThumb.tsx';
+import { ScreenPickerDialog } from '../shared/ScreenPickerDialog.tsx';
+import { saveCsv } from './saveCsv.ts';
+import './reports.css';
+
+interface Loaded {
+  /** The request the report answers (`playbackRequestKey`); empty when nothing was asked. */
+  readonly key: string;
+  readonly report: PlaybackReportResponse | null;
+}
+
+type GroupChoice = PlaybackFilter['groupBy'];
+
+const GROUP_CHOICES: readonly { value: GroupChoice; label: string }[] = [
+  { value: 'screen_item', label: 'Screen and item' },
+  { value: 'item', label: 'Item' },
+];
+
+const ITEM_ICONS = { image: Image, video: Film, app: Blocks } as const;
+
+interface DownloadFailure {
+  readonly kind: PlaybackExportKind;
+  readonly error: unknown;
+}
+
+/** An item's picture: the media thumbnail as the other lists load it, an icon for apps and deleted media. */
+function ItemMedia({ item }: { readonly item: NonNullable<PlaybackSummaryRow['item']> }) {
+  if (item.type !== 'app' && !item.deleted) {
+    return <PreviewThumb mediaId={item.id} kind={item.type} size="sm" noBadge />;
+  }
+  return (
+    <span className="tx-playback-item-icon">
+      <Icon icon={ITEM_ICONS[item.type]} size={18} />
+    </span>
+  );
+}
+
+const itemColumns: readonly DataTableColumn<PlaybackSummaryRow>[] = [
+  {
+    id: 'item',
+    header: 'Item',
+    grow: true,
+    cell: (row) =>
+      row.item === null ? null : (
+        <NameCell
+          name={itemLabel(row.item)}
+          to={itemPath(row.item) ?? undefined}
+          media={<ItemMedia item={row.item} />}
+          meta={ITEM_TYPE_LABELS[row.item.type]}
+        />
+      ),
+  },
+  {
+    id: 'plays',
+    header: 'Plays',
+    numeric: true,
+    nowrap: true,
+    cell: (row) => formatCount(row.plays),
+  },
+  {
+    id: 'time',
+    header: 'Time on screen',
+    numeric: true,
+    // Always shown, also at phone width: the notes that qualify the figures live here.
+    cell: (row) => (
+      <span className="tx-playback-time">
+        <span className="tx-playback-time__total">{formatPlaybackTime(row.onScreenMs)}</span>
+        {obscuredNotes(row.obscuredMs).map((note, index) => (
+          <span key={index} className="tx-playback-time__apart">
+            {note}
+          </span>
+        ))}
+        {row.uncertainRecords > 0 && (
+          <span className="tx-playback-time__apart">{PLAYBACK_TIME_UNCERTAIN}</span>
+        )}
+      </span>
+    ),
+  },
+  {
+    id: 'last',
+    header: 'Last played',
+    width: '190px',
+    priority: 2,
+    cell: (row) =>
+      row.lastEndedAt === null ? (
+        <span>
+          <span aria-hidden="true">–</span>
+          <span className="tx-visually-hidden">None counted</span>
+        </span>
+      ) : (
+        <time dateTime={row.lastEndedAt} title={row.lastEndedAt}>
+          {formatPlayedAt(row.lastEndedAt, row.display?.timeZone)}
+        </time>
+      ),
+  },
+];
+
+/** One screen's rows under its own heading: the "Screen and item" view (section 8.1). */
+function ScreenSection({
+  display,
+  onScreenMs,
+  rows,
+}: {
+  readonly display: PlaybackScreenRef;
+  readonly onScreenMs: number;
+  readonly rows: readonly PlaybackSummaryRow[];
+}) {
+  const headingId = useId();
+  const name = screenLabel(display);
+  return (
+    <section
+      className="tx-playback-screen"
+      aria-labelledby={headingId}
+      data-testid={`playback-screen-${display.id}`}
+    >
+      <div className="tx-playback-screen__head">
+        <h2 id={headingId} className="tx-playback-screen__name">
+          {display.deleted ? name : <Link to={`/screens/${display.id}`}>{name}</Link>}
+        </h2>
+        <p className="tx-playback-screen__total">{formatPlaybackTime(onScreenMs)} on screen</p>
+      </div>
+      <DataTable
+        caption={`Playback on ${name}`}
+        columns={itemColumns}
+        rows={rows}
+        rowId={playbackRowKey}
+        rowTestId={(row) => `playback-row-${playbackRowKey(row)}`}
+        className="tx-playback-table"
+      />
+    </section>
+  );
+}
+
+/**
+ * The playback report (CMS-16; docs/portal-v2/stage-c-playback-report.md, section 8): per
+ * screen and item, how many times each item played and for how long, as the players logged it.
+ * The period, the screens and the grouping are kept in the address (`lib/playbackReport.ts`);
+ * the filter is checked in the form against the limits of section 7.3 before anything is asked.
+ * In the "Screen and item" view each screen has its own heading and table, screens ordered by
+ * their time on screen. Time when something else was showing is listed apart and is not in the
+ * totals (decision F). The two CSV files are fetched through the API client, so a refusal such
+ * as `report_too_large` is shown on the page and not as a broken download.
+ */
+export function PlaybackReportPage() {
+  const [params, setParams] = useSearchParams();
+  // The day the presets count from: fixed while the page is open, so a report left open past
+  // midnight keeps the period it showed.
+  const [today] = useState(() => localToday());
+  const filter = useMemo(() => parsePlaybackFilter(params, today), [params, today]);
+
+  // The organisation's screens, counted so that "All screens" over 100 is refused beforehand.
+  const loadScreens = useCallback((signal: AbortSignal) => api.listDisplays(signal), []);
+  const screensRead = useLoad(loadScreens).state;
+  const screenCount =
+    screensRead.status === 'ready' && Array.isArray(screensRead.data)
+      ? screensRead.data.length
+      : null;
+
+  const problem = rangeProblem(filter.range, filter.screenIds.length);
+  const screensIssue = screensProblem(filter.screenIds.length, screenCount);
+  const blocked = problem?.message ?? screensIssue;
+  const request = useMemo(() => playbackRequestOf(filter, screenCount), [filter, screenCount]);
+  const key = playbackRequestKey(request);
+  const keyNow = useRef(key);
+  useEffect(() => {
+    keyNow.current = key;
+  });
+
+  const load = useCallback(
+    async (signal: AbortSignal): Promise<Loaded> => {
+      if (request === null) return { key: '', report: null };
+      const report = await api.getPlaybackReport(
+        {
+          from: request.from,
+          to: request.to,
+          displayIds: request.displayIds,
+          groupBy: request.groupBy,
+        },
+        signal,
+      );
+      return { key: playbackRequestKey(request), report };
+    },
+    [request],
+  );
+  const { state, reload } = useLoad(load);
+  const [query, setQuery] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [picked, setPicked] = useState<ReadonlyMap<string, PlaybackScreenRef>>(new Map());
+  const [downloading, setDownloading] = useState<PlaybackExportKind | null>(null);
+  const [downloadFailure, setDownloadFailure] = useState<DownloadFailure | null>(null);
+  const downloadRequest = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      downloadRequest.current?.abort();
+    },
+    [],
+  );
+
+  const report =
+    state.status === 'ready' && state.data.key === key && key !== '' ? state.data.report : null;
+  const switching = request !== null && state.status === 'ready' && state.data.key !== key;
+  const switchError = switching && state.refreshError !== null ? state.refreshError : null;
+  const loading = request !== null && (state.status === 'loading' || switching);
+  const loadError = request === null ? null : state.status === 'error' ? state.error : switchError;
+
+  const known = useMemo(() => {
+    const names = new Map(picked);
+    for (const screen of report?.screens ?? []) {
+      names.set(screen.display.id.toLowerCase(), screen.display);
+    }
+    return names;
+  }, [picked, report]);
+
+  const rows = useMemo(() => report?.rows ?? [], [report]);
+  const searching = query.trim() !== '';
+  const shown = useMemo(
+    () =>
+      searching
+        ? rows.filter((row) =>
+            matchesSearch(
+              [
+                row.item === null ? undefined : itemLabel(row.item),
+                row.display === null ? undefined : row.display.name,
+              ],
+              query,
+            ),
+          )
+        : rows,
+    [rows, query, searching],
+  );
+  const notes = useMemo(() => screenNotes(report?.screens ?? []), [report]);
+  const byScreen = filter.groupBy === 'screen_item';
+  const groups = useMemo(() => (byScreen ? groupByScreen(shown) : []), [byScreen, shown]);
+  // Section 8.2: for screens that never reported, their note says it; "nothing logged" would
+  // only repeat it.
+  const onlyNeverReported =
+    report !== null &&
+    report.screens.length > 0 &&
+    report.screens.every((screen) => !screen.everReported);
+
+  /** Stops a download under way: its answer belongs to the filter it was asked for. */
+  const dropDownload = () => {
+    downloadRequest.current?.abort();
+    downloadRequest.current = null;
+    setDownloading(null);
+    setDownloadFailure(null);
+  };
+
+  /** Changes the given parts of the filter; a download of the old filter is dropped. */
+  const setFilter = (change: Partial<PlaybackFilter>) => {
+    dropDownload();
+    setParams(
+      (previous) => playbackFilterParams({ ...parsePlaybackFilter(previous, today), ...change }),
+      { replace: true },
+    );
+  };
+
+  const choosePeriod = (period: PlaybackPeriod) => {
+    if (period === 'custom') {
+      // The dates start as the period shown, so a person adjusts it rather than starting blank.
+      setFilter({ period, range: filter.range });
+    } else {
+      setFilter({ period, range: presetRange(period, today) });
+    }
+  };
+
+  const download = (kind: PlaybackExportKind) => {
+    if (request === null || downloading !== null) return;
+    const startedFor = key;
+    const controller = new AbortController();
+    const current = () => keyNow.current === startedFor && downloadRequest.current === controller;
+    downloadRequest.current = controller;
+    setDownloading(kind);
+    setDownloadFailure(null);
+    api
+      .getPlaybackExport(
+        { from: request.from, to: request.to, displayIds: request.displayIds },
+        kind,
+        controller.signal,
+      )
+      .then(async (file) => {
+        if (current()) await saveCsv(playbackFileName(kind, request), file);
+      })
+      .catch((error: unknown) => {
+        if (!isAbort(error) && current()) setDownloadFailure({ kind, error });
+      })
+      .finally(() => {
+        if (downloadRequest.current !== controller) return;
+        downloadRequest.current = null;
+        setDownloading(null);
+      });
+  };
+
+  const confirmScreens = (displays: readonly DisplayDto[]) => {
+    const names = new Map(picked);
+    for (const display of displays) {
+      names.set(display.id.toLowerCase(), {
+        id: display.id,
+        name: display.name,
+        deleted: false,
+        timeZone: '',
+      });
+    }
+    setPicked(names);
+    setPickerOpen(false);
+    // Every chosen id goes to the address; more than 100 is refused in the form, not dropped.
+    setFilter({ screenIds: displays.map((display) => display.id) });
+  };
+
+  const filters = (
+    <div className="tx-playback-filters" data-testid="playback-filters">
+      <Field label="Period" hint={PLAYBACK_DAYS_HINT} className="tx-playback-filters__period">
+        {(control) => (
+          <Select
+            {...control}
+            value={filter.period}
+            onChange={(event) => {
+              choosePeriod(event.target.value as PlaybackPeriod);
+            }}
+            data-testid="playback-period"
+          >
+            {PLAYBACK_PERIODS.map((period) => (
+              <option key={period} value={period}>
+                {PLAYBACK_PERIOD_LABELS[period]}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      {filter.period === 'custom' && (
+        <>
+          <Field label="From" error={problem?.field === 'from' ? problem.message : undefined}>
+            {(control) => (
+              <TextInput
+                {...control}
+                type="date"
+                value={filter.range.from}
+                onChange={(event) => {
+                  setFilter({ range: { ...filter.range, from: event.target.value } });
+                }}
+                data-testid="playback-from"
+              />
+            )}
+          </Field>
+          <Field label="To" error={problem?.field === 'to' ? problem.message : undefined}>
+            {(control) => (
+              <TextInput
+                {...control}
+                type="date"
+                value={filter.range.to}
+                onChange={(event) => {
+                  setFilter({ range: { ...filter.range, to: event.target.value } });
+                }}
+                data-testid="playback-to"
+              />
+            )}
+          </Field>
+        </>
+      )}
+      <FieldGroup
+        legend="Screens"
+        error={screensIssue ?? undefined}
+        className="tx-playback-filters__screens"
+      >
+        <span className="tx-playback-filters__chosen" data-testid="playback-screens">
+          {screensChosenLabel(filter.screenIds, known)}
+        </span>
+        <Button
+          size="sm"
+          icon={Funnel}
+          onClick={() => {
+            setPickerOpen(true);
+          }}
+          data-testid="playback-screens-filter"
+        >
+          Filter screens
+        </Button>
+        {filter.screenIds.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={X}
+            onClick={() => {
+              setFilter({ screenIds: [] });
+            }}
+            data-testid="playback-screens-all"
+          >
+            Show all screens
+          </Button>
+        )}
+      </FieldGroup>
+    </div>
+  );
+
+  const downloads = (
+    <div className="tx-playback-downloads" data-testid="playback-downloads">
+      <div className="tx-playback-downloads__buttons">
+        {(['summary', 'detail'] as const).map((kind) => (
+          <Button
+            key={kind}
+            icon={Download}
+            busy={downloading === kind}
+            aria-disabled={request === null || (downloading !== null && downloading !== kind)}
+            onClick={() => {
+              download(kind);
+            }}
+            data-testid={`playback-download-${kind}`}
+          >
+            {PLAYBACK_DOWNLOAD_LABELS[kind]}
+          </Button>
+        ))}
+      </div>
+      <p className="tx-small tx-muted">{PLAYBACK_FILES_NOTE}</p>
+      <p className="tx-small tx-muted">{PLAYBACK_NAMES_NOTE}</p>
+      {downloadFailure !== null &&
+        (isApiRequestError(downloadFailure.error) &&
+        downloadFailure.error.code === 'report_too_large' ? (
+          <Banner
+            tone="danger"
+            live="assertive"
+            title={PLAYBACK_TOO_LARGE.title}
+            onDismiss={() => {
+              setDownloadFailure(null);
+            }}
+          >
+            {PLAYBACK_TOO_LARGE.text}
+          </Banner>
+        ) : (
+          <ErrorNotice
+            error={downloadFailure.error}
+            title={
+              downloadFailure.kind === 'summary'
+                ? 'The summary file was not downloaded'
+                : 'The detail file was not downloaded'
+            }
+            onRetry={() => {
+              download(downloadFailure.kind);
+            }}
+            onDismiss={() => {
+              setDownloadFailure(null);
+            }}
+          />
+        ))}
+    </div>
+  );
+
+  const searchEmpty = (
+    <EmptyState
+      variant="inline"
+      icon={SearchX}
+      title="No item matches this search"
+      action={
+        <Button
+          onClick={() => {
+            setQuery('');
+          }}
+        >
+          Clear search
+        </Button>
+      }
+    >
+      {playbackSearchEmptyText(report?.more === true)}
+    </EmptyState>
+  );
+
+  let table: ReactNode;
+  if (loading || !byScreen) {
+    table = (
+      <DataTable
+        caption={byScreen ? 'Playback by screen and item' : 'Playback by item'}
+        columns={itemColumns}
+        rows={loading ? [] : shown}
+        rowId={playbackRowKey}
+        loading={loading}
+        loadingRows={6}
+        rowTestId={(row) => `playback-row-${playbackRowKey(row)}`}
+        empty={searchEmpty}
+        className="tx-playback-table"
+      />
+    );
+  } else if (groups.length === 0) {
+    table = searchEmpty;
+  } else {
+    table = (
+      <div className="tx-stack" data-testid="playback-screens-list">
+        {groups.map((group) => (
+          <ScreenSection
+            key={group.display.id}
+            display={group.display}
+            onScreenMs={group.onScreenMs}
+            rows={group.rows}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  let content: ReactNode;
+  if (request === null) {
+    content =
+      blocked === null ? null : (
+        <p className="tx-playback-blocked" data-testid="playback-blocked">
+          No report is shown. {blocked}
+        </p>
+      );
+  } else if (loadError !== null) {
+    content = (
+      <ErrorNotice
+        error={loadError}
+        title="The playback report could not be loaded"
+        onRetry={reload}
+      />
+    );
+  } else {
+    content = (
+      <>
+        {notes.length > 0 && (
+          <Banner tone="warn" title="About these screens" live="polite">
+            <ul className="tx-playback-notes" data-testid="playback-screen-notes">
+              {notes.map((note) => (
+                <li key={note.display.id} data-testid={`playback-screen-note-${note.display.id}`}>
+                  <strong>{screenLabel(note.display)}</strong>
+                  {note.lines.map((line, index) => (
+                    <span key={index}> {line}</span>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </Banner>
+        )}
+        {report !== null && report.rows.length === 0 && !loading ? (
+          onlyNeverReported ? null : (
+            <EmptyState
+              icon={ChartColumn}
+              title={PLAYBACK_NOTHING_REPORTED}
+              level={2}
+              className="tx-playback-empty"
+            >
+              {PLAYBACK_GAPS_TEXT}
+            </EmptyState>
+          )
+        ) : (
+          <>
+            <div className="tx-toolbar">
+              <div className="tx-playback-toolbar__start">
+                <SearchField
+                  label={byScreen ? 'Search items and screens' : 'Search items'}
+                  value={query}
+                  onChange={setQuery}
+                  data-testid="playback-search"
+                />
+                <Segmented<GroupChoice>
+                  label="Group by"
+                  size="sm"
+                  options={GROUP_CHOICES}
+                  value={filter.groupBy}
+                  onChange={(value) => {
+                    setFilter({ groupBy: value });
+                  }}
+                />
+              </div>
+              <div className="tx-toolbar__end">
+                <p className="tx-toolbar__count" aria-live="polite" data-testid="playback-count">
+                  {loading || report === null
+                    ? ''
+                    : playbackCountLabel(shown.length, rows.length, searching)}
+                </p>
+                <IconButton
+                  icon={RefreshCw}
+                  label="Refresh"
+                  onClick={reload}
+                  data-testid="playback-refresh"
+                />
+              </div>
+            </div>
+            {report?.more === true && !loading && (
+              <div data-testid="playback-more">
+                <Banner tone="info">{PLAYBACK_MORE_TEXT}</Banner>
+              </div>
+            )}
+            {table}
+          </>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <Page title={PLAYBACK_REPORT_TITLE}>
+      <div className="tx-stack tx-playback" data-testid="playback-page">
+        <div className="tx-playback-intro" data-testid="playback-intro">
+          <p>{PLAYBACK_EVIDENCE_TEXT}</p>
+          <p>{PLAYBACK_GAPS_TEXT}</p>
+          <p>{PLAYBACK_OBSCURED_TEXT}</p>
+        </div>
+        {filters}
+        {/* Says, as it happens, that a change of filter took the report away and why. */}
+        <p className="tx-visually-hidden" role="status" data-testid="playback-announce">
+          {blocked === null ? '' : `No report is shown. ${blocked}`}
+        </p>
+        {downloads}
+        {state.status === 'ready' && !switching && state.refreshError !== null && (
+          <ErrorNotice
+            error={state.refreshError}
+            title="The playback report could not be refreshed"
+            onRetry={reload}
+          />
+        )}
+        {content}
+      </div>
+      <ScreenPickerDialog
+        open={pickerOpen}
+        multiple
+        tagFilter
+        title="Screens in the report"
+        description={PLAYBACK_PICKER_TEXT}
+        confirmLabel={(count) => (count === 1 ? 'Show 1 screen' : `Show ${String(count)} screens`)}
+        initialSelectedIds={filter.screenIds}
+        onClose={() => {
+          setPickerOpen(false);
+        }}
+        onConfirm={confirmScreens}
+        testId="playback-screen-picker"
+      />
+    </Page>
+  );
+}

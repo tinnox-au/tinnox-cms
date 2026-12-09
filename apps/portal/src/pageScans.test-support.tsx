@@ -37,6 +37,7 @@ import {
   tag,
 } from './dialogScans.test-support.tsx';
 import { detail, list } from './features/emergency/emergency.test-support.ts';
+import { report } from './features/reports/playback.test-support.ts';
 import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
 
@@ -253,6 +254,8 @@ export function serveOrganisation(): void {
   // One message is up, so every page is scanned with the banner across it (CMS-14).
   vi.mocked(api.listEmergencyMessages).mockResolvedValue(list());
   vi.mocked(api.getEmergencyMessage).mockResolvedValue(detail());
+  // A report with obscured time, a deleted screen and app, and a time-uncertain row (CMS-16).
+  vi.mocked(api.getPlaybackReport).mockResolvedValue(report());
 }
 
 /** What a scan's `ready` can query: the whole page. */
@@ -482,6 +485,13 @@ export const PAGE_SCANS = {
       screen.getByText('Player too old').first(),
       screen.getByText('Lift out of order').first(),
     ],
+  },
+
+  '/reports/playback': {
+    at: '/reports/playback',
+    name: 'playback report',
+    // The heading is drawn before the answer: wait for an item of the report's rows.
+    ready: (screen) => [heading('Playback report')(screen), screen.getByText('Welcome film')],
   },
 
   '/*': { at: '/no-such-page', name: 'page not found', ready: heading('Page not found') },

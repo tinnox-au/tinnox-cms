@@ -69,6 +69,8 @@ export const ROUTE_MANIFEST = [
   { path: '/audit', kind: 'page' },
   // Every member sees the messages that are up and their screens (org.read, CMS-14).
   { path: '/emergency', kind: 'page' },
+  // The playback report (CMS-16): report.read, which all four roles hold (decision A).
+  { path: '/reports/playback', kind: 'page', permission: 'report.read' },
 
   { path: '/*', kind: 'page' },
 ] as const satisfies readonly RouteEntry[];
