@@ -360,6 +360,7 @@ const MEDIA_LISTS = [
   '/media',
   '/media/images',
   '/media/videos',
+  '/media/documents',
 ] as const satisfies readonly PagePath[];
 
 /**
@@ -381,6 +382,7 @@ const GRID_SORT: Partial<Record<(typeof GRID_LISTS)[number], string>> = {
   '/media': 'media-library-sort',
   '/media/images': 'media-library-sort',
   '/media/videos': 'media-library-sort',
+  '/media/documents': 'media-library-sort',
   '/playlists': 'playlists-sort',
 };
 
