@@ -444,6 +444,9 @@ PRs 106 (design note, PROPOSED) and 108 (code and tests) merged with CI green; t
 ### CMS-71
 from: CMS-70
 
+**Notes**
+- 9 Dec: 9 Dec: Michael chose option b (DEC-44). Template and verify check changed in draft PR; trial (sso-design section 9 items 1-3) waits for an AWS sign-in on Michael's Mac; test pool recreation needs his OK.
+
 ### CMS-72
 from: CMS-59
 
