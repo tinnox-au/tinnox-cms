@@ -2,7 +2,7 @@
 // stopped by SIGTERM.
 import { spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { connect, createServer } from 'node:net';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +19,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loopbackAssetStore, putTarget } from './asset-client.test-support.ts';
 import { DEFAULT_LOG_DIR_NAME } from './config.ts';
 import { EVENT_LOG_FILE } from './event-log.ts';
+import { freePort } from './launcher/launcher.test-support.ts';
 import { MEDIA_DIR_NAME, PARTIAL_PREFIX } from './file-asset-store.ts';
 import { STATE_DIR_NAME } from './file-state-store.ts';
 import { bodyText, callStateRoute, sameOriginHeaders } from './state-client.test-support.ts';
@@ -40,16 +41,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
-
-/** A port nothing listens on right now. */
-async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const address = probe.address();
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  if (typeof address !== 'object' || address === null) throw new Error('no port');
-  return address.port;
-}
 
 interface Started {
   readonly lines: string[];
