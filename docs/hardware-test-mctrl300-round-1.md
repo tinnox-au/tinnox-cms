@@ -1,6 +1,6 @@
 # Hardware test, MCTRL300 round 1: the Linux player into a NovaStar MCTRL300
 
-Board card: not yet assigned (create one with the status CLI before the run). Written 2026-12-10, before the bench was set up. Nothing on this page has been run. If a command fails or a screen looks different from what is written here, write down what you saw and we fix the plan together. That is part of the test.
+Board card: CMS-84. Written 2026-12-10, before the bench was set up; stage A was run from the evening of 2026-12-10, and its results are in section 6. Steps that turned out wrong on the bench are corrected in place and listed under "Corrections to this plan" in section 6. If a command fails or a screen looks different from what is written here, write down what you saw and we fix the plan together. That is part of the test.
 
 Sources are labelled as in `docs/architecture-and-hardware.md`: OFFICIALLY DOCUMENTED (the maker's or project's own documents and source code, also from a verbatim mirror), THIRD PARTY (retailers, forums, other sites) and HARDWARE-DEPENDENT/UNVERIFIED (depends on the unit and firmware, not yet seen).
 
@@ -71,7 +71,7 @@ Allow about **4 hours** for stage A (sections 1 to 4 and MC-01 to MC-12), then l
 
 ### 2.2 Software and the CMS
 
-1. **The test image**, built with your key: `TINNOX_SSH_PUBKEY=~/.ssh/id_ed25519.pub infra/player-image/build.sh test`, flashed as in `infra/player-image/README.md` section 3 (`infra/player-image/README.md:23`, `:703`). Only the test build has SSH (user `tinnox`, key only), passwordless sudo, `grim` and `wlr-randr` (`infra/player-image/recipe/config/tinnox-test.yaml:16-25`; `infra/player-image/recipe/layer/tinnox-test-access.yaml:40-46`; `infra/player-image/README.md:126`, `:334`). The field build has no login, so it cannot be observed on this bench. No image has `edid-decode`, `modetest` or `kmsprint`; the EDID is read from sysfs and decoded on the Mac.
+1. **The test image**, built with your key and the test site's file host: `TINNOX_SSH_PUBKEY=~/.ssh/id_ed25519.pub TINNOX_FILE_HOST=https://player-releases.test.tinnox-one.com.au TINNOX_WIFI_FILE=none infra/player-image/build.sh test` (`build.sh` stops without `TINNOX_FILE_HOST`: `infra/player-image/README.md:31`, `:1034`; Wi-Fi then comes from the card's `tinnox-setup.txt`, step 1 of section 2.4), flashed as in `infra/player-image/README.md` section 3 (`infra/player-image/README.md:23`, `:703`). Only the test build has SSH (user `tinnox`, key only), passwordless sudo, `grim` and `wlr-randr` (`infra/player-image/recipe/config/tinnox-test.yaml:16-25`; `infra/player-image/recipe/layer/tinnox-test-access.yaml:40-46`; `infra/player-image/README.md:126`, `:334`). The field build has no login, so it cannot be observed on this bench. No image has `edid-decode`, `modetest` or `kmsprint`; the EDID is read from sysfs and decoded on the Mac.
 2. **The CMS.** The device bundle's API is baked in as `https://app.test.tinnox-one.com.au`, and the device pairs only when that API accepts the origin `http://127.0.0.1:7421` (`infra/player-image/README.md:767`, `:771`). So the Pi needs internet to the test environment, and the portal used is the test environment's.
 3. **Patterns reach the screen as CMS media.** The kiosk opens only `http://127.0.0.1:7421` and `data:` addresses (`infra/player-image/README.md:810`), so a pattern page on a laptop cannot be shown. Upload the PNGs of section 3 on the portal's **Media** page. The media worker only inspects images and the API serves the original file, so a PNG reaches the player byte for byte (`apps/media-worker/src/main.ts:60-61`; `apps/media-worker/src/inspect.ts:1-6`). PNG, JPEG and MP4 are accepted (`packages/contracts/src/media.ts:24`).
 
@@ -89,8 +89,8 @@ A receiving card alone, with no module, already proves that the box forwards vid
 
 ### 2.4 Before the first check
 
-1. Flash the test image. Before its first boot, on the card's `BOOT` volume, make a plain-text `tinnox-setup.txt` with the one line `TINNOX_DEVICE_NAME=tinnox-player`: without it the Pi answers at `tinnox-` plus the last eight hex digits of its serial number, `.local`, not at `tinnox-player.local` (`infra/player-image/README.md:85`, `:926`, `:948`). Put the micro-HDMI cable in **HDMI0** (the port next to the USB-C power port; the kernel calls it `HDMI-A-1`), its other end in the **PC monitor** for now. Power the Pi.
-2. On the Mac: `ssh tinnox@tinnox-player.local`. Every Pi command below is typed there. Define three helpers in that shell (they last until you log out):
+1. Flash the test image. Before its first boot, on the card's `BOOT` volume, make a plain-text `tinnox-setup.txt` with the line `TINNOX_DEVICE_NAME=tinnox-player`, and the lines `WIFI_SSID=` and `WIFI_PASSWORD=` with the bench network's name and password if the Pi has no Ethernet (WPA2; `infra/player-image/README.md:930`). Without the name line the Pi answers at `tinnox-` plus the last eight hex digits of its serial number, `.local`, not at `tinnox-player.local` (`infra/player-image/README.md:85`, `:926`, `:948`). Put the micro-HDMI cable in **HDMI0** (the port next to the USB-C power port; the kernel calls it `HDMI-A-1`), its other end in the **PC monitor** for now. Power the Pi.
+2. On the Mac: `ssh tinnox@tinnox-player.local` (with `-i` and the private half of the key the image was built with). A freshly flashed card has a new host key, so an older entry for `tinnox-player.local` in `~/.ssh/known_hosts` makes SSH refuse; a separate known-hosts file for the bench (`-o UserKnownHostsFile=~/tinnox-mctrl300/known_hosts`) avoids editing yours. Every Pi command below is typed there. Define three helpers in that shell (they last until you log out):
 
    ```sh
    K="sudo -u kiosk env XDG_RUNTIME_DIR=/run/user/$(id -u kiosk) WAYLAND_DISPLAY=wayland-0"
@@ -106,7 +106,7 @@ A receiving card alone, with no module, already proves that the box forwards vid
    ```
 
    Expected from the image's README: Debian 13 (trixie), Raspberry Pi kernel 6.18.65, labwc 0.20.2 (`infra/player-image/README.md:7`, `:359`, `:538`).
-4. Make sure debugfs is readable (MC-04 needs it): `sudo sh -c 'ls -d /sys/kernel/debug/dri/*/HDMI-A-*'`. If nothing is listed because `/sys/kernel/debug` is empty, `sudo mount -t debugfs none /sys/kernel/debug` (a hand change, lost at reboot) and list again. Whether the hardened image allows it is unverified; if it refuses, MC-04 reads less and says so. Set `D` to the folder that holds `HDMI-A-1` (expected `/sys/kernel/debug/dri/1`).
+4. Make sure debugfs is readable (MC-04 needs it): `sudo sh -c 'ls -d /sys/kernel/debug/dri/*/HDMI-A-*'`. `$D` itself is root's only: list or read inside it with `sudo` (`sudo ls $D`), never with a glob your own shell expands. If nothing is listed because `/sys/kernel/debug` is empty, `sudo mount -t debugfs none /sys/kernel/debug` (a hand change, lost at reboot) and list again. Whether the hardened image allows it is unverified; if it refuses, MC-04 reads less and says so. Set `D` to the folder that holds `HDMI-A-1` (expected `/sys/kernel/debug/dri/1`).
 5. In NovaLCT on the laptop, with the MCTRL300 on USB: record NovaLCT's version and the MCTRL300's firmware or hardware version wherever NovaLCT shows them (where it shows them was not read in the manuals).
 
 ## 3. Patterns and the compare script (on the Mac)
@@ -245,7 +245,7 @@ Record each in section 6: Pass, Marginal, Fail or Not run, with a note, the evid
    $K wlr-randr
    ```
 
-3. On the Mac: `scp tinnox@tinnox-player.local:/tmp/mctrl300.edid ~/tinnox-mctrl300/` and decode it with `edid-decode` (not on the image; install it on the Mac, for example from Homebrew, or use any EDID decoder).
+3. On the Mac: `scp tinnox@tinnox-player.local:/tmp/mctrl300.edid ~/tinnox-mctrl300/` and decode it. `edid-decode` is not on the image and not in Homebrew (it now ships inside the `v4l-utils` sources, https://git.linuxtv.org/v4l-utils.git); on the bench a small decoder (`decode-edid.mts`, kept with the evidence) read the fields below, and `xxd` keeps the raw bytes.
 
 - [ ] `status` reads `connected`, and the EDID is 128 or 256 bytes. An empty file means no EDID was read: stop and record it.
 - [ ] Recorded from the decode: manufacturer, the preferred timing (resolution, refresh, pixel clock), every listed mode, **whether there is a CTA-861 extension with an HDMI vendor-specific block**, and any deep-colour flags.
@@ -274,7 +274,7 @@ Record each in section 6: Pass, Marginal, Fail or Not run, with a note, the evid
 **Expected, from the kernel's code (OFFICIALLY DOCUMENTED: Raspberry Pi kernel rpi-6.18.y, `drivers/gpu/drm/drm_edid.c`, `drivers/gpu/drm/display/drm_hdmi_state_helper.c` and `drivers/gpu/drm/vc4/vc4_hdmi.c`, https://github.com/raspberrypi/linux/tree/rpi-6.18.y):** the EDID alone decides DVI or HDMI mode; a passive cable or adapter does not. An EDID with no HDMI vendor-specific block is a DVI sink: RGB at 8 bits per channel, no infoframes, no audio, full range (0 to 255). An EDID with that block is an HDMI sink: at a CEA mode such as 1920 × 1080 at 60 Hz, "Broadcast RGB" Automatic gives **limited** range (16 to 235), which a DVI input that ignores the infoframe shows as grey blacks. A non-CEA mode (1920 × 1200, a custom width, a `wlr-randr` custom mode) goes out full range either way. An HDMI sink that advertises deep colour may also get more than 8 bits per channel (the Pi 5 allows up to 12), which the MCTRL300's 8-bit input does not take. The image's kernel is Raspberry Pi's 6.18.65 (`infra/player-image/README.md:538`).
 
 1. `sudo cat $D/state > /tmp/drm-state.txt`, and fetch it. In the `HDMI-A-1` connector block read `broadcast_rgb`, `is_limited_range`, `max_requested_bpc`, `output_bpc`, `output_format`; in the CRTC block, the mode.
-2. `sudo find $D/HDMI-A-1/infoframes -type f -exec sh -c 'echo "$1"; od -An -tx1 "$1"' _ {} \;` (prints each infoframe the kernel sends; nothing, or no folder, in DVI mode).
+2. `sudo find $D/HDMI-A-1/infoframes -type f -exec sh -c 'echo "$1"; od -An -tx1 "$1"' _ {} \;` prints the infoframes the kernel last built. **These files are not proof of what is sent:** on the bench they still held the monitor's bytes, unchanged, after the cable moved to the MCTRL300 (a DVI sink). What the HDMI block sends is in its registers: `sudo grep -E 'SCHEDULER_CONTROL|RAM_PACKET_CONFIG' $D/hdmi0_regs`. Bit 0 of `HDMI_SCHEDULER_CONTROL` set is HDMI mode, clear is DVI; in `HDMI_RAM_PACKET_CONFIG`, bit 16 enables the packet RAM and bits 0 to 15 each enable one packet (OFFICIALLY DOCUMENTED: rpi-6.18.y `drivers/gpu/drm/vc4/vc4_regs.h:819`, `:862-866`; `vc4_hdmi.c:1602-1616`). `hdmi0_regs` is the HDMI0 port's block.
 3. `cat /proc/asound/cards`.
 
 - [ ] DVI EDID (MC-02): `output_format` RGB, `output_bpc` 8, `is_limited_range` n, no AVI infoframe. Pass.
@@ -467,45 +467,73 @@ A playlist of the grid, the levels and a short H.264 MP4 at the module's size; 3
 
 | Item | Value |
 |---|---|
-| Image build (variant, commit or build date) | |
-| Pi host name and the HDMI port used (`card1-HDMI-A-1` or other) | |
-| OS, kernel, labwc, Chromium | |
-| Firmware and bootloader (`vcgencmd`) | |
-| Player release (portal, screen Overview tab) | |
-| NovaLCT version | |
-| MCTRL300 firmware / hardware version | |
-| Cable or adapter used | |
-| EDID: preferred mode, DVI or HDMI (MC-02) | |
-| Stage B: receiving card model and firmware, module, configuration file | |
+| Image build (variant, commit or build date) | Test build of `b5725bd` (this branch, clean), built on the Mac 2026-12-10 22:56 with `TINNOX_FILE_HOST=https://player-releases.test.tinnox-one.com.au` and `TINNOX_WIFI_FILE=none`; Wi-Fi from `tinnox-setup.txt`. Factory release `b5725bdfff13`, sequence 1 (`/opt/tinnox/factory/release.json`) |
+| Pi host name and the HDMI port used (`card1-HDMI-A-1` or other) | `tinnox-player`; HDMI0, `card1-HDMI-A-1` (the port beside USB-C power). The cable was first in HDMI1 by mistake, which the kernel calls `HDMI-A-2`; moved with the Pi running, the pairing page followed to `HDMI-A-1` with no restart |
+| OS, kernel, labwc, Chromium | Debian 13 (trixie); `6.18.65+rpt-rpi-2712`; labwc `0.20.2-1~bpo13+1`; Chromium `1:156.0.8078.129-1~deb13u1+rpt1`; grim `1.4.0`, wlr-randr `0.4.1` |
+| Firmware and bootloader (`vcgencmd`) | Firmware 2026/05/11 12:20:02, version `66f33f7e`; bootloader 2026/05/11 12:20:02 |
+| Player release (portal, screen Overview tab) | Factory release `b5725bdfff13` (from the device); the portal's view: see section 4's result |
+| NovaLCT version | Not run: no Windows PC for NovaLCT yet |
+| MCTRL300 firmware / hardware version | Not read: needs NovaLCT. The EDID's own date is week 16 of 2013 (MC-02) |
+| Cable or adapter used | Micro-HDMI to HDMI cable plus a passive HDMI to DVI-D adapter with no markings; the same cable without the adapter to the monitor |
+| EDID: preferred mode, DVI or HDMI (MC-02) | **1440 × 900 at 60 Hz** (89.76 MHz), DVI: 128 bytes, no CTA-861 extension. No 1920 × 1080 mode listed |
+| Stage B: receiving card model and firmware, module, configuration file | Not run: no stage B hardware |
 
 **Checks:**
 
 | Check | Result | Notes |
 |---|---|---|
-| Set-up, sections 2 to 4 | | |
-| MC-01 Reference on the monitor | | |
-| MC-02 EDID and mode | | preferred mode / HDMI block yes or no |
-| MC-03 Signal lock | | RUN rates / NovaLCT values |
-| MC-04 Mode, format, range | | `is_limited_range` / `output_bpc` / infoframes |
-| MC-05 Pairing screen | | code inside the area: yes, partly, no |
+| Set-up, sections 2 and 3 | Pass, with corrections | The build needed `TINNOX_FILE_HOST` (now in 2.2). Section 3's scripts ran as written: eight PNGs, and the self-compare printed 0 and 0. The rotation path of `compare.mts` was checked on a 90° clockwise turn made by macOS `sips -r 90` of `grid-448x768.png`: 0 and 0. debugfs was already mounted, and `D=/sys/kernel/debug/dri/1` holds `HDMI-A-1`. Added on the bench: `grid-1440x900.png` (the grid at the box's mode, MC-02) |
+| MC-01 Reference on the monitor | Pass | Dell AW2723DF, preferred 2560 × 1440 at 59.951 Hz; set by hand to 1920 × 1080 at 60.000 Hz with `wlr-randr`. `connected`, `On`. The pairing page full screen, no cursor or bar, by eye and on `MC-01.png` (1920 × 1080). Reference read while there: RGB, 8 bpc, full range (`is_limited_range=n`) and an AVI infoframe with VIC 0 and Q = full: the kernel did not treat the mode it was given as a CEA mode, so the plan's "limited at a CEA mode" was not exercised (`drm-state-monitor.txt`, `infoframes-monitor.txt`). The page's background is RGB 6,10,9, not 0,0,0. Evidence: `MC-01.png`, `MC-01-wlr-randr.txt`, `monitor.edid` |
+| MC-02 EDID and mode | **Fail against the plan's expectation; finding** | `connected`, 128-byte EDID, checksum good. Manufacturer `NOV`, product 0x0405, name "MARS DISPLAY", serial text "NOVASTARM3", week 16 of 2013, EDID 1.3, digital. **Preferred 1440 × 900 at 60.000 Hz**, 89.76 MHz, total 1600 × 935. Range limits 48 to 123 Hz, 28 to 200 kHz, pixel clock up to 170 MHz. Established modes only besides it: 720 × 400 at 70; 640 × 480 at 60, 67, 72, 75; 800 × 600 at 56, 60, 72, 75; 832 × 624 at 75; 1024 × 768 at 60, 70, 75. No standard timings, **no CTA-861 extension, so no HDMI vendor-specific block and no deep colour**. The Pi took 1440 × 900 at 60 Hz by itself (`wlr-randr`: preferred, current). The plan expected 1920 × 1080 from the V2.4.0 change history; this unit presents 1440 × 900, so either its firmware predates V2.4.0 or it was configured before (unknown until NovaLCT reads it). Evidence: `mctrl300.edid`, `mctrl300.edid.hex`, `mctrl300.edid.txt`, `MC-02-pi.txt` |
+| MC-03 Signal lock | RUN LED part: Pass. NovaLCT part: Not run: no Windows PC for NovaLCT yet | Counted by the tester over a timer: with the Pi's 1440 × 900 signal 10 to 12 blinks in 5 s (about 2 a second); with no input 5 in 10 s (once in 2 s). Revision 2.1.0's "about twice a second" with input matches; V2.4.3's "4 times a second" does not; both give the no-input rate. No start-up-image state seen. Locks with both RJ45 ports empty. Pulled for about 10 s and replugged: fast again, and the Pi was back on `HDMI-A-1` at 1440 × 900 with the pairing page, no compositor or browser restart in the journal (`MC-03-pi.txt`, `MC-03-after-replug.png`). Before the cable reached the box (it was on the monitor's side by mistake), a forced-on output (`echo on > $C/status`, a hand change) at 1024 × 768 and then a 1920 × 1080 custom mode left RUN at once in 2 s: no cable, no lock, as it should be (`MC-02-forced-on.txt`) |
+| MC-04 Mode, format, range | Pass | `broadcast_rgb=Automatic`, `is_limited_range=n`, `max_requested_bpc=8`, `output_bpc=8`, `output_format=RGB`, TMDS 89.76 MHz. DVI mode in the hardware: `HDMI_SCHEDULER_CONTROL = 0x000cb008` (bit 0, `MODE_HDMI`, clear) and `HDMI_RAM_PACKET_CONFIG = 0x00010000` (no packet enabled), so no infoframe is sent. The debugfs infoframe files still held the monitor's bytes (step 2 corrected). ALSA lists `vc4hdmi0` and `vc4hdmi1` whatever the sink; the ELD says "no CEA EDID Timing Extension block present". Evidence: `drm-state.txt`, `MC-04.txt`, `hdmi0_regs.txt` |
+| MC-05 Pairing screen | Confirmed gap (section 7, gap 2) | At 1440 × 900, the code is drawn at rows 418 to 509 (92 px high) and columns 307 to 1119. A 768 × 448 area at 0,0 holds only rows 418 to 447 of its left half: **partly, unreadable**. Under a 1920 × 1080 mode it would sit further out still. Evidence: `MC-05.png`, `MC-05-marked.png` (the area in magenta) |
 | MC-06 Canvas equal to mode | | differing / outside |
 | MC-07 a b c d Content rectangle | | |
 | MC-08 Canvas not equal to mode | | |
 | MC-09 a b Rotation | | |
-| MC-10a NovaLCT input resolution | | EDID changed / how the Pi saw it |
+| MC-10a NovaLCT input resolution | Not run: no Windows PC for NovaLCT yet | |
 | MC-10b `wlr-randr` modes | | |
 | MC-11 a b c d Hotplug and power | | seconds to the pattern each |
-| MC-12 Second port | | |
+| MC-12 Second port | Not run: no second micro-HDMI cable on the bench | |
 | MC-13 Soak 8 h | | |
-| MC-B1 [B] The box forwards video | | Running LED with and without DVI |
-| MC-B2 [B] Crop and panel edges | | |
-| MC-B3 [B] Black level and colour | | |
-| MC-B4 [B] Signal loss, Prestore Screen | | |
-| MC-B5 [B] Playback against reality | | |
+| MC-B1 [B] The box forwards video | Not run: no Windows PC for NovaLCT yet; no stage B hardware either | |
+| MC-B2 [B] Crop and panel edges | Not run: no Windows PC for NovaLCT yet; no stage B hardware either | |
+| MC-B3 [B] Black level and colour | Not run: no Windows PC for NovaLCT yet; no stage B hardware either | |
+| MC-B4 [B] Signal loss, Prestore Screen | Not run: no Windows PC for NovaLCT yet; no stage B hardware either | |
+| MC-B5 [B] Playback against reality | Not run: no Windows PC for NovaLCT yet; no stage B hardware either | |
+
+**The MCTRL300's EDID** (MC-02, `xxd -g1`), kept for later rounds:
+
+```
+00000000: 00 ff ff ff ff ff ff 00 39 f6 05 04 30 00 45 69
+00000010: 10 17 01 03 81 1e 17 aa ea c1 e5 a3 57 4e 9c 23
+00000020: 1d 50 54 bf ee 00 01 01 01 01 01 01 01 01 01 01
+00000030: 01 01 01 01 01 01 10 23 a0 a0 50 84 23 30 30 20
+00000040: 36 00 cb 28 11 00 00 18 00 00 00 ff 00 4e 4f 56
+00000050: 41 53 54 41 52 4d 33 00 00 00 00 00 00 fc 00 4d
+00000060: 41 52 53 20 44 49 53 50 4c 41 59 00 00 00 00 fd
+00000070: 00 30 7b 1c c8 11 00 0a 20 20 20 20 20 20 00 5b
+```
 
 **Issues found:** one line each: check reference, what happened, severity (Blocker, Major, Minor or Cosmetic, as defined at the top of `docs/manual-test-plan.md`).
 
+- MC-02: the MCTRL300 presents 1440 × 900 at 60 Hz as its only wide mode, and no 1920 × 1080. With no mode setting in the image (gap 4), a player on this box runs at 1440 × 900, so a canvas set to the plan's 1920 × 1080 frame is scaled by 0.75, never pixel-exact, with nothing on the portal to say so (gap 3). Major for LED installs; the box's input resolution is set in NovaLCT (MC-10a, not run).
+- MC-05: the pairing code is outside a 768 × 448 LED area at the box's top-left (gap 2, as expected). Major for pairing on site.
+- MC-01, MC-05: the pairing and waiting pages' background is RGB 6,10,9, not black: on LEDs a faint glow around the LED area's unused part. Cosmetic.
+
 **Hand changes made to the test device:** one line each, and whether it was undone.
+
+- MC-01: `wlr-randr --mode 1920x1080@60.000000Hz` on the monitor. Undone by the hotplug to the box.
+- MC-02 (cable not yet at the box): `echo on > $C/status`, then `wlr-randr --custom-mode 1920x1080@60` (CVT, 173 MHz), then `echo off` and `echo detect`. Undone: `detect` returns the connector to hotplug detection; the box's own mode was then taken from its EDID.
+
+**Corrections to this plan found on the bench** (made in place above):
+
+- 2.2: `build.sh test` also needs `TINNOX_FILE_HOST`; the Wi-Fi can come from `tinnox-setup.txt`.
+- 2.4: a new card has a new host key; `$D` is readable by root only.
+- MC-02: `edid-decode` is not in Homebrew.
+- MC-04 step 2: the debugfs infoframe files keep the last bytes built and are not what is sent; read `hdmi0_regs`.
+- MC-02 expected 1920 × 1080; the unit gave 1440 × 900. MC-06 and the frame of MC-07 are run at the box's mode, 1440 × 900 (section 6).
 
 **Sign-off:** tester, date, and who reviewed the results. Evidence (screenshots, EDIDs, journals, videos) kept at: ___.
 
