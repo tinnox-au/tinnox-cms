@@ -31,7 +31,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants as fsConstants } from 'node:fs';
-import { lstat, open, opendir, readdir, rename, rm, unlink } from 'node:fs/promises';
+import { lstat, open, opendir, readdir, rename, rmdir, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -87,6 +87,8 @@ const MAX_SPEC_BYTES = 16 * 1024;
 const PDF_SIGNATURE = Buffer.from('%PDF-', 'latin1');
 const MAX_THUMB_BYTES = 524_288;
 const TICK_INTERVAL_MS = 750;
+/** A document whose saving change rolls back this many times is failed (review L2). */
+const MAX_DOCUMENT_ROLLBACKS = 3;
 /** A processing row with no job file for this long is re-queued or failed. */
 const ENQUEUE_GRACE_MS = 30_000;
 /**
@@ -171,6 +173,47 @@ async function removeIfPresent(path: string): Promise<void> {
   }
 }
 
+/** The only names a folder in the exchange directories may hold: a document's page files. */
+const PAGE_FILE = /^page-[0-9]{3}(\.thumb)?\.jpg$/;
+
+/**
+ * Removes one entry of the exchange directories, which the worker can write. A file or a link
+ * is unlinked, never followed. A folder (a document's pages, or one a misbehaving worker left)
+ * is emptied of page files by name only and then removed: never walked recursively, because the
+ * worker could swap it for a link between two steps of a walk and have the API remove files
+ * elsewhere (review of CMS-17 step 4, L1). A folder that still holds anything else stays, with
+ * ENOTEMPTY. A missing entry is not an error.
+ */
+async function removeExchangeEntry(path: string): Promise<void> {
+  let info;
+  try {
+    info = await lstat(path);
+  } catch (error) {
+    if (isNodeError(error) && error.code === 'ENOENT') return;
+    throw error;
+  }
+  if (!info.isDirectory()) {
+    await removeIfPresent(path);
+    return;
+  }
+  for (const name of await readdir(path)) {
+    // A page name is never a stored object's name (a UUID), wherever a swapped link points.
+    if (!PAGE_FILE.test(name)) continue;
+    const entry = join(path, name);
+    // An empty folder under a page's name is removed too; one with anything in it stays.
+    if ((await lstat(entry).catch(() => null))?.isDirectory() === true) {
+      await rmdir(entry).catch(() => undefined);
+    } else {
+      await removeIfPresent(entry);
+    }
+  }
+  try {
+    await rmdir(path);
+  } catch (error) {
+    if (!(isNodeError(error) && error.code === 'ENOENT')) throw error;
+  }
+}
+
 async function exists(path: string): Promise<boolean> {
   try {
     const info = await lstat(path);
@@ -203,6 +246,8 @@ export class MediaPipeline {
   readonly #perJobGraceMs: number;
   readonly #baseGraceMs: number;
   readonly #busy = new Set<string>();
+  /** How many times each waiting document's change has rolled back in this process. */
+  readonly #documentRollbacks = new Map<string, number>();
   /** Each waiting job's own timeout, as its spec in the inbox says: read once, kept while it waits. */
   readonly #timeouts = new Map<string, number>();
   /** Uploads received or being received by this process and not yet queued or discarded. */
@@ -960,7 +1005,8 @@ export class MediaPipeline {
                  duration_ms = NULL, codec = NULL, storage_key = $6, thumb_storage_key = $7,
                  page_count = $8, error_code = NULL, error_detail = NULL
              WHERE id = $1 AND org_id = app_org_id() AND status = 'processing'
-               AND kind = 'document' AND mime_type = 'application/pdf' AND document_id IS NULL`,
+               AND kind = 'document' AND mime_type = 'application/pdf' AND document_id IS NULL
+               AND deleted_at IS NULL`,
             [
               job.mediaId,
               document.bytes,
@@ -1039,11 +1085,27 @@ export class MediaPipeline {
     const ended = await settle(change);
     switch (ended.end) {
       case 'committed':
+        this.#documentRollbacks.delete(job.mediaId);
         if (ended.value !== 'ready') await removeStored();
         break;
-      case 'rolled_back':
+      case 'rolled_back': {
         await removeStored();
-        throw ended.error;
+        // Each scan would store every page again: after a few rollbacks the document fails,
+        // instead of costing its pages' writes every 750 ms for ever (review L2).
+        const attempts = (this.#documentRollbacks.get(job.mediaId) ?? 0) + 1;
+        if (attempts < MAX_DOCUMENT_ROLLBACKS) {
+          this.#documentRollbacks.set(job.mediaId, attempts);
+          throw ended.error;
+        }
+        this.#documentRollbacks.delete(job.mediaId);
+        this.#log.error({ err: ended.error, mediaId: job.mediaId }, 'document could not be saved');
+        await this.#fail(
+          job,
+          'inspection_failed',
+          'The document could not be saved after validation. Upload it again.',
+        );
+        return;
+      }
       case 'unknown':
         throw ended.unconfirmed;
     }
@@ -1230,9 +1292,7 @@ export class MediaPipeline {
       this.#path(this.#outbox, jobId, '.pages.tmp'),
     ];
     for (const path of paths) {
-      // `rm` rather than `unlink`: a misbehaving worker may have left a directory or a
-      // link under one of these names. A link is removed, never followed.
-      await rm(path, { force: true, recursive: true }).catch((error: unknown) => {
+      await removeExchangeEntry(path).catch((error: unknown) => {
         this.#log.warn({ err: error }, 'could not remove a media job file');
       });
     }
@@ -1276,11 +1336,16 @@ export class MediaPipeline {
         try {
           const info = await lstat(path);
           if (info.mtimeMs >= cutoff) continue;
-          // `rm`: a misbehaving worker may have left a directory or a link; never followed.
-          await rm(path, { force: true, recursive: true });
+          await removeExchangeEntry(path);
           removed += 1;
         } catch (error) {
-          if (!(isNodeError(error) && error.code === 'ENOENT')) throw error;
+          if (isNodeError(error) && error.code === 'ENOENT') continue;
+          // A folder holding something no worker writes is left, and said so, never walked.
+          if (isNodeError(error) && error.code === 'ENOTEMPTY') {
+            this.#log.warn({ name }, 'a media job folder holds unexpected files; left in place');
+            continue;
+          }
+          throw error;
         }
       }
     }

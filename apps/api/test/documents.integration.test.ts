@@ -526,8 +526,23 @@ describe('PDF documents (CMS-17 step 4)', () => {
         ),
         what,
       ).toEqual([]);
-      await rm(join(outbox(), `${id}.pages-real`), { recursive: true, force: true });
+      // Clean-up removed the link, never what it pointed at (review L1).
+      const real = join(outbox(), `${id}.pages-real`);
+      if (what.startsWith('the folder is a link')) {
+        expect((await readdir(real)).length, what).toBe(6);
+      }
+      await rm(real, { recursive: true, force: true });
     }
+    // Something no worker writes is never walked into: the folder is left and said so.
+    const id = await uploadPdf(operator);
+    const files = await documentPageFiles(1);
+    const dir = await writeDocumentPages(t, id, files);
+    await writeFile(join(dir, 'notes.txt'), 'not a page');
+    await actAsWorker(t, documentVerdict(id, files));
+    await t.ctx.media.tick();
+    expect(await get(id)).toMatchObject({ errorCode: 'document_render_failed' });
+    expect(await readdir(dir)).toEqual(['notes.txt']);
+    await rm(dir, { recursive: true });
     await rm(elsewhere);
   });
 

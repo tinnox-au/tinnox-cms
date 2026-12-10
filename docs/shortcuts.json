@@ -116,7 +116,7 @@
       "path": "apps/api/src/routes/media.ts",
       "hash": "841350175690",
       "what": "An organisation's storage quota does not count its thumbnails.",
-      "why": "A thumbnail is at most 512 KiB and one per image, small against the media it belongs to.",
+      "why": "A thumbnail is at most 512 KiB and one per image, small against the media it belongs to. A PDF document (CMS-17) has one per page and one of its own: at most 51 at the configured 50 pages (about 25 MiB at the cap, a few hundred KiB in practice: a page thumbnail is a small JPEG), against pages that themselves count, at about 1 MB each.",
       "acceptedBy": "unowned: listed as a shortcut in docs/portal-v2/stage-b.md (slice 1) under its ponytail rule; no person or review is recorded as accepting it",
       "source": "docs/portal-v2/stage-b.md:129",
       "removedBy": "Count thumb bytes in the quota if they grow or become a cost."

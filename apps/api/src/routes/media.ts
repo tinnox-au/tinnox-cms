@@ -613,7 +613,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       // The page's own hash validates both of its objects, each at its own address: a page is
       // written once with its document and never re-rendered (a new upload is a new document).
       sha256: page.sha256,
-      mediaId: page.id,
+      // Names the file after the document and page, so a page row's own id is never handed out.
+      mediaId: `${id}-page-${String(n)}`,
       cacheControl: 'private, max-age=300',
     });
   }
