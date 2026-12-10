@@ -463,3 +463,8 @@ from: CMS-68
 
 ### CMS-80
 from: CMS-16
+
+### CMS-84
+
+**Notes**
+- 10 Dec: Plan in PR 157 (docs/hardware-test-mctrl300-round-1.md), not yet run: stage A needs only Pi, MCTRL300, monitor; stage B adds one receiving card, module and 5 V supply
