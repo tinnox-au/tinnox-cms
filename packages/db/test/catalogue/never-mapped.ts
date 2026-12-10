@@ -61,6 +61,9 @@ const PLAY_NOT_BUILT =
 const PLAY_BATCH_ONCE =
   'The idempotency key of a play batch (0021; docs/portal-v2/stage-c-playback-report.md section 3.2). No route writes it yet: POST /player/plays of step 3 (CMS-16) will answer a second batch with the same id for the display as a duplicate with 200, by ON CONFLICT on this key or a lookup under a lock, never as a refusal. The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 
+const DOCUMENT_PAGES_NOT_BUILT =
+  'No route writes page rows yet (0022 is step 3 of CMS-17; docs/portal-v2/stage-c-documents.md sections 3.1 and 3.2): the API refuses application/pdf. Step 4 inserts the pages of a document with its verdict, in the transaction that reads and updates that document row, numbered 1 to page_count by the server, once each; deleting a document row cascades to its pages (ON DELETE CASCADE). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
+
 export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   // Foreign keys on the organisation alone.
   alert_recipient_org_id_fkey: ORG_ONLY,
@@ -124,6 +127,10 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   schedule_event_schedule_fk: CASCADE_CHILD,
   publication_playlist_id_org_id_fkey: PLAYLIST_KEPT,
 
+  // A page of a document (0022), which no route writes yet.
+  media_document_fk: DOCUMENT_PAGES_NOT_BUILT,
+  media_document_page_key: DOCUMENT_PAGES_NOT_BUILT,
+
   // (id, org_id) and (id, org_id, ...) keys that composite foreign keys point at.
   alert_recipient_id_org_id_key: COMPOSITE_TARGET,
   app_id_org_id_key: COMPOSITE_TARGET,
@@ -131,6 +138,7 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   folder_id_org_id_key: COMPOSITE_TARGET,
   layout_id_org_id_key: COMPOSITE_TARGET,
   media_id_org_id_key: COMPOSITE_TARGET,
+  media_id_org_id_is_page_key: COMPOSITE_TARGET,
   member_invite_id_org_id_key: COMPOSITE_TARGET,
   membership_id_org_id_key: COMPOSITE_TARGET,
   player_registration_id_org_id_key: COMPOSITE_TARGET,

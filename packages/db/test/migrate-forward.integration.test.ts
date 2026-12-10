@@ -50,6 +50,7 @@ import {
 import { BEFORE_ALERTS_A, BEFORE_ALERTS_B, INVITE_EMAIL } from './levels/seed-0013.ts';
 import { RECIPIENTS } from './levels/seed-0014.ts';
 import { DELETED_DISPLAY } from './levels/seed-0017.ts';
+import { DOCUMENT } from './levels/seed-0022.ts';
 import { appPool } from './support.ts';
 
 /**
@@ -188,7 +189,7 @@ describe('the chain from 0004 to the newest migration', () => {
       layout: 1,
       layout_zone: 2,
       login_state: 0,
-      media: 1,
+      media: 4,
       media_tag: 1,
       member_invite: 1,
       membership: 9,
@@ -200,8 +201,8 @@ describe('the chain from 0004 to the newest migration', () => {
       player_channel: 1,
       player_registration: 2,
       player_release: 2,
-      playlist: 2,
-      playlist_item: 2,
+      playlist: 3,
+      playlist_item: 3,
       publication: 3,
       publication_asset: 3,
       schedule: 1,
@@ -294,8 +295,8 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        'SELECT id, description, transition, shuffle, deleted_at FROM playlist ORDER BY id',
-        [],
+        'SELECT id, description, transition, shuffle, deleted_at FROM playlist WHERE id = ANY($1) ORDER BY id',
+        [[A4.playlist1, A4.playlist2]],
       ),
     ).toEqual([
       {
@@ -314,7 +315,8 @@ describe('what each migration did to the seeded rows', () => {
       await rows(
         `SELECT id, status, name, description, folder_id, default_duration_ms,
                 to_char(available_from, 'YYYY-MM-DD HH24:MI:SS') AS available_from, available_until
-         FROM media`,
+         FROM media WHERE id = $1`,
+        [A4.media],
       ),
     ).toEqual([
       {
@@ -343,7 +345,8 @@ describe('what each migration did to the seeded rows', () => {
   it('keeps the playlist items of 0004 and 0007: one image, one app with a duration and no fit', async () => {
     expect(
       await rows(
-        'SELECT playlist_id, position, media_id, app_id, duration_ms, fit FROM playlist_item ORDER BY playlist_id',
+        'SELECT playlist_id, position, media_id, app_id, duration_ms, fit FROM playlist_item WHERE playlist_id = ANY($1) ORDER BY playlist_id',
+        [[A4.playlist1, A4.playlist2]],
       ),
     ).toEqual([
       {
@@ -555,6 +558,67 @@ describe('what each migration did to the seeded rows', () => {
   it('0017 deletes no display from before it, and keeps the one seed-0017 deleted', async () => {
     expect(await rows('SELECT id FROM display WHERE deleted_at IS NOT NULL')).toEqual([
       { id: DELETED_DISPLAY },
+    ]);
+  });
+
+  it('0022 makes no row from before it a document or a page, and keeps the document seed-0022 planted', async () => {
+    expect(
+      await rows(
+        `SELECT id, kind, document_id, page_number, page_count, is_page FROM media
+         WHERE id <> ALL($1) ORDER BY id`,
+        [[DOCUMENT.id, ...DOCUMENT.pages]],
+      ),
+    ).toEqual([
+      {
+        id: A4.media,
+        kind: 'image',
+        document_id: null,
+        page_number: null,
+        page_count: null,
+        is_page: false,
+      },
+    ]);
+    expect(
+      await rows(
+        'SELECT id, kind, document_id, page_number, page_count, is_page FROM media WHERE id = ANY($1) ORDER BY id',
+        [[DOCUMENT.id, ...DOCUMENT.pages]],
+      ),
+    ).toEqual([
+      {
+        id: DOCUMENT.id,
+        kind: 'document',
+        document_id: null,
+        page_number: null,
+        page_count: 2,
+        is_page: false,
+      },
+      ...DOCUMENT.pages.map((id, i) => ({
+        id,
+        kind: 'image',
+        document_id: DOCUMENT.id,
+        page_number: i + 1,
+        page_count: null,
+        is_page: true,
+      })),
+    ]);
+    expect(
+      await rows(
+        'SELECT playlist_id, media_id, media_is_page, page_exceptions FROM playlist_item ORDER BY playlist_id',
+      ),
+    ).toEqual([
+      {
+        playlist_id: A4.playlist1,
+        media_id: A4.media,
+        media_is_page: false,
+        page_exceptions: null,
+      },
+      { playlist_id: A4.playlist2, media_id: null, media_is_page: false, page_exceptions: null },
+      {
+        playlist_id: DOCUMENT.playlist,
+        media_id: DOCUMENT.id,
+        media_is_page: false,
+        page_exceptions: [{ page: 2, durationMs: 0 }],
+      },
     ]);
   });
 });

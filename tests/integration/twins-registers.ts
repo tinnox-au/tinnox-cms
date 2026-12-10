@@ -179,6 +179,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.media.media_default_duration_images_only': { reason: ROW_STATE },
   'public.media.media_default_duration_range': { reason: BOUND },
   'public.media.media_description_length': { reason: LABEL },
+  'public.media.media_document_pages': { reason: ROW_STATE },
+  'public.media.media_document_type': { reason: ROW_STATE },
   'public.media.media_duration_ms_check': { reason: SERVER_VALUE },
   'public.media.media_error_code_check': { reason: SERVER_VALUE },
   'public.media.media_error_detail_check': { reason: SERVER_VALUE },
@@ -189,6 +191,7 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.media.media_name_length': { reason: LABEL },
   // upload file name, 1 to 255 characters
   'public.media.media_original_name_check': { reason: BOUND },
+  'public.media.media_page_shape': { reason: ROW_STATE },
   'public.media.media_ready_is_complete': { reason: ROW_STATE },
   'public.media.media_sha256_check': { reason: SERVER_VALUE },
   'public.media.media_status_check': { reason: SERVER_VALUE },
@@ -258,7 +261,9 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.playlist_item.playlist_item_app_shape': { reason: ROW_STATE },
   'public.playlist_item.playlist_item_duration_ms_check': { reason: BOUND },
   'public.playlist_item.playlist_item_fit_check': { reason: CLOSED_LIST },
+  'public.playlist_item.playlist_item_not_a_page': { reason: ROW_STATE },
   'public.playlist_item.playlist_item_one_source': { reason: ROW_STATE },
+  'public.playlist_item.playlist_item_page_exceptions_shape': { reason: BOUND },
   'public.playlist_item.playlist_item_position_check': { reason: SERVER_VALUE },
 
   'public.publication.publication_idempotency_key_check': { reason: BOUND },
