@@ -547,9 +547,19 @@ describe('the amendments of design section 13', () => {
   });
 });
 
+/**
+ * Real time `advanceUntil` waits for, at most. Measured on 10 Dec: the longest wait in this file
+ * takes about 45 steps and 110 ms on an idle Mac, 350 ms under full CPU load. The bound is real
+ * time, not a count of steps: a step that finds the files and child processes still busy only
+ * waits 2 ms, so 400 steps were under a second, and a busy CI runner stalled longer than that
+ * (PR 143, 10 Dec). Under the unit project's 5 s test timeout.
+ */
+const ADVANCE_DEADLINE_MS = 3000;
+
 /** Moves the clock from timer to timer, with real time for the files between, until `done`. */
 async function advanceUntil(h: Harness, done: () => boolean, what: string): Promise<void> {
-  for (let step = 0; step < 400; step += 1) {
+  const deadline = Date.now() + ADVANCE_DEADLINE_MS;
+  while (Date.now() < deadline) {
     await settle();
     await new Promise((resolve) => setTimeout(resolve, 2));
     if (done()) return;
