@@ -68,9 +68,10 @@ export const DocumentPageExceptionsSchema = z
 /**
  * A document entry (CMS-17 section 6): every page of the document, in order, each for
  * `pageDurationMs`, except the pages `pageExceptions` names. `fit` applies to every page.
- * `validatePlaylist` in @tinnox/domain checks the times against the image item's limits and,
- * with the document's page count, refuses an exception past the last page and an item that
- * skips every page (`documentPagePlan`).
+ * This schema only bounds the values: CMS-17 step 5 will have `validatePlaylist` in
+ * @tinnox/domain check the times against the image item's limits and, with the document's page
+ * count, refuse an exception past the last page and an item that skips every page
+ * (`documentPagePlan`).
  */
 export const PlaylistDocumentItemInputSchema = z
   .object({
@@ -174,6 +175,13 @@ export type PlaylistItemKind = z.infer<typeof PlaylistItemKindSchema>;
 /** How many media ids a playlist summary carries for its thumbnail mosaic. */
 export const PLAYLIST_PREVIEW_COUNT = 4;
 
+/**
+ * The longest loop a playlist can have: every item a document of the most pages, each page at the
+ * longest time (about 8.6 × 10^12 ms, well inside a safe integer).
+ */
+export const MAX_PLAYLIST_LOOP_MS =
+  ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxDocumentPages * ABSOLUTE.maxItemDurationMs;
+
 /** One row of `GET /api/playlists`. Deleted playlists are never listed. */
 export const PlaylistSummaryDtoSchema = z
   .object({
@@ -183,14 +191,10 @@ export const PlaylistSummaryDtoSchema = z
     itemCount: z.number().int().nonnegative(),
     /**
      * Length of one loop: each image's and app's time on screen plus each video's
-     * natural length. An item with no length yet (an image without a duration, a video
-     * still being checked) counts as zero.
+     * natural length, and each page a document item plays. An item with no length yet (an
+     * image without a duration, a video still being checked) counts as zero.
      */
-    totalDurationMs: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxItemDurationMs),
+    totalDurationMs: z.number().int().nonnegative().max(MAX_PLAYLIST_LOOP_MS),
     /** The item kinds present, each once, in the order of `PLAYLIST_ITEM_KINDS`. */
     kinds: z
       .array(PlaylistItemKindSchema)

@@ -28,6 +28,7 @@ import {
   PlaylistItemInputSchema,
   ROUTES,
   documentPageFileName,
+  documentPageThumbFileName,
   documentPagePlan,
   limitsFromEnv,
   parseManifest,
@@ -222,6 +223,8 @@ describe('the page route', () => {
   it('builds the address of a page', () => {
     expect(ROUTES.mediaPagePattern).toBe('/api/media/:id/pages/:n');
     expect(ROUTES.mediaPage(U(1), 3)).toBe(`/api/media/${U(1)}/pages/3`);
+    expect(ROUTES.mediaPageThumbnailPattern).toBe('/api/media/:id/pages/:n/thumbnail');
+    expect(ROUTES.mediaPageThumbnail(U(1), 3)).toBe(`/api/media/${U(1)}/pages/3/thumbnail`);
   });
 
   it('takes a lower-cased id and a page number from 1 to the ceiling', () => {
@@ -244,6 +247,8 @@ describe("the worker's verdict for a document", () => {
     width: 2716,
     height: 3840,
     bytes: 1_200_000,
+    thumbFileName: documentPageThumbFileName(n),
+    thumbBytes: 40_000,
     ...o,
   });
   const verdict = (o: Record<string, unknown> = {}) => ({
@@ -263,6 +268,28 @@ describe("the worker's verdict for a document", () => {
     expect(documentPageFileName(1)).toBe('page-001.jpg');
     expect(documentPageFileName(50)).toBe('page-050.jpg');
     expect(documentPageFileName(ABSOLUTE.maxDocumentPages)).toBe('page-200.jpg');
+    expect(documentPageThumbFileName(1)).toBe('page-001.thumb.jpg');
+    expect(documentPageThumbFileName(ABSOLUTE.maxDocumentPages)).toBe('page-200.thumb.jpg');
+  });
+
+  it("pins each page's thumbnail by its index, within the thumbnail cap", () => {
+    const first = (o: Record<string, unknown>) =>
+      verdict({ pages: [page(1, o), page(2), page(3)] });
+    expect(ok(MediaJobResultSchema, first({ thumbFileName: documentPageThumbFileName(2) }))).toBe(
+      false,
+    );
+    for (const thumbFileName of ['page-001.jpg', '../page-001.thumb.jpg', 'page-1.thumb.jpg']) {
+      expect(ok(MediaJobResultSchema, first({ thumbFileName })), thumbFileName).toBe(false);
+    }
+    expect(ok(MediaJobResultSchema, first({ thumbBytes: DOCUMENT_PAGE.maxThumbBytes }))).toBe(true);
+    expect(ok(MediaJobResultSchema, first({ thumbBytes: DOCUMENT_PAGE.maxThumbBytes + 1 }))).toBe(
+      false,
+    );
+    expect(ok(MediaJobResultSchema, first({ thumbBytes: 0 }))).toBe(false);
+    const { thumbFileName: _name, ...noThumbnail } = page(1);
+    expect(ok(MediaJobResultSchema, verdict({ pages: [noThumbnail, page(2), page(3)] }))).toBe(
+      false,
+    );
   });
 
   it('accepts the page count and each page in order', () => {
@@ -371,7 +398,7 @@ describe('the error messages (section 7)', () => {
       'This PDF is protected with a password. Save it without a password and upload it again.',
     );
     expect(MEDIA_ERROR_MESSAGES.document_too_many_pages).toBe(
-      'This PDF has more than 50 pages. Split it into shorter documents.',
+      'This PDF has too many pages. Split it into shorter documents.',
     );
     expect(MEDIA_ERROR_MESSAGES.document_render_failed).toBe(
       'A page of this PDF could not be converted. Export the PDF again and upload it.',

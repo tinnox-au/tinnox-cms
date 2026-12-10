@@ -76,7 +76,7 @@ export const MEDIA_ERROR_FACTS: { readonly [K in MediaErrorCode]: string } = {
   inspection_timeout: 'The file took too long to inspect and was rejected.',
   inspection_failed: 'The file could not be inspected.',
   document_encrypted: 'This PDF is protected with a password.',
-  document_too_many_pages: 'This PDF has more than 50 pages.',
+  document_too_many_pages: 'This PDF has too many pages.',
   document_render_failed: 'A page of this PDF could not be converted.',
   document_too_large_for_quota:
     'The pages of this PDF would take the organisation over its storage limit.',
