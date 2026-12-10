@@ -40,7 +40,7 @@
 // completes the count is answered `stored: true` when the SHA-256 matches, and 422 with no file
 // left when it does not, exactly as `put`. `abandonParts` drops an upload that will not finish.
 // Nothing of an upload survives a restart of the supervisor.
-import { MEDIA_MIME_TYPES, MediaMimeTypeSchema } from '@tinnox/contracts';
+import { MANIFEST_MEDIA_TYPES, ManifestMediaTypeSchema } from '@tinnox/contracts';
 import { z } from 'zod';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 
@@ -81,8 +81,8 @@ export function assetStoreName(orgId: string, registrationId: string): string {
 }
 
 /** The media types a store keeps: those of a manifest. */
-export const ASSET_MEDIA_TYPES = MEDIA_MIME_TYPES;
-export const AssetMediaTypeSchema = MediaMimeTypeSchema;
+export const ASSET_MEDIA_TYPES = MANIFEST_MEDIA_TYPES;
+export const AssetMediaTypeSchema = ManifestMediaTypeSchema;
 
 /** The query parameter of `put` and `appendPart`: the byte count the manifest declares. */
 export const ASSET_BYTES_PARAM = 'bytes';

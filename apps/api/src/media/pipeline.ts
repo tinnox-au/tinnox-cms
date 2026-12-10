@@ -306,6 +306,7 @@ export class MediaPipeline {
         maxVideoWidthPx: this.#limits.maxVideoWidthPx,
         maxVideoHeightPx: this.#limits.maxVideoHeightPx,
         maxVideoDurationMs: this.#limits.maxVideoDurationMs,
+        maxDocumentPages: this.#limits.maxDocumentPages,
         timeoutMs: this.#limits.mediaInspectionTimeoutMs,
       },
     };
@@ -451,7 +452,7 @@ export class MediaPipeline {
 
   /** Re-checks an "accepted" verdict against the configured limits. Returns a rejection or null. */
   #distrust(
-    result: Extract<MediaJobResult, { outcome: 'accepted' }>,
+    result: Extract<MediaJobResult, { outcome: 'accepted'; kind: 'image' | 'video' }>,
     sniffed: string | null,
   ): { code: MediaErrorCode; detail: string } | null {
     const limits = this.#limits;
@@ -548,6 +549,11 @@ export class MediaPipeline {
   ): Promise<void> {
     if (result.outcome === 'rejected') {
       await this.#fail(job, result.errorCode, cleanDetail(result.errorDetail));
+      return;
+    }
+    // shortcut: no upload is sniffed as a PDF, so a document verdict answers no job; CMS-17 step 4 stores its pages.
+    if (result.kind === 'document') {
+      await this.#fail(job, 'unsupported_type', 'Documents are not accepted yet.');
       return;
     }
     const row = await readOrg(this.#db, job.orgId, async (tx) => {

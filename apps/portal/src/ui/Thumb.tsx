@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { cx } from './cx.ts';
 import { Icon } from './Icon.tsx';
-import { Film, Image, ImageOff } from './icons.ts';
+import { FileText, Film, Image, ImageOff } from './icons.ts';
 
 export interface ThumbProps {
   /** Address of the preview. Missing or null shows the placeholder. */
@@ -11,7 +11,7 @@ export interface ThumbProps {
    * preview is tried as a paused, muted video first and as an image second, because a
    * preview address may serve either a poster image or the stream itself.
    */
-  readonly kind?: 'image' | 'video';
+  readonly kind?: 'image' | 'video' | 'document';
   /**
    * `sm` is the 44 px square of a table row, `md` 72 px and `lg` 128 px wide; `fill` takes
    * the width of its container (grid tiles, previews).
@@ -53,7 +53,7 @@ function ThumbBox({
   const [loaded, setLoaded] = useState(false);
   const hasSource = typeof src === 'string' && src !== '' && stage !== 'failed';
   const state = !hasSource ? 'empty' : loaded ? 'loaded' : 'loading';
-  const KindIcon = kind === 'video' ? Film : Image;
+  const KindIcon = kind === 'video' ? Film : kind === 'document' ? FileText : Image;
   const decorative = alt === '';
 
   return (

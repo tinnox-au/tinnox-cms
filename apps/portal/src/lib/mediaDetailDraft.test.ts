@@ -47,6 +47,7 @@ function image(overrides: Partial<MediaDto> = {}): MediaDto {
     height: 1080,
     durationMs: null,
     codec: null,
+    pageCount: null,
     errorCode: null,
     errorDetail: null,
     createdAt: AT,

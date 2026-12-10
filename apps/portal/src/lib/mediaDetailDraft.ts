@@ -10,6 +10,7 @@ import {
   type PlaylistItemInput,
   type PlaylistInput,
 } from '@tinnox/contracts';
+import { documentItemInput } from './documentItem.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
 import { DEFAULT_IMAGE_SECONDS } from './playlistDraft.ts';
@@ -422,12 +423,14 @@ export function appendToPlaylistBody(
   const items: PlaylistItemInput[] = ordered.map((item) =>
     'appId' in item
       ? { appId: item.appId, durationMs: item.durationMs }
-      : {
-          mediaId: item.mediaId,
-          durationMs:
-            item.media.kind === 'image' ? (item.durationMs ?? STANDARD_IMAGE_DURATION_MS) : null,
-          fit: item.fit,
-        },
+      : 'documentId' in item
+        ? documentItemInput(item)
+        : {
+            mediaId: item.mediaId,
+            durationMs:
+              item.media.kind === 'image' ? (item.durationMs ?? STANDARD_IMAGE_DURATION_MS) : null,
+            fit: item.fit,
+          },
   );
   items.push({
     mediaId: media.id,

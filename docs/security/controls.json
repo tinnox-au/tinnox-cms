@@ -1049,7 +1049,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
       "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:282",
+      "source": "apps/api/src/routes/player.ts:281",
       "controls": [
         "B11",
         "B5"
@@ -1538,7 +1538,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:669",
+      "source": "apps/api/src/routes/player.ts:668",
       "controls": [
         "B4",
         "B7"
@@ -2416,7 +2416,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-30, from group E and its review)",
       "acceptedOn": "2026-11-30",
-      "source": "apps/portal/src/pageScans.test-support.tsx:406",
+      "source": "apps/portal/src/pageScans.test-support.tsx:407",
       "reviewBy": "2027-02-19"
     },
     {

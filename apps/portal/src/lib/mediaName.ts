@@ -29,6 +29,7 @@ const KIND_LABELS: { readonly [K in MediaKind]: { readonly one: string; readonly
   {
     image: { one: 'Image', many: 'Images' },
     video: { one: 'Video', many: 'Videos' },
+    document: { one: 'Document', many: 'Documents' },
   };
 
 /** "Image" or "Video". */

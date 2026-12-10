@@ -13,7 +13,7 @@ import {
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { ManifestSchema, TransitionSchema } from './manifest.ts';
-import { MediaDtoSchema } from './media.ts';
+import { DocumentPageNumberSchema, MediaDtoSchema } from './media.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
 
 /**
@@ -41,9 +41,52 @@ export const PlaylistAppItemInputSchema = z
   .strict();
 export type PlaylistAppItemInput = z.infer<typeof PlaylistAppItemInputSchema>;
 
-/** One entry of a one-level playlist: a media item or an app. */
+/**
+ * A page of a document item played other than at the item's time per page: its own time, or 0 to
+ * skip it.
+ */
+export const DocumentPageExceptionSchema = z
+  .object({
+    page: DocumentPageNumberSchema,
+    durationMs: z.number().int().nonnegative().max(ABSOLUTE.maxItemDurationMs),
+  })
+  .strict();
+export type DocumentPageException = z.infer<typeof DocumentPageExceptionSchema>;
+
+/** True when each value is greater than the one before it. */
+const ascending = (values: readonly number[]): boolean =>
+  values.every((value, i) => i === 0 || (values[i - 1] ?? Infinity) < value);
+
+/** The exceptions of a document item: each page at most once, in page order. */
+export const DocumentPageExceptionsSchema = z
+  .array(DocumentPageExceptionSchema)
+  .max(ABSOLUTE.maxDocumentPages)
+  .refine((list) => ascending(list.map((e) => e.page)), {
+    message: 'list each page once, in page order',
+  });
+
+/**
+ * A document entry (CMS-17 section 6): every page of the document, in order, each for
+ * `pageDurationMs`, except the pages `pageExceptions` names. `fit` applies to every page.
+ * This schema only bounds the values: CMS-17 step 5 will have `validatePlaylist` in
+ * @tinnox/domain check the times against the image item's limits and, with the document's page
+ * count, refuse an exception past the last page and an item that skips every page
+ * (`documentPagePlan`).
+ */
+export const PlaylistDocumentItemInputSchema = z
+  .object({
+    documentId: MediaIdSchema,
+    pageDurationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs),
+    fit: FitModeSchema,
+    pageExceptions: DocumentPageExceptionsSchema,
+  })
+  .strict();
+export type PlaylistDocumentItemInput = z.infer<typeof PlaylistDocumentItemInputSchema>;
+
+/** One entry of a one-level playlist: a media item, a document or an app. */
 export const PlaylistItemInputSchema = z.union([
   PlaylistMediaItemInputSchema,
+  PlaylistDocumentItemInputSchema,
   PlaylistAppItemInputSchema,
 ]);
 export type PlaylistItemInput = z.infer<typeof PlaylistItemInputSchema>;
@@ -73,19 +116,71 @@ export const PlaylistAppItemDtoSchema = z
   .strict();
 export type PlaylistAppItemDto = z.infer<typeof PlaylistAppItemDtoSchema>;
 
+export const PlaylistDocumentItemDtoSchema = z
+  .object({
+    id: PlaylistItemIdSchema,
+    position: z.number().int().nonnegative(),
+    documentId: MediaIdSchema,
+    pageDurationMs: z.number().int().positive(),
+    fit: FitModeSchema,
+    pageExceptions: DocumentPageExceptionsSchema,
+    /** Current document record: its status, page count and thumbnail. */
+    media: MediaDtoSchema,
+  })
+  .strict();
+export type PlaylistDocumentItemDto = z.infer<typeof PlaylistDocumentItemDtoSchema>;
+
 export const PlaylistItemDtoSchema = z.union([
   PlaylistMediaItemDtoSchema,
+  PlaylistDocumentItemDtoSchema,
   PlaylistAppItemDtoSchema,
 ]);
 export type PlaylistItemDto = z.infer<typeof PlaylistItemDtoSchema>;
 
+/** The pages a document item plays, in order, each with its time on screen. */
+export type DocumentPagePlan =
+  | { readonly ok: true; readonly pages: readonly { page: number; durationMs: number }[] }
+  | { readonly ok: false; readonly reason: 'page_out_of_range' | 'all_pages_skipped' };
+
+/**
+ * Expands a document item over a document of `pageCount` pages: each page at the item's time per
+ * page or its exception's, skipped pages (time 0) left out. Refuses an exception past the last
+ * page and an item that skips every page. Shared by publishing and the playlist editor.
+ */
+export function documentPagePlan(
+  pageCount: number,
+  item: {
+    readonly pageDurationMs: number;
+    readonly pageExceptions: readonly DocumentPageException[];
+  },
+): DocumentPagePlan {
+  const own = new Map<number, number>();
+  for (const e of item.pageExceptions) {
+    if (e.page > pageCount) return { ok: false, reason: 'page_out_of_range' };
+    own.set(e.page, e.durationMs);
+  }
+  const pages: { page: number; durationMs: number }[] = [];
+  for (let page = 1; page <= pageCount; page += 1) {
+    const durationMs = own.get(page) ?? item.pageDurationMs;
+    if (durationMs > 0) pages.push({ page, durationMs });
+  }
+  return pages.length === 0 ? { ok: false, reason: 'all_pages_skipped' } : { ok: true, pages };
+}
+
 /** What a playlist can hold: the media kinds, then apps. */
-export const PLAYLIST_ITEM_KINDS = ['image', 'video', 'app'] as const;
+export const PLAYLIST_ITEM_KINDS = ['image', 'video', 'document', 'app'] as const;
 export const PlaylistItemKindSchema = z.enum(PLAYLIST_ITEM_KINDS);
 export type PlaylistItemKind = z.infer<typeof PlaylistItemKindSchema>;
 
 /** How many media ids a playlist summary carries for its thumbnail mosaic. */
 export const PLAYLIST_PREVIEW_COUNT = 4;
+
+/**
+ * The longest loop a playlist can have: every item a document of the most pages, each page at the
+ * longest time (about 8.6 × 10^12 ms, well inside a safe integer).
+ */
+export const MAX_PLAYLIST_LOOP_MS =
+  ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxDocumentPages * ABSOLUTE.maxItemDurationMs;
 
 /** One row of `GET /api/playlists`. Deleted playlists are never listed. */
 export const PlaylistSummaryDtoSchema = z
@@ -96,16 +191,17 @@ export const PlaylistSummaryDtoSchema = z
     itemCount: z.number().int().nonnegative(),
     /**
      * Length of one loop: each image's and app's time on screen plus each video's
-     * natural length. An item with no length yet (an image without a duration, a video
-     * still being checked) counts as zero.
+     * natural length, and each page a document item plays. An item with no length yet (an
+     * image without a duration, a video still being checked) counts as zero.
      */
-    totalDurationMs: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxItemDurationMs),
+    totalDurationMs: z.number().int().nonnegative().max(MAX_PLAYLIST_LOOP_MS),
     /** The item kinds present, each once, in the order of `PLAYLIST_ITEM_KINDS`. */
-    kinds: z.array(PlaylistItemKindSchema).max(PLAYLIST_ITEM_KINDS.length),
+    kinds: z
+      .array(PlaylistItemKindSchema)
+      .max(PLAYLIST_ITEM_KINDS.length)
+      .refine((kinds) => ascending(kinds.map((kind) => PLAYLIST_ITEM_KINDS.indexOf(kind))), {
+        message: 'each kind once, in the order of PLAYLIST_ITEM_KINDS',
+      }),
     /** The first distinct media ids in play order, for the thumbnail mosaic. */
     previewMediaIds: z.array(MediaIdSchema).max(PLAYLIST_PREVIEW_COUNT),
     /** How many displays have this playlist assigned. */

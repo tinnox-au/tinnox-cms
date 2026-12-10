@@ -21,7 +21,6 @@ import {
   UtcTimestampSchema,
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
-import { MediaKindSchema, MediaMimeTypeSchema } from './media.ts';
 import { checkScheduleRule, scheduleRuleShape } from './schedule.ts';
 
 export const MANIFEST_SCHEMA_VERSION = 1;
@@ -30,12 +29,26 @@ export const MANIFEST_SCHEMA_VERSION_V3 = 3;
 export const MANIFEST_SCHEMA_VERSION_V4 = 4;
 export const MANIFEST_SCHEMA_VERSION_V5 = 5;
 
+/**
+ * The kinds and types of a manifest's media assets, frozen with player 0.1.0 and the same in every
+ * manifest version. Kept apart from the library's lists (`MEDIA_KINDS`, `MEDIA_MIME_TYPES`): a
+ * document is published as image assets of its pages, so the library widens and no manifest does.
+ * Widening these needs a new manifest version and a player that reads it.
+ */
+export const MANIFEST_ASSET_KINDS = ['image', 'video'] as const;
+export const ManifestAssetKindSchema = z.enum(MANIFEST_ASSET_KINDS);
+export type ManifestAssetKind = z.infer<typeof ManifestAssetKindSchema>;
+
+export const MANIFEST_MEDIA_TYPES = ['image/jpeg', 'image/png', 'video/mp4'] as const;
+export const ManifestMediaTypeSchema = z.enum(MANIFEST_MEDIA_TYPES);
+export type ManifestMediaType = z.infer<typeof ManifestMediaTypeSchema>;
+
 export const ManifestAssetV1Schema = z
   .object({
     /** Stable private media reference. Not a URL; download URLs are issued separately. */
     assetId: MediaIdSchema,
-    mediaType: MediaMimeTypeSchema,
-    kind: MediaKindSchema,
+    mediaType: ManifestMediaTypeSchema,
+    kind: ManifestAssetKindSchema,
     bytes: z.number().int().positive().max(ABSOLUTE.maxAssetBytes),
     sha256: Sha256HexSchema,
     /** Time on screen. For video this is the natural duration. */
