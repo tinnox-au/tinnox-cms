@@ -50,11 +50,14 @@ export const MEDIA_KIND_BY_MIME: { readonly [K in MediaMimeType]: MediaKind } = 
 /**
  * Pages of a document as the worker renders them (CMS-17 decision D and section 4.2): the longer
  * side is `longSidePx`, the shorter side at least `minSidePx`, each JPEG file at most `maxBytes`.
+ * Each page also has a small JPEG for the portal's page strip, at most `maxThumbBytes` (the cap of
+ * an image's thumbnail), so the strip never loads full pages.
  */
 export const DOCUMENT_PAGE = Object.freeze({
   longSidePx: 3840,
   minSidePx: 16,
   maxBytes: 8 * 1024 * 1024,
+  maxThumbBytes: 512 * 1024,
 });
 
 /** A page number of a document: 1 to the absolute page ceiling. */
@@ -63,6 +66,11 @@ export const DocumentPageNumberSchema = z.number().int().min(1).max(ABSOLUTE.max
 /** The file name of page `n` in the worker's `outbox/<jobId>.pages/` directory: `page-001.jpg`. */
 export function documentPageFileName(n: number): string {
   return `page-${String(n).padStart(3, '0')}.jpg`;
+}
+
+/** The file name of page `n`'s thumbnail in the same directory: `page-001.thumb.jpg`. */
+export function documentPageThumbFileName(n: number): string {
+  return `page-${String(n).padStart(3, '0')}.thumb.jpg`;
 }
 
 /** Video codecs the M0 browser route accepts (as reported by ffprobe codec_name). */
@@ -116,7 +124,8 @@ export const MEDIA_ERROR_MESSAGES: { readonly [K in MediaErrorCode]: string } = 
     'The file could not be inspected. Try again; if it keeps failing, re-export the file.',
   document_encrypted:
     'This PDF is protected with a password. Save it without a password and upload it again.',
-  document_too_many_pages: 'This PDF has more than 50 pages. Split it into shorter documents.',
+  // The limit can be configured, so the count and the limit go in errorDetail.
+  document_too_many_pages: 'This PDF has too many pages. Split it into shorter documents.',
   document_render_failed:
     'A page of this PDF could not be converted. Export the PDF again and upload it.',
   document_too_large_for_quota:
@@ -259,7 +268,8 @@ export type MediaUsageResponse = z.infer<typeof MediaUsageResponseSchema>;
 
 /**
  * `GET /api/media/:id/pages/:n`: page `n` of a ready document, as a JPEG image, served as the
- * thumbnail route serves one. `n` runs from 1 to the document's `pageCount`; a page past it, the
+ * thumbnail route serves one. `GET /api/media/:id/pages/:n/thumbnail` serves its thumbnail, for
+ * the page strip; both take these parameters. `n` runs from 1 to the document's `pageCount`; a page past it, the
  * id of anything but a document, and a page row's own id answer 404.
  */
 export const MediaPageParamsSchema = z
@@ -320,13 +330,15 @@ const MediaJobAcceptedFileSchema = z
 
 const pageSideSchema = z.number().int().min(DOCUMENT_PAGE.minSidePx).max(DOCUMENT_PAGE.longSidePx);
 
-/** One page image the worker wrote into `outbox/<jobId>.pages/`. */
+/** One page image and its thumbnail, as the worker wrote them into `outbox/<jobId>.pages/`. */
 export const MediaJobPageSchema = z
   .object({
     fileName: z.string().regex(/^page-[0-9]{3}\.jpg$/),
     width: pageSideSchema,
     height: pageSideSchema,
     bytes: z.number().int().positive().max(DOCUMENT_PAGE.maxBytes),
+    thumbFileName: z.string().regex(/^page-[0-9]{3}\.thumb\.jpg$/),
+    thumbBytes: z.number().int().positive().max(DOCUMENT_PAGE.maxThumbBytes),
   })
   .strict()
   .refine((p) => Math.max(p.width, p.height) === DOCUMENT_PAGE.longSidePx, {
@@ -336,8 +348,10 @@ export type MediaJobPage = z.infer<typeof MediaJobPageSchema>;
 
 /**
  * An accepted document: its page count and each page in order, page `n` in the file
- * `documentPageFileName(n)`, and page 1's size as the document's. The API still opens and checks
- * every page file itself (CMS-17 section 4.2).
+ * `documentPageFileName(n)` with its thumbnail in `documentPageThumbFileName(n)`, and page 1's
+ * size as the document's. The document's own thumbnail is page 1's, written as for an image to
+ * `outbox/<jobId>.thumb.jpg`. The API still opens and checks every page and thumbnail file itself
+ * (CMS-17 section 4.2).
  */
 const MediaJobAcceptedDocumentSchema = z
   .object({
@@ -363,6 +377,13 @@ const MediaJobAcceptedDocumentSchema = z
           code: 'custom',
           path: ['pages', index, 'fileName'],
           message: `page ${index + 1} is ${documentPageFileName(index + 1)}`,
+        });
+      }
+      if (page.thumbFileName !== documentPageThumbFileName(index + 1)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pages', index, 'thumbFileName'],
+          message: `page ${index + 1}'s thumbnail is ${documentPageThumbFileName(index + 1)}`,
         });
       }
     });

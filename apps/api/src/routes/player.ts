@@ -24,7 +24,6 @@ import {
   IdParamSchema,
   ManifestSchema,
   MediaIdSchema,
-  MediaMimeTypeSchema,
   MediaUrlQuerySchema,
   MediaUrlsRequestSchema,
   OpaqueTokenSchema,
@@ -84,7 +83,7 @@ import {
   type DeliveryRow,
 } from '../display-state.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
-import { serveObject } from '../media/serve.ts';
+import { playerAssetType, serveObject } from '../media/serve.ts';
 import {
   activeEmergencyForDisplay,
   emergencyTargetsDisplay,
@@ -688,12 +687,13 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         );
         return rows[0];
       });
-      const mime = MediaMimeTypeSchema.safeParse(asset?.mime_type);
+      // The manifest's types only: a library type a manifest never carries (a PDF) is no asset.
+      const mimeType = playerAssetType(asset?.mime_type);
       if (
         asset === undefined ||
         asset.storage_key === null ||
         asset.sha256 === null ||
-        !mime.success
+        mimeType === null
       ) {
         throw notFound('The media file');
       }
@@ -701,7 +701,7 @@ export async function registerPlayerRoutes(app: FastifyInstance, ctx: AppContext
         storage: ctx.storage,
         orgId: device.orgId,
         storageKey: asset.storage_key,
-        mimeType: mime.data,
+        mimeType,
         sha256: asset.sha256,
         mediaId: claims.assetId,
         // The bytes behind an asset id never change.

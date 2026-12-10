@@ -23,6 +23,7 @@ import {
   LayoutDtoSchema,
   LayoutInputSchema,
   LayoutListResponseSchema,
+  MAX_PLAYLIST_LOOP_MS,
   MEDIA_KINDS,
   MediaDtoSchema,
   MediaPatchSchema,
@@ -554,7 +555,7 @@ describe('playlists', () => {
       summary({ description: '' }),
       summary({ totalDurationMs: -1 }),
       summary({ totalDurationMs: 1.5 }),
-      summary({ totalDurationMs: ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxItemDurationMs + 1 }),
+      summary({ totalDurationMs: MAX_PLAYLIST_LOOP_MS + 1 }),
       summary({ kinds: ['image', 'video', 'app', 'image'] }),
       summary({ kinds: ['audio'] }),
       summary({ kinds: ['video', 'image'] }),
@@ -565,6 +566,20 @@ describe('playlists', () => {
     ];
     bad.forEach((b, i) => expect(ok(PlaylistSummaryDtoSchema, b), `case ${i}`).toBe(false));
     expect(MEDIA_KINDS).toHaveLength(3);
+    // A document item plays up to its every page: the loop may pass one duration per item.
+    expect(MAX_PLAYLIST_LOOP_MS).toBe(
+      ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxDocumentPages * ABSOLUTE.maxItemDurationMs,
+    );
+    expect(Number.isSafeInteger(MAX_PLAYLIST_LOOP_MS)).toBe(true);
+    expect(
+      ok(
+        PlaylistSummaryDtoSchema,
+        summary({ totalDurationMs: ABSOLUTE.maxPlaylistItems * ABSOLUTE.maxItemDurationMs + 1 }),
+      ),
+    ).toBe(true);
+    expect(ok(PlaylistSummaryDtoSchema, summary({ totalDurationMs: MAX_PLAYLIST_LOOP_MS }))).toBe(
+      true,
+    );
     expect(
       ok(PlaylistSummaryDtoSchema, summary({ kinds: ['image', 'video', 'document', 'app'] })),
     ).toBe(true);
@@ -1498,7 +1513,7 @@ describe('errors and routes', () => {
       expect(typeof build, key).toBe('function');
       const pattern = routes[key] as string;
       const built = (build as (id: string, n: number) => string)(U(7), 2);
-      expect(built, key).toBe(pattern.replace(/:[A-Za-z]+/, U(7)).replace(/:n$/, '2'));
+      expect(built, key).toBe(pattern.replace(/:[A-Za-z]+/, U(7)).replace(/:n(?=$|\/)/, '2'));
     }
   });
 });
