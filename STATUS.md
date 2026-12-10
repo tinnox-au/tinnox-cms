@@ -59,7 +59,6 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
-| CMS-36 | Decide two unaudited writes: an alert episode closed without an e-mail, and the expiry mark on a pairing session; audit or exempt them in D3 (poteto step 16) | Michael 9 Dec | #146 | 9 Dec |
 
 ## Done, last 14 days
 
@@ -67,6 +66,7 @@ None.
 |---|---|---|---|
 | CMS-80 | 10 Dec | Michael's acceptance of residuals RES-122 (purge) and RES-123 (false play history) recorded in the residual register and threat model | #150 |
 | CMS-71 | 10 Dec | E-mail not a required sign-in attribute (DEC-44): trial run, test pool recreated, verify passes | #142 |
+| CMS-36 | 10 Dec | Seven unaudited writes exempted in D3 (Michael 9 Dec); RES-01 and RES-02 closed; pairing.complete denied row kept | #146 |
 | CMS-73 | 9 Dec | Supervisor on Node 24.23 on bench Pi 8 Dec, pi-checks 52/52 (pgrep fix PR 130); DEC-41 | #124 |
 | CMS-68 | 9 Dec | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | #133 |
 | CMS-63 | 9 Dec | Fetcher frozen in image, supervisor loopback-only; pi-checks 52/52 on bench Pi 8 Dec, release 4 fetched through it | #126 |
