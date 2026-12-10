@@ -2720,7 +2720,8 @@
       ],
       "reason": "sec.play_record_purge (0021, CMS-16) deletes play batches and their records in every organisation, and tinnox_app may call it, as it may every sec.* function (AGENTS.md section 1). The retention is the caller's argument, and the function refuses only an age under nine days, the floor that keeps a replayed batch refused (docs/portal-v2/stage-c-playback-report.md sections 3.2 and 5.5). So a compromised runtime role can remove every organisation's play records older than nine days, 10 000 batches a call, where the configured retention is 93 days; it cannot remove newer ones, and it cannot edit any (no UPDATE or DELETE grant on either table). sec.heartbeat_log_purge has the same shape with a floor of one hour, over data kept for a day. A floor at the configured retention would need the limit in the database. Recorded at step 2 of CMS-16 for the owner's decision.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded by the review of PR 135 (2026-12-09)",
+      "acceptedBy": "Michael, 2026-12-10 chat, asked to accept residuals RES-122 and RES-123 or have them explained first: \"Accept both\"",
+      "acceptedOn": "2026-12-10",
       "source": "db/migrations/0021_play_records.sql:288",
       "reviewBy": "2027-03-09",
       "threats": [
@@ -2733,7 +2734,8 @@
       ],
       "reason": "A play record is the player's own word (docs/portal-v2/stage-c-playback-report.md section 6.2; CMS-16, DEC-42). Whoever holds a device token, a changed player or a copy of one, can store plays that never happened through POST /player/plays, for that one display and for items that were really published to it, up to 8 days back and 400 000 records a day, until the player is revoked; nothing in the system can tell such a record from a true one. A cloned player (two copies with one token) records honestly in both places and doubles every count of its screen: records that share time in a zone are counted and logged, not refused. The server holds what it can: the display is the credential's, the item is read from the stored manifest, the time window, the bound of plays, one batch once, and the registration kept on every batch so a stolen credential's records can be told apart afterwards. The report says \"logged by the player\" and never \"audited\" or \"verified\". Evidence a player cannot forge alone is the deferred advertising work (spec 6.11). Recorded at step 3 of CMS-16 for the owner's decision.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-09 by step 3 of CMS-16 (docs/portal-v2/stage-c-playback-report.md section 6.2, \"What stays open\"); not accepted by anyone yet",
+      "acceptedBy": "Michael, 2026-12-10 chat, asked to accept residuals RES-122 and RES-123 or have them explained first: \"Accept both\"",
+      "acceptedOn": "2026-12-10",
       "source": "apps/api/src/player-plays.ts:18",
       "controls": [
         "B21"
