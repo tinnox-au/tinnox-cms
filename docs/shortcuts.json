@@ -696,7 +696,7 @@
       "what": "The pipeline fails any document verdict with unsupported_type instead of storing its pages.",
       "why": "No upload is sniffed as a PDF yet (apps/api/src/media/sniff.ts), so a document verdict answers no job the API queued; refusing it keeps a forged one from marking an image job ready.",
       "acceptedBy": "unowned: staged by the CMS-17 build plan Michael accepted as DEC-43 on 9 December 2026 (docs/portal-v2/stage-c-documents.md section 9, release order: the worker and API go out before the portal accepts PDF); nobody accepted this marker on its own",
-      "source": "apps/api/src/media/pipeline.ts:554",
+      "source": "apps/api/src/media/pipeline.ts:630",
       "removedBy": "CMS-17 step 4: check and store the verdict's pages (section 4.2) and insert the page rows with the document's verdict."
     },
     {

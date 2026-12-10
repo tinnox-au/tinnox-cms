@@ -623,9 +623,15 @@ export async function pngBytes(width = 32, height = 16): Promise<Buffer> {
 /** Format and pixel size of an image, decoded here in test code only (the API never decodes). */
 export async function imageMetadata(
   bytes: Uint8Array,
-): Promise<{ format: string | null; width: number; height: number }> {
+): Promise<{ format: string | null; width: number; height: number; chroma: string | null }> {
   const meta = await sharp(bytes).metadata();
-  return { format: meta.format ?? null, width: meta.width ?? 0, height: meta.height ?? 0 };
+  return {
+    format: meta.format ?? null,
+    width: meta.width ?? 0,
+    height: meta.height ?? 0,
+    // A JPEG's chroma subsampling: "4:4:4" is full chroma (a document's pages, CMS-17).
+    chroma: meta.chromaSubsampling ?? null,
+  };
 }
 
 export async function uploadBytes(
