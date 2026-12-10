@@ -1,0 +1,532 @@
+# Hardware test, MCTRL300 round 1: the Linux player into a NovaStar MCTRL300
+
+Board card: not yet assigned (create one with the status CLI before the run). Written 2026-12-10, before the bench was set up. Nothing on this page has been run. If a command fails or a screen looks different from what is written here, write down what you saw and we fix the plan together. That is part of the test.
+
+Sources are labelled as in `docs/architecture-and-hardware.md`: OFFICIALLY DOCUMENTED (the maker's or project's own documents and source code, also from a verbatim mirror), THIRD PARTY (retailers, forums, other sites) and HARDWARE-DEPENDENT/UNVERIFIED (depends on the unit and firmware, not yet seen).
+
+## 0. What this round is
+
+**Question:** with the bench we have (a Raspberry Pi 5 on the player's test image, a NovaStar MCTRL300 and a PC monitor), what can we prove about the web player (`apps/player-web`) and the Linux image (`infra/player-image`) feeding a NovaStar sending box?
+
+**Short answer: yes, a useful round, on the Pi's side of the cable.** The bench can test everything up to and including the DVI handshake. It cannot show what the LEDs would show, because there are no LEDs and the MCTRL300 has no video output.
+
+| The bench **can** test (stage A, no extra hardware) | The bench **cannot** test without the add-on of stage B |
+|---|---|
+| The EDID the MCTRL300 presents and the mode the Pi picks from it | What the box does with the picture: the crop from its start coordinate, the mapping onto LED pixels |
+| Whether the box locks to the Pi's signal (its RUN LED) | Ruler alignment at the panel edges (PRV-05 on hardware, H2 of `docs/hardware-next-step.md`) |
+| DVI or HDMI mode, colour format, bit depth and RGB range as the Pi's kernel sets them | Whether the blacks and whites on LEDs are right (H6) |
+| The player rendering pixel-exact at that mode: whole canvas, a content rectangle inside a 1080p frame, a rotated canvas (read back with `grim`) | What the box shows on signal loss (Prestore Screen, H9) |
+| Today's behaviour when canvas and mode differ (a known gap) | Flicker, refresh, tearing on LEDs |
+| Whether a NovaLCT input-resolution change reaches the Pi, and whether `wlr-randr` modes lock | Whether the portal's active item matches the LEDs (H10) |
+| Recovery after hotplug, box power-off and power order, with no one touching the Pi | |
+| The pairing screen against the LED-sized area (a known gap) | |
+| An 8-hour soak into the box, with heartbeats | |
+
+**The PC monitor cannot sit behind the MCTRL300.** The box's connectors are DVI IN and AUDIO in, two Gigabit RJ45 outputs to receiving cards, USB-B to NovaLCT, UART IN/OUT and a light sensor; there is no loop or monitor output (OFFICIALLY DOCUMENTED: MCTRL300 specification V2.4.3, connector table, https://en-website001.oss-us-east-1.aliyuncs.com/uploads/2025/12/MCTRL300%20LED%20Display%20Controller%20Specifications-V2.4.3.pdf; revision 2.1.0 lists the same). The larger MCTRL660 has a DVI OUT and an HDMI OUT for cascading; the MCTRL300 has nothing like them. The RJ45 ports carry NovaStar's receiving-card protocol, not a picture. So the monitor serves in two ways only:
+
+- **As a reference sink, swapped in for the MCTRL300** on the same cable (MC-01 and the eye checks of MC-07). It shows what the player draws at a mode we choose, as a real sink sees it.
+- **On the Pi's second micro-HDMI port** (MC-12 only). labwc extends to a second output rather than mirroring it, and the kiosk window lands on one output; which one is HARDWARE-DEPENDENT/UNVERIFIED. So the monitor on the second port does not show what the box receives.
+
+A DVI/HDMI splitter in front of the box would show the box's signal on the monitor, as `docs/hardware-next-step.md` item 5 suggests, but a splitter presents its own or a merged EDID, so the Pi no longer reads the MCTRL300's. Run MC-02 to MC-11 without a splitter.
+
+**What "the signal" means here.** `grim` reads the compositor's buffer, not the cable. The RGB range conversion, DVI or HDMI mode and the timing happen after `grim`, in the kernel and the HDMI block. MC-02 to MC-04 read those from the kernel instead. Nothing on this bench measures the cable itself.
+
+**Stage B, an optional add-on.** One NovaStar receiving card, one LED module, a 5 V supply and the module's configuration file turn the bench into the HDMI-route test of `docs/hardware-next-step.md` section 5 at a small size. Stage B checks are marked **[B]** and run only when that hardware is on the bench (section 2.3). Everything else is stage A.
+
+**Rig:**
+
+```
+Mac: SSH to the Pi, portal in a browser, pattern and compare scripts (section 3)
+   │ Wi-Fi or Ethernet                         internet: the test environment's API (section 2.2)
+   ▼
+Pi 5, test image ──micro-HDMI to DVI-D──►  MCTRL300  DVI IN          OUT1, OUT2: empty (stage A)
+   (HDMI0)          single link               │ USB-B                   OUT1 ─► MRV208-1 ─► module [B]
+        └── same cable, swapped ──► PC monitor (reference)
+                                           Windows laptop: NovaLCT
+```
+
+**Pass levels used below (proposed):** a pixel check is a **Pass** with no differing pixel in the region and no lit pixel outside it; **Marginal** when every difference is at most 2 levels per channel (colour handling, not geometry); **Fail** for anything else. A recovery check is a **Pass** when the player plays again within 60 s (the `grim` screenshot shows the pattern and the RUN LED shows input; nothing on stage A sees the LEDs) with no one touching the Pi and no browser restart; **Marginal** if it needed a browser restart by the watchdog; **Fail** if it needed a device restart or a person.
+
+Allow about **4 hours** for stage A (sections 1 to 4 and MC-01 to MC-12), then leave the 8-hour soak (MC-13). Stage B adds about 3 hours once its hardware works in NovaLCT.
+
+## 1. Rules for the bench
+
+- **A bench unit only.** No customer display, and no MCTRL300 taken out of a live installation.
+- **Save before changing.** If the MCTRL300 came from a product package, save its screen configuration to a file from NovaLCT before any change, note where the file is kept, and restore it at the end (`docs/hardware-next-step.md` section 4). Do not change receiving-card or topology settings of a package's unit.
+- **Logins are recorded by holder, never by value.** NovaLCT's advanced login has a password; the operator types it. Keep it out of this document, notes and screenshots.
+- **Hand changes to the test device are written down.** Some checks need one (mounting debugfs in section 2.4, the Broadcast RGB tool in MC-04, the diagnostics overlay in MC-06, the `video=` fallback in MC-11). The root is an overlay in RAM, so most are gone at the next reboot; anything done through `sudo overlayroot-chroot` or on `/boot/firmware` stays and must be undone (`infra/player-image/README.md:579`, `:665`). A device with a hand change is no longer the flashed image; say so in the results.
+
+## 2. Equipment and set-up
+
+### 2.1 Hardware for stage A
+
+| Item | Note |
+|---|---|
+| Raspberry Pi 5, its 27 W supply, cooler, microSD | As round 1 (`docs/hardware-test-pi5-round-1.md` section 0) |
+| **Micro-HDMI to DVI-D (single link) cable**, or micro-HDMI to HDMI cable plus a passive HDMI to DVI-D adapter | The MCTRL300 ships with a DVI-DVI cable only (specification, accessories). A passive adapter carries the hotplug line; a cheap cable may lack it (OFFICIALLY DOCUMENTED: Raspberry Pi whitepaper RP-004341 "Troubleshooting KMS HDMI output", p. 6, https://pip-assets.raspberrypi.com/categories/1259-audio-camera-and-display/documents/RP-004341-WP-2-Troubleshooting%20KMS%20HDMI%20output.pdf) |
+| MCTRL300, its power cord and USB cable | Power it from a separate socket from the Pi, except in MC-11(d) |
+| Windows laptop with NovaLCT, USB to the MCTRL300's USB-B port | NovaLCT is a Windows tool (its manuals show Windows display settings). Every MCTRL300 setting goes through it: the box has no front panel or menu |
+| PC monitor with an HDMI input, and an HDMI cable | Reference sink. Note its preferred mode; if it is not 1920 × 1080, MC-01 sets 1920 × 1080 by hand |
+| Mac | SSH, the portal, the scripts of section 3 |
+
+### 2.2 Software and the CMS
+
+1. **The test image**, built with your key: `TINNOX_SSH_PUBKEY=~/.ssh/id_ed25519.pub infra/player-image/build.sh test`, flashed as in `infra/player-image/README.md` section 3 (`infra/player-image/README.md:23`, `:703`). Only the test build has SSH (user `tinnox`, key only), passwordless sudo, `grim` and `wlr-randr` (`infra/player-image/recipe/config/tinnox-test.yaml:16-25`; `infra/player-image/recipe/layer/tinnox-test-access.yaml:40-46`; `infra/player-image/README.md:126`, `:334`). The field build has no login, so it cannot be observed on this bench. No image has `edid-decode`, `modetest` or `kmsprint`; the EDID is read from sysfs and decoded on the Mac.
+2. **The CMS.** The device bundle's API is baked in as `https://app.test.tinnox-one.com.au`, and the device pairs only when that API accepts the origin `http://127.0.0.1:7421` (`infra/player-image/README.md:767`, `:771`). So the Pi needs internet to the test environment, and the portal used is the test environment's.
+3. **Patterns reach the screen as CMS media.** The kiosk opens only `http://127.0.0.1:7421` and `data:` addresses (`infra/player-image/README.md:810`), so a pattern page on a laptop cannot be shown. Upload the PNGs of section 3 on the portal's **Media** page. The media worker only inspects images and the API serves the original file, so a PNG reaches the player byte for byte (`apps/media-worker/src/main.ts:60-61`; `apps/media-worker/src/inspect.ts:1-6`). PNG, JPEG and MP4 are accepted (`packages/contracts/src/media.ts:24`).
+
+### 2.3 Hardware for stage B (optional)
+
+| Item | Note |
+|---|---|
+| One NovaStar receiving card, for example the MRV208-1 | A general receiving card: up to 256 × 256 at 60 Hz, eight HUB75E connectors, DC 3.3 to 5.5 V at 0.5 A rated. Its green Running LED shows the link on its own: once every 1 s = normal with a video source; once every 3 s = Ethernet abnormal; 3 times every 0.5 s = Ethernet normal but no video (OFFICIALLY DOCUMENTED: MRV208-1 specifications V1.0.2, https://cdn.shopify.com/s/files/1/0150/7190/3844/files/MRV208-1_Receiving_Card_Specifications-V1.0.2.pdf). Marketplace prices of about US$11 to 18 were seen in search snippets only (THIRD PARTY, unverified). That the MRV208-1 pairs with the MCTRL300 is HARDWARE-DEPENDENT/UNVERIFIED; no document names the pair |
+| One HUB75 LED module | **Best: one module (or cabinet) and its receiving card borrowed from a TINNOX product package,** with its configuration file: it is the real hardware and settles the configuration. Otherwise a hobby 64 × 32 panel; the Adafruit 2.5 mm one is US$44.95, wants up to 4 A per panel at 5 V, and has green and blue swapped against standard HUB75 (OFFICIALLY DOCUMENTED: Adafruit's product page, https://www.adafruit.com/product/5036). Whether the receiving card's firmware drives a hobby panel's driver chips is HARDWARE-DEPENDENT/UNVERIFIED |
+| A 5 V supply, at least 4 A per 64 × 32 module plus the card | |
+| An Ethernet cable, MCTRL300 OUT1 to the receiving card | |
+| The module's configuration file | From the module's supplier, in the file type the supplier gives, or worked out in NovaLCT's Smart Settings on the Receiving Card tab. The file types NovaLCT loads and what Smart Settings needs were not re-read in the manual (NovaLCT user manual V5.3.0, https://www.rentex.com/wp-content/uploads/2018/02/NovaLCT-LED_Synchronous_Control_System_User_Manual_V5.3.01.pdf): HARDWARE-DEPENDENT/UNVERIFIED |
+
+A receiving card alone, with no module, already proves that the box forwards video (MC-B1). It is the cheapest first step.
+
+### 2.4 Before the first check
+
+1. Flash the test image. Before its first boot, on the card's `BOOT` volume, make a plain-text `tinnox-setup.txt` with the one line `TINNOX_DEVICE_NAME=tinnox-player`: without it the Pi answers at `tinnox-` plus the last eight hex digits of its serial number, `.local`, not at `tinnox-player.local` (`infra/player-image/README.md:85`, `:926`, `:948`). Put the micro-HDMI cable in **HDMI0** (the port next to the USB-C power port; the kernel calls it `HDMI-A-1`), its other end in the **PC monitor** for now. Power the Pi.
+2. On the Mac: `ssh tinnox@tinnox-player.local`. Every Pi command below is typed there. Define three helpers in that shell (they last until you log out):
+
+   ```sh
+   K="sudo -u kiosk env XDG_RUNTIME_DIR=/run/user/$(id -u kiosk) WAYLAND_DISPLAY=wayland-0"
+   C=/sys/class/drm/card1-HDMI-A-1
+   D=/sys/kernel/debug/dri/1
+   ```
+
+   `$K` runs a command as the kiosk user in its Wayland session, as `infra/player-image/README.md:409` does for `grim` (`wlr-randr` needs the same). Check `C` with `ls -d /sys/class/drm/card*-HDMI-A-*` and `cat /sys/class/drm/card*-HDMI-A-*/status`: the earlier bench's monitor was on `HDMI-A-2` (`infra/player-image/README.md:374`), so if the connected port is not `card1-HDMI-A-1`, change `C`, and use that output name wherever `HDMI-A-1` appears below.
+3. Record the versions (section 6):
+
+   ```sh
+   grep PRETTY_NAME /etc/os-release; uname -r; dpkg-query -W labwc chromium grim wlr-randr; vcgencmd version | head -1; vcgencmd bootloader_version | head -1
+   ```
+
+   Expected from the image's README: Debian 13 (trixie), Raspberry Pi kernel 6.18.65, labwc 0.20.2 (`infra/player-image/README.md:7`, `:359`, `:538`).
+4. Make sure debugfs is readable (MC-04 needs it): `sudo sh -c 'ls -d /sys/kernel/debug/dri/*/HDMI-A-*'`. If nothing is listed because `/sys/kernel/debug` is empty, `sudo mount -t debugfs none /sys/kernel/debug` (a hand change, lost at reboot) and list again. Whether the hardened image allows it is unverified; if it refuses, MC-04 reads less and says so. Set `D` to the folder that holds `HDMI-A-1` (expected `/sys/kernel/debug/dri/1`).
+5. In NovaLCT on the laptop, with the MCTRL300 on USB: record NovaLCT's version and the MCTRL300's firmware or hardware version wherever NovaLCT shows them (where it shows them was not read in the manuals).
+
+## 3. Patterns and the compare script (on the Mac)
+
+Two small scripts use the repository's PNG writer and reader (`tests/support/png.ts`: `encodePng`, `decodePng`). Run from the repository root of an up-to-date checkout with `npm ci` done (the scripts run with its `tsx`):
+
+```sh
+REPO=$PWD; mkdir -p ~/tinnox-mctrl300 && cat > ~/tinnox-mctrl300/make-patterns.mts <<EOF
+import { writeFileSync } from 'node:fs';
+import { encodePng, type Rgb } from '${REPO}/tests/support/png.ts';
+
+const BLACK: Rgb = [0, 0, 0];
+const WHITE: Rgb = [255, 255, 255];
+const GREY: Rgb = [96, 96, 96];
+// Corners: top-left red, top-right green, bottom-left blue, bottom-right yellow. Shows a flip or a turn.
+const CORNER: Rgb[] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0]];
+
+function grid(w: number, h: number): Buffer {
+  return encodePng(w, h, (x, y) => {
+    if (x === 0 || y === 0 || x === w - 1 || y === h - 1) return WHITE;
+    const right = x >= w - 9;
+    const bottom = y >= h - 9;
+    if ((x <= 8 || right) && (y <= 8 || bottom)) return CORNER[(right ? 1 : 0) + (bottom ? 2 : 0)]!;
+    if (x % 16 === 0 || y % 16 === 0) return GREY;
+    return BLACK;
+  });
+}
+
+// Four bands: a 0-255 ramp; near-black 0, 4, 8, 16, 32; near-white 223, 235, 245, 250, 255; red, green, blue, white.
+function levels(w: number, h: number): Buffer {
+  const dark = [0, 4, 8, 16, 32];
+  const light = [223, 235, 245, 250, 255];
+  const prime: Rgb[] = [[255, 0, 0], [0, 255, 0], [0, 0, 255], WHITE];
+  return encodePng(w, h, (x, y) => {
+    const band = Math.floor((y * 4) / h);
+    if (band === 0) { const v = Math.floor((x * 256) / w); return [v, v, v]; }
+    if (band === 1) { const v = dark[Math.floor((x * 5) / w)]!; return [v, v, v]; }
+    if (band === 2) { const v = light[Math.floor((x * 5) / w)]!; return [v, v, v]; }
+    return prime[Math.floor((x * 4) / w)]!;
+  });
+}
+
+for (const [w, h] of [[1920, 1080], [1376, 774], [768, 448], [448, 768], [64, 32]]) {
+  writeFileSync('grid-' + w + 'x' + h + '.png', grid(w!, h!));
+}
+for (const [w, h] of [[1920, 1080], [768, 448], [64, 32]]) {
+  writeFileSync('levels-' + w + 'x' + h + '.png', levels(w!, h!));
+}
+EOF
+cat > ~/tinnox-mctrl300/compare.mts <<EOF
+// compare.mts screen.png source.png left top [90]: the source must sit at left,top in the screen
+// (turned clockwise with 90), and every other pixel of the screen must be black.
+import { readFileSync } from 'node:fs';
+import { decodePng } from '${REPO}/tests/support/png.ts';
+
+const [screenFile, sourceFile, leftArg, topArg, rotArg] = process.argv.slice(2);
+const screen = decodePng(readFileSync(screenFile!));
+const source = decodePng(readFileSync(sourceFile!));
+const left = Number(leftArg ?? 0);
+const top = Number(topArg ?? 0);
+const turned = rotArg === '90';
+const w = turned ? source.height : source.width;
+const h = turned ? source.width : source.height;
+let differing = 0;
+let worst = 0;
+let litOutside = 0;
+for (let y = 0; y < screen.height; y += 1) {
+  for (let x = 0; x < screen.width; x += 1) {
+    const got = screen.pixel(x, y);
+    const rx = x - left;
+    const ry = y - top;
+    if (rx < 0 || ry < 0 || rx >= w || ry >= h) {
+      if (got[0] + got[1] + got[2] > 0) litOutside += 1;
+      continue;
+    }
+    const want = turned ? source.pixel(ry, source.height - 1 - rx) : source.pixel(rx, ry);
+    const d = Math.max(Math.abs(got[0] - want[0]), Math.abs(got[1] - want[1]), Math.abs(got[2] - want[2]));
+    if (d > 0) differing += 1;
+    if (d > worst) worst = d;
+  }
+}
+console.log('screen ' + screen.width + 'x' + screen.height + ', region ' + w + 'x' + h + ' at ' + left + ',' + top);
+console.log('differing pixels in the region: ' + differing + ', largest channel difference: ' + worst);
+console.log('lit pixels outside the region: ' + litOutside);
+EOF
+cd ~/tinnox-mctrl300 && npx --prefix "$REPO" tsx make-patterns.mts && ls
+```
+
+- [ ] Eight PNGs are listed. Upload all of them on the test environment's **Media** page.
+- [ ] Check the script on a pattern itself: `npx --prefix "$REPO" tsx compare.mts grid-768x448.png grid-768x448.png 0 0` prints `differing pixels in the region: 0` and `lit pixels outside the region: 0`.
+
+To take a screenshot on the Pi and fetch it (full scale: no `-s`, unlike `infra/player-image/README.md:409`):
+
+```sh
+$K grim -o HDMI-A-1 /tmp/screen.png                                   # on the Pi
+scp tinnox@tinnox-player.local:/tmp/screen.png ~/tinnox-mctrl300/MC-07a.png   # on the Mac
+```
+
+If `decodePng` refuses the file ("unsupported PNG variant"), `grim` wrote a format it does not read; note it and compare by eye in Preview at 800 %.
+
+## 4. Pair the Pi (after MC-01 to MC-05)
+
+MC-05 needs the pairing screen, so pair only after it. In the portal: **Add screen**, Name `MCTRL300 bench`, canvas preset **Landscape 1920 × 1080**, and in the pairing step type the code from the `grim` screenshot into **Pairing code shown on the player**. Make one playlist per pattern, each with its one image and its Fit set to **Contain**: `MC grid 1920` (`grid-1920x1080.png`), `MC grid 1376`, `MC grid 768`, `MC levels 768`, `MC grid 448x768` (`grid-448x768.png`, for MC-09), and `MC soak` (`grid-768x448.png` and `levels-768x448.png`, 10 s each, for MC-13). An image exactly the size of its area is drawn at scale 1 under either fit (`packages/domain/src/geometry.ts:128-137`).
+
+Below, "assign" means choosing the playlist for the screen on its **Overview** tab, and "push" means **Push to screens** in the portal's header. A change on the **Canvas** tab (**Save changes**) does not change what is showing until the next push (`apps/portal/src/features/displays/detail/CanvasTab.tsx:301-302`).
+
+- [ ] The Overview tab shows **In sync** within a minute of the first push.
+
+## 5. Checks
+
+Record each in section 6: Pass, Marginal, Fail or Not run, with a note, the evidence named, and a phone photo of the RUN LED where it helps. **[B]** marks a stage B check.
+
+### MC-01 Reference on the monitor
+
+**Goal:** a known-good baseline on a real sink before the MCTRL300 is involved.
+
+1. With the Pi on the monitor: `cat $C/status $C/dpms $C/modes | head -20` and `$K wlr-randr`.
+2. If the current mode is not 1920 × 1080 and the list has it: `$K wlr-randr --output HDMI-A-1 --mode 1920x1080@60.000000Hz`, with the refresh copied as `wlr-randr` lists it (it lasts until the next hotplug or compositor restart).
+3. Look at the monitor, then take a screenshot (section 3) and fetch it as `MC-01.png`.
+
+- [ ] The monitor shows the pairing page, full screen, no cursor or bar; the screenshot matches what you see.
+- [ ] Recorded: the monitor's preferred mode, the mode in use, `status` `connected`, `dpms` `On`.
+
+**Evidence:** `MC-01.png`, the `wlr-randr` output.
+
+### MC-02 The MCTRL300's EDID and the mode the Pi picks
+
+**Goal:** what the box presents, and what the Pi does with it with no help.
+
+1. Power the MCTRL300 and let it settle. Move the cable from the monitor to the box's **DVI IN**.
+2. On the Pi:
+
+   ```sh
+   cat $C/status $C/enabled $C/dpms; cat $C/modes
+   cat $C/edid > /tmp/mctrl300.edid; wc -c /tmp/mctrl300.edid
+   $K wlr-randr
+   ```
+
+3. On the Mac: `scp tinnox@tinnox-player.local:/tmp/mctrl300.edid ~/tinnox-mctrl300/` and decode it with `edid-decode` (not on the image; install it on the Mac, for example from Homebrew, or use any EDID decoder).
+
+- [ ] `status` reads `connected`, and the EDID is 128 or 256 bytes. An empty file means no EDID was read: stop and record it.
+- [ ] Recorded from the decode: manufacturer, the preferred timing (resolution, refresh, pixel clock), every listed mode, **whether there is a CTA-861 extension with an HDMI vendor-specific block**, and any deep-colour flags.
+- [ ] The mode in use (`wlr-randr`, marked `current`) is the EDID's preferred mode. Expected 1920 × 1080: the specification's change history says V2.4.0 "changed the default resolution after initialization to 1080p" (OFFICIALLY DOCUMENTED: MCTRL300 specification V2.4.3, change history V2.4.0). The same entry says the default *screen configuration* after a factory reset is 128 × 128, which is the LED screen, not the input. Whether that default resolution is what the EDID advertises, and at what refresh rate, is not documented (HARDWARE-DEPENDENT/UNVERIFIED); a unit that was configured before may present anything.
+
+**Evidence:** `mctrl300.edid` (the raw file), the decode, the outputs above. Keep the raw EDID: later rounds compare against it.
+
+### MC-03 Signal lock
+
+**Goal:** the box accepts the Pi's signal.
+
+1. Watch the box's **RUN** LED for 10 s with the cable in, then pull the cable for 10 s, then put it back. Film it with a phone.
+2. In NovaLCT: open the Sending Card page of screen configuration (V5.3.0: Settings, Screen Configuration, Configure Screen, Sending Card tab; the screen configuration needs the advanced login, which the operator types) and press Refresh. Record every value it shows for resolution and input source. Then open Monitoring and press Refresh data: record the sending card's video-source status icon and its colour (green, yellow, red or grey; NovaLCT V5.3.0, section 7.2.1, whose example is an MCTRL660 Pro).
+
+- [ ] RUN blinks slowly with no input and clearly faster with the Pi's signal. The rates differ by document: V2.4.3 says once in 2 s for no input, 4 times a second with input, 30 a second for the start-up image; revision 2.1.0 says 2 s on and 2 s off, and about twice a second with input. A third-party page gives yet other rates for NovaStar senders in general; use the MCTRL300's own documents. Judge only slow against clearly faster, and note a fast (start-up image) state if seen.
+- [ ] Recorded: NovaLCT's values. **Do not read them as the Pi's mode.** "Sending Card Resolution" is the image resolution saved in the box, a setting; "Graphics Output Resolution" is defined as the output of the computer's graphics card, and NovaLCT's procedure assumes the PC that runs NovaLCT is the DVI source. Here that PC is the laptop, so the field may show the laptop's own display, not the Pi's (OFFICIALLY DOCUMENTED: NovaLCT user guide V5.2.1, section 7.1.1.1, https://www.omegaled.it/wp-content/uploads/2021/10/NovaLCT-Manuale.pdf; the V5.3.0 manual likewise asks for the PC graphics card's resolution to be at least the screen's). The MCTRL300's change history (V2.4.0) fixes a "displayed resolution" that became 0 × 0, so some software shows a resolution, but no document says which field or whether it is measured on DVI IN. HARDWARE-DEPENDENT/UNVERIFIED. The Pi's own record (MC-02) is the authority.
+- [ ] Recorded: whether Monitoring shows a video-source status for the MCTRL300 at all, with no receiving card (HARDWARE-DEPENDENT/UNVERIFIED).
+- [ ] Recorded: whether the box locks with both RJ45 ports empty (HARDWARE-DEPENDENT/UNVERIFIED; the specification says nothing either way).
+
+**Evidence:** the video, NovaLCT screenshots.
+
+### MC-04 DVI or HDMI mode, colour format, range, audio
+
+**Goal:** the Pi sends what an 8-bit RGB 4:4:4 DVI input takes, in full range.
+
+**Expected, from the kernel's code (OFFICIALLY DOCUMENTED: Raspberry Pi kernel rpi-6.18.y, `drivers/gpu/drm/drm_edid.c`, `drivers/gpu/drm/display/drm_hdmi_state_helper.c` and `drivers/gpu/drm/vc4/vc4_hdmi.c`, https://github.com/raspberrypi/linux/tree/rpi-6.18.y):** the EDID alone decides DVI or HDMI mode; a passive cable or adapter does not. An EDID with no HDMI vendor-specific block is a DVI sink: RGB at 8 bits per channel, no infoframes, no audio, full range (0 to 255). An EDID with that block is an HDMI sink: at a CEA mode such as 1920 × 1080 at 60 Hz, "Broadcast RGB" Automatic gives **limited** range (16 to 235), which a DVI input that ignores the infoframe shows as grey blacks. A non-CEA mode (1920 × 1200, a custom width, a `wlr-randr` custom mode) goes out full range either way. An HDMI sink that advertises deep colour may also get more than 8 bits per channel (the Pi 5 allows up to 12), which the MCTRL300's 8-bit input does not take. The image's kernel is Raspberry Pi's 6.18.65 (`infra/player-image/README.md:538`).
+
+1. `sudo cat $D/state > /tmp/drm-state.txt`, and fetch it. In the `HDMI-A-1` connector block read `broadcast_rgb`, `is_limited_range`, `max_requested_bpc`, `output_bpc`, `output_format`; in the CRTC block, the mode.
+2. `sudo find $D/HDMI-A-1/infoframes -type f -exec sh -c 'echo "$1"; od -An -tx1 "$1"' _ {} \;` (prints each infoframe the kernel sends; nothing, or no folder, in DVI mode).
+3. `cat /proc/asound/cards`.
+
+- [ ] DVI EDID (MC-02): `output_format` RGB, `output_bpc` 8, `is_limited_range` n, no AVI infoframe. Pass.
+- [ ] HDMI EDID: `output_bpc` above 8 is a **finding** (Major).
+- [ ] HDMI EDID at a CEA mode: `is_limited_range` y is a **finding** (Major): the image has no way to set the range, and `wlr-randr` cannot set it. Then, only as a hand change on the test device: install `modetest` into the RAM overlay (`sudo apt-get update && sudo apt-get install --no-install-recommends libdrm-tests`, a download), `sudo systemctl stop tinnox-compositor` (the browser stops with it), `sudo modetest -M vc4 -c | grep HDMI-A` (the first column is the connector id), `sudo modetest -M vc4 -w <id>:"Broadcast RGB":1`, `sudo systemctl start tinnox-compositor`, then step 1 again. Setting the property needs the display to itself, hence the stop. Whether the value survives labwc's first commit is HARDWARE-DEPENDENT/UNVERIFIED (wlroots never writes it). Its effect on LEDs is MC-B3.
+- [ ] Recorded: whether an HDMI audio card is listed. The MCTRL300's AUDIO input is analogue and the Pi 5 has no analogue output (OFFICIALLY DOCUMENTED: Raspberry Pi whitepaper "Choosing an audio option"); feeding it would need a USB audio device, and audio into the box is not tested this round.
+
+**Evidence:** `drm-state.txt`, the infoframe dumps.
+
+### MC-05 The pairing screen against the LED area
+
+**Goal:** confirm a known gap: the pairing, waiting and unregistered screens fill the window, not the canvas, and ignore the content rectangle (`apps/player-web/src/styles.css:116-133`).
+
+1. Before pairing (section 4), with the Pi on the box: take a screenshot `MC-05.png`.
+2. Open it on the Mac and draw, or note, the rectangle 0,0 to 768,448: the part a 768 × 448 LED screen cropped from the box's top-left would show.
+
+- [ ] Recorded: whether the pairing code is inside that rectangle, wholly, partly or not at all, and at what text height in pixels.
+- Expected: not inside; the code is centred in the 1920 × 1080 window. A technician could then not pair the screen from the LEDs. See section 7, gap 2.
+
+**Evidence:** `MC-05.png` with the rectangle marked.
+
+### MC-06 Whole canvas equal to the mode
+
+**Goal:** the player is pixel-exact when the canvas equals the output mode (scale 1; `packages/domain/src/geometry.ts:139-155`).
+
+1. Canvas tab: preset Landscape 1920 × 1080, **Limit content to a rectangle inside the canvas** not ticked, **Rotation** None. **Save changes**, assign `MC grid 1920`, push.
+2. Screenshot `MC-06.png`; on the Mac: `npx --prefix "$REPO" tsx compare.mts MC-06.png grid-1920x1080.png 0 0`.
+3. Optional, a hand change: the diagnostics overlay (key `d`, `apps/player-web/src/index.ts:13-15`) is unreachable on the image because no key reaches the kiosk (`infra/player-image/recipe/config/tinnox-common.yaml:65`; the udev rule `/usr/lib/udev/rules.d/90-tinnox-kiosk-no-keys.rules`). To see it, mask the rule until reboot (`sudo ln -s /dev/null /etc/udev/rules.d/90-tinnox-kiosk-no-keys.rules`, `sudo udevadm control --reload`, unplug and replug a USB keyboard, `sudo systemctl restart tinnox-compositor`; unverified), press `d`, screenshot it. Do not press the keyboard's Power key: on the test build it powers the Pi off (`infra/player-image/recipe/config/tinnox-test.yaml:11`). It shows the manifest's canvas, content rectangle and rotation, but no window size or output mode (`apps/player-web/src/app.ts:995-1120`).
+
+- [ ] The screenshot is 1920 × 1080; 0 differing pixels; 0 lit pixels outside. RUN LED still shows input.
+
+**Evidence:** `MC-06.png`, the compare output.
+
+### MC-07 An LED area inside a 1080p frame (the content rectangle)
+
+**Goal:** the configuration a cropping sending box needs: a 1080p frame, the LED-sized area at the box's start coordinate, black elsewhere. Round 1 showed it by eye on a monitor (`docs/hardware-test-pi5-round-1.md` R3); this is the pixel check.
+
+For each row: Canvas tab, **Width (px)** `1920`, **Height (px)** `1080`, tick **Limit content to a rectangle inside the canvas**, then **Left offset (px)**, **Top offset (px)**, **Content width (px)**, **Content height (px)** as given; **Save changes**, assign the playlist, push, wait for **In sync**, screenshot, compare (each `compare.mts` below runs as `npx --prefix "$REPO" tsx compare.mts ...` in `~/tinnox-mctrl300`).
+
+| Case | Left, Top, width, height | Playlist | Compare |
+|---|---|---|---|
+| a | 0, 0, 768, 448 (PrecisionLuma S1) | `MC grid 768` | `compare.mts MC-07a.png grid-768x448.png 0 0` |
+| b | 0, 0, 1376, 774 (PrecisionPro S1) | `MC grid 1376` | `compare.mts MC-07b.png grid-1376x774.png 0 0` |
+| c | 64, 32, 768, 448 (an offset start, matched in MC-B2) | `MC grid 768` | `compare.mts MC-07c.png grid-768x448.png 64 32` |
+| d | 0, 0, 768, 448 | `MC levels 768` | `compare.mts MC-07d.png levels-768x448.png 0 0` |
+
+Then **eye check on a real sink:** move the cable to the monitor (the box cannot show it), set 1920 × 1080 with `wlr-randr` as in MC-01 if needed, and look at case a: the 1-pixel white border shows on all four sides, corners red, green, blue, yellow clockwise from top-left. Move the cable back.
+
+- [ ] Each case: 0 differing pixels, 0 lit pixels outside.
+- [ ] The eye check agrees with the screenshot.
+
+**Evidence:** the four screenshots and compare outputs, a phone photo of the monitor.
+
+### MC-08 Canvas not equal to the mode (today's scaling)
+
+**Goal:** document a known gap. The player contain-fits the canvas into the window, centred, scaling up as well as down (`packages/domain/src/geometry.ts:139-155`). Box edges are rounded to thousandths of a pixel, not to whole pixels (`apps/player-web/src/core/layout-boxes.ts:41-53`).
+
+1. Canvas 768 × 448, rectangle not ticked, `MC grid 768`, push. Screenshot `MC-08.png`.
+
+- [ ] Recorded as seen. Expected: scale min(1920/768, 1080/448) = 2.41; the grid drawn about 1851 × 1080, starting about 34 px from the left; 1-pixel lines blurred. A box that crops 768 × 448 from 0,0 would show the black left margin and the top-left of a magnified grid: wrong on LEDs. Not a defect of this round: it is why MC-07 exists. See section 7, gap 1.
+
+**Evidence:** `MC-08.png`.
+
+### MC-09 Rotation
+
+**Goal:** a module mounted on its side, inside the 1080p frame, still pixel-exact.
+
+1. Case a. Canvas preset Portrait 1080 × 1920, **Rotation** 90° clockwise, content rectangle **Left offset (px)** `0`, **Top offset (px)** `0`, **Content width (px)** `448`, **Content height (px)** `768`, `MC grid 448x768`. Push, screenshot `MC-09a.png`; `compare.mts MC-09a.png grid-448x768.png 1152 0 90`.
+2. Case b, the area at the box's default start 0, 0. The same with **Top offset (px)** `1152`. Push, screenshot `MC-09b.png`; `compare.mts MC-09b.png grid-448x768.png 0 0 90`.
+
+- [ ] Expected by the code (`packages/domain/src/geometry.ts:161-184`): the layout is turned 90° clockwise onto the 1920 × 1080 window, so canvas pixel (x, y) lands at window pixel (1919 − y, x). Case a lands at the **top right**, x 1152 to 1919, y 0 to 447; case b at the **top left**, x 0 to 767, y 0 to 447; both turned clockwise. Each: 0 differing pixels, 0 lit outside.
+- [ ] Recorded: the start coordinate the box would need for each (1152, 0 and 0, 0).
+
+**Evidence:** `MC-09a.png`, `MC-09b.png`, the compare outputs.
+
+### MC-10 Changing the mode: NovaLCT, then `wlr-randr`
+
+**Goal:** can the output mode follow the LED size, so the canvas can equal the mode without a content rectangle? This decides between two designs (section 7, gap 1).
+
+**(a) The box's input resolution, set in NovaLCT.** NovaLCT's sending-card resolution is the image resolution saved in the sending card. After setting it, the guide has the operator switch the PC's display mode so the graphics card updates the sending card's information without replugging the DVI cable, and it says to set the sending card to the final DVI video's resolution when that differs from the configuring PC's (OFFICIALLY DOCUMENTED: NovaLCT V5.2.1, section 7.1.1.1, steps 2 to 4 and the note). That suggests the box's EDID changes, but the MCTRL300's documents and NovaLCT's manuals never say EDID: HARDWARE-DEPENDENT/UNVERIFIED, and this step tests it. The MCTRL300 has no front panel, so NovaLCT is the only way (the MCTRL660's "EDID Resolution" menu is on that model's own panel). Custom input goes up to 3840 wide (3840 × 600) or 3840 high (548 × 3840) at 60 Hz (specification V2.4.3); other copies give other limits (the MSD300 card's specification V2.2.0 says at most 1920 high).
+
+1. Keep the 1920 × 1080 EDID from MC-02.
+2. NovaLCT, Sending Card tab, Source Configuration: custom resolution 1376 × 774, 60 Hz, 8 bit; Send; save to the hardware. Note what NovaLCT says. (With a receiving card on the bench, stage B, NovaLCT says to send the Receiving Card tab's performance parameters again after any refresh-rate change.)
+3. On the Pi: `cat $C/modes | head -3`. The Pi 5 notices a sink only through the hotplug line, with no polling (OFFICIALLY DOCUMENTED: rpi-6.18.y `vc4_hdmi.c` sets `DRM_CONNECTOR_POLL_HPD` for BCM2712), so a box that changes its EDID without pulsing that line goes unnoticed. If the list is unchanged after 30 s: `echo detect | sudo tee $C/status`, then read it again. If still unchanged: `sudo systemctl restart tinnox-compositor` (labwc probes again when it starts; the browser restarts with it). If still unchanged: pull and replug the cable.
+4. `cat $C/edid > /tmp/mctrl300-1376.edid`, fetch and decode; `$K wlr-randr`; screenshot.
+5. If the mode is now 1376 × 774: Canvas tab 1376 × 774, rectangle not ticked, `MC grid 1376`, push, screenshot `MC-10a.png`, `compare.mts MC-10a.png grid-1376x774.png 0 0`.
+6. Restore 1920 × 1080 in NovaLCT, force the detect again, and check `wlr-randr` is back to 1920 × 1080.
+
+- [ ] Recorded: did the EDID change; what made the Pi see it (by itself, `detect`, a compositor restart, a replug); did labwc switch mode by itself; did the player redraw at the new size with no restart; RUN LED throughout.
+
+**(b) A mode forced at the Pi with `wlr-randr`.** labwc keeps no runtime mode: a hotplug, a compositor restart or a reboot returns to the EDID's preferred mode (OFFICIALLY DOCUMENTED: labwc 0.20.2 `reuseOutputMode` default `no`, https://raw.githubusercontent.com/labwc/labwc/0.20.2/docs/rc.xml.all). A custom mode is built as CVT without reduced blanking; at 1920 × 1080 at 60 Hz that is about 173 MHz, over single-link DVI's 165 MHz (OFFICIALLY DOCUMENTED: wlroots 0.20 `backend/drm/util.c`).
+
+1. A listed mode other than the current one, if MC-02 found any: `$K wlr-randr --output HDMI-A-1 --mode <W>x<H>@<R>Hz`, with the refresh as `wlr-randr` lists it. Watch the RUN LED, screenshot.
+2. A custom mode under 165 MHz: `$K wlr-randr --output HDMI-A-1 --custom-mode 1376x774@60`. Watch, screenshot.
+3. `sudo systemctl restart tinnox-compositor` (the browser restarts with it) and `$K wlr-randr`.
+
+- [ ] Recorded per step: does the box lock; does the player redraw at the new window size; after the restart the mode is the EDID's preferred one again.
+
+**Evidence:** both EDIDs, `wlr-randr` outputs, screenshots, the RUN LED video.
+
+### MC-11 Hotplug and power order
+
+**Goal:** the player recovers from what happens on site, with no one touching it. Canvas 1920 × 1080 with content rectangle 0,0,768,448 and `MC grid 768` playing. For each case, note the time, then afterwards on the Pi:
+
+```sh
+journalctl -b --since -20min -u tinnox-compositor -u tinnox-browser -u tinnox-supervisor -u tinnox-watchdog-browser -u tinnox-watchdog-reboot --no-pager > /tmp/mc11.log
+cat $C/status $C/dpms; $K wlr-randr; $K grim -o HDMI-A-1 /tmp/screen.png
+```
+
+and compare the screenshot as in MC-07a. Also watch the portal's Overview tab.
+
+| Case | Do | Watch |
+|---|---|---|
+| a | Switch the MCTRL300 off for **10 minutes**, then on | Does `status` change (the box may hold the hotplug line or not)? RUN LED after power-on |
+| b | Pull the DVI cable for **10 minutes**, then plug it in | labwc loses its only output. Does Chromium survive, and does the page keep reporting? |
+| c | Box off; reboot the Pi (`sudo reboot`); 3 minutes later switch the box on | Does the compositor start with no sink (in QEMU, with no display, it restarted in a loop: `infra/player-image/README.md:699`), and once the box is on, is the output enabled at the right mode with the kiosk drawn on it (`wlr-randr`, the screenshot, the RUN LED)? |
+| d | Pi and box on one power strip; switch the strip off for 10 s and on, three times | Which mode the Pi picks each time; whether the EDID was read (Raspberry Pi warns that a Pi booting faster than its display may read none: whitepaper RP-004341, "EDID problems") |
+
+Why 10 minutes in a and b: the supervisor restarts the browser after 60 s with no alive report from the page, and the device after three browser restarts in 10 minutes (`apps/player-supervisor/src/watchdog.ts:31-37`); the page reports every 10 s (`packages/player-state/src/alive-route.ts:20`) from a page timer (`apps/player-web/src/platform/device-platform.ts:116-122`). Chromium is started without flags against background throttling (`infra/player-image/recipe/layer/tinnox-kiosk.d/customize.overlay/usr/libexec/tinnox/kiosk-browser`), and Chromium throttles hidden pages hard after 5 minutes. labwc 0.20.2 never tells a window it is suspended, so whether Chromium treats the page as hidden with no output is HARDWARE-DEPENDENT/UNVERIFIED. labwc 0.20.2 keeps a window whose output goes and puts it back when the output returns (OFFICIALLY DOCUMENTED: labwc 0.20.2 `src/output.c`, `src/view.c`). The browser restart at 03:30 (MC-13) must not fall inside a case.
+
+- [ ] Each case: Pass, Marginal or Fail by the recovery levels of section 0; seconds from the event to the pattern on the screenshot; any watchdog restart in the journal.
+- [ ] Case c or d leaves the Pi on a wrong mode or no output: a finding. Only then, as a hand change on the test device, add `video=HDMI-A-1:1920x1080@60D` to the end of the one line of `cmdline.txt` and repeat the case: `sudo mount -o remount,rw /boot/firmware`, `sudo sed -i '1s/$/ video=HDMI-A-1:1920x1080@60D/' /boot/firmware/cmdline.txt`, `cat /boot/firmware/cmdline.txt`, `sudo reboot` (`infra/player-image/README.md:665`). The image's build check allows only listed words on the command line, so it refuses this one (and `drm.edid_firmware=`) in a shipped image (`infra/player-image/recipe/layer/tinnox-base.d/hooks/late/preimage90-check-cmdline:43-65`); nothing checks it at run time. Remove it afterwards: remount as before, `sudo sed -i 's/ video=HDMI-A-1:1920x1080@60D//' /boot/firmware/cmdline.txt`, reboot.
+
+**Evidence:** `mc11.log` per case, screenshots, times.
+
+### MC-12 A monitor on the second port
+
+**Goal:** what happens if a technician plugs a monitor into the free port of a player that feeds a box.
+
+1. Box on HDMI0, the monitor on **HDMI1** (`HDMI-A-2`). `sudo reboot`.
+2. `$K wlr-randr`; `$K grim -o HDMI-A-1 /tmp/a.png`; `$K grim -o HDMI-A-2 /tmp/b.png`.
+3. Unplug the monitor; repeat step 2 for HDMI-A-1.
+
+- [ ] Recorded: both outputs enabled or not, their modes and positions, which output shows the player and what the other shows, and whether the player moves back to the box after the monitor goes. A player that lands on the monitor and leaves the box's output (`HDMI-A-1`) without it is a finding (Major). Nothing on stage A shows what the box would put on LEDs; the screenshot of `HDMI-A-1` stands in.
+
+**Evidence:** the `wlr-randr` outputs, both screenshots.
+
+### MC-13 Soak, 8 hours
+
+Canvas 1920 × 1080 with content rectangle 0,0,768,448, and `MC soak` (`grid-768x448.png` and `levels-768x448.png`, 10 s each). Leave the Pi on the box for 8 hours. If it crosses 03:30 local time, the browser restarts at the nightly timer (`infra/player-image/README.md:811`); that one restart is expected. Every hour, or at the start and the end:
+
+```sh
+date; vcgencmd measure_temp; vcgencmd get_throttled; cat $C/status $C/dpms; free -m | awk '/Mem:/ {print $3}'
+```
+
+- [ ] At the end: the pattern still on the screenshot (compare as MC-07a for the grid), RUN LED showing input, the portal **In sync**, no watchdog restart in the journal other than the nightly one, `throttled=0x0` throughout, memory roughly level.
+
+**Evidence:** the log lines, the final screenshot, the journal of the run.
+
+### MC-B1 [B] The box forwards video
+
+Connect MCTRL300 OUT1 to the receiving card, power the card (no module yet).
+
+- [ ] With the Pi's signal: the card's Running LED blinks once a second ("normal, with a video source"; MRV208-1 specification; other cards differ), and its red power LED is on.
+- [ ] Recorded: the Running LED with the DVI cable pulled for 30 s. Either "once a second" (the box keeps sending its Prestore Screen picture) or "3 times every 0.5 s" (Ethernet normal, no video) is possible; which one is HARDWARE-DEPENDENT/UNVERIFIED. "Once every 3 s" (Ethernet abnormal) at any time is a fault in the link.
+
+### MC-B2 [B] Start-position crop and the panel edges
+
+Connect the module, load its configuration in NovaLCT (supplier file, or Smart Settings), and configure a screen of the module's size (for example 64 × 32) at start coordinate 0, 0.
+
+1. CMS: canvas 1920 × 1080, content rectangle 0, 0, module width, module height, the grid at the module's size (for example `grid-64x32.png`).
+2. Then NovaLCT start coordinate 64, 32 and the CMS content rectangle at 64, 32 too.
+3. Then canvas 1920 × 1080 with no content rectangle and `grid-1920x1080.png` (expected: only its top-left corner on the module).
+
+- [ ] Steps 1 and 2: the white border lit on all four edges of the module, no row or column missing or doubled, corners red, green, blue, yellow clockwise from top-left (the Adafruit panel swaps green and blue unless corrected). PRV-05 on hardware, H2.
+- [ ] Step 3: recorded as seen.
+
+### MC-B3 [B] Black level and colour
+
+`levels` at the module's size in the content rectangle; the same pattern on the monitor (MC-07d set-up) beside it.
+
+- [ ] Recorded: which near-black bands (0, 4, 8, 16, 32) are distinguishable from 0 and which near-white bands (223 to 255) from 255, on the module and on the monitor. Expected with full range: 0 black and the steps distinguishable as far as the module's gamma and grey depth allow (HARDWARE-DEPENDENT/UNVERIFIED). Grey blacks, or 235 to 255 looking the same, mean a range mismatch: compare with MC-04. If MC-04 set Broadcast RGB by hand, repeat with and without it. H6.
+
+### MC-B4 [B] Signal loss and Prestore Screen
+
+1. In NovaLCT, Settings, Prestore Screen: note the current choice for no DVI signal (black, last frame or a stored picture), the start-up picture and its duration, and the separate choice for a disconnected Ethernet cable (OFFICIALLY DOCUMENTED: NovaLCT V5.3.0, section 8.3; it shows only on LED output, so stage A sees it at most as the RUN LED's fast "start-up image" state).
+2. Pull the DVI cable for 30 s, then replug. Then `sudo reboot` the Pi and watch the module from shutdown to the pattern.
+
+- [ ] Recorded: what the module shows with no signal, and during the Pi's boot (black, firmware or kernel text, labwc's empty output); the module returns to the pattern with no touch. H9.
+
+### MC-B5 [B] Playback and report against reality
+
+A playlist of the grid, the levels and a short H.264 MP4 at the module's size; 30 minutes.
+
+- [ ] Items change at their boundaries with no visible tearing (by eye); at three spot checks the portal's active item is the one on the module. H5 and H10, checked by a person.
+
+## 6. Results
+
+**Versions** (from section 2.4):
+
+| Item | Value |
+|---|---|
+| Image build (variant, commit or build date) | |
+| Pi host name and the HDMI port used (`card1-HDMI-A-1` or other) | |
+| OS, kernel, labwc, Chromium | |
+| Firmware and bootloader (`vcgencmd`) | |
+| Player release (portal, screen Overview tab) | |
+| NovaLCT version | |
+| MCTRL300 firmware / hardware version | |
+| Cable or adapter used | |
+| EDID: preferred mode, DVI or HDMI (MC-02) | |
+| Stage B: receiving card model and firmware, module, configuration file | |
+
+**Checks:**
+
+| Check | Result | Notes |
+|---|---|---|
+| Set-up, sections 2 to 4 | | |
+| MC-01 Reference on the monitor | | |
+| MC-02 EDID and mode | | preferred mode / HDMI block yes or no |
+| MC-03 Signal lock | | RUN rates / NovaLCT values |
+| MC-04 Mode, format, range | | `is_limited_range` / `output_bpc` / infoframes |
+| MC-05 Pairing screen | | code inside the area: yes, partly, no |
+| MC-06 Canvas equal to mode | | differing / outside |
+| MC-07 a b c d Content rectangle | | |
+| MC-08 Canvas not equal to mode | | |
+| MC-09 a b Rotation | | |
+| MC-10a NovaLCT input resolution | | EDID changed / how the Pi saw it |
+| MC-10b `wlr-randr` modes | | |
+| MC-11 a b c d Hotplug and power | | seconds to the pattern each |
+| MC-12 Second port | | |
+| MC-13 Soak 8 h | | |
+| MC-B1 [B] The box forwards video | | Running LED with and without DVI |
+| MC-B2 [B] Crop and panel edges | | |
+| MC-B3 [B] Black level and colour | | |
+| MC-B4 [B] Signal loss, Prestore Screen | | |
+| MC-B5 [B] Playback against reality | | |
+
+**Issues found:** one line each: check reference, what happened, severity (Blocker, Major, Minor or Cosmetic, as defined at the top of `docs/manual-test-plan.md`).
+
+**Hand changes made to the test device:** one line each, and whether it was undone.
+
+**Sign-off:** tester, date, and who reviewed the results. Evidence (screenshots, EDIDs, journals, videos) kept at: ___.
+
+## 7. Known gaps this round expects to confirm, and what would change the design
+
+| # | Gap | Where | Result that changes the design |
+|---|---|---|---|
+| 1 | The player contain-fits the canvas into the window; it is pixel-exact only when the canvas, or the content rectangle, sits in a window of the same pixel size | `packages/domain/src/geometry.ts:139-155`; `apps/player-web/src/core/layout-boxes.ts:41-88` | If MC-10a shows NovaLCT's input resolution reaching the Pi and labwc adopting it: "canvas = LED size = mode" becomes a supported set-up, with a NovaLCT step for installers. If not: the content rectangle inside a 1080p frame (MC-07) is the only pixel-exact route for a cropping box, and the portal should lead installers to it (a preset "LED area in a 1080p frame" and the box's start coordinate) |
+| 2 | Pairing, waiting and unregistered screens fill the window and ignore the content rectangle; the canvas is unknown before pairing | `apps/player-web/src/styles.css:116-133`; `apps/player-web/src/app.ts:1041` | If MC-05 shows the code outside the LED area: pairing on an LED screen needs another path (pre-provisioned players, PRV-03, or pairing at staging on a monitor), or a pairing layout drawn in the top-left corner |
+| 3 | The heartbeat carries no output size or mode, so the portal cannot see a mode mismatch | `packages/contracts/src/player.ts:111-148` | If MC-10 or MC-11 show the mode changing silently (a fallback after a hotplug, a NovaLCT change): add the output mode, and the window size, to the heartbeat or diagnostics |
+| 4 | The image sets no mode: labwc has no output configuration, and the build's command-line check, an allow-list, refuses `video=` and `drm.edid_firmware=` | `infra/player-image/recipe/layer/tinnox-kiosk.d/customize.overlay/usr/share/tinnox/labwc/rc.xml`; `infra/player-image/recipe/layer/tinnox-base.d/hooks/late/preimage90-check-cmdline:43-65` | If MC-11 c or d end on a wrong mode or none, or MC-02's preferred mode is not the one needed: a persistent mode setting is needed (an output rule at session start, or an allowed `video=` word per screen), decided by the owner |
+| 5 | No control of the RGB range | MC-04; nothing in `infra/player-image` names "Broadcast RGB" | If MC-04 shows limited range into the box: set Full at session start |
+| 6 | The watchdog may restart the browser while the sink is gone | `apps/player-supervisor/src/watchdog.ts:31-37`; `packages/player-state/src/alive-route.ts:20` | If MC-11 a or b show restarts: start Chromium with background throttling off, or make the watchdog aware of a missing output |
+| 7 | A second output can take the kiosk | MC-12 | If the player lands on the monitor: pin the kiosk to one output, or switch the second port off |
+| 8 | No remote screenshot: MON-02 is not built, and the diagnostics overlay is unreachable on the image and shows no window size | `docs/acceptance-tests.md:145`; `infra/player-image/recipe/config/tinnox-common.yaml:65`; `apps/player-web/src/app.ts:995-1120` | `grim` over SSH on the test image stands in here. If this round finds the mode or the window size matter on site, MON-02 and the overlay should report them |
+
+## 8. Not covered by this round
+
+- The picture on LEDs, unless stage B runs.
+- The DVI cable's signal itself: no analyser; the kernel's state stands in.
+- Audio into the MCTRL300 (analogue input; the Pi 5 has no analogue output).
+- The field build: no login, so nothing can be observed on it.
+- Any other NovaStar or Huidu model, a VX processor that scales, and the controller-native route (`docs/hardware-next-step.md` section 6).
+- The Compute Module 5 and the production enclosure.
