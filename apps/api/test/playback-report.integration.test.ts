@@ -840,6 +840,9 @@ describe('the playback report (CMS-16 step 4)', () => {
     expect(await auditEvents(owner)).toEqual(before);
   });
 
+  // It needs one record past PLAYBACK_DETAIL_MAX_ROWS (250 001 rows), so it is long: about 10 s on
+  // a developer's machine and near the default 30 s on CI's runners, where it timed out. 90 s
+  // keeps it from failing on a slow runner without hiding a real slowdown of the route.
   it('refuses a detail file of more than 250 000 records before sending a byte, and pages a long one by (ended_at, id)', async () => {
     const org = await createOrg('Playback volume');
     const owner = await signIn(t, org);
@@ -891,7 +894,7 @@ describe('the playback report (CMS-16 step 4)', () => {
         `"${new Date(Date.parse('2026-11-10T00:00:00Z') + Math.floor((i + 1) / 2) * 1000).toISOString()}"`,
     );
     expect(times).toEqual(expected);
-  });
+  }, 90_000);
 
   it('holds each screen’s range at the edges of the zones, UTC+14 and UTC-12, past the constant bounds', async () => {
     const org = await createOrg('Playback far zones');
