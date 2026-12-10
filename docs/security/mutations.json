@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "db943fa7c2d5a4c1cfd8ae1aefc33c4ee6a5afe129f7861505cc2dd929d0433c"
+      "failedOn": "2026-12-10",
+      "digest": "8b6bd4733b357b474e709651bf2e7985fa01d6b368b2ccd258988a36d33dacc4"
     },
     {
       "id": "media-url-registration-unsigned",
