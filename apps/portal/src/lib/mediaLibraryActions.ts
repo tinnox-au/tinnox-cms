@@ -7,6 +7,7 @@ import type {
   PlaylistSummaryDto,
 } from '@tinnox/contracts';
 import { countOf, type BulkOutcome } from './bulkOutcome.ts';
+import { documentItemInput } from './documentItem.ts';
 import { DEFAULT_IMAGE_SECONDS } from './playlistDraft.ts';
 
 /**
@@ -48,7 +49,9 @@ export function playlistWithMediaAppended(
     .map((item): PlaylistItemInput =>
       'appId' in item
         ? { appId: item.appId, durationMs: item.durationMs }
-        : { mediaId: item.mediaId, durationMs: item.durationMs, fit: item.fit },
+        : 'documentId' in item
+          ? documentItemInput(item)
+          : { mediaId: item.mediaId, durationMs: item.durationMs, fit: item.fit },
     );
   return {
     name: playlist.name,

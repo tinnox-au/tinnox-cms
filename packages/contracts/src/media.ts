@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   FolderIdSchema,
+  IdParamSchema,
   LocalDateTimeSchema,
   MediaIdSchema,
   Sha256HexSchema,
@@ -8,11 +9,17 @@ import {
   UuidSchema,
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
+import { ManifestAssetKindSchema, ManifestMediaTypeSchema } from './manifest.ts';
 import { DisplayRefSchema, PlaylistRefSchema } from './refs.ts';
 import { TagChangesSchema, TagIdsInputSchema, TagIdsSchema } from './tag.ts';
 import { clearableLabelSchema, DescriptionInputSchema, DescriptionSchema } from './text.ts';
 
-export const MEDIA_KINDS = ['image', 'video'] as const;
+/**
+ * Kinds of library media. A `document` (a PDF) plays as images of its pages, which are media rows
+ * of kind `image` the library never lists (CMS-17). The manifest has its own, frozen list
+ * (`MANIFEST_ASSET_KINDS`), so this one widens without widening any manifest version.
+ */
+export const MEDIA_KINDS = ['image', 'video', 'document'] as const;
 export const MediaKindSchema = z.enum(MEDIA_KINDS);
 export type MediaKind = z.infer<typeof MediaKindSchema>;
 
@@ -20,8 +27,16 @@ export const MEDIA_STATUSES = ['processing', 'ready', 'failed'] as const;
 export const MediaStatusSchema = z.enum(MEDIA_STATUSES);
 export type MediaStatus = z.infer<typeof MediaStatusSchema>;
 
-/** MIME types accepted in M0, decided from file content, never from the name. */
-export const MEDIA_MIME_TYPES = ['image/jpeg', 'image/png', 'video/mp4'] as const;
+/**
+ * MIME types of library media, decided from file content, never from the name. The manifest has
+ * its own, frozen list (`MANIFEST_MEDIA_TYPES`).
+ */
+export const MEDIA_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'video/mp4',
+  'application/pdf',
+] as const;
 export const MediaMimeTypeSchema = z.enum(MEDIA_MIME_TYPES);
 export type MediaMimeType = z.infer<typeof MediaMimeTypeSchema>;
 
@@ -29,7 +44,34 @@ export const MEDIA_KIND_BY_MIME: { readonly [K in MediaMimeType]: MediaKind } = 
   'image/jpeg': 'image',
   'image/png': 'image',
   'video/mp4': 'video',
+  'application/pdf': 'document',
 });
+
+/**
+ * Pages of a document as the worker renders them (CMS-17 decision D and section 4.2): the longer
+ * side is `longSidePx`, the shorter side at least `minSidePx`, each JPEG file at most `maxBytes`.
+ * Each page also has a small JPEG for the portal's page strip, at most `maxThumbBytes` (the cap of
+ * an image's thumbnail), so the strip never loads full pages.
+ */
+export const DOCUMENT_PAGE = Object.freeze({
+  longSidePx: 3840,
+  minSidePx: 16,
+  maxBytes: 8 * 1024 * 1024,
+  maxThumbBytes: 512 * 1024,
+});
+
+/** A page number of a document: 1 to the absolute page ceiling. */
+export const DocumentPageNumberSchema = z.number().int().min(1).max(ABSOLUTE.maxDocumentPages);
+
+/** The file name of page `n` in the worker's `outbox/<jobId>.pages/` directory: `page-001.jpg`. */
+export function documentPageFileName(n: number): string {
+  return `page-${String(n).padStart(3, '0')}.jpg`;
+}
+
+/** The file name of page `n`'s thumbnail in the same directory: `page-001.thumb.jpg`. */
+export function documentPageThumbFileName(n: number): string {
+  return `page-${String(n).padStart(3, '0')}.thumb.jpg`;
+}
 
 /** Video codecs the M0 browser route accepts (as reported by ffprobe codec_name). */
 export const SUPPORTED_VIDEO_CODECS = ['h264'] as const;
@@ -50,6 +92,10 @@ export const MEDIA_ERROR_CODES = [
   'empty_file',
   'inspection_timeout',
   'inspection_failed',
+  'document_encrypted',
+  'document_too_many_pages',
+  'document_render_failed',
+  'document_too_large_for_quota',
 ] as const;
 export const MediaErrorCodeSchema = z.enum(MEDIA_ERROR_CODES);
 export type MediaErrorCode = z.infer<typeof MediaErrorCodeSchema>;
@@ -76,6 +122,14 @@ export const MEDIA_ERROR_MESSAGES: { readonly [K in MediaErrorCode]: string } = 
   inspection_timeout: 'The file took too long to inspect and was rejected.',
   inspection_failed:
     'The file could not be inspected. Try again; if it keeps failing, re-export the file.',
+  document_encrypted:
+    'This PDF is protected with a password. Save it without a password and upload it again.',
+  // The limit can be configured, so the count and the limit go in errorDetail.
+  document_too_many_pages: 'This PDF has too many pages. Split it into shorter documents.',
+  document_render_failed:
+    'A page of this PDF could not be converted. Export the PDF again and upload it.',
+  document_too_large_for_quota:
+    'The pages of this PDF would take the organisation over its storage limit. Delete unused media first.',
 });
 
 export const MediaDtoSchema = z
@@ -110,17 +164,27 @@ export const MediaDtoSchema = z
     mimeType: MediaMimeTypeSchema.nullable(),
     bytes: z.number().int().nonnegative().nullable(),
     sha256: Sha256HexSchema.nullable(),
+    /** For a document, the size of page 1's image. */
     width: z.number().int().positive().nullable(),
     height: z.number().int().positive().nullable(),
-    /** Natural duration for video; null for images. */
+    /** Natural duration for video; null for images and documents. */
     durationMs: z.number().int().positive().nullable(),
     codec: z.string().max(40).nullable(),
+    /**
+     * Documents only: how many pages, each served by `GET /api/media/:id/pages/:n`. Set once the
+     * document is ready; null while it is processing, when it failed, and for every other kind.
+     */
+    pageCount: DocumentPageNumberSchema.nullable(),
     errorCode: MediaErrorCodeSchema.nullable(),
     errorDetail: z.string().max(500).nullable(),
     createdAt: UtcTimestampSchema,
     updatedAt: UtcTimestampSchema,
   })
-  .strict();
+  .strict()
+  .refine((m) => (m.kind === 'document' && m.status === 'ready') === (m.pageCount !== null), {
+    path: ['pageCount'],
+    message: 'pageCount is set for a ready document and for nothing else',
+  });
 export type MediaDto = z.infer<typeof MediaDtoSchema>;
 
 export const MediaListResponseSchema = z
@@ -202,6 +266,24 @@ export const MediaUsageResponseSchema = z
   .strict();
 export type MediaUsageResponse = z.infer<typeof MediaUsageResponseSchema>;
 
+/**
+ * `GET /api/media/:id/pages/:n`: page `n` of a ready document, as a JPEG image, served as the
+ * thumbnail route serves one. `GET /api/media/:id/pages/:n/thumbnail` serves its thumbnail, for
+ * the page strip; both take these parameters. `n` runs from 1 to the document's `pageCount`; a page past it, the
+ * id of anything but a document, and a page row's own id answer 404.
+ */
+export const MediaPageParamsSchema = z
+  .object({
+    id: IdParamSchema.shape.id,
+    n: z
+      .string()
+      .regex(/^[1-9][0-9]{0,2}$/, 'a page number without leading zeros')
+      .transform(Number)
+      .pipe(DocumentPageNumberSchema),
+  })
+  .strict();
+export type MediaPageParams = z.infer<typeof MediaPageParamsSchema>;
+
 /** Multipart field name that carries the file in `POST /api/media`. */
 export const MEDIA_UPLOAD_FIELD = 'file';
 
@@ -220,6 +302,7 @@ export const MediaJobSpecSchema = z
         maxVideoWidthPx: z.number().int().positive(),
         maxVideoHeightPx: z.number().int().positive(),
         maxVideoDurationMs: z.number().int().positive(),
+        maxDocumentPages: z.number().int().positive().max(ABSOLUTE.maxDocumentPages),
         timeoutMs: z.number().int().positive(),
       })
       .strict(),
@@ -227,19 +310,93 @@ export const MediaJobSpecSchema = z
   .strict();
 export type MediaJobSpec = z.infer<typeof MediaJobSpecSchema>;
 
-const MediaJobAcceptedSchema = z
+/**
+ * An accepted image or video. Its kind and type are those a manifest carries; a document has its
+ * own verdict below.
+ */
+const MediaJobAcceptedFileSchema = z
   .object({
     schemaVersion: z.literal(1),
     jobId: UuidSchema,
     outcome: z.literal('accepted'),
-    kind: MediaKindSchema,
-    mimeType: MediaMimeTypeSchema,
+    kind: ManifestAssetKindSchema,
+    mimeType: ManifestMediaTypeSchema,
     width: z.number().int().positive().max(100_000),
     height: z.number().int().positive().max(100_000),
     durationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs).nullable(),
     codec: z.string().max(40).nullable(),
   })
   .strict();
+
+const pageSideSchema = z.number().int().min(DOCUMENT_PAGE.minSidePx).max(DOCUMENT_PAGE.longSidePx);
+
+/** One page image and its thumbnail, as the worker wrote them into `outbox/<jobId>.pages/`. */
+export const MediaJobPageSchema = z
+  .object({
+    fileName: z.string().regex(/^page-[0-9]{3}\.jpg$/),
+    width: pageSideSchema,
+    height: pageSideSchema,
+    bytes: z.number().int().positive().max(DOCUMENT_PAGE.maxBytes),
+    thumbFileName: z.string().regex(/^page-[0-9]{3}\.thumb\.jpg$/),
+    thumbBytes: z.number().int().positive().max(DOCUMENT_PAGE.maxThumbBytes),
+  })
+  .strict()
+  .refine((p) => Math.max(p.width, p.height) === DOCUMENT_PAGE.longSidePx, {
+    message: `a page's longer side is ${DOCUMENT_PAGE.longSidePx} px`,
+  });
+export type MediaJobPage = z.infer<typeof MediaJobPageSchema>;
+
+/**
+ * An accepted document: its page count and each page in order, page `n` in the file
+ * `documentPageFileName(n)` with its thumbnail in `documentPageThumbFileName(n)`, and page 1's
+ * size as the document's. The document's own thumbnail is page 1's, written as for an image to
+ * `outbox/<jobId>.thumb.jpg`. The API still opens and checks every page and thumbnail file itself
+ * (CMS-17 section 4.2).
+ */
+const MediaJobAcceptedDocumentSchema = z
+  .object({
+    schemaVersion: z.literal(1),
+    jobId: UuidSchema,
+    outcome: z.literal('accepted'),
+    kind: z.literal('document'),
+    mimeType: z.literal('application/pdf'),
+    width: pageSideSchema,
+    height: pageSideSchema,
+    pageCount: DocumentPageNumberSchema,
+    pages: z.array(MediaJobPageSchema).min(1).max(ABSOLUTE.maxDocumentPages),
+  })
+  .strict()
+  .superRefine((d, ctx) => {
+    if (d.pages.length !== d.pageCount) {
+      ctx.addIssue({ code: 'custom', path: ['pages'], message: 'one entry per page' });
+      return;
+    }
+    d.pages.forEach((page, index) => {
+      if (page.fileName !== documentPageFileName(index + 1)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pages', index, 'fileName'],
+          message: `page ${index + 1} is ${documentPageFileName(index + 1)}`,
+        });
+      }
+      if (page.thumbFileName !== documentPageThumbFileName(index + 1)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['pages', index, 'thumbFileName'],
+          message: `page ${index + 1}'s thumbnail is ${documentPageThumbFileName(index + 1)}`,
+        });
+      }
+    });
+    const first = d.pages[0];
+    if (first !== undefined && (first.width !== d.width || first.height !== d.height)) {
+      ctx.addIssue({ code: 'custom', path: ['width'], message: "the document's size is page 1's" });
+    }
+  });
+
+const MediaJobAcceptedSchema = z.discriminatedUnion('kind', [
+  MediaJobAcceptedFileSchema,
+  MediaJobAcceptedDocumentSchema,
+]);
 
 const MediaJobRejectedSchema = z
   .object({

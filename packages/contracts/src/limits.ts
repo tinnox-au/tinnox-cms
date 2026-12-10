@@ -36,6 +36,8 @@ export const LimitsSchema = z
      */
     playRecordRetentionDays: positiveInt.min(9).max(366),
     mediaInspectionTimeoutMs: positiveInt,
+    /** Pages of one PDF document (CMS-17 decision C); a longer PDF fails `document_too_many_pages`. */
+    maxDocumentPages: positiveInt,
   })
   .strict()
   .refine((l) => l.minImageItemDurationMs <= l.maxImageItemDurationMs, {
@@ -73,6 +75,7 @@ export const DEFAULT_LIMITS: Limits = Object.freeze({
   heartbeatLogRetentionHours: 24,
   playRecordRetentionDays: 93,
   mediaInspectionTimeoutMs: 30_000,
+  maxDocumentPages: 50,
 });
 
 /** Environment variable name for each limit. */
@@ -99,6 +102,7 @@ export const LIMIT_ENV_VARS: { readonly [K in keyof Limits]: string } = Object.f
   heartbeatLogRetentionHours: 'LIMIT_HEARTBEAT_LOG_RETENTION_HOURS',
   playRecordRetentionDays: 'LIMIT_PLAY_RECORD_RETENTION_DAYS',
   mediaInspectionTimeoutMs: 'LIMIT_MEDIA_INSPECTION_TIMEOUT_MS',
+  maxDocumentPages: 'LIMIT_MAX_DOCUMENT_PAGES',
 });
 
 /**
@@ -109,6 +113,11 @@ export const ABSOLUTE = Object.freeze({
   minCanvasSidePx: 16,
   maxCanvasSidePx: 16_384,
   maxPlaylistItems: 500,
+  /**
+   * Pages of one document. The browser route shows at most 200 items per publication, so a
+   * longer document could never be published there.
+   */
+  maxDocumentPages: 200,
   /** Weekly events in one schedule. Twin of the schedule_event position CHECK (0009). */
   maxScheduleEvents: 50,
   /** Zones in one layout. Twin of the layout_zone position CHECK (0011). The ceiling of manifest v5, frozen with player 0.5.0. */
@@ -173,6 +182,9 @@ export function limitsFromEnv(env: Readonly<Record<string, string | undefined>>)
     parsed.data.maxVideoDurationMs > ABSOLUTE.maxItemDurationMs
   ) {
     throw new Error(`Duration limits must not exceed ${ABSOLUTE.maxItemDurationMs} ms`);
+  }
+  if (parsed.data.maxDocumentPages > ABSOLUTE.maxDocumentPages) {
+    throw new Error(`LIMIT_MAX_DOCUMENT_PAGES must not exceed ${ABSOLUTE.maxDocumentPages}`);
   }
   if (parsed.data.maxUploadBytes > ABSOLUTE.maxAssetBytes) {
     throw new Error(`LIMIT_MAX_UPLOAD_BYTES must not exceed ${ABSOLUTE.maxAssetBytes}`);

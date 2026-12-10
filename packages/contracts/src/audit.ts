@@ -401,6 +401,8 @@ export interface AuditEventShapes {
           readonly height: number | null;
           readonly durationMs: number | null;
           readonly codec: string | null;
+          /** Documents only: how many pages were stored with it. A number, never content. */
+          readonly pageCount?: number;
         }
       | { readonly errorCode: MediaErrorCode };
   };
@@ -413,7 +415,11 @@ export interface AuditEventShapes {
     readonly actorType: 'operator';
     readonly objectType: 'media';
     /** True when a publication still needs the file, so its bytes stay in storage. */
-    readonly detail: { readonly bytesRetainedForPublications: boolean };
+    readonly detail: {
+      readonly bytesRetainedForPublications: boolean;
+      /** Documents only: how many pages were deleted with it, in the same change. */
+      readonly pageCount?: number;
+    };
   };
   'tag.create': {
     readonly actorType: 'operator';

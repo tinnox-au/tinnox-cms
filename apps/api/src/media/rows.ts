@@ -85,6 +85,8 @@ export function toMediaDto(row: MediaRow): MediaDto {
     height: row.height,
     durationMs: row.duration_ms,
     codec: row.codec,
+    // shortcut: no page_count column until CMS-17 step 3; read it there, before any document row exists.
+    pageCount: null,
     errorCode:
       row.status !== 'failed' ? null : errorCode.success ? errorCode.data : 'inspection_failed',
     errorDetail: row.status === 'failed' ? row.error_detail : null,

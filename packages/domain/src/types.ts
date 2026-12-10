@@ -4,6 +4,8 @@ import type {
   CapabilityProfile,
   DeliveryRouteId,
   FitMode,
+  ManifestAssetKind,
+  ManifestMediaType,
   MediaKind,
   MediaMimeType,
   MediaStatus,
@@ -80,8 +82,8 @@ export interface PublishIssue {
 /** A fully resolved media entry: everything a route needs to judge and deliver it. */
 export interface ResolvedMediaItem {
   readonly assetId: string;
-  readonly kind: MediaKind;
-  readonly mediaType: MediaMimeType;
+  readonly kind: ManifestAssetKind;
+  readonly mediaType: ManifestMediaType;
   readonly codec: string | null;
   readonly bytes: number;
   readonly sha256: string;

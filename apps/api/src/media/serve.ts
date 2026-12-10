@@ -4,7 +4,11 @@
  * has already authorised the request and proved the key belongs to the tenant.
  */
 import { Readable } from 'node:stream';
-import type { MediaMimeType } from '@tinnox/contracts';
+import {
+  ManifestMediaTypeSchema,
+  type ManifestMediaType,
+  type MediaMimeType,
+} from '@tinnox/contracts';
 import type { OrgId } from '@tinnox/db';
 import {
   contentRangeHeader,
@@ -17,10 +21,20 @@ import {
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { HttpError, notFound } from '../errors.ts';
 
+/**
+ * The type of a stored asset as a player may receive it: one of the manifest's frozen types, or
+ * null. A document's PDF is library media only; a player is served its page images, never it.
+ */
+export function playerAssetType(stored: string | null | undefined): ManifestMediaType | null {
+  const parsed = ManifestMediaTypeSchema.safeParse(stored);
+  return parsed.success ? parsed.data : null;
+}
+
 const EXTENSIONS: Readonly<Record<MediaMimeType, string>> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',
   'video/mp4': 'mp4',
+  'application/pdf': 'pdf',
 };
 
 export interface ServeObjectInput {

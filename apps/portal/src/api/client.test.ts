@@ -562,6 +562,7 @@ describe('how an upload ends (UTX-04, D21)', () => {
     height: null,
     durationMs: null,
     codec: null,
+    pageCount: null,
     errorCode: null,
     errorDetail: null,
     createdAt: '2026-11-14T03:00:00.000Z',

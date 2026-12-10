@@ -95,6 +95,7 @@ const FAILED: MediaDto = media(4, 'video', {
   errorDetail: 'The video uses a codec the player cannot play.',
   durationMs: null,
   codec: null,
+  pageCount: null,
 });
 
 const MEDIA_ITEMS: MediaDto[] = [

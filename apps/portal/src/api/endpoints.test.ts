@@ -73,6 +73,7 @@ const media: MediaDto = {
   height: 360,
   durationMs: null,
   codec: null,
+  pageCount: null,
   errorCode: null,
   errorDetail: null,
   createdAt: AT,

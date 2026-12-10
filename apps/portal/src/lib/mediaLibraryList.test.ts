@@ -78,7 +78,12 @@ describe('media library filters', () => {
 
 describe('media library wording', () => {
   it('names the route and its files', () => {
-    expect(LIBRARY_TITLES).toEqual({ all: 'All media', image: 'Images', video: 'Videos' });
+    expect(LIBRARY_TITLES).toEqual({
+      all: 'All media',
+      image: 'Images',
+      video: 'Videos',
+      document: 'Documents',
+    });
     expect(libraryNoun('all')).toBe('file');
     expect(libraryNoun('video', 2)).toBe('videos');
     expect(libraryCountLabel(12, 12, false, 'all')).toBe('12 files');
