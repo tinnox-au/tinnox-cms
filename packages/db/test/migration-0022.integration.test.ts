@@ -22,6 +22,7 @@ import { withOrg, type Pool } from '../src/testing.ts';
 import type { MigrationResult } from '../src/migrate.ts';
 import { MIGRATIONS, atLevel, type LevelDatabase } from './levels.ts';
 import { A, B, manifestOf } from './levels/seed-0004.ts';
+import { A as A5 } from './levels/seed-0005.ts';
 import { A as A7 } from './levels/seed-0007.ts';
 import { PG, appPool, pgViolation, testOrgId } from './support.ts';
 
@@ -365,11 +366,13 @@ describe('a document and its pages, as the runtime role', () => {
   it('refuses a page that is not a ready JPEG image, has something of its own, or is half a page', async () => {
     const doc = await newDocument();
     const page = { document_id: doc.id, page_number: 5, is_page: true };
+    const self = randomUUID();
     for (const [why, row] of [
       ['no page number', { document_id: doc.id, is_page: true }],
       ['no document', { page_number: 5, is_page: true }],
       ['not marked a page', { document_id: doc.id, page_number: 5 }],
       ['marked a page with no document', { is_page: true }],
+      ['its own document', { id: self, document_id: self, page_number: 1, is_page: true }],
       ['page 0', { ...page, page_number: 0 }],
       ['past the absolute limit', { ...page, page_number: MAX_PAGES + 1 }],
       ['a PNG', { ...page, mime_type: 'image/png' }],
@@ -439,6 +442,7 @@ describe('a page is never a playlist item', () => {
       durationMs: 0,
     }));
     for (const [why, exceptions] of [
+      ['JSON null', null],
       ['an object', { page: 1, durationMs: 0 }],
       ['a number', 3],
       ['too many entries', tooMany],
@@ -453,6 +457,64 @@ describe('a page is never a playlist item', () => {
     expect(await item({ app_id: A7.clock, page_exceptions: '[]' })).toEqual(
       check('playlist_item_page_exceptions_shape'),
     );
+  });
+});
+
+describe('the same rules on an update', () => {
+  const update = (sql: string, values: unknown[]) =>
+    pgViolation(withOrg(clients().pool, orgA, (tx) => tx.query(sql, values)));
+
+  it('refuses to turn an image that a playlist uses into a page, under the key an item is refused by', async () => {
+    const doc = await newDocument();
+    const image = randomUUID();
+    await withOrg(clients().pool, orgA, (tx) => insertMedia(tx, orgA, { id: image }));
+    expect(await item({ media_id: image })).toBeNull();
+    expect(
+      await update(
+        'UPDATE media SET document_id = $2, page_number = 9, is_page = true WHERE id = $1',
+        [image, doc.id],
+      ),
+    ).toEqual({ code: PG.foreignKey, constraint: 'playlist_item_media_id_org_id_fkey' });
+  });
+
+  it('refuses a ready document losing its page count, and a page that fails or moves into a folder', async () => {
+    const doc = await newDocument();
+    expect(await update('UPDATE media SET page_count = NULL WHERE id = $1', [doc.id])).toEqual(
+      check('media_document_pages'),
+    );
+    expect(
+      await update(
+        "UPDATE media SET status = 'failed', error_code = 'inspection_failed' WHERE id = $1",
+        [doc.pages[0]],
+      ),
+    ).toEqual(check('media_page_shape'));
+    expect(
+      await update('UPDATE media SET folder_id = $2 WHERE id = $1', [doc.pages[0], A5.folder]),
+    ).toEqual(check('media_page_shape'));
+  });
+});
+
+// What only the API keeps out (the header of 0022 and step 4). Pinned, so that a later migration
+// that closes either changes this test on purpose, and one that loosens more is seen.
+describe('accepted by the database, kept out by the API', () => {
+  it('a page whose document_id names a page, not a document', async () => {
+    const doc = await newDocument();
+    expect(await media({ document_id: doc.pages[0], page_number: 1, is_page: true })).toBeNull();
+  });
+
+  it('a tag on a page', async () => {
+    const doc = await newDocument();
+    expect(
+      await pgViolation(
+        withOrg(clients().pool, orgA, (tx) =>
+          tx.query('INSERT INTO media_tag (media_id, tag_id, org_id) VALUES ($1, $2, $3)', [
+            doc.pages[0],
+            A5.mediaTag,
+            orgA,
+          ]),
+        ),
+      ),
+    ).toBeNull();
   });
 });
 

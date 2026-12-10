@@ -256,7 +256,7 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'NULL means no name was given: the original file name is shown.',
   ),
   'public.media.media_page_shape': total(
-    "CHECK ((((document_id IS NULL) = (page_number IS NULL)) AND (is_page = (document_id IS NOT NULL)) AND ((page_number IS NULL) OR ((page_number >= 1) AND (page_number <= 200))) AND ((document_id IS NULL) OR ((kind = 'image'::text) AND (mime_type IS NOT NULL) AND (mime_type = 'image/jpeg'::text) AND (status = 'ready'::text) AND (num_nonnulls(folder_id, default_duration_ms, available_from, available_until, name, description) = 0)))))",
+    "CHECK ((((document_id IS NULL) = (page_number IS NULL)) AND (is_page = (document_id IS NOT NULL)) AND ((page_number IS NULL) OR ((page_number >= 1) AND (page_number <= 200))) AND ((document_id IS NULL) OR ((document_id <> id) AND (kind = 'image'::text) AND (mime_type IS NOT NULL) AND (mime_type = 'image/jpeg'::text) AND (status = 'ready'::text) AND (num_nonnulls(folder_id, default_duration_ms, available_from, available_until, name, description) = 0)))))",
     [
       'available_from',
       'available_until',
@@ -268,7 +268,7 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
       'name',
       'page_number',
     ],
-    'Every nullable column is read through an IS NULL test or num_nonnulls(), never NULL, except page_number behind its IS NULL test and mime_type after mime_type IS NOT NULL in the same AND, which is false for a missing type; kind, status and is_page are NOT NULL. So a page with no type is refused.',
+    'Every nullable column is read through an IS NULL test or num_nonnulls(), never NULL, except page_number behind its IS NULL test, document_id compared with id (NOT NULL) only after its IS NULL test, and mime_type after mime_type IS NOT NULL in the same AND, which is false for a missing type; kind, status and is_page are NOT NULL. So a page with no type is refused.',
   ),
   'public.media.media_ready_is_complete': total(
     "CHECK (((status <> 'ready'::text) OR ((mime_type IS NOT NULL) AND (bytes IS NOT NULL) AND (bytes > 0) AND (sha256 IS NOT NULL) AND (width IS NOT NULL) AND (height IS NOT NULL) AND (storage_key IS NOT NULL) AND (error_code IS NULL) AND ((kind <> 'video'::text) OR ((duration_ms IS NOT NULL) AND (codec IS NOT NULL))))))",
@@ -408,7 +408,7 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'num_nonnulls() is never NULL.',
   ),
   'public.playlist_item.playlist_item_page_exceptions_shape': total(
-    "CHECK (\nCASE\n    WHEN (page_exceptions IS NULL) THEN true\n    WHEN (app_id IS NOT NULL) THEN false\n    WHEN (jsonb_typeof(page_exceptions) <> 'array'::text) THEN false\n    ELSE ((jsonb_array_length(page_exceptions) <= 200) AND (pg_column_size(page_exceptions) <= 32768))\nEND)",
+    "CHECK (\nCASE\n    WHEN (page_exceptions IS NULL) THEN true\n    WHEN (app_id IS NOT NULL) THEN false\n    WHEN (jsonb_typeof(page_exceptions) <> 'array'::text) THEN false\n    ELSE ((jsonb_array_length(page_exceptions) <= 200) AND (octet_length((page_exceptions)::text) <= 32768))\nEND)",
     ['app_id', 'page_exceptions'],
     'Every branch is reached only for a page_exceptions that is not NULL, where each function returns a value, and app_id is read only through IS NOT NULL. Absent exceptions pass on purpose: only a document item has them, which the API decides by the kind of its media.',
   ),

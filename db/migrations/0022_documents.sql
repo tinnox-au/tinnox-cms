@@ -5,8 +5,10 @@
 --   1. media: a document is a row of kind 'document' and type application/pdf, with page_count
 --      once it is ready. Each page is a row of kind 'image', a JPEG, pointing at its document by
 --      document_id and page_number, inserted already ready with the document's verdict (3.2).
---      A page carries no folder, tags, window, name, description or default duration of its own:
---      those are read from its document. A page belongs to its document's organisation (the
+--      A page carries no folder, window, name, description or default duration of its own (the
+--      CHECK below), and no tags, which media_tag cannot tell apart and the API keeps off pages
+--      (step 4: the tag routes answer 404 for a page id): all are read from its document. A page
+--      belongs to its document's organisation (the
 --      composite foreign key) and goes when its document row goes (ON DELETE CASCADE): a
 --      document is soft-deleted with its pages in one change, and the hard delete of a document
 --      that no publication needs removes its pages with it. A document whose page is still in a
@@ -31,8 +33,10 @@
 --     against 24 hours, not the configured image limits).
 --   - Nothing in the database says that document_id names a row of kind 'document' rather than
 --     an image or another page: that would need the kind in the key, a column on every page row
---     for it. The API inserts page rows only with the verdict of the document it has just read,
---     in the same statement; media_page_shape and media_document_pages hold the rest.
+--     for it. media_page_shape refuses a page of itself; the API inserts page rows only with the
+--     verdict of the document it has just read, and step 4 pins that with a test that the insert
+--     reads the document row with kind = 'document'. page_number <= page_count and "as many
+--     page rows as page_count" are rules across rows, also the API's (step 4).
 --   - page_exceptions is not tied to the kind of the media it is stored with, for the same
 --     reason: the API writes it for a document item only, as it writes duration_ms by kind today
 --     (0001: "Enforced by the domain rules").
@@ -49,9 +53,10 @@
 -- Locks: ACCESS EXCLUSIVE on media and on playlist_item until commit (ADD COLUMN, DROP and ADD
 -- CONSTRAINT). No table is rewritten: the new columns are nullable with no default, or NOT NULL
 -- with the constant default false, which PostgreSQL stores in the catalogue. media is read once
--- per new CHECK and once to build each of its two unique indexes; playlist_item once per new
--- CHECK and once to validate its replaced foreign key against media's new index. Both grow with the
--- library and the playlists (thousands of rows per organisation at most), and every existing
+-- per ALTER TABLE statement that adds CHECKs (all of one statement's CHECKs are validated in one
+-- pass), once to build each of its two unique indexes and once to validate media_document_fk,
+-- which finds no document_id to look up; playlist_item once for its CHECKs and once to validate
+-- its replaced foreign key against media's new index. Both grow with the library and the playlists (thousands of rows per organisation at most), and every existing
 -- row passes: no row has a document_id, a page_count or page_exceptions. An API from before 0022
 -- never names the new columns, so migrate, then start the new API; run it while the API is idle.
 
@@ -85,14 +90,16 @@ ALTER TABLE public.media
     AND (page_count IS NULL OR page_count BETWEEN 1 AND 200)
   ),
   -- A page has both document_id and page_number, from 1 to ABSOLUTE.maxDocumentPages, is_page
-  -- says so, and it is a ready JPEG image with nothing of its own a library row has.
+  -- says so, it is not its own document, and it is a ready JPEG image with nothing of its own a
+  -- library row has (tags apart: see the header).
   ADD CONSTRAINT media_page_shape CHECK (
     (document_id IS NULL) = (page_number IS NULL)
     AND is_page = (document_id IS NOT NULL)
     AND (page_number IS NULL OR page_number BETWEEN 1 AND 200)
     AND (
       document_id IS NULL OR (
-        kind = 'image' AND mime_type IS NOT NULL AND mime_type = 'image/jpeg' AND status = 'ready'
+        document_id <> id
+        AND kind = 'image' AND mime_type IS NOT NULL AND mime_type = 'image/jpeg' AND status = 'ready'
         AND num_nonnulls(folder_id, default_duration_ms, available_from, available_until, name,
                          description) = 0
       )
@@ -124,12 +131,14 @@ ALTER TABLE public.playlist_item
   ADD CONSTRAINT playlist_item_media_id_org_id_fkey FOREIGN KEY (media_id, org_id, media_is_page)
     REFERENCES public.media (id, org_id, is_page),
   -- An array of at most ABSOLUTE.maxDocumentPages entries, each a small object, never on an app
-  -- item. CASE, not AND: jsonb_array_length raises an error on anything but an array.
+  -- item. CASE, not AND: jsonb_array_length raises an error on anything but an array. The size
+  -- is of the value's text, which no storage form changes (the widest the contract takes is
+  -- about 7 KB).
   ADD CONSTRAINT playlist_item_page_exceptions_shape CHECK (
     CASE
       WHEN page_exceptions IS NULL THEN true
       WHEN app_id IS NOT NULL THEN false
       WHEN jsonb_typeof(page_exceptions) <> 'array' THEN false
-      ELSE jsonb_array_length(page_exceptions) <= 200 AND pg_column_size(page_exceptions) <= 32768
+      ELSE jsonb_array_length(page_exceptions) <= 200 AND octet_length(page_exceptions::text) <= 32768
     END
   );
