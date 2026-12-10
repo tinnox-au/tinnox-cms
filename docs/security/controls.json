@@ -2279,7 +2279,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-29, from group D)",
       "acceptedOn": "2026-11-29",
-      "source": "apps/media-worker/scripts/direct-check.mjs:155",
+      "source": "apps/media-worker/scripts/direct-check.mjs:157",
       "controls": [
         "B8"
       ],
