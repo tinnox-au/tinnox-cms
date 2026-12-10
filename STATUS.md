@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 80
+next_id: 81
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -65,6 +65,7 @@ None.
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-80 | 10 Dec | Michael's acceptance of residuals RES-122 (purge) and RES-123 (false play history) recorded in the residual register and threat model | #150 |
 | CMS-71 | 10 Dec | E-mail not a required sign-in attribute (DEC-44): trial run, test pool recreated, verify passes | #142 |
 | CMS-73 | 9 Dec | Supervisor on Node 24.23 on bench Pi 8 Dec, pi-checks 52/52 (pgrep fix PR 130); DEC-41 | #124 |
 | CMS-68 | 9 Dec | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | #133 |
@@ -454,3 +455,6 @@ from: CMS-16
 
 ### CMS-79
 from: CMS-68
+
+### CMS-80
+from: CMS-16
