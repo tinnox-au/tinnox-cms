@@ -186,6 +186,7 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 - 10 Dec: 10 Dec: Fable reviewed PR 141 (merge after 2 fixes) and section 5. Section 5 and DEC-43 E revised in PR 149 (no writable dir, Landlock ABI 1 + seccomp, self-test, documents off until checked, child encodes pages). Step 2 builds from it.
 - 10 Dec: 10 Dec: steps 1, 3 (migration 0022, #154) and 6 merged. Step 2 (confined worker) in draft #155, Fable build, Opus review and CI pending. Steps 4, 5, 7 next.
 - 10 Dec: Step 2 (#155) merged; Michael accepted its six choices (wider seccomp filter, unopenable PDF = corrupt, crashed child fails its job only, pages folder 0777, Liberation + WenQuanYi fonts, MEDIA_JOB_MAX_TIMEOUT_MS 120 s). Self-test on test still to read after the next release.
+- 10 Dec: Step 4 (API) in PR 158: pages checked and stored with the verdict, page routes, pages out of the library, delete/usage with pages; Fable review: no Critical/High/Medium, Lows fixed or justified. Four choices for Michael in the PR. Not merged.
 
 ### CMS-18
 from: CMS-3
