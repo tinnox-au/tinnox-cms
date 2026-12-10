@@ -82,7 +82,6 @@ export const PRIMARY_NAV: readonly NavItem[] = [
         label: 'Documents',
         to: '/media/documents',
         icon: FileText,
-        planned: true,
       },
       {
         kind: 'link',

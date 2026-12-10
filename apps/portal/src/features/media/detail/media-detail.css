@@ -467,3 +467,64 @@
   font-size: 13px;
   line-height: 18px;
 }
+
+/* ---------- A document's pages (CMS-17): a scrolling row under the preview ---------- */
+
+.tx-media-detail-pages {
+  display: flex;
+  gap: var(--s-2);
+  margin: 0;
+  padding: var(--s-1) 0 var(--s-2);
+  list-style: none;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+
+.tx-media-detail-pages > li {
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.tx-media-detail-pages__page {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 64px;
+  block-size: 64px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  cursor: pointer;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.tx-media-detail-pages__page img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.tx-media-detail-pages__page[aria-current='page'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.tx-media-detail-pages__page:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tx-media-detail-pages__number {
+  position: absolute;
+  inset-block-end: 2px;
+  inset-inline-end: 2px;
+  padding: 0 4px;
+  border-radius: var(--r-xs);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 16px;
+}

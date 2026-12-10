@@ -733,3 +733,65 @@
   background: var(--neutral-bg);
   color: var(--link);
 }
+
+/* ---------- The Pages panel of a document item (CMS-17) ---------- */
+
+.tx-playlist-editor-pages {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tx-playlist-editor-pages__row {
+  display: grid;
+  grid-template-columns: 56px minmax(56px, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding-block: var(--s-2);
+  border-block-end: 1px solid var(--line);
+}
+
+.tx-playlist-editor-pages__thumb {
+  inline-size: 56px;
+  block-size: 56px;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  object-fit: contain;
+}
+
+.tx-playlist-editor-pages__number {
+  color: var(--ink-2);
+}
+
+.tx-playlist-editor-pages__time {
+  margin: 0;
+}
+
+/* Under 560 px the dialog is a sheet: the time and the skip box go under the page. */
+@media (max-width: 559px) {
+  .tx-playlist-editor-pages__row {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+}
+
+/* A document item: its pages and their total, and the button that opens them. */
+.tx-playlist-editor-tile__pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-2);
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Under the sequence's totals when it holds a document: what the screens count. */
+.tx-playlist-editor-sequence__expanded {
+  margin: 0 var(--s-4) var(--s-2);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 18px;
+}

@@ -394,6 +394,8 @@ export const DIALOG_WITHOUT_WRITE_STATES: Readonly<Record<string, string>> = {
   'discard playlist changes dialog after a stale save': 'A question, no write.',
   'leave without saving dialog': 'A question, no write.',
   'leave while uploading dialog': 'A question, no write.',
+  'pages of a document item':
+    "It changes the editor's draft only; the playlist is saved, in its states, by the editor.",
   'screen picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'playlist picker dialog': 'A picker: it reads, and the page sends what is chosen.',
   'schedule picker dialog': 'A picker: it reads, and the page sends what is chosen.',

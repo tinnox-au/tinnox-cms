@@ -13,6 +13,7 @@ import {
   durationRuleText,
   durationStepperBounds,
   edgeScrollSpeed,
+  expandedCountLabel,
   keptAnnouncement,
   loopLengthLabel,
   sequenceCountLabel,
@@ -320,6 +321,14 @@ export function SequenceCard({
           </p>
         }
       />
+      {expandedCountLabel(draft, limits) !== null && (
+        <p
+          className="tx-playlist-editor-sequence__expanded"
+          data-testid="playlist-editor-expanded-count"
+        >
+          {expandedCountLabel(draft, limits)}
+        </p>
+      )}
 
       {errors.form !== null && (
         <Banner tone="danger" className="tx-playlist-editor-sequence__error">
@@ -383,6 +392,7 @@ export function SequenceCard({
                   count={items.length}
                   error={errors.items[item.key]}
                   bounds={bounds}
+                  limits={limits}
                   dropBefore={shownSlot === index}
                   dropAfter={shownSlot === items.length && index === items.length - 1}
                   dragging={draggingKey === item.key}

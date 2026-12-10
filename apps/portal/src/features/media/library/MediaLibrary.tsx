@@ -432,7 +432,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
             title={`No ${libraryNoun(kind, 2)} yet`}
             action={addButton('md')}
           >
-            {guidanceText(MEDIA_KIND_EMPTY[kind === 'video' ? 'video' : 'image'], canWrite)}
+            {guidanceText(MEDIA_KIND_EMPTY[kind === 'all' ? 'image' : kind], canWrite)}
           </EmptyState>
         );
       case 'folder_missing':
@@ -825,6 +825,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
         queue={queue}
         listed={listed}
         maxUploadBytes={limits.maxUploadBytes}
+        maxDocumentPages={limits.maxDocumentPages}
         dragging={dragging}
       />
       <AddToPlaylist

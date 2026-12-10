@@ -7,6 +7,7 @@
  * the place that shows it (lint: no-restricted-syntax, "words that depend on the role").
  * Pure, no DOM.
  */
+import type { MediaKind } from '@tinnox/contracts';
 
 /** One text, worded for the role that can act and for the one that cannot. */
 export interface Guided {
@@ -81,7 +82,7 @@ export const APPS_EMPTY: Guided = {
 export const MEDIA_EMPTY: Guided = {
   fact: '',
   action:
-    'Upload an image or a video to start building a playlist. You can also drop files anywhere on this page.',
+    'Upload an image, a video or a PDF to start building a playlist. You can also drop files anywhere on this page.',
   otherwise: 'An editor adds media.',
 };
 
@@ -97,7 +98,12 @@ export const MEDIA_KIND_EMPTY = {
     action: 'Upload a JPEG or PNG image and it appears here once the server has checked it.',
     otherwise: 'An editor adds media.',
   },
-} as const satisfies Record<'video' | 'image', Guided>;
+  document: {
+    fact: '',
+    action: 'Upload a PDF and it appears here once the server has turned each page into an image.',
+    otherwise: 'An editor adds media.',
+  },
+} as const satisfies Record<MediaKind, Guided>;
 
 /** The Tags page with no tag of a scope. */
 export const TAGS_EMPTY = {

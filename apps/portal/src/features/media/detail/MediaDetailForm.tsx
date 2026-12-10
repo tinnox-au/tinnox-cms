@@ -286,6 +286,17 @@ export function MediaDetailForm({
                 />
               )}
             </Field>
+          ) : media.kind === 'document' ? (
+            <div
+              className="tx-field tx-media-detail-static"
+              data-testid="media-detail-duration-document"
+            >
+              <span className="tx-field__label">Time per page</span>
+              <p className="tx-media-detail-static__value">
+                Set in each playlist that holds the document: 10 seconds a page unless the playlist
+                changes it, and a page can be given its own time or skipped there.
+              </p>
+            </div>
           ) : (
             <div
               className="tx-field tx-media-detail-static"

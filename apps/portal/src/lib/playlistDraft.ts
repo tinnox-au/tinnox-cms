@@ -1,6 +1,8 @@
 import {
+  documentPagePlan,
   PlaylistInputSchema,
   type AppDto,
+  type DocumentPageException,
   type FitMode,
   type Limits,
   type MediaDto,
@@ -22,6 +24,23 @@ export interface DraftMediaItem {
   readonly fit: FitMode | null;
 }
 
+/**
+ * A PDF document (CMS-17 section 6): every page in order, each for the time per page or its own
+ * time, a skipped page (time 0) left out. Always fitted whole by default (`contain`): a portrait
+ * page on a landscape screen keeps its margins. There is no "screen default" fit.
+ */
+export interface DraftDocumentItem {
+  readonly source: 'document';
+  readonly key: string;
+  /** The document's media record. */
+  readonly media: MediaDto;
+  /** Seconds per page as typed. */
+  readonly durationText: string;
+  readonly fit: FitMode;
+  /** The pages played other than at the time per page, in page order (milliseconds, 0 skips). */
+  readonly pageExceptions: readonly DocumentPageException[];
+}
+
 /** A built-in app: shown for its duration (the image rule), never fitted. */
 export interface DraftAppItem {
   readonly source: 'app';
@@ -30,7 +49,7 @@ export interface DraftAppItem {
   readonly durationText: string;
 }
 
-export type DraftItem = DraftMediaItem | DraftAppItem;
+export type DraftItem = DraftMediaItem | DraftDocumentItem | DraftAppItem;
 
 /** The id of the media item or app an item shows. */
 export function itemRefId(item: DraftItem): string {
@@ -53,8 +72,16 @@ export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
   return {
     name: playlist.name,
     items: ordered.map((item): DraftItem => {
-      // shortcut: the API stores no document item until CMS-17 step 5; the editor's own is step 6.
-      if ('documentId' in item) throw new Error('The editor cannot show a document item yet.');
+      if ('documentId' in item) {
+        return {
+          source: 'document',
+          key: item.id,
+          media: item.media,
+          durationText: durationFieldText(item.pageDurationMs),
+          fit: item.fit,
+          pageExceptions: item.pageExceptions,
+        };
+      }
       return 'appId' in item
         ? {
             source: 'app',
@@ -79,13 +106,23 @@ export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
 }
 
 export function appendMedia(draft: PlaylistDraft, media: MediaDto, key: string): PlaylistDraft {
-  const item: DraftItem = {
-    source: 'media',
-    key,
-    media,
-    durationText: media.kind === 'image' ? DEFAULT_IMAGE_SECONDS : '',
-    fit: null,
-  };
+  const item: DraftItem =
+    media.kind === 'document'
+      ? {
+          source: 'document',
+          key,
+          media,
+          durationText: DEFAULT_IMAGE_SECONDS,
+          fit: 'contain',
+          pageExceptions: [],
+        }
+      : {
+          source: 'media',
+          key,
+          media,
+          durationText: media.kind === 'image' ? DEFAULT_IMAGE_SECONDS : '',
+          fit: null,
+        };
   return { ...draft, items: [...draft.items, item] };
 }
 
@@ -112,10 +149,14 @@ export function removeItem(draft: PlaylistDraft, key: string): PlaylistDraft {
   return { ...draft, items: draft.items.filter((item) => item.key !== key) };
 }
 
-/** A change to one item; an app has no fit, so `fit` is ignored for it. */
+/**
+ * A change to one item; an app has no fit, so `fit` is ignored for it, and a document has no
+ * "screen default", so a null fit is ignored for one. `pageExceptions` is for a document only.
+ */
 export interface ItemChange {
   readonly durationText?: string;
   readonly fit?: FitMode | null;
+  readonly pageExceptions?: readonly DocumentPageException[];
 }
 
 export function updateItem(draft: PlaylistDraft, key: string, change: ItemChange): PlaylistDraft {
@@ -127,6 +168,14 @@ export function updateItem(draft: PlaylistDraft, key: string, change: ItemChange
         return change.durationText === undefined
           ? item
           : { ...item, durationText: change.durationText };
+      }
+      if (item.source === 'document') {
+        return {
+          ...item,
+          durationText: change.durationText ?? item.durationText,
+          fit: change.fit ?? item.fit,
+          pageExceptions: change.pageExceptions ?? item.pageExceptions,
+        };
       }
       return {
         ...item,
@@ -144,7 +193,19 @@ export function draftSignature(draft: PlaylistDraft): string {
     draft.items.map((item) =>
       item.source === 'app'
         ? ['app', item.app.id, item.durationText.trim()]
-        : [item.media.id, item.media.kind === 'image' ? item.durationText.trim() : null, item.fit],
+        : item.source === 'document'
+          ? [
+              'document',
+              item.media.id,
+              item.durationText.trim(),
+              item.fit,
+              item.pageExceptions.map((e) => [e.page, e.durationMs]),
+            ]
+          : [
+              item.media.id,
+              item.media.kind === 'image' ? item.durationText.trim() : null,
+              item.fit,
+            ],
     ),
   ]);
 }
@@ -189,6 +250,20 @@ export function validateDraft(draft: PlaylistDraft, limits: DraftLimits): DraftR
       itemErrors[item.key] = duration.message;
       continue;
     }
+    if (item.source === 'document') {
+      const problem = documentItemProblem(item, duration.ms);
+      if (problem !== null) {
+        itemErrors[item.key] = problem;
+        continue;
+      }
+      items.push({
+        documentId: item.media.id,
+        pageDurationMs: duration.ms,
+        fit: item.fit,
+        pageExceptions: [...item.pageExceptions],
+      });
+      continue;
+    }
     items.push(
       item.source === 'app'
         ? { appId: item.app.id, durationMs: duration.ms }
@@ -210,6 +285,39 @@ export function validateDraft(draft: PlaylistDraft, limits: DraftLimits): DraftR
   return { ok: true, value: parsed.data };
 }
 
+/**
+ * What is wrong with a document item's pages, or null. Its document's page count is needed to
+ * judge the exceptions; a document still converting has none yet, and nothing is judged.
+ */
+export function documentItemProblem(
+  item: DraftDocumentItem,
+  pageDurationMs: number,
+): string | null {
+  if (item.media.pageCount === null) return null;
+  const plan = documentPagePlan(item.media.pageCount, {
+    pageDurationMs,
+    pageExceptions: item.pageExceptions,
+  });
+  if (plan.ok) return null;
+  return plan.reason === 'all_pages_skipped'
+    ? 'Every page is skipped. Play at least one page, or remove the document.'
+    : 'A page set in Pages is past the last page of the document. Open Pages and save them again.';
+}
+
+/** The pages a document item plays with the time per page as typed, or null when unknown. */
+export function documentItemPages(
+  item: DraftDocumentItem,
+  limits: Pick<Limits, 'minImageItemDurationMs' | 'maxImageItemDurationMs'>,
+): readonly { page: number; durationMs: number }[] | null {
+  const duration = parseImageDuration(item.durationText, limits);
+  if (!duration.ok || item.media.pageCount === null) return null;
+  const plan = documentPagePlan(item.media.pageCount, {
+    pageDurationMs: duration.ms,
+    pageExceptions: item.pageExceptions,
+  });
+  return plan.ok ? plan.pages : null;
+}
+
 /** Total time of one pass through the draft, or null when a duration is missing or invalid. */
 export function draftLoopMs(draft: PlaylistDraft, limits: DraftLimits): number | null {
   let total = 0;
@@ -217,6 +325,10 @@ export function draftLoopMs(draft: PlaylistDraft, limits: DraftLimits): number |
     if (item.source === 'media' && item.media.kind === 'video') {
       if (item.media.durationMs === null) return null;
       total += item.media.durationMs;
+    } else if (item.source === 'document') {
+      const pages = documentItemPages(item, limits);
+      if (pages === null) return null;
+      total += pages.reduce((sum, page) => sum + page.durationMs, 0);
     } else {
       const duration = parseImageDuration(item.durationText, limits);
       if (!duration.ok) return null;

@@ -664,7 +664,7 @@ describe('sequence wording', () => {
 
   it('states the duration rule from the configured limits', () => {
     expect(durationRuleText(DEFAULT_LIMITS)).toBe(
-      'Images stay on screen for 1 to 3600 seconds each, and so do apps. Videos play muted for their own length.',
+      'Images stay on screen for 1 to 3600 seconds each, and so do apps and each page of a document. Videos play muted for their own length.',
     );
     expect(durationStepperBounds(DEFAULT_LIMITS)).toEqual({ min: 1, max: 3600 });
     expect(

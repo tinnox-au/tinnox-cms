@@ -62,6 +62,7 @@ const KIND_CHOICES: readonly { readonly value: KindFilter; readonly label: strin
   { value: 'all', label: 'All' },
   { value: 'image', label: 'Images' },
   { value: 'video', label: 'Videos' },
+  { value: 'document', label: 'Documents' },
   { value: 'app', label: 'Apps' },
 ];
 

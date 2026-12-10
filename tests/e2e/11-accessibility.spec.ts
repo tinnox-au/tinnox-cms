@@ -144,7 +144,7 @@ const SCANS = {
   '/media/images': { name: 'media library, images', heading: 'Images' },
   '/media/videos': { name: 'media library, videos', heading: 'Videos' },
   '/media/audio': { name: 'audio (planned)', heading: 'Audio' },
-  '/media/documents': { name: 'documents (planned)', heading: 'Documents' },
+  '/media/documents': { name: 'media library, documents', heading: 'Documents' },
   '/media/web-pages': { name: 'web pages (planned)', heading: 'Web pages' },
   '/media/:id': { name: 'media detail', heading: `ZZ a11y ${runId}.png` },
   '/apps': { name: 'apps', heading: 'Apps' },
@@ -360,6 +360,7 @@ const MEDIA_LISTS = [
   '/media',
   '/media/images',
   '/media/videos',
+  '/media/documents',
 ] as const satisfies readonly PagePath[];
 
 /**
@@ -381,6 +382,7 @@ const GRID_SORT: Partial<Record<(typeof GRID_LISTS)[number], string>> = {
   '/media': 'media-library-sort',
   '/media/images': 'media-library-sort',
   '/media/videos': 'media-library-sort',
+  '/media/documents': 'media-library-sort',
   '/playlists': 'playlists-sort',
 };
 

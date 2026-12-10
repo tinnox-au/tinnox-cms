@@ -85,8 +85,8 @@ export function MediaFailureNote({
 }
 
 /** Ready, Processing or Failed, as a pill with words (never colour alone). */
-export function MediaStatusPill({ media }: { readonly media: Pick<MediaDto, 'status'> }) {
-  const status = presentMediaStatus(media.status);
+export function MediaStatusPill({ media }: { readonly media: Pick<MediaDto, 'status' | 'kind'> }) {
+  const status = presentMediaStatus(media.status, media.kind);
   return (
     <StatusPill
       tone={status.tone}

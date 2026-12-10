@@ -44,7 +44,8 @@ describe('navigation data', () => {
     const planned = sidebarLinks(PERMISSION_KEYS)
       .filter((link) => link.planned === true)
       .map((link) => link.to);
-    expect(planned).toEqual(['/media/audio', '/media/documents', '/media/web-pages']);
+    expect(planned).toEqual(['/media/audio', '/media/web-pages']);
+    // Built by CMS-17 (PDF documents).
     // Built in stage B, slice 3.
     expect(
       sidebarLinks(PERMISSION_KEYS).find((link) => link.to === '/schedules')?.planned,

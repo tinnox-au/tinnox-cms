@@ -14,10 +14,19 @@ function previewRatio(media: Pick<MediaDto, 'width' | 'height'>): number {
   return Math.min(4, Math.max(0.6, media.width / media.height));
 }
 
-function ReadyPreview({ media, name }: { readonly media: MediaDto; readonly name: string }) {
+interface ReadyPreviewProps {
+  readonly media: MediaDto;
+  readonly name: string;
+  /** For a document, the page shown (1 to its page count); ignored otherwise. */
+  readonly page: number;
+}
+
+function ReadyPreview({ media, name, page }: ReadyPreviewProps) {
   const [state, setState] = useState<PreviewState>('loading');
   const [attempt, setAttempt] = useState(0);
-  const src = ROUTES.mediaPreview(media.id);
+  const document = media.kind === 'document';
+  // A document's preview is the image of a page, never the PDF itself.
+  const src = document ? ROUTES.mediaPage(media.id, page) : ROUTES.mediaPreview(media.id);
   const loaded = () => {
     setState('loaded');
   };
@@ -29,6 +38,7 @@ function ReadyPreview({ media, name }: { readonly media: MediaDto; readonly name
       className="tx-media-detail-preview"
       data-state={state}
       data-kind={media.kind}
+      data-page={document ? page : undefined}
       data-testid="media-detail-preview"
       style={cssVars({ '--tx-media-detail-ratio': previewRatio(media) })}
     >
@@ -66,10 +76,10 @@ function ReadyPreview({ media, name }: { readonly media: MediaDto; readonly name
         />
       ) : (
         <img
-          key={attempt}
+          key={`${String(attempt)}:${src}`}
           className="tx-media-detail-preview__media"
           src={src}
-          alt={`Preview of ${name}`}
+          alt={document ? `Page ${String(page)} of ${name}` : `Preview of ${name}`}
           decoding="async"
           draggable={false}
           onLoad={loaded}
@@ -93,11 +103,13 @@ export interface MediaPreviewProps {
  * shows the state. Under it: the status in words.
  */
 export function MediaPreview({ media, name }: MediaPreviewProps) {
-  const status = presentMediaStatus(media.status);
+  const status = presentMediaStatus(media.status, media.kind);
+  const [page, setPage] = useState(1);
+  const pageCount = media.status === 'ready' ? media.pageCount : null;
   return (
     <>
       {media.status === 'ready' ? (
-        <ReadyPreview media={media} name={name} />
+        <ReadyPreview key={page} media={media} name={name} page={page} />
       ) : (
         <div
           className="tx-media-detail-preview tx-media-detail-preview--state"
@@ -115,9 +127,71 @@ export function MediaPreview({ media, name }: MediaPreviewProps) {
         {media.status === 'ready' && media.kind === 'video' && (
           <span>Starts muted. Screens always play video without sound.</span>
         )}
-        {media.status === 'processing' && <span>No preview until the check has finished.</span>}
+        {media.status === 'processing' &&
+          (media.kind === 'document' ? (
+            <span>No preview until every page has been converted.</span>
+          ) : (
+            <span>No preview until the check has finished.</span>
+          ))}
         {media.status === 'failed' && <span>No preview: the file was not accepted.</span>}
       </p>
+      {pageCount !== null && (
+        <DocumentPageStrip
+          mediaId={media.id}
+          name={name}
+          pageCount={pageCount}
+          page={page}
+          onPage={setPage}
+        />
+      )}
     </>
+  );
+}
+
+interface DocumentPageStripProps {
+  readonly mediaId: string;
+  readonly name: string;
+  readonly pageCount: number;
+  readonly page: number;
+  readonly onPage: (page: number) => void;
+}
+
+/**
+ * Every page of a document, as the screens will show it (CMS-17 section 7): a row of page
+ * thumbnails under the preview, never the full pages; choosing one shows that page above. The
+ * thumbnails load as they scroll in.
+ */
+function DocumentPageStrip({ mediaId, name, pageCount, page, onPage }: DocumentPageStripProps) {
+  const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
+  return (
+    <nav aria-label={`Pages of ${name}`} data-testid="media-detail-pages">
+      <ol className="tx-media-detail-pages">
+        {pages.map((n) => (
+          <li key={n}>
+            <button
+              type="button"
+              className="tx-media-detail-pages__page"
+              aria-current={n === page ? 'page' : undefined}
+              aria-label={`Page ${String(n)} of ${String(pageCount)}`}
+              data-testid="media-detail-page"
+              onClick={() => {
+                onPage(n);
+              }}
+            >
+              <img
+                src={ROUTES.mediaPageThumbnail(mediaId, n)}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                draggable={false}
+              />
+              <span className="tx-media-detail-pages__number tx-num" aria-hidden="true">
+                {n}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
   );
 }

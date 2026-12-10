@@ -42,6 +42,9 @@ export interface UseAddToPlaylistOptions {
 /** What the picker says about the time an image gets in the playlist. */
 function durationNote(media: MediaDto): string {
   if (media.kind === 'video') return 'The video plays for its own length.';
+  if (media.kind === 'document') {
+    return 'The document is added at the end with 10 seconds a page; change the time per page in the playlist.';
+  }
   const ms = media.defaultDurationMs ?? STANDARD_IMAGE_DURATION_MS;
   return `The image is added at the end with ${durationFieldText(ms)} seconds on screen.`;
 }

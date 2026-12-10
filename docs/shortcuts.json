@@ -728,16 +728,6 @@
       "acceptedBy": "unowned: staged by the CMS-17 build plan Michael accepted as DEC-43 on 9 December 2026 (docs/portal-v2/stage-c-documents.md section 9, release order: the worker and API go out before the portal accepts PDF); nobody accepted this marker on its own",
       "source": "apps/api/src/routes/playlists.ts:309",
       "removedBy": "CMS-17 steps 3 to 5: the columns, the item rules and the expansion at publish."
-    },
-    {
-      "id": "SH-75",
-      "path": "apps/portal/src/lib/playlistDraft.ts",
-      "hash": "c4055af6fa86",
-      "what": "The playlist editor throws on a document item instead of showing it.",
-      "why": "The API stores no document item (SH-74), so the editor never receives one.",
-      "acceptedBy": "unowned: staged by the CMS-17 build plan Michael accepted as DEC-43 on 9 December 2026 (docs/portal-v2/stage-c-documents.md section 9, release order: the worker and API go out before the portal accepts PDF); nobody accepted this marker on its own",
-      "source": "apps/portal/src/lib/playlistDraft.ts:56",
-      "removedBy": "CMS-17 step 6: the editor's document item (time per page, the Pages panel)."
     }
   ],
   "exclusions": [

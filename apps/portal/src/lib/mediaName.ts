@@ -77,8 +77,12 @@ export function formatClock(ms: number): string | null {
  * ("1920 × 1080 px · 0:12"). Null when nothing is known yet.
  */
 export function mediaDetailsLabel(
-  media: Pick<MediaDto, 'kind' | 'width' | 'height' | 'durationMs'>,
+  media: Pick<MediaDto, 'kind' | 'width' | 'height' | 'durationMs' | 'pageCount'>,
 ): string | null {
+  // A document's size is only its first page's: its page count says more.
+  if (media.kind === 'document') {
+    return media.pageCount === null ? null : countLabel(media.pageCount, 'page');
+  }
   const parts: string[] = [];
   const dimensions = formatDimensions(media.width, media.height);
   if (dimensions !== null) parts.push(dimensions);
@@ -106,8 +110,14 @@ const STATUS_PRESENTATIONS: { readonly [K in MediaStatus]: MediaStatusPresentati
 };
 
 /** The pill of a media item: Ready, Processing or Failed, as M0 words them. */
-export function presentMediaStatus(status: MediaStatus): MediaStatusPresentation {
-  return STATUS_PRESENTATIONS[status];
+/** A document being processed is having its pages made: "Converting" says what waits. */
+const CONVERTING: MediaStatusPresentation = { tone: 'warn', label: 'Converting' };
+
+export function presentMediaStatus(
+  status: MediaStatus,
+  kind: MediaKind = 'image',
+): MediaStatusPresentation {
+  return kind === 'document' && status === 'processing' ? CONVERTING : STATUS_PRESENTATIONS[status];
 }
 
 /** "1 item", "12 items". */
