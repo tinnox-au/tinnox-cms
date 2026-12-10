@@ -3,6 +3,7 @@
 // that was free a moment before, with a data directory of its own. The player may not import the
 // supervisor (it is an app), so it is started by its path, as a separate process.
 import { spawn } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -11,14 +12,26 @@ import { fileURLToPath } from 'node:url';
 
 const MAIN = fileURLToPath(new URL('../../../player-supervisor/src/main.ts', import.meta.url));
 
-/** A port nothing listens on right now. */
+const handedOut = new Set<number>();
+
+/**
+ * A port nothing listens on right now, chosen as freePort of apps/player-supervisor's
+ * launcher.test-support.ts does (CMS-42): below the ephemeral ranges (Linux from 32768, macOS
+ * from 49152), so no `listen(0)` or outgoing connection takes it before the supervisor binds it,
+ * and never twice in a process.
+ */
 export async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const address = probe.address();
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  if (typeof address !== 'object' || address === null) throw new Error('no port');
-  return address.port;
+  for (;;) {
+    const port = randomInt(20_000, 32_000);
+    if (handedOut.has(port)) continue;
+    handedOut.add(port);
+    const probe = createServer();
+    const free = await new Promise<boolean>((resolve) => {
+      probe.once('error', () => resolve(false));
+      probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+    });
+    if (free) return port;
+  }
 }
 
 export interface SupervisorProcess {
