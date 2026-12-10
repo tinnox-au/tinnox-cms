@@ -472,3 +472,4 @@ from: CMS-16
 
 **Notes**
 - 10 Dec: Plan in PR 157 (docs/hardware-test-mctrl300-round-1.md), not yet run: stage A needs only Pi, MCTRL300, monitor; stage B adds one receiving card, module and 5 V supply
+- 10 Dec: MCTRL300 round 1 stage A: the box's EDID offers 1440x900@60 only (DVI, no 1920x1080); Pi takes it, RGB 8-bit full range, RUN locks. Pairing code outside a 768x448 LED area (gap 2). Results in PR 157
