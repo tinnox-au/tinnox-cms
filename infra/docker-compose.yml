@@ -98,7 +98,8 @@ services:
       context: ..
       dockerfile: apps/media-worker/Dockerfile
     image: tinnox-cms-media-worker:m0
-    # Restarted after a crash or after the worker exits on an inspection timeout.
+    # Restarted after a crash. A job that times out no longer ends the worker: it kills that
+    # job's child processes and goes on (CMS-17).
     restart: unless-stopped
     network_mode: none
     read_only: true
@@ -119,6 +120,9 @@ services:
       # Paths inside the container. No credentials of any kind are passed to this service.
       MEDIA_JOBS_DIR: /jobs
       NODE_ENV: production
+      # PDF documents (CMS-17): "true" only where the worker's self-test has passed. With it on,
+      # a worker that cannot confine its parsers refuses every job (apps/media-worker/src/main.ts).
+      MEDIA_DOCUMENTS_ENABLED: ${MEDIA_DOCUMENTS_ENABLED:-false}
     volumes:
       # API writes inbox/<jobId> and inbox/<jobId>.json; the worker writes outbox/<jobId>.json.
       - ../data/jobs:/jobs:rw

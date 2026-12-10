@@ -38,6 +38,32 @@ await sharp({ create: { width: 9000, height: 16, channels: 3, background: '#3366
   .png()
   .toFile(join(out, 'too-wide.png'));
 
+// Photographs for a PDF brochure (CMS-17: the worker's documents test and timing measurement).
+// Not real photographs: a gradient under gaussian noise, softened, which costs a JPEG decoder
+// and encoder about what a photograph does.
+for (const [index, [a, b]] of [
+  ['#27496d', '#f4d58d'],
+  ['#3a5a40', '#dad7cd'],
+  ['#6d2e46', '#e8c7c8'],
+  ['#1d3557', '#a8dadc'],
+].entries()) {
+  const noise = await sharp({
+    create: {
+      width: 2400,
+      height: 1600,
+      channels: 3,
+      noise: { type: 'gaussian', mean: 128, sigma: 40 },
+    },
+  })
+    .blur(1.2)
+    .png()
+    .toBuffer();
+  await sharp(gradient(2400, 1600, a, b))
+    .composite([{ input: noise, blend: 'soft-light' }])
+    .jpeg({ quality: 88 })
+    .toFile(join(out, `photo-${index + 1}.jpg`));
+}
+
 // Not media at all, with misleading names.
 writeFileSync(join(out, 'text-renamed.jpg'), 'This is plain text, not a JPEG.\n'.repeat(20));
 writeFileSync(

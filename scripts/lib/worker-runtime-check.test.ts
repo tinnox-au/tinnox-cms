@@ -24,7 +24,11 @@ const SERVICE: ComposeService = {
   build: { context: '/repo', dockerfile: 'apps/media-worker/Dockerfile' },
   cap_drop: ['ALL'],
   cpus: 1,
-  environment: { MEDIA_JOBS_DIR: '/jobs', NODE_ENV: 'production' },
+  environment: {
+    MEDIA_DOCUMENTS_ENABLED: '${MEDIA_DOCUMENTS_ENABLED:-false}',
+    MEDIA_JOBS_DIR: '/jobs',
+    NODE_ENV: 'production',
+  },
   healthcheck: { interval: '15s', retries: 3, test: ['CMD-SHELL', 'true'], timeout: '5s' },
   image: 'tinnox-cms-media-worker:m0',
   init: true,
@@ -83,7 +87,27 @@ describe('workerServiceProblems', () => {
     [
       'a secret in the environment',
       { environment: { ...(SERVICE['environment'] as object), DATABASE_URL: 'x' } },
-      'pass no other environment than MEDIA_JOBS_DIR and NODE_ENV',
+      'pass no other environment than MEDIA_JOBS_DIR and NODE_ENV and MEDIA_DOCUMENTS_ENABLED',
+    ],
+    [
+      'documents switched on in the file itself',
+      { environment: { ...(SERVICE['environment'] as object), MEDIA_DOCUMENTS_ENABLED: 'true' } },
+      'so documents are off unless the environment switches them on',
+    ],
+    [
+      'documents on unless the environment says otherwise',
+      {
+        environment: {
+          ...(SERVICE['environment'] as object),
+          MEDIA_DOCUMENTS_ENABLED: '${MEDIA_DOCUMENTS_ENABLED:-true}',
+        },
+      },
+      'so documents are off unless the environment switches them on',
+    ],
+    [
+      'no documents switch',
+      { environment: { MEDIA_JOBS_DIR: '/jobs', NODE_ENV: 'production' } },
+      'so documents are off unless the environment switches them on',
     ],
     [
       'a second mount',
@@ -150,12 +174,20 @@ describe('workerRunArgs', () => {
       '--tmpfs',
       '/tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777',
       '--env',
+      'MEDIA_DOCUMENTS_ENABLED=false',
+      '--env',
       'MEDIA_JOBS_DIR=/jobs',
       '--env',
       'NODE_ENV=production',
       '--volume',
       '/tmp/jobs:/jobs:rw',
     ]);
+  });
+
+  it('switches documents on only when asked, whatever the compose file leaves to its environment', () => {
+    expect(workerRunArgs(SERVICE, '/tmp/jobs')).toContain('MEDIA_DOCUMENTS_ENABLED=false');
+    expect(workerRunArgs(SERVICE, '/tmp/jobs', true)).toContain('MEDIA_DOCUMENTS_ENABLED=true');
+    expect(workerRunArgs(SERVICE, '/tmp/jobs', true).join(' ')).not.toContain('${');
   });
 
   it('refuses a service it could not start with the same isolation', () => {

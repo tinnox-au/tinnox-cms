@@ -8,5 +8,6 @@
 !tests/package.json
 !packages/contracts/src/**
 !apps/media-worker/src/**
+!apps/media-worker/confine/confine.c
 **/*.test.ts
 **/node_modules

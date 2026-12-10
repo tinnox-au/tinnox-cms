@@ -95,6 +95,9 @@ services:
     environment:
       MEDIA_JOBS_DIR: /jobs
       NODE_ENV: production
+      # PDF documents (CMS-17): release.sh sets it from the environment's own setting, "true"
+      # only where the worker's self-test has passed on this host.
+      MEDIA_DOCUMENTS_ENABLED: ${MEDIA_DOCUMENTS_ENABLED:-false}
     volumes:
       - jobs:/jobs:rw
     depends_on:

@@ -30,8 +30,10 @@ import { join } from 'node:path';
 import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
+  MEDIA_JOB_MAX_TIMEOUT_MS,
   MEDIA_KIND_BY_MIME,
   MediaJobResultSchema,
+  MediaJobSpecSchema,
   SUPPORTED_VIDEO_CODECS,
   type Limits,
   type MediaErrorCode,
@@ -63,6 +65,9 @@ import { SNIFF_BYTES, sniffMediaType } from './sniff.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const MAX_RESULT_BYTES = 16 * 1024;
+const MAX_SPEC_BYTES = 16 * 1024;
+/** How a PDF begins. Only read to choose a job's timeout: the route still refuses PDF (CMS-17 step 4). */
+const PDF_SIGNATURE = Buffer.from('%PDF-', 'latin1');
 const MAX_THUMB_BYTES = 524_288;
 const TICK_INTERVAL_MS = 750;
 /** A processing row with no job file for this long is re-queued or failed. */
@@ -157,6 +162,8 @@ export class MediaPipeline {
   readonly #perJobGraceMs: number;
   readonly #baseGraceMs: number;
   readonly #busy = new Set<string>();
+  /** Each waiting job's own timeout, as its spec in the inbox says: read once, kept while it waits. */
+  readonly #timeouts = new Map<string, number>();
   /** Uploads received or being received by this process and not yet queued or discarded. */
   readonly #inFlight = new Map<string, number>();
   #startedAt = new Date(0);
@@ -307,13 +314,76 @@ export class MediaPipeline {
         maxVideoHeightPx: this.#limits.maxVideoHeightPx,
         maxVideoDurationMs: this.#limits.maxVideoDurationMs,
         maxDocumentPages: this.#limits.maxDocumentPages,
-        timeoutMs: this.#limits.mediaInspectionTimeoutMs,
+        timeoutMs: await this.#timeoutFor(bytesPath),
       },
     };
     const specPath = this.#path(this.#inbox, jobId, '.json');
     const tempPath = `${specPath}.tmp`;
     await publishExchangeFile(tempPath, specPath, JSON.stringify(spec));
     this.#inFlight.delete(jobId);
+  }
+
+  /**
+   * The timeout a job's spec carries: the worker's ceiling for a PDF, whose pages take up to
+   * two minutes to render, and the configured inspection timeout for everything else (CMS-17
+   * section 4.1). Decided from the bytes the API itself received, here and not by the caller,
+   * so a job re-queued after a restart gets the same.
+   */
+  async #timeoutFor(bytesPath: string): Promise<number> {
+    const usual = this.#limits.mediaInspectionTimeoutMs;
+    let handle;
+    try {
+      handle = await open(bytesPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW);
+    } catch {
+      return usual;
+    }
+    try {
+      const head = Buffer.alloc(PDF_SIGNATURE.length);
+      const { bytesRead } = await handle.read(head, 0, head.length, 0);
+      const isPdf = bytesRead === head.length && head.equals(PDF_SIGNATURE);
+      return isPdf ? Math.max(usual, MEDIA_JOB_MAX_TIMEOUT_MS) : usual;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /**
+   * A waiting job's own timeout, from the spec this API wrote for it (the inbox is the API's:
+   * the worker cannot write there), held to the worker's ceiling as the worker holds it. The
+   * configured timeout when the spec is not there yet or cannot be read.
+   */
+  async #jobTimeoutMs(jobId: string): Promise<number> {
+    const known = this.#timeouts.get(jobId);
+    if (known !== undefined) return known;
+    const usual = this.#limits.mediaInspectionTimeoutMs;
+    let handle;
+    try {
+      handle = await open(
+        this.#path(this.#inbox, jobId, '.json'),
+        fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW,
+      );
+    } catch {
+      return usual;
+    }
+    try {
+      const info = await handle.stat();
+      if (!info.isFile() || info.size === 0 || info.size > MAX_SPEC_BYTES) return usual;
+      const buffer = Buffer.alloc(info.size);
+      const { bytesRead } = await handle.read(buffer, 0, info.size, 0);
+      let json: unknown = null;
+      try {
+        json = JSON.parse(buffer.subarray(0, bytesRead).toString('utf8'));
+      } catch {
+        return usual;
+      }
+      const spec = MediaJobSpecSchema.safeParse(json);
+      if (!spec.success || spec.data.jobId !== jobId) return usual;
+      const timeout = Math.min(spec.data.limits.timeoutMs, MEDIA_JOB_MAX_TIMEOUT_MS);
+      this.#timeouts.set(jobId, timeout);
+      return timeout;
+    } finally {
+      await handle.close();
+    }
   }
 
   /** Milliseconds since the worker last showed it is running, or null when it never has. */
@@ -355,8 +425,13 @@ export class MediaPipeline {
   async #scan(): Promise<void> {
     const jobs = anyOf(await this.#pending(SCAN_BATCH));
     const now = this.#now().getTime();
-    const perJob = this.#limits.mediaInspectionTimeoutMs + this.#perJobGraceMs;
-    for (const [index, job] of jobs.entries()) {
+    const waiting = new Set(jobs.map((job) => job.mediaId));
+    for (const jobId of this.#timeouts.keys())
+      if (!waiting.has(jobId)) this.#timeouts.delete(jobId);
+    // The time the worker may take for this job and every job ahead of it, each with its grace.
+    let allowed = 0;
+    for (const job of jobs) {
+      allowed += (await this.#jobTimeoutMs(job.mediaId)) + this.#perJobGraceMs;
       if (this.#busy.has(job.mediaId)) continue;
       this.#busy.add(job.mediaId);
       try {
@@ -390,11 +465,12 @@ export class MediaPipeline {
           }
           continue;
         }
-        // Jobs are inspected one at a time, oldest first, so each job is allowed the
-        // inspection timeout once for itself and once for every job ahead of it. The
-        // clock starts at API start-up for jobs that predate it.
+        // Jobs are inspected one at a time, oldest first, so each job is allowed its own
+        // timeout and the timeout of every job ahead of it: a document's two minutes do not
+        // fail the uploads queued behind it (CMS-17 section 4.1). The clock starts at API
+        // start-up for jobs that predate it.
         const waitingSince = Math.max(job.createdAt.getTime(), this.#startedAt.getTime());
-        const deadline = waitingSince + (index + 1) * perJob + this.#baseGraceMs;
+        const deadline = waitingSince + allowed + this.#baseGraceMs;
         if (now > deadline) {
           await this.#fail(
             job,

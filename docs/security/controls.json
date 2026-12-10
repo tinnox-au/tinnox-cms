@@ -1764,7 +1764,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "scripts/lib/worker-runtime-check.ts:264",
+      "source": "scripts/lib/worker-runtime-check.ts:280",
       "controls": [
         "B8"
       ],
@@ -2704,6 +2704,23 @@
         "T7",
         "T8",
         "T20"
+      ],
+      "reviewBy": "2027-03-09"
+    },
+    {
+      "findings": [
+        "RES-124"
+      ],
+      "reason": "A media job's confined child (CMS-17, docs/portal-v2/stage-c-documents.md section 5.3) shares the worker container's 768 MB, its one CPU and its limit of 128 processes with the worker's parent and with the jobs that wait. A parser taken over through one organisation's upload can use them up until its job's timeout (30 s; 120 s for a document), when the parent kills its whole process group (apps/media-worker/src/confine.ts): the uploads queued behind it wait that long, and each upload of the attacker's repeats it. The child is the kernel's first choice when memory runs out (oom_score_adj 1000), and the API fails late jobs. It cannot change another organisation's pages, read its files, signal the parent or leave anything behind (Landlock and the seccomp filter of apps/media-worker/confine/confine.c, checked by the worker's self-test at start-up), so this is availability across organisations, not integrity or confidentiality. The container is not restarted when unhealthy. A host kernel with Landlock ABI 6 (6.12) adds signal scoping and narrows it further.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-09, DEC-43 (docs/decisions-2026-11.md: \"An availability residual stays (a child shares the worker's memory, CPU and process limit until its timeout) and is registered in build step 2\"); docs/portal-v2/stage-c-documents.md section 5.3, \"Accepted residual, to register in step 2\"",
+      "acceptedOn": "2026-12-09",
+      "source": "apps/media-worker/src/confine.ts:140",
+      "controls": [
+        "B8"
+      ],
+      "threats": [
+        "T1"
       ],
       "reviewBy": "2027-03-09"
     }

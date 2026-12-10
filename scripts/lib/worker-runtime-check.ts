@@ -26,8 +26,12 @@ export const WORKER_JOBS_DIR = '/jobs';
 
 const HERE = 'scripts/lib/worker-runtime-check.ts';
 
-/** The worker's environment: two paths and a mode, never a credential. */
-const ALLOWED_ENVIRONMENT = new Set(['MEDIA_JOBS_DIR', 'NODE_ENV']);
+/** The switch for PDF documents (CMS-17), and the one way a compose file may set it. */
+export const DOCUMENTS_SWITCH = 'MEDIA_DOCUMENTS_ENABLED';
+const DOCUMENTS_SWITCH_VALUE = `\${${DOCUMENTS_SWITCH}:-false}`;
+
+/** The worker's environment: a path, a mode and the documents switch, never a credential. */
+const ALLOWED_ENVIRONMENT = new Set(['MEDIA_JOBS_DIR', 'NODE_ENV', DOCUMENTS_SWITCH]);
 
 /**
  * Every key of the service that is judged here or carried into the test container's options, and those that
@@ -126,6 +130,12 @@ export function workerServiceProblems(file: string, service: ComposeService): st
     environment['MEDIA_JOBS_DIR'] === WORKER_JOBS_DIR,
     `set MEDIA_JOBS_DIR to ${WORKER_JOBS_DIR}, where its one mount is`,
   );
+  // Off unless the environment switches it on: a host is switched to documents only after the
+  // worker's self-test has passed there (docs/portal-v2/stage-c-documents.md section 5.2).
+  need(
+    environment[DOCUMENTS_SWITCH] === DOCUMENTS_SWITCH_VALUE,
+    `set ${DOCUMENTS_SWITCH} to ${DOCUMENTS_SWITCH_VALUE}, so documents are off unless the environment switches them on`,
+  );
   const volumes = Array.isArray(service['volumes']) ? (service['volumes'] as unknown[]) : [];
   need(
     volumes.length === 1 &&
@@ -148,10 +158,14 @@ export function isolationOf(service: ComposeService): Record<string, unknown> {
 
 /**
  * The options of Docker's `run` command that start the worker as `service` says, with `jobsDir` of the host
- * as its one mount. Throws on a key it cannot carry, so a test container never runs with less
+ * as its one mount, and with PDF documents switched on when `documents` is true. Throws on a key it cannot carry, so a test container never runs with less
  * isolation than the compose file. Pure.
  */
-export function workerRunArgs(service: ComposeService, jobsDir: string): string[] {
+export function workerRunArgs(
+  service: ComposeService,
+  jobsDir: string,
+  documents = false,
+): string[] {
   const problems = workerServiceProblems('the worker service', service);
   if (problems.length > 0) throw new Error(problems.join('; '));
   const args = [
@@ -173,7 +187,9 @@ export function workerRunArgs(service: ComposeService, jobsDir: string): string[
   for (const mount of strings(service['tmpfs'])) args.push('--tmpfs', mount);
   const environment = isRecord(service['environment']) ? service['environment'] : {};
   for (const [name, value] of Object.entries(environment)) {
-    args.push('--env', `${name}=${scalar(value)}`);
+    // The compose file leaves the switch to its environment; a test container is told.
+    const text = name === DOCUMENTS_SWITCH ? String(documents) : scalar(value);
+    args.push('--env', `${name}=${text}`);
   }
   args.push('--volume', `${jobsDir}:${WORKER_JOBS_DIR}:rw`);
   return args;

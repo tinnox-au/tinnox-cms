@@ -3675,6 +3675,105 @@
       ],
       "failedOn": "2026-12-09",
       "digest": "ab03f86e82920df0efbfd8a7431b44cd6a76c0fddc85c83f492f084761f91845"
+    },
+    {
+      "id": "queue-deadline-one-timeout-a-job",
+      "change": "Every waiting media job is allowed the usual inspection timeout, whatever its own, so a document's two minutes fail it and the jobs queued behind it",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "      allowed += (await this.#jobTimeoutMs(job.mediaId)) + this.#perJobGraceMs;",
+          "replace": "      allowed += this.#limits.mediaInspectionTimeoutMs + this.#perJobGraceMs;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": ""
+    },
+    {
+      "id": "child-result-of-another-job",
+      "change": "The worker's parent takes a child's result that names another job, so a taken-over parser could answer for a job that is not its own",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/collect.ts",
+          "find": "  if (result.jobId !== job.jobId) throw new Violation('the result names another job');",
+          "replace": "  if (result.jobId === 'never') throw new Violation('the result names another job');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/collect.test.ts",
+          "title": "[B8] what a hostile child sends is a violation, and nothing of it is a verdict"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": ""
+    },
+    {
+      "id": "child-page-not-a-jpeg",
+      "change": "The worker's parent writes a page a child sent whatever its first bytes are, so a file that is not a JPEG could become a document's page",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/collect.ts",
+          "find": "      if (!startsAsJpeg(frame.payload)) throw new Violation('a page that is not a JPEG');",
+          "replace": "      if (frame.payload.length < 0) throw new Violation('a page that is not a JPEG');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/collect.test.ts",
+          "title": "[B8] what a hostile child sends is a violation, and nothing of it is a verdict"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": ""
+    },
+    {
+      "id": "child-frame-over-its-cap",
+      "change": "The worker's parent takes a frame of any length a child claims, so a taken-over parser decides how much the parent holds",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/frames.ts",
+          "find": "        if (length > FRAME_CAP_BYTES[type]) throw new FrameError(`oversize ${type} frame`);",
+          "replace": "        if (length > 0xffff_ffff) throw new FrameError(`oversize ${type} frame`);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/frames.test.ts",
+          "title": "[B8] the frame reader"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": ""
+    },
+    {
+      "id": "documents-on-runs-unconfined",
+      "change": "With documents switched on, a worker that cannot confine its parsers inspects files unconfined instead of refusing every job (a mixed mode)",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/selftest.ts",
+          "find": "  if (documents) return test.confined && test.documents ? 'confined' : 'refusing';",
+          "replace": "  if (documents) return test.confined && test.documents ? 'confined' : 'unconfined';"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] refuses every job, an image as well as a PDF, and starts no child for either"
+        },
+        {
+          "file": "apps/media-worker/src/selftest.test.ts",
+          "title": "[B8] never runs a job unconfined while documents are on"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": ""
     }
   ]
 }

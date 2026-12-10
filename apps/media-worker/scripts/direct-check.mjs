@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Checks the worker image by itself, without the API in front of it: every sample file is
 // handed to a throwaway worker container as a job, and the verdict files are compared with
-// what is expected. The container has the isolation of the compose service, read from
+// what is expected. Documents are off in that container, as the compose file leaves them: a PDF
+// is refused as unsupported (tests/integration/media-worker-documents.test.ts has them on). The container has the isolation of the compose service, read from
 // infra/docker-compose.yml by scripts/worker-run-args.ts, so the two cannot drift
 // (OTH-15). This proves the worker rejects disguised and hostile files on its own, even those
 // the API would refuse earlier.
@@ -52,6 +53,7 @@ const limits = {
   maxVideoWidthPx: 3840,
   maxVideoHeightPx: 2160,
   maxVideoDurationMs: 600_000,
+  maxDocumentPages: 50,
   timeoutMs: 30_000,
 };
 const expectations = [];
@@ -160,10 +162,12 @@ const poisoned = job(
   'rejected inspection_failed',
 );
 writeFileSync(join(outbox, `${poisoned}.started`), '');
-// Last: an inspection that cannot finish in its time budget. The worker reports the timeout and exits.
+// An inspection that cannot finish in its time budget. The worker reports the timeout, kills
+// that job's child and goes on: the job after it is inspected by the same worker (CMS-17).
 job('inspection over its time budget (1 ms)', fixture('h264.mp4'), 'rejected inspection_timeout', {
   timeoutMs: 1,
 });
+job('the job after the timed-out one', fixture('landscape.jpg'), 'accepted image/jpeg 640x360');
 
 const name = `tinnox-worker-check-${process.pid}`;
 const container = spawn('docker', ['run', '--rm', '--name', name, ...isolation, image], {
@@ -225,10 +229,12 @@ console.log(
 );
 if (audio !== 1) failures += 1;
 console.log(
-  `${exitCode === 3 ? 'ok   ' : 'FAIL '} worker exited with code 3 after the timed-out inspection (got ${exitCode})`,
+  `${exitCode === 'still running' ? 'ok   ' : 'FAIL '} worker still running after the timed-out inspection (got ${exitCode})`,
 );
-if (exitCode !== 3) failures += 1;
+if (exitCode !== 'still running') failures += 1;
 rmSync(jobs, { recursive: true, force: true });
+// The worker's own account of a failure: its events, which carry no file content.
+if (failures > 0) console.log(`\n---- worker log\n${log}`);
 console.log(
   failures === 0 ? '\nAll worker checks passed.' : `\n${failures} worker check(s) FAILED.`,
 );
