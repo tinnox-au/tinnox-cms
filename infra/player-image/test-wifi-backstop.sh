@@ -81,6 +81,7 @@ echo "$mode" > /s/driver
 [ "$fix" = "$mode" ] && touch /s/fixed
 case $fix in reload@*) [ "$mode" = reload ] && [ "$(cat /s/tick)" -ge "${fix#reload@}" ] && touch /s/fixed ;; esac
 [ "$fix" = gone ] && touch /s/gone
+case $fix in gone@*) [ "$(cat /s/tick)" -ge "${fix#gone@}" ] && touch /s/gone ;; esac
 exit 0
 EOF
 chmod +x /stubs/*
@@ -89,7 +90,8 @@ failed=0
 # scenario <name> <ticks> <wlan0 state> <fault: none, sae (whatever the driver), wpa3 (sae's lines
 # only while the driver has WPA3), scan, sporadic, or stops (sae up to tick 8)> <fix: none, up,
 # reload, wpa2, reload@N (a reload with WPA3 at tick N or later), no-reload (every reload with WPA3
-# fails, the driver stays as it was), or gone (no wlan0 after the first reload)> <expected log>
+# fails, the driver stays as it was), gone (no wlan0 after the first reload), or gone@N (no wlan0
+# after the first reload at tick N or later)> <expected log>
 # Set before it: MODE (the mode file at start, and the driver's), NO_WPA3 (a 64-digit key),
 # NO_PROFILE, DROP (ticks at which a connection is lost), AFTER (the fix from the first drop on),
 # WANT_MODE (the mode file required at the end).
@@ -151,6 +153,12 @@ WANT_MODE=wpa2 scenario 'the reload back to WPA3 fails: tried again after 4, 8 a
 NO_WPA3=1 MODE=wpa2 WANT_MODE=wpa2 scenario 'a 64-digit key, restarted, not connected: no reload at start, never WPA3' 80 50 none none ''
 MODE=wpa2 WANT_MODE=wpa2 scenario 'restarted without WPA3, connected: nothing' 40 100 none none ''
 MODE=wpa2 scenario 'restarted without WPA3, not connected: WPA3 again after 4 minutes, then the steps' 30 50 wpa3 none 'reload@8 up@8 up@12 reload@16 up@16 reload@20 up@20 wpa2@24 up@24'
+MODE=wpa2 scenario 'restarted without WPA3, the return to WPA3 leaves no wlan0: the reloads go on' 50 50 wpa3 gone \
+   'reload@8 up@8 up@12 reload@16 up@16 reload@20 up@20 reload@24 up@24 reload@32 up@32 reload@48 up@48'
+NO_WPA3=1 scenario 'a 64-digit key, no wlan0 after the reload at start: the reloads go on, without WPA3' 40 50 none gone \
+   'wpa2@0 up@4 wpa2@8 up@8 wpa2@12 up@12 wpa2@16 up@16 wpa2@24 up@24 wpa2@40 up@40'
+scenario 'the return to WPA3 at 24 leaves no wlan0: the reloads go on, never WPA2 without its lines' 60 50 wpa3 gone@24 \
+   'up@4 reload@8 up@8 reload@12 up@12 wpa2@16 up@16 reload@24 up@24 up@28 reload@32 up@32 reload@36 up@36 reload@40 up@40 reload@48 up@48'
 exit "$failed"
 INNER
 echo "test-wifi-backstop.sh: passed"

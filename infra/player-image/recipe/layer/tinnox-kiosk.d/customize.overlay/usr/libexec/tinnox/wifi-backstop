@@ -86,8 +86,11 @@ bring_up() {
    return 1
 }
 
-# Reloads the driver: $1 is reload or wpa2. The mode is kept for a restart of this service.
+# Reloads the driver: $1 is reload or wpa2. The mode is kept for a restart of this service. From
+# the first try on, a missing wlan0 counts as the fault: a reload that fails half-way, or whose
+# driver does not come back, leaves none, and no kernel line says so.
 driver() {
+   reloaded=1
    if systemctl start "tinnox-wifi-driver@$1.service"; then
       echo "wifi-backstop: the Wi-Fi driver was reloaded ($1)"
       echo "$1" > "$mode_file" 2> /dev/null || true
@@ -97,8 +100,11 @@ driver() {
    fi
 }
 
-# What a reload keeps: reload, or wpa2 while WPA3 is off.
+# What a reload keeps: reload, or wpa2 while WPA3 is off. A mode file means this service reloaded
+# the driver before it was restarted.
 mode=reload
+reloaded=0
+if [ -e "$mode_file" ]; then reloaded=1; fi
 if [ "$(cat "$mode_file" 2> /dev/null)" = wpa2 ]; then mode=wpa2; fi
 if [ "$mode" = reload ] && [ -e "$no_wpa3_file" ] && [ -n "$(profiles)" ] && ! cmdline_decides; then
    echo "wifi-backstop: the network key is 64 hex digits, which WPA3 cannot use: the Wi-Fi driver goes without WPA3 until the next boot"
@@ -128,7 +134,8 @@ while :; do
    current=$(state)
    if [ "$current" = 100 ] || [ -z "$(profiles)" ]; then
       count=0 wait=$needed down=0 faults=0 sae=0 step=0 step_wait=$needed wpa2_down=0
-      # Connected with WPA3 on: the next spell without it starts at four minutes again.
+      # Connected, or no profile to bring up (also while nmcli fails during a restart of
+      # NetworkManager). With WPA3 on, the next spell without it starts at four minutes again.
       if [ "$mode" = reload ]; then wpa2_wait=$wpa2_first; fi
       continue
    fi
@@ -150,8 +157,9 @@ while :; do
    down=$((down + 1))
    faults=$((faults + $(printf '%s\n' "$lines" | grep -Ec "$sae_lines|$scan_lines")))
    sae=$((sae + $(printf '%s\n' "$lines" | grep -Ec "$sae_lines")))
-   # No wlan0 after a reload: the driver did not come back, which no kernel line will say.
-   if [ -z "$current" ] && [ "$step" -ge 2 ]; then faults=$((faults + 2)); fi
+   # No wlan0 after a reload (the steps', the return to WPA3's, or the one at start for a 64-digit
+   # key): the driver did not come back, which no kernel line will say.
+   if [ -z "$current" ] && [ "$reloaded" = 1 ]; then faults=$((faults + 2)); fi
    if [ "$down" -ge "$step_wait" ] && [ "$faults" -lt 2 ]; then
       # The chip is quiet: the steps start again from the first, and the rounds of 1 resume.
       down=0 faults=0 sae=0 step=0 step_wait=$needed

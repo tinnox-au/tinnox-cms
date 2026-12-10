@@ -83,6 +83,9 @@ wifi: the driver script missing|rm $fs/usr/libexec/tinnox/wifi-driver
 wifi: the backstop's mode file lost at a restart|sed -i '/^RuntimeDirectoryPreserve=yes$/d' $fs/usr/lib/systemd/system/tinnox-wifi-backstop.service
 wifi: the backstop without its runtime directory|sed -i '/^RuntimeDirectory=tinnox-wifi-backstop$/d' $fs/usr/lib/systemd/system/tinnox-wifi-backstop.service
 wifi: a drop-in for the backstop|mkdir -p $fs/etc/systemd/system/tinnox-wifi-backstop.service.d && printf '[Service]\nRuntimeDirectoryPreserve=no\n' > $fs/etc/systemd/system/tinnox-wifi-backstop.service.d/x.conf
+wifi: RuntimeDirectoryPreserve=no after the reviewed line|sed -i 's/^RuntimeDirectoryPreserve=yes$/&\nRuntimeDirectoryPreserve = no/' $fs/usr/lib/systemd/system/tinnox-wifi-backstop.service
+wifi: a backstop unit of the same name in /etc|cp $fs/usr/lib/systemd/system/tinnox-wifi-backstop.service $fs/etc/systemd/system/ && sed -i '/^RuntimeDirectoryPreserve=yes$/d' $fs/etc/systemd/system/tinnox-wifi-backstop.service
+wifi: a drop-in for a prefix of the backstop's name|mkdir -p $fs/usr/lib/systemd/system/tinnox-wifi-.service.d && printf '[Service]\nRuntimeDirectoryPreserve=no\n' > $fs/usr/lib/systemd/system/tinnox-wifi-.service.d/x.conf
 # The unit: its reviewed lines
 unit: KillMode=control-group|sed -i 's/^KillMode=mixed$/KillMode=control-group/' $fs/usr/lib/systemd/system/tinnox-supervisor.service
 unit: test limits in the unit|sed -i 's|^Environment=TINNOX_LAUNCHER_PRODUCT=.*|&\nEnvironment=TINNOX_LAUNCHER_TEST_LIMITS={"healthyWithinMs":1000}|' $fs/usr/lib/systemd/system/tinnox-supervisor.service

@@ -386,12 +386,23 @@ pre=$(grep -lsE '^[[:space:]]*ExecStartPre[[:space:]]*=' "$fs"/{etc,run,usr/loca
 [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-wifi-backstop.service && -x $fs/usr/libexec/tinnox/wifi-backstop ]] ||
    fail "tinnox-wifi-backstop.service is not enabled, or its script is missing"
 # Its mode file (15.3) outlives a restart of the service: without it a restarted backstop takes a
-# driver without WPA3 for one with it, and never returns to WPA3. No drop-in may change that.
+# driver without WPA3 for one with it, and never returns to WPA3. Each of the two settings is set
+# once, as reviewed, and systemd reads no other file for the unit: no unit of its name elsewhere,
+# and no drop-in of its own, of a prefix of its name or of its type.
 backstop_unit=$fs/usr/lib/systemd/system/tinnox-wifi-backstop.service
-grep -qx 'RuntimeDirectory=tinnox-wifi-backstop' "$backstop_unit" && grep -qx 'RuntimeDirectoryPreserve=yes' "$backstop_unit" ||
-   fail "tinnox-wifi-backstop.service does not keep its mode file across a restart"
-[[ -z $(find "$fs"/{etc,run,usr/local/lib,usr/lib}/systemd/system -name 'tinnox-wifi-backstop.service.d' 2> /dev/null) ]] ||
-   fail "tinnox-wifi-backstop.service has a drop-in"
+for line in RuntimeDirectory=tinnox-wifi-backstop RuntimeDirectoryPreserve=yes; do
+   [[ $(grep -cE "^[[:space:]]*${line%%=*}[[:space:]]*=" "$backstop_unit") == 1 ]] && grep -qx "$line" "$backstop_unit" ||
+      fail "tinnox-wifi-backstop.service does not keep its mode file across a restart (${line%%=*})"
+done
+backstop_dirs=()
+for d in /etc/systemd/system /etc/systemd/system.control /run/systemd/system /usr/local/lib/systemd/system /usr/lib/systemd/system; do
+   [[ ! -d $fs$d ]] || backstop_dirs+=("$fs$d")
+done
+backstop_files=$(find "${backstop_dirs[@]}" \( -path '*/tinnox-wifi-backstop.service.d/*' -o -path '*/tinnox-wifi-.service.d/*' \
+   -o -path '*/tinnox-.service.d/*' -o -path '*/service.d/*' -o -name tinnox-wifi-backstop.service \) ! -path '*.wants/*' |
+   sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
+[[ $backstop_files == '/usr/lib/systemd/system/tinnox-wifi-backstop.service ' ]] ||
+   fail "systemd would read another file for tinnox-wifi-backstop.service: $backstop_files"
 # Its driver reload (15.3, CMS-75): a template only the backstop starts, never enabled, whose one
 # privilege is loading modules, running the script that takes reload or wpa2 only.
 driver_unit=$fs/usr/lib/systemd/system/tinnox-wifi-driver@.service
