@@ -85,11 +85,13 @@ const EXPECTED_ROUTES = [
   'POST /api/emergency-messages',
   'GET /api/emergency-messages/:id',
   'POST /api/emergency-messages/:id/clear',
+  'GET /api/reports/playback',
+  'GET /api/reports/playback/export',
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs and the 4 of emergency messages (CMS-14), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(67);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14) and the 2 of the playback report (CMS-16), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(69);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -98,10 +100,10 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(29);
+    expect(reads).toHaveLength(31);
   });
 
-  it('gives every read org.read, activity.read, member.read or alerts.manage and no write org.read', () => {
+  it('gives every read org.read, activity.read, member.read, report.read or alerts.manage and no write org.read', () => {
     for (const [key, rule] of Object.entries(ROUTE_PERMISSIONS)) {
       const keys = 'all' in rule ? rule.all : rule.any;
       // The alert list holds addresses, so reading it needs alerts.manage (stage-c-alerts.md A2).
@@ -109,7 +111,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
         expect(keys).toEqual(['alerts.manage']);
         continue;
       }
-      const readKeys: PermissionKey[] = ['org.read', 'activity.read', 'member.read'];
+      const readKeys: PermissionKey[] = ['org.read', 'activity.read', 'member.read', 'report.read'];
       if (key.startsWith('GET ')) {
         expect(keys).toHaveLength(1);
         expect(readKeys).toContain(keys[0]);
@@ -207,7 +209,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(67);
+    expect(checkRouteTable(new Set())).toHaveLength(69);
   });
 });
 

@@ -11,7 +11,6 @@ import {
   DisplayIdSchema,
   LocalDateSchema,
   PLAYBACK_DELETED_APP_NAME,
-  PLAYBACK_DETAIL_MAX_ROWS,
   PLAYBACK_EVIDENCE_LABEL,
   PLAYBACK_MAX_DAYS,
   PLAYBACK_MAX_DAYS_ONE_SCREEN,
@@ -25,7 +24,9 @@ import {
   type PlaybackScreenRef,
   type PlaybackScreenState,
   type PlaybackSummaryRow,
+  PLAYBACK_UNKNOWN_ITEM_NAME,
 } from '@tinnox/contracts';
+import { isApiRequestError } from '../api/client.ts';
 
 // ---------------------------------------------------------------------------------------------
 // The words of the page (section 8)
@@ -293,10 +294,16 @@ export const PLAYBACK_DOWNLOAD_LABELS: { readonly [K in PlaybackExportKind]: str
   detail: 'Download detail (CSV)',
 };
 
-/** Said when the server refuses a detail file as too large (`422 report_too_large`). */
-export const PLAYBACK_TOO_LARGE = {
-  title: 'The detail file is too large',
-  text: `It can hold at most ${PLAYBACK_DETAIL_MAX_ROWS.toLocaleString('en-AU')} rows. Choose a shorter period or fewer screens.`,
+/**
+ * Titles for a report or a file the server refused as too large (`422 report_too_large`). Under
+ * the title the page shows the server's own message, which says why: too many rows for the
+ * detail file, or too slow to make in one go. It offers no Try again, since asking again fails
+ * the same way.
+ */
+export const PLAYBACK_TOO_LARGE_TITLES = {
+  report: 'This report is too large',
+  summary: 'The summary file is too large',
+  detail: 'The detail file is too large',
 } as const;
 
 // ---------------------------------------------------------------------------------------------
@@ -410,9 +417,14 @@ export function screenLabel(screen: PlaybackScreenRef): string {
   return screen.deleted ? `${screen.name} (deleted)` : screen.name;
 }
 
-/** An item's name: "Deleted app" when its row is gone, "(deleted)" after a deleted media item. */
+/**
+ * An item's name: "Deleted app" for an app whose row is gone, "Unknown item" for a media id that
+ * names no media item of the organisation, "(deleted)" after a deleted media item.
+ */
 export function itemLabel(item: PlaybackItemRef): string {
-  if (item.name === null) return PLAYBACK_DELETED_APP_NAME;
+  if (item.name === null) {
+    return item.type === 'app' ? PLAYBACK_DELETED_APP_NAME : PLAYBACK_UNKNOWN_ITEM_NAME;
+  }
   return item.deleted ? `${item.name} (deleted)` : item.name;
 }
 
@@ -497,4 +509,41 @@ export function screensChosenLabel(
     return only === undefined ? '1 screen' : screenLabel(only);
   }
   return `${String(screenIds.length)} screens`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Requests: settled before sending, and a busy answer waited out
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * How long the filter must stay the same before the report is asked for. The API runs at most
+ * two report requests per member and route at once, and keeps running one the browser aborted
+ * until its statement ends, so a burst of clicks or typed dates must cost one request.
+ */
+export const PLAYBACK_SETTLE_MS = 400;
+/** How often a load answered "a report is still being made" is sent again by itself. */
+export const PLAYBACK_BUSY_RETRIES = 3;
+/** The longest wait taken at the server's word; a longer `Retry-After` is not a busy answer. */
+export const PLAYBACK_BUSY_MAX_WAIT_MS = 5_000;
+/**
+ * The API's answer when the member's two report slots are taken (`reportBusy` in
+ * `apps/api/src/routes/reports.ts`, `Retry-After: 2`). It shares `429 rate_limited` with the
+ * per-minute limit and the global one, which say "Too many requests…" and give the rest of their
+ * window as `Retry-After`; only this message tells the busy answer apart, so it is matched
+ * exactly, together with a short `Retry-After`.
+ */
+export const PLAYBACK_BUSY_MESSAGE = 'A report is still being made. Try again in a moment.';
+
+/**
+ * The wait before sending a load again after `error`, when it is the busy answer with a short
+ * `Retry-After` (at least a second); null for anything else, which is shown at once.
+ */
+export function playbackBusyWaitMs(error: unknown): number | null {
+  if (!isApiRequestError(error) || error.status !== 429 || error.code !== 'rate_limited') {
+    return null;
+  }
+  if (!error.fromApi || error.message !== PLAYBACK_BUSY_MESSAGE) return null;
+  const asked = error.retryAfterMs;
+  if (asked === null || asked > PLAYBACK_BUSY_MAX_WAIT_MS) return null;
+  return Math.max(1_000, asked);
 }

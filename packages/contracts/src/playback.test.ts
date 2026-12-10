@@ -399,12 +399,14 @@ describe('the summary response (section 7.2, 8.2)', () => {
     expect(PlaybackReportResponseSchema.parse(REPORT)).toEqual(REPORT);
   });
 
-  it('names items as they are now; only a deleted app has no name', () => {
+  it('names items as they are now; only an item whose row is gone has no name', () => {
     expect(ok(PlaybackItemRefSchema, { type: 'app', id: U(6), name: null, deleted: true })).toBe(
       true,
     );
     expect(ok(PlaybackItemRefSchema, { ...ITEM, deleted: true })).toBe(true);
-    expect(ok(PlaybackItemRefSchema, { ...ITEM, name: null, deleted: true })).toBe(false);
+    // A media id that names no media item of the organisation (no foreign key, 0021).
+    expect(ok(PlaybackItemRefSchema, { ...ITEM, name: null, deleted: true })).toBe(true);
+    expect(ok(PlaybackItemRefSchema, { ...ITEM, name: null, deleted: false })).toBe(false);
     expect(ok(PlaybackItemRefSchema, { type: 'app', id: U(6), name: null, deleted: false })).toBe(
       false,
     );
