@@ -1093,8 +1093,8 @@
       "edits": [
         {
           "file": "apps/api/src/media/sniff.ts",
-          "find": "    return 'video/mp4';\n  }\n  return null;\n}",
-          "replace": "    return 'video/mp4';\n  }\n  return 'image/png';\n}"
+          "find": "    return 'application/pdf';\n  }\n  return null;\n}",
+          "replace": "    return 'application/pdf';\n  }\n  return 'image/png';\n}"
         }
       ],
       "tests": [
@@ -2024,7 +2024,7 @@
       "edits": [
         {
           "file": "apps/api/src/media/pipeline.ts",
-          "find": "      await this.#fail(job, result.errorCode, cleanDetail(result.errorDetail));\n      return;",
+          "find": "      await this.#failRejected(job, result.errorCode, cleanDetail(result.errorDetail));\n      return;",
           "replace": "      return;"
         }
       ],

@@ -157,6 +157,17 @@ const EnvSchema = z.object({
   MEDIA_ROOT: z.string().min(1).default('./data/media'),
   MEDIA_JOBS_DIR: z.string().min(1).default('./data/jobs'),
   /**
+   * PDF documents (CMS-17): "true" accepts application/pdf uploads and stores a document's pages;
+   * "false" (default) answers a PDF as any unrecognised file. Switched on per environment only
+   * after the media worker's self-test has passed on that host
+   * (docs/portal-v2/stage-c-documents.md section 5.2); the worker reads the same setting
+   * (infra/deploy/release.sh). Any other value stops the API at start-up.
+   */
+  MEDIA_DOCUMENTS_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
    * Which X-Forwarded-For hops to believe: "false" (default, no proxy) or a comma-separated
    * list of the reverse proxies' addresses or CIDR ranges. "true" (believe every hop) is
    * refused: the client controls the leftmost entry. A hop count is refused too, because
@@ -297,6 +308,8 @@ export interface AppConfig {
   /** Absolute paths. */
   readonly mediaRoot: string;
   readonly mediaJobsDir: string;
+  /** MEDIA_DOCUMENTS_ENABLED: PDF uploads are accepted and their pages stored (CMS-17). */
+  readonly mediaDocumentsEnabled: boolean;
   /** Passed to Fastify's trustProxy: false, or a list of trusted proxy addresses and ranges. */
   readonly trustProxy: false | string;
   /** Secure cookies with the `__Host-` prefix whenever the portal origin is https. */
@@ -660,6 +673,7 @@ export function loadConfig(
     }),
     mediaRoot: absoluteFromRepo(e.MEDIA_ROOT),
     mediaJobsDir: absoluteFromRepo(e.MEDIA_JOBS_DIR),
+    mediaDocumentsEnabled: e.MEDIA_DOCUMENTS_ENABLED,
     trustProxy: 'value' in trustProxy ? trustProxy.value : false,
     secureCookies,
     sessionCookieName: secureCookies ? SESSION_COOKIE.secure : SESSION_COOKIE.development,

@@ -42,7 +42,8 @@ export function registerOverviewRoutes(app: FastifyInstance, ctx: AppContext): v
                 count(*) FILTER (WHERE status = 'ready') AS ready,
                 count(*) FILTER (WHERE status = 'processing') AS processing,
                 count(*) FILTER (WHERE status = 'failed') AS failed
-         FROM media WHERE org_id = app_org_id() AND deleted_at IS NULL`,
+         FROM media
+         WHERE org_id = app_org_id() AND deleted_at IS NULL AND document_id IS NULL`,
       );
       const playlists = await tx.query<{ total: string }>(
         'SELECT count(*) AS total FROM playlist WHERE org_id = app_org_id() AND deleted_at IS NULL',

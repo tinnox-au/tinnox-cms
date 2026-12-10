@@ -690,26 +690,6 @@
       "removedBy": "Page the query at thousands of assigned screens in one organisation."
     },
     {
-      "id": "SH-71",
-      "path": "apps/api/src/media/pipeline.ts",
-      "hash": "c821a9079b39",
-      "what": "The pipeline fails any document verdict with unsupported_type instead of storing its pages.",
-      "why": "No upload is sniffed as a PDF yet (apps/api/src/media/sniff.ts), so a document verdict answers no job the API queued; refusing it keeps a forged one from marking an image job ready.",
-      "acceptedBy": "unowned: staged by the CMS-17 build plan Michael accepted as DEC-43 on 9 December 2026 (docs/portal-v2/stage-c-documents.md section 9, release order: the worker and API go out before the portal accepts PDF); nobody accepted this marker on its own",
-      "source": "apps/api/src/media/pipeline.ts:630",
-      "removedBy": "CMS-17 step 4: check and store the verdict's pages (section 4.2) and insert the page rows with the document's verdict."
-    },
-    {
-      "id": "SH-72",
-      "path": "apps/api/src/media/rows.ts",
-      "hash": "91c28c9668a6",
-      "what": "Every media DTO says pageCount null.",
-      "why": "The media table has no page_count column and refuses kind 'document' (db/migrations/0001_schema.sql), so no row is a document and null is the true answer.",
-      "acceptedBy": "unowned: staged by the CMS-17 build plan Michael accepted as DEC-43 on 9 December 2026 (docs/portal-v2/stage-c-documents.md section 9, release order: the worker and API go out before the portal accepts PDF); nobody accepted this marker on its own",
-      "source": "apps/api/src/media/rows.ts:88",
-      "removedBy": "CMS-17 step 3 adds page_count; step 4 reads it here."
-    },
-    {
       "id": "SH-73",
       "path": "apps/api/src/routes/playlists.ts",
       "hash": "7095fb76ca35",

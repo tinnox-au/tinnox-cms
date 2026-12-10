@@ -2,6 +2,9 @@
  * Private media: streamed upload into quarantine, listing, authorised preview
  * and deletion. Files reach the library only after the isolated worker accepts
  * them (media/pipeline.ts).
+ * A document's pages (CMS-17) are media rows the library never shows: every route here that
+ * takes an id reads only rows with no document_id, so a page id answers 404 exactly as an id
+ * never issued; a page is read only through its document (GET /api/media/:id/pages/:n).
  * Every read runs inside readOrg with the organisation of the verified session; every write
  * runs inside changeAsOperator, which checks the member's role again first and writes the audit
  * rows the change returns on its transaction (auth/permissions.ts). An upload refused before
@@ -13,6 +16,7 @@ import {
   MEDIA_KIND_BY_MIME,
   MEDIA_UPLOAD_FIELD,
   MediaMimeTypeSchema,
+  MediaPageParamsSchema,
   MediaPatchSchema,
   ROUTES,
   type AuditEventShapes,
@@ -36,7 +40,13 @@ import { operatorOf, type OperatorSession } from '../auth/session.ts';
 import { perMinute, type AppContext } from '../context.ts';
 import { accept, refuse, type Decision } from '../db-helpers.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
-import { MEDIA_COLUMNS, toMediaDto, usedBytes, type MediaRow } from '../media/rows.ts';
+import {
+  MEDIA_COLUMNS,
+  PAGE_NAME_SQL,
+  toMediaDto,
+  usedBytes,
+  type MediaRow,
+} from '../media/rows.ts';
 import { serveObject } from '../media/serve.ts';
 import { sniffMediaType } from '../media/sniff.ts';
 import { displayNameFromUpload } from '../media/upload-name.ts';
@@ -62,11 +72,12 @@ const USED_MEANWHILE = {
 /** What a refused upload records: the reason and sizes, never the file or its name. */
 type UploadRefusal = Extract<AuditEventShapes['media.upload']['detail'], { reason: unknown }>;
 
-/** One live media item of the caller's organisation, or null. */
+/** One live library item of the caller's organisation (never a document's page), or null. */
 async function loadMediaRow(tx: OrgReadTx, id: string): Promise<MediaRow | null> {
   const { rows } = await tx.query<MediaRow>(
     `SELECT ${MEDIA_COLUMNS} FROM media m
-     WHERE m.id = $1 AND m.org_id = app_org_id() AND m.deleted_at IS NULL`,
+     WHERE m.id = $1 AND m.org_id = app_org_id() AND m.deleted_at IS NULL
+       AND m.document_id IS NULL`,
     [id],
   );
   return rows[0] ?? null;
@@ -120,7 +131,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
     return readOrg(db, session.orgId, async (tx) => {
       const { rows } = await tx.query<MediaRow>(
         `SELECT ${MEDIA_COLUMNS} FROM media m
-         WHERE m.org_id = app_org_id() AND m.deleted_at IS NULL
+         WHERE m.org_id = app_org_id() AND m.deleted_at IS NULL AND m.document_id IS NULL
          ORDER BY m.created_at DESC, m.id`,
       );
       return {
@@ -203,7 +214,11 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
         await recordUploadRefusal(request, session, 'failure', { reason: 'empty_file' });
         throw new HttpError('bad_request', 'The file is empty.');
       }
-      const mimeType = sniffMediaType(received.head);
+      const sniffed = sniffMediaType(received.head);
+      // A PDF is accepted only where documents are switched on (CMS-17, MEDIA_DOCUMENTS_ENABLED);
+      // elsewhere it is refused as any unrecognised content, as before documents existed.
+      const mimeType =
+        sniffed === 'application/pdf' && !config.mediaDocumentsEnabled ? null : sniffed;
       if (mimeType === null) {
         await ctx.media.discard(received.jobId);
         await recordUploadRefusal(request, session, 'failure', {
@@ -212,7 +227,9 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
         });
         throw new HttpError(
           'unsupported_media_type',
-          'The file content is not a JPEG, PNG or MP4 file. The file name and extension are ignored; only the content counts.',
+          config.mediaDocumentsEnabled
+            ? 'The file content is not a JPEG, PNG, MP4 or PDF file. The file name and extension are ignored; only the content counts.'
+            : 'The file content is not a JPEG, PNG or MP4 file. The file name and extension are ignored; only the content counts.',
         );
       }
 
@@ -339,14 +356,16 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       request,
       async (tx) => {
         const locked = await tx.query<{
-          kind: 'image' | 'video';
+          kind: 'image' | 'video' | 'document';
           name: string | null;
           description: string | null;
           default_duration_ms: number | null;
           folder_id: string | null;
         }>(
           `SELECT kind, name, description, default_duration_ms, folder_id FROM media
-           WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL FOR NO KEY UPDATE`,
+           WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL
+             AND document_id IS NULL
+           FOR NO KEY UPDATE`,
           [id],
         );
         const current = found(locked.rows[0], 'The media item');
@@ -356,9 +375,13 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
           if (current.kind !== 'image') {
             throw new HttpError(
               'validation_failed',
-              'Only images have a default duration; a video plays for its own length.',
+              current.kind === 'video'
+                ? 'Only images have a default duration; a video plays for its own length.'
+                : 'Only images have a default duration; a document’s time per page is set in each playlist.',
               {
-                details: [{ path: 'defaultDurationMs', message: 'must be null for a video' }],
+                details: [
+                  { path: 'defaultDurationMs', message: `must be null for a ${current.kind}` },
+                ],
               },
             );
           }
@@ -408,6 +431,17 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
             ],
           );
         }
+        // A page carries "<document name>, page N" (CMS-17 section 3.1), kept in step with its
+        // document's name in the same change.
+        if (current.kind === 'document' && patch.name !== undefined) {
+          await tx.query(
+            `UPDATE media p SET original_name = ${PAGE_NAME_SQL}
+             FROM media d
+             WHERE d.id = $1 AND d.org_id = app_org_id()
+               AND p.document_id = d.id AND p.org_id = d.org_id`,
+            [id],
+          );
+        }
         // The contract makes both sides arrive together.
         if (patch.availableFrom !== undefined) {
           await tx.query(
@@ -452,7 +486,8 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
     const { id } = parseInput(IdParamSchema, request.params, 'address');
     return readOrg(db, session.orgId, async (tx) => {
       const media = await tx.query(
-        'SELECT 1 FROM media WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL',
+        `SELECT 1 FROM media
+         WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL AND document_id IS NULL`,
         [id],
       );
       if (media.rowCount !== 1) throw notFound('The media item');
@@ -471,7 +506,11 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
          WHERE d.org_id = app_org_id() AND d.deleted_at IS NULL
            AND EXISTS (SELECT 1 FROM publication_asset pa
                        WHERE pa.publication_id = dd.desired_publication_id
-                         AND pa.org_id = dd.org_id AND pa.media_id = $1)
+                         AND pa.org_id = dd.org_id
+                         AND (pa.media_id = $1
+                              OR pa.media_id IN (SELECT p.id FROM media p
+                                                 WHERE p.document_id = $1
+                                                   AND p.org_id = dd.org_id)))
          ORDER BY lower(d.name), d.id
          LIMIT $2`,
         [id, ABSOLUTE.maxListItems],
@@ -501,7 +540,7 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
         mime_type: string | null;
       }>(
         `SELECT id, status, storage_key, thumb_storage_key, sha256, mime_type FROM media
-         WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL`,
+         WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL AND document_id IS NULL`,
         [id],
       );
       return rows[0];
@@ -534,6 +573,55 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
   app.get(ROUTES.mediaThumbnailPattern, (request, reply) => sendPreview(request, reply, true));
 
   /**
+   * Page `n` of a live, ready document of the caller's organisation (CMS-17 section 3.3), read
+   * through its document: the page image, or with `thumbnail` the page's own small JPEG. A page
+   * past the end, a document not ready, the id of anything but a document and a page row's own
+   * id all answer the same 404 as an id never issued.
+   */
+  async function sendPage(
+    request: FastifyRequest,
+    reply: FastifyReply,
+    thumbnail: boolean,
+  ): Promise<FastifyReply> {
+    const session = operatorOf(request);
+    const { id, n } = parseInput(MediaPageParamsSchema, request.params, 'address');
+    const page = await readOrg(db, session.orgId, async (tx) => {
+      const { rows } = await tx.query<{
+        id: string;
+        storage_key: string;
+        thumb_storage_key: string | null;
+        sha256: string;
+      }>(
+        `SELECT p.id, p.storage_key, p.thumb_storage_key, p.sha256
+         FROM media d
+         JOIN media p ON p.document_id = d.id AND p.org_id = d.org_id
+         WHERE d.id = $1 AND d.org_id = app_org_id() AND d.deleted_at IS NULL
+           AND d.document_id IS NULL AND d.kind = 'document' AND d.status = 'ready'
+           AND p.page_number = $2 AND p.status = 'ready' AND p.storage_key IS NOT NULL
+           AND p.sha256 IS NOT NULL`,
+        [id, n],
+      );
+      return rows[0];
+    });
+    if (page === undefined) throw notFound('The page');
+    const key = thumbnail ? (page.thumb_storage_key ?? page.storage_key) : page.storage_key;
+    return serveObject(request, reply, {
+      storage: ctx.storage,
+      orgId: session.orgId,
+      storageKey: key,
+      mimeType: 'image/jpeg',
+      // The page's own hash validates both of its objects, each at its own address: a page is
+      // written once with its document and never re-rendered (a new upload is a new document).
+      sha256: page.sha256,
+      mediaId: page.id,
+      cacheControl: 'private, max-age=300',
+    });
+  }
+
+  app.get(ROUTES.mediaPagePattern, (request, reply) => sendPage(request, reply, false));
+  app.get(ROUTES.mediaPageThumbnailPattern, (request, reply) => sendPage(request, reply, true));
+
+  /**
    * Deleting media:
    *  - refused while a playlist still uses it (the operator edits the playlist first);
    *    a deleted playlist uses nothing;
@@ -541,6 +629,10 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
    *  - if a publication references it, the row is hidden (deleted_at) but the bytes
    *    stay, because published snapshots are immutable and players may still need them;
    *  - otherwise the row and the stored bytes are removed.
+   * A document goes with its pages, in the same change (CMS-17 section 3.4): it is retained when
+   * a publication holds the document or any of its pages, and then its pages are hidden with it;
+   * otherwise its row is deleted, its pages with it (0022's ON DELETE CASCADE), and the stored
+   * objects of all of them are removed.
    */
   // After a lost COMMIT answer the bytes may stay with no row: residual RES-46 in
   // docs/security/controls.json.
@@ -552,12 +644,15 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
       request,
       async (tx): Promise<Change<(string | null)[]>> => {
         const { rows } = await tx.query<{
+          kind: string;
           status: string;
           storage_key: string | null;
           thumb_storage_key: string | null;
         }>(
-          `SELECT status, storage_key, thumb_storage_key FROM media
-           WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL FOR UPDATE`,
+          `SELECT kind, status, storage_key, thumb_storage_key FROM media
+           WHERE id = $1 AND org_id = app_org_id() AND deleted_at IS NULL
+             AND document_id IS NULL
+           FOR UPDATE`,
           [id],
         );
         const row = found(rows[0], 'The media item');
@@ -585,22 +680,49 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
             },
           );
         }
+        // A document's pages, locked with it: none is deleted on its own, and none is read
+        // into a publication between this check and the change.
+        const pages =
+          row.kind === 'document'
+            ? (
+                await tx.query<{
+                  id: string;
+                  storage_key: string | null;
+                  thumb_storage_key: string | null;
+                }>(
+                  `SELECT id, storage_key, thumb_storage_key FROM media
+                   WHERE document_id = $1 AND org_id = app_org_id()
+                   ORDER BY page_number
+                   FOR UPDATE`,
+                  [id],
+                )
+              ).rows
+            : [];
         const published = await tx.query(
-          'SELECT 1 FROM publication_asset WHERE media_id = $1 AND org_id = app_org_id() LIMIT 1',
-          [id],
+          `SELECT 1 FROM publication_asset
+           WHERE org_id = app_org_id() AND media_id = ANY($1::uuid[]) LIMIT 1`,
+          [[id, ...pages.map((page) => page.id)]],
         );
         const retained = published.rows.length > 0;
         if (retained) {
           await tx.query(
-            'UPDATE media SET deleted_at = now() WHERE id = $1 AND org_id = app_org_id()',
+            `UPDATE media SET deleted_at = now()
+             WHERE org_id = app_org_id() AND (id = $1 OR document_id = $1)`,
             [id],
           );
         } else {
+          // The pages go with it (media_document_fk, ON DELETE CASCADE).
           await tx.query('DELETE FROM media WHERE id = $1 AND org_id = app_org_id()', [id]);
         }
         return {
           // shortcut: quota ignores thumbnail bytes (<=512 KiB each).
-          value: retained ? [] : [row.storage_key, row.thumb_storage_key],
+          value: retained
+            ? []
+            : [
+                row.storage_key,
+                row.thumb_storage_key,
+                ...pages.flatMap((page) => [page.storage_key, page.thumb_storage_key]),
+              ],
           audit: {
             actorType: 'operator',
             actorId: session.membershipId,
@@ -608,7 +730,10 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
             objectType: 'media',
             objectId: id,
             result: 'success',
-            detail: { bytesRetainedForPublications: retained },
+            detail:
+              row.kind === 'document'
+                ? { bytesRetainedForPublications: retained, pageCount: pages.length }
+                : { bytesRetainedForPublications: retained },
           },
         };
       },

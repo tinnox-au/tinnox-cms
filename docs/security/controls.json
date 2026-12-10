@@ -1448,7 +1448,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:566",
+      "source": "apps/api/src/auth/permissions.ts:568",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1714,7 +1714,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:545",
+      "source": "apps/api/src/routes/media.ts:637",
       "controls": [
         "B7"
       ],
@@ -2240,7 +2240,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:272",
+      "source": "apps/api/src/auth/permissions.ts:274",
       "controls": [
         "B16"
       ],
@@ -2254,7 +2254,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:272",
+      "source": "apps/api/src/auth/permissions.ts:274",
       "controls": [
         "B16"
       ],
