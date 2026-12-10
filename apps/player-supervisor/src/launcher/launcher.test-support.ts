@@ -15,6 +15,7 @@
 // it writes request.json as step S1 does and exits. It writes its environment and working
 // directory to `fake-env-<pid>.json` and says what it does on stdout, as JSON lines with `fake`.
 import { spawn } from 'node:child_process';
+import { randomInt } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -175,14 +176,27 @@ export interface Rig {
   readonly port: number;
 }
 
-/** A port nothing listens on right now. */
+const handedOut = new Set<number>();
+
+/**
+ * A port nothing listens on right now, and one no other server or connection of the test is
+ * given before its process binds it: below the ephemeral ranges (Linux from 32768, macOS from
+ * 49152), where `listen(0)` and outgoing connections take theirs, and never twice in a process.
+ * A port from `listen(0)`, closed and handed on, was taken in between in CI (EADDRINUSE at every
+ * start of a supervisor, CMS-42).
+ */
 export async function freePort(): Promise<number> {
-  const probe = createServer();
-  await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
-  const address = probe.address();
-  await new Promise<void>((resolve) => probe.close(() => resolve()));
-  if (typeof address !== 'object' || address === null) throw new Error('no port');
-  return address.port;
+  for (;;) {
+    const port = randomInt(20_000, 32_000);
+    if (handedOut.has(port)) continue;
+    handedOut.add(port);
+    const probe = createServer();
+    const free = await new Promise<boolean>((resolve) => {
+      probe.once('error', () => resolve(false));
+      probe.listen(port, '127.0.0.1', () => probe.close(() => resolve(true)));
+    });
+    if (free) return port;
+  }
 }
 
 /**
