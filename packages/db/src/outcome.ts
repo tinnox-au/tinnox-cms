@@ -13,13 +13,15 @@ import { CONSTRAINTS, isConstraintName, type ConstraintName } from './constraint
 
 /** SQLSTATE lock_not_available: a lock wait ran past `lock_timeout`. */
 const LOCK_NOT_AVAILABLE = '55P03';
+/** SQLSTATE query_canceled: a statement ran past `statement_timeout`. */
+const QUERY_CANCELED = '57014';
 
 /** SQLSTATEs after which the same statement may succeed if sent again in a new transaction. */
 const TRANSIENT = [
   '40001', // serialization_failure
   '40P01', // deadlock_detected
   LOCK_NOT_AVAILABLE, // 55P03: lock_timeout ran out
-  '57014', // query_canceled: statement_timeout ran out
+  QUERY_CANCELED, // 57014: statement_timeout ran out
 ] as const;
 export type TransientSqlstate = (typeof TRANSIENT)[number];
 
@@ -91,6 +93,20 @@ export type LockTimeout = Extract<DbFailure, { kind: 'transient' }> & {
  */
 export function isLockTimeout(failure: DbFailure | null): failure is LockTimeout {
   return failure?.kind === 'transient' && failure.sqlstate === LOCK_NOT_AVAILABLE;
+}
+
+/** The failure of a statement that ran longer than `statement_timeout`. */
+export type StatementTimeout = Extract<DbFailure, { kind: 'transient' }> & {
+  readonly sqlstate: typeof QUERY_CANCELED;
+};
+
+/**
+ * True when classifyDbError found the server's query_canceled (57014): a statement ran longer
+ * than `statement_timeout`. The playback report answers it on its own, as a report too large to
+ * make (apps/api/src/routes/reports.ts), so it does not read the SQLSTATE itself (step 26).
+ */
+export function isStatementTimeout(failure: DbFailure | null): failure is StatementTimeout {
+  return failure?.kind === 'transient' && failure.sqlstate === QUERY_CANCELED;
 }
 
 /**

@@ -904,7 +904,7 @@
         }
       ],
       "failedOn": "2026-12-09",
-      "digest": "36f10be868625f2e5fb9c552c8b68db6351f92f12686002e342e91c3639e3d81"
+      "digest": "6ebca51b95128260cb90bd208a9eba9a33407e88044c3f47719fc2482ddcf649"
     },
     {
       "id": "member-isolation-off",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "20fd1f39f49a97c1ffd2464f30acc6078041a5a42e59deb9dec255a7e02e12ba"
+      "failedOn": "2026-12-09",
+      "digest": "db943fa7c2d5a4c1cfd8ae1aefc33c4ee6a5afe129f7861505cc2dd929d0433c"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1456,7 +1456,7 @@
         }
       ],
       "failedOn": "2026-12-09",
-      "digest": "55b8f9cd42553e1d4ddc3b307241be62f3531de086bf071ebe4bd3afa1b7dbc2"
+      "digest": "d26c88ced2ab1979db19e3ad7d04b3a12729b61367692f476dafda04acbcdf35"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "f62a5283b1775edffbfa48473f349fbb8e4158c2af75ac4eb69cb2ad3029cf35"
+      "failedOn": "2026-12-09",
+      "digest": "c64c2796b54abccce87d8f0d13a2beff10bf5b2d9119054220819bfac808eefd"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-07",
-      "digest": "1c8b9ab075d2a74067d541b224676b42ce5479f8d5ce03cb465069133888ec09"
+      "failedOn": "2026-12-09",
+      "digest": "080d14001408bcf9b9d513a05790f979186878abd65e35679574733251072aae"
     },
     {
       "id": "editor-triggers-emergency",
@@ -3614,6 +3614,67 @@
       ],
       "failedOn": "2026-12-09",
       "digest": "a4a5a54fde266eae7052218e6f7d15b428d457635e644f09c0d48c50901c2164"
+    },
+    {
+      "id": "csv-formula-unguarded",
+      "change": "The CSV writer no longer prefixes a text cell that starts with a formula character: a screen, media or tag name such as =HYPERLINK(...) reaches the playback report's files as it was typed, and a spreadsheet would run it. The quoting of every text cell is left",
+      "edits": [
+        {
+          "file": "apps/api/src/csv.ts",
+          "find": "FORMULA_PREFIXES.some((prefix) => value.startsWith(prefix))",
+          "replace": "FORMULA_PREFIXES.length < 0"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/src/csv.test.ts",
+          "title": "[B9.3] prefixes a cell that starts like a formula with a single quote (section 6.2)"
+        },
+        {
+          "file": "apps/api/test/playback-report.integration.test.ts",
+          "title": "[B9.3] writes both files byte for byte, quoting every text cell and guarding one that starts like a formula, and audits nothing"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "dc8bf575fdf8698f5638dbf5a1c1d559f654324e962493e4c73323ff43d20e4d"
+    },
+    {
+      "id": "playback-obscured-counted",
+      "change": "The summary adds time under an emergency message, a slate or on a hidden page into time on screen: a record that was obscured counts as played (decision F). Plays and the obscured figures are left",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/reports.ts",
+          "find": "COALESCE(sum(r.duration_ms) FILTER (WHERE r.obscured = 'none'), 0) AS on_screen_ms",
+          "replace": "COALESCE(sum(r.duration_ms), 0) AS on_screen_ms"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/playback-report.integration.test.ts",
+          "title": "[B22] keeps obscured time apart and out of the totals, and counts records whose time is uncertain"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "ee6b051c9b7c9e9e19b79edf8bd3710e175bd6763e03e3e9350d966876a960b7"
+    },
+    {
+      "id": "playback-cap-before-order",
+      "change": "The summary is ordered by screen and item instead of by time on screen, so the cap of 1 000 rows keeps an arbitrary 1 000 rather than the top of the list",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/reports.ts",
+          "find": "ORDER BY on_screen_ms DESC, obscured_ms DESC, display_id NULLS FIRST,",
+          "replace": "ORDER BY display_id NULLS FIRST,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/playback-report.integration.test.ts",
+          "title": "[B22] orders the rows by time on screen before the cap of 1 000 and says there are more"
+        }
+      ],
+      "failedOn": "2026-12-09",
+      "digest": "ab03f86e82920df0efbfd8a7431b44cd6a76c0fddc85c83f492f084761f91845"
     }
   ]
 }

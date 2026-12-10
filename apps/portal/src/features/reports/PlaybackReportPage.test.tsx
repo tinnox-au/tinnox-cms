@@ -101,6 +101,14 @@ async function renderAt(
   );
 }
 
+/** The API's answer while two of the member's reports are still being made (CMS-16 step 4). */
+const BUSY = new ApiRequestError({
+  status: 429,
+  code: 'rate_limited',
+  message: 'A report is still being made. Try again in a moment.',
+  fromApi: true,
+});
+
 type Screen = Awaited<ReturnType<typeof renderAt>>;
 
 /** The text of a table row, found by a word in it. */
@@ -261,6 +269,8 @@ describe('PlaybackReportPage: the report', () => {
       }),
     );
     await screen.getByRole('radio', { name: 'Item' }).click();
+    // The request goes once the filter has settled; the answer's rows show then.
+    await expect.element(screen.getByText('Other')).toBeVisible();
     await expect.element(screen.getByRole('table', { name: 'Playback by item' })).toBeVisible();
     expect(lastRequest()?.groupBy).toBe('item');
     await expect.element(screen.getByRole('heading', { level: 2 })).not.toBeInTheDocument();
@@ -291,6 +301,112 @@ describe('PlaybackReportPage: the report', () => {
         ),
       )
       .toBeVisible();
+  });
+
+  it('says plainly that a report is still being made (429), and tries again', async () => {
+    getPlaybackReport.mockRejectedValue(BUSY);
+    listDisplays.mockResolvedValue([]);
+    const screen = await render(
+      <WithSession role="viewer">
+        <MemoryRouter initialEntries={['/reports/playback']}>
+          <PlaybackReportPage />
+        </MemoryRouter>
+      </WithSession>,
+    );
+    await expect
+      .element(screen.getByText('A report is still being made. Try again in a moment.'))
+      .toBeVisible();
+    getPlaybackReport.mockResolvedValue(report());
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+  });
+
+  it('never shows a superseded request’s failure under the new filter', async () => {
+    getPlaybackReport.mockRejectedValue(BUSY);
+    listDisplays.mockResolvedValue([]);
+    const screen = await render(
+      <WithSession role="viewer">
+        <MemoryRouter initialEntries={['/reports/playback']}>
+          <PlaybackReportPage />
+        </MemoryRouter>
+      </WithSession>,
+    );
+    const busy = screen.getByText('A report is still being made. Try again in a moment.');
+    await expect.element(busy).toBeVisible();
+    // A new filter: the failure was the old filter's, so it goes while the new one loads.
+    const newer = deferred<PlaybackReportResponse>();
+    getPlaybackReport.mockReturnValue(newer.promise);
+    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Yesterday');
+    await expect.element(busy).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('table')).toHaveAttribute('aria-busy', 'true');
+    newer.resolve(report({ rows: [row({ item: { ...MENU, name: 'Newer answer' } })] }));
+    await expect.element(screen.getByText('Newer answer')).toBeVisible();
+  });
+
+  it('shows a failed refresh of the report on screen by its cause, with its code and reference', async () => {
+    const screen = await renderAt();
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    getPlaybackReport.mockRejectedValue(
+      new ApiRequestError({
+        status: 500,
+        code: 'internal_error',
+        message: 'Something went wrong on the server.',
+        fromApi: true,
+        requestId: 'req-refresh-1',
+      }),
+    );
+    await screen.getByTestId('playback-refresh').click();
+    const alert = screen.getByRole('alert');
+    await expect.element(alert).toMatchTextContent('The playback report could not be refreshed');
+    await expect.element(alert).toMatchTextContent('Something went wrong on the server.');
+    await expect.element(alert).toMatchTextContent('internal_error');
+    await expect.element(alert).toMatchTextContent('Request reference req-refresh-1');
+    await expect.element(alert).not.toMatchTextContent('the playback report was not loaded');
+    // The report stays on screen.
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+  });
+
+  it('says a report is still being made when Refresh is refused (429)', async () => {
+    const screen = await renderAt();
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    getPlaybackReport.mockRejectedValue(BUSY);
+    await screen.getByTestId('playback-refresh').click();
+    await expect
+      .element(screen.getByText('A report is still being made. Try again in a moment.'))
+      .toBeVisible();
+    getPlaybackReport.mockResolvedValue(report());
+    await screen.getByRole('button', { name: 'Try again' }).click();
+    await expect
+      .element(screen.getByText('A report is still being made. Try again in a moment.'))
+      .not.toBeInTheDocument();
+  });
+
+  it('never shows one filter’s failure under another, coming back to a report on screen', async () => {
+    const screen = await renderAt();
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    // Filter B fails: its failure is shown under B.
+    getPlaybackReport.mockRejectedValue(
+      new ApiRequestError({
+        status: 500,
+        code: 'internal_error',
+        message: 'The yesterday report failed.',
+        fromApi: true,
+      }),
+    );
+    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Yesterday');
+    await expect
+      .element(screen.getByRole('alert'))
+      .toMatchTextContent('The yesterday report failed.');
+    // Back to filter A, whose report is still on screen while it is read again: B's failure
+    // is not A's.
+    const again = deferred<PlaybackReportResponse>();
+    getPlaybackReport.mockReturnValue(again.promise);
+    await screen.getByRole('combobox', { name: 'Period' }).selectOptions('Last 7 days');
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    await expect.element(screen.getByRole('alert')).not.toBeInTheDocument();
+    again.resolve(report());
+    await expect.element(screen.getByText('Welcome film')).toBeVisible();
+    await screen.unmount();
   });
 
   it('shows the newer filter when an older answer arrives after it', async () => {
@@ -359,6 +475,34 @@ describe('PlaybackReportPage: the states of section 8.2', () => {
     getPlaybackReport.mockResolvedValue(report());
     await screen.getByRole('button', { name: 'Try again' }).click();
     await expect.element(screen.getByText('Welcome film')).toBeVisible();
+  });
+
+  it('says a report too large to make in one go is too large, with no Try again (report_too_large)', async () => {
+    getPlaybackReport.mockRejectedValue(
+      new ApiRequestError({
+        status: 422,
+        code: 'report_too_large',
+        message:
+          'This report is too large to make in one go. Choose fewer screens or a shorter period.',
+        fromApi: true,
+      }),
+    );
+    listDisplays.mockResolvedValue([]);
+    const screen = await render(
+      <WithSession role="viewer">
+        <MemoryRouter initialEntries={['/reports/playback']}>
+          <PlaybackReportPage />
+        </MemoryRouter>
+      </WithSession>,
+    );
+    const alert = screen.getByRole('alert');
+    await expect.element(alert).toMatchTextContent('This report is too large');
+    await expect
+      .element(alert)
+      .toMatchTextContent(
+        'This report is too large to make in one go. Choose fewer screens or a shorter period.',
+      );
+    expect(screen.getByRole('button', { name: 'Try again' }).elements()).toHaveLength(0);
   });
 
   it('says no playback was logged when the period has none', async () => {
@@ -650,9 +794,8 @@ describe('PlaybackReportPage: the two downloads', () => {
     await expect.element(alert).toMatchTextContent('The detail file is too large');
     await expect
       .element(alert)
-      .toMatchTextContent(
-        'It can hold at most 250,000 rows. Choose a shorter period or fewer screens.',
-      );
+      .toMatchTextContent('The detail file would have 300000 rows; the most is 250000.');
+    expect(screen.getByRole('button', { name: 'Try again' }).elements()).toHaveLength(0);
     expect(saveCsv).not.toHaveBeenCalled();
   });
 

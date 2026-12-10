@@ -1382,17 +1382,20 @@ describe('POST /player/plays', () => {
     it('sums the day from the index on (display_id, received_at), under row-level security', async () => {
       const s = await playing(alice, orgA, 'Daily limit, plan', 1);
       // A screen that plays around the clock sends a batch a minute: 1 440 batch rows in the last
-      // day, and about six weeks of days before it (the retention is 93 days, so the day is
-      // always a small part of a display's rows).
+      // day, and about ten days before it (the retention is 93 days, so the day is always a small
+      // part of a display's rows). Ten days, not more: with seven displays that is some 115 000
+      // rows, enough for the planner to choose the index, and the seed stays well inside the
+      // test's 30 s on CI's runners (six weeks, some 430 000 rows, did not).
       const day = 24 * 60;
+      const history = 14_400;
       await seedBatches(s, orgA, day, 50, '1 hour');
-      await seedBatches(s, orgA, 60_000, 50, '30 days');
+      await seedBatches(s, orgA, history, 50, '30 days');
       // The table is a fleet's, not one display's: six more screens with the same history.
       for (let i = 0; i < 6; i += 1) {
         const display = await createDisplay(alice, orgA, `Daily limit, fleet ${String(i)}`);
         const fleet = { ...s, id: display.id, player: await pairPlayer(t, alice, display.id) };
         await seedBatches(fleet, orgA, day, 50, '2 hours');
-        await seedBatches(fleet, orgA, 60_000, 50, '45 days');
+        await seedBatches(fleet, orgA, history, 50, '45 days');
       }
       await asMigratorIn(orgA.orgId, (client) => client.query('ANALYZE public.play_batch'));
 
@@ -1547,7 +1550,7 @@ describe('POST /player/plays', () => {
       expect(String((refused.error as Error).message)).toMatch(/at least nine days/);
       expect(await batchesOf(orgA, s.id)).toHaveLength(1);
       // With whatever else in the database is older than nine days: the batches of the tests above.
-      // In the largest rounds the function takes: the plan tests above left some 400 000 batch rows.
+      // In the largest rounds the function takes: the plan tests above left some 100 000 batch rows.
       const purged = await housekeeping({ batchesPerRound: 10_000, maxRounds: 200 }, 9);
       expect(purged.stopped).toBe('short_round');
       expect(purged.batches).toBeGreaterThanOrEqual(1);

@@ -32,6 +32,7 @@ import { registerOverviewRoutes } from './routes/overview.ts';
 import { registerPlaylistRoutes } from './routes/playlists.ts';
 import { registerPlayerRoutes } from './routes/player.ts';
 import { registerPushRoutes } from './routes/push.ts';
+import { registerReportRoutes } from './routes/reports.ts';
 import { registerScheduleRoutes } from './routes/schedules.ts';
 import { registerTagRoutes } from './routes/tags.ts';
 
@@ -143,6 +144,7 @@ export async function buildApp(
     registerMemberRoutes(api, ctx);
     registerAlertRecipientRoutes(api, ctx);
     registerEmergencyRoutes(api, ctx);
+    registerReportRoutes(api, ctx);
   });
   routeCheck.assertComplete();
 

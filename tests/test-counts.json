@@ -21,17 +21,18 @@
     "17-rendering-properties.spec.ts": 9,
     "18-device-player.spec.ts": 2,
     "19-emergency-portal.spec.ts": 3,
-    "20-emergency-journey.spec.ts": 11
+    "20-emergency-journey.spec.ts": 11,
+    "21-playback-report-journey.spec.ts": 9
   },
   "layout": {
     "09-review-round-2.spec.ts": 10,
     "17-rendering-properties.spec.ts": 9
   },
   "vitest": {
-    "unit": 8072,
+    "unit": 8079,
     "process": 25,
-    "component (chromium)": 1295,
-    "integration": 1383,
-    "api-integration": 643
+    "component (chromium)": 1301,
+    "integration": 1404,
+    "api-integration": 664
   }
 }

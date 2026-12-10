@@ -357,7 +357,7 @@ REFERENCE: Yodeck documents cached offline playback with a warning three days be
 | Video formats | MP4 container; H.264 High or HEVC Main; up to 3840×2160, 60 fps, 2 GB |
 | Renditions per player profile | **CM5 (Linux):** HEVC at canvas size first, because the Pi 5 and CM5 decode HEVC 4K60 in hardware while H.264 1080p60 takes about 50 to 60% CPU in software (VERIFIED_FULL_PAGE, Pi documentation, R4 verification). **Android (RK3588 class):** H.264, with HEVC where the box supports it. **Huidu cards:** H.264 at the card's canvas; codec, bitrate and font limits are HARDWARE-DEPENDENT/UNVERIFIED (R1). Poster frame for every video. Note, 2026-12-01: on hold for the CM5 (DEC-22); under DEC-36 the Linux player plays H.264, uploads accept H.264 only and nothing transcodes (`architecture-and-hardware.md` section 10.3) |
 | Rejections | Wrong container, unsupported codec (ProRes, HEVC 10-bit on players lacking it), empty file, extension mismatch, over size, corrupt stream; each with a named reason |
-| Documents | Release 1: PDF rasterised to one image per page at canvas size. Release 2: PowerPoint converted to video or images, and web pages, on TINNOX-player routes only (TINNOX answer Q11) |
+| Documents | Release 1: PDF rasterised to one image per page, the longer side 3840 px, JPEG, one set for every screen (DEC-43, 2026-12-09; was "at canvas size"). Release 2: PowerPoint converted to video or images, and web pages, on TINNOX-player routes only (TINNOX answer Q11) |
 | Processing time target | Under 2 minutes for a 1-minute 1080p clip at pilot |
 | Quotas | Per customer storage quota from the plan (section 20) with usage display |
 

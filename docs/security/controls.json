@@ -112,6 +112,14 @@
       "proof": "test"
     },
     {
+      "id": "B9.3",
+      "title": "CSV files: every text cell quoted, and a cell that starts like a formula prefixed with a single quote, so a name cannot run in the reader's spreadsheet",
+      "threats": [
+        "T5"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "B10",
       "title": "Secrets: nothing committed",
       "threats": [],
@@ -289,6 +297,14 @@
     {
       "id": "B21",
       "title": "Play records: stored only for the credential's own display, from its stored manifest, once per batch, within the limits",
+      "threats": [
+        "T20"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B22",
+      "title": "Playback report: only what was logged unobscured counts, and a capped summary is the top of the list",
       "threats": [
         "T20"
       ],
@@ -1472,7 +1488,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:561",
+      "source": "apps/api/src/auth/permissions.ts:566",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1508,7 +1524,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "packages/db/src/outcome.ts:128",
+      "source": "packages/db/src/outcome.ts:144",
       "controls": [
         "B11"
       ],
@@ -2228,7 +2244,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "packages/contracts/src/errors.ts:62",
+      "source": "packages/contracts/src/errors.ts:65",
       "reviewBy": "2027-02-15"
     },
     {
@@ -2264,7 +2280,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:267",
+      "source": "apps/api/src/auth/permissions.ts:272",
       "controls": [
         "B16"
       ],
@@ -2278,7 +2294,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:267",
+      "source": "apps/api/src/auth/permissions.ts:272",
       "controls": [
         "B16"
       ],

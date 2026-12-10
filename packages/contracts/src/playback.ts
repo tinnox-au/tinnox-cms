@@ -248,7 +248,11 @@ export const PLAYBACK_SUMMARY_MAX_ROWS = 1_000;
 export const PLAYBACK_DETAIL_MAX_ROWS = 250_000;
 /** The export is streamed in pages of this many rows, each in its own read transaction. */
 export const PLAYBACK_EXPORT_PAGE_ROWS = 5_000;
-/** Exports per client address and minute (section 7.3). */
+/**
+ * Exports per client address and minute, the figure of section 7.3. Not what the API applies:
+ * since step 4's review it limits both report routes per member: at most 2 requests in flight
+ * per route, and 30 a minute as a backstop (apps/api/src/routes/reports.ts).
+ */
 export const PLAYBACK_EXPORTS_PER_MINUTE = 10;
 
 /** One row per screen and item; per item across screens; or per local day (section 7.2). */
@@ -353,10 +357,19 @@ export type PlaybackItemType = z.infer<typeof PlaybackItemTypeSchema>;
 
 /** The page and the file show "Deleted app" for an app whose row is gone (section 7.4). */
 export const PLAYBACK_DELETED_APP_NAME = 'Deleted app';
+/**
+ * ...and "Unknown item" for a media id that names no media item of the organisation (step 4).
+ * `play_record.media_id` has no foreign key (migration 0021), so the report reads the name
+ * under row-level security and never shows another organisation's. A published item keeps its
+ * row (publication_asset), so this is not expected; it is what the page says if it happens.
+ */
+export const PLAYBACK_UNKNOWN_ITEM_NAME = 'Unknown item';
 
 /**
- * An item, named as it is now. A deleted media item keeps its row and name; a deleted app has
- * no row left, so its name is null.
+ * An item, named as it is now. A deleted media item keeps its row and name. An item whose row
+ * is gone has no name and is `deleted`: an app (an app has no soft delete), or a media id that
+ * names no media item of this organisation (`PLAYBACK_UNKNOWN_ITEM_NAME`); its type is then the
+ * one its publication's manifest gives.
  */
 export const PlaybackItemRefSchema = z
   .object({
@@ -366,9 +379,9 @@ export const PlaybackItemRefSchema = z
     deleted: z.boolean(),
   })
   .strict()
-  .refine((item) => item.name !== null || (item.type === 'app' && item.deleted), {
+  .refine((item) => item.name !== null || item.deleted, {
     path: ['name'],
-    message: 'only a deleted app has no name',
+    message: 'only an item whose row is gone has no name',
   });
 export type PlaybackItemRef = z.infer<typeof PlaybackItemRefSchema>;
 

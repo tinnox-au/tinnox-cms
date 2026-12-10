@@ -47,6 +47,7 @@ import {
   PairingCreateResponseSchema,
   PairingPollResponseSchema,
 } from './pairing.ts';
+import { PlaybackReportResponseSchema } from './playback.ts';
 import {
   HeartbeatResponseV1Schema,
   HeartbeatResponseV2Schema,
@@ -117,6 +118,8 @@ const noContent: ResponseContract = responseContract(null, [204]);
 const redirect: ResponseContract = responseContract(null, [303]);
 /** The bytes of a stored object: the whole of it, a range of it, or 304 for a cached copy. */
 const bytes: ResponseContract = responseContract(null, [200, 206, 304]);
+/** A file the server makes on request and streams: 200 with no JSON (the playback CSV files). */
+const file: ResponseContract = responseContract(null, [200]);
 
 /**
  * Every route the API registers, keyed like ROUTE_PERMISSIONS and OTHER_ROUTE_AUDIT
@@ -217,6 +220,10 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`POST ${ROUTES.emergencyMessages}`]: json(EmergencyDetailSchema),
   [`GET ${ROUTES.emergencyMessagePattern}`]: json(EmergencyDetailSchema),
   [`POST ${ROUTES.emergencyMessageClearPattern}`]: json(EmergencyDetailSchema),
+
+  [`GET ${ROUTES.reportsPlayback}`]: json(PlaybackReportResponseSchema),
+  // A CSV file, streamed; a refusal (400, 404, 422 report_too_large) is the error envelope.
+  [`GET ${ROUTES.reportsPlaybackExport}`]: file,
 
   [`POST ${ROUTES.playerPairing}`]: json(PairingCreateResponseSchema),
   [`GET ${ROUTES.playerPairingPollPattern}`]: json(PairingPollResponseSchema),

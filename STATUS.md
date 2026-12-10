@@ -32,9 +32,7 @@ None.
 | CMS-27 | Ask TINNOX whether DEC-13 (data stays in Australia) allows alert e-mails to mailboxes outside Australia (poteto D23) | proposed | - | 22 Nov |
 | CMS-35 | Provider review for alert e-mail: name the reviewed SMTP host; production sends no alert e-mail until then (poteto D23) | proposed | - | 24 Nov |
 | CMS-38 | Player push channel for instant commands (reload, restart, screenshot): the player only polls today; add when a customer needs faster than the 15 s poll | proposed | - | 24 Nov |
-| CMS-44 | Pi stays in standby after a power cut (CMS-4 R6 cut 3): find the cause, retest on CM5 with auto power-on | proposed | - | 29 Nov |
 | CMS-64 | Before any site beyond the pilot: hardware root keys (U2, three YubiKey 5C NFC) replace the development root in trust/roots.json (closes RES-110) | proposed | - | 5 Dec |
-| CMS-71 | Before the production sign-in pool (CMS-37): decide whether e-mail stays a required attribute (docs/sso-design.md question A recommends not required) | proposed | - | 6 Dec |
 | CMS-72 | Device player: downloads go to the supervisor in parts, no blob (cause was memory, not free space). Review PR 122; merge after PR 121; then try on the Pi | proposed | - | 7 Dec |
 | CMS-76 | Proxy support on the Linux image (TR-34), deferred: optional setup line for Chromium, Node, fetcher and clock; firewall allows proxy port; address list | proposed | - | 8 Dec |
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | proposed | - | 9 Dec |
@@ -53,9 +51,7 @@ None.
 | CMS-37 | Deploy the CMS to production: agree the deployment plan first (data stays in Australia, stability, scalability, security), then the first production release | Michael 25 Nov | - | 25 Nov |
 | CMS-42 | Native Linux player (Epic F): media on disk outside browser storage, boot start, crash recovery, read-only root, remote update, offline wipe on revoke | Michael 3 Dec | - | 3 Dec |
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
-| CMS-16 | Playback report (stage C): what each screen played and when, from player reports | Michael 8 Dec | - | 8 Dec |
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
-| CMS-36 | Decide two unaudited writes: an alert episode closed without an e-mail, and the expiry mark on a pairing session; audit or exempt them in D3 (poteto step 16) | Michael 9 Dec | - | 9 Dec |
 
 ## In review
 
@@ -63,14 +59,18 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
+| CMS-36 | Decide two unaudited writes: an alert episode closed without an e-mail, and the expiry mark on a pairing session; audit or exempt them in D3 (poteto step 16) | Michael 9 Dec | #146 | 9 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-71 | 10 Dec | E-mail not a required sign-in attribute (DEC-44): trial run, test pool recreated, verify passes | #142 |
 | CMS-73 | 9 Dec | Supervisor on Node 24.23 on bench Pi 8 Dec, pi-checks 52/52 (pgrep fix PR 130); DEC-41 | #124 |
 | CMS-68 | 9 Dec | Before the first production release: production release key in AWS KMS (Sydney, Ed25519), release tool signs through KMS (DEC-39 U1, U6) | #133 |
 | CMS-63 | 9 Dec | Fetcher frozen in image, supervisor loopback-only; pi-checks 52/52 on bench Pi 8 Dec, release 4 fetched through it | #126 |
+| CMS-44 | 9 Dec | T2 9 Dec: 20 of 20 power cuts started by themselves on Pi 5 (27 W PSU, bootloader 11 May); CM5 power-on stays with step 17 | #147 |
+| CMS-16 | 9 Dec | Playback report (stage C): what each screen played and when, from player reports | #144 |
 | CMS-39 | 8 Dec | Compiled API image before stage 1 (first customer): add a build step and a CI job that tests the compiled build; stage 0 runs the API through tsx | #125 |
 | CMS-25 | 7 Dec | Fix the open layouts review findings LYX-01 to LYX-05 (round 4); each closes with its poteto plan step | #63 |
 | CMS-14 | 7 Dec | Emergency messages and takeover (stage C): override what chosen screens show, then return them to their content | #118 |
@@ -100,8 +100,6 @@ None.
 | CMS-32 | 29 Nov | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | #62 |
 | CMS-41 | 28 Nov | Delete a screen from the Screens list (today a created screen can only be renamed or have its player revoked; Yodeck allows delete) | #54 |
 | CMS-4 | 28 Nov | Real-hardware check on Raspberry Pi 5 (8GB) under Linux: the browser player in Chromium kiosk mode on a monitor | - |
-| CMS-31 | 25 Nov | Poteto pyramid refactor, group C: errors and outcomes (steps 23 to 28 of the adoption plan); Michael starts it | #40 |
-| CMS-26 | 25 Nov | Ruleset on main: no force push or deletion, merge or squash only, pull requests and the three CI jobs required (poteto D12, D14); Michael creates it | - |
 
 ## Parked
 
@@ -170,12 +168,17 @@ from: CMS-1
 - 9 Dec: Merged: step 5 player 0.7.0 (PR 134) and step 6 portal page (PR 136). Open: step 2 migration (PR 135), step 3 device route (PR 138), step 4 report API (PR 139). Daily totals are card CMS-78.
 - 9 Dec: Step 2 migration merged (PR 135): play_batch and play_record with the stored time-uncertain flag and the covering report index.
 - 9 Dec: Step 3 device route merged (PR 138): POST /player/plays, the purge, threat T20, control B21. Residuals RES-122 (purge) and RES-123 (false history) are pending Michael's acceptance.
+- 9 Dec: Step 4 report API merged (PR 139): report, summary and detail CSV, control B22. A 100-screen month is refused as too large until CMS-78. Left: step 7 end-to-end.
+
+**Evidence**
+Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end journey with no mocks green in CI: plays exact, time within 1 %. Not deployed. Daily totals are CMS-78.
 
 ### CMS-17
 
 **Notes**
 - 9 Dec: 9 Dec: Design note PROPOSED (PR 140, docs/portal-v2/stage-c-documents.md): PDF as page images, audio deferred. Waiting on Michael: decisions A to E of section 10. No code until then.
 - 9 Dec: 9 Dec: Michael decided A to E of the design note: option a for each, B with Yodeck's per-page times and skipped pages ('Yes, follow your recommendations'); recorded as DEC-43 in PR 140. Next: build steps 1 (contracts) and 2 (worker confinement, measured on the test server).
+- 10 Dec: 10 Dec: Fable reviewed PR 141 (merge after 2 fixes) and section 5. Section 5 and DEC-43 E revised in PR 149 (no writable dir, Landlock ABI 1 + seccomp, self-test, documents off until checked, child encodes pages). Step 2 builds from it.
 
 ### CMS-18
 from: CMS-3
@@ -198,15 +201,6 @@ from: CMS-23
 **Evidence**
 No work left: all five were already fixed with tests on main. LYX-04, LYX-05 in PR 37; LYX-03 in PR 62 (step 29); LYX-01, LYX-02 in PR 63 (step 38). Adoption plan section 5 records it.
 
-### CMS-26
-from: CMS-24
-
-**Notes**
-- 25 Nov: Michael, 25 Nov: ruleset 'main' created and active on the default branch: no deletion, no force push, pull request required (0 approvals, merge or squash only), the three ci.yml checks required, not strict; Repository admin bypass always. e2e not required yet (D14).
-
-**Evidence**
-ruleset 'main' active on the default branch, read back through the GitHub API on 25 Nov; a status commit to main passed through the admin bypass
-
 ### CMS-27
 from: CMS-23
 
@@ -215,16 +209,6 @@ from: CMS-28
 
 **Evidence**
 PR 107 merged after PR 102; all CI green including the full quality job and End-to-end; migration 0019 with its upgrade test
-
-### CMS-31
-from: CMS-30
-
-**Notes**
-- 24 Nov: Steps: 23 cross-organisation conformance test and the reworded 403 rule; 23a response contracts; 24 unknown commit outcome; 25 classifyDbError and the constraint registry; 26 SQLSTATE lint; 27 settle and a retry helper; 28 403 constructors.
-- 24 Nov: Builds on group B (CMS-30). Review findings left for these steps are in sections 6.1 and 6.2 of docs/coding_guide/poteto_pyramid/adoption-plan.md.
-
-**Evidence**
-Steps 23 to 28 with the whole-group review fixes merged in pull request 40, CI green on first run; plan section 6.4 records what was built and the behaviour that changed
 
 ### CMS-32
 from: CMS-30
@@ -444,6 +428,10 @@ PRs 106 (design note, PROPOSED) and 108 (code and tests) merged with CI green; t
 ### CMS-71
 from: CMS-70
 
+**Notes**
+- 9 Dec: 9 Dec: Michael chose option b (DEC-44). Template and verify check changed in draft PR; trial (sso-design section 9 items 1-3) waits for an AWS sign-in on Michael's Mac; test pool recreation needs his OK.
+- 9 Dec: 9 Dec: trial run on two throwaway pools (sso-design 9.1): with e-mail required, an SSO user whose provider sends none is refused; not required, signed in; local sign-in with authenticator works (Michael). Pools and Keycloak realm deleted. Left: recreate the test pool.
+
 ### CMS-72
 from: CMS-59
 
@@ -455,6 +443,11 @@ from: CMS-74
 
 **Notes**
 - 8 Dec: 8 Dec, step 1 done: the 2025 kernel fix for this fault is already in the image's kernel 6.18.65 (it went into Linux 6.17), and the fault persists there (raspberrypi/linux issues 7825 and 7730). Next: the recovery.
+
+### CMS-77
+
+**Notes**
+- 9 Dec: T2 9 Dec: each power cut leaves an unclean journal file (8 MiB .journal~); with SystemMaxUse=64M only the last 5 boots are kept
 
 ### CMS-78
 from: CMS-16

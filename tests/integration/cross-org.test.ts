@@ -342,6 +342,7 @@ describe('organisation isolation through the API', () => {
       '/api/invites',
       '/api/alert-recipients',
       '/api/emergency-messages',
+      '/api/reports/playback?from=2026-11-01&to=2026-11-30',
     ]) {
       const response = await bob.fetch(path);
       expect(response.status, path).toBe(200);
@@ -1003,6 +1004,8 @@ describe('organisation isolation through the API', () => {
     });
     const probes = (...list: Probe[]): CrossOrgCase => ({ probes: list });
     const none = (reason: string): CrossOrgCase => ({ none: reason });
+    const REPORT = '/api/reports/playback';
+    const RANGE = 'from=2026-11-01&to=2026-11-07';
     const LIST = 'reads or adds to the caller’s own organisation and names no object';
     const NO_ORG = 'answers the same for everyone and names no object';
     const player = b.player;
@@ -1309,6 +1312,29 @@ describe('organisation isolation through the API', () => {
         notFound(
           (x) => as('POST', `/api/emergency-messages/${x.emergencyId}/clear`),
           NOT_FOUND('The emergency message'),
+        ),
+      ),
+      // The playback report (CMS-16): every screen it names is looked up under row-level
+      // security, alone or beside one of B's own. An item id is a filter that matches nothing,
+      // the same for every id (apps/api/test/playback-report.integration.test.ts).
+      'GET /api/reports/playback': probes(
+        notFound(
+          (x) => as('GET', `${REPORT}?${RANGE}&displayId=${x.displayId}`),
+          NOT_FOUND('The screen'),
+        ),
+        notFound(
+          (x) => as('GET', `${REPORT}?${RANGE}&displayId=${b.displayId}&displayId=${x.displayId}`),
+          NOT_FOUND('The screen'),
+        ),
+      ),
+      'GET /api/reports/playback/export': probes(
+        notFound(
+          (x) => as('GET', `${REPORT}/export?kind=summary&${RANGE}&displayId=${x.displayId}`),
+          NOT_FOUND('The screen'),
+        ),
+        notFound(
+          (x) => as('GET', `${REPORT}/export?kind=detail&${RANGE}&displayId=${x.displayId}`),
+          NOT_FOUND('The screen'),
         ),
       ),
 
