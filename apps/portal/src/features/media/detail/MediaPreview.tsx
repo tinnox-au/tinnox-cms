@@ -158,7 +158,8 @@ interface DocumentPageStripProps {
 
 /**
  * Every page of a document, as the screens will show it (CMS-17 section 7): a row of page
- * images under the preview; choosing one shows it above. The images load as they scroll in.
+ * thumbnails under the preview, never the full pages; choosing one shows that page above. The
+ * thumbnails load as they scroll in.
  */
 function DocumentPageStrip({ mediaId, name, pageCount, page, onPage }: DocumentPageStripProps) {
   const pages = Array.from({ length: pageCount }, (_, i) => i + 1);
@@ -178,7 +179,7 @@ function DocumentPageStrip({ mediaId, name, pageCount, page, onPage }: DocumentP
               }}
             >
               <img
-                src={ROUTES.mediaPage(mediaId, n)}
+                src={ROUTES.mediaPageThumbnail(mediaId, n)}
                 alt=""
                 loading="lazy"
                 decoding="async"

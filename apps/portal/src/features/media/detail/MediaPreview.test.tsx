@@ -31,7 +31,7 @@ describe('MediaPreview: a document (CMS-17)', () => {
         .getByTestId('media-detail-page')
         .elements()
         .map((b) => b.querySelector('img')?.getAttribute('src')),
-    ).toEqual([1, 2, 3].map((n) => ROUTES.mediaPage(BROCHURE.id, n)));
+    ).toEqual([1, 2, 3].map((n) => ROUTES.mediaPageThumbnail(BROCHURE.id, n)));
     await expect
       .element(strip.getByRole('button', { name: 'Page 1 of 3' }))
       .toHaveAttribute('aria-current', 'page');

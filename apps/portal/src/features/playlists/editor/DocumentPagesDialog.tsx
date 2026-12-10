@@ -96,7 +96,7 @@ export function DocumentPagesDialog({
           >
             <img
               className="tx-playlist-editor-pages__thumb"
-              src={ROUTES.mediaPage(documentId, row.page)}
+              src={ROUTES.mediaPageThumbnail(documentId, row.page)}
               alt=""
               loading="lazy"
               decoding="async"
