@@ -181,12 +181,12 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 ### CMS-17
 
 **Notes**
-- 9 Dec: 9 Dec: Design note PROPOSED (PR 140, docs/portal-v2/stage-c-documents.md): PDF as page images, audio deferred. Waiting on Michael: decisions A to E of section 10. No code until then.
-- 9 Dec: 9 Dec: Michael decided A to E of the design note: option a for each, B with Yodeck's per-page times and skipped pages ('Yes, follow your recommendations'); recorded as DEC-43 in PR 140. Next: build steps 1 (contracts) and 2 (worker confinement, measured on the test server).
-- 10 Dec: 10 Dec: Fable reviewed PR 141 (merge after 2 fixes) and section 5. Section 5 and DEC-43 E revised in PR 149 (no writable dir, Landlock ABI 1 + seccomp, self-test, documents off until checked, child encodes pages). Step 2 builds from it.
-- 10 Dec: 10 Dec: steps 1, 3 (migration 0022, #154) and 6 merged. Step 2 (confined worker) in draft #155, Fable build, Opus review and CI pending. Steps 4, 5, 7 next.
-- 10 Dec: Step 2 (#155) merged; Michael accepted its six choices (wider seccomp filter, unopenable PDF = corrupt, crashed child fails its job only, pages folder 0777, Liberation + WenQuanYi fonts, MEDIA_JOB_MAX_TIMEOUT_MS 120 s). Self-test on test still to read after the next release.
-- 10 Dec: Step 4 (API) in PR 158: pages checked and stored with the verdict, page routes, pages out of the library, delete/usage with pages; Fable review: no Critical/High/Medium, Lows fixed or justified. Four choices for Michael in the PR. Not merged.
+- 9 Dec: Design note in PR 140 (docs/portal-v2/stage-c-documents.md): PDF as page images, audio deferred. Michael chose option a for A to E (DEC-43).
+- 10 Dec: Section 5 and DEC-43 E revised in PR 149 (Landlock ABI 1 + seccomp, self-test, documents off until checked). Steps 1 (#141), 3 (#154) and 6 (#143) merged.
+- 10 Dec: Step 2 (#155) merged; Michael accepted its six choices (wider seccomp filter, unopenable PDF = corrupt, crashed child fails only its job, pages folder 0777, Liberation + WenQuanYi fonts, 120 s job ceiling).
+- 10 Dec: Step 2 self-test on test still to read after the next release.
+- 10 Dec: Step 4 (API) in PR 158, Fable review clean of Critical/High/Medium. Michael accepted its four choices: quota checked after pages are stored; API refuses a bad MEDIA_DOCUMENTS_ENABLED value;
+- 10 Dec: (step 4 cont.) RES-46 leftovers up to 2 per page + 2; page pixels trusted as far as the worker parent (DEC-43, B8). Steps 5 and 7 next.
 
 ### CMS-18
 from: CMS-3
