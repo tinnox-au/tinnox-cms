@@ -164,7 +164,8 @@ So 50 pages fit the 120 s ceiling with room for a host several times slower, and
 | Landlock refuses `ptrace` of a process outside the domain | The probe's trace and memory-read attempts are refused; the filter refuses them too, and with the filter taken out they are still refused |
 | poppler needs no writable directory when it writes to standard output | Verified: the document canary and every PDF of the tests render with nothing writable. The font cache had to be built into the image with whole-second folder times, or fontconfig discards it and tries to write one |
 | Which helper | `tinnox-confine`, above |
-| **The server's kernel has Landlock enabled** | **Not verified: needs the self-test run on the test server** (`docker run` of the released worker image with `--self-test`, as the pull request of step 2 spells out). Until it passes there, `MEDIA_DOCUMENTS_ENABLED` stays unset |
+| The server's kernel has Landlock enabled | Seen on the test server on 2026-12-10, read through Systems Manager and changing nothing: Amazon Linux 2023, kernel 6.18.62 (aarch64), `landlock` in `/sys/kernel/security/lsm`, Docker 25.0.18 with its built-in seccomp profile. 6.18 is newer than the 6.1 this design assumed: its Landlock also scopes signals (version 6 and later), which the helper uses |
+| **The self-test on the test server** | **Not run yet.** It needs this step's worker image on the server, which arrives with the first release that carries it. Documents are off in that release, so nothing changes for uploads; the worker logs `selftest_passed` or `selftest_failed` when it starts, and `docker exec` of `node apps/media-worker/src/main.ts --self-test` in the worker's container repeats it under the same isolation (the pull request of step 2 gives the commands). Until it has passed there, `MEDIA_DOCUMENTS_ENABLED` stays unset |
 
 ## 6. Publishing
 

@@ -114,6 +114,13 @@ export function workerServiceProblems(file: string, service: ComposeService): st
     JSON.stringify(strings(service['security_opt'])) === '["no-new-privileges:true"]',
     'keep security_opt: [no-new-privileges:true] and add no other option, none of which tightens it (seccomp:unconfined, apparmor:unconfined and label:disable loosen it)',
   );
+  // The worker kills a job's whole process group; what a parser had started is then an orphan,
+  // and only an init process reaps it. Without one each would hold a place under pids_limit
+  // until the container restarts (CMS-17, apps/media-worker/src/confine.ts).
+  need(
+    service['init'] === true,
+    'set init: true, so the processes a killed job leaves behind are reaped',
+  );
   for (const key of ['pids_limit', 'mem_limit', 'cpus']) {
     need(
       isPositiveLimit(service[key]),

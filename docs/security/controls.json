@@ -1764,7 +1764,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "scripts/lib/worker-runtime-check.ts:280",
+      "source": "scripts/lib/worker-runtime-check.ts:287",
       "controls": [
         "B8"
       ],

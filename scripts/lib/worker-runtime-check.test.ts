@@ -84,6 +84,8 @@ describe('workerServiceProblems', () => {
     ['no memory limit', { mem_limit: '0' }, 'keep a positive mem_limit limit'],
     ['a memory limit that is not a size', { mem_limit: 'lots' }, 'keep a positive mem_limit limit'],
     ['no CPU limit', { cpus: 0 }, 'keep a positive cpus limit'],
+    ['no init process', { init: false }, 'set init: true'],
+    ['an init process left out', { init: undefined }, 'set init: true'],
     [
       'a secret in the environment',
       { environment: { ...(SERVICE['environment'] as object), DATABASE_URL: 'x' } },
