@@ -136,29 +136,28 @@ export const EXEMPT_FUNCTIONS: Readonly<Record<string, string>> = {
 export type ExemptShape = 'delete' | 'expired_by_time';
 
 /**
- * The writes that change audited state and still owe nothing, by their shape, because step
- * 20 kept them unaudited as built (adoption plan, open on CMS-36) and names
+ * The writes that change audited state and still owe nothing, by their shape, because D3 exempts
+ * them (Michael, 2026-12-09, CMS-36; kept unaudited as built at step 20) and names
  * each with a reason of UNAUDITED_REASONS (packages/contracts/src/audit.ts). The guard is the
  * backstop for a false reason, so it does not take the reason's word: it lets through the
- * shape of today's write and judges every other write on the table. CMS-36 decides whether
- * these are audited; if so, the entry goes with its reason.
+ * shape of today's write and judges every other write on the table. A later decision to audit
+ * one takes its entry away with its reason.
  *  - `delete`: a DELETE, whatever row it removes. An INSERT or UPDATE is judged.
  *  - `expired_by_time`: an UPDATE that changes nothing but `status`, from 'pending' or 'claimed'
  *    to 'expired', on a row whose `expires_at` is not later than now() (the transaction's
  *    start, the clock the pairing functions compare with). A claim ended before its expiry, a
  *    lock, a completion or any other column is judged.
- * Kept as residual RES-01 in docs/security/controls.json until CMS-36 is decided.
  */
 export const EXEMPT_SHAPES: Readonly<
   Record<string, { readonly shape: ExemptShape; readonly why: string }>
 > = {
   display_alert: {
     shape: 'delete',
-    why: 'kept as built at step 20, alert_closed_silently: the alert check (apps/api/src/alerts.ts) closes an offline episode without an e-mail and writes no audit row, as today (docs/portal-v2/stage-c-alerts.md section 9 rows 7 and 22); it is the only code that deletes from display_alert (scripts/lib/audit-exemptions.test.ts holds that, AUD-3), and a close with its e-mail writes display.online_alert. Open: CMS-36',
+    why: 'exempt under D3, alert_closed_silently: the alert check (apps/api/src/alerts.ts) closes an offline episode without an e-mail and writes no audit row, as today (docs/portal-v2/stage-c-alerts.md section 9 rows 7 and 22); it is the only code that deletes from display_alert (scripts/lib/audit-exemptions.test.ts holds that, AUD-3), and a close with its e-mail writes display.online_alert. Decided: CMS-36',
   },
   pairing_session: {
     shape: 'expired_by_time',
-    why: 'kept as built at step 20, pairing_expired_by_time: sec.pairing_create and sec.pairing_poll mark expired a pending or claimed session whose time has passed and write no audit row, as today. Open: CMS-36',
+    why: 'exempt under D3, pairing_expired_by_time: sec.pairing_create and sec.pairing_poll mark expired a pending or claimed session whose time has passed and write no audit row, as today. Decided: CMS-36',
   },
 };
 

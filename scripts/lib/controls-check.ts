@@ -383,7 +383,7 @@ export function readRegister(json: unknown): { register: Register; findings: str
   // An id names one residual of a round, so a search for it with its round finds that entry
   // alone, and the outcome rule matches an accepted id to the residual of its own round. The
   // reviews of groups B to E reuse their ids (SEC-1, FE-5) for different findings and have no
-  // round folder, so those residuals carry a register id of their own (RES-01 and on).
+  // round folder, so those residuals carry a register id of their own (RES-NN).
   const owners = new Map<string, { id: string; round: string | undefined; count: number }>();
   for (const residual of residuals) {
     const round = residualRound(residual);

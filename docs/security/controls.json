@@ -1022,46 +1022,6 @@
     },
     {
       "findings": [
-        "RES-01"
-      ],
-      "reason": "Three writes kept unaudited as built at step 20 (alert_closed_silently, pairing_expired_by_time, development_seed; UNAUDITED_REASONS), and the audit-debt guard's EXEMPT_SHAPES, which let the first two through by shape. Open on status card CMS-36 (D3; AUD-2, DOC-1 and TST-9 of the group B review). Since AUD-3 a test fails when a file other than apps/api/src/alerts.ts deletes from display_alert.",
-      "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
-      "acceptedOn": "2026-11-24",
-      "source": "packages/db/src/audit-debt-guard.ts:150",
-      "controls": [
-        "B11"
-      ],
-      "threats": [
-        "T12"
-      ],
-      "guard": {
-        "file": "packages/db/src/audit-debt-guard.test.ts",
-        "title": "let through only the shape of the writes step 20 kept unaudited as built (open on CMS-36, RES-01)"
-      },
-      "reviewBy": "2027-02-15"
-    },
-    {
-      "findings": [
-        "RES-02"
-      ],
-      "reason": "A pairing request refused as rate-limited (429) or after five code collisions (503) writes no audit row, against D3's \"every attempt at pairing\". AGENTS.md section 3 and control B11 name it; open on CMS-36 (DOC-2 of the group B review).",
-      "owner": "Michael",
-      "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3; open: plan section 7 item 6",
-      "acceptedOn": "2026-11-24",
-      "source": "apps/api/src/routes/player.ts:281",
-      "controls": [
-        "B11",
-        "B5"
-      ],
-      "threats": [
-        "T12",
-        "T15"
-      ],
-      "reviewBy": "2027-02-15"
-    },
-    {
-      "findings": [
         "RES-03"
       ],
       "reason": "The audit-debt guard does not judge tinnox_migrator or the superuser (test helpers, the offline tools, the incident scripts), a tinnox_app connection named tinnox-test-sql (unjudgedSql), or the browser suite's database, which has no guard installed (step 16 build report). The development seed's unaudited rows have no backstop there.",
@@ -1538,7 +1498,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4; open: plan section 7 item 12",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/routes/player.ts:668",
+      "source": "apps/api/src/routes/player.ts:665",
       "controls": [
         "B4",
         "B7"

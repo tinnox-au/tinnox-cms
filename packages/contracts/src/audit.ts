@@ -116,13 +116,12 @@ export type NoAuditReason = keyof typeof NO_AUDIT_REASONS;
  *    transaction refuses a write, and the login state is stored through the sec.* wrappers
  *    that take an `Autocommit`, outside any change (D2).
  *
- * Two reasons say "this was changed and deliberately not audited" because D3 says so
- * (telemetry, a counter under its threshold). Three more record what three writes do today,
- * kept as built at adoption plan step 20 and open on status card CMS-36: `alert_closed_silently`,
- * `pairing_expired_by_time` and `development_seed`. They are not a judgement that the writes need
- * no audit row; that is still open. A decision to audit one deletes its
- * reason here, and its job or route states the action instead. Any other path like that has
- * no reason to give until it is decided: it is audited, or this list gains its reason.
+ * Five reasons say "this was changed and deliberately not audited" because D3 says so
+ * (telemetry, a counter under its threshold) or exempts the write: `alert_closed_silently`,
+ * `pairing_expired_by_time` and `development_seed`, kept unaudited as built at adoption plan
+ * step 20 and exempted by Michael on 2026-12-09 (status card CMS-36). A decision to audit one
+ * deletes its reason here, and its job or route states the action instead. Any other path like
+ * that has no reason to give until it is decided: it is audited, or this list gains its reason.
  */
 export const UNAUDITED_REASONS = {
   nothing_changed:
@@ -132,17 +131,16 @@ export const UNAUDITED_REASONS = {
   telemetry: NO_AUDIT_REASONS.telemetry,
   counter_under_threshold:
     'this run only counted a wrong polling token of a pairing poll that did not lock the session (counted only: a session that is already expired, completed or cancelled is counted too, without ever being locked). The attempt that reaches the threshold on a pending or claimed session locks it and is audited as pairing.lock (D3)',
-  // Today's behaviour, kept as built at step 20; CMS-36 decides whether it is audited instead.
-  // One reason per write, not one for "ended by time or by no one", so a search for either
-  // finds that write alone and a decision on one deletes only its own reason.
+  // Exempt under D3 (CMS-36). One reason per write, not one for "ended by time or by no one", so a search for either
+  // finds that write alone and a decision to audit one deletes only its own reason.
   alert_closed_silently:
-    'this run of the alert check closed an offline episode without an e-mail (the screen reports again with the back-online e-mail off, alerts were switched off, or the screen was unpaired or re-paired): the DELETE on display_alert, with no actor. Recorded as today (docs/portal-v2/stage-c-alerts.md section 9 rows 7 and 22); whether it is audited is open (CMS-36)',
-  // Today's behaviour, kept as built at step 20; CMS-36 decides whether it is audited instead.
+    'this run of the alert check closed an offline episode without an e-mail (the screen reports again with the back-online e-mail off, alerts were switched off, or the screen was unpaired or re-paired): the DELETE on display_alert, with no actor. Exempt under D3: its cause, a heartbeat or an audited change, is recorded, and the opening of the episode wrote display.offline_alert (docs/portal-v2/stage-c-alerts.md section 9 rows 7 and 22; decided on CMS-36)',
+  // Exempt under D3 (CMS-36).
   pairing_expired_by_time:
-    'this run may have marked expired a pairing session whose time had passed (the run can have found none): sec.pairing_create does it for every pending session, sec.pairing_poll for the one it polls. Only the status changes, by the passing of time and with no actor. Recorded as today; whether it is audited is open (CMS-36)',
-  // Today's behaviour, kept as built at step 20; a later decision may audit the seed instead.
+    'this run may have marked expired a pairing session whose time had passed (the run can have found none): sec.pairing_create does it for every pending session, sec.pairing_poll for the one it polls. Only the status changes, by the passing of time and with no actor; the creation of the session wrote pairing.create. Exempt under D3 (decided on CMS-36)',
+  // Exempt under D3 (CMS-36).
   development_seed:
-    'this run of the development seed (scripts/seed.ts) wrote synthetic development data: its organisations, sites and members, under fixed ids. It is meant for a development or test database, as tinnox_migrator; nothing checks the target, so it must not be pointed at production. Recorded as today; a later decision may audit it',
+    'this run of the development seed (scripts/seed.ts) wrote synthetic development data: its organisations, sites and members, under fixed ids. It is meant for a development or test database, as tinnox_migrator; nothing checks the target, so it must not be pointed at production (RES-11). Exempt under D3 (decided on CMS-36)',
 } as const;
 export type UnauditedReason = keyof typeof UNAUDITED_REASONS;
 

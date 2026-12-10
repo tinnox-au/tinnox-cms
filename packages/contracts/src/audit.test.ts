@@ -82,13 +82,14 @@ describe('the reasons for writing no audit row (D3)', () => {
     expectTypeOf<'development_seed'>().not.toExtend<NoAuditReason>();
   });
 
-  it('the three writes step 20 kept unaudited as built name their write and the open decision', () => {
-    // Today's behaviour, recorded so it can be searched for; not a decision that it needs no
-    // audit row (CMS-36 for the first two).
-    expect(UNAUDITED_REASONS.alert_closed_silently).toMatch(/display_alert.*CMS-36/);
+  it('the three writes D3 exempts name their write and the decision', () => {
+    // Exempted by Michael on 2026-12-09 (CMS-36), so a search for the card finds each one.
+    expect(UNAUDITED_REASONS.alert_closed_silently).toMatch(/display_alert.*D3.*CMS-36/);
     expect(UNAUDITED_REASONS.pairing_expired_by_time).toMatch(
-      /sec\.pairing_create.*sec\.pairing_poll.*CMS-36/,
+      /sec\.pairing_create.*sec\.pairing_poll.*D3.*CMS-36/,
     );
-    expect(UNAUDITED_REASONS.development_seed).toMatch(/scripts\/seed\.ts.*tinnox_migrator/);
+    expect(UNAUDITED_REASONS.development_seed).toMatch(
+      /scripts\/seed\.ts.*tinnox_migrator.*D3.*CMS-36/,
+    );
   });
 });
