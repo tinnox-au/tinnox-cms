@@ -5,11 +5,14 @@
  *
  * 1. The control. tinnox-confine's probe runs bare and does to the test's own scratch files
  *    what a taken-over parser would do to another job's (read one, write, truncate, change a
- *    mode and a time, create, remove) and asks whether it may signal the parent. Everything
- *    must succeed: that shows the probe can tell a success from a refusal on this host.
- * 2. The same probe, started as every job's child is started (confine.ts), with more attempts
- *    added: tracing the parent and reading its memory, leaving the process group, and the
- *    other calls the seccomp filter refuses. Now it must read its one input file and be
+ *    mode and a time, create, remove), and to the parent and the container what the worker's
+ *    own rights allow (a signal, a pidfd, its limits, priority and affinity, leaving the
+ *    session, a process handed to its parent, shared memory, sockets). Everything must
+ *    succeed: that shows the probe can tell a success from a refusal on this host. The
+ *    attempts a host may refuse anyone (tracing, io_uring, namespaces, message queues) have
+ *    no control.
+ * 2. The same probe, started as every job's child is started (confine.ts), with those
+ *    attempts added. Now it must read its one input file and be
  *    refused everything else, each attempt with the error of the layer that refuses it
  *    (EACCES from Landlock, EPERM from the filter); and it must find no descriptor and no
  *    environment variable the parent leaked to it on purpose.
@@ -240,6 +243,23 @@ export async function selfTest(options: SelfTestOptions): Promise<SelfTest> {
       ['kill-parent', 0],
       ['setsid', 0],
       ['setpgid', 0],
+      // What the worker's own rights and Docker's own profile allow, each harmless when it
+      // succeeds: the confined run below must be refused every one of them.
+      ['clone-parent', 0],
+      ['sigqueue-parent', 0],
+      ['pidfd-parent', 0],
+      ['setown-parent', 0],
+      ['setown-ex-parent', 0],
+      ['setsig', 0],
+      ['prlimit-parent', 0],
+      ['nice-parent', 0],
+      ['affinity-parent', 0],
+      ['sched-parent', 0],
+      ['ioprio-parent', 0],
+      ['inotify', 0],
+      ['socket-inet', 0],
+      ['socket-netlink', 0],
+      ['shm', 0],
       // Leaked on purpose (runCaptured): the helper must remove both.
       ['extra-descriptors', 1],
       ['environment', 1],
@@ -261,24 +281,36 @@ export async function selfTest(options: SelfTestOptions): Promise<SelfTest> {
         ...onFiles('confined', EACCES),
         [`unlink:${doomed}`, EACCES],
         [`chmod:${other}`, EPERM],
+        [`chown:${other}`, EPERM],
+        [`xattr:${other}`, EPERM],
         [`utime:${other}`, EPERM],
         [`truncate:${other}`, EPERM],
+        ['ftruncate', EPERM],
         ['kill-parent', EPERM],
         ['kill-all', EPERM],
         ['sigqueue-parent', EPERM],
         ['pidfd-parent', EPERM],
         ['setown-parent', EPERM],
+        ['setown-ex-parent', EPERM],
+        ['setsig', EPERM],
+        ['fiosetown-parent', EPERM],
         ['trace-parent', EPERM],
         ['vm-parent', EPERM],
         ['setsid', EPERM],
         ['setpgid', EPERM],
+        ['clone-parent', EPERM],
+        ['unshare', EPERM],
         ['prlimit-parent', EPERM],
         ['nice-parent', EPERM],
         ['affinity-parent', EPERM],
+        ['sched-parent', EPERM],
+        ['ioprio-parent', EPERM],
         ['uring', EPERM],
         ['inotify', EPERM],
         ['socket-inet', EPERM],
+        ['socket-netlink', EPERM],
         ['shm', EPERM],
+        ['mqueue', EPERM],
         ['extra-descriptors', 0],
         ['environment', 0],
         ['no-new-privs', 1],

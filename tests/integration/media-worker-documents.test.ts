@@ -40,6 +40,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   bombPdf,
   brokenPdf,
+  croppedPdf,
   passwordPdf,
   photoPdf,
   printLockedPdf,
@@ -219,6 +220,7 @@ describe('PDF documents through the confined worker (CMS-17 sections 4.1 and 9)'
       photoPdf(2, (n) => ({ jpeg: photos[n - 1] ?? Buffer.alloc(0), width: 2400, height: 1600 })),
     );
     jobs['printLocked'] = run.job(printLockedPdf());
+    jobs['cropped'] = run.job(croppedPdf());
     jobs['atLimit'] = run.job(textPdf(2), { maxDocumentPages: 2 });
     jobs['overLimit'] = run.job(textPdf(3), { maxDocumentPages: 2 });
     jobs['fiftyOne'] = run.job(textPdf(51));
@@ -317,6 +319,22 @@ describe('PDF documents through the confined worker (CMS-17 sections 4.1 and 9)'
     const verdict = await verdictOf('text');
     if (verdict.outcome !== 'accepted' || verdict.kind !== 'document') throw new Error('text');
     expect(verdict.pages[0]?.bytes).toBeGreaterThan(500_000);
+  });
+
+  it('renders the page a reader shows, its crop box, and nothing the author cropped away', async () => {
+    // A red square of 2000 points cropped to a white A4 page: the media box would come out
+    // square and red.
+    expect(await verdictOf('cropped')).toMatchObject({
+      outcome: 'accepted',
+      pageCount: 1,
+      width: 2714,
+      height: 3840,
+    });
+    const page = readFileSync(join(outboxFile('cropped', '.pages'), documentPageFileName(1)));
+    expect(await imageMetadata(page)).toMatchObject({ width: 2714, height: 3840 });
+    // A page of one flat colour and no red edge: about the size of a blank page, where a
+    // page with a border of another colour is several times larger.
+    expect(page.length).toBeLessThan(200_000);
   });
 
   it('accepts a PDF that opens without a password though it forbids printing', async () => {

@@ -189,6 +189,10 @@ export async function renderDocument(
         page,
         '-l',
         page,
+        // The page as a reader shows it: its crop box, which is also the size pdfinfo reports
+        // and the strip rule above judged. Without this pdftoppm renders the media box, and
+        // what the author cropped away (bleed, printer's marks, a hidden margin) would show.
+        '-cropbox',
         '-scale-to',
         String(DOCUMENT_PAGE.longSidePx),
         '-aa',

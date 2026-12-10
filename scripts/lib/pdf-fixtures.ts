@@ -80,6 +80,8 @@ export interface PageDraft {
   readonly content: string;
   /** Image objects the content draws, by the name it uses for them (`/Im1 Do`). */
   readonly images?: Readonly<Record<string, PdfObject>>;
+  /** The part of the page a reader shows, `[left bottom right top]`; the whole page when absent. */
+  readonly cropBox?: readonly [number, number, number, number];
 }
 
 interface DocumentOptions {
@@ -104,6 +106,7 @@ export function pdfOf(pages: readonly PageDraft[], options: DocumentOptions = {}
       pdf.add({
         dict:
           `/Type /Page /Parent ${tree} 0 R /MediaBox [0 0 ${page.width} ${page.height}] ` +
+          (page.cropBox === undefined ? '' : `/CropBox [${page.cropBox.join(' ')}] `) +
           `/Contents ${content} 0 R /Resources << /Font << /F1 ${regular} 0 R /F2 ${bold} 0 R >> ` +
           `/XObject << ${images.join(' ')} >> >>`,
       }),
@@ -200,6 +203,21 @@ export function photoPdf(
     });
   }
   return pdfOf(pages);
+}
+
+/**
+ * A square page of 2000 points, all red, cropped to an A4 portrait in its middle, which is
+ * white: a reader shows a white A4 page, and the red around it is what the author cut away.
+ */
+export function croppedPdf(): Buffer {
+  return pdfOf([
+    {
+      width: 2000,
+      height: 2000,
+      cropBox: [700, 580, 1295, 1422],
+      content: '1 0 0 rg 0 0 2000 2000 re f\n1 1 1 rg 700 580 595 842 re f\n',
+    },
+  ]);
 }
 
 /** One page 10 000 points wide and 20 high: at the render size its shorter side is 8 px. */

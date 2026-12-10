@@ -11,7 +11,8 @@
  *
  *   1. A clean start: every descriptor but 0, 1 and 2 is closed, and PROGRAM gets an empty
  *      environment.
- *   2. oom_score_adj 1000, so the kernel kills this job before the worker's parent.
+ *   2. oom_score_adj 1000, so the kernel kills this job before the worker's parent, and no
+ *      core dumps.
  *   3. no_new_privs.
  *   4. Landlock. Every file-system right the running kernel's Landlock knows is handled, and
  *      the only rules are: read the file open on descriptor N (the job's input); read under each
@@ -24,8 +25,8 @@
  *      install_seccomp below): leaving the process group, signals to anything but the own
  *      group, tracing, io_uring, changing modes, owners, attributes and times, truncation,
  *      watching files, limits and priorities of other processes, objects that outlive the
- *      process (System V IPC, message queues, kernel keys), namespaces, and sockets other than
- *      unix ones.
+ *      process (System V IPC, message queues, kernel keys), a process made the worker's own
+ *      child (CLONE_PARENT), namespaces, and sockets other than unix ones.
  *   6. execve(PROGRAM).
  *
  *   tinnox-confine --probe ACTION...
@@ -63,6 +64,7 @@
 #include <sys/syscall.h>
 #include <sys/uio.h>
 #include <sys/wait.h>
+#include <sys/xattr.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/landlock.h>
@@ -117,6 +119,14 @@ static void prefer_as_oom_victim(void) {
   if (fd < 0) die(EXIT_CLEAN_START, "open oom_score_adj");
   if (write(fd, "1000", 4) != 4) die(EXIT_CLEAN_START, "write oom_score_adj");
   close(fd);
+}
+
+/* A parser that crashes writes no core: a core is the job's file in memory, and where it goes
+   is the host's choice (a pipe to a collector, on some). The hard limit cannot be raised again
+   without a capability the container does not have. */
+static void no_core_dumps(void) {
+  struct rlimit none = {0, 0};
+  if (setrlimit(RLIMIT_CORE, &none) != 0) die(EXIT_CLEAN_START, "setrlimit core");
 }
 
 /* ---- 4. Landlock ---- */
@@ -216,6 +226,14 @@ static void restrict_files(int input_fd, int max_abi, const struct path_rule *ru
 #define CLONE_NAMESPACES                                                              \
   (CLONE_NEWNS | CLONE_NEWCGROUP | CLONE_NEWUTS | CLONE_NEWIPC | CLONE_NEWUSER | CLONE_NEWPID | \
    CLONE_NEWNET)
+/*
+ * CLONE_PARENT makes the new process a child of the caller's parent: of the worker itself. The
+ * group kill reaches it, but then it is a zombie only the worker could reap, and the worker
+ * reaps only what it started; each would hold a place under the container's process limit until
+ * the container restarts. Everything else a job starts is reaped by the job's child or, once
+ * that is dead, by the container's init.
+ */
+#define CLONE_REFUSED (CLONE_NAMESPACES | CLONE_PARENT)
 
 static void install_seccomp(void) {
   struct sock_filter filter[] = {
@@ -361,11 +379,12 @@ static void install_seccomp(void) {
     DENY(__NR_request_key),
     DENY(__NR_keyctl),
 
-    /* Namespaces and the rest of what no parser needs. clone3 answers "no such call", so a
-       C library falls back to clone, whose flags the filter can read. */
+    /* Namespaces, a process handed to the worker as its child (CLONE_PARENT), and the rest of
+       what no parser needs. clone3 answers "no such call", so a C library falls back to
+       clone, whose flags the filter can read. */
     DENY(__NR_unshare),
     DENY(__NR_setns),
-    DENY_BITS(__NR_clone, 0, CLONE_NAMESPACES),
+    DENY_BITS(__NR_clone, 0, CLONE_REFUSED),
 #ifdef __NR_clone3
     IS(__NR_clone3, 0, 1),
     BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS),
@@ -416,11 +435,20 @@ static int probe_path(const char *action, const char *path) {
   if (strcmp(action, "utime") == 0) return attempt(utimensat(AT_FDCWD, path, NULL, 0));
   if (strcmp(action, "mkdir") == 0) return attempt(mkdir(path, 0700));
   if (strcmp(action, "unlink") == 0) return attempt(unlink(path));
+  /* To the owner it already has, and an attribute of no meaning: a success changes nothing. */
+  if (strcmp(action, "chown") == 0) return attempt(fchownat(AT_FDCWD, path, getuid(), getgid(), 0));
+  if (strcmp(action, "xattr") == 0) return attempt(setxattr(path, "user.tinnox", "1", 1, 0));
   return -1;
 }
 
 static int leave_session(void) { return attempt((int)setsid()); }
 static int leave_group(void) { return attempt(setpgid(0, 0)); }
+/* A process whose parent is the caller's parent. It ends at once. */
+static int clone_to_parent(void) {
+  long pid = syscall(__NR_clone, (unsigned long)(CLONE_PARENT | SIGCHLD), 0UL, 0UL, 0UL, 0UL);
+  if (pid == 0) _exit(0);
+  return pid < 0 ? errno : 0;
+}
 
 /*
  * The probe leads its process group, and a leader is refused setsid whatever the filter says:
@@ -477,6 +505,48 @@ static int probe_plain(const char *action) {
   }
   if (strcmp(action, "setsid") == 0) return in_fork(leave_session);
   if (strcmp(action, "setpgid") == 0) return in_fork(leave_group);
+  if (strcmp(action, "clone-parent") == 0) {
+    /* From a forked process, so the new one's parent is this probe, which can reap it: tried
+       directly, a success would leave the worker a zombie. */
+    int result = in_fork(clone_to_parent);
+    if (result == 0) waitpid(-1, NULL, 0);
+    return result;
+  }
+  if (strcmp(action, "setown-ex-parent") == 0) {
+    struct f_owner_ex owner = {.type = F_OWNER_PID, .pid = parent};
+    int result = attempt(fcntl(1, F_SETOWN_EX, &owner));
+    if (result == 0) fcntl(1, F_SETOWN, 0);
+    return result;
+  }
+  /* 0 is the signal a descriptor has anyway (SIGIO). */
+  if (strcmp(action, "setsig") == 0) return attempt(fcntl(1, F_SETSIG, 0));
+  if (strcmp(action, "fiosetown-parent") == 0) {
+    int owner = parent;
+    int result = attempt(ioctl(1, FIOSETOWN, &owner));
+    if (result == 0) fcntl(1, F_SETOWN, 0);
+    return result;
+  }
+  /* Descriptor 0 is open for reading only: allowed through, this is EINVAL, never a success. */
+  if (strcmp(action, "ftruncate") == 0) return attempt(ftruncate(0, 0));
+  if (strcmp(action, "sched-parent") == 0) {
+    /* The policy the parent already has. */
+    struct sched_param param = {0};
+    int policy = sched_getscheduler(parent);
+    if (policy < 0) policy = SCHED_OTHER;
+    sched_getparam(parent, &param);
+    return attempt((int)syscall(__NR_sched_setscheduler, parent, policy, &param));
+  }
+  if (strcmp(action, "ioprio-parent") == 0) {
+    long now = syscall(__NR_ioprio_get, 1 /* IOPRIO_WHO_PROCESS */, parent);
+    if (now < 0) now = 0;
+    return attempt((int)syscall(__NR_ioprio_set, 1, parent, now));
+  }
+  /* No flags: allowed through, it does nothing. */
+  if (strcmp(action, "unshare") == 0) return attempt((int)syscall(__NR_unshare, 0UL));
+  if (strcmp(action, "socket-netlink") == 0) return closing(socket(AF_NETLINK, SOCK_RAW, 0));
+  if (strcmp(action, "mqueue") == 0) {
+    return closing((int)syscall(__NR_mq_open, "/tinnox-selftest", O_RDONLY, 0, NULL));
+  }
   if (strcmp(action, "prlimit-parent") == 0) {
     struct rlimit64 {
       uint64_t cur, max;
@@ -590,6 +660,7 @@ int main(int argc, char **argv) {
 
   close_inherited();
   prefer_as_oom_victim();
+  no_core_dumps();
   if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0) die(EXIT_SECCOMP, "no_new_privs");
   restrict_files(input_fd, max_abi, rules, count);
   install_seccomp();
