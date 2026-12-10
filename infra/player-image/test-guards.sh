@@ -79,6 +79,10 @@ wifi: the driver unit may do more than load modules|sed -i 's/^CapabilityBoundin
 wifi: the driver unit runs another command|sed -i 's|^ExecStart=.*|ExecStart=/bin/sh -c %i|' $fs/usr/lib/systemd/system/tinnox-wifi-driver@.service
 wifi: the driver unit enabled|ln -s /usr/lib/systemd/system/tinnox-wifi-driver@.service $fs/etc/systemd/system/multi-user.target.wants/tinnox-wifi-driver@reload.service
 wifi: the driver script missing|rm $fs/usr/libexec/tinnox/wifi-driver
+# The backstop's mode file across a restart (README.md 15.3)
+wifi: the backstop's mode file lost at a restart|sed -i '/^RuntimeDirectoryPreserve=yes$/d' $fs/usr/lib/systemd/system/tinnox-wifi-backstop.service
+wifi: the backstop without its runtime directory|sed -i '/^RuntimeDirectory=tinnox-wifi-backstop$/d' $fs/usr/lib/systemd/system/tinnox-wifi-backstop.service
+wifi: a drop-in for the backstop|mkdir -p $fs/etc/systemd/system/tinnox-wifi-backstop.service.d && printf '[Service]\nRuntimeDirectoryPreserve=no\n' > $fs/etc/systemd/system/tinnox-wifi-backstop.service.d/x.conf
 # The unit: its reviewed lines
 unit: KillMode=control-group|sed -i 's/^KillMode=mixed$/KillMode=control-group/' $fs/usr/lib/systemd/system/tinnox-supervisor.service
 unit: test limits in the unit|sed -i 's|^Environment=TINNOX_LAUNCHER_PRODUCT=.*|&\nEnvironment=TINNOX_LAUNCHER_TEST_LIMITS={"healthyWithinMs":1000}|' $fs/usr/lib/systemd/system/tinnox-supervisor.service

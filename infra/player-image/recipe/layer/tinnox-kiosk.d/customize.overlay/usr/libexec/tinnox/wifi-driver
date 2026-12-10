@@ -8,7 +8,8 @@
 #   wpa2     with WPA3 (SAE) off as well, feature_disable=0x2282000 (Raspberry Pi's three bits and
 #            bit 25, SAE_EXT; README.md 15): the fallback after repeated failure, and for a network
 #            key of 64 hex digits, which WPA3 cannot use. modprobe puts an option given here after
-#            those of its files, so this one wins. Until the driver is loaded again (the next boot).
+#            those of its files, so this one wins. Until the driver is loaded again (the backstop's
+#            return to WPA3, or the next boot).
 # NetworkManager sees wlan0 go and come back and connects its profiles by itself.
 set -eu
 
