@@ -175,6 +175,9 @@ expect() { # variant, then lines that must appear in its inspection.txt
 # check 8): its syntax at least, the part that runs on the device included.
 bash -n "$here/pi-card-writes.sh" || fail "pi-card-writes.sh does not parse"
 "$here/pi-card-writes.sh" --print-remote | bash -n || fail "the device part of pi-card-writes.sh does not parse"
+# pi-checks.sh runs the checks of README.md 19.9 on a bench Pi and never runs here either.
+bash -n "$here/pi-checks.sh" || fail "pi-checks.sh does not parse"
+"$here/pi-checks.sh" --print-remote | bash -n || fail "the device part of pi-checks.sh does not parse"
 
 for variant in $variants; do
   df -h "$here" || true # the runner's free space, for a build that runs out of it
