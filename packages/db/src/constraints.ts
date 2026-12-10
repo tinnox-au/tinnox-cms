@@ -151,7 +151,7 @@ export const CONSTRAINTS = {
     sqlstate: '23503',
     table: 'public.playlist_item',
     means:
-      'On a playlist item, the media item does not exist in this organisation; on a media item, a delete was attempted while a playlist uses it.',
+      'On a playlist item, the media item does not exist in this organisation or is a page of a document (0022); on a media item, a delete was attempted while a playlist uses it.',
   },
   publication_asset_media_id_org_id_fkey: {
     sqlstate: '23503',

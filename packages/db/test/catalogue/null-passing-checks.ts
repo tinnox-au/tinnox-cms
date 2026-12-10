@@ -210,6 +210,16 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     ['description'],
     NO_DESCRIPTION,
   ),
+  'public.media.media_document_pages': total(
+    "CHECK (((((kind = 'document'::text) AND (status = 'ready'::text)) = (page_count IS NOT NULL)) AND ((page_count IS NULL) OR ((page_count >= 1) AND (page_count <= 200)))))",
+    ['page_count'],
+    'kind and status are NOT NULL, page_count is read only through IS NULL tests and behind one, so the expression is true or false: page_count is set exactly on a ready document.',
+  ),
+  'public.media.media_document_type': total(
+    "CHECK (((mime_type IS NULL) OR ((kind = 'document'::text) = (mime_type = 'application/pdf'::text))))",
+    ['mime_type'],
+    'The comparison is reached only when mime_type is not NULL, and kind is NOT NULL. A missing type (not yet validated) passes through the IS NULL test, on purpose: media_ready_is_complete requires it for ready media.',
+  ),
   'public.media.media_duration_ms_check': optional(
     'CHECK ((duration_ms > 0))',
     ['duration_ms'],
@@ -236,7 +246,7 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     NOT_VALIDATED_YET,
   ),
   'public.media.media_mime_type_check': optional(
-    "CHECK ((mime_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'video/mp4'::text])))",
+    "CHECK ((mime_type = ANY (ARRAY['image/jpeg'::text, 'image/png'::text, 'video/mp4'::text, 'application/pdf'::text])))",
     ['mime_type'],
     NOT_VALIDATED_YET,
   ),
@@ -244,6 +254,21 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'CHECK (((char_length(name) >= 1) AND (char_length(name) <= 120)))',
     ['name'],
     'NULL means no name was given: the original file name is shown.',
+  ),
+  'public.media.media_page_shape': total(
+    "CHECK ((((document_id IS NULL) = (page_number IS NULL)) AND (is_page = (document_id IS NOT NULL)) AND ((page_number IS NULL) OR ((page_number >= 1) AND (page_number <= 200))) AND ((document_id IS NULL) OR ((kind = 'image'::text) AND (mime_type IS NOT NULL) AND (mime_type = 'image/jpeg'::text) AND (status = 'ready'::text) AND (num_nonnulls(folder_id, default_duration_ms, available_from, available_until, name, description) = 0)))))",
+    [
+      'available_from',
+      'available_until',
+      'default_duration_ms',
+      'description',
+      'document_id',
+      'folder_id',
+      'mime_type',
+      'name',
+      'page_number',
+    ],
+    'Every nullable column is read through an IS NULL test or num_nonnulls(), never NULL, except page_number behind its IS NULL test and mime_type after mime_type IS NOT NULL in the same AND, which is false for a missing type; kind, status and is_page are NOT NULL. So a page with no type is refused.',
   ),
   'public.media.media_ready_is_complete': total(
     "CHECK (((status <> 'ready'::text) OR ((mime_type IS NOT NULL) AND (bytes IS NOT NULL) AND (bytes > 0) AND (sha256 IS NOT NULL) AND (width IS NOT NULL) AND (height IS NOT NULL) AND (storage_key IS NOT NULL) AND (error_code IS NULL) AND ((kind <> 'video'::text) OR ((duration_ms IS NOT NULL) AND (codec IS NOT NULL))))))",
@@ -381,6 +406,11 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     'CHECK ((num_nonnulls(media_id, app_id) = 1))',
     ['app_id', 'media_id'],
     'num_nonnulls() is never NULL.',
+  ),
+  'public.playlist_item.playlist_item_page_exceptions_shape': total(
+    "CHECK (\nCASE\n    WHEN (page_exceptions IS NULL) THEN true\n    WHEN (app_id IS NOT NULL) THEN false\n    WHEN (jsonb_typeof(page_exceptions) <> 'array'::text) THEN false\n    ELSE ((jsonb_array_length(page_exceptions) <= 200) AND (pg_column_size(page_exceptions) <= 32768))\nEND)",
+    ['app_id', 'page_exceptions'],
+    'Every branch is reached only for a page_exceptions that is not NULL, where each function returns a value, and app_id is read only through IS NOT NULL. Absent exceptions pass on purpose: only a document item has them, which the API decides by the kind of its media.',
   ),
 
   'public.schedule.schedule_description_length': optional(
