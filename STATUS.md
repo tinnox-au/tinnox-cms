@@ -185,6 +185,7 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 - 9 Dec: 9 Dec: Michael decided A to E of the design note: option a for each, B with Yodeck's per-page times and skipped pages ('Yes, follow your recommendations'); recorded as DEC-43 in PR 140. Next: build steps 1 (contracts) and 2 (worker confinement, measured on the test server).
 - 10 Dec: 10 Dec: Fable reviewed PR 141 (merge after 2 fixes) and section 5. Section 5 and DEC-43 E revised in PR 149 (no writable dir, Landlock ABI 1 + seccomp, self-test, documents off until checked, child encodes pages). Step 2 builds from it.
 - 10 Dec: 10 Dec: steps 1, 3 (migration 0022, #154) and 6 merged. Step 2 (confined worker) in draft #155, Fable build, Opus review and CI pending. Steps 4, 5, 7 next.
+- 10 Dec: Step 2 (#155) merged; Michael accepted its six choices (wider seccomp filter, unopenable PDF = corrupt, crashed child fails its job only, pages folder 0777, Liberation + WenQuanYi fonts, MEDIA_JOB_MAX_TIMEOUT_MS 120 s). Self-test on test still to read after the next release.
 
 ### CMS-18
 from: CMS-3
