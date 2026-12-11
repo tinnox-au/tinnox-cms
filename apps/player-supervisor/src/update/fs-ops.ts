@@ -65,7 +65,10 @@ export interface FileOps {
 const WRITE_FLAGS = constants.O_WRONLY | constants.O_NOFOLLOW;
 const CREATE_FLAGS = WRITE_FLAGS | constants.O_CREAT | constants.O_EXCL;
 const APPEND_FLAGS = WRITE_FLAGS | constants.O_APPEND;
-const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW;
+// O_NONBLOCK: the open of a named pipe put where a file was returns at once, and the positioned
+// read then fails (ESPIPE), where a blocking open would wait for a writer for ever. It changes
+// nothing for a regular file.
+const READ_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
 
 /** Opens `path`, runs `use` and closes it, also when `use` throws. */
 async function withFile<T>(

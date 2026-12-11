@@ -120,7 +120,10 @@ async function keepStateBeforeTrial(stateDir: string): Promise<boolean> {
 /**
  * Step S1. True when the request is written and `exit` was called. False when the copy or the
  * request could not be written: the store stays open and the supervisor goes on running; the
- * schedule has written the attempt, so the next one waits its 20 hours.
+ * schedule has written the attempt, so the next one waits from it. Nothing was written to the
+ * selection, so that wait is the one this request was made under (schedule.ts, attemptSpacing):
+ * 20 hours, or 30 minutes when the release still waits on the one retry after its first deferral,
+ * a cut-off or stopped trial (design section 13.4).
  */
 export async function requestTrial(parts: TrialRequestParts): Promise<boolean> {
   const { release, store, stateDir, updateDir, log } = parts;

@@ -231,7 +231,7 @@ for variant in $variants; do
     'present  /usr/bin/node' 'present  /opt/tinnox/launcher/launcher.mjs' 'present  /opt/tinnox/BUILD-INFO' \
     'present  /opt/tinnox/fetcher/fetcher.mjs' 'present  /usr/lib/systemd/system/tinnox-fetcher.service' \
     'present  /etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service' \
-    'present  /opt/tinnox/trust/roots.json' 'present  /opt/tinnox/trust/keyset.json' \
+    'present  /opt/tinnox/trust/roots.json' 'present  /opt/tinnox/trust/keyset.json' 'present  /opt/tinnox/image-features' \
     'present  /opt/tinnox/factory/release.json' 'present  /opt/tinnox/factory/supervisor/main.js' \
     'present  /opt/tinnox/factory/supervisor/release-config.json' 'present  /opt/tinnox/factory/bundle/index.html' \
     'absent   /usr/lib/tinnox/supervisor' 'absent   /usr/share/tinnox/player' \
@@ -334,6 +334,10 @@ for variant in $variants; do
     fail "the $variant image's BUILD-INFO lists files"
   grep -Eq '^/opt/tinnox read from the image for the image check: [0-9]+ files$' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image's /opt/tinnox could not be read back"
+  # The image's features (README.md 19.12, board card CMS-82): today fetcher-1 alone, root's with
+  # mode 0644, and the image check read the file as the device does, beside the trust directory.
+  expect "$variant" 'image features file: fetcher-1' 'image features file mode: 0644, owner 0' \
+    'image-check: image features: fetcher-1'
   expect "$variant" 'factory manifest in BUILD-INFO: yes' \
     'data mount: ext4 rw,noatime,nosuid,nodev,x-systemd.growfs' \
     'data file system inodes per group: 512' \
@@ -360,7 +364,7 @@ for variant in $variants; do
     'journald.conf.d/50-tinnox-journal.conf: SystemKeepFree=256M' \
     'journald.conf.d/50-tinnox-journal.conf: RuntimeMaxUse=32M' \
     'journald.conf.d/50-tinnox-journal.conf: MaxLevelStore=info' \
-    'journald.conf.d/50-tinnox-journal.conf: SyncIntervalSec=5min' \
+    'journald.conf.d/50-tinnox-journal.conf: SyncIntervalSec=1min' \
     'tinnox-browser.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     'tinnox-compositor.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     '  type filter hook input priority filter; policy drop;' \

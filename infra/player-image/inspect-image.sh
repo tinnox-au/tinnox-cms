@@ -6,8 +6,8 @@
 #   inspect-image.sh <image file> <package manifest> <test|field> <new directory>
 #
 # It changes nothing in the image. The new directory gets the image's /opt/tinnox (the launcher,
-# the trust files, the factory release and BUILD-INFO) as the image file holds it, for the image
-# check build.sh runs on it. Needs sfdisk, debugfs, mtools and python3, as the builder image has.
+# the trust files, the image's features, the factory release and BUILD-INFO) as the image file
+# holds it, for the image check build.sh runs on it. Needs sfdisk, debugfs, mtools and python3, as the builder image has.
 set -euo pipefail
 
 [ $# -eq 4 ] || { echo "usage: inspect-image.sh <image file> <package manifest> <test|field> <new directory>" >&2; exit 64; }
@@ -93,7 +93,7 @@ echo
 # browser restart.
 echo "== supervisor"
 for f in /usr/bin/node /opt/tinnox/launcher/launcher.mjs /opt/tinnox/fetcher/fetcher.mjs /opt/tinnox/BUILD-INFO /opt/tinnox/trust/roots.json \
-         /opt/tinnox/trust/keyset.json /opt/tinnox/factory/release.json /opt/tinnox/factory/supervisor/main.js \
+         /opt/tinnox/trust/keyset.json /opt/tinnox/image-features /opt/tinnox/factory/release.json /opt/tinnox/factory/supervisor/main.js \
          /opt/tinnox/factory/supervisor/release-config.json /opt/tinnox/factory/bundle/index.html \
          /usr/lib/tinnox/supervisor /usr/share/tinnox/player /usr/lib/systemd/system/tinnox-supervisor.service \
          /etc/systemd/system/multi-user.target.wants/tinnox-supervisor.service \
@@ -178,6 +178,25 @@ if [ -f "$extract/tinnox/trust/roots.json" ] && [ -f "$extract/tinnox/factory/re
 else
   echo "/opt/tinnox read from the image for the image check: not readable"
 fi
+# The image's features (README.md 19.12, docs/linux-player-update-design.md 17.4, board card
+# CMS-82): the names the supervisor reads beside its trust directory, its owner and mode, and
+# whether the file has the device's form (one feature name a line, each ended by a line feed,
+# sorted by byte value, none twice, at most 16). The image check's own line follows in its section.
+feature_file=$extract/tinnox/image-features
+if [ ! -f "$feature_file" ] || [ -L "$feature_file" ]; then
+  echo "image features file: absent"
+elif [ "$(wc -c < "$feature_file")" -le 528 ] && [ "$(wc -l < "$feature_file")" -le 16 ] &&
+  { [ ! -s "$feature_file" ] || [ -z "$(tail -c 1 "$feature_file" | tr -d "\n")" ]; } &&
+  ! LC_ALL=C grep -avxEq "[a-z][a-z0-9]*(-[a-z0-9]+)*-[1-9][0-9]*" "$feature_file" &&
+  LC_ALL=C awk "length(\$0) > 32 { bad = 1 } END { exit bad }" "$feature_file" &&
+  LC_ALL=C sort -u "$feature_file" | cmp -s - "$feature_file"; then
+  feature_names=$(tr "\n" " " < "$feature_file" | sed "s/ \$//")
+  echo "image features file: ${feature_names:-none}"
+else
+  echo "image features file: not one feature name a line"
+fi
+st=$(debugfs -R "stat /opt/tinnox/image-features" "$root" 2>/dev/null)
+echo "image features file mode: $(printf "%s\n" "$st" | sed -n "s/.*Mode: *\([0-7]*\).*/\1/p" | head -n 1), owner $(printf "%s\n" "$st" | sed -n "s/^User: *\([0-9]*\).*/\1/p" | head -n 1)"
 # The switch that lets a field image trust a development root (README.md 19.4, RES-110).
 echo "build switch trust_development_root: $(printf "%s\n" "$info" | sed -n "s/^trust_development_root: //p" | head -n 1)"
 manifest_sum=$(debugfs -R "cat /opt/tinnox/factory/release.json" "$root" 2>/dev/null | sed -n 2p | tr -d "\n" | sha256sum | cut -d" " -f1)

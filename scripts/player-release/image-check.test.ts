@@ -1,7 +1,7 @@
 // The image check (image-check.ts), the build guard's reading of the trust files and the factory
 // release with the device's own readers: what it passes, and each refusal.
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { assembleRelease, IMAGE_PRODUCT } from './build.ts';
 import { checkImage as checkOnThisNode, main, type ImageUnderCheck } from './image-check.ts';
@@ -12,6 +12,7 @@ import {
   IMAGE_NODE_VERSION,
   newKey,
   ORIGIN,
+  rewriteManifest,
   specFor,
   temporaryDir,
   trustFor,
@@ -23,14 +24,24 @@ import { buildKeySet, rootsFile } from './trust.ts';
 const checkImage = (image: ImageUnderCheck) =>
   checkOnThisNode({ nodeVersion: IMAGE_NODE_VERSION, ...image });
 
-/** A trust directory holding `roots` and `keySet`. */
-async function trustDir(files: { roots: Buffer; keySet: Buffer }): Promise<string> {
+/**
+ * A trust directory holding `roots` and `keySet`, and beside it, as on the device, the image's
+ * list of features: `features`, or no file for null.
+ */
+async function trustDir(
+  files: { roots: Buffer; keySet: Buffer },
+  features: string | null = 'fetcher-1\n',
+): Promise<string> {
   const dir = join(await temporaryDir(), 'trust');
   await mkdir(dir);
   await writeFile(join(dir, 'roots.json'), files.roots);
   await writeFile(join(dir, 'keyset.json'), files.keySet);
+  if (features !== null) await writeFile(featuresFileOf(dir), features);
   return dir;
 }
+
+/** Where the image's list of features is for the trust directory `dir`. */
+const featuresFileOf = (dir: string): string => join(dirname(dir), 'image-features');
 
 /** One development root (DEC-39) and key set version 1, signed by it, naming a release key. */
 function developmentTrust(): { roots: Buffer; keySet: Buffer } {
@@ -54,6 +65,7 @@ describe('the image check', () => {
     expect(result.refusal).toBeNull();
     expect(result.lines).toEqual([
       'roots: 3, threshold 2, development roots: 0',
+      'image features: fetcher-1',
       `factory: sequence 7, version 0.5.0, manifest ${factory.manifestHash}, 6 files, ${factory.totalBytes} bytes, state writes 1, node ${IMAGE_NODE}, launcher protocol 1`,
       'key set: version 1, 1 keys, 1 active for this image above sequence 7, floor 0',
     ]);
@@ -303,6 +315,164 @@ describe('the image check', () => {
         })
       ).refusal,
     ).toBe("the factory release fails the device's check (size_mismatch)");
+  });
+
+  it('reads the image features beside the trust directory, and refuses a missing list or one the device cannot read', async () => {
+    const factory = await builtTree();
+    const check = async (features: string | null) =>
+      checkImage({
+        trustDir: await trustDir(trustFor([newKey()]), features),
+        factoryDir: factory.dir,
+        product: IMAGE_PRODUCT,
+        environment: ORIGIN,
+        variant: 'field',
+        trustDevelopmentRoot: false,
+      });
+    // An image with no feature says so with an empty file; one with every known feature lists them.
+    const none = await check('');
+    expect(none.refusal).toBeNull();
+    expect(none.lines[1]).toBe('image features: none');
+    const all = await check('chromium-unthrottled-1\ndisplay-mode-1\nfetcher-1\n');
+    expect(all.refusal).toBeNull();
+    expect(all.lines[1]).toBe('image features: chromium-unthrottled-1, display-mode-1, fetcher-1');
+
+    // A device infers from the socket when the file is missing; a new image must have the file.
+    expect((await check(null)).refusal).toBe(
+      'image-features, beside the trust directory, cannot be read (missing)',
+    );
+    for (const [features, reason] of [
+      ['fetcher-1', 'malformed'], // no line feed at the end
+      ['fetcher-1\n\n', 'malformed'], // an empty line
+      ['fetcher-1\r\n', 'malformed'],
+      [' fetcher-1\n', 'malformed'],
+      ['# features\nfetcher-1\n', 'malformed'],
+      ['Fetcher-1\n', 'malformed'],
+      ['fetcher-1\ndisplay-mode-1\n', 'malformed'], // not sorted
+      ['fetcher-1\nfetcher-1\n', 'malformed'], // a name twice
+      [`${'a'.repeat(31)}-1\n`, 'malformed'], // 33 characters
+      // 17 names, sorted, in 71 bytes: one more than a list holds.
+      [
+        `${Array.from({ length: 17 }, (_, n) => `a-${n + 1}`)
+          .sort()
+          .join('\n')}\n`,
+        'malformed',
+      ],
+    ] as const) {
+      expect((await check(features)).refusal, JSON.stringify(features)).toBe(
+        `image-features is not a list the device reads (${reason}): one feature name a line, each line ended by a line feed, sorted by byte value, none twice`,
+      );
+    }
+    // 583 bytes: the file holds at most 528, and no more of it is read.
+    expect((await check('fetcher-1\n'.repeat(53))).refusal).toBe(
+      'image-features, beside the trust directory, cannot be read (too_large)',
+    );
+    // A link is never followed, as on the device.
+    const linked = await trustDir(trustFor([newKey()]));
+    const target = join(await temporaryDir(), 'features');
+    await writeFile(target, 'fetcher-1\n');
+    await rm(featuresFileOf(linked));
+    await symlink(target, featuresFileOf(linked));
+    expect(
+      (
+        await checkImage({
+          trustDir: linked,
+          factoryDir: factory.dir,
+          product: IMAGE_PRODUCT,
+          environment: ORIGIN,
+          variant: 'field',
+          trustDevelopmentRoot: false,
+        })
+      ).refusal,
+    ).toBe('image-features, beside the trust directory, cannot be read (not_regular)');
+  });
+
+  it('refuses an image that lists a feature the release tool does not know', async () => {
+    const factory = await builtTree();
+    for (const features of ['fetcher-2\n', 'display-mode-1\nfeather-1\nfetcher-1\n']) {
+      const result = await checkImage({
+        trustDir: await trustDir(trustFor([newKey()]), features),
+        factoryDir: factory.dir,
+        product: IMAGE_PRODUCT,
+        environment: ORIGIN,
+        variant: 'test',
+        trustDevelopmentRoot: false,
+      });
+      expect(result.refusal).toMatch(
+        /^image-features: "fe(tcher-2|ather-1)" is not a known image feature \(known: chromium-unthrottled-1, display-mode-1, fetcher-1; /,
+      );
+      // Refused before the line that would have said what the image has.
+      expect(result.lines.some((line) => line.startsWith('image features'))).toBe(false);
+    }
+  });
+
+  it('refuses a factory release that needs an image feature the image does not list', async () => {
+    const check = async (factoryDir: string, features: string) =>
+      checkImage({
+        trustDir: await trustDir(trustFor([newKey()]), features),
+        factoryDir,
+        product: IMAGE_PRODUCT,
+        environment: ORIGIN,
+        variant: 'field',
+        trustDevelopmentRoot: false,
+      });
+    const factory = await builtTree(['fetcher-1', 'display-mode-1']);
+    const passed = await check(factory.dir, 'chromium-unthrottled-1\ndisplay-mode-1\nfetcher-1\n');
+    expect(passed.refusal).toBeNull();
+    // The device starts its factory release whatever it needs, so the build is the only stop.
+    expect((await check(factory.dir, '')).refusal).toBe(
+      'the factory release needs the image feature display-mode-1, which image-features does not list: a device would start a release its image cannot run',
+    );
+    expect((await check(factory.dir, 'display-mode-1\n')).refusal).toMatch(
+      /^the factory release needs the image feature fetcher-1, which image-features does not list/,
+    );
+    expect((await check(factory.dir, 'chromium-unthrottled-1\n')).refusal).toMatch(
+      /^the factory release needs the image feature display-mode-1,/,
+    );
+    // A release that needs nothing fits an image with nothing.
+    expect((await check((await builtTree()).dir, '')).refusal).toBeNull();
+  });
+
+  it('refuses a factory release whose list of needs the device cannot read, or names a feature no image has', async () => {
+    const check = async (factoryDir: string) =>
+      checkImage({
+        trustDir: await trustDir(
+          trustFor([newKey()]),
+          'chromium-unthrottled-1\ndisplay-mode-1\nfetcher-1\n',
+        ),
+        factoryDir,
+        product: IMAGE_PRODUCT,
+        environment: ORIGIN,
+        variant: 'field',
+        trustDevelopmentRoot: false,
+      });
+    // Written past the builder: the frozen tree check drops the field and passes each of these.
+    for (const field of [
+      '"imageFeatures":"fetcher-1"',
+      '"imageFeatures":null',
+      '"imageFeatures":["fetcher-1","fetcher-1"]',
+      '"imageFeatures":["Fetcher-1"]',
+      '"imageFeatures":["fetcher-1",1]',
+      `"imageFeatures":[${Array.from({ length: 17 }, (_, n) => `"fetcher-${n + 1}"`).join(',')}]`,
+    ]) {
+      const factory = await builtTree(['fetcher-1']);
+      await rewriteManifest(factory.dir, '"imageFeatures":["fetcher-1"]', field);
+      expect((await check(factory.dir)).refusal, field).toBe(
+        'the factory release names the image features it needs in a form the device cannot read',
+      );
+    }
+    const unknown = await builtTree(['fetcher-1']);
+    await rewriteManifest(
+      unknown.dir,
+      '"imageFeatures":["fetcher-1"]',
+      '"imageFeatures":["fetcher-2"]',
+    );
+    expect((await check(unknown.dir)).refusal).toMatch(
+      /^the factory release needs the image feature fetcher-2, which image-features does not list/,
+    );
+    // An empty list is a release that needs nothing, to the device and so here.
+    const empty = await builtTree(['fetcher-1']);
+    await rewriteManifest(empty.dir, '"imageFeatures":["fetcher-1"]', '"imageFeatures":[]');
+    expect((await check(empty.dir)).refusal).toBeNull();
   });
 
   it('as a command: 64 for a wrong call, 1 for a refusal, 0 and its lines for an image that passes', async () => {

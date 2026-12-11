@@ -6,6 +6,8 @@
 #   /opt/tinnox/launcher/launcher.mjs  the launcher, one file
 #   /opt/tinnox/fetcher/fetcher.mjs    the fetcher, one file (CMS-63, README.md 19.11)
 #   /opt/tinnox/trust/roots.json, keyset.json  the build's trust files, never made here
+#   /opt/tinnox/image-features      the image's features, one name a line (board card CMS-82,
+#                                   README.md 19.12): the layer's list, which build.sh hands in
 #   /opt/tinnox/BUILD-INFO          how the factory release was built, the launcher's, the
 #                                   fetcher's and the trust files' SHA-256, and the switch
 #                                   trust_development_root
@@ -29,8 +31,9 @@ origin=${IGconf_tinnox_api_origin:-}
 [[ -n $app && -d $app ]] || fail "no app directory '$app' (build.sh builds it)"
 # Exactly what build.sh puts there: no link, nothing else.
 present=$(cd "$app" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ')
-[[ $present == './factory ./factory.BUILD-INFO ./fetcher.mjs ./image-check.mjs ./launcher.mjs ./node ./trust ' ]] ||
-   fail "the app directory holds '$present', not factory/, factory.BUILD-INFO, fetcher.mjs, image-check.mjs, launcher.mjs, node/ and trust/"
+[[ $present == './factory ./factory.BUILD-INFO ./fetcher.mjs ./image-check.mjs ./image-features ./launcher.mjs ./node ./trust ' ]] ||
+   fail "the app directory holds '$present', not factory/, factory.BUILD-INFO, fetcher.mjs, image-check.mjs, image-features, launcher.mjs, node/ and trust/"
+[[ -f $app/image-features ]] || fail "the app directory's image-features is not a file"
 [[ -z $(find "$app" -type l) ]] || fail "the app directory holds a link"
 [[ $(cd "$app/trust" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './keyset.json ./roots.json ' ]] ||
    fail "trust/ holds other files than roots.json and keyset.json"
@@ -52,6 +55,7 @@ install -m 0644 -o 0 -g 0 "$app/launcher.mjs" "$fs/opt/tinnox/launcher/launcher.
 install -m 0644 -o 0 -g 0 "$app/fetcher.mjs" "$fs/opt/tinnox/fetcher/fetcher.mjs"
 install -m 0644 -o 0 -g 0 "$app/trust/roots.json" "$fs/opt/tinnox/trust/roots.json"
 install -m 0644 -o 0 -g 0 "$app/trust/keyset.json" "$fs/opt/tinnox/trust/keyset.json"
+install -m 0644 -o 0 -g 0 "$app/image-features" "$fs/opt/tinnox/image-features"
 # The switch that lets a field build trust a development root (README.md 19.4, RES-110), so the
 # inspection and anyone on the device can read it.
 trust_dev=n
@@ -113,4 +117,4 @@ with open(path, "w") as f:
     f.write("\n")
 EOF
 fi
-echo "tinnox: launcher, fetcher, factory release and trust files installed for $origin, files from $file_base"
+echo "tinnox: launcher, fetcher, factory release, trust files and image features installed for $origin, files from $file_base"

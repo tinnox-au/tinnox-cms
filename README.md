@@ -127,7 +127,7 @@ You don't need to read all ~5,800 lines. Read the five documents below in order 
 
 | Step | Read | Why | Time |
 |---|---|---|---|
-| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 46 numbered decisions (DEC-01 to DEC-46), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
+| 1 | [`docs/decisions-2026-11.md`](docs/decisions-2026-11.md), all of it | **The one-page summary of the whole project.** It has 48 numbered decisions (DEC-01 to DEC-48), each marked *DECIDED by client* or *PROPOSED for TINNOX approval*, plus recommended answers on support access, hosting cost and player hardware. If you read only one document, read this one. | 30 min |
 | 2 | [`docs/open-questions.md`](docs/open-questions.md), sections 2.1 and 6 | **What TINNOX still has to answer (Q13 to Q26), and what happens next.** Q13 (which vendor gave API access) and Q14 (which controller each product package uses) block the controller adapter work and the Huidu hardware order. Platform work can start without them. | 15 min |
 | 3 | [`docs/tinnox-mvp-spec.md`](docs/tinnox-mvp-spec.md), sections 1 to 4 | **What release 1 does and does not include**: purpose, the eight product principles, personas and scenarios, and the in-scope and out-of-scope tables. Sections 5 to 20 are detail you can skim. | 30 min |
 | 4 | [`docs/implementation-backlog.md`](docs/implementation-backlog.md), sections 0, 2 and 3 | **How it gets built, and in what order.** It covers the first milestone ("one display, one site, honest states"), a 5-phase plan of about 22 weeks for two to three engineers, and the main risks. Section 1 lists the epics (A to N) in detail. | 20 min |
@@ -163,7 +163,7 @@ flowchart LR
 
 | Document | What it is | Size |
 |---|---|---|
-| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-46), the page TINNOX approves | 111 lines |
+| [`decisions-2026-11.md`](docs/decisions-2026-11.md) | The decision register (DEC-01 to DEC-48), the page TINNOX approves | 111 lines |
 | [`open-questions.md`](docs/open-questions.md) | Blockers, questions for TINNOX (Q1 to Q26 with answers so far), assumptions (A-numbers), things that need real hardware, and next actions | 142 lines |
 | [`gaps-and-first-steps.md`](docs/gaps-and-first-steps.md) | Review of 9 November 2026: first-two-weeks checklist, launch baseline for security and Australian compliance, what is deferred until a large buyer appears, hardware list, and inconsistencies in the pack | 184 lines |
 
@@ -181,6 +181,7 @@ flowchart LR
 | [`acceptance-tests.md`](docs/acceptance-tests.md) | The tests that define "done" for release 1, grouped by area (isolation, provisioning, media, scheduling, publishing, offline, updates, monitoring, Huidu, licensing) | 214 lines |
 | [`hardware-test-pi5-round-1.md`](docs/hardware-test-pi5-round-1.md) | Round 1 of the hardware tests (CMS-4): the browser player on a Raspberry Pi 5, its setup, checks R1 to R9 and a summary of the results | 356 lines |
 | [`hardware-test-mctrl300-round-1.md`](docs/hardware-test-mctrl300-round-1.md) | Test plan; stage A run from 2026-12-10 and a first part of stage B with a borrowed LED cabinet on 2026-12-11, results in section 6: the Linux player on a Pi 5 into a NovaStar MCTRL300 sending box with a PC monitor as reference. What the bench can and cannot show, checks MC-01 to MC-13 (EDID and mode, signal lock, RGB range, pixel-exact rendering, content rectangle, hotplug, soak) and MC-B1 to MC-B5 with one receiving card and LED module added | 582 lines |
+| [`hardware-test-tb40-tb50-round-1.md`](docs/hardware-test-tb40-tb50-round-1.md) | Test plan, not yet run: the Linux player on a Pi 5 into a NovaStar TB40 or TB50 in sync mode, with a PC monitor on its HDMI OUT. Model and firmware limits, choices for the unit and firmware, checks TB-01 to TB-12 (sync mode, preset and custom EDID, RGB range, pixel-exact at the custom mode, HDMI OUT, Scale and Output Position, signal loss, 48 kHz audio) and TB-B1 to TB-B4 with one receiving card and LED module added | 438 lines |
 | [`led-wall-design-note.md`](docs/led-wall-design-note.md) | Design note for LED video walls on the Linux player (CMS-84), decided as DEC-46 and cut down after a complexity review: no code per sending card for content; one screen UI with an LED preset and no screen type yet; a player rule draws a screen with a content rectangle 1:1 from the signal's top-left; four small cards (pairing code on a wall, LED placement, install runbook, an image hook for the output mode) after the bench; output report, CMS mode picker and HDMI-CEC deferred. Comparison with Yodeck. Research in [`docs/research/led-walls-2026-12-10/`](docs/research/led-walls-2026-12-10/) | 150 lines |
 | [`led-install-runbook.md`](docs/led-install-runbook.md) | The install runbook for an LED wall behind a NovaStar or Huidu sending box (CMS-88, DEC-46): identify the box, read the signal size, pair, set the canvas and content rectangle, set the box in its vendor tool, publish a wall-size test image and check its four corners. Verified only on the MCTRL300 bench's stage A, not on LED modules | 200 lines |
 
@@ -235,7 +236,7 @@ The docs use a few conventions throughout. Once you know them, the documents rea
 
 | ID | Meaning | Defined in |
 |---|---|---|
-| DEC-01 to DEC-46 | Decisions | `decisions-2026-11.md` |
+| DEC-01 to DEC-48 | Decisions | `decisions-2026-11.md` |
 | Q1 to Q12 | Questions TINNOX has already answered | `open-questions.md` section 2 |
 | Q13 to Q26 | Open questions for TINNOX. **The same questions are also called Q-T1 to Q-T14** (Q-T1 = Q13, Q-T2 = Q14, and so on). | `open-questions.md` section 2.1 |
 | A1, A2, … | Assumptions | `open-questions.md` section 4 |

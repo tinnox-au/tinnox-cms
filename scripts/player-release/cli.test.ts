@@ -4,13 +4,16 @@ import { describe, expect, it } from 'vitest';
 import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset';
 import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
 import { IMAGE_PRODUCT } from './build.ts';
-import { run } from './cli.ts';
+import { run, USAGE } from './cli.ts';
 import {
   builtTree,
   FILE_BASE,
   IMAGE_NODE_VERSION,
+  newKey,
   ORIGIN,
+  rewriteManifest,
   temporaryDir,
+  trustFor,
 } from './release-tool.test-support.ts';
 
 /** Runs a command and returns its exit code and every line it printed. */
@@ -174,6 +177,106 @@ describe('the release tool', () => {
       out,
     ]);
     expect(badHost.text).toMatch(/^player-release: the file host must be https/);
+  });
+
+  it('refuses a build that names an image feature nobody knows, or one twice, before building anything', async () => {
+    const out = join(await temporaryDir(), 'release');
+    const args = [
+      'build',
+      ...['--origin', ORIGIN, '--file-host', FILE_BASE, '--sequence', '3', '--version', '0.1.0'],
+      ...['--min-sequence', '1', '--out', out],
+    ];
+    expect(await cli([...args, '--image-feature', 'fetcher-2'])).toEqual({
+      code: 1,
+      text: 'player-release: "fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1; scripts/player-release/features.ts)',
+    });
+    expect(
+      await cli([...args, '--image-feature', 'fetcher-1', '--image-feature', 'fetcher-1']),
+    ).toEqual({ code: 1, text: 'player-release: the image feature "fetcher-1" is named twice' });
+    expect((await cli([...args, '--image-feature', 'Fetcher'])).text).toMatch(
+      /^player-release: "Fetcher" is not an image feature name/,
+    );
+    await expect(readFile(join(out, 'release.json'))).rejects.toThrow(/ENOENT/);
+  });
+
+  it('refuses a build that needs a reserved image feature unless --allow-reserved-feature is given', async () => {
+    const out = join(await temporaryDir(), 'release');
+    // The file host is refused after the features are judged, and before anything is built: so
+    // the next refusal shows that the feature was let through, with no build.
+    const args = [
+      'build',
+      ...['--origin', ORIGIN, '--file-host', 'http://x.test', '--sequence', '3'],
+      ...['--version', '0.1.0', '--min-sequence', '1', '--out', out],
+    ];
+    const reserved =
+      /^player-release: "display-mode-1" is a reserved image feature: no image has it yet, so every device would skip this release\. Give --allow-reserved-feature only to build a release for a test of the skip$/;
+    const refused = await cli([...args, '--image-feature', 'display-mode-1']);
+    expect(refused.code).toBe(1);
+    expect(refused.text).toMatch(reserved);
+    expect(
+      (await cli([...args, '--image-feature', 'fetcher-1', '--image-feature', 'display-mode-1']))
+        .text,
+    ).toMatch(reserved);
+    const allowed = [...args, '--image-feature', 'display-mode-1', '--allow-reserved-feature'];
+    expect((await cli(allowed)).text).toMatch(/^player-release: the file host must be https/);
+    // The option allows a reserved name only: an unknown one stays refused, and a name an image
+    // has never needed it.
+    expect(
+      (await cli([...args, '--image-feature', 'fetcher-2', '--allow-reserved-feature'])).text,
+    ).toMatch(/^player-release: "fetcher-2" is not a known image feature/);
+    expect((await cli([...args, '--image-feature', 'fetcher-1'])).text).toMatch(
+      /^player-release: the file host must be https/,
+    );
+    expect(USAGE).toContain('[--image-feature <name>]... [--allow-reserved-feature]');
+    await expect(readFile(join(out, 'release.json'))).rejects.toThrow(/ENOENT/);
+  });
+
+  it('refuses a manifest whose image features build would not write before a key is read or AWS is asked', async () => {
+    const built = await builtTree(['fetcher-1']);
+    await rewriteManifest(
+      built.dir,
+      '"imageFeatures":["fetcher-1"]',
+      '"imageFeatures":["fetcher-2"]',
+    );
+    const files = await temporaryDir();
+    const trust = trustFor([newKey()]);
+    await writeFile(join(files, 'roots.json'), trust.roots);
+    await writeFile(join(files, 'keyset.json'), trust.keySet);
+    const asked: string[][] = [];
+    const lines: string[] = [];
+    const code = await run(
+      [
+        ...['sign', built.dir],
+        ...['--roots', join(files, 'roots.json'), '--keyset', join(files, 'keyset.json')],
+        // A key file that is not there and a key in AWS KMS: neither is come to.
+        ...['--key-file', join(files, 'none.pem')],
+        ...['--kms-key', 'arn:aws:kms:ap-southeast-2:123456789012:alias/tinnox-player-release-x'],
+      ],
+      {},
+      (line) => lines.push(line),
+      (line) => lines.push(line),
+      (args) => {
+        asked.push([...args]);
+        return Promise.reject(new Error('AWS was asked'));
+      },
+    );
+    expect(code, lines.join('\n')).toBe(1);
+    expect(lines).toEqual([
+      'player-release: the manifest\'s image features are refused: "fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1; scripts/player-release/features.ts)',
+    ]);
+    expect(asked).toEqual([]);
+  });
+
+  it('says which image features a signed release needs, and nothing of them for one that needs none', async () => {
+    const needing = await builtTree(['fetcher-1', 'chromium-unthrottled-1']);
+    const signed = await cli(['sign', needing.dir, '--unsigned']);
+    expect(signed.code, signed.text).toBe(0);
+    expect(signed.text.split('\n').at(-1)).toBe(
+      'image features needed: chromium-unthrottled-1, fetcher-1; a device whose image lacks one skips this release',
+    );
+    const plain = await cli(['sign', (await builtTree()).dir, '--unsigned']);
+    expect(plain.code, plain.text).toBe(0);
+    expect(plain.text).not.toContain('image features');
   });
 
   it('prints the usage for no command, and one line for an unknown option', async () => {

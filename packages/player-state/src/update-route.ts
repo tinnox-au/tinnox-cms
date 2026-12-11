@@ -89,6 +89,16 @@ export const DOWNLOAD_PHASES = ['idle', 'working', 'waiting', 'retrying', 'refus
 /** The download's results (UpdateResultCode of download.ts). */
 export const DOWNLOAD_RESULTS = ['staged', 'rejected', 'refused', 'failed'] as const;
 
+/**
+ * The reasons of a refused download that are a skip for the image's features (design 17.5): the
+ * release needs a feature the device's image lacks (`image_feature`), or its list of needs is
+ * malformed (`image_features_invalid`). The page sends a skip in the heartbeat's version string
+ * while it stands (17.7); the feature's name is in the device's update.log only, never here. The
+ * supervisor's own list is SKIP_REASONS of download.ts (its test holds the two equal).
+ */
+export const IMAGE_FEATURE_SKIP_REASONS = ['image_feature', 'image_features_invalid'] as const;
+export type ImageFeatureSkipReason = (typeof IMAGE_FEATURE_SKIP_REASONS)[number];
+
 /** The schedule's states (HoldReason, `switching` and `not_checked` of schedule.ts). */
 export const SCHEDULE_STATES = [
   'zone_not_set',

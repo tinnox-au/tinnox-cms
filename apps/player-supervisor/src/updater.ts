@@ -39,6 +39,7 @@ import {
 import { readTrialBaseline, type TrialBaseline } from './update/baseline.ts';
 import { systemClock, type UpdateClock } from './update/clock.ts';
 import { Downloader, RUNNING_STATE } from './update/download.ts';
+import type { ImageFeatures } from './update/image-features.ts';
 import { TRIAL_LIMITS } from './update/keyset.ts';
 import { writeVerdict } from './update/notes.ts';
 import { fetchPointer, type PointerResult } from './update/pointer.ts';
@@ -468,8 +469,11 @@ export function createJudge(parts: JudgeParts): TrialJudge {
  * src/update/device-update.process.test.ts): the first check 10 s after the start instead of 2
  * minutes, the checks inside the window 5 s apart instead of 15 minutes, and the window read in
  * Australia/Brisbane, whatever zone the host has (a CI runner's is UTC, which never switches).
- * Nothing else changes: the window, the pointer's age, the 20 hours between attempts and the
- * nightly restart hold as on a device.
+ * Nothing else changes: the window, the pointer's age, the 20 hours between attempts, the 30
+ * minutes after a release's first deferral when it was a cut-off or stopped trial (schedule.ts,
+ * RETRY_SPACING_MS; design section 13.4) and the nightly restart hold as on a device. Neither
+ * wait has a test value: a test moves the API's time instead, which is the time both are counted
+ * on.
  *
  * Taken only when the launcher says its test limits are in force (TINNOX_UPDATE_TEST_LIMITS=1,
  * src/launcher/child.ts). It says so only when its unit sets TINNOX_LAUNCHER_TEST_LIMITS and the
@@ -491,6 +495,8 @@ export const testScheduleOf = (settings: UpdateSettings): typeof TEST_SCHEDULE |
 export interface UpdatesParts {
   readonly settings: UpdateSettings;
   readonly fileBase: string;
+  /** What the image has, read once by main.ts (update/image-features.ts; design 17.4). */
+  readonly imageFeatures: ImageFeatures;
   readonly mediaReserveBytes: number;
   /** Step S1 asks it for the records it could not read, and closes it. */
   readonly store: FileStateStore & TrialStateStore;
@@ -529,6 +535,7 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
     releasesDir: settings.releasesDir,
     running: { key: settings.release, state: RUNNING_STATE },
     keepFreeBytes: keepFreeBytesOf(parts.mediaReserveBytes),
+    imageFeatures: parts.imageFeatures,
     record,
     ...(parts.clock === undefined ? {} : { clock: parts.clock }),
     // A release now waits, also one found already staged a moment after the check that named it:

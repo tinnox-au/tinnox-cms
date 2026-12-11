@@ -1,15 +1,17 @@
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { readUnsignedRelease } from '@tinnox/player-supervisor/update/release';
+import { readUnsignedRelease, RELEASE_KIND } from '@tinnox/player-supervisor/update/release';
 import { publishKeySet, publishRelease } from './publish.ts';
 import { assembleRelease } from './build.ts';
+import { encodeSignedFile } from './common.ts';
 import {
   buildInputs,
   builtTree,
   FILE_BASE,
   newKey,
   ORIGIN,
+  rewriteManifest,
   temporaryDir,
   trustFor,
 } from './release-tool.test-support.ts';
@@ -73,6 +75,31 @@ describe('publishRelease', () => {
       /release\.json is published already with other bytes/,
     );
     expect(await readFile(join(dir, 'release.json'))).toEqual(published);
+  });
+
+  it('publishes a release that needs known image features, and refuses one signed past the tool with a name nobody knows', async () => {
+    const built = await builtTree(['fetcher-1']);
+    await signRelease({ dir: built.dir, keys: [newKey()] });
+    const base = await temporaryDir();
+    await expect(publishRelease(built.dir, base)).resolves.toBe(
+      join(base, 'player-device-linux', '7'),
+    );
+    // Signed by hand: `sign` would have refused the name, and every device would skip the release.
+    const other = await builtTree(['fetcher-1']);
+    const body = await rewriteManifest(
+      other.dir,
+      '"imageFeatures":["fetcher-1"]',
+      '"imageFeatures":["fetcher-2"]',
+    );
+    await writeFile(
+      join(other.dir, 'release.json'),
+      encodeSignedFile(RELEASE_KIND, body, [newKey()]),
+    );
+    const elsewhere = await temporaryDir();
+    await expect(publishRelease(other.dir, elsewhere)).rejects.toThrow(
+      'the manifest\'s image features are refused: "fetcher-2" is not a known image feature',
+    );
+    expect(await readdir(elsewhere)).toEqual([]);
   });
 });
 

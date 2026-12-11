@@ -486,9 +486,9 @@ if on tinnox_hardening_overlay; then
    grep -Eq '^(usr/)?s?bin/sha256sum$' <<< "$contents" || fail "the initramfs has no sha256sum (tinnox-machine-id needs it)"
 fi
 journald=$fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
-# What it keeps and how often it syncs to the card (README.md 16.4; SyncIntervalSec since CMS-77:
-# each sync costs the card writes, and debug lines would cost more).
-for line in Storage=auto SystemMaxUse=64M SystemKeepFree=256M RuntimeMaxUse=32M MaxLevelStore=info SyncIntervalSec=5min; do
+# What it keeps and how often it syncs to the card (README.md 16.4; SyncIntervalSec pinned since CMS-77:
+# five minutes was tried and saved nothing, README.md 17.10; debug lines would cost the card more).
+for line in Storage=auto SystemMaxUse=64M SystemKeepFree=256M RuntimeMaxUse=32M MaxLevelStore=info SyncIntervalSec=1min; do
    grep -qx "$line" "$journald" || fail "the journal's configuration lacks $line"
 done
 # journald orders its drop-ins by file name across /etc, /run, /usr/local/lib and /usr/lib, and

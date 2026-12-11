@@ -404,8 +404,8 @@ test.describe('player and app renderer', () => {
     await expect(page.locator('#screen .pairing-corner')).toHaveCount(0);
     expect(
       await page.locator('#screen').evaluate((root) => getComputedStyle(root).backgroundColor),
-    ).toBe('rgb(6, 10, 9)');
-    expect(decodePng(await page.screenshot({ scale: 'css' })).pixel(300, 10)).toEqual([6, 10, 9]);
+    ).toBe('rgb(0, 0, 0)');
+    expect(decodePng(await page.screenshot({ scale: 'css' })).pixel(300, 10)).toEqual([0, 0, 0]);
   });
 
   // Below 480×320 the window cannot hold a wall and the card apart, and the centred code is in

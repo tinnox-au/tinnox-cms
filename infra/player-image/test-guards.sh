@@ -26,7 +26,8 @@
 # commit; exits 1 when anything was missed. It writes nothing to out/field/ and leaves no
 # container or volume (the container's work is an anonymous volume, removed with it). The trust
 # files it plants are throwaway ones (make-throwaway-trust.sh: their private keys are deleted).
-# Takes about three minutes. Runs on macOS's own bash 3.2; needs Docker, Node and `npm ci` done.
+# Takes about three minutes, and the release tool's two builds of a factory release before it.
+# Runs on macOS's own bash 3.2; needs Docker, Node and `npm ci` done.
 set -uo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -34,8 +35,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 # The planted faults: name|commands. The commands run in the overlay's root with $fs (the root,
 # its data partition mounted on $fs/data), $app (the app directory build.sh hands the build) and
 # /in (throwaway trust files: trustdev with a development root, trustother signed by another root,
-# trustelsewhere for another API origin). A fault that needs the build switch
-# tinnox.trust_development_root set writes it to /w/env.
+# trustelsewhere for another API origin; factory-display-mode-1 and factory-fetcher-1, factory
+# releases that need that image feature, which swap_factory puts in place of the image's). A fault
+# that needs the build switch tinnox.trust_development_root set writes it to /w/env.
 faults() {
   cat << 'FAULTS'
 baseline|true
@@ -198,6 +200,26 @@ fetcher: its user in the supervisor's group|sed -i 's/^tinnox-supervisor:x:942:$
 fetcher: a directory of its own on /data|install -d -m 0700 -o 943 -g 943 $fs/data/fetcher
 fetcher: a file of its group's in /etc|install -m 0640 -g 943 /dev/null $fs/etc/tinnox/fetcher.conf
 fetcher: a sudo rule for it|mkdir -p $fs/etc/sudoers.d && echo 'tinnox-fetcher ALL=(ALL) NOPASSWD: ALL' > $fs/etc/sudoers.d/fetcher
+# The image's features (README.md 19.12, board card CMS-82): the file, its form, what it lists
+features: no image-features file|rm $fs/opt/tinnox/image-features
+features: a link in its place|mv $fs/opt/tinnox/image-features $fs/etc/tinnox-image-features && ln -s /etc/tinnox-image-features $fs/opt/tinnox/image-features
+features: writable by its group|chmod 0664 $fs/opt/tinnox/image-features
+features: the supervisor's|chown 942:942 $fs/opt/tinnox/image-features
+features: no line feed at the end|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1' > $f; done
+features: a carriage return|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\r\n' > $f; done
+features: an empty line|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\n\n' > $f; done
+features: a comment|for f in $fs/opt/tinnox/image-features $app/image-features; do printf '# what the image has\nfetcher-1\n' > $f; done
+features: a name twice|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nfetcher-1\n' > $f; done
+features: not sorted|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ndisplay-mode-1\n' > $f; done
+features: a name without its version|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher\n' > $f; done
+features: a name in capitals|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'Fetcher-1\n' > $f; done
+features: an unknown name|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nteleport-1\n' > $f; done
+features: a reserved name the image does not have|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'display-mode-1\nfetcher-1\n' > $f; done
+features: fetcher-1 left out while the fetcher is there|for f in $fs/opt/tinnox/image-features $app/image-features; do : > $f; done
+features: fetcher-1 claimed without the fetcher|rm -r $fs/opt/tinnox/fetcher $fs/usr/lib/systemd/system/tinnox-fetcher.service $fs/etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service && sed -i '/^Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
+features: not the one build.sh handed in|printf 'display-mode-1\nfetcher-1\n' > $app/image-features
+features: the factory release needs a reserved name the image lacks|swap_factory /in/factory-display-mode-1
+EXPECT-PASS: the factory release needs fetcher-1, which the image has|swap_factory /in/factory-fetcher-1
 # The directories on /data
 data: /data/player readable by others|chmod 0755 $fs/data/player
 data: /data/update root's|chown 0:0 $fs/data/update
@@ -216,7 +238,7 @@ kiosk: the disk cache not capped|sed -i 's| --disk-cache-size=33554432||' $fs/us
 kiosk: a second --user-data-dir|sed -i 's|^  --user-data-dir="\$profile" \\$|&\n  --user-data-dir=/run/x \\|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q '^  --user-data-dir=/run/x' $fs/usr/libexec/tinnox/kiosk-browser
 logind: no cap on the runtime directory|sed -i '/^RuntimeDirectorySize=/d' $fs/usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf
 logind: the runtime directory's cap set again in /etc|mkdir -p $fs/etc/systemd/logind.conf.d && printf '[Login]\n' > $fs/etc/systemd/logind.conf.d/90-size.conf && echo 'RuntimeDirectorySize=10%' >> $fs/etc/systemd/logind.conf.d/90-size.conf
-journal: synced every minute again|sed -i 's/^SyncIntervalSec=5min$/SyncIntervalSec=1min/' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf && grep -qx 'SyncIntervalSec=1min' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
+journal: synced every five minutes again|sed -i 's/^SyncIntervalSec=1min$/SyncIntervalSec=5min/' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf && grep -qx 'SyncIntervalSec=5min' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
 journal: a sync interval in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/etc/systemd/journald.conf.d/90-sync.conf
 journal: debug lines kept, from /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nMaxLevelStore=debug\n' > $fs/etc/systemd/journald.conf.d/90-level.conf
 journal: a sync interval in a later drop-in in /usr/lib|printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/usr/lib/systemd/journald.conf.d/90-x.conf
@@ -263,6 +285,7 @@ in_container() {
   cp $w/lower/opt/tinnox/launcher/launcher.mjs $w/appbase/
   cp $w/lower/opt/tinnox/fetcher/fetcher.mjs $w/appbase/
   cp $w/lower/opt/tinnox/trust/* $w/appbase/trust/
+  cp $w/lower/opt/tinnox/image-features $w/appbase/
   sed -n '/^image: /q;p' $w/lower/opt/tinnox/BUILD-INFO > $w/appbase/factory.BUILD-INFO
   cp /in/image-check.mjs $w/appbase/
   # The build's own settings (rpi-image-gen's record of them), and its `igconf isy`.
@@ -280,6 +303,20 @@ in_container() {
     for at in $w/m/proc $w/m/data $w/m; do
       if mountpoint -q $at; then umount -q $at 2> /dev/null || umount -q -l $at; fi
     done
+  }
+  # For a fault: the image's factory release replaced by one the release tool built outside (at
+  # /in), as the layer's hook installs it, in the image and the app directory, with BUILD-INFO's
+  # release line made to agree. Called by a fault's commands, which see run_one's $fs and $app.
+  swap_factory() { # the built release's directory
+    local from=$1 line
+    line=$(grep '^release: sequence [0-9]*, manifest [0-9a-f]*$' "$from.BUILD-INFO") || return 1
+    rm -rf "$fs/opt/tinnox/factory" "$app/factory" &&
+      cp -R "$from" "$fs/opt/tinnox/factory" && cp -R "$from" "$app/factory" &&
+      chown -R 0:0 "$fs/opt/tinnox/factory" &&
+      find "$fs/opt/tinnox/factory" -type d -exec chmod 0755 {} + &&
+      find "$fs/opt/tinnox/factory" -type f -exec chmod 0644 {} + &&
+      sed -i "s|^release: .*|$line|" "$fs/opt/tinnox/BUILD-INFO" "$app/factory.BUILD-INFO" &&
+      grep -qxF "$line" "$fs/opt/tinnox/BUILD-INFO"
   }
   run_one() { # name, commands
     local name=$1 snippet=$2 out rc=0 fs=$w/m app=$w/app
@@ -441,6 +478,22 @@ echo "test-guards.sh: refusals before a build: $wrong wrong"
 # Part 2. The image check as this tree builds it, then the faults in the builder container.
 (cd "$repo" && node_modules/.bin/tsx scripts/player-release/main.ts image-check --out "$inputs/image-check.mjs") > /dev/null ||
   fail "the release tool could not build the image check"
+# Two factory releases that need an image feature (README.md 19.12), built as build.sh builds the
+# image's (its origin, file host and sequence) with the release tool's --image-feature: one needs
+# display-mode-1, a reserved name no image has, which the image check must refuse; one needs
+# fetcher-1, which the image has, and must pass and start like the image's own. `build` refuses a
+# reserved name unless it is given --allow-reserved-feature (scripts/player-release/features.ts);
+# fetcher-1 does not need it.
+file_host=$(sed -n 's/^factory release file host: //p' "$here/out/field/inspection.txt")
+factory_sequence=$(sed -n 's/^build-info release: sequence \([0-9]*\), manifest .*/\1/p' "$here/out/field/inspection.txt")
+[ -n "$file_host" ] && [ -n "$factory_sequence" ] || fail "the field image's inspection names no factory file host or sequence"
+for need in display-mode-1 fetcher-1; do
+  (cd "$repo" && node_modules/.bin/tsx scripts/player-release/main.ts build --origin "$api" --file-host "$file_host" \
+    --sequence "$factory_sequence" --min-sequence 0 --version "test-guards-$need" --image-feature "$need" \
+    --allow-reserved-feature --out "$inputs/factory-$need" &&
+    node_modules/.bin/tsx scripts/player-release/main.ts sign "$inputs/factory-$need" --unsigned) > /dev/null ||
+    fail "the release tool could not build a factory release that needs $need"
+done
 docker build --quiet --tag tinnox-player-image-builder - < "$here/Dockerfile" > /dev/null
 ran=yes
 rc=0
