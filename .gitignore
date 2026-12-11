@@ -41,3 +41,6 @@ tests/.auth/
 
 # end-to-end run state (API pid and log, results)
 tests/.run/
+
+# LED test images written by npm run led-test-image without --out (docs/led-install-runbook.md)
+/led-test-*.png
