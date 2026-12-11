@@ -124,9 +124,9 @@ Make the two scripts of the MCTRL300 plan's section 3 (`make-patterns.mts` and `
 for (const [w, h] of [[1920, 1080], [1376, 774], [768, 576], [768, 448], [64, 32]]) {
 ```
 
-and the second (the `levels` patterns) to `[[1920, 1080], [1376, 774], [768, 448]]`. Add the size of the stage B module to both lists if it is not 64 × 32. Then run it as written there.
+and the second (the `levels` patterns) to `[[1920, 1080], [1376, 774], [768, 448], [64, 32]]`. Add the size of the stage B module to both lists if it is not 64 × 32. Then run it as written there.
 
-- [ ] Eight PNGs are listed. Upload all of them on the test environment's **Media** page.
+- [ ] Nine PNGs are listed. Upload all of them on the test environment's **Media** page.
 - [ ] The self-check passes: `npx --prefix "$REPO" tsx compare.mts grid-768x448.png grid-768x448.png 0 0` prints 0 and 0.
 
 Screenshots: `$K grim -o HDMI-A-1 /tmp/screen.png` on the Pi, then `scp tinnox@tinnox-player.local:/tmp/screen.png ~/tinnox-tb/TB-06a.png` on the Mac, as in that section.
@@ -231,6 +231,8 @@ For each size below: in ViPlex, Monitor & Control, Current Source, Input Source 
 | c | 1376 × 774 | 1376 × 774, rectangle 0, 0, 768, 448 | `TB grid 768` | `compare.mts TB-06c.png grid-768x448.png 0 0` |
 | d | 1376 × 774 | 1376 × 774, none | `TB levels 1376` | `compare.mts TB-06d.png levels-1376x774.png 0 0` |
 
+Before cases a, c and d, set the custom EDID 1376 × 774 in ViPlex as in TB-05 a and confirm `wlr-randr` shows that mode; before case b, set 768 × 576 the same way. Restore the preset found in TB-00 at the end.
+
 Each `compare.mts` runs as `npx --prefix "$REPO" tsx compare.mts ...` in `~/tinnox-tb`.
 
 - [ ] Each case: Pass or Marginal by section 0's levels, with the counts.
@@ -244,7 +246,7 @@ Each `compare.mts` runs as `npx --prefix "$REPO" tsx compare.mts ...` in `~/tinn
 
 1. Sync mode, the Pi on HDMI IN at TB-03's mode, `TB grid 1920` playing (canvas 1920 × 1080), **no receiving card connected**. Photo the monitor; note the mode the monitor reports in its own menu.
 2. Change the custom EDID to 1376 × 774 (TB-05 a) with `TB grid 1376` playing; repeat.
-3. Unplug the monitor from HDMI OUT; on the Pi, `cat $C/edid | md5`, then plug the monitor back and read it again. Then swap in a monitor with a different preferred mode, or the same monitor set to another mode, and read it a third time.
+3. Unplug the monitor from HDMI OUT; on the Pi, `md5sum $C/edid`, then plug the monitor back and read it again. Then swap in a monitor with a different preferred mode, or the same monitor set to another mode, and read it a third time.
 4. Switch the unit to async mode for one minute; photo the monitor; switch back to sync with HDMI Preferred.
 
 - [ ] Recorded: is HDMI OUT live with no receiving card; does the monitor show the whole Pi picture at the Pi's mode (a pass-through) or something the Taurus made (another mode, a scaled or cropped picture, an overlay); what it shows in async mode.
@@ -257,7 +259,7 @@ Each `compare.mts` runs as `npx --prefix "$REPO" tsx compare.mts ...` in `~/tinn
 **Goal:** record what ViPlex offers and refuses, so stage B and the install runbook know which settings exist. What the LEDs show is TB-B2.
 
 1. In ViPlex, find the Scale switch and the Output Position (start position of the image; OFFICIALLY DOCUMENTED only as that phrase, ViPlex Express Async Mode user manual V3.0.4). Record the pages, the fields, their ranges, and whether either needs a screen configuration (receiving cards) first.
-2. With a screen configuration in place (stage B, or a configuration ViPlex accepts with no card, if it does): with Scale on, try a screen size that breaks the 1.3 Mpx rule at a 1920-wide input (for example 1920 × 720) and one that keeps it (1920 × 672). With a 1376 × 774 input and a 768 × 448 screen (scaling down), then a 768 × 448 input and a 1376 × 774 screen (scaling up).
+2. With a screen configuration in place (stage B, or a configuration ViPlex accepts with no card, if it does): with Scale on, try a screen size that breaks the 1.3 Mpx rule at a 1920-wide input (for example 1920 × 720) and one that keeps it (1920 × 672). With a 1376 × 774 input and a 768 × 448 screen (scaling down), then a 768 × 576 input (accepted on V5.1.0 or later, TB-05 b; 800 × 600 on older firmware) and a 1376 × 774 screen (scaling up). 768 × 448 is not an accepted input on any firmware, so it is used only as a screen size.
 3. With Scale off, set Output Position to 64, 32.
 
 - [ ] Recorded: each setting's page and range; what ViPlex says for each size in step 2 (scaling up is expected to be refused before V5.1.0); whether HDMI OUT changes with any of them (it tells TB-07's pass-through question).
@@ -274,7 +276,7 @@ Each `compare.mts` runs as `npx --prefix "$REPO" tsx compare.mts ...` in `~/tinn
 | b | Pull the HDMI cable at the Taurus for **10 minutes**, then plug it in | What the monitor on HDMI OUT shows meanwhile (black, last frame, Taurus content); does Chromium survive and keep reporting |
 | c | Taurus off; reboot the Pi; 3 minutes later switch the Taurus on | Does the output come up at the right mode with the kiosk on it |
 | d | Pi and Taurus on one power strip; off for 10 s and on, three times | Which mode the Pi picks each time; whether the EDID was read. The Taurus's Android start-up is slower than the Pi's boot: note which comes up first |
-| e | With a custom EDID of TB-05 a in place: repeat case d once | Whether the custom EDID survives the Taurus's power cycle and the Pi comes back at 1376 × 774 |
+| e | Set the custom EDID 1376 × 774 as in TB-05 a and confirm `wlr-randr` shows it; then repeat case d once | Whether the custom EDID survives the Taurus's power cycle and the Pi comes back at 1376 × 774 |
 
 Why 10 minutes in a and b: see MC-11 (the browser watchdog after 60 s with no alive report; three browser restarts in 10 minutes restart the device).
 
@@ -299,7 +301,7 @@ The player plays video muted (`apps/player-web/src/ui/presenter.ts:283`) and the
 
 ### TB-11 Soak
 
-As the MCTRL300 plan's MC-13, for **4 hours** at TB-05 a's custom mode (canvas 1376 × 774, rectangle 0, 0, 768, 448, `TB soak`), with the Taurus's lights and the monitor on HDMI OUT checked at the start and end. Extend to 8 hours only if TB-09 showed a problem.
+As the MCTRL300 plan's MC-13, for **4 hours** at TB-05 a's custom mode (first set the custom EDID 1376 × 774 as in TB-05 a and confirm `wlr-randr`; canvas 1376 × 774, rectangle 0, 0, 768, 448, `TB soak`), with the Taurus's lights and the monitor on HDMI OUT checked at the start and end. Extend to 8 hours only if TB-09 showed a problem.
 
 - [ ] As MC-13, plus: the Taurus never showed its own content, and its custom EDID is still in force at the end.
 
@@ -327,7 +329,7 @@ Configure a screen of the module's size (for example 64 × 32).
 
 1. **Scale off, Output Position 0, 0.** Canvas at the input mode with rectangle 0, 0, module width, module height and the grid at the module's size. Then Output Position 64, 32 with the CMS rectangle at 64, 32 too.
 2. **Scale off, no rectangle**, `grid-1920x1080.png` at 1920 × 1080: which part reaches the module (expected the top-left, from the start position).
-3. **Scale on**, the input at a custom EDID equal to the module size and canvas equal to it; then the input at 1376 × 774 with the full grid.
+3. **Scale on**, the input at the smallest custom EDID the unit accepts that holds the module (for example 768 × 576 on V5.1.0 or later; the EDID minimum is 512 a side, so a module of 64 × 32 cannot be matched exactly), canvas equal to it and the screen at the module's size; then the input at 1376 × 774 with the full grid.
 
 - [ ] Step 1: the white border lit on all four edges, no row or column missing or doubled, corners red, green, yellow, blue clockwise from top-left (red top-left, green top-right, yellow bottom-right, blue bottom-left). PRV-05 on hardware, H2.
 - [ ] Step 2: recorded; this answers "where the crop starts with Scale off", still unknown in `controller-specs.md`.
