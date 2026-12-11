@@ -17,6 +17,9 @@
 // generation before it, or neither, at any check: also the generation before while the launcher
 // owes a write. That last read is the one the first form of the rule got wrong (the example
 // before the property, "a trial's end that is owed"): the short wait is for the current file only.
+// The model's launcher always starts from the current file. One that starts from the generation
+// before it, because the current file could not be read at its start, is the known limit of
+// "What the cap bounds": an example test of its own ("known limit"), and no step of the property.
 //
 // D11: every run draws a fresh seed, and a failure prints the seed and the shrunk
 // counterexample. A counterexample is committed as a plain example test with its fix, never as a
@@ -30,6 +33,7 @@ import { captureLog } from '../state.test-support.ts';
 import type { UpdateClock } from './clock.ts';
 import { readSelection, SELECTION_FILE, writeSelection } from './selection-files.ts';
 import {
+  COUNTS_MAX,
   EMPTY_MARKS,
   EMPTY_SELECTION,
   FACTORY,
@@ -278,6 +282,42 @@ describe('decideSwitch: the wait since the last attempt (13.4, the first table)'
 
     it('no last result, with one deferral', () => {
       expectWait(LONG, { selection: after('cut_off', 1, { last: null }) });
+    });
+
+    it('a cut the list of counts has no room for is not counted: 20 hours', () => {
+      // The list holds COUNTS_MAX releases and keeps the highest sequences (selection.ts,
+      // setCounts). Sixteen releases above 13 were each stopped in a trial and not confirmed
+      // since. Release 13's trial is cut, and the launcher's real `decide` records it at its
+      // start: the last result is 13's cut, and its deferral is one entry too many.
+      const others = Array.from({ length: COUNTS_MAX }, (_, i) => counts(key(20 + i), 0, 1));
+      const { decision } = run(world([R11, ok(R11)], [R12, ok(R12)], [R13, ok(R13)]), {
+        selection: confirmedSelection({ trial: trialOf(R13), counts: others }),
+        marks: EMPTY_MARKS,
+        event: { kind: 'start' },
+      });
+      const cut = decision.selection;
+      expect(cut).toMatchObject({ trial: null, last: { result: 'cut_off', sequence: 13 } });
+      expect(decision.events.map((e) => e.code)).toContain('release_deferred');
+      expect(cut.counts).toHaveLength(COUNTS_MAX);
+      expect(cut.counts.some((c) => sameKey(c.release, R13))).toBe(false);
+      expectWait(LONG, { selection: cut });
+      // With room for it, the same cut is the bold row.
+      const room = run(world([R11, ok(R11)], [R12, ok(R12)], [R13, ok(R13)]), {
+        selection: confirmedSelection({ trial: trialOf(R13), counts: others.slice(1) }),
+        marks: EMPTY_MARKS,
+        event: { kind: 'start' },
+      });
+      expectWait(SHORT, { selection: room.decision.selection });
+      // No entry is added between a trial's start and its end, so a second cut of 13 finds its
+      // entry on the full list: a count of 2.
+      const second = run(world([R11, ok(R11)], [R12, ok(R12)], [R13, ok(R13)]), {
+        selection: { ...room.decision.selection, trial: trialOf(R13) },
+        marks: EMPTY_MARKS,
+        event: { kind: 'start' },
+      });
+      expect(second.decision.selection.counts).toHaveLength(COUNTS_MAX);
+      expect(oracleDeferrals(second.decision.selection, R13)).toBe(2);
+      expectWait(LONG, { selection: second.decision.selection });
     });
 
     it.each(CUT)('%s of another sequence than the waiting release', (result) => {
@@ -1328,6 +1368,12 @@ class ModelDevice {
   // The disk: both generations of the selection, the marks, the supervisor's attempt.
   file: Selection;
   older: Selection | null = null;
+  /**
+   * True after a power cut that left the current file unreadable (`powerCutTearingFile`). Every
+   * read then gives the generation before it, the launcher's own at its start too (launcher.ts,
+   * `begin`), until the launcher's next write replaces the file.
+   */
+  private torn = false;
   private diskMarks: Marks = EMPTY_MARKS;
   attempt: LastAttempt = { kind: 'none' };
   /** The pointer's target. */
@@ -1355,9 +1401,13 @@ class ModelDevice {
     return this.selectionOwed || this.marksOwed;
   }
 
-  /** The launcher starts: it holds what the disk holds, and nothing of the run before. */
+  /**
+   * The launcher starts: it holds what the disk holds, and nothing of the run before. That is the
+   * current file, or the generation before it when the current file cannot be read.
+   */
   private boot(): void {
-    this.held = this.file;
+    if (this.torn && this.older === null) throw new Error('no generation before the torn file');
+    this.held = this.torn && this.older !== null ? this.older : this.file;
     this.marks = this.diskMarks;
     this.selectionOwed = false;
     this.marksOwed = false;
@@ -1375,8 +1425,11 @@ class ModelDevice {
     }
     if (this.selectionOwed) {
       if (fault === 'selection') return false;
-      this.older = this.file;
+      // A current file that cannot be read is not kept as the generation before
+      // (selection-files.ts, writeAtomically: `keepPrevious`).
+      if (!this.torn) this.older = this.file;
       this.file = this.held;
+      this.torn = false;
       this.selectionOwed = false;
     }
     return true;
@@ -1481,7 +1534,7 @@ class ModelDevice {
    */
   private readSelection(read: SelectionReadCase): SelectionSeen {
     if (read === 'neither') return { selection: null, source: 'lost' };
-    if (read === 'older') {
+    if (read === 'older' || this.torn) {
       // No generation before the first write: neither could be read.
       if (this.older === null) return { selection: null, source: 'lost' };
       this.seen.add(this.owes ? 'read_older_while_owed' : 'read_older');
@@ -1583,6 +1636,17 @@ class ModelDevice {
           : `short_no_result_${fate}`,
       );
     }
+  }
+
+  /**
+   * The power goes, and afterwards the current file of the selection cannot be read: the known
+   * limit of 13.4, "What the cap bounds". For its example test only; no step of the property
+   * does this.
+   */
+  powerCutTearingFile(dt: number): void {
+    this.now += dt;
+    this.torn = true;
+    this.boot();
   }
 
   step(step: ModelStep): void {
@@ -1840,6 +1904,53 @@ describe('the bound of the cap, on a model device with the launcher real decide'
     expect(device.requests.map((request) => request.waitMs)).toEqual([LONG, SHORT, LONG]);
     expect(device.requests[2]?.sinceLast).toBe(LONG);
     expectBound(device);
+  });
+
+  it('known limit: a launcher that starts from the generation before the current file gives the short wait again', () => {
+    // Review finding CRS-01 (docs/reviews/2026-12-11-cms-83-retry-spacing/), recorded in 13.4,
+    // "What the cap bounds", as a limit that is Michael's to accept or to have closed. This test
+    // shows the limit; it does not approve it. The same fault as the example above, reaching the
+    // current file through the launcher: at its own start it cannot read the file that names the
+    // trial from the short wait, takes the generation before it (the first cut: a count of 1, no
+    // trial), records no second cut, and its next write puts that back as the current file.
+    const waiting = TARGETS[0] ?? R13;
+    const device = new ModelDevice({ window: ALL_DAY, deferOnly: true });
+    const calm = { read: 'newer', fate: 'read', fault: null } as const;
+    const check = { kind: 'check' } as const;
+    // 02:30: the first request and its trial, cut a minute in. 03:00: the one request at the
+    // short wait, and the second trial.
+    device.step({ ...calm, dt: 0, action: check });
+    device.step({ ...calm, dt: MINUTE, action: { kind: 'power_cut' } });
+    const firstCut = device.file;
+    device.step({ ...calm, dt: SHORT - MINUTE, action: check });
+    expect(device.requests.map((request) => request.waitMs)).toEqual([LONG, SHORT]);
+    expect(device.trials).toHaveLength(2);
+    expect(device.file.trial?.release).toEqual(waiting);
+    expect(device.older).toEqual(firstCut);
+    // 03:01: the power goes in that trial, and the current file cannot be read afterwards. The
+    // launcher starts from the first cut: no cut of the second trial, nothing to write.
+    device.powerCutTearingFile(MINUTE);
+    expect(device.child).toMatchObject({ release: releaseId(R12), judge: { kind: 'none' } });
+    expect(device.owes).toBe(false);
+    expect(device.trials[1]?.ending).toBeNull();
+    // 03:02: the supervisor reads the generation before the current file. 20 hours, as 13.4 says.
+    device.step({ ...calm, dt: MINUTE, action: check });
+    expect(device.lastSwitch).toEqual({ kind: 'hold', reason: 'spacing', waitMs: LONG });
+    // 03:04: release 12's supervisor ends once, inside the launcher's ten minutes. The launcher
+    // counts the end and writes what it holds, and that is the current file now: the bold row.
+    device.step({ ...calm, dt: 2 * MINUTE, action: { kind: 'ended', deviceEnd: null } });
+    expect(device.file).toMatchObject({ trial: null, last: { result: 'cut_off' } });
+    expect(device.file.ends).not.toBeNull();
+    expect(oracleDeferrals(device.file, waiting)).toBe(1);
+    // 03:32, past the hold around 03:30: the short wait a second time, and a third trial 62
+    // minutes after the first.
+    device.step({ ...calm, dt: 28 * MINUTE, action: check });
+    expect(device.requests.map((request) => request.waitMs)).toEqual([LONG, SHORT, SHORT]);
+    expect(device.trials.map((trial) => (trial.at - MODEL_START) / MINUTE)).toEqual([0, 30, 62]);
+    // So the bound does not hold through this fault.
+    expect(() => {
+      expectBound(device);
+    }).toThrow();
   });
 
   it(

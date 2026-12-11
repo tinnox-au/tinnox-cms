@@ -21,15 +21,16 @@
 //     restart knows nothing of a trial, and a black screen in the middle of one could fail a
 //     good release for good (U8);
 //   - the wait since the last attempt has passed, on that time: 20 hours, or 30 minutes after the
-//     waiting release's first trial that was cut off or stopped (the short wait, below). A time
-//     earlier than the last attempt starts the wait again from now, so a clock that jumped is
-//     never a dead end.
+//     waiting release's first deferral, when it was a trial cut off or stopped (the short wait,
+//     below). A time earlier than the last attempt starts the wait again from now, so a clock
+//     that jumped is never a dead end.
 // The attempt is written before the request (attempt.json, below), so a request that fails, or a
 // trial that ends in any way, waits like one that succeeded: the wait is the one the selection
 // gives at the next check, and that is 20 hours in every case but the one below.
 //
 // The short wait (design section 13.4). A trial that a power cut or a stop of the launcher cut
-// short judged nothing, so the release is asked for again 30 minutes after that attempt, once.
+// short judged nothing, so the release is asked for again 30 minutes after that attempt, once,
+// and only when that cut is the release's first deferral of any kind.
 // The wait is 30 minutes only when all four of these hold, and 20 hours in every other case:
 //   1. the launcher's selection was read from its current file, and it names no trial and no
 //      release waiting on a restored release's verdict;
@@ -44,12 +45,18 @@
 // would give the short wait a second time.
 // The count is the cap. Only the launcher writes it, it goes up at every deferral, and a count the
 // supervisor cannot find reads as 0: so "exactly 1", not "under 2". After a trial that started
-// from a request made at the short wait the current file names that trial, or the count is 2, or
-// the release waits no more, and the next request waits 20 hours. A request that starts no trial
-// leaves the selection as it was, and is made again a short wait later. The cause of a cut is not
-// judged: the release on trial can cause one itself. The short wait shortens no other condition
-// of the list above: a retry that falls due outside the window or near the nightly restart waits
-// for them.
+// from a request made at the short wait the current file names that trial, or a release that
+// waits on a restored release's verdict (the trial failed; its last result is `failed`), or the
+// count is 2, or the release waits no more, and the next request waits 20 hours. A request that
+// starts no trial leaves the selection as it was, and is made again a short wait later. The cause
+// of a cut is not judged: the release on trial can cause one itself. The short wait shortens no
+// other condition of the list above: a retry that falls due outside the window or near the
+// nightly restart waits for them.
+// Known limit (design 13.4, "What the cap bounds"; not decided): that holds while the launcher's
+// own start reads the current file. A launcher that cannot read it at its start takes the
+// generation before it, records no cut of the trial that started from the short wait, and
+// its next write makes the first cut the current file again: the short wait a second time. It
+// takes a storage fault at a power cut, and nothing this file reads tells the two apart.
 //
 // The window file. The launcher passes no new setting to the supervisor (src/launcher/child.ts),
 // so a window other than the default comes from a file on the data partition that the device's
@@ -116,10 +123,10 @@ export const POINTER_FRESH_MS = 15 * MINUTE_MS;
 /** No attempt sooner than this after the last, on the API's time, in every case but one. */
 export const ATTEMPT_SPACING_MS = 20 * 60 * MINUTE_MS;
 /**
- * The short wait (design 13.4): after the waiting release's first trial that was cut off or
- * stopped, and only then (attemptSpacing). It must stay well above the launcher's demotion window
- * (10 minutes, frozen in the image): a request the launcher cannot read ends the supervisor, and
- * ends that close together would demote the current release.
+ * The short wait (design 13.4): after the waiting release's first deferral, when it was a trial
+ * cut off or stopped, and only then (attemptSpacing). It must stay well above the launcher's
+ * demotion window (10 minutes, frozen in the image): a request the launcher cannot read ends the
+ * supervisor, and ends that close together would demote the current release.
  */
 export const RETRY_SPACING_MS = 30 * MINUTE_MS;
 /**

@@ -1073,23 +1073,14 @@ describe(
 
     // Measured on a laptop with the five cases at once (11 December 2026): 60 s to 67 s a case,
     // two thirds of it the schedule's own fixed times (two first checks of 10 s, checks 5 s
-    // apart, the 20 s with no request). Twice the longest, about.
-    const SHORT_WAIT_CASE_MS = 120_000;
+    // apart, the 20 s with no request). They have the file's limit, like the three cases above:
+    // each has two trials and three starts of the launcher, and their time in CI is not measured.
+    it('CMS-83: a trial stopped (SIGTERM) for the first time is asked for again after 30 minutes, a second stop waits 20 hours', async (test) => {
+      await theShortWait(test, 'stop');
+    });
 
-    it(
-      'CMS-83: a trial stopped (SIGTERM) for the first time is asked for again after 30 minutes, a second stop waits 20 hours',
-      { timeout: SHORT_WAIT_CASE_MS },
-      async (test) => {
-        await theShortWait(test, 'stop');
-      },
-    );
-
-    it(
-      'CMS-83: a trial cut off by the power for the first time is asked for again after 30 minutes, a second cut waits 20 hours',
-      { timeout: SHORT_WAIT_CASE_MS },
-      async (test) => {
-        await theShortWait(test, 'power');
-      },
-    );
+    it('CMS-83: a trial cut off by the power for the first time is asked for again after 30 minutes, a second cut waits 20 hours', async (test) => {
+      await theShortWait(test, 'power');
+    });
   },
 );

@@ -2560,7 +2560,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:662",
+      "source": "docs/linux-player-update-design.md:673",
       "threats": [
         "T18"
       ],
@@ -2574,7 +2574,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:661",
+      "source": "docs/linux-player-update-design.md:672",
       "threats": [
         "T18"
       ],
@@ -2588,7 +2588,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:661",
+      "source": "docs/linux-player-update-design.md:672",
       "threats": [
         "T18"
       ],
@@ -2616,7 +2616,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:659",
+      "source": "docs/linux-player-update-design.md:670",
       "threats": [
         "T18"
       ],
