@@ -246,6 +246,7 @@ describe('decideSwitch', () => {
     window: WINDOW,
     waiting: R13,
     selection: EMPTY_SELECTION,
+    selectionSource: 'file',
     pointer: { dateMs: NOW - MINUTE, receivedAt: RECEIVED },
     elapsed: ELAPSED,
     lastAttempt: { kind: 'none' },
@@ -257,7 +258,12 @@ describe('decideSwitch', () => {
   });
 
   it('every condition holds: switch, on the API time carried forward', () => {
-    expect(decide({})).toEqual({ kind: 'switch', release: R13, at: NOW });
+    expect(decide({})).toEqual({
+      kind: 'switch',
+      release: R13,
+      at: NOW,
+      waitMs: ATTEMPT_SPACING_MS,
+    });
   });
 
   it.each<[string, Partial<SwitchInput>, string]>([
@@ -345,6 +351,7 @@ describe('decideSwitch', () => {
       kind: 'switch',
       release: R13,
       at: NOW - MINUTE + POINTER_FRESH_MS,
+      waitMs: ATTEMPT_SPACING_MS,
     });
   });
 
@@ -359,6 +366,7 @@ describe('decideSwitch', () => {
     expect(decide({ lastAttempt: { kind: 'at', at: NOW - ATTEMPT_SPACING_MS + 1 } })).toEqual({
       kind: 'hold',
       reason: 'spacing',
+      waitMs: ATTEMPT_SPACING_MS,
     });
     expect(decide({ lastAttempt: { kind: 'at', at: NOW - ATTEMPT_SPACING_MS } }).kind).toBe(
       'switch',
@@ -376,7 +384,11 @@ describe('decideSwitch', () => {
         pointer: { dateMs: NOW - MINUTE + ms, receivedAt: RECEIVED },
         lastAttempt: { kind: 'at', at: NOW },
       });
-    expect(later(ATTEMPT_SPACING_MS - MINUTE)).toEqual({ kind: 'hold', reason: 'spacing' });
+    expect(later(ATTEMPT_SPACING_MS - MINUTE)).toEqual({
+      kind: 'hold',
+      reason: 'spacing',
+      waitMs: ATTEMPT_SPACING_MS,
+    });
     expect(later(ATTEMPT_SPACING_MS).kind).toBe('switch');
   });
 

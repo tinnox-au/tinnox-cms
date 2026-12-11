@@ -469,8 +469,11 @@ export function createJudge(parts: JudgeParts): TrialJudge {
  * src/update/device-update.process.test.ts): the first check 10 s after the start instead of 2
  * minutes, the checks inside the window 5 s apart instead of 15 minutes, and the window read in
  * Australia/Brisbane, whatever zone the host has (a CI runner's is UTC, which never switches).
- * Nothing else changes: the window, the pointer's age, the 20 hours between attempts and the
- * nightly restart hold as on a device.
+ * Nothing else changes: the window, the pointer's age, the 20 hours between attempts, the 30
+ * minutes after a release's first deferral when it was a cut-off or stopped trial (schedule.ts,
+ * RETRY_SPACING_MS; design section 13.4) and the nightly restart hold as on a device. Neither
+ * wait has a test value: a test moves the API's time instead, which is the time both are counted
+ * on.
  *
  * Taken only when the launcher says its test limits are in force (TINNOX_UPDATE_TEST_LIMITS=1,
  * src/launcher/child.ts). It says so only when its unit sets TINNOX_LAUNCHER_TEST_LIMITS and the

@@ -20,10 +20,43 @@
 //     NIGHTLY_RESTART): not from the longest trial and a margin before it until 03:31. The
 //     restart knows nothing of a trial, and a black screen in the middle of one could fail a
 //     good release for good (U8);
-//   - 20 hours have passed since the last attempt, on that time. A time earlier than the last
-//     attempt starts the 20 hours again from now, so a clock that jumped is never a dead end.
+//   - the wait since the last attempt has passed, on that time: 20 hours, or 30 minutes after the
+//     waiting release's first deferral, when it was a trial cut off or stopped (the short wait,
+//     below). A time earlier than the last attempt starts the wait again from now, so a clock
+//     that jumped is never a dead end.
 // The attempt is written before the request (attempt.json, below), so a request that fails, or a
-// trial that ends in any way, waits the 20 hours like one that succeeded.
+// trial that ends in any way, waits like one that succeeded: the wait is the one the selection
+// gives at the next check, and that is 20 hours in every case but the one below.
+//
+// The short wait (design section 13.4). A trial that a power cut or a stop of the launcher cut
+// short judged nothing, so the release is asked for again 30 minutes after that attempt, once,
+// and only when that cut is the release's first deferral of any kind.
+// The wait is 30 minutes only when all four of these hold, and 20 hours in every other case:
+//   1. the launcher's selection was read from its current file, and it names no trial and no
+//      release waiting on a restored release's verdict;
+//   2. its last result is `cut_off` or `stopped`;
+//   3. that result's sequence is the waiting release's;
+//   4. the waiting release's own count of deferrals, found by its sequence and manifest hash, is
+//      exactly 1.
+// "Its current file": when `selection.json` cannot be read, `readSelection` gives the generation
+// before it (`selection.json.previous`). That one still serves the resting rule, as before, and
+// never the short wait: while the launcher owes the write of a trial's end, the current file is
+// the trial's start, and the generation before it is the first cut with its count of 1, which
+// would give the short wait a second time.
+// The count is the cap. Only the launcher writes it, it goes up at every deferral, and a count the
+// supervisor cannot find reads as 0: so "exactly 1", not "under 2". After a trial that started
+// from a request made at the short wait the current file names that trial, or a release that
+// waits on a restored release's verdict (the trial failed; its last result is `failed`), or the
+// count is 2, or the release waits no more, and the next request waits 20 hours. A request that
+// starts no trial leaves the selection as it was, and is made again a short wait later. The cause
+// of a cut is not judged: the release on trial can cause one itself. The short wait shortens no
+// other condition of the list above: a retry that falls due outside the window or near the
+// nightly restart waits for them.
+// Known limit (design 13.4, "What the cap bounds"; accepted): that holds while the launcher's
+// own start reads the current file. A launcher that cannot read it at its start takes the
+// generation before it, records no cut of the trial that started from the short wait, and
+// its next write makes the first cut the current file again: the short wait a second time. It
+// takes a storage fault at a power cut, and nothing this file reads tells the two apart.
 //
 // The window file. The launcher passes no new setting to the supervisor (src/launcher/child.ts),
 // so a window other than the default comes from a file on the data partition that the device's
@@ -40,8 +73,9 @@
 // what it is given (`ScheduleParts.requestTrial`).
 //
 // Two parts, like the watchdog: pure functions that take the time, the zone and the facts as
-// arguments (`decideSwitch`, `nextWake`, the window), and `UpdateSchedule`, which feeds them the
-// clock and the files and carries out what they return through injected parts.
+// arguments (`decideSwitch`, `attemptSpacing`, `nextWake`, the window), and `UpdateSchedule`,
+// which feeds them the clock and the files and carries out what they return through injected
+// parts.
 //
 // One clock. The pointer's answer is stamped with the time it arrived on the downloader's clock,
 // and the freshness rule subtracts that stamp from the schedule's time: the schedule is given
@@ -58,8 +92,9 @@ import {
   readGeneration,
   readSelection,
   writeAtomically,
+  type SelectionRead,
 } from './selection-files.ts';
-import { isResting, type ReleaseKey, type Selection } from './selection.ts';
+import { countsOf, isResting, type ReleaseKey, type Selection } from './selection.ts';
 
 const MINUTE_MS = 60_000;
 
@@ -85,8 +120,15 @@ export const SCHEDULE_TIMES: ScheduleTimes = {
 };
 /** A pointer answer older than this is not enough to switch (section 8). */
 export const POINTER_FRESH_MS = 15 * MINUTE_MS;
-/** No attempt sooner than this after the last, on the API's time. */
+/** No attempt sooner than this after the last, on the API's time, in every case but one. */
 export const ATTEMPT_SPACING_MS = 20 * 60 * MINUTE_MS;
+/**
+ * The short wait (design 13.4): after the waiting release's first deferral, when it was a trial
+ * cut off or stopped, and only then (attemptSpacing). It must stay well above the launcher's
+ * demotion window (10 minutes, frozen in the image): a request the launcher cannot read ends the
+ * supervisor, and ends that close together would demote the current release.
+ */
+export const RETRY_SPACING_MS = 30 * MINUTE_MS;
 /**
  * The wake at the window's opening comes this much after it: the next pointer's `Date` has whole
  * seconds and a network on its way, so it can read a little earlier than the time it was planned
@@ -354,6 +396,16 @@ export type HoldReason =
   /** The time reads earlier than the last attempt, or that attempt could not be read. */
   | 'attempt_reset';
 
+/**
+ * Where a selection was read from (selection-files.ts, readSelection): `file` is the current
+ * file, `previous` the generation before it, read because the current file could not be, and
+ * `lost` neither.
+ */
+export type SelectionSource = SelectionRead['source'];
+
+/** What the switch takes of a read of the selection. */
+export type SelectionSeen = Pick<SelectionRead, 'selection' | 'source'>;
+
 export interface SwitchInput {
   readonly zone: ZoneRead;
   readonly window: WindowRead;
@@ -361,6 +413,8 @@ export interface SwitchInput {
   readonly waiting: ReleaseKey | null;
   /** The launcher's selection as the supervisor read it; null when it could not. */
   readonly selection: Selection | null;
+  /** Where that selection was read from. Only `file` can give the short wait (attemptSpacing). */
+  readonly selectionSource: SelectionSource;
   /** The last pointer answer of this run, or null when there was none. */
   readonly pointer: TrustedTime | null;
   /** The monotonic clock now. */
@@ -369,21 +423,74 @@ export interface SwitchInput {
 }
 
 export type SwitchDecision =
-  /** Write `at` as the last attempt, then ask for a trial of `release`. */
-  | { readonly kind: 'switch'; readonly release: ReleaseKey; readonly at: number }
-  /** No trial now. With `resetAttempt`, write it as the last attempt (the 20 hours start again). */
-  | { readonly kind: 'hold'; readonly reason: HoldReason; readonly resetAttempt?: number };
+  /**
+   * Write `at` as the last attempt, then ask for a trial of `release`. `waitMs` is the wait since
+   * the last attempt that this decision was made under (attemptSpacing), also when there was no
+   * attempt to wait from: it is the wait the next check finds if the request starts no trial.
+   */
+  | {
+      readonly kind: 'switch';
+      readonly release: ReleaseKey;
+      readonly at: number;
+      readonly waitMs: number;
+    }
+  /**
+   * No trial now. With `resetAttempt`, write it as the last attempt: the wait starts again from
+   * it, and its length is the one each later check works out. `waitMs` comes with `spacing` and
+   * with no other reason: the wait that applies, ATTEMPT_SPACING_MS or RETRY_SPACING_MS.
+   */
+  | {
+      readonly kind: 'hold';
+      readonly reason: HoldReason;
+      readonly resetAttempt?: number;
+      readonly waitMs?: number;
+    };
 
 const hold = (reason: HoldReason): SwitchDecision => ({ kind: 'hold', reason });
 
+/**
+ * The wait since the last attempt before `waiting` may be asked for again (design 13.4):
+ * RETRY_SPACING_MS when the selection's current file shows that this release's one deferral is a
+ * trial that was cut off or stopped, ATTEMPT_SPACING_MS in every other case. Written as the one
+ * case that gives the short wait, so anything it does not name (a selection that could not be
+ * read or was read from the generation before, a result or a count of another release, a count
+ * that was lost) is the long one.
+ */
+export function attemptSpacing(
+  selection: Selection | null,
+  source: SelectionSource,
+  waiting: ReleaseKey,
+): number {
+  if (selection === null) return ATTEMPT_SPACING_MS;
+  // Only the current file. The generation before it is at least one write behind. While the
+  // launcher owes the write of the end of a trial that started from the short wait, the current
+  // file names that trial and the generation before it is the first cut: a count of 1, no trial.
+  // Read in the current file's place, it would give the short wait again.
+  if (source !== 'file') return ATTEMPT_SPACING_MS;
+  // A selection that names a trial does not say how that trial ended; one that names a pending
+  // release has a last result of `failed` with the launcher as frozen, and the rule does not rest
+  // on that.
+  if (selection.trial !== null || selection.pending !== null) return ATTEMPT_SPACING_MS;
+  const { last } = selection;
+  if (last === null) return ATTEMPT_SPACING_MS;
+  if (last.result !== 'cut_off' && last.result !== 'stopped') return ATTEMPT_SPACING_MS;
+  // The last result holds a sequence only. The count is held by sequence and manifest hash, and a
+  // trial's start sets every other release's deferrals to 0: a count of exactly 1 beside a cut of
+  // this sequence is this release's own cut. One the supervisor cannot find reads as 0.
+  if (last.sequence !== waiting.sequence) return ATTEMPT_SPACING_MS;
+  return countsOf(selection, waiting).deferrals === 1 ? RETRY_SPACING_MS : ATTEMPT_SPACING_MS;
+}
+
 export function decideSwitch(input: SwitchInput): SwitchDecision {
-  const { zone, window, waiting, selection, pointer, elapsed, lastAttempt } = input;
+  const { zone, window, waiting, selection, selectionSource, pointer, elapsed, lastAttempt } =
+    input;
   // What the device's configuration lacks comes first: the status says it whether or not a
   // release waits.
   if (zone.kind === 'not_set') return hold('zone_not_set');
   if (zone.kind === 'unknown') return hold('zone_unknown');
   if (window.kind === 'invalid') return hold('window_invalid');
   if (waiting === null) return hold('nothing_waiting');
+  // The resting rule takes the selection from either generation.
   if (selection !== null && isResting(selection, waiting)) return hold('resting');
   if (pointer === null) return hold('no_trusted_time');
   if (elapsed - pointer.receivedAt > POINTER_FRESH_MS) return hold('pointer_stale');
@@ -395,10 +502,12 @@ export function decideSwitch(input: SwitchInput): SwitchDecision {
   if (lastAttempt.kind === 'unreadable' || (lastAttempt.kind === 'at' && lastAttempt.at > at)) {
     return { kind: 'hold', reason: 'attempt_reset', resetAttempt: at };
   }
-  if (lastAttempt.kind === 'at' && at - lastAttempt.at < ATTEMPT_SPACING_MS) {
-    return hold('spacing');
+  // The spacing: every hold above is decided first, and the short wait shortens none of them.
+  const waitMs = attemptSpacing(selection, selectionSource, waiting);
+  if (lastAttempt.kind === 'at' && at - lastAttempt.at < waitMs) {
+    return { kind: 'hold', reason: 'spacing', waitMs };
   }
-  return { kind: 'switch', release: waiting, at };
+  return { kind: 'switch', release: waiting, at, waitMs };
 }
 
 export interface WakeInput {
@@ -467,7 +576,8 @@ export interface ScheduleParts {
   /** In [0, 1): the spread of the regular check. */
   readonly random?: () => number;
   readonly systemZone?: () => string | undefined;
-  readonly readSelection?: (updateDir: string) => Promise<Selection | null>;
+  /** `readSelection` of selection-files.ts unless a test gives its own. */
+  readonly readSelection?: (updateDir: string) => Promise<SelectionSeen>;
   /** SCHEDULE_TIMES unless the launcher's test limits shortened them. */
   readonly times?: ScheduleTimes;
 }
@@ -484,8 +594,8 @@ export interface ScheduleStatus {
 const clockTime = (minute: number): string =>
   `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
-const readSelectionOrNull = async (updateDir: string): Promise<Selection | null> =>
-  (await readSelection(updateDir)).selection;
+/** With nothing waiting the selection is not read. */
+const NOT_READ: SelectionSeen = { selection: null, source: 'lost' };
 
 export class UpdateSchedule {
   readonly #parts: ScheduleParts;
@@ -502,6 +612,8 @@ export class UpdateSchedule {
   #staged = false;
   #window: WindowRead | null = null;
   #state: ScheduleStatus['state'] = 'not_checked';
+  /** The `waitMs` of the last `spacing` line in the log; null while the state is another. */
+  #loggedWaitMs: number | null = null;
 
   constructor(parts: ScheduleParts) {
     this.#parts = parts;
@@ -677,14 +789,16 @@ export class UpdateSchedule {
     const { updateDir } = this.#parts;
     this.#window = await readWindow(updateDir);
     const facts = this.#parts.facts();
+    const seen =
+      facts.waiting === null
+        ? NOT_READ
+        : await (this.#parts.readSelection ?? readSelection)(updateDir);
     const decision = decideSwitch({
       zone: this.#zone,
       window: this.#window,
       waiting: facts.waiting,
-      selection:
-        facts.waiting === null
-          ? null
-          : await (this.#parts.readSelection ?? readSelectionOrNull)(updateDir),
+      selection: seen.selection,
+      selectionSource: seen.source,
       pointer: facts.pointer,
       elapsed: this.#elapsed(),
       lastAttempt: await readLastAttempt(updateDir),
@@ -693,24 +807,38 @@ export class UpdateSchedule {
       if (decision.resetAttempt !== undefined) {
         await writeLastAttempt(updateDir, decision.resetAttempt);
       }
-      this.#setState(decision.reason);
+      this.#setState(decision.reason, decision.waitMs);
       return false;
     }
-    // The attempt first: whatever happens to the request or the trial, the next waits 20 hours.
+    // The attempt first: whatever happens to the request or the trial, the next one waits from
+    // this time. How long is the next check's to work out from the selection (attemptSpacing): 20
+    // hours, unless the trial is this release's first and is cut off or stopped.
     await writeLastAttempt(updateDir, decision.at);
     this.#setState('switching');
     if (await this.#parts.requestTrial(decision.release)) return true;
     // requestTrial logged why; the attempt is written, so the next check holds on the spacing.
-    this.#setState('spacing');
+    // Nothing was written to the selection, so the wait is the one this decision was made under.
+    this.#setState('spacing', decision.waitMs);
     return false;
   }
 
-  /** Each new state is logged once, as a code: a zone or a window that is wrong says so. */
-  #setState(state: ScheduleStatus['state']): void {
-    if (state === this.#state) return;
+  /**
+   * Each new state is logged once, as a code: a zone or a window that is wrong says so. The line
+   * of `spacing` carries the wait that applies (`waitMs`, in the log only: the status route has
+   * the state alone), and is written again when that wait is not the one the last line gave,
+   * for example after a selection that could not be read at one check and could at the next.
+   * A `waitMs` given with any other state is not logged.
+   */
+  #setState(state: ScheduleStatus['state'], waitMs?: number): void {
+    const wait = state === 'spacing' && waitMs !== undefined ? waitMs : null;
+    if (state === this.#state && wait === this.#loggedWaitMs) return;
     this.#state = state;
+    this.#loggedWaitMs = wait;
     if (state !== 'switching' && state !== 'not_checked') {
-      this.#parts.log('update_switch_held', { reason: state });
+      this.#parts.log(
+        'update_switch_held',
+        wait === null ? { reason: state } : { reason: state, waitMs: wait },
+      );
     }
   }
 }
