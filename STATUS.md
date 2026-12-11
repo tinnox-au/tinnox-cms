@@ -489,6 +489,7 @@ from: CMS-16
 
 **Notes**
 - 11 Dec: 82-1 decided by Michael 11 Dec: 'Accept all' (flat signed imageFeatures list, /opt/tinnox/image-features with fetcher-1 inferred on older images, skip on unknown need, repairs never skipped, tools refuse unknown names); 'Order rule only'; 'Name it + same batch'. Reporting open.
+- 11 Dec: 82-1 reporting decided by Michael 11 Dec: 'Yes, staff e-mail': a skip gets a heartbeat version letter raised through the existing staff update alert (migration, audit detail, alerts.ts; Fable).
 
 ### CMS-84
 
