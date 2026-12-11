@@ -57,7 +57,7 @@ Write the signal size down. Steps 4 and 6 use it.
 
 ## 3. Pair the screen
 
-**Before that player release:** pair at staging on a monitor. In the portal, **Add screen**, and in the pairing step type the code from the monitor into **Pairing code shown on the player**. Then move the player to the box. Do not try to pair from the wall: the code is drawn in the middle of the signal (rows 418 to 509 at 1440 × 900), so a 768 × 448 wall cropped from 0,0 shows only a sliver of it (MC-05).
+**On a player release without CMS-86:** pair at staging on a monitor. In the portal, **Add screen**, and in the pairing step type the code from the monitor into **Pairing code shown on the player**. Then move the player to the box. Do not try to pair from the wall: the code is drawn in the middle of the signal (rows 418 to 509 at 1440 × 900), so a 768 × 448 wall cropped from 0,0 shows only a sliver of it (MC-05).
 
 **With CMS-86** (merged in PR 161, from the next player release): read the small code at the top-left of the wall itself. Its legibility on real modules is not verified.
 
