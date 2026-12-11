@@ -1,18 +1,23 @@
 // The wall-size test image of the LED install runbook (docs/led-install-runbook.md): installers
 // upload it as ordinary media and publish it as a playlist to check an LED wall's crop. Pure
 // logic; scripts/led-test-image.ts is the CLI.
-import { ABSOLUTE } from '@tinnox/contracts';
+import { ABSOLUTE, DEFAULT_LIMITS } from '@tinnox/contracts';
 import { encodePng, type Rgb } from './png.ts';
 
-const MAX_SIDE_AREA = 4096;
-const MAX_AREA = MAX_SIDE_AREA * MAX_SIDE_AREA;
-const MAX_AREA_LABEL = `${MAX_SIDE_AREA} x ${MAX_SIDE_AREA}`;
+// The image is uploaded as media, so it stays inside what the media worker accepts by default
+// (apps/media-worker/src/inspect.ts) as well as inside a canvas; the area is also held to what
+// the encoder builds in memory comfortably.
+const MIN_SIDE = ABSOLUTE.minCanvasSidePx;
+const MAX_SIDE = Math.min(ABSOLUTE.maxCanvasSidePx, DEFAULT_LIMITS.maxImageSidePx);
+const MAX_AREA = Math.min(4096 * 4096, DEFAULT_LIMITS.maxImagePixels);
 
 export const USAGE = `Usage: npm run led-test-image -- <width> <height> [--out <file>]
        npm run led-test-image -- <width>x<height> [--out <file>]
-Writes a PNG test pattern of exactly that size (${ABSOLUTE.minCanvasSidePx} to ${ABSOLUTE.maxCanvasSidePx} px a side,
-at most ${MAX_AREA_LABEL} pixels): black, grey 16 px grid, white border, coloured corner marks
+Writes a PNG test pattern of exactly that size (${MIN_SIDE} to ${MAX_SIDE} px a side,
+at most ${MAX_AREA} pixels): black, grey 16 px grid, white border, coloured corner marks
 (top-left red, top-right green, bottom-left blue, bottom-right yellow) and the size as text.
+The size text is left out on a wall too small to hold it clear of the corner marks (under
+about 13 px high or 35 px wide for a five-character size); the command says so.
 Default file: led-test-<width>x<height>.png in the current directory.`;
 
 export class SizeError extends Error {}
@@ -30,14 +35,12 @@ export function parseSize(parts: readonly string[]): { width: number; height: nu
     ['Width', width],
     ['Height', height],
   ] as const) {
-    if (v < ABSOLUTE.minCanvasSidePx || v > ABSOLUTE.maxCanvasSidePx) {
-      throw new SizeError(
-        `${name} ${v} is outside ${ABSOLUTE.minCanvasSidePx} to ${ABSOLUTE.maxCanvasSidePx} px.`,
-      );
+    if (v < MIN_SIDE || v > MAX_SIDE) {
+      throw new SizeError(`${name} ${v} is outside ${MIN_SIDE} to ${MAX_SIDE} px.`);
     }
   }
   if (width * height > MAX_AREA) {
-    throw new SizeError(`${width}x${height} is over ${MAX_AREA_LABEL} pixels; use a smaller size.`);
+    throw new SizeError(`${width}x${height} is over ${MAX_AREA} pixels; use a smaller size.`);
   }
   return { width, height };
 }
@@ -63,15 +66,36 @@ const GLYPHS: Readonly<Record<string, readonly string[]>> = {
 
 const PAD = 2;
 
-/** The PNG of the test pattern for a wall of `width` x `height` pixels. */
-export function ledTestImage(width: number, height: number): Buffer {
-  const mark = Math.max(1, Math.min(8, Math.floor((width - 2) / 4), Math.floor((height - 2) / 4)));
-  const label = `${width}x${height}`;
-  const textCols = label.length * 6 - 1;
+function markSize(width: number, height: number): number {
+  return Math.max(1, Math.min(8, Math.floor((width - 2) / 4), Math.floor((height - 2) / 4)));
+}
+
+/**
+ * The scale the size text is drawn at: the largest that keeps its box within half the width and
+ * a third of the height; on a small wall scale 1, if the box fits inside the border clear of the
+ * corner marks; otherwise 0, and the text is left out.
+ */
+export function sizeTextScale(width: number, height: number): number {
+  const textCols = `${width}x${height}`.length * 6 - 1;
   let scale = 0;
   for (let s = 1; textCols * s + 2 * PAD <= width / 2 && 7 * s + 2 * PAD <= height / 3; s += 1) {
     scale = s;
   }
+  if (scale > 0) return scale;
+  const boxW = textCols + 2 * PAD;
+  const boxH = 7 + 2 * PAD;
+  if (boxW > width - 2 || boxH > height - 2) return 0;
+  const mark = markSize(width, height);
+  const clear = Math.floor((width - boxW) / 2) > mark || Math.floor((height - boxH) / 2) > mark;
+  return clear ? 1 : 0;
+}
+
+/** The PNG of the test pattern for a wall of `width` x `height` pixels. */
+export function ledTestImage(width: number, height: number): Buffer {
+  const mark = markSize(width, height);
+  const label = `${width}x${height}`;
+  const textCols = label.length * 6 - 1;
+  const scale = sizeTextScale(width, height);
   const boxW = scale > 0 ? textCols * scale + 2 * PAD : 0;
   const boxH = scale > 0 ? 7 * scale + 2 * PAD : 0;
   const boxX = Math.floor((width - boxW) / 2);

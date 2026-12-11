@@ -5,7 +5,7 @@
 // Exit 0 written, 2 usage error.
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { SizeError, USAGE, ledTestImage, parseSize } from './lib/led-test-image.ts';
+import { SizeError, USAGE, ledTestImage, parseSize, sizeTextScale } from './lib/led-test-image.ts';
 
 /** Returns the exit code (no process.exit, so nothing written to a pipe is lost). */
 function main(argv: readonly string[]): number {
@@ -26,6 +26,9 @@ function main(argv: readonly string[]): number {
     const path = resolve(out ?? `led-test-${width}x${height}.png`);
     writeFileSync(path, ledTestImage(width, height));
     console.log(`Wrote ${path} (${width}x${height})`);
+    if (sizeTextScale(width, height) === 0) {
+      console.log('The size text is left out: this wall is too small to hold it.');
+    }
     return 0;
   } catch (error) {
     if (!(error instanceof SizeError)) throw error;

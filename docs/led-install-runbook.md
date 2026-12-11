@@ -4,7 +4,7 @@ Date: 2026-12-11. Card: CMS-88. Decision: DEC-46 (a wall-size test image publish
 
 **What is verified:** only stage A of the MCTRL300 bench: a Raspberry Pi 5 into a NovaStar MCTRL300, read from the Pi's own screenshots. **Nothing here has been seen on LED modules (stage B not run).** The TB40, TB50 and Huidu steps come from vendor documents only. Section 9 lists what is not verified.
 
-This runbook draws on three documents that arrive with PR 157: the design note [led-wall-design-note.md](led-wall-design-note.md), the bench round [hardware-test-mctrl300-round-1.md](hardware-test-mctrl300-round-1.md) (checks MC-02 to MC-13, results in its section 6) and the controller comparison [research/led-walls-2026-12-10/controller-specs.md](research/led-walls-2026-12-10/controller-specs.md). Vendor manuals are listed in section 10.
+This runbook draws on three documents: the design note [led-wall-design-note.md](led-wall-design-note.md), the bench round [hardware-test-mctrl300-round-1.md](hardware-test-mctrl300-round-1.md) (checks MC-02 to MC-13, results in its section 6) and the controller comparison [research/led-walls-2026-12-10/controller-specs.md](research/led-walls-2026-12-10/controller-specs.md). Vendor manuals are listed in section 10.
 
 **What you need:**
 - A portal sign-in with a role that edits screens, media and playlists.
@@ -36,20 +36,20 @@ The box must also carry the wall: the MCTRL300 drives about 1.3 Mpx in total (65
 
 The signal size is the mode the Pi sends. **The box's EDID decides it, not the CMS.** The bench MCTRL300 offered 1440 × 900 at 60 Hz as its preferred mode and listed no 1920 × 1080 at all (MC-02). Never assume 1920 × 1080.
 
-**Today**, on a player with the test image (SSH as `tinnox`, key only), with the Pi on the box:
+**On any player release**, on a player flashed with the test build of the device image (SSH as `tinnox`, key only), with the Pi on the box:
 
 ```sh
 K="sudo -u kiosk env XDG_RUNTIME_DIR=/run/user/$(id -u kiosk) WAYLAND_DISPLAY=wayland-0"
 $K wlr-randr
 ```
 
-The mode marked `current` is the signal size. The field image has no login, so for a field player read the size at staging with a test-image card on the same box model and settings, or use the size already found for that box model and settings.
+The mode marked `current` is the signal size. The field image has no login, so for a field player read the size at staging with a test-build card on the same box model and settings, or use the size already found for that box model and settings.
 
 Do not read the size anywhere else:
 - A monitor at staging shows the monitor's own mode, not the box's (the bench monitor's was 2560 × 1440).
 - NovaLCT's resolution fields are not the Pi's mode. "Sending Card Resolution" is a setting saved in the box, and "Graphics Output Resolution" describes the PC that runs NovaLCT (MC-03, NovaLCT V5.2.1 section 7.1.1.1).
 
-**Once CMS-86 ships:** the signal size is shown beside a small pairing code at the wall's top-left.
+**With CMS-86** (merged in PR 161; it takes effect with the next player release, and has not been seen on LED modules): the pairing screen draws the signal size under a small pairing code at the window's top-left. It is there only on the pairing screen, and only in a window of at least 480 × 320.
 
 **The wall must fit inside the signal.** If it is larger, set the box's input to the wall size in its tool (step 5; whether that reaches the Pi is MC-10a, not run), or wait for CMS-89. A very small wall (below about 640 × 480) cannot be a mode at all; it sits inside a larger one.
 
@@ -57,17 +57,17 @@ Write the signal size down. Steps 4 and 6 use it.
 
 ## 3. Pair the screen
 
-**Today:** pair at staging on a monitor. In the portal, **Add screen**, and in the pairing step type the code from the monitor into **Pairing code shown on the player**. Then move the player to the box. Do not try to pair from the wall: the code is drawn in the middle of the signal (rows 418 to 509 at 1440 × 900), so a 768 × 448 wall cropped from 0,0 shows only a sliver of it (MC-05).
+**Before that player release:** pair at staging on a monitor. In the portal, **Add screen**, and in the pairing step type the code from the monitor into **Pairing code shown on the player**. Then move the player to the box. Do not try to pair from the wall: the code is drawn in the middle of the signal (rows 418 to 509 at 1440 × 900), so a 768 × 448 wall cropped from 0,0 shows only a sliver of it (MC-05).
 
-**Once CMS-86 ships:** read the small code at the top-left of the wall itself. Its legibility on real modules is not verified.
+**With CMS-86** (merged in PR 161, from the next player release): read the small code at the top-left of the wall itself. Its legibility on real modules is not verified.
 
 ## 4. Set the screen
 
 On the screen's **Canvas** tab the fields are **Width (px)**, **Height (px)**, **Limit content to a rectangle inside the canvas**, **Left offset (px)**, **Top offset (px)**, **Content width (px)**, **Content height (px)** and **Rotation**, then **Save changes**. A canvas change shows only after the next **Push to screens**.
 
-### 4a. Works today (before CMS-87)
+### 4a. Canvas equal to the signal
 
-Verified on the bench in screenshots (MC-06, MC-07, MC-09), not on LEDs.
+Verified on the bench in screenshots (MC-06, MC-07, MC-09), not on LEDs. It works on every player release, before and after CMS-87.
 
 1. **Width (px)** and **Height (px)**: the signal size from step 2, exactly.
 2. Tick **Limit content to a rectangle inside the canvas**.
@@ -85,15 +85,15 @@ If the canvas does not equal the signal, the player scales the whole canvas to f
 
 The rule for 90° clockwise, on a W × H signal with canvas H × W: a rectangle at left x, top y, width w, height h lands at signal x = W − y − h, y = x, with size h × w. Bench check: 1440 − 0 − 768 = 672, and 1440 − 672 − 768 = 0. Other rotations were not run on the bench: use the test image (step 6) and read where it lands.
 
-### 4b. After CMS-87 ships
+### 4b. The LED wall preset (CMS-87)
 
-Not built, not verified at runtime. The portal gets an **LED wall** preset:
+Merged in PR 162; it takes effect with the next player release, and has not been seen on LED modules. The Add screen wizard and the **Canvas** tab have an **LED wall** preset:
 - Canvas = the wall size; content rectangle = the whole canvas; box start 0, 0.
 - The wall is drawn 1:1 from signal 0,0 on any signal at least as large as the wall, so the canvas no longer has to equal the signal.
-- A rotated wall is designed to land at 0,0 too.
-- If the wall does not fit, the player fits it as today and lists "LED area does not fit" in its errors list.
+- A rotated wall lands at 0,0 too.
+- If the wall does not fit the signal, the player fits it as before and adds "LED area does not fit" to its errors list, shown on the screen's **Overview** tab.
 
-Screens set up as in 4a keep working in principle, but the design note says screens with a content rectangle change. After that player release, check each one again with the test image (step 7).
+A screen set up as in 4a, with the canvas equal to the signal, is drawn at the same place after that release. A screen with a content rectangle whose canvas is smaller than the signal moves from scaled and centred to scale 1 at the top-left. After that player release, check each LED screen again with the test image (step 7).
 
 ## 5. Set the box
 
@@ -121,21 +121,22 @@ None of section 5 has been run on the bench: NovaLCT was not run (no Windows PC)
 1. From the repository root, make the image at the content rectangle's size from step 4 (for a rotated wall the turned size, for example 448 × 768):
 
    ```sh
-   npm run led-test-image -- 768 448
+   npm run led-test-image -- 768 448 --out ~/led-test-768x448.png
    ```
 
-   It writes `led-test-768x448.png` (`scripts/led-test-image.ts`): black, a 1 px white border, corner squares (red top-left, green top-right, blue bottom-left, yellow bottom-right), a grey grid every 16 px and the size as text in the centre.
+   It writes the file named after `--out` (`scripts/led-test-image.ts`; without `--out`, `led-test-768x448.png` in the current folder, which git ignores): black, a 1 px white border, corner squares (red top-left, green top-right, blue bottom-left, yellow bottom-right), a grey grid every 16 px and the size as text in the centre. A side is at most 8192 px, the largest image the portal accepts. On a very small wall (under about 13 px high, or about 35 px wide) the size text does not fit and is left out; the command says so.
 2. Upload it on **Media**. A PNG reaches the player byte for byte.
 3. Make a playlist with that one image, Fit **Contain**. An image exactly the size of its area is drawn at scale 1.
-4. On the screen's **Overview** tab choose that playlist.
-5. **Push to screens**, and wait for **In sync** on the Overview tab.
+4. On the screen's page, in the **Content** card, choose that playlist: **Assign playlist**, or **Change** and then **Choose a playlist…**.
+5. Check the screen's **Working hours** tab. Outside its working hours the wall is black and the status reads **Standing by**, not **In sync**. Do the check inside working hours, or clear them for the visit, note what they were, and put them back in section 8.
+6. **Push to screens**, and wait for the status in the summary card to read **In sync**.
 
 ## 7. Check the four corners
 
 At the wall:
 - [ ] The white border is lit on all four edges, with no row or column missing or doubled.
 - [ ] Going clockwise from the top-left: red, green, yellow, blue (red top-left, green top-right, yellow bottom-right, blue bottom-left), as the viewer sees it, a rotated wall included.
-- [ ] The size text reads the wall's size, upright and sharp.
+- [ ] The size text reads the wall's size, upright and sharp (on a very small wall there is none: step 6.1).
 - [ ] The grid lines are evenly spaced and one pixel wide.
 - [ ] Nothing is lit outside the wall's area.
 
@@ -146,7 +147,7 @@ At the wall:
 | Only a corner of a magnified picture, or black bars | The same |
 | Colours swapped (green and blue, say) | The module's configuration in the receiving-card settings (the supplier's file, or NovaLCT Smart Settings), not the CMS. Some panels swap green and blue |
 | The picture turned or mirrored | **Rotation** (step 4), or the receiving-card map |
-| The wall black while the box's RUN LED shows input | The wrong region in the box, or the playlist not pushed |
+| The wall black while the box's RUN LED shows input | The wrong region in the box, the playlist not pushed, or the screen outside its working hours (the status reads **Standing by**) |
 | Grey blacks | The RGB range on an HDMI-input sender. Open, not tested |
 
 The MCTRL300's RUN LED blinks slowly (once in 2 s) with no input and clearly faster with the Pi's signal (about twice a second on the bench, MC-03).
@@ -160,9 +161,10 @@ Record, for the site's file:
 
 ## 8. Restore the content
 
-1. On the screen's **Overview** tab choose the real playlist or schedule.
-2. **Push to screens**, and wait for **In sync**.
-3. Look at the wall.
+1. In the screen's **Content** card choose the real playlist or schedule.
+2. If you cleared the working hours in step 6.5, set them again on the **Working hours** tab and **Save working hours**.
+3. **Push to screens**, and wait for the status to read **In sync** (or **Standing by** outside working hours).
+4. Look at the wall.
 
 Keep the test playlist, unassigned, for later visits.
 
@@ -177,8 +179,8 @@ Keep the test playlist, unassigned, for later visits.
 | TB40, TB50 and Huidu boxes | Vendor documents only | Sections 1 and 5 |
 | Pairing code legibility on modules | Not verified | Step 3 after CMS-86 |
 | RGB range on HDMI-input senders | Open | Section 7, grey blacks |
-| CMS-86, pairing code at the top-left with the signal size | Not shipped | Steps 2 and 3: read both on the wall |
-| CMS-87, 1:1 placement and the **LED wall** preset | Not shipped | Step 4: 4b replaces 4a |
+| CMS-86, pairing code at the top-left with the signal size under it | Merged (PR 161); from the next player release; not seen on LED modules | Steps 2 and 3: read both on the wall |
+| CMS-87, 1:1 placement and the **LED wall** preset | Merged (PR 162); from the next player release; not seen on LED modules | Step 4: 4b is the default set-up, 4a still works |
 | CMS-89, a display-mode key in the image | Later | Step 2: a wall larger than the box's mode |
 
 ## 10. Sources
