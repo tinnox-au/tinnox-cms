@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 88
+next_id: 89
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -42,6 +42,7 @@ None.
 | CMS-85 | LED item 1: player reports its output mode (heartbeat v3, supervisor sysfs facts); portal warns when canvas and output differ | proposed | - | 11 Dec |
 | CMS-86 | LED item 2: small pairing code at the signal's top-left on true black, so LED screens pair without a monitor | proposed | - | 11 Dec |
 | CMS-87 | LED items 3+4: LED screen type (wall size, position, box start coordinate, rotation in wizard) with 1:1 placement from signal 0,0 | proposed | - | 11 Dec |
+| CMS-88 | LED item 5: test pattern pushed from the portal (border, corner marks, grid, wall size); bench PNGs as a playlist until then | proposed | - | 11 Dec |
 
 ## To do
 
@@ -485,4 +486,7 @@ from: CMS-84
 from: CMS-84
 
 ### CMS-87
+from: CMS-84
+
+### CMS-88
 from: CMS-84
