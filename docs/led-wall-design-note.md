@@ -1,6 +1,6 @@
 # LED video walls on the Linux player: design note
 
-Date: 2026-12-11, revised the same day after an independent review (Fable 5.2) and a module-by-module check of the code. Card: CMS-84 (the bench round this note draws on). Status: **DECIDED for B to H on 2026-12-11 (DEC-45); A open.** Nothing in this note is built, and it changes no code. It answers the questions asked on 10 December 2026, folds in what the MCTRL300 bench showed, and lists the decisions TINNOX needs to make before any LED work is planned.
+Date: 2026-12-11, revised the same day after an independent review (Fable 5.2) and a module-by-module check of the code. Card: CMS-84 (the bench round this note draws on). Status: **DECIDED for B to H on 2026-12-11 (DEC-46); A open.** Nothing in this note is built, and it changes no code. It answers the questions asked on 10 December 2026, folds in what the MCTRL300 bench showed, and lists the decisions TINNOX needs to make before any LED work is planned.
 
 The questions:
 1. Do we need custom code for each sending card (NovaStar, Huidu)?
@@ -130,7 +130,7 @@ Stale lines to fix with these items: `packages/contracts/src/canvas.ts:57` still
 
 ## 4. Decisions for TINNOX
 
-Each has options and a recommendation. On 2026-12-11 Michael took the recommendation for B to H (DEC-45; H deferred). A is open: he asked where kiosks fit in the type names.
+Each has options and a recommendation. On 2026-12-11 Michael took the recommendation for B to H (DEC-46; H deferred). A is open: he asked where kiosks fit in the type names.
 
 **A. Kiosks and LED walls in the portal.**
 - a) One screen UI with a screen type ("TV or LCD panel", "LED through a sending card") that changes defaults and wording.
@@ -145,48 +145,48 @@ Each has options and a recommendation. On 2026-12-11 Michael took the recommenda
 - c) Standardise every install on a 1920 × 1080 input.
 - d) Set the mode at the Pi (from the box's list, or custom) when the wall does not fit and b is not available.
 
-**Decided 2026-12-11 (DEC-45).** Recommend **a as the default, together with item 4; b where the box takes it, after MC-10a; d as the fallback, with custom modes only after stage B**. Not c: this box does not offer 1080p. Very small walls (320 × 240, say) cannot be a mode at all, because below about 640 × 480 at 60 Hz the pixel clock falls under the 25 MHz floor of HDMI and DVI; those stay on a.
+**Decided 2026-12-11 (DEC-46).** Recommend **a as the default, together with item 4; b where the box takes it, after MC-10a; d as the fallback, with custom modes only after stage B**. Not c: this box does not offer 1080p. Very small walls (320 × 240, say) cannot be a mode at all, because below about 640 × 480 at 60 Hz the pixel clock falls under the 25 MHz floor of HDMI and DVI; those stay on a.
 
 **C. Report the output mode and warn on a mismatch (item 1).**
 - a) Build it first, before any other LED item.
 - b) Build it with the LED type (item 3).
 - c) Not now; installers check over SSH or by eye.
 
-**Decided 2026-12-11 (DEC-45).** Recommend **a**. It helps TVs too (a TV that falls back to 1024 × 768 is the same fault), and decisions B and D depend on it. Medium, not small: it is the reserved heartbeat version 3, and two exact version tests and the player's fallback chain change with it.
+**Decided 2026-12-11 (DEC-46).** Recommend **a**. It helps TVs too (a TV that falls back to 1024 × 768 is the same fault), and decisions B and D depend on it. Medium, not small: it is the reserved heartbeat version 3, and two exact version tests and the player's fallback chain change with it.
 
 **D. Setting the output mode (Yodeck's forced resolution).**
 - a) Never: the box's EDID decides, and the installer sets the box.
 - b) Planned: the device can set its own mode in the next image batch (item 6, setup file first; listed modes, custom behind an explicit setting after stage B; timed revert unless a person confirms), and a per-screen picker in the CMS fed by the reported mode list follows (item 7).
 - c) Now: a free forced mode per screen, as Yodeck does.
 
-**Decided 2026-12-11 (DEC-45).** Recommend **b**. The MVP spec and PRV-05 already require it; MC-10b showed the box accepts a mode the Pi sets, which removes the 10 December objection; and the image cannot change over the air, so the hook must be in the image before any unattended LED site. The box held its own EDID choice through one 10-second cable pull and a port move (MC-03); MC-11's power cases are pending. Not c: a mode the box rejects is a black wall, and DVI gives the Pi no lock signal, so only a person or a timer can confirm. Keep the ban on `video=`.
+**Decided 2026-12-11 (DEC-46).** Recommend **b**. The MVP spec and PRV-05 already require it; MC-10b showed the box accepts a mode the Pi sets, which removes the 10 December objection; and the image cannot change over the air, so the hook must be in the image before any unattended LED site. The box held its own EDID choice through one 10-second cable pull and a port move (MC-03); MC-11's power cases are pending. Not c: a mode the box rejects is a black wall, and DVI gives the Pi no lock signal, so only a person or a timer can confirm. Keep the ban on `video=`.
 
 **E. Pairing an LED screen on site.**
 - a) Pair at staging on a monitor before the player goes to site (no code).
 - b) Draw the pairing code at the top-left of the signal as well (item 2).
 - c) Pre-provisioned players that need no code (PRV-03).
 
-**Decided 2026-12-11 (DEC-45).** Recommend **a now and b next**. b's first version is a second small code drawn by the page, with no image change; a position from the setup file comes with the image batch. c stays with the provisioning work it belongs to.
+**Decided 2026-12-11 (DEC-46).** Recommend **a now and b next**. b's first version is a second small code drawn by the page, with no image change; a position from the setup file comes with the image batch. c stays with the provisioning work it belongs to.
 
 **F. Controller adapters (brightness, power, status).**
 - a) Not before the content items, and only after Q13 and Q14 name the controllers per package.
 - b) Start a Huidu adapter now.
 
-**Decided 2026-12-11 (DEC-45).** Recommend **a**. Content does not need them, which models to support is still open, and the MCTRL300 and Huidu T901 have no network control to adapt.
+**Decided 2026-12-11 (DEC-46).** Recommend **a**. Content does not need them, which models to support is still open, and the MCTRL300 and Huidu T901 have no network control to adapt.
 
 **G. A Windows machine and parts for the open tests.** MC-10a (does a NovaLCT input size reach the Pi?) and stage B (what the box puts on the LEDs) both need NovaLCT, which runs only on Windows.
 - a) Borrow an x86 Windows laptop, and get the stage B parts in the same step: one receiving card, one module with its configuration file, a 5 V supply.
 - b) Windows in a virtual machine on the Mac (VMware Fusion is free; Parallels has a trial). Windows on Arm may not drive the box's USB serial chip, so this could fail.
 - c) Skip MC-10a and stage B; rely on stage A.
 
-**Decided 2026-12-11 (DEC-45).** Recommend **a**, with **b** only as a first try. Repeat MC-B2 at MC-10b's custom 1376 × 774 mode, since decision D's custom modes rest on it. MC-11 and MC-12 need no Windows and should run now (MC-12 needs a second micro-HDMI cable).
+**Decided 2026-12-11 (DEC-46).** Recommend **a**, with **b** only as a first try. Repeat MC-B2 at MC-10b's custom 1376 × 774 mode, since decision D's custom modes rest on it. MC-11 and MC-12 need no Windows and should run now (MC-12 needs a second micro-HDMI cable).
 
 **H. HDMI-CEC display power for TV and LCD screens (Yodeck's "Turn monitor ON/OFF").**
 - a) A separate card after CMS-81, with a half-day bench spike before the image batch is frozen.
 - b) Build it with the LED items.
 - c) Never.
 
-**Decided 2026-12-11 (DEC-45): deferred.** Recommend **a**, and first confirm which screens the Linux player will drive: DEC-20 (proposed) puts LCD kiosks on Android, where Yodeck itself has no CEC. CEC does nothing for LED senders (the MCTRL300's input is DVI). Today a dark screen reads as a hung page: the watchdog restarts the browser and then the device, and update trials run at night, exactly when a scheduled-off display is off (CMS-81), so that must be settled first. Nothing exists yet beyond a udev rule that ignores CEC remote keys; neither image has `cec-ctl`. Scheduled standby needs no command channel; a manual on/off button does.
+**Decided 2026-12-11 (DEC-46): deferred.** Recommend **a**, and first confirm which screens the Linux player will drive: DEC-20 (proposed) puts LCD kiosks on Android, where Yodeck itself has no CEC. CEC does nothing for LED senders (the MCTRL300's input is DVI). Today a dark screen reads as a hung page: the watchdog restarts the browser and then the device, and update trials run at night, exactly when a scheduled-off display is off (CMS-81), so that must be settled first. Nothing exists yet beyond a udev rule that ignores CEC remote keys; neither image has `cec-ctl`. Scheduled standby needs no command channel; a manual on/off button does.
 
 ## 5. Still open
 
