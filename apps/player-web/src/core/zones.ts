@@ -1,4 +1,4 @@
-import { isMediaItem, manifestZones, type Manifest } from '@tinnox/contracts';
+import { isMediaItem, manifestZones, type Manifest, type Rect } from '@tinnox/contracts';
 import type { Presenter } from './playback.ts';
 
 /** A zone's presenter as the zone set uses it: DomPresenter, or a fake in tests. */
@@ -32,6 +32,22 @@ const VIEW_OFFSETS = new WeakMap<Manifest, number>();
 /** The index in the publication's `assets` of the view's item 0. */
 export function viewOffset(view: Manifest): number {
   return VIEW_OFFSETS.get(view) ?? 0;
+}
+
+/**
+ * The content rectangle of the screen each view was published for. A zone's view carries the
+ * zone's rectangle as its own `contentRect` (`manifestZones`), so the screen's is kept here.
+ * Set by `adopt`.
+ */
+const DISPLAY_RECTS = new WeakMap<Manifest, Rect | null>();
+
+/**
+ * The content rectangle of the view's screen, or null when the screen has none (CMS-87). A
+ * manifest that is not a zone view is its own answer.
+ */
+export function displayRectOf(view: Manifest): Rect | null {
+  const rect = DISPLAY_RECTS.get(view);
+  return rect === undefined ? view.contentRect : rect;
 }
 
 interface Zone {
@@ -70,6 +86,7 @@ export class ZoneSet {
     let from = 0;
     for (const view of this.#views) {
       VIEW_OFFSETS.set(view, from);
+      if (next !== null) DISPLAY_RECTS.set(view, next.contentRect);
       from += view.assets.length;
     }
 

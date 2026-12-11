@@ -54,7 +54,10 @@ export function rectsOverlap(
 /**
  * A canvas plus an optional content rectangle inside it. Content is rendered
  * only inside the content rectangle (the whole canvas when it is null); the
- * rest of the output frame stays black. Reserved for later LED mapping.
+ * rest of the output frame stays black. A screen that has a content rectangle
+ * is an LED wall behind a sending box: the player draws its canvas at scale 1
+ * from the signal's top-left when the rectangle fits the window (CMS-87,
+ * `apps/player-web/src/core/layout-boxes.ts`).
  */
 export const CanvasSpecSchema = z
   .object({

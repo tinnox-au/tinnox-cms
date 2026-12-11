@@ -29,6 +29,9 @@ export const CANVAS_PRESETS: readonly CanvasPreset[] = [
   { id: 'tall-column', label: 'Tall column 640 × 1344', width: '640', height: '1344' },
 ];
 
+/** The LED wall preset (CMS-87): keeps the typed size, see `withLedWallLayout`. */
+export const LED_WALL_PRESET = { id: 'led-wall', label: 'LED wall' } as const;
+
 const SHAPE_FIELDS = ['width', 'height', 'useContentRect', 'defaultFit'] as const;
 const RECT_FIELDS = ['rectX', 'rectY', 'rectWidth', 'rectHeight'] as const;
 

@@ -210,6 +210,13 @@ export const CANVAS_RECT_HINT: Guided = {
   otherwise: 'Off, the whole canvas is used.',
 };
 
+/** The canvas set up for an LED wall (CMS-87), shown while that set-up is in use. */
+export const LED_WALL_HINT: Guided = {
+  fact: "LED wall. The canvas is the wall's size in pixels. When it fits, the player draws it 1:1 from the top left corner of the signal.",
+  action: "Set the sending box's start to 0,0 in its own tool, such as NovaLCT.",
+  otherwise: "The sending box's start is set to 0,0 in its own tool, such as NovaLCT.",
+};
+
 /** The playlist field of a layout's band zone. */
 export const LAYOUT_BAND_HINT: Guided = {
   fact: '',

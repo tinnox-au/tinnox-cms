@@ -10,7 +10,14 @@ import { API_ORIGIN, IS_PRODUCTION_BUILD } from './config.ts';
 import { backoffDelay, type BackoffPolicy } from './core/backoff.ts';
 import { CLOCK_SAVE_INTERVAL_MS, PlayerClock, type ClockSource } from './core/clock.ts';
 import { EmergencyState } from './core/emergency.ts';
-import { describeError, ErrorLog, sanitiseMessage, toPlayerError } from './core/errors.ts';
+import {
+  describeError,
+  ErrorLog,
+  PlayerFault,
+  sanitiseMessage,
+  toPlayerError,
+} from './core/errors.ts';
+import { MisfitReporter } from './core/led-fit.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './core/retry-after.ts';
 import { HeartbeatLoop, type HeartbeatSnapshot } from './core/heartbeat.ts';
 import {
@@ -586,7 +593,19 @@ export class PlayerApp {
     const deviceApi = this.#api.forDevice(deviceToken);
     const clock = { now: () => this.#clock.now() };
     const openUrl = (sha256: string): Promise<AssetUrl | null> => assets.openUrl(sha256);
-    const stage = new DomStage(this.#stage);
+    // A screen with a content rectangle that cannot be drawn at scale 1 is fitted, and says so in
+    // the errors list (CMS-87): unattributed, so it is reported while it lasts (led-fit.ts).
+    const misfit = new MisfitReporter();
+    const stage = new DomStage(this.#stage, (placement, window) => {
+      const message = misfit.note(placement, window, this.#environment.monotonicClock.now());
+      if (message === null) return;
+      this.#report(
+        toPlayerError(new PlayerFault('internal_error', message), {
+          at: new Date(this.#clock.now()).toISOString(),
+          publicationId: null,
+        }),
+      );
+    });
     const displayName = registration.display.name;
     const onRevoked = (): void => void this.#handleRevoked();
     const layer = this.#emergencyLayer;

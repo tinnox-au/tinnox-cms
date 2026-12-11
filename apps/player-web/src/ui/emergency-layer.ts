@@ -9,8 +9,8 @@ import { layoutBoxes } from '../core/layout-boxes.ts';
  * on top. It only adds and removes its own children: the stage, the presenters and the slates are
  * never touched, so taking the message down shows exactly what plays underneath.
  *
- * Geometry: the content rectangle of the active manifest, with its canvas scale and rotation, as
- * the stage lays out zone 0 (`layoutBoxes`); with no active manifest, the whole window, not
+ * Geometry: the content rectangle of the active manifest, with its canvas scale, placement and
+ * rotation, as the stage lays the canvas out (`layoutBoxes`); with no active manifest, the whole window, not
  * rotated, as the slates are. The rest of the window is black.
  */
 export class EmergencyLayer {
@@ -97,7 +97,9 @@ export class EmergencyLayer {
     const window = { width: this.#root.clientWidth, height: this.#root.clientHeight };
     const manifest = this.#manifest;
     const layout =
-      manifest === null ? null : layoutBoxes(manifest, new Map([[0, manifest]]), window);
+      manifest === null
+        ? null
+        : layoutBoxes(manifest, new Map([[0, manifest]]), window, manifest.contentRect);
     const rect = layout?.boxes.get(0);
     const frame = this.#frame.style;
     const box = this.#box.style;

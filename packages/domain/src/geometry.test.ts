@@ -5,6 +5,8 @@ import {
   fitRect,
   placeOnCanvas,
   stageTransform,
+  turnedRect,
+  turnedSize,
   zoneRect,
 } from './geometry.ts';
 
@@ -191,6 +193,45 @@ describe('stageTransform', () => {
       viewport: { width: 1080, height: 1920 },
       prefix: 'translate(0,1080px) rotate(270deg)',
     });
+  });
+});
+
+describe('turnedSize and turnedRect (CMS-87)', () => {
+  const canvas = { width: 900, height: 1440 };
+
+  it('swaps the sides for a quarter turn only', () => {
+    expect(turnedSize(canvas, 0)).toEqual(canvas);
+    expect(turnedSize(canvas, 180)).toEqual(canvas);
+    expect(turnedSize(canvas, 90)).toEqual({ width: 1440, height: 900 });
+    expect(turnedSize(canvas, 270)).toEqual({ width: 1440, height: 900 });
+  });
+
+  it('puts the whole canvas at 0,0 at every rotation', () => {
+    for (const rotation of [0, 90, 180, 270] as const) {
+      expect(turnedRect(canvas, { x: 0, y: 0, ...canvas }, rotation)).toEqual({
+        x: 0,
+        y: 0,
+        ...turnedSize(canvas, rotation),
+      });
+    }
+  });
+
+  it('turns a rectangle as the bench measured it (MC-09: 90 degrees on 900x1440)', () => {
+    const rect = { x: 0, y: 0, width: 448, height: 768 };
+    expect(turnedRect(canvas, rect, 90)).toEqual({ x: 672, y: 0, width: 768, height: 448 });
+    expect(turnedRect(canvas, { ...rect, y: 672 }, 90)).toEqual({
+      x: 0,
+      y: 0,
+      width: 768,
+      height: 448,
+    });
+  });
+
+  it('turns a rectangle half and three quarters round', () => {
+    const rect = { x: 100, y: 200, width: 300, height: 400 };
+    expect(turnedRect(canvas, rect, 0)).toEqual(rect);
+    expect(turnedRect(canvas, rect, 180)).toEqual({ x: 500, y: 840, width: 300, height: 400 });
+    expect(turnedRect(canvas, rect, 270)).toEqual({ x: 200, y: 500, width: 400, height: 300 });
   });
 });
 

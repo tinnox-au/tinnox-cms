@@ -5,7 +5,15 @@ import {
   normalisePairingCode,
 } from '@tinnox/contracts';
 import { describe, expect, it } from 'vitest';
-import { EMPTY_DISPLAY_FORM, previewShape, type DisplayFormValues } from './displayForm.ts';
+import {
+  EMPTY_DISPLAY_FORM,
+  isLedWallLayout,
+  previewShape,
+  withCanvasSize,
+  withLedWallLayout,
+  type DisplayFormValues,
+} from './displayForm.ts';
+import { guidanceLine, LED_WALL_HINT } from './guidance.ts';
 import {
   ASSIGNED_NOTE,
   assignedPushBlock,
@@ -203,6 +211,58 @@ describe('canvas presets', () => {
       expect(Math.min(glyph.width, glyph.height)).toBeGreaterThanOrEqual(2);
     }
     expect(presetGlyph({ width: 10000, height: 16 }, 28)).toEqual({ width: 28, height: 2 });
+  });
+});
+
+describe('LED wall preset (CMS-87)', () => {
+  const wall = form({ width: ' 2880 ', height: '960', rectWidth: '', rectHeight: '' });
+
+  it('keeps the typed size and covers it with the content rectangle from 0,0', () => {
+    const led = withLedWallLayout({ ...wall, rectX: '40', rectY: '20' });
+    expect(led).toMatchObject({
+      width: ' 2880 ',
+      height: '960',
+      useContentRect: true,
+      rectX: '0',
+      rectY: '0',
+      rectWidth: '2880',
+      rectHeight: '960',
+    });
+    expect(isLedWallLayout(led)).toBe(true);
+    expect(previewShape(led)?.contentRect).toEqual({ x: 0, y: 0, width: 2880, height: 960 });
+  });
+
+  it('is in use only while the rectangle is the whole canvas from 0,0', () => {
+    const led = withLedWallLayout(wall);
+    expect(isLedWallLayout(wall)).toBe(false);
+    expect(isLedWallLayout({ ...led, useContentRect: false })).toBe(false);
+    expect(isLedWallLayout({ ...led, rectX: '1' })).toBe(false);
+    expect(isLedWallLayout({ ...led, rectY: '00' })).toBe(true);
+    expect(isLedWallLayout({ ...led, rectWidth: '2879' })).toBe(false);
+    // A stored screen set up this way reads as an LED wall too.
+    expect(
+      isLedWallLayout(form({ useContentRect: true, rectWidth: '1920', rectHeight: '1080' })),
+    ).toBe(true);
+  });
+
+  it('lets the rectangle follow the canvas while in use, and leaves any other rectangle alone', () => {
+    const led = withLedWallLayout(wall);
+    const wider = withCanvasSize(led, { width: '3840' });
+    expect(wider).toMatchObject({ width: '3840', rectWidth: '3840', rectHeight: '960' });
+    // Through a cleared field and back, as while retyping.
+    const cleared = withCanvasSize(wider, { height: '' });
+    expect(withCanvasSize(cleared, { height: '480' })).toMatchObject({ rectHeight: '480' });
+
+    const own = { ...led, rectX: '10' };
+    expect(withCanvasSize(own, { width: '3840' })).toMatchObject({ rectWidth: '2880' });
+    expect(withCanvasSize(form(), { width: '1280' })).toEqual(form({ width: '1280' }));
+  });
+
+  it('says what the canvas is and where the sending box starts', () => {
+    expect(guidanceLine(LED_WALL_HINT, true)).toBe(
+      "LED wall. The canvas is the wall's size in pixels. When it fits, the player draws it 1:1 from the top left corner of the signal. Set the sending box's start to 0,0 in its own tool, such as NovaLCT.",
+    );
+    expect(guidanceLine(LED_WALL_HINT, false)).toMatch(/start is set to 0,0/);
   });
 });
 

@@ -384,9 +384,18 @@ What follows from that:
 
 ### Renderer
 
-The stage is the window, black. The publication canvas is scaled to fit and centred
-(`canvasToViewport` from `@tinnox/domain`); the content rectangle, when the manifest has
-one, is positioned inside it and content is clipped to it. Each item is an `<img>` or
+The stage is the window, black. The publication canvas of a screen with no content rectangle
+is scaled to fit and centred (`canvasToViewport` from `@tinnox/domain`). A screen with a
+content rectangle is an LED wall behind a sending box that crops a fixed region of the signal
+(CMS-87, DEC-46 B): when the rectangle fits the window, the canvas is drawn at scale 1 with the
+top-left of its turned footprint at the window's 0,0, so the wall shows the same pixels on any
+output mode at least as large as the area (`turnedRect` gives the box's start coordinate; a
+whole-canvas rectangle starts at 0,0 at every rotation). When the rectangle does not fit, the
+canvas is fitted like any other and the player adds "LED area does not fit" to its errors list
+(`core/led-fit.ts`; code `internal_error`, said again every 30 minutes while it lasts). The
+emergency layer follows the same placement. The content rectangle is positioned inside the
+canvas and content is clipped to it. Sizes are CSS pixels: scale 1 is one signal pixel only at
+a device pixel ratio of 1, as the bench measured on the Pi 5 (MC-06, MC-07); nothing pins it. Each item is an `<img>` or
 `<video>` filling the content rectangle with `object-fit: contain` or `cover`.
 
 Two layers give a cut with no black frame: the next item is built hidden on top, shown

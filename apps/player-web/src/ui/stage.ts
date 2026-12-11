@@ -1,10 +1,13 @@
 import type { Manifest } from '@tinnox/contracts';
-import { canvasZone, layoutBoxes } from '../core/layout-boxes.ts';
+import type { Size } from '@tinnox/domain';
+import { canvasZone, layoutBoxes, type StagePlacement } from '../core/layout-boxes.ts';
+import { displayRectOf } from '../core/zones.ts';
 import { el } from './dom.ts';
 
 /**
- * The publication canvas in the window: `.canvas` (test id `canvas`), scaled to fit, centred and
- * turned for the screen's rotation, with one box per zone. Zone 0's box is `.content` with test
+ * The publication canvas in the window: `.canvas` (test id `canvas`), turned for the screen's
+ * rotation and either scaled to fit and centred or, for a screen with a content rectangle that
+ * fits, at scale 1 from the top-left (`layoutBoxes`), with one box per zone. Zone 0's box is `.content` with test
  * id `content`; zone n's box is `.content` with test id `zone-{n}`. The canvas shows while at
  * least one zone shows something. One window resize listener, removed in `dispose`.
  */
@@ -16,12 +19,15 @@ export class DomStage {
   readonly #views = new Map<number, Manifest>();
   /** What the canvas follows: zone 0's last view, or a secondary zone's while zone 0 shows nothing. */
   #frame: { readonly zone: number; readonly view: Manifest } | null = null;
+  readonly #onPlacement: ((placement: StagePlacement, window: Size) => void) | undefined;
   readonly #onResize = (): void => {
     this.#layout();
   };
 
-  constructor(root: HTMLElement) {
+  /** `onPlacement` hears how every layout met the window, so the player can report a misfit. */
+  constructor(root: HTMLElement, onPlacement?: (placement: StagePlacement, window: Size) => void) {
     this.#root = root;
+    this.#onPlacement = onPlacement;
     this.#canvasEl = el('div', { className: 'canvas' });
     this.#canvasEl.setAttribute('data-testid', 'canvas');
     this.#canvasEl.hidden = true;
@@ -95,10 +101,8 @@ export class DomStage {
   #layout(): void {
     const frame = this.#frame?.view;
     if (frame === undefined) return;
-    const layout = layoutBoxes(frame, this.#views, {
-      width: this.#root.clientWidth,
-      height: this.#root.clientHeight,
-    });
+    const window = { width: this.#root.clientWidth, height: this.#root.clientHeight };
+    const layout = layoutBoxes(frame, this.#views, window, displayRectOf(frame));
     if (layout === null) return;
     const px = (value: number): string => `${value}px`;
     const { canvas } = layout;
@@ -126,5 +130,6 @@ export class DomStage {
       box.style.height = px(rect.height);
     }
     this.#canvasEl.dataset.canvas = layout.label;
+    this.#onPlacement?.(layout.placement, window);
   }
 }

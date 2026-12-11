@@ -1,13 +1,21 @@
 import { FIT_MODES, ROTATIONS, type DisplayDto } from '@tinnox/contracts';
 import { useRef, useState, type FormEvent } from 'react';
 import {
+  isLedWallLayout,
   previewShape,
+  withCanvasSize,
+  withLedWallLayout,
   validateDisplayForm,
   type DisplayFormErrors,
   type DisplayFormField,
   type DisplayFormValues,
 } from '../../../lib/displayForm.ts';
-import { CANVAS_RECT_HINT, guidanceText } from '../../../lib/guidance.ts';
+import {
+  CANVAS_RECT_HINT,
+  guidanceLine,
+  guidanceText,
+  LED_WALL_HINT,
+} from '../../../lib/guidance.ts';
 import {
   attentionTitle,
   CANVAS_PRESETS,
@@ -18,6 +26,7 @@ import {
   CONTENT_RECT_OUT_OF_BOUNDS,
   DEFAULT_FIT_OPTION_LABELS,
   defaultFitHint,
+  LED_WALL_PRESET,
   ROTATION_LABELS,
 } from '../../../lib/screenDetailCanvas.ts';
 import { useSession } from '../../../session/AuthenticatedSession.tsx';
@@ -118,6 +127,8 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
 
   const items = canvasErrorItems(errors);
   const shape = previewShape(values);
+  const ledWall = isLedWallLayout(values);
+  const canvasHint = `The output frame in pixels, between ${limits.minCanvasSidePx} and ${limits.maxCanvasSidePx} px per side.`;
 
   const pixelInput = (field: PixelField, label: string) => (
     <Field key={field} label={label} error={errors[field]}>
@@ -133,7 +144,12 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
           readOnly={locked}
           data-testid={`screen-detail-canvas-${field}`}
           onChange={(event) => {
-            set(field, event.target.value);
+            // In the LED wall set-up the rectangle follows the canvas size.
+            if (field === 'width' || field === 'height') {
+              change(withCanvasSize(values, { [field]: event.target.value }));
+            } else {
+              set(field, event.target.value);
+            }
           }}
         />
       )}
@@ -192,7 +208,7 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
 
         <FieldGroup
           legend="Canvas"
-          hint={`The output frame in pixels, between ${limits.minCanvasSidePx} and ${limits.maxCanvasSidePx} px per side.`}
+          hint={ledWall ? `${canvasHint} ${guidanceLine(LED_WALL_HINT, !readOnly)}` : canvasHint}
         >
           <div className="tx-screen-detail-pair">
             {pixelInput('width', 'Width (px)')}
@@ -212,13 +228,28 @@ export function CanvasTab({ display, form }: CanvasTabProps) {
                     aria-pressed={current}
                     aria-disabled={locked || undefined}
                     onClick={() => {
-                      change({ ...values, width: preset.width, height: preset.height });
+                      change(
+                        withCanvasSize(values, { width: preset.width, height: preset.height }),
+                      );
                     }}
                   >
                     {preset.label}
                   </Button>
                 );
               })}
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={ledWall ? Check : undefined}
+                aria-pressed={ledWall}
+                aria-disabled={locked || undefined}
+                data-testid={`screen-detail-canvas-preset-${LED_WALL_PRESET.id}`}
+                onClick={() => {
+                  change(withLedWallLayout(values));
+                }}
+              >
+                {LED_WALL_PRESET.label}
+              </Button>
             </div>
           )}
         </FieldGroup>
