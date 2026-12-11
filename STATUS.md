@@ -40,7 +40,7 @@ None.
 | CMS-82 | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | proposed | - | 10 Dec |
 | CMS-83 | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | proposed | - | 10 Dec |
 | CMS-85 | LED item 1: player reports its output mode (heartbeat v3, supervisor sysfs facts); portal warns when canvas and output differ | proposed | - | 11 Dec |
-| CMS-86 | LED item 2: small pairing code at the signal's top-left on true black, so LED screens pair without a monitor | proposed | - | 11 Dec |
+| CMS-86 | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | proposed | - | 11 Dec |
 | CMS-87 | LED items 3+4: LED screen type (wall size, position, box start coordinate, rotation in wizard) with 1:1 placement from signal 0,0 | proposed | - | 11 Dec |
 | CMS-88 | LED item 5: test pattern pushed from the portal (border, corner marks, grid, wall size); bench PNGs as a playlist until then | proposed | - | 11 Dec |
 | CMS-89 | LED item 6: image batch, device sets its own output mode (wlr-randr in field image, setup-file key, timed revert); after MC-11/12/10a, stage B | proposed | - | 11 Dec |
