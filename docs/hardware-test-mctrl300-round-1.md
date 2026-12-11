@@ -321,7 +321,7 @@ For each row: Canvas tab, **Width (px)** `1920`, **Height (px)** `1080`, tick **
 | c | 64, 32, 768, 448 (an offset start, matched in MC-B2) | `MC grid 768` | `compare.mts MC-07c.png grid-768x448.png 64 32` |
 | d | 0, 0, 768, 448 | `MC levels 768` | `compare.mts MC-07d.png levels-768x448.png 0 0` |
 
-Then **eye check on a real sink:** move the cable to the monitor (the box cannot show it), set 1920 × 1080 with `wlr-randr` as in MC-01 if needed, and look at case a: the 1-pixel white border shows on all four sides, corners red, green, blue, yellow clockwise from top-left. Move the cable back.
+Then **eye check on a real sink:** move the cable to the monitor (the box cannot show it), set 1920 × 1080 with `wlr-randr` as in MC-01 if needed, and look at case a: the 1-pixel white border shows on all four sides, corners red, green, yellow, blue clockwise from top-left (red top-left, green top-right, yellow bottom-right, blue bottom-left). Move the cable back.
 
 - [ ] Each case: 0 differing pixels, 0 lit pixels outside.
 - [ ] The eye check agrees with the screenshot.
@@ -439,7 +439,7 @@ Connect the module, load its configuration in NovaLCT (supplier file, or Smart S
 2. Then NovaLCT start coordinate 64, 32 and the CMS content rectangle at 64, 32 too.
 3. Then canvas 1920 × 1080 with no content rectangle and `grid-1920x1080.png` (expected: only its top-left corner on the module).
 
-- [ ] Steps 1 and 2: the white border lit on all four edges of the module, no row or column missing or doubled, corners red, green, blue, yellow clockwise from top-left (the Adafruit panel swaps green and blue unless corrected). PRV-05 on hardware, H2.
+- [ ] Steps 1 and 2: the white border lit on all four edges of the module, no row or column missing or doubled, corners red, green, yellow, blue clockwise from top-left (red top-left, green top-right, yellow bottom-right, blue bottom-left) (the Adafruit panel swaps green and blue unless corrected). PRV-05 on hardware, H2.
 - [ ] Step 3: recorded as seen.
 
 ### MC-B3 [B] Black level and colour

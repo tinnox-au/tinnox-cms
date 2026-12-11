@@ -87,8 +87,8 @@ The page (`apps/player-web`) updates over the air; the device image (`infra/play
 
 | Order | Card | What | Ships in | Size |
 |---|---|---|---|---|
-| 1 | CMS-86 | **Pairing code on a wall.** One small extra code at the window's top-left on true black, with the signal size beside it. Pairing at staging on a monitor stays the no-code fallback | Player release | About a day |
-| 2 | CMS-87 | **LED placement.** A screen with a content rectangle is drawn 1:1 from signal 0,0 when it fits; otherwise fitted, with a "does not fit" entry in the errors list; an "LED wall" preset and help text in the portal. No screen type, no manifest version 6. Before it ships, count production screens that have a content rectangle, because their picture changes | Player release, portal | 3 to 4 days |
+| 1 | CMS-86 | **Pairing code on a wall.** One small extra code at the window's top-left on true black, with the signal size under it. Pairing at staging on a monitor stays the no-code fallback | Player release | About a day |
+| 2 | CMS-87 | **LED placement.** A screen with a content rectangle is drawn 1:1 from signal 0,0 when it fits; otherwise fitted, with a "does not fit" entry in the errors list; an "LED wall" preset and help text in the portal. No screen type, no manifest version 6. Existing screens with a content rectangle change picture too: Michael kept the rule as it is without a production count, because the first production release is still in progress (CMS-37); a per-screen "fit" or "1:1" switch waits for manifest version 6 (PR 162) | Player release, portal | 3 to 4 days |
 | 3 | CMS-88 | **LED install runbook.** Box set-up steps, a wall-size test image (generator committed) published as an ordinary playlist, a four-corner check. No product code | Docs | Small |
 | 4 | CMS-89 | **Image hook, in the next image batch, after the bench.** `wlr-randr` in the field image; `kiosk-browser` applies a `TINNOX_DISPLAY_MODE` setup-file key at each browser start (listed modes; custom only after stage B shows one on LEDs). Declared as an image feature (CMS-82). A new image batch is due anyway (pilot images trust a development root key, RES-110) | Image reflash | Small to medium |
 
@@ -132,7 +132,7 @@ Michael took the recommendations on 11 December, then the simplified plan the sa
 - **MC-11**: hotplug and power order (box powered before or after the Pi, a power cut). Needs the tester at the bench.
 - **MC-12**: a monitor on the second port (bench gap 7). Needs a second micro-HDMI cable.
 - **The eye check of MC-07** on the monitor, and the RUN LED and "In sync" at the end of the soak.
-- **CMS-87 at runtime**: the placement rule, a rotated wall landing at 0,0, and the e2e change are read from the code only; and how many production screens have a content rectangle.
+- **CMS-87 at runtime**: the placement rule, a rotated wall landing at 0,0, and the e2e change are read from the code only (Michael will test on an LED module).
 - **Pairing code legibility** on real LED modules at about 32 px.
 - **RGB range on HDMI-input senders** (TB40, TB50, Huidu VP; bench gap 5). The MCTRL300's full range came from a DVI sink; a CEA mode on an HDMI sink goes out limited by default, and `wlr-randr` cannot change it.
 - **The watchdog while the sink is gone** (bench gap 6, CMS-81).
