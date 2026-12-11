@@ -484,6 +484,7 @@ from: CMS-16
 - 11 Dec: 11 Dec: design note docs/led-wall-design-note.md added to PR 157; decisions A to G (screen type, canvas vs signal, mode report, mode pinning, LED pairing, adapters, Windows for NovaLCT) await Michael
 - 11 Dec: DEC-45: B to H decided (H, CEC, deferred as CMS-91); A open on kiosk naming. Build items carded CMS-85 to CMS-90
 - 11 Dec: Decision number is DEC-46 (DEC-45 is taken by PR 159)
+- 11 Dec: DEC-46 simplified after a complexity review (Michael: Yes, apply it): order CMS-86, 87, 88, then CMS-89 after the bench; CMS-85, 90, 91 parked
 
 ### CMS-85
 from: CMS-84
