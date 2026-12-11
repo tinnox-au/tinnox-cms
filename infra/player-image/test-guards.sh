@@ -216,7 +216,7 @@ kiosk: the disk cache not capped|sed -i 's| --disk-cache-size=33554432||' $fs/us
 kiosk: a second --user-data-dir|sed -i 's|^  --user-data-dir="\$profile" \\$|&\n  --user-data-dir=/run/x \\|' $fs/usr/libexec/tinnox/kiosk-browser && grep -q '^  --user-data-dir=/run/x' $fs/usr/libexec/tinnox/kiosk-browser
 logind: no cap on the runtime directory|sed -i '/^RuntimeDirectorySize=/d' $fs/usr/lib/systemd/logind.conf.d/50-tinnox-kiosk.conf
 logind: the runtime directory's cap set again in /etc|mkdir -p $fs/etc/systemd/logind.conf.d && printf '[Login]\n' > $fs/etc/systemd/logind.conf.d/90-size.conf && echo 'RuntimeDirectorySize=10%' >> $fs/etc/systemd/logind.conf.d/90-size.conf
-journal: synced every minute again|sed -i 's/^SyncIntervalSec=5min$/SyncIntervalSec=1min/' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf && grep -qx 'SyncIntervalSec=1min' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
+journal: synced every five minutes again|sed -i 's/^SyncIntervalSec=1min$/SyncIntervalSec=5min/' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf && grep -qx 'SyncIntervalSec=5min' $fs/usr/lib/systemd/journald.conf.d/50-tinnox-journal.conf
 journal: a sync interval in /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/etc/systemd/journald.conf.d/90-sync.conf
 journal: debug lines kept, from /etc|mkdir -p $fs/etc/systemd/journald.conf.d && printf '[Journal]\nMaxLevelStore=debug\n' > $fs/etc/systemd/journald.conf.d/90-level.conf
 journal: a sync interval in a later drop-in in /usr/lib|printf '[Journal]\nSyncIntervalSec=10s\n' > $fs/usr/lib/systemd/journald.conf.d/90-x.conf

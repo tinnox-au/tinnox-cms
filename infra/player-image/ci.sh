@@ -360,7 +360,7 @@ for variant in $variants; do
     'journald.conf.d/50-tinnox-journal.conf: SystemKeepFree=256M' \
     'journald.conf.d/50-tinnox-journal.conf: RuntimeMaxUse=32M' \
     'journald.conf.d/50-tinnox-journal.conf: MaxLevelStore=info' \
-    'journald.conf.d/50-tinnox-journal.conf: SyncIntervalSec=5min' \
+    'journald.conf.d/50-tinnox-journal.conf: SyncIntervalSec=1min' \
     'tinnox-browser.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     'tinnox-compositor.service.d/50-tinnox-sandbox.conf: NoNewPrivileges=yes' \
     '  type filter hook input priority filter; policy drop;' \
