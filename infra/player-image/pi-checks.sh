@@ -34,7 +34,8 @@
 #
 # Checks 4 and 5 are also skipped, with the reason, while an update is under way or may start
 # before they end: the launcher counts a trial cut by a stop or a kill as a deferral and holds the
-# release for 20 hours (ATTEMPT_SPACING_MS; bench Pi, 10 December 2026, release 5). Skipped when
+# release back by 30 minutes for the first cut, and 20 hours for a second (design 13.4; bench Pi,
+# 10 December 2026, release 5). Skipped when
 # the launcher's selection record names a trial, or a restored release still being judged after a
 # failed one, or cannot be read; when the supervisor's request for a trial (request.json) is there;
 # when the update status of check 9 says it is switching; and when a release waits, or downloads,

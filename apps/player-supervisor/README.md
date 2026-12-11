@@ -211,7 +211,7 @@ On the supervisor's side `src/update/http.ts` stays the one file that calls out.
 | `update/keyset.json` | The newest key set the supervisor took, signed by the roots | The supervisor |
 | `update/download/<manifest hash>/` | One download: `<sha256>.part` with its synced length in `<sha256>.synced`, then `<sha256>` | The supervisor |
 | `update/window.json` | The update window, `{"version":1,"start":"HH:MM","end":"HH:MM"}` in local time; none means 02:00 to 05:00 | Step 14's setup, from its key `TINNOX_UPDATE_WINDOW` (`infra/player-image/README.md` 19.5) |
-| `update/attempt.json` | The API time of the last request for a trial, so the next waits 20 hours | The supervisor |
+| `update/attempt.json` | The API time of the last request for a trial, so the next waits 20 hours, or 30 minutes after a release's first cut-off or stopped trial (design 13.4) | The supervisor |
 | `player/state/state.json.before-trial` | The state as it was before a trial, for the release restored after a failed one to put the registration back | The supervisor (step S1). Removed by a confirmed trial, by the release restored after a failed one once it has compared the registration, and by a new pairing or a local reset |
 | `update.log`, `update-last.json` in the log directory | The update events (below), and the last launcher result already copied into them | The supervisor |
 

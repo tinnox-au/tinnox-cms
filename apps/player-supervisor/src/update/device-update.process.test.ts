@@ -1,7 +1,7 @@
 // A whole update on a laptop (docs/linux-player-update-design.md, section 10, the first row: UPD-02,
 // UPD-03 and UPD-04 as far as a laptop shows them): the device build of apps/player-web in headless
 // Chromium (Playwright), served by real supervisors under a real launcher, against a fake API and
-// a fake file host on loopback. The three cases run at once, each on a device of its own.
+// a fake file host on loopback. The five cases run at once, each on a device of its own.
 //   - UPD-02: release 12 plays; the first check fetches the pointer, release 13 downloads while
 //     the page plays, the schedule asks for the trial in the window (S1), the launcher starts 13,
 //     its supervisor restarts the browser, and the new page's reports confirm the trial.
@@ -9,7 +9,12 @@
 //     restarts the browser, its page sends `r12 f13` in its heartbeat (read from
 //     /local/update/status), and 13 is marked bad once 12 confirms itself.
 //   - UPD-04: the power goes in 13's trial; at the next start the launcher counts a deferral, the
-//     page of 12 sends `r12 i13`, and the night's attempt is spent (no second trial).
+//     page of 12 sends `r12 i13`, and 13 waits on the spacing: the API's time has not moved the
+//     short wait of design 13.4 (30 minutes), so there is no second trial yet.
+//   - The short wait (design 13.4, CMS-83), twice: the launcher is stopped (SIGTERM) in 13's
+//     trial, or the power goes in it. Release 12 holds on `spacing` with the short wait; the
+//     display's API time moves on 30 minutes and 13 is asked for again; that trial is cut the same
+//     way, and the wait is 20 hours: no request at 03:35, one a day on.
 //
 // What is real: the launcher (`node src/launcher/main.ts`); the supervisor, built once by esbuild
 // with the release builder's options into signed releases; the device bundle, built once by vite
@@ -25,7 +30,9 @@
 //     what a paired page and its supervisor call: the manifest, media URLs and the media, the
 //     heartbeat (which the test reads the version string from), and the pointer. Its `Date` is
 //     02:30 in Brisbane on 5 December 2026 at the file's start, moving with the real clock, so the
-//     device is inside the default window 02:00 to 05:00.
+//     device is inside the default window 02:00 to 05:00. A case may move its own display's time
+//     forward (`offsetMs`, added to that display's `Date` only): the schedule's waits are on the
+//     API's time, and the supervisor's own clock is another process's.
 //   - The publication: one picture of 300 ms, shown again and again, so that the page reads it from
 //     its supervisor several times a second and every switch, when no supervisor answers it for a
 //     moment, falls between two of its items (a real item of 5 s or more would fall there by
@@ -38,7 +45,8 @@
 //     apart, the window read in Brisbane. Nothing a field device can reach turns it on.
 //   - The trial's limits: 75 s to be healthy and 90 s for a verdict (the design's 100 s and 120 s),
 //     which four reports 10 s apart fit.
-//   - A power cut: SIGKILL of the launcher, every supervisor and the page.
+//   - A power cut: SIGKILL of the launcher, every supervisor and the page. A stop of the unit:
+//     SIGTERM of the launcher, which stops its supervisor; the page stays.
 //
 // What this does not show: the black time and the speed on the Pi, systemd, the kiosk's own
 // restart, a real time zone setting, a real CDN and API, and power.
@@ -147,6 +155,8 @@ interface ApiDisplay {
   readonly manifest: ManifestV1;
   /** The release the pointer names; null for none. */
   pointer: ReleaseKey | null;
+  /** Added to the API's time in this display's pointer answers only; 0 unless a case moves it. */
+  offsetMs: number;
   readonly heartbeats: Heartbeat[];
 }
 
@@ -250,7 +260,7 @@ async function startFakeApi(): Promise<FakeApi> {
                 : { sequence: target.sequence, manifestSha256: target.manifestHash },
             keysetVersion: 1,
           },
-          { date: new Date(apiNow()).toUTCString() },
+          { date: new Date(apiNow() + display.offsetMs).toUTCString() },
         );
       }
       case 'GET /player/manifest':
@@ -560,6 +570,7 @@ async function device(test: TestContext): Promise<Device> {
       ],
     },
     pointer: null,
+    offsetMs: 0,
     heartbeats: [],
   };
   api.add(display);
@@ -774,6 +785,159 @@ async function runUpToTheSwitch(on: Device, supervisor13: string, expect: TestCo
 }
 
 // ---------------------------------------------------------------------------------------------
+// The short wait (design 13.4): the display's API time, and a trial cut short.
+
+const MINUTE_MS = 60_000;
+const DAY_MS = 24 * 60 * MINUTE_MS;
+/** The waits of design 13.4, as `update_switch_held` gives them (`waitMs`). */
+const SHORT_WAIT_MS = 30 * MINUTE_MS;
+const LONG_WAIT_MS = 20 * 60 * MINUTE_MS;
+/** Brisbane is UTC+10 all year. */
+const BRISBANE_MS = 10 * 60 * MINUTE_MS;
+/** 03:35 in Brisbane on the API's first night: after the hold around the nightly restart. */
+const AFTER_THE_HOLD = Date.parse('2026-12-04T17:35:00.000Z');
+
+/** The display's API time now: the file's, and the case's moves. */
+const apiTimeOf = (on: Device): number => apiNow() + on.display.offsetMs;
+const brisbane = (ms: number): string => new Date(ms + BRISBANE_MS).toISOString().slice(11, 19);
+
+/**
+ * Moves the display's API time forward to `to`. It must land inside the default window (02:00 to
+ * 05:00) and outside the hold around the nightly restart (03:18 to 03:31), or the next step would
+ * test them and not the spacing; a minute's margin before each, since the time runs on while the
+ * case waits. Throws with the reason, and does not wait.
+ */
+function moveApiTime(on: Device, to: number): void {
+  const now = apiTimeOf(on);
+  const local = (to + BRISBANE_MS) % DAY_MS;
+  const where = `from ${brisbane(now)} to ${brisbane(to)} (Brisbane)`;
+  if (to <= now) throw new Error(`the move goes back, ${where}: that is attempt_reset`);
+  if (local < 2 * 60 * MINUTE_MS || local >= (5 * 60 - 1) * MINUTE_MS) {
+    throw new Error(`the move lands outside the window, ${where}`);
+  }
+  if (local >= (3 * 60 + 17) * MINUTE_MS && local < (3 * 60 + 31) * MINUTE_MS) {
+    throw new Error(`the move lands in the hold around the nightly restart, ${where}`);
+  }
+  on.display.offsetMs += to - now;
+}
+
+type Cut = 'stop' | 'power';
+
+/**
+ * Cuts release 13's trial on `launched` and starts the device again: a stop (SIGTERM of the
+ * launcher, which records `trial_stopped` itself) or a power cut (SIGKILL of everything; the next
+ * launcher finds the trial and records `trial_cut_off`). Returns the new launcher once release 12
+ * runs again.
+ */
+async function cutTheTrial(on: Device, launched: Launched, how: Cut): Promise<Launched> {
+  if (how === 'stop') {
+    launched.signal('SIGTERM');
+    await line(launched, event('trial_stopped', { sequence: 13 }), 'the stop', 20_000);
+    const { code } = await launched.exited;
+    if (code !== 0) throw new Error(`the stopped launcher exited with ${code}`);
+  } else {
+    // The trial's page is open when the power goes (a kiosk stopped in the middle of opening a
+    // page would not open the next).
+    await on.kiosk.settled();
+    await powerOff(on);
+    await launched.exited;
+  }
+  const again = start(on);
+  if (how === 'power') {
+    await line(again, event('trial_cut_off', { sequence: 13 }), 'the cut-off', 20_000);
+  }
+  await line(again, event('watchdog_started'), 'release 12 again', 20_000);
+  if (how === 'power') {
+    // The kiosk starts with the device.
+    on.kiosk.watch();
+    await on.kiosk.open();
+  }
+  return again;
+}
+
+/** Release 13's deferrals and the launcher's last result, from the selection. */
+async function afterTheCut(on: Device): Promise<{ deferrals?: number; last?: string }> {
+  const selection = (await readSelection(on.rig.updateDir)).selection;
+  const deferrals = selection?.counts.find((c) => c.release.sequence === 13)?.deferrals;
+  const last = selection?.last;
+  return {
+    ...(deferrals === undefined ? {} : { deferrals }),
+    ...(last === null || last === undefined ? {} : { last: `${last.result} ${last.sequence}` }),
+  };
+}
+
+/**
+ * Design 13.4's process test: release 13's first trial is cut, 12 holds on the short wait, the
+ * display's API time moves on 30 minutes and 13 is asked for again; that trial is cut too, and the
+ * wait is 20 hours: no request at 03:35 (four checks), one a day on.
+ */
+async function theShortWait(test: TestContext, how: Cut): Promise<void> {
+  const { expect, annotate } = test;
+  const ended = how === 'stop' ? 'stopped' : 'cut_off';
+  const on = await device(test);
+  const began = Date.now();
+  const { launched } = await runUpToTheSwitch(on, supervisorJs, expect);
+  const switched = Date.now();
+
+  // The first cut: a deferral, and the short wait.
+  const again = await cutTheTrial(on, launched, how);
+  const first = await line(
+    again,
+    event('update_switch_held', { reason: 'spacing' }),
+    'the spacing after the first cut',
+    30_000,
+  );
+  expect(await afterTheCut(on)).toEqual({ deferrals: 1, last: `${ended} 13` });
+  const heldShort = Date.now();
+  // The display's API time moves on the short wait: 13 is asked for again at the next check.
+  moveApiTime(on, apiTimeOf(on) + SHORT_WAIT_MS);
+  await line(
+    again,
+    event('update_requested', { sequence: 13 }),
+    'the request after the short wait',
+    30_000,
+  );
+  expect(first.line['waitMs']).toBe(SHORT_WAIT_MS);
+  await line(again, event('trial_started', { sequence: 13 }), 'the second trial', 20_000);
+  // Cut, as the first, once the trial's supervisor has restarted the browser.
+  await until(
+    () => on.kiosk.restarts.find((at) => at >= heldShort) ?? null,
+    "the second trial's browser restart",
+    20_000,
+  );
+  const retried = Date.now();
+
+  // The second cut: the cap. 20 hours, whatever the API's time does short of that.
+  const third = await cutTheTrial(on, again, how);
+  const second = await line(
+    third,
+    event('update_switch_held', { reason: 'spacing' }),
+    'the spacing after the second cut',
+    30_000,
+  );
+  expect(second.line['waitMs']).toBe(LONG_WAIT_MS);
+  expect(await afterTheCut(on)).toEqual({ deferrals: 2, last: `${ended} 13` });
+  const heldLong = Date.now();
+  moveApiTime(on, AFTER_THE_HOLD);
+  await new Promise((resolve) => setTimeout(resolve, 20_000));
+  expect(third.indexOf(event('update_requested'))).toBe(-1);
+  // A day on (02:30 and the time the file has run, the next night): the 20 hours have passed.
+  moveApiTime(on, apiNow() + DAY_MS);
+  await line(third, event('update_requested', { sequence: 13 }), 'the request a day on', 30_000);
+  const done = Date.now();
+  await annotate(
+    JSON.stringify({
+      upToTheSwitchMs: switched - began,
+      firstCutToShortHoldMs: heldShort - switched,
+      shortHoldToSecondTrialMs: retried - heldShort,
+      secondCutToLongHoldMs: heldLong - retried,
+      longHoldToRequestMs: done - heldLong,
+      totalMs: done - began,
+    }),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 
 describe(
   'an update in the device build, in headless Chromium',
@@ -901,9 +1065,31 @@ describe(
       expect(selection?.current?.sequence).toBe(12);
       expect(selection?.counts.find((c) => c.release.sequence === 13)?.deferrals).toBe(1);
       expect((await readMarks(on.rig.updateDir)).marks?.bad).toEqual([]);
-      // 13 still waits, and the night's attempt is spent: no second trial.
+      // 13 still waits, on the spacing: the API's time has not moved the short wait (design 13.4)
+      // since the attempt, so no second trial. The cases below move it.
       await line(again, event('update_switch_held', { reason: 'spacing' }), 'the spacing', 60_000);
       expect(again.indexOf(event('update_requested'))).toBe(-1);
     });
+
+    // Measured on a laptop with the five cases at once (11 December 2026): 60 s to 67 s a case,
+    // two thirds of it the schedule's own fixed times (two first checks of 10 s, checks 5 s
+    // apart, the 20 s with no request). Twice the longest, about.
+    const SHORT_WAIT_CASE_MS = 120_000;
+
+    it(
+      'CMS-83: a trial stopped (SIGTERM) for the first time is asked for again after 30 minutes, a second stop waits 20 hours',
+      { timeout: SHORT_WAIT_CASE_MS },
+      async (test) => {
+        await theShortWait(test, 'stop');
+      },
+    );
+
+    it(
+      'CMS-83: a trial cut off by the power for the first time is asked for again after 30 minutes, a second cut waits 20 hours',
+      { timeout: SHORT_WAIT_CASE_MS },
+      async (test) => {
+        await theShortWait(test, 'power');
+      },
+    );
   },
 );

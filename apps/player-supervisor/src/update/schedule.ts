@@ -20,10 +20,30 @@
 //     NIGHTLY_RESTART): not from the longest trial and a margin before it until 03:31. The
 //     restart knows nothing of a trial, and a black screen in the middle of one could fail a
 //     good release for good (U8);
-//   - 20 hours have passed since the last attempt, on that time. A time earlier than the last
-//     attempt starts the 20 hours again from now, so a clock that jumped is never a dead end.
+//   - the wait since the last attempt has passed, on that time: 20 hours, or 30 minutes after the
+//     waiting release's first trial that was cut off or stopped (the short wait, below). A time
+//     earlier than the last attempt starts the wait again from now, so a clock that jumped is
+//     never a dead end.
 // The attempt is written before the request (attempt.json, below), so a request that fails, or a
-// trial that ends in any way, waits the 20 hours like one that succeeded.
+// trial that ends in any way, waits like one that succeeded: the wait is the one the selection
+// gives at the next check, and that is 20 hours in every case but the one below.
+//
+// The short wait (design section 13.4). A trial that a power cut or a stop of the launcher cut
+// short judged nothing, so the release is asked for again 30 minutes after that attempt, once.
+// The wait is 30 minutes only when all four of these hold, and 20 hours in every other case:
+//   1. the launcher's selection could be read, and it names no trial and no release waiting on a
+//      restored release's verdict;
+//   2. its last result is `cut_off` or `stopped`;
+//   3. that result's sequence is the waiting release's;
+//   4. the waiting release's own count of deferrals, found by its sequence and manifest hash, is
+//      exactly 1.
+// The count is the cap. Only the launcher writes it, it goes up at every deferral, and a count the
+// supervisor cannot find reads as 0: so "exactly 1", not "under 2". After a trial that started
+// from a request made at the short wait the count is 2 or the release waits no more, and the next
+// request waits 20 hours. A request that starts no trial leaves the selection as it was, and is
+// made again a short wait later. The cause of a cut is not judged: the release on trial can cause
+// one itself. The short wait shortens no other condition of the list above: a retry that falls
+// due outside the window or near the nightly restart waits for them.
 //
 // The window file. The launcher passes no new setting to the supervisor (src/launcher/child.ts),
 // so a window other than the default comes from a file on the data partition that the device's
@@ -40,8 +60,9 @@
 // what it is given (`ScheduleParts.requestTrial`).
 //
 // Two parts, like the watchdog: pure functions that take the time, the zone and the facts as
-// arguments (`decideSwitch`, `nextWake`, the window), and `UpdateSchedule`, which feeds them the
-// clock and the files and carries out what they return through injected parts.
+// arguments (`decideSwitch`, `attemptSpacing`, `nextWake`, the window), and `UpdateSchedule`,
+// which feeds them the clock and the files and carries out what they return through injected
+// parts.
 //
 // One clock. The pointer's answer is stamped with the time it arrived on the downloader's clock,
 // and the freshness rule subtracts that stamp from the schedule's time: the schedule is given
@@ -59,7 +80,7 @@ import {
   readSelection,
   writeAtomically,
 } from './selection-files.ts';
-import { isResting, type ReleaseKey, type Selection } from './selection.ts';
+import { countsOf, isResting, type ReleaseKey, type Selection } from './selection.ts';
 
 const MINUTE_MS = 60_000;
 
@@ -85,8 +106,15 @@ export const SCHEDULE_TIMES: ScheduleTimes = {
 };
 /** A pointer answer older than this is not enough to switch (section 8). */
 export const POINTER_FRESH_MS = 15 * MINUTE_MS;
-/** No attempt sooner than this after the last, on the API's time. */
+/** No attempt sooner than this after the last, on the API's time, in every case but one. */
 export const ATTEMPT_SPACING_MS = 20 * 60 * MINUTE_MS;
+/**
+ * The short wait (design 13.4): after the waiting release's first trial that was cut off or
+ * stopped, and only then (attemptSpacing). It must stay well above the launcher's demotion window
+ * (10 minutes, frozen in the image): a request the launcher cannot read ends the supervisor, and
+ * ends that close together would demote the current release.
+ */
+export const RETRY_SPACING_MS = 30 * MINUTE_MS;
 /**
  * The wake at the window's opening comes this much after it: the next pointer's `Date` has whole
  * seconds and a network on its way, so it can read a little earlier than the time it was planned
@@ -369,12 +397,53 @@ export interface SwitchInput {
 }
 
 export type SwitchDecision =
-  /** Write `at` as the last attempt, then ask for a trial of `release`. */
-  | { readonly kind: 'switch'; readonly release: ReleaseKey; readonly at: number }
-  /** No trial now. With `resetAttempt`, write it as the last attempt (the 20 hours start again). */
-  | { readonly kind: 'hold'; readonly reason: HoldReason; readonly resetAttempt?: number };
+  /**
+   * Write `at` as the last attempt, then ask for a trial of `release`. `waitMs` is the wait since
+   * the last attempt that this decision was made under (attemptSpacing), also when there was no
+   * attempt to wait from: it is the wait the next check finds if the request starts no trial.
+   */
+  | {
+      readonly kind: 'switch';
+      readonly release: ReleaseKey;
+      readonly at: number;
+      readonly waitMs: number;
+    }
+  /**
+   * No trial now. With `resetAttempt`, write it as the last attempt: the wait starts again from
+   * it, and its length is the one each later check works out. `waitMs` comes with `spacing` and
+   * with no other reason: the wait that applies, ATTEMPT_SPACING_MS or RETRY_SPACING_MS.
+   */
+  | {
+      readonly kind: 'hold';
+      readonly reason: HoldReason;
+      readonly resetAttempt?: number;
+      readonly waitMs?: number;
+    };
 
 const hold = (reason: HoldReason): SwitchDecision => ({ kind: 'hold', reason });
+
+/**
+ * The wait since the last attempt before `waiting` may be asked for again (design 13.4):
+ * RETRY_SPACING_MS when the selection shows that this release's one deferral is a trial that was
+ * cut off or stopped, ATTEMPT_SPACING_MS in every other case. Written as the one case that gives
+ * the short wait, so anything it does not name (a selection that could not be read, a result or a
+ * count of another release, a count that was lost) is the long one.
+ */
+export function attemptSpacing(selection: Selection | null, waiting: ReleaseKey): number {
+  if (selection === null) return ATTEMPT_SPACING_MS;
+  // A selection that names a trial does not say how that trial ended; one that names a pending
+  // release has a last result of `failed` with the launcher as frozen, and the rule does not rest
+  // on that.
+  if (selection.trial !== null || selection.pending !== null) return ATTEMPT_SPACING_MS;
+  const { last } = selection;
+  if (last === null) return ATTEMPT_SPACING_MS;
+  if (last.result !== 'cut_off' && last.result !== 'stopped') return ATTEMPT_SPACING_MS;
+  // The last result holds a sequence only. The count is held by sequence and manifest hash, and a
+  // trial's start sets every other release's deferrals to 0: a count of exactly 1 beside a cut of
+  // this sequence is this release's own cut. One the supervisor cannot find reads as 0.
+  if (last.sequence !== waiting.sequence) return ATTEMPT_SPACING_MS;
+  return countsOf(selection, waiting).deferrals === 1 ? RETRY_SPACING_MS : ATTEMPT_SPACING_MS;
+}
 
 export function decideSwitch(input: SwitchInput): SwitchDecision {
   const { zone, window, waiting, selection, pointer, elapsed, lastAttempt } = input;
@@ -395,10 +464,12 @@ export function decideSwitch(input: SwitchInput): SwitchDecision {
   if (lastAttempt.kind === 'unreadable' || (lastAttempt.kind === 'at' && lastAttempt.at > at)) {
     return { kind: 'hold', reason: 'attempt_reset', resetAttempt: at };
   }
-  if (lastAttempt.kind === 'at' && at - lastAttempt.at < ATTEMPT_SPACING_MS) {
-    return hold('spacing');
+  // The spacing: every hold above is decided first, and the short wait shortens none of them.
+  const waitMs = attemptSpacing(selection, waiting);
+  if (lastAttempt.kind === 'at' && at - lastAttempt.at < waitMs) {
+    return { kind: 'hold', reason: 'spacing', waitMs };
   }
-  return { kind: 'switch', release: waiting, at };
+  return { kind: 'switch', release: waiting, at, waitMs };
 }
 
 export interface WakeInput {
@@ -502,6 +573,8 @@ export class UpdateSchedule {
   #staged = false;
   #window: WindowRead | null = null;
   #state: ScheduleStatus['state'] = 'not_checked';
+  /** The `waitMs` of the last `spacing` line in the log; null while the state is another. */
+  #loggedWaitMs: number | null = null;
 
   constructor(parts: ScheduleParts) {
     this.#parts = parts;
@@ -693,24 +766,38 @@ export class UpdateSchedule {
       if (decision.resetAttempt !== undefined) {
         await writeLastAttempt(updateDir, decision.resetAttempt);
       }
-      this.#setState(decision.reason);
+      this.#setState(decision.reason, decision.waitMs);
       return false;
     }
-    // The attempt first: whatever happens to the request or the trial, the next waits 20 hours.
+    // The attempt first: whatever happens to the request or the trial, the next one waits from
+    // this time. How long is the next check's to work out from the selection (attemptSpacing): 20
+    // hours, unless the trial is this release's first and is cut off or stopped.
     await writeLastAttempt(updateDir, decision.at);
     this.#setState('switching');
     if (await this.#parts.requestTrial(decision.release)) return true;
     // requestTrial logged why; the attempt is written, so the next check holds on the spacing.
-    this.#setState('spacing');
+    // Nothing was written to the selection, so the wait is the one this decision was made under.
+    this.#setState('spacing', decision.waitMs);
     return false;
   }
 
-  /** Each new state is logged once, as a code: a zone or a window that is wrong says so. */
-  #setState(state: ScheduleStatus['state']): void {
-    if (state === this.#state) return;
+  /**
+   * Each new state is logged once, as a code: a zone or a window that is wrong says so. The line
+   * of `spacing` carries the wait that applies (`waitMs`, in the log only: the status route has
+   * the state alone), and is written again when that wait is not the one the last line gave,
+   * for example after a selection that could not be read at one check and could at the next.
+   * A `waitMs` given with any other state is not logged.
+   */
+  #setState(state: ScheduleStatus['state'], waitMs?: number): void {
+    const wait = state === 'spacing' && waitMs !== undefined ? waitMs : null;
+    if (state === this.#state && wait === this.#loggedWaitMs) return;
     this.#state = state;
+    this.#loggedWaitMs = wait;
     if (state !== 'switching' && state !== 'not_checked') {
-      this.#parts.log('update_switch_held', { reason: state });
+      this.#parts.log(
+        'update_switch_held',
+        wait === null ? { reason: state } : { reason: state, waitMs: wait },
+      );
     }
   }
 }
