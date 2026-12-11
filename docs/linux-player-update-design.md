@@ -176,7 +176,7 @@ There is no canonical form. The device never writes the manifest again; it check
 - **No time zone, no switch.** With no time zone configured, or one `Intl` does not know, the device never switches and says so in its status and its log. It does not fall back to UTC, which is midday in Australia.
 - **The time is the API's.** The supervisor takes `Date` from its own pointer answer from the API (not cached: `Cache-Control: no-store`, no `Age`) and carries it on its monotonic clock. That is the server whose time the page's clock follows (step 16), so the page and the updater agree. It is not the file host's `Date`: a cache in front of a static host can send a time that is hours old.
 - **Trusted, not estimated.** Step 16 stores a floor and an offset so that the page has an estimated clock before the first server answer. An estimate is enough to play a schedule; it is not enough to switch. With no pointer answer in this run of the supervisor there is no trial. A device with no network cannot fetch an update either.
-- **Spacing.** The next attempt comes no sooner than 20 hours after the last, on that time. If the time reads earlier than the last attempt, the 20 hours start again from now, so the device is never stuck. The totals are held by counts (section 7.2), not by a clock.
+- **Spacing.** The next attempt comes no sooner than 20 hours after the last, on that time. If the time reads earlier than the last attempt, the 20 hours start again from now, so the device is never stuck. The totals are held by counts (section 7.2), not by a clock. Section 13.4 proposes one shorter wait, after a release's first trial that was cut off or stopped.
 - Under U10 (b) there is no API answer and no trusted time: one more reason for (a).
 
 ## 6. Install and swap
@@ -216,7 +216,7 @@ A directory leaves `releases/` in two moves: a rename to `.trash-<random>` once 
 | D7 | The release under its final name, or not | The current release. A release that passes the check is waiting; one that does not is removed | No |
 | S1 | A request, or none | The current release. The launcher drops any request it finds at start | No |
 | S2 | The old selection or the new | The current release. A trial in the new selection is recorded as cut off | Only with the new selection |
-| S3, S4 | A trial in the selection | The current release, which puts a lost registration back. The trial comes again at the next window | A deferral |
+| S3, S4 | A trial in the selection | The current release, which puts a lost registration back. The trial comes again at the next window (sooner for a release's first cut: section 13.4, proposed) | A deferral |
 | S5 | The marks and the selection, each old or new | Old selection: as S3, even when the marks already say confirmed. New: the new release | As recorded |
 | S6 | The selection names the current release | The current release | As recorded |
 
@@ -256,10 +256,10 @@ A trial is **confirmed** when all three hold within 100 s of the supervisor's st
 | The new supervisor exits, or gives no verdict in 120 s (the launcher's fixed limit) | The launcher, as its parent | The same |
 | Only rule 3 is missing (the network dropped) | Verdict `inconclusive` | Rolled back; a deferral |
 | Power cut | The next start finds the trial and no stop signal | A deferral |
-| The launcher was stopped in a trial (`SIGTERM`: an orderly restart, which only the release on trial can have ordered at that hour) | The launcher | A deferral; the second one marks the release bad |
+| The launcher was stopped in a trial (`SIGTERM`: an orderly restart, which only the release on trial can have ordered at that hour) | The launcher | A deferral, however many: a stop never marks the release bad (as amended in section 13) |
 
 - **Bad is for good on that device** (U8). The sequence and manifest hash go into the marks and the directory is removed. The fix is a new release with a new sequence.
-- **A deferral** costs one night. After ten the release rests until the pointer names another target.
+- **A deferral** costs one night (section 13.4 proposes 30 minutes for a release's first one, when it was a power cut or a stop). After ten the release rests until the pointer names another target.
 - **UPD-03's two minutes.** A clear failure is known at 100 s, a hang at 120 s; the old supervisor starts within seconds and restarts the browser.
 - **After confirmation** the only automatic rollback is the launcher's demotion of a release whose supervisor keeps ending (section 2). A confirmed release whose page misbehaves later is the ladder's to handle, and TINNOX pins the display back (U7).
 
@@ -288,7 +288,7 @@ The danger: the new release writes something the old one cannot read. The old su
 ## 8. UPD-02: under 30 s of black, and when
 
 - **Download and staging** run while the page plays. They touch no file a running release reads.
-- **The switch** happens in the window, at the first moment its conditions hold: a release is waiting, a pointer answer arrived in the last 15 minutes, 20 hours have passed since the last attempt. UPD-02 accepts "between playlist items or within the window"; this design uses the window.
+- **The switch** happens in the window, at the first moment its conditions hold: a release is waiting, a pointer answer arrived in the last 15 minutes, 20 hours have passed since the last attempt (or the shorter wait that section 13.4 proposes). UPD-02 accepts "between playlist items or within the window"; this design uses the window.
 
 | Phase | Screen | Estimate (**unverified** on the Pi) |
 |---|---|---|
@@ -429,6 +429,144 @@ Seen on the bench Pi on 7 December 2026 (release 3 running, release 4 downloaded
 
 - **The switch is decided when a release is staged, not only after a check** (5.1 step 1, 8). The downloader tells the schedule of every staged release, and the schedule decides then on what the last check brought: the same rules, the same pointer answer if it is still fresh (15 minutes), no new request. If a decision is under way at that moment it is made once more when it ends. A release staged outside the window, or with a pointer answer that is no longer fresh, waits for the wake the schedule places, as before. So a download that ends inside the window also switches at once, which is what section 8 says: the first moment the conditions hold.
 - Tests: `apps/player-supervisor/src/update/schedule.test.ts` ("a release staged inside the window is switched to at once", "staged while the check is still deciding", "a pointer answer that is no longer fresh") and `apps/player-supervisor/src/updater.staged.test.ts`, which replays the bench's sequence through the real downloader and schedule; each fails on the code before the change.
+
+### 13.4 Amendment of 11 December 2026: a shorter wait after a first cut-off or stopped trial (CMS-83)
+
+**Status: proposed, not built.** The code is one change to `apps/player-supervisor/src/update/schedule.ts`. Seven choices are open and marked "for Michael" below, with their letters (A to G); the decision is DEC-xx of `docs/decisions-2026-11.md`. Until it is built, sections 5.3, 6, 7.2 and 8 hold as they read without this amendment.
+
+Seen on the bench Pi on 10 December 2026: release 5's trial was cut 30 s in by `infra/player-image/pi-checks.sh`, whose checks 4 and 5 stop the unit and kill the launcher (since pull request 156 it skips them while an update is under way). The launcher counted a deferral, as it should. The release was whole and still staged. The schedule then held it for 20 hours, because the attempt is written before the request and every attempt waits the same (5.3). A power cut in a trial costs the same: a night, for a trial that judged nothing.
+
+**The rule.**
+
+- The spacing step of the switch (5.3, 8) reads one more fact: the launcher's selection, which the schedule already reads for the resting rule. The wait since the last attempt is the **short wait, 30 minutes**, when all four of these hold, and 20 hours in every other case:
+  1. the selection could be read, and it names no trial and no release waiting on a restored release's verdict;
+  2. its last result is `cut_off` or `stopped`;
+  3. that result's sequence is the waiting release's;
+  4. the waiting release's own count of deferrals, found by its sequence and manifest hash, is exactly 1.
+
+| The selection, as the supervisor reads it | The waiting release's deferrals | The wait since the last attempt |
+|---|---|---|
+| Neither generation could be read | Not known | 20 hours |
+| It names a trial, or a release waiting on a restored release's verdict | Any | 20 hours |
+| No last result | Any | 20 hours |
+| The last result is `confirmed`, `failed`, `inconclusive`, `environment`, `demoted` or `rejected` | Any | 20 hours |
+| `cut_off` or `stopped`, of another sequence than the waiting release's | Any | 20 hours |
+| `cut_off` or `stopped`, of the waiting release's sequence | 0 | 20 hours |
+| The same | **1** | **30 minutes** |
+| The same | 2 to 9 | 20 hours |
+| Any | 10 or more | No switch: `resting`, decided before the spacing |
+
+| `attempt.json` | What the spacing step does (unchanged but for the length of the wait) |
+|---|---|
+| Absent | Switches: there is no attempt to wait from |
+| Unreadable, or its time is later than the API's time now | Holds (`attempt_reset`) and writes the time now. The wait runs again from that time, and its length is the one the first table gives at each later check |
+| A time less than the wait ago | Holds (`spacing`) |
+| A time the wait ago, or longer | Switches: the time is written, then the request (S1) |
+
+- **The order does not change.** The zone, the window file, nothing waiting, `resting`, no trusted time, a pointer answer that is not fresh, outside the window and the nightly restart are each decided before the spacing, as built. The short wait shortens none of them: a retry that falls due outside the window, or inside the hold around 03:30 (03:18 to 03:31), waits for the window or the end of the hold. The times are the API's, as for every other part of the switch.
+- **When the retry comes.** At the first check at or after the short wait, so up to 15 minutes later (the checks inside the window). After a cut at 02:00 in the default window the release is asked for again at about 02:33. If the window closes first, the retry is the next night's attempt, as today. The smallest window a device may have is 30 minutes, and no retry fits in that one.
+- **Why each condition.**
+  - Condition 1. A selection that names a trial does not say how that trial ended. A supervisor that decides a switch can read one in three ways. The newer generation could not be read and the older one is the trial's start (`readSelection`). Or the launcher could not write a trial's end and went on, with the write owed to its next event. Or the supervisor is the trial itself: it starts its schedule once its own `confirmed` is written, before the launcher has recorded it (13.1). The first is the case the condition is for: the write before a trial's end is the trial's start, so after a second cut the older generation still shows a count of 1 beside the first cut, and it names the trial.
+  - The second half of condition 1, a release waiting on a restored release's verdict, is refused by condition 2 already with the launcher as frozen: it names such a release only in the write that sets the last result to `failed`, and that result stays until the write that clears the name. The check is kept so that the rule does not rest on that.
+  - Conditions 2 and 3. The last result holds a sequence only, not the manifest. A `cut_off` of another release, or a result that says something about the release (`failed`), the network (`inconclusive`) or the device (`environment`), is not a reason to hurry.
+  - Condition 4 is the cap, and it also closes what condition 3 leaves open: two manifests under one sequence. When the launcher starts a trial it sets every other release's deferrals to 0 (7.2: the pointer moved), and only a release's own trial gives it a deferral, with its own last result. So a count of exactly 1 beside a `cut_off` or `stopped` of the same sequence means that this release's one deferral is that cut. A count of 0 means another manifest was cut, or the count was lost: 20 hours.
+  - "Exactly 1" and not "under 2": a count the supervisor cannot find reads as 0 (`countsOf`), and 0 must mean the long wait.
+- **For Michael (A, B, C).** Which endings get the short wait (recommended: `cut_off` and `stopped` only), how long it is (recommended: 30 minutes) and the cap (recommended: once per release, by the count of exactly 1).
+
+**Why the cap is a count and not a cause.**
+
+- The launcher records how a trial ended, not why. `cut_off` is a trial found in the selection at the launcher's start: a power cut, a crash or a `SIGKILL` of the launcher, or a restart whose stop never reached it. `stopped` is a `SIGTERM` to the launcher in a trial: the unit stopped or restarted, an orderly shutdown.
+- The release on trial can cause each of these. It can order a device restart: the watchdog's restart-device command is the supervisor's to run, and a release may change its own ladder (7.4). That is `stopped`. The launcher runs as the supervisor's user (RES-106), so the release can also send it `SIGTERM` (`stopped`) or `SIGKILL` (`cut_off`). It cannot fire the hardware watchdog itself, which only systemd feeds (`infra/player-image/README.md` 16.3); whether it could starve the board until that watchdog resets it is **unverified**.
+- So evidence of a restart proves nothing about who caused it. A boot time later than the last attempt (`/proc/uptime`) is true after a power cut and after a release that restarted the device. It is false for the bench case that started this card, where a person's script stopped the unit and the board never restarted. **For Michael (D):** recommended not to read it.
+- What a release cannot do without writing the launcher's files is lower its own count. The launcher is the only writer of the selection, and the count goes up at every deferral. It reads 0 again in five cases, and 0 is the long wait in each:
+  - the release is confirmed: it is current and waits no more;
+  - the launcher starts a trial of another release (7.2: the pointer moved);
+  - the release is marked bad: its counts are dropped, and it is never asked for again;
+  - its entry does not fit the selection's list of counts, which holds 16 releases and keeps the highest sequences. A release stays on that list for a stop until it is confirmed, and for a demotion for good, so this needs 16 releases sorted above the waiting one that were each stopped in a trial and not confirmed since, or demoted. A release whose entry does not fit when its deferral is counted is not counted at all: no short wait, and, as today, no rest;
+  - both generations of the selection are lost.
+- A count that starts again from 0 starts the ten deferrals again, as today, and with them the one short wait: after the release's next trial that is cut. The bound below holds through that, since it is on the time between trials.
+
+**What the cap bounds.**
+
+- A request made at the short wait needs the count at exactly 1. When a trial starts from it, the launcher's record of that start names the trial (condition 1) until its end is written, and the end is confirmed (the release is current and waits no more), a clear failure (bad for good, or `environment` and a count of 2) or a deferral (a count of 2). A request for any other release finds a last result of another sequence, or that release's count at 0. So **after a trial that started from a request made at the short wait, the next request waits 20 hours, whichever release it names**, and any 20 hours hold at most two trial starts where they held one.
+- **The bound is on trials that start, not on requests.** A request made at the short wait that starts no trial leaves the bold row as it was, and the request is made again a short wait later ("A request that leaves no result", below). No two requests are ever closer than the short wait.
+- **A release that ends every one of its trials by a cut or a stop** still gets ten trials and then rests (7.2). Today that is one a night for ten nights. With this rule it is two on the first night and one on each of the next eight: nine nights. No trial is added; one is brought forward.
+- **In seconds.** A trial shows the release's page for at most the verdict limit, 120 s (600 s at the most a key set may set, section 13), and then costs the restart the release caused. The worst first night goes from one such trial to two. The total before the rest stays ten trials: 20 minutes of a broken page at the design's limit, inside the window.
+- **A pointer moved every night between releases that each cut their trials** gives two trials a night, where it gave one. The rest never comes in that case, with or without this rule, because a new target ends every other release's rest (7.2). Moving the pointer is TINNOX staff's act (14.2).
+
+**What the cap does not bound: a release that means to loop.**
+
+- The wait is counted from a file the supervisor's user owns. With no `attempt.json` the next check switches at once (`readLastAttempt` reads an absent file as no attempt, and `decideSwitch` then has nothing to wait from). A release on trial that deletes the file before it cuts its own trial is asked for again at the restored release's first check, two minutes after its start, whatever the wait is. One that also rewrites the selection (RES-106) resets its own count and never rests.
+- That is so today, under the 20 hours. Such a release is signed with the release key, or is a supervisor that was taken over: threat T18 and residual RES-106. The 20 hours, the short wait and the ten deferrals bound accidents and honest faults, not a release that means harm.
+- This amendment reads two files, the selection and `attempt.json`, that RES-106 already gives to such a supervisor. It adds no file, no route and no writer. So it opens nothing beyond RES-106. RES-106's text names the selection, the marks and the key set, not `attempt.json`: the documents task (83-5) adds those words to its reason, and Michael sees the change, since the residual is his.
+
+**A request that leaves no result (for Michael, E).**
+
+- The attempt is written before the request, and the rule cannot see whether the last attempt came to anything: `attempt.json` holds one time. An attempt with no result leaves the selection as it was, so the wait after it is the one the selection already gave.
+- **In every row of the first table but the bold one, that wait is 20 hours**, as today. The first attempt at a release that is lost between S1 and S2 (section 6: the launcher drops a request it finds at its start) still costs the night. It cannot be told from an old attempt without a second field in `attempt.json`, and that file is under the state level (13.1): a new format takes two releases. Recommended: keep the 20 hours.
+- **In the bold row** the request is made again at each short wait until a trial starts, which is why the bound above counts trials that start. Four things leave no result: a power cut, or a stop of the launcher, between S1 and S2; a request the launcher cannot read (`request_unreadable`); a trial whose selection the launcher could not write, so the current release starts instead; and a request the supervisor could not write, after which it goes on running. A request the launcher refuses is not one of them: it leaves `rejected`, and so the 20 hours.
+- None of them starts a trial, so nothing of the waiting release runs and it cannot cause them. Each costs at most one restart of the current release's supervisor: no browser restart, as nothing is judged, and the page keeps its item on screen while the supervisor is away (section 12). At most one per short wait while the window is open: six in the default window, where today there is one a night.
+- **The short wait must stay well above the launcher's demotion window, 10 minutes, frozen in the image.** A request the launcher cannot read is an end of the supervisor, and three ends each within 10 minutes of the start demote the current release (section 2). A supervisor that asks again has run for the short wait less a restart, so at 30 minutes its end clears the count (`ends_cleared`). A wait under 10 minutes would let a request that keeps failing demote a confirmed release.
+- The same second field in `attempt.json` would also use the short wait up at the request, not at the trial's end, and close this. Not proposed now.
+
+**Where the rule runs.**
+
+- The schedule that decides is the one of the release that runs as current: a supervisor on trial starts no schedule before its own `confirmed` (13.1). So a device has the short wait only once a release that carries it has been confirmed there, under the 20-hour rule.
+- A device rolled back or demoted to an older release, and the factory release of every image built before this, wait 20 hours after every attempt. A fleet with both kinds is safe in both directions: the old rule is the stricter one, and the two read the same `attempt.json`.
+
+**A trial on a dark screen (CMS-81; for Michael, F).**
+
+- Updates switch between 02:00 and 05:00 by default, when many screens are off. CMS-81 decides how such a trial ends. If it ends `inconclusive`, this rule gives it 20 hours, like every other `inconclusive`. Recommended. A screen that is dark at 02:00 is dark at 02:30, so a retry at the short wait would meet the same screen and spend the second deferral in the same night.
+- What that means for CMS-81: each dark night is then one deferral, and **the release rests after ten dark nights** until the pointer names another target. The ten and the rest are the launcher's, frozen in the image; no release changes them, and no spacing rule lifts a rest. So `inconclusive` cannot be the lasting answer for a screen that is off every night. A dark screen has to keep reporting, so that its trial is confirmed, or the switch has to wait for a lit screen before any attempt is written. That choice is CMS-81's.
+- The alternative here: give `inconclusive` the short wait too. It is as safe as the other two, under the same cap: the release on trial writes that verdict itself and gains nothing a stop does not give it. It would help when the network dropped for a minute in the trial, and it does nothing for a dark screen.
+
+**The test mode does not change (for Michael, G).**
+
+- `TEST_SCHEDULE` (`src/updater.ts`, 13.1) shortens the first check and the checks inside the window, and nothing else: "the 20 hours between attempts ... hold as on a device". The short wait holds as on a device too. Recommended: no test value for either. A test value would reverse that recorded choice, would give one more thing to whoever can turn the test mode on (RES-111), and would let the laptop test pass on a wait no device uses.
+- The laptop test moves the API's time instead, which is the time the rule reads. The fake API of `device-update.process.test.ts` sets the pointer's `Date` (02:30 in Brisbane at the file's start, moving with the real clock) and tells displays apart by their device token. It gets an offset per display, added to that display's `Date` only, since the file's cases run at once on one API. The supervisor asks for the pointer every 5 s in the test mode and takes the newest answer's time, so it sees a time moved forward within seconds. Forward only: a time earlier than the last attempt is `attempt_reset`. The supervisor's own clock is not reachable from the test (it is another process); the unit tests inject theirs.
+
+**Codes.**
+
+- The hold stays `spacing`, in the status route and in `update_switch_held`. No new hold reason: `SCHEDULE_STATES` of `packages/player-state/src/update-route.ts` is a strict list that the page reads, and `pi-checks.sh` reads `schedule.state` for `switching` and for four codes that mean no switch can come, `spacing` not among them. `LAST_RESULTS`, the heartbeat's letters (7.4) and the launcher's events (`trial_cut_off`, `trial_stopped`, `release_deferred` with its count) do not change.
+- One number is added to the log line of a `spacing` hold: `waitMs`, the wait that applies (1800000 or 72000000), so `update.log` shows which one a device is under. It is in the log only, not in the status route. The log takes codes and numbers; nothing parses that line strictly.
+  - `decideSwitch` works the wait out from the selection at every decision that reaches the spacing step, and returns it with a `spacing` hold and with a switch.
+  - Today the schedule writes `update_switch_held` only when its state changes. The line for `spacing` is also written when the state stays `spacing` and the wait is not the one the last line gave (a selection that could not be read at one check and could at the next). Every other state logs as today.
+  - When the request could not be written (`update_request_failed`), the schedule goes to `spacing` with no hold decision. The line then carries the wait of the decision that made the request: nothing was written to the selection, so it is the wait the next check finds.
+  - An `attempt_reset` hold carries no `waitMs`; the `spacing` line of the next check does.
+
+**Not changed.** No frozen file (`selection.ts`, `selection-files.ts`, `notes.ts`, the launcher) and so no image; `attempt.json` keeps its format and the state level stays 1 (7.3); the status route's lists; `TEST_SCHEDULE`. The guard of pull request 156 in `pi-checks.sh` stays: a cut trial still costs a deferral, and a second cut costs the 20 hours.
+
+**Sentences the rule makes wrong.** Each says that every attempt, or a cut trial, costs 20 hours. None is changed by this amendment, as the rule is not built; each is changed with the code or by the documents task.
+
+| Where | What it says | Changed by |
+|---|---|---|
+| `apps/player-supervisor/src/update/schedule.ts`, the header's last condition and the sentence after the list; the comments on `SwitchDecision` and in `#trySwitch` | 20 hours after every attempt, however the trial ended | 83-2 |
+| `apps/player-supervisor/src/update/trial-request.ts`, the comment on `requestTrial` | After a request that could not be written, "the next one waits its 20 hours" | 83-2 |
+| `apps/player-supervisor/src/updater.ts`, the comment on `TEST_SCHEDULE` | "the 20 hours between attempts" hold as on a device: true still, and the short wait is added to it | 83-2 |
+| `apps/player-supervisor/src/update/device-update.process.test.ts`, the header's UPD-04 line and the comment before UPD-04's last check | "the night's attempt is spent (no second trial)" | 83-4 |
+| `infra/player-image/pi-checks.sh`, the header on checks 4 and 5 | A trial cut by a stop or a kill "holds the release for 20 hours" | 83-5 |
+| `infra/player-image/README.md` 19, the paragraph on `pi-checks.sh` | The same | 83-5 |
+| `apps/player-supervisor/README.md`, the row of `update/attempt.json` | "so the next waits 20 hours" | 83-5 |
+| Sections 5.3, 6 (S3, S4), 7.2 and 8 of this document | Point here as "proposed" | 83-5, once built |
+| `docs/security/controls.json`, RES-106's reason | Does not name `attempt.json` or the counts | 83-5; Michael sees it |
+
+**Tests.**
+
+- **Unit**, `schedule.test.ts`, on `decideSwitch`, one case for each row of the two tables: `cut_off` and `stopped` with a count of 1 hold one millisecond before 30 minutes and switch at 30; a count of 0, 2 and 9 holds 20 hours and 10 is `resting`; each other result with a count of 1; a last result of another sequence; the count held by another manifest under the waiting release's sequence; no selection; a selection that names a trial; one that names a pending release. Each earlier hold (zone, window, resting, pointer, outside the window, the nightly restart) still holds with the bold row's facts and 31 minutes passed. No attempt switches; an unreadable or later attempt resets, and the wait after it is the row's. On `UpdateSchedule`: the request comes at the first check at or after the short wait, and the attempt is on the disk before it; the `spacing` line carries `waitMs`, is written again when the wait changes under an unchanged state, and after a request that could not be written carries the wait of that decision.
+- **Property**, with fast-check: the launcher's real `decide` (`selection.ts`) and `decideSwitch` drive one model device through any sequence of steps forward in time, trial endings (every row of 7.2, the cut and the stop among them), requests that leave no result (each of the four kinds), selection writes that fail and pointer moves between releases, two of them under one sequence. The model's time never goes back (a step back is `attempt_reset`, a unit case, and only lengthens the wait), its `attempt.json` is never removed, and it has fewer than 16 releases, so no count is dropped from the list. For every sequence:
+  - after a trial that started from a request made sooner than 20 hours after the attempt before it, the next request comes 20 hours after that request or later, whichever release it names;
+  - any 20 hours hold at most two trial starts;
+  - no two requests are closer than the short wait; and when two requests in a row are closer than 20 hours, at most one trial started between them, the first request's own, and it ended `cut_off` or `stopped`;
+  - a release that only ever defers rests after exactly ten trials when the pointer does not move;
+  - `decideSwitch` never waits less than 20 hours unless the four conditions hold, against an oracle written from the first table, not from the code.
+- **Process**, `device-update.process.test.ts` with the real launcher and supervisors (83-4): two cases, each on a device of its own, one for a stop and one for a power cut.
+  - The stop. The launcher gets `SIGTERM` in release 13's trial: `trial_stopped`, a count of 1, and release 12, started again, holds on `spacing` with `waitMs` 1800000. The display's API time moves on 30 minutes: `update_requested`, and the trial starts again. A second stop: a count of 2, and `spacing` with `waitMs` 72000000. The time moves on to 03:35: no request in the next 20 s (four checks). It moves to 24 hours after the file's start: a request.
+  - The power cut: the same, with `SIGKILL` of the launcher, the supervisors and the page, for `trial_cut_off`.
+  - The step "moves on 30 minutes, then a request" fails on the code before the change.
+  - **Where a moved time may land.** Inside the window and outside the hold around 03:30 (03:18 to 03:31), or the step tests that hold and not the spacing. The file's API time starts at 02:30, so the first move lands at 03:00 plus the time the case has run, which is before 03:18 while that is under 18 minutes. The case reads the API's time before each move and fails with that reason if the move would land in the hold; it does not wait.
+  - **Time. Unverified pending runtime.** The file gives each case 170 s. UPD-04, with one trial and one restart, allows up to 100 s for three log lines after the cut. Each new case has two trials, three starts of the launcher and three moves of the time, and may not fit. A case need not wait for the trial's page as UPD-04 does: the launcher's record of a stop or a cut needs only the trial in the selection (`trial_started`). 83-4 measures a case on the laptop and in CI, then sets the timeout of these two cases from that and leaves the 170 s of the three there are.
+  - UPD-04 as it stands should still pass: its API time has not moved 30 minutes when it reads `spacing`, and its matcher reads `reason` only, so `waitMs` beside it changes nothing.
+- **On the bench Pi** (83-7, after the review; not run). Release N, which carries the rule, is confirmed first, under the old rule. Then N+1, signed with the development key, with the window set to now. The power is pulled about 30 s into N+1's trial: `trial_cut_off`, `release_deferred` with count 1, `update_switch_held` with `spacing` and `waitMs` 1800000, and a second trial within about 45 minutes. That one is cut too: count 2 and `waitMs` 72000000. The same with a stop of the unit for `trial_stopped`, on a release with a new sequence: a day later, or after `attempt.json` is removed once between the two cases, which the run's record then says. It is never removed inside a case: the wait is what the case tests.
 
 ## 14. The server side as built (U7, U10)
 
