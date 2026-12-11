@@ -196,6 +196,7 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 - 10 Dec: Step 4 (API) in PR 158, Fable review clean of Critical/High/Medium. Michael accepted its four choices: quota checked after pages are stored; API refuses a bad MEDIA_DOCUMENTS_ENABLED value;
 - 10 Dec: (step 4 cont.) RES-46 leftovers up to 2 per page + 2; page pixels trusted as far as the worker parent (DEC-43, B8). Steps 5 and 7 next.
 - 11 Dec: Step 4 merged (#158, e90439d). Next: steps 5 and 7, and the step 2 self-test on test after the next release.
+- 11 Dec: Step 5 (publish + report join) in draft PR 163; Opus review running. Next: step 7.
 
 ### CMS-18
 from: CMS-3
