@@ -17,7 +17,8 @@
 // supervisor counts only reports of its own release's page. A supervisor of another release
 // answers 409: this page is left over from before a switch, so it stops reporting and waits for
 // the browser restart (the supervisor's, or its watchdog's), with no retry. The heartbeat's version
-// string carries the release and the launcher's last result, read from GET /local/update/status.
+// string carries the release and one result, read from GET /local/update/status: a release the
+// supervisor skipped for an image feature (section 17.7), else the launcher's last result.
 import {
   ALIVE_INTERVAL_MS,
   ALIVE_PATH,
@@ -25,6 +26,7 @@ import {
   type AliveState,
 } from '@tinnox/player-state/alive-route';
 import {
+  IMAGE_FEATURE_SKIP_REASONS,
   readReleaseMeta,
   RELEASE_META_NAME,
   UPDATE_STATUS_PATH,
@@ -81,18 +83,66 @@ export const RESULT_LETTERS: Readonly<Record<LastResultCode, string | null>> = {
 };
 
 /**
- * The heartbeat's version on the device: `player-device/<version> r<sequence>`, then after a
- * result its letter and sequence (`player-device/0.5.0 r13 f14`). A part that would take the
- * string past HEARTBEAT_VERSION_MAX is left out, with every part after it: the release first,
- * the result only with it.
+ * The letter of a release the supervisor skipped (design 17.7): the display's image lacks a
+ * feature the release needs, or the release's list of needs could not be read. `n14` beside
+ * `r13` says release 14 was skipped while 13 runs. It is the supervisor's own refusal, read from
+ * the status's `download`, not a launcher result; the API raises it to TINNOX staff
+ * (apps/api/src/update-result.ts).
  */
-export function deviceVersion(sequence: number | null, last: UpdateStatusResponse['last']): string {
+export const SKIP_LETTER = 'n';
+
+/** The one result the version string carries: its letter and the release it is about. */
+export interface ReportedResult {
+  readonly letter: string;
+  readonly sequence: number;
+}
+
+const isSkipReason = (reason: string): boolean =>
+  (IMAGE_FEATURE_SKIP_REASONS as readonly string[]).includes(reason);
+
+/**
+ * The result the version string carries for `status`, or null for none. The string has one slot:
+ * - A skip that stands takes it, whatever the launcher's last result is. The launcher keeps its
+ *   result until the next one and a skipped release never makes a next one, so the other order
+ *   would hide a skip behind an old `f13` for good. A skip stands while the download's phase is
+ *   `refused`, its last result is a refusal for one of the two skip reasons, and that result is
+ *   about the release the API names now. The phase is part of the rule because `download.last`
+ *   outlives its pointer: once staff move the channel away, the phase leaves `refused` at the
+ *   device's next check and the letter goes with it.
+ * - Otherwise the launcher's last result, by RESULT_LETTERS; none for a confirmed trial.
+ */
+export function reportedResult(
+  status: Pick<UpdateStatusResponse, 'last' | 'download'>,
+): ReportedResult | null {
+  const download = status.download;
+  const refusal = download?.last ?? null;
+  if (
+    download?.phase === 'refused' &&
+    refusal?.result === 'refused' &&
+    isSkipReason(refusal.reason) &&
+    refusal.sequence !== null &&
+    refusal.sequence === download.sequence
+  ) {
+    return { letter: SKIP_LETTER, sequence: refusal.sequence };
+  }
+  const letter = status.last === null ? null : RESULT_LETTERS[status.last.result];
+  return status.last === null || letter === null
+    ? null
+    : { letter, sequence: status.last.sequence };
+}
+
+/**
+ * The heartbeat's version on the device: `player-device/<version> r<sequence>`, then after a
+ * result (reportedResult) its letter and sequence (`player-device/0.5.0 r13 f14`). A part that
+ * would take the string past HEARTBEAT_VERSION_MAX is left out, with every part after it: the
+ * release first, the result only with it.
+ */
+export function deviceVersion(sequence: number | null, result: ReportedResult | null): string {
   if (sequence === null) return DEVICE_PLAYER_VERSION;
   const release = `${DEVICE_PLAYER_VERSION} r${sequence}`;
   if (release.length > HEARTBEAT_VERSION_MAX) return DEVICE_PLAYER_VERSION;
-  const letter = last === null ? null : RESULT_LETTERS[last.result];
-  if (last === null || letter === null) return release;
-  const withResult = `${release} ${letter}${last.sequence}`;
+  if (result === null) return release;
+  const withResult = `${release} ${result.letter}${result.sequence}`;
   return withResult.length > HEARTBEAT_VERSION_MAX ? release : withResult;
 }
 
@@ -240,8 +290,8 @@ export function startAliveReports(
 /**
  * Reads the updater's status at once and every UPDATE_STATUS_INTERVAL_MS, and gives the
  * heartbeat's version string to `onVersion`: the release the supervisor runs (the page's own
- * when the supervisor names none) and the launcher's last result. A read that fails keeps the
- * string of the last one that did not, so a result is not dropped for a moment's trouble.
+ * when the supervisor names none) and the one result of reportedResult. A read that fails keeps
+ * the string of the last one that did not, so a result is not dropped for a moment's trouble.
  */
 export function startStatusReads(
   transport: LocalTransport,
@@ -263,7 +313,7 @@ export function startStatusReads(
     }
     if (status !== null) {
       read = true;
-      onVersion(deviceVersion(status.release.sequence ?? own, status.last));
+      onVersion(deviceVersion(status.release.sequence ?? own, reportedResult(status)));
     } else if (!read) {
       onVersion(deviceVersion(own, null));
     }

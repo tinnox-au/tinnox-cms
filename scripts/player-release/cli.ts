@@ -1,15 +1,17 @@
 // The commands of the release tool (docs/linux-player-update-design.md, sections 2 and 3).
 // main.ts runs them; tests call run() with their own arguments and environment.
 import { readFile } from 'node:fs/promises';
-import { delimiter } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { RELEASE_FILE } from '@tinnox/player-supervisor/update/release';
 import { buildRelease, IMAGE_PRODUCT } from './build.ts';
 import { ToolError, writeNewFile } from './common.ts';
+import { ALLOW_RESERVED_OPTION } from './features.ts';
 import { buildFetcher, buildImageCheck, buildLauncher } from './image.ts';
 import { generateKeyFile, readKeyFiles } from './keys.ts';
 import { kmsSigner, kmsSigners, runAws, type AwsRunner } from './kms.ts';
 import { publishKeySet, publishRelease } from './publish.ts';
-import { signRelease } from './sign.ts';
+import { readReleaseBody, signRelease } from './sign.ts';
 import { IMAGE_NODE } from './tree.ts';
 import { buildKeySet, publicKeyId, rootsFile } from './trust.ts';
 
@@ -17,6 +19,7 @@ export const USAGE = `npm run player-release -- <command> [options]
 
   build --origin <https://api-origin> --file-host <base URL> --sequence <n> --min-sequence <n>
         --version <v> --out <new dir> [--node <version>] [--issued-at <time>]
+        [--image-feature <name>]... [--allow-reserved-feature]
       Builds the device bundle and the supervisor (infra/player-image/build-device-app.sh) into a
       release tree with an unsigned release.json, and writes <new dir>.BUILD-INFO beside it.
       --file-host is where the release's supervisor downloads releases and key sets (https; a
@@ -25,6 +28,12 @@ export const USAGE = `npm run player-release -- <command> [options]
       --min-sequence withdraws every release below it once this one is confirmed: give the
       sequence of the oldest release devices may still go back to. --node defaults to ${IMAGE_NODE},
       and may not be below it.
+      --image-feature names an image feature the release needs (scripts/player-release/features.ts
+      lists the known names); none by default. A device whose image lacks one skips the release,
+      and only a device already on a release that holds the skip can: follow the order of
+      docs/linux-player-update-design.md 17.9 before the first release that names one. A reserved
+      name, one no image has yet, is refused: every device would skip the release.
+      --allow-reserved-feature builds it all the same, for a test of the skip only.
 
   sign <tree> --roots <roots.json> --keyset <key set> [--key-file <pem>]... [--kms-key <ARN>]...
   sign <tree> --unsigned
@@ -32,7 +41,9 @@ export const USAGE = `npm run player-release -- <command> [options]
       TINNOX_RELEASE_KEY_FILE, paths separated by '${delimiter}'), and keys in AWS KMS in
       ap-southeast-2 named by the ARN of the key or its alias (also TINNOX_RELEASE_KMS_KEY), signed
       through the AWS CLI with the credentials it finds. The release must verify under the key set
-      devices will hold, and no key may be a root. --unsigned writes the factory form.
+      devices will hold, and no key may be a root. --unsigned writes the factory form. A manifest
+      whose image features are not what build writes (a name that is not known, a list not
+      sorted) is refused before any key is asked.
 
   keyset --spec <spec.json> --roots <roots.json> --root-key-file <pem>... --out <new file>
          [--held <key set>]
@@ -94,6 +105,8 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
       'min-sequence': { type: 'string' },
       node: { type: 'string' },
       'issued-at': { type: 'string' },
+      'image-feature': { type: 'string', multiple: true },
+      [ALLOW_RESERVED_OPTION]: { type: 'boolean' },
     },
   });
   const sequence = wholeNumber(values.sequence, 'sequence');
@@ -106,9 +119,14 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
     minSequence: wholeNumber(values['min-sequence'], 'min-sequence'),
     node: values.node,
     issuedAt: values['issued-at'],
+    imageFeatures: values['image-feature'] ?? [],
+    allowReservedFeatures: values[ALLOW_RESERVED_OPTION] === true,
   });
   out(`built ${built.dir}; file host ${built.fileBase}`);
   out(`files: ${built.files}, bytes: ${built.totalBytes}, manifest: ${built.manifestHash}`);
+  out(
+    `image features needed: ${built.imageFeatures.length === 0 ? 'none' : built.imageFeatures.join(', ')}`,
+  );
 }
 
 async function sign(
@@ -157,6 +175,9 @@ async function sign(
       keySet: await readFile(required(values.keyset, 'keyset')),
     };
   }
+  // The manifest is judged before any key is read or asked, a key in AWS KMS included: its
+  // format, and the image features it needs (section 17.8). signRelease reads it again.
+  readReleaseBody(await readFile(join(dir, RELEASE_FILE)));
   const keys = [...(await readKeyFiles(paths)), ...(await kmsSigners(kmsKeys, aws))];
   if (new Set(keys.map((key) => key.keyId)).size !== keys.length) {
     throw new ToolError('the same key is given twice');
@@ -168,6 +189,11 @@ async function sign(
       : `signed ${dir} with ${signed.keyIds.join(', ')}`,
   );
   out(`manifest: ${signed.manifestHash}; installs as ${signed.directoryName}`);
+  if (signed.imageFeatures.length > 0) {
+    out(
+      `image features needed: ${signed.imageFeatures.join(', ')}; a device whose image lacks one skips this release`,
+    );
+  }
 }
 
 async function keyset(args: string[], env: Env, out: (line: string) => void): Promise<void> {

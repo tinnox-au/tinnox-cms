@@ -279,15 +279,17 @@ export interface AuditEventShapes {
     readonly detail: { readonly recipients: number };
   };
   /**
-   * A Linux player reported that a release did not run on it (design 14.4): `f` failed and was
-   * rolled back, `d` demoted, `x` rejected, for release `sequence`, while `running` was the
-   * release it runs. `recipients` is the TINNOX staff list's length. No names, no hashes.
+   * A Linux player reported that a release did not run on it (design 14.4 and 17.7): `f` failed
+   * and was rolled back, `d` demoted, `x` rejected, `n` skipped because the display's image lacks
+   * a feature the release needs or the release's list of needs could not be read, for release
+   * `sequence`, while `running` was the release it runs. `recipients` is the TINNOX staff list's
+   * length. No names, no hashes, and no feature name: the heartbeat carries none.
    */
   'player_update.alert': {
     readonly actorType: 'system';
     readonly objectType: 'display';
     readonly detail: {
-      readonly code: 'f' | 'd' | 'x';
+      readonly code: 'f' | 'd' | 'x' | 'n';
       readonly sequence: number;
       readonly running: number;
       readonly recipients: number;

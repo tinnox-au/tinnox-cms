@@ -4,16 +4,21 @@
 // same signed or not, and after a signature from a new key. The signatures already there are
 // replaced by those of the keys given.
 //
-// Before release.json is replaced, the tool checks: the manifest has no key twice and reads under
-// the device's rules; the tree's files are exactly those it lists; each signature verifies with the
-// device's verifyRelease; and, when a key set and its roots are given, no key is a root and the
-// release verifies under that set as a device would install it. The command always gives them
-// (cli.ts); tests and the download tests' fake host may sign without. After, the device's
-// whole-tree check must pass, or the old release.json is put back.
+// Before any key is asked to sign, the tool checks: the manifest has no key twice and reads under
+// the device's rules; its `imageFeatures`, when it has the field, is what the builder writes
+// (section 17.8: known names, sorted, none twice, not empty) and the supervisor's reader finds
+// the same names; and the tree's files are exactly those it lists. Before release.json is
+// replaced, it checks: each signature verifies with the device's verifyRelease; and, when a key
+// set and its roots are given, no key is a root and the release verifies under that set as a
+// device would install it. The command always gives them (cli.ts); tests and the download tests'
+// fake host may sign without. After, the device's whole-tree check must pass, or the old
+// release.json is put back.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { readReleaseNeeds } from '@tinnox/player-supervisor/update/image-features';
 import {
   frameSignedFile,
+  isPlainObject,
   readManifest,
   RELEASE_FILE,
   RELEASE_KIND,
@@ -38,6 +43,7 @@ import {
   ToolError,
   type Signer,
 } from './common.ts';
+import { declaredNeeds, sameFeatures } from './features.ts';
 import { listReleaseFiles } from './tree.ts';
 
 /** A key set and the roots that sign it, to check a release against before it is published. */
@@ -58,6 +64,8 @@ export interface SignInput {
 }
 
 export interface SignedRelease {
+  /** The image features the release needs, as its manifest holds them; empty for none. */
+  readonly imageFeatures: readonly string[];
   readonly manifestHash: string;
   /** `<sequence>-<hash12>`: the directory name the device installs it under. */
   readonly directoryName: string;
@@ -115,18 +123,54 @@ const installContext = (keySet: KeySet, manifest: ReleaseManifest) => ({
   nodeVersion: manifest.requires.node,
 });
 
-/** Reads the line 2 of a release.json the builder wrote, held to the format's rules. */
+/**
+ * The image features a manifest needs (section 17), for a release about to be signed or
+ * published. The frozen reader drops the field, so it is judged here: a manifest that has it
+ * must hold what the builder writes (declaredNeeds), and the reader a device's supervisor decides
+ * a skip with must find the same names in the file. A field under `requires`, or its name in
+ * `critical`, never comes this far: the frozen reader refuses both.
+ */
+function readNeeds(bytes: Uint8Array, body: Buffer, json: unknown): readonly string[] {
+  let names: readonly string[] = [];
+  if (isPlainObject(json) && Object.hasOwn(json, 'imageFeatures')) {
+    const declared = declaredNeeds(json['imageFeatures']);
+    if (!declared.ok) {
+      throw new ToolError(`the manifest's image features are refused: ${declared.problem}`);
+    }
+    names = declared.names;
+  }
+  const read = readReleaseNeeds(bytes, sha256Hex(body));
+  if (read.kind !== 'needs' || !sameFeatures(read.names, names)) {
+    throw new ToolError(
+      `the device's reader does not find the manifest's image features (${read.kind})`,
+    );
+  }
+  return names;
+}
+
+/**
+ * Reads the line 2 of a release.json the builder wrote, held to the format's rules and, for its
+ * image features, to the builder's.
+ */
 export function readReleaseBody(bytes: Uint8Array): {
   body: Buffer;
   manifest: ReleaseManifest;
   signatures: number;
+  /** The image features the release needs, sorted; empty for none. */
+  imageFeatures: readonly string[];
 } {
   const framed = frameSignedFile(bytes, RELEASE_KIND);
   if (!framed.ok) throw new ToolError(`${RELEASE_FILE} is not a release file (${framed.reason})`);
   const { body } = framed.file;
-  const parsed = readManifest(parseStrictJson(body.toString('utf8'), 'the manifest'));
+  const json = parseStrictJson(body.toString('utf8'), 'the manifest');
+  const parsed = readManifest(json);
   if (!parsed.ok) throw new ToolError(`the manifest breaks the format (${parsed.reason})`);
-  return { body, manifest: parsed.manifest, signatures: framed.file.signatures.length };
+  return {
+    body,
+    manifest: parsed.manifest,
+    signatures: framed.file.signatures.length,
+    imageFeatures: readNeeds(bytes, body, json),
+  };
 }
 
 function checkTrust(
@@ -157,7 +201,7 @@ function checkTrust(
 export async function signRelease(input: SignInput): Promise<SignedRelease> {
   const path = join(input.dir, RELEASE_FILE);
   const before = await readFile(path);
-  const { body, manifest } = readReleaseBody(before);
+  const { body, manifest, imageFeatures } = readReleaseBody(before);
   if (!sameFiles(await listReleaseFiles(input.dir), manifest.files)) {
     throw new ToolError(
       "the tree's files are not those its manifest lists: it changed after the build; build it again",
@@ -190,6 +234,7 @@ export async function signRelease(input: SignInput): Promise<SignedRelease> {
   }
   const manifestHash = sha256Hex(body);
   return {
+    imageFeatures,
     manifestHash,
     directoryName: releaseDirectoryName(manifest.sequence, manifestHash),
     keyIds: input.keys.map((key) => key.keyId),

@@ -183,6 +183,12 @@ tool launcher --out "$app/launcher.mjs"
 tool fetcher --out "$app/fetcher.mjs"
 tool image-check --out "$app/image-check.mjs"
 cp "$trust/roots.json" "$trust/keyset.json" "$app/trust/"
+# The image's features (README.md 19.12, docs/linux-player-update-design.md 17.4, board card
+# CMS-82): the layer's committed list, one name a line, beside trust/ as the device finds it beside
+# its trust directory. The image check below refuses a malformed list, a name the release tool does
+# not know and a factory release that needs a name the list lacks; the build guard holds the list
+# to what the image has.
+cp "$here/recipe/layer/tinnox-supervisor.d/image-features" "$app/image-features"
 # The image's Node (README.md 17.1, DEC-41): the official arm64 archive from nodejs.org, held to the
 # SHA-256 in the layer's node.pin, kept in out/.downloads between builds and checked at every use.
 # The layer's customize05-node checks it again and installs its bin/node.

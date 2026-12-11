@@ -34,6 +34,7 @@ import {
   deviceVersion,
   HEARTBEAT_VERSION_MAX,
   pageRelease,
+  reportedResult,
   startAliveReports,
   type PageDocument,
   startStatusReads,
@@ -643,6 +644,9 @@ describe('the alive report', () => {
   });
 });
 
+/** The launcher's last result as the string carries it, with no download (device-platform.test.ts has the skip). */
+const launcher = (last: UpdateStatusResponse['last']) => reportedResult({ last, download: null });
+
 describe('the version string', () => {
   it('keeps the browser build’s string as it was', async () => {
     // config.ts reads the API origin Vite defines at build time.
@@ -656,7 +660,7 @@ describe('the version string', () => {
   it('names the release, then the last result’s letter and sequence', () => {
     const base = `player-device/${PLAYER_RELEASE}`;
     expect(deviceVersion(null, null)).toBe(base);
-    expect(deviceVersion(null, { result: 'failed', sequence: 14 })).toBe(base);
+    expect(deviceVersion(null, launcher({ result: 'failed', sequence: 14 }))).toBe(base);
     expect(deviceVersion(13, null)).toBe(`${base} r13`);
     const expected: Record<LastResultCode, string> = {
       confirmed: `${base} r13`,
@@ -669,7 +673,7 @@ describe('the version string', () => {
       rejected: `${base} r13 x14`,
     };
     for (const result of LAST_RESULTS) {
-      expect(deviceVersion(13, { result, sequence: 14 }), result).toBe(expected[result]);
+      expect(deviceVersion(13, launcher({ result, sequence: 14 })), result).toBe(expected[result]);
     }
   });
 
@@ -678,7 +682,7 @@ describe('the version string', () => {
     const version = HeartbeatV1Schema.shape.player.shape.version;
     for (const sequence of [1, 99_999, 999_999_999, RELEASE_SEQUENCE_MAX]) {
       for (const last of [null, ...LAST_RESULTS.map((result) => ({ result, sequence }))]) {
-        const built = deviceVersion(sequence, last);
+        const built = deviceVersion(sequence, launcher(last));
         expect(built.length, built).toBeLessThanOrEqual(HEARTBEAT_VERSION_MAX);
         expect(version.safeParse(built).success).toBe(true);
       }
@@ -686,7 +690,7 @@ describe('the version string', () => {
     // The longest release that fits keeps its sequence and loses the result.
     const room = HEARTBEAT_VERSION_MAX - `player-device/${PLAYER_RELEASE} r`.length;
     const longest = Number('9'.repeat(Math.min(room, 15)));
-    expect(deviceVersion(longest, { result: 'failed', sequence: longest })).toBe(
+    expect(deviceVersion(longest, launcher({ result: 'failed', sequence: longest }))).toBe(
       `player-device/${PLAYER_RELEASE} r${longest}`,
     );
   });
@@ -705,7 +709,7 @@ describe('the version string', () => {
               ? withoutResult
               : base;
         expect(
-          deviceVersion(r, { result: 'failed', sequence: f }),
+          deviceVersion(r, launcher({ result: 'failed', sequence: f })),
           `${release} and ${result}`,
         ).toBe(expected);
       }

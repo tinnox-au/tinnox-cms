@@ -163,7 +163,9 @@ describe('the bundles', () => {
     const files = trustFor([newKey()]);
     await writeFile(join(trust, 'roots.json'), files.roots);
     await writeFile(join(trust, 'keyset.json'), files.keySet);
-    const factory = await builtTree();
+    // The image's list of features, beside the trust directory as on the device (section 17.4).
+    await writeFile(join(dir, 'image-features'), 'fetcher-1\n');
+    const factory = await builtTree(['fetcher-1']);
     const run = (variant: string, product = IMAGE_PRODUCT) =>
       spawnSync(
         process.execPath,
@@ -173,10 +175,18 @@ describe('the bundles', () => {
     const passed = run('field');
     expect(passed.status, passed.stderr).toBe(0);
     expect(passed.stdout.trim().split('\n').at(-1)).toBe('image-check: ok');
+    expect(passed.stdout).toContain('image-check: image features: fetcher-1\n');
     const refused = run('field', 'player-other');
     expect(refused.status).toBe(1);
     expect(refused.stderr).toContain(
       'image-check: refused: the factory release is for the product',
+    );
+    // An image that does not have what its factory release needs is refused by the bundle too.
+    await writeFile(join(dir, 'image-features'), '');
+    const lacking = run('field');
+    expect(lacking.status).toBe(1);
+    expect(lacking.stderr).toContain(
+      'image-check: refused: the factory release needs the image feature fetcher-1',
     );
   });
 });

@@ -30,6 +30,7 @@ import {
   nodeVersionAtLeast,
   READ_FLAGS,
   readBoundedFile,
+  readManifest,
   readUnsignedRelease,
   RELEASE_BODY_MAX_BYTES,
   RELEASE_KIND,
@@ -329,6 +330,26 @@ describe('the manifest of a release', () => {
     expect(verdictOf({ critical: [1] })).toBe('manifest');
     expect(verdictOf({ critical: 'channel' })).toBe('manifest');
     expect(verdictOf({ channel: 'beta' })).toBe('ok');
+  });
+
+  it('takes a list of image features at the top level only, and drops it (design 17.2)', () => {
+    // The frozen reader of every image in the field: the field is the supervisor's to read
+    // (image-features.ts), so a release that names its needs still starts everywhere.
+    expect(verdictOf({ imageFeatures: ['fetcher-1'] })).toBe('ok');
+    expect(verdictOf({ imageFeatures: [] })).toBe('ok');
+    expect(verdictOf({ imageFeatures: 'not a list' })).toBe('ok');
+    const plain = readManifest(releaseManifest());
+    expect(plain.ok).toBe(true);
+    expect(readManifest(releaseManifest(undefined, { imageFeatures: ['fetcher-1'] }))).toEqual(
+      plain,
+    );
+    // Under `requires` or named in `critical`, every launcher would call the release damaged.
+    expect(
+      verdictOf({ requires: { node: '22.0', launcher: 1, imageFeatures: ['fetcher-1'] } }),
+    ).not.toBe('ok');
+    expect(verdictOf({ critical: ['imageFeatures'], imageFeatures: ['fetcher-1'] })).toBe(
+      'critical',
+    );
   });
 
   it.each([

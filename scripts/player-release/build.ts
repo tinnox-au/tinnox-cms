@@ -11,7 +11,9 @@
 //   <out>/supervisor/release-config.json
 //                                    {"fileBase":"<file host>"}: the file host the release's
 //                                    supervisor downloads from (release-config.ts), signed with it
-//   <out>/release.json               the manifest, unsigned (the factory form): `sign` signs it
+//   <out>/release.json               the manifest, unsigned (the factory form): `sign` signs it.
+//                                    It names the image features the release needs, when it
+//                                    needs any (section 17)
 //   <out>.BUILD-INFO                 beside the tree, not in it: build-device-app.sh's record of the
 //                                    commit and tools, and the release's sequence and manifest hash
 //
@@ -41,8 +43,10 @@ import {
   releaseConfigBytes,
 } from '@tinnox/player-supervisor/update/release-config';
 import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/state-level';
+import { readReleaseNeeds } from '@tinnox/player-supervisor/update/image-features';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import { bodyOf, encodeSignedFile, sha256Hex, ToolError, writeNewFile } from './common.ts';
+import { needsProblem, reservedProblem, sameFeatures, sortedFeatures } from './features.ts';
 import { KMS_MESSAGE_MAX_BYTES } from './kms.ts';
 import { checkLimits, checkSupervisorImports, IMAGE_NODE, listReleaseFiles } from './tree.ts';
 
@@ -122,10 +126,29 @@ export interface ManifestInput {
    * supervisor is built and its imports checked for IMAGE_NODE whatever this says.
    */
   readonly node?: string;
+  /**
+   * The image features the release needs (section 17): names of KNOWN_IMAGE_FEATURES
+   * (features.ts), none twice, at most 16, in any order. None by default, and never guessed from
+   * the build: a device whose image lacks one skips the release, so each is a decision. No
+   * release names one before a release that holds the skip is confirmed on its channel's devices
+   * (17.9).
+   */
+  readonly imageFeatures?: readonly string[];
+  /**
+   * Lets `imageFeatures` hold a reserved name (features.ts): one no image has yet, so every
+   * device skips the release. False by default; true for a test of the skip only.
+   */
+  readonly allowReservedFeatures?: boolean;
 }
 
-/** Line 2 of release.json, in the field order of section 3.1. */
+/**
+ * Line 2 of release.json, in the field order of section 3.1. `imageFeatures` (17.2) is a field of
+ * the top level, never of `requires` and never named in `critical`: the frozen reader of every
+ * launcher drops an unknown field there, and refuses the release for either of the other two. It
+ * is written only for a release that needs a feature, sorted by byte value.
+ */
 export function releaseManifest(input: ManifestInput, files: readonly ReleaseFile[]): unknown {
+  const needs = sortedFeatures(input.imageFeatures ?? []);
   return {
     format: 'tinnox-player-release',
     formatVersion: 1,
@@ -138,6 +161,7 @@ export function releaseManifest(input: ManifestInput, files: readonly ReleaseFil
     minSequence: input.minSequence,
     state: { reads: [...STATE_READS], writes: STATE_WRITES },
     requires: { node: input.node ?? IMAGE_NODE, launcher: LAUNCHER_PROTOCOL },
+    ...(needs.length === 0 ? {} : { imageFeatures: needs }),
     totalBytes: files.reduce((sum, file) => sum + file.bytes, 0),
     files: files.map(({ path, bytes, sha256 }) => ({ path, bytes, sha256 })),
   };
@@ -168,6 +192,10 @@ function checkInput(input: ManifestInput): void {
       `--node ${input.node} is below Node ${IMAGE_NODE}, which the supervisor is built and checked for: build a release for an older Node from a commit whose IMAGE_NODE is that Node`,
     );
   }
+  const needs =
+    needsProblem(input.imageFeatures ?? []) ??
+    (input.allowReservedFeatures === true ? null : reservedProblem(input.imageFeatures ?? []));
+  if (needs !== null) throw new ToolError(needs);
 }
 
 export interface TreeInput extends ManifestInput {
@@ -286,6 +314,8 @@ export interface BuiltRelease {
   readonly manifestHash: string;
   readonly files: number;
   readonly totalBytes: number;
+  /** The image features the release needs, as its manifest holds them; empty for none. */
+  readonly imageFeatures: readonly string[];
 }
 
 /**
@@ -337,6 +367,7 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
     checkLimits(files);
     await checkSupervisorImports(dir, files);
 
+    const needs = sortedFeatures(input.imageFeatures ?? []);
     const body = bodyOf(releaseManifest(input, files));
     const parsed = readManifest(JSON.parse(body.toString('utf8')));
     if (!parsed.ok) throw new ToolError(`the manifest breaks the format (${parsed.reason})`);
@@ -346,17 +377,25 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
     const message = signedMessage(RELEASE_KIND, body).length;
     if (message > KMS_MESSAGE_MAX_BYTES) {
       throw new ToolError(
-        `the manifest makes a signed message of ${message} bytes; the release key in AWS KMS signs at most ${KMS_MESSAGE_MAX_BYTES} (${files.length} files: fewer, or shorter paths)`,
+        `the manifest makes a signed message of ${message} bytes; the release key in AWS KMS signs at most ${KMS_MESSAGE_MAX_BYTES} (${files.length} files${needs.length === 0 ? '' : ` and ${needs.length} image feature${needs.length === 1 ? '' : 's'}`}: fewer, or shorter paths)`,
       );
     }
     const releaseFile = encodeSignedFile(RELEASE_KIND, body, []);
     const read = readUnsignedRelease(releaseFile);
     if (!read.ok) throw new ToolError(`release.json does not read back (${read.reason})`);
+    // The frozen reader drops the field, so it proves nothing about it: the needs are read back
+    // with the reader a device's supervisor decides a skip with (section 17.5).
+    const manifestHash = sha256Hex(body);
+    const readBack = readReleaseNeeds(releaseFile, manifestHash);
+    if (readBack.kind !== 'needs' || !sameFeatures(readBack.names, needs)) {
+      throw new ToolError(
+        `the image features of release.json do not read back as they were given (${readBack.kind})`,
+      );
+    }
     await writeNewFile(join(dir, RELEASE_FILE), releaseFile);
     const tree = await checkFactoryTree(dir);
     if (!tree.ok)
       throw new ToolError(`the device's tree check refuses the release (${tree.reason})`);
-    const manifestHash = sha256Hex(body);
     if (input.buildInfoFile !== undefined) {
       const record = buildRecordOf(await readFile(input.buildInfoFile, 'utf8'));
       await writeNewFile(
@@ -370,6 +409,7 @@ export async function assembleRelease(input: AssembleInput): Promise<BuiltReleas
       manifestHash,
       files: files.length,
       totalBytes: parsed.manifest.totalBytes,
+      imageFeatures: needs,
     };
   } catch (error) {
     await rm(dir, { recursive: true, force: true });

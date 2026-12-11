@@ -311,12 +311,12 @@ async function claimTransitions(tx: OrgTx, deps: DisplayAlertDeps): Promise<Chan
 }
 
 /**
- * The rollback alert (design 14.4): a display staff assigned whose newest heartbeat reports a
- * failed, demoted or rejected update. The conditional UPDATE is the claim, so a result is raised
- * once, and at most once an hour for a device that alternates two. Returns one audit event and,
- * for each staff address, one e-mail per claim. With no staff address nothing is claimed or
- * audited, so a result waits and is raised once the list is set; the run logs one error per
- * organisation. A failed send is logged and not retried (its claim is spent), as for a
+ * The update alert (design 14.4 and 17.7): a display staff assigned whose newest heartbeat reports
+ * a failed, demoted, rejected or skipped update. The conditional UPDATE is the claim, so a result
+ * is raised once, and at most once an hour for a device that alternates two. Returns one audit
+ * event and, for each staff address, one e-mail per claim. With no staff address nothing is
+ * claimed or audited, so a result waits and is raised once the list is set; the run logs one
+ * error per organisation. A failed send is logged and not retried (its claim is spent), as for a
  * customer's alert.
  */
 async function claimUpdateAlerts(
@@ -482,7 +482,16 @@ const UPDATE_RESULT_TEXT: Readonly<Record<AlertCode, string>> = {
   f: 'failed and was rolled back',
   d: 'was demoted after it kept ending',
   x: 'was rejected by the player',
+  // One letter for both skip reasons of design 17.5; the device's log tells them apart.
+  n: "was skipped: the display's image lacks a feature the release needs, or the release's list of needs could not be read",
 };
+
+/**
+ * After the result line of a skip only (design 17.7): the heartbeat carries neither the reason
+ * nor a feature name. True of both reasons: the log names no feature for a list it could not read.
+ */
+const SKIP_NOTE =
+  "No trial was run and the display keeps the release it runs. The device's update.log gives the reason, and names the feature when one is missing.";
 
 /**
  * To TINNOX staff, who own player updates; the organisation's alert addresses get none. The
@@ -504,6 +513,7 @@ export function updateAlertEmail(
       `Organisation: ${s.orgName}`,
       `Running release: ${running}`,
       `Result: release ${sequence} ${UPDATE_RESULT_TEXT[code]}.`,
+      ...(code === 'n' ? [SKIP_NOTE] : []),
       '',
       "The result is the device's own report in its heartbeat; nothing on the server confirms it.",
       '',

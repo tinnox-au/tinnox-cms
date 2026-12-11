@@ -510,6 +510,92 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 0, signal: null });
   });
 
+  describe("the image's features at the start (design 17.4 and 17.6)", () => {
+    /** A supervisor under the launcher's settings, with an image directory of its own. */
+    async function startUnderLauncher(extra: Record<string, string> = {}) {
+      const release = await mkdtemp(join(dir, 'release-'));
+      await mkdir(join(release, 'bundle'));
+      await writeFile(join(release, 'bundle', 'index.html'), '<!doctype html>');
+      const data = await mkdtemp(join(dir, 'data-'));
+      const update = await mkdtemp(join(dir, 'update-'));
+      // The image's directory (`/opt/tinnox` on a device): `trust/`, and the file beside it.
+      const image = await mkdtemp(join(dir, 'image-'));
+      await mkdir(join(image, 'trust'));
+      const port = await freePort();
+      const run = () =>
+        start({
+          TINNOX_SUPERVISOR_DATA_DIR: data,
+          TINNOX_SUPERVISOR_BUNDLE_DIR: join(release, 'bundle'),
+          TINNOX_SUPERVISOR_PORT: String(port),
+          TINNOX_RELEASE_ID: 'factory',
+          TINNOX_UPDATE_DIR: update,
+          TINNOX_UPDATE_RELEASES_DIR: update,
+          TINNOX_UPDATE_TRUST_DIR: join(image, 'trust'),
+          TINNOX_UPDATE_PRODUCT: 'player-device-linux',
+          TINNOX_UPDATE_ENVIRONMENT: 'http://127.0.0.1:9',
+          TINNOX_UPDATE_JUDGE: 'none',
+          TINNOX_UPDATE_REPAIR: '0',
+          TINNOX_UPDATE_HEALTHY_WITHIN_MS: '100000',
+          TINNOX_UPDATE_TEST_LIMITS: '0',
+          ...extra,
+        });
+      return { run, image, updateLog: join(data, DEFAULT_LOG_DIR_NAME, 'update.log') };
+    }
+    /** Runs to the watchdog's start and stops; the `update_image_features` lines of the journal. */
+    async function featuresLine(run: () => Promise<Started>): Promise<unknown[]> {
+      const supervisor = await run();
+      await supervisor.waitFor('watchdog_started');
+      supervisor.kill('SIGTERM');
+      expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({
+        code: 0,
+        signal: null,
+      });
+      return supervisor.lines
+        .map((line) => JSON.parse(line) as Record<string, unknown>)
+        .filter((line) => line['event'] === 'update_image_features')
+        .map(({ source, count, fault }) => ({ source, count, fault }));
+    }
+    const inUpdateLog = async (path: string) =>
+      (await readFile(path, 'utf8').catch(() => '')).includes('update_image_features');
+    /** The file as an image has it but for its owner, this user: believed whatever the umask. */
+    const OWN_0644 = { mode: 0o644 } as const;
+
+    it('reads the file beside the trust directory, in the journal only', async () => {
+      const { run, image, updateLog } = await startUnderLauncher();
+      await writeFile(join(image, 'image-features'), 'display-mode-1\nfetcher-1\n', OWN_0644);
+      expect(await featuresLine(run)).toEqual([{ source: 'file', count: 2, fault: null }]);
+      expect(await inUpdateLog(updateLog)).toBe(false);
+    });
+
+    it('with no file, infers the fetcher from its socket, and nothing without one', async () => {
+      const without = await startUnderLauncher();
+      expect(await featuresLine(without.run)).toEqual([
+        { source: 'inferred', count: 0, fault: null },
+      ]);
+      expect(await inUpdateLog(without.updateLog)).toBe(false);
+      const socket = join(dir, 'fetcher.sock');
+      const withSocket = await startUnderLauncher({ TINNOX_SUPERVISOR_FETCHER_SOCKET: socket });
+      expect(await featuresLine(withSocket.run)).toEqual([
+        { source: 'inferred', count: 1, fault: null },
+      ]);
+      expect(await inUpdateLog(withSocket.updateLog)).toBe(false);
+    });
+
+    it('a file it cannot use is treated as none, and said in update.log once a run', async () => {
+      const { run, image, updateLog } = await startUnderLauncher();
+      await writeFile(join(image, 'image-features'), 'fetcher-1\neverything\n', OWN_0644);
+      expect(await featuresLine(run)).toEqual([
+        { source: 'inferred', count: 0, fault: 'malformed' },
+      ]);
+      const logged = (await readFile(updateLog, 'utf8'))
+        .trim()
+        .split('\n')
+        .filter((line) => line.includes('update_image_features'));
+      expect(logged).toHaveLength(1);
+      expect(logged[0]).toContain('"fault":"malformed"');
+    });
+  });
+
   it('refuses to start on any address but the loopback one', async () => {
     const supervisor = await start({ ...dirs(), TINNOX_SUPERVISOR_HOST: '0.0.0.0' });
     expect(await supervisor.exited).toEqual({ code: 1, signal: null });

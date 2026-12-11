@@ -2,12 +2,13 @@
 // repository), a small player build and supervisor in a temporary directory, and trust files the
 // tool makes itself.
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach } from 'vitest';
+import { RELEASE_FILE, RELEASE_KIND } from '@tinnox/player-supervisor/update/release';
 import { assembleRelease, IMAGE_PRODUCT, type BuiltRelease } from './build.ts';
-import { signingKeyOf, type Signer, type SigningKey } from './common.ts';
+import { encodeSignedFile, signingKeyOf, type Signer, type SigningKey } from './common.ts';
 import { IMAGE_NODE } from './tree.ts';
 import { buildKeySet, rootsFile } from './trust.ts';
 
@@ -75,8 +76,12 @@ export async function buildInputs(
   return { playerDir, supervisorFile, outDir: join(dir, 'release') };
 }
 
-/** A release tree with an unsigned release.json, sequence 7. */
-export async function builtTree(): Promise<BuiltRelease> {
+/**
+ * A release tree with an unsigned release.json, sequence 7, that needs `imageFeatures`. A
+ * reserved name is allowed: these trees are for tests of what reads a release, and two of the
+ * three known names are reserved. The refusal itself is tested where `build` is.
+ */
+export async function builtTree(imageFeatures: readonly string[] = []): Promise<BuiltRelease> {
   return assembleRelease({
     ...(await buildInputs()),
     environment: ORIGIN,
@@ -85,7 +90,22 @@ export async function builtTree(): Promise<BuiltRelease> {
     version: '0.5.0',
     minSequence: 3,
     issuedAt: '2026-12-10T03:00:00Z',
+    imageFeatures,
+    allowReservedFeatures: true,
   });
+}
+
+/**
+ * The text of a tree's release.json with `from` in its line 2 replaced by `to`, written back in
+ * the factory form: a manifest the builder would not write. Returns the new line 2.
+ */
+export async function rewriteManifest(dir: string, from: string, to: string): Promise<Buffer> {
+  const path = join(dir, RELEASE_FILE);
+  const line = (await readFile(path, 'utf8')).split('\n')[1] ?? '';
+  if (!line.includes(from)) throw new Error(`the manifest does not hold ${from}`);
+  const body = Buffer.from(line.replace(from, to));
+  await writeFile(path, encodeSignedFile(RELEASE_KIND, body, []));
+  return body;
 }
 
 export interface TestTrust {

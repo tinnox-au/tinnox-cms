@@ -180,7 +180,7 @@ describe('the chain from 0004 to the newest migration', () => {
       display_alert: 1,
       display_delivery: 4,
       display_tag: 1,
-      display_update: 1,
+      display_update: 2,
       emergency_delivery: 2,
       emergency_message: 2,
       emergency_target: 1,

@@ -176,7 +176,7 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
   'display.online_alert':
     'the alert check, when it closes an episode with an e-mail (apps/api/src/alerts.ts)',
   'player_update.alert':
-    'the alert check, when a Linux player reports a failed, demoted or rejected update (apps/api/src/alerts.ts)',
+    'the alert check, when a Linux player reports a failed, demoted, rejected or skipped update (apps/api/src/alerts.ts)',
   'player_update.assign': 'player-update display-assign (scripts/lib/player-update.ts)',
   'player_update.pin': 'player-update display-pin (scripts/lib/player-update.ts)',
   'player_update.unpin': 'player-update display-unpin (scripts/lib/player-update.ts)',

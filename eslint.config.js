@@ -1663,6 +1663,7 @@ export const IMPORT_LAYERS = {
     'player-supervisor/update/tree-check',
     'player-supervisor/update/state-level',
     'player-supervisor/update/release-config',
+    'player-supervisor/update/image-features',
   ],
 };
 
@@ -1983,7 +1984,7 @@ function layerPatterns(dir) {
     {
       regex: `^@tinnox/${allowedApps.length === 0 ? '' : `(?!${anyOf(allowedApps)})`}${anyOf(APP_PACKAGES)}`,
       message:
-        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'. Scripts reach the supervisor's release format as '@tinnox/player-supervisor/update/<module>' (release, keyset, tree-check, state-level, release-config), for the release builder.",
+        "Apps are not libraries. Move the shared code into a package under packages/ and import that; tests reach an app only through the entries IMPORT_LAYERS opens to them: the API's harness as '@tinnox/api/test-support', the portal's route table as '@tinnox/portal/routes-manifest', the player's information screens as '@tinnox/player-web/screens' and its zone layout as '@tinnox/player-web/layout-boxes'. Scripts reach the supervisor's release format as '@tinnox/player-supervisor/update/<module>' (release, keyset, tree-check, state-level, release-config, image-features), for the release builder.",
     },
     {
       // An app's files are the previous entry's to report.

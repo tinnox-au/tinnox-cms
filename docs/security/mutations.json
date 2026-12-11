@@ -2977,8 +2977,8 @@
           "title": "[B19.2] the decide step"
         }
       ],
-      "failedOn": "2026-12-05",
-      "digest": "aca80ec2ed1c12fc04f0ac5cc11e51c2f5c226362381c6566d2ec8196d961b2f"
+      "failedOn": "2026-12-11",
+      "digest": "d3619738411aae0955b9333872c8b1f1247d06804d555eeeb2bc109a20eb5dc9"
     },
     {
       "id": "launcher-request-floor-and-bad-ignored",
@@ -3222,8 +3222,8 @@
           "title": "[B17] the rollback alert of a player update (UPD-03)"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "de118d749d0648083b702b97a22ddb30c190e0c9d8639d26769dccece35a5506"
+      "failedOn": "2026-12-11",
+      "digest": "0324b0ba15554c33352d26080804616f0f875cc991607611b2ffe7b026d26283"
     },
     {
       "id": "update-alert-without-hour",
@@ -3241,8 +3241,8 @@
           "title": "[B17] the rollback alert of a player update (UPD-03)"
         }
       ],
-      "failedOn": "2026-12-06",
-      "digest": "3c706cb3c21625f584faf2593424c7dc5f87ff1a63c91f11ea742a1af3727d1a"
+      "failedOn": "2026-12-11",
+      "digest": "996698de83d8257a9e88d97c8b1a72a730b020b27c943bea99ecd8effee643f1"
     },
     {
       "id": "channel-keyset-lowered",

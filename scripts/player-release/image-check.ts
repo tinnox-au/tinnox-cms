@@ -1,23 +1,30 @@
-// The device image's check of its trust files and its factory release
-// (infra/player-image/README.md section 19; docs/linux-player-update-design.md, sections 2 and
-// 3.3), with the device's own readers: readRoots, chooseKeySet and checkFactoryTree. `image-check`
-// of the release tool bundles it into one file, and the image build runs that on the image's own
-// Node, in the image's root, as its build guard:
+// The device image's check of its trust files, its list of image features and its factory release
+// (infra/player-image/README.md section 19; docs/linux-player-update-design.md, sections 2, 3.3
+// and 17), with the device's own readers: readRoots, chooseKeySet, parseImageFeaturesFile,
+// checkFactoryTree and readReleaseNeeds. `image-check` of the release tool bundles it into one
+// file, and the image build runs that on the image's own Node, in the image's root, as its build
+// guard:
 //
 //   node image-check.mjs <trust dir> <factory dir> <product> <environment> <field|test> <y|n> [<node>]
 //
 // The sixth argument is the build switch tinnox.trust_development_root. The seventh, the image's
 // Node version, is for a run on another machine (build.sh, before and after the image build, on
 // the build host's Node): the factory release's `requires.node` is judged against it instead of the
-// running Node. The build guard runs it without, on the image's own Node. It prints what it found,
+// running Node. The build guard runs it without, on the image's own Node. The image's list of
+// features is found as the device finds it, the file `image-features` beside the trust directory
+// (/opt/tinnox/image-features in the image), so it takes no argument. It prints what it found,
 // one line each, then `image-check: ok`. It exits 1 with one line that says what is wrong when the
 // roots do not read; when a field image's roots hold a development root and the switch is not y
 // (RES-110: a test image may, and a pilot's field image with the switch); when the switch is y and
 // the roots hold no development root; when the image's key set does not count under them, or names
 // no active release key for this product and environment above the factory release's sequence
-// (the device could never install an update); and when the factory release is damaged, is for
-// another product or environment, is signed, or needs a Node or a launcher the image does not
-// have. It changes nothing.
+// (the device could never install an update); when the image's list of features is missing, is
+// not in the form the device reads, or holds a name the release tool does not know (features.ts);
+// and when the factory release is damaged, is for another product or environment, is signed,
+// needs a Node or a launcher the image does not have, or needs an image feature the list lacks
+// or names its needs in a form the device cannot read. A device starts its factory release
+// whatever that says of its needs (section 2: only an update is skipped), so this is the one stop.
+// It changes nothing.
 import process from 'node:process';
 import { join } from 'node:path';
 import {
@@ -29,12 +36,23 @@ import {
   rootsIncludeDevelopment,
 } from '@tinnox/player-supervisor/update/keyset';
 import {
+  IMAGE_FEATURES_FILE,
+  IMAGE_FEATURES_FILE_MAX_BYTES,
+  imageFeaturesPath,
+  missingImageFeature,
+  parseImageFeaturesFile,
+  readReleaseNeeds,
+} from '@tinnox/player-supervisor/update/image-features';
+import {
   KEYSET_KIND,
   maxSignedFileBytes,
   readBoundedFile,
+  RELEASE_FILE,
+  RELEASE_KIND,
   requirementsMet,
 } from '@tinnox/player-supervisor/update/release';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
+import { isKnownImageFeature, unknownFeature } from './features.ts';
 
 export const IMAGE_CHECK_USAGE =
   'usage: image-check <trust dir> <factory dir> <product> <environment> <field|test> <trust_development_root: y|n> [<image node version>]';
@@ -47,6 +65,7 @@ export interface ImageCheck {
 
 /** The image under check: where its files are, and what it was built as. */
 export interface ImageUnderCheck {
+  /** The image's list of features is the file `image-features` beside this directory. */
   readonly trustDir: string;
   readonly factoryDir: string;
   readonly product: string;
@@ -100,6 +119,28 @@ export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
   }
   const { keySet } = chosen;
 
+  // What the image says it has (section 17.4), read as the device reads it. A device takes a
+  // missing or unusable file as none and infers; an image built from here on is refused instead,
+  // and so is a name nobody knows, which no release could ever need.
+  const featuresFile = await readBoundedFile(
+    imageFeaturesPath(trustDir),
+    IMAGE_FEATURES_FILE_MAX_BYTES,
+  );
+  if (!featuresFile.ok) {
+    return refuse(
+      `${IMAGE_FEATURES_FILE}, beside the trust directory, cannot be read (${featuresFile.reason})`,
+    );
+  }
+  const features = parseImageFeaturesFile(featuresFile.bytes);
+  if (!features.ok) {
+    return refuse(
+      `${IMAGE_FEATURES_FILE} is not a list the device reads (${features.reason}): one feature name a line, each line ended by a line feed, sorted by byte value, none twice`,
+    );
+  }
+  const unknown = features.names.find((name) => !isKnownImageFeature(name));
+  if (unknown !== undefined) return refuse(`${IMAGE_FEATURES_FILE}: ${unknownFeature(unknown)}`);
+  lines.push(`image features: ${features.names.length === 0 ? 'none' : features.names.join(', ')}`);
+
   const factory = await checkFactoryTree(factoryDir);
   if (!factory.ok)
     return refuse(`the factory release fails the device's check (${factory.reason})`);
@@ -117,6 +158,30 @@ export async function checkImage(image: ImageUnderCheck): Promise<ImageCheck> {
   if (!requirementsMet(manifest.requires, nodeVersion)) {
     return refuse(
       `the factory release needs Node ${manifest.requires.node} and launcher protocol ${manifest.requires.launcher}; this is Node ${nodeVersion}`,
+    );
+  }
+  // The tree check gives the frozen manifest, which has dropped the needs: they are read from
+  // release.json again, held to the manifest hash that check just passed (section 17.5).
+  const releaseFile = await readBoundedFile(
+    join(factoryDir, RELEASE_FILE),
+    maxSignedFileBytes(RELEASE_KIND),
+  );
+  if (!releaseFile.ok) {
+    return refuse(`the factory release's ${RELEASE_FILE} cannot be read (${releaseFile.reason})`);
+  }
+  const needs = readReleaseNeeds(releaseFile.bytes, factory.manifestHash);
+  if (needs.kind === 'unverified') {
+    return refuse(`the factory release's ${RELEASE_FILE} changed while it was checked`);
+  }
+  if (needs.kind === 'invalid') {
+    return refuse(
+      'the factory release names the image features it needs in a form the device cannot read',
+    );
+  }
+  const missing = missingImageFeature(needs.names, features.names);
+  if (missing !== null) {
+    return refuse(
+      `the factory release needs the image feature ${missing}, which ${IMAGE_FEATURES_FILE} does not list: a device would start a release its image cannot run`,
     );
   }
 

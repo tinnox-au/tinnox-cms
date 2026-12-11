@@ -1,7 +1,7 @@
 // The download (download.ts) against the fake host: the key set, release.json and its check, the
 // decide step, the files with `Range`, the bounds and the retries (design 5.1, 5.2 and 10, the
 // first cases of UPD-03). Time is a virtual clock: no test waits minutes.
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { access, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -19,6 +19,7 @@ import {
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
 import { realFileOps } from './fs-ops.ts';
 import { deadlineFor, STALL_MS } from './http.ts';
+import type { ImageFeatures } from './image-features.ts';
 import { KEYSET_FILE, verifyKeySet } from './keyset.ts';
 import {
   keySetBody,
@@ -28,8 +29,9 @@ import {
   signKeySet,
   TEST_ENVIRONMENT,
   TEST_PRODUCT,
+  writeReleaseTree,
 } from './release.test-support.ts';
-import { readManifest } from './release.ts';
+import { readManifest, RELEASE_FILE } from './release.ts';
 import { writeMarks, writeSelection } from './selection-files.ts';
 import { EMPTY_MARKS, EMPTY_SELECTION, type ReleaseKey } from './selection.ts';
 import {
@@ -1117,6 +1119,7 @@ describe('[B19.2] the decide step', () => {
   };
   const HASH = 'c'.repeat(64);
   const key: ReleaseKey = { sequence: 13, manifestHash: HASH };
+  const needs = (...names: string[]) => ({ kind: 'needs', names }) as const;
   const running = { key: { sequence: 12, manifestHash: 'd'.repeat(64) }, state: RUNNING_STATE };
   const base = { selection: EMPTY_SELECTION, marks: EMPTY_MARKS, running, keySetFloor: 0 };
 
@@ -1220,8 +1223,663 @@ describe('[B19.2] the decide step', () => {
       { selection: { ...EMPTY_SELECTION, current: key, level: 3 } },
       { kind: 'refused', reason: 'state_incompatible' },
     ],
+    // The image's features (design 17.5): an ordinary install only.
+    [
+      'installs a release whose every need the image has',
+      {},
+      { needs: needs('fetcher-1'), imageFeatures: ['display-mode-1', 'fetcher-1'] },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'installs a release with an empty list of needs on an image with no feature',
+      {},
+      { needs: needs(), imageFeatures: [] },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'skips a release that needs a feature the image lacks, and names it',
+      {},
+      { needs: needs('fetcher-1'), imageFeatures: ['display-mode-1'] },
+      { kind: 'refused', reason: 'image_feature', feature: 'fetcher-1' },
+    ],
+    [
+      'skips for a need when it is told of no feature at all',
+      {},
+      { needs: needs('fetcher-1') },
+      { kind: 'refused', reason: 'image_feature', feature: 'fetcher-1' },
+    ],
+    [
+      "names the first missing need in the release's order",
+      {},
+      { needs: needs('fetcher-1', 'zoom-2', 'display-mode-1'), imageFeatures: ['fetcher-1'] },
+      { kind: 'refused', reason: 'image_feature', feature: 'zoom-2' },
+    ],
+    [
+      'skips a release whose list of needs is malformed, whatever the image has',
+      {},
+      { needs: { kind: 'invalid' }, imageFeatures: ['fetcher-1'] },
+      { kind: 'refused', reason: 'image_features_invalid' },
+    ],
+    [
+      'skips for the feature before it looks at the state levels',
+      { state: { reads: [1, 2], writes: 2 } },
+      { needs: needs('fetcher-1') },
+      { kind: 'refused', reason: 'image_feature', feature: 'fetcher-1' },
+    ],
+    [
+      'skips for a malformed list before it looks at the recorded level',
+      {},
+      { needs: { kind: 'invalid' }, selection: { ...EMPTY_SELECTION, level: 2 } },
+      { kind: 'refused', reason: 'image_features_invalid' },
+    ],
+    [
+      'refuses a bad release as bad, not as a skip',
+      {},
+      {
+        needs: needs('fetcher-1'),
+        marks: { ...EMPTY_MARKS, bad: [{ sequence: 13, manifestHash: 'e'.repeat(64) }] },
+      },
+      { kind: 'refused', reason: 'bad' },
+    ],
+    [
+      'refuses a release below the floor as that, not as a skip',
+      {},
+      { needs: { kind: 'invalid' }, keySetFloor: 14 },
+      { kind: 'refused', reason: 'below_floor' },
+    ],
+    [
+      'never skips the repair target: a missing feature',
+      {},
+      {
+        needs: needs('fetcher-1'),
+        selection: { ...EMPTY_SELECTION, current: key, currentDamaged: true },
+      },
+      { kind: 'install', repair: true },
+    ],
+    [
+      'never skips the repair target: a malformed list',
+      {},
+      { needs: { kind: 'invalid' }, selection: { ...EMPTY_SELECTION, demoted: key } },
+      { kind: 'install', repair: true },
+    ],
+    [
+      'never skips a confirmed release in repair mode',
+      {},
+      {
+        needs: needs('fetcher-1'),
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+        repairMode: true,
+      },
+      { kind: 'install', repair: true },
+    ],
+    // Repair mode never judges the features: what makes a release a repair there is read from
+    // the disk a second time, and a read that comes back empty must not make a skip of it.
+    [
+      'never skips in repair mode, a release it does not find confirmed either: a missing feature',
+      {},
+      { needs: needs('fetcher-1'), repairMode: true },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'never skips in repair mode: a malformed list, and nothing recorded could be read',
+      {},
+      { needs: { kind: 'invalid' }, selection: null, marks: null, repairMode: true },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'skips the same release outside repair mode: a missing feature',
+      {},
+      { needs: needs('fetcher-1'), repairMode: false },
+      { kind: 'refused', reason: 'image_feature', feature: 'fetcher-1' },
+    ],
+    [
+      'skips the same release outside repair mode: a malformed list, and nothing recorded',
+      {},
+      { needs: { kind: 'invalid' }, selection: null, marks: null },
+      { kind: 'refused', reason: 'image_features_invalid' },
+    ],
+    [
+      'still refuses in repair mode a release the running one cannot follow',
+      { state: { reads: [1, 2], writes: 2 } },
+      { needs: needs('fetcher-1'), repairMode: true },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    // A release confirmed before ran on this device's image: a channel moved back to it.
+    [
+      'never skips a confirmed release outside repair mode: a trial, as before',
+      {},
+      {
+        needs: needs('fetcher-1'),
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+      },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'never skips a confirmed release outside repair mode: a malformed list',
+      {},
+      {
+        needs: { kind: 'invalid' },
+        imageFeatures: ['fetcher-1'],
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+      },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'skips a release when only its neighbours were confirmed: its sequence, or its hash, alone',
+      {},
+      {
+        needs: needs('fetcher-1'),
+        marks: {
+          ...EMPTY_MARKS,
+          confirmed: [
+            { release: { sequence: 13, manifestHash: 'e'.repeat(64) }, minSequence: 1 },
+            { release: { sequence: 11, manifestHash: HASH }, minSequence: 1 },
+          ],
+        },
+      },
+      { kind: 'refused', reason: 'image_feature', feature: 'fetcher-1' },
+    ],
+    [
+      'still judges a confirmed release against the running one, whatever it needs',
+      { state: { reads: [1, 2], writes: 2 } },
+      {
+        needs: needs('fetcher-1'),
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+      },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
   ] as const)('%s', (_name, manifest, facts, expected) => {
     expect(decideDownload(manifestOf(manifest), HASH, { ...base, ...facts })).toEqual(expected);
+  });
+});
+
+describe('[CMS-82] a release that needs an image feature (design 17.5)', () => {
+  /** An image whose file lists `names`. */
+  const imageWith = (...names: string[]): ImageFeatures => ({ names, source: 'file', fault: null });
+  /** Release 13 again, with a list of needs in its signed manifest. */
+  const needing = (imageFeatures: unknown) =>
+    signedRelease(device.trust, 13, nextFiles(), { imageFeatures });
+  const exists = (path: string) =>
+    access(path).then(
+      () => true,
+      () => false,
+    );
+  /** Nothing of `release` is on the disk, under its final name or as a download. */
+  async function expectNothingStaged(release: TestRelease): Promise<void> {
+    expect(await exists(join(device.paths.releasesDir, release.id))).toBe(false);
+    expect(await exists(downloadDirOf(device.paths, release.key.manifestHash))).toBe(false);
+    expect(await readdir(device.paths.releasesDir)).toEqual([device.old.id]);
+  }
+  /** Stages `release` with a downloader whose image has all it needs, and ends that run. */
+  async function stagedBefore(release: TestRelease, image: ImageFeatures): Promise<void> {
+    await host.publishRelease(release);
+    host.offer(release.key);
+    const first = downloader(new VirtualClock(), { imageFeatures: image });
+    await first.check();
+    await first.settled();
+    expect(first.waiting()?.key).toEqual(release.key);
+    await first.stop();
+    await expectInstalled(release);
+    events = [];
+  }
+  /**
+   * Puts `release` under its final name as a supervisor older than the skip left it: that one
+   * staged every release, also one this downloader would skip for a malformed list.
+   */
+  async function stagedByOlder(release: TestRelease): Promise<void> {
+    const files: Record<string, Buffer> = {};
+    for (const file of release.release.manifest.files) {
+      files[file.path] = release.bytesBySha.get(file.sha256) ?? Buffer.alloc(0);
+    }
+    await writeReleaseTree(device.paths.releasesDir, {
+      signers: [],
+      files,
+      releaseFile: release.release.bytes,
+      name: release.id,
+    });
+    await expectInstalled(release);
+    host.offer(release.key);
+  }
+  const NOWHERE = 'http://127.0.0.1:9/nowhere';
+
+  it('a fresh release is skipped: only release.json asked for, nothing staged, nothing waiting', async () => {
+    const release = needing(['fetcher-1', 'display-mode-1']);
+    await host.publishRelease(release);
+    host.offer(release.key);
+    const reports: AttemptReport[] = [];
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      imageFeatures: imageWith('fetcher-1'),
+      onOutcome: (report) => reports.push(report),
+    });
+    await d.check();
+    await d.settled();
+    expect(d.status()).toEqual({
+      phase: 'refused',
+      target: release.key,
+      retryAt: null,
+      last: { result: 'refused', sequence: 13, reason: 'image_feature' },
+    });
+    expect(d.waiting()).toBeNull();
+    expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(release)]);
+    await expectNothingStaged(release);
+    expect(reports).toEqual([
+      {
+        outcome: {
+          kind: 'refused',
+          target: release.key,
+          reason: 'image_feature',
+          feature: 'display-mode-1',
+          source: 'file',
+        },
+        failures: 0,
+        hashFailures: 0,
+        retryInMs: null,
+      },
+    ]);
+    expect(named('update_refused')).toEqual([
+      {
+        event: 'update_refused',
+        fields: {
+          sequence: 13,
+          reason: 'image_feature',
+          feature: 'display-mode-1',
+          source: 'file',
+        },
+      },
+    ]);
+    // Once per pointer: the next checks of this run ask the host nothing and log nothing.
+    await d.check();
+    await d.settled();
+    await d.check();
+    await d.settled();
+    expect(host.fileRequests()).toHaveLength(1);
+    expect(named('update_refused')).toHaveLength(1);
+    expect(named('update_failed')).toEqual([]);
+    expect(phase(d)).toBe('refused');
+  });
+
+  it('a downloader told of no feature skips whatever needs one, and says the list was inferred', async () => {
+    const release = needing(['fetcher-1']);
+    await host.publishRelease(release);
+    host.offer(release.key);
+    const d = downloader(new VirtualClock({ holdSleeps: true }));
+    await d.check();
+    await d.settled();
+    expect(d.status().last).toEqual({ result: 'refused', sequence: 13, reason: 'image_feature' });
+    expect(named('update_refused')[0]?.fields).toEqual({
+      sequence: 13,
+      reason: 'image_feature',
+      feature: 'fetcher-1',
+      source: 'inferred',
+    });
+    await expectNothingStaged(release);
+  });
+
+  it('a name the supervisor has never heard of is a name the image lacks', async () => {
+    const release = needing(['hologram-7']);
+    await host.publishRelease(release);
+    host.offer(release.key);
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      imageFeatures: { names: ['fetcher-1'], source: 'inferred', fault: null },
+    });
+    await d.check();
+    await d.settled();
+    expect(named('update_refused')[0]?.fields).toEqual({
+      sequence: 13,
+      reason: 'image_feature',
+      feature: 'hologram-7',
+      source: 'inferred',
+    });
+    expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(release)]);
+  });
+
+  it('a malformed list is skipped with its own reason and no name', async () => {
+    const release = needing(['fetcher-1', 'Fetcher 2']);
+    await host.publishRelease(release);
+    host.offer(release.key);
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      imageFeatures: imageWith('fetcher-1'),
+    });
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({
+      phase: 'refused',
+      last: { result: 'refused', sequence: 13, reason: 'image_features_invalid' },
+    });
+    expect(named('update_refused')).toEqual([
+      { event: 'update_refused', fields: { sequence: 13, reason: 'image_features_invalid' } },
+    ]);
+    expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(release)]);
+    await expectNothingStaged(release);
+  });
+
+  it('a release whose needs the image has is staged as any other', async () => {
+    const release = needing(['display-mode-1', 'fetcher-1']);
+    await host.publishRelease(release);
+    host.offer(release.key);
+    const d = downloader(new VirtualClock(), {
+      imageFeatures: imageWith('chromium-unthrottled-1', 'display-mode-1', 'fetcher-1'),
+    });
+    await d.check();
+    await d.settled();
+    expect(d.waiting()).toMatchObject({ key: release.key, repair: false });
+    await expectInstalled(release);
+    expect(named('update_refused')).toEqual([]);
+  });
+
+  it('a release already staged is skipped too: the host not asked, the release left on the disk', async () => {
+    const release = needing(['display-mode-1']);
+    await stagedBefore(release, imageWith('display-mode-1'));
+    const requests = host.fileRequests().length;
+    // A later run on an image that lacks the feature, with a file host that answers nothing.
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      fileBase: NOWHERE,
+      imageFeatures: imageWith('fetcher-1'),
+    });
+    await d.check();
+    await d.settled();
+    expect(d.status()).toMatchObject({
+      phase: 'refused',
+      last: { result: 'refused', sequence: 13, reason: 'image_feature' },
+    });
+    expect(d.waiting()).toBeNull();
+    expect(named('update_refused')).toEqual([
+      {
+        event: 'update_refused',
+        fields: {
+          sequence: 13,
+          reason: 'image_feature',
+          feature: 'display-mode-1',
+          source: 'file',
+        },
+      },
+    ]);
+    expect(named('update_staged')).toEqual([]);
+    expect(host.fileRequests()).toHaveLength(requests);
+    // It stays: the ordinary clean-up removes it once it is no longer the target.
+    await expectInstalled(release);
+    await d.check();
+    await d.settled();
+    expect(named('update_refused')).toHaveLength(1);
+  });
+
+  it('a staged release with a malformed list is skipped from its own release.json', async () => {
+    const release = needing({ fetcher: 1 });
+    await stagedByOlder(release);
+    const d = downloader(new VirtualClock({ holdSleeps: true }), { fileBase: NOWHERE });
+    await d.check();
+    await d.settled();
+    expect(d.status().last).toEqual({
+      result: 'refused',
+      sequence: 13,
+      reason: 'image_features_invalid',
+    });
+    expect(d.waiting()).toBeNull();
+  });
+
+  it('a staged release whose needs the image has waits as before', async () => {
+    const release = needing(['fetcher-1']);
+    await stagedBefore(release, imageWith('fetcher-1'));
+    const d = downloader(new VirtualClock({ holdSleeps: true }), {
+      fileBase: NOWHERE,
+      imageFeatures: imageWith('fetcher-1'),
+    });
+    await d.check();
+    await d.settled();
+    expect(d.waiting()).toEqual({
+      key: release.key,
+      dir: join(device.paths.releasesDir, release.id),
+      repair: false,
+    });
+    expect(named('update_staged').at(-1)?.fields).toMatchObject({ already: true });
+  });
+
+  describe('a repair is never skipped', () => {
+    const asRepairTarget = (release: TestRelease) =>
+      writeSelection(device.updateDir, {
+        ...device.initialSelection,
+        current: release.key,
+        currentDamaged: true,
+        previous: device.old.key,
+      });
+
+    it('the damaged current release is fetched again on an image that lacks what it needs', async () => {
+      const release = needing(['display-mode-1']);
+      await asRepairTarget(release);
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: true });
+      await expectInstalled(release);
+      expect(named('update_refused')).toEqual([]);
+    });
+
+    it('with a malformed list too, and when it is already under its final name', async () => {
+      const release = needing('everything');
+      await stagedByOlder(release);
+      await asRepairTarget(release);
+      const d = downloader(new VirtualClock({ holdSleeps: true }), { fileBase: NOWHERE });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: true });
+      expect(named('update_staged').at(-1)?.fields).toEqual({
+        sequence: 13,
+        already: true,
+        repair: true,
+      });
+    });
+
+    it('in repair mode a release confirmed before is fetched, whatever it needs', async () => {
+      const release = needing(['display-mode-1']);
+      await writeMarks(device.updateDir, {
+        ...device.initialMarks,
+        confirmed: [...device.initialMarks.confirmed, { release: release.key, minSequence: 9 }],
+      });
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { repairMode: true, imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: true });
+      await expectInstalled(release);
+    });
+
+    it('in repair mode a release the marks no longer name is fetched too, and the same one is a skip outside it', async () => {
+      // What repair.ts read as confirmed may not be read again (a card that fails): no skip.
+      const release = needing(['display-mode-1']);
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { repairMode: true, imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: false });
+      await expectInstalled(release);
+      expect(named('update_refused')).toEqual([]);
+    });
+  });
+
+  describe('a release confirmed before is never skipped', () => {
+    const confirmedBefore = (release: TestRelease) =>
+      writeMarks(device.updateDir, {
+        ...device.initialMarks,
+        confirmed: [...device.initialMarks.confirmed, { release: release.key, minSequence: 9 }],
+      });
+
+    it('outside repair mode it is fetched and waits as a trial, whatever it needs', async () => {
+      const release = needing(['display-mode-1']);
+      await confirmedBefore(release);
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: false });
+      await expectInstalled(release);
+      expect(named('update_refused')).toEqual([]);
+    });
+
+    it('with a malformed list too', async () => {
+      const release = needing('everything');
+      await confirmedBefore(release);
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { imageFeatures: imageWith('fetcher-1') });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: false });
+      expect(named('update_refused')).toEqual([]);
+    });
+
+    it('the same release, confirmed by no mark, is skipped', async () => {
+      // The other half: a release of the same sequence was confirmed, with another hash.
+      const release = needing(['display-mode-1']);
+      await confirmedBefore({
+        ...release,
+        key: { sequence: release.key.sequence, manifestHash: 'e'.repeat(64) },
+      });
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock({ holdSleeps: true }), { imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.status().last).toEqual({ result: 'refused', sequence: 13, reason: 'image_feature' });
+      expect(d.waiting()).toBeNull();
+      expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(release)]);
+    });
+  });
+
+  describe('a staged release.json that cannot be read again', () => {
+    /** The disk, but the second read of a staged release.json (the needs') fails or lies. */
+    const rereadAs = (read: (path: string) => Promise<Buffer>): DownloaderDeps['fs'] => ({
+      ...realFileOps,
+      read: (path, position, length) =>
+        path.startsWith(device.paths.releasesDir) && path.endsWith(RELEASE_FILE)
+          ? read(path)
+          : realFileOps.read(path, position, length),
+    });
+    const failing = () =>
+      rereadAs(() =>
+        Promise.reject(Object.assign(new Error('input/output error'), { code: 'EIO' })),
+      );
+
+    it('is a failed attempt for an ordinary install, never a skip, and is tried again', async () => {
+      const release = needing(['display-mode-1']);
+      await stagedBefore(release, imageWith('display-mode-1'));
+      const clock = new VirtualClock({ holdSleeps: true });
+      const d = downloader(clock, { fileBase: NOWHERE, fs: failing() });
+      await d.check();
+      await d.settled();
+      expect(d.status()).toMatchObject({
+        phase: 'retrying',
+        retryAt: RETRY_FIRST_MS,
+        last: { result: 'failed', sequence: 13, reason: 'unreadable' },
+      });
+      expect(d.waiting()).toBeNull();
+      expect(named('update_failed')[0]?.fields).toEqual({
+        sequence: 13,
+        step: 'stage',
+        reason: 'unreadable',
+        retryInMs: RETRY_FIRST_MS,
+        file: null,
+      });
+      expect(named('update_refused')).toEqual([]);
+    });
+
+    it('bytes with another hash are not parsed: the same failure, not the other file’s needs', async () => {
+      // The file read back is a signed release.json of the same length and another manifest,
+      // whose one need this image has. Read without the hash, the release would be staged.
+      const release = needing(['display-mode-1']);
+      const other = needing(['display-mode-2']);
+      expect(other.release.bytes).toHaveLength(release.release.bytes.length);
+      expect(other.key.manifestHash).not.toBe(release.key.manifestHash);
+      await stagedBefore(release, imageWith('display-mode-1'));
+      const d = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        imageFeatures: imageWith('display-mode-2'),
+        fs: rereadAs(() => Promise.resolve(Buffer.from(other.release.bytes))),
+      });
+      await d.check();
+      await d.settled();
+      expect(d.status().last).toEqual({ result: 'failed', sequence: 13, reason: 'unreadable' });
+      expect(d.waiting()).toBeNull();
+      expect(named('update_refused')).toEqual([]);
+    });
+
+    it('a file that grew since it was looked at is not read as the release’s', async () => {
+      const release = needing(['display-mode-1']);
+      await stagedBefore(release, imageWith('display-mode-1'));
+      const d = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        imageFeatures: imageWith('display-mode-1'),
+        fs: rereadAs(() =>
+          Promise.resolve(Buffer.concat([Buffer.from(release.release.bytes), Buffer.from('\n')])),
+        ),
+      });
+      await d.check();
+      await d.settled();
+      expect(d.status().last).toEqual({ result: 'failed', sequence: 13, reason: 'unreadable' });
+    });
+
+    it('does not stop a repair, and does not hide another refusal', async () => {
+      const release = needing(['display-mode-1']);
+      await stagedBefore(release, imageWith('display-mode-1'));
+      await writeSelection(device.updateDir, {
+        ...device.initialSelection,
+        current: release.key,
+        currentDamaged: true,
+        previous: device.old.key,
+      });
+      const repairing = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        fs: failing(),
+      });
+      await repairing.check();
+      await repairing.settled();
+      expect(repairing.waiting()).toMatchObject({ key: release.key, repair: true });
+      await repairing.stop();
+
+      await writeSelection(device.updateDir, device.initialSelection);
+      await writeMarks(device.updateDir, { ...device.initialMarks, bad: [release.key] });
+      const refusing = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        fs: failing(),
+      });
+      await refusing.check();
+      await refusing.settled();
+      expect(refusing.status().last).toEqual({ result: 'refused', sequence: 13, reason: 'bad' });
+    });
+
+    it('does not stop a release confirmed before, nor anything in repair mode: its needs are not judged there', async () => {
+      const release = needing(['display-mode-1']);
+      await stagedBefore(release, imageWith('display-mode-1'));
+      // Repair mode, and neither the selection nor the marks name the release.
+      const repairing = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        repairMode: true,
+        fs: failing(),
+      });
+      await repairing.check();
+      await repairing.settled();
+      expect(repairing.waiting()).toMatchObject({ key: release.key, repair: false });
+      await repairing.stop();
+
+      await writeMarks(device.updateDir, {
+        ...device.initialMarks,
+        confirmed: [...device.initialMarks.confirmed, { release: release.key, minSequence: 9 }],
+      });
+      const again = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        fs: failing(),
+      });
+      await again.check();
+      await again.settled();
+      expect(again.waiting()).toMatchObject({ key: release.key, repair: false });
+      expect(named('update_failed')).toEqual([]);
+      expect(named('update_refused')).toEqual([]);
+      expect(named('update_staged').at(-1)?.fields).toMatchObject({ already: true });
+    });
   });
 });
 

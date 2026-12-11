@@ -1,5 +1,6 @@
 // The file operations (fs-ops.ts) on the real disk, and the recording layer's storage model
 // (fs-ops.test-support.ts): what a power cut keeps in each variant.
+import { execFileSync } from 'node:child_process';
 import {
   chmod,
   lstat,
@@ -84,6 +85,15 @@ describe('realFileOps', () => {
     await expect(fs.createFile(join(dir, 'link'), Buffer.from('y'), 0o600)).rejects.toThrow();
     expect(await readFile(join(dir, 'target'), 'utf8')).toBe('x');
     expect((await fs.lstat(join(dir, 'link'))).kind).toBe('other');
+  });
+
+  it('does not wait on a named pipe put where a file was: the read fails at once', async () => {
+    // No writer ever opens the pipe: a blocking open would never return, and the downloader that
+    // reads a staged release.json through here would stay busy for the rest of the run.
+    const dir = await temp();
+    const pipe = join(dir, 'release.json');
+    execFileSync('mkfifo', [pipe]);
+    await expect(fs.read(pipe, 0, 16)).rejects.toMatchObject({ code: 'ESPIPE' });
   });
 
   it('gives the free space', async () => {
