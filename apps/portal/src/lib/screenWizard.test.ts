@@ -262,7 +262,9 @@ describe('LED wall preset (CMS-87)', () => {
     expect(guidanceLine(LED_WALL_HINT, true)).toBe(
       "LED wall. The canvas is the wall's size in pixels. When it fits, the player draws it 1:1 from the top left corner of the signal. Set the sending box's start to 0,0 in its own tool, such as NovaLCT.",
     );
-    expect(guidanceLine(LED_WALL_HINT, false)).toMatch(/start is set to 0,0/);
+    expect(guidanceLine(LED_WALL_HINT, false)).toMatch(
+      /An installer sets the sending box's start to 0,0/,
+    );
   });
 });
 

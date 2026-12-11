@@ -163,7 +163,10 @@ export class ErrorLog {
       newest !== undefined &&
       newest.code === clean.code &&
       newest.assetId === clean.assetId &&
-      newest.publicationId === clean.publicationId
+      newest.publicationId === clean.publicationId &&
+      // `internal_error` covers unrelated problems (an unexpected response, an LED area that does
+      // not fit), so only the same message is a repeat.
+      (clean.code !== 'internal_error' || newest.message === clean.message)
     ) {
       this.#items[0] = clean;
       return;

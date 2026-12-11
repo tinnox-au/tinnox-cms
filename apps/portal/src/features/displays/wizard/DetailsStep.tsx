@@ -147,7 +147,8 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
   /** A new width or height. In the LED wall set-up the rectangle follows it. */
   const setSize = (size: Partial<Pick<DisplayFormValues, 'width' | 'height'>>) => {
     const rect = isLedWallLayout(values) ? RECT_PROBLEMS : [];
-    apply(withCanvasSize(values, size), 'width', 'height', 'contentRect', ...rect);
+    const sides = (['width', 'height'] as const).filter((side) => side in size);
+    apply(withCanvasSize(values, size), ...sides, 'contentRect', ...rect);
   };
 
   const setRef = (field: FocusTarget) => (element: HTMLElement | null) => {
