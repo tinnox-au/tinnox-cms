@@ -39,7 +39,6 @@ None.
 | CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
 | CMS-82 | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | proposed | - | 10 Dec |
 | CMS-83 | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | proposed | - | 10 Dec |
-| CMS-88 | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | proposed | - | 11 Dec |
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 
 ## To do
@@ -60,6 +59,7 @@ None.
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
 | CMS-86 | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | Michael 11 Dec | - | 11 Dec |
 | CMS-87 | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | Michael 11 Dec | - | 11 Dec |
+| CMS-88 | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | Michael 11 Dec | - | 11 Dec |
 
 ## In review
 
