@@ -1,8 +1,13 @@
 /**
  * Portrait and unusual LED-shaped canvases, in software only. One browser player is paired
- * with four displays in turn (the last one mounted on its side, rotation 90); between
+ * with seven displays in turn (the last one mounted on its side, rotation 90); between
  * displays it is reset locally, which is also the
  * test that a reset removes the credential and every cached file before the next pairing.
+ *
+ * Placement (CMS-87): a screen with no content rectangle is scaled to fit the window and
+ * centred. A screen with one whose rectangle fits the window is drawn at scale 1 with the
+ * canvas's top-left at the window's (0,0), so the canvas may run past the window; one whose
+ * rectangle does not fit is scaled to fit and centred like the others.
  *
  * Geometry is checked two ways, both computed here and not with the player's own code:
  * the rectangles of the real elements, and the colours of real screen pixels.
@@ -55,9 +60,24 @@ const CASES: readonly Case[] = [
   { label: 'portrait 1080x1920', canvas: { width: 1080, height: 1920 }, contentRect: null },
   { label: 'tall strip 640x1344', canvas: { width: 640, height: 1344 }, contentRect: null },
   {
-    label: 'wide panel 768x448 with a content rectangle',
+    label: 'canvas the size of the window 1000x700 with a content rectangle',
+    canvas: { width: 1000, height: 700 },
+    contentRect: { x: 100, y: 50, width: 800, height: 600 },
+  },
+  {
+    label: 'wide panel 768x448 in a larger window with a content rectangle',
     canvas: { width: 768, height: 448 },
     contentRect: { x: 64, y: 32, width: 640, height: 320 },
+  },
+  {
+    label: 'canvas 1920x1080 larger than the window with a content rectangle that fits',
+    canvas: { width: 1920, height: 1080 },
+    contentRect: { x: 40, y: 40, width: 880, height: 560 },
+  },
+  {
+    label: 'canvas 1280x800 with a content rectangle that does not fit the window',
+    canvas: { width: 1280, height: 800 },
+    contentRect: { x: 200, y: 100, width: 960, height: 640 },
   },
 ];
 
@@ -78,15 +98,23 @@ function tricolour(): Buffer {
 }
 
 function expectedGeometry(testCase: Case, fit: 'contain' | 'cover') {
-  const { canvas } = testCase;
-  const scale = Math.min(VIEWPORT.width / canvas.width, VIEWPORT.height / canvas.height);
+  const { canvas, contentRect } = testCase;
+  // A content rectangle that fits the window: scale 1 from the window's top-left. Otherwise,
+  // and with no rectangle, scaled to fit and centred.
+  const oneToOne =
+    contentRect !== null &&
+    contentRect.x + contentRect.width <= VIEWPORT.width &&
+    contentRect.y + contentRect.height <= VIEWPORT.height;
+  const scale = oneToOne
+    ? 1
+    : Math.min(VIEWPORT.width / canvas.width, VIEWPORT.height / canvas.height);
   const canvasBox: Rect = {
-    x: (VIEWPORT.width - canvas.width * scale) / 2,
-    y: (VIEWPORT.height - canvas.height * scale) / 2,
+    x: oneToOne ? 0 : (VIEWPORT.width - canvas.width * scale) / 2,
+    y: oneToOne ? 0 : (VIEWPORT.height - canvas.height * scale) / 2,
     width: canvas.width * scale,
     height: canvas.height * scale,
   };
-  const rect = testCase.contentRect ?? { x: 0, y: 0, ...canvas };
+  const rect = contentRect ?? { x: 0, y: 0, ...canvas };
   const contentBox: Rect = {
     x: canvasBox.x + rect.x * scale,
     y: canvasBox.y + rect.y * scale,

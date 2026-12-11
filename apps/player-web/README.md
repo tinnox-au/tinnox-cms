@@ -81,7 +81,7 @@ is not allowed in the current phase is ignored and logged to the console.
 | Phase | Screen | Heartbeat `playerState` |
 |---|---|---|
 | `unpaired` | "This screen is not paired", requesting a code | none sent |
-| `pairing` | The code, large, with a countdown | none sent |
+| `pairing` | The code, large, with a countdown; in windows of at least 480×320 also small at the window's top-left with the signal size (the window in device pixels) under it, for LED walls (CMS-86) | none sent |
 | `idle` | Display name and "Waiting for content" | `idle` |
 | `playing` | Content only | `playing` |
 | `faulted` | Display name and a notice that the content cannot be played | `error` |
@@ -384,9 +384,18 @@ What follows from that:
 
 ### Renderer
 
-The stage is the window, black. The publication canvas is scaled to fit and centred
-(`canvasToViewport` from `@tinnox/domain`); the content rectangle, when the manifest has
-one, is positioned inside it and content is clipped to it. Each item is an `<img>` or
+The stage is the window, black. The publication canvas of a screen with no content rectangle
+is scaled to fit and centred (`canvasToViewport` from `@tinnox/domain`). A screen with a
+content rectangle is an LED wall behind a sending box that crops a fixed region of the signal
+(CMS-87, DEC-46 B): when the rectangle fits the window, the canvas is drawn at scale 1 with the
+top-left of its turned footprint at the window's 0,0, so the wall shows the same pixels on any
+output mode at least as large as the area (`turnedRect` gives the box's start coordinate; a
+whole-canvas rectangle starts at 0,0 at every rotation). When the rectangle does not fit, the
+canvas is fitted like any other and the player adds "LED area does not fit" to its errors list
+(`core/led-fit.ts`; code `internal_error`, said again every 30 minutes while it lasts). The
+emergency layer follows the same placement. The content rectangle is positioned inside the
+canvas and content is clipped to it. Sizes are CSS pixels: scale 1 is one signal pixel only at
+a device pixel ratio of 1, as the bench measured on the Pi 5 (MC-06, MC-07); nothing pins it. Each item is an `<img>` or
 `<video>` filling the content rectangle with `object-fit: contain` or `cover`.
 
 Two layers give a cut with no black frame: the next item is built hidden on top, shown
@@ -754,7 +763,8 @@ layer swap, object URL release), the decode probes, `CacheAssetStore`, the Web L
 BroadcastChannel guard, the service worker's event wiring (its deadline and navigation helpers
 have unit tests in `sw/`), and `app.ts` (wiring, reset, revocation
 cleanup). These belong to the Playwright end-to-end tests in `tests/`. Stable hooks for
-them: `html[data-player-phase]`, and `data-testid` values `pairing-code`,
+them: `html[data-player-phase]`, and `data-testid` values `pairing-code`, `pairing-corner`,
+`pairing-corner-code`, `pairing-signal-size`,
 `slate-display-name`, `slate-detail`, `canvas`, `content`, `active-layer` (with `data-kind` and, for an app, `data-app-type`),
 `revoked-title`, `reset-player`, `diagnostics`, `diagnostics-reset`.
 

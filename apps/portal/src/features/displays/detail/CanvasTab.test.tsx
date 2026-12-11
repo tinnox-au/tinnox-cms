@@ -148,4 +148,41 @@ describe('CanvasTab: as an Editor', () => {
     await expect.element(screen.getByText('Unsaved changes')).not.toBeInTheDocument();
     await expect.element(width).toHaveValue('1920');
   });
+
+  // CMS-87: the LED wall preset keeps the typed size and covers it with the content rectangle,
+  // which then follows the canvas size; the help text is shown while the set-up is in use.
+  it('sets up an LED wall from the typed size and keeps the rectangle on the whole canvas', async () => {
+    const onChanged = vi.fn();
+    const refresh = vi.fn();
+    const screen = await renderEditor(onChanged, refresh);
+    const led = screen.getByTestId('screen-detail-canvas-preset-led-wall');
+    await expect.element(led).toHaveAttribute('aria-pressed', 'false');
+    await expect
+      .element(screen.getByText(/The canvas is the wall's size in pixels/))
+      .not.toBeInTheDocument();
+
+    await screen.getByTestId('screen-detail-canvas-width').fill('2880');
+    await led.click();
+
+    await expect.element(led).toHaveAttribute('aria-pressed', 'true');
+    await expect.element(screen.getByTestId('screen-detail-canvas-use-rect')).toBeChecked();
+    await expect.element(screen.getByTestId('screen-detail-canvas-rectX')).toHaveValue('0');
+    await expect.element(screen.getByTestId('screen-detail-canvas-rectY')).toHaveValue('0');
+    await expect.element(screen.getByTestId('screen-detail-canvas-rectWidth')).toHaveValue('2880');
+    await expect.element(screen.getByTestId('screen-detail-canvas-rectHeight')).toHaveValue('1080');
+    await expect
+      .element(screen.getByText(/Set the sending box's start to 0,0 in its own tool/))
+      .toBeVisible();
+
+    await screen.getByTestId('screen-detail-canvas-height').fill('960');
+    await expect.element(screen.getByTestId('screen-detail-canvas-rectHeight')).toHaveValue('960');
+    await expect.element(led).toHaveAttribute('aria-pressed', 'true');
+
+    // A rectangle of its own ends the set-up; the canvas no longer moves it.
+    await screen.getByTestId('screen-detail-canvas-rectX').fill('10');
+    await expect.element(led).toHaveAttribute('aria-pressed', 'false');
+    await screen.getByTestId('screen-detail-canvas-height').fill('1080');
+    await expect.element(screen.getByTestId('screen-detail-canvas-rectHeight')).toHaveValue('960');
+    expect(patchDisplay).not.toHaveBeenCalled();
+  });
 });

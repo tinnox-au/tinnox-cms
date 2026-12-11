@@ -7,10 +7,11 @@
 import type { Role } from '@tinnox/contracts';
 
 /**
- * Every route of the operator API, as registered (`:id` is a UUID): the 51 of portal v2, the
- * 8 people routes of stage C (CMS-13), the 3 alert address routes (CMS-15), the screen
- * delete (CMS-41), the 4 emergency message routes (CMS-14) and the 2 playback report routes
- * (CMS-16; every role reads them). session-csrf.test.ts fails when the application serves an operator route
+ * Every route of the operator API, as registered (`:id` is a UUID, `:n` a page number): the 51
+ * of portal v2, the 8 people routes of stage C (CMS-13), the 3 alert address routes (CMS-15),
+ * the screen delete (CMS-41), the 4 emergency message routes (CMS-14), the 2 playback report
+ * routes (CMS-16; every role reads them) and the 2 page routes of a document (CMS-17; every
+ * role reads them). session-csrf.test.ts fails when the application serves an operator route
  * that is not listed here, so a new route cannot skip the role checks unnoticed; it probes the
  * session, CSRF and Origin checks of every route from the application's own inventory.
  */
@@ -33,6 +34,8 @@ export const OPERATOR_ROUTE_PATTERNS: readonly (readonly [string, string])[] = [
   ['GET', '/api/media/:id/preview'],
   ['GET', '/api/media/:id/thumbnail'],
   ['GET', '/api/media/:id/usage'],
+  ['GET', '/api/media/:id/pages/:n'],
+  ['GET', '/api/media/:id/pages/:n/thumbnail'],
   ['GET', '/api/apps'],
   ['POST', '/api/apps'],
   ['GET', '/api/apps/:id'],

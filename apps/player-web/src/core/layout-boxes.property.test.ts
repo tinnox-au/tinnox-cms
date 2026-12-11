@@ -141,7 +141,7 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
     const [frame] = after;
     if (frame === undefined || before[1] === undefined) throw new Error('no views');
     // Before the fix the band was placed a third of a pixel off, turned the frame's way.
-    const layout = layoutBoxes(frame, new Map([[1, before[1]]]), { width: 1, height: 1 });
+    const layout = layoutBoxes(frame, new Map([[1, before[1]]]), { width: 1, height: 1 }, null);
     expect(layout?.boxes).toEqual(new Map());
   });
 
@@ -163,6 +163,7 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
         [1, after[1]],
       ]),
       { width: 1, height: 1 },
+      null,
     );
     expect([...(layout?.boxes.keys() ?? [])]).toEqual([0]);
   });
@@ -190,9 +191,11 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
         [1, landscape[1]],
       ]),
       stage,
+      null,
     );
     expect(mixed).toEqual({
       rotation: 0,
+      placement: { kind: 'fitted' },
       prefix: '',
       canvas: { x: 437.5, y: 0, width: 405, height: 720 },
       label: '1080x1920',
@@ -206,6 +209,7 @@ describe('layoutBoxes: counterexamples of LYX-01', () => {
         [1, portrait[1]],
       ]),
       stage,
+      null,
     );
     expect(adopted?.boxes.get(1)).toEqual({ x: 0, y: 612, width: 405, height: 108 });
   });
@@ -238,7 +242,7 @@ describe('canvasZone: what the canvas follows when a zone lets go (LYX-01)', () 
     const showing = new Map([[1, band]]);
     const next = canvasZone(0, showing.keys());
     expect(next).toBe(1);
-    const layout = layoutBoxes(band, showing, { width: 1280, height: 720 });
+    const layout = layoutBoxes(band, showing, { width: 1280, height: 720 }, null);
     expect(layout?.label).toBe('1920x1080');
     expect(layout?.boxes.get(1)).toEqual({ x: 0, y: 612, width: 1280, height: 108 });
   });
@@ -255,10 +259,12 @@ describe('layoutBoxes: counterexample of the shared-edge property', () => {
     ]);
     const [frame] = views;
     if (frame === undefined) throw new Error('no views');
-    const layout = layoutBoxes(frame, new Map(views.map((view, n) => [n, view])), {
-      width: 16_384,
-      height: 16_384,
-    });
+    const layout = layoutBoxes(
+      frame,
+      new Map(views.map((view, n) => [n, view])),
+      { width: 16_384, height: 16_384 },
+      null,
+    );
     const one = layout?.boxes.get(1);
     const two = layout?.boxes.get(2);
     if (one === undefined || two === undefined) throw new Error('no boxes');
@@ -266,11 +272,13 @@ describe('layoutBoxes: counterexample of the shared-edge property', () => {
   });
 });
 
+// These properties and the counterexamples above lay out with no display content rectangle
+// (null): the fitted path. layout-boxes.test.ts covers the placement at scale 1 (CMS-87).
 describe('layoutBoxes: properties (LYX-01)', () => {
   it('LYX-01: every box lies where its own view planned it, inside the canvas, and the canvas inside the window', () => {
     fc.assert(
       fc.property(handoverArb, ({ stage, frame, views }) => {
-        const layout = layoutBoxes(frame, views, stage);
+        const layout = layoutBoxes(frame, views, stage, null);
         expect(layout).not.toBeNull();
         if (layout === null) return;
         const { viewport } = stageTransform(layout.rotation, stage);
@@ -296,7 +304,7 @@ describe('layoutBoxes: properties (LYX-01)', () => {
   it('LYX-01: a zone gets a box exactly when its view has the canvas and rotation the frame has', () => {
     fc.assert(
       fc.property(handoverArb, ({ stage, frame, views }) => {
-        const layout = layoutBoxes(frame, views, stage);
+        const layout = layoutBoxes(frame, views, stage, null);
         if (layout === null) return;
         const expected = [...views].flatMap(([zone, view]) =>
           sameStage(view, frame) ? [zone] : [],
@@ -311,7 +319,7 @@ describe('layoutBoxes: properties (LYX-01)', () => {
       fc.property(publicationArbOf(), stageArb, ({ views }, stage) => {
         const [frame] = views;
         if (frame === undefined) return;
-        const layout = layoutBoxes(frame, new Map(views.map((view, n) => [n, view])), stage);
+        const layout = layoutBoxes(frame, new Map(views.map((view, n) => [n, view])), stage, null);
         expect(layout?.boxes.size).toBe(views.length);
         if (layout === null) return;
         const edges = views.map((view, n) => {
@@ -347,8 +355,8 @@ describe('layoutBoxes: properties (LYX-01)', () => {
         const [frame] = views;
         if (frame === undefined) return;
         const all = new Map(views.map((view, n) => [n, view]));
-        expect(layoutBoxes(frame, all, { width: 0, height: 720 })).toBeNull();
-        expect(layoutBoxes(frame, all, { width: 1280, height: 0 })).toBeNull();
+        expect(layoutBoxes(frame, all, { width: 0, height: 720 }, null)).toBeNull();
+        expect(layoutBoxes(frame, all, { width: 1280, height: 0 }, null)).toBeNull();
       }),
     );
   });

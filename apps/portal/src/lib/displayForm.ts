@@ -77,6 +77,48 @@ export function parsePixels(text: string): number | null {
   return Number(trimmed);
 }
 
+/**
+ * The LED wall set-up (CMS-87): the canvas is the wall's size in pixels and the content
+ * rectangle covers the whole canvas from 0,0. Having a rectangle makes the player draw the
+ * canvas 1:1 from the signal's top left when it fits, which is where the sending box starts
+ * its crop. Read from the values alone, so it needs no state and no field of its own: the
+ * rectangle's size is compared as typed with the canvas's, so it keeps following the canvas
+ * while either is being retyped.
+ */
+export function isLedWallLayout(values: DisplayFormValues): boolean {
+  return (
+    values.useContentRect &&
+    parsePixels(values.rectX) === 0 &&
+    parsePixels(values.rectY) === 0 &&
+    values.rectWidth.trim() === values.width.trim() &&
+    values.rectHeight.trim() === values.height.trim()
+  );
+}
+
+/** The form set up for an LED wall: the canvas as typed, the rectangle switched on over all of it. */
+export function withLedWallLayout(values: DisplayFormValues): DisplayFormValues {
+  return {
+    ...values,
+    useContentRect: true,
+    rectX: '0',
+    rectY: '0',
+    rectWidth: values.width.trim(),
+    rectHeight: values.height.trim(),
+  };
+}
+
+/**
+ * The form with a new canvas width or height. In the LED wall set-up the rectangle follows,
+ * so it stays the whole canvas; any other rectangle is left as typed.
+ */
+export function withCanvasSize(
+  values: DisplayFormValues,
+  size: Partial<Pick<DisplayFormValues, 'width' | 'height'>>,
+): DisplayFormValues {
+  const next = { ...values, ...size };
+  return isLedWallLayout(values) ? withLedWallLayout(next) : next;
+}
+
 function sideError(text: string, limits: CanvasLimits, label: string): string | null {
   const value = parsePixels(text);
   if (value === null) return `${label} must be a whole number of pixels.`;

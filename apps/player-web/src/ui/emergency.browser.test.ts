@@ -340,10 +340,12 @@ describe('EmergencyLayer (section 1.2)', () => {
     layer.setFrame(band);
     layer.show(MESSAGE);
     const box = document.querySelector('.emergency-box')!;
-    const expected = layoutBoxes(band, new Map([[0, band]]), {
-      width: innerWidth,
-      height: innerHeight,
-    })!;
+    const expected = layoutBoxes(
+      band,
+      new Map([[0, band]]),
+      { width: innerWidth, height: innerHeight },
+      band.contentRect,
+    )!;
     const rect = expected.boxes.get(0)!;
     const got = rectOf(box);
     expect(got.x).toBeCloseTo(expected.canvas.x + rect.x, 0);

@@ -342,7 +342,7 @@ function zoneBox(
     zones: [{ rect: zone, count: 1, transition: 'cut', shuffle: false }],
   };
   const views = new Map(manifestZones(manifest).map((view, index) => [index, view]));
-  const placed = layoutBoxes(manifest, views, window)?.boxes.get(0);
+  const placed = layoutBoxes(manifest, views, window, contentRect)?.boxes.get(0);
   // layoutBoxes is null only for a stage of no size; windowArb starts at 192x96.
   if (placed === undefined) throw new Error('layoutBoxes placed no zone in a window of size');
   return { width: placed.width, height: placed.height };

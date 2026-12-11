@@ -131,6 +131,54 @@ body {
   text-align: center;
 }
 
+/*
+ * The pairing page on an LED wall (CMS-86). A sending box crops a wall-sized region out of the
+ * signal, usually from its top-left, so the centred code can lie outside the wall (MC-05 in
+ * docs/hardware-test-mctrl300-round-1.md). The page is true black, because any other level lights
+ * the LEDs, and a second, small code sits at the window's top-left with the signal size (the
+ * window in device pixels) under it, so the installer can read the mode at the wall. Its sizes
+ * are fixed pixels in a fixed-pitch face: whatever the code and the window, the corner is about
+ * 170 × 60 px and fits a 192 × 96 wall at 0,0. It is drawn only in a window large enough to hold
+ * a wall and the card apart; in a smaller one the centred code is in view anyway. The card
+ * starts below the corner, so the two never overlap.
+ */
+#screen:has(> .pairing-corner) {
+  background: #000;
+}
+
+.pairing-corner {
+  display: none;
+}
+
+@media (min-width: 480px) and (min-height: 320px) {
+  #screen:has(> .pairing-corner) {
+    padding-top: max(4vmin, 68px);
+  }
+
+  .pairing-corner {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    padding: 4px;
+    background: #000;
+    font-family: ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace;
+    line-height: 1.1;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .pairing-corner .corner-code {
+    font-size: 30px;
+    font-weight: 700;
+  }
+
+  .pairing-corner .signal-size {
+    font-size: 14px;
+    color: var(--muted);
+  }
+}
+
 #screen[hidden],
 #diagnostics[hidden] {
   display: none;

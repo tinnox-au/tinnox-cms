@@ -153,6 +153,48 @@ export function canvasToViewport(
   return { scale: placement.scale, offsetX: placement.dest.x, offsetY: placement.dest.y };
 }
 
+/** The size a canvas takes up in the window once it is turned: sides swapped at 90 and 270. */
+export function turnedSize(size: Size, rotation: Rotation): Size {
+  return rotation === 90 || rotation === 270
+    ? { width: size.height, height: size.width }
+    : { width: size.width, height: size.height };
+}
+
+/**
+ * Where a rectangle of a canvas lands in the window when the canvas is drawn at scale 1 and
+ * turned inside its own footprint (`turnedSize`), with the footprint's top-left at the window's
+ * (0,0). This is the placement `stageTransform(rotation, turnedSize(canvas, rotation))` gives:
+ * a whole canvas lands at 0,0 at every rotation, and a sending box that crops the wall out of
+ * the signal starts at the returned x,y (CMS-87).
+ */
+export function turnedRect(canvas: Size, rect: Rect, rotation: Rotation): Rect {
+  switch (rotation) {
+    case 0:
+      return { x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+    case 90:
+      return {
+        x: canvas.height - rect.y - rect.height,
+        y: rect.x,
+        width: rect.height,
+        height: rect.width,
+      };
+    case 180:
+      return {
+        x: canvas.width - rect.x - rect.width,
+        y: canvas.height - rect.y - rect.height,
+        width: rect.width,
+        height: rect.height,
+      };
+    case 270:
+      return {
+        x: rect.y,
+        y: canvas.width - rect.x - rect.width,
+        width: rect.height,
+        height: rect.width,
+      };
+  }
+}
+
 /**
  * How to turn the picture for a screen mounted on its side or upside down.
  * `viewport` is the size to lay the canvas out in (width and height swapped for

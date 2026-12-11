@@ -57,9 +57,6 @@ None.
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
-| CMS-86 | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | Michael 11 Dec | - | 11 Dec |
-| CMS-87 | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | Michael 11 Dec | - | 11 Dec |
-| CMS-88 | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | Michael 11 Dec | - | 11 Dec |
 
 ## In review
 
@@ -67,6 +64,9 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
+| CMS-88 | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | Michael 11 Dec | #160 | 11 Dec |
+| CMS-86 | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | Michael 11 Dec | #161 | 11 Dec |
+| CMS-87 | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | Michael 11 Dec | #162 | 11 Dec |
 
 ## Done, last 14 days
 
@@ -195,6 +195,9 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 - 10 Dec: Step 2 self-test on test still to read after the next release.
 - 10 Dec: Step 4 (API) in PR 158, Fable review clean of Critical/High/Medium. Michael accepted its four choices: quota checked after pages are stored; API refuses a bad MEDIA_DOCUMENTS_ENABLED value;
 - 10 Dec: (step 4 cont.) RES-46 leftovers up to 2 per page + 2; page pixels trusted as far as the worker parent (DEC-43, B8). Steps 5 and 7 next.
+- 11 Dec: Step 4 merged (#158, e90439d). Next: steps 5 and 7, and the step 2 self-test on test after the next release.
+- 11 Dec: Step 5 (publish + report join) in draft PR 163; Opus review running. Next: step 7.
+- 11 Dec: Step 5 PR 163 ready: Opus review clean of Critical/High/Medium, Lows fixed. Five choices for Michael in the PR. Next: step 7.
 
 ### CMS-18
 from: CMS-3
@@ -460,12 +463,18 @@ from: CMS-74
 **Notes**
 - 8 Dec: 8 Dec, step 1 done: the 2025 kernel fix for this fault is already in the image's kernel 6.18.65 (it went into Linux 6.17), and the fault persists there (raspberrypi/linux issues 7825 and 7730). Next: the recovery.
 - 10 Dec: 10 Dec: PR 159 (ready, not merged) fixes the WPA2 lock-in (back to WPA3 after 4 to ~32 min off the network, never while connected) and adds T21, RES-125, DEC-45. Fable reviewed, all fixed. Unverified on the Pi; WPA3-only case needs the bench AP on WPA3 only.
+- 11 Dec: WPA3 return fix, T21, RES-125 and DEC-45 merged (#159, 485f966). Still to show on the Pi: forced reloads and the WPA3-only case.
+- 11 Dec: 11 Dec bench Pi, WPA3 image bc580ec: systemctl start tinnox-wifi-driver@reload from a transient unit with the backstop's sandbox works on systemd 257.13; reload 0.8 s, wlan0 rejoined SAE 17.5 s after it
+- 11 Dec: 10 Dec WPA3 boot run, 50 boots (25 power, 25 warm): 50/50 joined SAE alone, 42 within 13 s, 8 at 21-36 s after one SAE auth timeout and retry; backstop never acted. Chip firmware is 7.45.265, not 7.45.286
 
 ### CMS-77
 
 **Notes**
 - 9 Dec: T2 9 Dec: each power cut leaves an unclean journal file (8 MiB .journal~); with SystemMaxUse=64M only the last 5 boots are kept
 - 10 Dec: 10 Dec bench Pi, image bc580ec (#129), 17.9 check 8 (a) baseline 30 min on the 58.6 MB loop: 6/6 pass, card 51.2 KiB/min flushed (8 Dec 1.96 MiB/min, aim <512). journald 25.0, jbd2 24.5, supervisor 1.1, Chromium 0. Left: (b) 1min A/B, (c) line cost, (d) restarts
+- 11 Dec: 11 Dec A/B (17.9 check 8 b): SyncIntervalSec=1min gave 49.3 KiB/min over 15 min, against 51.2 for the 5min baseline over 30 min. 5min saves under 0.05 MiB/min (nothing measurable), so by README 742 it goes back to 1min in a follow-up. 6/6 pass.
+- 11 Dec: Line cost (c): 15 probe lines/min gave 1284 KiB/min, journald 1087: about 72 KiB (18 pages) per line, as the README's model said. The 512 KiB/min aim allows about 6 lines a minute; a quiet Pi logs almost none. Check 3 failed on the probe's own lines.
+- 11 Dec: Restarts (d): 10 browser restarts, each back to playing with the profile in RAM; 1196 KiB to the card per restart on average; 16/16 pass. Not done: (d)'s follow-up checks 6 and 9, and (e) a video well over 58 MB.
 
 ### CMS-78
 from: CMS-16

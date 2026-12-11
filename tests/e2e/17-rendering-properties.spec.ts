@@ -230,6 +230,34 @@ test.describe('player and app renderer: properties', () => {
       );
     });
 
+    test('screenProblems reports the pairing corner over the card, with the card not kept below it', async ({
+      page,
+    }) => {
+      // A window where styles.css draws the corner (CMS-86), and a note long enough that the
+      // card is taller than the window and starts at its top.
+      await page.setViewportSize({ width: 480, height: 320 });
+      const problems = await page.evaluate(() => {
+        const { Screens, showScreen, screenProblems } = (
+          globalThis as unknown as { Stackless: StacklessModule }
+        ).Stackless;
+        const root = document.getElementById('screen');
+        if (root === null) throw new Error('index.html has no #screen');
+        showScreen(new Screens(root), {
+          screen: 'pairing',
+          code: 'WWWWWWWW',
+          secondsLeft: 581,
+          note: 'W'.repeat(300),
+        });
+        // The player's rule that starts the card below the corner, taken away.
+        root.style.setProperty('padding-top', '0');
+        return screenProblems();
+      });
+      expect(
+        problems.some((problem) => /^the pairing corner and .+ overlap$/.test(problem)),
+        `screenProblems saw no overlap of the corner and the card: ${JSON.stringify(problems)}`,
+      ).toBe(true);
+    });
+
     test('drawApp reports text cut in a box far smaller than it, whatever the fit says', async ({
       page,
     }) => {

@@ -21,6 +21,7 @@ import {
   newPairing,
   pairPlayer,
   publishImages,
+  readyDocument,
   readyImage,
   registeredRoutes,
   replaceDocument,
@@ -49,6 +50,9 @@ describe('organisation isolation through the API', () => {
   interface World {
     displayId: string;
     mediaId: string;
+    /** A ready PDF document (CMS-17) and the row of its first page. */
+    documentId: string;
+    pageId: string;
     playlistId: string;
     publicationId: string;
     folderId: string;
@@ -89,6 +93,7 @@ describe('organisation isolation through the API', () => {
   async function world(operator: Operator, org: TestOrg): Promise<World> {
     const display = await createDisplay(operator, org, 'Isolation display');
     const media = await readyImage(t, operator);
+    const document = await readyDocument(t, operator, org, 2);
     const published = await publishImages(operator, display.id, [media.id]);
     const player = await pairPlayer(t, operator, display.id);
     const folderId = await created(
@@ -154,6 +159,8 @@ describe('organisation isolation through the API', () => {
     return {
       displayId: display.id,
       mediaId: media.id,
+      documentId: document.id,
+      pageId: document.pageIds[0] ?? '',
       playlistId: published.playlistId,
       publicationId: published.publicationId,
       folderId,
@@ -170,7 +177,8 @@ describe('organisation isolation through the API', () => {
   }
 
   beforeAll(async () => {
-    t = await startTestApp();
+    // Documents on (CMS-17), so each organisation has a document and its pages to protect.
+    t = await startTestApp({ MEDIA_DOCUMENTS_ENABLED: 'true' });
     orgA = await createOrg('Isolation A');
     orgB = await createOrg('Isolation B');
     alice = await signIn(t, orgA);
@@ -199,6 +207,7 @@ describe('organisation isolation through the API', () => {
     const paths = (ids: {
       displayId: string;
       mediaId: string;
+      documentId: string;
       playlistId: string;
       appId: string;
       scheduleId: string;
@@ -211,6 +220,9 @@ describe('organisation isolation through the API', () => {
       `/api/media/${ids.mediaId}/preview`,
       `/api/media/${ids.mediaId}/thumbnail`,
       `/api/media/${ids.mediaId}/usage`,
+      `/api/media/${ids.documentId}`,
+      `/api/media/${ids.documentId}/pages/1`,
+      `/api/media/${ids.documentId}/pages/1/thumbnail`,
       `/api/playlists/${ids.playlistId}`,
       `/api/apps/${ids.appId}`,
       `/api/schedules/${ids.scheduleId}`,
@@ -221,6 +233,7 @@ describe('organisation isolation through the API', () => {
     const missing = paths({
       displayId: unknown,
       mediaId: unknown,
+      documentId: unknown,
       playlistId: unknown,
       appId: unknown,
       scheduleId: unknown,
@@ -378,7 +391,6 @@ describe('organisation isolation through the API', () => {
       for (const path of [
         '/api/displays',
         '/api/displays/status',
-        '/api/media',
         '/api/push',
         '/api/apps',
         '/api/schedules',
@@ -391,6 +403,11 @@ describe('organisation isolation through the API', () => {
         expect((await json<{ items: unknown[] }>(path)).items, path).toHaveLength(1);
       }
       expect((await json<{ items: unknown[] }>('/api/tags')).items).toHaveLength(2);
+      // The image and the document, and none of the document's pages (CMS-17).
+      const own = operator === alice ? a : b;
+      expect(
+        (await json<{ items: { id: string }[] }>('/api/media')).items.map((item) => item.id).sort(),
+      ).toEqual([own.mediaId, own.documentId].sort());
       expect(await json('/api/emergency-messages')).toMatchObject({
         active: [{ screenCount: 1 }],
         recent: [],
@@ -399,7 +416,7 @@ describe('organisation isolation through the API', () => {
       expect(await json('/api/tags?scope=media')).toMatchObject({ items: [{ usageCount: 1 }] });
       expect(await json('/api/overview')).toMatchObject({
         displays: { total: 1, paired: 1 },
-        media: { total: 1, ready: 1 },
+        media: { total: 2, ready: 2 },
         pendingPushCount: 0,
       });
     }
@@ -894,6 +911,8 @@ describe('organisation isolation through the API', () => {
       readonly siteId: string;
       readonly displayId: string;
       readonly mediaId: string;
+      readonly documentId: string;
+      readonly pageId: string;
       readonly playlistId: string;
       readonly publicationId: string;
       readonly folderId: string;
@@ -940,6 +959,8 @@ describe('organisation isolation through the API', () => {
       siteId: orgA.siteId,
       displayId: a.displayId,
       mediaId: a.mediaId,
+      documentId: a.documentId,
+      pageId: a.pageId,
       playlistId: a.playlistId,
       publicationId: a.publicationId,
       folderId: a.folderId,
@@ -1063,9 +1084,16 @@ describe('organisation isolation through the API', () => {
 
       'GET /api/media': none(LIST),
       'POST /api/media': none('an upload carries a file and names no object'),
-      'GET /api/media/:id': probes(notFound((x) => as('GET', `/api/media/${x.mediaId}`))),
+      // A page id (CMS-17) is never a library item, in its own organisation or another's.
+      'GET /api/media/:id': probes(
+        notFound((x) => as('GET', `/api/media/${x.mediaId}`)),
+        notFound((x) => as('GET', `/api/media/${x.documentId}`)),
+        notFound((x) => as('GET', `/api/media/${x.pageId}`)),
+      ),
       'PATCH /api/media/:id': probes(
         notFound((x) => as('PATCH', `/api/media/${x.mediaId}`, { name: 'taken' })),
+        notFound((x) => as('PATCH', `/api/media/${x.documentId}`, { name: 'taken' })),
+        notFound((x) => as('PATCH', `/api/media/${x.pageId}`, { tagIds: [b.mediaTagId] })),
         notFound(
           (x) => as('PATCH', `/api/media/${b.mediaId}`, { folderId: x.folderId }),
           NOT_FOUND('The folder'),
@@ -1075,15 +1103,40 @@ describe('organisation isolation through the API', () => {
           NOT_FOUND('The tag'),
         ),
       ),
-      'DELETE /api/media/:id': probes(notFound((x) => as('DELETE', `/api/media/${x.mediaId}`))),
+      'DELETE /api/media/:id': probes(
+        notFound((x) => as('DELETE', `/api/media/${x.mediaId}`)),
+        notFound((x) => as('DELETE', `/api/media/${x.documentId}`)),
+        notFound((x) => as('DELETE', `/api/media/${x.pageId}`)),
+      ),
       'GET /api/media/:id/preview': probes(
         notFound((x) => as('GET', `/api/media/${x.mediaId}/preview`)),
+        notFound((x) => as('GET', `/api/media/${x.documentId}/preview`)),
+        notFound((x) => as('GET', `/api/media/${x.pageId}/preview`)),
       ),
       'GET /api/media/:id/thumbnail': probes(
         notFound((x) => as('GET', `/api/media/${x.mediaId}/thumbnail`)),
+        notFound((x) => as('GET', `/api/media/${x.pageId}/thumbnail`)),
       ),
       'GET /api/media/:id/usage': probes(
         notFound((x) => as('GET', `/api/media/${x.mediaId}/usage`)),
+        notFound((x) => as('GET', `/api/media/${x.documentId}/usage`)),
+        notFound((x) => as('GET', `/api/media/${x.pageId}/usage`)),
+      ),
+      // Read through the document (CMS-17 section 3.3): A's document, A's page row's own id
+      // and an id never issued answer alike.
+      'GET /api/media/:id/pages/:n': probes(
+        notFound((x) => as('GET', `/api/media/${x.documentId}/pages/1`), NOT_FOUND('The page')),
+        notFound((x) => as('GET', `/api/media/${x.pageId}/pages/1`), NOT_FOUND('The page')),
+      ),
+      'GET /api/media/:id/pages/:n/thumbnail': probes(
+        notFound(
+          (x) => as('GET', `/api/media/${x.documentId}/pages/1/thumbnail`),
+          NOT_FOUND('The page'),
+        ),
+        notFound(
+          (x) => as('GET', `/api/media/${x.pageId}/pages/1/thumbnail`),
+          NOT_FOUND('The page'),
+        ),
       ),
 
       'GET /api/apps': none(LIST),

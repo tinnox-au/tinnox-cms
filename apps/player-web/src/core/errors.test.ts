@@ -63,4 +63,27 @@ describe('errors after a successful sync cycle', () => {
     expect(log.list().map((e) => e.code)).toEqual(['decode_failed']);
     expect(log.resolveAfterSync(ACTIVE, NOW)).toBe(false);
   });
+
+  it('ErrorLog.add replaces a repeat of the newest entry, and for internal_error only the same message', () => {
+    const at = (message: string, code: PlayerErrorCode = 'internal_error'): PlayerError => ({
+      ...error(code, null, 0, null),
+      message,
+    });
+    const log = new ErrorLog();
+    log.add(at('LED area does not fit'));
+    log.add(at('unexpected response shape'));
+    log.add(at('unexpected response shape'));
+    expect(log.list().map((e) => e.message)).toEqual([
+      'unexpected response shape',
+      'LED area does not fit',
+    ]);
+    // Other codes are one problem whatever the wording: a retry loop still cannot grow the list.
+    log.add(at('first try', 'network_error'));
+    log.add(at('second try', 'network_error'));
+    expect(log.list().map((e) => e.message)).toEqual([
+      'second try',
+      'unexpected response shape',
+      'LED area does not fit',
+    ]);
+  });
 });

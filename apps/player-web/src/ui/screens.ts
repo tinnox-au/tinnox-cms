@@ -7,6 +7,18 @@ function countdown(secondsLeft: number): string {
 }
 
 /**
+ * The window's size in device pixels, as "1440 × 900": the signal the player draws into, which
+ * an LED sending box crops a wall-sized region from (CMS-86).
+ */
+export function signalSize(width: number, height: number, pixelRatio: number): string {
+  return `${String(Math.round(width * pixelRatio))} × ${String(Math.round(height * pixelRatio))}`;
+}
+
+function windowSignalSize(): string {
+  return signalSize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
+}
+
+/**
  * The information screens, each named by the method that shows it: every public method of
  * Screens but hide(). The stackless accessibility scan (tests/e2e/support/player-screens.ts,
  * run by tests/playwright.layout.config.ts) shows each one and is keyed by this type, so a new
@@ -19,16 +31,21 @@ export type ScreenName = Exclude<keyof Screens, 'hide'>;
 // shortcut: pairing and slate screens are not rotated (rotation arrives with a publication).
 export class Screens {
   readonly #root: HTMLElement;
-  #pairing: { code: HTMLElement; expiry: HTMLElement; note: HTMLElement; shown: string } | null =
-    null;
+  #pairing: {
+    expiry: HTMLElement;
+    note: HTMLElement;
+    signal: HTMLElement;
+    shown: string;
+  } | null = null;
 
   constructor(root: HTMLElement) {
     this.#root = root;
   }
 
-  #show(children: readonly Node[]): void {
+  /** Shows a card of `children`; `beside` are drawn outside the card (the pairing corner). */
+  #show(children: readonly Node[], beside: readonly Node[] = []): void {
     this.#pairing = null;
-    this.#root.replaceChildren(el('div', { className: 'card' }, children));
+    this.#root.replaceChildren(el('div', { className: 'card' }, children), ...beside);
     this.#root.hidden = false;
   }
 
@@ -53,27 +70,44 @@ export class Screens {
     ]);
   }
 
-  /** Shows the pairing code large. Calling it again with the same code only updates the countdown. */
+  /**
+   * Shows the pairing code large, and again small at the window's top-left with the signal size
+   * under it: an LED sending box shows only a wall-sized region of the signal, usually from its
+   * top-left, where the centred code may not be (CMS-86; styles.css decides when the corner is
+   * drawn). Calling it again with the same code only updates the countdown, the note and the
+   * signal size.
+   */
   pairing(code: string, secondsLeft: number, note: string | null): void {
     const expiryText = `This code expires in ${countdown(secondsLeft)}. A new one appears automatically.`;
     if (this.#pairing?.shown === code && !this.#root.hidden) {
       this.#pairing.expiry.textContent = expiryText;
       this.#pairing.note.textContent = note ?? '';
+      this.#pairing.signal.textContent = windowSignalSize();
       return;
     }
     const codeEl = el('div', { className: 'code', text: formatPairingCode(code) });
     codeEl.setAttribute('data-testid', 'pairing-code');
     const expiry = el('p', { text: expiryText });
     const noteEl = el('p', { className: 'note', text: note ?? '' });
-    this.#show([
-      el('p', { className: 'brand', text: 'TINNOX Player' }),
-      el('h1', { text: 'Pair this screen' }),
-      el('p', { text: 'In the TINNOX portal, open the display and enter this code:' }),
-      codeEl,
-      expiry,
-      noteEl,
-    ]);
-    this.#pairing = { code: codeEl, expiry, note: noteEl, shown: code };
+    // Its own test ids: the e2e helper matches 'pairing-code' strictly, as one element.
+    const cornerCode = el('div', { className: 'corner-code', text: formatPairingCode(code) });
+    cornerCode.setAttribute('data-testid', 'pairing-corner-code');
+    const signal = el('div', { className: 'signal-size', text: windowSignalSize() });
+    signal.setAttribute('data-testid', 'pairing-signal-size');
+    const corner = el('div', { className: 'pairing-corner' }, [cornerCode, signal]);
+    corner.setAttribute('data-testid', 'pairing-corner');
+    this.#show(
+      [
+        el('p', { className: 'brand', text: 'TINNOX Player' }),
+        el('h1', { text: 'Pair this screen' }),
+        el('p', { text: 'In the TINNOX portal, open the display and enter this code:' }),
+        codeEl,
+        expiry,
+        noteEl,
+      ],
+      [corner],
+    );
+    this.#pairing = { expiry, note: noteEl, signal, shown: code };
   }
 
   /** Registered, nothing to play. Neutral by design: it may be visible to the public. */

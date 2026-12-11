@@ -2,8 +2,11 @@ import { FIT_MODES, type DisplayDto, type SiteDto } from '@tinnox/contracts';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  isLedWallLayout,
   parsePixels,
   previewShape,
+  withCanvasSize,
+  withLedWallLayout,
   validateDisplayForm,
   type DisplayFormErrors,
   type DisplayFormField,
@@ -12,11 +15,13 @@ import {
 import {
   CANVAS_PRESETS,
   displayFormProblems,
+  LED_WALL_PRESET,
   matchingPreset,
   presetGlyph,
   presetSizeLabel,
   problemCountLabel,
 } from '../../../lib/screenWizard.ts';
+import { guidanceLine, LED_WALL_HINT } from '../../../lib/guidance.ts';
 import { useSession } from '../../../session/SessionContext.tsx';
 import { ArrowRight, Check } from '../../../ui/icons.ts';
 import {
@@ -41,6 +46,14 @@ import './wizard.css';
 
 /** The side of the square a preset's shape is drawn in. */
 const GLYPH_SIDE = 28;
+
+/** The LED wall glyph: a wall of panels, three across and two down, inside the glyph box. */
+const LED_GLYPH_TILES = [0, 1, 2].flatMap((column) =>
+  [0, 1].map((row) => ({ x: 2 + column * 8, y: 7 + row * 7, key: `${column}-${row}` })),
+);
+
+/** The rectangle fields the LED wall set-up writes, with the problem of the whole rectangle. */
+const RECT_PROBLEMS = ['rectX', 'rectY', 'rectWidth', 'rectHeight', 'contentRect'] as const;
 
 /** The control that takes focus for each kind of problem. */
 type FocusTarget = Exclude<DisplayFormField, 'contentRect' | 'form'>;
@@ -112,19 +125,30 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
     if (refusals > 0) summaryRef.current?.focus();
   }, [refusals]);
 
-  const set = <K extends keyof DisplayFormValues>(
-    key: K,
-    value: DisplayFormValues[K],
-    ...clear: readonly DisplayFormField[]
-  ) => {
+  const apply = (next: DisplayFormValues, ...clear: readonly DisplayFormField[]) => {
     // While a save is on its way the form takes no changes.
-    if (!form.edit({ ...values, [key]: value })) return;
+    if (!form.edit(next)) return;
     // A problem is shown until the field it names is edited; the server has the last word.
     setErrors((previous) => {
       const next = { ...previous };
       for (const field of clear) delete next[field];
       return next;
     });
+  };
+
+  const set = <K extends keyof DisplayFormValues>(
+    key: K,
+    value: DisplayFormValues[K],
+    ...clear: readonly DisplayFormField[]
+  ) => {
+    apply({ ...values, [key]: value }, ...clear);
+  };
+
+  /** A new width or height. In the LED wall set-up the rectangle follows it. */
+  const setSize = (size: Partial<Pick<DisplayFormValues, 'width' | 'height'>>) => {
+    const rect = isLedWallLayout(values) ? RECT_PROBLEMS : [];
+    const sides = (['width', 'height'] as const).filter((side) => side in size);
+    apply(withCanvasSize(values, size), ...sides, 'contentRect', ...rect);
   };
 
   const setRef = (field: FocusTarget) => (element: HTMLElement | null) => {
@@ -177,6 +201,7 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
 
   const problems = displayFormProblems(errors);
   const preset = matchingPreset(values);
+  const ledWall = isLedWallLayout(values);
   const shape = previewShape(values);
   const editing = created !== null;
   const primaryLabel = !editing ? 'Create screen' : dirty ? 'Save and continue' : 'Continue';
@@ -200,7 +225,8 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
           readOnly={form.locked}
           data-testid={`screen-wizard-${field}`}
           onChange={(event) => {
-            set(field, event.target.value, field, ...alsoClears);
+            if (field === 'width' || field === 'height') setSize({ [field]: event.target.value });
+            else set(field, event.target.value, field, ...alsoClears);
           }}
         />
       )}
@@ -328,19 +354,7 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
                       data-testid={`screen-wizard-preset-${option.id}`}
                       aria-disabled={form.locked || undefined}
                       onClick={() => {
-                        const taken = form.edit({
-                          ...values,
-                          width: String(option.width),
-                          height: String(option.height),
-                        });
-                        if (!taken) return;
-                        setErrors((previous) => {
-                          const next = { ...previous };
-                          delete next.width;
-                          delete next.height;
-                          delete next.contentRect;
-                          return next;
-                        });
+                        setSize({ width: String(option.width), height: String(option.height) });
                       }}
                     >
                       <span className="tx-screen-wizard__preset-glyph" aria-hidden="true">
@@ -368,14 +382,45 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
                     </button>
                   );
                 })}
+                <button
+                  type="button"
+                  className="tx-screen-wizard__preset"
+                  aria-pressed={ledWall}
+                  data-testid={`screen-wizard-preset-${LED_WALL_PRESET.id}`}
+                  aria-disabled={form.locked || undefined}
+                  onClick={() => {
+                    apply(withLedWallLayout(values), 'width', 'height', ...RECT_PROBLEMS);
+                  }}
+                >
+                  <span className="tx-screen-wizard__preset-glyph" aria-hidden="true">
+                    <svg
+                      width={GLYPH_SIDE}
+                      height={GLYPH_SIDE}
+                      viewBox={`0 0 ${GLYPH_SIDE} ${GLYPH_SIDE}`}
+                    >
+                      {LED_GLYPH_TILES.map((tile) => (
+                        <rect key={tile.key} x={tile.x} y={tile.y} width={8} height={7} rx={1} />
+                      ))}
+                    </svg>
+                  </span>
+                  <span className="tx-screen-wizard__preset-text">
+                    <span className="tx-screen-wizard__preset-name">{LED_WALL_PRESET.name}</span>
+                    <span className="tx-screen-wizard__preset-size">
+                      {LED_WALL_PRESET.sizeLabel}
+                    </span>
+                  </span>
+                  <Icon icon={Check} size={16} className="tx-screen-wizard__preset-tick" />
+                </button>
               </div>
 
               <FieldGroup
                 legend="Canvas size"
                 hint={
-                  preset === null
-                    ? 'A custom size.'
-                    : `${preset.name} preset. Type another size for a custom canvas.`
+                  ledWall
+                    ? guidanceLine(LED_WALL_HINT, true)
+                    : preset === null
+                      ? 'A custom size.'
+                      : `${preset.name} preset. Type another size for a custom canvas.`
                 }
               >
                 {pixelField('width', 'Width (px)', 'contentRect')}
@@ -387,7 +432,7 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
                 disabled={form.locked}
                 onChange={enableContentRect}
                 label="Limit content to a rectangle inside the canvas"
-                hint="Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Leave it off to use the whole canvas."
+                hint="Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. With a rectangle, the player draws the canvas 1:1 from the top left corner of the signal when the rectangle fits the output, as an LED wall needs. Leave it off to use the whole canvas."
                 data-testid="screen-wizard-use-rect"
               />
               {values.useContentRect && (
