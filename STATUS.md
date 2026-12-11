@@ -43,7 +43,7 @@ None.
 | CMS-86 | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | proposed | - | 11 Dec |
 | CMS-87 | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | proposed | - | 11 Dec |
 | CMS-88 | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | proposed | - | 11 Dec |
-| CMS-89 | LED item 6: image batch, device sets its own output mode (wlr-randr in field image, setup-file key, timed revert); after MC-11/12/10a, stage B | proposed | - | 11 Dec |
+| CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
 | CMS-90 | LED item 7: per-screen output mode picker in the CMS, limited to reported modes, pulled by the supervisor (Yodeck parity) | proposed | - | 11 Dec |
 
 ## To do
