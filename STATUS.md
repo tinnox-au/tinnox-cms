@@ -462,6 +462,7 @@ from: CMS-74
 - 8 Dec: 8 Dec, step 1 done: the 2025 kernel fix for this fault is already in the image's kernel 6.18.65 (it went into Linux 6.17), and the fault persists there (raspberrypi/linux issues 7825 and 7730). Next: the recovery.
 - 10 Dec: 10 Dec: PR 159 (ready, not merged) fixes the WPA2 lock-in (back to WPA3 after 4 to ~32 min off the network, never while connected) and adds T21, RES-125, DEC-45. Fable reviewed, all fixed. Unverified on the Pi; WPA3-only case needs the bench AP on WPA3 only.
 - 11 Dec: WPA3 return fix, T21, RES-125 and DEC-45 merged (#159, 485f966). Still to show on the Pi: forced reloads and the WPA3-only case.
+- 11 Dec: 11 Dec bench Pi, WPA3 image bc580ec: systemctl start tinnox-wifi-driver@reload from a transient unit with the backstop's sandbox works on systemd 257.13; reload 0.8 s, wlan0 rejoined SAE 17.5 s after it
 
 ### CMS-77
 
