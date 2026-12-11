@@ -699,8 +699,10 @@ function fileSource(
 
 /**
  * `release.json` of a release under its final name, whole, for its needs (design 17.5); null when
- * it cannot be read now. A bounded read of a regular file, no link followed (fs-ops.ts opens with
- * O_NOFOLLOW). What it returns is trusted by nobody until readReleaseNeeds has compared its hash.
+ * it cannot be read now. A bounded read of a regular file, no link followed and no named pipe
+ * waited on (fs-ops.ts opens with O_NOFOLLOW and O_NONBLOCK, and a pipe put there after the lstat
+ * fails the read). What it returns is trusted by nobody until readReleaseNeeds has compared its
+ * hash.
  */
 async function readStagedReleaseFile(fs: FileOps, dir: string): Promise<Buffer | null> {
   const path = join(dir, RELEASE_FILE);

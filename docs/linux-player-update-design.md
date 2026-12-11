@@ -710,7 +710,7 @@ For the owner, in this order (`infra/aws/README.md`, the production release key)
 
 ## 17. Image features: a release says what it needs of the image (board card CMS-82)
 
-Written on 11 December 2026 on `main` at `7d2e76b`, as the design the build follows. Michael decided every point the same day (DEC-47). **Built by board card CMS-82 on branch `claude/awesome-euclid-86a9dd`, with two independent reviews and their fixes.** The migration is `0023_player_update_skip_alert.sql`. The five integration files of this card ran and passed (`player-update-alert`, `migration-0023`, `migrate-forward`, `catalogue` and `cross-org`: 81 tests). Nothing ran on a Raspberry Pi, and the image half (`infra/player-image/test-guards.sh`, which needs Docker) was read, not run (17.11).
+Written on 11 December 2026 on `main` at `7d2e76b`, as the design the build follows. Michael decided every point the same day (DEC-47). **Built by board card CMS-82 in pull request 168 (branch `claude/cms-82-image-features`), with two independent reviews and their fixes.** The migration is `0023_player_update_skip_alert.sql`. The five integration files of this card ran and passed (`player-update-alert`, `migration-0023`, `migrate-forward`, `catalogue` and `cross-org`: 81 tests). Nothing ran on a Raspberry Pi, and the image half (`infra/player-image/test-guards.sh`, which needs Docker) was read, not run (17.11).
 
 ### 17.1 Why, and what it is not
 
