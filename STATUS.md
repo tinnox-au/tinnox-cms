@@ -65,13 +65,13 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-88 | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | Michael 11 Dec | #160 | 11 Dec |
-| CMS-86 | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | Michael 11 Dec | #161 | 11 Dec |
 | CMS-87 | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | Michael 11 Dec | #162 | 11 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-86 | 11 Dec | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | #161 |
 | CMS-80 | 10 Dec | Michael's acceptance of residuals RES-122 (purge) and RES-123 (false play history) recorded in the residual register and threat model | #150 |
 | CMS-71 | 10 Dec | E-mail not a required sign-in attribute (DEC-44): trial run, test pool recreated, verify passes | #142 |
 | CMS-36 | 10 Dec | Seven unaudited writes exempted in D3 (Michael 9 Dec); RES-01 and RES-02 closed; pairing.complete denied row kept | #146 |
@@ -500,6 +500,9 @@ from: CMS-84
 
 ### CMS-86
 from: CMS-84
+
+**Evidence**
+Merged 11 Dec after a pre-merge review (Fable, Opus verify; test gaps closed), CI green incl. e2e; takes effect with the next player release, not yet seen on LED modules
 
 ### CMS-87
 from: CMS-84
