@@ -181,7 +181,7 @@ flowchart LR
 | [`acceptance-tests.md`](docs/acceptance-tests.md) | The tests that define "done" for release 1, grouped by area (isolation, provisioning, media, scheduling, publishing, offline, updates, monitoring, Huidu, licensing) | 214 lines |
 | [`hardware-test-pi5-round-1.md`](docs/hardware-test-pi5-round-1.md) | Round 1 of the hardware tests (CMS-4): the browser player on a Raspberry Pi 5, its setup, checks R1 to R9 and a summary of the results | 356 lines |
 | [`hardware-test-mctrl300-round-1.md`](docs/hardware-test-mctrl300-round-1.md) | Test plan; stage A run from 2026-12-10, results in section 6: the Linux player on a Pi 5 into a NovaStar MCTRL300 sending box with a PC monitor as reference. What the bench can and cannot show, checks MC-01 to MC-13 (EDID and mode, signal lock, RGB range, pixel-exact rendering, content rectangle, hotplug, soak) and MC-B1 to MC-B5 with one receiving card and LED module added | 565 lines |
-| [`led-wall-design-note.md`](docs/led-wall-design-note.md) | Design note for LED video walls on the Linux player (CMS-84), with the MCTRL300 bench folded in: no code per sending card for content; a custom canvas and content rectangle already land pixel for pixel when the canvas equals the output mode, but the box decides the mode and the portal cannot see it; one screen UI with a screen type, as Yodeck and others do. Build order and decisions A to G. Research of 10 December in [`docs/research/led-walls-2026-12-10/`](docs/research/led-walls-2026-12-10/) | 168 lines |
+| [`led-wall-design-note.md`](docs/led-wall-design-note.md) | Design note for LED video walls on the Linux player (CMS-84), with the MCTRL300 bench and an independent review folded in: no code per sending card for content; a custom canvas and content rectangle land where set when the canvas equals the output mode, but the box decides the mode, so the player must report it and, in the next image batch, be able to set it (Yodeck parity); one screen UI with a screen type; HDMI-CEC as a separate card. Build order with the existing modules each item extends, and decisions A to H. Research in [`docs/research/led-walls-2026-12-10/`](docs/research/led-walls-2026-12-10/) | 211 lines |
 
 ### 3. Context: background you can consult as needed
 
@@ -208,7 +208,7 @@ flowchart LR
 | [R8-xibo-verify.md](docs/research/round2/R8-xibo-verify.md) | Fact-check of Xibo (open-source CMS) licensing, pricing and terms |
 | [AV1](docs/research/round2/AV1-accounts-admin.md) to [AV5](docs/research/round2/AV5-publish-monitor-offline.md) | Claim-by-claim checks of the Yodeck audit (accounts, registration and API, media and playlists, layouts and scheduling, publishing, monitoring and offline) |
 
-[`docs/research/led-walls-2026-12-10/`](docs/research/led-walls-2026-12-10/) holds the working notes behind `led-wall-design-note.md`: a code audit, how Yodeck and fourteen other products handle LED walls, an independent review, and the NovaStar and Huidu datasheets compared.
+[`docs/research/led-walls-2026-12-10/`](docs/research/led-walls-2026-12-10/) holds the working notes behind `led-wall-design-note.md`: a code audit, how Yodeck and fourteen other products handle LED walls, an independent review, the NovaStar and Huidu datasheets compared, and the 11 December re-check of the decisions with the modules each item extends.
 
 Some files mention a scratchpad folder (for example the round-1 notes `A01` and `T01`). That folder was the research session's temporary workspace and is **not in this repository**.
 
