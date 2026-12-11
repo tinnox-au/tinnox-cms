@@ -428,6 +428,27 @@ describe('PLAYER_UPDATE_ALERT_EMAILS (design 14.4)', () => {
   });
 });
 
+describe('MEDIA_DOCUMENTS_ENABLED (CMS-17)', () => {
+  it('is off unless set to exactly "true", and read by the API', () => {
+    expect(loadConfig(development).mediaDocumentsEnabled).toBe(false);
+    expect(
+      loadConfig({ ...development, MEDIA_DOCUMENTS_ENABLED: 'false' }).mediaDocumentsEnabled,
+    ).toBe(false);
+    expect(
+      loadConfig({ ...development, MEDIA_DOCUMENTS_ENABLED: 'true' }).mediaDocumentsEnabled,
+    ).toBe(true);
+    expect(RUNTIME_ENV_NAMES).toContain('MEDIA_DOCUMENTS_ENABLED');
+  });
+
+  it('stops the API on any other value rather than guessing', () => {
+    for (const value of ['TRUE', 'yes', '1', 'on']) {
+      expect(problems({ ...development, MEDIA_DOCUMENTS_ENABLED: value }).join(' ')).toContain(
+        'MEDIA_DOCUMENTS_ENABLED',
+      );
+    }
+  });
+});
+
 describe('e-mail (SMTP)', () => {
   it('is off without SMTP_HOST', () => {
     expect(loadConfig(development).mail).toBeNull();

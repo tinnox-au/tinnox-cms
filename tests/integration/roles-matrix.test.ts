@@ -121,8 +121,8 @@ describe('[B16][B17] the role-by-route matrix', () => {
     return found;
   };
 
-  it('checks all 69 routes', () => {
-    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(69);
+  it('checks all 71 routes', () => {
+    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(71);
   });
 
   it.each(ROLES)('answers every route as the oracle says for an %s', async (role) => {
@@ -130,7 +130,9 @@ describe('[B16][B17] the role-by-route matrix', () => {
     const wrong: string[] = [];
     for (const [method, pattern] of OPERATOR_ROUTE_PATTERNS) {
       const what = `${method} ${pattern}`;
-      const response = await operator(role).fetch(pattern.replace(':id', id), { method });
+      const response = await operator(role).fetch(pattern.replace(':id', id).replace(':n', '1'), {
+        method,
+      });
       if (allowed(role, method, pattern)) {
         const answer = await allowedAnswer(response);
         if (!ALLOWED_ANSWERS.has(answer)) {
@@ -157,7 +159,10 @@ describe('[B16][B17] the role-by-route matrix', () => {
           foreignDisplayId,
           foreignPlaylistId,
         ]) {
-          const response = await operator(role).fetch(pattern.replace(':id', id), { method });
+          const response = await operator(role).fetch(
+            pattern.replace(':id', id).replace(':n', '1'),
+            { method },
+          );
           expect(await refusal(response), `${role} ${method} ${pattern} ${id}`).toEqual(FORBIDDEN);
         }
       }

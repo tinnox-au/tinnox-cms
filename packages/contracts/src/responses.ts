@@ -159,6 +159,8 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`DELETE ${ROUTES.mediaItemPattern}`]: noContent,
   [`GET ${ROUTES.mediaPreviewPattern}`]: bytes,
   [`GET ${ROUTES.mediaThumbnailPattern}`]: bytes,
+  [`GET ${ROUTES.mediaPagePattern}`]: bytes,
+  [`GET ${ROUTES.mediaPageThumbnailPattern}`]: bytes,
   [`GET ${ROUTES.mediaUsagePattern}`]: json(MediaUsageResponseSchema),
 
   [`GET ${ROUTES.apps}`]: json(AppListResponseSchema),

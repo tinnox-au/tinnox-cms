@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "6ebca51b95128260cb90bd208a9eba9a33407e88044c3f47719fc2482ddcf649"
+      "failedOn": "2026-12-10",
+      "digest": "45b473dbed90dc7dd69a4b2c181f28b43afe2bcf6dd533e8cf895171491d0137"
     },
     {
       "id": "member-isolation-off",
@@ -1093,8 +1093,8 @@
       "edits": [
         {
           "file": "apps/api/src/media/sniff.ts",
-          "find": "    return 'video/mp4';\n  }\n  return null;\n}",
-          "replace": "    return 'video/mp4';\n  }\n  return 'image/png';\n}"
+          "find": "    return 'application/pdf';\n  }\n  return null;\n}",
+          "replace": "    return 'application/pdf';\n  }\n  return 'image/png';\n}"
         }
       ],
       "tests": [
@@ -1103,8 +1103,8 @@
           "title": "[B8][S18] refuses content that is not JPEG, PNG or MP4 whatever it is called"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "9fac8f5f5cda3df83f76f78ec8170c1660c7713820316d00beb8ce736e1af47f"
+      "failedOn": "2026-12-10",
+      "digest": "a352b6110562d93f57ae4c94b06b0eccb06ddeecabe670b582d904f7bd66507c"
     },
     {
       "id": "thumbnail-not-sniffed",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "db943fa7c2d5a4c1cfd8ae1aefc33c4ee6a5afe129f7861505cc2dd929d0433c"
+      "failedOn": "2026-12-10",
+      "digest": "8b6bd4733b357b474e709651bf2e7985fa01d6b368b2ccd258988a36d33dacc4"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "d26c88ced2ab1979db19e3ad7d04b3a12729b61367692f476dafda04acbcdf35"
+      "failedOn": "2026-12-10",
+      "digest": "aac3faedd88a8622935454b1b9789c29d46df9ad055de8da70f2f831aa0b1e81"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "c64c2796b54abccce87d8f0d13a2beff10bf5b2d9119054220819bfac808eefd"
+      "failedOn": "2026-12-10",
+      "digest": "a34f3c76898c9063c076cd9c4a15983f46686e6439d9cd9df51ed472fbfd8980"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "080d14001408bcf9b9d513a05790f979186878abd65e35679574733251072aae"
+      "failedOn": "2026-12-10",
+      "digest": "68bb4dad6e4a4b73f287832b1aad470a727c13209764da59cd3df65d7427486c"
     },
     {
       "id": "editor-triggers-emergency",
@@ -2024,7 +2024,7 @@
       "edits": [
         {
           "file": "apps/api/src/media/pipeline.ts",
-          "find": "      await this.#fail(job, result.errorCode, cleanDetail(result.errorDetail));\n      return;",
+          "find": "      await this.#failRejected(job, result.errorCode, cleanDetail(result.errorDetail));\n      return;",
           "replace": "      return;"
         }
       ],
@@ -2034,8 +2034,8 @@
           "title": "[B8] retries a job once after the worker died mid-inspection, and rejects a file that killed it twice"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "f266d5b4801b81550693d171ff41f4ebdd4815542ae152481a59ec4ab2d4f6ee"
+      "failedOn": "2026-12-10",
+      "digest": "743913b0e5bdcfb71d707afb200dc5d789dfbd7e2144b704718a66f1db1eb0bf"
     },
     {
       "id": "backup-apps-as-files",

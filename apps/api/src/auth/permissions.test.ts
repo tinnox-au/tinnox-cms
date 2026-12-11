@@ -87,11 +87,13 @@ const EXPECTED_ROUTES = [
   'POST /api/emergency-messages/:id/clear',
   'GET /api/reports/playback',
   'GET /api/reports/playback/export',
+  'GET /api/media/:id/pages/:n',
+  'GET /api/media/:id/pages/:n/thumbnail',
 ];
 
 describe('[B16] ROUTE_PERMISSIONS', () => {
-  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14) and the 2 of the playback report (CMS-16), each pattern a ROUTES value', () => {
-    expect(EXPECTED_ROUTES).toHaveLength(69);
+  it('has exactly the 63 routes of the build specs, the 4 of emergency messages (CMS-14), the 2 of the playback report (CMS-16) and the 2 of document pages (CMS-17), each pattern a ROUTES value', () => {
+    expect(EXPECTED_ROUTES).toHaveLength(71);
     expect(Object.keys(ROUTE_PERMISSIONS).sort()).toEqual([...EXPECTED_ROUTES].sort());
     const patterns = new Set<string>(Object.values(ROUTES).filter((v) => typeof v === 'string'));
     for (const key of Object.keys(ROUTE_PERMISSIONS)) {
@@ -100,7 +102,7 @@ describe('[B16] ROUTE_PERMISSIONS', () => {
       expect(patterns.has(pattern ?? '')).toBe(true);
     }
     const reads = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.startsWith('GET '));
-    expect(reads).toHaveLength(31);
+    expect(reads).toHaveLength(33);
   });
 
   it('gives every read org.read, activity.read, member.read, report.read or alerts.manage and no write org.read', () => {
@@ -209,7 +211,7 @@ describe('checkRouteTable', () => {
   });
 
   it('reports every entry when nothing was registered', () => {
-    expect(checkRouteTable(new Set())).toHaveLength(69);
+    expect(checkRouteTable(new Set())).toHaveLength(71);
   });
 });
 
