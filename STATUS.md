@@ -474,6 +474,7 @@ from: CMS-74
 - 10 Dec: 10 Dec bench Pi, image bc580ec (#129), 17.9 check 8 (a) baseline 30 min on the 58.6 MB loop: 6/6 pass, card 51.2 KiB/min flushed (8 Dec 1.96 MiB/min, aim <512). journald 25.0, jbd2 24.5, supervisor 1.1, Chromium 0. Left: (b) 1min A/B, (c) line cost, (d) restarts
 - 11 Dec: 11 Dec A/B (17.9 check 8 b): SyncIntervalSec=1min gave 49.3 KiB/min over 15 min, against 51.2 for the 5min baseline over 30 min. 5min saves under 0.05 MiB/min (nothing measurable), so by README 742 it goes back to 1min in a follow-up. 6/6 pass.
 - 11 Dec: Line cost (c): 15 probe lines/min gave 1284 KiB/min, journald 1087: about 72 KiB (18 pages) per line, as the README's model said. The 512 KiB/min aim allows about 6 lines a minute; a quiet Pi logs almost none. Check 3 failed on the probe's own lines.
+- 11 Dec: Restarts (d): 10 browser restarts, each back to playing with the profile in RAM; 1196 KiB to the card per restart on average; 16/16 pass. Not done: (d)'s follow-up checks 6 and 9, and (e) a video well over 58 MB.
 
 ### CMS-78
 from: CMS-16
