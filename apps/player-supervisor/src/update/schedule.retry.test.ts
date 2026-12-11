@@ -1908,8 +1908,8 @@ describe('the bound of the cap, on a model device with the launcher real decide'
 
   it('known limit: a launcher that starts from the generation before the current file gives the short wait again', () => {
     // Review finding CRS-01 (docs/reviews/2026-12-11-cms-83-retry-spacing/), recorded in 13.4,
-    // "What the cap bounds", as a limit that is Michael's to accept or to have closed. This test
-    // shows the limit; it does not approve it. The same fault as the example above, reaching the
+    // "What the cap bounds", as a limit that Michael accepted on 11 December 2026 (RES-126). This
+    // test shows the limit; it does not hold it. The same fault as the example above, reaching the
     // current file through the launcher: at its own start it cannot read the file that names the
     // trial from the short wait, takes the generation before it (the first cut: a count of 1, no
     // trial), records no second cut, and its next write puts that back as the current file.

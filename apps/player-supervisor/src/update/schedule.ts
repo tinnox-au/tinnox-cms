@@ -52,7 +52,7 @@
 // of a cut is not judged: the release on trial can cause one itself. The short wait shortens no
 // other condition of the list above: a retry that falls due outside the window or near the
 // nightly restart waits for them.
-// Known limit (design 13.4, "What the cap bounds"; not decided): that holds while the launcher's
+// Known limit (design 13.4, "What the cap bounds"; accepted): that holds while the launcher's
 // own start reads the current file. A launcher that cannot read it at its start takes the
 // generation before it, records no cut of the trial that started from the short wait, and
 // its next write makes the first cut the current file again: the short wait a second time. It
