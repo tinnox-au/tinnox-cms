@@ -463,6 +463,7 @@ from: CMS-74
 - 10 Dec: 10 Dec: PR 159 (ready, not merged) fixes the WPA2 lock-in (back to WPA3 after 4 to ~32 min off the network, never while connected) and adds T21, RES-125, DEC-45. Fable reviewed, all fixed. Unverified on the Pi; WPA3-only case needs the bench AP on WPA3 only.
 - 11 Dec: WPA3 return fix, T21, RES-125 and DEC-45 merged (#159, 485f966). Still to show on the Pi: forced reloads and the WPA3-only case.
 - 11 Dec: 11 Dec bench Pi, WPA3 image bc580ec: systemctl start tinnox-wifi-driver@reload from a transient unit with the backstop's sandbox works on systemd 257.13; reload 0.8 s, wlan0 rejoined SAE 17.5 s after it
+- 11 Dec: 10 Dec WPA3 boot run, 50 boots (25 power, 25 warm): 50/50 joined SAE alone, 42 within 13 s, 8 at 21-36 s after one SAE auth timeout and retry; backstop never acted. Chip firmware is 7.45.265, not 7.45.286
 
 ### CMS-77
 
