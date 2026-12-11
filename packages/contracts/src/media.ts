@@ -289,6 +289,14 @@ export const MEDIA_UPLOAD_FIELD = 'file';
 
 /* ---- API <-> media worker exchange (D11). Files only, no network. ---- */
 
+/**
+ * The worker's ceiling on a job's timeout, whatever the job's spec says, and the timeout the API
+ * gives a document job: rendering up to `maxDocumentPages` pages takes far longer than
+ * inspecting an image (CMS-17 section 4.1). The API's queue allows each waiting job its own
+ * timeout and that of every job ahead of it, so both sides read this one number.
+ */
+export const MEDIA_JOB_MAX_TIMEOUT_MS = 120_000;
+
 /** Written by the API as `inbox/<jobId>.json` next to the bytes at `inbox/<jobId>`. */
 export const MediaJobSpecSchema = z
   .object({

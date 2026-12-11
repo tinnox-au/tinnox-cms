@@ -1,6 +1,16 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { appendFile, mkdir, rm, stat, symlink, unlink, utimes, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  mkdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  unlink,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import type { MediaJobResult } from '@tinnox/contracts';
@@ -183,6 +193,9 @@ describe('upload limits and validation results', () => {
       ['page.png', Buffer.from('<!doctype html><script>alert(1)</script>')],
       ['drawing.png', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')],
       ['clip.mp4', Buffer.from('#!/bin/sh\necho no\n')],
+      // Documents are off on this app (MEDIA_DOCUMENTS_ENABLED unset): a PDF is refused as any
+      // unrecognised content, as before CMS-17.
+      ['brochure.pdf', Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n')],
       ['empty.png', Buffer.alloc(0)],
     ];
     for (const [name, bytes] of cases) {
@@ -1028,6 +1041,93 @@ describe('upload limits and validation results', () => {
     await actAsWorker(t, accepted(orphan.id));
     await later.tick();
     expect((await get(orphan.id)).status).toBe('ready');
+  });
+
+  it('[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)', async () => {
+    // Nothing else waits, so the two jobs below are the whole queue.
+    expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+    const storage = await LocalObjectStorage.create({ root: t.mediaRoot });
+    const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    let offset = 0;
+    const pipeline = new MediaPipeline({
+      jobsDir: t.jobsDir,
+      db: t.ctx.db,
+      storage,
+      limits: t.config.limits,
+      logger: silent,
+      now: () => new Date(Date.now() + offset),
+    });
+    await pipeline.prepare();
+    const usual = t.config.limits.mediaInspectionTimeoutMs;
+    // The pipeline's own allowances: 5 s a job and 10 s once (perJobGraceMs, baseGraceMs).
+    const GRACE = 5_000;
+    const BASE = 10_000;
+    const DOCUMENT = 120_000;
+    expect(usual).toBeLessThan(DOCUMENT / 2);
+
+    // A document's job ahead (its spec carries the worker's two minutes, as the API writes it
+    // for a PDF) and an image's behind it, and a worker that never answers either.
+    const { media: slow } = await uploadPng();
+    const specPath = join(t.jobsDir, 'inbox', `${slow.id}.json`);
+    const spec = JSON.parse(await readFile(specPath, 'utf8')) as {
+      limits: { timeoutMs: number };
+    };
+    expect(spec.limits.timeoutMs).toBe(usual);
+    spec.limits.timeoutMs = DOCUMENT;
+    await writeFile(specPath, JSON.stringify(spec));
+    const { media: behind } = await uploadPng();
+
+    // Well past what the old rule gave the two (one usual timeout a job, so the second job's
+    // deadline was 2 x (usual + 5 s) + 10 s), and before the first job's own two minutes.
+    offset = 2 * (usual + GRACE) + BASE + 30_000;
+    expect(offset).toBeLessThan(DOCUMENT);
+    await pipeline.tick();
+    expect((await get(slow.id)).status).toBe('processing');
+    expect((await get(behind.id)).status).toBe('processing');
+
+    // Past the first job's 120 s + 5 s + 10 s: it is late. The job behind it has that and its
+    // own timeout and grace, so it is not.
+    offset = DOCUMENT + GRACE + BASE + 2_000;
+    await pipeline.tick();
+    expect(await get(slow.id)).toMatchObject({ status: 'failed', errorCode: 'inspection_timeout' });
+    expect((await get(behind.id)).status).toBe('processing');
+
+    // The job behind is now first in the queue: its own timeout and grace have long passed.
+    await pipeline.tick();
+    expect(await get(behind.id)).toMatchObject({
+      status: 'failed',
+      errorCode: 'inspection_timeout',
+    });
+    expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+  });
+
+  it('gives a PDF’s job the worker’s two minutes and every other job the usual timeout', async () => {
+    const storage = await LocalObjectStorage.create({ root: t.mediaRoot });
+    const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    const pipeline = new MediaPipeline({
+      jobsDir: t.jobsDir,
+      db: t.ctx.db,
+      storage,
+      limits: t.config.limits,
+      logger: silent,
+      now: () => new Date(),
+    });
+    await pipeline.prepare();
+    const timeoutOf = async (bytes: Buffer): Promise<number> => {
+      // The pipeline alone, with no media row: documents are off on this app, so the route
+      // refuses a PDF.
+      const received = await pipeline.receive(Readable.from([bytes]), 1024 * 1024);
+      await pipeline.enqueue(received.jobId);
+      const path = join(t.jobsDir, 'inbox', `${received.jobId}.json`);
+      const spec = JSON.parse(await readFile(path, 'utf8')) as { limits: { timeoutMs: number } };
+      await rm(path);
+      await rm(join(t.jobsDir, 'inbox', received.jobId));
+      return spec.limits.timeoutMs;
+    };
+    expect(await timeoutOf(Buffer.from('%PDF-1.7\n1 0 obj\n'))).toBe(120_000);
+    const usual = t.config.limits.mediaInspectionTimeoutMs;
+    expect(await timeoutOf(fakePng(2048))).toBe(usual);
+    expect(await timeoutOf(Buffer.from('%PDF'))).toBe(usual);
   });
 
   it('enforces the per-organisation storage quota, also under concurrent uploads', async () => {

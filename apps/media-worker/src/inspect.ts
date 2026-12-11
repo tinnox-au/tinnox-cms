@@ -1,11 +1,13 @@
 /**
- * Inspects one quarantined file. Decides the type from the content only (the
- * worker never sees a file name or a declared type), reads image metadata with
- * sharp under a pixel limit, and asks ffprobe about video through an argument
- * array - never a shell string - with a timeout and an output cap. Accepted
- * images also yield a small JPEG thumbnail from the same decode.
+ * Inspects one quarantined file. Runs only in a job's child (child.ts), never in the worker's
+ * parent, which loads no parser (CMS-17, docs/portal-v2/stage-c-documents.md section 5.2).
+ * Decides the type from the content only (the worker never sees a file name or a declared
+ * type), reads image metadata with sharp under a pixel limit, asks ffprobe about video and
+ * renders a PDF's pages with poppler (document.ts), each through an argument array - never a
+ * shell string - with an output cap. Accepted images also yield a small JPEG thumbnail from
+ * the same decode. The job's time limit is the parent's: it ends the child and every tool the
+ * child started.
  */
-import { execFile } from 'node:child_process';
 import { lstat } from 'node:fs/promises';
 import {
   MANIFEST_MEDIA_TYPES,
@@ -15,11 +17,13 @@ import {
 } from '@tinnox/contracts';
 import { fileTypeFromFile } from 'file-type';
 import sharp from 'sharp';
+import { renderDocument, type DocumentInspection, type DocumentSink } from './document.ts';
+import { runTool } from './tool.ts';
 import { judgeProbe } from './video.ts';
 
 export type Limits = MediaJobSpec['limits'];
 
-export type Inspection =
+export type FileInspection =
   | {
       readonly outcome: 'accepted';
       readonly kind: 'image' | 'video';
@@ -37,14 +41,24 @@ export type Inspection =
       readonly errorCode: MediaErrorCode;
       readonly errorDetail: string | null;
     };
+export type Inspection = FileInspection | DocumentInspection;
+
+/** What inspecting a PDF needs: whether documents are on, and where the pages go. */
+export interface DocumentOptions {
+  /** MEDIA_DOCUMENTS_ENABLED. Off: a PDF is refused as `unsupported_type`, unrendered. */
+  readonly enabled: boolean;
+  /** Called once, before the first page, when the file is a PDF that will be rendered. */
+  readonly begin: () => Promise<void>;
+  readonly sink: DocumentSink;
+}
 
 const FFPROBE_OUTPUT_CAP_BYTES = 512 * 1024;
 
-function rejected(errorCode: MediaErrorCode, errorDetail: string | null = null): Inspection {
+function rejected(errorCode: MediaErrorCode, errorDetail: string | null = null): FileInspection {
   return { outcome: 'rejected', errorCode, errorDetail };
 }
 
-/** The types this worker inspects. A PDF is refused as `unsupported_type` until CMS-17 step 2. */
+/** The image and video types this worker inspects; a PDF takes its own path (inspectFile). */
 function isSupportedMime(mime: string): mime is ManifestMediaType {
   return (MANIFEST_MEDIA_TYPES as readonly string[]).includes(mime);
 }
@@ -56,7 +70,7 @@ async function inspectImage(
   path: string,
   mimeType: 'image/jpeg' | 'image/png',
   limits: Limits,
-): Promise<Inspection> {
+): Promise<FileInspection> {
   // limitInputPixels makes libvips refuse an image whose header declares more pixels
   // than allowed, before any pixel is decoded (decompression-bomb guard).
   const options = {
@@ -125,67 +139,38 @@ async function inspectImage(
   };
 }
 
-type ProbeRun =
-  | { readonly kind: 'ok'; readonly json: unknown }
-  | { readonly kind: 'timeout' }
-  | { readonly kind: 'failed' };
-
-function runFfprobe(path: string, timeoutMs: number): Promise<ProbeRun> {
-  return new Promise((resolve) => {
-    execFile(
-      'ffprobe',
-      [
-        '-v',
-        'error',
-        '-hide_banner',
-        // Local files only: a crafted file must not make ffprobe open anything else.
-        '-protocol_whitelist',
-        'file',
-        '-print_format',
-        'json',
-        '-show_format',
-        '-show_streams',
-        // Read every packet (no decoding), so cut-off media data is noticed.
-        '-count_packets',
-        '-i',
-        `file:${path}`,
-      ],
-      {
-        timeout: timeoutMs,
-        killSignal: 'SIGKILL',
-        maxBuffer: FFPROBE_OUTPUT_CAP_BYTES,
-        encoding: 'utf8',
-        cwd: '/tmp',
-        env: { PATH: '/usr/local/bin:/usr/bin:/bin' },
-        windowsHide: true,
-      },
-      (error, stdout) => {
-        if (error !== null) {
-          const killed = error.killed === true;
-          const code = error.code;
-          resolve(
-            killed && code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
-              ? { kind: 'timeout' }
-              : { kind: 'failed' },
-          );
-          return;
-        }
-        try {
-          resolve({ kind: 'ok', json: JSON.parse(stdout) as unknown });
-        } catch {
-          resolve({ kind: 'failed' });
-        }
-      },
-    );
-  });
-}
+const FFPROBE = '/usr/bin/ffprobe';
 
 // shortcut: no video poster frames; add an ffmpeg one-frame decode when video tiles need a still.
-async function inspectVideo(path: string, limits: Limits, timeoutMs: number): Promise<Inspection> {
-  const run = await runFfprobe(path, timeoutMs);
-  if (run.kind === 'timeout') return rejected('inspection_timeout');
-  if (run.kind === 'failed') return rejected('corrupt');
-  const verdict = judgeProbe(run.json, limits);
+async function inspectVideo(path: string, limits: Limits): Promise<FileInspection> {
+  const run = await runTool(
+    FFPROBE,
+    [
+      '-v',
+      'error',
+      '-hide_banner',
+      // Local files only: a crafted file must not make ffprobe open anything else.
+      '-protocol_whitelist',
+      'file',
+      '-print_format',
+      'json',
+      '-show_format',
+      '-show_streams',
+      // Read every packet (no decoding), so cut-off media data is noticed.
+      '-count_packets',
+      '-i',
+      `file:${path}`,
+    ],
+    FFPROBE_OUTPUT_CAP_BYTES,
+  );
+  if (run.kind !== 'ok') return rejected('corrupt');
+  let json: unknown;
+  try {
+    json = JSON.parse(run.stdout.toString('utf8'));
+  } catch {
+    return rejected('corrupt');
+  }
+  const verdict = judgeProbe(json, limits);
   if (!verdict.ok) return rejected(verdict.code, verdict.detail);
   return {
     outcome: 'accepted',
@@ -204,7 +189,7 @@ async function inspectVideo(path: string, limits: Limits, timeoutMs: number): Pr
 export async function inspectFile(
   path: string,
   limits: Limits,
-  timeoutMs: number,
+  documents: DocumentOptions,
 ): Promise<Inspection> {
   let info;
   try {
@@ -227,12 +212,16 @@ export async function inspectFile(
   }
   if (detected === undefined) return rejected('unrecognised_type');
   const mime: string = detected.mime;
+  if (mime === 'application/pdf' && documents.enabled) {
+    await documents.begin();
+    return renderDocument(path, limits.maxDocumentPages, documents.sink);
+  }
   if (!isSupportedMime(mime)) {
     return rejected(
       'unsupported_type',
       `detected ${mime.replace(/[^a-z0-9/.+-]/gi, '?').slice(0, 60)}`,
     );
   }
-  if (mime === 'video/mp4') return inspectVideo(path, limits, timeoutMs);
+  if (mime === 'video/mp4') return inspectVideo(path, limits);
   return inspectImage(path, mime, limits);
 }

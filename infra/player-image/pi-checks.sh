@@ -32,6 +32,22 @@
 # --read-only skips checks 4, 5 and 6 and the two requests of check 7 the firewall must drop, and
 # changes nothing: it sends the requests through the fetcher and the one from the control group.
 #
+# Checks 4 and 5 are also skipped, with the reason, while an update is under way or may start
+# before they end: the launcher counts a trial cut by a stop or a kill as a deferral and holds the
+# release for 20 hours (ATTEMPT_SPACING_MS; bench Pi, 10 December 2026, release 5). Skipped when
+# the launcher's selection record names a trial, or a restored release still being judged after a
+# failed one, or cannot be read; when the supervisor's request for a trial (request.json) is there;
+# when the update status of check 9 says it is switching; and when a release waits, or downloads,
+# and the device's clock is inside the update window or within 10 minutes of its opening (checks
+# 4 and 5 take up to about 4 minutes), unless the schedule says it cannot switch (resting, no
+# zone, a window file not valid). Only codes and sequence numbers are printed, never the record.
+# No wait after the supervisor's start is needed: check 7 already waits until it has run 150 s,
+# past its first check (2 minutes), and the supervisor that check 4 starts again is killed by
+# check 5 well before its own first check. A status the supervisor does not give (check 9 failed)
+# leaves only the record and the request to go by.
+#
+#   infra/player-image/pi-checks.sh --print-remote    prints the part that runs on the device
+#
 # Not covered, a person does them (README.md 19.9): the page pairs and plays (2), the window key
 # on the card (8), the version in the portal (9, second half), the field image (10).
 # Runs on macOS's own bash 3.2; needs ssh. Never run on a device at a site: the test image is for
@@ -44,15 +60,20 @@ usage() {
 }
 
 mode=all
-if [ "${1:-}" = --read-only ]; then
-  mode=read-only
-  shift
+destination=''
+if [ "$*" = --print-remote ]; then
+  mode=print-remote
+else
+  if [ "${1:-}" = --read-only ]; then
+    mode=read-only
+    shift
+  fi
+  [ $# -eq 1 ] || usage
+  destination=$1
+  case $destination in
+    -* | '') usage ;;
+  esac
 fi
-[ $# -eq 1 ] || usage
-destination=$1
-case $destination in
-  -* | '') usage ;;
-esac
 here=$(cd "$(dirname "$0")" && pwd)
 commit=$(git -C "$here" describe --always --dirty --abbrev=12 2> /dev/null || echo unknown)
 case $commit in
@@ -410,10 +431,72 @@ case $status in
   *) fail "9 the update status says the updater is on" "$(printf '%s' "${status:-no answer}" | cut -c1-200)" ;;
 esac
 
+# Whether an update is under way, or may start while checks 4 and 5 run (the header says why and
+# from what). Prints "none" or the reason; nothing if it could not run.
+update_busy() {
+  timeout 30 /usr/bin/node -e '
+    const fs = require("node:fs");
+    const { createHash } = require("node:crypto");
+    const [dir, statusText, now] = process.argv.slice(1);
+    const say = (reason) => { console.log(reason); process.exit(0); };
+    // One generation of the selection (apps/player-supervisor/src/update/selection-files.ts):
+    // "absent", null when it cannot be read, or the object of its second line.
+    const generation = (name) => {
+      let bytes;
+      try { bytes = fs.readFileSync(dir + "/" + name); } catch (e) { return e.code === "ENOENT" ? "absent" : null; }
+      const end = bytes.indexOf(10);
+      if (end < 0 || bytes[bytes.length - 1] !== 10) return null;
+      try {
+        const header = JSON.parse(bytes.subarray(0, end).toString());
+        const body = bytes.subarray(end + 1, bytes.length - 1);
+        if (header.format !== "tinnox-player-selection" || header.version !== 1 || header.bytes !== body.length ||
+          createHash("sha256").update(body).digest("hex") !== header.sha256) return null;
+        const value = JSON.parse(body.toString());
+        return value !== null && typeof value === "object" && "trial" in value && "pending" in value ? value : null;
+      } catch { return null; }
+    };
+    // The file, or its previous generation when the file cannot be read or is lost, as the launcher reads it.
+    const first = generation("selection.json");
+    const selection = first !== null && first !== "absent" ? first : generation("selection.json.previous");
+    if (selection === null || (selection === "absent" && first === null)) {
+      say("the selection record of the launcher cannot be read, so whether a trial runs is not known: see the journal");
+    }
+    const sequence = (entry) => entry.release?.sequence ?? "?";
+    if (selection !== "absent" && selection.trial) {
+      say(`a trial of release ${sequence(selection.trial)} is running: run again after it ends (trial_confirmed, trial_failed, trial_inconclusive in the journal)`);
+    }
+    if (selection !== "absent" && selection.pending) {
+      say(`the trial of release ${sequence(selection.pending)} failed and the restored release is judged in its healthy window: run again in a few minutes`);
+    }
+    if (fs.existsSync(dir + "/request.json")) say("the supervisor has asked the launcher for a trial: run again after it ends");
+    let status = null;
+    try { status = JSON.parse(statusText); } catch {}
+    const schedule = status?.schedule ?? null;
+    if (schedule === null) say("none");
+    if (schedule.state === "switching") say("the supervisor is switching to the release that waits: run again after its trial ends");
+    const download = status.download;
+    const next = status.waiting?.sequence ?? (["working", "retrying"].includes(download?.phase) ? download.sequence : null);
+    if (next === null || ["resting", "zone_not_set", "zone_unknown", "window_invalid"].includes(schedule.state)) say("none");
+    const window = schedule.window ?? { start: "02:00", end: "05:00" };
+    const minute = (time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+    const [n, s, e] = [now, window.start, window.end].map(minute);
+    const open = (n - s + 1440) % 1440 < (e - s + 1440) % 1440;
+    if (open || (s - n + 1440) % 1440 <= 10) {
+      say(`release ${next} ${status.waiting ? "waits" : "downloads"} and the update window ${window.start}-${window.end} is ${open ? "open" : "about to open"}, when a check may switch to it: run again outside the window`);
+    }
+    say("none");' /data/update "$status" "$(date +%H:%M)" 2> /dev/null || true
+}
+
 # 4 and 5 change what runs, so they come last.
+busy=none
+[ "$mode" = read-only ] || busy=$(update_busy)
 if [ "$mode" = read-only ]; then
   skip "4 a stop is a stop" "--read-only"
   skip "5 a killed launcher comes back alone" "--read-only"
+elif [ "$busy" != none ]; then
+  busy=${busy:-whether an update is under way could not be read: see the journal}
+  skip "4 a stop is a stop" "$busy"
+  skip "5 a killed launcher comes back alone" "$busy"
 else
   # 4. A stop is a stop: the launcher stops its child and both end cleanly.
   trap 'systemctl start "$unit"' EXIT
@@ -478,5 +561,9 @@ fi
 REMOTE
 }
 
+if [ "$mode" = print-remote ]; then
+  remote
+  exit 0
+fi
 echo "pi-checks.sh: $mode, on $destination, script of commit $commit"
 remote | ssh -o BatchMode=yes -o ConnectTimeout=15 "$destination" "sudo -n bash -s -- $mode $commit"

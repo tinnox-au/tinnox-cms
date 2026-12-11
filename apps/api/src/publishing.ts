@@ -567,7 +567,8 @@ interface MediaRecordRow {
 
 /**
  * The facts about media that the playlist and publishing rules need, keyed by
- * id. Deleted media is left out, so the rules report it as missing. With
+ * id. Deleted media and a document's pages (CMS-17: a page id is refused like an unknown id)
+ * are left out, so the rules report them as missing. With
  * `lock`, the rows cannot be deleted until the transaction ends.
  */
 export async function loadMediaRecords<T extends OrgReadTx>(
@@ -581,7 +582,8 @@ export async function loadMediaRecords<T extends OrgReadTx>(
     `SELECT m.id, m.kind, m.status, m.mime_type, m.bytes, m.sha256, m.width, m.height,
             m.duration_ms, m.codec, ${MEDIA_WINDOW_COLUMNS}
      FROM media m
-     WHERE m.org_id = app_org_id() AND m.deleted_at IS NULL AND m.id = ANY($1::uuid[])
+     WHERE m.org_id = app_org_id() AND m.deleted_at IS NULL AND m.document_id IS NULL
+       AND m.id = ANY($1::uuid[])
      ${lock ? FOR_KEY_SHARE : NO_LOCK}`,
     [[...new Set(ids)]],
   );

@@ -195,10 +195,11 @@ export function composeWorkerService(file: string): ComposeService {
 /**
  * The options of `docker run` that start the worker on `jobsDir` with the isolation of its
  * service in infra/docker-compose.yml, read from that file each time (OTH-15): the compose file
- * is the one place it is written.
+ * is the one place it is written. `documents` switches PDF documents on in that container
+ * (MEDIA_DOCUMENTS_ENABLED, CMS-17), which the compose file leaves to its environment.
  */
-export function workerContainerArgs(jobsDir: string): string[] {
-  return workerRunArgs(composeWorkerService(DEVELOPMENT_COMPOSE_FILE), jobsDir);
+export function workerContainerArgs(jobsDir: string, documents = false): string[] {
+  return workerRunArgs(composeWorkerService(DEVELOPMENT_COMPOSE_FILE), jobsDir, documents);
 }
 
 /**

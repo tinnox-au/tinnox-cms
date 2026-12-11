@@ -7,7 +7,8 @@
 # What it does, in this order:
 #   1. pulls the commit's three images, so a missing image fails before anything stops;
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
-#      settings file could change on the way (see write_api_settings);
+#      settings file could change on the way (see write_api_settings), and takes the switch
+#      for PDF documents from it for the media worker (see export_documents_switch);
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
 #   4. waits until the API's dependencies answer (/readyz).
@@ -126,6 +127,20 @@ write_api_settings() {
   log "wrote $count settings for the API"
 }
 
+# PDF documents (CMS-17) are switched on per environment by one setting,
+# MEDIA_DOCUMENTS_ENABLED=true under the API's parameters, and only after the worker's
+# self-test has passed on this server (docs/portal-v2/stage-c-documents.md section 5.2). The
+# worker has no settings file of its own, so compose.yml takes the switch from here; anything
+# but exactly "true" is off.
+export_documents_switch() {
+  MEDIA_DOCUMENTS_ENABLED=false
+  if grep -qx 'MEDIA_DOCUMENTS_ENABLED=true' "$API_ENV_FILE"; then
+    MEDIA_DOCUMENTS_ENABLED=true
+  fi
+  export MEDIA_DOCUMENTS_ENABLED
+  log "documents are switched $([ "$MEDIA_DOCUMENTS_ENABLED" = true ] && echo on || echo off)"
+}
+
 container_of() {
   docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
     --filter "label=com.docker.compose.service=$1"
@@ -202,6 +217,7 @@ done
 log 'pulled the images'
 
 write_api_settings
+export_documents_switch
 stop_api
 run_migrations
 

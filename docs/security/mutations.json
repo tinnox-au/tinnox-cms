@@ -903,8 +903,8 @@
           "title": "[B4] gives no access across organisations through any publishing or media route"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "6ebca51b95128260cb90bd208a9eba9a33407e88044c3f47719fc2482ddcf649"
+      "failedOn": "2026-12-10",
+      "digest": "45b473dbed90dc7dd69a4b2c181f28b43afe2bcf6dd533e8cf895171491d0137"
     },
     {
       "id": "member-isolation-off",
@@ -1093,8 +1093,8 @@
       "edits": [
         {
           "file": "apps/api/src/media/sniff.ts",
-          "find": "    return 'video/mp4';\n  }\n  return null;\n}",
-          "replace": "    return 'video/mp4';\n  }\n  return 'image/png';\n}"
+          "find": "    return 'application/pdf';\n  }\n  return null;\n}",
+          "replace": "    return 'application/pdf';\n  }\n  return 'image/png';\n}"
         }
       ],
       "tests": [
@@ -1103,8 +1103,8 @@
           "title": "[B8][S18] refuses content that is not JPEG, PNG or MP4 whatever it is called"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "9fac8f5f5cda3df83f76f78ec8170c1660c7713820316d00beb8ce736e1af47f"
+      "failedOn": "2026-12-10",
+      "digest": "a352b6110562d93f57ae4c94b06b0eccb06ddeecabe670b582d904f7bd66507c"
     },
     {
       "id": "thumbnail-not-sniffed",
@@ -1354,8 +1354,8 @@
           "title": "[B16] ROUTE_PERMISSIONS"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "db943fa7c2d5a4c1cfd8ae1aefc33c4ee6a5afe129f7861505cc2dd929d0433c"
+      "failedOn": "2026-12-10",
+      "digest": "8b6bd4733b357b474e709651bf2e7985fa01d6b368b2ccd258988a36d33dacc4"
     },
     {
       "id": "media-url-registration-unsigned",
@@ -1455,8 +1455,8 @@
           "title": "[B4] answers another organisation’s id exactly like an id that was never issued, on every route (D1)"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "d26c88ced2ab1979db19e3ad7d04b3a12729b61367692f476dafda04acbcdf35"
+      "failedOn": "2026-12-10",
+      "digest": "aac3faedd88a8622935454b1b9789c29d46df9ad055de8da70f2f831aa0b1e81"
     },
     {
       "id": "runtime-role-truncates-media",
@@ -1698,8 +1698,8 @@
           "title": "[P4] refuses a write with the same 403 for an unknown id, the caller’s own objects and another organisation’s (D1)"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "c64c2796b54abccce87d8f0d13a2beff10bf5b2d9119054220819bfac808eefd"
+      "failedOn": "2026-12-10",
+      "digest": "a34f3c76898c9063c076cd9c4a15983f46686e6439d9cd9df51ed472fbfd8980"
     },
     {
       "id": "editor-manages-alerts",
@@ -1717,8 +1717,8 @@
           "title": "[B16][B17] the role-by-route matrix"
         }
       ],
-      "failedOn": "2026-12-09",
-      "digest": "080d14001408bcf9b9d513a05790f979186878abd65e35679574733251072aae"
+      "failedOn": "2026-12-10",
+      "digest": "68bb4dad6e4a4b73f287832b1aad470a727c13209764da59cd3df65d7427486c"
     },
     {
       "id": "editor-triggers-emergency",
@@ -2024,7 +2024,7 @@
       "edits": [
         {
           "file": "apps/api/src/media/pipeline.ts",
-          "find": "      await this.#fail(job, result.errorCode, cleanDetail(result.errorDetail));\n      return;",
+          "find": "      await this.#failRejected(job, result.errorCode, cleanDetail(result.errorDetail));\n      return;",
           "replace": "      return;"
         }
       ],
@@ -2034,8 +2034,8 @@
           "title": "[B8] retries a job once after the worker died mid-inspection, and rejects a file that killed it twice"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "f266d5b4801b81550693d171ff41f4ebdd4815542ae152481a59ec4ab2d4f6ee"
+      "failedOn": "2026-12-10",
+      "digest": "743913b0e5bdcfb71d707afb200dc5d789dfbd7e2144b704718a66f1db1eb0bf"
     },
     {
       "id": "backup-apps-as-files",
@@ -3675,6 +3675,105 @@
       ],
       "failedOn": "2026-12-09",
       "digest": "ab03f86e82920df0efbfd8a7431b44cd6a76c0fddc85c83f492f084761f91845"
+    },
+    {
+      "id": "queue-deadline-one-timeout-a-job",
+      "change": "Every waiting media job is allowed the usual inspection timeout, whatever its own, so a document's two minutes fail it and the jobs queued behind it",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "      allowed += (await this.#jobTimeoutMs(job.mediaId)) + this.#perJobGraceMs;",
+          "replace": "      allowed += this.#limits.mediaInspectionTimeoutMs + this.#perJobGraceMs;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": "15be29f69630bde720c034ffa80307c91f540ecd481b172ff95476691119a8f1"
+    },
+    {
+      "id": "child-result-of-another-job",
+      "change": "The worker's parent takes a child's result that names another job, so a taken-over parser could answer for a job that is not its own",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/collect.ts",
+          "find": "  if (result.jobId !== job.jobId) throw new Violation('the result names another job');",
+          "replace": "  if (result.jobId === 'never') throw new Violation('the result names another job');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/collect.test.ts",
+          "title": "[B8] what a hostile child sends is a violation, and nothing of it is a verdict"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": "68148c925d9d2c7f18fbf6ce6afdcdf264450804a83a301c56f0c2aec397da11"
+    },
+    {
+      "id": "child-page-not-a-jpeg",
+      "change": "The worker's parent writes a page a child sent whatever its first bytes are, so a file that is not a JPEG could become a document's page",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/collect.ts",
+          "find": "      if (!startsAsJpeg(frame.payload)) throw new Violation('a page that is not a JPEG');",
+          "replace": "      if (frame.payload.length < 0) throw new Violation('a page that is not a JPEG');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/collect.test.ts",
+          "title": "[B8] what a hostile child sends is a violation, and nothing of it is a verdict"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": "1c7381fb73ce4e7cb494ac719b2fd9ed7f8bddc727cf7a9db4a755464fee0e10"
+    },
+    {
+      "id": "child-frame-over-its-cap",
+      "change": "The worker's parent takes a frame of any length a child claims, so a taken-over parser decides how much the parent holds",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/frames.ts",
+          "find": "        if (length > FRAME_CAP_BYTES[type]) throw new FrameError(`oversize ${type} frame`);",
+          "replace": "        if (length > 0xffff_ffff) throw new FrameError(`oversize ${type} frame`);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/frames.test.ts",
+          "title": "[B8] the frame reader"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": "86e73b678ed6b89283829f9c54c1d0b4910f1976e0c05aadc71638ef3df4b457"
+    },
+    {
+      "id": "documents-on-runs-unconfined",
+      "change": "With documents switched on, a worker that cannot confine its parsers inspects files unconfined instead of refusing every job (a mixed mode)",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/selftest.ts",
+          "find": "  if (documents) return test.confined && test.documents ? 'confined' : 'refusing';",
+          "replace": "  if (documents) return test.confined && test.documents ? 'confined' : 'unconfined';"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] refuses every job, an image as well as a PDF, and starts no child for either"
+        },
+        {
+          "file": "apps/media-worker/src/selftest.test.ts",
+          "title": "[B8] never runs a job unconfined while documents are on"
+        }
+      ],
+      "failedOn": "2026-12-10",
+      "digest": "650216ad4074bfb28975ced4da28b029fbcd27807592f35a0e9e0720d489a9df"
     }
   ]
 }

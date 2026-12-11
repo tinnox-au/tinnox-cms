@@ -13,13 +13,16 @@
  */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   AppDtoSchema,
+  DOCUMENT_PAGE,
+  documentPageFileName,
+  documentPageThumbFileName,
   LAYOUT_UNITS,
   LayoutDtoSchema,
   ScheduleDtoSchema,
@@ -387,6 +390,7 @@ export async function startTestApp(
     db,
     storage,
     limits: config.limits,
+    documents: config.mediaDocumentsEnabled,
     logger: silent,
     now,
   });
@@ -623,9 +627,15 @@ export async function pngBytes(width = 32, height = 16): Promise<Buffer> {
 /** Format and pixel size of an image, decoded here in test code only (the API never decodes). */
 export async function imageMetadata(
   bytes: Uint8Array,
-): Promise<{ format: string | null; width: number; height: number }> {
+): Promise<{ format: string | null; width: number; height: number; chroma: string | null }> {
   const meta = await sharp(bytes).metadata();
-  return { format: meta.format ?? null, width: meta.width ?? 0, height: meta.height ?? 0 };
+  return {
+    format: meta.format ?? null,
+    width: meta.width ?? 0,
+    height: meta.height ?? 0,
+    // A JPEG's chroma subsampling: "4:4:4" is full chroma (a document's pages, CMS-17).
+    chroma: meta.chromaSubsampling ?? null,
+  };
 }
 
 export async function uploadBytes(
@@ -676,6 +686,114 @@ export async function readyImage(
   const dto = (await after.json()) as { id: string; status: string; bytes: number; sha256: string };
   if (dto.status !== 'ready') throw new Error(`media did not become ready: ${JSON.stringify(dto)}`);
   return dto;
+}
+
+/** Bytes that pass the API's PDF check (CMS-17); the "worker" of these tests decides the rest. */
+export function pdfBytes(): Buffer {
+  return Buffer.from(`%PDF-1.7\n% ${randomUUID()}\n1 0 obj\n<<>>\nendobj\n%%EOF\n`, 'latin1');
+}
+
+/** One page of a document as the worker writes it: the page JPEG and its thumbnail JPEG. */
+export interface DocumentPageFiles {
+  readonly page: Buffer;
+  readonly thumb: Buffer;
+}
+
+/** `count` distinct small JPEG pages with their thumbnails. The API never decodes them. */
+export async function documentPageFiles(count: number): Promise<DocumentPageFiles[]> {
+  const files: DocumentPageFiles[] = [];
+  for (let n = 0; n < count; n += 1) {
+    const page = await sharp(await pngBytes(24, 16))
+      .jpeg()
+      .toBuffer();
+    const thumb = await sharp(await pngBytes(6, 4))
+      .jpeg()
+      .toBuffer();
+    files.push({ page, thumb });
+  }
+  return files;
+}
+
+/** The accepted verdict of a document whose pages are `files`, each named as the contract has it. */
+export function documentVerdict(
+  jobId: string,
+  files: readonly DocumentPageFiles[],
+): Extract<MediaJobResult, { kind: 'document' }> {
+  const width = DOCUMENT_PAGE.longSidePx;
+  const height = 2716;
+  return {
+    schemaVersion: 1,
+    jobId,
+    outcome: 'accepted',
+    kind: 'document',
+    mimeType: 'application/pdf',
+    width,
+    height,
+    pageCount: files.length,
+    pages: files.map((file, index) => ({
+      fileName: documentPageFileName(index + 1),
+      width,
+      height,
+      bytes: file.page.length,
+      thumbFileName: documentPageThumbFileName(index + 1),
+      thumbBytes: file.thumb.length,
+    })),
+  };
+}
+
+/** Writes a document's pages into `outbox/<jobId>.pages/` as the worker does, and returns the folder. */
+export async function writeDocumentPages(
+  t: TestApp,
+  jobId: string,
+  files: readonly DocumentPageFiles[],
+): Promise<string> {
+  const dir = join(t.jobsDir, 'outbox', `${jobId}.pages`);
+  await mkdir(dir, { mode: 0o777 });
+  for (const [index, file] of files.entries()) {
+    await writeFile(join(dir, documentPageFileName(index + 1)), file.page);
+    await writeFile(join(dir, documentPageThumbFileName(index + 1)), file.thumb);
+  }
+  return dir;
+}
+
+/** Uploads a PDF as `operator` and answers its media id. Needs MEDIA_DOCUMENTS_ENABLED=true. */
+export async function uploadPdf(operator: Operator, name = 'Brochure.pdf'): Promise<string> {
+  const upload = await uploadBytes(operator, pdfBytes(), name);
+  if (upload.status !== 201) {
+    throw new Error(`PDF upload failed: ${upload.status} ${await upload.text()}`);
+  }
+  return ((await upload.json()) as { media: { id: string } }).media.id;
+}
+
+/**
+ * Uploads a PDF, lets the "worker" render `pageCount` pages and has the API store them (CMS-17).
+ * The app must run with MEDIA_DOCUMENTS_ENABLED=true. Answers the document's id, its page rows'
+ * ids in page order, and the files the pages were made from.
+ */
+export async function readyDocument(
+  t: TestApp,
+  operator: Operator,
+  org: TestOrg,
+  pageCount = 3,
+  name = 'Brochure.pdf',
+): Promise<{ id: string; pageIds: string[]; files: DocumentPageFiles[] }> {
+  const id = await uploadPdf(operator, name);
+  const files = await documentPageFiles(pageCount);
+  await writeDocumentPages(t, id, files);
+  await actAsWorker(t, documentVerdict(id, files));
+  await t.ctx.media.tick();
+  const pageIds = await withOrg(t.pool, org.orgId, async (tx) => {
+    const { rows } = await tx.query<{ id: string }>(
+      'SELECT id FROM media WHERE document_id = $1 ORDER BY page_number',
+      [id],
+    );
+    return rows.map((row) => row.id);
+  });
+  if (pageIds.length !== pageCount) {
+    const dto = await (await operator.fetch(`/api/media/${id}`)).text();
+    throw new Error(`document did not become ready: ${dto}`);
+  }
+  return { id, pageIds, files };
 }
 
 export interface PairedPlayer {
