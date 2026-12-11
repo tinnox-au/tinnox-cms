@@ -33,11 +33,14 @@
 # changes nothing: it sends the requests through the fetcher and the one from the control group.
 #
 # Checks 4 and 5 are also skipped, with the reason, while an update is under way or may start
-# before they end: the launcher counts a trial cut by a stop or a kill as a deferral and holds the
-# release for 20 hours (ATTEMPT_SPACING_MS; bench Pi, 10 December 2026, release 5). Skipped when
-# the launcher's selection record names a trial, or a restored release still being judged after a
-# failed one, or cannot be read; when the supervisor's request for a trial (request.json) is there;
-# when the update status of check 9 says it is switching; and when a release waits, or downloads,
+# before they end: the launcher counts a trial cut by a stop or a kill as a deferral, and the
+# release is held back for 20 hours. It is 30 minutes when the cut is that release's first
+# deferral and the release that runs as current carries the rule of design 13.4 (CMS-83); a
+# release built before it, the factory release of an older image among them, waits 20 hours
+# after every cut (bench Pi, 10 December 2026, release 5). Skipped when the launcher's selection
+# record names a trial, or a restored release still being judged after a failed one, or cannot
+# be read; when the supervisor's request for a trial (request.json) is there; when the update
+# status of check 9 says it is switching; and when a release waits, or downloads,
 # and the device's clock is inside the update window or within 10 minutes of its opening (checks
 # 4 and 5 take up to about 4 minutes), unless the schedule says it cannot switch (resting, no
 # zone, a window file not valid). Only codes and sequence numbers are printed, never the record.

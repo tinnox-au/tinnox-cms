@@ -2430,10 +2430,10 @@
       "findings": [
         "RES-106"
       ],
-      "reason": "U11 as built (docs/linux-player-update-design.md sections 2 and 13.2): the launcher runs as the supervisor's user, so a supervisor that was taken over can rewrite a release's files after the start check (the next start notices), swap a directory of a release for a link between the tree check's lstat and its opendir (piece 1: opendir takes no O_NOFOLLOW), write the selection and so choose among the signed releases on the disk, lower the floor by deleting both generations of marks.json, and write an older valid key set back to /data/update/keyset.json. It cannot make unsigned code start at boot, and it already holds the device token (RES-104).",
+      "reason": "U11 as built (docs/linux-player-update-design.md sections 2 and 13.2): the launcher runs as the supervisor's user, so a supervisor that was taken over can rewrite a release's files after the start check (the next start notices), swap a directory of a release for a link between the tree check's lstat and its opendir (piece 1: opendir takes no O_NOFOLLOW), write the selection and so choose among the signed releases on the disk, lower the floor by deleting both generations of marks.json, and write an older valid key set back to /data/update/keyset.json. It can also delete or rewrite the supervisor's own record of the last attempt (update/attempt.json) and the launcher's counts of deferrals (in the selection), so no wait between attempts, the 20 hours or the 30 minutes of design 13.4, and no count of ten deferrals binds it; CMS-83's short wait reads only those two files and opens nothing new. It cannot make unsigned code start at boot, and it already holds the device token (RES-104).",
       "owner": "Michael",
-      "acceptedBy": "Michael, by taking every recommendation of section 1 of docs/linux-player-update-design.md on 2026-12-04 (board card CMS-55, \"accept recommendations\"; recorded as DEC-39 in pull request 90, open when this was written): U11 (a) recommends running the launcher as the supervisor's user with this residual recorded. The link swap and the key set written back were named afterwards, by piece 1 of step 15; nobody has accepted those two yet.",
-      "acceptedOn": "2026-12-04",
+      "acceptedBy": "Michael, by taking every recommendation of section 1 of docs/linux-player-update-design.md on 2026-12-04 (board card CMS-55, \"accept recommendations\"; recorded as DEC-39 in pull request 90, open when this was written): U11 (a) recommends running the launcher as the supervisor's user with this residual recorded. The link swap and the key set written back were named afterwards, by piece 1 of step 15; nobody has accepted those two yet. The record of the last attempt (update/attempt.json) and the counts of deferrals were named by CMS-83 on 2026-12-11 (design 13.4) and accepted by Michael on 2026-12-11 (chat, asked to accept the wider wording of the reason or to have it taken back: \"Accept wider wording\").",
+      "acceptedOn": "2026-12-11",
       "source": "docs/linux-player-update-design.md:417",
       "round": "2026-12-05-step15",
       "controls": [
@@ -2560,7 +2560,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:524",
+      "source": "docs/linux-player-update-design.md:674",
       "threats": [
         "T18"
       ],
@@ -2574,7 +2574,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:523",
+      "source": "docs/linux-player-update-design.md:673",
       "threats": [
         "T18"
       ],
@@ -2588,7 +2588,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:523",
+      "source": "docs/linux-player-update-design.md:673",
       "threats": [
         "T18"
       ],
@@ -2616,7 +2616,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-06, \"fix M2 too\" (review of pull request 102, finding M2)",
       "acceptedOn": "2026-12-06",
-      "source": "docs/linux-player-update-design.md:521",
+      "source": "docs/linux-player-update-design.md:671",
       "threats": [
         "T18"
       ],
@@ -2740,6 +2740,22 @@
         "T21"
       ],
       "reviewBy": "2027-03-08"
+    },
+    {
+      "findings": [
+        "RES-126"
+      ],
+      "reason": "The cap of CMS-83's short wait (docs/linux-player-update-design.md 13.4, \"What the cap bounds\": after a trial that started from a request made at the 30 minutes, the next request waits 20 hours) holds only while the launcher's own start reads the selection's current file. If the power is cut during that trial and the same cut leaves selection.json unreadable at the launcher's start, or the storage loses the synced write of the trial's start, the launcher starts from the generation before it (the first cut: a count of 1 and no trial), records no second cut, and its next write makes that the current file again; the release then gets a third trial about an hour after its first. The count stays at 1, so each further fast trial needs another such fault, and the ten deferrals lose the same cut. The release on trial cannot cause one without writing the launcher's files (RES-106). What would close it is a record of the supervisor's own that the short wait was used (a second field in update/attempt.json or a file of its own); neither is built. Shown by an example test with the launcher's real decide (\"known limit\" in apps/player-supervisor/src/update/schedule.retry.test.ts), which shows the limit and does not hold it. Whether the Pi's card can tear or lose a synced selection.json at a power cut is not verified.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-11 chat, asked to accept the limit of finding CRS-01a as a residual or to have it closed by a record of the supervisor's own: \"Accept as a residual\"",
+      "acceptedOn": "2026-12-11",
+      "source": "docs/linux-player-update-design.md:425",
+      "controls": [],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-11",
+      "round": "2026-12-11-cms-83-retry-spacing"
     }
   ]
 }
