@@ -1,6 +1,6 @@
 # Review of CMS-83: the 30-minute wait after a release's first cut-off or stopped trial
 
-Date: 11 December 2026, Australia/Melbourne (UTC+11). Board card CMS-83; the decision is the row DEC-xx of `docs/decisions-2026-11.md`, whose number is given at merge.
+Date: 11 December 2026, Australia/Melbourne (UTC+11). Board card CMS-83; the decision is the row DEC-48 of `docs/decisions-2026-11.md`.
 
 | Item | Value |
 |---|---|
@@ -45,7 +45,7 @@ Both questions are decided. Michael answered them on 11 December 2026, after the
 
 Also changed with these answers: section 13.4 (its status line, the known limit and the last line of "What the cap does not bound"), the decision's row, the residual lists of B19 in `docs/security/control-matrix.md` and of T18 in `docs/security/threat-model.md`, and the two comments that called the limit undecided (`schedule.ts`, `schedule.retry.test.ts`). No code changed.
 
-At merge, not a choice: DEC-xx takes its number (DEC-47 today) in the decisions register and in section 13.4, as CRS-12 notes.
+At merge, not a choice: DEC-xx takes its number in the decisions register and in section 13.4, as CRS-12 notes. Done on 12 December 2026: DEC-48, because CMS-82 (pull request 168) took DEC-47.
 
 ## What this round ran
 
