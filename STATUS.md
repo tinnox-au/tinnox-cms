@@ -494,6 +494,7 @@ from: CMS-16
 - 11 Dec: DEC-45: B to H decided (H, CEC, deferred as CMS-91); A open on kiosk naming. Build items carded CMS-85 to CMS-90
 - 11 Dec: Decision number is DEC-46 (DEC-45 is taken by PR 159)
 - 11 Dec: DEC-46 simplified after a complexity review (Michael: Yes, apply it): order CMS-86, 87, 88, then CMS-89 after the bench; CMS-85, 90, 91 parked
+- 11 Dec: 11 Dec: PR 157 merged (stage A results, design note, DEC-46). MC-10a, MC-11, MC-12 and stage B results go in a later docs PR
 
 ### CMS-85
 from: CMS-84
