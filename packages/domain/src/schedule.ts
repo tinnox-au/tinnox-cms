@@ -57,6 +57,8 @@ export function planSchedulePublication(input: SchedulePlanInput): PlanPublicati
   const combined: PublicationDraft = {
     ...defaultDraft,
     items: drafts.flatMap((draft) => draft.items),
+    // The default playlist's positions do not describe the combined list.
+    positions: undefined,
     schedule: {
       playlists: drafts.map((draft) => ({
         count: draft.items.length,

@@ -229,7 +229,7 @@ describe('planLayoutPublication', () => {
         code: 'too_many_items',
         path: 'layout',
         message:
-          'The playlists of this layout hold 300 items in total; The browser player supports up to 200.',
+          'The playlists of this layout hold 300 items in total; The browser player supports up to 200 (a document counts once per page).',
       },
     ]);
     expect(draftOf(planLayout(playlists, ZONES, { route: route(300, 4) })).items).toHaveLength(300);

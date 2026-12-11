@@ -1287,6 +1287,30 @@ describe('organisation isolation through the API', () => {
             expectedUpdatedAt: await versionOf(caller, `/api/playlists/${b.playlistId}`),
           }),
         ),
+        // A document item (CMS-17 step 5): the document, and its page's own row.
+        invalid([{ path: 'items[0]', code: 'media_missing' }], async (x) =>
+          as('PUT', `/api/playlists/${b.playlistId}`, {
+            name: 'mine',
+            items: [
+              {
+                documentId: x.documentId,
+                pageDurationMs: 5000,
+                fit: 'contain',
+                pageExceptions: [],
+              },
+            ],
+            expectedUpdatedAt: await versionOf(caller, `/api/playlists/${b.playlistId}`),
+          }),
+        ),
+        invalid([{ path: 'items[0]', code: 'media_missing' }], async (x) =>
+          as('PUT', `/api/playlists/${b.playlistId}`, {
+            name: 'mine',
+            items: [
+              { documentId: x.pageId, pageDurationMs: 5000, fit: 'contain', pageExceptions: [] },
+            ],
+            expectedUpdatedAt: await versionOf(caller, `/api/playlists/${b.playlistId}`),
+          }),
+        ),
       ),
       'DELETE /api/playlists/:id': probes(
         notFound((x) => as('DELETE', `/api/playlists/${x.playlistId}`)),

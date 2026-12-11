@@ -351,7 +351,12 @@ export const PlaybackScreenRefSchema = z
   .strict();
 export type PlaybackScreenRef = z.infer<typeof PlaybackScreenRefSchema>;
 
-export const PLAYBACK_ITEM_TYPES = ['image', 'video', 'app'] as const;
+/**
+ * A document's pages are played as images, each a media row of its own; the summary adds a
+ * document's pages together under the document (CMS-17 section 6.1), and the detail file names
+ * each record's page (an image) from its document: "<document's file name>, page N".
+ */
+export const PLAYBACK_ITEM_TYPES = ['image', 'video', 'document', 'app'] as const;
 export const PlaybackItemTypeSchema = z.enum(PLAYBACK_ITEM_TYPES);
 export type PlaybackItemType = z.infer<typeof PlaybackItemTypeSchema>;
 

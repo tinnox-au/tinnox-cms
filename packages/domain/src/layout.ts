@@ -102,6 +102,8 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
   const combined: PublicationDraft = {
     ...main,
     items: drafts.flatMap((d) => d.items),
+    // The main zone's positions do not describe the combined list.
+    positions: undefined,
     zones: drafts.map((d, n) => {
       const rect = rects[n];
       // Unreachable: there is one rectangle per zone.

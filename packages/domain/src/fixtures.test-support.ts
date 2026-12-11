@@ -9,6 +9,7 @@ import {
 import { checkCapabilities } from './capability.ts';
 import { planLayoutPublication, type LayoutPlanInput } from './layout.ts';
 import { planPublication, type PlanPublicationResult } from './manifest.ts';
+import { expandedItemCount } from './playlist.ts';
 import { planSchedulePublication, type SchedulePlanInput } from './schedule.ts';
 import type { PlanPlaylist } from './sources.ts';
 import type {
@@ -219,7 +220,7 @@ function planPlaylistOf(
     if (playlist === undefined) return undefined;
     return {
       name: playlist.name,
-      itemCount: playlist.items.length,
+      itemCount: expandedItemCount(playlist.items, options.mediaById ?? library()),
       plan: () =>
         planPublication({
           display: options.display ?? display(),

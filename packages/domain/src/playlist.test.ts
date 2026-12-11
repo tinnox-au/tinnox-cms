@@ -672,7 +672,8 @@ describe('checkCapabilities', () => {
       {
         index: null,
         code: 'too_many_items',
-        message: 'The playlist has 3 items; The browser player supports up to 2.',
+        message:
+          'The playlist has 3 items; The browser player supports up to 2 (a document counts once per page).',
       },
     ]);
     const scheduled = {
@@ -686,7 +687,7 @@ describe('checkCapabilities', () => {
       },
     };
     expect(checkCapabilities(scheduled, tight).map((i) => i.message)).toEqual([
-      'The playlists of this schedule hold 3 items in total; The browser player supports up to 2.',
+      'The playlists of this schedule hold 3 items in total; The browser player supports up to 2 (a document counts once per page).',
     ]);
     expect(checkCapabilities(scheduled, profile)).toEqual([]);
     const zoned = {
@@ -707,7 +708,7 @@ describe('checkCapabilities', () => {
       ],
     };
     expect(checkCapabilities(zoned, { ...tight, maxRegions: 4 }).map((i) => i.message)).toEqual([
-      'The playlists of this layout hold 3 items in total; The browser player supports up to 2.',
+      'The playlists of this layout hold 3 items in total; The browser player supports up to 2 (a document counts once per page).',
     ]);
   });
 

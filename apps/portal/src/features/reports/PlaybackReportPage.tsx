@@ -62,6 +62,7 @@ import {
   Blocks,
   ChartColumn,
   Download,
+  FileText,
   Film,
   Funnel,
   Image,
@@ -213,7 +214,7 @@ const GROUP_CHOICES: readonly { value: GroupChoice; label: string }[] = [
   { value: 'item', label: 'Item' },
 ];
 
-const ITEM_ICONS = { image: Image, video: Film, app: Blocks } as const;
+const ITEM_ICONS = { image: Image, video: Film, document: FileText, app: Blocks } as const;
 
 interface DownloadFailure {
   readonly kind: PlaybackExportKind;

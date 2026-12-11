@@ -19,6 +19,10 @@
  * - Every name and tag comes from a row read under row-level security, joined on the record's
  *   own organisation: `play_record.media_id` has no foreign key (0021), so an id that names
  *   nothing here shows as unknown, never as another organisation's item.
+ * - A document's pages are media rows of their own (CMS-17): the summary and its file add a
+ *   document's pages together under the document (`pageDocument`), and asking for a document
+ *   reads its pages' records; the detail file names each record's page from its document, as the
+ *   summary names the document: the document's original file name and ", page N".
  * - The export streams in pages of 5 000 records per screen, each page its own read transaction
  *   keyed by `(ended_at, id)` on the report index, with the highest id fixed at the start
  *   (section 7.3). The detail file is counted first, with a bound: more than 250 000 records is
@@ -168,10 +172,46 @@ const GROUP_KEYS: Readonly<Record<PlaybackGroupBy, { select: SqlFragment; group:
   },
 };
 
-/** `AND r.media_id = $n` or `AND r.app_id = $n` when one item was asked for; nothing otherwise. */
+/**
+ * The summary's figures again, over rows that already carry them (`x`), for adding a document's
+ * pages together: sums of sums, the earliest first and the latest last.
+ */
+const FIGURES_AGAIN = `sum(x.plays) AS plays, sum(x.on_screen_ms) AS on_screen_ms,
+  sum(x.emergency_ms) AS emergency_ms, sum(x.slate_ms) AS slate_ms,
+  sum(x.hidden_ms) AS hidden_ms, sum(x.obscured_ms) AS obscured_ms,
+  min(x.first_ended_at) AS first_ended_at, max(x.last_ended_at) AS last_ended_at,
+  sum(x.uncertain_records) AS uncertain_records`;
+
+/**
+ * A document's pages under their document (CMS-17 section 6.1): each page is a media row of its
+ * own and its records arrive as any image's, so the summary, grouped by the record's item first
+ * (`x`, still an index-only scan of the records), names the page's document instead with one join
+ * on `document_id`, then adds the rows of one document together. Read under row-level security:
+ * a page row of another organisation is never found, and an id that names no page is kept. A
+ * page asked for by its own id (`mediaId`, as the detail file names it) stays itself.
+ */
+function pageDocument(query: Filters, values: unknown[]): SqlFragment {
+  const asked =
+    query.mediaId === undefined
+      ? sql``
+      : sql`AND pg.id <> ${sqlParameter(values.push(query.mediaId))}::uuid`;
+  return sql`LEFT JOIN media pg ON pg.org_id = app_org_id() AND pg.id = x.media_id
+                                AND pg.document_id IS NOT NULL ${asked}`;
+}
+const ITEM_OR_DOCUMENT = `COALESCE(pg.document_id, x.media_id)`;
+
+/**
+ * `AND r.media_id = $n` or `AND r.app_id = $n` when one item was asked for; nothing otherwise.
+ * A document asked for is its pages' records (CMS-17 section 6.1), read through the document
+ * under row-level security, once per statement.
+ */
 function itemFilter(query: Filters, values: unknown[]): SqlFragment {
   if (query.mediaId !== undefined) {
-    return sql`AND r.media_id = ${sqlParameter(values.push(query.mediaId))}::uuid`;
+    const id = sqlParameter(values.push(query.mediaId));
+    return sql`AND r.media_id = ANY(ARRAY(
+      SELECT ${id}::uuid
+      UNION ALL
+      SELECT p.id FROM media p WHERE p.org_id = app_org_id() AND p.document_id = ${id}::uuid))`;
   }
   if (query.appId !== undefined) {
     return sql`AND r.app_id = ${sqlParameter(values.push(query.appId))}::uuid`;
@@ -328,12 +368,19 @@ async function nameItems(
   const mediaIds = [...new Set(wanted.mediaIds)].filter((id) => !cache.has(mediaKey(id)));
   const appIds = [...new Set(wanted.appIds)].filter((id) => !cache.has(appKey(id)));
   if (mediaIds.length > 0) {
+    // A page (CMS-17) is named from its document, as the summary names the document: the
+    // document's original file name and ", page N" (cut to fit 255, as PAGE_NAME_SQL is), with
+    // the document's tags. One join on document_id, under row-level security.
     const { rows } = await tx.query<MediaRow>(
-      `SELECT m.id, m.kind, m.original_name AS name, m.deleted_at IS NOT NULL AS deleted,
+      `SELECT m.id, m.kind,
+         CASE WHEN d.id IS NULL THEN m.original_name
+              ELSE left(d.original_name, 245) || ', page ' || m.page_number END AS name,
+         m.deleted_at IS NOT NULL AS deleted,
          ARRAY(SELECT t.name FROM media_tag mt JOIN tag t ON t.id = mt.tag_id AND t.org_id = mt.org_id
-               WHERE mt.media_id = m.id AND mt.org_id = m.org_id
+               WHERE mt.media_id = COALESCE(d.id, m.id) AND mt.org_id = m.org_id
                ORDER BY lower(t.name), t.id) AS tags
        FROM media m
+       LEFT JOIN media d ON d.org_id = app_org_id() AND d.id = m.document_id
        WHERE m.org_id = app_org_id() AND m.id = ANY($1::uuid[])`,
       [mediaIds],
     );
@@ -465,14 +512,20 @@ async function summaryRows(
   if (screens.length === 0) return { rows: [], more: false };
   const values = boundsValues(screens, query);
   const filter = itemFilter(query, values);
+  const join = pageDocument(query, values);
   const keys = GROUP_KEYS[query.groupBy];
   const limit = sqlParameter(values.push(PLAYBACK_SUMMARY_MAX_ROWS + 1));
   const { rows } = await tx.query<SummaryRow>(
     `WITH ${BOUNDS}
-     SELECT ${keys.select}, ${FIGURES}
-     ${RECORDS_IN_BOUNDS}
-     WHERE true ${filter}
-     GROUP BY ${keys.group}
+     SELECT x.display_id, ${ITEM_OR_DOCUMENT} AS media_id, x.app_id, x.day, ${FIGURES_AGAIN}
+     FROM (
+       SELECT ${keys.select}, ${FIGURES}
+       ${RECORDS_IN_BOUNDS}
+       WHERE true ${filter}
+       GROUP BY ${keys.group}
+     ) x
+     ${join}
+     GROUP BY x.display_id, ${ITEM_OR_DOCUMENT}, x.app_id, x.day
      ORDER BY on_screen_ms DESC, obscured_ms DESC, display_id NULLS FIRST,
               media_id NULLS FIRST, app_id NULLS FIRST, day NULLS FIRST
      LIMIT ${limit}`,
@@ -664,13 +717,19 @@ async function summaryScreenLines(
   const lines = await readOrg(ctx.db, orgId, async (tx) => {
     const values: unknown[] = [[screen.ref.id], [screen.ref.timeZone], query.from, query.to];
     const filter = itemFilter(query, values);
+    const join = pageDocument(query, values);
     const { rows } = await tx.query<SummaryFileRow>(
       `WITH ${BOUNDS}
-       SELECT r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date::text AS day,
-         ${FIGURES}
-       ${RECORDS_IN_BOUNDS}
-       WHERE true ${filter}
-       GROUP BY r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date
+       SELECT ${ITEM_OR_DOCUMENT} AS media_id, x.app_id, x.day, ${FIGURES_AGAIN}
+       FROM (
+         SELECT r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date::text AS day,
+           ${FIGURES}
+         ${RECORDS_IN_BOUNDS}
+         WHERE true ${filter}
+         GROUP BY r.media_id, r.app_id, (r.ended_at AT TIME ZONE b.tz)::date
+       ) x
+       ${join}
+       GROUP BY ${ITEM_OR_DOCUMENT}, x.app_id, x.day
        ORDER BY day, on_screen_ms DESC, obscured_ms DESC, media_id NULLS LAST, app_id NULLS LAST`,
       values,
     );
