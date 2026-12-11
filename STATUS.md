@@ -42,7 +42,7 @@ None.
 | CMS-85 | LED item 1: player reports its output mode (heartbeat v3, supervisor sysfs facts); portal warns when canvas and output differ | proposed | - | 11 Dec |
 | CMS-86 | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | proposed | - | 11 Dec |
 | CMS-87 | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | proposed | - | 11 Dec |
-| CMS-88 | LED item 5: test pattern pushed from the portal (border, corner marks, grid, wall size); bench PNGs as a playlist until then | proposed | - | 11 Dec |
+| CMS-88 | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | proposed | - | 11 Dec |
 | CMS-89 | LED item 6: image batch, device sets its own output mode (wlr-randr in field image, setup-file key, timed revert); after MC-11/12/10a, stage B | proposed | - | 11 Dec |
 | CMS-90 | LED item 7: per-screen output mode picker in the CMS, limited to reported modes, pulled by the supervisor (Yodeck parity) | proposed | - | 11 Dec |
 
