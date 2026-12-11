@@ -180,6 +180,7 @@ flowchart LR
 | [`sso-design.md`](docs/sso-design.md) | Design note for single sign-on with a client's identity provider (CMS-70): one Cognito SAML or OIDC provider per client organisation, sign-in routed by e-mail domain and decided by the token, the client's second factor, no account linking, sign-out scope. **PROPOSED**, nothing in it is built; it opens with what must be decided before the production user pool is created | 214 lines |
 | [`acceptance-tests.md`](docs/acceptance-tests.md) | The tests that define "done" for release 1, grouped by area (isolation, provisioning, media, scheduling, publishing, offline, updates, monitoring, Huidu, licensing) | 214 lines |
 | [`hardware-test-pi5-round-1.md`](docs/hardware-test-pi5-round-1.md) | Round 1 of the hardware tests (CMS-4): the browser player on a Raspberry Pi 5, its setup, checks R1 to R9 and a summary of the results | 356 lines |
+| [`led-install-runbook.md`](docs/led-install-runbook.md) | The install runbook for an LED wall behind a NovaStar or Huidu sending box (CMS-88, DEC-46): identify the box, read the signal size, pair, set the canvas and content rectangle, set the box in its vendor tool, publish a wall-size test image and check its four corners. Verified only on the MCTRL300 bench's stage A, not on LED modules | 198 lines |
 
 ### 3. Context: background you can consult as needed
 
