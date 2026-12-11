@@ -495,6 +495,7 @@ from: CMS-16
 
 **Notes**
 - 11 Dec: Michael 11 Dec, design 13.4, all as recommended: A cut_off+stopped; B 30 min; C once per release (deferrals exactly 1); D no uptime evidence; E accept repeat of a no-result request; F dark inconclusive keeps 20 h (CMS-81 to fix); G TEST_SCHEDULE unchanged
+- 11 Dec: Michael 11 Dec, review round: CRS-01a (a 3rd fast trial after a power cut that also corrupts selection.json) accepted as a new residual; RES-106 wider wording (attempt.json, deferral counts) accepted
 
 ### CMS-84
 
