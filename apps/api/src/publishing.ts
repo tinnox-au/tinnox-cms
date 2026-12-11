@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ABSOLUTE,
   AppContentSchema,
+  DocumentPageExceptionsSchema,
   HEADERS,
   IdempotencyKeySchema,
   ManifestSchema,
@@ -38,11 +39,14 @@ import { settle, sql, type AuditInput, type Change, type OrgReadTx, type OrgTx }
 import {
   buildManifest,
   decidePushState,
+  draftMediaId,
+  expandedItemCount,
   isAppDraftItem,
   planLayoutPublication,
   planPublication,
   planSchedulePublication,
   type AppRecord,
+  type DocumentPageRecord,
   type DraftItem,
   type MediaRecord,
   type PlanPlaylist,
@@ -356,6 +360,41 @@ export async function lockDisplayForPublish(
   return rows[0] ?? null;
 }
 
+/** The columns of `playlist_item` a draft item is read from. */
+export interface StoredItemRow {
+  playlist_id: string;
+  media_id: string | null;
+  app_id: string | null;
+  duration_ms: number | null;
+  fit: FitMode | null;
+  page_exceptions: unknown;
+}
+
+/**
+ * A stored item as the playlist rules read it. The database guarantees exactly one source, and a
+ * duration for an app (migration 0007). A document item (CMS-17) is the one with
+ * `page_exceptions`, which the API writes for a document item only, with its time per page in
+ * `duration_ms` and its fit in `fit`. Stored exceptions that no longer parse, or a document item
+ * missing either column, are read as a media item naming the document, which the rules refuse
+ * ("add it to the playlist as a document item") rather than fail the whole push plan.
+ */
+export function draftItemOf(row: Omit<StoredItemRow, 'playlist_id'>): DraftItem {
+  if (row.app_id !== null) return { appId: row.app_id, durationMs: row.duration_ms ?? 0 };
+  const mediaId = row.media_id ?? '';
+  if (row.page_exceptions !== null) {
+    const exceptions = DocumentPageExceptionsSchema.safeParse(row.page_exceptions);
+    if (exceptions.success && row.duration_ms !== null && row.fit !== null) {
+      return {
+        documentId: mediaId,
+        pageDurationMs: row.duration_ms,
+        fit: row.fit,
+        pageExceptions: exceptions.data,
+      };
+    }
+  }
+  return { mediaId, durationMs: row.duration_ms, fit: row.fit };
+}
+
 /**
  * Live (not deleted) playlists with their items, keyed by id. Two round trips
  * for any number of playlists. With `lock`, the playlists cannot be edited or
@@ -382,28 +421,13 @@ export async function loadPlaylistDrafts<T extends OrgReadTx>(
   );
   const itemsByPlaylist = new Map<string, DraftItem[]>();
   for (const row of playlists.rows) itemsByPlaylist.set(row.id, []);
-  const items = await tx.query<{
-    playlist_id: string;
-    media_id: string | null;
-    app_id: string | null;
-    duration_ms: number | null;
-    fit: FitMode | null;
-  }>(
-    `SELECT playlist_id, media_id, app_id, duration_ms, fit FROM playlist_item
+  const items = await tx.query<StoredItemRow>(
+    `SELECT playlist_id, media_id, app_id, duration_ms, fit, page_exceptions FROM playlist_item
      WHERE org_id = app_org_id() AND playlist_id = ANY($1::uuid[])
      ORDER BY playlist_id, position`,
     [[...itemsByPlaylist.keys()]],
   );
-  for (const row of items.rows) {
-    // The database guarantees exactly one source, and a duration for an app (migration 0007).
-    itemsByPlaylist
-      .get(row.playlist_id)
-      ?.push(
-        row.app_id !== null
-          ? { appId: row.app_id, durationMs: row.duration_ms ?? 0 }
-          : { mediaId: row.media_id ?? '', durationMs: row.duration_ms, fit: row.fit },
-      );
-  }
+  for (const row of items.rows) itemsByPlaylist.get(row.playlist_id)?.push(draftItemOf(row));
   for (const row of playlists.rows) {
     drafts.set(row.id, {
       id: row.id,
@@ -552,7 +576,7 @@ export async function loadLayoutDrafts<T extends OrgReadTx>(
 
 interface MediaRecordRow {
   id: string;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'document';
   status: 'processing' | 'ready' | 'failed';
   mime_type: string | null;
   bytes: string | null;
@@ -563,13 +587,27 @@ interface MediaRecordRow {
   codec: string | null;
   available_from: string | null;
   available_until: string | null;
+  page_count: number | null;
+}
+
+interface PageRecordRow {
+  id: string;
+  document_id: string;
+  page_number: number;
+  mime_type: string | null;
+  bytes: string | null;
+  sha256: string | null;
+  width: number | null;
+  height: number | null;
 }
 
 /**
  * The facts about media that the playlist and publishing rules need, keyed by
  * id. Deleted media and a document's pages (CMS-17: a page id is refused like an unknown id)
- * are left out, so the rules report them as missing. With
- * `lock`, the rows cannot be deleted until the transaction ends.
+ * are left out, so the rules report them as missing. A ready document carries its page count
+ * and its page rows in page order, which publishing expands it into (one more round trip, only
+ * when there is one); its pages are read through the document, so they are its organisation's.
+ * With `lock`, the rows, pages included, cannot be deleted until the transaction ends.
  */
 export async function loadMediaRecords<T extends OrgReadTx>(
   tx: T,
@@ -580,13 +618,45 @@ export async function loadMediaRecords<T extends OrgReadTx>(
   if (ids.length === 0) return byId;
   const { rows } = await tx.query<MediaRecordRow>(
     `SELECT m.id, m.kind, m.status, m.mime_type, m.bytes, m.sha256, m.width, m.height,
-            m.duration_ms, m.codec, ${MEDIA_WINDOW_COLUMNS}
+            m.duration_ms, m.codec, ${MEDIA_WINDOW_COLUMNS}, m.page_count
      FROM media m
      WHERE m.org_id = app_org_id() AND m.deleted_at IS NULL AND m.document_id IS NULL
        AND m.id = ANY($1::uuid[])
      ${lock ? FOR_KEY_SHARE : NO_LOCK}`,
     [[...new Set(ids)]],
   );
+  const documentIds = rows.flatMap((row) =>
+    row.kind === 'document' && row.status === 'ready' ? [row.id] : [],
+  );
+  const pagesByDocument = new Map<string, DocumentPageRecord[]>();
+  if (documentIds.length > 0) {
+    const pages = await tx.query<PageRecordRow>(
+      `SELECT p.id, p.document_id, p.page_number, p.mime_type, p.bytes, p.sha256, p.width, p.height
+       FROM media p
+       WHERE p.org_id = app_org_id() AND p.deleted_at IS NULL
+         AND p.document_id = ANY($1::uuid[])
+       ORDER BY p.document_id, p.page_number
+       ${lock ? FOR_KEY_SHARE : NO_LOCK}`,
+      [documentIds],
+    );
+    for (const page of pages.rows) {
+      const mime = MediaMimeTypeSchema.safeParse(page.mime_type);
+      let list = pagesByDocument.get(page.document_id);
+      if (list === undefined) {
+        list = [];
+        pagesByDocument.set(page.document_id, list);
+      }
+      list.push({
+        id: page.id,
+        pageNumber: page.page_number,
+        mimeType: mime.success ? mime.data : null,
+        bytes: page.bytes === null ? null : bigintToNumber(page.bytes),
+        sha256: page.sha256,
+        width: page.width,
+        height: page.height,
+      });
+    }
+  }
   for (const row of rows) {
     const mime = MediaMimeTypeSchema.safeParse(row.mime_type);
     byId.set(row.id, {
@@ -602,18 +672,22 @@ export async function loadMediaRecords<T extends OrgReadTx>(
       codec: row.codec,
       availableFrom: row.available_from,
       availableUntil: row.available_until,
+      ...(row.kind === 'document'
+        ? { pageCount: row.page_count, pages: pagesByDocument.get(row.id) ?? [] }
+        : {}),
     });
   }
   return byId;
 }
 
-/** The media ids and the app ids of draft items, each list for its loader. */
+/** The media ids (a document item's document among them) and the app ids of draft items. */
 export function itemRefs(items: readonly DraftItem[]): { mediaIds: string[]; appIds: string[] } {
   const mediaIds: string[] = [];
   const appIds: string[] = [];
   for (const item of items) {
-    if (isAppDraftItem(item)) appIds.push(item.appId);
-    else mediaIds.push(item.mediaId);
+    const mediaId = draftMediaId(item);
+    if (mediaId !== null) mediaIds.push(mediaId);
+    else if (isAppDraftItem(item)) appIds.push(item.appId);
   }
   return { mediaIds, appIds };
 }
@@ -818,7 +892,8 @@ export async function assessDisplays<T extends OrgReadTx>(
         ? undefined
         : {
             name: used.name,
-            itemCount: used.items.length,
+            // The route's item limit counts each page a document plays (CMS-17 section 6).
+            itemCount: expandedItemCount(used.items, mediaById),
             plan: () => planDraft(ctx, display, used, mediaById, appsById),
           };
     };

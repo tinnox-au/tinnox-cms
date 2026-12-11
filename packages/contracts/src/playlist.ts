@@ -68,10 +68,10 @@ export const DocumentPageExceptionsSchema = z
 /**
  * A document entry (CMS-17 section 6): every page of the document, in order, each for
  * `pageDurationMs`, except the pages `pageExceptions` names. `fit` applies to every page.
- * This schema only bounds the values: CMS-17 step 5 will have `validatePlaylist` in
- * @tinnox/domain check the times against the image item's limits and, with the document's page
- * count, refuse an exception past the last page and an item that skips every page
- * (`documentPagePlan`).
+ * This schema only bounds the values: `validatePlaylist` in @tinnox/domain checks the times
+ * against the image item's limits and, with the document's page count, refuses an exception past
+ * the last page and an item that skips every page (`documentPagePlan`). At publish the item
+ * becomes one image asset per page it plays (CMS-17 step 5).
  */
 export const PlaylistDocumentItemInputSchema = z
   .object({
@@ -330,6 +330,11 @@ export const PUBLISH_REJECTION_CODES = [
   'zone_too_small',
   'zone_count_out_of_range',
   'zone_overlap',
+  // A document item (CMS-17 section 6): an exception past the last page, every page skipped, or
+  // a document in a playlist that plays in random order, which would scatter its pages.
+  'document_page_out_of_range',
+  'document_all_pages_skipped',
+  'document_in_shuffled_playlist',
 ] as const;
 export const PublishRejectionCodeSchema = z.enum(PUBLISH_REJECTION_CODES);
 export type PublishRejectionCode = z.infer<typeof PublishRejectionCodeSchema>;

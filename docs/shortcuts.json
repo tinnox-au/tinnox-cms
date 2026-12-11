@@ -688,26 +688,6 @@
       "acceptedBy": "Michael, 6 December 2026 (\"take all five\", review of pull request 102, question 4); review by 6 March 2027",
       "source": "apps/api/src/alerts.ts:311",
       "removedBy": "Page the query at thousands of assigned screens in one organisation."
-    },
-    {
-      "id": "SH-73",
-      "path": "apps/api/src/routes/playlists.ts",
-      "hash": "7095fb76ca35",
-      "what": "The playlist list never reports the document kind.",
-      "why": "The PUT route refuses every document item (SH-74), so no stored playlist holds one.",
-      "acceptedBy": "unowned: staged by the CMS-17 build plan Michael accepted as DEC-43 on 9 December 2026 (docs/portal-v2/stage-c-documents.md section 9, release order: the worker and API go out before the portal accepts PDF); nobody accepted this marker on its own",
-      "source": "apps/api/src/routes/playlists.ts:243",
-      "removedBy": "CMS-17 step 5: store document items and report the kind from them."
-    },
-    {
-      "id": "SH-74",
-      "path": "apps/api/src/routes/playlists.ts",
-      "hash": "3edf825d9555",
-      "what": "PUT /api/playlists/:id refuses every document item with 400 validation_failed.",
-      "why": "playlist_item has no column for a document item's time per page and exceptions, and publishing cannot expand one; refusing before any lookup stores nothing half-built.",
-      "acceptedBy": "unowned: staged by the CMS-17 build plan Michael accepted as DEC-43 on 9 December 2026 (docs/portal-v2/stage-c-documents.md section 9, release order: the worker and API go out before the portal accepts PDF); nobody accepted this marker on its own",
-      "source": "apps/api/src/routes/playlists.ts:309",
-      "removedBy": "CMS-17 steps 3 to 5: the columns, the item rules and the expansion at publish."
     }
   ],
   "exclusions": [

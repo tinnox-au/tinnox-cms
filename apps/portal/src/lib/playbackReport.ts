@@ -431,6 +431,7 @@ export function itemLabel(item: PlaybackItemRef): string {
 export const ITEM_TYPE_LABELS: { readonly [K in PlaybackItemRef['type']]: string } = {
   image: 'Image',
   video: 'Video',
+  document: 'Document',
   app: 'App',
 };
 

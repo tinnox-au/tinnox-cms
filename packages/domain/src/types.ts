@@ -1,6 +1,7 @@
 import type {
   AppContent,
   Canvas,
+  DocumentPageException,
   CapabilityProfile,
   DeliveryRouteId,
   FitMode,
@@ -44,6 +45,27 @@ export interface MediaRecord {
   /** Availability window, wall clock YYYY-MM-DDTHH:mm in each screen's site zone. */
   readonly availableFrom: string | null;
   readonly availableUntil: string | null;
+  /**
+   * A ready document only (CMS-17): its page count and its page rows in page order, each an image
+   * the publication plays. Absent for every other record. A document with no page count (still
+   * converting, or failed) plays nothing.
+   */
+  readonly pageCount?: number | null;
+  readonly pages?: readonly DocumentPageRecord[];
+}
+
+/**
+ * A page of a document (CMS-17 section 3.1): its own media row, a JPEG image, whose window,
+ * time and fit are its document's and its item's.
+ */
+export interface DocumentPageRecord {
+  readonly id: string;
+  readonly pageNumber: number;
+  readonly mimeType: MediaMimeType | null;
+  readonly bytes: number | null;
+  readonly sha256: string | null;
+  readonly width: number | null;
+  readonly height: number | null;
 }
 
 /** The facts about an app that publishing needs. */
@@ -63,10 +85,32 @@ export interface DraftAppItem {
   readonly durationMs: number;
 }
 
-export type DraftItem = DraftMediaItem | DraftAppItem;
+/**
+ * A document (CMS-17 section 6): every page in order at `pageDurationMs`, except the pages
+ * `pageExceptions` names (0 skips one), each with `fit`. Expanded at publish into one image
+ * asset per page it plays.
+ */
+export interface DraftDocumentItem {
+  readonly documentId: string;
+  readonly pageDurationMs: number;
+  readonly fit: FitMode;
+  readonly pageExceptions: readonly DocumentPageException[];
+}
+
+export type DraftItem = DraftMediaItem | DraftDocumentItem | DraftAppItem;
 
 export function isAppDraftItem(item: DraftItem): item is DraftAppItem {
   return 'appId' in item;
+}
+
+export function isDocumentDraftItem(item: DraftItem): item is DraftDocumentItem {
+  return 'documentId' in item;
+}
+
+/** The media row an item names: its media's or its document's; null for an app. */
+export function draftMediaId(item: DraftItem): string | null {
+  if (isAppDraftItem(item)) return null;
+  return isDocumentDraftItem(item) ? item.documentId : item.mediaId;
 }
 
 /** One problem found while validating or publishing. `index` is the playlist position, or null for a whole-playlist problem. */
@@ -166,6 +210,12 @@ export interface PublicationDraft {
   readonly schedule: DraftSchedule | null;
   /** Null unless a layout is assigned. Never set together with `schedule`. */
   readonly zones: readonly DraftZone[] | null;
+  /**
+   * The playlist position of each entry of `items`, set only when a document item was expanded
+   * into its pages (CMS-17), so a route's issue names the item the operator sees. Absent: each
+   * entry is at its own position. Never set on a schedule's or a layout's combined draft.
+   */
+  readonly positions?: readonly number[];
 }
 
 /**

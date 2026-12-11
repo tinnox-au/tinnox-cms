@@ -289,7 +289,7 @@ describe('planSchedulePublication', () => {
         code: 'too_many_items',
         path: 'schedule',
         message:
-          'The playlists of this schedule hold 300 items in total; The browser player supports up to 200.',
+          'The playlists of this schedule hold 300 items in total; The browser player supports up to 200 (a document counts once per page).',
       },
     ]);
     expect(draftOf(planSchedule(playlists, schedule, { route: route(300) })).items).toHaveLength(
@@ -322,7 +322,7 @@ describe('planSchedulePublication', () => {
         code: 'too_many_items',
         path: 'schedule',
         message:
-          'The playlists of this schedule hold 360 items in total; The browser player supports up to 200.',
+          'The playlists of this schedule hold 360 items in total; The browser player supports up to 200 (a document counts once per page).',
       },
     ]);
     expect(planned).toBe(0);

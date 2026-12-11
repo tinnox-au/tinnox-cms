@@ -113,7 +113,9 @@ export function PreviewThumb({
   className,
 }: PreviewThumbProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const near = useNearViewport(ref, kind !== 'image');
+  // A document's thumbnail is page 1's, a JPEG, at the thumbnail address: its preview is the PDF.
+  const still = kind === 'image' || kind === 'document';
+  const near = useNearViewport(ref, !still);
   return (
     <span
       ref={ref}
@@ -121,14 +123,8 @@ export function PreviewThumb({
       data-status="ready"
     >
       <Thumb
-        src={
-          near
-            ? kind === 'image'
-              ? ROUTES.mediaThumbnail(mediaId)
-              : ROUTES.mediaPreview(mediaId)
-            : null
-        }
-        kind={kind === 'image' ? 'image' : 'video'}
+        src={near ? (still ? ROUTES.mediaThumbnail(mediaId) : ROUTES.mediaPreview(mediaId)) : null}
+        kind={kind === 'unknown' ? 'video' : kind}
         size={size}
         {...(ratio === undefined ? {} : { ratio })}
         {...(fit === undefined ? {} : { fit })}

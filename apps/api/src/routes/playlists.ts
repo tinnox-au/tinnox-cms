@@ -30,7 +30,12 @@ import {
   type Transition,
 } from '@tinnox/contracts';
 import { readOrg, unaudited, type OrgReadTx } from '@tinnox/db';
-import { isAppDraftItem, validatePlaylist } from '@tinnox/domain';
+import {
+  draftMediaId,
+  isAppDraftItem,
+  isDocumentDraftItem,
+  validatePlaylist,
+} from '@tinnox/domain';
 import type { FastifyInstance } from 'fastify';
 import { APP_COLUMNS, toAppDto, type AppRow } from '../app-rows.ts';
 import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts';
@@ -44,6 +49,7 @@ import {
   auditRejectedPublication,
   changeOncePerKey,
   createPublication,
+  draftItemOf,
   idempotencyKeyOf,
   issueDetails,
   itemRefs,
@@ -95,6 +101,7 @@ interface SummaryRow extends PlaylistRow {
   total_duration_ms: string;
   has_image: boolean;
   has_video: boolean;
+  has_document: boolean;
   has_app: boolean;
   preview_media_ids: string[];
   assigned_display_count: string;
@@ -108,6 +115,7 @@ interface ItemRow {
   app_id: string | null;
   item_duration_ms: number | null;
   fit: FitMode | null;
+  page_exceptions: unknown;
 }
 
 async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto | null> {
@@ -120,7 +128,7 @@ async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto |
   if (row === undefined) return null;
   const items = await tx.query<ItemRow & MediaRow>(
     `SELECT i.id AS item_id, i.position, i.media_id, i.app_id,
-            i.duration_ms AS item_duration_ms, i.fit, ${MEDIA_COLUMNS}
+            i.duration_ms AS item_duration_ms, i.fit, i.page_exceptions, ${MEDIA_COLUMNS}
      FROM playlist_item i
      LEFT JOIN media m ON m.id = i.media_id AND m.org_id = i.org_id
      WHERE i.playlist_id = $1 AND i.org_id = app_org_id()
@@ -143,6 +151,25 @@ async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto |
     description: row.description,
     items: items.rows.map((item): PlaylistItemDto => {
       if (item.app_id === null) {
+        // Read as publishing reads it: a document item is the one with page exceptions.
+        const draft = draftItemOf({
+          media_id: item.media_id,
+          app_id: null,
+          duration_ms: item.item_duration_ms,
+          fit: item.fit,
+          page_exceptions: item.page_exceptions,
+        });
+        if (isDocumentDraftItem(draft)) {
+          return {
+            id: item.item_id,
+            position: item.position,
+            documentId: draft.documentId,
+            pageDurationMs: draft.pageDurationMs,
+            fit: draft.fit,
+            pageExceptions: [...draft.pageExceptions],
+            media: toMediaDto(item),
+          };
+        }
         return {
           id: item.item_id,
           position: item.position,
@@ -189,6 +216,22 @@ function toPublishResponse(row: PublicationRow, replayed: boolean): PublishRespo
   };
 }
 
+/**
+ * One pass through a document item (`i`, of document `m`) in milliseconds, as `documentPagePlan`
+ * reckons it and the editor shows it: every page at the item's time per page, except the pages
+ * its exceptions name, at their own time (0 skips one). Zero while the document has no page
+ * count, and when an exception is past its last page (the item cannot be published then). Every
+ * operand is bigint: 200 pages at 24 hours is past an integer.
+ */
+const DOCUMENT_ITEM_LENGTH_SQL = `CASE
+  WHEN m.page_count IS NULL OR i.page_exceptions IS NULL OR i.duration_ms IS NULL THEN 0
+  WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(i.page_exceptions) e
+               WHERE (e->>'page')::int > m.page_count) THEN 0
+  ELSE m.page_count::bigint * i.duration_ms
+       + COALESCE((SELECT sum((e->>'durationMs')::bigint - i.duration_ms)
+                   FROM jsonb_array_elements(i.page_exceptions) e), 0)
+  END`;
+
 export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): void {
   const { db, config } = ctx;
   const limits = config.limits;
@@ -206,6 +249,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                 COALESCE(s.total_duration_ms, 0) AS total_duration_ms,
                 COALESCE(s.has_image, false) AS has_image,
                 COALESCE(s.has_video, false) AS has_video,
+                COALESCE(s.has_document, false) AS has_document,
                 COALESCE(s.has_app, false) AS has_app,
                 ARRAY(SELECT f.media_id
                       FROM (SELECT i.media_id, min(i.position) AS first_position
@@ -223,9 +267,11 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
            SELECT count(*) AS item_count,
                   sum(CASE WHEN i.app_id IS NOT NULL THEN i.duration_ms
                            WHEN m.kind = 'image' THEN COALESCE(i.duration_ms, 0)
+                           WHEN m.kind = 'document' THEN ${DOCUMENT_ITEM_LENGTH_SQL}
                            ELSE COALESCE(m.duration_ms, 0) END) AS total_duration_ms,
                   bool_or(m.kind = 'image') AS has_image,
                   bool_or(m.kind = 'video') AS has_video,
+                  bool_or(m.kind = 'document') AS has_document,
                   bool_or(i.app_id IS NOT NULL) AS has_app
            FROM playlist_item i
            LEFT JOIN media m ON m.id = i.media_id AND m.org_id = i.org_id
@@ -240,8 +286,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           const present: Record<PlaylistItemKind, boolean> = {
             image: r.has_image,
             video: r.has_video,
-            // shortcut: no playlist holds a document until CMS-17 step 5 stores document items.
-            document: false,
+            document: r.has_document,
             app: r.has_app,
           };
           return {
@@ -306,19 +351,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
     const session = operatorOf(request);
     const { id } = parseInput(IdParamSchema, request.params, 'address');
     const input = parseInput(PlaylistReplaceSchema, request.body, 'playlist');
-    // shortcut: a document item is refused until CMS-17 step 5 stores and publishes it.
-    const items = input.items.map((item, index) => {
-      if (!('documentId' in item)) return item;
-      throw new HttpError('validation_failed', 'The playlist has items that cannot be saved.', {
-        details: [
-          {
-            path: `items[${index}]`,
-            message: 'Documents cannot be added to a playlist yet.',
-            code: 'unsupported_media_type',
-          },
-        ],
-      });
-    });
+    const items = input.items;
     return changeAsOperator(
       ctx,
       request,
@@ -327,12 +360,20 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
         if (!(await lockAtVersion(tx, 'playlist', id, input.expectedUpdatedAt))) {
           throw notFound('The playlist');
         }
+        const stored = await tx.query<{ shuffle: boolean }>(
+          'SELECT shuffle FROM playlist WHERE id = $1 AND org_id = app_org_id()',
+          [id],
+        );
+        const wasShuffled = stored.rows[0]?.shuffle ?? false;
 
         const refs = itemRefs(items);
         const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);
         const appsById = await loadAppRecords(tx, refs.appIds, true);
+        // A playlist that plays in random order holds no document (CMS-17 section 6).
         const issues = validatePlaylist(items, mediaById, appsById, limits, {
           mode: 'draft',
+          shuffle: input.shuffle ?? wasShuffled,
+          shuffleTurnedOn: input.shuffle === true && !wasShuffled,
         });
         if (issues.length > 0) {
           throw new HttpError('validation_failed', 'The playlist has items that cannot be saved.', {
@@ -345,18 +386,25 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           [id],
         );
         if (items.length > 0) {
+          // A document item (CMS-17): its document in media_id, its time per page in
+          // duration_ms, its fit in fit, and its exceptions in page_exceptions, which marks it
+          // (`draftItemOf`, ../publishing.ts).
           await tx.query(
             `INSERT INTO playlist_item
-               (org_id, playlist_id, position, media_id, app_id, duration_ms, fit)
-             SELECT app_org_id(), $1, (t.ordinal - 1)::int, t.media_id, t.app_id, t.duration_ms, t.fit
-             FROM unnest($2::uuid[], $3::uuid[], $4::int[], $5::text[])
-                  WITH ORDINALITY AS t(media_id, app_id, duration_ms, fit, ordinal)`,
+               (org_id, playlist_id, position, media_id, app_id, duration_ms, fit, page_exceptions)
+             SELECT app_org_id(), $1, (t.ordinal - 1)::int, t.media_id, t.app_id, t.duration_ms,
+                    t.fit, t.page_exceptions::jsonb
+             FROM unnest($2::uuid[], $3::uuid[], $4::int[], $5::text[], $6::text[])
+                  WITH ORDINALITY AS t(media_id, app_id, duration_ms, fit, page_exceptions, ordinal)`,
             [
               id,
-              items.map((item) => (isAppDraftItem(item) ? null : item.mediaId)),
+              items.map(draftMediaId),
               items.map((item) => (isAppDraftItem(item) ? item.appId : null)),
-              items.map((item) => item.durationMs),
+              items.map((item) => (isDocumentDraftItem(item) ? item.pageDurationMs : item.durationMs)),
               items.map((item) => (isAppDraftItem(item) ? null : item.fit)),
+              items.map((item) =>
+                isDocumentDraftItem(item) ? JSON.stringify(item.pageExceptions) : null,
+              ),
             ],
           );
         }
@@ -436,8 +484,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
         if (copyId === undefined) throw new Error('playlist insert returned no row');
         const copied = await tx.query(
           `INSERT INTO playlist_item
-             (org_id, playlist_id, position, media_id, app_id, duration_ms, fit)
-           SELECT app_org_id(), $2, i.position, i.media_id, i.app_id, i.duration_ms, i.fit
+             (org_id, playlist_id, position, media_id, app_id, duration_ms, fit, page_exceptions)
+           SELECT app_org_id(), $2, i.position, i.media_id, i.app_id, i.duration_ms, i.fit,
+                  i.page_exceptions
            FROM playlist_item i
            WHERE i.playlist_id = $1 AND i.org_id = app_org_id()`,
           [id, copyId],

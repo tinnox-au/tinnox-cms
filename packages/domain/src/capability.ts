@@ -12,8 +12,11 @@ export function contentTotalMessage(
   route: string,
   max: number,
 ): string {
-  return `The playlists of this ${owner} hold ${total} items in total; ${route} supports up to ${max}.`;
+  return `The playlists of this ${owner} hold ${total} items in total; ${route} supports up to ${max} (${DOCUMENT_COUNTS_PER_PAGE}).`;
 }
+
+/** Said with every item count over a route's limit (CMS-17 section 6). */
+export const DOCUMENT_COUNTS_PER_PAGE = 'a document counts once per page';
 
 // shortcut: a layout may put video in every zone (up to 8 <video> elements while items swap); add CapabilityProfile.maxVideoRegions if Pi-class players lag (AV4:56).
 /** How many content regions a draft needs: one per zone of a layout, else one. */
@@ -74,13 +77,15 @@ export function checkCapabilities(
           ? contentTotalMessage('layout', draft.items.length, route, profile.maxItems)
           : draft.schedule !== null
             ? contentTotalMessage('schedule', draft.items.length, route, profile.maxItems)
-            : `The playlist has ${draft.items.length} items; ${route} supports up to ${profile.maxItems}.`,
+            : `The playlist has ${draft.items.length} items; ${route} supports up to ${profile.maxItems} (${DOCUMENT_COUNTS_PER_PAGE}).`,
     });
   }
 
-  draft.items.forEach((item, index) => {
+  draft.items.forEach((item, entry) => {
     // shortcut: every route is the browser route, which draws apps; add apps to CapabilityProfile when a route that cannot draw them ships.
     if (item.kind === 'app') return;
+    // A document's pages are entries of their own; the issue names the playlist item.
+    const index = draft.positions?.[entry] ?? entry;
     const n = index + 1;
     if (!profile.mediaTypes.includes(item.mediaType)) {
       issues.push({
