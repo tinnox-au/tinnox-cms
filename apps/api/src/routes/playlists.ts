@@ -408,7 +408,9 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
               id,
               items.map(draftMediaId),
               items.map((item) => (isAppDraftItem(item) ? item.appId : null)),
-              items.map((item) => (isDocumentDraftItem(item) ? item.pageDurationMs : item.durationMs)),
+              items.map((item) =>
+                isDocumentDraftItem(item) ? item.pageDurationMs : item.durationMs,
+              ),
               items.map((item) => (isAppDraftItem(item) ? null : item.fit)),
               items.map((item) =>
                 isDocumentDraftItem(item) ? JSON.stringify(item.pageExceptions) : null,

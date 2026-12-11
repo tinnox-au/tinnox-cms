@@ -672,7 +672,8 @@ describe('checkCapabilities', () => {
       {
         index: null,
         code: 'too_many_items',
-        message: 'The playlist has 3 items; The browser player supports up to 2 (a document counts once per page).',
+        message:
+          'The playlist has 3 items; The browser player supports up to 2 (a document counts once per page).',
       },
     ]);
     const scheduled = {
