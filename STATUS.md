@@ -196,6 +196,7 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 - 11 Dec: Step 5 (#163): Michael accepted choices 1-4; choice 5 fixed at his request (one document name across the report), plus two report tests.
 - 11 Dec: Left: step 7, and the step 2 self-test on test after the next release.
 - 11 Dec: Step 5 PR 163: Michael's five choices answered (4 accepted, report page naming changed); fixes and tests pushed at 763ad91. Coordinator merges on green.
+- 11 Dec: Step 5 merged (#163). Left: step 7, and the step 2 self-test on test after the next release.
 
 ### CMS-18
 from: CMS-3
