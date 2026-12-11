@@ -190,14 +190,11 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 
 **Notes**
 - 9 Dec: Design note in PR 140 (docs/portal-v2/stage-c-documents.md): PDF as page images, audio deferred. Michael chose option a for A to E (DEC-43).
-- 10 Dec: Section 5 and DEC-43 E revised in PR 149 (Landlock ABI 1 + seccomp, self-test, documents off until checked). Steps 1 (#141), 3 (#154) and 6 (#143) merged.
-- 10 Dec: Step 2 (#155) merged; Michael accepted its six choices (wider seccomp filter, unopenable PDF = corrupt, crashed child fails only its job, pages folder 0777, Liberation + WenQuanYi fonts, 120 s job ceiling).
-- 10 Dec: Step 2 self-test on test still to read after the next release.
-- 10 Dec: Step 4 (API) in PR 158, Fable review clean of Critical/High/Medium. Michael accepted its four choices: quota checked after pages are stored; API refuses a bad MEDIA_DOCUMENTS_ENABLED value;
-- 10 Dec: (step 4 cont.) RES-46 leftovers up to 2 per page + 2; page pixels trusted as far as the worker parent (DEC-43, B8). Steps 5 and 7 next.
-- 11 Dec: Step 4 merged (#158, e90439d). Next: steps 5 and 7, and the step 2 self-test on test after the next release.
-- 11 Dec: Step 5 (publish + report join) in draft PR 163; Opus review running. Next: step 7.
-- 11 Dec: Step 5 PR 163 ready: Opus review clean of Critical/High/Medium, Lows fixed. Five choices for Michael in the PR. Next: step 7.
+- 10 Dec: Section 5 and DEC-43 E revised in PR 149. Steps 1 (#141), 3 (#154) and 6 (#143) merged.
+- 10 Dec: Step 2 (#155) merged; Michael accepted its six choices (seccomp filter, corrupt PDFs, no retry, pages folder 0777, fonts, 120 s ceiling).
+- 11 Dec: Step 4 (#158, e90439d) merged; Michael accepted its four choices (quota after storing, strict switch value, RES-46 size, DEC-43 B8).
+- 11 Dec: Step 5 (#163): Michael accepted choices 1-4; choice 5 fixed at his request (one document name across the report), plus two report tests.
+- 11 Dec: Left: step 7, and the step 2 self-test on test after the next release.
 
 ### CMS-18
 from: CMS-3
