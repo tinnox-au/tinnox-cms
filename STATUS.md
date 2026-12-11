@@ -485,6 +485,11 @@ from: CMS-68
 ### CMS-80
 from: CMS-16
 
+### CMS-82
+
+**Notes**
+- 11 Dec: 82-1 decided by Michael 11 Dec: 'Accept all' (flat signed imageFeatures list, /opt/tinnox/image-features with fetcher-1 inferred on older images, skip on unknown need, repairs never skipped, tools refuse unknown names); 'Order rule only'; 'Name it + same batch'. Reporting open.
+
 ### CMS-84
 
 **Notes**
