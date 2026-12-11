@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 import type * as AppRenderModule from '@tinnox/app-render';
 import { buildSync } from 'esbuild';
+import { decodePng } from '../support/png.ts';
 import { expectAccessible } from './support/a11y.ts';
 import { operatorSession, type OperatorSession } from './support/contexts.ts';
 import { EXAMPLE_CALLS, SCREEN_NAMES, Screens, type ScreenCall } from './support/player-screens.ts';
@@ -232,6 +233,24 @@ test.describe('portal', () => {
   });
 });
 
+/** Shows `call` with the player's own Screens on a page of openPlayerPage; returns screenProblems(). */
+function showOnPlayerPage(page: Page, call: ScreenCall): Promise<string[]> {
+  return page.evaluate((shown) => {
+    const {
+      Screens: PlayerScreens,
+      showScreen,
+      screenProblems,
+    } = (globalThis as unknown as { Stackless: StacklessModule }).Stackless;
+    const root = document.getElementById('screen');
+    if (root === null) throw new Error('index.html has no #screen');
+    showScreen(new PlayerScreens(root), shown);
+    return screenProblems();
+  }, call);
+}
+
+/** A small LED wall at the signal's top-left, which the pairing corner must fit (CMS-86). */
+const SMALLEST_WALL = { width: 192, height: 96 } as const;
+
 /*
  * Player screens and the app renderer: drawn from their sources, no stack needed. Run alone with
  *   npx playwright test -c tests/playwright.layout.config.ts
@@ -271,6 +290,168 @@ test.describe('player and app renderer', () => {
         }, call);
         expect(problems, `${call.screen} at ${String(width)}×${String(height)}`).toEqual([]);
       }
+    }
+  });
+
+  // CMS-86: a sending box shows only a wall-sized region of the signal, usually from its
+  // top-left, so the pairing page also draws the code small there with the signal size under it
+  // (MC-05 in docs/hardware-test-mctrl300-round-1.md). The bench signal is 1440×900; 768×448 is
+  // the LED area of that bench case. 'W' is the widest letter of PAIRING_CODE_ALPHABET.
+  test('CMS-86: the pairing corner fits a 192×96 wall at the top-left and repeats the centred code', async ({
+    page,
+  }) => {
+    await openPlayerPage(page);
+    for (const [width, height] of [
+      [1440, 900],
+      [768, 448],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      for (const code of ['WWWWWWWW', 'ABCDEFGH']) {
+        const label = `${code} at ${String(width)}×${String(height)}`;
+        const problems = await showOnPlayerPage(page, {
+          screen: 'pairing',
+          code,
+          secondsLeft: 581,
+          note: null,
+        });
+        expect(problems, label).toEqual([]);
+        // The e2e helpers match 'pairing-code' strictly: the corner must not add a second one.
+        await expect(page.getByTestId('pairing-code'), label).toHaveCount(1);
+        const corner = page.getByTestId('pairing-corner');
+        await expect(corner, label).toBeVisible();
+        const box = await corner.boundingBox();
+        expect(box, label).not.toBeNull();
+        if (box === null) continue;
+        expect(box.x, `${label}: corner left`).toBeGreaterThanOrEqual(0);
+        expect(box.y, `${label}: corner top`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${label}: corner right`).toBeLessThanOrEqual(
+          SMALLEST_WALL.width,
+        );
+        expect(box.y + box.height, `${label}: corner bottom`).toBeLessThanOrEqual(
+          SMALLEST_WALL.height,
+        );
+        await expect(page.getByTestId('pairing-corner-code'), label).toHaveText(
+          (await page.getByTestId('pairing-code').textContent()) ?? '',
+        );
+        await expect(page.getByTestId('pairing-signal-size'), label).toHaveText(
+          `${String(width)} \u00d7 ${String(height)}`,
+        );
+      }
+    }
+  });
+
+  // Any level above black lights the LEDs around the wall's content, so the pairing page is
+  // #000 where nothing is drawn; the other screens keep their background.
+  test('CMS-86: the pairing page is true black outside its text, and only the pairing page', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openPlayerPage(page);
+    expect(
+      await showOnPlayerPage(page, {
+        screen: 'pairing',
+        code: 'WWWWWWWW',
+        secondsLeft: 581,
+        note: null,
+      }),
+    ).toEqual([]);
+    expect(
+      await page.locator('#screen').evaluate((root) => getComputedStyle(root).backgroundColor),
+    ).toBe('rgb(0, 0, 0)');
+    const box = await page.getByTestId('pairing-corner').boundingBox();
+    expect(box).not.toBeNull();
+    if (box === null) return;
+    // Points of the 768×448 wall at the top-left: in the corner's own padding, just right of the
+    // corner, above the card and left of it. None may lie on text (checked first, so a moved
+    // layout fails here rather than as a wrong colour).
+    const points: readonly (readonly [number, number])[] = [
+      [1, 1],
+      [Math.ceil(box.x + box.width) + 2, 10],
+      [300, 10],
+      [760, 40],
+      [10, 200],
+      [20, 440],
+    ];
+    const onText = await page.evaluate((sampled) => {
+      const root = document.getElementById('screen');
+      if (root === null) throw new Error('index.html has no #screen');
+      const rects: DOMRect[] = [];
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        rects.push(...range.getClientRects());
+      }
+      return sampled.filter(([x, y]) =>
+        rects.some(
+          (r) => x >= r.left - 2 && x <= r.right + 2 && y >= r.top - 2 && y <= r.bottom + 2,
+        ),
+      );
+    }, points);
+    expect(onText, 'sampled points that lie on text').toEqual([]);
+    const png = decodePng(await page.screenshot({ scale: 'css' }));
+    for (const [x, y] of points) {
+      expect(png.pixel(x, y), `pixel at ${String(x)},${String(y)}`).toEqual([0, 0, 0]);
+    }
+
+    expect(
+      await showOnPlayerPage(page, {
+        screen: 'slate',
+        displayName: 'Reception lobby',
+        detail: 'Waiting for content',
+      }),
+    ).toEqual([]);
+    await expect(page.locator('#screen .pairing-corner')).toHaveCount(0);
+    expect(
+      await page.locator('#screen').evaluate((root) => getComputedStyle(root).backgroundColor),
+    ).toBe('rgb(6, 10, 9)');
+    expect(decodePng(await page.screenshot({ scale: 'css' })).pixel(300, 10)).toEqual([6, 10, 9]);
+  });
+
+  // Below 480×320 the window cannot hold a wall and the card apart, and the centred code is in
+  // view anyway: styles.css does not draw the corner.
+  test('CMS-86: a window too small for a wall and the card apart draws no pairing corner', async ({
+    page,
+  }) => {
+    await openPlayerPage(page);
+    for (const [width, height] of [
+      [192, 96],
+      [390, 300],
+    ] as const) {
+      const label = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      const problems = await showOnPlayerPage(page, {
+        screen: 'pairing',
+        code: 'WWWWWWWW',
+        secondsLeft: 581,
+        note: null,
+      });
+      expect(problems, label).toEqual([]);
+      await expect(page.getByTestId('pairing-corner'), label).toBeHidden();
+      await expect(page.getByTestId('pairing-code'), label).toBeVisible();
+    }
+  });
+
+  // From 480×320 up the corner is drawn, and a card taller than the window starts at its top:
+  // styles.css starts the card below the corner, so the two never overlap.
+  test('CMS-86: a pairing card taller than a small window starts below the pairing corner', async ({
+    page,
+  }) => {
+    await openPlayerPage(page);
+    for (const [width, height] of [
+      [480, 320],
+      [480, 400],
+    ] as const) {
+      const label = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      const problems = await showOnPlayerPage(page, {
+        screen: 'pairing',
+        code: 'WWWWWWWW',
+        secondsLeft: 581,
+        note: 'W'.repeat(300),
+      });
+      expect(problems, label).toEqual([]);
+      await expect(page.getByTestId('pairing-corner'), label).toBeVisible();
     }
   });
 
