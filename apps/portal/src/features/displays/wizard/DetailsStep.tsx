@@ -431,7 +431,7 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
                 disabled={form.locked}
                 onChange={enableContentRect}
                 label="Limit content to a rectangle inside the canvas"
-                hint="Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. Leave it off to use the whole canvas."
+                hint="Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. With a rectangle, the player draws the canvas 1:1 from the top left corner of the signal when the rectangle fits the output, as an LED wall needs. Leave it off to use the whole canvas."
                 data-testid="screen-wizard-use-rect"
               />
               {values.useContentRect && (

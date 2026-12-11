@@ -186,7 +186,7 @@ ETag rules: the ETag is the publication id in double quotes (`manifestEtag`). `I
 - `assets` is the ordered play list. The same `assetId` may appear more than once; it then has identical `bytes`, `sha256` and `mediaType`.
 - `durationMs` is the time on screen. For video it is the natural duration measured at validation.
 - `fit` is already resolved (`contain` or `cover`); the display's default was applied at publish time.
-- `contentRect` null means the whole canvas. Content is drawn only inside the rectangle; the rest of the frame stays black.
+- `contentRect` null means the whole canvas. Content is drawn only inside the rectangle; the rest of the frame stays black. A non-null `contentRect` also decides how the canvas meets the window: when the rectangle fits, the player draws the canvas at scale 1 from the window's top-left instead of scaling it to fit (CMS-87; `apps/player-web/README.md`, Renderer).
 - The manifest contains no URLs. A player must reject a manifest whose `schemaVersion` it does not know (`parseManifest` distinguishes "unsupported version" from "malformed") and keep playing the previous version.
 
 ### Manifest v2 (stage B, slice 1)

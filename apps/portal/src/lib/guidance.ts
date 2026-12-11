@@ -205,7 +205,7 @@ export const FOLDER_NO_FILES: Guided = {
 
 /** The canvas tab's "limit content to a rectangle" switch. */
 export const CANVAS_RECT_HINT: Guided = {
-  fact: 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black.',
+  fact: 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. With a rectangle, the player draws the canvas 1:1 from the top left corner of the signal when the rectangle fits the output, as an LED wall needs.',
   action: 'Leave it off to use the whole canvas.',
   otherwise: 'Off, the whole canvas is used.',
 };

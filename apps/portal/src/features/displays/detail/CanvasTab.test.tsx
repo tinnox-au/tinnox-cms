@@ -157,7 +157,9 @@ describe('CanvasTab: as an Editor', () => {
     const screen = await renderEditor(onChanged, refresh);
     const led = screen.getByTestId('screen-detail-canvas-preset-led-wall');
     await expect.element(led).toHaveAttribute('aria-pressed', 'false');
-    await expect.element(screen.getByText(/top left corner of the signal/)).not.toBeInTheDocument();
+    await expect
+      .element(screen.getByText(/The canvas is the wall's size in pixels/))
+      .not.toBeInTheDocument();
 
     await screen.getByTestId('screen-detail-canvas-width').fill('2880');
     await led.click();
