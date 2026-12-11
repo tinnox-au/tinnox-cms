@@ -246,6 +246,7 @@ describe('decideSwitch', () => {
     window: WINDOW,
     waiting: R13,
     selection: EMPTY_SELECTION,
+    selectionSource: 'file',
     pointer: { dateMs: NOW - MINUTE, receivedAt: RECEIVED },
     elapsed: ELAPSED,
     lastAttempt: { kind: 'none' },

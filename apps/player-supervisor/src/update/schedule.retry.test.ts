@@ -13,9 +13,10 @@
 // the next event, no trial without its selection. Its supervisor is `decideSwitch` at any moment
 // the model picks, on the selection as the disk holds it. Time moves forward only, `attempt.json`
 // is never removed and no count is dropped from the list (seven releases, under COUNTS_MAX), as
-// the design's "Tests" says. The supervisor reads the newer generation of the selection, or none;
-// it reads the older one only while the launcher owes no write. An older generation read while a
-// trial's end is still owed is two faults at once and is outside the design's model.
+// the design's "Tests" says. The supervisor reads the current file of the selection, the
+// generation before it, or neither, at any check: also the generation before while the launcher
+// owes a write. That last read is the one the first form of the rule got wrong (the example
+// before the property, "a trial's end that is owed"): the short wait is for the current file only.
 //
 // D11: every run draws a fresh seed, and a failure prints the seed and the shrunk
 // counterexample. A counterexample is committed as a plain example test with its fix, never as a
@@ -27,7 +28,7 @@ import fc from 'fast-check';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { captureLog } from '../state.test-support.ts';
 import type { UpdateClock } from './clock.ts';
-import { writeSelection } from './selection-files.ts';
+import { readSelection, SELECTION_FILE, writeSelection } from './selection-files.ts';
 import {
   EMPTY_MARKS,
   EMPTY_SELECTION,
@@ -76,6 +77,8 @@ import {
   writeLastAttempt,
   type LastAttempt,
   type ScheduleFacts,
+  type SelectionSeen,
+  type SelectionSource,
   type SwitchInput,
   type UpdateWindow,
   type WindowRead,
@@ -178,6 +181,7 @@ describe('decideSwitch: the wait since the last attempt (13.4, the first table)'
     window: WINDOW,
     waiting: R13,
     selection: after('cut_off', 1),
+    selectionSource: 'file',
     ...pointerAt(NOW),
     lastAttempt: { kind: 'none' },
   };
@@ -305,7 +309,30 @@ describe('decideSwitch: the wait since the last attempt (13.4, the first table)'
     );
 
     it('a selection that could not be read', () => {
+      expectWait(LONG, { selection: null, selectionSource: 'lost' });
       expectWait(LONG, { selection: null });
+    });
+
+    it.each(CUT)(
+      '%s with one deferral, read from the generation before the current file',
+      (result) => {
+        // The current file could not be read. The generation before it may be the one from
+        // before a trial whose end the launcher still owes the disk.
+        expectWait(SHORT, { selection: after(result, 1), selectionSource: 'file' });
+        expectWait(LONG, { selection: after(result, 1), selectionSource: 'previous' });
+        // A source that does not go with a selection gives nothing either.
+        expectWait(LONG, { selection: after(result, 1), selectionSource: 'lost' });
+      },
+    );
+
+    it('the generation before the current file still serves the resting rule', () => {
+      for (const ms of [0, SHORT, LONG, 3 * DAY]) {
+        expect(
+          sinceAttempt(ms, { selection: after('cut_off', 10), selectionSource: 'previous' }),
+        ).toEqual({ kind: 'hold', reason: 'resting' });
+      }
+      // And a count under ten from it does not rest: 20 hours, then a switch.
+      expectWait(LONG, { selection: after('inconclusive', 9), selectionSource: 'previous' });
     });
 
     it.each(CUT)('%s with one deferral in a selection that names a trial', (result) => {
@@ -328,9 +355,9 @@ describe('decideSwitch: the wait since the last attempt (13.4, the first table)'
     );
   });
 
-  it('the oracle of the first table, over every result, count, name and holder', () => {
-    // Short exactly when: read, no trial, no pending, cut_off or stopped, the waiting release's
-    // sequence, and its own count 1. Nothing else in the table is short.
+  it('the oracle of the first table, over every result, count, name, holder and source', () => {
+    // Short exactly when: read from the current file, no trial, no pending, cut_off or stopped,
+    // the waiting release's sequence, and its own count 1. Nothing else in the table is short.
     let short = 0;
     let long = 0;
     for (const result of [null, ...RESULTS]) {
@@ -338,40 +365,50 @@ describe('decideSwitch: the wait since the last attempt (13.4, the first table)'
         for (const deferrals of [null, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
           for (const holder of [R13, R13B, R14]) {
             for (const named of ['nothing', 'trial', 'pending'] as const) {
-              const selection = confirmedSelection({
-                last: result === null ? null : { result, sequence, reason: null },
-                counts: deferrals === null ? [] : [counts(holder, deferrals)],
-                trial: named === 'trial' ? trialOf(R13) : null,
-                pending: named === 'pending' ? { release: R13, reason: 'hung' } : null,
-              });
-              const isShort =
-                (result === 'cut_off' || result === 'stopped') &&
-                sequence === R13.sequence &&
-                deferrals === 1 &&
-                holder === R13 &&
-                named === 'nothing';
-              const wait = isShort ? SHORT : LONG;
-              if (isShort) short += 1;
-              else long += 1;
-              const facts = { result, sequence, deferrals, holder: releaseId(holder), named };
-              expect(sinceAttempt(wait - 1, { selection }), JSON.stringify(facts)).toEqual({
-                kind: 'hold',
-                reason: 'spacing',
-                waitMs: wait,
-              });
-              expect(sinceAttempt(wait, { selection }), JSON.stringify(facts)).toEqual({
-                kind: 'switch',
-                release: R13,
-                at: NOW,
-                waitMs: wait,
-              });
+              for (const selectionSource of ['file', 'previous'] as const) {
+                const selection = confirmedSelection({
+                  last: result === null ? null : { result, sequence, reason: null },
+                  counts: deferrals === null ? [] : [counts(holder, deferrals)],
+                  trial: named === 'trial' ? trialOf(R13) : null,
+                  pending: named === 'pending' ? { release: R13, reason: 'hung' } : null,
+                });
+                const isShort =
+                  selectionSource === 'file' &&
+                  (result === 'cut_off' || result === 'stopped') &&
+                  sequence === R13.sequence &&
+                  deferrals === 1 &&
+                  holder === R13 &&
+                  named === 'nothing';
+                const wait = isShort ? SHORT : LONG;
+                if (isShort) short += 1;
+                else long += 1;
+                const facts = JSON.stringify({
+                  result,
+                  sequence,
+                  deferrals,
+                  holder: releaseId(holder),
+                  named,
+                  selectionSource,
+                });
+                expect(sinceAttempt(wait - 1, { selection, selectionSource }), facts).toEqual({
+                  kind: 'hold',
+                  reason: 'spacing',
+                  waitMs: wait,
+                });
+                expect(sinceAttempt(wait, { selection, selectionSource }), facts).toEqual({
+                  kind: 'switch',
+                  release: R13,
+                  at: NOW,
+                  waitMs: wait,
+                });
+              }
             }
           }
         }
       }
     }
     expect(short).toBe(2);
-    expect(long).toBe(9 * 2 * 11 * 3 * 3 - 2);
+    expect(long).toBe(9 * 2 * 11 * 3 * 3 * 2 - 2);
   });
 
   describe('what is decided before the spacing still is, with the bold row and 31 minutes passed', () => {
@@ -584,8 +621,13 @@ function oracleDeferrals(selection: Selection, waiting: ReleaseKey): number {
 }
 
 /** The first table of 13.4, row by row. */
-function oracleWait(selection: Selection | null, waiting: ReleaseKey): number {
+function oracleWait(
+  selection: Selection | null,
+  source: SelectionSource,
+  waiting: ReleaseKey,
+): number {
   if (selection === null) return LONG;
+  if (source !== 'file') return LONG;
   if (selection.trial !== null || selection.pending !== null) return LONG;
   if (selection.last === null) return LONG;
   if (selection.last.result !== 'cut_off' && selection.last.result !== 'stopped') return LONG;
@@ -599,12 +641,14 @@ interface OracleInput {
   readonly window: UpdateWindow;
   readonly waiting: ReleaseKey | null;
   readonly selection: Selection | null;
+  /** Where the selection was read from; `lost` with none. */
+  readonly source: SelectionSource;
   readonly lastAttempt: LastAttempt;
 }
 
 /** What the switch decides in Brisbane with a valid window and a fresh pointer answer. */
 function oracleDecision(input: OracleInput): Record<string, unknown> {
-  const { now, window: updateWindow, waiting, selection, lastAttempt } = input;
+  const { now, window: updateWindow, waiting, selection, source, lastAttempt } = input;
   if (waiting === null) return { kind: 'hold', reason: 'nothing_waiting' };
   if (selection !== null && oracleDeferrals(selection, waiting) >= 10) {
     return { kind: 'hold', reason: 'resting' };
@@ -614,7 +658,7 @@ function oracleDecision(input: OracleInput): Record<string, unknown> {
   if (lastAttempt.kind === 'unreadable' || (lastAttempt.kind === 'at' && lastAttempt.at > now)) {
     return { kind: 'hold', reason: 'attempt_reset', resetAttempt: now };
   }
-  const waitMs = oracleWait(selection, waiting);
+  const waitMs = oracleWait(selection, source, waiting);
   if (lastAttempt.kind === 'at' && now - lastAttempt.at < waitMs) {
     return { kind: 'hold', reason: 'spacing', waitMs };
   }
@@ -628,6 +672,7 @@ const decideOn = (input: OracleInput) =>
     window: { kind: 'window', window: input.window, source: 'file' },
     waiting: input.waiting,
     selection: input.selection,
+    selectionSource: input.source,
     pointer: { dateMs: input.now, receivedAt: 0 },
     elapsed: 0,
     lastAttempt: input.lastAttempt,
@@ -660,12 +705,18 @@ describe('decideSwitch against the oracle, for any selection, attempt and time',
       }),
     ],
   );
-  const selectionArb: fc.Arbitrary<Selection | null> = weighted<Selection | null>(
-    [8, fc.constant(null)],
+  const selectionArb: fc.Arbitrary<Pick<OracleInput, 'selection' | 'source'>> = weighted<
+    Pick<OracleInput, 'selection' | 'source'>
+  >(
+    [8, fc.constant({ selection: null, source: 'lost' })],
     [
       92,
       fc
         .record({
+          source: weighted<SelectionSource>(
+            [75, fc.constant('file')],
+            [25, fc.constant('previous')],
+          ),
           trial: namedArb,
           pending: namedArb,
           last: lastArb,
@@ -674,18 +725,19 @@ describe('decideSwitch against the oracle, for any selection, attempt and time',
           other: deferralsArb,
           ownFirst: fc.boolean(),
         })
-        .map(({ trial, pending, last, own, sameSequence, other, ownFirst }) => {
+        .map(({ source, trial, pending, last, own, sameSequence, other, ownFirst }) => {
           const list = [
             ...(sameSequence === null ? [] : [counts(R13B, sameSequence)]),
             ...(other === null ? [] : [counts(R14, other)]),
           ];
           const mine = own === null ? [] : [counts(R13, own)];
-          return confirmedSelection({
+          const selection = confirmedSelection({
             trial: trial === null ? null : trialOf(trial),
             pending: pending === null ? null : { release: pending, reason: 'exited' },
             last,
             counts: ownFirst ? [...mine, ...list] : [...list, ...mine],
           });
+          return { selection, source };
         }),
     ],
   );
@@ -725,17 +777,19 @@ describe('decideSwitch against the oracle, for any selection, attempt and time',
       [88, agoArb.map((ago): LastAttempt => ({ kind: 'at', at: now - ago }))],
     );
   const inputArb: fc.Arbitrary<OracleInput> = nowArb.chain((now) =>
-    fc.record({
-      now: fc.constant(now),
-      window: weighted<UpdateWindow>(
-        [50, fc.constant(DEFAULT_WINDOW)],
-        [30, fc.constant(ALL_DAY)],
-        [20, windowArb],
-      ),
-      waiting: weighted<ReleaseKey | null>([95, fc.constant(R13)], [5, fc.constant(null)]),
-      selection: selectionArb,
-      lastAttempt: attemptArb(now),
-    }),
+    fc
+      .record({
+        now: fc.constant(now),
+        window: weighted<UpdateWindow>(
+          [50, fc.constant(DEFAULT_WINDOW)],
+          [30, fc.constant(ALL_DAY)],
+          [20, windowArb],
+        ),
+        waiting: weighted<ReleaseKey | null>([95, fc.constant(R13)], [5, fc.constant(null)]),
+        read: selectionArb,
+        lastAttempt: attemptArb(now),
+      })
+      .map(({ read, ...rest }) => ({ ...rest, ...read })),
   );
 
   it('never waits less than 20 hours unless the four conditions hold, and never more', () => {
@@ -747,6 +801,15 @@ describe('decideSwitch against the oracle, for any selection, attempt and time',
         seen.add(
           `${String(expected['kind'])}:${String(expected['reason'])}:${String(expected['waitMs'])}`,
         );
+        // The bold row in the generation before the current file: the long wait.
+        if (
+          input.source === 'previous' &&
+          input.waiting !== null &&
+          expected['waitMs'] === LONG &&
+          oracleWait(input.selection, 'file', input.waiting) === SHORT
+        ) {
+          seen.add(`bold_previous:${String(expected['kind'])}`);
+        }
       }),
       { numRuns: 5_000 },
     );
@@ -762,6 +825,8 @@ describe('decideSwitch against the oracle, for any selection, attempt and time',
         'hold:nightly_restart:undefined',
         'hold:outside_window:undefined',
         'hold:nothing_waiting:undefined',
+        'bold_previous:hold',
+        'bold_previous:switch',
       ].filter((code) => !seen.has(code)),
     ).toEqual([]);
   });
@@ -827,7 +892,10 @@ describe('UpdateSchedule: the short wait and the log line (13.4, "Codes")', () =
   interface Options {
     /** What step S1 answers; true by default. */
     readonly requestOk?: boolean;
-    /** The selection a check reads at the monotonic time now; the file when not given. */
+    /**
+     * The selection a check reads from the current file at the monotonic time now, or null for
+     * neither generation; the files on the disk when not given.
+     */
     readonly readSelection?: (elapsed: number) => Selection | null;
   }
 
@@ -837,7 +905,7 @@ describe('UpdateSchedule: the short wait and the log line (13.4, "Codes")', () =
     const checks: number[] = [];
     const requested: { release: ReleaseKey; at: number; attempt: LastAttempt }[] = [];
     let switched = false;
-    const { readSelection } = options;
+    const { readSelection: readAt } = options;
     const schedule = new UpdateSchedule({
       updateDir: dir,
       check: async () => {
@@ -855,7 +923,14 @@ describe('UpdateSchedule: the short wait and the log line (13.4, "Codes")', () =
       clock: manual.clock,
       random: () => 0.5,
       systemZone: () => SYDNEY,
-      ...(readSelection === undefined ? {} : { readSelection: async () => readSelection(clock) }),
+      ...(readAt === undefined
+        ? {}
+        : {
+            readSelection: async (): Promise<SelectionSeen> => {
+              const selection = readAt(clock);
+              return { selection, source: selection === null ? 'lost' : 'file' };
+            },
+          }),
     });
     /** Fires the armed timer at its time and waits for the next one, or for the switch. */
     const fire = async (times = 1) => {
@@ -955,6 +1030,54 @@ describe('UpdateSchedule: the short wait and the log line (13.4, "Codes")', () =
       window: { start: '02:00', end: '05:00' },
     });
     expect(held()).toEqual([OUTSIDE, SPACING_LONG]);
+  });
+
+  it.each(CUT)(
+    'after %s with one deferral in the generation before a current file that cannot be read: no request that night, and the line says 20 hours',
+    async (result) => {
+      // As on a device whose launcher owes the end of a trial: the current file is the trial's
+      // start and the generation before it the first cut. Here the current file cannot be read.
+      const bold = after(result, 1);
+      await writeSelection(dir, bold);
+      await writeSelection(dir, after(result, 1, { trial: trialOf(R13) }));
+      await writeFile(join(dir, SELECTION_FILE), 'not a selection\n');
+      expect(await readSelection(dir)).toMatchObject({ selection: bold, source: 'previous' });
+      await writeLastAttempt(dir, apiAt(AT_0200));
+      const { schedule, requested, fire, held } = make();
+      schedule.start();
+      await fire(CHECKS_TO_0447);
+      expect(requested).toEqual([]);
+      expect(schedule.status().state).toBe('spacing');
+      expect(held()).toEqual([OUTSIDE, SPACING_LONG]);
+    },
+  );
+
+  it('the same generation in the current file: the request comes 30 minutes on', async () => {
+    // The control of the case above: what differs is the file the selection was read from.
+    const bold = after('cut_off', 1);
+    await writeSelection(dir, after('cut_off', 1, { trial: trialOf(R13) }));
+    await writeSelection(dir, bold);
+    expect(await readSelection(dir)).toMatchObject({ selection: bold, source: 'file' });
+    await writeLastAttempt(dir, apiAt(AT_0200));
+    const { requested, schedule, fire, held } = make();
+    schedule.start();
+    await fire(7);
+    expect(requested.map((request) => request.at)).toEqual([apiAt(AT_0232)]);
+    expect(held()).toEqual([OUTSIDE, SPACING_SHORT]);
+  });
+
+  it('a resting release in the generation before a current file that cannot be read: resting, as before', async () => {
+    const resting = after('cut_off', 10);
+    await writeSelection(dir, resting);
+    await writeSelection(dir, after('cut_off', 10, { trial: trialOf(R13) }));
+    await writeFile(join(dir, SELECTION_FILE), 'not a selection\n');
+    expect(await readSelection(dir)).toMatchObject({ selection: resting, source: 'previous' });
+    await writeLastAttempt(dir, apiAt(AT_0200));
+    const { schedule, requested, fire, held } = make();
+    schedule.start();
+    await fire(CHECKS_TO_0447);
+    expect(requested).toEqual([]);
+    expect(held()).toEqual([{ reason: 'resting' }]);
   });
 
   it('the wait is in the log line only: the status holds the state, the zone and the window', async () => {
@@ -1127,7 +1250,10 @@ type Fate =
 /** Which write of the launcher's fails at this event, if it has one to make. */
 type WriteFault = null | 'marks' | 'selection';
 
-/** How the supervisor's read of the selection goes. */
+/**
+ * How the supervisor's read of the selection goes (selection-files.ts, readSelection): the
+ * current file; the generation before it, because the current file could not be read; or neither.
+ */
 type SelectionReadCase = 'newer' | 'older' | 'neither';
 
 type StepAction =
@@ -1148,6 +1274,12 @@ interface ModelStep {
   readonly action: StepAction;
   /** For the check this step makes, also when its action does not apply and it checks instead. */
   readonly read: SelectionReadCase;
+  /**
+   * When given, the read of a check made while the launcher owes a write, in place of `read`.
+   * The generator draws it apart, with the generation before the current file more often: that
+   * read is rare, and it is the one the short wait must not be given on.
+   */
+  readonly readOwed?: SelectionReadCase;
   readonly fate: Fate;
   readonly fault: WriteFault;
 }
@@ -1343,15 +1475,19 @@ class ModelDevice {
     return releaseId(this.target) === this.running().release ? null : this.target;
   }
 
-  /** The selection as the supervisor reads it (selection-files.ts, readSelection). */
-  private readSelection(read: SelectionReadCase): Selection | null {
-    if (read === 'neither') return null;
-    // The older generation only while the launcher owes nothing: see the top of this file.
-    if (read === 'older' && !this.owes) {
-      this.seen.add('read_older');
-      return this.older;
+  /**
+   * The selection as the supervisor reads it (selection-files.ts, readSelection). The generation
+   * before the current file can be read at any check, also while the launcher owes a write.
+   */
+  private readSelection(read: SelectionReadCase): SelectionSeen {
+    if (read === 'neither') return { selection: null, source: 'lost' };
+    if (read === 'older') {
+      // No generation before the first write: neither could be read.
+      if (this.older === null) return { selection: null, source: 'lost' };
+      this.seen.add(this.owes ? 'read_older_while_owed' : 'read_older');
+      return { selection: this.older, source: 'previous' };
     }
-    return this.file;
+    return { selection: this.file, source: 'file' };
   }
 
   /** The supervisor decides the switch now, and carries the decision out. */
@@ -1361,27 +1497,42 @@ class ModelDevice {
     // the launcher records that verdict at once.
     if (child.judge.kind === 'trial') return;
     const waiting = this.waiting();
-    const selection = waiting === null ? null : this.readSelection(read);
+    const { selection, source }: SelectionSeen =
+      waiting === null ? { selection: null, source: 'lost' } : this.readSelection(read);
     const input: OracleInput = {
       now: this.now,
       window: this.options.window,
       waiting,
       selection,
+      source,
       lastAttempt: this.attempt,
     };
     const decision = decideOn(input);
     this.lastSwitch = decision;
     // The oracle of the two tables, at every decision of every run.
     expect(decision).toEqual(oracleDecision(input));
+    // The generation before the current file holds the bold row, and the wait is the long one.
+    // While the launcher owes a write, it is the read the short wait must not be given on.
+    if (
+      waiting !== null &&
+      source === 'previous' &&
+      'waitMs' in decision &&
+      oracleWait(selection, 'file', waiting) === SHORT
+    ) {
+      expect(decision.waitMs).toBe(LONG);
+      this.seen.add(this.owes ? 'older_bold_while_owed' : 'older_bold');
+    }
     if (decision.kind === 'hold') {
       if (decision.reason === 'spacing') {
-        this.seen.add(oracleWait(selection, waiting ?? R12) === SHORT ? 'held_short' : 'held_long');
+        this.seen.add(
+          oracleWait(selection, source, waiting ?? R12) === SHORT ? 'held_short' : 'held_long',
+        );
       }
       if (decision.resetAttempt !== undefined) throw new Error('the model time never goes back');
       return;
     }
     if (waiting === null) throw new Error('a switch with nothing waiting');
-    const waitMs = oracleWait(selection, waiting);
+    const waitMs = oracleWait(selection, source, waiting);
     const short = waitMs === SHORT;
     const record: RequestRecord = {
       at: decision.at,
@@ -1439,7 +1590,7 @@ class ModelDevice {
     const child = this.running();
     const { fault } = step;
     const checkInstead = () => {
-      this.check(step.read, step.fate, fault);
+      this.check(this.owes ? (step.readOwed ?? step.read) : step.read, step.fate, fault);
     };
     let { action } = step;
     if (this.options.deferOnly) {
@@ -1575,6 +1726,11 @@ const stepArb: fc.Arbitrary<ModelStep> = fc.record({
     [10, fc.constant('older')],
     [5, fc.constant('neither')],
   ),
+  readOwed: weighted<SelectionReadCase>(
+    [45, fc.constant('newer')],
+    [50, fc.constant('older')],
+    [5, fc.constant('neither')],
+  ),
   fate: weighted<Fate>(
     [64, fc.constant('read')],
     [9, fc.constant('power_cut')],
@@ -1640,6 +1796,52 @@ function expectBound(device: ModelDevice): void {
 describe('the bound of the cap, on a model device with the launcher real decide', () => {
   const LONG_TEST = { timeout: 120_000 };
 
+  it("a trial's end that is owed, and the generation before the current file read: 20 hours", () => {
+    // The counterexample to the rule's first form, which took a selection from either generation
+    // (D11: kept as an example, with its fix). The launcher cannot write the end of the trial that
+    // started from the short wait, and goes on with the write owed. The current file is that
+    // trial's start. The generation before it is the first cut: a count of 1 and no trial.
+    const waiting = TARGETS[0] ?? R13;
+    const device = new ModelDevice({ window: ALL_DAY, deferOnly: true });
+    const calm = { read: 'newer', fate: 'read', fault: null } as const;
+    const check = { kind: 'check' } as const;
+    // 02:30: the first request and its trial, cut a minute in.
+    device.step({ ...calm, dt: 0, action: check });
+    device.step({ ...calm, dt: MINUTE, action: { kind: 'power_cut' } });
+    const firstCut = device.file;
+    expect(firstCut).toMatchObject({ trial: null, last: { result: 'cut_off' } });
+    expect(oracleDeferrals(firstCut, waiting)).toBe(1);
+    // 03:00: the one request at the short wait, and the second trial.
+    device.step({ ...calm, dt: SHORT - MINUTE, action: check });
+    expect(device.requests.map((request) => request.waitMs)).toEqual([LONG, SHORT]);
+    expect(device.trials).toHaveLength(2);
+    // 03:01: the trial ends with no verdict of the network, and its end cannot be written.
+    device.step({
+      ...calm,
+      dt: MINUTE,
+      action: { kind: 'verdict', result: 'inconclusive' },
+      fault: 'selection',
+    });
+    expect(device.trials[1]?.ending).toBe('inconclusive');
+    expect(device.owes).toBe(true);
+    expect(device.child?.judge.kind).not.toBe('trial');
+    expect(device.file.trial?.release).toEqual(waiting);
+    expect(device.older).toEqual(firstCut);
+    // 03:32, past the short wait and the hold around 03:30: the supervisor cannot read the
+    // current file and reads the generation before it. No request, and the wait is 20 hours.
+    device.step({ ...calm, dt: 31 * MINUTE, action: check, read: 'older' });
+    expect(device.lastSwitch).toEqual({ kind: 'hold', reason: 'spacing', waitMs: LONG });
+    expect(device.requests).toHaveLength(2);
+    // A millisecond short of 20 hours after the second request it still holds, and at 20 hours
+    // the request comes, on that same read.
+    device.step({ ...calm, dt: LONG - 32 * MINUTE - 1, action: check, read: 'older' });
+    expect(device.lastSwitch).toEqual({ kind: 'hold', reason: 'spacing', waitMs: LONG });
+    device.step({ ...calm, dt: 1, action: check, read: 'older' });
+    expect(device.requests.map((request) => request.waitMs)).toEqual([LONG, SHORT, LONG]);
+    expect(device.requests[2]?.sinceLast).toBe(LONG);
+    expectBound(device);
+  });
+
   it(
     'after a trial from the short wait the next request waits 20 hours; any 20 hours hold at most two trial starts; the oracle holds at every decision',
     LONG_TEST,
@@ -1661,7 +1863,8 @@ describe('the bound of the cap, on a model device with the launcher real decide'
       // What the runs must reach between them for the property to mean something: both waits on
       // both sides of the decision, a trial from each, the four requests that leave no result at
       // the short wait, a trial whose selection could not be written, every ending of 7.2, an
-      // older generation read, and the pointer moved between two manifests of one sequence.
+      // older generation read (also while the launcher owes a write, and with the bold row in
+      // it), and the pointer moved between two manifests of one sequence.
       expect(
         [
           'request_long',
@@ -1678,6 +1881,9 @@ describe('the bound of the cap, on a model device with the launcher real decide'
           'write_failed',
           'trial_not_written',
           'read_older',
+          'read_older_while_owed',
+          'older_bold',
+          'older_bold_while_owed',
           'ended_confirmed',
           'ended_failed',
           'ended_cut_off',
