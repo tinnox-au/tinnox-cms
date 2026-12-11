@@ -483,6 +483,7 @@ from: CMS-16
 - 10 Dec: MCTRL300 round 1 stage A: the box's EDID offers 1440x900@60 only (DVI, no 1920x1080); Pi takes it, RGB 8-bit full range, RUN locks. Pairing code outside a 768x448 LED area (gap 2). Results in PR 157
 - 11 Dec: 11 Dec: design note docs/led-wall-design-note.md added to PR 157; decisions A to G (screen type, canvas vs signal, mode report, mode pinning, LED pairing, adapters, Windows for NovaLCT) await Michael
 - 11 Dec: DEC-45: B to H decided (H, CEC, deferred as CMS-91); A open on kiosk naming. Build items carded CMS-85 to CMS-90
+- 11 Dec: Decision number is DEC-46 (DEC-45 is taken by PR 159)
 
 ### CMS-85
 from: CMS-84
