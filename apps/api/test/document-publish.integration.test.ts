@@ -8,6 +8,8 @@
 import { randomUUID } from 'node:crypto';
 import {
   ManifestSchema,
+  PLAYBACK_DETAIL_CSV_COLUMNS,
+  PLAYBACK_SUMMARY_CSV_COLUMNS,
   PlaybackReportResponseSchema,
   PlaylistDtoSchema,
   PlaylistListResponseSchema,
@@ -714,6 +716,179 @@ describe('the playback summary of a document (CMS-17 section 6.1)', () => {
     expect(detailLines).toHaveLength(4);
     expect(detailLines.filter((line) => line.includes('"Price list.pdf, page 1"'))).toHaveLength(2);
     expect(detailLines.filter((line) => line.includes('"Price list.pdf, page 2"'))).toHaveLength(2);
+  });
+
+  /** A document of `pages` pages published to a new screen of a new organisation, with a player. */
+  async function publishedDocument(name: string, fileName: string, pages = 2) {
+    const org = await createOrg(name);
+    const operator = await signIn(t, org);
+    const doc = await readyDocument(t, operator, org, pages, fileName);
+    const display = await createDisplay(operator, org, `${name} screen`);
+    const playlistId = await createPlaylist(operator, `${name} loop`, [docItem(doc.id)]);
+    const published = await publish(operator, playlistId, display.id);
+    expect(published.status).toBe(201);
+    const { publicationId } = (await published.json()) as { publicationId: string };
+    const player = await pairPlayer(t, operator, display.id);
+    return { org, operator, doc, display, playlistId, publicationId, player };
+  }
+
+  /** The cells of a CSV body's data lines (after the header), unquoted. */
+  const csvRows = (csv: string): string[][] =>
+    csv
+      .split('\r\n')
+      .slice(1)
+      .filter((line) => line !== '')
+      .map((line) =>
+        [...line.matchAll(/"((?:[^"]|"")*)"|([^,]+)/g)].map((m) => m[1] ?? m[2] ?? ''),
+      );
+
+  it("names a renamed document's pages by its file name everywhere: the summary, its file and the detail file", async () => {
+    const { org, operator, doc, display, publicationId, player } = await publishedDocument(
+      'Document rename',
+      'Menu.pdf',
+    );
+    const [page1, page2] = doc.pageIds;
+    if (page1 === undefined || page2 === undefined) throw new Error('two pages');
+    await store(org, display.id, publicationId, player.registrationId, [
+      { mediaId: page1, durationMs: 10_000, endedAt: at(1) },
+      { mediaId: page2, durationMs: 10_000, endedAt: at(2) },
+    ]);
+    const renamed = await operator.fetch(`/api/media/${doc.id}`, {
+      method: 'PATCH',
+      json: { name: 'Winter menu' },
+    });
+    expect(renamed.status).toBe(200);
+    // The page rows follow the new name (step 4); the report names a page from its document.
+    const pageNames = await withOrg(t.pool, org.orgId, async (tx) =>
+      tx.query<{ original_name: string }>(
+        'SELECT original_name FROM media WHERE document_id = $1 ORDER BY page_number',
+        [doc.id],
+      ),
+    );
+    expect(pageNames.rows.map((r) => r.original_name)).toEqual([
+      'Winter menu, page 1',
+      'Winter menu, page 2',
+    ]);
+
+    const query = `from=${day}&to=${day}&displayId=${display.id}`;
+    const summary = PlaybackReportResponseSchema.parse(
+      await (await operator.fetch(`${ROUTES.reportsPlayback}?${query}&groupBy=item`)).json(),
+    );
+    expect(summary.rows.map((row) => row.item)).toEqual([
+      { type: 'document', id: doc.id, name: 'Menu.pdf', deleted: false },
+    ]);
+    const nameColumn = PLAYBACK_SUMMARY_CSV_COLUMNS.indexOf('item_name');
+    const summaryRows = csvRows(
+      await (await operator.fetch(`${ROUTES.reportsPlaybackExport}?${query}&kind=summary`)).text(),
+    );
+    expect(summaryRows.map((row) => row[nameColumn])).toEqual(['Menu.pdf']);
+    const detailName = PLAYBACK_DETAIL_CSV_COLUMNS.indexOf('item_name');
+    const detailRows = csvRows(
+      await (await operator.fetch(`${ROUTES.reportsPlaybackExport}?${query}&kind=detail`)).text(),
+    );
+    expect(detailRows.map((row) => row[detailName])).toEqual([
+      'Menu.pdf, page 1',
+      'Menu.pdf, page 2',
+    ]);
+    // Asked for by its own id, a page keeps the same name.
+    const onePage = PlaybackReportResponseSchema.parse(
+      await (
+        await operator.fetch(`${ROUTES.reportsPlayback}?${query}&groupBy=item&mediaId=${page2}`)
+      ).json(),
+    );
+    expect(onePage.rows.map((row) => row.item?.name)).toEqual(['Menu.pdf, page 2']);
+  });
+
+  it('groups a document by screen across two screens, in the summary and its file', async () => {
+    const { org, operator, doc, display, playlistId, publicationId, player } =
+      await publishedDocument('Document screens', 'Timetable.pdf');
+    const second = await createDisplay(operator, org, 'Document screens second');
+    const again = await publish(operator, playlistId, second.id);
+    expect(again.status).toBe(201);
+    const secondPublication = ((await again.json()) as { publicationId: string }).publicationId;
+    const [page1, page2] = doc.pageIds;
+    if (page1 === undefined || page2 === undefined) throw new Error('two pages');
+    await store(org, display.id, publicationId, player.registrationId, [
+      { mediaId: page1, durationMs: 10_000, endedAt: at(1) },
+      { mediaId: page2, durationMs: 10_000, endedAt: at(2) },
+    ]);
+    await store(org, second.id, secondPublication, player.registrationId, [
+      { mediaId: page1, durationMs: 30_000, endedAt: at(1) },
+      { mediaId: page2, durationMs: 30_000, endedAt: at(2) },
+      { mediaId: page1, durationMs: 30_000, endedAt: at(3) },
+    ]);
+    const summary = PlaybackReportResponseSchema.parse(
+      await (await operator.fetch(`${ROUTES.reportsPlayback}?from=${day}&to=${day}`)).json(),
+    );
+    expect(summary.groupBy).toBe('screen_item');
+    expect(
+      summary.rows.map((row) => [
+        row.display?.id,
+        row.item?.type,
+        row.item?.id,
+        row.plays,
+        row.onScreenMs,
+      ]),
+    ).toEqual([
+      [second.id, 'document', doc.id, 3, 90_000],
+      [display.id, 'document', doc.id, 2, 20_000],
+    ]);
+    // The summary file, screen by screen: one line for the document on each.
+    const columns = PLAYBACK_SUMMARY_CSV_COLUMNS;
+    const rows = csvRows(
+      await (
+        await operator.fetch(`${ROUTES.reportsPlaybackExport}?from=${day}&to=${day}&kind=summary`)
+      ).text(),
+    );
+    expect(
+      rows.map((row) => [
+        row[columns.indexOf('screen_id')],
+        row[columns.indexOf('item_type')],
+        row[columns.indexOf('item_id')],
+        row[columns.indexOf('plays')],
+      ]),
+    ).toEqual(
+      expect.arrayContaining([
+        [display.id, 'document', doc.id, '2'],
+        [second.id, 'document', doc.id, '3'],
+      ]),
+    );
+    expect(rows).toHaveLength(2);
+  });
+
+  it("adds a deleted document's pages together under it, marked deleted, as any deleted media", async () => {
+    const { org, operator, doc, display, playlistId, publicationId, player } =
+      await publishedDocument('Document deleted', 'Old prices.pdf');
+    const [page1, page2] = doc.pageIds;
+    if (page1 === undefined || page2 === undefined) throw new Error('two pages');
+    await store(org, display.id, publicationId, player.registrationId, [
+      { mediaId: page1, durationMs: 10_000, endedAt: at(1) },
+      { mediaId: page2, durationMs: 10_000, endedAt: at(2) },
+    ]);
+    // Out of the playlist, then deleted: the publication keeps its pages, hidden (step 4).
+    const emptied = await replaceDocument(operator, `/api/playlists/${playlistId}`, {
+      name: 'Document deleted loop',
+      items: [],
+    });
+    expect(emptied.status).toBe(200);
+    expect((await operator.fetch(`/api/media/${doc.id}`, { method: 'DELETE' })).status).toBe(204);
+    expect((await operator.fetch(`/api/media/${doc.id}`)).status).toBe(404);
+
+    const query = `from=${day}&to=${day}&displayId=${display.id}`;
+    const summary = PlaybackReportResponseSchema.parse(
+      await (await operator.fetch(`${ROUTES.reportsPlayback}?${query}&groupBy=item`)).json(),
+    );
+    expect(summary.rows.map((row) => [row.item, row.plays, row.onScreenMs])).toEqual([
+      [{ type: 'document', id: doc.id, name: 'Old prices.pdf', deleted: true }, 2, 20_000],
+    ]);
+    const detailName = PLAYBACK_DETAIL_CSV_COLUMNS.indexOf('item_name');
+    const detailRows = csvRows(
+      await (await operator.fetch(`${ROUTES.reportsPlaybackExport}?${query}&kind=detail`)).text(),
+    );
+    expect(detailRows.map((row) => row[detailName])).toEqual([
+      'Old prices.pdf, page 1',
+      'Old prices.pdf, page 2',
+    ]);
   });
 
   it('never joins a page of another organisation: a record naming one is an unknown item', async () => {

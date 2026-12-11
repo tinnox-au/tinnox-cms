@@ -21,7 +21,8 @@
  *   nothing here shows as unknown, never as another organisation's item.
  * - A document's pages are media rows of their own (CMS-17): the summary and its file add a
  *   document's pages together under the document (`pageDocument`), and asking for a document
- *   reads its pages' records; the detail file names each record's page.
+ *   reads its pages' records; the detail file names each record's page from its document, as the
+ *   summary names the document: the document's original file name and ", page N".
  * - The export streams in pages of 5 000 records per screen, each page its own read transaction
  *   keyed by `(ended_at, id)` on the report index, with the highest id fixed at the start
  *   (section 7.3). The detail file is counted first, with a bound: more than 250 000 records is
@@ -367,12 +368,19 @@ async function nameItems(
   const mediaIds = [...new Set(wanted.mediaIds)].filter((id) => !cache.has(mediaKey(id)));
   const appIds = [...new Set(wanted.appIds)].filter((id) => !cache.has(appKey(id)));
   if (mediaIds.length > 0) {
+    // A page (CMS-17) is named from its document, as the summary names the document: the
+    // document's original file name and ", page N" (cut to fit 255, as PAGE_NAME_SQL is), with
+    // the document's tags. One join on document_id, under row-level security.
     const { rows } = await tx.query<MediaRow>(
-      `SELECT m.id, m.kind, m.original_name AS name, m.deleted_at IS NOT NULL AS deleted,
+      `SELECT m.id, m.kind,
+         CASE WHEN d.id IS NULL THEN m.original_name
+              ELSE left(d.original_name, 245) || ', page ' || m.page_number END AS name,
+         m.deleted_at IS NOT NULL AS deleted,
          ARRAY(SELECT t.name FROM media_tag mt JOIN tag t ON t.id = mt.tag_id AND t.org_id = mt.org_id
-               WHERE mt.media_id = m.id AND mt.org_id = m.org_id
+               WHERE mt.media_id = COALESCE(d.id, m.id) AND mt.org_id = m.org_id
                ORDER BY lower(t.name), t.id) AS tags
        FROM media m
+       LEFT JOIN media d ON d.org_id = app_org_id() AND d.id = m.document_id
        WHERE m.org_id = app_org_id() AND m.id = ANY($1::uuid[])`,
       [mediaIds],
     );
