@@ -46,7 +46,7 @@ All twelve are decided as recommended (DEC-39, 4 December 2026). The table is ke
 
 | Path | What | Who writes |
 |---|---|---|
-| `/opt/tinnox/launcher/`, `/opt/tinnox/trust/` | The launcher (one file, `node:` modules only), the root public keys and the first key set. Read-only root | The image |
+| `/opt/tinnox/launcher/`, `/opt/tinnox/trust/`, `/opt/tinnox/image-features` | The launcher (one file, `node:` modules only), the root public keys and the first key set; and, from board card CMS-82 on, the list of image features this image has, one name a line (section 17). Read-only root | The image |
 | `/opt/tinnox/fetcher/` | The fetcher (one file, `node:` modules only): the updater's requests to the network (section 15). Read-only root | The image |
 | `/opt/tinnox/factory/` | The release the image was built with, in the same shape as any other; unsigned (U1) | The image |
 | `/data/releases/<sequence>-<hash12>/` | One installed release: `release.json`, `bundle/`, `supervisor/`. Files 0444, never changed after the rename | The supervisor, once |
@@ -61,7 +61,7 @@ All twelve are decided as recommended (DEC-39, 4 December 2026). The table is ke
 - At most three releases stay on `/data` (current, previous, one waiting), each at most 64 MiB. With a download and a staging tree that is 256 MiB at most. Step 11 raises `TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES` by that much, so update files never use the room kept for the state file.
 - `selection.json` and `marks.json` use the state file's format and write: two lines with a checksum, a previous generation, a synced rename.
 
-**What never updates.** Node, the systemd units, the launcher, the fetcher and the two addresses it asks (section 15), the root public keys, the factory release, the product name. They change only with a new image (phase 4).
+**What never updates.** Node, the systemd units, the launcher, the fetcher and the two addresses it asks (section 15), the list of image features (section 17), the root public keys, the factory release, the product name. They change only with a new image (phase 4).
 
 **How the running release is chosen.** The supervisor's unit starts the launcher; the launcher starts the supervisor as its child, with an environment that holds only the named `TINNOX_` settings. At each start the launcher:
 
@@ -103,7 +103,7 @@ All twelve are decided as recommended (DEC-39, 4 December 2026). The table is ke
 | `critical` | Names of fields a reader must understand. An unknown name there refuses the release; any other unknown field is ignored |
 | `files`, `totalBytes` | Every file: relative paths under `bundle/` or `supervisor/`, each segment matching `FILE_SEGMENT` of `bundle.ts`, no duplicates, at most 200 files and 64 MiB. `totalBytes` must equal the sum |
 
-`issuedAt` is for people and is never compared with a clock. A `formatVersion` other than 1 is refused. The trial's time limit is fixed in the launcher, not a field: the release under test does not set its own limit.
+`issuedAt` is for people and is never compared with a clock. A `formatVersion` other than 1 is refused. The trial's time limit is fixed in the launcher, not a field: the release under test does not set its own limit. **One optional field is not in the example or the table: `"imageFeatures": ["fetcher-1"]`**, the image features the release needs (section 17, board card CMS-82). Absent or empty, the release needs none. The frozen reader, and so every launcher, drops it as an unknown field. Only the supervisor that runs reads it, from the verified bytes of line 2, and skips a release whose need its image lacks. It is never a key of `requires` and never named in `critical`: either makes every launcher in the field refuse the release as damaged and move it to the trash.
 
 ### 3.2 The signed bytes
 
@@ -115,7 +115,7 @@ There is no canonical form. The device never writes the manifest again; it check
 - **The manifest hash** is the SHA-256 of line 2. A release signed again after a rotation keeps its hash, so the bad list still matches it.
 - **Signatures:** four at most, no key identifier twice, unknown identifiers skipped. To install, one must verify under an active key. To start, an active or retired key will do. A revoked key never counts.
 - **Duplicate keys** in the JSON are refused by the signing tool, and a CI test reads every published manifest for them. The device's `JSON.parse` keeps the last one and cannot notice.
-- **The pointer and a directory's name are hints.** Every decision (the floor, the bad list, the key's limits, the state levels) is made on the fields of a verified line 2.
+- **The pointer and a directory's name are hints.** Every decision (the floor, the bad list, the key's limits, the state levels) is made on the fields of a verified line 2. That holds for a field the frozen reader drops too: `imageFeatures` (section 17) is not in the manifest object that reader returns, so the supervisor's own reader takes the bytes of `release.json`, frames them again, requires the SHA-256 of line 2 to equal the manifest hash that was verified, and only then parses line 2 for the field. It never reads the field from bytes whose hash it has not compared.
 
 ### 3.3 Algorithm, keys and rotation
 
@@ -157,7 +157,7 @@ There is no canonical form. The device never writes the manifest again; it check
 
 1. **Check.** Two minutes after start, then every 60 minutes, give or take 10. While a release waits: also when the window opens and every 15 minutes inside it. Fetch the pointer (section 9).
 2. **Manifest.** Fetch `release.json` into memory and verify it. A bad signature ends here: `update_rejected`, nothing installed, reported (UPD-03, first case).
-3. **Decide,** on the verified fields. Refused: a release marked bad, below the floor, outside its key's limits, with `requires` not met, with state levels that do not fit (section 7.3), or with too little free space. The intact current release is nothing to do; a damaged one is a repair. A target whose directory exists and passes the check is already staged; one that fails the check is renamed to `.trash-*` first.
+3. **Decide,** on the verified fields. Refused: a release marked bad, below the floor, outside its key's limits, with `requires` not met, with state levels that do not fit (section 7.3), or with too little free space. An ordinary install, never a repair, is also refused when the release needs an image feature this image lacks (`image_feature`, section 17). The intact current release is nothing to do; a damaged one is a repair. A target whose directory exists and passes the check is already staged; one that fails the check is renamed to `.trash-*` first.
 4. **Files.** One at a time, into `download/<manifestHash>/<sha256>.part`. The file is synced every 4 MiB and the synced length written beside it; after a restart it is cut back to that length and continued with `Range`. The body is cut off at the declared size. At full length the file is hashed: a match is synced and renamed to `<sha256>`; a mismatch is deleted (UPD-03, truncation).
 5. **Stage.** Section 6.
 
@@ -283,7 +283,7 @@ The danger: the new release writes something the old one cannot read. The old su
 | A page of another release left alive (the browser restart failed) | Its reports are answered 409 and do not reach the watchdog, which restarts the browser after the grace. A supervisor that restarts alone keeps its page: the sequence is the same |
 | The persistent log | Update events go to `update.log` beside `watchdog.log`, through the same `EventLog` (it needs a file name option), with the same rule: codes and numbers, never a token or a path. The launcher writes to the journal and the selection; the supervisor copies the last result into the log at its start |
 
-**The report.** The heartbeat's `player.version` becomes `player-device/<version> r<sequence>`, followed after a result by one code and a sequence: `f13` (failed, rolled back), `i13` (cut off), `e13` (a device fault), `d13` (demoted), `x13` (rejected). The API takes any string of at most 40 characters there (`packages/contracts/src/player.ts`). The page reads it from `GET /local/update/status` and sends it in every heartbeat until the next result, so it needs no acknowledgement and does not depend on the page's error buffer. The alert is built (U7), see 14.4, as OFF-08's alert already is.
+**The report.** The heartbeat's `player.version` becomes `player-device/<version> r<sequence>`, followed after a result by one code and a sequence: `f13` (failed, rolled back), `i13` (cut off), `e13` (a device fault), `d13` (demoted), `x13` (rejected). A sixth letter is not a launcher result: `n13` says the supervisor skipped release 13 because the image lacks a feature it needs, and it takes the place of a launcher result while the skip stands (17.7). The API takes any string of at most 40 characters there (`packages/contracts/src/player.ts`). The page reads it from `GET /local/update/status` and sends it in every heartbeat until the next result, so it needs no acknowledgement and does not depend on the page's error buffer. The alert is built (U7), see 14.4, as OFF-08's alert already is.
 
 ## 8. UPD-02: under 30 s of black, and when
 
@@ -487,11 +487,11 @@ All actors are `system`. There is no unassign: a display leaves updates by movin
 1. Sign the release. The signing run prints the manifest's SHA-256.
 2. Upload the release's files, `release.json` included, to the file host, and check that they are served.
 3. Only then run `npm run player-update -- release-publish`, with `--manifest-sha256` copied from the signing run's output (not retyped from anywhere else).
-4. Move a channel (`channel-move`) afterwards.
+4. Move a channel (`channel-move`) afterwards. **A release that declares an image feature it needs** (section 17, DEC-47) moves to a channel only after a release that holds the skip, and declares no need, is confirmed on every display of that channel: a device on an older release cannot skip, and stages and trials the release as before. The steps are in 17.9.
 
 Later improvement, not built: `release-publish` fetches `release.json` from the file host and compares its hash before recording.
 
-**Limits to know.** A release is recorded only after its files are on the file host: the record's hash is then nothing the host does not already publish (14.1). A release record cannot be changed: a wrong hash only makes devices reject the release (`x`), and the cure is the next sequence. An audit row must not hold a run of 32 or more token characters (`scripts/lib/audit-row-scan.ts`), so no row carries the manifest hash and the tool refuses a product of 32 or more characters (today's is 19). The tool takes sequences of at most 8 digits (99,999,999), though the contract and the device take 15: the heartbeat's version string holds 40 characters, and two longer sequences would not fit beside the version, so the result would never be reported (14.4, RES-117).
+**Limits to know.** A release is recorded only after its files are on the file host: the record's hash is then nothing the host does not already publish (14.1). A release record cannot be changed: a wrong hash only makes devices reject the release (`x`), and the cure is the next sequence. An audit row must not hold a run of 32 or more token characters (`scripts/lib/audit-row-scan.ts`), so no row carries the manifest hash and the tool refuses a product of 32 or more characters (today's is 19). The tool takes sequences of at most 8 digits (99,999,999), though the contract and the device take 15: the heartbeat's version string holds 40 characters, and two longer sequences would not fit beside the version, so the result would never be reported (14.4, RES-117). The tool checks no image feature and stores none, for a release or for a display (17.9).
 
 ### 14.3 The pointer: `GET /player/update`
 
@@ -516,9 +516,9 @@ Later improvement, not built: `release-publish` fetches `release.json` from the 
 
 ### 14.4 The rollback alert
 
-- **Which results.** `f` (failed, rolled back), `d` (demoted) and `x` (rejected): each says a release did not run on a display. Not `i`: the trial was cut off by power, a stop or the network, says nothing about the release, and is tried again, ten times at most. Not `e`: the restored release failed too, which is a fault of the device, not of the update. The schema (`display_update_alerted_shape`) already accepts `e`; the code raises only `f`, `d` and `x`.
+- **Which results.** `f` (failed, rolled back), `d` (demoted), `x` (rejected) and, since board card CMS-82, `n` (skipped: the image lacks a feature the release needs, section 17): each says a release did not run on a display. `n` is the supervisor's own refusal, not a launcher result; 17.7 has its letter, its place in the string, its wording and its migration. Not `i`: the trial was cut off by power, a stop or the network, says nothing about the release, and is tried again, ten times at most. Not `e`: the restored release failed too, which is a fault of the device, not of the update. The schema (`display_update_alerted_shape`) already accepts `e`, and the migration of 17.7 adds `n`; the code raises only `f`, `d`, `x` and `n`.
 - **Where it is read.** The newest `heartbeat_log` row of the display's active registration: `payload->'player'->>'version'`. A display's heartbeats are stored at most once in 10 s and kept 24 hours by default, and the page sends the string in every heartbeat. The heartbeat route, its contract and its statement do not change: a heartbeat stays unaudited telemetry.
-- **Parsed strictly.** `player-device/<version> r<running> <letter><sequence>`, sequences of 1 to 15 digits with no leading zero. Any other string raises nothing. The page leaves the result out when the whole string would pass the heartbeat's 40 characters (`deviceVersion` in `apps/player-web/src/platform/device-platform.ts`): with a five-character version the two sequences have 17 digits between them, and past that, or with a longer version, no result is reported and no alert is raised (RES-117). The staff tool records sequences of at most 8 digits (14.2), so two fit with a version of up to 6 characters. The report is the device's own word: a device can claim any result string, so the alert is evidence from software (RES-118). Only a display with a `display_update` row is read: one that is not assigned is offered nothing and has no result.
+- **Parsed strictly.** `player-device/<version> r<running> <letter><sequence>`, the letter one of `f`, `d`, `x`, `i`, `e` and `n`, sequences of 1 to 15 digits with no leading zero. Any other string raises nothing. The page leaves the result out when the whole string would pass the heartbeat's 40 characters (`deviceVersion` in `apps/player-web/src/platform/device-platform.ts`): with a five-character version the two sequences have 17 digits between them, and past that, or with a longer version, no result is reported and no alert is raised (RES-117). The staff tool records sequences of at most 8 digits (14.2), so two fit with a version of up to 6 characters. The report is the device's own word: a device can claim any result string, so the alert is evidence from software (RES-118). Only a display with a `display_update` row is read: one that is not assigned is offered nothing and has no result.
 - **The claim.** In the `display_alerts` run of `apps/api/src/alerts.ts`, in a `changeAsJob` transaction of the organisation's own that runs after the one of the offline and reporting-again claims, so a failure here (a statement timeout on the heartbeat read, say) rolls back only the update claims; one statement per display with such a result: `UPDATE display_update SET alerted_result = <letter><sequence>, alerted_at = <the run's time> WHERE display_id = ... AND org_id = app_org_id() AND alerted_result IS DISTINCT FROM ... AND (alerted_at IS NULL OR alerted_at <= <the run's time> - interval '1 hour')`. One row updated is the claim. The change returns the event `player_update.alert` (actor `system`, object `display`, detail `{ code, sequence, running, recipients }`), `changeAsJob` writes it before COMMIT, and the e-mail goes out after a commit that is known, at most once, as CMS-15 built it, for each of the two changes on its own. The job's row of `JOB_AUDIT` gains the action.
 - **Deduplication.** The page sends the same string until the next result; a string equal to the claim raises nothing. The hour bounds a device, which is not trusted, that alternates two strings. The row is never deleted, so nothing is closed without an audit row. **Limits:** `alerted_result` is never cleared, so a second equal result (`f13`, a confirmed run, then `f13` again) is never raised (RES-115); and a result replaced by another inside the hour is passed over if it is gone when the hour ends (RES-116).
 - **Who receives it: TINNOX staff, not the organisation's alert addresses.** Staff own updates, and a customer can do nothing about a failed one. One list of staff addresses in the API's configuration (`PLAYER_UPDATE_ALERT_EMAILS`, a new name of `RUNTIME_ENV_NAMES`); with none, nothing is claimed or audited, and each run logs one error per organisation (`{ orgId, waiting }`, no addresses) while a result waits, so it is raised once the list is set. A failed send is logged at error level and not retried, for staff as for customers, so its claim is spent (the "no retry" shortcut of `alerts.ts`). The subject is `Player update did not take: display <display id>`: the names are the customer's text, and the trigger is a report the device controls, so none is in the subject. The body names the screen, the site and the organisation on labelled lines, the running release and the result, and says that the result is the device's own report; the audit row holds none of the names. Decided: 14.5. **Limit (RES-114):** the `display_alerts` loop runs only when the API has a mailer (`SMTP_HOST`), and production refuses any `SMTP_HOST` until `REVIEWED_SMTP_HOSTS` lists one (`docs/security/operations-and-release-checklist.md`, section 8). So in production today no update alert is claimed or audited at all, as with the offline alert of CMS-15, so until the alert runs in production a pilot site's rollbacks are found by the database administrator's daily read of `heartbeat_log`, and no unattended site goes live before it runs (DEC-39 U10); the alert's claim and the error about an empty list happen only where the loop runs.
@@ -676,7 +676,7 @@ The roots are unchanged (U2, board card CMS-64): they sign key sets only and nev
 
 KMS signs an `ECC_NIST_EDWARDS25519` key with `ED25519_SHA_512` over a `RAW` message, which is plain Ed25519, the one algorithm the frozen launcher accepts (3.3). Its other Ed25519 algorithm, `ED25519_PH_SHA_512` over a `DIGEST`, is Ed25519ph, a different signature the launcher would refuse; the key's policy allows neither it nor a `DIGEST` message, and the tool never asks for it. AWS's `Sign` reference (read 9 December 2026) gives the message a maximum of **4096 bytes** and requires `RAW` with `ED25519_SHA_512`; its announcement of 7 November 2025 says Ed25519 keys are offered in all Regions, which covers Sydney, though no page names Sydney itself. Whether the signature KMS returns is plain RFC 8032 Ed25519 is not stated on the `Sign` page; the tool checks every signature it gets with the key's public half before it writes it, so a different signature is refused, not shipped.
 
-The signed message is the kind's prefix (25 bytes) and line 2 of `release.json`, so **a release's manifest may be at most 4071 bytes**. Release 4 on the test file host lists six files in 1100 bytes, and each file adds about 120 bytes, so about 30 files fit. The device format allows 256 KiB and 200 files (3.2); the bound is the key service's, and the device's limits stay as they are. `build` refuses a manifest past the bound for every environment, since a test release is the same tree, so a bundle that grows too many files fails the image workflow's check before anything is signed. Should the bundle need more files, the remedies are fewer, larger files (the device build is a handful of files today), not Ed25519ph, which would need a new launcher and so a visit to every device.
+The signed message is the kind's prefix (25 bytes) and line 2 of `release.json`, so **a release's manifest may be at most 4071 bytes**. Release 4 on the test file host lists six files in 1100 bytes, and each file adds about 120 bytes, so about 30 files fit. The device format allows 256 KiB and 200 files (3.2); the bound is the key service's, and the device's limits stay as they are. `build` refuses a manifest past the bound for every environment, since a test release is the same tree, so a bundle that grows too many files fails the image workflow's check before anything is signed. Should the bundle need more files, the remedies are fewer, larger files (the device build is a handful of files today), not Ed25519ph, which would need a new launcher and so a visit to every device. The `imageFeatures` field of section 17 is part of line 2 and counts toward the bound like every other byte; `build` checks the bound on the manifest with the field in it. One name, `fetcher-1`, adds 30 bytes; the three names known on 11 December 2026 together add 72; the format's limit of 16 names of 32 characters adds 578, about what five files take.
 
 ### 16.3 The release tool
 
@@ -707,3 +707,211 @@ The workflow (`.github/workflows/player-release.yml`) is started by hand on `mai
 The stack was created on 9 December 2026 from CloudShell (`infra/aws/README.md`, the production release key, with what was seen): AWS validated the template; Sydney created the `ECC_NIST_EDWARDS25519` key (key id `5c8ef53280076e70`); and `kms:Sign` as the account's administrator was refused, so the key's Deny on every principal but the role holds. Unverified until the first signing run: that KMS's signature is plain Ed25519 (the tool refuses it if not); the role's trust and the conditions on the algorithm and message type as AWS evaluates them for the role; the job on GitHub's runner with the AWS CLI it has. No linter has read the template.
 
 For the owner, in this order (`infra/aws/README.md`, the production release key): create the environment `player-release-signing` with its protections (done on 9 December 2026); create the stack (done the same day); set the environment's two variables (done) and the repository's two; print the key's public half with `kms-key` and make a key set that names it for production only (with the roots, offline); then the first signing run. The account's administrators can change the key's policy or the role's trust and then sign, or disable or delete the key, and nothing alerts on it (RES-121, accepted by Michael on 9 December 2026); the test key stays a file (U6). The review round of this change is `docs/reviews/2026-12-09-cms-68-kms/`.
+
+## 17. Image features: a release says what it needs of the image (board card CMS-82)
+
+Written on 11 December 2026 on `main` at `7d2e76b`, as the design the build follows. Michael decided every point the same day (DEC-47). **Nothing of it was built or run when this was written.** Paths that do not exist yet are the names the build uses.
+
+### 17.1 Why, and what it is not
+
+- **The fault.** A release can depend on something only the image has: the fetcher's protocol (section 15), a Chromium flag (board card CMS-81), a display-mode hook (CMS-89). The image never updates (section 2), so devices in the field differ in what they have. Until now a release could not say what it needs. A device whose image lacks it downloads the release, restarts into a trial in the window and takes it back: a broken screen for up to two minutes, or one deferral a night (7.2), for a release that can never run there.
+- **The cure.** A release lists the image features it needs. A device whose image lacks one **skips** the release and says why. A skip fetches nothing but `release.json`, stages nothing, writes no `request.json` and no `attempt.json`, and runs no trial. So no night is spent, and the 20 hours between attempts (5.3) are not started.
+- **A saving, not a guard.** The launcher is frozen and drops the field for the life of every image. Only the supervisor of the release that already runs can skip. A device on a release built before this section still stages and trials everything (the order rule of 17.9), and the trial stays the judge. A supervisor that was taken over can ignore the skip; that adds nothing to RES-106, since it could already ask for a trial of any signed release.
+- **The reverse case is not covered.** A release older than the fetcher, started on an image with one, cannot reach the network (15.6). A list of needs cannot say that; the server offers such an image only later releases.
+
+### 17.2 The field in line 2
+
+`"imageFeatures": ["fetcher-1"]`
+
+| Rule | Detail |
+|---|---|
+| Where | A top-level field of the manifest (signed line 2). Never a key of `requires`, never named in `critical` (3.1) |
+| Meaning | Every entry is a need. Absent, or an empty list: the release needs nothing |
+| Well formed | A JSON array of at most 16 strings, each a feature name (17.3), none twice. The order does not matter to a device |
+| Malformed | Present and anything else: not an array (`null` too), more than 16 entries, an entry that is not a string or not a feature name, a name twice. The release is skipped with the reason `image_features_invalid` |
+| As the tool writes it | Only when the list is not empty; after `requires` and before `totalBytes`; the names sorted by byte value, none twice (17.8) |
+| Who reads it | The supervisor that runs, with its own reader, from bytes whose line 2 hashes to the verified manifest hash (3.2). The frozen reader (`release.ts`), the launcher and the tree check drop it, so `frozen.test.ts` keeps every hash it has |
+
+### 17.3 Names
+
+- **Form.** Lower-case letters, digits and hyphens, ending in a hyphen and a version number: exactly `^[a-z][a-z0-9]*(-[a-z0-9]+)*-[1-9][0-9]*$`, at most 32 characters. The pattern is written the same in the supervisor, the release tool and the image guard (it is also a POSIX extended expression).
+- **Versioned.** The number is the feature's own version, as `fetcher-1` is `FETCHER_PROTOCOL` 1 (15.4). A later version is a new name, and an image that has both lists both.
+- **The device has no vocabulary.** The supervisor compares strings: the names a release needs against the names its image lists. A name it has never heard of is a name the image lacks, so a feature invented later is skipped correctly by a supervisor built today.
+- **The known names** are one list in the release tool (17.8), which the image guard uses too. A typo could otherwise make every device skip a release; the cure for one that got through is the next sequence.
+
+| Name | Means | State on 11 December 2026 |
+|---|---|---|
+| `fetcher-1` | The image has the fetcher, protocol 1, and its unit hands the supervisor the socket (section 15) | In every image built from board card CMS-63 on |
+| `display-mode-1` | The kiosk applies the setup key `TINNOX_DISPLAY_MODE` at each start (CMS-89, DEC-46) | Reserved; no image has it |
+| `chromium-unthrottled-1` | Chromium is started with the flags of CMS-81 | Reserved; no image has it |
+
+An image lists only what it truly has: today `fetcher-1`. A reserved name is listed from the image batch that brings its feature, and no release needs it before then.
+
+### 17.4 What the image has
+
+**The file.** `/opt/tinnox/image-features`, on the read-only root, root's, mode 0644, written by the image build.
+
+| Rule | Detail |
+|---|---|
+| Content | One feature name (17.3) a line, each line ended by one line feed, the last one too. No other byte: no space, no carriage return, no empty line, no comment |
+| Order | Sorted by byte value (`LC_ALL=C sort`), no name twice |
+| Size | At most 16 names, so at most 528 bytes. An empty file (0 bytes) is valid: the image has no feature |
+| Where the supervisor finds it | Beside the trust directory it is already told about: the directory of `TINNOX_UPDATE_TRUST_DIR` (`/opt/tinnox/trust`), then the name `image-features`. The frozen launcher passes on a fixed list of settings, so a new setting could not reach the supervisor |
+| How it is read | Once a run, before the downloader starts, with the bounded read of `release.ts` (`readBoundedFile`, 528 bytes): no link followed, a regular file only |
+
+**Inference, for an image without the file.** Every image built before this section has none. The device then has exactly `fetcher-1` when `TINNOX_SUPERVISOR_FETCHER_SOCKET` is set, and nothing otherwise. The inferred list is frozen at that one name for ever: every later feature is in the file or the device does not have it. A pilot image (no fetcher, no socket) has no feature, and neither has a run on a laptop with no socket and no file.
+
+**A file that is there and cannot be used** (not a regular file, too large, a read that failed, or content that breaks the rules above) is treated as no file: the same inference, and one line in `update.log` for the run (17.6). The device claims only what it can show. Nothing here strands a device: a skip never removes the running release and never blocks a repair.
+
+### 17.5 The skip
+
+- **Where.** In the decide step, `decideDownload` of `download.ts` (5.1 step 3), on the ordinary install path only: after the bad-list check, the repair-target branch, the floor check and the repair-mode branch, and before the state-level check. A release that is both unreadable for the state and needs a missing feature is skipped for the feature, which is the lasting reason and the one that is reported.
+- **The order inside it.** A malformed field first (`image_features_invalid`). Otherwise the first name of the release's list, in the list's order, that the image lacks (`image_feature`, with that name).
+- **Repairs are never skipped.** A repair target is the release the device already chose to run, and in repair mode any release confirmed before counts the same (section 2, 13.1). They ran on this image, and repair is the device's way back. Both branches return before the feature check and never look at the field.
+- **Both paths, before anything is spent.** The decide step runs when the target is already under its final name, and after a fresh `release.json` was fetched and verified. On both a skip returns before any payload file is asked for, before the download directory is made, and with nothing handed to the schedule, so nothing waits, no `request.json` and no `attempt.json` is written, and no trial runs. `schedule.ts` does not change.
+- **Where the field's bytes come from.** Fresh path: the bytes of `release.json` in memory, the ones `verifyRelease` just passed. Staged path: `release.json` of the final directory is read again (a bounded read, no link followed), because the tree check returns only the frozen manifest object. On both, the reader requires the SHA-256 of line 2 to equal the pointer's manifest hash before it parses (3.2). A read that fails, or bytes with another hash, is not a skip and never touches a repair: the decision is made as if the release needed nothing, and only when it comes out as an ordinary install does the attempt fail, at step `stage` with the reason `unreadable`, to be tried again with the ordinary backoff (5.2).
+- **A staged release that is skipped stays on the disk.** It is removed by the ordinary clean-up once it is no longer the target (13.1, "Bounds on the downloads").
+- **Once per pointer.** A refused job ends for the run, and the hourly check does not start a job for the same pointer again. So the device asks for `release.json` once a run for a release it skips (not at all when it is staged), and logs one line. This is the behaviour of every refusal; nothing new is stored on `/data`.
+
+### 17.6 The log and the status
+
+| Where | What |
+|---|---|
+| `update.log`, a skip for a missing feature | `update_refused` with `sequence`, `reason: "image_feature"`, `feature` (the first missing name) and `source` (`file` or `inferred`: where the image's list came from) |
+| `update.log`, a malformed field | `update_refused` with `sequence` and `reason: "image_features_invalid"`. No name: there is none to trust |
+| The image's list, once a run, at the start under the launcher | One event, `update_image_features`, with `source` (`file` or `inferred`), `count` (the number of names) and `fault` (`null`, or `not_regular`, `too_large`, `io`, `malformed`). It goes to the journal at every start, beside `update_network`. It goes into `update.log` too only when `fault` is not `null`: an ordinary start adds no synced line |
+| `GET /local/update/status` | `download.phase` is `refused` and `download.last` is `{ "result": "refused", "sequence": <n>, "reason": "image_feature" }` (or `image_features_invalid`). The route's schema already takes any reason code (`STATUS_CODE`), so it does not change. The feature's name is not in the status: a name has hyphens, a status code has none, and a new field would break the strict read of a page from another release |
+
+A feature name is logged as it is: it passed the pattern of 17.3, so it is a short code and never a path, an address or a token. The reason codes join `RefusedReason`; a status code is `^[a-z0-9_]{1,64}$`, which both fit.
+
+### 17.7 The report and the staff e-mail
+
+Michael asked whether a skip means the remote update failed and whether TINNOX staff should get an e-mail. It does mean the display did not take the release, and they do: a skip is raised through the staff update alert of 14.4, to `PLAYER_UPDATE_ALERT_EMAILS`.
+
+- **The letter is `n`** ("needs"): `player-device/0.5.0 r13 n14` says release 14 was skipped while release 13 runs. One letter for both reasons of 17.5; the log on the device tells them apart.
+- **How the page learns of it.** From `GET /local/update/status`, which the page already reads at its start and every 60 s for the version string (`startStatusReads`); the route is the supervisor's own, behind its guard, and needs nothing new. A skip **stands** while `download.phase` is `refused`, `download.last.result` is `refused`, `download.last.reason` is one of the two skip reasons, and `download.last.sequence` is a number equal to `download.sequence`. The phase is part of the rule because `download.last` outlives its pointer: after staff move the channel away, the phase leaves `refused` at the device's next check and the page drops the letter within a minute.
+- **One slot: the skip takes it.** While a skip stands the string ends in `n<sequence>` of the skip, whatever the launcher's last result is. Otherwise it carries the launcher's result as before (7.4). The launcher keeps its result until the next one, and a skipped release never makes a next one, so the other order would hide a skip behind an old `f13` for good. The launcher's result was already sent in every heartbeat before the skip was decided: on a device, at least the two minutes before the first check of a run. The 40-character rule is unchanged: a part that does not fit is left out (RES-117).
+- **The server.** `apps/api/src/update-result.ts` reads the letter `n`, and `n` is an alert code beside `f`, `d` and `x`. The claim, the hour's bound, the deduplication and the recipients are those of 14.4, unchanged. Where the alert runs, it is raised a few minutes after the device decides the skip: the page's next read of the status, its next heartbeat, the alert's next run (derived from those intervals, not measured; RES-114 holds as before).
+- **The audit row** is `player_update.alert` as before, its closed detail's `code` now `'f' | 'd' | 'x' | 'n'`. No new field and no new action: the heartbeat carries no feature name, and none is stored. The portal's sentence for the action does not change.
+- **The e-mail.** The subject is unchanged: `Player update did not take: display <display id>`. The result line for `n` reads `Result: release 14 was skipped: the display's image lacks a feature the release needs, or the release's list of needs could not be read.` and one line follows it, for `n` only: `No trial was run and the display keeps the release it runs. The device's update.log names the feature.` The rest of the body is as for the other letters.
+
+**The migration** (`NNNN_player_update_skip_alert.sql`, the next free number at merge) widens one check. It changes no data, no grant and nothing of `audit_event`.
+
+```sql
+-- Locks: ACCESS EXCLUSIVE on display_update while the new check reads its rows: one row per
+-- assigned display.
+ALTER TABLE public.display_update
+  DROP CONSTRAINT display_update_alerted_shape,
+  ADD CONSTRAINT display_update_alerted_shape CHECK (
+    (alerted_result IS NULL OR alerted_result ~ '^[fdxen][1-9][0-9]{0,14}$') IS TRUE
+  );
+```
+
+- Every row the old check passed passes the new one. That is the reason its entry in `db/upgrade-tests.json` gives.
+- It is applied before the API that claims `n` starts, as the release step already orders it (`infra/deploy/release.sh`). An API that claimed `n14` against the old check would fail the organisation's whole update-claim transaction at every run.
+- The other order is safe: an API that does not know `n` reads such a string as no result.
+
+**Limits of the one slot.** The claim remembers one result (14.4), and the string carries one. Heartbeat version 2 ends these limits by giving each result its own field. Until then they are for a residual of `docs/security/controls.json`, registered as RES-126.
+
+- A display that holds an old launcher result with a letter and a standing skip sends the old result again for the minutes before the first check of every run of the supervisor. Both are then raised again, an hour apart, at every restart of the device.
+- When staff withdraw a skipped release and the device installs nothing else, the old launcher result returns to the string and is raised once more.
+- A launcher result first sent less than one run of the alert before a skip replaces it is passed over, as in RES-116.
+- The report stays the device's own word (RES-118).
+
+### 17.8 The release tool and the image build
+
+**The release tool** (`scripts/player-release/`).
+
+| Part | Rule |
+|---|---|
+| The known names | One list, `KNOWN_IMAGE_FEATURES` of `scripts/player-release/features.ts`: the three names of 17.3, each with what it means |
+| `build --image-feature <name>` | May be given more than once; the default is none. Refused: a name that is not a feature name, one that is not known, one given twice, more than 16. The field is written as 17.2 says, and not at all for no name. The manifest is then proved as today against the frozen reader, the tree check and the KMS bound of 4071 bytes (16.2), and read back with the supervisor's reader of 17.5, which must return the same names |
+| `sign` | Before any key is asked: refuses a tree whose line 2 has an `imageFeatures` that is malformed (17.2), empty, not sorted, or holds a name that is not known. A field under `requires` or a name in `critical` is already refused by the frozen reader, and a key twice in the JSON by the existing rule (3.2) |
+| The signing workflow | No input for needs now: no release declares one yet. The first that does adds it |
+
+**The image build** (`infra/player-image/`, with the next image batch: no later than the flags of CMS-81 or the hook of CMS-89).
+
+| Part | Rule |
+|---|---|
+| The file | Installed as `/opt/tinnox/image-features` in the form of 17.4. The guard's closed list of `/opt/tinnox` grows by that one name |
+| `image-check` (the release tool's, run before the build, on the built image and by the guard) | Finds the file as the device does, beside the trust directory it is given, so the app directory `build.sh` prepares holds it beside `trust/` and takes no new argument. Refuses a missing or malformed file, a name that is not known, and a factory release whose `imageFeatures` is malformed or holds a name the file lacks. The device starts its factory release whatever it says (section 2), so the build is the only stop. It prints one line, `image features: <names, or none>` |
+| The guard | The file lists `fetcher-1` exactly when the fetcher is in the image and the supervisor's unit sets `TINNOX_SUPERVISOR_FETCHER_SOCKET`. A planted fault for each rule joins `test-guards.sh` |
+
+### 17.9 The order rule, and what the staff tool does not do
+
+No release declares a need yet. The first one that does follows this order (the release order of 14.2 points here), because only a supervisor that holds the skip can skip:
+
+1. A release built from board card CMS-82 on, which holds the skip and declares no need, goes to the channel first.
+2. It is confirmed on every display of the channel: each display's newest heartbeat names it, or a later release, as `r<sequence>` in `player.version` (the database administrator's read of `heartbeat_log`, as for a rollback in 14.4). A display that is off, or still on an older release, is moved to a channel of its own first.
+3. Only then is a release built with `--image-feature <name>` (17.8) moved to that channel.
+
+- **A device on an older release** stages and trials such a release as before. No trial code changes for it: the verdicts are frozen, and the trial is the judge it always was.
+- **The staff tool checks none of this.** It stores no feature list, for a release or for a display, and refuses no assignment: heartbeat version 1 has no field for a display's features, so a check waits for heartbeat version 2 (DEC-47). Staff aim such a release with channels, one per image generation where needed (a channel belongs to a display, 14.1).
+- **A display whose image lacks the feature** keeps its release and raises the `n` alert (17.7). That is the signal to move it to another channel.
+
+### 17.10 Interfaces
+
+**The supervisor's module, `apps/player-supervisor/src/update/image-features.ts`.** Not frozen: not in `FROZEN_UPDATE_MODULES`, and no frozen file imports it. It imports only `node:` modules and `./release.ts`. The package exports it as `@tinnox/player-supervisor/update/image-features`, for the release tool and `image-check`.
+
+| Name | What it is |
+|---|---|
+| `IMAGE_FEATURES_FILE` | `'image-features'` |
+| `IMAGE_FEATURE_NAME`, `IMAGE_FEATURE_NAME_MAX`, `MAX_IMAGE_FEATURES`, `IMAGE_FEATURES_FILE_MAX_BYTES` | The pattern of 17.3, 32, 16, 528 |
+| `INFERRED_FETCHER_FEATURE` | `'fetcher-1'` |
+| `isImageFeatureName(value)` | True for a string of at most 32 characters that matches the pattern |
+| `imageFeaturesPath(trustDir)` | The directory of `trustDir`, then `IMAGE_FEATURES_FILE` |
+| `parseImageFeaturesFile(bytes)` | The names of a file in the form of 17.4, or a refusal. No I/O |
+| `loadImageFeatures({ trustDir, fetcherSocket })` | `fetcherSocket` is a boolean: whether the setting is set. Resolves to `ImageFeatures`: `{ names, source: 'file' \| 'inferred', fault }`, `fault` being `null` for a file that was read and for no file, else `'not_regular'`, `'too_large'`, `'io'` or `'malformed'`. Never rejects |
+| `readReleaseNeeds(releaseFile, manifestHash)` | `releaseFile` is the whole of `release.json`. Returns `{ kind: 'needs', names }` (an empty list for no field), `{ kind: 'invalid' }` for a malformed field, or `{ kind: 'unverified' }` when the bytes do not frame or line 2 does not hash to `manifestHash`. No I/O |
+| `missingImageFeature(needs, image)` | The first name of `needs`, in its order, that `image` does not hold; `null` for none |
+
+**The downloader, `download.ts`.**
+
+| Name | Change |
+|---|---|
+| `DownloadDeps.imageFeatures` | The `ImageFeatures` of this run. `main.ts` loads it once, beside the file base, from the launcher's trust directory and the supervisor's own `fetcherSocket` setting, and hands it to `startUpdates` (`UpdatesParts.imageFeatures`) and to repair mode's downloader. A test that gives none has no feature |
+| `DecideFacts.needs`, `DecideFacts.imageFeatures` | The `needs` or `invalid` result of `readReleaseNeeds`, and the image's names. `decideDownload` stays a pure function, and looks at neither on a repair. A test that gives neither has no need and no feature |
+| `DownloadDecision`, `RefusedReason` | Two more refusals: `{ kind: 'refused', reason: 'image_feature', feature }` and `{ kind: 'refused', reason: 'image_features_invalid' }` |
+| `AttemptOutcome`, kind `refused` | Carries `feature` (the name, or `null` for every other reason) |
+| `logLineOf` | The fields of 17.6 |
+| `attemptUpdate` | Reads the needs on both paths before it decides (17.5). For `unverified`, or a staged `release.json` that cannot be read, it decides with no needs; a repair goes on, and an ordinary install is `failed` at step `stage`, reason `unreadable` |
+
+**The page and the status contract.**
+
+| Name | Change |
+|---|---|
+| `IMAGE_FEATURE_SKIP_REASONS` of `packages/player-state/src/update-route.ts` | `['image_feature', 'image_features_invalid']`, for the page; a supervisor test holds `download.ts`'s two reasons equal to it. `UpdateStatusResponseSchema` does not change |
+| `SKIP_LETTER` of `apps/player-web/src/platform/device-platform.ts` | `'n'` |
+| `reportedResult(status)` there | The letter and sequence the string carries: the standing skip of 17.7 as `{ letter: 'n', sequence }`, else the launcher's `last` through `RESULT_LETTERS`, else `null` |
+| `deviceVersion(sequence, result)` there | Takes that pair in place of the launcher's `last`; the length rule is unchanged |
+
+**The server.**
+
+| Name | Change |
+|---|---|
+| `UpdateResultCode`, `AlertCode`, `isAlertCode`, the pattern of `apps/api/src/update-result.ts` | Each gains `n` |
+| `UPDATE_RESULT_TEXT` and `updateAlertEmail` of `apps/api/src/alerts.ts` | The wording of 17.7 |
+| `AuditEventShapes['player_update.alert']` of `packages/contracts/src/audit.ts` | `code: 'f' \| 'd' \| 'x' \| 'n'` |
+| The migration, `db/upgrade-tests.json`, and the pins of the check's text in the database tests | 17.7 |
+
+### 17.11 What the build owes, and what is not shown
+
+| What must be shown | Where (proposed) |
+|---|---|
+| The file's form, each way it can be malformed, the inference with and without the socket, a faulty file read as none; the field's form, each malformed case, absent and empty, bytes with another hash | `apps/player-supervisor/src/update/image-features.test.ts` |
+| A manifest with the field passes the frozen reader and gives the same manifest object as without it; no frozen hash changed | `release.test.ts`, `frozen.test.ts` as it is |
+| A skip on the fresh path and on the staged path: only `release.json` asked for, nothing staged, nothing waiting, the log line and the status; a repair target and a confirmed release in repair mode not skipped; the feature before the state level; the same through a real relay | `download.test.ts`, which `download.fetcher.test.ts` runs again |
+| After a skip no `request.json` and no `attempt.json` exist, and the schedule holds with `nothing_waiting` | `updater.staged.test.ts` |
+| `n14` in the string; the skip before a launcher result; the letter dropped when the phase leaves `refused`; the 40 characters | `apps/player-web/src/platform/device-platform.test.ts` |
+| `n` parsed, claimed, audited and mailed with its wording; the widened check | `apps/api/src/update-result.test.ts`, `apps/api/src/alerts.test.ts`, the alert's integration test, the migration's test |
+| The tool's refusals, the field's place and order, the bound with the field, `sign`'s refusals, `image-check`'s refusals | `build.test.ts`, `sign.test.ts`, `image-check.test.ts` of `scripts/player-release/` |
+| The image: the file, its place in the closed list, `fetcher-1` exactly with the fetcher | The build guard and `test-guards.sh` |
+
+**Not shown, and left open.**
+
+- Nothing ran on a Raspberry Pi. The first skip on a device waits for the bench run of this card, with a release that declares a reserved name.
+- What happened to the release called "release 4" in the card's text was not looked into: this design rests on the code, not on that run.
+- No release declares a need, so the order rule of 17.9 has not been used.
+- The staff tool does not know what a release needs or what a display has (17.9); the skip is the only net.
+- The limits of the one slot (17.7) need their residual, with an owner and a date.
+- A device on a release older than this section trials a release it should skip. A release under trial that logs its own unmet need was considered and left out; it is taken up only if the bench run shows the log unclear without it.

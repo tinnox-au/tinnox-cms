@@ -1231,7 +1231,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1728",
+      "source": "eslint.config.js:1729",
       "controls": [
         "B16"
       ],
@@ -1248,7 +1248,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2791",
+      "source": "eslint.config.js:2792",
       "controls": [
         "B4"
       ],
@@ -1741,7 +1741,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2677",
+      "source": "eslint.config.js:2678",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2489,7 +2489,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael delegated the call. Asked on 2026-12-05 for a yes or no on the pilot's field images trusting the development root, he answered \"make your reasonable call here\". The call taken on that delegation: accepted for the pilot only. No field image goes to a site beyond the pilot until the hardware roots of U2 replace the development root in infra/player-image/trust/roots.json (board card CMS-64). Before that, DEC-39 (pull request 90) recorded the development root as a refinement of U2 agreed with Michael on 2026-12-04; the switch that lets a field build trust it was added by the fix round of piece 12 (docs/reviews/2026-12-05-step15/review-12.md, H2).",
       "acceptedOn": "2026-12-05",
-      "source": "scripts/player-release/image-check.ts:85",
+      "source": "scripts/player-release/image-check.ts:104",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2740,6 +2740,21 @@
         "T21"
       ],
       "reviewBy": "2027-03-08"
+    },
+    {
+      "findings": [
+        "RES-126"
+      ],
+      "reason": "CMS-82 as built (docs/linux-player-update-design.md section 17, DEC-47): the skip of a release whose signed line 2 needs an image feature the device lacks is enforced by the supervisor only. A supervisor that was taken over can ignore it and install the release (as with RES-106; it can already choose among the signed releases on the disk), and the frozen launcher does not read the field, so it trials whatever is staged. Images without /opt/tinnox/image-features rely on inference: exactly fetcher-1 when TINNOX_SUPERVISOR_FETCHER_SOCKET is set, otherwise nothing, so a reserved name (display-mode-1, chromium-unthrottled-1) is believed absent there, which is true today. A device that was never given the skip (an old supervisor) trials a release that needs a feature, which the order rule of 14.2 prevents and nothing checks. The heartbeat carries one result letter (RES-118): a standing skip takes the slot over the launcher's last result, so an old lettered result may be mailed again after a restart (17.7). No release declares a need yet.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-11 chat, answering the CMS-82 options memo: \"Accept all (Recommended)\"; DEC-47",
+      "acceptedOn": "2026-12-11",
+      "source": "docs/linux-player-update-design.md:814",
+      "controls": [],
+      "threats": [
+        "T18"
+      ],
+      "reviewBy": "2027-03-11"
     }
   ]
 }

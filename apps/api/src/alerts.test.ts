@@ -143,4 +143,30 @@ describe('[UPD-03] player update alert e-mail', () => {
       'Result: release 13 was rejected by the player.',
     );
   });
+
+  it('says a skip in words, with one line more that no other result has (design 17.7)', () => {
+    const mail = updateAlertEmail(screen, 13, 'n', 14);
+    // The subject is the one of every update alert, and names no feature: the server knows none.
+    expect(mail.subject).toBe(`Player update did not take: display ${screen.id}`);
+    expect(mail.text).toBe(
+      [
+        'Screen: Foyer wall',
+        'Site: Head office',
+        'Organisation: Acme Pty Ltd',
+        'Running release: 13',
+        "Result: release 14 was skipped: the display's image lacks a feature the release needs, or the release's list of needs could not be read.",
+        "No trial was run and the display keeps the release it runs. The device's update.log names the feature.",
+        '',
+        "The result is the device's own report in its heartbeat; nothing on the server confirms it.",
+        '',
+        `Open the screen: https://portal.example/screens/${screen.id}`,
+        '',
+        'You receive this because this address is in PLAYER_UPDATE_ALERT_EMAILS of the TINNOX CMS API.',
+        '',
+      ].join('\n'),
+    );
+    for (const code of ['f', 'd', 'x'] as const) {
+      expect(updateAlertEmail(screen, 13, code, 14).text).not.toContain('No trial was run');
+    }
+  });
 });

@@ -30,7 +30,8 @@
 #  container, what it built and was given: factory/ and factory.BUILD-INFO
 #  (the release tool's build), launcher.mjs, fetcher.mjs and
 #  image-check.mjs (its launcher, fetcher and image-check), trust/
-#  (roots.json and keyset.json, from TINNOX_TRUST_DIR) and node/ (the
+#  (roots.json and keyset.json, from TINNOX_TRUST_DIR), image-features
+#  (this layer's list of the image's features, CMS-82) and node/ (the
 #  archive node.pin names, downloaded and checked). Set by build.sh, not in
 #  a configuration file.
 # X-Env-Var-app_dir-Required: y

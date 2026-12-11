@@ -2,11 +2,14 @@ import { spawnSync } from 'node:child_process';
 import { lstat, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { readReleaseNeeds } from '@tinnox/player-supervisor/update/image-features';
 import {
   LAUNCHER_PROTOCOL,
   MAX_RELEASE_BYTES,
   nodeVersionAtLeast,
   readUnsignedRelease,
+  RELEASE_KIND,
+  signedMessage,
   type ReleaseFile,
 } from '@tinnox/player-supervisor/update/release';
 import {
@@ -27,6 +30,7 @@ import {
   withReleaseMeta,
 } from './build.ts';
 import { sha256Hex } from './common.ts';
+import { KMS_MESSAGE_MAX_BYTES } from './kms.ts';
 import {
   buildInputs,
   builtTree,
@@ -133,6 +137,88 @@ describe('assembleRelease', () => {
       /signed message of \d+ bytes; the release key in AWS KMS signs at most 4096 \(46 files/,
     );
     expect(await exists(long.outDir)).toBe(false);
+  });
+
+  it('names the image features a release needs at the top of its manifest, sorted, and every reader takes it', async () => {
+    const plain = await builtTree();
+    const built = await builtTree(['fetcher-1', 'chromium-unthrottled-1']);
+    expect(built.imageFeatures).toEqual(['chromium-unthrottled-1', 'fetcher-1']);
+    const bytes = await readFile(join(built.dir, 'release.json'));
+    const body = bytes.toString('utf8').split('\n')[1] ?? '';
+    // After `requires` and before `totalBytes` (section 17.2), once: never a key of `requires`,
+    // never named in `critical`, either of which makes every launcher refuse the release.
+    expect(body).toContain(`"critical":[],"product":"player-device-linux",`);
+    expect(body).toContain(
+      `"requires":{"node":"${IMAGE_NODE}","launcher":${LAUNCHER_PROTOCOL}},"imageFeatures":["chromium-unthrottled-1","fetcher-1"],"totalBytes":`,
+    );
+    expect(body.split('imageFeatures')).toHaveLength(2);
+    // The frozen reader drops the field: it reads the manifest of the release without it.
+    const read = readUnsignedRelease(bytes);
+    const without = readUnsignedRelease(await readFile(join(plain.dir, 'release.json')));
+    if (!read.ok || !without.ok) throw new Error('the frozen reader refuses a release');
+    expect(read.manifest).toEqual(without.manifest);
+    expect(read.manifestHash).toBe(built.manifestHash);
+    expect(built.manifestHash).not.toBe(plain.manifestHash);
+    expect((await checkFactoryTree(built.dir)).ok).toBe(true);
+    // The supervisor's reader, which decides a skip, finds the names.
+    expect(readReleaseNeeds(bytes, built.manifestHash)).toEqual({
+      kind: 'needs',
+      names: ['chromium-unthrottled-1', 'fetcher-1'],
+    });
+  });
+
+  it('writes no field for a release that needs nothing, the default', async () => {
+    const [byDefault, none] = [await builtTree(), await builtTree([])];
+    expect(none.manifestHash).toBe(byDefault.manifestHash);
+    for (const built of [byDefault, none]) {
+      expect(built.imageFeatures).toEqual([]);
+      const bytes = await readFile(join(built.dir, 'release.json'));
+      expect(bytes.toString('utf8')).not.toContain('imageFeatures');
+      expect(readReleaseNeeds(bytes, built.manifestHash)).toEqual({ kind: 'needs', names: [] });
+    }
+  });
+
+  it('holds a manifest with image features to what the release key in AWS KMS signs', async () => {
+    const asset = (count: number) =>
+      Object.fromEntries(
+        Array.from({ length: count }, (_, index) => [
+          `assets/chunk-${String(index).padStart(3, '0')}.js`,
+          `export const n = ${index};\n`,
+        ]),
+      );
+    const input = async (count: number, version: string, issuedAt: string) => ({
+      ...(await buildInputs({ ...PLAYER_FILES, ...asset(count) })),
+      environment: ORIGIN,
+      fileBase: FILE_BASE,
+      sequence: 1,
+      version,
+      issuedAt,
+      minSequence: 0,
+    });
+    const messageBytes = async (dir: string) =>
+      signedMessage(
+        RELEASE_KIND,
+        Buffer.from((await readFile(join(dir, 'release.json'), 'utf8')).split('\n')[1] ?? ''),
+      ).length;
+    // A manifest that fills the bound to the byte with no image feature: as many files as leave
+    // less room than the version and the time can take up, then those two made longer.
+    let count = 19;
+    let room: number;
+    do {
+      count += 1;
+      const built = await assembleRelease(await input(count, '1', '1'));
+      room = KMS_MESSAGE_MAX_BYTES - (await messageBytes(built.dir));
+    } while (room > 126);
+    const version = `1${'0'.repeat(Math.min(room, 63))}`;
+    const issuedAt = `1${'0'.repeat(room - Math.min(room, 63))}`;
+    const full = await assembleRelease(await input(count, version, issuedAt));
+    expect(await messageBytes(full.dir)).toBe(KMS_MESSAGE_MAX_BYTES);
+    // The field is part of what is signed: the same release with one need is 30 bytes too long.
+    const over = { ...(await input(count, version, issuedAt)), imageFeatures: ['fetcher-1'] };
+    await expect(assembleRelease(over)).rejects.toThrow(
+      `the manifest makes a signed message of ${KMS_MESSAGE_MAX_BYTES + 30} bytes; the release key in AWS KMS signs at most ${KMS_MESSAGE_MAX_BYTES} (${count + 6} files and 1 image feature: fewer, or shorter paths)`,
+    );
+    expect(await exists(over.outDir)).toBe(false);
   });
 
   it('refuses a link in the player build, and removes what it wrote', async () => {
@@ -408,6 +494,20 @@ describe('assembleRelease', () => {
     // A device on Node 20.19 would start a supervisor built and checked for the image's Node.
     [{ node: '20.19' }, /--node 20\.19 is below Node 24\.23, which the supervisor is built and/],
     [{ node: '24.22' }, /--node 24\.22 is below Node 24\.23/],
+    // Image features (section 17.8): a name that is not one, not known, given twice, too many.
+    [{ imageFeatures: ['Fetcher-1'] }, /^"Fetcher-1" is not an image feature name/],
+    [{ imageFeatures: ['fetcher'] }, /^"fetcher" is not an image feature name/],
+    [{ imageFeatures: ['fetcher-1', 'fetcher-01'] }, /^"fetcher-01" is not an image feature name/],
+    [{ imageFeatures: [`${'a'.repeat(31)}-1`] }, /at most 32 characters$/],
+    [{ imageFeatures: ['fetcher-2'] }, /^"fetcher-2" is not a known image feature \(known: /],
+    [
+      { imageFeatures: ['fetcher-1', 'display-mode-1', 'fetcher-1'] },
+      /^the image feature "fetcher-1" is named twice$/,
+    ],
+    [
+      { imageFeatures: Array.from({ length: 17 }, () => 'fetcher-1') },
+      /^17 image features are named; a release names at most 16$/,
+    ],
   ])('refuses %o', async (change, message) => {
     const inputs = await buildInputs();
     await expect(
@@ -421,6 +521,7 @@ describe('assembleRelease', () => {
         ...change,
       }),
     ).rejects.toThrow(message);
+    expect(await exists(inputs.outDir)).toBe(false);
   });
 });
 

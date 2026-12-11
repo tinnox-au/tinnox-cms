@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KEYSET_PROBE_MAX, RETRY_FIRST_MS, type AttemptReport } from './download.ts';
 import { startFakeHost, VirtualClock, type FakeHost } from './fake-host.test-support.ts';
+import { NO_IMAGE_FEATURES } from './image-features.ts';
 import { KEYSET_FILE, verifyKeySet } from './keyset.ts';
 import { readRequest, writeRequest } from './notes.ts';
 import {
@@ -84,6 +85,7 @@ function repairOf(on: Device, from: FakeHost, extra: Partial<RepairParts> = {}) 
     settings: repairSettings(on),
     fileBase: from.fileBase,
     keepFreeBytes: 0,
+    imageFeatures: NO_IMAGE_FEATURES,
     record: recorder(seen),
     // The rate cap's sleeps would wait for a held clock.
     rateBytesPerSecond: Number.POSITIVE_INFINITY,
@@ -117,6 +119,29 @@ describe('repair mode', () => {
     );
     // No request reached the API, and none carried a token.
     expect(host.requests.every((r) => r.server === 'files' && r.authorization === null)).toBe(true);
+  });
+
+  it('repairs a release that needs an image feature the image lacks: a repair is never skipped', async () => {
+    device = await makeDevice();
+    host = await startFakeHost();
+    // Release 13 again, with a need in its signed manifest that no image has (design 17.5).
+    const needing = signedRelease(device.trust, 13, nextFiles(), {
+      imageFeatures: ['display-mode-1'],
+    });
+    await host.publishRelease(needing);
+    await writeSelection(device.updateDir, {
+      ...device.initialSelection,
+      current: needing.key,
+      currentDamaged: true,
+    });
+    const { repair, seen } = repairOf(device, host, { imageFeatures: NO_IMAGE_FEATURES });
+    expect(await repair.done).toBe(true);
+    expect(await requested(device)).toEqual(requestFor(needing.key));
+    expect(seen.filter((r) => r.event === 'update_refused')).toEqual([]);
+    expect(seen.find((r) => r.event === 'update_staged')?.fields).toMatchObject({
+      sequence: 13,
+      repair: true,
+    });
   });
 
   it('offers the highest key set version the device holds, not 1', async () => {
@@ -333,6 +358,7 @@ describe('repair mode: every hold is tried again', () => {
       },
       fileBase: null,
       keepFreeBytes: 0,
+      imageFeatures: NO_IMAGE_FEATURES,
       record: recorder(seen),
     });
     expect(await repair.done).toBe(false);
@@ -558,10 +584,11 @@ describe('candidateEndOf: what an attempt means for its candidate', () => {
     expect(
       candidateEndOf(settled({ kind: 'staged', target, dir: '/x', already: false, repair: true })),
     ).toEqual({ kind: 'staged', target });
-    expect(candidateEndOf(settled({ kind: 'refused', target, reason: 'bad' }))).toEqual({
-      kind: 'next',
-      why: 'refused',
-    });
+    expect(
+      candidateEndOf(
+        settled({ kind: 'refused', target, reason: 'bad', feature: null, source: null }),
+      ),
+    ).toEqual({ kind: 'next', why: 'refused' });
     expect(
       candidateEndOf(settled({ kind: 'rejected', target, step: 'manifest', reason: 'framing' })),
     ).toEqual({ kind: 'next', why: 'rejected' });

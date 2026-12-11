@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  IMAGE_FEATURE_SKIP_REASONS,
   UPDATE_STATUS_PATH,
   type DOWNLOAD_PHASES,
   type DOWNLOAD_RESULTS,
@@ -19,7 +20,13 @@ import { startSupervisorServer, type RunningSupervisor } from './server.ts';
 import { sameOriginHeaders } from './state-client.test-support.ts';
 import { captureLog } from './state.test-support.ts';
 import { request, type RawResponse } from './test-http.test-support.ts';
-import type { DownloadPhase, DownloadStatus, UpdateResultCode } from './update/download.ts';
+import {
+  SKIP_REASONS,
+  type DownloadPhase,
+  type DownloadStatus,
+  type RefusedReason,
+  type UpdateResultCode,
+} from './update/download.ts';
 import { releaseManifest, signRelease } from './update/release.test-support.ts';
 import type { ScheduleStatus } from './update/schedule.ts';
 import { writeSelection } from './update/selection-files.ts';
@@ -91,6 +98,17 @@ describe('the status codes', () => {
     expectTypeOf<(typeof DOWNLOAD_RESULTS)[number]>().toEqualTypeOf<UpdateResultCode>();
     expectTypeOf<(typeof SCHEDULE_STATES)[number]>().toEqualTypeOf<ScheduleStatus['state']>();
   });
+
+  it('names a skip for the image’s features as the page reads it (design 17.7)', () => {
+    // The page tells a skip by these two reasons: one the downloader gave under another name
+    // would never reach the heartbeat's version string.
+    expect([...SKIP_REASONS]).toEqual([...IMAGE_FEATURE_SKIP_REASONS]);
+    expect(IMAGE_FEATURE_SKIP_REASONS).toEqual(['image_feature', 'image_features_invalid']);
+    // Every refusal of the decide step that is about the image's features is in the list.
+    expectTypeOf<Extract<RefusedReason, `image_${string}`>>().toEqualTypeOf<
+      (typeof SKIP_REASONS)[number]
+    >();
+  });
 });
 
 describe('the status answer', () => {
@@ -130,6 +148,34 @@ describe('the status answer', () => {
     expect(text).not.toContain(HASH.slice(0, 12));
     expect(text).not.toContain('12345');
   });
+
+  it.each(SKIP_REASONS)(
+    'a skip (%s) is a refused download with its reason, and never the feature’s name',
+    (reason) => {
+      const status = buildUpdateStatus(
+        { updater: 'on', release: { sequence: 13, version: '0.5.0' } },
+        null,
+        {
+          download: {
+            phase: 'refused',
+            target: { sequence: 14, manifestHash: HASH },
+            retryAt: null,
+            last: { result: 'refused', sequence: 14, reason },
+          },
+          waiting: null,
+          schedule: { ...SCHEDULE, state: 'nothing_waiting' },
+        },
+      );
+      expect(status.download).toEqual({
+        phase: 'refused',
+        sequence: 14,
+        last: { result: 'refused', sequence: 14, reason },
+      });
+      expect(status.waiting).toBeNull();
+      // The schema of every release's page takes it as it is: no new field.
+      expect(UpdateStatusResponseSchema.parse(status)).toEqual(status);
+    },
+  );
 
   it('answers a reason that is not a short code as `other`, and a zone that is not a name as none', () => {
     const status = buildUpdateStatus(

@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./update/image-features": "./src/update/image-features.ts",
     "./update/keyset": "./src/update/keyset.ts",
     "./update/release": "./src/update/release.ts",
     "./update/release-config": "./src/update/release-config.ts",

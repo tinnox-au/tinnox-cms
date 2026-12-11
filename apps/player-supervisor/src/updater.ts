@@ -39,6 +39,7 @@ import {
 import { readTrialBaseline, type TrialBaseline } from './update/baseline.ts';
 import { systemClock, type UpdateClock } from './update/clock.ts';
 import { Downloader, RUNNING_STATE } from './update/download.ts';
+import type { ImageFeatures } from './update/image-features.ts';
 import { TRIAL_LIMITS } from './update/keyset.ts';
 import { writeVerdict } from './update/notes.ts';
 import { fetchPointer, type PointerResult } from './update/pointer.ts';
@@ -491,6 +492,8 @@ export const testScheduleOf = (settings: UpdateSettings): typeof TEST_SCHEDULE |
 export interface UpdatesParts {
   readonly settings: UpdateSettings;
   readonly fileBase: string;
+  /** What the image has, read once by main.ts (update/image-features.ts; design 17.4). */
+  readonly imageFeatures: ImageFeatures;
   readonly mediaReserveBytes: number;
   /** Step S1 asks it for the records it could not read, and closes it. */
   readonly store: FileStateStore & TrialStateStore;
@@ -529,6 +532,7 @@ export function startUpdates(parts: UpdatesParts): RunningUpdates {
     releasesDir: settings.releasesDir,
     running: { key: settings.release, state: RUNNING_STATE },
     keepFreeBytes: keepFreeBytesOf(parts.mediaReserveBytes),
+    imageFeatures: parts.imageFeatures,
     record,
     ...(parts.clock === undefined ? {} : { clock: parts.clock }),
     // A release now waits, also one found already staged a moment after the check that named it:

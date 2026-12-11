@@ -293,6 +293,26 @@ if [ -n "$(with "$log" '"event":"update_network"' '"through":"fetcher"')" ]; the
 else
   fail "7 the supervisor's updater asks the fetcher" "no update_network line with through fetcher: $(with "$log" '"event":"update_network"' | tail -n 1 | cut -c1-200) (a release built before board card CMS-63 asks the network itself, which this image drops)"
 fi
+# The image's features (README.md 19.12, board card CMS-82): the file lists fetcher-1 alone, root's
+# 0644, and the supervisor read it at its start (a release built before CMS-82 does not log it).
+features_got="$(stat -c '%u %g %a' /opt/tinnox/image-features 2> /dev/null || echo missing); $(tr '\n' ' ' < /opt/tinnox/image-features 2> /dev/null)"
+if [ "$features_got" = "0 0 644; fetcher-1 " ]; then
+  pass "7 /opt/tinnox/image-features lists fetcher-1 alone, root's 0644"
+elif [ ! -e /opt/tinnox/image-features ]; then
+  skip "7 /opt/tinnox/image-features lists fetcher-1 alone" "no such file: the image was built before board card CMS-82"
+else
+  fail "7 /opt/tinnox/image-features lists fetcher-1 alone, root's 0644" "$(printf '%s' "$features_got" | tr -c '[:print:]' '?' | cut -c1-120)"
+fi
+features_line=$(with "$log" '"event":"update_image_features"' | tail -n 1)
+if [ -z "$features_line" ]; then
+  skip "7 the supervisor read the image's features" "no update_image_features line: the running release was built before board card CMS-82"
+elif [ -e /opt/tinnox/image-features ] && [ -n "$(with "$features_line" '"source":"file"' '"count":1' '"fault":null')" ]; then
+  pass "7 the supervisor read the image's features from the file (one, no fault)"
+elif [ ! -e /opt/tinnox/image-features ] && [ -n "$(with "$features_line" '"source":"inferred"' '"count":1' '"fault":null')" ]; then
+  pass "7 the supervisor inferred the image's one feature (no file)"
+else
+  fail "7 the supervisor read the image's features" "$(printf '%s' "$features_line" | cut -c1-200)"
+fi
 file_base=$(sed -n 's/^Environment=TINNOX_FETCHER_FILE_BASE=//p' "/usr/lib/systemd/system/$fetcher_unit" | head -n 1)
 out=$(ask_fetcher about)
 if [ "$out" = "200 - - - {\"format\":\"tinnox-fetcher\",\"version\":1,\"apiOrigin\":\"$api\",\"fileBase\":\"$file_base\"}" ]; then

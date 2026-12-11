@@ -1,0 +1,120 @@
+// The known image features (features.ts): the one list of names a release may need and an image
+// may list, and what `build` and `sign` refuse of a list of needs.
+import { describe, expect, it } from 'vitest';
+import {
+  INFERRED_FETCHER_FEATURE,
+  isImageFeatureName,
+  MAX_IMAGE_FEATURES,
+  parseImageFeaturesFile,
+} from '@tinnox/player-supervisor/update/image-features';
+import {
+  declaredNeeds,
+  isKnownImageFeature,
+  KNOWN_IMAGE_FEATURES,
+  needsProblem,
+  sortedFeatures,
+} from './features.ts';
+
+const names = KNOWN_IMAGE_FEATURES.map(({ name }) => name);
+
+describe('the known image features', () => {
+  it('are the three names of section 17.3, each a feature name, sorted by byte value', () => {
+    expect(names).toEqual(['chromium-unthrottled-1', 'display-mode-1', 'fetcher-1']);
+    expect(names.every((name) => isImageFeatureName(name))).toBe(true);
+    expect(sortedFeatures(names)).toEqual(names);
+    expect(KNOWN_IMAGE_FEATURES.every(({ means }) => means.length > 0)).toBe(true);
+  });
+
+  it('hold the one name a device infers, and fit one release and one image file', () => {
+    expect(isKnownImageFeature(INFERRED_FETCHER_FEATURE)).toBe(true);
+    expect(names.length).toBeLessThanOrEqual(MAX_IMAGE_FEATURES);
+    // An image that has every known feature lists them in this order, one a line.
+    expect(parseImageFeaturesFile(Buffer.from(`${names.join('\n')}\n`))).toEqual({
+      ok: true,
+      names,
+    });
+    expect(needsProblem(names)).toBeNull();
+  });
+
+  it('do not hold a name that only looks like one', () => {
+    for (const name of ['fetcher-2', 'fetcher', 'display-mode', 'toString', 'constructor', '']) {
+      expect(isKnownImageFeature(name), name).toBe(false);
+    }
+  });
+});
+
+describe('needsProblem', () => {
+  it('takes no name, and known names in any order', () => {
+    expect(needsProblem([])).toBeNull();
+    expect(needsProblem(['fetcher-1', 'chromium-unthrottled-1'])).toBeNull();
+  });
+
+  it.each([
+    ['Fetcher-1', /^"Fetcher-1" is not an image feature name: lower-case letters, digits/],
+    ['fetcher', /is not an image feature name/],
+    ['fetcher-01', /is not an image feature name/],
+    ['fetcher-0', /is not an image feature name/],
+    ['fetcher_1', /is not an image feature name/],
+    ['fetcher-1 ', /is not an image feature name/],
+    ['-fetcher-1', /is not an image feature name/],
+    ['1fetcher-1', /is not an image feature name/],
+    ['', /^"" is not an image feature name/],
+    // 33 characters: one more than a name may have.
+    [`${'a'.repeat(31)}-1`, /at most 32 characters$/],
+  ])('refuses %j, which is not a feature name', (name, message) => {
+    expect(needsProblem([name])).toMatch(message);
+    expect(needsProblem(['fetcher-1', name])).toMatch(message);
+  });
+
+  it('cuts a name far too long to be one, and shows a control character escaped', () => {
+    expect(needsProblem(['x'.repeat(500)])).toMatch(/^"x{64}\.\.\." is not an image feature name/);
+    expect(needsProblem(['fetcher-1\n'])).toMatch(/^"fetcher-1\\n" is not an image feature name/);
+  });
+
+  it('refuses a well-formed name that is not known, naming the known ones', () => {
+    expect(needsProblem(['fetcher-2'])).toBe(
+      '"fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1; scripts/player-release/features.ts)',
+    );
+    expect(needsProblem(['fetcher-1', 'feather-1'])).toMatch(/^"feather-1" is not a known/);
+  });
+
+  it('refuses a name twice, and more names than a release may hold', () => {
+    expect(needsProblem(['fetcher-1', 'display-mode-1', 'fetcher-1'])).toBe(
+      'the image feature "fetcher-1" is named twice',
+    );
+    expect(needsProblem(Array.from({ length: 17 }, () => 'fetcher-1'))).toBe(
+      '17 image features are named; a release names at most 16',
+    );
+  });
+});
+
+describe('declaredNeeds', () => {
+  it('takes what the builder writes: known names, sorted', () => {
+    expect(declaredNeeds(['fetcher-1'])).toEqual({ ok: true, names: ['fetcher-1'] });
+    expect(declaredNeeds([...names])).toEqual({ ok: true, names });
+  });
+
+  it.each([
+    ['fetcher-1', 'imageFeatures is not a list'],
+    [null, 'imageFeatures is not a list'],
+    [{ 0: 'fetcher-1', length: 1 }, 'imageFeatures is not a list'],
+    [[], 'imageFeatures is an empty list; a release that needs nothing has no such field'],
+    [['fetcher-1', 1], 'imageFeatures holds an entry that is not a name'],
+    [[['fetcher-1']], 'imageFeatures holds an entry that is not a name'],
+    [[null], 'imageFeatures holds an entry that is not a name'],
+    [['fetcher-1', 'display-mode-1'], 'imageFeatures is not sorted by byte value'],
+    [['fetcher-1', 'fetcher-1'], 'the image feature "fetcher-1" is named twice'],
+  ])('refuses %j', (value, problem) => {
+    expect(declaredNeeds(value)).toEqual({ ok: false, problem });
+  });
+
+  it('refuses a name that is not one, one that is not known, and a list too long', () => {
+    const problemOf = (value: unknown): string | null => {
+      const declared = declaredNeeds(value);
+      return declared.ok ? null : declared.problem;
+    };
+    expect(problemOf(['Fetcher-1'])).toMatch(/is not an image feature name/);
+    expect(problemOf(['fetcher-2'])).toMatch(/is not a known image feature/);
+    expect(problemOf(Array.from({ length: 17 }, () => 'fetcher-1'))).toMatch(/at most 16$/);
+  });
+});

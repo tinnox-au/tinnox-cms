@@ -93,6 +93,11 @@
     {
       "file": "0022_documents.sql",
       "test": "packages/db/test/migration-0022.integration.test.ts"
+    },
+    {
+      "file": "0023_player_update_skip_alert.sql",
+      "test": "packages/db/test/migration-0023.integration.test.ts",
+      "reason": "It only widens the CHECK display_update_alerted_shape by the letter n: every row the old check passed passes the new one, and no row, column or grant changes. The test upgrades a database whose display_update row holds an alert raised before it."
     }
   ]
 }

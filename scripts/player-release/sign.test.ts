@@ -1,6 +1,7 @@
 import { appendFile, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readReleaseNeeds } from '@tinnox/player-supervisor/update/image-features';
 import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset';
 import {
   readUnsignedRelease,
@@ -16,6 +17,7 @@ import {
   IMAGE_NODE_VERSION,
   newKey,
   ORIGIN,
+  rewriteManifest,
   trustFor,
   type TestTrust,
 } from './release-tool.test-support.ts';
@@ -151,5 +153,96 @@ describe('signRelease', () => {
     await expect(signRelease({ dir: built.dir, keys: [newKey()] })).rejects.toThrow(
       'the manifest holds the key "critical" twice in one object',
     );
+  });
+});
+
+describe('signRelease and the image features a release needs (section 17.8)', () => {
+  const NEEDS = '"imageFeatures":["display-mode-1","fetcher-1"]';
+
+  it('signs a release that needs known features, and says which', async () => {
+    const key = newKey();
+    const trust = trustFor([key]);
+    const built = await builtTree(['fetcher-1', 'display-mode-1']);
+    const signed = await signRelease({ dir: built.dir, keys: [key], trust });
+    expect(signed.imageFeatures).toEqual(['display-mode-1', 'fetcher-1']);
+    expect(signed.manifestHash).toBe(built.manifestHash);
+    const bytes = await releaseFileOf(built.dir);
+    expect(bytes.toString('utf8').split('\n')[1]).toContain(NEEDS);
+    // The frozen reader drops the field and verifies the release; the supervisor's reads it.
+    expect(verifyRelease(bytes, contextOf(trust))).toMatchObject({
+      ok: true,
+      manifestHash: built.manifestHash,
+    });
+    expect(readReleaseNeeds(bytes, built.manifestHash)).toEqual({
+      kind: 'needs',
+      names: ['display-mode-1', 'fetcher-1'],
+    });
+    expect(
+      (await signRelease({ dir: (await builtTree()).dir, keys: [key] })).imageFeatures,
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['"imageFeatures":"fetcher-1"', 'imageFeatures is not a list'],
+    ['"imageFeatures":null', 'imageFeatures is not a list'],
+    ['"imageFeatures":{"fetcher-1":true}', 'imageFeatures is not a list'],
+    ['"imageFeatures":[]', 'imageFeatures is an empty list'],
+    ['"imageFeatures":["fetcher-1","display-mode-1"]', 'imageFeatures is not sorted by byte value'],
+    ['"imageFeatures":["fetcher-2"]', '"fetcher-2" is not a known image feature'],
+    ['"imageFeatures":["display-mode-1","feather-1"]', '"feather-1" is not a known image feature'],
+    ['"imageFeatures":["Fetcher-1"]', '"Fetcher-1" is not an image feature name'],
+    ['"imageFeatures":["fetcher"]', '"fetcher" is not an image feature name'],
+    ['"imageFeatures":["fetcher-1","fetcher-1"]', 'the image feature "fetcher-1" is named twice'],
+    ['"imageFeatures":["fetcher-1",1]', 'imageFeatures holds an entry that is not a name'],
+    [
+      `"imageFeatures":[${Array.from({ length: 17 }, () => '"fetcher-1"').join(',')}]`,
+      '17 image features are named; a release names at most 16',
+    ],
+  ])(
+    'refuses %s before any key is asked, and leaves release.json as it was',
+    async (field, problem) => {
+      const built = await builtTree(['fetcher-1', 'display-mode-1']);
+      await rewriteManifest(built.dir, NEEDS, field);
+      const before = await releaseFileOf(built.dir);
+      const key = newKey();
+      const asked = vi.fn(key.sign);
+      await expect(
+        signRelease({ dir: built.dir, keys: [{ ...key, sign: asked }] }),
+      ).rejects.toThrow(`the manifest's image features are refused: ${problem}`);
+      // The factory form is refused the same way.
+      await expect(signRelease({ dir: built.dir, keys: [] })).rejects.toThrow(problem);
+      expect(asked).not.toHaveBeenCalled();
+      expect(await releaseFileOf(built.dir)).toEqual(before);
+    },
+  );
+
+  it('refuses the field anywhere but the top of the manifest: under requires, named in critical, or twice', async () => {
+    for (const [from, to, refusal] of [
+      // Every launcher refuses a release with either, so the frozen reader refuses it here.
+      [
+        `"launcher":1},${NEEDS}`,
+        '"launcher":1,"imageFeatures":["fetcher-1"]}',
+        'the manifest breaks the format (requires)',
+      ],
+      [
+        '"critical":[]',
+        '"critical":["imageFeatures"]',
+        'the manifest breaks the format (critical)',
+      ],
+      [
+        NEEDS,
+        '"imageFeatures":["fetcher-1"],"imageFeatures":["display-mode-1"]',
+        'the manifest holds the key "imageFeatures" twice in one object',
+      ],
+    ] as const) {
+      const built = await builtTree(['fetcher-1', 'display-mode-1']);
+      await rewriteManifest(built.dir, from, to);
+      const key = newKey();
+      const asked = vi.fn(key.sign);
+      await expect(
+        signRelease({ dir: built.dir, keys: [{ ...key, sign: asked }] }),
+      ).rejects.toThrow(refusal);
+      expect(asked).not.toHaveBeenCalled();
+    }
   });
 });

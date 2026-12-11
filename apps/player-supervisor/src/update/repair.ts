@@ -43,6 +43,7 @@ import {
   type UpdateRecorder,
   type WaitingRelease,
 } from './download.ts';
+import type { ImageFeatures } from './image-features.ts';
 import { KEYSET_FILE, loadTrust } from './keyset.ts';
 import { writeRequest } from './notes.ts';
 import { readMarks, readSelection } from './selection-files.ts';
@@ -86,6 +87,12 @@ export interface RepairParts {
   readonly fileBase: string | null;
   /** The room on the partition that is not the update's (stage.ts, checkSpace). */
   readonly keepFreeBytes: number;
+  /**
+   * What the image has (image-features.ts; design 17.4). A repair is never skipped for it: the
+   * decide step looks at it only for a release that is neither the repair target nor confirmed
+   * before, and the candidates here are read from exactly those (repairCandidates).
+   */
+  readonly imageFeatures: ImageFeatures;
   readonly record: UpdateRecorder;
   /** The downloads' clock and the wait before the list is tried again; a test's own. */
   readonly clock?: UpdateClock;
@@ -247,6 +254,7 @@ export function startRepair(parts: RepairParts): RunningRepair {
     });
     const fetching = new Downloader({
       ...config(fileBase),
+      imageFeatures: parts.imageFeatures,
       clock,
       ...(parts.rateBytesPerSecond === undefined
         ? {}

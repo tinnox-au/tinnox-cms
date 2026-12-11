@@ -21,6 +21,10 @@
 //      (7.3). The key's limits and `requires` are verifyRelease's. The intact running release is
 //      nothing to do. The release the selection names as current (or demoted) while another runs
 //      is a repair: its tree was damaged or could not be checked, and it is fetched again.
+//      An ordinary install is also refused, as a skip, when the release needs an image feature
+//      this device's image lacks, or its list of needs is malformed (section 17,
+//      image-features.ts); a repair never is. A skip comes before any file of the release is
+//      asked for, and leaves nothing for the schedule: no request, no attempt, no trial.
 //   4. The files, one at a time, through stage.ts (D1): continued from the synced checkpoint with
 //      `Range`, the body cut off at the declared size, hashed at full length. Then D2 to D7.
 //      Free space is checked there too (checkSpace).
@@ -68,6 +72,15 @@ import { join } from 'node:path';
 import type { LogFields } from '../log.ts';
 import { systemClock, type UpdateClock } from './clock.ts';
 import { entryOf, realFileOps, unlessMissing, type FileOps } from './fs-ops.ts';
+import {
+  missingImageFeature,
+  NO_IMAGE_FEATURES,
+  NO_NEEDS,
+  readReleaseNeeds,
+  type ImageFeatures,
+  type ImageFeaturesSource,
+  type ReleaseNeeds,
+} from './image-features.ts';
 import {
   HttpFailure,
   deadlineFor,
@@ -195,6 +208,11 @@ export interface DownloadDeps extends DownloadConfig {
   readonly syncEveryBytes?: number;
   /** Defaults to this process's Node. */
   readonly nodeVersion?: string;
+  /**
+   * What this device's image has, read once a run (image-features.ts, loadImageFeatures; design
+   * 17.4). Not given: the image has no feature, and a release that needs one is skipped.
+   */
+  readonly imageFeatures?: ImageFeatures;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -202,7 +220,21 @@ export interface DownloadDeps extends DownloadConfig {
 
 export type DownloadDecision =
   | { readonly kind: 'install'; readonly repair: boolean }
-  | { readonly kind: 'refused'; readonly reason: 'bad' | 'below_floor' | 'state_incompatible' };
+  | { readonly kind: 'refused'; readonly reason: 'bad' | 'below_floor' | 'state_incompatible' }
+  /** A skip (design 17.5): the release needs `feature`, which the image lacks. */
+  | { readonly kind: 'refused'; readonly reason: 'image_feature'; readonly feature: string }
+  /** A skip: the release's list of needs is malformed, so no name of it is trusted. */
+  | { readonly kind: 'refused'; readonly reason: 'image_features_invalid' };
+
+/**
+ * The two refusals that are a skip for the image's features. The page reads them from the status
+ * route for the heartbeat's letter `n` (IMAGE_FEATURE_SKIP_REASONS of
+ * @tinnox/player-state/update-route; download.test.ts holds the two lists equal).
+ */
+export const SKIP_REASONS = [
+  'image_feature',
+  'image_features_invalid',
+] as const satisfies readonly Extract<DownloadDecision, { kind: 'refused' }>['reason'][];
 
 export interface DecideFacts {
   /** Null when neither generation could be read: nothing recorded is known. */
@@ -213,12 +245,20 @@ export interface DecideFacts {
   readonly keySetFloor: number;
   /** Repair mode: see DownloadConfig. */
   readonly repairMode?: boolean;
+  /**
+   * What the release needs of the image, read from its verified bytes (readReleaseNeeds): its
+   * names, or `invalid` for a malformed list. Not given: it needs nothing.
+   */
+  readonly needs?: Exclude<ReleaseNeeds, { kind: 'unverified' }>;
+  /** The names the image has. Not given: none. */
+  readonly imageFeatures?: readonly string[];
 }
 
 /**
  * Section 5.1, step 3, on a verified manifest that is not the running release. The launcher
  * judges the request again with the same rules (selection.ts); this only spares a download it
- * would refuse.
+ * would refuse. The image's features (17.5) are this supervisor's alone: the launcher drops the
+ * field, so only an ordinary install is judged on them, and a repair never looks at them.
  */
 export function decideDownload(
   manifest: ReleaseManifest,
@@ -254,6 +294,13 @@ export function decideDownload(
       ? { kind: 'refused', reason: 'state_incompatible' }
       : { kind: 'install', repair: true };
   }
+  // An ordinary install from here on. The image's features first: a release that is both
+  // unreadable for the state and needs a missing feature is skipped for the feature, which is
+  // the lasting reason and the one that is reported (17.5).
+  const needs = facts.needs ?? NO_NEEDS;
+  if (needs.kind === 'invalid') return { kind: 'refused', reason: 'image_features_invalid' };
+  const feature = missingImageFeature(needs.names, facts.imageFeatures ?? []);
+  if (feature !== null) return { kind: 'refused', reason: 'image_feature', feature };
   if (unreadable || !statesCompatible(facts.running.state, manifest.state)) {
     return { kind: 'refused', reason: 'state_incompatible' };
   }
@@ -325,8 +372,16 @@ export type AttemptOutcome =
     }
   /** The host's file failed its verification. Nothing was installed. */
   | ({ readonly kind: 'rejected'; readonly target: ReleaseKey | null } & AttemptRejection)
-  /** The decide step: the launcher would refuse it. */
-  | { readonly kind: 'refused'; readonly target: ReleaseKey; readonly reason: RefusedReason }
+  /** The decide step: the launcher would refuse it, or the image lacks what it needs. */
+  | {
+      readonly kind: 'refused';
+      readonly target: ReleaseKey;
+      readonly reason: RefusedReason;
+      /** For `image_feature`: the first name the image lacks. Null for every other reason. */
+      readonly feature: string | null;
+      /** For `image_feature`: where the image's list came from. Null for every other reason. */
+      readonly source: ImageFeaturesSource | null;
+    }
   | ({
       readonly kind: 'failed';
       readonly target: ReleaseKey | null;
@@ -364,6 +419,22 @@ const failed = (
   cause: detail.cause ?? null,
   error: detail.error ?? null,
 });
+
+/** The decide step's refusal as an outcome; `image` is the list the decision was made on. */
+const refused = (
+  target: ReleaseKey,
+  decision: Extract<DownloadDecision, { kind: 'refused' }>,
+  image: ImageFeatures,
+): AttemptOutcome =>
+  decision.reason === 'image_feature'
+    ? {
+        kind: 'refused',
+        target,
+        reason: decision.reason,
+        feature: decision.feature,
+        source: image.source,
+      }
+    : { kind: 'refused', target, reason: decision.reason, feature: null, source: null };
 
 /** A request that threw: its code, and the network stack's own when it gave one. */
 const httpFailed = (
@@ -619,6 +690,24 @@ function fileSource(
 }
 
 /**
+ * `release.json` of a release under its final name, whole, for its needs (design 17.5); null when
+ * it cannot be read now. A bounded read of a regular file, no link followed (fs-ops.ts opens with
+ * O_NOFOLLOW). What it returns is trusted by nobody until readReleaseNeeds has compared its hash.
+ */
+async function readStagedReleaseFile(fs: FileOps, dir: string): Promise<Buffer | null> {
+  const path = join(dir, RELEASE_FILE);
+  try {
+    const entry = await fs.lstat(path);
+    if (entry.kind !== 'file' || entry.size > maxSignedFileBytes(RELEASE_KIND)) return null;
+    // One byte more than the size seen: a file that grew meanwhile is not the one checked.
+    const bytes = await fs.read(path, 0, entry.size + 1);
+    return bytes.length === entry.size ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * One whole attempt at the release the pointer names (section 5.1, steps 2 to 5), after the key
  * set (step 1). Never throws. `onKeySet` hears of each key set written.
  */
@@ -684,18 +773,35 @@ async function attempt(
   };
   const paths = updatePaths(deps.releasesDir, deps.updateDir);
   const finalDir = releaseDirOf(paths, target);
-  const decide = async (manifest: ReleaseManifest): Promise<DownloadDecision> => {
+  const image = deps.imageFeatures ?? NO_IMAGE_FEATURES;
+  /**
+   * The decide step, to an install or to the attempt's outcome. `needs` is `unverified` when the
+   * release's needs could not be read from verified bytes: the decision is then made as if it
+   * needed nothing, so a repair goes on and every other refusal stands, and only an ordinary
+   * install fails, to be tried again with the ordinary backoff (17.5). That is never a skip.
+   */
+  const decide = async (
+    manifest: ReleaseManifest,
+    needs: ReleaseNeeds,
+  ): Promise<Extract<DownloadDecision, { kind: 'install' }> | AttemptOutcome> => {
     const [selection, marks] = await Promise.all([
       readSelection(deps.updateDir),
       readMarks(deps.updateDir),
     ]);
-    return decideDownload(manifest, target.manifestHash, {
+    const decision = decideDownload(manifest, target.manifestHash, {
       selection: selection.selection,
       marks: marks.marks,
       running: deps.running,
       keySetFloor: keySet.minSequence,
       ...(deps.repairMode === true ? { repairMode: true } : {}),
+      ...(needs.kind === 'unverified' ? {} : { needs }),
+      imageFeatures: image.names,
     });
+    if (decision.kind === 'refused') return refused(target, decision, image);
+    if (needs.kind === 'unverified' && !decision.repair) {
+      return failed(target, { step: 'stage', reason: 'unreadable' });
+    }
+    return decision;
   };
 
   // Already under its final name and whole, as the launcher checks a release it starts: the
@@ -703,8 +809,14 @@ async function attempt(
   // (inspectTarget), asked once: installRelease below is handed what it found.
   const found = await inspectTarget(fs, paths, target, releaseContext);
   if (found.kind === 'whole') {
-    const decision = await decide(found.manifest);
-    if (decision.kind === 'refused') return { kind: 'refused', target, reason: decision.reason };
+    // The tree check hands back the frozen manifest only, which has dropped the needs: they are
+    // read from the file again, and only from bytes whose line 2 has the hash that check passed.
+    const staged = await readStagedReleaseFile(fs, finalDir);
+    const decision = await decide(
+      found.manifest,
+      staged === null ? { kind: 'unverified' } : readReleaseNeeds(staged, target.manifestHash),
+    );
+    if (decision.kind !== 'install') return decision;
     // A cut after D7 can leave the download behind (installRelease does the same).
     await removeDownload(fs, paths, target.manifestHash);
     return { kind: 'staged', target, dir: finalDir, already: true, repair: decision.repair };
@@ -731,9 +843,12 @@ async function attempt(
     return { kind: 'rejected', target, step: 'manifest', reason: 'not_named' };
   }
 
-  // Step 3: the decide step.
-  const decision = await decide(verified.manifest);
-  if (decision.kind === 'refused') return { kind: 'refused', target, reason: decision.reason };
+  // Step 3: the decide step, with the needs from the bytes verifyRelease just passed.
+  const decision = await decide(
+    verified.manifest,
+    readReleaseNeeds(whole.bytes, verified.manifestHash),
+  );
+  if (decision.kind !== 'install') return decision;
 
   // Steps 4 and 5: the files and the stage.
   const release: VerifiedReleaseFile = {
@@ -881,7 +996,16 @@ export function logLineOf(
         fields: { sequence, already: outcome.already, repair: outcome.repair },
       };
     case 'refused':
-      return { event: 'update_refused', fields: { sequence, reason: outcome.reason } };
+      return {
+        event: 'update_refused',
+        fields: {
+          sequence,
+          reason: outcome.reason,
+          // A skip for a missing feature names it, and where the image's list came from (17.6).
+          ...(outcome.feature === null ? {} : { feature: outcome.feature }),
+          ...(outcome.source === null ? {} : { source: outcome.source }),
+        },
+      };
     case 'rejected':
       return {
         event: 'update_rejected',

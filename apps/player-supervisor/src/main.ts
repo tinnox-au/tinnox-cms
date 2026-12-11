@@ -35,6 +35,11 @@ import { stateResetRoute, stateRoutes } from './state-routes.ts';
 import { updateStatusRoute, type UpdateStatusSource } from './update-status.ts';
 import { UPDATE_LOG_NAME } from './update/download.ts';
 import { fetcherRoute, routeThroughFetcher } from './update/http.ts';
+import {
+  loadImageFeatures,
+  NO_IMAGE_FEATURES,
+  type ImageFeatures,
+} from './update/image-features.ts';
 import { HOLDING_PAGE, startRepair, type RunningRepair } from './update/repair.ts';
 import { removeStateCopy, type TrialJudge } from './update/trial.ts';
 import {
@@ -164,6 +169,8 @@ interface Started {
   readonly settings: UpdateSettings | null;
   readonly releaseDir: string;
   readonly fileBase: string | null;
+  /** What the image has, read once for this run (design 17.4); no feature without the launcher. */
+  readonly imageFeatures: ImageFeatures;
   /** The journal and update.log. */
   readonly record: Recorder;
   readonly updateLog: EventLog;
@@ -201,6 +208,7 @@ async function runRepair(started: Started, settings: UpdateSettings): Promise<vo
     settings,
     fileBase: started.fileBase,
     keepFreeBytes: keepFreeBytesOf(config.mediaReserveBytes),
+    imageFeatures: started.imageFeatures,
     record,
   });
   repairing = repair;
@@ -396,6 +404,7 @@ async function startDownloads(parts: {
   return startUpdates({
     settings,
     fileBase,
+    imageFeatures: started.imageFeatures,
     mediaReserveBytes: started.config.mediaReserveBytes,
     store: parts.state,
     alive: parts.alive,
@@ -441,11 +450,30 @@ async function main(): Promise<void> {
   const releaseDir = releaseDirOf(config.bundleDir);
   const fileBase = settings === null ? null : await readFileBase(releaseDir);
   if (settings !== null && fileBase === null) record('update_off', { reason: 'no_release_config' });
+  // What the image has (design 17.4): its file beside the trust directory, or for an image
+  // without one exactly the fetcher when its socket is set. Read once, before any download.
+  const imageFeatures =
+    settings === null
+      ? NO_IMAGE_FEATURES
+      : await loadImageFeatures({
+          trustDir: settings.trustDir,
+          fetcherSocket: config.fetcherSocket !== null,
+        });
+  if (settings !== null) {
+    // The journal at every start; update.log too only for a file that is there and cannot be
+    // used, so an ordinary start adds no synced line (17.6).
+    (imageFeatures.fault === null ? log : record)('update_image_features', {
+      source: imageFeatures.source,
+      count: imageFeatures.names.length,
+      fault: imageFeatures.fault,
+    });
+  }
   const started: Started = {
     config,
     settings,
     releaseDir,
     fileBase,
+    imageFeatures,
     record,
     updateLog,
     signals,

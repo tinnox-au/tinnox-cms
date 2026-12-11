@@ -172,7 +172,11 @@ and keeps everything durable; the browser profile holds nothing.
   `player-device/<release> r<sequence>`, then after an update's result one letter and a
   sequence (`r12 f13`: release 13 failed and 12 runs again), from `GET /local/update/status`,
   read at start and every 60 s (`deviceVersion` in `src/platform/device-platform.ts`; the
-  letters are in `apps/player-supervisor/README.md`, "Updates").
+  letters are in `apps/player-supervisor/README.md`, "Updates"). The string has room for one
+  result. A release the supervisor skipped because the device's image lacks a feature it needs
+  takes it, as `n` and its sequence (`r13 n14`), for as long as the status shows that refusal
+  for the release the API names; otherwise it is the launcher's last result (`reportedResult`;
+  `docs/linux-player-update-design.md`, section 17.7).
 - **Alive.** Every 10 seconds the page sends `POST /local/alive` with its phase; the supervisor
   shows the last report in `GET /local/health`. While a fatal screen is up, or after start-up
   failed, the page sends nothing, so that the watchdog (step 12 of the plan) restarts it. A

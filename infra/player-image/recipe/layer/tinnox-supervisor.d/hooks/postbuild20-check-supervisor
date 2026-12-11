@@ -109,8 +109,8 @@ for d in /opt /opt/tinnox; do
 done
 bad=$(find "$fs/opt/tinnox" \( ! -user 0 -o ! -group 0 -o \( -type f ! -perm 0644 \) -o \( -type d ! -perm 0755 \) -o \( ! -type f ! -type d \) \) | sed "s|^$fs||")
 [[ -z $bad ]] || fail "not root's, not 0644 or 0755, or not a file or a directory: $bad"
-[[ $(cd "$fs/opt/tinnox" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ') == './BUILD-INFO ./factory ./fetcher ./launcher ./trust ' ]] ||
-   fail "/opt/tinnox holds other things than BUILD-INFO, factory/, fetcher/, launcher/ and trust/"
+[[ $(cd "$fs/opt/tinnox" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ') == './BUILD-INFO ./factory ./fetcher ./image-features ./launcher ./trust ' ]] ||
+   fail "/opt/tinnox holds other things than BUILD-INFO, factory/, fetcher/, image-features, launcher/ and trust/"
 [[ $(cd "$fs/opt/tinnox/trust" && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ' ') == './keyset.json ./roots.json ' ]] ||
    fail "/opt/tinnox/trust holds other files than roots.json and keyset.json"
 [[ $(cd "$fs/opt/tinnox/launcher" && find . -mindepth 1) == './launcher.mjs' ]] ||
@@ -568,6 +568,47 @@ if on tinnox_browser_nightly_restart; then
 else
    [[ ! -e $fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer ]] || fail "browser_nightly_restart is n but its timer is enabled"
 fi
+
+# The image's features (README.md 19.12, docs/linux-player-update-design.md 17.3 and 17.4, board
+# card CMS-82): /opt/tinnox/image-features, root's 0644, one name a line in the device's form, and
+# exactly the names this image has, so that a release that needs one is skipped only where it
+# could not run. What each name needs here: fetcher-1, the fetcher's file and unit and the
+# setting that hands the supervisor its socket (the device infers fetcher-1 from that setting
+# alone, on an image without the file). display-mode-1 and chromium-unthrottled-1 are reserved:
+# no image has them, and the batch that brings one adds its own test here. A name of neither kind
+# is one the release tool does not know (scripts/player-release/features.ts), which the image
+# check refuses too.
+features=$fs/opt/tinnox/image-features
+[[ -f $features && ! -L $features ]] || fail "no /opt/tinnox/image-features, or it is not a file"
+[[ $(stat -c '%u %g %a' "$features") == '0 0 644' ]] || fail "/opt/tinnox/image-features is not root's with mode 0644"
+feature_name='[a-z][a-z0-9]*(-[a-z0-9]+)*-[1-9][0-9]*'
+features_form() { # the reason the file breaks the device's form, or nothing
+   if (($(wc -c < "$features") > 528)); then
+      echo "more than 528 bytes"
+   elif [[ -s $features && -n $(tail -c 1 "$features" | tr -d '\n') ]]; then
+      echo "its last line has no line feed"
+   elif LC_ALL=C grep -avxEq "$feature_name" "$features"; then
+      echo "a line that is not a feature name: $(LC_ALL=C grep -avxE "$feature_name" "$features" | head -n 1 | LC_ALL=C tr -c '[:print:]' '?' | cut -c1-40)"
+   elif ! LC_ALL=C awk 'length($0) > 32 { bad = 1 } END { exit bad }' "$features"; then
+      echo "a name longer than 32 characters"
+   elif (($(wc -l < "$features") > 16)); then
+      echo "more than 16 names"
+   elif ! LC_ALL=C sort -u "$features" | cmp -s - "$features"; then
+      echo "the names are not sorted by byte value, or one is there twice"
+   fi
+}
+form=$(features_form)
+[[ -z $form ]] || fail "/opt/tinnox/image-features is not one feature name a line, sorted, each ended by a line feed: $form"
+has=''
+if [[ -f $fs/opt/tinnox/fetcher/fetcher.mjs && -f $fetcher_unit ]] &&
+   grep -qsE '^Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=.' "$unit" "$actions"; then
+   has=fetcher-1
+fi
+listed=$(tr '\n' ' ' < "$features" | sed 's/ $//')
+[[ $listed == "$has" ]] ||
+   fail "/opt/tinnox/image-features lists '${listed:-nothing}', but this image has '${has:-nothing}' (fetcher-1: fetcher.mjs, tinnox-fetcher.service and the supervisor's TINNOX_SUPERVISOR_FETCHER_SOCKET; no image has a reserved name, and no other name is known)"
+cmp -s "$app/image-features" "$features" || fail "/opt/tinnox/image-features is not the one build.sh handed in"
+echo "tinnox: image features: ${listed:-none}"
 
 smoke_run
 
