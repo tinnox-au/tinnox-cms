@@ -494,7 +494,7 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
   interface Report {
     readonly schemaVersion: number;
     readonly emergency?: { id: string } | null;
-    readonly errors: { message: string }[];
+    readonly errors: { code: string; message: string; publicationId: string | null }[];
   }
 
   /** A server with heartbeat version 2 (or, with `refuseV2`, without), and what it was told. */
@@ -712,6 +712,35 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     s.revoked = true;
     await vi.waitFor(() => expect(app.phase).toBe('revoked'), { timeout: 8_000 });
     expect(overlay().hidden).toBe(true);
+  }, 30_000);
+
+  it('a content rectangle larger than the window is fitted and says so in the errors list (CMS-87)', async () => {
+    const s = server();
+    const state = new MemoryStateStore();
+    const canvas = { width: innerWidth + 200, height: innerHeight + 200 };
+    state.active = {
+      manifest: makeManifestV3([makeAppItem(3_600_000)], {
+        canvas,
+        contentRect: { x: 0, y: 0, width: innerWidth + 100, height: innerHeight },
+      }),
+      activatedAt: '2026-11-14T02:00:00.000Z',
+    };
+    // The page's stylesheet is not loaded here, so the stage is given the window's size as it has
+    // in the build; `afterEach` empties the body.
+    const style = document.createElement('style');
+    style.textContent = '#stage { position: fixed; inset: 0; }';
+    document.body.append(style);
+    const { app } = await playing(state);
+    await vi.waitFor(
+      () => {
+        const misfits = s.reports.at(-1)?.errors.filter((e) => e.code === 'internal_error');
+        expect(misfits).toHaveLength(1);
+        expect(misfits?.[0]?.message).toContain('LED area does not fit');
+        expect(misfits?.[0]?.publicationId).toBeNull();
+      },
+      { timeout: 8_000 },
+    );
+    await app.reset();
   }, 30_000);
 
   it('after a restart shows no message until a reply names one, even with one current before', async () => {

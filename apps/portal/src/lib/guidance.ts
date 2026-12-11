@@ -205,9 +205,16 @@ export const FOLDER_NO_FILES: Guided = {
 
 /** The canvas tab's "limit content to a rectangle" switch. */
 export const CANVAS_RECT_HINT: Guided = {
-  fact: 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black.',
+  fact: 'Optional. Content is drawn only inside this rectangle and the rest of the frame stays black. With a rectangle, the player draws the canvas 1:1 from the top left corner of the signal when the rectangle fits the output, as an LED wall needs.',
   action: 'Leave it off to use the whole canvas.',
   otherwise: 'Off, the whole canvas is used.',
+};
+
+/** The canvas set up for an LED wall (CMS-87), shown while that set-up is in use. */
+export const LED_WALL_HINT: Guided = {
+  fact: "LED wall. The canvas is the wall's size in pixels. When it fits, the player draws it 1:1 from the top left corner of the signal.",
+  action: "Set the sending box's start to 0,0 in its own tool, such as NovaLCT.",
+  otherwise: "An installer sets the sending box's start to 0,0 in its own tool, such as NovaLCT.",
 };
 
 /** The playlist field of a layout's band zone. */

@@ -156,6 +156,18 @@ export const CANVAS_PRESETS: readonly CanvasPreset[] = [
   { id: 'tall-column', name: 'Tall column', width: 640, height: 1344 },
 ];
 
+/**
+ * The LED wall preset (CMS-87). It has no size of its own: the width and height typed are the
+ * wall's. Choosing it switches the content rectangle on over the whole canvas
+ * (`withLedWallLayout`); it reads as chosen while `isLedWallLayout` holds, alongside a size
+ * preset of the same size.
+ */
+export const LED_WALL_PRESET = {
+  id: 'led-wall',
+  name: 'LED wall',
+  sizeLabel: 'Wall size',
+} as const;
+
 /** "1920 × 1080" with the multiplication sign, as the screen pages write a canvas. */
 export function presetSizeLabel(preset: Pick<CanvasPreset, 'width' | 'height'>): string {
   return `${preset.width} × ${preset.height}`;

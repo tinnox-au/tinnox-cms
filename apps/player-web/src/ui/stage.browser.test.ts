@@ -1,0 +1,166 @@
+// The placement of a screen with a content rectangle as Chromium draws it (CMS-87, DEC-46 B):
+// at scale 1 from the window's top-left when the rectangle fits, at every rotation, with the
+// emergency layer on the same pixels; fitted, and said, when it does not. The arithmetic is
+// tested in core/layout-boxes.test.ts; this file checks the DOM and CSS the stage writes.
+// Runs in the component project, in headless Chromium.
+import {
+  ROTATIONS,
+  manifestZones,
+  type EmergencyHeartbeatMessage,
+  type Rotation,
+} from '@tinnox/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { makeAppItem, makeManifestV3, makeManifestV5 } from '../core/fakes.test-support.ts';
+import type { StagePlacement } from '../core/layout-boxes.ts';
+import { ZoneSet } from '../core/zones.ts';
+import { EmergencyLayer } from './emergency-layer.ts';
+import { DomStage } from './stage.ts';
+import '../styles.css';
+
+const MESSAGE: EmergencyHeartbeatMessage = {
+  id: '0b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a71',
+  severity: 'emergency',
+  content: { type: 'text', heading: 'Evacuate now', body: 'Use the nearest exit.' },
+  remainingMs: 60_000,
+};
+
+/** A wall far smaller than any test window, so its area always fits. */
+const WALL = { width: 160, height: 96 };
+
+function page() {
+  const root = document.createElement('div');
+  root.id = 'stage';
+  const screen = document.createElement('div');
+  screen.id = 'screen';
+  document.body.append(root, screen);
+  const placements: StagePlacement[] = [];
+  const stage = new DomStage(root, (placement) => placements.push(placement));
+  const layer = new EmergencyLayer(screen);
+  return { root, stage, layer, placements };
+}
+
+const rectOf = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return { x: r.x, y: r.y, width: r.width, height: r.height };
+};
+
+let cleanup: (() => void)[] = [];
+afterEach(() => {
+  for (const run of cleanup) run();
+  cleanup = [];
+  document.body.replaceChildren();
+});
+
+function wallScreen(rotation: Rotation) {
+  const canvas =
+    rotation === 90 || rotation === 270 ? { width: WALL.height, height: WALL.width } : WALL;
+  return makeManifestV3([makeAppItem()], {
+    canvas,
+    contentRect: { x: 0, y: 0, ...canvas },
+    rotation,
+  });
+}
+
+describe('DomStage: a content rectangle that fits is drawn at scale 1 from 0,0 (CMS-87)', () => {
+  it.each(ROTATIONS)('rotation %i: the wall and the emergency message land at 0,0', (rotation) => {
+    expect(innerWidth).toBeGreaterThan(WALL.width);
+    expect(innerHeight).toBeGreaterThan(WALL.height);
+    const { stage, layer, placements } = page();
+    cleanup.push(() => {
+      stage.dispose();
+      layer.dispose();
+    });
+    const manifest = wallScreen(rotation);
+    const box = stage.box(0);
+    stage.place(0, manifest);
+    expect(placements.at(-1)).toEqual({ kind: 'one-to-one', area: { x: 0, y: 0, ...WALL } });
+    expect(rectOf(box)).toEqual({ x: 0, y: 0, ...WALL });
+    expect(rectOf(document.querySelector('[data-testid="canvas"]')!)).toEqual({
+      x: 0,
+      y: 0,
+      ...WALL,
+    });
+
+    layer.setFrame(manifest);
+    expect(layer.show(MESSAGE)).toBe(true);
+    expect(rectOf(document.querySelector('.emergency-box')!)).toEqual({ x: 0, y: 0, ...WALL });
+  });
+
+  it("zones are placed by the screen's rectangle, each at its own canvas pixels", () => {
+    const main = { x: 32, y: 16, width: 96, height: 48 };
+    const band = { x: 32, y: 64, width: 96, height: 16 };
+    const display = { x: 32, y: 16, width: 96, height: 64 };
+    const manifest = makeManifestV5(
+      [
+        { rect: main, items: [makeAppItem()] },
+        { rect: band, items: [makeAppItem()] },
+      ],
+      { canvas: WALL, contentRect: display },
+    );
+    const { stage, layer, placements } = page();
+    const session = new AbortController();
+    const zones = new ZoneSet({
+      createPresenter: () => ({
+        show: () => Promise.reject(new Error('not used')),
+        clear: () => undefined,
+        inUse: () => new Set<string>(),
+        remove: () => undefined,
+      }),
+      createLoop: () => ({ start: () => undefined, wake: () => undefined }),
+      signal: session.signal,
+    });
+    cleanup.push(() => {
+      session.abort();
+      stage.dispose();
+      layer.dispose();
+    });
+    // The views as the player makes them: adopt() notes the screen's rectangle for each.
+    const mainView = zones.adopt(manifest);
+    if (mainView === null) throw new Error('no main view');
+    expect(manifestZones(manifest)[1]?.contentRect).toEqual(band);
+    const mainBox = stage.box(0);
+    stage.place(0, mainView);
+    expect(placements.at(-1)).toEqual({ kind: 'one-to-one', area: display });
+    expect(rectOf(mainBox)).toEqual(main);
+
+    layer.setFrame(manifest);
+    layer.show(MESSAGE);
+    expect(rectOf(document.querySelector('.emergency-box')!)).toEqual(display);
+  });
+});
+
+describe('DomStage: a content rectangle that does not fit is fitted and said (CMS-87)', () => {
+  it('scales the canvas into the window, centred, and reports the area', () => {
+    const canvas = { width: 16_000, height: 9_000 };
+    const manifest = makeManifestV3([makeAppItem()], {
+      canvas,
+      contentRect: { x: 0, y: 0, ...canvas },
+    });
+    const { stage, placements } = page();
+    cleanup.push(() => {
+      stage.dispose();
+    });
+    const box = stage.box(0);
+    stage.place(0, manifest);
+    expect(placements.at(-1)).toEqual({ kind: 'does-not-fit', area: { x: 0, y: 0, ...canvas } });
+    const got = rectOf(box);
+    const scale = Math.min(innerWidth / canvas.width, innerHeight / canvas.height);
+    expect(got.width).toBeCloseTo(canvas.width * scale, 0);
+    expect(got.height).toBeCloseTo(canvas.height * scale, 0);
+    expect(got.x).toBeCloseTo((innerWidth - canvas.width * scale) / 2, 0);
+    expect(got.y).toBeCloseTo((innerHeight - canvas.height * scale) / 2, 0);
+  });
+
+  it('a screen with no content rectangle is fitted and says nothing', () => {
+    const manifest = makeManifestV3([makeAppItem()], { canvas: WALL, contentRect: null });
+    const { stage, placements } = page();
+    cleanup.push(() => {
+      stage.dispose();
+    });
+    const box = stage.box(0);
+    stage.place(0, manifest);
+    expect(placements.at(-1)).toEqual({ kind: 'fitted' });
+    // Scaled up to the window: larger than the wall's own pixels.
+    expect(rectOf(box).width).toBeGreaterThan(WALL.width);
+  });
+});

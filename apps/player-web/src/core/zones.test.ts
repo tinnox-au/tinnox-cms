@@ -9,7 +9,7 @@ import {
   makeManifestV4,
   makeManifestV5,
 } from './fakes.test-support.ts';
-import { ZoneSet } from './zones.ts';
+import { ZoneSet, displayRectOf } from './zones.ts';
 
 const MAIN = { x: 0, y: 0, width: 1920, height: 918 };
 const BAND = { x: 0, y: 918, width: 1920, height: 162 };
@@ -230,5 +230,29 @@ describe('ZoneSet', () => {
     // Activated but not adopted yet (the main zone is inside a video): nothing changes here.
     w.zones.adopt(publication(bandB, '22222222-2222-4222-8222-222222222222'));
     expect(w.zones.inUse()).toEqual(new Set(['sha-1', bandB.asset.sha256]));
+  });
+});
+
+describe('displayRectOf (CMS-87)', () => {
+  it("gives a zone's view the content rectangle of its screen, not the zone's own", () => {
+    const display = { x: 0, y: 0, width: 1920, height: 1080 };
+    const withRect = { ...twoZones(), contentRect: display };
+    const { zones } = world();
+    const main = zones.adopt(withRect);
+    expect(main?.contentRect).toEqual(MAIN);
+    expect(main === null ? undefined : displayRectOf(main)).toEqual(display);
+  });
+
+  it('gives null for the zones of a screen with no content rectangle', () => {
+    const { zones } = world();
+    const main = zones.adopt(twoZones());
+    expect(main?.contentRect).toEqual(MAIN);
+    expect(main === null ? undefined : displayRectOf(main)).toBeNull();
+  });
+
+  it('gives a manifest that is not a zone view its own rectangle', () => {
+    const rect = { x: 64, y: 32, width: 640, height: 320 };
+    expect(displayRectOf(makeManifestV2([], { contentRect: rect }))).toEqual(rect);
+    expect(displayRectOf(makeManifestV2([]))).toBeNull();
   });
 });

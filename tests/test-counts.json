@@ -2,7 +2,7 @@
   "note": "Under \"e2e\", the tests each spec file of tests/e2e holds, which npm run check:test-results compares with the run's report. Under \"layout\", the same for the stackless checks of tests/playwright.layout.config.ts that the quality job runs (npm run check:test-results -- --counts layout). Under \"vitest\", the floor of tests each Vitest project holds when every one of its files runs, which scripts/vitest-results-reporter.ts checks (U-15); \"api-integration\" is the API's own runner of its integration tests (apps/api/vitest.config.ts). Change a count in the same change that adds, deletes or splits a test; raise a floor when a project grows.",
   "e2e": {
     "01-journey.spec.ts": 16,
-    "02-canvases.spec.ts": 4,
+    "02-canvases.spec.ts": 7,
     "03-isolation.spec.ts": 1,
     "04-portal-details.spec.ts": 5,
     "05-hardening.spec.ts": 3,
