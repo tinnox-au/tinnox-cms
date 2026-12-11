@@ -432,6 +432,29 @@ test.describe('player and app renderer', () => {
     }
   });
 
+  // From 480×320 up the corner is drawn, and a card taller than the window starts at its top:
+  // styles.css starts the card below the corner, so the two never overlap.
+  test('CMS-86: a pairing card taller than a small window starts below the pairing corner', async ({
+    page,
+  }) => {
+    await openPlayerPage(page);
+    for (const [width, height] of [
+      [480, 320],
+      [480, 400],
+    ] as const) {
+      const label = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      const problems = await showOnPlayerPage(page, {
+        screen: 'pairing',
+        code: 'WWWWWWWW',
+        secondsLeft: 581,
+        note: 'W'.repeat(300),
+      });
+      expect(problems, label).toEqual([]);
+      await expect(page.getByTestId('pairing-corner'), label).toBeVisible();
+    }
+  });
+
   test('FCU-02: app text with an unbroken token is shown whole, also as a still ticker', async ({
     browser,
   }) => {

@@ -81,7 +81,7 @@ is not allowed in the current phase is ignored and logged to the console.
 | Phase | Screen | Heartbeat `playerState` |
 |---|---|---|
 | `unpaired` | "This screen is not paired", requesting a code | none sent |
-| `pairing` | The code, large, with a countdown | none sent |
+| `pairing` | The code, large, with a countdown; in windows of at least 480×320 also small at the window's top-left with the signal size (the window in device pixels) under it, for LED walls (CMS-86) | none sent |
 | `idle` | Display name and "Waiting for content" | `idle` |
 | `playing` | Content only | `playing` |
 | `faulted` | Display name and a notice that the content cannot be played | `error` |
@@ -754,7 +754,8 @@ layer swap, object URL release), the decode probes, `CacheAssetStore`, the Web L
 BroadcastChannel guard, the service worker's event wiring (its deadline and navigation helpers
 have unit tests in `sw/`), and `app.ts` (wiring, reset, revocation
 cleanup). These belong to the Playwright end-to-end tests in `tests/`. Stable hooks for
-them: `html[data-player-phase]`, and `data-testid` values `pairing-code`,
+them: `html[data-player-phase]`, and `data-testid` values `pairing-code`, `pairing-corner`,
+`pairing-corner-code`, `pairing-signal-size`,
 `slate-display-name`, `slate-detail`, `canvas`, `content`, `active-layer` (with `data-kind` and, for an app, `data-app-type`),
 `revoked-title`, `reset-player`, `diagnostics`, `diagnostics-reset`.
 

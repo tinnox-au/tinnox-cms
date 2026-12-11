@@ -4,11 +4,12 @@
 // stackless e2e cases (tests/e2e/09-review-round-2.spec.ts); here only the markup and its
 // updates. Runs in the component project, in headless Chromium.
 import { formatPairingCode } from '@tinnox/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Screens, signalSize } from './screens.ts';
 
 afterEach(() => {
   document.body.replaceChildren();
+  vi.restoreAllMocks();
 });
 
 /** A fresh #screen root in the document, and the player's Screens over it. */
@@ -74,6 +75,19 @@ describe('the pairing corner (CMS-86)', () => {
     expect(second?.querySelector('[data-testid="pairing-corner-code"]')?.textContent).toBe(
       formatPairingCode('WWWWWWWW'),
     );
+  });
+
+  it('refreshes the signal size on a repeat call with the same code, after the window changed', () => {
+    const { root, screens: shown } = screens();
+    shown.pairing('ABCDEFGH', 581, null);
+    const signal = root.querySelector('[data-testid="pairing-signal-size"]');
+    // A size and ratio no test browser starts with, so the text must change.
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(768);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(448);
+    vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2.5);
+    shown.pairing('ABCDEFGH', 580, null);
+    expect(root.querySelector('[data-testid="pairing-signal-size"]')).toBe(signal);
+    expect(signal?.textContent).toBe('1920 × 1120');
   });
 
   it('leaves no corner behind when the slate follows the pairing screen', () => {
