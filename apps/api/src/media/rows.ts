@@ -14,7 +14,7 @@ import { bigintToNumber, iso } from '../db-helpers.ts';
 
 export interface MediaRow {
   id: string;
-  kind: 'image' | 'video';
+  kind: 'image' | 'video' | 'document';
   status: 'processing' | 'ready' | 'failed';
   error_code: string | null;
   error_detail: string | null;
@@ -25,6 +25,8 @@ export interface MediaRow {
   height: number | null;
   duration_ms: number | null;
   codec: string | null;
+  /** Documents only, once ready (0022). */
+  page_count: number | null;
   storage_key: string | null;
   original_name: string;
   /** The operator's name for the item, or else the file name supplied at upload. */
@@ -51,7 +53,8 @@ export const MEDIA_WINDOW_COLUMNS = `to_char(m.available_from,'YYYY-MM-DD"T"HH24
  * number of live playlists that contain the item at least once.
  */
 export const MEDIA_COLUMNS = `m.id, m.kind, m.status, m.error_code, m.error_detail, m.mime_type,
-  m.bytes, m.sha256, m.width, m.height, m.duration_ms, m.codec, m.storage_key, m.original_name,
+  m.bytes, m.sha256, m.width, m.height, m.duration_ms, m.codec, m.page_count, m.storage_key,
+  m.original_name,
   COALESCE(m.name, m.original_name) AS name, m.description, m.default_duration_ms, m.folder_id,
   ${MEDIA_WINDOW_COLUMNS},
   ARRAY(SELECT mt.tag_id FROM media_tag mt
@@ -85,8 +88,8 @@ export function toMediaDto(row: MediaRow): MediaDto {
     height: row.height,
     durationMs: row.duration_ms,
     codec: row.codec,
-    // shortcut: no page_count column until CMS-17 step 3; read it there, before any document row exists.
-    pageCount: null,
+    // 0022 sets it exactly on a ready document; the DTO's refinement says the same.
+    pageCount: row.kind === 'document' && row.status === 'ready' ? row.page_count : null,
     errorCode:
       row.status !== 'failed' ? null : errorCode.success ? errorCode.data : 'inspection_failed',
     errorDetail: row.status === 'failed' ? row.error_detail : null,
@@ -95,7 +98,15 @@ export function toMediaDto(row: MediaRow): MediaDto {
   };
 }
 
-/** Bytes that count against the organisation's quota: everything queued or stored. */
+/**
+ * The name a page row carries (CMS-17 section 3.1): "<document name>, page N", the document's
+ * name cut so the whole fits 0001's 255 characters (", page 200" is 10). Written with the page
+ * rows and again when the document is renamed. `d` is the document row and `p` a row or a
+ * relation with the column `page_number`.
+ */
+export const PAGE_NAME_SQL = `left(COALESCE(d.name, d.original_name), 245) || ', page ' || p.page_number`;
+
+/** Bytes that count against the organisation's quota: everything queued or stored, a document's pages included. */
 export async function usedBytes(tx: OrgReadTx): Promise<number> {
   const { rows } = await tx.query<{ used: string }>(
     `SELECT coalesce(sum(bytes), 0)::bigint AS used FROM media

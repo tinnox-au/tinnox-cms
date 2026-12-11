@@ -79,6 +79,7 @@ async function main(): Promise<void> {
     db,
     storage,
     limits,
+    documents: config.mediaDocumentsEnabled,
     logger: logger.child({ module: 'media-pipeline' }),
     now,
   });

@@ -129,6 +129,8 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   [`GET ${ROUTES.mediaPreviewPattern}`]: read(all('org.read')),
   [`GET ${ROUTES.mediaThumbnailPattern}`]: read(all('org.read')),
   [`GET ${ROUTES.mediaUsagePattern}`]: read(all('org.read')),
+  [`GET ${ROUTES.mediaPagePattern}`]: read(all('org.read')),
+  [`GET ${ROUTES.mediaPageThumbnailPattern}`]: read(all('org.read')),
 
   [`GET ${ROUTES.apps}`]: read(all('org.read')),
   [`POST ${ROUTES.apps}`]: write(all('content.write'), 'app.create'),
@@ -350,7 +352,7 @@ export function createRouteCheck(): {
 } {
   const registered = new Set<string>();
   return {
-    // Called once per method: the 69 routes and the HEAD twin of every GET.
+    // Called once per method: the 71 routes and the HEAD twin of every GET.
     onRoute: (route) => {
       const methods = Array.isArray(route.method) ? route.method : [route.method];
       for (const method of methods) registered.add(`${String(method)} ${route.url}`);
