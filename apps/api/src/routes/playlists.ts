@@ -220,16 +220,23 @@ function toPublishResponse(row: PublicationRow, replayed: boolean): PublishRespo
  * One pass through a document item (`i`, of document `m`) in milliseconds, as `documentPagePlan`
  * reckons it and the editor shows it: every page at the item's time per page, except the pages
  * its exceptions name, at their own time (0 skips one). Zero while the document has no page
- * count, and when an exception is past its last page (the item cannot be published then). Every
- * operand is bigint: 200 pages at 24 hours is past an integer.
+ * count, when an exception is past its last page (the item cannot be published then), and when
+ * a stored exception is not the contract's shape, which only a write outside the API could make
+ * (`draftItemOf` refuses that item at publish): the list never fails on one row. Each cast is
+ * behind a CASE on the value's JSON type, so it runs only on a number. Summed as numeric: 200
+ * pages at 24 hours is past an integer.
  */
 const DOCUMENT_ITEM_LENGTH_SQL = `CASE
-  WHEN m.page_count IS NULL OR i.page_exceptions IS NULL OR i.duration_ms IS NULL THEN 0
+  WHEN m.page_count IS NULL OR i.page_exceptions IS NULL OR i.duration_ms IS NULL
+    OR jsonb_typeof(i.page_exceptions) IS DISTINCT FROM 'array' THEN 0
   WHEN EXISTS (SELECT 1 FROM jsonb_array_elements(i.page_exceptions) e
-               WHERE (e->>'page')::int > m.page_count) THEN 0
-  ELSE m.page_count::bigint * i.duration_ms
-       + COALESCE((SELECT sum((e->>'durationMs')::bigint - i.duration_ms)
-                   FROM jsonb_array_elements(i.page_exceptions) e), 0)
+               WHERE CASE WHEN jsonb_typeof(e->'page') = 'number'
+                           AND jsonb_typeof(e->'durationMs') = 'number'
+                          THEN (e->>'page')::numeric > m.page_count
+                          ELSE true END) THEN 0
+  ELSE (m.page_count::numeric * i.duration_ms
+        + COALESCE((SELECT sum((e->>'durationMs')::numeric - i.duration_ms)
+                    FROM jsonb_array_elements(i.page_exceptions) e), 0))::bigint
   END`;
 
 export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): void {
@@ -238,7 +245,8 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
 
   /**
    * One row per live playlist. The loop length adds each image's and app's time
-   * on screen and each video's own length; an item with no length yet counts as zero.
+   * on screen, each video's own length, and each page a document item plays at its time
+   * (`DOCUMENT_ITEM_LENGTH_SQL`); an item with no length yet counts as zero.
    */
   app.get(ROUTES.playlists, async (request): Promise<PlaylistListResponse> => {
     const session = operatorOf(request);

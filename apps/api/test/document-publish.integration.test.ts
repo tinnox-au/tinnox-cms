@@ -244,6 +244,31 @@ describe('publishing documents (CMS-17 step 5)', () => {
     );
   });
 
+  it('lists a playlist whose stored exceptions are not the contract shape, and refuses that item at publish', async () => {
+    const doc = await readyDocument(t, operator, org, 2);
+    const display = await createDisplay(operator, org, 'Malformed screen');
+    const id = await createPlaylist(operator, 'Malformed', [docItem(doc.id)]);
+    // Only a write outside the API can store this; the database bounds the array only (0022).
+    await withOrg(t.testSql('arranges page exceptions no route writes'), org.orgId, (tx) =>
+      tx.query(
+        `UPDATE playlist_item SET page_exceptions = '[{"page": "two", "durationMs": 1}]'::jsonb
+         WHERE playlist_id = $1`,
+        [id],
+      ),
+    );
+    const list = await operator.fetch('/api/playlists');
+    expect(list.status).toBe(200);
+    expect(
+      PlaylistListResponseSchema.parse(await list.json()).items.find((p) => p.id === id),
+    ).toMatchObject({ itemCount: 1, totalDurationMs: 0, kinds: ['document'] });
+    expect((await operator.fetch(`/api/playlists/${id}`)).status).toBe(200);
+    const error = await expectError(
+      await publish(operator, id, display.id),
+      'publication_rejected',
+    );
+    expect(error.details?.map((d) => d.code)).toEqual(['unsupported_media_type']);
+  });
+
   it('refuses an item that skips every page, or names a page past the last, and stores nothing', async () => {
     const doc = await readyDocument(t, operator, org, 2);
     const id = await createPlaylist(operator, 'Skipped');
@@ -660,6 +685,16 @@ describe('the playback summary of a document (CMS-17 section 6.1)', () => {
       ).json(),
     );
     expect(narrowed.rows.map((row) => [row.item?.id, row.plays])).toEqual([[doc.id, 3]]);
+
+    // Narrowed to one page by its own id (as the detail file names it): that page, as itself.
+    const onePage = PlaybackReportResponseSchema.parse(
+      await (
+        await operator.fetch(`${ROUTES.reportsPlayback}?${query}&groupBy=item&mediaId=${page2}`)
+      ).json(),
+    );
+    expect(
+      onePage.rows.map((row) => [row.item?.type, row.item?.id, row.item?.name, row.plays]),
+    ).toEqual([['image', page2, 'Price list.pdf, page 2', 1]]);
 
     // The summary file: one line for the document that day; the detail file names each page.
     const summaryFile = await (

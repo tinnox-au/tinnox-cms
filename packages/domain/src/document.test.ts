@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { ManifestV1Schema, ManifestV2Schema, type DocumentPageException } from '@tinnox/contracts';
+import { checkCapabilities } from './capability.ts';
 import { buildManifest, planPublication } from './manifest.ts';
 import {
   ID,
@@ -350,6 +351,24 @@ describe('the route item limit counts pages', () => {
     expect(!tight.ok && tight.issues.map((i) => [i.index, i.message.slice(0, 7)])).toEqual([
       [1, 'Item 2 '],
     ]);
+  });
+
+  it("says a route's refusal of a document's pages once, for its item", () => {
+    const plan = planPublication({
+      display: display(),
+      items: [image(ID.jpeg), docItem(DOC)],
+      mediaById: records(),
+      appsById: apps(),
+      limits,
+      playback,
+      // A route that takes no file over 1 000 000 bytes: pages 2 to 4 of DOC are just over.
+      route: {
+        capabilities: () => route(200).capabilities(),
+        validate: (draft) =>
+          checkCapabilities(draft, { ...route(200).capabilities(), maxAssetBytes: 1_000_000 }),
+      },
+    });
+    expect(!plan.ok && plan.issues.map((i) => [i.index, i.code])).toEqual([[1, 'asset_too_large']]);
   });
 
   it('refuses a schedule whose playlists together pass the limit once pages are counted', () => {

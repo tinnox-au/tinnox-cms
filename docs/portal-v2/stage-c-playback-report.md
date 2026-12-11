@@ -369,7 +369,7 @@ UTF-8 with a byte-order mark (so Excel reads the names), CRLF line ends, a heade
 | `screen_id` | `display.id` | Screen ID and Screen UUID (we have one id) |
 | `screen_name` | `display.name` as it is at export | Screen Name |
 | `screen_tags` | The screen's tags at export, joined with `;` | Screen Tags |
-| `item_type` | `image`, `video` or `app` | |
+| `item_type` | `image`, `video`, `document` or `app` | A document's pages are added together under the document in the summary file (CMS-17 section 6.1); the detail file names each record's page, an `image` |
 | `item_id` | `media_id` or `app_id` | Media ID |
 | `item_name` | The media's or app's name at export; "Deleted app" when gone | Media Name |
 | `item_tags` | The media's tags at export | Media Tags |

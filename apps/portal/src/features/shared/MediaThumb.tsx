@@ -97,10 +97,12 @@ export interface PreviewThumbProps {
 }
 
 /**
- * The kit's `Thumb` fed from the thumbnail address of a ready image, or the preview address
- * of anything that may be a video (the kit's Thumb tries video first, which a JPEG
- * thumbnail would fail). Those wait until they are near the viewport before their address
- * is given to the browser.
+ * The kit's `Thumb` fed from the thumbnail address of a ready image or document (a document's is
+ * page 1's JPEG; its preview address is the PDF), or the preview address of a video. A media item
+ * of unknown kind (a mixed playlist's mosaic) takes the thumbnail address too, which sends a
+ * video's original (videos have no poster) and an image's or a document's JPEG; the kit's Thumb
+ * tries it as a video first, then as an image. Anything that may be a video waits until it is
+ * near the viewport before its address is given to the browser.
  */
 export function PreviewThumb({
   mediaId,
@@ -113,9 +115,7 @@ export function PreviewThumb({
   className,
 }: PreviewThumbProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  // A document's thumbnail is page 1's, a JPEG, at the thumbnail address: its preview is the PDF.
-  const still = kind === 'image' || kind === 'document';
-  const near = useNearViewport(ref, !still);
+  const near = useNearViewport(ref, kind === 'video' || kind === 'unknown');
   return (
     <span
       ref={ref}
@@ -123,7 +123,13 @@ export function PreviewThumb({
       data-status="ready"
     >
       <Thumb
-        src={near ? (still ? ROUTES.mediaThumbnail(mediaId) : ROUTES.mediaPreview(mediaId)) : null}
+        src={
+          near
+            ? kind === 'video'
+              ? ROUTES.mediaPreview(mediaId)
+              : ROUTES.mediaThumbnail(mediaId)
+            : null
+        }
         kind={kind === 'unknown' ? 'video' : kind}
         size={size}
         {...(ratio === undefined ? {} : { ratio })}

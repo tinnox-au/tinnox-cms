@@ -127,5 +127,14 @@ export function checkCapabilities(
     }
   });
 
-  return issues;
+  // A document's pages share their item's position: one issue per item and code, not per page.
+  if (draft.positions === undefined) return issues;
+  const seen = new Set<string>();
+  return issues.filter((issue) => {
+    if (issue.index === null) return true;
+    const key = `${issue.index}:${issue.code}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
