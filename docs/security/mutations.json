@@ -2978,7 +2978,7 @@
         }
       ],
       "failedOn": "2026-12-11",
-      "digest": "9fa4fb651576d521b5e92b5684b89b728f1d9a7b336003eafcfc6283ce606008"
+      "digest": "d3619738411aae0955b9333872c8b1f1247d06804d555eeeb2bc109a20eb5dc9"
     },
     {
       "id": "launcher-request-floor-and-bad-ignored",
@@ -3223,7 +3223,7 @@
         }
       ],
       "failedOn": "2026-12-11",
-      "digest": "3d849dba4506da5f495cc9ebe8b081436ae05c4fd8c6cd369e578cec5ccb1821"
+      "digest": "0324b0ba15554c33352d26080804616f0f875cc991607611b2ffe7b026d26283"
     },
     {
       "id": "update-alert-without-hour",
@@ -3242,7 +3242,7 @@
         }
       ],
       "failedOn": "2026-12-11",
-      "digest": "05c4aa314c0646ed9f6eb10edfc6a112e1817fe7084b97f78ece2a859884de71"
+      "digest": "996698de83d8257a9e88d97c8b1a72a730b020b27c943bea99ecd8effee643f1"
     },
     {
       "id": "channel-keyset-lowered",
