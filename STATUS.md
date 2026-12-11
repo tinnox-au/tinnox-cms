@@ -495,6 +495,7 @@ from: CMS-16
 - 11 Dec: Decision number is DEC-46 (DEC-45 is taken by PR 159)
 - 11 Dec: DEC-46 simplified after a complexity review (Michael: Yes, apply it): order CMS-86, 87, 88, then CMS-89 after the bench; CMS-85, 90, 91 parked
 - 11 Dec: 11 Dec: PR 157 merged (stage A results, design note, DEC-46). MC-10a, MC-11, MC-12 and stage B results go in a later docs PR
+- 11 Dec: 84-15 and 84-4 ready for review: PR 165 draws the player's system screens in true black #000 (was #060a09; MC-01/MC-05). PR 166 is the TB40/TB50 round 1 test plan (docs/hardware-test-tb40-tb50-round-1.md); Michael to choose the unit and firmware (its section 0.2).
 
 ### CMS-85
 from: CMS-84
