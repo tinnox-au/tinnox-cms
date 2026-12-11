@@ -461,6 +461,7 @@ from: CMS-74
 **Notes**
 - 8 Dec: 8 Dec, step 1 done: the 2025 kernel fix for this fault is already in the image's kernel 6.18.65 (it went into Linux 6.17), and the fault persists there (raspberrypi/linux issues 7825 and 7730). Next: the recovery.
 - 10 Dec: 10 Dec: PR 159 (ready, not merged) fixes the WPA2 lock-in (back to WPA3 after 4 to ~32 min off the network, never while connected) and adds T21, RES-125, DEC-45. Fable reviewed, all fixed. Unverified on the Pi; WPA3-only case needs the bench AP on WPA3 only.
+- 11 Dec: WPA3 return fix, T21, RES-125 and DEC-45 merged (#159, 485f966). Still to show on the Pi: forced reloads and the WPA3-only case.
 
 ### CMS-77
 
