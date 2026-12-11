@@ -207,7 +207,8 @@
       "id": "B19.1",
       "title": "Linux device releases: a release whose signature, signing key or files do not pass the check is neither installed nor started",
       "threats": [
-        "T18"
+        "T18",
+        "T21"
       ],
       "proof": "test"
     },
@@ -274,7 +275,8 @@
       "title": "Linux device image: the fetcher sends a request only to an address under the image's API origin or file host, a token only to the API origin, and its socket is its user's and group's only",
       "threats": [
         "T8",
-        "T18"
+        "T18",
+        "T21"
       ],
       "proof": "test"
     },
@@ -1448,7 +1450,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:566",
+      "source": "apps/api/src/auth/permissions.ts:568",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1714,7 +1716,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:545",
+      "source": "apps/api/src/routes/media.ts:638",
       "controls": [
         "B7"
       ],
@@ -2240,7 +2242,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:272",
+      "source": "apps/api/src/auth/permissions.ts:274",
       "controls": [
         "B16"
       ],
@@ -2254,7 +2256,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:272",
+      "source": "apps/api/src/auth/permissions.ts:274",
       "controls": [
         "B16"
       ],
@@ -2451,7 +2453,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1162",
+      "source": "infra/player-image/README.md:1164",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2523,7 +2525,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\"",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/README.md:1164",
+      "source": "infra/player-image/README.md:1166",
       "round": "2026-12-05-step15",
       "threats": [
         "T18"
@@ -2645,7 +2647,7 @@
       "owner": "Michael",
       "acceptedBy": "open: left open by the build of board card CMS-63 on 2026-12-08 (infra/player-image/README.md 19.11, \"For the owner\"), for Michael to accept or refuse. Nobody has accepted it: the date beside this is the day it was left open, not an acceptance",
       "acceptedOn": "2026-12-08",
-      "source": "infra/player-image/README.md:1199",
+      "source": "infra/player-image/README.md:1201",
       "controls": [
         "B19.9"
       ],
@@ -2723,6 +2725,21 @@
         "T1"
       ],
       "reviewBy": "2027-03-09"
+    },
+    {
+      "findings": [
+        "RES-125"
+      ],
+      "reason": "The Linux device's radio and local network (threat T21; infra/player-image/README.md 15 and 15.3, board cards CMS-57, CMS-74 and CMS-75). (1) A forced downgrade: anyone in radio range who makes WPA3's own login fail (jamming the exchange, or deauthentication during it) leads the Wi-Fi backstop to reload the driver without WPA3 after about 8 minutes of failed blocks, and it then stays without WPA3 for as long as it is connected with WPA2 (until the next boot at the longest) or, while it is not connected, for 4 minutes before WPA3 is tried again, then 8, 16 and at most about 32 minutes at a time for as long as the failure lasts (counts of 30 s checks; each bring-up may add up to 90 s per stored profile), with about 8 minutes of WPA3 between them; on a network that offers WPA3 only that is an outage that ends by itself. (2) Offline guessing: a WPA2 login recorded in that time, or at any time on a network that also offers WPA2 (and, not verified, perhaps from an access point posing under the network's name with WPA2 only, since the device's profile offers both), lets the site's Wi-Fi password be guessed offline at the attacker's pace, and WPA2 has no forward secrecy for local traffic recorded earlier (the device's own traffic is TLS). (3) Denial of service: jamming or deauthentication keeps a device on Wi-Fi off the network for as long as it lasts; it plays what it holds and gets no update, emergency message or clear (T19) until it is back. Nothing in the device can prevent it. (4) A new privilege: tinnox-wifi-driver@.service loads and removes kernel modules (CapabilityBoundingSet=CAP_SYS_MODULE only), is never enabled, only root can start it (systemd's own rule, from the backstop), and it runs one fixed script that takes reload or wpa2 only; the build guard holds the one capability, the command and that nothing enables it, while that only root may start it is systemd's default rule and that the script takes only the two words is the script's own code. Also: plain NTP from Debian's built-in pool is not authenticated, so someone on the site's network can move the device clock; schedules follow the heartbeat's server time once two agreeing answers arrive, and until then (for as long as someone on the path also drops the heartbeat) a clock moved forward plays a later part of the schedules the device already holds; the nightly browser restart follows the device clock. Ethernet by default (DEC-45) keeps most sites out of (1) to (3); the radio's availability and the Wi-Fi password's secrecy are the site's (threat model section 6). Covered in part, with no new control, on a review's recommendation that Michael accepted on 2026-12-10.",
+      "owner": "Michael",
+      "acceptedBy": "Michael, 2026-12-10 chat, as relayed by the session that started board card CMS-75's fix: follow the review's recommendation for the security register (cover the device's radio in part, with no new control) and fix the WPA2 lock-in in a reasonable way; part (1), the downgrade itself, was decided on 2026-12-08 by board card CMS-74 (\"Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure\"); DEC-45",
+      "acceptedOn": "2026-12-10",
+      "source": "infra/player-image/README.md:545",
+      "controls": [],
+      "threats": [
+        "T21"
+      ],
+      "reviewBy": "2027-03-08"
     }
   ]
 }

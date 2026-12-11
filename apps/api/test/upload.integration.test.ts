@@ -193,6 +193,9 @@ describe('upload limits and validation results', () => {
       ['page.png', Buffer.from('<!doctype html><script>alert(1)</script>')],
       ['drawing.png', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>')],
       ['clip.mp4', Buffer.from('#!/bin/sh\necho no\n')],
+      // Documents are off on this app (MEDIA_DOCUMENTS_ENABLED unset): a PDF is refused as any
+      // unrecognised content, as before CMS-17.
+      ['brochure.pdf', Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n')],
       ['empty.png', Buffer.alloc(0)],
     ];
     for (const [name, bytes] of cases) {
@@ -1111,7 +1114,8 @@ describe('upload limits and validation results', () => {
     });
     await pipeline.prepare();
     const timeoutOf = async (bytes: Buffer): Promise<number> => {
-      // The pipeline alone, with no media row: the route refuses a PDF until CMS-17 step 4.
+      // The pipeline alone, with no media row: documents are off on this app, so the route
+      // refuses a PDF.
       const received = await pipeline.receive(Readable.from([bytes]), 1024 * 1024);
       await pipeline.enqueue(received.jobId);
       const path = join(t.jobsDir, 'inbox', `${received.jobId}.json`);

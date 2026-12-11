@@ -109,7 +109,7 @@ describe('tokens and codes', () => {
 });
 
 describe('upload helpers', () => {
-  it('recognises only JPEG, PNG and ISO-BMFF signatures', () => {
+  it('recognises only JPEG, PNG, ISO-BMFF and PDF signatures', () => {
     const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
     expect(sniffMediaType(bytes(0xff, 0xd8, 0xff, 0xe0, 0, 0))).toBe('image/jpeg');
     expect(sniffMediaType(bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0))).toBe(
@@ -121,7 +121,10 @@ describe('upload helpers', () => {
     expect(sniffMediaType(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeNull();
     expect(sniffMediaType(Buffer.from('<!doctype html><html>'))).toBeNull();
     expect(sniffMediaType(Buffer.from('GIF89a..........'))).toBeNull();
-    expect(sniffMediaType(Buffer.from('%PDF-1.7 ........'))).toBeNull();
+    // A PDF is named; whether it is accepted is the upload route's switch (CMS-17).
+    expect(sniffMediaType(Buffer.from('%PDF-1.7 ........'))).toBe('application/pdf');
+    expect(sniffMediaType(Buffer.from(' %PDF-1.7 .......'))).toBeNull();
+    expect(sniffMediaType(Buffer.from('%PDF'))).toBeNull();
     expect(sniffMediaType(bytes(0x89, 0x50, 0x4e))).toBeNull();
     expect(sniffMediaType(bytes())).toBeNull();
   });

@@ -69,9 +69,11 @@ export async function serveObject(
     .header('x-content-type-options', 'nosniff')
     // The bytes are never a document: no scripts, no plugins, no embedding context.
     .header('content-security-policy', "default-src 'none'; sandbox")
+    // A PDF (a document's original, CMS-17) is downloaded, never opened in the browser's
+    // viewer at the API's origin; images and videos are shown.
     .header(
       'content-disposition',
-      `inline; filename="tinnox-${input.mediaId}.${EXTENSIONS[input.mimeType]}"`,
+      `${input.mimeType === 'application/pdf' ? 'attachment' : 'inline'}; filename="tinnox-${input.mediaId}.${EXTENSIONS[input.mimeType]}"`,
     );
 
   const ifNoneMatch = request.headers['if-none-match'];
