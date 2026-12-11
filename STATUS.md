@@ -472,6 +472,7 @@ from: CMS-74
 **Notes**
 - 9 Dec: T2 9 Dec: each power cut leaves an unclean journal file (8 MiB .journal~); with SystemMaxUse=64M only the last 5 boots are kept
 - 10 Dec: 10 Dec bench Pi, image bc580ec (#129), 17.9 check 8 (a) baseline 30 min on the 58.6 MB loop: 6/6 pass, card 51.2 KiB/min flushed (8 Dec 1.96 MiB/min, aim <512). journald 25.0, jbd2 24.5, supervisor 1.1, Chromium 0. Left: (b) 1min A/B, (c) line cost, (d) restarts
+- 11 Dec: 11 Dec A/B (17.9 check 8 b): SyncIntervalSec=1min gave 49.3 KiB/min over 15 min, against 51.2 for the 5min baseline over 30 min. 5min saves under 0.05 MiB/min (nothing measurable), so by README 742 it goes back to 1min in a follow-up. 6/6 pass.
 
 ### CMS-78
 from: CMS-16
