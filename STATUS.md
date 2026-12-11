@@ -45,7 +45,6 @@ None.
 | CMS-88 | LED item 5: test pattern pushed from the portal (border, corner marks, grid, wall size); bench PNGs as a playlist until then | proposed | - | 11 Dec |
 | CMS-89 | LED item 6: image batch, device sets its own output mode (wlr-randr in field image, setup-file key, timed revert); after MC-11/12/10a, stage B | proposed | - | 11 Dec |
 | CMS-90 | LED item 7: per-screen output mode picker in the CMS, limited to reported modes, pulled by the supervisor (Yodeck parity) | proposed | - | 11 Dec |
-| CMS-91 | HDMI-CEC display power for TV/LCD screens (Yodeck Turn monitor ON/OFF); deferred, after CMS-81 and a half-day bench spike | proposed | - | 11 Dec |
 
 ## To do
 
@@ -115,7 +114,9 @@ None.
 
 ## Parked
 
-None.
+| Id | What | Decided |
+|---|---|---|
+| CMS-91 | HDMI-CEC display power for TV/LCD screens (Yodeck Turn monitor ON/OFF); deferred, after CMS-81 and a half-day bench spike | Michael, 11 Dec |
 
 ## Settled
 
