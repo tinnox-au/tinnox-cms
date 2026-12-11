@@ -343,7 +343,7 @@ These apply to the TINNOX player (route (a)). On the Huidu route the card stores
 4. Watchdog restarts the renderer within 60 seconds of a freeze; three restarts in ten minutes trigger one reboot and an alert. On Android, `DISALLOW_SYSTEM_ERROR_DIALOGS` hides crash dialogs and force-stops the crashed app but does not restart it, so the TINNOX app needs its own relaunch (home or lock-task launcher, or an alarm watchdog) (VERIFIED_FULL_PAGE, AOSP source, R4).
 5. Updates are signed, downloaded in the background, applied in the site's maintenance window, health-checked within 2 minutes and rolled back automatically on failure; OS images are A/B; power loss during an update never leaves a half-installed state.
 6. Outbound-only connectivity over HTTPS (and MQTT over TLS if used); no inbound ports; works behind proxies configured at provisioning.
-7. Canvas rendering at the exact configured pixel dimensions, orientation and content window; on Linux the HDMI mode is forced from the canvas profile when the display's EDID does not offer it.
+7. Canvas rendering at the exact configured pixel dimensions, orientation and content window; on Linux the HDMI mode is the display's EDID preferred mode, and when the EDID does not offer the mode needed it is set at installation by a `TINNOX_DISPLAY_MODE` setup-file key (DEC-46; `led-wall-design-note.md`).
 8. Reports every state transition it makes.
 9. Outdoor players are rated for at least 60 °C operation and mounted in the cabinet's cooled controller compartment, never in an unconditioned, sun-loaded space. They run at stock clocks and report temperature (PROPOSED, R4; thermal behaviour in an Australian summer cabinet is HARDWARE-DEPENDENT/UNVERIFIED until the Jan to Feb 2027 log).
 

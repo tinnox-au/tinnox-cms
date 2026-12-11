@@ -81,7 +81,7 @@ Note, 2026-12-01: the current plan for the Linux player is `linux-player-build-p
 |---|---|---|---|---|
 | F1 | Base image for CM5 (eMMC): Raspberry Pi OS Lite 64-bit, overlay read-only root, kiosk compositor, Chromium kiosk, mpv, watchdog, RTC backup-cell charging enabled (off by default on the Pi 5, VERIFIED_FULL_PAGE; the same on CM5 is INFERRED, R4), no inbound ports | M | 14 | OFF-03, OFF-04, OFF-08 |
 | F2 | Supervisor service: registration, credential storage, heartbeat (including SoC temperature and throttling flags), manifest poll, resumable verified downloads, atomic version switch, cache eviction, proof-of-play batching, command channel | L | 12, 13, 14 | PUB-05 to PUB-07, PUB-10, OFF-01, OFF-02, MON-01, MON-06 |
-| F3 | Renderer: layouts in Chromium, video zones in mpv with HEVC hardware decode, canvas, content window and orientation handling, forced HDMI mode from canvas profile | L | 14.7 | PL-01, PL-04, PRV-05, PRV-06 |
+| F3 | Renderer: layouts in Chromium, video zones in mpv with HEVC hardware decode, canvas, content window and orientation handling, HDMI mode from the display's EDID or, where the EDID lacks the mode needed, a setup-file key (DEC-46) | L | 14.7 | PL-01, PL-04, PRV-05, PRV-06 |
 | F4 | Local schedule evaluation using the shared engine; time-sync gating; last-known-good time | M | 11.7 | OFF-05, OFF-06 |
 | F5 | Screenshot and diagnostics bundle on command; restart and reboot commands | S | 13 | MON-02, MON-03, MON-05 |
 | F6 | Application update with signature verification, maintenance window, health check and rollback; OS A/B image update (RAUC or Mender) | L | 14.5 | UPD-01 to UPD-06 |
