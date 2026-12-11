@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 85
+next_id: 86
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -39,6 +39,7 @@ None.
 | CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
 | CMS-82 | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | proposed | - | 10 Dec |
 | CMS-83 | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | proposed | - | 10 Dec |
+| CMS-85 | LED item 1: player reports its output mode (heartbeat v3, supervisor sysfs facts); portal warns when canvas and output differ | proposed | - | 11 Dec |
 
 ## To do
 
@@ -474,3 +475,6 @@ from: CMS-16
 - 10 Dec: Plan in PR 157 (docs/hardware-test-mctrl300-round-1.md), not yet run: stage A needs only Pi, MCTRL300, monitor; stage B adds one receiving card, module and 5 V supply
 - 10 Dec: MCTRL300 round 1 stage A: the box's EDID offers 1440x900@60 only (DVI, no 1920x1080); Pi takes it, RGB 8-bit full range, RUN locks. Pairing code outside a 768x448 LED area (gap 2). Results in PR 157
 - 11 Dec: 11 Dec: design note docs/led-wall-design-note.md added to PR 157; decisions A to G (screen type, canvas vs signal, mode report, mode pinning, LED pairing, adapters, Windows for NovaLCT) await Michael
+
+### CMS-85
+from: CMS-84
