@@ -155,7 +155,7 @@ describe('[UPD-03] player update alert e-mail', () => {
         'Organisation: Acme Pty Ltd',
         'Running release: 13',
         "Result: release 14 was skipped: the display's image lacks a feature the release needs, or the release's list of needs could not be read.",
-        "No trial was run and the display keeps the release it runs. The device's update.log names the feature.",
+        "No trial was run and the display keeps the release it runs. The device's update.log gives the reason, and names the feature when one is missing.",
         '',
         "The result is the device's own report in its heartbeat; nothing on the server confirms it.",
         '',

@@ -1,7 +1,7 @@
 // Image features (image-features.ts; docs/linux-player-update-design.md, section 17): the name's
 // form, the image's file and each way it can be malformed, the inference for an image without
 // one, and a release's needs, read only from bytes whose line 2 has the verified hash.
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -91,11 +91,88 @@ describe('a feature name', () => {
     }
   });
 
-  it('keeps the pattern the release tool and the image guard write too', () => {
+  it('keeps the pattern and the limits every shipped supervisor reads with', () => {
+    // A wire format (the module's header): the release tool reads with this module itself.
     expect(IMAGE_FEATURE_NAME.source).toBe('^[a-z][a-z0-9]*(-[a-z0-9]+)*-[1-9][0-9]*$');
     expect(IMAGE_FEATURE_NAME.flags).toBe('');
+    expect(IMAGE_FEATURE_NAME_MAX).toBe(32);
+    expect(MAX_IMAGE_FEATURES).toBe(16);
+    expect(IMAGE_FEATURES_FILE_MAX_BYTES).toBe(528);
     expect(INFERRED_FETCHER_FEATURE).toBe('fetcher-1');
     expect(isImageFeatureName(INFERRED_FETCHER_FEATURE)).toBe(true);
+  });
+
+  describe('the copies in shell (infra/player-image)', () => {
+    const IMAGE = new URL('../../../../infra/player-image/', import.meta.url);
+    /** The part of a script from the line that holds `from` to the line that holds `to`. */
+    async function section(file: string, from: string, to: string): Promise<string> {
+      const text = await readFile(new URL(file, IMAGE), 'utf8');
+      const [start, end] = [text.indexOf(from), text.indexOf(to)];
+      expect([start >= 0, end > start], `${file}: its form check was not found`).toEqual([
+        true,
+        true,
+      ]);
+      return text.slice(start, end);
+    }
+    /** The one capture of `pattern` in `text`: found exactly once, or the test fails. */
+    function only(text: string, pattern: RegExp, what: string): string {
+      const found = [...text.matchAll(new RegExp(pattern.source, `g${pattern.flags}`))];
+      expect(
+        found.map((match) => match[1]),
+        `${what}: once`,
+      ).toHaveLength(1);
+      return found[0]?.[1] ?? '';
+    }
+    /** The pattern as `grep -x -E` takes it: the whole line, so no anchors. */
+    const unanchored = IMAGE_FEATURE_NAME.source.slice(1, -1);
+
+    it('the image guard checks the same pattern, 528 bytes, 32 characters and 16 names', async () => {
+      const guard = await section(
+        'recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor',
+        "feature_name='",
+        'form=$(features_form)',
+      );
+      expect(only(guard, /^feature_name='([^'\n]*)'$/m, 'the pattern')).toBe(unanchored);
+      // The pattern is used on whole lines (-x), as an extended expression (-E).
+      expect(guard.match(/grep -avxEq? "\$feature_name" "\$features"/g)).toHaveLength(2);
+      expect(Number(only(guard, /wc -c < "\$features"\) > ([0-9]+)\)/, 'the bytes'))).toBe(
+        IMAGE_FEATURES_FILE_MAX_BYTES,
+      );
+      expect(Number(only(guard, /length\(\$0\) > ([0-9]+) /, 'the characters'))).toBe(
+        IMAGE_FEATURE_NAME_MAX,
+      );
+      expect(Number(only(guard, /wc -l < "\$features"\) > ([0-9]+)\)/, 'the names'))).toBe(
+        MAX_IMAGE_FEATURES,
+      );
+      // What it says of them names the same numbers.
+      for (const said of [
+        'more than 528 bytes',
+        'longer than 32 characters',
+        'more than 16 names',
+      ]) {
+        expect(guard).toContain(said);
+      }
+    });
+
+    it('the image inspection checks the same pattern, 528 bytes, 32 characters and 16 names', async () => {
+      const inspection = await section(
+        'inspect-image.sh',
+        'feature_file=$extract/tinnox/image-features',
+        'image features file: not one feature name a line',
+      );
+      expect(only(inspection, /grep -avxEq "([^"\n]*)" "\$feature_file"/, 'the pattern')).toBe(
+        unanchored,
+      );
+      expect(
+        Number(only(inspection, /wc -c < "\$feature_file"\)" -le ([0-9]+) /, 'the bytes')),
+      ).toBe(IMAGE_FEATURES_FILE_MAX_BYTES);
+      expect(Number(only(inspection, /length\(\\\$0\) > ([0-9]+) /, 'the characters'))).toBe(
+        IMAGE_FEATURE_NAME_MAX,
+      );
+      expect(
+        Number(only(inspection, /wc -l < "\$feature_file"\)" -le ([0-9]+) /, 'the names')),
+      ).toBe(MAX_IMAGE_FEATURES);
+    });
   });
 });
 
@@ -167,9 +244,12 @@ describe("the image's file", () => {
 });
 
 describe('what the image has', () => {
+  /** A file as the image has it but for its owner, whatever the umask of the run. */
+  const OWN_0644 = { mode: 0o644 } as const;
+
   it('reads the file, whatever the socket says', async () => {
     const { trustDir, file } = await imageDir();
-    await writeFile(file, 'display-mode-1\nfetcher-1\n');
+    await writeFile(file, 'display-mode-1\nfetcher-1\n', OWN_0644);
     for (const fetcherSocket of [true, false]) {
       expect(await loadImageFeatures({ trustDir, fetcherSocket })).toEqual({
         names: ['display-mode-1', 'fetcher-1'],
@@ -181,7 +261,7 @@ describe('what the image has', () => {
 
   it('an empty file is an image with no feature, also with a fetcher socket', async () => {
     const { trustDir, file } = await imageDir();
-    await writeFile(file, '');
+    await writeFile(file, '', OWN_0644);
     expect(await loadImageFeatures({ trustDir, fetcherSocket: true })).toEqual({
       names: [],
       source: 'file',
@@ -217,7 +297,7 @@ describe('what the image has', () => {
     ['a file over the bound', `${'a-1\n'.repeat(200)}`, 'too_large'],
   ] as const)('treats %s as no file, and names the fault', async (_what, content, fault) => {
     const { trustDir, file } = await imageDir();
-    await writeFile(file, content);
+    await writeFile(file, content, OWN_0644);
     expect(await loadImageFeatures({ trustDir, fetcherSocket: true })).toEqual({
       names: ['fetcher-1'],
       source: 'inferred',
@@ -255,6 +335,129 @@ describe('what the image has', () => {
       names: ['fetcher-1'],
       source: 'inferred',
       fault: 'io',
+    });
+  });
+
+  describe("the file's owner and mode", () => {
+    const REGULAR = 0o100000;
+    const DIRECTORY = 0o040755;
+    /** A stat that says `uid` and `mode` of the file, and `trustUid` of the trust directory. */
+    const statOf =
+      (file: string, uid: number, mode: number, trustUid: number, asked: string[] = []) =>
+      (path: string) => {
+        asked.push(path);
+        return Promise.resolve(
+          path === file
+            ? { uid, mode: REGULAR | mode, isFile: () => true }
+            : { uid: trustUid, mode: DIRECTORY, isFile: () => false },
+        );
+      };
+    /** A good file on the disk, and a loader that is told who owns it and the trust directory. */
+    async function owned(uid: number, mode: number, trustUid = 0) {
+      const { trustDir, file } = await imageDir();
+      await writeFile(file, 'display-mode-1\nfetcher-1\n', OWN_0644);
+      const asked: string[] = [];
+      const image = await loadImageFeatures({
+        trustDir,
+        fetcherSocket: true,
+        stat: statOf(file, uid, mode, trustUid, asked),
+      });
+      // The file first; the trust directory only for a file that is not root's.
+      expect(asked).toEqual(uid === 0 ? [file] : [file, trustDir]);
+      return image;
+    }
+    const FROM_FILE = { names: ['display-mode-1', 'fetcher-1'], source: 'file', fault: null };
+    const REFUSED = { names: ['fetcher-1'], source: 'inferred', fault: 'owner_or_mode' };
+
+    it.each([
+      ["root's, 0644: the image's own", 0, 0o644, 0],
+      ["root's, 0444", 0, 0o444, 0],
+      ["root's, 0600", 0, 0o600, 0],
+      ["root's, beside a trust directory of a developer", 0, 0o644, 501],
+      ["a developer's, beside that developer's trust directory: a laptop", 501, 0o644, 501],
+    ] as const)('believes a file that is %s', async (_what, uid, mode, trustUid) => {
+      expect(await owned(uid, mode, trustUid)).toEqual(FROM_FILE);
+    });
+
+    it.each([
+      ["the supervisor's own user's on an image, whose trust directory is root's", 942, 0o644, 0],
+      ["another user's than the trust directory's", 1000, 0o644, 501],
+      ["root's, and its group may write", 0, 0o664, 0],
+      ["root's, and anyone may write", 0, 0o646, 0],
+      ["root's, 0666", 0, 0o666, 0],
+      ["a developer's beside their trust directory, and its group may write", 501, 0o664, 501],
+      ["a developer's beside their trust directory, and anyone may write", 501, 0o602, 501],
+    ] as const)('believes nothing of a file that is %s', async (_what, uid, mode, trustUid) => {
+      expect(await owned(uid, mode, trustUid)).toEqual(REFUSED);
+    });
+
+    it('refuses for the owner before it reads a name: a malformed file says so only when it is trusted', async () => {
+      const { trustDir, file } = await imageDir();
+      await writeFile(file, 'everything\n', OWN_0644);
+      const load = (uid: number) =>
+        loadImageFeatures({ trustDir, fetcherSocket: false, stat: statOf(file, uid, 0o644, 0) });
+      expect(await load(1000)).toEqual({ names: [], source: 'inferred', fault: 'owner_or_mode' });
+      expect(await load(0)).toEqual({ names: [], source: 'inferred', fault: 'malformed' });
+    });
+
+    it('a path that is no file any more is not regular, and a check that fails is a fault of the read', async () => {
+      const { trustDir, file } = await imageDir();
+      await writeFile(file, 'fetcher-1\n', OWN_0644);
+      expect(
+        await loadImageFeatures({
+          trustDir,
+          fetcherSocket: false,
+          stat: () => Promise.resolve({ uid: 0, mode: 0o120777, isFile: () => false }),
+        }),
+      ).toEqual({ names: [], source: 'inferred', fault: 'not_regular' });
+      const gone = () => Promise.reject(Object.assign(new Error('gone'), { code: 'ENOENT' }));
+      expect(await loadImageFeatures({ trustDir, fetcherSocket: true, stat: gone })).toEqual({
+        names: ['fetcher-1'],
+        source: 'inferred',
+        fault: 'io',
+      });
+      // The trust directory's owner cannot be read: a file that is not root's is not believed.
+      const noTrust = (path: string) =>
+        path === file ? statOf(file, 501, 0o644, 501)(path) : gone();
+      expect(await loadImageFeatures({ trustDir, fetcherSocket: true, stat: noTrust })).toEqual({
+        names: ['fetcher-1'],
+        source: 'inferred',
+        fault: 'io',
+      });
+    });
+
+    it('asks nothing of a file that is not there, or that the read refused', async () => {
+      const stat = () => Promise.reject(new Error('not asked'));
+      const none = await imageDir();
+      expect(
+        await loadImageFeatures({ trustDir: none.trustDir, fetcherSocket: true, stat }),
+      ).toEqual({ names: ['fetcher-1'], source: 'inferred', fault: null });
+      const large = await imageDir();
+      await writeFile(large.file, 'a-1\n'.repeat(200), OWN_0644);
+      expect(
+        await loadImageFeatures({ trustDir: large.trustDir, fetcherSocket: false, stat }),
+      ).toEqual({ names: [], source: 'inferred', fault: 'too_large' });
+    });
+
+    it('on the disk itself: a file of the owner of the trust directory is refused while others may write it, and taken at 0644', async () => {
+      // No injection: the real lstat. The file and the trust directory are this user's (or
+      // root's, in a container that runs as root), so the mode alone decides.
+      const { trustDir, file } = await imageDir();
+      await writeFile(file, 'fetcher-1\n', OWN_0644);
+      for (const mode of [0o664, 0o646, 0o666]) {
+        await chmod(file, mode);
+        expect(await loadImageFeatures({ trustDir, fetcherSocket: false })).toEqual({
+          names: [],
+          source: 'inferred',
+          fault: 'owner_or_mode',
+        });
+      }
+      await chmod(file, 0o644);
+      expect(await loadImageFeatures({ trustDir, fetcherSocket: false })).toEqual({
+        names: ['fetcher-1'],
+        source: 'file',
+        fault: null,
+      });
     });
   });
 });

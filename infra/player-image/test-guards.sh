@@ -481,14 +481,16 @@ echo "test-guards.sh: refusals before a build: $wrong wrong"
 # Two factory releases that need an image feature (README.md 19.12), built as build.sh builds the
 # image's (its origin, file host and sequence) with the release tool's --image-feature: one needs
 # display-mode-1, a reserved name no image has, which the image check must refuse; one needs
-# fetcher-1, which the image has, and must pass and start like the image's own.
+# fetcher-1, which the image has, and must pass and start like the image's own. `build` refuses a
+# reserved name unless it is given --allow-reserved-feature (scripts/player-release/features.ts);
+# fetcher-1 does not need it.
 file_host=$(sed -n 's/^factory release file host: //p' "$here/out/field/inspection.txt")
 factory_sequence=$(sed -n 's/^build-info release: sequence \([0-9]*\), manifest .*/\1/p' "$here/out/field/inspection.txt")
 [ -n "$file_host" ] && [ -n "$factory_sequence" ] || fail "the field image's inspection names no factory file host or sequence"
 for need in display-mode-1 fetcher-1; do
   (cd "$repo" && node_modules/.bin/tsx scripts/player-release/main.ts build --origin "$api" --file-host "$file_host" \
     --sequence "$factory_sequence" --min-sequence 0 --version "test-guards-$need" --image-feature "$need" \
-    --out "$inputs/factory-$need" &&
+    --allow-reserved-feature --out "$inputs/factory-$need" &&
     node_modules/.bin/tsx scripts/player-release/main.ts sign "$inputs/factory-$need" --unsigned) > /dev/null ||
     fail "the release tool could not build a factory release that needs $need"
 done

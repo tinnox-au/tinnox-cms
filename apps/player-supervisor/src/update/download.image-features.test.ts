@@ -7,7 +7,8 @@
 //     is not called at all; for a staged release.json whose bytes no longer hash to the verified
 //     manifest hash it is called and says `unverified`. None of them is a skip, in either
 //     direction: bytes nobody signed can neither skip a good release nor stage a skipped one.
-//   - A repair is never skipped, whatever the release needs and whatever the image has.
+//   - A repair is never skipped, whatever the release needs and whatever the image has; nor is
+//     anything in repair mode, nor a release this device confirmed before.
 //   - The list a device infers (no file: the fetcher when its socket is set, else nothing; a
 //     file it cannot use: the same) decides the skip as a file's list does, from the real loader.
 import { chmod, writeFile } from 'node:fs/promises';
@@ -307,7 +308,10 @@ describe('[CMS-82] a repair is never skipped (design 17.5): every repair, every 
   const base = { selection: EMPTY_SELECTION, marks: EMPTY_MARKS, running, keySetFloor: 0 };
   const confirmed = { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] };
 
-  /** Every way a release is a repair: the selection's target, or confirmed in repair mode. */
+  /**
+   * Every way a release is not judged on the image's features: the selection's repair target,
+   * anything in repair mode, and a release confirmed before in either mode.
+   */
   const repairs: readonly (readonly [string, Partial<DecideFacts>])[] = [
     [
       'the damaged current release',
@@ -352,16 +356,69 @@ describe('[CMS-82] a repair is never skipped (design 17.5): every repair, every 
     });
   });
 
-  it.each(unmet)('the same release as an ordinary install, with %s, is a skip', (_need, needs) => {
-    // The other half: these needs do skip, so the cases above pass for the repair alone.
-    const decision = decideDownload(manifest, HASH, { ...base, ...needs });
-    expect(decision.kind).toBe('refused');
-    expect(SKIP_REASONS).toContain(decision.kind === 'refused' ? decision.reason : null);
-    // Repair mode alone is no repair: only a release confirmed before is fetched there.
-    expect(decideDownload(manifest, HASH, { ...base, ...needs, repairMode: true })).toEqual(
-      decision,
-    );
+  /** Those that are no repair and still never a skip: installed as a trial, as before 17. */
+  const exempt: readonly (readonly [string, Partial<DecideFacts>])[] = [
+    ['a release confirmed before, outside repair mode', { marks: confirmed }],
+    [
+      // Not the repair target: that is the current release, which runs. Only `demoted` names it.
+      'the demoted release while another is current, outside repair mode',
+      { selection: { ...EMPTY_SELECTION, current: running.key, demoted: key } },
+    ],
+    ['a release repair mode does not find confirmed', { repairMode: true }],
+    [
+      'a release in repair mode when nothing recorded could be read',
+      { selection: null, marks: null, repairMode: true },
+    ],
+  ];
+  const exemptCases = exempt.flatMap(([name, role]) =>
+    unmet.map(([need, needs]) => [name, need, role, needs] as const),
+  );
+
+  it.each(exemptCases)('%s, with %s, is installed and not skipped', (_name, _need, role, needs) => {
+    expect(decideDownload(manifest, HASH, { ...base, ...role, ...needs })).toEqual({
+      kind: 'install',
+      repair: false,
+    });
   });
+
+  /** An ordinary install: nothing recorded names the release, or what is recorded names another. */
+  const ordinary: readonly (readonly [string, Partial<DecideFacts>])[] = [
+    ['nothing recorded', {}],
+    ['nothing that could be read', { selection: null, marks: null }],
+    [
+      'another release confirmed, of its sequence',
+      {
+        marks: {
+          ...EMPTY_MARKS,
+          confirmed: [{ release: { ...key, manifestHash: 'e'.repeat(64) }, minSequence: 1 }],
+        },
+      },
+    ],
+    [
+      'another release demoted, of its sequence, while a third is current',
+      {
+        selection: {
+          ...EMPTY_SELECTION,
+          current: running.key,
+          demoted: { ...key, manifestHash: 'e'.repeat(64) },
+        },
+      },
+    ],
+    ['repair mode named and off', { repairMode: false }],
+  ];
+  const ordinaryCases = ordinary.flatMap(([name, role]) =>
+    unmet.map(([need, needs]) => [name, need, role, needs] as const),
+  );
+
+  it.each(ordinaryCases)(
+    'the same release as an ordinary install (%s), with %s, is a skip',
+    (_name, _need, role, needs) => {
+      // The other half: these needs do skip, so the cases above pass for the exemption alone.
+      const decision = decideDownload(manifest, HASH, { ...base, ...role, ...needs });
+      expect(decision.kind).toBe('refused');
+      expect(SKIP_REASONS).toContain(decision.kind === 'refused' ? decision.reason : null);
+    },
+  );
 });
 
 describe('[CMS-82] the list a device infers decides the skip (design 17.4)', () => {
@@ -422,7 +479,9 @@ describe('[CMS-82] the list a device infers decides the skip (design 17.4)', () 
   it('a file the device cannot use claims nothing: the inference, and a skip for what only the file named', async () => {
     // Both names are real, but the file is out of order: none of it is believed.
     expect(imageFeaturesPath(device.trustDir)).toBe(join(device.base, IMAGE_FEATURES_FILE));
-    await writeFile(join(device.base, IMAGE_FEATURES_FILE), 'fetcher-1\ndisplay-mode-1\n');
+    await writeFile(join(device.base, IMAGE_FEATURES_FILE), 'fetcher-1\ndisplay-mode-1\n', {
+      mode: 0o644,
+    });
     const image = await loaded(true);
     expect(image).toEqual({ names: ['fetcher-1'], source: 'inferred', fault: 'malformed' });
     expect(await loaded(false)).toEqual({ names: [], source: 'inferred', fault: 'malformed' });

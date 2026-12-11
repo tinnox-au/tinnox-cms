@@ -17,28 +17,45 @@ import {
  * Every feature name a release may need and an image may list, sorted by byte value, each with
  * what it means (section 17.3). A feature's later version is a new name, added here with the image
  * batch that brings it; a name is never removed while an image in the field lists it.
+ *
+ * `reserved`: the name is kept for a feature no image has yet, so every device skips a release
+ * that needs it. `build` refuses such a name unless it is told to allow it
+ * (--allow-reserved-feature, for a test of the skip); `sign`, `publish` and the image check take
+ * it as any known name. The image batch that brings the feature sets the flag to false.
  */
 export const KNOWN_IMAGE_FEATURES = [
   {
     name: 'chromium-unthrottled-1',
+    reserved: true,
     means: 'Chromium is started with the flags of board card CMS-81 (reserved: no image has it)',
   },
   {
     name: 'display-mode-1',
+    reserved: true,
     means:
       'the kiosk applies the setup key TINNOX_DISPLAY_MODE at each start (CMS-89, DEC-46; reserved: no image has it)',
   },
   {
     name: 'fetcher-1',
+    reserved: false,
     means:
       'the image has the fetcher, protocol 1, and its unit hands the supervisor the socket (section 15)',
   },
 ] as const;
 
 const KNOWN_NAMES: ReadonlySet<string> = new Set(KNOWN_IMAGE_FEATURES.map(({ name }) => name));
+const RESERVED_NAMES: ReadonlySet<string> = new Set(
+  KNOWN_IMAGE_FEATURES.filter(({ reserved }) => reserved).map(({ name }) => name),
+);
 
 /** True for a name of KNOWN_IMAGE_FEATURES. */
 export const isKnownImageFeature = (name: string): boolean => KNOWN_NAMES.has(name);
+
+/** True for a known name that is reserved: no image has the feature yet. */
+export const isReservedImageFeature = (name: string): boolean => RESERVED_NAMES.has(name);
+
+/** The option of `build` that lets a release need a reserved name. */
+export const ALLOW_RESERVED_OPTION = 'allow-reserved-feature';
 
 /** A name as a message shows it: quoted, and cut when it is far too long to be one. */
 const shown = (name: string): string =>
@@ -47,6 +64,17 @@ const shown = (name: string): string =>
 /** What a message says of a name that is not on the list. */
 export const unknownFeature = (name: string): string =>
   `${shown(name)} is not a known image feature (known: ${[...KNOWN_NAMES].join(', ')}; scripts/player-release/features.ts)`;
+
+/**
+ * Why `build` may not make a release that needs `names`, for a reserved name among them; null
+ * when none is reserved. Asked after needsProblem, and not at all when the name was allowed.
+ */
+export function reservedProblem(names: readonly string[]): string | null {
+  const reserved = names.find(isReservedImageFeature);
+  return reserved === undefined
+    ? null
+    : `${shown(reserved)} is a reserved image feature: no image has it yet, so every device would skip this release. Give --${ALLOW_RESERVED_OPTION} only to build a release for a test of the skip`;
+}
 
 /**
  * Names in the order line 2 and the image's file hold them: by byte value. A feature name is

@@ -46,7 +46,7 @@ import { STATE_READS, STATE_WRITES } from '@tinnox/player-supervisor/update/stat
 import { readReleaseNeeds } from '@tinnox/player-supervisor/update/image-features';
 import { checkFactoryTree } from '@tinnox/player-supervisor/update/tree-check';
 import { bodyOf, encodeSignedFile, sha256Hex, ToolError, writeNewFile } from './common.ts';
-import { needsProblem, sameFeatures, sortedFeatures } from './features.ts';
+import { needsProblem, reservedProblem, sameFeatures, sortedFeatures } from './features.ts';
 import { KMS_MESSAGE_MAX_BYTES } from './kms.ts';
 import { checkLimits, checkSupervisorImports, IMAGE_NODE, listReleaseFiles } from './tree.ts';
 
@@ -134,6 +134,11 @@ export interface ManifestInput {
    * (17.9).
    */
   readonly imageFeatures?: readonly string[];
+  /**
+   * Lets `imageFeatures` hold a reserved name (features.ts): one no image has yet, so every
+   * device skips the release. False by default; true for a test of the skip only.
+   */
+  readonly allowReservedFeatures?: boolean;
 }
 
 /**
@@ -187,7 +192,9 @@ function checkInput(input: ManifestInput): void {
       `--node ${input.node} is below Node ${IMAGE_NODE}, which the supervisor is built and checked for: build a release for an older Node from a commit whose IMAGE_NODE is that Node`,
     );
   }
-  const needs = needsProblem(input.imageFeatures ?? []);
+  const needs =
+    needsProblem(input.imageFeatures ?? []) ??
+    (input.allowReservedFeatures === true ? null : reservedProblem(input.imageFeatures ?? []));
   if (needs !== null) throw new ToolError(needs);
 }
 

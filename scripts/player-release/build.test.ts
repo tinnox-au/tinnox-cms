@@ -508,6 +508,24 @@ describe('assembleRelease', () => {
       { imageFeatures: Array.from({ length: 17 }, () => 'fetcher-1') },
       /^17 image features are named; a release names at most 16$/,
     ],
+    // A reserved name: no image has it, so every device would skip the release.
+    [
+      { imageFeatures: ['display-mode-1'] },
+      /^"display-mode-1" is a reserved image feature: no image has it yet, .* Give --allow-reserved-feature /,
+    ],
+    [
+      { imageFeatures: ['fetcher-1', 'chromium-unthrottled-1'] },
+      /^"chromium-unthrottled-1" is a reserved image feature/,
+    ],
+    [
+      { imageFeatures: ['display-mode-1'], allowReservedFeatures: false },
+      /^"display-mode-1" is a reserved image feature/,
+    ],
+    // Allowed, a reserved name is still held to every other rule.
+    [
+      { imageFeatures: ['display-mode-1', 'display-mode-1'], allowReservedFeatures: true },
+      /^the image feature "display-mode-1" is named twice$/,
+    ],
   ])('refuses %o', async (change, message) => {
     const inputs = await buildInputs();
     await expect(
@@ -522,6 +540,34 @@ describe('assembleRelease', () => {
       }),
     ).rejects.toThrow(message);
     expect(await exists(inputs.outDir)).toBe(false);
+  });
+});
+
+describe('a reserved image feature', () => {
+  const inputOf = async () => ({
+    ...(await buildInputs()),
+    environment: ORIGIN,
+    fileBase: FILE_BASE,
+    sequence: 7,
+    version: '1',
+    minSequence: 0,
+  });
+
+  it('is built only when it is allowed, and then as any other name', async () => {
+    const allowed = await assembleRelease({
+      ...(await inputOf()),
+      imageFeatures: ['fetcher-1', 'display-mode-1'],
+      allowReservedFeatures: true,
+    });
+    expect(allowed.imageFeatures).toEqual(['display-mode-1', 'fetcher-1']);
+    expect((await readFile(join(allowed.dir, 'release.json'), 'utf8')).split('\n')[1]).toContain(
+      '"imageFeatures":["display-mode-1","fetcher-1"]',
+    );
+  });
+
+  it('a name an image has needs no leave', async () => {
+    const built = await assembleRelease({ ...(await inputOf()), imageFeatures: ['fetcher-1'] });
+    expect(built.imageFeatures).toEqual(['fetcher-1']);
   });
 });
 

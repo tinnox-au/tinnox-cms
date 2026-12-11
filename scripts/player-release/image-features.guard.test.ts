@@ -216,6 +216,16 @@ describe('[CMS-82] a manifest no launcher or no display would take is not signed
     ],
     ['a name that is not one', ['fetcher'], '"fetcher" is not an image feature name'],
     [
+      'a reserved name, which no image has',
+      ['display-mode-1'],
+      '"display-mode-1" is a reserved image feature: no image has it yet, so every device would skip this release',
+    ],
+    [
+      'a reserved name beside one an image has',
+      ['fetcher-1', 'chromium-unthrottled-1'],
+      '"chromium-unthrottled-1" is a reserved image feature',
+    ],
+    [
       'more names than a release holds',
       Array.from({ length: 17 }, () => 'fetcher-1'),
       '17 image features are named; a release names at most 16',
@@ -288,28 +298,60 @@ describe('[CMS-82] the image features count towards what the release key in AWS 
     version,
     issuedAt,
     minSequence: 0,
+    // Every known name is counted, and two of them are reserved.
+    allowReservedFeatures: true,
   });
   const messageOf = async (dir: string) =>
     signedMessage(RELEASE_KIND, Buffer.from(await line2Of(dir))).length;
 
+  /** The bytes a release of `count` more files, with `needs`, leaves of the signed message. */
+  const roomWith = async (count: number, needs: readonly string[]) => {
+    const built = await assembleRelease({
+      ...(await input(count, '1', '1')),
+      imageFeatures: needs,
+    });
+    return KMS_MESSAGE_MAX_BYTES - (await messageOf(built.dir));
+  };
+
   /**
    * The inputs of a release whose signed message, with `needs` in its manifest, is exactly the
-   * bound: as many files as leave little room, then the version and the time made longer.
+   * bound: as many files as leave little room, then the version and the time made longer (each
+   * holds 64 characters, so 126 more between them).
+   *
+   * The number of files is reckoned, not searched for: two small releases show what one file
+   * adds to the manifest, and one release of the reckoned size says what room is truly left.
+   * Searching a file at a time built eight or nine whole trees of 22 to 30 files for each test
+   * here. A manifest that does not grow evenly is still met: too much room adds files one at a
+   * time, and one that is over the bound is refused by the builder, with its message. The answer
+   * is kept for the tests after it: it is three numbers, and no tree.
+   *
+   * The 30 seconds of the three tests that build releases, in place of the default 5: each still
+   * builds up to six whole release trees of some thirty files, every file written, copied, listed
+   * and checked, and release.json synced to the disk (writeNewFile). The time is the disk's, not
+   * the processor's. Alone, or with every core kept busy, such a test takes about 0.2 seconds;
+   * beside the full suite, whose files write and sync to the same disk, the same test was
+   * measured at 3.9 seconds, and before the count was reckoned it ran past 5.
    */
-  async function atTheBound(needs: readonly string[]) {
-    let count = 15;
-    let room: number;
-    do {
-      count += 1;
-      const built = await assembleRelease({
-        ...(await input(count, '1', '1')),
-        imageFeatures: needs,
-      });
-      room = KMS_MESSAGE_MAX_BYTES - (await messageOf(built.dir));
-    } while (room > 126);
-    const version = `1${'0'.repeat(Math.min(room, 63))}`;
-    const issuedAt = `1${'0'.repeat(room - Math.min(room, 63))}`;
-    return { count, version, issuedAt };
+  const bounds = new Map<string, Promise<{ count: number; version: string; issuedAt: string }>>();
+  function atTheBound(needs: readonly string[]) {
+    const key = needs.join(',');
+    const known = bounds.get(key);
+    if (known !== undefined) return known;
+    const found = (async () => {
+      const first = await roomWith(1, needs);
+      const perFile = first - (await roomWith(2, needs));
+      let count = 1 + Math.max(0, Math.ceil((first - 126) / perFile));
+      let room = await roomWith(count, needs);
+      while (room > 126) {
+        count += 1;
+        room = await roomWith(count, needs);
+      }
+      const version = `1${'0'.repeat(Math.min(room, 63))}`;
+      const issuedAt = `1${'0'.repeat(room - Math.min(room, 63))}`;
+      return { count, version, issuedAt };
+    })();
+    bounds.set(key, found);
+    return found;
   }
 
   it('the bound is 4071 bytes of manifest: 4096, less the 25 of the prefix every signature covers', () => {
@@ -328,7 +370,10 @@ describe('[CMS-82] the image features count towards what the release key in AWS 
     expect(Buffer.byteLength(await line2Of(full.dir))).toBe(MANIFEST_MAX_BYTES);
     expect(full.imageFeatures).toEqual(KNOWN);
     const kms = fakeKms();
-    const signed = await signRelease({ dir: full.dir, keys: [await kmsSigner(KEY_ARN, kms.aws)] });
+    const signed = await signRelease({
+      dir: full.dir,
+      keys: [await kmsSigner(KEY_ARN, kms.aws)],
+    });
     expect(signed.imageFeatures).toEqual(KNOWN);
     expect(kms.signed).toEqual([KMS_MESSAGE_MAX_BYTES]);
     expect(readUnsignedRelease(await readFile(join(full.dir, 'release.json')))).toMatchObject({
@@ -346,7 +391,7 @@ describe('[CMS-82] the image features count towards what the release key in AWS 
       `the manifest makes a signed message of ${KMS_MESSAGE_MAX_BYTES + 1} bytes; the release key in AWS KMS signs at most ${KMS_MESSAGE_MAX_BYTES} (${count + 6} files and ${KNOWN.length} image features: fewer, or shorter paths)`,
     );
     expect(await exists(over.outDir)).toBe(false);
-  });
+  }, 30_000);
 
   it('the same files that fit with no feature do not fit with one: the field is counted, not added after the check', async () => {
     const { count, version, issuedAt } = await atTheBound([]);
@@ -359,7 +404,7 @@ describe('[CMS-82] the image features count towards what the release key in AWS 
       );
       expect(await exists(over.outDir)).toBe(false);
     }
-  });
+  }, 30_000);
 
   it('a need written into a full manifest after the build is not signed: the key in KMS is not asked', async () => {
     const { count, version, issuedAt } = await atTheBound([]);
@@ -379,5 +424,5 @@ describe('[CMS-82] the image features count towards what the release key in AWS 
     );
     expect(kms.signed).toEqual([]);
     expect(await readFile(join(plain.dir, 'release.json'))).toEqual(before);
-  });
+  }, 30_000);
 });

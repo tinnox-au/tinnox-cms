@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { readRoots, verifyKeySet } from '@tinnox/player-supervisor/update/keyset';
 import { checkReleaseTree } from '@tinnox/player-supervisor/update/tree-check';
 import { IMAGE_PRODUCT } from './build.ts';
-import { run } from './cli.ts';
+import { run, USAGE } from './cli.ts';
 import {
   builtTree,
   FILE_BASE,
@@ -196,6 +196,38 @@ describe('the release tool', () => {
     expect((await cli([...args, '--image-feature', 'Fetcher'])).text).toMatch(
       /^player-release: "Fetcher" is not an image feature name/,
     );
+    await expect(readFile(join(out, 'release.json'))).rejects.toThrow(/ENOENT/);
+  });
+
+  it('refuses a build that needs a reserved image feature unless --allow-reserved-feature is given', async () => {
+    const out = join(await temporaryDir(), 'release');
+    // The file host is refused after the features are judged, and before anything is built: so
+    // the next refusal shows that the feature was let through, with no build.
+    const args = [
+      'build',
+      ...['--origin', ORIGIN, '--file-host', 'http://x.test', '--sequence', '3'],
+      ...['--version', '0.1.0', '--min-sequence', '1', '--out', out],
+    ];
+    const reserved =
+      /^player-release: "display-mode-1" is a reserved image feature: no image has it yet, so every device would skip this release\. Give --allow-reserved-feature only to build a release for a test of the skip$/;
+    const refused = await cli([...args, '--image-feature', 'display-mode-1']);
+    expect(refused.code).toBe(1);
+    expect(refused.text).toMatch(reserved);
+    expect(
+      (await cli([...args, '--image-feature', 'fetcher-1', '--image-feature', 'display-mode-1']))
+        .text,
+    ).toMatch(reserved);
+    const allowed = [...args, '--image-feature', 'display-mode-1', '--allow-reserved-feature'];
+    expect((await cli(allowed)).text).toMatch(/^player-release: the file host must be https/);
+    // The option allows a reserved name only: an unknown one stays refused, and a name an image
+    // has never needed it.
+    expect(
+      (await cli([...args, '--image-feature', 'fetcher-2', '--allow-reserved-feature'])).text,
+    ).toMatch(/^player-release: "fetcher-2" is not a known image feature/);
+    expect((await cli([...args, '--image-feature', 'fetcher-1'])).text).toMatch(
+      /^player-release: the file host must be https/,
+    );
+    expect(USAGE).toContain('[--image-feature <name>]... [--allow-reserved-feature]');
     await expect(readFile(join(out, 'release.json'))).rejects.toThrow(/ENOENT/);
   });
 

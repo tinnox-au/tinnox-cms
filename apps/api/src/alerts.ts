@@ -486,9 +486,12 @@ const UPDATE_RESULT_TEXT: Readonly<Record<AlertCode, string>> = {
   n: "was skipped: the display's image lacks a feature the release needs, or the release's list of needs could not be read",
 };
 
-/** After the result line of a skip only (design 17.7): the heartbeat carries no feature name. */
+/**
+ * After the result line of a skip only (design 17.7): the heartbeat carries neither the reason
+ * nor a feature name. True of both reasons: the log names no feature for a list it could not read.
+ */
 const SKIP_NOTE =
-  "No trial was run and the display keeps the release it runs. The device's update.log names the feature.";
+  "No trial was run and the display keeps the release it runs. The device's update.log gives the reason, and names the feature when one is missing.";
 
 /**
  * To TINNOX staff, who own player updates; the organisation's alert addresses get none. The

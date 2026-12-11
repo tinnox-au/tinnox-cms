@@ -15,8 +15,20 @@
 // `./release.ts`; the release tool and `image-check` read with it too, through the package's
 // export `@tinnox/player-supervisor/update/image-features`.
 //
+// Not frozen, but a wire format all the same: the name's pattern and the three limits
+// (IMAGE_FEATURE_NAME, IMAGE_FEATURE_NAME_MAX, MAX_IMAGE_FEATURES, IMAGE_FEATURES_FILE_MAX_BYTES)
+// are read by every supervisor already shipped, with the values it was built with. Widen one, and
+// the tool at head reads its own release back while each older supervisor in the field reads the
+// list as `invalid` and skips the release (`image_features_invalid`), or reads a newer image's
+// file as malformed and falls back to the inference. Narrow one, and a newer supervisor does the
+// same with an older release or image. Both fail towards a skip, and the cure is a release in the
+// old form: so a change waits until every running release carries a reader that takes both.
+// The image guard and the inspection script hold their own copies in shell
+// (image-features.test.ts reads them and fails when they differ).
+//
 // No result carries a path or any bytes of a file. A feature name that passed the pattern is a
 // short code and can be logged as it is.
+import { lstat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import {
   frameSignedFile,
@@ -97,8 +109,11 @@ export function parseImageFeaturesFile(bytes: Uint8Array): ParsedImageFeaturesFi
 
 /** Where the image's list came from: its file, or the inference for an image without one. */
 export type ImageFeaturesSource = 'file' | 'inferred';
-/** Why a file that is there was not used. */
-export type ImageFeaturesFault = 'not_regular' | 'too_large' | 'io' | 'malformed';
+/**
+ * Why a file that is there was not used. `owner_or_mode`: a regular file that is neither root's
+ * nor the trust directory's owner's, or that its group or anyone may write.
+ */
+export type ImageFeaturesFault = 'not_regular' | 'too_large' | 'io' | 'malformed' | 'owner_or_mode';
 
 /** What this device's image has, for one run of the supervisor. */
 export interface ImageFeatures {
@@ -118,23 +133,49 @@ const inferred = (fetcherSocket: boolean, fault: ImageFeaturesFault | null): Ima
   fault,
 });
 
+/** What the owner check reads of a path: `lstat`'s answer, or a test's. */
+export interface ImageFeaturesFileStat {
+  readonly uid: number;
+  readonly mode: number;
+  isFile(): boolean;
+}
+
+/** The write bits of the group and of everyone else. */
+const OTHERS_MAY_WRITE = 0o022;
+
 /**
  * Reads the image's list, once a run. `fetcherSocket`: whether TINNOX_SUPERVISOR_FETCHER_SOCKET
  * is set. No file is the inference with no fault (every image built before the file existed); a
  * file that is there and cannot be used is the same inference with its fault: the device claims
  * only what it can show. Never rejects.
+ *
+ * The file is the image's, root's with mode 0644 (17.4), and the read-only root keeps it so. On a
+ * root that can be written (a bench image) the list is believed only from a file nobody but its
+ * owner may write, and whose owner is root or the owner of the trust directory beside it. On
+ * every image that directory is root's (the image guard), so there the file must be root's: the
+ * supervisor's own user is refused as any other. On a laptop or in a test the trust directory is
+ * the developer's, whose roots decide every release anyway. The path is checked after the read,
+ * not the opened file: the frozen reader hands back no owner, so this is a guard on what lies
+ * there, not against a swap between the two calls. `stat` is a test's; a device gives none.
  */
 export async function loadImageFeatures(parts: {
   readonly trustDir: string;
   readonly fetcherSocket: boolean;
+  /** `lstat` unless a test gives another: asked for the file, then for the trust directory. */
+  readonly stat?: (path: string) => Promise<ImageFeaturesFileStat>;
 }): Promise<ImageFeatures> {
   try {
-    const read = await readBoundedFile(
-      imageFeaturesPath(parts.trustDir),
-      IMAGE_FEATURES_FILE_MAX_BYTES,
-    );
+    const path = imageFeaturesPath(parts.trustDir);
+    const read = await readBoundedFile(path, IMAGE_FEATURES_FILE_MAX_BYTES);
     if (!read.ok) {
       return inferred(parts.fetcherSocket, read.reason === 'missing' ? null : read.reason);
+    }
+    const stat = parts.stat ?? lstat;
+    const info = await stat(path);
+    if (!info.isFile()) return inferred(parts.fetcherSocket, 'not_regular');
+    const owned = info.uid === 0 || info.uid === (await stat(parts.trustDir)).uid;
+    if (!owned || (info.mode & OTHERS_MAY_WRITE) !== 0) {
+      return inferred(parts.fetcherSocket, 'owner_or_mode');
     }
     const parsed = parseImageFeaturesFile(read.bytes);
     if (!parsed.ok) return inferred(parts.fetcherSocket, parsed.reason);

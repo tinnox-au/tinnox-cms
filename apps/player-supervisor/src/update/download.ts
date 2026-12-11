@@ -229,7 +229,7 @@ export type DownloadDecision =
 /**
  * The two refusals that are a skip for the image's features. The page reads them from the status
  * route for the heartbeat's letter `n` (IMAGE_FEATURE_SKIP_REASONS of
- * @tinnox/player-state/update-route; download.test.ts holds the two lists equal).
+ * @tinnox/player-state/update-route; src/update-status.test.ts holds the two lists equal).
  */
 export const SKIP_REASONS = [
   'image_feature',
@@ -258,7 +258,8 @@ export interface DecideFacts {
  * Section 5.1, step 3, on a verified manifest that is not the running release. The launcher
  * judges the request again with the same rules (selection.ts); this only spares a download it
  * would refuse. The image's features (17.5) are this supervisor's alone: the launcher drops the
- * field, so only an ordinary install is judged on them, and a repair never looks at them.
+ * field, so only an ordinary install is judged on them. A repair never looks at them, nor does
+ * any decision made in repair mode, nor one about a release this device confirmed before.
  */
 export function decideDownload(
   manifest: ReleaseManifest,
@@ -296,11 +297,18 @@ export function decideDownload(
   }
   // An ordinary install from here on. The image's features first: a release that is both
   // unreadable for the state and needs a missing feature is skipped for the feature, which is
-  // the lasting reason and the one that is reported (17.5).
-  const needs = facts.needs ?? NO_NEEDS;
-  if (needs.kind === 'invalid') return { kind: 'refused', reason: 'image_features_invalid' };
-  const feature = missingImageFeature(needs.names, facts.imageFeatures ?? []);
-  if (feature !== null) return { kind: 'refused', reason: 'image_feature', feature };
+  // the lasting reason and the one that is reported (17.5). Two are never judged on them:
+  // - anything in repair mode. Every release tried there is a repair (repairCandidates), and
+  //   what makes it one is read from the disk a second time here: a read that comes back empty
+  //   must not turn a repair into a skip.
+  // - a release confirmed before, outside repair mode too (a channel moved back to it). It ran
+  //   on this device's image and was confirmed there; it is a trial, as it was before 17.
+  if (facts.repairMode !== true && !confirmed) {
+    const needs = facts.needs ?? NO_NEEDS;
+    if (needs.kind === 'invalid') return { kind: 'refused', reason: 'image_features_invalid' };
+    const feature = missingImageFeature(needs.names, facts.imageFeatures ?? []);
+    if (feature !== null) return { kind: 'refused', reason: 'image_feature', feature };
+  }
   if (unreadable || !statesCompatible(facts.running.state, manifest.state)) {
     return { kind: 'refused', reason: 'state_incompatible' };
   }
@@ -777,8 +785,10 @@ async function attempt(
   /**
    * The decide step, to an install or to the attempt's outcome. `needs` is `unverified` when the
    * release's needs could not be read from verified bytes: the decision is then made as if it
-   * needed nothing, so a repair goes on and every other refusal stands, and only an ordinary
-   * install fails, to be tried again with the ordinary backoff (17.5). That is never a skip.
+   * needed nothing, so every other refusal stands, and an install the needs would have been
+   * judged for fails, to be tried again with the ordinary backoff (17.5). That is never a skip.
+   * Where the decide step does not look at the needs (a repair, anything in repair mode, a
+   * release confirmed before), a list nobody could read stops nothing.
    */
   const decide = async (
     manifest: ReleaseManifest,
@@ -788,17 +798,26 @@ async function attempt(
       readSelection(deps.updateDir),
       readMarks(deps.updateDir),
     ]);
-    const decision = decideDownload(manifest, target.manifestHash, {
+    const facts: DecideFacts = {
       selection: selection.selection,
       marks: marks.marks,
       running: deps.running,
       keySetFloor: keySet.minSequence,
       ...(deps.repairMode === true ? { repairMode: true } : {}),
-      ...(needs.kind === 'unverified' ? {} : { needs }),
       imageFeatures: image.names,
+    };
+    const decision = decideDownload(manifest, target.manifestHash, {
+      ...facts,
+      ...(needs.kind === 'unverified' ? {} : { needs }),
     });
     if (decision.kind === 'refused') return refused(target, decision, image);
-    if (needs.kind === 'unverified' && !decision.repair) {
+    // Whether the needs are judged for this release is the decide step's to say, so it is asked
+    // again with a list that is a skip wherever one is looked at.
+    if (
+      needs.kind === 'unverified' &&
+      decideDownload(manifest, target.manifestHash, { ...facts, needs: { kind: 'invalid' } })
+        .kind === 'refused'
+    ) {
       return failed(target, { step: 'stage', reason: 'unreadable' });
     }
     return decision;

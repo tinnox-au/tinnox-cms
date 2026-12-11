@@ -557,10 +557,12 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     }
     const inUpdateLog = async (path: string) =>
       (await readFile(path, 'utf8').catch(() => '')).includes('update_image_features');
+    /** The file as an image has it but for its owner, this user: believed whatever the umask. */
+    const OWN_0644 = { mode: 0o644 } as const;
 
     it('reads the file beside the trust directory, in the journal only', async () => {
       const { run, image, updateLog } = await startUnderLauncher();
-      await writeFile(join(image, 'image-features'), 'display-mode-1\nfetcher-1\n');
+      await writeFile(join(image, 'image-features'), 'display-mode-1\nfetcher-1\n', OWN_0644);
       expect(await featuresLine(run)).toEqual([{ source: 'file', count: 2, fault: null }]);
       expect(await inUpdateLog(updateLog)).toBe(false);
     });
@@ -581,7 +583,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
 
     it('a file it cannot use is treated as none, and said in update.log once a run', async () => {
       const { run, image, updateLog } = await startUnderLauncher();
-      await writeFile(join(image, 'image-features'), 'fetcher-1\neverything\n');
+      await writeFile(join(image, 'image-features'), 'fetcher-1\neverything\n', OWN_0644);
       expect(await featuresLine(run)).toEqual([
         { source: 'inferred', count: 0, fault: 'malformed' },
       ]);

@@ -8,10 +8,13 @@ import {
   parseImageFeaturesFile,
 } from '@tinnox/player-supervisor/update/image-features';
 import {
+  ALLOW_RESERVED_OPTION,
   declaredNeeds,
   isKnownImageFeature,
+  isReservedImageFeature,
   KNOWN_IMAGE_FEATURES,
   needsProblem,
+  reservedProblem,
   sortedFeatures,
 } from './features.ts';
 
@@ -40,6 +43,44 @@ describe('the known image features', () => {
     for (const name of ['fetcher-2', 'fetcher', 'display-mode', 'toString', 'constructor', '']) {
       expect(isKnownImageFeature(name), name).toBe(false);
     }
+  });
+
+  it('mark as reserved the two no image has, and not the one every field image has', () => {
+    expect(KNOWN_IMAGE_FEATURES.map(({ name, reserved }) => [name, reserved])).toEqual([
+      ['chromium-unthrottled-1', true],
+      ['display-mode-1', true],
+      ['fetcher-1', false],
+    ]);
+    expect(names.filter(isReservedImageFeature)).toEqual([
+      'chromium-unthrottled-1',
+      'display-mode-1',
+    ]);
+    // The one name a device infers is one an image has.
+    expect(isReservedImageFeature(INFERRED_FETCHER_FEATURE)).toBe(false);
+    for (const name of ['fetcher-2', 'display-mode', 'toString', 'constructor', '']) {
+      expect(isReservedImageFeature(name), name).toBe(false);
+    }
+  });
+});
+
+describe('reservedProblem', () => {
+  it('takes a list with no reserved name', () => {
+    expect(reservedProblem([])).toBeNull();
+    expect(reservedProblem(['fetcher-1'])).toBeNull();
+    // Not its question: a name nobody knows is needsProblem's to refuse.
+    expect(reservedProblem(['fetcher-2'])).toBeNull();
+  });
+
+  it('names the first reserved name, why, and the option that allows it', () => {
+    expect(reservedProblem(['fetcher-1', 'display-mode-1', 'chromium-unthrottled-1'])).toBe(
+      '"display-mode-1" is a reserved image feature: no image has it yet, so every device would skip this release. Give --allow-reserved-feature only to build a release for a test of the skip',
+    );
+    expect(ALLOW_RESERVED_OPTION).toBe('allow-reserved-feature');
+  });
+
+  it('is not asked by what reads a manifest: a release built with the option is signed', () => {
+    expect(needsProblem(['display-mode-1'])).toBeNull();
+    expect(declaredNeeds(['display-mode-1'])).toEqual({ ok: true, names: ['display-mode-1'] });
   });
 });
 

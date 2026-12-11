@@ -76,7 +76,11 @@ export async function buildInputs(
   return { playerDir, supervisorFile, outDir: join(dir, 'release') };
 }
 
-/** A release tree with an unsigned release.json, sequence 7, that needs `imageFeatures`. */
+/**
+ * A release tree with an unsigned release.json, sequence 7, that needs `imageFeatures`. A
+ * reserved name is allowed: these trees are for tests of what reads a release, and two of the
+ * three known names are reserved. The refusal itself is tested where `build` is.
+ */
 export async function builtTree(imageFeatures: readonly string[] = []): Promise<BuiltRelease> {
   return assembleRelease({
     ...(await buildInputs()),
@@ -87,6 +91,7 @@ export async function builtTree(imageFeatures: readonly string[] = []): Promise<
     minSequence: 3,
     issuedAt: '2026-12-10T03:00:00Z',
     imageFeatures,
+    allowReservedFeatures: true,
   });
 }
 

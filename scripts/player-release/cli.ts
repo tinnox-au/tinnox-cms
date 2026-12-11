@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { RELEASE_FILE } from '@tinnox/player-supervisor/update/release';
 import { buildRelease, IMAGE_PRODUCT } from './build.ts';
 import { ToolError, writeNewFile } from './common.ts';
+import { ALLOW_RESERVED_OPTION } from './features.ts';
 import { buildFetcher, buildImageCheck, buildLauncher } from './image.ts';
 import { generateKeyFile, readKeyFiles } from './keys.ts';
 import { kmsSigner, kmsSigners, runAws, type AwsRunner } from './kms.ts';
@@ -18,7 +19,7 @@ export const USAGE = `npm run player-release -- <command> [options]
 
   build --origin <https://api-origin> --file-host <base URL> --sequence <n> --min-sequence <n>
         --version <v> --out <new dir> [--node <version>] [--issued-at <time>]
-        [--image-feature <name>]...
+        [--image-feature <name>]... [--allow-reserved-feature]
       Builds the device bundle and the supervisor (infra/player-image/build-device-app.sh) into a
       release tree with an unsigned release.json, and writes <new dir>.BUILD-INFO beside it.
       --file-host is where the release's supervisor downloads releases and key sets (https; a
@@ -30,7 +31,9 @@ export const USAGE = `npm run player-release -- <command> [options]
       --image-feature names an image feature the release needs (scripts/player-release/features.ts
       lists the known names); none by default. A device whose image lacks one skips the release,
       and only a device already on a release that holds the skip can: follow the order of
-      docs/linux-player-update-design.md 17.9 before the first release that names one.
+      docs/linux-player-update-design.md 17.9 before the first release that names one. A reserved
+      name, one no image has yet, is refused: every device would skip the release.
+      --allow-reserved-feature builds it all the same, for a test of the skip only.
 
   sign <tree> --roots <roots.json> --keyset <key set> [--key-file <pem>]... [--kms-key <ARN>]...
   sign <tree> --unsigned
@@ -103,6 +106,7 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
       node: { type: 'string' },
       'issued-at': { type: 'string' },
       'image-feature': { type: 'string', multiple: true },
+      [ALLOW_RESERVED_OPTION]: { type: 'boolean' },
     },
   });
   const sequence = wholeNumber(values.sequence, 'sequence');
@@ -116,6 +120,7 @@ async function build(args: string[], out: (line: string) => void): Promise<void>
     node: values.node,
     issuedAt: values['issued-at'],
     imageFeatures: values['image-feature'] ?? [],
+    allowReservedFeatures: values[ALLOW_RESERVED_OPTION] === true,
   });
   out(`built ${built.dir}; file host ${built.fileBase}`);
   out(`files: ${built.files}, bytes: ${built.totalBytes}, manifest: ${built.manifestHash}`);

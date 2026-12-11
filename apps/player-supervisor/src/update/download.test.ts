@@ -1312,20 +1312,81 @@ describe('[B19.2] the decide step', () => {
       },
       { kind: 'install', repair: true },
     ],
+    // Repair mode never judges the features: what makes a release a repair there is read from
+    // the disk a second time, and a read that comes back empty must not make a skip of it.
     [
-      'skips in repair mode a release that was never confirmed',
+      'never skips in repair mode, a release it does not find confirmed either: a missing feature',
       {},
       { needs: needs('fetcher-1'), repairMode: true },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'never skips in repair mode: a malformed list, and nothing recorded could be read',
+      {},
+      { needs: { kind: 'invalid' }, selection: null, marks: null, repairMode: true },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'skips the same release outside repair mode: a missing feature',
+      {},
+      { needs: needs('fetcher-1'), repairMode: false },
       { kind: 'refused', reason: 'image_feature', feature: 'fetcher-1' },
     ],
     [
-      'skips a confirmed release outside repair mode: it would be a trial',
+      'skips the same release outside repair mode: a malformed list, and nothing recorded',
+      {},
+      { needs: { kind: 'invalid' }, selection: null, marks: null },
+      { kind: 'refused', reason: 'image_features_invalid' },
+    ],
+    [
+      'still refuses in repair mode a release the running one cannot follow',
+      { state: { reads: [1, 2], writes: 2 } },
+      { needs: needs('fetcher-1'), repairMode: true },
+      { kind: 'refused', reason: 'state_incompatible' },
+    ],
+    // A release confirmed before ran on this device's image: a channel moved back to it.
+    [
+      'never skips a confirmed release outside repair mode: a trial, as before',
       {},
       {
         needs: needs('fetcher-1'),
         marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
       },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'never skips a confirmed release outside repair mode: a malformed list',
+      {},
+      {
+        needs: { kind: 'invalid' },
+        imageFeatures: ['fetcher-1'],
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+      },
+      { kind: 'install', repair: false },
+    ],
+    [
+      'skips a release when only its neighbours were confirmed: its sequence, or its hash, alone',
+      {},
+      {
+        needs: needs('fetcher-1'),
+        marks: {
+          ...EMPTY_MARKS,
+          confirmed: [
+            { release: { sequence: 13, manifestHash: 'e'.repeat(64) }, minSequence: 1 },
+            { release: { sequence: 11, manifestHash: HASH }, minSequence: 1 },
+          ],
+        },
+      },
       { kind: 'refused', reason: 'image_feature', feature: 'fetcher-1' },
+    ],
+    [
+      'still judges a confirmed release against the running one, whatever it needs',
+      { state: { reads: [1, 2], writes: 2 } },
+      {
+        needs: needs('fetcher-1'),
+        marks: { ...EMPTY_MARKS, confirmed: [{ release: key, minSequence: 1 }] },
+      },
+      { kind: 'refused', reason: 'state_incompatible' },
     ],
   ] as const)('%s', (_name, manifest, facts, expected) => {
     expect(decideDownload(manifestOf(manifest), HASH, { ...base, ...facts })).toEqual(expected);
@@ -1624,6 +1685,69 @@ describe('[CMS-82] a release that needs an image feature (design 17.5)', () => {
       expect(d.waiting()).toMatchObject({ key: release.key, repair: true });
       await expectInstalled(release);
     });
+
+    it('in repair mode a release the marks no longer name is fetched too, and the same one is a skip outside it', async () => {
+      // What repair.ts read as confirmed may not be read again (a card that fails): no skip.
+      const release = needing(['display-mode-1']);
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { repairMode: true, imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: false });
+      await expectInstalled(release);
+      expect(named('update_refused')).toEqual([]);
+    });
+  });
+
+  describe('a release confirmed before is never skipped', () => {
+    const confirmedBefore = (release: TestRelease) =>
+      writeMarks(device.updateDir, {
+        ...device.initialMarks,
+        confirmed: [...device.initialMarks.confirmed, { release: release.key, minSequence: 9 }],
+      });
+
+    it('outside repair mode it is fetched and waits as a trial, whatever it needs', async () => {
+      const release = needing(['display-mode-1']);
+      await confirmedBefore(release);
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: false });
+      await expectInstalled(release);
+      expect(named('update_refused')).toEqual([]);
+    });
+
+    it('with a malformed list too', async () => {
+      const release = needing('everything');
+      await confirmedBefore(release);
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock(), { imageFeatures: imageWith('fetcher-1') });
+      await d.check();
+      await d.settled();
+      expect(d.waiting()).toMatchObject({ key: release.key, repair: false });
+      expect(named('update_refused')).toEqual([]);
+    });
+
+    it('the same release, confirmed by no mark, is skipped', async () => {
+      // The other half: a release of the same sequence was confirmed, with another hash.
+      const release = needing(['display-mode-1']);
+      await confirmedBefore({
+        ...release,
+        key: { sequence: release.key.sequence, manifestHash: 'e'.repeat(64) },
+      });
+      await host.publishRelease(release);
+      host.offer(release.key);
+      const d = downloader(new VirtualClock({ holdSleeps: true }), { imageFeatures: imageWith() });
+      await d.check();
+      await d.settled();
+      expect(d.status().last).toEqual({ result: 'refused', sequence: 13, reason: 'image_feature' });
+      expect(d.waiting()).toBeNull();
+      expect(host.fileRequests().map((r) => r.path)).toEqual([releasePath(release)]);
+    });
   });
 
   describe('a staged release.json that cannot be read again', () => {
@@ -1725,6 +1849,36 @@ describe('[CMS-82] a release that needs an image feature (design 17.5)', () => {
       await refusing.check();
       await refusing.settled();
       expect(refusing.status().last).toEqual({ result: 'refused', sequence: 13, reason: 'bad' });
+    });
+
+    it('does not stop a release confirmed before, nor anything in repair mode: its needs are not judged there', async () => {
+      const release = needing(['display-mode-1']);
+      await stagedBefore(release, imageWith('display-mode-1'));
+      // Repair mode, and neither the selection nor the marks name the release.
+      const repairing = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        repairMode: true,
+        fs: failing(),
+      });
+      await repairing.check();
+      await repairing.settled();
+      expect(repairing.waiting()).toMatchObject({ key: release.key, repair: false });
+      await repairing.stop();
+
+      await writeMarks(device.updateDir, {
+        ...device.initialMarks,
+        confirmed: [...device.initialMarks.confirmed, { release: release.key, minSequence: 9 }],
+      });
+      const again = downloader(new VirtualClock({ holdSleeps: true }), {
+        fileBase: NOWHERE,
+        fs: failing(),
+      });
+      await again.check();
+      await again.settled();
+      expect(again.waiting()).toMatchObject({ key: release.key, repair: false });
+      expect(named('update_failed')).toEqual([]);
+      expect(named('update_refused')).toEqual([]);
+      expect(named('update_staged').at(-1)?.fields).toMatchObject({ already: true });
     });
   });
 });

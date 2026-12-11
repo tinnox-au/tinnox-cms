@@ -89,8 +89,8 @@ export interface RepairParts {
   readonly keepFreeBytes: number;
   /**
    * What the image has (image-features.ts; design 17.4). A repair is never skipped for it: the
-   * decide step looks at it only for a release that is neither the repair target nor confirmed
-   * before, and the candidates here are read from exactly those (repairCandidates).
+   * decide step does not look at it in repair mode at all, whatever its own read of the
+   * selection and the marks says of a candidate that was read here (repairCandidates).
    */
   readonly imageFeatures: ImageFeatures;
   readonly record: UpdateRecorder;

@@ -56,10 +56,32 @@ afterEach(async () => {
   device = null;
 });
 
+/**
+ * The clock of the wiring, which also counts the regular checks the schedule has placed. A check
+ * is over when the schedule places the next one (schedule.ts, #plan): a timer of 50 to 70
+ * minutes, where a request's own timers are a minute or two (http.ts). A test that makes more
+ * than one check moves the time only then. Moved while a check is still out, the time runs out
+ * the request's own limits, and the next check is placed at a time already gone, which nothing
+ * fires: the checks stop. That the API was asked says only that the check has begun.
+ */
+class WatchedClock extends VirtualClock {
+  #placed = 0;
+
+  override timer(ms: number, fire: () => void): () => void {
+    if (ms >= CHECK_EVERY_MS - CHECK_SPREAD_MS) this.#placed += 1;
+    return super.timer(ms, fire);
+  }
+
+  /** How many regular checks the schedule has placed: one at the end of each check. */
+  get checksPlaced(): number {
+    return this.#placed;
+  }
+}
+
 /** The wiring of main.ts over the device and the fake API, on a clock the test moves. */
 function wired(made: Device, fake: FakeHost, imageFeatures: ImageFeatures) {
   const events: { event: string; fields: Record<string, unknown> }[] = [];
-  const clock = new VirtualClock({ holdSleeps: true });
+  const clock = new WatchedClock({ holdSleeps: true });
   let exits = 0;
   const settings: UpdateSettings = {
     releaseId: made.old.id,
@@ -190,16 +212,18 @@ describe('a release that needs an image feature the image lacks (design 17.5)', 
       timeout: 10_000,
       interval: 5,
     });
-    // The hourly checks that follow: the API names the same release each time.
+    // The hourly checks that follow: the API names the same release each time. The time moves
+    // on only when the check before is over (WatchedClock), and the last one is waited for too.
     const pointerRequests = () => fake.requests.filter((r) => r.server === 'api').length;
+    const checkOver = (check: number) =>
+      vi.waitFor(() => expect(clock.checksPlaced).toBe(check), { timeout: 10_000, interval: 5 });
+    await checkOver(1);
     for (let check = 2; check <= 3; check += 1) {
       clock.advance(CHECK_EVERY_MS + CHECK_SPREAD_MS);
-      await vi.waitFor(() => expect(pointerRequests()).toBe(check), {
-        timeout: 10_000,
-        interval: 5,
-      });
+      await checkOver(check);
+      expect(pointerRequests()).toBe(check);
     }
-    await vi.waitFor(() => expect(updates?.status().schedule?.state).toBe('nothing_waiting'));
+    expect(updates?.status().schedule?.state).toBe('nothing_waiting');
 
     expect(named('update_refused')).toEqual([
       {
