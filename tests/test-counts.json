@@ -9,7 +9,7 @@
     "06-stage-b.spec.ts": 12,
     "07-apps-player.spec.ts": 6,
     "08-apps-portal.spec.ts": 7,
-    "09-review-round-2.spec.ts": 17,
+    "09-review-round-2.spec.ts": 20,
     "09-schedules-portal.spec.ts": 9,
     "10-schedules-player.spec.ts": 4,
     "11-accessibility.spec.ts": 96,
@@ -25,13 +25,13 @@
     "21-playback-report-journey.spec.ts": 9
   },
   "layout": {
-    "09-review-round-2.spec.ts": 10,
+    "09-review-round-2.spec.ts": 13,
     "17-rendering-properties.spec.ts": 9
   },
   "vitest": {
     "unit": 8079,
     "process": 25,
-    "component (chromium)": 1301,
+    "component (chromium)": 1310,
     "integration": 1404,
     "api-integration": 664
   }

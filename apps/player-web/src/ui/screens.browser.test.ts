@@ -1,0 +1,98 @@
+// The pairing screen's corner (CMS-86): a second, small pairing code at the window's top-left
+// with the signal size under it, for an LED sending box that crops a wall-sized region out of
+// the signal. Whether and where the corner is drawn is the stylesheet's, checked by the
+// stackless e2e cases (tests/e2e/09-review-round-2.spec.ts); here only the markup and its
+// updates. Runs in the component project, in headless Chromium.
+import { formatPairingCode } from '@tinnox/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+import { Screens, signalSize } from './screens.ts';
+
+afterEach(() => {
+  document.body.replaceChildren();
+});
+
+/** A fresh #screen root in the document, and the player's Screens over it. */
+function screens(): { root: HTMLElement; screens: Screens } {
+  const root = document.createElement('div');
+  root.id = 'screen';
+  document.body.append(root);
+  return { root, screens: new Screens(root) };
+}
+
+describe('signalSize (CMS-86)', () => {
+  it.each([
+    { width: 1440, height: 900, ratio: 1, shown: '1440 × 900' },
+    { width: 960, height: 540, ratio: 2, shown: '1920 × 1080' },
+    { width: 1536, height: 864, ratio: 1.25, shown: '1920 × 1080' },
+    // Halves round up, as Math.round does.
+    { width: 1281, height: 721, ratio: 1.5, shown: '1922 × 1082' },
+  ])('$width × $height at pixel ratio $ratio is $shown', ({ width, height, ratio, shown }) => {
+    expect(signalSize(width, height, ratio)).toBe(shown);
+  });
+
+  it('separates the two numbers with a multiplication sign (U+00D7), not the letter x', () => {
+    expect(signalSize(768, 448, 1)).toBe('768 × 448');
+  });
+});
+
+describe('the pairing corner (CMS-86)', () => {
+  it('draws the code once in the card and again, with the signal size, in a corner outside it', () => {
+    const { root, screens: shown } = screens();
+    shown.pairing('WWWWWWWW', 581, null);
+    // The e2e helper matches 'pairing-code' strictly: the corner has its own ids.
+    const codes = root.querySelectorAll('[data-testid="pairing-code"]');
+    expect(codes).toHaveLength(1);
+    const corner = root.querySelector('[data-testid="pairing-corner"]');
+    expect(corner).not.toBeNull();
+    expect(corner?.parentElement).toBe(root);
+    expect(corner?.closest('.card')).toBeNull();
+    expect(corner?.classList.contains('pairing-corner')).toBe(true);
+    const cornerCode = corner?.querySelector('[data-testid="pairing-corner-code"]');
+    expect(cornerCode?.textContent).toBe(formatPairingCode('WWWWWWWW'));
+    expect(cornerCode?.textContent).toBe(codes[0]?.textContent);
+    expect(corner?.querySelector('[data-testid="pairing-signal-size"]')?.textContent).toBe(
+      signalSize(window.innerWidth, window.innerHeight, window.devicePixelRatio),
+    );
+  });
+
+  it('keeps the same corner for the same code and replaces it for a new code', () => {
+    const { root, screens: shown } = screens();
+    shown.pairing('ABCDEFGH', 581, null);
+    const first = root.querySelector('.pairing-corner');
+    const firstSignal = root.querySelector('[data-testid="pairing-signal-size"]');
+    shown.pairing('ABCDEFGH', 580, 'Still trying.');
+    expect(root.querySelector('.pairing-corner')).toBe(first);
+    expect(root.querySelector('[data-testid="pairing-signal-size"]')).toBe(firstSignal);
+    expect(root.querySelectorAll('.pairing-corner')).toHaveLength(1);
+    expect(firstSignal?.textContent).toBe(
+      signalSize(window.innerWidth, window.innerHeight, window.devicePixelRatio),
+    );
+    shown.pairing('WWWWWWWW', 600, null);
+    const second = root.querySelector('.pairing-corner');
+    expect(second).not.toBe(first);
+    expect(root.querySelectorAll('.pairing-corner')).toHaveLength(1);
+    expect(second?.querySelector('[data-testid="pairing-corner-code"]')?.textContent).toBe(
+      formatPairingCode('WWWWWWWW'),
+    );
+  });
+
+  it('leaves no corner behind when the slate follows the pairing screen', () => {
+    const { root, screens: shown } = screens();
+    shown.pairing('ABCDEFGH', 581, null);
+    shown.slate('Reception lobby', 'Waiting for content');
+    expect(root.querySelector('.pairing-corner')).toBeNull();
+    expect(root.querySelector('[data-testid="pairing-code"]')).toBeNull();
+  });
+
+  it('leaves no corner behind when the screen is hidden, and draws a fresh one after', () => {
+    const { root, screens: shown } = screens();
+    shown.pairing('ABCDEFGH', 581, null);
+    const first = root.querySelector('.pairing-corner');
+    shown.hide();
+    expect(root.querySelector('.pairing-corner')).toBeNull();
+    shown.pairing('ABCDEFGH', 580, null);
+    const again = root.querySelector('.pairing-corner');
+    expect(again).not.toBeNull();
+    expect(again).not.toBe(first);
+  });
+});

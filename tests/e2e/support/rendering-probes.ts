@@ -64,7 +64,8 @@ const px = (n: number): string => n.toFixed(1);
  * nothing starts above the window where scrolling cannot reach it (the screen may scroll down),
  * no two parts overlap, and the pairing code is whole in the window without scrolling. The
  * pairing code is held to BOX_SLACK (half a pixel) like every other box; the check this replaced
- * in 09-review-round-2.spec.ts allowed none, so this bound is half a pixel looser.
+ * in 09-review-round-2.spec.ts allowed none, so this bound is half a pixel looser. Where the
+ * pairing corner (CMS-86) is drawn, it is whole in the window and overlaps no part of the card.
  * Known failures that this probe and drawApp must report are drawn in
  * 17-rendering-properties.spec.ts (TST-2).
  */
@@ -118,6 +119,25 @@ export function screenProblems(): string[] {
       }
     }
   });
+  // The pairing corner (CMS-86), where styles.css draws it: whole in the window and clear of
+  // every part of the card.
+  const corner = root.querySelector('.pairing-corner');
+  if (corner !== null && getComputedStyle(corner).display !== 'none') {
+    const box = corner.getBoundingClientRect();
+    if (
+      box.top < -BOX_SLACK ||
+      box.left < -BOX_SLACK ||
+      box.bottom > height + BOX_SLACK ||
+      box.right > width + BOX_SLACK
+    ) {
+      found.push(`the pairing corner is not whole in the ${width}×${height} window`);
+    }
+    for (const el of shown) {
+      if (overlap(box, el.getBoundingClientRect(), BOX_SLACK)) {
+        found.push(`the pairing corner and ${describe(el)} overlap`);
+      }
+    }
+  }
   const code = card.querySelector('.code')?.getBoundingClientRect();
   if (
     code !== undefined &&
