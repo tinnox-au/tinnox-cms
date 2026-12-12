@@ -314,6 +314,9 @@ function requireWorkerDocumentsOn(): void {
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
   });
+  if (started.status !== 0) {
+    throw new Error(`could not read the media worker's log: ${started.stderr.trim()}`);
+  }
   const events = `${started.stdout}\n${started.stderr}`
     .split('\n')
     .filter((line) => line.includes('"event":"selftest_'));

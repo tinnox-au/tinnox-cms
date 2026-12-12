@@ -260,6 +260,8 @@ export class MediaPipeline {
    * early leaves the sum of later scans, and must not take its time away from the jobs behind.
    */
   readonly #deadlines = new Map<string, number>();
+  /** Whether the last scan warned that the worker looks stopped while jobs wait (said once). */
+  #warnedWorkerQuiet = false;
   /** Uploads received or being received by this process and not yet queued or discarded. */
   readonly #inFlight = new Map<string, number>();
   #startedAt = new Date(0);
@@ -532,6 +534,13 @@ export class MediaPipeline {
     // job once its own time and that of the jobs still ahead of it have passed.
     const lastSeen = await this.workerLastSeenMs();
     const workerAlive = lastSeen !== null && lastSeen <= WORKER_ALIVE_WITHIN_MS;
+    if (!workerAlive && jobs.length > 0 && !this.#warnedWorkerQuiet) {
+      this.#log.warn(
+        { waiting: jobs.length, lastSeenMs: lastSeen },
+        'the media worker has not shown it is alive for a minute; waiting jobs fail on time as if it had stopped',
+      );
+    }
+    this.#warnedWorkerQuiet = !workerAlive && jobs.length > 0;
     // The time the worker may take for this job and every job ahead of it, each with its grace.
     let allowed = 0;
     for (const job of jobs) {
