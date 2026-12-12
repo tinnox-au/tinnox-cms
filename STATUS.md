@@ -62,13 +62,13 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
-| CMS-83 | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | Michael 11 Dec | #167 | 11 Dec |
 | CMS-82 | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | Michael 11 Dec | #168 | 11 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-83 | 12 Dec | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | #167 |
 | CMS-88 | 11 Dec | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | #160 |
 | CMS-87 | 11 Dec | LED placement: a screen with a content rectangle draws 1:1 from signal 0,0 when it fits; does-not-fit notice; LED wall preset. No type, no manifest v6 | #162 |
 | CMS-86 | 11 Dec | Pairing code on a LED wall: one small extra code at the window's top-left on true black, with the signal size beside it. Player page only | #161 |
@@ -500,6 +500,9 @@ from: CMS-16
 - 11 Dec: Michael 11 Dec, review round: CRS-01a (a 3rd fast trial after a power cut that also corrupts selection.json) accepted as a new residual; RES-106 wider wording (attempt.json, deferral counts) accepted
 - 11 Dec: PR 167 ready: rule, design 13.4, tests (process cases fail on old code), docs, review round (Fable+Opus) fixed; new RES-126. Left: bench 83-7, first in queue B2
 - 12 Dec: 12 Dec: PR 167 merged after an Opus short review and a Fable 5.2 security review (one Low, fixed in the design doc). Not yet released or run on the bench Pi (83-7, first in the bench queue)
+
+**Evidence**
+Merged 12 Dec (PRs 167 and 170, DEC-48) after Opus and Fable 5.2 reviews; bench run 83-7 not done yet
 
 ### CMS-84
 
