@@ -56,7 +56,6 @@ None.
 | CMS-59 | Linux player, remaining: first-boot setup (step 14), player updates code (15), the CM5 (17), hardware tests T1 to T5 | Michael 3 Dec | - | 4 Dec |
 | CMS-17 | Audio and PDF media (stage C): the Planned Audio and Documents entries in Media | Michael 9 Dec | - | 9 Dec |
 | CMS-84 | LED bench round 1: Pi 5 into a NovaStar MCTRL300 (EDID, signal lock, RGB range, content rectangle, hotplug, soak), then TB40/TB50 | Michael 10 Dec | - | 10 Dec |
-| CMS-93 | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | Michael 13 Dec | - | 13 Dec |
 
 ## In review
 
@@ -64,6 +63,7 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
+| CMS-93 | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | Michael 13 Dec | #173 | 13 Dec |
 
 ## Done, last 14 days
 
