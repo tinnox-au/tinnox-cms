@@ -30,6 +30,7 @@ import {
   rowTestId,
   sendPlayerAway,
   showings,
+  storedTotals,
   watchShowings,
   type Showing,
 } from './support/playback.ts';
@@ -51,11 +52,13 @@ const PAGES = 3;
 const PAGE_MS = 4_000;
 const PAGE_3_MS = 2_000;
 /**
- * How far a page's time on screen may be from its time in the manifest, as the DOM showed it:
- * the player's timer and the MutationObserver stamping each reveal, plus a loaded runner's
- * scheduling. The playback report's journey saw under 10 ms an item.
+ * How far a page's time on screen may be from its time in the manifest, as the DOM showed it. The
+ * presenter decodes the next page when the current one's time is up and reveals it then
+ * (apps/player-web/src/ui/presenter.ts), so a hold is the page's time plus the decode of a
+ * 3840 px JPEG, which a loaded runner with software rendering can stretch; the test server's
+ * simulator saw 20 to 32 ms (section 5.7). 1 s still tells the 4 s pages from the 2 s one.
  */
-const HOLD_SLACK_MS = 400;
+const HOLD_SLACK_MS = 1_000;
 
 let admin: OperatorSession;
 let documentId = '';
@@ -210,14 +213,18 @@ test('the playback report names the document once in the summary and each page b
 
   const page = admin.page;
   const query = aroundToday(displayId);
+  // Wait on the stored records, not the report: the member may ask for 30 reports a minute.
+  const session = await admin.api.session();
+  const orgId = session.organization?.id ?? '';
   await expect
-    .poll(async () => rowOf(await openReport(page, query), displayId, documentId)?.plays ?? 0, {
-      message: 'waiting for the document’s plays in the report',
+    .poll(async () => (await storedTotals(orgId, displayId)).records, {
+      message: 'waiting for the player’s last batch to be stored',
       timeout: 60_000,
-      intervals: [2_000],
+      intervals: [1_000],
     })
     .toBeGreaterThanOrEqual(4);
   const report = await openReport(page, query);
+  expect(rowOf(report, displayId, documentId)?.plays ?? 0).toBeGreaterThanOrEqual(4);
   const rows = report.rows.filter((r) => r.display?.id === displayId);
   // One row, the document: its pages are added together under it.
   expect(rows.map((r) => r.item)).toEqual([

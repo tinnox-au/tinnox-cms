@@ -103,6 +103,11 @@ const IN_FLIGHT_MAX_MS = 60 * 60 * 1000;
 const SCAN_BATCH = 500;
 /** Name of the file the worker touches to show it is running (informational only). */
 export const WORKER_ALIVE_FILE = '.worker-alive';
+/**
+ * The worker touches its liveness file every 5 s, during a job too. Seen within this, it is
+ * working through the queue, and a waiting job keeps the deadline it was given (#scan).
+ */
+const WORKER_ALIVE_WITHIN_MS = 60_000;
 
 export interface PipelineLogger {
   info(obj: object, msg: string): void;
@@ -522,6 +527,11 @@ export class MediaPipeline {
       if (!waiting.has(jobId)) this.#timeouts.delete(jobId);
     for (const jobId of this.#deadlines.keys())
       if (!waiting.has(jobId)) this.#deadlines.delete(jobId);
+    // Whether the worker is working through the queue: only then does a waiting job keep the
+    // deadline an earlier scan gave it (below). A stopped worker's queue fails as before, each
+    // job once its own time and that of the jobs still ahead of it have passed.
+    const lastSeen = await this.workerLastSeenMs();
+    const workerAlive = lastSeen !== null && lastSeen <= WORKER_ALIVE_WITHIN_MS;
     // The time the worker may take for this job and every job ahead of it, each with its grace.
     let allowed = 0;
     for (const job of jobs) {
@@ -562,15 +572,14 @@ export class MediaPipeline {
         // Jobs are inspected one at a time, oldest first, so each job is allowed its own
         // timeout and the timeout of every job ahead of it: a document's two minutes do not
         // fail the uploads queued behind it (CMS-17 section 4.1). The clock starts at API
-        // start-up for jobs that predate it. The deadline never moves earlier: a job ahead that
-        // finished early has left this scan's sum, but the job behind it started late by as
-        // much (found in step 7 on the test server, section 5.7).
+        // start-up for jobs that predate it. While the worker is alive the deadline never moves
+        // earlier: a job ahead that finished early has left this scan's sum, but the job behind
+        // it started late by as much (found in step 7 on the test server, section 5.7).
         const waitingSince = Math.max(job.createdAt.getTime(), this.#startedAt.getTime());
-        const deadline = Math.max(
-          this.#deadlines.get(job.mediaId) ?? 0,
-          waitingSince + allowed + this.#baseGraceMs,
-        );
-        this.#deadlines.set(job.mediaId, deadline);
+        const summed = waitingSince + allowed + this.#baseGraceMs;
+        const kept = Math.max(this.#deadlines.get(job.mediaId) ?? 0, summed);
+        this.#deadlines.set(job.mediaId, kept);
+        const deadline = workerAlive ? kept : summed;
         if (now > deadline) {
           await this.#fail(
             job,

@@ -3,7 +3,7 @@
  * point as `npm run start -w @tinnox/api`) so a test can stop and start it; its pid lives
  * in tests/.run (gitignored). Portal and player are served by Playwright's `webServer`.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -288,9 +288,15 @@ export function requireInfrastructure(): void {
  * the root .env (infra/docker-compose.yml); the workflow sets it for `npm run infra:up`.
  */
 function requireWorkerDocumentsOn(): void {
-  const id = execFileSync('docker', composeArgs('ps', '-q', 'media-worker'), {
+  const ids = execFileSync('docker', composeArgs('ps', '-q', 'media-worker'), {
     encoding: 'utf8',
-  }).trim();
+  })
+    .split('\n')
+    .filter((line) => line !== '');
+  const [id] = ids;
+  if (id === undefined || ids.length !== 1) {
+    throw new Error(`expected one media-worker container, found ${String(ids.length)}`);
+  }
   const env = execFileSync(
     'docker',
     ['inspect', '--format', '{{range .Config.Env}}{{println .}}{{end}}', id],
@@ -300,6 +306,22 @@ function requireWorkerDocumentsOn(): void {
     throw new Error(
       'the media worker runs with PDF documents off; start it with them on: ' +
         '"MEDIA_DOCUMENTS_ENABLED=true npm run infra:up"',
+    );
+  }
+  // With documents on, a worker that cannot confine its parsers refuses every job: say so here,
+  // not through every upload of the run. The worker logs its self-test once, when it starts.
+  const started = spawnSync('docker', ['logs', id], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  const events = `${started.stdout}\n${started.stderr}`
+    .split('\n')
+    .filter((line) => line.includes('"event":"selftest_'));
+  const last = events.at(-1) ?? '';
+  if (!last.includes('"event":"selftest_passed"')) {
+    throw new Error(
+      `the media worker's confinement self-test did not pass on this host, so it refuses every ` +
+        `job with documents on: ${last === '' ? 'no self-test in its log (an image from before CMS-17 step 2? "MEDIA_DOCUMENTS_ENABLED=true npm run infra:up" rebuilds it)' : last}`,
     );
   }
 }

@@ -18,7 +18,7 @@ import { withOrg, databaseOn } from '@tinnox/db/testing';
 import { LocalObjectStorage } from '@tinnox/storage';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished } from 'vitest';
-import { MediaPipeline } from '../src/media/pipeline.ts';
+import { MediaPipeline, WORKER_ALIVE_FILE } from '../src/media/pipeline.ts';
 import {
   actAsWorker,
   addMember,
@@ -1044,8 +1044,9 @@ describe('upload limits and validation results', () => {
   });
 
   it('[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)', async () => {
-    // Nothing else waits, so the two jobs below are the whole queue.
+    // Nothing else waits, so the two jobs below are the whole queue, and no worker is alive.
     expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+    await rm(join(t.jobsDir, 'outbox', WORKER_ALIVE_FILE), { force: true });
     const storage = await LocalObjectStorage.create({ root: t.mediaRoot });
     const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
     let offset = 0;
@@ -1092,11 +1093,9 @@ describe('upload limits and validation results', () => {
     expect(await get(slow.id)).toMatchObject({ status: 'failed', errorCode: 'inspection_timeout' });
     expect((await get(behind.id)).status).toBe('processing');
 
-    // The job behind is now first in the queue, and keeps the deadline it was given behind the
-    // document: its own timeout and grace after the document's (step 7, section 5.7).
-    await pipeline.tick();
-    expect((await get(behind.id)).status).toBe('processing');
-    offset = DOCUMENT + GRACE + usual + GRACE + BASE + 2_000;
+    // The job behind is now first in the queue. The worker has never shown it is alive, so the
+    // job keeps no deadline from behind the document: its own timeout and grace have long
+    // passed, and a stopped worker's queue fails at once (section 5.7).
     await pipeline.tick();
     expect(await get(behind.id)).toMatchObject({
       status: 'failed',
@@ -1125,6 +1124,15 @@ describe('upload limits and validation results', () => {
     const GRACE = 5_000;
     const BASE = 10_000;
     const DOCUMENT = 120_000;
+    // A worker that is alive: its liveness file touched at this test's clock before each scan.
+    const alivePath = join(t.jobsDir, 'outbox', WORKER_ALIVE_FILE);
+    onTestFinished(() => rm(alivePath, { force: true }));
+    const aliveTick = async (): Promise<void> => {
+      await writeFile(alivePath, '');
+      const at = new Date(Date.now() + offset);
+      await utimes(alivePath, at, at);
+      await pipeline.tick();
+    };
     const asDocument = async (id: string): Promise<void> => {
       const specPath = join(t.jobsDir, 'inbox', `${id}.json`);
       const spec = JSON.parse(await readFile(specPath, 'utf8')) as {
@@ -1138,23 +1146,23 @@ describe('upload limits and validation results', () => {
     await asDocument(first.id);
     const { media: second } = await uploadPng();
     await asDocument(second.id);
-    await pipeline.tick();
+    await aliveTick();
 
     // The first is done after a minute; the second has its own two minutes from then.
     offset = 60_000;
     await actAsWorker(t, accepted(first.id));
-    await pipeline.tick();
+    await aliveTick();
     expect((await get(first.id)).status).toBe('ready');
 
     // Past the second job's own window counted from its upload (the old rule), and within the
     // one it was given behind the first.
     offset = DOCUMENT + GRACE + BASE + 30_000;
-    await pipeline.tick();
+    await aliveTick();
     expect((await get(second.id)).status).toBe('processing');
 
-    // Past both jobs' windows: it is late.
+    // Past both jobs' windows: it is late, though the worker is still alive.
     offset = 2 * (DOCUMENT + GRACE) + BASE + 2_000;
-    await pipeline.tick();
+    await aliveTick();
     expect(await get(second.id)).toMatchObject({
       status: 'failed',
       errorCode: 'inspection_timeout',

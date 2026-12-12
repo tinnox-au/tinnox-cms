@@ -3701,15 +3701,11 @@
       "edits": [
         {
           "file": "apps/api/src/media/pipeline.ts",
-          "find": "        const deadline = Math.max(\n          this.#deadlines.get(job.mediaId) ?? 0,\n          waitingSince + allowed + this.#baseGraceMs,\n        );",
-          "replace": "        const deadline = waitingSince + allowed + this.#baseGraceMs;"
+          "find": "        const kept = Math.max(this.#deadlines.get(job.mediaId) ?? 0, summed);",
+          "replace": "        const kept = summed;"
         }
       ],
       "tests": [
-        {
-          "file": "apps/api/test/upload.integration.test.ts",
-          "title": "[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)"
-        },
         {
           "file": "apps/api/test/upload.integration.test.ts",
           "title": "[B8] keeps a waiting job’s deadline when the job ahead of it finishes early (CMS-17 section 5.7)"
@@ -3717,6 +3713,25 @@
       ],
       "failedOn": "2026-12-13",
       "digest": "8b7240afb78592e94ec909614429a76c0f2f6d165fc87405c43adc89b11dd62b"
+    },
+    {
+      "id": "queue-deadline-kept-for-a-stopped-worker",
+      "change": "A waiting media job keeps the deadline an earlier scan gave it even when the worker has stopped showing it is alive, so a stopped worker's queue fails one job at a time, each after the time of every job that was ahead of it",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "        const deadline = workerAlive ? kept : summed;",
+          "replace": "        const deadline = kept;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)"
+        }
+      ],
+      "failedOn": "2026-12-13",
+      "digest": ""
     },
     {
       "id": "child-result-of-another-job",

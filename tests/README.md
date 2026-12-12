@@ -188,9 +188,11 @@ which shows the other pages in turn, each for its time; the playback report name
 the summary and each page in the detail file. The whole e2e run has documents on:
 `fixedApiSettings` gives the API `MEDIA_DOCUMENTS_ENABLED=true`, and `requireInfrastructure`
 refuses a worker container started without it. Locally, start the worker with them on
-(`MEDIA_DOCUMENTS_ENABLED=true npm run infra:up`); the End-to-end workflow sets it for every job.
-With documents on, a worker whose confinement self-test fails refuses every job, so on a host
-without Landlock every upload of the suite fails.
+(`MEDIA_DOCUMENTS_ENABLED=true npm run infra:up`), or put `MEDIA_DOCUMENTS_ENABLED=true` in the
+root `.env`; the End-to-end workflow sets it for every job. `npm run dev` and `npm run start:built`
+run `infra:up` too, and without the variable they start the worker again with documents off. With
+documents on, a worker whose confinement self-test fails refuses every job, so global set-up also
+requires the worker's `selftest_passed` log line and names the self-test's failure otherwise.
 
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
