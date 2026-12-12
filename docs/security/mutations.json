@@ -3693,7 +3693,7 @@
         }
       ],
       "failedOn": "2026-12-13",
-      "digest": "47452cfb8906c3f4ab8bf2fd2eb7fe81e6b2ae76cfbc9c4bfc33e367c9466a5b"
+      "digest": "f1de73048834390afeab0185bfebc727beb1fb905aca4c58d1929f765c060ff3"
     },
     {
       "id": "queue-deadline-shrinks-as-jobs-ahead-finish",
@@ -3712,7 +3712,7 @@
         }
       ],
       "failedOn": "2026-12-13",
-      "digest": "8b7240afb78592e94ec909614429a76c0f2f6d165fc87405c43adc89b11dd62b"
+      "digest": "5f295724e4689d3819e455afdbc1889c35e80d5bd2ef0b750b004c9cf4e75703"
     },
     {
       "id": "queue-deadline-kept-for-a-stopped-worker",
@@ -3731,7 +3731,7 @@
         }
       ],
       "failedOn": "2026-12-13",
-      "digest": ""
+      "digest": "8cdae6069ceb39fafe65f576c3aece5b211cbe4d6cba52a21e8ad9565f836576"
     },
     {
       "id": "child-result-of-another-job",
