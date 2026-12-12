@@ -3696,6 +3696,29 @@
       "digest": "15be29f69630bde720c034ffa80307c91f540ecd481b172ff95476691119a8f1"
     },
     {
+      "id": "queue-deadline-shrinks-as-jobs-ahead-finish",
+      "change": "A waiting media job's deadline is summed again at every scan over the jobs still waiting, from its own upload, so a job ahead that finishes early takes its time away from the jobs behind it (found in CMS-17 step 7 on the test server)",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "        const deadline = Math.max(\n          this.#deadlines.get(job.mediaId) ?? 0,\n          waitingSince + allowed + this.#baseGraceMs,\n        );",
+          "replace": "        const deadline = waitingSince + allowed + this.#baseGraceMs;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)"
+        },
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] keeps a waiting job’s deadline when the job ahead of it finishes early (CMS-17 section 5.7)"
+        }
+      ],
+      "failedOn": "2026-12-12",
+      "digest": ""
+    },
+    {
       "id": "child-result-of-another-job",
       "change": "The worker's parent takes a child's result that names another job, so a taken-over parser could answer for a job that is not its own",
       "edits": [

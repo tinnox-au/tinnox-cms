@@ -250,6 +250,11 @@ export class MediaPipeline {
   readonly #documentRollbacks = new Map<string, number>();
   /** Each waiting job's own timeout, as its spec in the inbox says: read once, kept while it waits. */
   readonly #timeouts = new Map<string, number>();
+  /**
+   * Each waiting job's deadline, the latest any scan has given it: a job ahead that finishes
+   * early leaves the sum of later scans, and must not take its time away from the jobs behind.
+   */
+  readonly #deadlines = new Map<string, number>();
   /** Uploads received or being received by this process and not yet queued or discarded. */
   readonly #inFlight = new Map<string, number>();
   #startedAt = new Date(0);
@@ -515,6 +520,8 @@ export class MediaPipeline {
     const waiting = new Set(jobs.map((job) => job.mediaId));
     for (const jobId of this.#timeouts.keys())
       if (!waiting.has(jobId)) this.#timeouts.delete(jobId);
+    for (const jobId of this.#deadlines.keys())
+      if (!waiting.has(jobId)) this.#deadlines.delete(jobId);
     // The time the worker may take for this job and every job ahead of it, each with its grace.
     let allowed = 0;
     for (const job of jobs) {
@@ -555,9 +562,15 @@ export class MediaPipeline {
         // Jobs are inspected one at a time, oldest first, so each job is allowed its own
         // timeout and the timeout of every job ahead of it: a document's two minutes do not
         // fail the uploads queued behind it (CMS-17 section 4.1). The clock starts at API
-        // start-up for jobs that predate it.
+        // start-up for jobs that predate it. The deadline never moves earlier: a job ahead that
+        // finished early has left this scan's sum, but the job behind it started late by as
+        // much (found in step 7 on the test server, section 5.7).
         const waitingSince = Math.max(job.createdAt.getTime(), this.#startedAt.getTime());
-        const deadline = waitingSince + allowed + this.#baseGraceMs;
+        const deadline = Math.max(
+          this.#deadlines.get(job.mediaId) ?? 0,
+          waitingSince + allowed + this.#baseGraceMs,
+        );
+        this.#deadlines.set(job.mediaId, deadline);
         if (now > deadline) {
           await this.#fail(
             job,

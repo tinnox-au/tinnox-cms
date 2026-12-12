@@ -1092,9 +1092,70 @@ describe('upload limits and validation results', () => {
     expect(await get(slow.id)).toMatchObject({ status: 'failed', errorCode: 'inspection_timeout' });
     expect((await get(behind.id)).status).toBe('processing');
 
-    // The job behind is now first in the queue: its own timeout and grace have long passed.
+    // The job behind is now first in the queue, and keeps the deadline it was given behind the
+    // document: its own timeout and grace after the document's (step 7, section 5.7).
+    await pipeline.tick();
+    expect((await get(behind.id)).status).toBe('processing');
+    offset = DOCUMENT + GRACE + usual + GRACE + BASE + 2_000;
     await pipeline.tick();
     expect(await get(behind.id)).toMatchObject({
+      status: 'failed',
+      errorCode: 'inspection_timeout',
+    });
+    expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+  });
+
+  it('[B8] keeps a waiting job’s deadline when the job ahead of it finishes early (CMS-17 section 5.7)', async () => {
+    // Found on the test server: the deadline was summed again at every scan over the jobs still
+    // waiting, from the job's own upload, so a job ahead that finished early took its time away
+    // from the job behind, which the API then failed while the worker was still on it.
+    expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+    const storage = await LocalObjectStorage.create({ root: t.mediaRoot });
+    const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    let offset = 0;
+    const pipeline = new MediaPipeline({
+      jobsDir: t.jobsDir,
+      db: t.ctx.db,
+      storage,
+      limits: t.config.limits,
+      logger: silent,
+      now: () => new Date(Date.now() + offset),
+    });
+    await pipeline.prepare();
+    const GRACE = 5_000;
+    const BASE = 10_000;
+    const DOCUMENT = 120_000;
+    const asDocument = async (id: string): Promise<void> => {
+      const specPath = join(t.jobsDir, 'inbox', `${id}.json`);
+      const spec = JSON.parse(await readFile(specPath, 'utf8')) as {
+        limits: { timeoutMs: number };
+      };
+      spec.limits.timeoutMs = DOCUMENT;
+      await writeFile(specPath, JSON.stringify(spec));
+    };
+    // Two jobs with the worker's two minutes each: the first answers early, the second never.
+    const { media: first } = await uploadPng();
+    await asDocument(first.id);
+    const { media: second } = await uploadPng();
+    await asDocument(second.id);
+    await pipeline.tick();
+
+    // The first is done after a minute; the second has its own two minutes from then.
+    offset = 60_000;
+    await actAsWorker(t, accepted(first.id));
+    await pipeline.tick();
+    expect((await get(first.id)).status).toBe('ready');
+
+    // Past the second job's own window counted from its upload (the old rule), and within the
+    // one it was given behind the first.
+    offset = DOCUMENT + GRACE + BASE + 30_000;
+    await pipeline.tick();
+    expect((await get(second.id)).status).toBe('processing');
+
+    // Past both jobs' windows: it is late.
+    offset = 2 * (DOCUMENT + GRACE) + BASE + 2_000;
+    await pipeline.tick();
+    expect(await get(second.id)).toMatchObject({
       status: 'failed',
       errorCode: 'inspection_timeout',
     });

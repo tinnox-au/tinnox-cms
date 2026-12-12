@@ -180,6 +180,18 @@ set, not only this one. The API with it unset, as on `main`, is covered by the i
 `integration/session-csrf.test.ts` and the unconfigured app of
 `apps/api/test/player-device-origin.integration.test.ts`.
 
+PDF documents (CMS-17, step 7; `docs/portal-v2/stage-c-documents.md` section 5.7) added
+`e2e/22-documents-journey.spec.ts`: a three-page PDF uploaded in the media library is converted by
+the real worker container, its pages and thumbnails are checked and the details page draws the
+strip; a playlist with one page skipped and one on its own time is published to a browser player,
+which shows the other pages in turn, each for its time; the playback report names the document in
+the summary and each page in the detail file. The whole e2e run has documents on:
+`fixedApiSettings` gives the API `MEDIA_DOCUMENTS_ENABLED=true`, and `requireInfrastructure`
+refuses a worker container started without it. Locally, start the worker with them on
+(`MEDIA_DOCUMENTS_ENABLED=true npm run infra:up`); the End-to-end workflow sets it for every job.
+With documents on, a worker whose confinement self-test fails refuses every job, so on a host
+without Landlock every upload of the suite fails.
+
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
 service and is run by the stackless layout config as well as the full suite. Every method of
@@ -283,7 +295,8 @@ harness refuses to start when a registered route has no row, and so does a unit 
 `apps/api/src/route-audit.test.ts`. The check is test code only: production never parses its own
 answers.
 
-Before either suite: `npm run setup`, `npm run infra:up`, and for E2E also
+Before either suite: `npm run setup`, `npm run infra:up` (for E2E with
+`MEDIA_DOCUMENTS_ENABLED=true` in the environment), and for E2E also
 `npm run db:migrate` and `npm run db:seed -- --second-org`. For E2E the API (4000), the
 portal (5173) and the player (5174) must **not** be running: Playwright starts them.
 

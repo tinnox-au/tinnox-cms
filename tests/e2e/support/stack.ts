@@ -120,6 +120,9 @@ function fixedApiSettings(): Record<string, string> {
     SMTP_USER: '',
     SMTP_PASSWORD: '',
     MAIL_FROM: 'alerts@tinnox-dev.invalid',
+    // PDF documents (CMS-17): on for the whole run, with the worker's own switch, which
+    // requireInfrastructure checks (22-documents-journey.spec.ts converts and plays a PDF).
+    MEDIA_DOCUMENTS_ENABLED: 'true',
   };
 }
 
@@ -275,5 +278,28 @@ export function requireInfrastructure(): void {
     if (!names.includes(service)) {
       throw new Error(`docker service "${service}" is not running; run "npm run infra:up" first`);
     }
+  }
+  requireWorkerDocumentsOn();
+}
+
+/**
+ * The run's API takes PDF documents (fixedApiSettings), so the worker must convert them: its
+ * container must have been started with documents on. Compose takes the switch from the shell or
+ * the root .env (infra/docker-compose.yml); the workflow sets it for `npm run infra:up`.
+ */
+function requireWorkerDocumentsOn(): void {
+  const id = execFileSync('docker', composeArgs('ps', '-q', 'media-worker'), {
+    encoding: 'utf8',
+  }).trim();
+  const env = execFileSync(
+    'docker',
+    ['inspect', '--format', '{{range .Config.Env}}{{println .}}{{end}}', id],
+    { encoding: 'utf8' },
+  ).split('\n');
+  if (!env.includes('MEDIA_DOCUMENTS_ENABLED=true')) {
+    throw new Error(
+      'the media worker runs with PDF documents off; start it with them on: ' +
+        '"MEDIA_DOCUMENTS_ENABLED=true npm run infra:up"',
+    );
   }
 }
