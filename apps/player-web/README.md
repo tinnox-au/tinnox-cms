@@ -85,7 +85,7 @@ is not allowed in the current phase is ignored and logged to the console.
 | `idle` | Display name and "Waiting for content" | `idle` |
 | `playing` | Content only | `playing` |
 | `faulted` | Display name and a notice that the content cannot be played | `error` |
-| `revoked` | "This player was unregistered" and a reset button | none sent |
+| `revoked` | "This player was unregistered" and a reset button; in windows of at least 480×320 also "Unregistered" small at the window's top-left with the signal size under it, for LED walls (MC-B; it fits a 128×128 cabinet). The reset still needs a pointer | none sent |
 | `standby` | "The player is already running in another tab" | none sent |
 
 ### Pairing
@@ -770,7 +770,8 @@ cleanup). These belong to the Playwright end-to-end tests in `tests/`. Stable ho
 them: `html[data-player-phase]`, and `data-testid` values `pairing-code`, `pairing-corner`,
 `pairing-corner-code`, `pairing-signal-size`,
 `slate-display-name`, `slate-detail`, `canvas`, `content`, `active-layer` (with `data-kind` and, for an app, `data-app-type`),
-`revoked-title`, `reset-player`, `diagnostics`, `diagnostics-reset`.
+`revoked-title`, `reset-player`, `revoked-corner`, `revoked-corner-text`, `revoked-signal-size`,
+`diagnostics`, `diagnostics-reset`.
 
 **Checked once by hand, not by a repository test** (2026-11-14, headless Google Chrome
 on macOS, the production build, a throwaway mock of the player API, 1280×720 window):
