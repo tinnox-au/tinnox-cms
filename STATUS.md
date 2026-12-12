@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 92
+next_id: 93
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -38,6 +38,7 @@ None.
 | CMS-79 | Before the first production release: rehearsal run of the Player release workflow, signing through KMS against throwaway trust | proposed | - | 9 Dec |
 | CMS-81 | Screen off reads as a hung page: watchdog restarts the browser, update trials can't confirm and roll back (bench, release 4). Decide what a dark screen reports | proposed | - | 10 Dec |
 | CMS-89 | LED image hook, next image batch, after the bench: wlr-randr in field image; kiosk-browser applies TINNOX_DISPLAY_MODE setup key. No supervisor pin | proposed | - | 11 Dec |
+| CMS-92 | LED bench MC-B fixes: top-left 'Unregistered' on the revoked page for LED walls; supervisor logs a client leaving mid-stream as client_closed, not a 500 | proposed | - | 12 Dec |
 
 ## To do
 
@@ -548,4 +549,7 @@ from: CMS-84
 from: CMS-84
 
 ### CMS-91
+from: CMS-84
+
+### CMS-92
 from: CMS-84
