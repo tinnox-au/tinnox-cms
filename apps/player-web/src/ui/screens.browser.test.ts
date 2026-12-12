@@ -1,6 +1,7 @@
-// The pairing screen's corner (CMS-86): a second, small pairing code at the window's top-left
-// with the signal size under it, for an LED sending box that crops a wall-sized region out of
-// the signal. Whether and where the corner is drawn is the stylesheet's, checked by the
+// The wall corners (CMS-86): on the pairing screen a second, small pairing code at the window's
+// top-left with the signal size under it, and on the unregistered screen a small "Unregistered"
+// there (MC-B), for an LED sending box that crops a wall-sized region out of the signal. Whether
+// and where a corner is drawn is the stylesheet's, checked by the
 // stackless e2e cases (tests/e2e/09-review-round-2.spec.ts); here only the markup and its
 // updates. Runs in the component project, in headless Chromium.
 import { formatPairingCode } from '@tinnox/contracts';
@@ -108,5 +109,55 @@ describe('the pairing corner (CMS-86)', () => {
     const again = root.querySelector('.pairing-corner');
     expect(again).not.toBeNull();
     expect(again).not.toBe(first);
+  });
+});
+
+describe('the unregistered corner (MC-B)', () => {
+  it('keeps the centred page and its Reset button, and adds a corner outside the card', () => {
+    const { root, screens: shown } = screens();
+    const onReset = vi.fn();
+    shown.revoked('Reception lobby', onReset);
+    const card = root.querySelector('.card');
+    expect(card?.querySelector('[data-testid="revoked-title"]')?.textContent).toBe(
+      'This player was unregistered',
+    );
+    const button = card?.querySelector<HTMLButtonElement>('[data-testid="reset-player"]');
+    expect(button?.textContent).toBe('Reset this player');
+    const corner = root.querySelector('[data-testid="revoked-corner"]');
+    expect(corner?.parentElement).toBe(root);
+    expect(card?.contains(corner ?? null)).toBe(false);
+    expect(corner?.classList.contains('wall-corner')).toBe(true);
+    expect(corner?.querySelector('[data-testid="revoked-corner-text"]')?.textContent).toBe(
+      'Unregistered',
+    );
+    expect(corner?.querySelector('[data-testid="revoked-signal-size"]')?.textContent).toBe(
+      signalSize(window.innerWidth, window.innerHeight, window.devicePixelRatio),
+    );
+    // The corner is not a control: the button alone resets, once.
+    expect(corner?.querySelector('button')).toBeNull();
+    button?.click();
+    button?.click();
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the corner when no display name is known', () => {
+    const { root, screens: shown } = screens();
+    shown.revoked(null, () => undefined);
+    expect(root.querySelectorAll('.wall-corner')).toHaveLength(1);
+    expect(root.querySelector('[data-testid="revoked-corner-text"]')?.textContent).toBe(
+      'Unregistered',
+    );
+  });
+
+  it('leaves no corner behind when another screen follows or the screen is hidden', () => {
+    const { root, screens: shown } = screens();
+    shown.revoked('Reception lobby', () => undefined);
+    shown.pairing('ABCDEFGH', 581, null);
+    expect(root.querySelector('.revoked-corner')).toBeNull();
+    expect(root.querySelectorAll('.wall-corner')).toHaveLength(1);
+    shown.revoked('Reception lobby', () => undefined);
+    expect(root.querySelector('.pairing-corner')).toBeNull();
+    shown.hide();
+    expect(root.querySelector('.wall-corner')).toBeNull();
   });
 });

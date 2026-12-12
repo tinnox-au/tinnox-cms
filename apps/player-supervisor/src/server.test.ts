@@ -3,6 +3,7 @@
 // also checked for Access-Control-* headers.
 import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -11,7 +12,7 @@ import {
   LOCAL_REQUEST_HEADER_VALUE,
   PLAYER_SECURITY_HEADERS,
 } from '@tinnox/player-state';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createLog } from './log.ts';
 import type { LocalRoute, RouteHeaders } from './routes.ts';
 import { SLOW_REQUEST_MS, startSupervisorServer, type RunningSupervisor } from './server.ts';
@@ -94,6 +95,43 @@ const testRoutes: readonly LocalRoute[] = [
     body: { kind: 'none' },
     handle: async () => {
       throw new Error('route failed');
+    },
+  },
+  {
+    // A video element's read: a 206 whose body never ends, so only the client can end it.
+    method: 'GET',
+    path: '/local/endless',
+    name: 'endless',
+    paced: true,
+    body: { kind: 'none' },
+    handle: async () => ({
+      status: 206,
+      headers: { 'Content-Type': 'video/mp4' },
+      stream: new Readable({
+        read() {
+          this.push(Buffer.alloc(64 * 1024, 1));
+        },
+      }),
+    }),
+  },
+  {
+    // A stream that fails after its headers and first bytes went out, as a read of the disk may.
+    method: 'GET',
+    path: '/local/broken',
+    name: 'broken',
+    paced: true,
+    body: { kind: 'none' },
+    handle: async () => {
+      let pushed = false;
+      const stream = new Readable({
+        read() {
+          if (pushed) return;
+          pushed = true;
+          this.push('first bytes');
+          setTimeout(() => stream.destroy(new Error('disk read failed')), 20);
+        },
+      });
+      return { status: 206, headers: { 'Content-Type': 'video/mp4' }, stream };
     },
   },
   {
@@ -695,5 +733,94 @@ describe('a fixed page in place of the bundle (repair mode)', () => {
     } finally {
       await holding.close();
     }
+  });
+});
+
+/**
+ * Sends a GET with the server's own Host and `headers`, and returns the first bytes of the answer.
+ * With `abort`, the connection is closed as soon as they arrive, as a video element drops its
+ * stream; without, the answer is read until the server closes the connection.
+ */
+function readStart(
+  target: string,
+  headers: readonly (readonly [string, string])[],
+  abort: boolean,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const socket = connect({ host: '127.0.0.1', port: server.port });
+    let first = '';
+    socket.on('data', (chunk: Buffer) => {
+      if (first === '') first = chunk.toString('latin1');
+      if (abort) {
+        socket.destroy();
+        resolve(first);
+      }
+    });
+    socket.on('close', () => resolve(first));
+    socket.on('error', reject);
+    const lines = [`GET ${target} HTTP/1.1`, `Host: ${host}`];
+    for (const [name, value] of headers) lines.push(`${name}: ${value}`);
+    socket.write(`${lines.join('\r\n')}\r\n\r\n`, 'latin1');
+  });
+}
+
+/** The log entries written since `before`, once one of them is a `request` line. */
+async function requestLogged(before: number): Promise<Record<string, unknown>[]> {
+  const entries = () =>
+    logLines.slice(before).map((line) => JSON.parse(line) as Record<string, unknown>);
+  await vi.waitFor(() => {
+    expect(entries().some((entry) => entry['event'] === 'request')).toBe(true);
+  });
+  return entries();
+}
+
+describe('a client that closes the connection mid-stream (MC-B)', () => {
+  it('logs the route, the status it sent and client_closed, not a failed request or a 500', async () => {
+    const before = logLines.length;
+    const start = await readStart('/local/endless', [LOCAL], true);
+    expect(start).toMatch(/^HTTP\/1\.1 206 /);
+    const entries = await requestLogged(before);
+    expect(entries).toEqual([
+      expect.objectContaining({
+        event: 'request',
+        method: 'GET',
+        route: 'endless',
+        status: 206,
+        code: 'client_closed',
+      }),
+    ]);
+  });
+
+  it('logs a bundle file the same way, its client gone before the file was sent', async () => {
+    // Larger than the loopback connection buffers, so the client leaves mid-file.
+    await writeFile(join(dir, 'bundle-v1', 'assets', 'large.js'), Buffer.alloc(32 * 1024 * 1024));
+    const before = logLines.length;
+    const start = await readStart('/assets/large.js', [], true);
+    expect(start).toMatch(/^HTTP\/1\.1 200 /);
+    expect(await requestLogged(before)).toEqual([
+      expect.objectContaining({
+        event: 'request',
+        route: 'bundle',
+        status: 200,
+        code: 'client_closed',
+      }),
+    ]);
+  });
+
+  it('still logs a stream that fails after its headers as a failed request', async () => {
+    const before = logLines.length;
+    const start = await readStart('/local/broken', [LOCAL], false);
+    expect(start).toMatch(/^HTTP\/1\.1 206 /);
+    const entries = await requestLogged(before);
+    expect(entries).toMatchObject([
+      { event: 'request_failed', error: 'Error' },
+      { event: 'request', route: 'refused', status: 500, code: 'internal' },
+    ]);
+    expect(logLines.slice(before).join('')).not.toContain('disk read failed');
+  });
+
+  it('goes on serving after a client left', async () => {
+    const response = await get('/local/peek', [LOCAL]);
+    expect(response.status).toBe(200);
   });
 });
