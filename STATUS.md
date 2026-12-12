@@ -108,8 +108,6 @@ None.
 | CMS-33 | 1 Dec | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | #68 |
 | CMS-43 | 29 Nov | Yodeck gap analysis: read-only walkthrough of the Unlimited trial vs TINNOX CMS, gaps by area and proposed work packages | #55 |
 | CMS-32 | 29 Nov | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | #62 |
-| CMS-41 | 28 Nov | Delete a screen from the Screens list (today a created screen can only be renamed or have its player revoked; Yodeck allows delete) | #54 |
-| CMS-4 | 28 Nov | Real-hardware check on Raspberry Pi 5 (8GB) under Linux: the browser player in Chromium kiosk mode on a monitor | - |
 
 ## Parked
 
@@ -129,31 +127,6 @@ None.
 | CMS-74 | Revise CMS-57: Yes: Ethernet by default; Wi-Fi keeps WPA3 with automatic recovery (reconnect, driver reload), WPA2 fallback only after repeated failure on… | Michael, 8 Dec |
 
 ## Cards
-
-### CMS-4
-
-**Scope**
-- Only hardware test for now: Pi 5 8GB, official PSU, Active Cooler, 64GB microSD, Pi OS 64-bit, PC monitor.
-- Stands in for the CM5 player (DEC-20): same chip; no eMMC, temperature rating or LED controller.
-- The phone QR scan from the old title is out of scope.
-
-**Not in the code yet (by hand for the test)**
-- No Linux player package: no boot autostart, crash restart or screen-blank control. Set up Chromium kiosk by hand.
-- Player and API are loopback-only, http only on localhost: open http://localhost:5174 on the Pi via an SSH tunnel (4000, 5174).
-- Video is H.264 only, software-decoded on the Pi 5.
-
-**Checks**
-- Pair; image, PDF and H.264 video play full screen in order.
-- Smoothness at 768x448, 1376x774, 1920x1080, 1080p30 and 1080p60: dropped frames, CPU, temperature; 1 h then 24 h.
-- Portrait 1080x1920 and a strip canvas with a content rectangle.
-- Publish while playing: switches at an item boundary.
-- Network unplugged: plays from cache; portal shows stale, then recovers.
-- Power cut: resumes from cache without re-pairing; time to playback; clock with no RTC battery.
-- Storage persist answer; an update too big is refused, old content kept.
-- Record pass, fail or not run, with photos and OS, Chromium and build versions.
-
-**Evidence**
-Round 1 run 26-28 Nov on the stage 0 test site: setup, R1-R5, R7-R9 pass; R6 power cuts fail (2 of 5 needed a site visit). Report: https://claude.ai/artifact/JadWJ7VHzjPtu2vfVBDEUB
 
 ### CMS-6
 from: CMS-1
@@ -198,6 +171,7 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 - 11 Dec: Left: step 7, and the step 2 self-test on test after the next release.
 - 11 Dec: Step 5 PR 163: Michael's five choices answered (4 accepted, report page naming changed); fixes and tests pushed at 763ad91. Coordinator merges on green.
 - 11 Dec: Step 5 merged (#163). Left: step 7, and the step 2 self-test on test after the next release.
+- 13 Dec: 13 Dec: step 7 PR 172 ready: self-test passed on test, documents on in test only, PDF end to end on the simulator and bench Pi; queue-deadline fix
 
 ### CMS-18
 from: CMS-3
@@ -299,11 +273,6 @@ from: CMS-32
 
 **Evidence**
 PR 108 merged with all CI green, End-to-end included; sign-in routes redirect to the sign-in page with a fixed server_error code
-
-### CMS-41
-
-**Evidence**
-Merged via #54 with CI and the manual e2e run green on the merged commit; Deploy to test submitted on 28 Nov, waiting for reviewer approval
 
 ### CMS-42
 from: CMS-4
