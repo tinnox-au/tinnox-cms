@@ -553,3 +553,6 @@ from: CMS-84
 
 ### CMS-92
 from: CMS-84
+
+**Notes**
+- 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
