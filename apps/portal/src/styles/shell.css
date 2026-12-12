@@ -506,8 +506,8 @@ html:has(.tx-drawer[open]) {
   padding: var(--s-3) var(--gutter);
 }
 
-/* Editor pages: the back link sits above the title; the controls line up with the title. */
-.tx-page-header--editor .tx-page-header__inner {
+/* A back link above the title (editor pages and sub-pages): the controls line up with the title. */
+.tx-page-header--back .tx-page-header__inner {
   align-items: flex-end;
 }
 
@@ -583,12 +583,13 @@ html:has(.tx-drawer[open]) {
 }
 
 /*
- * Between the phone layout and a wide window the line can be too short for the title, the
- * page's actions, the organisation capsule and the global controls. Three things keep the
- * title whole there: the heading never gets narrower than 260 px (every plain page title fits
- * in that), the organisation capsule steps aside (the name is on the Settings page), and the
- * global controls drop to a second line, at the end, only when they still do not fit. Editor
- * pages are left alone: their titles are object names and shorten with an ellipsis.
+ * From 760 px up a plain page's header keeps to one line wherever it can and never cuts the
+ * title. The title is not clipped and its width is the heading's floor (every page title is a
+ * short fixed string); a subtitle keeps at least 260 px, so it wraps into two lines at most;
+ * the organisation capsule steps aside under 1440 px (the name is in the account menu and on
+ * the Settings page); and the global controls drop to a second line, at the end, only when
+ * they still do not fit. Editor pages are left alone: their titles are object names and
+ * shorten with an ellipsis.
  */
 @media (min-width: 760px) {
   .tx-page-header:not(.tx-page-header--editor) .tx-page-header__inner {
@@ -598,11 +599,44 @@ html:has(.tx-drawer[open]) {
 
   .tx-page-header:not(.tx-page-header--editor) .tx-page-header__heading {
     flex: 1 1 0;
-    min-inline-size: min(100%, 260px);
+    min-inline-size: min-content;
+  }
+
+  /*
+   * Not a scroll container here: only then does its full width count in the heading's
+   * min-content.
+   */
+  .tx-page-header:not(.tx-page-header--editor) .tx-page-header__title {
+    overflow: visible;
+  }
+
+  .tx-page-header:not(.tx-page-header--editor) .tx-page-header__subtitle {
+    min-inline-size: 260px;
+  }
+
+  /* Back link 32 + title 40 + 2 x 8 = 88 px: a header with a back link is as tall as a list's. */
+  .tx-page-header--back .tx-page-header__inner {
+    padding-block: var(--s-2);
+  }
+
+  /* A status alone ("Screen created") centres on the 40 px controls beside it. */
+  .tx-page-header__actions {
+    min-block-size: var(--h-md);
   }
 }
 
-@media (min-width: 760px) and (max-width: 1199px) {
+/*
+ * The heading keeps the height of a title with a subtitle (40 + 2 + 20), so the title sits at
+ * the same place on every page and does not move when a list's count arrives.
+ */
+@media (min-width: 900px) {
+  .tx-page-header:not(.tx-page-header--editor) .tx-page-header__heading {
+    min-block-size: 62px;
+    align-content: start;
+  }
+}
+
+@media (min-width: 760px) and (max-width: 1439px) {
   .tx-page-header:not(.tx-page-header--editor) .tx-org-label {
     display: none;
   }
@@ -697,7 +731,11 @@ html:has(.tx-drawer[open]) {
 
 /* ---------- Narrow screens ---------- */
 
-@media (max-width: 1199px) {
+/*
+ * Under 1680 px the capsule is capped harder, so a long name leaves the title and the page's
+ * actions their line.
+ */
+@media (max-width: 1679px) {
   .tx-org-label {
     max-inline-size: 168px;
   }
@@ -750,7 +788,7 @@ html:has(.tx-drawer[open]) {
    * The account menu is drawn before the actions here but still follows them in the DOM, so
    * focus goes title, actions, account menu, as on a wide screen.
    */
-  .tx-page-header--editor .tx-page-header__inner {
+  .tx-page-header--back .tx-page-header__inner {
     align-items: center;
   }
 

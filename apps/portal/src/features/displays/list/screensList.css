@@ -2,40 +2,18 @@
  * The screens list (features/displays/list). Tokens only; class prefix tx-screens-.
  */
 
-/*
- * ---------- "Add screen" in the header: the icon only where the header is tight ----------
- * Between 900 and 1100 px the sidebar takes room and the title would be cut; under 480 px
- * the header controls share one line. The name stays for assistive technology.
- */
-
-@media (max-width: 1099px) {
-  .tx-screens-add {
-    position: relative;
-    justify-content: center;
-    inline-size: var(--h-md);
-    padding-inline: 0;
-  }
-
-  .tx-screens-add__label {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
-
 /* ---------- Status filter: chips in one grey track, the chosen one lifted ---------- */
 
 /*
  * The status chips read as one control (the approved mockup): a --surface-3 track with the
  * chosen chips lifted to --surface, like a segmented control. They stay toggle buttons, so
- * more than one status can be chosen; a chosen chip also keeps the kit's tick.
+ * more than one status can be chosen; a chosen chip also keeps the kit's tick. Any number can
+ * be lifted at once, so 4 px of track separates them and each reads as its own chip.
  */
 .tx-screens-status {
   display: inline-flex;
   flex-wrap: wrap;
+  gap: 4px;
   max-inline-size: 100%;
   padding: 3px;
   border-radius: var(--r-md);
@@ -84,6 +62,17 @@
 /* The chosen chip writes its count in ink, as the mockup does. */
 .tx-screens-chip [aria-pressed='true'] .tx-screens-chip__count {
   color: inherit;
+}
+
+/* Row 2: the tag chips take the room and wrap among themselves; the view controls keep the end. */
+.tx-screens-tags {
+  flex: 1 1 0;
+}
+
+@media (max-width: 639px) {
+  .tx-screens-tags {
+    flex-basis: 100%;
+  }
 }
 
 /* ---------- Content: the assigned playlist and its push marker ---------- */
@@ -237,4 +226,11 @@
   gap: var(--s-2);
   margin: 0;
   padding-inline-start: var(--s-5);
+}
+
+/* The search gives up a little more than the shared 200 px floor, so four chosen statuses still fit beside it at 1280. */
+@media (min-width: 640px) {
+  .tx-screens .tx-filter-row__filters > .tx-search {
+    flex-basis: 180px;
+  }
 }

@@ -182,19 +182,6 @@ export function LibraryCard({
           className="tx-playlist-editor-library__search"
           data-testid="playlist-editor-library-search"
         />
-        <div className="tx-cluster" role="group" aria-label="Kind">
-          {KIND_CHOICES.map((choice) => (
-            <Chip
-              key={choice.value}
-              selected={filters.kind === choice.value}
-              onToggle={() => {
-                setFilter({ kind: choice.value });
-              }}
-            >
-              {choice.label}
-            </Chip>
-          ))}
-        </div>
         <Select
           size="sm"
           aria-label="Folder"
@@ -216,6 +203,19 @@ export function LibraryCard({
             </option>
           ))}
         </Select>
+        <div className="tx-cluster" role="group" aria-label="Kind">
+          {KIND_CHOICES.map((choice) => (
+            <Chip
+              key={choice.value}
+              selected={filters.kind === choice.value}
+              onToggle={() => {
+                setFilter({ kind: choice.value });
+              }}
+            >
+              {choice.label}
+            </Chip>
+          ))}
+        </div>
         <TagFilter
           tags={tags}
           disabled={appsOnly}

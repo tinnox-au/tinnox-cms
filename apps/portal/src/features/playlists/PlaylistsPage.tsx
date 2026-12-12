@@ -251,7 +251,9 @@ export function PlaylistsPage() {
     {
       id: 'description',
       header: 'Description',
-      width: '260px',
+      // Grows with the table card (cqi: the card is the tx-table size container): 260 px up to a
+      // 1440 px window, 360 px from about 1680 px.
+      width: 'clamp(260px, 42cqi - 215px, 360px)',
       priority: 4,
       cell: (playlist) =>
         playlist.description === null ? (
@@ -453,41 +455,7 @@ export function PlaylistsPage() {
               data-testid="playlists-search"
             />
           </div>
-          {canCreate && <div className="tx-filter-row__end">{newButton('md')}</div>}
-        </div>
-
-        {actionError !== null && (
-          <WriteErrorNotice
-            failure={actionError.failure}
-            refused={`“${actionError.name}” was not duplicated`}
-            unconfirmed={`Duplicating “${actionError.name}” could not be confirmed`}
-            reread="The list is read again: look for the copy there before you duplicate it again, or there will be two."
-            onDismiss={() => {
-              setActionError(null);
-            }}
-          />
-        )}
-        {ready && state.refreshError !== null && (
-          <ErrorNotice
-            error={state.refreshError}
-            title="The playlists could not be refreshed"
-            onRetry={refresh}
-          />
-        )}
-
-        <div className="tx-toolbar">
-          {/* The page subtitle says how many there are; this line shows only while a search
-              narrows the list, and stays in the document as the live region for the result. */}
-          <span
-            className={searching ? 'tx-toolbar__count' : 'tx-toolbar__count tx-visually-hidden'}
-            aria-live="polite"
-            data-testid="playlists-count"
-          >
-            {loading
-              ? 'Loading playlists'
-              : playlistsCountLabel(list.matched.length, list.total, searching)}
-          </span>
-          <div className="tx-toolbar__end">
+          <div className="tx-filter-row__end">
             {view === 'grid' && (
               <label className="tx-playlists-list__sort">
                 <span className="tx-playlists-list__sort-label">Sort by</span>
@@ -526,8 +494,40 @@ export function PlaylistsPage() {
               onClick={refresh}
               data-testid="playlists-refresh"
             />
+            {canCreate && newButton('md')}
           </div>
         </div>
+
+        {actionError !== null && (
+          <WriteErrorNotice
+            failure={actionError.failure}
+            refused={`“${actionError.name}” was not duplicated`}
+            unconfirmed={`Duplicating “${actionError.name}” could not be confirmed`}
+            reread="The list is read again: look for the copy there before you duplicate it again, or there will be two."
+            onDismiss={() => {
+              setActionError(null);
+            }}
+          />
+        )}
+        {ready && state.refreshError !== null && (
+          <ErrorNotice
+            error={state.refreshError}
+            title="The playlists could not be refreshed"
+            onRetry={refresh}
+          />
+        )}
+
+        {/* The page subtitle says how many there are; this line shows only while a search
+            narrows the list, and stays in the document as the live region for the result. */}
+        <span
+          className={searching ? 'tx-toolbar__count' : 'tx-toolbar__count tx-visually-hidden'}
+          aria-live="polite"
+          data-testid="playlists-count"
+        >
+          {loading
+            ? 'Loading playlists'
+            : playlistsCountLabel(list.matched.length, list.total, searching)}
+        </span>
 
         {view === 'list' ? (
           <DataTable

@@ -24,9 +24,10 @@ Plain class names for arranging components (`styles/layout.css`, `styles/base.cs
 |---|---|
 | `tx-stack`, `tx-stack--tight`, `tx-stack--loose` | Vertical rhythm: one shrinkable column with 16, 8 or 24 px gaps |
 | `tx-cluster`, `tx-cluster--end`, `tx-cluster--between` | A wrapping row of buttons, chips or facts |
-| `tx-filter-row` > `tx-filter-row__filters` + `tx-filter-row__end` | List page row 1: search and filter chips on the left, the create button at the far end |
-| `tx-toolbar` > `tx-toolbar__count` + `tx-toolbar__end` | List page row 2: the count on the left, view controls on the right |
-| `tx-editor` | Editor page: narrow details column and wide settings column from 1100 px |
+| `tx-page-intro` | A page's lead sentence, first in the content (Emergency messages, Alerts, Audit log, Playback report): 15/20, `--ink-2`, at most 72ch |
+| `tx-filter-row` > `tx-filter-row__filters` + `tx-filter-row__end` | List page row 1: `SearchField` (320 px; from 640 px it gives up width down to 200 px before a filter beside it wraps, 180 px on Screens), then the object's filters (status, type). Every control is 40 px tall; filter chips are 32 px pills centred on it. At the end, in this order: sort (grid view), the `Segmented` list or grid toggle, the refresh icon button, and the primary create button last. The row wraps at every width: the filters keep at least 200 px, the end group takes a line of its own when it does not fit beside them and wraps inside itself when wider than that line; under 640 px the search and filters take the first line whole |
+| `tx-toolbar` > `tx-toolbar__count` + `tx-toolbar__end` | List page row 2, only where the page has browse content of its own: tag chips (Screens) or folder chips (Media) on the left, the view controls at the end (the filter row's end then holds only the create button). The count is the page subtitle; a `tx-toolbar__count` line shows only while a search or filter narrows the list (keep it in the document, visually hidden, as the live region) or when it says more than the subtitle ("2 of 20 addresses", "Newest 50 events") |
+| `tx-editor`, `tx-editor--even`, `tx-editor__full` | Editor page: one grid, a narrow details column (at most 360 px) and a wide column for the work of the page from 1100 px. `tx-editor__full` spans both columns; use it only after a row whose two cards end on one line, and then add `tx-editor--even` to the grid (it stretches that row's cards) |
 | `tx-display`, `tx-h1`, `tx-h2`, `tx-h3`, `tx-body`, `tx-small`, `tx-caption` | The type styles. `h1` to `h3` elements already carry theirs |
 | `tx-strong`, `tx-muted`, `tx-mono`, `tx-num` | Weight 600, `--ink-2`, monospace, tabular numbers |
 | `tx-truncate` (through `<Truncate>`; never written by hand), `tx-break`, `tx-nowrap` | Ellipsis on one line with the whole text as the title, break anywhere, no wrapping |
@@ -471,6 +472,8 @@ interface TabPanelProps { tabs: string; tab: string; children: ReactNode; classN
 <TabPanel tabs="screen" tab={tab}>{tab === 'overview' ? <Overview /> : <Canvas />}</TabPanel>
 ```
 
+Look: the first tab's label and underline start on the content edge (every tab is shifted by its 12 px padding, so a wrapped row starts on the same edge). A tab's `note` ("Planned") is a capsule: 11/14 at 600, `--ink-2` on `--surface-3`.
+
 Accessibility: the ARIA tabs pattern with automatic activation: Tab reaches the selected tab, Arrow Left and Right move and select, Home and End jump. A disabled tab stays focusable and reads its `disabledReason` (also shown as a tooltip): "Planned for stage B". Render one `TabPanel`; keep the selected tab in the URL (`?tab=canvas`) where a page is linked to. Tabs that do not fit the width wrap onto a second row; the list never scrolls sideways, so no scrollbar is hidden (FCU-04).
 
 ## Chip, ChipList
@@ -627,6 +630,8 @@ interface CardHeaderProps { title: string; level?: 2 | 3 | 4; size?: 'caption' |
 
 Accessibility: `CardHeader` renders a real heading (default `h2`) in the caption style (13 px / 600, `--ink-2`); `size="title"` is the 21 px / 600 card title. Pick `level` so the page outline stays in order. Cards are white (`--surface`) with a 20 px radius, no border and no shadow.
 
+A titled section card (design-system.md section 7: Pending invites, Recent messages, each screen of the Playback report) is a `flush` card that starts with `<div className="tx-card__head">` (the title and any total on a 24 px inset; a `CardHeader` may sit in it), then a table, whose first column stays on the title's 24 px line at every width, or a one-line note or a notice in `<p className="tx-muted tx-card__note">` (or a `div` around an `ErrorNotice`) on the same inset.
+
 ## EmptyState
 
 ```ts
@@ -641,7 +646,7 @@ interface EmptyStateProps { title: string; children?: ReactNode; icon?: IconComp
 
 Look: the icon sits in a `--fill` circle in `--link`; the page title is 28 px / 700, the inline title 17 px / 600.
 
-Accessibility: one sentence and at most one action. A Planned page is an `EmptyState` with no action. Use `variant="inline"` inside a card or as a table's `empty`; offer "Clear filters" when a search or filter hides everything.
+Accessibility: one sentence and at most one action. A Planned page is an `EmptyState` with no action. Use `variant="inline"` inside a card or as a table's `empty`; offer "Clear filters" when a search or filter hides everything. A titled card that follows another empty state on the same page says it in one `tx-card__note` line instead (Emergency messages: "No message has ended yet." under the page's empty state).
 
 ## Thumb
 
@@ -847,8 +852,10 @@ interface BreadcrumbProps { items: readonly { label: string; to?: string }[]; cl
 
 ```tsx
 <BackLink to="/playlists">All playlists</BackLink>
-<Breadcrumb items={[{ label: 'Settings', to: '/settings' }, { label: 'Tags' }]} />
+<Breadcrumb items={[{ label: 'Media', to: '/media' }, { label: 'Spring campaign' }, { label: 'Lobby loop.mp4' }]} />
 ```
+
+A sub-page one level down uses `Page`'s `back` prop (or `EditorPage`'s back link), not a breadcrumb. No page renders `Breadcrumb` today; only the style guide shows it.
 
 Accessibility: `Breadcrumb` is a `nav` named "Breadcrumb" with `aria-current="page"` on the last item.
 
@@ -974,6 +981,7 @@ interface PageProps {
   title: string; // the h1; also the document title
   documentTitle?: string; // the page part of the document title when it should differ
   subtitle?: ReactNode; // optional short line under the title, in secondary text
+  back?: { to: string; label: string }; // a sub-page's way back, above the title: { to: '/settings', label: 'Settings' }
   actions?: ReactNode; // page-level actions in the header, before the global controls
   children: ReactNode; // the content, inside main#main
 }
@@ -994,7 +1002,7 @@ export function PlaylistsPage() {
 }
 ```
 
-The list and overview frame: a sticky glass header, 72 px tall, with the `h1` on the left, then `actions`, then the global controls in this order: the organisation label (`session.organization.name`, written once on the page), `AccountMenu`, `PushButton`. The content column scrolls under it, has the `--gutter` side padding and is at most `--content-max` wide. Most list pages leave `actions` empty, because their create button sits at the end of the filter row. Under 760 px the header takes two lines (menu button and title, then actions and global controls) and under 480 px the push button shows its icon and count only; its name stays for assistive technology.
+The list and overview frame: a sticky glass header, 88 px tall (72 px under 900 px), with the `h1` on the left, then `actions`, then the global controls in this order: the organisation label (`session.organization.name`), `AccountMenu`, `PushButton`. The title is never cut on this frame. The organisation label is hidden between 760 and 1439 px, so the account menu's heading always names the organisation too (`Page` passes `showOrganisation`). The content column scrolls under it, has the `--gutter` side padding and is at most `--content-max` wide. `actions` holds at most a refresh icon button and one 40 px button such as "Send emergency message"; a list's create button is never there, it is the last control of the filter row. A sub-page of Settings (Tags, Alerts) passes `back` ("‹ Settings"), and so does a single emergency message ("‹ All emergency messages"), shown above the title as on an editor page; the header stays 88 px tall. It replaces a breadcrumb or back link in the content. Under 760 px the header takes two lines (menu button and title, then actions and global controls) and under 480 px the push button shows its icon and count only; its name stays for assistive technology.
 
 ### EditorPage
 

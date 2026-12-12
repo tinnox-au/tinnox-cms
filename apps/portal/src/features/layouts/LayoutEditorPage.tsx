@@ -81,9 +81,12 @@ export function LayoutEditorPage() {
 
   return (
     <EditorPage title="Layout" back={LAYOUTS_BACK} drafts={NOTHING_TO_SAVE}>
-      <SkeletonGroup label="Loading layout" className="tx-editor">
-        <Skeleton variant="block" height="560px" />
+      <SkeletonGroup label="Loading layout" className="tx-editor tx-editor--even">
         <Skeleton variant="block" height="480px" />
+        <Skeleton variant="block" height="480px" />
+        <div className="tx-editor__full">
+          <Skeleton variant="block" height="320px" />
+        </div>
       </SkeletonGroup>
     </EditorPage>
   );

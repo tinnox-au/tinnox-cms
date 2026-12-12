@@ -159,8 +159,8 @@ describe('media library column priorities', () => {
       .map(([id]) => id)
       .sort();
 
-  it('drops Size first, then Details, as section 3.2 says', () => {
-    expect(hiddenAt(1)).toEqual(['size']);
+  it('drops Size and Details together, as section 3.2 says', () => {
+    expect(hiddenAt(1)).toEqual(['details', 'size']);
     expect(hiddenAt(2)).toEqual(['details', 'size']);
   });
 

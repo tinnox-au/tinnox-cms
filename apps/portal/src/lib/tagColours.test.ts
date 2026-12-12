@@ -75,6 +75,17 @@ describe('tag lists', () => {
     expect(summariseTags(ALL, 2).hidden).toEqual([AISLE, AISLE2]);
   });
 
+  it('folds even one tag past the limit when the chips keep to one line', () => {
+    const names = (max: number, count: number) => {
+      const summary = summariseTags(ALL.slice(0, count), max, { oneLine: true });
+      return [summary.shown.length, summary.hidden.length];
+    };
+    expect(names(1, 1)).toEqual([1, 0]);
+    expect(names(1, 2)).toEqual([1, 1]);
+    expect(names(1, 3)).toEqual([1, 2]);
+    expect(names(2, 3)).toEqual([2, 1]);
+  });
+
   it('searches names by every word, ignoring case and accents', () => {
     expect(searchTags(ALL, '')).toEqual(ALL);
     expect(searchTags(ALL, 'ais 10')).toEqual([AISLE]);

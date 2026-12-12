@@ -92,11 +92,17 @@ export interface TagSummary<T> {
 
 /**
  * Splits a row's tags into the chips that are drawn and the rest behind "+N". A "+1" chip
- * would take the room of the tag it hides, so one tag over the limit is simply drawn.
+ * would take the room of the tag it hides, so one tag over the limit is simply drawn, except
+ * on one line of fixed width (`oneLine`, a table cell): there "+1" is narrower than almost any
+ * tag name, and drawing the second tag would squeeze both names.
  */
-export function summariseTags<T>(tags: readonly T[], max: number): TagSummary<T> {
+export function summariseTags<T>(
+  tags: readonly T[],
+  max: number,
+  { oneLine = false }: { readonly oneLine?: boolean } = {},
+): TagSummary<T> {
   const limit = Math.max(1, Math.floor(max));
-  if (tags.length <= limit + 1) return { shown: tags, hidden: [] };
+  if (tags.length <= (oneLine ? limit : limit + 1)) return { shown: tags, hidden: [] };
   return { shown: tags.slice(0, limit), hidden: tags.slice(limit) };
 }
 

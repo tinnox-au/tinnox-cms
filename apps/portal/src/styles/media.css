@@ -236,6 +236,13 @@
   background: var(--neutral-bg);
 }
 
+/* Dark: the track's fill is close to the card's, so a hairline ring outlines it. The meter's fill paints over the ring. */
+@media (prefers-color-scheme: dark) {
+  .tx-meter__track {
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+}
+
 .tx-meter__fill {
   inline-size: calc(var(--tx-meter, 0) * 100%);
   block-size: 100%;

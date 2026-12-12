@@ -16,8 +16,13 @@ export interface PageHeaderProps {
   readonly title: string;
   /** A short line under the title, in secondary text: "10 screens, as each player last reported." */
   readonly subtitle?: ReactNode;
-  /** Editor pages: a back link above the title. */
+  /** A back link above the title: editor pages, and sub-pages such as Settings > Tags. */
   readonly back?: PageBackLink | undefined;
+  /**
+   * The editor frame: the title may shorten with an ellipsis and a phone gets the two-line
+   * editor layout. Set by EditorPage only.
+   */
+  readonly editor?: boolean;
   /** Page-level actions, between the title and the global controls. */
   readonly actions?: ReactNode;
   /**
@@ -39,6 +44,7 @@ export function PageHeader({
   title,
   subtitle,
   back,
+  editor = false,
   actions,
   organisation,
   global,
@@ -46,7 +52,11 @@ export function PageHeader({
   const { drawerMode, navOpen, openNav } = useShell();
   return (
     <header
-      className={cx('tx-page-header tx-glass', back !== undefined && 'tx-page-header--editor')}
+      className={cx(
+        'tx-page-header tx-glass',
+        back !== undefined && 'tx-page-header--back',
+        editor && 'tx-page-header--editor',
+      )}
     >
       <div className="tx-page-header__inner">
         {drawerMode && (

@@ -657,13 +657,22 @@ export function ScreensList() {
         />
       ),
     },
-    { id: 'status', header: 'Status', sortable: true, cell: statusCell },
+    // A fixed width: the age text ('Last report 59 minutes ago') changes length while the page is
+    // open, and the measured fit must not flip Site and Canvas with it. On a phone the cap gives
+    // way to the text's own width, so the table still fits the screen.
+    {
+      id: 'status',
+      header: 'Status',
+      sortable: true,
+      width: 'min(184px, 40cqi)',
+      cell: statusCell,
+    },
     {
       id: 'content',
       header: 'Content',
       sortable: true,
       priority: 2,
-      width: '184px',
+      width: 'clamp(184px, 23cqi, 248px)',
       cell: contentCell,
     },
     // Tags outlast Site and Canvas: at 1280 and 1366 px the tags still show (section 3.6).
@@ -680,8 +689,8 @@ export function ScreensList() {
       id: 'tags',
       header: 'Tags',
       priority: 3,
-      width: '144px',
-      cell: (row) => <TagChips tags={tags} tagIds={row.display.tagIds} />,
+      width: '176px',
+      cell: (row) => <TagChips tags={tags} tagIds={row.display.tagIds} max={1} oneLine />,
     },
   ];
 
@@ -794,26 +803,7 @@ export function ScreensList() {
           {countText}
         </span>
       }
-      actions={
-        canSetup || canSendEmergency ? (
-          <>
-            <SendEmergencyButton />
-            {canSetup && (
-              <ButtonLink
-                variant="secondary"
-                to="/screens/new"
-                icon={Plus}
-                className="tx-screens-add"
-                title="Add screen"
-                data-testid="screens-add"
-              >
-                {/* Under 1100 px only the icon shows; the name stays for assistive technology. */}
-                <span className="tx-screens-add__label">Add screen</span>
-              </ButtonLink>
-            )}
-          </>
-        ) : undefined
-      }
+      actions={canSendEmergency ? <SendEmergencyButton /> : undefined}
     >
       <div className="tx-stack tx-screens">
         {displays.status === 'ready' && displays.refreshError !== null && (
@@ -953,17 +943,29 @@ export function ScreensList() {
                 </span>
               ))}
             </div>
-            <TagFilter
-              tags={tags}
-              selected={tagFilter}
-              onChange={(next) => {
-                setTagFilter(next);
-                setPage(1);
-              }}
-              testId="screens-tag-filter"
-            />
           </div>
-          <div className="tx-filter-row__end">
+          {canSetup && (
+            <div className="tx-filter-row__end">
+              <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
+                Add screen
+              </ButtonLink>
+            </div>
+          )}
+        </div>
+
+        {/* Row 2: the tag chips, with the view controls at the end. */}
+        <div className="tx-toolbar">
+          <TagFilter
+            tags={tags}
+            selected={tagFilter}
+            onChange={(next) => {
+              setTagFilter(next);
+              setPage(1);
+            }}
+            testId="screens-tag-filter"
+            className="tx-screens-tags"
+          />
+          <div className="tx-toolbar__end">
             <Segmented
               label="View"
               iconOnly

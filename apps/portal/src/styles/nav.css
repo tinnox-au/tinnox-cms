@@ -27,7 +27,9 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
-  margin: 0;
+  /* The link keeps its 4 px padding and its text starts on the column edge, as `.tx-backlink` does. */
+  margin-block: 0;
+  margin-inline: -4px 0;
   padding: 0;
   list-style: none;
   color: var(--ink-2);

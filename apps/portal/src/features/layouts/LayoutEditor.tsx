@@ -312,96 +312,98 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
           </div>
         )}
 
-        <div className="tx-editor">
-          <div className="tx-layout-editor__side">
-            <Card as="section" aria-labelledby={`${baseId}-details`}>
-              <CardHeader id={`${baseId}-details`} title="Details" size="title" />
-              <div className="tx-layout-editor__fields">
-                <Field label="Name" error={errors.name} required>
-                  {(control) => (
-                    <TextInput
-                      {...control}
-                      width="full"
-                      value={draft.name}
-                      maxLength={ABSOLUTE.maxNameLength}
-                      autoComplete="off"
-                      readOnly={locked}
-                      data-testid="layout-name"
-                      onChange={(event) => {
-                        change('name', { ...draft, name: event.target.value });
-                      }}
-                    />
-                  )}
-                </Field>
+        <div className="tx-editor tx-editor--even">
+          <Card as="section" aria-labelledby={`${baseId}-details`}>
+            <CardHeader id={`${baseId}-details`} title="Details" size="title" />
+            <div className="tx-layout-editor__fields">
+              <Field label="Name" error={errors.name} required>
+                {(control) => (
+                  <TextInput
+                    {...control}
+                    width="full"
+                    value={draft.name}
+                    maxLength={ABSOLUTE.maxNameLength}
+                    autoComplete="off"
+                    readOnly={locked}
+                    data-testid="layout-name"
+                    onChange={(event) => {
+                      change('name', { ...draft, name: event.target.value });
+                    }}
+                  />
+                )}
+              </Field>
+              <Field
+                label="Description"
+                optional
+                error={errors.description}
+                hint="A note for your team. Screens never show it."
+              >
+                {(control) => (
+                  <Textarea
+                    {...control}
+                    rows={3}
+                    value={draft.description}
+                    maxLength={ABSOLUTE.maxDescriptionLength}
+                    readOnly={locked}
+                    data-testid="layout-description"
+                    onChange={(event) => {
+                      change('description', { ...draft, description: event.target.value });
+                    }}
+                  />
+                )}
+              </Field>
+              <Facts className="tx-layout-editor-facts">
+                <Fact label="Screens" testId="layout-fact-screens">
+                  {assignedScreensLabel(saved.assignedDisplayCount)}
+                </Fact>
+                <Fact label="Created">{formatTimestamp(saved.createdAt)}</Fact>
+                <Fact label="Updated">{formatTimestamp(saved.updatedAt)}</Fact>
+              </Facts>
+            </div>
+          </Card>
+
+          <LayoutPreview zones={draftZones(draft)} preset={preset} playlistNames={playlistNames} />
+
+          <Card as="section" className="tx-editor__full" aria-labelledby={`${baseId}-zones`}>
+            <CardHeader id={`${baseId}-zones`} title="Zones" size="title" />
+            <div className="tx-layout-editor__fields">
+              <p className="tx-layout-editor__help">
+                Screens need player 0.5.0 or later to show a layout. Reload the player page on each
+                screen after this update; until then an older player keeps its last content and the
+                screen&rsquo;s page says so.
+              </p>
+              {draft.bandPercent !== null ? (
                 <Field
-                  label="Description"
-                  optional
-                  error={errors.description}
-                  hint="A note for your team. Screens never show it."
+                  label="Band height (%)"
+                  error={errors.bandPercent}
+                  hint="Part of the height of each screen’s content area. The main zone fills the rest."
+                  required
                 >
                   {(control) => (
-                    <Textarea
+                    <Stepper
                       {...control}
-                      rows={3}
-                      value={draft.description}
-                      maxLength={ABSOLUTE.maxDescriptionLength}
-                      readOnly={locked}
-                      data-testid="layout-description"
-                      onChange={(event) => {
-                        change('description', { ...draft, description: event.target.value });
+                      value={draft.bandPercent ?? ''}
+                      min={BAND_PERCENT.min}
+                      max={BAND_PERCENT.max}
+                      step={1}
+                      unit="%"
+                      stepLabel="band height"
+                      disabled={locked}
+                      data-testid="layout-band-percent"
+                      onChange={(bandPercent) => {
+                        change('bandPercent', { ...draft, bandPercent });
                       }}
                     />
                   )}
                 </Field>
-                <Facts className="tx-layout-editor-facts">
-                  <Fact label="Screens" testId="layout-fact-screens">
-                    {assignedScreensLabel(saved.assignedDisplayCount)}
-                  </Fact>
-                  <Fact label="Created">{formatTimestamp(saved.createdAt)}</Fact>
-                  <Fact label="Updated">{formatTimestamp(saved.updatedAt)}</Fact>
-                </Facts>
-              </div>
-            </Card>
-
-            <Card as="section" aria-labelledby={`${baseId}-zones`}>
-              <CardHeader id={`${baseId}-zones`} title="Zones" size="title" />
-              <div className="tx-layout-editor__fields">
-                <p className="tx-layout-editor__help">
-                  Screens need player 0.5.0 or later to show a layout. Reload the player page on
-                  each screen after this update; until then an older player keeps its last content
-                  and the screen&rsquo;s page says so.
-                </p>
-                {draft.bandPercent !== null ? (
-                  <Field
-                    label="Band height (%)"
-                    error={errors.bandPercent}
-                    hint="Part of the height of each screen’s content area. The main zone fills the rest."
-                    required
-                  >
-                    {(control) => (
-                      <Stepper
-                        {...control}
-                        value={draft.bandPercent ?? ''}
-                        min={BAND_PERCENT.min}
-                        max={BAND_PERCENT.max}
-                        step={1}
-                        unit="%"
-                        stepLabel="band height"
-                        disabled={locked}
-                        data-testid="layout-band-percent"
-                        onChange={(bandPercent) => {
-                          change('bandPercent', { ...draft, bandPercent });
-                        }}
-                      />
-                    )}
-                  </Field>
-                ) : (
-                  <div data-testid="layout-custom-note">
-                    <Banner tone="info">
-                      These zones were set outside this editor; their sizes are kept.
-                    </Banner>
-                  </div>
-                )}
+              ) : (
+                <div data-testid="layout-custom-note">
+                  <Banner tone="info">
+                    These zones were set outside this editor; their sizes are kept.
+                  </Banner>
+                </div>
+              )}
+              <div className="tx-layout-editor__zones">
                 {draft.zones.map((zone, index) => (
                   <LayoutZoneFields
                     key={index}
@@ -420,10 +422,8 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                   />
                 ))}
               </div>
-            </Card>
-          </div>
-
-          <LayoutPreview zones={draftZones(draft)} preset={preset} playlistNames={playlistNames} />
+            </div>
+          </Card>
         </div>
       </form>
       <DeleteLayoutDialog

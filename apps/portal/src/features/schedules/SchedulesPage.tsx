@@ -272,6 +272,8 @@ export function SchedulesPage() {
               onChange={setQuery}
               data-testid="schedules-search"
             />
+          </div>
+          <div className="tx-filter-row__end">
             <IconButton
               icon={RefreshCw}
               label="Refresh"
@@ -280,8 +282,8 @@ export function SchedulesPage() {
               onClick={refresh}
               data-testid="schedules-refresh"
             />
+            {canCreate && createButton('md')}
           </div>
-          {canCreate && <div className="tx-filter-row__end">{createButton('md')}</div>}
         </div>
 
         {ready && state.refreshError !== null && (

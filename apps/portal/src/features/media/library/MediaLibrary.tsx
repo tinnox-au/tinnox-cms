@@ -307,9 +307,9 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
     />
   );
 
-  /** Under a tile's name: "Image · 640 × 360 px" (the thumbnail's badge shows the kind too). */
+  /** Under a tile's name: "Image · 640 × 360 px" on All media; on a kind page the kind is left out (title and badge say it). */
   const tileCaption = (media: MediaDto) =>
-    [mediaKindLabel(media.kind), mediaDetailsLabel(media)]
+    [kind === 'all' ? mediaKindLabel(media.kind) : null, mediaDetailsLabel(media)]
       .filter((part) => part !== null)
       .join(' · ');
 
@@ -335,13 +335,18 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
         />
       ),
     },
-    {
-      id: 'kind',
-      header: 'Kind',
-      width: '88px',
-      priority: LIBRARY_COLUMN_PRIORITY.kind,
-      cell: (media) => <MediaKindLabel media={media} />,
-    },
+    // On a kind page the title and the thumbnail's badge already say the kind.
+    ...(kind === 'all'
+      ? [
+          {
+            id: 'kind',
+            header: 'Kind',
+            width: '88px',
+            priority: LIBRARY_COLUMN_PRIORITY.kind,
+            cell: (media: MediaDto) => <MediaKindLabel media={media} />,
+          },
+        ]
+      : []),
     {
       id: 'details',
       header: 'Details',
@@ -361,9 +366,9 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
     {
       id: 'tags',
       header: 'Tags',
-      width: '160px',
+      width: '176px',
       priority: LIBRARY_COLUMN_PRIORITY.tags,
-      cell: (media) => <TagChips tags={tags} tagIds={media.tagIds} />,
+      cell: (media) => <TagChips tags={tags} tagIds={media.tagIds} max={1} oneLine />,
     },
     {
       id: 'modified',
@@ -584,7 +589,7 @@ export function MediaLibrary({ kind }: { readonly kind: LibraryKind }) {
           <div className="tx-media-library__view">
             {/*
               Grid view has no column headers, so it always offers the Sort select. List view
-              shows it only once the table has dropped a column (Size leaves first), so that
+              shows it only once the table has dropped Size and Details, so that
               sorting by size stays reachable; mediaLibrary.css does the showing.
             */}
             <label

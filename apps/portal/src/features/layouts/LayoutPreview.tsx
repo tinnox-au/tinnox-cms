@@ -50,13 +50,14 @@ export function LayoutPreview({ zones, preset, playlistNames }: LayoutPreviewPro
   const small = sizes.flatMap((size, index) => (size.tooSmall ? [{ index, rect: size.rect }] : []));
 
   return (
-    <Card as="section" aria-labelledby={titleId}>
+    <Card as="section" className="tx-layout-preview-card" aria-labelledby={titleId}>
       <CardHeader id={titleId} title="Preview" size="title" />
       <div className="tx-layout-preview">
         <Field label="Preview on">
           {(control) => (
             <Select
               {...control}
+              width="md"
               value={option?.value ?? 'landscape'}
               data-testid="layout-preview-shape"
               onChange={(event) => {

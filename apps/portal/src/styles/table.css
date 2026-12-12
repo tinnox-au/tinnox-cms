@@ -44,9 +44,10 @@
   vertical-align: middle;
 }
 
+/* The table's text starts on the card's 24 px line. */
 .tx-table th:first-child,
 .tx-table td:first-child {
-  padding-inline-start: var(--s-5);
+  padding-inline-start: var(--s-6);
 }
 
 .tx-table th:last-child,
@@ -271,7 +272,7 @@ a.tx-namecell__name {
 }
 
 a.tx-namecell__name:hover {
-  color: var(--link);
+  color: var(--ink);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
@@ -297,10 +298,21 @@ a.tx-namecell__name:hover {
   align-items: center;
   justify-content: flex-end;
   gap: var(--s-2) var(--s-4);
-  padding: 10px var(--s-3) 10px var(--s-5);
+  padding: 10px var(--s-3) 10px var(--s-6);
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
+}
+
+/*
+ * On a phone the start padding is the cells' 12 px (above): with 24 px the size select, the
+ * range and the arrows miss one line of a 390 px screen by a pixel and the arrows wrap. The
+ * row is end-aligned, so the padding shows only when the line is full.
+ */
+@media (max-width: 479px) {
+  .tx-pagination {
+    padding-inline-start: var(--s-3);
+  }
 }
 
 .tx-pagination__size {

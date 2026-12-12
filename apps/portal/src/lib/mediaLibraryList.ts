@@ -89,13 +89,14 @@ export const LIBRARY_SORT_ACCESSORS: SortAccessors<MediaDto> = {
 
 /**
  * When the list's columns do not fit, the kit's DataTable hides every column of priority 4,
- * then 3, then 2 (priority 1 always stays). Section 3.2 of the stage A spec drops Size first,
- * then Details; Kind, Tags and Modified stay until the window is narrow (about 768 px), where
- * the name cell's second line repeats Details and Size. Name and Status always stay.
+ * then 3, then 2 (priority 1 always stays). Size and Details leave together at the first step,
+ * because the name cell's second line repeats both from then on and must not repeat a column
+ * that still shows; Kind, Tags and Modified stay until the window is narrow (about 768 px).
+ * Name and Status always stay.
  */
 export const LIBRARY_COLUMN_PRIORITY = {
   kind: 2,
-  details: 3,
+  details: 4,
   size: 4,
   tags: 2,
   modified: 2,

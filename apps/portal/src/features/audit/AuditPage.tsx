@@ -35,6 +35,7 @@ import { Page } from '../../shell/Page.tsx';
 import { ChevronDown, Eye, Funnel, RefreshCw, ScrollText, SearchX, X } from '../../ui/icons.ts';
 import {
   Button,
+  Card,
   DataTable,
   type DataTableColumn,
   EmptyState,
@@ -309,7 +310,8 @@ export function AuditPage() {
     {
       id: 'object',
       header: 'Object',
-      width: '200px',
+      // Grows with the table card (cqi: the card is the tx-table size container); 200 px up to 260 px, reached in a 1440 px window.
+      width: 'clamp(200px, 30cqi - 150px, 260px)',
       priority: 2,
       cell: (event) => {
         const subject = auditSubject(event);
@@ -323,7 +325,8 @@ export function AuditPage() {
     {
       id: 'detail',
       header: 'Detail',
-      width: '220px',
+      // Grows with the table card (cqi: the card is the tx-table size container); 220 px up to 328 px, reached in a 1440 px window.
+      width: 'clamp(220px, 40cqi - 220px, 328px)',
       priority: 4,
       cell: (event) => {
         const parts = auditDetailSummaryParts(event.detail, 120);
@@ -401,7 +404,6 @@ export function AuditPage() {
         <div data-testid="audit-filter-result">
           <Segmented<ResultChoice>
             label="Result"
-            size="sm"
             options={RESULT_CHOICES}
             value={filter.result ?? 'all'}
             onChange={(value) => {
@@ -438,15 +440,17 @@ export function AuditPage() {
   } else if (!loading && !filtered && events.length === 0) {
     content = (
       // Without audit.read, the words of section 7.5 once, as the title.
-      <EmptyState
-        icon={ScrollText}
-        title={fullLog ? 'No events recorded yet' : 'No content or screen events yet'}
-        level={2}
-      >
-        {fullLog
-          ? 'Sign-ins, changes to screens, media and playlists, pushes and refused requests are recorded here as they happen.'
-          : undefined}
-      </EmptyState>
+      <Card flush>
+        <EmptyState
+          icon={ScrollText}
+          title={fullLog ? 'No events recorded yet' : 'No content or screen events yet'}
+          level={2}
+        >
+          {fullLog
+            ? 'Sign-ins, changes to screens, media and playlists, pushes and refused requests are recorded here as they happen.'
+            : undefined}
+        </EmptyState>
+      </Card>
     );
   } else {
     content = (
@@ -543,7 +547,7 @@ export function AuditPage() {
   return (
     <Page title="Audit log">
       <div className="tx-stack tx-audit" data-testid="audit-page">
-        <p className="tx-audit-intro">
+        <p className="tx-page-intro">
           {fullLog
             ? 'Security and operational events for this organisation, newest first. Records cannot be edited or deleted through the application.'
             : 'Content and screen events in this organisation: who changed what, and when.'}

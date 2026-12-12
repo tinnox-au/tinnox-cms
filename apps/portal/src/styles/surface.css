@@ -25,6 +25,18 @@
   margin-block-end: var(--s-3);
 }
 
+/*
+ * With a description under the title, the actions sit on the title's line (28 px), not between
+ * title and description; a taller control overflows that line evenly.
+ */
+.tx-card__header:has(.tx-card__description) {
+  align-items: flex-start;
+}
+
+.tx-card__header:has(.tx-card__description) > .tx-card__actions {
+  block-size: 28px;
+}
+
 .tx-card--flush > .tx-card__header {
   margin: 0;
   padding: var(--s-5) var(--s-5) var(--s-3) var(--s-6);
@@ -50,10 +62,12 @@
 }
 
 .tx-card__description {
+  max-inline-size: 72ch;
   margin-block-start: 2px;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
+  text-wrap: pretty;
 }
 
 .tx-card__actions {
@@ -61,6 +75,34 @@
   align-items: center;
   gap: var(--s-2);
   margin-inline-start: auto;
+}
+
+/* A text action ends on the card's content edge: its transparent padding hangs into the card's. */
+.tx-card__actions > .tx-button--ghost:last-child {
+  margin-inline-end: calc(-1 * var(--_pad));
+}
+
+/*
+ * A titled section card: a flush Card whose title sits on a 24 px inset head, then a table, a
+ * one-line note or an inline empty state. The table's first column stays on the title's 24 px
+ * line at every width, also where a phone-narrow table pulls it in to 12 px (table.css).
+ */
+.tx-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-3);
+  padding: var(--s-6) var(--s-6) var(--s-2);
+}
+
+.tx-card__head ~ .tx-table-card .tx-table :is(th, td):first-child {
+  padding-inline-start: var(--s-6);
+}
+
+/* A one-line note (or a notice) under the head, on the same inset. */
+.tx-card__note {
+  padding: 0 var(--s-6) var(--s-6);
 }
 
 /* ---------- EmptyState ---------- */

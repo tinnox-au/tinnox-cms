@@ -79,8 +79,6 @@
   list-style: none;
 }
 
-/* Details and Zones, one above the other beside the preview. */
-.tx-layout-editor__side,
 .tx-layout-editor__fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -88,8 +86,12 @@
   min-inline-size: 0;
 }
 
-.tx-layout-editor__side {
-  gap: var(--s-6);
+/* The zones side by side under the preview that draws them; they wrap when the card is narrow. */
+.tx-layout-editor__zones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: var(--s-4);
+  min-inline-size: 0;
 }
 
 .tx-layout-editor-facts.tx-facts {
@@ -108,7 +110,7 @@
 }
 
 .tx-layout-editor__help {
-  max-inline-size: 76ch;
+  max-inline-size: 62ch;
   margin: 0;
   color: var(--ink-2);
   font-size: 13px;
@@ -118,14 +120,14 @@
 /* One zone: an inset fill inside the card. Its controls wrap, so a phone never scrolls sideways. */
 .tx-layout-zone {
   min-inline-size: 0;
-  padding: var(--s-4);
+  padding: var(--s-4) var(--s-5);
   border-radius: var(--r-md);
   background: var(--surface-2);
 }
 
 /* A legend is laid out by the fieldset, not by a grid, so the parts space themselves. */
 .tx-layout-zone__fields > * + * {
-  margin-block-start: var(--s-3);
+  margin-block-start: var(--s-4);
 }
 
 .tx-layout-zone__legend {
@@ -134,11 +136,25 @@
   letter-spacing: -0.01em;
 }
 
+@media (max-width: 560px) {
+  .tx-layout-zone {
+    padding: var(--s-4);
+  }
+}
+
 /* ---------- Preview ---------- */
+
+/* When the card is stretched to the Details card's height, the stage takes the room. */
+.tx-layout-preview-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
 
 .tx-layout-preview {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--s-4);
   min-inline-size: 0;
 }

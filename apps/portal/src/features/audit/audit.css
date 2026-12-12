@@ -3,15 +3,6 @@
  * `tx-audit`.
  */
 
-/* The page's lead sentence: the subtitle style, kept in the page so the sticky header stays
-   short on a phone. */
-.tx-audit-intro {
-  max-inline-size: 72ch;
-  color: var(--ink-2);
-  font-size: 15px;
-  line-height: 20px;
-}
-
 /* ---------- Filters ---------- */
 
 .tx-audit-filters {
@@ -139,6 +130,16 @@ a.tx-audit-object__name:hover {
 
 .tx-audit-none {
   color: var(--ink-2);
+}
+
+/*
+ * Action labels are short: the column may narrow to 200 px before Object has to leave, so a
+ * 1024 px window still shows what an event was about. A phone keeps the kit's 112 px.
+ */
+@container tx-table (min-width: 480px) {
+  .tx-audit-table .tx-table__cell--grow {
+    min-inline-size: 200px;
+  }
 }
 
 /* ---------- Paging ---------- */

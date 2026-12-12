@@ -1,6 +1,6 @@
 import type { FolderDto, PermissionKey, Role, TagDto } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
@@ -15,9 +15,20 @@ const { listTags, listFolders } = vi.hoisted(() => ({
 vi.mock('../../api/index.ts', () => ({ api: { listTags, listFolders } }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
-  Page: ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
+  Page: ({
+    title,
+    back,
+    children,
+  }: {
+    readonly title: string;
+    readonly back?: { readonly to: string; readonly label: string };
+    readonly children: ReactNode;
+  }) => (
     <main>
-      <h1>{title}</h1>
+      <header>
+        {back && <Link to={back.to}>{back.label}</Link>}
+        <h1>{title}</h1>
+      </header>
       {children}
     </main>
   ),
@@ -99,4 +110,33 @@ describe('TagsPage', () => {
       ).toHaveLength(0);
     },
   );
+
+  it('links back to Settings in the header, with no breadcrumb', async () => {
+    const screen = await renderPage('media', 'editor');
+    await expect
+      .element(screen.getByRole('link', { name: 'Settings' }))
+      .toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).elements()).toHaveLength(0);
+  });
+
+  it('lists the folders on the Media tags tab only', async () => {
+    const media = await renderPage('media', 'editor');
+    await expect.element(media.getByTestId('settings-folders')).toBeInTheDocument();
+    await media.unmount();
+    listFolders.mockClear();
+    const display = await renderPage('display', 'editor');
+    await expect.element(display.getByText(SCREEN_TAG.name, { exact: true })).toBeVisible();
+    expect(display.getByTestId('settings-folders').elements()).toHaveLength(0);
+    expect(listFolders).not.toHaveBeenCalled();
+  });
+
+  it('shows the count line only while a search narrows the list', async () => {
+    const screen = await renderPage('media', 'editor');
+    const count = screen.getByTestId('settings-tags-count');
+    await expect.element(count).toHaveTextContent('1 tag');
+    await expect.element(count).toHaveClass('tx-visually-hidden');
+    await screen.getByRole('searchbox').fill('Lob');
+    await expect.element(count).toHaveTextContent('1 of 1 tag');
+    await expect.element(count).not.toHaveClass('tx-visually-hidden');
+  });
 });

@@ -808,8 +808,10 @@ describe('library filters', () => {
     expect(libraryCountLabel(4, 12, true)).toBe('4 of 12 files');
     expect(libraryCountLabel(12, 12, true)).toBe('12 files');
     expect(libraryCountLabel(0, 1, true)).toBe('0 of 1 file');
-    expect(libraryMetaLabel(media(1, 'image'))).toBe('Image · 1920 × 1080 px');
-    expect(libraryMetaLabel(media(2, 'video'))).toBe('Video · 1920 × 1080 px · 0:13');
+    expect(libraryMetaLabel(media(1, 'image'))).toBe('Image · 1920\u00a0×\u00a01080\u00a0px');
+    expect(libraryMetaLabel(media(2, 'video'))).toBe(
+      'Video · 1920\u00a0×\u00a01080\u00a0px\u00a0· 0:13',
+    );
     expect(libraryMetaLabel(media(1, 'image', { width: null, height: null }))).toBe('Image');
     expect(usageLabel(0)).toBeNull();
     expect(usageLabel(1)).toBe('In this playlist');

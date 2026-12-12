@@ -149,7 +149,10 @@ test('[B1.1][B2.1][S23.1] operator is signed in through the identity provider (p
   expect(session.organization?.name).toBe('TINNOX Internal');
   await operator.page.goto(`${PORTAL_URL}/`);
   await expect(pageHeading(operator.page, 'Dashboard')).toBeVisible();
-  await expect(operator.page.getByText('TINNOX Internal').first()).toBeVisible();
+  // Under 1440 px the header has no organisation capsule: the account menu's heading names it.
+  await operator.page.getByTestId('account-menu').click();
+  await expect(operator.page.getByRole('menu').getByText('TINNOX Internal')).toBeVisible();
+  await operator.page.keyboard.press('Escape');
   const cookies = await operator.context.cookies(PORTAL_URL);
   const sessionCookie = cookies.find((cookie) => cookie.name === 'tinnox_session');
   expect(sessionCookie?.httpOnly).toBe(true);

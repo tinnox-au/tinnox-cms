@@ -11,6 +11,11 @@ export interface TagChipsProps {
   readonly tagIds: readonly string[];
   /** How many chips before the rest fold into "+N". Default 2 (a table cell). */
   readonly max?: number;
+  /**
+   * The chips keep to one line of fixed width (a table cell), so rows keep one height: they do
+   * not wrap, and even a single tag past `max` folds into "+1".
+   */
+  readonly oneLine?: boolean;
   /** 24 px chips (`sm`, the default, for table cells) or 28 px (`md`). */
   readonly size?: 'sm' | 'md';
   /** Accessible name of the list. Default "Tags". */
@@ -29,6 +34,7 @@ export function TagChips({
   tags,
   tagIds,
   max = 2,
+  oneLine = false,
   size = 'sm',
   label = 'Tags',
   testId = 'shared-tag-chips',
@@ -54,11 +60,11 @@ export function TagChips({
 
   const resolved = resolveTags(tagIds, tags.byId);
   if (resolved.length === 0) return null;
-  const { shown, hidden } = summariseTags(resolved, max);
+  const { shown, hidden } = summariseTags(resolved, max, { oneLine });
   const hiddenNames = hidden.map((tag) => tag.name).join(', ');
   return (
     <ul
-      className={cx('tx-shared-tagchips', className)}
+      className={cx('tx-shared-tagchips', oneLine && 'tx-shared-tagchips--line', className)}
       role="list"
       aria-label={label}
       data-testid={testId}

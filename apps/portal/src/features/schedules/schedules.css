@@ -113,7 +113,7 @@
 .tx-schedule-editor__help {
   display: grid;
   gap: var(--s-2);
-  max-inline-size: 76ch;
+  max-inline-size: 62ch;
   margin-block-end: var(--s-5);
   color: var(--ink-2);
   font-size: 13px;
@@ -132,7 +132,7 @@
 .tx-schedule-events {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-3);
+  gap: var(--s-4);
   margin: 0;
   padding: 0;
   list-style: none;

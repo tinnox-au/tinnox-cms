@@ -54,6 +54,7 @@ export function EditorPage({
       <PageHeader
         title={title}
         back={back}
+        editor
         actions={
           hasStatus || hasActions ? (
             <>
@@ -62,7 +63,7 @@ export function EditorPage({
             </>
           ) : undefined
         }
-        global={<AccountMenu showOrganisation />}
+        global={<AccountMenu />}
       />
       {/* Below here a draft would be kept by something that unmounts: useDraftSave refuses. */}
       <InsideEditorPage value>

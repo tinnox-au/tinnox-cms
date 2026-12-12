@@ -337,9 +337,9 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
           onDismiss={form.dismissFailure}
         />
 
-        {/* The sequence is the work of the page: it takes the wide column, with the details
-            and the screens beside it (restyle mockup Playlist.dc.html). Below 1100 px the
-            three stack in this order. */}
+        {/* The sequence is the work of the page: it takes the wide column with the library
+            under it, and the details and the screens beside them (restyle mockup
+            Playlist.dc.html). Below 1100 px the four stack in this order. */}
         <div className="tx-playlist-editor__layout">
           <SequenceCard
             draft={draft}
@@ -369,19 +369,18 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             />
             <PushCard playlist={saved} dirty={dirty} assign={assign} />
           </div>
+          {!readOnly && (
+            <LibraryCard
+              media={media}
+              apps={apps}
+              draft={draft}
+              limits={limits}
+              dragSource={dragSource}
+              onAdd={add}
+              locked={form.locked}
+            />
+          )}
         </div>
-
-        {!readOnly && (
-          <LibraryCard
-            media={media}
-            apps={apps}
-            draft={draft}
-            limits={limits}
-            dragSource={dragSource}
-            onAdd={add}
-            locked={form.locked}
-          />
-        )}
       </div>
 
       <DiscardChangesDialog

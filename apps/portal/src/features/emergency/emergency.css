@@ -162,6 +162,19 @@
   font: 600 21px/28px var(--font-head);
 }
 
+/*
+ * A message's card is padded; its screens table runs to the card's edges (sides and bottom),
+ * so the rows' hairlines and hover fill span the card. The two 20 px radii coincide.
+ */
+.tx-emergency-detail .tx-table-card {
+  margin: 0 calc(-1 * var(--s-6)) calc(-1 * var(--s-6));
+}
+
+/* The first column keeps to the 24 px line of the text above it, at every width. */
+.tx-emergency-detail .tx-table :is(th, td):first-child {
+  padding-inline-start: var(--s-6);
+}
+
 .tx-emergency-status {
   display: grid;
   gap: 2px;

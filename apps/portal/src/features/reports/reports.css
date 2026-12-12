@@ -3,13 +3,15 @@
  * class prefix `tx-playback`.
  */
 
+/* The controls band and the screen cards size by the content column. */
+.tx-playback {
+  container: tx-playback / inline-size;
+}
+
+/* Measure, colour and type come from `.tx-page-intro`; 8 px separates the three paragraphs. */
 .tx-playback-intro {
   display: grid;
-  gap: var(--s-1);
-  max-inline-size: 72ch;
-  color: var(--ink-2);
-  font-size: 15px;
-  line-height: 20px;
+  gap: var(--s-2);
 }
 
 .tx-playback-intro > p:first-child {
@@ -26,6 +28,7 @@
 }
 
 .tx-playback-filters__period {
+  flex: 1 1 24ch;
   max-inline-size: 36ch;
 }
 
@@ -35,6 +38,7 @@
 }
 
 .tx-playback-filters__screens .tx-field-group__controls {
+  min-block-size: var(--h-lg);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -50,6 +54,13 @@
   flex-basis: 100%;
 }
 
+.tx-playback-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-4) var(--s-6);
+}
+
 /* ---------- Downloads ---------- */
 
 .tx-playback-downloads {
@@ -57,12 +68,31 @@
   gap: var(--s-2);
 }
 
-.tx-playback-downloads__buttons,
-.tx-playback-toolbar__start {
+.tx-playback-downloads__buttons {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-3);
+}
+
+/*
+ * Two columns once both fit: the filters, then the downloads with their notes under the buttons.
+ * After the Downloads rules, so the nowrap below wins at equal specificity.
+ */
+@container tx-playback (min-width: 940px) {
+  .tx-playback-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  /* As wide as its two buttons. 18 px label line + 6 px gap + 2 px centre the 40 px buttons on the 44 px select. */
+  .tx-playback-downloads {
+    inline-size: min-content;
+    padding-block-start: 26px;
+  }
+
+  .tx-playback-downloads__buttons {
+    flex-wrap: nowrap;
+  }
 }
 
 /* ---------- Notes and cells ---------- */
@@ -70,6 +100,7 @@
 .tx-playback-notes {
   display: grid;
   gap: var(--s-1);
+  max-inline-size: 100ch;
   margin: 0;
   padding-inline-start: var(--s-5);
 }
@@ -93,23 +124,21 @@
 
 /* ---------- One screen of the "Screen and item" view ---------- */
 
-.tx-playback-screen {
-  display: grid;
-  gap: var(--s-2);
-}
-
-.tx-playback-screen__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s-1) var(--s-3);
-}
-
 .tx-playback-screen__name {
   margin: 0;
-  font-size: 17px;
-  line-height: 22px;
+}
+
+.tx-playback-screen__name a {
+  border-radius: 4px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.tx-playback-screen__name a:hover,
+.tx-playback-screen__name a:focus-visible {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
 .tx-playback-screen__total {
@@ -122,6 +151,8 @@
   place-items: center;
   inline-size: 44px;
   block-size: 44px;
+  border-radius: var(--r-sm);
+  background: var(--neutral-bg);
   color: var(--ink-2);
 }
 
