@@ -3692,8 +3692,8 @@
           "title": "[B8] allows each waiting job its own timeout and that of every job ahead of it (CMS-17 section 4.1)"
         }
       ],
-      "failedOn": "2026-12-10",
-      "digest": "15be29f69630bde720c034ffa80307c91f540ecd481b172ff95476691119a8f1"
+      "failedOn": "2026-12-13",
+      "digest": "47452cfb8906c3f4ab8bf2fd2eb7fe81e6b2ae76cfbc9c4bfc33e367c9466a5b"
     },
     {
       "id": "queue-deadline-shrinks-as-jobs-ahead-finish",
@@ -3715,8 +3715,8 @@
           "title": "[B8] keeps a waiting job’s deadline when the job ahead of it finishes early (CMS-17 section 5.7)"
         }
       ],
-      "failedOn": "2026-12-12",
-      "digest": ""
+      "failedOn": "2026-12-13",
+      "digest": "8b7240afb78592e94ec909614429a76c0f2f6d165fc87405c43adc89b11dd62b"
     },
     {
       "id": "child-result-of-another-job",
