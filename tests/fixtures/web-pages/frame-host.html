@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>frame-host</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 12px 16px;
+        font:
+          14px/1.4 system-ui,
+          sans-serif;
+        background: #eef0f4;
+        color: #111;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0 0 8px;
+      }
+      fieldset {
+        border: 1px solid #99a;
+        margin: 0 0 8px;
+        padding: 6px 10px;
+      }
+      legend {
+        font-weight: bold;
+      }
+      label.tok {
+        display: inline-block;
+        margin-right: 12px;
+        white-space: nowrap;
+      }
+      input[type='text'],
+      select {
+        font: inherit;
+        padding: 3px;
+      }
+      #url {
+        width: 38em;
+      }
+      #allow {
+        width: 24em;
+      }
+      button {
+        font: inherit;
+        padding: 4px 12px;
+        margin-right: 6px;
+      }
+      .warn {
+        background: #ffe9a8;
+        padding: 4px 8px;
+        margin: 6px 0;
+        display: none;
+      }
+      .info {
+        font-family: monospace;
+        font-size: 13px;
+        margin: 4px 0;
+      }
+      #view {
+        border: 2px solid #333;
+        background: #fff;
+        overflow: hidden;
+        margin-top: 8px;
+      }
+      #stage {
+        transform-origin: 0 0;
+      }
+      iframe {
+        border: 0;
+        display: block;
+        background: #fff;
+      }
+      #log {
+        font-family: monospace;
+        font-size: 12px;
+        max-height: 8em;
+        overflow: auto;
+        background: #fff;
+        border: 1px solid #99a;
+        padding: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>frame-host: sandboxed iframe harness</h1>
+    <fieldset>
+      <legend>Page</legend>
+      <label>URL <input id="url" type="text" list="pages" /></label>
+      <datalist id="pages"></datalist>
+      <label>Width (CSS px) <input id="width" type="text" size="5" value="1920" /></label>
+      <label>Height <input id="height" type="text" size="5" value="1080" /></label>
+      <div id="origins" class="info"></div>
+      <div id="same" class="warn">
+        The harness and the framed page share an origin. allow-same-origin together with
+        allow-scripts then lets the page remove its own sandbox. Open the harness on localhost and
+        the page on 127.0.0.1, or use the other port.
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Sandbox</legend>
+      <label class="tok"
+        ><input id="use-sandbox" type="checkbox" checked /> sandbox attribute present</label
+      >
+      <span id="tokens"></span>
+    </fieldset>
+    <fieldset>
+      <legend>Other attributes</legend>
+      <label
+        >allow <input id="allow" type="text" placeholder="e.g. autoplay; fullscreen; camera"
+      /></label>
+      <label
+        >referrerpolicy
+        <select id="referrer">
+          <option value="">(not set)</option>
+          <option>no-referrer</option>
+          <option>no-referrer-when-downgrade</option>
+          <option>origin</option>
+          <option>origin-when-cross-origin</option>
+          <option>same-origin</option>
+          <option>strict-origin</option>
+          <option>strict-origin-when-cross-origin</option>
+          <option>unsafe-url</option>
+        </select>
+      </label>
+    </fieldset>
+    <p>
+      <button id="preset-a" type="button">Preset A: scripts + own origin</button>
+      <button id="preset-b" type="button">Preset B: scripts only</button>
+      <button id="load" type="button">Load</button>
+      <button id="blank" type="button">Blank</button>
+    </p>
+    <div id="tag" class="info"></div>
+    <div id="timing" class="info">load event: not loaded yet</div>
+    <div id="view"><div id="stage"></div></div>
+    <p>Messages and events</p>
+    <div id="log"></div>
+    <script id="config" type="application/json">
+      { "port": 0, "port2": 0 }
+    </script>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const CONFIG = JSON.parse($('config').textContent);
+      const PAGES = [
+        'menu',
+        'dashboard',
+        'storage',
+        'responsive',
+        'refuse-xfo',
+        'refuse-csp',
+        'login-wall',
+        'slow?ms=20000',
+        'hang',
+        'error-404',
+        'error-500',
+        'heavy?mb=300&cpu=1',
+        'sound',
+        'tall',
+        'hostile',
+        'hostile?probe=192.168.1.1,10.0.0.1',
+        'index',
+      ];
+      const TOKENS = [
+        'allow-downloads',
+        'allow-forms',
+        'allow-modals',
+        'allow-orientation-lock',
+        'allow-pointer-lock',
+        'allow-popups',
+        'allow-popups-to-escape-sandbox',
+        'allow-presentation',
+        'allow-same-origin',
+        'allow-scripts',
+        'allow-storage-access-by-user-activation',
+        'allow-top-navigation',
+        'allow-top-navigation-by-user-activation',
+        'allow-top-navigation-to-custom-protocols',
+      ];
+      const params = new URLSearchParams(location.search);
+
+      // The page defaults to the other port, on the other host name where there is one.
+      const otherOrigin = () => {
+        const here = location.port || '80';
+        const there = String(
+          here === String(CONFIG.port) && CONFIG.port2 > 0 ? CONFIG.port2 : CONFIG.port,
+        );
+        const host =
+          location.hostname === 'localhost'
+            ? '127.0.0.1'
+            : location.hostname === '127.0.0.1'
+              ? 'localhost'
+              : location.hostname;
+        return location.protocol + '//' + host + ':' + there;
+      };
+      const base = otherOrigin();
+      $('url').value = params.get('url') || base + '/menu';
+      for (const p of PAGES) $('pages').appendChild(new Option(base + '/' + p));
+
+      for (const token of TOKENS) {
+        const label = document.createElement('label');
+        label.className = 'tok';
+        label.innerHTML = '<input type="checkbox" /> ' + token;
+        label.firstChild.value = token;
+        $('tokens').appendChild(label);
+      }
+      const boxes = () => [...$('tokens').querySelectorAll('input')];
+      const setPreset = (list) => {
+        $('use-sandbox').checked = true;
+        for (const box of boxes()) box.checked = list.includes(box.value);
+      };
+      const presetA = ['allow-scripts', 'allow-same-origin'];
+      const presetB = ['allow-scripts'];
+      const startPreset = params.get('preset');
+      if (startPreset === 'A') setPreset(presetA);
+      else if (startPreset === 'B') setPreset(presetB);
+      else setPreset(presetB);
+
+      const tagText = () => {
+        const tokens = boxes()
+          .filter((b) => b.checked)
+          .map((b) => b.value)
+          .join(' ');
+        const attrs = [];
+        if ($('use-sandbox').checked) attrs.push('sandbox="' + tokens + '"');
+        if ($('allow').value) attrs.push('allow="' + $('allow').value + '"');
+        if ($('referrer').value) attrs.push('referrerpolicy="' + $('referrer').value + '"');
+        attrs.push('src="' + $('url').value + '"');
+        return '<iframe ' + attrs.join(' ') + '>';
+      };
+      const originOf = (u) => {
+        try {
+          return new URL(u, location.href).origin;
+        } catch {
+          return 'invalid URL';
+        }
+      };
+      const refresh = () => {
+        $('tag').textContent = tagText();
+        const same = originOf($('url').value) === location.origin;
+        $('origins').textContent =
+          'harness origin ' +
+          location.origin +
+          ' | framed origin ' +
+          originOf($('url').value) +
+          ' | ' +
+          (same ? 'SAME origin' : 'cross-origin');
+        $('same').style.display =
+          same &&
+          $('use-sandbox').checked &&
+          boxes().some((b) => b.checked && b.value === 'allow-same-origin')
+            ? 'block'
+            : 'none';
+      };
+      for (const el of document.querySelectorAll('input, select'))
+        el.addEventListener('input', refresh);
+
+      const log = (text) => {
+        const line = document.createElement('div');
+        line.textContent = new Date().toLocaleTimeString() + ' ' + text;
+        $('log').prepend(line);
+      };
+
+      // The frame is drawn at the chosen width and height, then scaled to fit the space available.
+      const fit = () => {
+        const width = Number($('width').value) || 1920;
+        const height = Number($('height').value) || 1080;
+        const scale = Math.min(1, ($('view').parentElement.clientWidth - 40) / width);
+        const stage = $('stage');
+        stage.style.width = width + 'px';
+        stage.style.height = height + 'px';
+        stage.style.transform = 'scale(' + scale + ')';
+        $('view').style.width = Math.round(width * scale) + 'px';
+        $('view').style.height = Math.round(height * scale) + 'px';
+        const frame = stage.querySelector('iframe');
+        if (frame) {
+          frame.style.width = width + 'px';
+          frame.style.height = height + 'px';
+        }
+        return scale;
+      };
+      window.addEventListener('resize', fit);
+      $('width').addEventListener('change', fit);
+      $('height').addEventListener('change', fit);
+
+      let loads = 0;
+      function load() {
+        refresh();
+        const stage = $('stage');
+        stage.textContent = '';
+        const frame = document.createElement('iframe');
+        if ($('use-sandbox').checked) {
+          frame.setAttribute(
+            'sandbox',
+            boxes()
+              .filter((b) => b.checked)
+              .map((b) => b.value)
+              .join(' '),
+          );
+        }
+        if ($('allow').value) frame.setAttribute('allow', $('allow').value);
+        if ($('referrer').value) frame.setAttribute('referrerpolicy', $('referrer').value);
+        const started = performance.now();
+        const myLoad = ++loads;
+        $('timing').textContent = 'load event: waiting...';
+        const waitTimer = setInterval(() => {
+          $('timing').textContent =
+            'load event: waiting ' + Math.round(performance.now() - started) + ' ms...';
+        }, 500);
+        frame.addEventListener('load', () => {
+          clearInterval(waitTimer);
+          const ms = Math.round(performance.now() - started);
+          $('timing').textContent =
+            'load event #' +
+            myLoad +
+            ' fired after ' +
+            ms +
+            ' ms (a load event also fires for error pages and for pages the browser refused to frame)';
+          log('load event after ' + ms + ' ms');
+        });
+        frame.style.width = '100%';
+        frame.src = $('url').value;
+        stage.appendChild(frame);
+        fit();
+        log('loading ' + $('url').value);
+      }
+      window.addEventListener('message', (event) => {
+        log('message from ' + event.origin + ': ' + JSON.stringify(event.data).slice(0, 200));
+      });
+
+      $('load').addEventListener('click', load);
+      $('blank').addEventListener('click', () => {
+        $('stage').textContent = '';
+        $('timing').textContent = 'load event: not loaded yet';
+      });
+      $('preset-a').addEventListener('click', () => {
+        setPreset(presetA);
+        load();
+      });
+      $('preset-b').addEventListener('click', () => {
+        setPreset(presetB);
+        load();
+      });
+      refresh();
+      fit();
+      if (params.get('autoload') === '1') load();
+    </script>
+  </body>
+</html>

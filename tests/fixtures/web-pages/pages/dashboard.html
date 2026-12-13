@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>dashboard</title>
+    <style>
+      @font-face {
+        font-family: 'Blocks';
+        src: url('/static/blocks.ttf') format('truetype');
+        font-display: block;
+      }
+      body {
+        margin: 0;
+        padding: 3vh 4vw;
+        background: #0b0f14;
+        color: #e6edf3;
+        font: 2.6vh/1.4 sans-serif;
+      }
+      h1 {
+        font-family: 'Blocks', sans-serif;
+        font-size: 7vh;
+        margin: 0;
+      }
+      .name {
+        font-size: 2.2vh;
+        color: #8aa0b4;
+      }
+      #clock {
+        font: bold 9vh monospace;
+        color: #4fd1c5;
+      }
+      .row {
+        display: flex;
+        gap: 3vw;
+        align-items: flex-start;
+      }
+      canvas {
+        width: 55vw;
+        max-width: 100%;
+        height: 30vh;
+        border: 1px solid #2a3442;
+      }
+      table {
+        border-collapse: collapse;
+        margin-top: 1vh;
+      }
+      td {
+        padding: 0.8vh 1.5vw;
+        border: 1px solid #2a3442;
+      }
+      td[data-state] {
+        font-weight: bold;
+      }
+      td[data-state='ok'] {
+        background: #1f6f43;
+      }
+      td[data-state='fail'] {
+        background: #9b2c2c;
+      }
+      td[data-state='wait'] {
+        background: #6b5b12;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="name">page: dashboard</div>
+    <h1>Operations dashboard</h1>
+    <div class="row">
+      <div>
+        <div id="clock">--:--:--</div>
+        <canvas id="chart" width="1100" height="320"></canvas>
+        <div id="latest">latest value: waiting</div>
+      </div>
+      <table>
+        <tr>
+          <td>module (own origin)</td>
+          <td id="st-module" data-state="wait">WAITING: module has not run</td>
+        </tr>
+        <tr>
+          <td>web font (own origin)</td>
+          <td id="st-font" data-state="wait">WAITING</td>
+        </tr>
+        <tr>
+          <td>fetch /api/data</td>
+          <td id="st-fetch" data-state="wait">WAITING</td>
+        </tr>
+      </table>
+    </div>
+    <p>
+      The heading is drawn as blocks when the web font loaded. The clock and chart need the module.
+    </p>
+    <script
+      type="module"
+      src="/static/dashboard.js"
+      onerror="window.dashboardModule = 'error'"
+    ></script>
+    <script>
+      const setState = (id, state, text) => {
+        const cell = document.getElementById(id);
+        cell.dataset.state = state;
+        cell.textContent = text;
+      };
+      window.dashboardData = [];
+      const result = {
+        page: 'dashboard',
+        module: 'waiting',
+        font: 'waiting',
+        fetch: 'waiting',
+        inFrame: window !== window.top,
+      };
+      const report = () =>
+        fetch('/report', { method: 'POST', mode: 'no-cors', body: JSON.stringify(result) }).catch(
+          () => {},
+        );
+
+      document.fonts.load("20px 'Blocks'").then(
+        (faces) => {
+          result.font = faces.length > 0 ? 'ok' : 'failed';
+          if (faces.length > 0) setState('st-font', 'ok', 'OK: font loaded');
+          else setState('st-font', 'fail', 'FAILED: font did not load');
+        },
+        (error) => {
+          result.font = 'failed: ' + error.name;
+          setState('st-font', 'fail', 'FAILED: ' + error.name);
+        },
+      );
+
+      const poll = () =>
+        fetch('/api/data', { cache: 'no-store' })
+          .then((response) => response.json())
+          .then((data) => {
+            result.fetch = 'ok';
+            setState('st-fetch', 'ok', 'OK: seq ' + data.seq + ', value ' + data.value);
+            document.getElementById('latest').textContent =
+              'latest value: ' + data.value + ' at ' + data.time;
+            window.dashboardData.push(data.value);
+            window.dispatchEvent(new CustomEvent('dashboard:data', { detail: data }));
+          })
+          .catch((error) => {
+            result.fetch = 'failed: ' + error.name;
+            setState('st-fetch', 'fail', 'FAILED: ' + error.name + ' (cross-origin without CORS?)');
+          });
+      poll();
+      setInterval(poll, 3000);
+
+      setTimeout(() => {
+        result.module = window.dashboardModule === 'ok' ? 'ok' : 'failed';
+        if (result.module === 'failed') setState('st-module', 'fail', 'FAILED: module did not run');
+        report();
+      }, 2500);
+    </script>
+  </body>
+</html>

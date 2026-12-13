@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>storage</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 4vh 5vw;
+        font: 2.8vh/1.4 sans-serif;
+        background: #f6f1e7;
+        color: #2b2112;
+      }
+      h1 {
+        font-size: 6vh;
+        margin: 0 0 2vh;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      td,
+      th {
+        border: 1px solid #8a7a58;
+        padding: 1vh 1.5vw;
+        text-align: left;
+      }
+      .ok {
+        background: #bfe5c8;
+      }
+      .no {
+        background: #f2b9b9;
+      }
+      #banner {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding: 4vh 5vw;
+        background: #20202a;
+        color: #fff;
+        display: none;
+        font-size: 3.2vh;
+      }
+      #banner button {
+        font: inherit;
+        padding: 1vh 3vh;
+        margin-left: 3vw;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>page: storage</h1>
+    <p id="visits">Visit counter: working...</p>
+    <table>
+      <tr>
+        <th>storage</th>
+        <th>works</th>
+        <th>detail</th>
+      </tr>
+      <tr>
+        <td>cookie</td>
+        <td id="r-cookie">...</td>
+        <td id="d-cookie"></td>
+      </tr>
+      <tr>
+        <td>localStorage</td>
+        <td id="r-local">...</td>
+        <td id="d-local"></td>
+      </tr>
+      <tr>
+        <td>sessionStorage</td>
+        <td id="r-session">...</td>
+        <td id="d-session"></td>
+      </tr>
+      <tr>
+        <td>IndexedDB</td>
+        <td id="r-idb">...</td>
+        <td id="d-idb"></td>
+      </tr>
+    </table>
+    <p id="banner-state">Cookie banner: checking</p>
+    <p>
+      Reload the page: the counters rise where storage persists, and the banner returns when it does
+      not.
+    </p>
+    <div id="banner" role="dialog">
+      This site uses storage (synthetic notice). <button id="accept" type="button">Accept</button>
+    </div>
+    <script>
+      const KEY = 'fixture-storage-visits';
+      const CONSENT = 'fixture-storage-consent';
+      const result = { page: 'storage', inFrame: window !== window.top };
+      const show = (name, ok, detail) => {
+        result[name] = ok ? 'works' : 'blocked';
+        const cell = document.getElementById('r-' + name);
+        cell.textContent = ok ? 'YES' : 'NO';
+        cell.className = ok ? 'ok' : 'no';
+        document.getElementById('d-' + name).textContent = detail;
+      };
+
+      // Each store reads and writes a string; a store that throws or does not keep the value does not work.
+      const cookie = {
+        get: (k) =>
+          (document.cookie.match(new RegExp('(?:^|; )' + k + '=([^;]*)')) || [])[1] ?? null,
+        set: (k, v) => {
+          document.cookie = k + '=' + v + '; path=/; max-age=86400; SameSite=Lax';
+        },
+      };
+      const web = (kind) => ({
+        get: (k) => window[kind].getItem(k),
+        set: (k, v) => window[kind].setItem(k, v),
+      });
+      const stores = { cookie, local: web('localStorage'), session: web('sessionStorage') };
+      const names = { cookie: 'cookie', local: 'localStorage', session: 'sessionStorage' };
+
+      const working = [];
+      for (const [name, store] of Object.entries(stores)) {
+        try {
+          store.set('fixture-probe', '1');
+          const ok = store.get('fixture-probe') === '1';
+          show(name, ok, ok ? 'wrote and read back a value' : 'wrote but did not read back');
+          if (ok) working.push(name);
+        } catch (error) {
+          show(name, false, error.name + ': ' + error.message);
+        }
+      }
+
+      // Visit counter: kept in the first working persistent store (cookie, localStorage), else in memory.
+      const persistent = working.filter((n) => n !== 'session');
+      const counterStore = persistent.length > 0 ? stores[persistent[0]] : null;
+      const visits = (counterStore ? Number(counterStore.get(KEY) || 0) : 0) + 1;
+      if (counterStore) counterStore.set(KEY, String(visits));
+      document.getElementById('visits').textContent =
+        'Visit counter: ' +
+        visits +
+        (counterStore
+          ? ' (kept in ' + names[persistent[0]] + ')'
+          : ' (nothing persistent works: always 1)');
+      result.visits = visits;
+      if (working.includes('session')) {
+        const n = Number(stores.session.get(KEY) || 0) + 1;
+        stores.session.set(KEY, String(n));
+        document.getElementById('d-session').textContent += ' | tab visits: ' + n;
+      }
+
+      // IndexedDB: open, write, read back.
+      const finishIdb = (ok, detail) => {
+        show('idb', ok, detail);
+        report();
+      };
+      try {
+        const open = indexedDB.open('fixture-storage', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('kv');
+        open.onerror = () => finishIdb(false, 'open failed: ' + (open.error && open.error.name));
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('kv', 'readwrite');
+          tx.objectStore('kv').put('1', 'probe');
+          const get = tx.objectStore('kv').get('probe');
+          tx.oncomplete = () => {
+            db.close();
+            finishIdb(
+              get.result === '1',
+              get.result === '1' ? 'wrote and read back a value' : 'no value read back',
+            );
+          };
+          tx.onerror = () => finishIdb(false, 'transaction failed');
+        };
+      } catch (error) {
+        finishIdb(false, error.name + ': ' + error.message);
+      }
+
+      // Consent banner: gone only after a click, back when the stored flag is lost.
+      let acceptedInMemory = false;
+      const banner = document.getElementById('banner');
+      const hasFlag = () => working.every((name) => stores[name].get(CONSENT) === '1');
+      const refreshBanner = () => {
+        const accepted = working.length > 0 ? hasFlag() : acceptedInMemory;
+        banner.style.display = accepted ? 'none' : 'block';
+        document.getElementById('banner-state').textContent =
+          'Cookie banner: ' +
+          (accepted
+            ? 'hidden (consent remembered' + (working.length ? '' : ' in memory only') + ')'
+            : 'SHOWN (no consent stored)');
+        result.banner = accepted ? 'hidden' : 'shown';
+      };
+      document.getElementById('accept').addEventListener('click', () => {
+        acceptedInMemory = true;
+        for (const name of working) stores[name].set(CONSENT, '1');
+        refreshBanner();
+        report();
+      });
+      refreshBanner();
+      setInterval(refreshBanner, 1500);
+
+      function report() {
+        fetch('/report', { method: 'POST', mode: 'no-cors', body: JSON.stringify(result) }).catch(
+          () => {},
+        );
+      }
+    </script>
+  </body>
+</html>

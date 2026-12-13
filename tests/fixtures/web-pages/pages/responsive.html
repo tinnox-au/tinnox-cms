@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>responsive</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      :root {
+        --layout: 'phone';
+        --bg: #7a2e2e;
+      }
+      @media (min-width: 600px) {
+        :root {
+          --layout: 'tablet';
+          --bg: #7a5a2e;
+        }
+      }
+      @media (min-width: 1024px) {
+        :root {
+          --layout: 'desktop';
+          --bg: #2e6a4a;
+        }
+      }
+      @media (min-width: 1920px) {
+        :root {
+          --layout: 'wide';
+          --bg: #2e4a7a;
+        }
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: #fff;
+        font: 18px/1.4 sans-serif;
+        min-height: 100vh;
+      }
+      #ruler {
+        position: relative;
+        height: 56px;
+        overflow: hidden;
+        background: #111;
+        border-bottom: 2px solid #fff;
+        background-image:
+          repeating-linear-gradient(90deg, #fff 0 1px, transparent 1px 100px),
+          repeating-linear-gradient(90deg, #888 0 1px, transparent 1px 50px);
+        background-size:
+          100px 56px,
+          50px 28px;
+        background-repeat: repeat-x;
+        background-position: 0 100%;
+      }
+      #ruler span {
+        position: absolute;
+        top: 2px;
+        font: 12px monospace;
+        color: #ff0;
+        transform: translateX(3px);
+      }
+      main {
+        padding: 24px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 40px;
+      }
+      .layout::after {
+        content: var(--layout);
+        font: bold 72px sans-serif;
+        text-transform: uppercase;
+        display: block;
+      }
+      .grid {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: 1fr;
+        margin-top: 16px;
+      }
+      @media (min-width: 600px) {
+        .grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (min-width: 1024px) {
+        .grid {
+          grid-template-columns: repeat(4, 1fr);
+        }
+      }
+      @media (min-width: 1920px) {
+        .grid {
+          grid-template-columns: repeat(6, 1fr);
+        }
+      }
+      .grid div {
+        background: rgba(255, 255, 255, 0.18);
+        padding: 16px;
+        border: 1px solid #fff;
+      }
+      table td {
+        padding: 2px 16px 2px 0;
+        font-size: 24px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="ruler"></div>
+    <main>
+      <h1>page: responsive</h1>
+      <div class="layout">CSS chose layout:</div>
+      <table>
+        <tr>
+          <td>innerWidth x innerHeight</td>
+          <td id="size">needs script</td>
+        </tr>
+        <tr>
+          <td>devicePixelRatio</td>
+          <td id="dpr">needs script</td>
+        </tr>
+        <tr>
+          <td>screen</td>
+          <td id="screen">needs script</td>
+        </tr>
+        <tr>
+          <td>breakpoint seen by script</td>
+          <td id="bp">needs script</td>
+        </tr>
+      </table>
+      <p>
+        Breakpoints: phone under 600, tablet 600 to 1023, desktop 1024 to 1919, wide 1920 and up
+        (CSS pixels). The ruler marks every 100 px.
+      </p>
+      <div class="grid">
+        <div>cell 1</div>
+        <div>cell 2</div>
+        <div>cell 3</div>
+        <div>cell 4</div>
+        <div>cell 5</div>
+        <div>cell 6</div>
+      </div>
+    </main>
+    <script>
+      const ruler = document.getElementById('ruler');
+      for (let x = 0; x < 4000; x += 100) {
+        const label = document.createElement('span');
+        label.style.left = x + 'px';
+        label.textContent = x;
+        ruler.appendChild(label);
+      }
+      const breakpoint = (w) =>
+        w >= 1920 ? 'wide' : w >= 1024 ? 'desktop' : w >= 600 ? 'tablet' : 'phone';
+      let timer = null;
+      const update = () => {
+        const w = window.innerWidth;
+        document.getElementById('size').textContent = w + ' x ' + window.innerHeight;
+        document.getElementById('dpr').textContent = window.devicePixelRatio;
+        document.getElementById('screen').textContent = screen.width + ' x ' + screen.height;
+        document.getElementById('bp').textContent = breakpoint(w);
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          const body = {
+            page: 'responsive',
+            innerWidth: w,
+            innerHeight: window.innerHeight,
+            dpr: window.devicePixelRatio,
+            breakpoint: breakpoint(w),
+            cssLayout: getComputedStyle(document.documentElement)
+              .getPropertyValue('--layout')
+              .trim()
+              .replace(/'/g, ''),
+          };
+          fetch('/report', { method: 'POST', mode: 'no-cors', body: JSON.stringify(body) }).catch(
+            () => {},
+          );
+        }, 800);
+      };
+      window.addEventListener('resize', update);
+      update();
+    </script>
+  </body>
+</html>

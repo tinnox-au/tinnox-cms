@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>heavy</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 4vh 5vw;
+        font: 3vh/1.4 sans-serif;
+        background: #2b1d1d;
+        color: #ffeaea;
+      }
+      h1 {
+        font-size: 6vh;
+        margin: 0 0 2vh;
+      }
+      #bar {
+        width: 80vw;
+        height: 5vh;
+        border: 2px solid #fff;
+      }
+      #fill {
+        height: 100%;
+        width: 0;
+        background: #e0603a;
+      }
+      table {
+        border-collapse: collapse;
+        margin-top: 2vh;
+      }
+      td {
+        border: 1px solid #8a5a5a;
+        padding: 0.8vh 1.5vw;
+      }
+      .big {
+        font: bold 6vh monospace;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>page: heavy</h1>
+    <p>
+      <code>/heavy?mb=300&amp;cpu=1</code>: allocates mb megabytes in 10 MB steps. cpu=1 keeps the
+      main thread about 90 percent busy; cpu=2 freezes it for good once the allocation ends.
+    </p>
+    <div id="bar"><div id="fill"></div></div>
+    <div class="big" id="progress">allocated 0 MB</div>
+    <table>
+      <tr>
+        <td>target</td>
+        <td id="target"></td>
+      </tr>
+      <tr>
+        <td>cpu mode</td>
+        <td id="cpu"></td>
+      </tr>
+      <tr>
+        <td>state</td>
+        <td id="state">running</td>
+      </tr>
+      <tr>
+        <td>main thread ticks (stops if frozen)</td>
+        <td id="ticks">0</td>
+      </tr>
+      <tr>
+        <td>JS heap (performance.memory)</td>
+        <td id="heap">not available</td>
+      </tr>
+      <tr>
+        <td>navigator.deviceMemory (GB, capped)</td>
+        <td id="devmem">not available</td>
+      </tr>
+    </table>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const targetMb = Math.min(Math.max(Number(params.get('mb') || 300) || 300, 1), 16384);
+      const cpu = Number(params.get('cpu') || 0);
+      const STEP_MB = 10;
+      const chunks = [];
+      let allocated = 0;
+      const el = (id) => document.getElementById(id);
+      el('target').textContent = targetMb + ' MB';
+      el('cpu').textContent =
+        cpu === 2
+          ? '2 (freeze after allocation)'
+          : cpu === 1
+            ? '1 (about 90 percent busy)'
+            : '0 (off)';
+      if (navigator.deviceMemory) el('devmem').textContent = navigator.deviceMemory;
+
+      const report = (state) =>
+        fetch('/report', {
+          method: 'POST',
+          mode: 'no-cors',
+          keepalive: true,
+          body: JSON.stringify({ page: 'heavy', targetMb, cpu, allocatedMb: allocated, state }),
+        }).catch(() => {});
+
+      let ticks = 0;
+      setInterval(() => {
+        ticks += 1;
+        el('ticks').textContent = ticks;
+        if (performance.memory)
+          el('heap').textContent =
+            Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB used';
+      }, 250);
+
+      if (cpu === 1) {
+        // Busy for 90 ms of every 100 ms.
+        setInterval(() => {
+          const end = performance.now() + 90;
+          while (performance.now() < end) Math.sqrt(Math.random());
+        }, 100);
+      }
+
+      function step() {
+        try {
+          const buffer = new Uint8Array(STEP_MB * 1048576);
+          // Touch every page with data that does not compress, so the memory is really used.
+          for (let i = 0; i < buffer.length; i += 4096) buffer[i] = (i * 31) & 255;
+          chunks.push(buffer);
+          allocated += STEP_MB;
+        } catch (error) {
+          el('state').textContent = 'STOPPED by ' + error.name + ' at ' + allocated + ' MB';
+          report('error ' + error.name);
+          return;
+        }
+        el('progress').textContent = 'allocated ' + allocated + ' MB';
+        el('fill').style.width = Math.min(100, (allocated / targetMb) * 100) + '%';
+        if (allocated % 50 === 0) report('allocating');
+        if (allocated < targetMb) {
+          setTimeout(step, 100);
+          return;
+        }
+        el('state').textContent = 'DONE: holding ' + allocated + ' MB';
+        report('done');
+        if (cpu === 2) {
+          el('state').textContent = 'FROZEN: spinning the main thread after ' + allocated + ' MB';
+          setTimeout(() => {
+            for (;;) Math.sqrt(Math.random());
+          }, 500);
+        }
+      }
+      report('start');
+      step();
+    </script>
+  </body>
+</html>
