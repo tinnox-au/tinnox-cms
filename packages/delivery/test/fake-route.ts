@@ -37,6 +37,7 @@ export function createFakeStillImageRoute(): DeliveryRoute<FakePrepared> & {
     maxVideoHeightPx: 1,
     maxAssetBytes: 1_000_000,
     maxItems: 3,
+    webPages: false,
   });
   const prepared: Manifest[] = [];
   return {

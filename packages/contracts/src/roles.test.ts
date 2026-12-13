@@ -79,6 +79,7 @@ describe('SessionResponseSchema', () => {
     csrfToken: 'c'.repeat(32),
     expiresAt: NOW,
     limits: DEFAULT_LIMITS,
+    features: { webPages: false },
   });
 
   it('accepts the new user', () => {

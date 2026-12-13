@@ -688,6 +688,46 @@
       "acceptedBy": "Michael, 6 December 2026 (\"take all five\", review of pull request 102, question 4); review by 6 March 2027",
       "source": "apps/api/src/alerts.ts:311",
       "removedBy": "Page the query at thousands of assigned screens in one organisation."
+    },
+    {
+      "id": "SH-71",
+      "path": "packages/contracts/src/web-page.ts",
+      "hash": "2976fb97c0c6",
+      "what": "A stored or published web page address is read back (StoredWebAddressSchema: the DTO, the manifest's web item, the supervisor's prepare body) without the rule that refuses TINNOX's own domains, and with the whole reserved .test domain lifted, for every reader in every environment, not only where the end-to-end stack runs.",
+      "why": "The portal, the player and the supervisor have no setting for TINNOX's registrable domains, and the end-to-end stack's addresses must read back; the API judges every address it writes under the full rules, lifting .test only under a setting production refuses, so this is a gap in the second line only. An address on TINNOX's own domains is still refused framing by every response of the player's origin (section 3.1); a .test name does not resolve on the public internet.",
+      "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:366",
+      "removedBy": "Give the player and the supervisor TINNOX's registrable domain (from the API origin they are built for) and read back under the full rules, with the .test lift only in a test build; step 4's supervisor judges prepare under its own rules without the lift unless its build is a test build (CMS-18 step 4)."
+    },
+    {
+      "id": "SH-72",
+      "path": "apps/player-web/src/ui/presenter.ts",
+      "hash": "24aba21c6ae9",
+      "what": "The player shows no web item: a web item of manifest version 6 fails as playback_error and the player goes on, without the fallback image.",
+      "why": "The player built from this code refuses manifest version 6 as unsupported (PLAYER_MANIFEST_VERSION), so the branch is not reached; no server writes version 6 before build step 6, and the frame and the window come in build step 4. The message never names the address.",
+      "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:375",
+      "removedBy": "CMS-18 build step 4: the frame and the window, the fallback image and the mode choice."
+    },
+    {
+      "id": "SH-73",
+      "path": "apps/api/src/routes/auth.ts",
+      "hash": "5635867d931d",
+      "what": "The session answer says web pages are off for every organisation.",
+      "why": "Nothing can switch web pages on before build step 3 adds WEB_PAGES_ENABLED and the organisation's flag, so false is the true answer until then.",
+      "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:369",
+      "removedBy": "CMS-18 build step 3: read the environment's switch and the organisation's flag."
+    },
+    {
+      "id": "SH-74",
+      "path": "packages/contracts/src/manifest.ts",
+      "hash": "526ac8087f05",
+      "what": "The player refuses manifest version 6 (web items) as unsupported, and its stored records, the device's state.json included, accept manifest versions 1 to 5 only.",
+      "why": "A record that may hold version 6 is a new stored format, which the stored-state level allows only over two releases (docs/linux-player-update-design.md section 7.3); no server writes version 6 before build step 6, so no screen loses content meanwhile.",
+      "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:371",
+      "removedBy": "CMS-18 build step 4: add the new stored-state level to STATE_READS in one release and write it in the next, then store and read version 6."
     }
   ],
   "exclusions": [

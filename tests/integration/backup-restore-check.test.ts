@@ -21,7 +21,14 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isMediaItem, ManifestSchema, type AppContent, type Manifest } from '@tinnox/contracts';
+import {
+  isMediaItem,
+  isWebItem,
+  manifestItemFiles,
+  ManifestSchema,
+  type AppContent,
+  type Manifest,
+} from '@tinnox/contracts';
 import { resetTestDatabase, runMigrations } from '@tinnox/db/migrate';
 import {
   buildManifest,
@@ -257,6 +264,9 @@ async function publish(
   const publicationId = randomUUID();
   await c.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
   for (const [position, item] of items.entries()) {
+    // No playlist row for a web item: an app row of type web needs build step 2 (CMS-18). The
+    // check reads the publication's manifest, which names the web page by id only.
+    if (item.kind === 'web') continue;
     const media = item.kind !== 'app';
     await c.query(
       'INSERT INTO playlist_item (org_id, playlist_id, position, media_id, app_id, duration_ms, fit) VALUES ($1, $2, $3, $4, $5, $6, $7)',
@@ -302,7 +312,7 @@ async function publish(
     ],
   );
   for (const [position, item] of items.entries()) {
-    if (item.kind === 'app') continue;
+    if (item.kind === 'app' || item.kind === 'web') continue;
     await c.query(
       'INSERT INTO publication_asset (publication_id, position, org_id, media_id) VALUES ($1, $2, $3, $4)',
       [publicationId, position, org.orgId, item.assetId],
@@ -525,6 +535,12 @@ describe('[B13] backup and restore check: valid databases pass', () => {
 /** A draft that buildManifest writes in one manifest schemaVersion, holding one ready image. */
 interface ManifestCase {
   readonly what: string;
+  /**
+   * Set while the database's `publication_manifest_shape` check still refuses the version: the
+   * case then proves that refusal, and fails as soon as a migration lifts it, so that migration
+   * switches the full case on by removing this field.
+   */
+  readonly refusedByDatabase?: string;
   draft(
     c: pg.Client,
     org: Org,
@@ -546,7 +562,8 @@ const clock = (c: pg.Client, org: Org): Promise<ResolvedItem> =>
 /**
  * One case per manifest schemaVersion of the contracts (CU-01). The image sits after an app and,
  * in versions 4 and 5, in the second playlist or zone, so the script must read the whole flat
- * list of `assets` and tell apps from media there.
+ * list of `assets` and tell apps from media there. In version 6 it is also a web item's fallback,
+ * which the script must check as a file of its own.
  */
 const MANIFEST_CASES: Readonly<Record<number, ManifestCase>> = {
   1: {
@@ -588,6 +605,36 @@ const MANIFEST_CASES: Readonly<Record<number, ManifestCase>> = {
       },
     }),
   },
+  6: {
+    what: 'a web page whose fallback is the image, before the image itself',
+    refusedByDatabase:
+      'publication_manifest_shape (migration 0011) allows schemaVersion 1 to 5; CMS-18 build step 2 widens it to 6',
+    draft: async (c, org, image) => ({
+      items: [
+        await clock(c, org),
+        {
+          kind: 'web',
+          appId: randomUUID(),
+          url: 'https://dashboard.example.com/board',
+          pageWidthPx: 1920,
+          durationMs: 60_000,
+          fallback: {
+            assetId: image.assetId,
+            mediaType: 'image/jpeg',
+            bytes: image.bytes,
+            sha256: image.sha256,
+            fit: 'contain',
+            width: image.width,
+            height: image.height,
+          },
+          availableFrom: null,
+          availableUntil: null,
+        },
+        image,
+      ],
+      shape: {},
+    }),
+  },
 };
 
 const HERE = 'MANIFEST_CASES in tests/integration/backup-restore-check.test.ts';
@@ -624,13 +671,20 @@ async function publishedVersion(
   return manifest;
 }
 
-/** The manifest with a frozen hash that no stored file has, on every media item. */
+/** The manifest with a frozen hash that no stored file has, on every media item and fallback. */
 const wrongHashes = (manifest: Manifest): unknown => ({
   ...manifest,
-  assets: manifest.assets.map((item) =>
-    isMediaItem(item) ? { ...item, sha256: '0'.repeat(64) } : item,
-  ),
+  assets: manifest.assets.map((item) => {
+    if (isMediaItem(item)) return { ...item, sha256: '0'.repeat(64) };
+    if (isWebItem(item) && item.fallback !== null) {
+      return { ...item, fallback: { ...item.fallback, sha256: '0'.repeat(64) } };
+    }
+    return item;
+  }),
 });
+
+/** The files a manifest names (media items and fallback images), as the script counts them. */
+const filesOf = (manifest: Manifest): number => manifest.assets.flatMap(manifestItemFiles).length;
 
 describe('[B13] backup and restore check: every manifest schemaVersion of the contracts (CU-01)', () => {
   it('has a case for every manifest schemaVersion the contracts define, and for no other', () => {
@@ -652,12 +706,21 @@ describe('[B13] backup and restore check: every manifest schemaVersion of the co
 
   for (const version of CONTRACT_VERSIONS) {
     const what = Object.hasOwn(MANIFEST_CASES, version) ? `: ${caseOf(version).what}` : '';
+    const refused = Object.hasOwn(MANIFEST_CASES, version)
+      ? caseOf(version).refusedByDatabase
+      : undefined;
+    if (refused !== undefined) {
+      it(`cannot yet store a schemaVersion ${String(version)} manifest (${refused})`, async () => {
+        await expect(publishedVersion(version)).rejects.toThrow('publication_manifest_shape');
+      });
+      continue;
+    }
     it(
       `passes a consistent restore of a schemaVersion ${String(version)} manifest${what}`,
       async () => {
         const manifest = await publishedVersion(version);
-        const media = manifest.assets.filter(isMediaItem).length;
-        const apps = manifest.assets.length - media;
+        const media = filesOf(manifest);
+        const apps = manifest.assets.length - manifest.assets.filter(isMediaItem).length;
         const run = runCheck();
         expect(run.output).toContain(
           `publications: 1; media items: ${String(media)}; app items (no file): ${String(apps)}`,
@@ -675,13 +738,13 @@ describe('[B13] backup and restore check: every manifest schemaVersion of the co
       `fails when the bytes a schemaVersion ${String(version)} manifest froze are not the restored bytes`,
       async () => {
         // The media row and its file agree, so only the reading of this manifest can fail.
-        await publishedVersion(version, wrongHashes);
+        const files = filesOf(await publishedVersion(version, wrongHashes));
         const run = runCheck();
         expect(run.output).toContain(
           'media rows: checked 1; missing 0; hash mismatches 0; size mismatches 0',
         );
         expect(run.output).toContain(
-          'publication assets: checked 1; missing 0; hash mismatches 1; size mismatches 0',
+          `publication assets: checked ${String(files)}; missing 0; hash mismatches ${String(files)}; size mismatches 0`,
         );
         expect(run.output).toContain('RESULT: FAILED');
         expect(run.status, run.output).toBe(1);

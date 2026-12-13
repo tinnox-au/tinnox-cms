@@ -2,11 +2,23 @@ import { z } from 'zod';
 import { AppIdSchema, LocalDateTimeSchema, UtcTimestampSchema } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { appTextSchema, DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
+import { WEB_APP_TYPE } from './web-page.ts';
 
 /** Built-in apps. The type of an app is fixed for life. Twin of `app_type_known` (migration 0007). */
 export const APP_TYPES = ['clock', 'date', 'countdown', 'ticker', 'qr', 'text'] as const;
 export const AppTypeSchema = z.enum(APP_TYPES);
 export type AppType = z.infer<typeof AppTypeSchema>;
+
+/**
+ * Every type an app row may have: the built-in apps and the web page (CMS-18,
+ * `web-page.ts`). The twin of `app_type_known` once build step 2 widens it. A web page is an app
+ * row so that "where is this used", the playlist item of kind `app` and the play
+ * record's `app_id` work for it unchanged; it is not a built-in app, so it is not in
+ * `APP_TYPES`, which the Apps page and the manifest's `app` item read.
+ */
+export const LIBRARY_APP_TYPES = [...APP_TYPES, WEB_APP_TYPE] as const;
+export const LibraryAppTypeSchema = z.enum(LIBRARY_APP_TYPES);
+export type LibraryAppType = z.infer<typeof LibraryAppTypeSchema>;
 
 /** Longest operator text per app field, in characters. */
 export const APP_TEXT_LIMITS = {

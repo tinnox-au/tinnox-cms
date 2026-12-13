@@ -153,13 +153,15 @@ echo "thumbnails: checked $THUMBS; missing or empty $THUMBS_BAD"
 
 echo "== c. publication manifests against restored files"
 # The hash and size come from the immutable manifest JSON, not from the media row.
-# An item is a media file unless its kind is "app" (manifest v3, the same rule as isMediaItem
-# in packages/contracts): an app has no assetId and no stored object.
+# The files a manifest names, the same rule as manifestItemFiles in packages/contracts: an image
+# or video item's own (isMediaItem, a positive test: kind "image" or "video"), and a web item's
+# fallback image (manifest v6, CMS-18), which carries the same assetId, sha256 and bytes. An app
+# item, and a web item without a fallback, have no stored object.
 ITEMS="FROM publication p CROSS JOIN LATERAL jsonb_array_elements(p.manifest->'assets') AS a"
-IS_MEDIA="a->>'kind' IS DISTINCT FROM 'app'"
+FILES="$ITEMS CROSS JOIN LATERAL (SELECT a AS f WHERE a->>'kind' IN ('image', 'video') UNION ALL SELECT a->'fallback' WHERE a->>'kind' = 'web' AND jsonb_typeof(a->'fallback') = 'object') AS file"
 PUBS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) FROM publication")
-MEDIA_ITEMS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $ITEMS WHERE $IS_MEDIA")
-APP_ITEMS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $ITEMS WHERE NOT ($IS_MEDIA)")
+MEDIA_ITEMS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $FILES")
+APP_ITEMS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $ITEMS WHERE a->>'kind' IS DISTINCT FROM 'image' AND a->>'kind' IS DISTINCT FROM 'video'")
 if [ "$PUBS" = "0" ]; then
   # Valid: media uploaded but nothing published yet. Lost publications show in the counts (a).
   echo "publication assets: no publications to check"
@@ -167,14 +169,13 @@ elif [ "$MEDIA_ITEMS" = "0" ]; then
   echo "publication assets: no media items to check (every item is an app)"
 else
   psql_in "$RESTORE_DB" -F ' ' \
-    -c "SELECT a->>'sha256', m.storage_key, a->>'bytes'
-          $ITEMS
-          JOIN media m ON m.org_id = p.org_id AND m.id = (a->>'assetId')::uuid
-         WHERE $IS_MEDIA
+    -c "SELECT file.f->>'sha256', m.storage_key, file.f->>'bytes'
+          $FILES
+          JOIN media m ON m.org_id = p.org_id AND m.id = (file.f->>'assetId')::uuid
          ORDER BY p.created_at, 2" \
     | check_files "publication assets" || FAIL=1
 fi
-UNRESOLVED=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $ITEMS LEFT JOIN media m ON m.org_id = p.org_id AND m.id = (a->>'assetId')::uuid WHERE $IS_MEDIA AND m.storage_key IS NULL")
+UNRESOLVED=$(psql_in "$RESTORE_DB" -c "SELECT count(*) $FILES LEFT JOIN media m ON m.org_id = p.org_id AND m.id = (file.f->>'assetId')::uuid WHERE m.storage_key IS NULL")
 ORPHANS=$(psql_in "$RESTORE_DB" -c "SELECT count(*) FROM publication_asset pa LEFT JOIN media m ON m.id = pa.media_id AND m.org_id = pa.org_id WHERE m.id IS NULL")
 echo "publications: $PUBS; media items: $MEDIA_ITEMS; app items (no file): $APP_ITEMS; media items without a stored object: $UNRESOLVED; publication_asset rows without media: $ORPHANS"
 [ "$UNRESOLVED" = "0" ] && [ "$ORPHANS" = "0" ] || FAIL=1

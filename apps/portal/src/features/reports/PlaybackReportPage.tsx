@@ -65,6 +65,7 @@ import {
   FileText,
   Film,
   Funnel,
+  Globe,
   Image,
   RefreshCw,
   SearchX,
@@ -215,7 +216,13 @@ const GROUP_CHOICES: readonly { value: GroupChoice; label: string }[] = [
   { value: 'item', label: 'Item' },
 ];
 
-const ITEM_ICONS = { image: Image, video: Film, document: FileText, app: Blocks } as const;
+const ITEM_ICONS = {
+  image: Image,
+  video: Film,
+  document: FileText,
+  app: Blocks,
+  web: Globe,
+} as const;
 
 interface DownloadFailure {
   readonly kind: PlaybackExportKind;
@@ -224,7 +231,7 @@ interface DownloadFailure {
 
 /** An item's picture: the media thumbnail as the other lists load it, an icon for apps and deleted media. */
 function ItemMedia({ item }: { readonly item: NonNullable<PlaybackSummaryRow['item']> }) {
-  if (item.type !== 'app' && !item.deleted) {
+  if (item.type !== 'app' && item.type !== 'web' && !item.deleted) {
     return <PreviewThumb mediaId={item.id} kind={item.type} size="sm" noBadge />;
   }
   return (

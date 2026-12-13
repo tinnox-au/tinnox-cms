@@ -1,13 +1,16 @@
 import {
-  isMediaItem,
+  isAppItem,
+  isWebItem,
   MANIFEST_SCHEMA_VERSION_V4,
   MANIFEST_SCHEMA_VERSION_V5,
+  MANIFEST_SCHEMA_VERSION_V6,
   manifestV2Facts,
   type AppContent,
   type Manifest,
   type ManifestAssetV1,
   type ManifestAssetV2,
   type ManifestSchedule,
+  type ManifestWebFallback,
   type ManifestZone,
   type PushState,
   type Rect,
@@ -39,7 +42,10 @@ export type ComparedItemField =
   | 'availableFrom'
   | 'availableUntil'
   | 'appId'
-  | 'content';
+  | 'content'
+  | 'url'
+  | 'pageWidthPx'
+  | 'fallback';
 
 export type PlaybackField =
   | 'schemaVersion'
@@ -115,6 +121,20 @@ function sameSchedule(a: DraftSchedule, b: ManifestSchedule): boolean {
         event.end === other.end
       );
     })
+  );
+}
+
+/** A web item's fallback image, compared field by field; both null is the same. */
+function sameFallback(a: ManifestWebFallback | null, b: ManifestWebFallback | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    sameId(a.assetId, b.assetId) &&
+    a.mediaType === b.mediaType &&
+    a.bytes === b.bytes &&
+    a.sha256 === b.sha256 &&
+    a.fit === b.fit &&
+    a.width === b.width &&
+    a.height === b.height
   );
 }
 
@@ -208,14 +228,36 @@ export function firstDraftManifestDifference(
   for (const [index, item] of draft.items.entries()) {
     const entry = manifest.assets[index];
     if (entry === undefined) return itemCount;
-    if (item.kind === 'app' || !isMediaItem(entry)) {
-      if (item.kind !== 'app' || isMediaItem(entry)) return { kind: 'item', index, field: 'kind' };
+    if (item.kind === 'app' || isAppItem(entry)) {
+      if (item.kind !== 'app' || !isAppItem(entry)) return { kind: 'item', index, field: 'kind' };
       if (!sameId(item.appId, entry.appId)) return { kind: 'item', index, field: 'appId' };
       if (item.durationMs !== entry.durationMs) {
         return { kind: 'item', index, field: 'durationMs' };
       }
       if (!sameContent(item.content, entry.content)) {
         return { kind: 'item', index, field: 'content' };
+      }
+      continue;
+    }
+    // A web item (CMS-18, version 6): its row, address, width, time, fallback and window.
+    if (item.kind === 'web' || isWebItem(entry)) {
+      if (item.kind !== 'web' || !isWebItem(entry)) return { kind: 'item', index, field: 'kind' };
+      if (!sameId(item.appId, entry.appId)) return { kind: 'item', index, field: 'appId' };
+      if (item.url !== entry.url) return { kind: 'item', index, field: 'url' };
+      if (item.pageWidthPx !== entry.pageWidthPx) {
+        return { kind: 'item', index, field: 'pageWidthPx' };
+      }
+      if (item.durationMs !== entry.durationMs) {
+        return { kind: 'item', index, field: 'durationMs' };
+      }
+      if (!sameFallback(item.fallback, entry.fallback)) {
+        return { kind: 'item', index, field: 'fallback' };
+      }
+      if (item.availableFrom !== entry.availableFrom) {
+        return { kind: 'item', index, field: 'availableFrom' };
+      }
+      if (item.availableUntil !== entry.availableUntil) {
+        return { kind: 'item', index, field: 'availableUntil' };
       }
       continue;
     }
@@ -232,18 +274,25 @@ export function firstDraftManifestDifference(
       return { kind: 'item', index, field: 'availableUntil' };
     }
   }
+  // Version 4 always has a schedule and version 5 zones; version 6 may have either, or neither.
+  const schedule =
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V4 ||
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6
+      ? (manifest.schedule ?? null)
+      : null;
+  const zones =
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V5 ||
+    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V6
+      ? (manifest.zones ?? null)
+      : null;
   if (
-    draft.schedule !== null &&
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V4 &&
-    !sameSchedule(draft.schedule, manifest.schedule)
+    draft.schedule === null
+      ? schedule !== null
+      : schedule === null || !sameSchedule(draft.schedule, schedule)
   ) {
     return { kind: 'playback', field: 'schedule' };
   }
-  if (
-    draft.zones !== null &&
-    manifest.schemaVersion === MANIFEST_SCHEMA_VERSION_V5 &&
-    !sameZones(draft.zones, manifest.zones)
-  ) {
+  if (draft.zones === null ? zones !== null : zones === null || !sameZones(draft.zones, zones)) {
     return { kind: 'playback', field: 'zones' };
   }
   return null;

@@ -157,6 +157,7 @@ describe('the manifest stays frozen at images and videos (section 3.1)', () => {
       maxVideoHeightPx: 2160,
       maxAssetBytes: 1,
       maxItems: 200,
+      webPages: true,
     };
     expect(ok(CapabilityProfileSchema, profile)).toBe(true);
     expect(ok(CapabilityProfileSchema, { ...profile, mediaTypes: ['application/pdf'] })).toBe(

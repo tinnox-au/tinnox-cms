@@ -1536,7 +1536,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:509",
+      "source": "apps/api/src/routes/auth.ts:511",
       "controls": [
         "S24",
         "B2.2"

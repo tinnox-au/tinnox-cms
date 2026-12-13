@@ -335,6 +335,7 @@ async function harness(
             csrfToken: CSRF,
             expiresAt: AT,
             limits: DEFAULT_LIMITS,
+            features: { webPages: false },
           }),
           { status: 200 },
         ),

@@ -1,5 +1,6 @@
 import { renderApp, type AppView } from '@tinnox/app-render';
 import {
+  isAppItem,
   isMediaItem,
   type ManifestAppItem,
   type ManifestAssetV1,
@@ -138,11 +139,14 @@ export class DomPresenter implements Presenter {
           source.release();
           throw err;
         }
-      } else {
+      } else if (isAppItem(asset)) {
         // An app sizes itself from its box, and a hidden canvas has none: its `ready`
         // would never resolve. Lay the stage out and show it before mounting.
         this.#applyGeometry(manifest);
         built = this.#app(asset, manifest);
+      } else {
+        // shortcut: this build shows no web item (manifest version 6, CMS-18); it fails the item as playback_error, without the fallback image, until build step 4 adds the frame and the window. The message never names the address.
+        throw new PlayerFault('playback_error', 'this player build cannot show a web page', {});
       }
       layer = built.layer;
       await built.ready;

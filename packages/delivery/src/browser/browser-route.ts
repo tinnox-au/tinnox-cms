@@ -38,10 +38,13 @@ function saysVersion2(report: unknown): boolean {
 }
 
 /**
- * Browser route, capability profile version 2: JPEG, PNG and MP4 (H.264), muted, up to four
+ * Browser route, capability profile version 3: JPEG, PNG and MP4 (H.264), muted, up to four
  * regions (the zones of a layout; one without a layout), contain or cover, optional content
- * rectangle. Version 1 had one full-frame region. Tested in desktop Chrome only; it says nothing
- * about LED controllers.
+ * rectangle, and web pages (manifest version 6, CMS-18). Version 1 had one full-frame region;
+ * version 2 had no web pages. Tested in desktop Chrome only; it says nothing about LED
+ * controllers. The device and the Chrome tab share this route, so `webPages` cannot say whether
+ * a device's image has the features for them: the player shows the fallback image where it does
+ * not (CMS-18 section 3.6).
  */
 export function createBrowserRoute(
   options: BrowserRouteOptions = {},
@@ -49,7 +52,7 @@ export function createBrowserRoute(
   const profile: CapabilityProfile = Object.freeze(
     CapabilityProfileSchema.parse({
       routeId: 'browser',
-      profileVersion: 2,
+      profileVersion: 3,
       label: 'The browser player',
       mediaTypes: ['image/jpeg', 'image/png', 'video/mp4'],
       videoCodecs: ['h264'],
@@ -62,6 +65,7 @@ export function createBrowserRoute(
       maxVideoHeightPx: options.maxVideoHeightPx ?? DEFAULT_LIMITS.maxVideoHeightPx,
       maxAssetBytes: options.maxAssetBytes ?? DEFAULT_LIMITS.maxUploadBytes,
       maxItems: options.maxItems ?? DEFAULT_LIMITS.maxPlaylistItems,
+      webPages: true,
     }),
   );
 

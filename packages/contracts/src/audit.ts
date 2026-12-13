@@ -6,6 +6,7 @@ import type { Transition } from './manifest.ts';
 import type { MediaErrorCode } from './media.ts';
 import type { PermissionKey, Role } from './session.ts';
 import type { TagScope } from './tag.ts';
+import type { WebAppType, WebPageField } from './web-page.ts';
 
 /**
  * Actions recorded in `audit_event.action`: the one closed list. `AuditAction` types the audit
@@ -706,6 +707,52 @@ export interface AuditEventShapes {
       readonly throttled?: boolean;
     };
   };
+}
+
+/**
+ * The features TINNOX staff switch on per organisation (CMS-18 section 4.2). Closed: a new
+ * feature is a decision, recorded here.
+ */
+export const ORG_FEATURES = ['web_pages'] as const;
+export type OrgFeature = (typeof ORG_FEATURES)[number];
+
+/**
+ * The audit action of the per-organisation switch (CMS-18 section 4.2), defined before its
+ * writer, as CMS-14's were. It is not in AUDIT_ACTIONS yet, because an action there needs a
+ * writer and a case in tests/integration/audit-failure.test.ts (D3): build step 3, which adds the
+ * staff tool `scripts/org-feature.ts`, spreads this list into AUDIT_ACTIONS and these shapes into
+ * AuditEventShapes, and adds the category `org` to AUDIT_CATEGORIES.
+ *
+ * `org.feature_set`: written by the offline tool alone, through `changeOrgAsMigrator`, in the
+ * transaction that sets the flag, for every run that changes it (a run that finds the flag
+ * already so writes none: `nothing_changed`). The object is the organisation. The detail is the
+ * feature and its new value, and the references a provisioning run records; never a name or an
+ * address.
+ */
+export const WEB_PAGE_AUDIT_ACTIONS = ['org.feature_set'] as const;
+export type WebPageAuditAction = (typeof WEB_PAGE_AUDIT_ACTIONS)[number];
+
+export interface WebPageAuditEventShapes {
+  'org.feature_set': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: ProvisioningRun & {
+      readonly feature: OrgFeature;
+      readonly enabled: boolean;
+    };
+  };
+}
+
+/**
+ * The details of the `app.*` actions for a web page (CMS-18 section 4.3), which build step 3
+ * writes through the existing actions: the type and the names of the fields that changed, never
+ * a value. The address and its host are never in a detail (section 2.3): no field of these types
+ * can hold one, and `WebPageField` is a closed list of names.
+ */
+export interface WebAppAuditDetails {
+  readonly 'app.create': { readonly type: WebAppType };
+  readonly 'app.update': { readonly fields: readonly WebPageField[] };
+  readonly 'app.delete': { readonly type: WebAppType };
 }
 
 type Shaped<A extends keyof AuditEventShapes> = A;

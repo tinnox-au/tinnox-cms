@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { MembershipIdSchema, OrgIdSchema, UtcTimestampSchema } from './ids.ts';
 import { ABSOLUTE, LimitsSchema } from './limits.ts';
+import { SessionFeaturesSchema } from './web-page.ts';
 
 /** Highest first. Each role includes everything the roles after it can do. */
 export const ROLES = ['owner', 'admin', 'editor', 'viewer'] as const;
@@ -75,6 +76,8 @@ export const SessionResponseSchema = z.discriminatedUnion('authenticated', [
       csrfToken: z.string().min(20).max(200),
       expiresAt: UtcTimestampSchema,
       limits: LimitsSchema,
+      /** Features switched on for the organisation (CMS-18 section 4.2). */
+      features: SessionFeaturesSchema,
     })
     .strict(),
 ]);

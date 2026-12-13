@@ -1,4 +1,9 @@
-import { isMediaItem, type Manifest, type ManifestItem } from '@tinnox/contracts';
+import {
+  isMediaItem,
+  type Manifest,
+  type ManifestAppItem,
+  type ManifestItem,
+} from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerFault } from './errors.ts';
 import { makeAppItem, makeAsset, makeManifestV5 } from './fakes.test-support.ts';
@@ -23,7 +28,7 @@ const THREE = [
 ];
 
 /** A still that holds for an hour: only a wake moves a zone on before then. */
-const still = (): ManifestItem => makeAppItem(HOUR);
+const still = (): ManifestAppItem => makeAppItem(HOUR);
 
 function publication(rects: readonly (typeof MAIN)[], id?: string): Manifest {
   return makeManifestV5(

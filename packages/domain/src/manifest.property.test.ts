@@ -18,8 +18,10 @@ import {
   planLayout,
   planSchedule,
   route,
+  webItem,
 } from './fixtures.test-support.ts';
 import { schemaZonesArb, screenArb, type Screen } from './layout.test-support.ts';
+import { checkCapabilities } from './capability.ts';
 import { buildManifest, manifestVersionFor, type PlanPublicationResult } from './manifest.ts';
 import {
   draftMatchesManifest,
@@ -70,11 +72,12 @@ const FEATURES = [
   'hours',
   'schedule',
   'zones',
+  'web',
 ] as const;
 type Feature = (typeof FEATURES)[number];
 
 /** The version each feature needs on its own (the docstring of manifestVersionFor). */
-const VERSION_OF: Readonly<Record<Feature, 1 | 2 | 3 | 4 | 5>> = {
+const VERSION_OF: Readonly<Record<Feature, 1 | 2 | 3 | 4 | 5 | 6>> = {
   window: 2,
   fade: 2,
   shuffle: 2,
@@ -83,6 +86,8 @@ const VERSION_OF: Readonly<Record<Feature, 1 | 2 | 3 | 4 | 5>> = {
   app: 3,
   schedule: 4,
   zones: 5,
+  // A web item takes version 6 whatever else is on (CMS-18 section 4.1).
+  web: 6,
 };
 
 function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
@@ -95,6 +100,7 @@ function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
     ...(on.has('app')
       ? [{ kind: 'app' as const, appId: ID.clock, durationMs: 5000, content: clockContent }]
       : []),
+    ...(on.has('web') ? [webItem] : []),
   ];
   const transition = on.has('fade') ? ('fade' as const) : ('cut' as const);
   const shuffle = on.has('shuffle');
@@ -123,7 +129,7 @@ function draftWith(on: ReadonlySet<Feature>): PublicationDraft {
 }
 
 describe('manifestVersionFor: the whole feature lattice (property 7, exhaustive)', () => {
-  // 2^8 combinations, no randomness: a finite lattice is checked whole.
+  // 2^9 combinations, no randomness: a finite lattice is checked whole.
   const combinations = Array.from({ length: 2 ** FEATURES.length }, (_, mask) =>
     FEATURES.filter((_, bit) => (mask & (1 << bit)) !== 0),
   );
@@ -226,6 +232,8 @@ const schedulePlanArb: fc.Arbitrary<PlanPublicationResult> = scheduleCaseArb(
 type Asset = Manifest['assets'][number];
 type MediaAsset = Extract<Asset, { assetId: string }>;
 type AppAsset = Extract<Asset, { kind: 'app' }>;
+type WebAsset = Extract<Asset, { kind: 'web' }>;
+type Fallback = NonNullable<WebAsset['fallback']>;
 type Zone = Extract<Manifest, { schemaVersion: 5 }>['zones'][number];
 /** Every way to make one change of a kind to `m`, or none where the kind does not apply. */
 type Variants = (m: Manifest) => readonly Manifest[];
@@ -246,9 +254,13 @@ const eachAsset =
   (m) =>
     eachEntry<Asset>(m.assets, change).map((assets) => ({ ...m, assets }) as Manifest);
 const eachMedia = (change: (asset: MediaAsset) => Asset | null): Variants =>
-  eachAsset((a) => (a.kind === 'app' ? null : change(a)));
+  eachAsset((a) => (a.kind === 'image' || a.kind === 'video' ? change(a) : null));
 const eachApp = (change: (asset: AppAsset) => Asset | null): Variants =>
   eachAsset((a) => (a.kind === 'app' ? change(a) : null));
+const eachWeb = (change: (asset: WebAsset) => Asset | null): Variants =>
+  eachAsset((a) => (a.kind === 'web' ? change(a) : null));
+const otherWindow = (value: string | null): string | null =>
+  value === null ? '2030-01-01T00:00' : null;
 
 const otherTransition = (t: 'cut' | 'fade') => (t === 'cut' ? ('fade' as const) : ('cut' as const));
 const otherEnd = (end: string) => (end === '24:00' ? '23:59' : '24:00');
@@ -325,16 +337,14 @@ const MUTATIONS: Readonly<
       ? []
       : [{ ...m, timeZone: m.timeZone === 'UTC' ? 'Australia/Perth' : 'UTC' }],
   schedule: (m) => {
-    if (m.schemaVersion !== 4) return [];
-    const withPlaylists = (playlists: typeof m.schedule.playlists) => ({
-      ...m,
-      schedule: { ...m.schedule, playlists },
-    });
-    const withEvents = (events: typeof m.schedule.events) => ({
-      ...m,
-      schedule: { ...m.schedule, events },
-    });
-    const { playlists, events } = m.schedule;
+    if (m.schemaVersion !== 4 && m.schemaVersion !== 6) return [];
+    const schedule = m.schedule;
+    if (schedule === undefined) return [];
+    const withPlaylists = (playlists: typeof schedule.playlists) =>
+      ({ ...m, schedule: { ...schedule, playlists } }) as Manifest;
+    const withEvents = (events: typeof schedule.events) =>
+      ({ ...m, schedule: { ...schedule, events } }) as Manifest;
+    const { playlists, events } = schedule;
     return [
       ...eachEntry(playlists, (p) => ({ ...p, count: p.count + 1 })).map(withPlaylists),
       ...eachEntry(playlists, (p) => ({ ...p, transition: otherTransition(p.transition) })).map(
@@ -354,7 +364,9 @@ const MUTATIONS: Readonly<
     ];
   },
   zones: (m) => {
-    if (m.schemaVersion !== 5) return [];
+    if (m.schemaVersion !== 5 && m.schemaVersion !== 6) return [];
+    const zones = m.zones;
+    if (zones === undefined) return [];
     const changes: ((z: Zone) => Zone)[] = [
       (z) => ({ ...z, rect: { ...z.rect, x: z.rect.x + 1 } }),
       (z) => ({ ...z, rect: { ...z.rect, y: z.rect.y + 1 } }),
@@ -365,7 +377,7 @@ const MUTATIONS: Readonly<
       (z) => ({ ...z, shuffle: !z.shuffle }),
     ];
     return changes.flatMap((change) =>
-      eachEntry<Zone>(m.zones, change).map((zones) => ({ ...m, zones })),
+      eachEntry<Zone>(zones, change).map((changed) => ({ ...m, zones: changed })),
     );
   },
   assetId: eachMedia((a) => ({
@@ -386,25 +398,58 @@ const MUTATIONS: Readonly<
         : { kind: 'app', appId: ID.clock, durationMs: a.durationMs ?? 5000, content: clockContent },
     )(m),
     ...eachMedia((a) => ({ ...a, kind: a.kind === 'image' ? 'video' : 'image' }))(m),
+    // A web item to an app and back (an app to web is above: the app turned into media).
+    ...eachWeb((a) => ({
+      kind: 'app',
+      appId: a.appId,
+      durationMs: a.durationMs,
+      content: clockContent,
+    }))(m),
+    ...eachApp((a) => ({ ...webItem, appId: a.appId, durationMs: a.durationMs }))(m),
   ],
   durationMs: (m) => [
     ...eachMedia((a) => ({ ...a, durationMs: (a.durationMs ?? 0) + 1 }))(m),
     ...eachApp((a) => ({ ...a, durationMs: a.durationMs + 1 }))(m),
+    ...eachWeb((a) => ({ ...a, durationMs: a.durationMs + 1 }))(m),
   ],
   fit: eachMedia((a) => ({ ...a, fit: a.fit === 'contain' ? 'cover' : 'contain' })),
   width: eachMedia((a) => ({ ...a, width: a.width + 1 })),
   height: eachMedia((a) => ({ ...a, height: a.height + 1 })),
-  availableFrom: eachMedia((a) =>
-    'availableFrom' in a
-      ? { ...a, availableFrom: a.availableFrom === null ? '2030-01-01T00:00' : null }
-      : null,
-  ),
-  availableUntil: eachMedia((a) =>
-    'availableUntil' in a
-      ? { ...a, availableUntil: a.availableUntil === null ? '2030-01-01T00:00' : null }
-      : null,
-  ),
-  appId: eachApp((a) => ({ ...a, appId: a.appId === ID.ticker ? ID.clock : ID.ticker })),
+  availableFrom: (m) => [
+    ...eachMedia((a) =>
+      'availableFrom' in a ? { ...a, availableFrom: otherWindow(a.availableFrom) } : null,
+    )(m),
+    ...eachWeb((a) => ({ ...a, availableFrom: otherWindow(a.availableFrom) }))(m),
+  ],
+  availableUntil: (m) => [
+    ...eachMedia((a) =>
+      'availableUntil' in a ? { ...a, availableUntil: otherWindow(a.availableUntil) } : null,
+    )(m),
+    ...eachWeb((a) => ({ ...a, availableUntil: otherWindow(a.availableUntil) }))(m),
+  ],
+  appId: (m) => [
+    ...eachApp((a) => ({ ...a, appId: a.appId === ID.ticker ? ID.clock : ID.ticker }))(m),
+    ...eachWeb((a) => ({ ...a, appId: a.appId === ID.web ? ID.otherWeb : ID.web }))(m),
+  ],
+  // The address as stored is canonical, so any other spelling is another address.
+  url: eachWeb((a) => ({ ...a, url: `${a.url}&page=2` })),
+  pageWidthPx: eachWeb((a) => ({ ...a, pageWidthPx: a.pageWidthPx === 1920 ? 1280 : 1920 })),
+  fallback: (m) => [
+    ...eachWeb((a) => ({ ...a, fallback: a.fallback === null ? webItem.fallback : null }))(m),
+    ...(
+      [
+        (f) => ({ ...f, assetId: ID.processing }),
+        (f) => ({ ...f, sha256: OTHER_SHA }),
+        (f) => ({ ...f, bytes: f.bytes + 1 }),
+        (f) => ({ ...f, mediaType: f.mediaType === 'image/png' ? 'image/jpeg' : 'image/png' }),
+        (f) => ({ ...f, fit: f.fit === 'contain' ? 'cover' : 'contain' }),
+        (f) => ({ ...f, width: f.width + 1 }),
+        (f) => ({ ...f, height: f.height + 1 }),
+      ] satisfies ((f: Fallback) => Fallback)[]
+    ).flatMap((change) =>
+      eachWeb((a) => (a.fallback === null ? null : { ...a, fallback: change(a.fallback) }))(m),
+    ),
+  ],
   // One setting changed, and one setting added.
   content: (m) => [
     ...eachApp((a) => {
@@ -435,10 +480,40 @@ describe('draftMatchesManifest: generators (property 8)', () => {
   });
 });
 
+/**
+ * `plan` with a web item (CMS-18) put first in its main zone or default playlist, the run's count
+ * raised by one, so its manifest is version 6 of the same shape. The planner does not resolve web
+ * items yet (build step 6); this is the draft it will give.
+ */
+function withWebItem(plan: PlanPublicationResult, fallback: boolean): PlanPublicationResult {
+  if (!plan.ok) return plan;
+  const draft = plan.draft;
+  const item = fallback ? webItem : { ...webItem, fallback: null };
+  const bump = <R extends { readonly count: number }>(runs: readonly R[]): R[] =>
+    runs.map((run, n) => (n === 0 ? { ...run, count: run.count + 1 } : run));
+  return {
+    ok: true,
+    draft: {
+      ...draft,
+      items: [item, ...draft.items],
+      schedule:
+        draft.schedule === null
+          ? null
+          : { ...draft.schedule, playlists: bump(draft.schedule.playlists) },
+      zones: draft.zones === null ? null : bump(draft.zones),
+    },
+  };
+}
+
+/** Plans of either kind, two thirds of them with a web item (with or without a fallback). */
+const anyPlanArb: fc.Arbitrary<PlanPublicationResult> = fc
+  .tuple(fc.oneof(schedulePlanArb, layoutPlanArb), fc.constantFrom('none', 'fallback', 'bare'))
+  .map(([plan, web]) => (web === 'none' ? plan : withWebItem(plan, web === 'fallback')));
+
 describe('draftMatchesManifest: properties (property 8)', () => {
   it('a draft matches its manifest after a JSON round trip, and stops matching after every player-visible change', () => {
     fc.assert(
-      fc.property(fc.oneof(schedulePlanArb, layoutPlanArb), (plan) => {
+      fc.property(anyPlanArb, (plan) => {
         // A refused plan has no draft to compare: a zone set too thin for any screen.
         fc.pre(plan.ok);
         if (!plan.ok) return;
@@ -456,5 +531,21 @@ describe('draftMatchesManifest: properties (property 8)', () => {
         expect(stillMatching).toEqual([]);
       }),
     );
+  });
+});
+
+describe('a web item and the route (CMS-18 section 3.6)', () => {
+  it('is refused by a route without web pages, at its playlist position', () => {
+    const draft = draftWith(new Set(['web']));
+    const withWeb = route();
+    expect(withWeb.validate(draft)).toEqual([]);
+    const profile = { ...withWeb.capabilities(), webPages: false };
+    expect(checkCapabilities(draft, profile)).toEqual([
+      {
+        index: 2,
+        code: 'web_pages_not_enabled',
+        message: 'Item 3 is a web page, which The browser player cannot show.',
+      },
+    ]);
   });
 });

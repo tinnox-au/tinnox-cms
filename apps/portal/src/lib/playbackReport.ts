@@ -433,6 +433,7 @@ export const ITEM_TYPE_LABELS: { readonly [K in PlaybackItemRef['type']]: string
   video: 'Video',
   document: 'Document',
   app: 'App',
+  web: 'Web page',
 };
 
 /** Where an item's own page is, or null when it is gone. */
