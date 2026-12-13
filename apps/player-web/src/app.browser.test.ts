@@ -4,7 +4,7 @@
 // reset (docs/linux-player-build-plan.md, step 9), and the player's clock wired to the store and
 // the heartbeat (step 16, OFF-06). It runs in the component project, in headless Chromium, because
 // PlayerApp needs a real DOM.
-import type { PlayBatch } from '@tinnox/contracts';
+import type { ManifestVersion, PlayBatch } from '@tinnox/contracts';
 import { contractPairing, contractRegistration } from '@tinnox/player-state/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -12,11 +12,14 @@ import {
   makeAppItem,
   makeManifestV3,
   makeManifestV4,
+  makeManifestV6,
+  makeWebItem,
   MemoryAssetStore,
   MemoryStateStore,
 } from './core/fakes.test-support.ts';
 import type { PlayerPhase } from './core/machine.ts';
 import type { Clock, RegistrationRecord, StateStore } from './core/types.ts';
+import type { PlatformWeb } from './core/web.ts';
 import type { OpenFailure, PlayerPlatform, PlayerStorage } from './platform/platform.ts';
 
 // The API origin is written into the bundle by the build (vite.config.ts); there is no build here.
@@ -71,6 +74,8 @@ function fakePlatform(options: {
   readonly opens: (() => Promise<StateStore>)[];
   readonly retryMs: number | null;
   readonly assets?: MemoryAssetStore;
+  readonly manifestVersion?: ManifestVersion;
+  readonly web?: PlatformWeb;
 }): FakePlatform {
   let opens = 0;
   let wipes = 0;
@@ -104,6 +109,11 @@ function fakePlatform(options: {
     alive: () => alive(),
     nothingDue: () => nothingDue(),
     version: 'player-test/0',
+    manifestVersion: options.manifestVersion ?? 6,
+    web: options.web ?? {
+      window: null,
+      features: () => Promise.resolve({ window: false, frame: true }),
+    },
     start: (page) => {
       alive = page.phase;
       nothingDue = page.nothingDue;
@@ -763,4 +773,201 @@ describe('PlayerApp emergency messages (CMS-14)', () => {
     s.message = null;
     await second.app.reset();
   }, 30_000);
+});
+
+describe('[B23.5] PlayerApp web pages (CMS-18)', () => {
+  // Answered at once by the browser's own error page, with no request to any network: the frame
+  // "loads" all the same (the player cannot see inside it), so the item plays.
+  const ADDRESS = 'https://localhost:1/board?site=1&key=s3cret';
+  const ADDRESS_PARTS = ['localhost:1', 'board', 's3cret', 'site=1', 'https://'];
+
+  /** A server that takes every report and every batch of play records, and keeps them. */
+  function server() {
+    const s = {
+      reports: [] as unknown[],
+      plays: [] as PlayBatch[],
+      message: null as object | null,
+    };
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith('/player/manifest')) return new Response(null, { status: 304 });
+      if (url.endsWith('/player/plays')) {
+        const body = JSON.parse(init?.body as string) as PlayBatch;
+        s.plays.push(body);
+        return Response.json({ stored: body.records.length, dropped: 0, duplicate: false });
+      }
+      if (!url.endsWith('/player/heartbeat')) return new Response(null, { status: 404 });
+      s.reports.push(JSON.parse(init?.body as string));
+      return Response.json({
+        accepted: true,
+        ignoredReason: null,
+        desiredPublicationId: null,
+        serverTime: new Date().toISOString(),
+        nextHeartbeatInMs: 1_000,
+        emergency: s.message,
+      });
+    });
+    return s;
+  }
+
+  /** Everything the player wrote to its console while `run` ran. */
+  async function consoleOf(run: () => Promise<void>): Promise<string> {
+    const written: unknown[][] = [];
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        written.push(args);
+      }),
+    );
+    try {
+      await run();
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    return written
+      .flat()
+      .map((value) =>
+        value instanceof Error
+          ? `${value.name} ${value.message} ${value.stack ?? ''}`
+          : String(value),
+      )
+      .join('\n');
+  }
+
+  async function boot(
+    manifest: ReturnType<typeof makeManifestV6>,
+    features: { window: boolean; frame: boolean },
+  ) {
+    const state = new MemoryStateStore();
+    state.active = { manifest, activatedAt: '2026-11-14T02:00:00.000Z' };
+    const platform = fakePlatform({
+      retryMs: null,
+      opens: [() => Promise.resolve(state)],
+      assets: new MemoryAssetStore(),
+      web: { window: null, features: () => Promise.resolve(features) },
+    });
+    const { app } = mount(platform);
+    await app.boot();
+    return app;
+  }
+
+  it('after a web item has played, no heartbeat, play record or console line holds its address, and its record says it was shown', async () => {
+    const s = server();
+    const manifest = makeManifestV6([
+      makeWebItem({ url: ADDRESS, durationMs: 1_500 }),
+      makeAppItem(1_500),
+    ]);
+    let app: Awaited<ReturnType<typeof boot>> | null = null;
+    const said = await consoleOf(async () => {
+      app = await boot(manifest, { window: false, frame: true });
+      // The page in its frame, on screen.
+      await vi.waitFor(
+        () => {
+          const frame = document.querySelector('[data-testid="active-layer"] iframe');
+          expect(frame?.getAttribute('src')).toBe(ADDRESS);
+        },
+        { timeout: 8_000 },
+      );
+      // Then the app, then the page again, with heartbeats in between.
+      await vi.waitFor(
+        () =>
+          expect(
+            document.querySelector('[data-testid="active-layer"][data-kind="app"]'),
+          ).not.toBeNull(),
+        { timeout: 8_000 },
+      );
+      await vi.waitFor(() => expect(s.reports.length).toBeGreaterThanOrEqual(2), {
+        timeout: 8_000,
+      });
+      dispatchEvent(new Event('pagehide'));
+      await vi.waitFor(() => expect(s.plays.length).toBeGreaterThanOrEqual(1), { timeout: 8_000 });
+    });
+    try {
+      const records = s.plays.flatMap((batch) => batch.records);
+      // The page was shown: its turn has a record, by index, as any item's.
+      expect(records.some((record) => record.itemIndex === 0 && record.end === 'completed')).toBe(
+        true,
+      );
+      const sent = JSON.stringify([s.reports, s.plays]);
+      for (const part of ADDRESS_PARTS) {
+        expect(sent).not.toContain(part);
+        expect(said).not.toContain(part);
+      }
+    } finally {
+      await (app as Awaited<ReturnType<typeof boot>> | null)?.reset();
+    }
+  }, 40_000);
+
+  it('[B23.6] an emergency message takes the page off the screen at once, shows none while it is active, and the page comes back after it', async () => {
+    const s = server();
+    const manifest = makeManifestV6([makeWebItem({ url: ADDRESS, durationMs: 3_600_000 })]);
+    const app = await boot(manifest, { window: false, frame: true });
+    try {
+      const frames = (): number => document.querySelectorAll('#stage iframe').length;
+      await vi.waitFor(() => expect(frames()).toBe(1), { timeout: 8_000 });
+      const first = document.querySelector('#stage iframe');
+
+      s.message = {
+        id: '0b1e0f8a-7c2d-4e5f-9a6b-1c2d3e4f5a81',
+        severity: 'emergency',
+        content: { type: 'text', heading: 'Evacuate the building', body: 'Use the nearest exit.' },
+        remainingMs: 60_000,
+      };
+      const overlay = (): HTMLElement => document.getElementById('emergency')!;
+      await vi.waitFor(() => expect(overlay().hidden).toBe(false), { timeout: 8_000 });
+      // The message is drawn and nothing of the page runs on under it.
+      expect(frames()).toBe(0);
+      expect(first?.isConnected).toBe(false);
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      expect(frames()).toBe(0);
+      expect(app.phase).toBe('playing');
+
+      s.message = null;
+      await vi.waitFor(() => expect(overlay().hidden).toBe(true), { timeout: 8_000 });
+      // A fresh load of the page, not the frame that was removed.
+      await vi.waitFor(() => expect(frames()).toBe(1), { timeout: 8_000 });
+      expect(document.querySelector('#stage iframe')).not.toBe(first);
+    } finally {
+      await app.reset();
+    }
+  }, 40_000);
+
+  it('after a web item has failed, the error names the item and never the address, and a page that was not shown has no play record', async () => {
+    const s = server();
+    // A device whose image has neither web feature: the first page fails, and the app plays on.
+    const manifest = makeManifestV6([
+      makeAppItem(1_200),
+      makeWebItem({ url: ADDRESS, durationMs: 60_000 }),
+    ]);
+    let app: Awaited<ReturnType<typeof boot>> | null = null;
+    const said = await consoleOf(async () => {
+      app = await boot(manifest, { window: false, frame: false });
+      await vi.waitFor(
+        () => {
+          const errors = s.reports.flatMap(
+            (report) => (report as { errors: { code: string; message: string }[] }).errors,
+          );
+          expect(errors.map((error) => [error.code, error.message])).toContainEqual([
+            'playback_error',
+            'this screen cannot show a web page (item 2)',
+          ]);
+        },
+        { timeout: 15_000 },
+      );
+      dispatchEvent(new Event('pagehide'));
+      await vi.waitFor(() => expect(s.plays.length).toBeGreaterThanOrEqual(1), { timeout: 8_000 });
+    });
+    try {
+      expect(document.querySelector('iframe')).toBeNull();
+      const records = s.plays.flatMap((batch) => batch.records);
+      expect(records.length).toBeGreaterThan(0);
+      expect(records.every((record) => record.itemIndex === 0)).toBe(true);
+      const sent = JSON.stringify([s.reports, s.plays]);
+      for (const part of ADDRESS_PARTS) {
+        expect(sent).not.toContain(part);
+        expect(said).not.toContain(part);
+      }
+    } finally {
+      await (app as Awaited<ReturnType<typeof boot>> | null)?.reset();
+    }
+  }, 40_000);
 });

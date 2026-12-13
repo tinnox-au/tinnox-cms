@@ -295,7 +295,8 @@ export function buildRecordOf(record: string): string {
 /**
  * Refuses a player build whose Content-Security-Policy does not let it connect to exactly 'self'
  * and `origin`: the same check as build-device-app.sh, so a build for another origin does not get
- * a manifest for this one.
+ * a manifest for this one. And one that may frame anything but `https:` addresses (CMS-18, web
+ * pages on screens): a wider `frame-src` could name the device's own http origin.
  */
 async function checkPlayerOrigin(playerDir: string, origin: string): Promise<void> {
   const page = await readFile(join(playerDir, 'index.html'), 'utf8').catch(() => '');
@@ -303,6 +304,12 @@ async function checkPlayerOrigin(playerDir: string, origin: string): Promise<voi
   if (!new RegExp(`connect-src 'self' ${literal}[;" ]`).test(page)) {
     throw new ToolError(
       `the player's Content-Security-Policy does not allow exactly 'self' and ${origin} to connect`,
+    );
+  }
+  const frames = page.match(/frame-src[^;"]*/g) ?? [];
+  if (frames.length !== 1 || frames[0] !== 'frame-src https:') {
+    throw new ToolError(
+      "the player's Content-Security-Policy does not allow exactly https: to be framed",
     );
   }
 }

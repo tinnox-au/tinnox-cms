@@ -37,6 +37,8 @@ export async function freePort(): Promise<number> {
 export interface SupervisorProcess {
   readonly port: number;
   readonly origin: string;
+  /** What the supervisor has written to its journal (stdout) so far, one JSON object a line. */
+  journal(): string;
   /** Stops it with SIGTERM and waits until it has exited. */
   stop(): Promise<void>;
 }
@@ -50,13 +52,16 @@ export interface SupervisorHome {
   remove(): Promise<void>;
 }
 
-export async function makeSupervisorHome(): Promise<SupervisorHome> {
+/** `bundle`: the files the supervisor serves as the player's page, by name; one empty page without it. */
+export async function makeSupervisorHome(
+  bundle: Readonly<Record<string, string>> = { 'index.html': '<!doctype html>' },
+): Promise<SupervisorHome> {
   const dir = await mkdtemp(join(tmpdir(), 'player-device-'));
   const dataDir = join(dir, 'data');
   const bundleDir = join(dir, 'bundle');
   await mkdir(dataDir);
   await mkdir(bundleDir);
-  await writeFile(join(bundleDir, 'index.html'), '<!doctype html>');
+  for (const [name, text] of Object.entries(bundle)) await writeFile(join(bundleDir, name), text);
   return {
     dataDir,
     start: async (chosen) => {
@@ -72,8 +77,8 @@ export async function makeSupervisorHome(): Promise<SupervisorHome> {
         stdio: ['ignore', 'pipe', 'inherit'],
       });
       const exited = new Promise<number | null>((resolve) => child.on('exit', resolve));
+      let buffered = '';
       await new Promise<void>((resolve, reject) => {
-        let buffered = '';
         child.stdout.setEncoding('utf8');
         child.stdout.on('data', (chunk: string) => {
           buffered += chunk;
@@ -86,6 +91,7 @@ export async function makeSupervisorHome(): Promise<SupervisorHome> {
       return {
         port,
         origin: `http://127.0.0.1:${port}`,
+        journal: () => buffered,
         stop: async () => {
           child.kill('SIGTERM');
           await exited;

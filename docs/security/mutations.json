@@ -3869,6 +3869,456 @@
       ],
       "failedOn": "2026-12-10",
       "digest": "650216ad4074bfb28975ced4da28b029fbcd27807592f35a0e9e0720d489a9df"
-    }
+    },
+      {
+        "id": "web-frame-top-navigation-allowed",
+        "change": "The frame of a web page is given allow-top-navigation, so the page may send the player's own page elsewhere",
+        "edits": [
+          {
+            "file": "apps/player-web/src/ui/web-frame.ts",
+            "find": "export const WEB_FRAME_SANDBOX = 'allow-scripts allow-same-origin';",
+            "replace": "export const WEB_FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-top-navigation';"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.1] a hostile page in the player’s frame"
+          },
+          {
+            "file": "apps/player-web/src/ui/web-presenter.browser.test.ts",
+            "title": "[B23.1] the frame of a web page"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-frame-popups-allowed",
+        "change": "The frame of a web page is given allow-popups, so the page may open a window",
+        "edits": [
+          {
+            "file": "apps/player-web/src/ui/web-frame.ts",
+            "find": "export const WEB_FRAME_SANDBOX = 'allow-scripts allow-same-origin';",
+            "replace": "export const WEB_FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-popups';"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.1] a hostile page in the player’s frame"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-frame-modals-allowed",
+        "change": "The frame of a web page is given allow-modals, so the page may put up a dialog over the screen",
+        "edits": [
+          {
+            "file": "apps/player-web/src/ui/web-frame.ts",
+            "find": "export const WEB_FRAME_SANDBOX = 'allow-scripts allow-same-origin';",
+            "replace": "export const WEB_FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-modals';"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.1] a hostile page in the player’s frame"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-frame-features-not-withheld",
+        "change": "The frame of a web page has no allow attribute, so every feature whose default reaches a frame of another site is given to the page",
+        "edits": [
+          {
+            "file": "apps/player-web/src/ui/web-frame.ts",
+            "find": "  frame.setAttribute('allow', WEB_FRAME_ALLOW);\n",
+            "replace": ""
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.1] a hostile page in the player’s frame"
+          },
+          {
+            "file": "apps/player-web/src/ui/web-presenter.browser.test.ts",
+            "title": "[B23.1] the frame of a web page"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-frame-takes-input",
+        "change": "The frame of a web page is neither inert nor closed to the pointer by its own style, so a click reaches the page (left: tabindex -1, and the stylesheet's pointer-events rule where the player's stylesheet is loaded)",
+        "edits": [
+          {
+            "file": "apps/player-web/src/ui/web-frame.ts",
+            "find": "  frame.inert = true;\n",
+            "replace": ""
+          },
+          {
+            "file": "apps/player-web/src/ui/web-frame.ts",
+            "find": "  frame.style.pointerEvents = 'none';\n",
+            "replace": ""
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.1] a hostile page in the player’s frame"
+          },
+          {
+            "file": "apps/player-web/src/ui/web-presenter.browser.test.ts",
+            "title": "[B23.1] the frame of a web page"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-frame-sends-referrer",
+        "change": "A web page is asked for with the player's address as its referrer: the frame has no referrerpolicy and the player's origin sends no Referrer-Policy header (left: the meta referrer of the player's real page)",
+        "edits": [
+          {
+            "file": "apps/player-web/src/ui/web-frame.ts",
+            "find": "  frame.setAttribute('referrerpolicy', WEB_FRAME_REFERRER_POLICY);\n",
+            "replace": ""
+          },
+          {
+            "file": "packages/player-state/src/loopback.ts",
+            "find": "  'Referrer-Policy': 'no-referrer',\n",
+            "replace": ""
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.1] a hostile page in the player’s frame"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "player-origin-may-be-framed",
+        "change": "The player's origin no longer refuses to be framed (neither frame-ancestors nor X-Frame-Options), so a frame with allow-scripts and allow-same-origin can hold the player's own page",
+        "edits": [
+          {
+            "file": "packages/player-state/src/loopback.ts",
+            "find": "  'Content-Security-Policy': \"frame-ancestors 'none'\",\n",
+            "replace": ""
+          },
+          {
+            "file": "packages/player-state/src/loopback.ts",
+            "find": "  'X-Frame-Options': 'DENY',\n",
+            "replace": ""
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.2] no document of the player’s own origin loads in a frame"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "supervisor-guard-off-for-frames",
+        "change": "The supervisor takes a /local/ request from any Origin, from a cross-site fetch and without the local header, so a page in a frame can call the state, the reset and the web window's routes (left: the Host check and the refusal of every preflight)",
+        "edits": [
+          {
+            "file": "apps/player-supervisor/src/guard.ts",
+            "find": "    if (origin !== null && origin !== self.origin) return refuse(403, 'origin_refused');",
+            "replace": "    if (origin === 'never sent') return refuse(403, 'origin_refused');"
+          },
+          {
+            "file": "apps/player-supervisor/src/guard.ts",
+            "find": "    if (site !== null && site !== 'same-origin') return refuse(403, 'fetch_site_refused');",
+            "replace": "    if (site === 'never sent') return refuse(403, 'fetch_site_refused');"
+          },
+          {
+            "file": "apps/player-supervisor/src/guard.ts",
+            "find": "    } else if (!isHealth && single(headers, LOCAL_REQUEST_HEADER) !== LOCAL_REQUEST_HEADER_VALUE) {",
+            "replace": "    } else if (!isHealth && single(headers, LOCAL_REQUEST_HEADER) === 'never sent') {"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.3] a framed page’s requests to the supervisor"
+          },
+          {
+            "file": "apps/player-supervisor/src/web/web-routes.test.ts",
+            "title": "[B23.3] every one sits behind every refusal of the loopback interface, so a page in a frame cannot call it"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-state-any-owner",
+        "change": "The supervisor believes the web window's state file whoever owns it and its directory (left: the mode bits, the link check and the size)",
+        "edits": [
+          {
+            "file": "apps/player-supervisor/src/web/root-files.ts",
+            "find": "      !owners.includes(directory.uid) ||\n",
+            "replace": ""
+          },
+          {
+            "file": "apps/player-supervisor/src/web/root-files.ts",
+            "find": "    if (!owners.includes(info.uid) || (info.mode & OTHERS_MAY_WRITE) !== 0) {",
+            "replace": "    if ((info.mode & OTHERS_MAY_WRITE) !== 0) {"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-supervisor/src/web/root-files.test.ts",
+            "title": "[B23.4] believes nothing the web browser’s user could have written: another owner, a writable file or directory, a link"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-address-not-judged-again",
+        "change": "The supervisor prepares a window for whatever address the page sends, without judging it under its own rules (left: the route's schema, which reads the address under every reader's rules)",
+        "edits": [
+          {
+            "file": "apps/player-supervisor/src/web/web-window.ts",
+            "find": "      if (!checked.ok || checked.href !== request.url) {",
+            "replace": "      if (request.url === 'never sent') {"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-supervisor/src/web/web-window.test.ts",
+            "title": "[B23.4] the web window: the supervisor judges the address again under its own rules"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-lease-never-lapses",
+        "change": "The supervisor never stops a web window whose lease has lapsed (left: the stop when the alive reports end, and root's own timer)",
+        "edits": [
+          {
+            "file": "apps/player-supervisor/src/web/web-window.ts",
+            "find": "      if (this.#options.elapsed() >= current.leaseUntil) {",
+            "replace": "      if (current.leaseUntil < 0) {"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-supervisor/src/web/web-window.test.ts",
+            "title": "[B23.4] the web window: hidden and stopped when its lease lapses"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-error-carries-browser-text",
+        "change": "A web item's failure is reported with the text of whatever error was thrown, not with the player's own words and the item's place (left: sanitiseMessage, which cuts anything shaped like a URL out of every message)",
+        "edits": [
+          {
+            "file": "apps/player-web/src/core/playback.ts",
+            "find": "            asset !== undefined && isWebItem(asset) ? webFault(err, step.index) : err,",
+            "replace": "            err,"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/core/web.test.ts",
+            "title": "[B23.5] reports a web item that fails by its place in the list, and never with its address"
+          },
+          {
+            "file": "apps/player-web/src/app.browser.test.ts",
+            "title": "[B23.5] PlayerApp web pages (CMS-18)"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-standin-recorded",
+        "change": "A web page's fallback image opens a play record as if the page had been shown",
+        "edits": [
+          {
+            "file": "apps/player-web/src/core/session.ts",
+            "find": "      if (event.substitute === true) return { type: 'cleared' };\n",
+            "replace": ""
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/core/session.test.ts",
+            "title": "[B23.5] a web page that was not shown has no record: its stand-in closes the record before it and opens none"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-prepare-logs-its-address",
+        "change": "The supervisor's log line for a prepared window carries the page's address",
+        "edits": [
+          {
+            "file": "apps/player-supervisor/src/web/web-window.ts",
+            "find": "      this.#options.log('web_prepared', { replaced });",
+            "replace": "      this.#options.log('web_prepared', { replaced, url: checked.href });"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-supervisor/src/web/web-window.test.ts",
+            "title": "[B23.5] the web window: the address is in no log line"
+          },
+          {
+            "file": "apps/player-supervisor/src/web/web-routes.test.ts",
+            "title": "[B23.5] write a line for what changed and none for a renewal, and no line or answer holds the address"
+          },
+          {
+            "file": "apps/player-supervisor/src/web/web.process.test.ts",
+            "title": "[B23.5] after a web item has played and one has failed, no log of the supervisor holds an address"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-emergency-gate-off",
+        "change": "The emergency rule's gate does nothing when a message arrives: no window is hidden, no frame removed, and web items go on being prepared and shown",
+        "edits": [
+          {
+            "file": "apps/player-web/src/core/web.ts",
+            "find": "    if (this.#blocked) return;\n    this.#blocked = true;\n    // The window first",
+            "replace": "    if (this.#blocked || this.#live.size >= 0) return;\n    // The window first"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/core/web.test.ts",
+            "title": "[B23.6] the emergency rule’s gate (section 3.3)"
+          },
+          {
+            "file": "apps/player-web/src/ui/web-presenter.browser.test.ts",
+            "title": "[B23.6] the emergency rule"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-emergency-not-wired",
+        "change": "The player does not tell the gate that an emergency message arrived, so a framed page stays under the message",
+        "edits": [
+          {
+            "file": "apps/player-web/src/app.ts",
+            "find": "        if (shown !== null) webGate.block();\n",
+            "replace": ""
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/app.browser.test.ts",
+            "title": "[B23.6] an emergency message takes the page off the screen at once, shows none while it is active, and the page comes back after it"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "player-frames-any-address",
+        "change": "The player page's policy lets it frame any address, http and the device's own origin included",
+        "edits": [
+          {
+            "file": "apps/player-web/index.html",
+            "find": "frame-src https:;",
+            "replace": "frame-src *;"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/build-checks.test.ts",
+            "title": "[B23.7] the page’s policy for frames"
+          },
+          {
+            "file": "apps/player-web/src/ui/web-hostile.process.test.ts",
+            "title": "[B23.7] the player page’s own policy"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "web-frame-without-the-feature",
+        "change": "A device whose image has neither web feature shows a web page in a frame all the same",
+        "edits": [
+          {
+            "file": "apps/player-web/src/core/web.ts",
+            "find": "  return features.frame ? 'frame' : 'none';",
+            "replace": "  return 'frame';"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/core/web.test.ts",
+            "title": "[B23.7] the mode of a web item (section 3)"
+          },
+          {
+            "file": "apps/player-web/src/ui/web-presenter.browser.test.ts",
+            "title": "[B23.7] on a device whose image has neither feature: the fallback image or the next item, never a frame"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "state-routes-write-above-level",
+        "change": "The supervisor stores a manifest of version 6 while the stored-state level it writes is 1, so a rollback would find a record the release before cannot read (left: the device player, which asks for no such write)",
+        "edits": [
+          {
+            "file": "apps/player-supervisor/src/state-routes.ts",
+            "find": "      if (aboveWrittenLevel(name, parsed.data)) return INVALID;\n",
+            "replace": ""
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-supervisor/src/state-routes.test.ts",
+            "title": "[B19.5] refuses to write a manifest of version 6 while the level it writes is 1, and reads one that is there"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      },
+      {
+        "id": "device-reads-any-manifest-version",
+        "change": "The player takes every manifest version its code reads, whatever its platform stores, so the device would stage a version 6 publication its supervisor refuses to keep",
+        "edits": [
+          {
+            "file": "apps/player-web/src/core/sync.ts",
+            "find": "  const parsed = parseManifest(fetched.raw, deps.manifestVersion ?? PLAYER_MANIFEST_VERSION);",
+            "replace": "  const parsed = parseManifest(fetched.raw, PLAYER_MANIFEST_VERSION);"
+          }
+        ],
+        "tests": [
+          {
+            "file": "apps/player-web/src/core/sync.test.ts",
+            "title": "[B19.5] a player whose platform stores versions 1 to 5 (the device, until its supervisor writes level 2) refuses version 6 as unsupported and keeps its content"
+          }
+        ],
+        "failedOn": "2026-12-13",
+        "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      }
   ]
 }

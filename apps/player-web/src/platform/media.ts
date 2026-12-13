@@ -1,4 +1,4 @@
-import type { ManifestAssetV1 } from '@tinnox/contracts';
+import type { ManifestFile } from '@tinnox/contracts';
 import { PlayerFault } from '../core/errors.ts';
 
 /** Lower-case hex SHA-256 of a blob, computed by WebCrypto. */
@@ -29,11 +29,12 @@ export const PROBE_TIMEOUT_MS = 20_000;
  * in a detached, muted element within the timeout. The caller releases the URL.
  */
 export async function probeAsset(
-  asset: ManifestAssetV1,
+  asset: ManifestFile,
   url: string,
   timeoutMs: number = PROBE_TIMEOUT_MS,
 ): Promise<void> {
-  if (asset.kind === 'image') {
+  // By the file's type, not an item's kind: a web item's fallback image is a file too.
+  if (asset.mediaType !== 'video/mp4') {
     const img = new Image();
     try {
       img.src = url;

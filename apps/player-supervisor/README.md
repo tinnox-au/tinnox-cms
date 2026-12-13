@@ -35,6 +35,11 @@ Read once from the environment at start (`src/config.ts`). A wrong value stops t
 | `TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND` | unset: off | The command the watchdog runs to restart the browser, as a JSON array of strings: an absolute program, then at most 15 arguments, for example `["/usr/bin/systemctl","restart","tinnox-kiosk.service"]`. Unset, the watchdog restarts nothing and logs what it would have done |
 | `TINNOX_SUPERVISOR_FETCHER_SOCKET` | unset: none | Absolute path of the Unix socket of the image's fetcher (`src/fetcher/`, "The fetcher" below). Set, every request of the updater goes through it and the supervisor itself opens no connection to the network; unset, on an image without a fetcher, the updater asks the network itself |
 | `TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND` | unset: off | The same for a device restart, for example `["/usr/bin/systemctl","reboot"]`. Refused without the browser command: the ladder would count three browser restarts that never ran and restart the device at the fourth silence |
+| `TINNOX_SUPERVISOR_WEB_REQUEST_DIR` | unset: no window mode | Web pages (below). Absolute path of the supervisor's own runtime directory for the web window's request and lease, in RAM on the device. Made and set to mode 0700. It must not be the bundle or the data directory, inside one or around one: the request holds a web page's address. Needs the next two settings as well, or none of the three |
+| `TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND` | unset | A JSON array as for the restart commands, run after every request is written, with no shell, an empty environment and 5 s at most. On the device it touches the file root's path unit watches |
+| `TINNOX_SUPERVISOR_WEB_STATE_FILE` | unset | Absolute path of the state file root's service writes. Read, never written |
+| `TINNOX_SUPERVISOR_WEB_OWN_DOMAINS` | unset: none | A JSON array of at most 8 lower-case domain names: TINNOX's own registrable domains, which `prepare` refuses as a web page's address |
+| `TINNOX_SUPERVISOR_WEB_TEST_SUFFIX` | unset: none | A name under the reserved `.test` domain whose hosts `prepare` takes, for a test build. A field image sets none: every `.test` address is then refused |
 
 ## The player state
 
@@ -148,6 +153,29 @@ A frozen page's restart is asked 60 s after its last report (the tick adds up to
 **What the image wires (step 11).** The device image (`infra/player-image/README.md`, section 17.4) sets the two commands to `["/usr/bin/touch","/run/tinnox-watchdog/restart-browser"]` and `["/usr/bin/touch","/run/tinnox-watchdog/restart-device"]`: files in the supervisor's own runtime directory, which two path units of root's turn into `systemctl restart tinnox-browser.service` and `systemctl --no-block reboot`. The supervisor's user gets no polkit rule, no sudo grant and no capability. A command therefore succeeds once the file exists; a restart that then fails shows in the journal (`tinnox-watchdog-browser.service`, `tinnox-watchdog-reboot.service`), not as `watchdog_action_failed`. The kiosk unit stops within 10 s. The log directory is `/data/log/supervisor`.
 
 **Not built.** OFF-08 ends with "raises an alert": the server learns of a restart only through heartbeat version 2, which is deferred to phase 4 (plan section 2.5), so the watchdog raises none; a person reads the persistent log. The health answer does not show the ladder's state.
+
+## Web pages: the web window (CMS-18)
+
+Design: `docs/portal-v2/stage-c-web-pages.md`, sections 3.2 and 9.2. On an image with the feature `web-window-1`, a web page that fills the screen is shown in a second browser under its own Unix user. The player page asks through four routes under `/local/web/` (`src/web/web-routes.ts`; the table is `WEB_ROUTES` of `@tinnox/player-state/web-routes`):
+
+| Route | What |
+|---|---|
+| `GET /local/web/status` | The state of the current preparation (`none`, `preparing`, `ready`, `showing`, `failed`), its ticket, and which of `web-window-1` and `web-frame-1` this device has. The page chooses how to show a web item by the two features |
+| `POST /local/web/prepare` | `{ url, pageWidthPx }`. Answers `{ ticket }` and grants 25 s. Replaces any window there is |
+| `POST /local/web/show` | `{ ticket }`. Shows the prepared window once root says it is `ready`, and grants 5 s; sent again every 2 s it renews the lease |
+| `POST /local/web/hide` | No body. Hides and stops whatever window there is |
+
+Refusals: `400 address_refused`, `409 window_unavailable`, `409 stale_ticket`, `409 not_ready`. The code `emergency` of the shared table is never answered: the supervisor does not know of emergency messages, and the page holds that rule.
+
+- **Behind every refusal.** The routes are ordinary routes: `guard.ts` refuses a wrong Host, a foreign `Origin` or `Sec-Fetch-Site`, a request without the local header and every preflight before any route is looked up. A page in a frame, or in the web window itself, cannot call them.
+- **The address is judged again** with the shared validator (`checkWebAddress`) under the supervisor's own rules: every rule of the design's section 2.2, TINNOX's own domains when the image names them, and no `.test` name unless the build is a test build. Only the parsed address's canonical `href` is written on.
+- **The address is a secret.** It is in the request file and nowhere else. No log line, no answer and no error holds it: the window's lines are `web_prepared`, `web_shown`, `web_stopped` (with a reason and a phase), `web_state_unreadable`, `web_request_failed`, `web_stop_failed`.
+- **The ticket and the lease** (`src/web/web-window.ts`). One preparation at a time. `show` for any ticket but the current one is `stale_ticket`. The window is hidden and stopped when its lease lapses, on `hide`, when the page's alive reports stop for 30 s, when the supervisor orders a browser restart (the watchdog's, the updater's), when the registration changes, when the supervisor starts and when it stops. A renewal rewrites the lease file and writes no journal line.
+- **To root, and back** (`src/web/root-files.ts`, which holds the formats build step 5's root service reads and writes). The supervisor writes the newest request (`request`: six fixed lines) and the lease (`lease`: a ticket, a phase and a counter that goes up at every write) into its own runtime directory, then runs the configured command. It runs no privileged command. It reads the window's state only from root's state file, one line `<state> <ticket>`, and believes it only when the file is a regular file owned by root, writable by nobody else, in a directory that is also root's: nothing the web browser's user can write is read. (In a test, "root" is also the owner of the launcher's trust directory, which on every image is root.)
+- **Which features the device has** (`src/web/assemble.ts`). `web-frame-1`: the image lists it. `web-window-1`: the image lists it, the three settings above are given, and the supervisor runs under the launcher. Without the launcher the image's list is not read and the device has neither.
+- **The registration.** When the registration is replaced by another or removed (the reset), the window is stopped, and on an image with `web-frame-1` the browser is restarted, so that nothing a framed page left in the kiosk profile meets the next organisation's pages. A first pairing restarts nothing.
+
+**Stored-state level 2.** A manifest of version 6 (web items) in the active or the staging record is level 2 (`src/update/state-level.ts`). This release reads level 2 and writes level 1: `state-routes.ts` answers `400` to a write of a version 6 manifest, and the device player does not ask for one. The next release writes level 2.
 
 ## Updates (step 15)
 
@@ -266,6 +294,8 @@ The supervisor writes one JSON object per line to stdout (`src/log.ts`): the rou
 ## Tests
 
 `npm test` runs `src/*.test.ts` in the unit project. `src/server.test.ts` starts a real server on a free port and sends each refused request byte for byte (`src/test-http.test-support.ts`); `src/main.test.ts` starts the process and stops it with `SIGTERM`; it also kills one with `SIGKILL` in the middle of a media upload, at several points, and checks that no final name holds part of a file and that the next start removes the temporary one.
+
+The web window has four test files: `src/web/root-files.test.ts` (the bytes of the request and the lease, and every state file that must not be believed), `src/web/web-window.test.ts` (the ticket, both leases, every reason a window is stopped, the address rules, and a log with no address), `src/web/web-routes.test.ts` (real requests: every web route behind every refusal of the loopback interface, the body checks, no line for a renewal) and `src/web/web.process.test.ts` (the real process, started as the launcher starts it on an image with both features, against a stand-in for root's service: one web item plays and one fails, the registration changes, and the journal and every kept file are read for the address).
 
 The state file has four test files:
 

@@ -3,6 +3,7 @@
 // (sw-register.ts). Only the browser build loads this file (selected.ts).
 import { PLAYER_VERSION, IS_PRODUCTION_BUILD } from '../config.ts';
 import { describeError, sanitiseMessage } from '../core/errors.ts';
+import { PLAYER_MANIFEST_VERSION } from '../core/staging.ts';
 import {
   CacheAssetStore,
   deleteAllMediaCaches,
@@ -69,6 +70,10 @@ class BrowserStorage implements PlayerStorage {
 
 export const browserPlatform: PlayerPlatform = {
   version: PLAYER_VERSION,
+  manifestVersion: PLAYER_MANIFEST_VERSION,
+  // A Chrome tab has no second browser: a web page is always a frame of this page
+  // (docs/portal-v2/stage-c-web-pages.md, section 3).
+  web: { window: null, features: () => Promise.resolve({ window: false, frame: true }) },
   start: () => {
     void registerShellWorker(IS_PRODUCTION_BUILD);
   },

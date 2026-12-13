@@ -4,8 +4,10 @@
 // The build picks one: src/platform/selected.ts is the browser's, and the device build
 // (VITE_PLAYER_PLATFORM=device, build/shell-plugin.mjs) loads selected-device.ts in its place, so
 // each bundle holds the code of its own platform only.
+import type { ManifestVersion } from '@tinnox/contracts';
 import type { PlayerPhase } from '../core/machine.ts';
 import type { PlayerAssetStore, StateStore, StorageEstimate } from '../core/types.ts';
+import type { PlatformWeb } from '../core/web.ts';
 
 /** Why the open storage stopped being usable (IndexedDB only; see IdbStateStore). */
 export type StorageLoss = 'blocking' | 'terminated';
@@ -50,6 +52,15 @@ export interface OpenFailure {
 export interface PlayerPlatform {
   /** Reported in every heartbeat (at most 40 characters). */
   readonly version: string;
+  /**
+   * The newest manifest version this player takes from the server; a newer one is reported as
+   * `manifest_unsupported_version` and the last content stays. The browser player reads every
+   * version it knows. The device reads what its supervisor may store
+   * (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state).
+   */
+  readonly manifestVersion: ManifestVersion;
+  /** Web pages (CMS-18): the device's second browser, and whether frames may be shown here. */
+  readonly web: PlatformWeb;
   /**
    * Starts what runs beside the player for the life of the page once it holds the player lock:
    * the shell's service worker in the browser, the alive report to the supervisor on the device.

@@ -1,4 +1,4 @@
-import type { ManifestAssetV1 } from '@tinnox/contracts';
+import type { ManifestFile } from '@tinnox/contracts';
 import { backoffDelay, type BackoffPolicy } from './backoff.ts';
 import {
   AbortedError,
@@ -53,7 +53,7 @@ class SinkFailure extends Error {
  * store that takes an asset whole (the browser's Cache Storage). The device's store takes the
  * bytes as they arrive instead (downloadAssetTo, with PlayerAssetStore.receive).
  */
-export async function downloadAsset(asset: ManifestAssetV1, deps: DownloadDeps): Promise<Blob> {
+export async function downloadAsset(asset: ManifestFile, deps: DownloadDeps): Promise<Blob> {
   let chunks: Uint8Array<ArrayBuffer>[] = [];
   await downloadAssetTo(asset, deps, {
     write: async (chunk) => {
@@ -80,7 +80,7 @@ export async function downloadAsset(asset: ManifestAssetV1, deps: DownloadDeps):
  * guarantees the length. A failure of the sink is thrown as it is, with no further attempt.
  */
 export async function downloadAssetTo(
-  asset: ManifestAssetV1,
+  asset: ManifestFile,
   deps: DownloadDeps,
   sink: DownloadSink,
 ): Promise<void> {

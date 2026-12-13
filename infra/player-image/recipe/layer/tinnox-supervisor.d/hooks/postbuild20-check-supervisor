@@ -138,6 +138,10 @@ odd=$(grep -nvE '^(commit|api_origin|supervisor|player|built with|release|image|
 origin_re=${origin//./\\.}
 grep -Eq "connect-src 'self' ${origin_re}[;\" ]" "$fs/opt/tinnox/factory/bundle/index.html" ||
    fail "the factory player's Content-Security-Policy does not allow exactly 'self' and $origin to connect"
+# Web pages on screens (CMS-18, docs/portal-v2/stage-c-web-pages.md 3.1): the player may frame
+# https addresses and nothing else, so never the supervisor's own http origin.
+[[ $(grep -o 'frame-src[^;"]*' "$fs/opt/tinnox/factory/bundle/index.html") == "frame-src https:" ]] ||
+   fail "the factory player's Content-Security-Policy does not allow exactly https: to be framed"
 # One copy of the supervisor and the player: step 11's are gone.
 for f in /usr/lib/tinnox/supervisor /usr/share/tinnox/player; do
    [[ ! -e $fs$f ]] || fail "$f is still in the image; the factory release is the one copy"

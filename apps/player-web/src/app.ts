@@ -33,8 +33,9 @@ import { MemoryPlayQueue } from './core/play-queue.ts';
 import { PlayRecorder } from './core/play-recorder.ts';
 import { PlaySender } from './core/play-sender.ts';
 import { PlaybackSession } from './core/session.ts';
+import { WebGate, WebWindowTurns } from './core/web.ts';
 import { SyncLoop } from './core/sync.ts';
-import { coveringSlices } from './core/time-rules.ts';
+import { coveringSlices, scheduleOf } from './core/time-rules.ts';
 import { monotonicClock, sleep, systemClock } from './core/timing.ts';
 import type {
   AssetUrl,
@@ -57,7 +58,7 @@ import type {
 import { selectedPlatform } from './platform/selected.ts';
 import { Diagnostics, type DiagnosticsModel } from './ui/diagnostics.ts';
 import { EmergencyLayer } from './ui/emergency-layer.ts';
-import { DomPresenter, FADE_MS } from './ui/presenter.ts';
+import { DomPresenter, FADE_MS, type PresenterWeb } from './ui/presenter.ts';
 import { Screens } from './ui/screens.ts';
 import { DomStage } from './ui/stage.ts';
 
@@ -609,6 +610,29 @@ export class PlayerApp {
     const displayName = registration.display.name;
     const onRevoked = (): void => void this.#handleRevoked();
     const layer = this.#emergencyLayer;
+    // Web pages (CMS-18): one gate for the emergency rule and one holder of the device's window,
+    // shared by every zone's presenter.
+    const webWindow = this.#platform.web.window;
+    const webTurns = webWindow === null ? null : new WebWindowTurns(webWindow);
+    const webGate = new WebGate({
+      hideWindow:
+        webTurns === null
+          ? null
+          : () => {
+              webTurns.hideAll();
+            },
+      // The message is gone: a web item that was held back or removed starts a fresh turn. Every
+      // zone's still or app ends its hold with it; a video plays on.
+      onRelease: () => {
+        if (this.#session?.emergency === emergency) playback.wake();
+      },
+    });
+    const web: PresenterWeb = {
+      platform: this.#platform.web,
+      turns: webTurns,
+      gate: webGate,
+      timers: { sleep, now: () => this.#environment.monotonicClock.now() },
+    };
     const emergency = new EmergencyState({
       clock: this.#environment.monotonicClock,
       setTimer: (run, ms) => {
@@ -618,9 +642,14 @@ export class PlayerApp {
         };
       },
       onChange: (shown) => {
+        // A message stops every web item first (CMS-18, section 3.3): the device's web window
+        // is told to hide, then every frame leaves the page, and none is prepared or shown
+        // until the message is gone. Whether the message can be drawn changes nothing of that.
+        if (shown !== null) webGate.block();
         // Taking down is always right; drawing only for the session that is current.
         if (shown === null) layer.hide();
         else if (this.#session?.emergency === emergency) layer.show(shown.message);
+        if (shown === null) webGate.unblock();
         this.#updateObscured();
         // Report what is drawn now, after the minimum gap (section 6).
         this.#session?.heartbeat.notifyChange();
@@ -668,10 +697,10 @@ export class PlayerApp {
       },
     });
 
-    const playback = new PlaybackSession({
+    const playback: PlaybackSession = new PlaybackSession({
       loadActive: async () => (await store.getActive())?.manifest ?? null,
-      presenter: new DomPresenter(stage, 0, openUrl, clock.now),
-      createPresenter: (zone) => new DomPresenter(stage, zone, openUrl, clock.now),
+      presenter: new DomPresenter(stage, 0, openUrl, clock.now, web),
+      createPresenter: (zone) => new DomPresenter(stage, zone, openUrl, clock.now, web),
       clock,
       sleep,
       random: Math.random,
@@ -697,6 +726,7 @@ export class PlayerApp {
         digest: sha256Hex,
         probe: (asset, url) => probeAsset(asset, url),
         inUse: () => playback.inUse(),
+        manifestVersion: this.#platform.manifestVersion,
         clock: systemClock,
         sleep,
         random: Math.random,
@@ -1078,7 +1108,7 @@ export class PlayerApp {
       // shortcut: the row names the first covering event's playlist, not the one on air after a fallback; derive it from the item on screen if support needs it.
       const picked = manifest === null ? undefined : coveringSlices(manifest, correctedNow)[0];
       const schedulePicks =
-        manifest === null || manifest.schemaVersion !== 4
+        manifest === null || scheduleOf(manifest) === null
           ? '— (no schedule)'
           : picked === undefined || picked === 0
             ? 'default playlist'

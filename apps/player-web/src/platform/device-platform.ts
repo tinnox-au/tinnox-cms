@@ -19,6 +19,7 @@
 // the browser restart (the supervisor's, or its watchdog's), with no retry. The heartbeat's version
 // string carries the release and one result, read from GET /local/update/status: a release the
 // supervisor skipped for an image feature (section 17.7), else the launcher's last result.
+import { DEVICE_STORED_MANIFEST_VERSION } from '@tinnox/player-state';
 import {
   ALIVE_INTERVAL_MS,
   ALIVE_PATH,
@@ -39,6 +40,7 @@ import { describeError, sanitiseMessage } from '../core/errors.ts';
 import type { PlayerPhase } from '../core/machine.ts';
 import { DeviceMediaStores, type DeviceAssetStore } from './device-asset-store.ts';
 import { DeviceStateStore } from './device-state-store.ts';
+import { createDeviceWeb } from './device-web.ts';
 import { LocalFault, type LocalTransport } from './local-transport.ts';
 import type {
   MediaOwner,
@@ -361,6 +363,9 @@ export function createDevicePlatform(
     get version() {
       return version;
     },
+    // shortcut: the device player refuses manifest version 6 (web items) as unsupported in this release, because its supervisor still writes stored-state level 1 (docs/linux-player-update-design.md section 7.3: a new stored format takes two releases). The next release raises DEVICE_STORED_MANIFEST_VERSION to 6 with STATE_WRITES = 2; the frame and the window below are built and tested, and unreachable on a device until then.
+    manifestVersion: DEVICE_STORED_MANIFEST_VERSION,
+    web: createDeviceWeb(transport),
     start: (page) => {
       startAliveReports(transport, page, timers, release);
       startStatusReads(

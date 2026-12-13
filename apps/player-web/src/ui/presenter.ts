@@ -2,21 +2,121 @@ import { renderApp, type AppView } from '@tinnox/app-render';
 import {
   isAppItem,
   isMediaItem,
+  isWebItem,
+  manifestV2Facts,
+  type FitMode,
   type ManifestAppItem,
   type ManifestAssetV1,
   type Manifest,
   type ManifestItem,
+  type ManifestWebItem,
   type Transition,
 } from '@tinnox/contracts';
-import { PlayerFault, throwIfAborted } from '../core/errors.ts';
+import { AbortedError, PlayerFault, throwIfAborted } from '../core/errors.ts';
 import type { Presenter, ShownItem } from '../core/playback.ts';
 import type { AssetUrl } from '../core/types.ts';
+import {
+  awaitWindowReady,
+  chooseWebMode,
+  keepWindowShown,
+  WEB_READY_LIMIT_MS,
+  type PlatformWeb,
+  type WebGate,
+  type WebMode,
+  type WebTurnTimers,
+  type WebWindowTurns,
+} from '../core/web.ts';
+import { displayRectOf, inLayout } from '../core/zones.ts';
 import { releaseVideo } from '../platform/media.ts';
 import { el } from './dom.ts';
 import type { DomStage } from './stage.ts';
+import { createWebFrame, type WebFrame } from './web-frame.ts';
 
 /** Longest wait for an item to become displayable before it is skipped. */
 const READY_TIMEOUT_MS = 15_000;
+
+/**
+ * What a presenter needs to show web items (CMS-18; docs/portal-v2/stage-c-web-pages.md, section
+ * 3). One for the session, shared by every zone's presenter.
+ */
+export interface PresenterWeb {
+  readonly platform: PlatformWeb;
+  /** The device's one window; null in a Chrome tab. */
+  readonly turns: WebWindowTurns | null;
+  /** The emergency rule (section 3.3). */
+  readonly gate: WebGate;
+  readonly timers: WebTurnTimers;
+  /** Builds a frame; `createWebFrame` unless a test gives its own. */
+  readonly createFrame?: (url: string, pageWidthPx: number) => WebFrame;
+  /** The ready rule's limit; WEB_READY_LIMIT_MS unless a test gives its own. */
+  readonly readyLimitMs?: number;
+}
+
+/** The file an image layer shows: a media item, or a web item's fallback image. */
+interface ImageFile {
+  readonly assetId: string;
+  readonly sha256: string;
+  readonly fit: FitMode;
+}
+
+/** A web item loaded ahead of its turn (`prepare`): a hidden frame, or a window being prepared. */
+type PreparedWeb = {
+  readonly url: string;
+  readonly pageWidthPx: number;
+  /** Takes it away unseen. */
+  dispose(): void;
+} & (
+  | { readonly mode: 'frame'; readonly frame: MountedFrame }
+  | { readonly mode: 'window'; readonly ticket: Promise<number | null> }
+);
+
+/** A frame in its layer, hidden until it is revealed. */
+interface MountedFrame {
+  readonly layer: NewLayer;
+  readonly loaded: Promise<void>;
+  /** True once the emergency rule took the frame out of its layer. */
+  removed(): boolean;
+}
+
+/** What `#showWeb` hands back: a layer that is ready, and whether it stands in for the page. */
+interface BuiltWeb {
+  readonly layer: NewLayer;
+  readonly substitute: boolean;
+}
+
+/** Resolves true when `work` does within `ms`, false after it; rejects when `signal` aborts. */
+function within(work: Promise<void>, ms: number, signal: AbortSignal): Promise<boolean> {
+  return new Promise<boolean>((resolve, reject) => {
+    const done = (value: boolean): void => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', onAbort);
+      resolve(value);
+    };
+    const onAbort = (): void => {
+      clearTimeout(timer);
+      reject(new AbortedError());
+    };
+    const timer = setTimeout(
+      () => {
+        done(false);
+      },
+      Math.max(0, ms),
+    );
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    void work.then(
+      () => {
+        done(true);
+      },
+      () => {
+        done(false);
+      },
+    );
+  });
+}
 /** Matches the fade animations in styles.css. */
 export const FADE_MS = 500;
 
@@ -25,6 +125,8 @@ interface Layer {
   readonly sha256: string | null;
   readonly kind: ManifestItem['kind'];
   readonly holder: HTMLElement;
+  /** True for a web item shown in the device's window: this layer is what lies under it. */
+  readonly window?: boolean;
   dispose(): void;
 }
 
@@ -59,6 +161,11 @@ function withTimeout<T>(work: Promise<T>, ms: number, onTimeout: () => Error): P
  * blob URL in the browser, the supervisor's address on the device, where the element streams the
  * file and no copy of it is made). Every URL opened here is released when its layer is disposed,
  * and elements are removed from the document, so nothing accumulates however long the loop runs.
+ *
+ * A web item (CMS-18; docs/portal-v2/stage-c-web-pages.md, section 3) is shown in a frame of
+ * this page (ui/web-frame.ts) or in the device's second browser, whichever `chooseWebMode` says;
+ * `#showWeb` below holds the ready rule, the fallback image and the emergency rule. A web item's
+ * address never reaches an error message, a console line or a data attribute here.
  */
 export class DomPresenter implements Presenter {
   readonly #stage: DomStage;
@@ -76,17 +183,25 @@ export class DomPresenter implements Presenter {
   #pendingSha: string | null = null;
   /** The server-corrected clock, for Clock, Date and Countdown apps. */
   readonly #now: () => number;
+  /** Null in a test that shows no web item: a web item then fails as it cannot be shown. */
+  readonly #web: PresenterWeb | null;
+  /** The next web item, loaded ahead of its turn. */
+  #prepared: PreparedWeb | null = null;
+  /** Names the `prepare` whose answer is still awaited; a later call or a `show` replaces it. */
+  #preparing: object | null = null;
 
   constructor(
     stage: DomStage,
     zone: number,
     openUrl: (sha256: string) => Promise<AssetUrl | null>,
     now: () => number,
+    web: PresenterWeb | null = null,
   ) {
     this.#stage = stage;
     this.#zone = zone;
     this.#openUrl = openUrl;
     this.#now = now;
+    this.#web = web;
     this.#contentEl = stage.box(zone);
   }
 
@@ -116,6 +231,10 @@ export class DomPresenter implements Presenter {
     let layer: NewLayer | null = null;
     // The view the item on screen was laid out with; an app changes it before it is ready.
     const shownView = this.#view;
+    let substitute = false;
+    // What was loaded ahead is for this item or for none.
+    const prepared = isWebItem(asset) ? this.#takePrepared(asset) : null;
+    if (prepared === null) this.#dropPrepared();
     try {
       let built: { layer: NewLayer; ready: Promise<void>; finished: Promise<void> | null };
       if (isMediaItem(asset)) {
@@ -145,8 +264,12 @@ export class DomPresenter implements Presenter {
         this.#applyGeometry(manifest);
         built = this.#app(asset, manifest);
       } else {
-        // shortcut: this build shows no web item (manifest version 6, CMS-18); it fails the item as playback_error, without the fallback image, until build step 4 adds the frame and the window. The message never names the address.
-        throw new PlayerFault('playback_error', 'this player build cannot show a web page', {});
+        // A frame is laid out at its box's size, and a hidden canvas has none: lay the stage out
+        // first, as for an app.
+        this.#applyGeometry(manifest);
+        const web = await this.#showWeb(asset, manifest, signal, prepared);
+        substitute = web.substitute;
+        built = { layer: web.layer, ready: Promise.resolve(), finished: null };
       }
       layer = built.layer;
       await built.ready;
@@ -171,7 +294,7 @@ export class DomPresenter implements Presenter {
       } else {
         previous?.dispose();
       }
-      return { finished: built.finished };
+      return substitute ? { finished: null, substitute: true } : { finished: built.finished };
     } catch (err) {
       layer?.dispose();
       // An app lays out and shows the canvas before it is ready: put back what was on screen.
@@ -189,7 +312,65 @@ export class DomPresenter implements Presenter {
     }
   }
 
+  /**
+   * Loads a web item ahead of its turn, unseen (section 3.1, "Loading and preloading"): a frame
+   * mounted hidden over the item that shows, or a window prepared in the device's second
+   * browser. `show` takes it over when the item's turn comes and drops it when another item's
+   * does. Nothing is loaded while an emergency message is active.
+   */
+  prepare(item: ManifestItem, manifest: Manifest): void {
+    const web = this.#web;
+    if (web === null || this.#removed || !isWebItem(item)) return;
+    if (this.#prepared !== null) {
+      if (this.#prepared.url === item.url && this.#prepared.pageWidthPx === item.pageWidthPx) {
+        return;
+      }
+      this.#dropPrepared();
+    }
+    if (web.gate.blocked) {
+      web.gate.noteWithheld();
+      return;
+    }
+    const asked = {};
+    this.#preparing = asked;
+    void this.#modeOf(web, manifest, null)
+      .then((mode) => {
+        if (this.#preparing !== asked || this.#removed || web.gate.blocked) return;
+        this.#preparing = null;
+        if (mode === 'frame') {
+          const frame = this.#mountFrame(web, item);
+          this.#prepared = {
+            mode,
+            url: item.url,
+            pageWidthPx: item.pageWidthPx,
+            frame,
+            dispose: () => {
+              frame.layer.dispose();
+            },
+          };
+          return;
+        }
+        // shortcut: the device has one web window, so a web item that follows another one shown in the window (a one-item playlist too) is not prepared ahead: its window starts at its turn, and the fallback image or black shows meanwhile. Give root's service a second, hidden unit if operators notice the gap.
+        if (mode !== 'window' || web.turns === null || this.#current?.window === true) return;
+        const turns = web.turns;
+        const ticket = turns.prepare(item.url, item.pageWidthPx);
+        this.#prepared = {
+          mode,
+          url: item.url,
+          pageWidthPx: item.pageWidthPx,
+          ticket,
+          dispose: () => {
+            void ticket.then((value) => {
+              if (value !== null) turns.end(value);
+            });
+          },
+        };
+      })
+      .catch(() => undefined);
+  }
+
   clear(): void {
+    this.#dropPrepared();
     this.#dropLeaving();
     this.#current?.dispose();
     this.#current = null;
@@ -209,12 +390,242 @@ export class DomPresenter implements Presenter {
     this.#leaving = null;
   }
 
-  #mountMedia(media: HTMLElement, asset: ManifestAssetV1, onDispose: () => void): NewLayer {
+  /** The prepared web item when it is `item`'s; any other one is dropped. */
+  #takePrepared(item: ManifestWebItem): PreparedWeb | null {
+    const prepared = this.#prepared;
+    this.#preparing = null;
+    if (prepared === null) return null;
+    this.#prepared = null;
+    if (prepared.url === item.url && prepared.pageWidthPx === item.pageWidthPx) return prepared;
+    prepared.dispose();
+    return null;
+  }
+
+  #dropPrepared(): void {
+    this.#preparing = null;
+    this.#prepared?.dispose();
+    this.#prepared = null;
+  }
+
+  /** The mode of section 3's table for an item of `view`. Rejects only when `signal` aborts. */
+  async #modeOf(web: PresenterWeb, view: Manifest, signal: AbortSignal | null): Promise<WebMode> {
+    const features = await web.platform.features(signal ?? undefined);
+    if (signal !== null) throwIfAborted(signal);
+    return chooseWebMode(features, {
+      inLayout: inLayout(view),
+      contentRect: displayRectOf(view),
+      rotation: manifestV2Facts(view).rotation,
+    });
+  }
+
+  /**
+   * A web item, ready to be revealed: the page in a frame, the layer under the page's window, or
+   * what stands in for the page (`substitute`): its fallback image, or nothing at all while an
+   * emergency message is active. Throws a `playback_error` when the page cannot be shown and has
+   * no fallback image, so the loop goes on to the next item (sections 3.1, 3.2 and 3.6).
+   */
+  async #showWeb(
+    item: ManifestWebItem,
+    manifest: Manifest,
+    signal: AbortSignal,
+    prepared: PreparedWeb | null,
+  ): Promise<BuiltWeb> {
+    const web = this.#web;
+    let ahead = prepared;
+    try {
+      if (web === null) {
+        throw new PlayerFault('playback_error', 'this player cannot show a web page');
+      }
+      const deadline = web.timers.now() + (web.readyLimitMs ?? WEB_READY_LIMIT_MS);
+      if (web.gate.blocked) return await this.#withheld(web, item);
+      const mode = await this.#modeOf(web, manifest, signal);
+      if (ahead !== null && ahead.mode !== mode) {
+        ahead.dispose();
+        ahead = null;
+      }
+      if (mode === 'frame') {
+        const frame = ahead?.mode === 'frame' ? ahead.frame : this.#mountFrame(web, item);
+        ahead = null;
+        let loaded: boolean;
+        try {
+          loaded = await within(frame.loaded, deadline - web.timers.now(), signal);
+        } catch (err) {
+          frame.layer.dispose();
+          throw err;
+        }
+        if (web.gate.blocked || frame.removed()) {
+          frame.layer.dispose();
+          return await this.#withheld(web, item);
+        }
+        if (loaded) return { layer: frame.layer, substitute: false };
+        frame.layer.dispose();
+        return await this.#standIn(item, 'the web page was not ready in time');
+      }
+      if (mode === 'window' && web.turns !== null) {
+        const turns = web.turns;
+        const ticket =
+          ahead?.mode === 'window'
+            ? await ahead.ticket
+            : await turns.prepare(item.url, item.pageWidthPx, signal);
+        ahead = null;
+        return await this.#showWindow(web, turns, item, ticket, deadline, signal);
+      }
+      return await this.#standIn(item, 'this screen cannot show a web page');
+    } finally {
+      ahead?.dispose();
+    }
+  }
+
+  /**
+   * Window mode (section 3.2): waits for the prepared window, puts the layer that lies under it
+   * on this page (the fallback image, or black), then has the window shown and keeps its lease.
+   * The window is hidden when the layer is disposed, which is when the next item is revealed.
+   */
+  async #showWindow(
+    web: PresenterWeb,
+    turns: WebWindowTurns,
+    item: ManifestWebItem,
+    ticket: number | null,
+    deadline: number,
+    signal: AbortSignal,
+  ): Promise<BuiltWeb> {
+    if (ticket === null) return this.#standIn(item, 'the web page could not be opened');
+    let under: NewLayer | null = null;
+    try {
+      const ready = await awaitWindowReady(turns.control, ticket, deadline, web.timers, signal);
+      if (web.gate.blocked) {
+        turns.end(ticket);
+        return await this.#withheld(web, item);
+      }
+      if (!ready) {
+        turns.end(ticket);
+        return await this.#standIn(item, 'the web page was not ready in time');
+      }
+      under = await this.#underlay(item);
+      throwIfAborted(signal);
+      const answer = await turns.control.show(ticket, signal).catch(() => 'failed' as const);
+      throwIfAborted(signal);
+      if (answer !== 'showing' || web.gate.blocked) {
+        turns.end(ticket);
+        if (web.gate.blocked) web.gate.noteWithheld();
+        if (item.fallback !== null || web.gate.blocked) return { layer: under, substitute: true };
+        throw new PlayerFault('playback_error', 'the web page could not be shown');
+      }
+    } catch (err) {
+      under?.dispose();
+      turns.end(ticket);
+      throw err instanceof AbortedError || signal.aborted ? new AbortedError() : err;
+    }
+    // A window that ended by itself leaves this layer showing for the rest of the turn.
+    const stopRenewing = keepWindowShown(turns.control, ticket, () => undefined);
+    // The emergency rule has already told the window to hide; the renewals stop here.
+    const leaveGate = web.gate.add(stopRenewing);
+    const layer = under;
+    layer.holder.dataset.web = 'window';
+    return {
+      substitute: false,
+      layer: {
+        sha256: layer.sha256,
+        kind: layer.kind,
+        holder: layer.holder,
+        window: true,
+        reveal: (fade) => {
+          layer.reveal(fade);
+        },
+        dispose: () => {
+          leaveGate();
+          stopRenewing();
+          turns.end(ticket);
+          layer.dispose();
+        },
+      },
+    };
+  }
+
+  /** A frame of the page in a hidden layer of this zone; it loads from now. */
+  #mountFrame(web: PresenterWeb, item: ManifestWebItem): MountedFrame {
+    const frame = (web.createFrame ?? createWebFrame)(item.url, item.pageWidthPx);
+    const holder = el('div', { className: 'layer pending' }, [frame.element]);
+    holder.dataset.web = 'frame';
+    const fit = (): void => {
+      frame.fit({ width: holder.clientWidth, height: holder.clientHeight });
+    };
+    const observer = new ResizeObserver(fit);
+    let removed = false;
+    // The emergency rule: the frame leaves the document at once; its empty layer stays until the
+    // loop replaces it.
+    const leaveGate = web.gate.add(() => {
+      removed = true;
+      holder.dataset.web = 'withheld';
+      observer.disconnect();
+      frame.remove();
+    });
+    const layer = this.#mount(holder, null, 'web', () => {
+      leaveGate();
+      observer.disconnect();
+      frame.remove();
+    });
+    observer.observe(holder);
+    fit();
+    return { layer, loaded: frame.loaded, removed: () => removed };
+  }
+
+  /** Nothing of the page while an emergency message is active: the fallback image, or an empty layer. */
+  async #withheld(web: PresenterWeb, item: ManifestWebItem): Promise<BuiltWeb> {
+    web.gate.noteWithheld();
+    const layer = await this.#underlay(item);
+    layer.holder.dataset.web = 'withheld';
+    return { layer, substitute: true };
+  }
+
+  /** The fallback image in place of the page; with none, the item fails and the loop goes on. */
+  async #standIn(item: ManifestWebItem, why: string): Promise<BuiltWeb> {
+    if (item.fallback === null) throw new PlayerFault('playback_error', why);
+    const layer = await this.#underlay(item);
+    layer.holder.dataset.web = 'fallback';
+    return { layer, substitute: true };
+  }
+
+  /** The web item's fallback image, decoded, in a hidden layer; an empty black layer without one. */
+  async #underlay(item: ManifestWebItem): Promise<NewLayer> {
+    const fallback = item.fallback;
+    if (fallback === null) {
+      return this.#mount(el('div', { className: 'layer pending' }), null, 'web', () => undefined);
+    }
+    this.#pendingSha = fallback.sha256;
+    const source = await this.#openUrl(fallback.sha256);
+    if (source === null) {
+      throw new PlayerFault('storage_error', 'the fallback image is missing from the local cache', {
+        assetId: fallback.assetId,
+      });
+    }
+    let built: { layer: NewLayer; ready: Promise<void> };
+    try {
+      built = this.#image(fallback, source, 'web');
+    } catch (err) {
+      source.release();
+      throw err;
+    }
+    try {
+      await built.ready;
+    } catch (err) {
+      built.layer.dispose();
+      throw err;
+    }
+    return built.layer;
+  }
+
+  #mountMedia(
+    media: HTMLElement,
+    asset: ImageFile,
+    kind: ManifestItem['kind'],
+    onDispose: () => void,
+  ): NewLayer {
     media.classList.add(asset.fit === 'cover' ? 'fit-cover' : 'fit-contain');
     const holder = el('div', { className: 'layer pending' }, [media]);
     holder.dataset.assetId = asset.assetId;
     holder.dataset.fit = asset.fit;
-    return this.#mount(holder, asset.sha256, asset.kind, onDispose);
+    return this.#mount(holder, asset.sha256, kind, onDispose);
   }
 
   #mount(
@@ -249,14 +660,15 @@ export class DomPresenter implements Presenter {
   }
 
   #image(
-    asset: ManifestAssetV1,
+    asset: ImageFile,
     source: AssetUrl,
+    kind: ManifestItem['kind'] = 'image',
   ): { layer: NewLayer; ready: Promise<void>; finished: null } {
     const img = new Image();
     img.alt = '';
     img.decoding = 'async';
     img.draggable = false;
-    const layer = this.#mountMedia(img, asset, () => {
+    const layer = this.#mountMedia(img, asset, kind, () => {
       img.removeAttribute('src');
       source.release();
     });
@@ -292,7 +704,7 @@ export class DomPresenter implements Presenter {
     video.preload = 'auto';
     video.disablePictureInPicture = true;
     let disposed = false;
-    const layer = this.#mountMedia(video, asset, () => {
+    const layer = this.#mountMedia(video, asset, 'video', () => {
       disposed = true;
       releaseVideo(video);
       source.release();

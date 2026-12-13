@@ -697,17 +697,7 @@
       "why": "The portal, the player and the supervisor have no setting for TINNOX's registrable domains, and the end-to-end stack's addresses must read back; the API judges every address it writes under the full rules, lifting .test only under a setting production refuses, so this is a gap in the second line only. An address on TINNOX's own domains is still refused framing by every response of the player's origin (section 3.1); a .test name does not resolve on the public internet.",
       "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:366",
-      "removedBy": "Give the player and the supervisor TINNOX's registrable domain (from the API origin they are built for) and read back under the full rules, with the .test lift only in a test build; step 4's supervisor judges prepare under its own rules without the lift unless its build is a test build (CMS-18 step 4)."
-    },
-    {
-      "id": "SH-72",
-      "path": "apps/player-web/src/ui/presenter.ts",
-      "hash": "24aba21c6ae9",
-      "what": "The player shows no web item: a web item of manifest version 6 fails as playback_error and the player goes on, without the fallback image.",
-      "why": "The player built from this code refuses manifest version 6 as unsupported (PLAYER_MANIFEST_VERSION), so the branch is not reached; no server writes version 6 before build step 6, and the frame and the window come in build step 4. The message never names the address.",
-      "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:375",
-      "removedBy": "CMS-18 build step 4: the frame and the window, the fallback image and the mode choice."
+      "removedBy": "Give the player TINNOX's registrable domain (from the API origin it is built for) and read back under the full rules, with the .test lift only in a test build. Done for the supervisor in CMS-18 step 4: it judges prepare under its own rules, without the lift unless TINNOX_SUPERVISOR_WEB_TEST_SUFFIX is set and with TINNOX's domains once the image names them (TINNOX_SUPERVISOR_WEB_OWN_DOMAINS, build step 5; docs/portal-v2/stage-c-web-pages.md:442)."
     },
     {
       "id": "SH-73",
@@ -722,12 +712,42 @@
     {
       "id": "SH-74",
       "path": "packages/contracts/src/manifest.ts",
-      "hash": "526ac8087f05",
-      "what": "The player refuses manifest version 6 (web items) as unsupported, and its stored records, the device's state.json included, accept manifest versions 1 to 5 only.",
-      "why": "A record that may hold version 6 is a new stored format, which the stored-state level allows only over two releases (docs/linux-player-update-design.md section 7.3); no server writes version 6 before build step 6, so no screen loses content meanwhile.",
-      "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:371",
-      "removedBy": "CMS-18 build step 4: add the new stored-state level to STATE_READS in one release and write it in the next, then store and read version 6."
+      "hash": "0641481b9443",
+      "what": "The Linux device still stores manifest versions 1 to 5 only, and its player reports version 6 (web items) as unsupported: only the Chrome-tab player of release 0.8.0 shows web pages.",
+      "why": "A record that may hold version 6 is a new stored format, which the stored-state level allows only over two releases (docs/linux-player-update-design.md section 7.3). Release 0.8.0 is the first: it reads level 2 and writes level 1, so a rollback to the release before never finds a record it cannot read. No server writes version 6 before build step 6, and no organisation is switched on before the residuals are accepted.",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:393",
+      "removedBy": "The next release: STATE_WRITES = 2 in apps/player-supervisor/src/update/state-level.ts with a folder of pins writes-2-reads-1-2, and DEVICE_STORED_MANIFEST_VERSION = 6 in packages/player-state/src/records.ts; a device takes it only after it has run 0.8.0."
+    },
+    {
+      "id": "SH-75",
+      "path": "apps/player-web/src/platform/device-platform.ts",
+      "hash": "2b3318ce6974",
+      "what": "The device player takes manifest versions 1 to 5 from the server and refuses version 6, though its code shows web items.",
+      "why": "The same limit as SH-74, seen from the page: its supervisor would refuse to store the record. The frame, the window and the mode choice are built and tested for the device and unreachable there until the supervisor writes level 2.",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:393",
+      "removedBy": "The next release raises DEVICE_STORED_MANIFEST_VERSION to 6 (SH-74)."
+    },
+    {
+      "id": "SH-76",
+      "path": "apps/player-web/src/ui/presenter.ts",
+      "hash": "0f7b2d68840f",
+      "what": "In window mode a web item that follows another one shown in the window (a one-item playlist too) is not prepared ahead: its window starts at its turn, and the fallback image or black shows until it is ready, for up to 15 seconds.",
+      "why": "The device has one web window and a preparation replaces whatever window there is, so preparing the next page would end the page that shows. Frame mode does load the next instance ahead and swap.",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:432",
+      "removedBy": "Give root's service a second, hidden unit for the next page, and the routes a ticket to hide, if operators notice the gap."
+    },
+    {
+      "id": "SH-77",
+      "path": "apps/player-web/src/ui/web-frame.ts",
+      "hash": "44cf7a4f6e5e",
+      "what": "The frame withholds features by name, from the list known on 13 December 2026: a feature a later Chromium adds with a default that reaches a frame of another site is given to the page until it is named.",
+      "why": "An iframe's allow attribute can only name features; there is no way to refuse every feature at once from the element. The dangerous ones a sign has (camera, microphone, capture, devices) default to the page's own origin and are named as well; the device's Chromium changes only with a new image.",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:440",
+      "removedBy": "Read the list again at each change of the image's Chromium; or send a Permissions-Policy response header from the supervisor and the production proxy that allows nothing, which a frame cannot widen."
     }
   ],
   "exclusions": [

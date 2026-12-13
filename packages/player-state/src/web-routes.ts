@@ -4,8 +4,9 @@
 // has (section 3.5). Every route is behind every refusal of the supervisor's guard (the local
 // header, the Host, Origin and Sec-Fetch-Site checks, no preflight), so a page in a frame cannot
 // call them. The supervisor builds its routes from this table and the device player its client,
-// as for the state interface. Schemas only: the handlers, the request file and root's service
-// are build steps 4 and 5.
+// as for the state interface. The handlers, the lease and the request file are the supervisor's
+// (apps/player-supervisor/src/web/, build step 4); root's service, which reads that file and
+// writes the state, is the image's (build step 5).
 //
 // The address crosses this interface in one request only, `prepare`. No answer and no error body
 // carries it, and the supervisor's request log names routes, never bodies.

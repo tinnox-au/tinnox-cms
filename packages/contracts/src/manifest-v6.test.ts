@@ -344,8 +344,11 @@ describe('parseManifest with the newest version its caller reads', () => {
     });
   });
 
-  it('stores versions 1 to 5 only, until the stored-state level is raised', () => {
-    expect(StoredManifestSchema.safeParse(v6()).success).toBe(false);
+  it('reads every version in a stored record, version 6 included (stored-state level 2)', () => {
+    // What a device writes is narrower until its supervisor writes level 2
+    // (DEVICE_STORED_MANIFEST_VERSION of @tinnox/player-state); this is what a record may hold.
+    expect(StoredManifestSchema.safeParse(v6()).success).toBe(true);
+    expect(StoredManifestSchema.safeParse({ ...v6(), schemaVersion: 7 }).success).toBe(false);
     expect(
       StoredManifestSchema.safeParse({ ...v6(), schemaVersion: 3, assets: [media(11), app(12)] })
         .success,

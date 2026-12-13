@@ -313,6 +313,65 @@
       "proof": "test"
     },
     {
+      "id": "B23.1",
+      "title": "Web pages on screens: a page in the player's frame cannot navigate the top page, open a window or a dialog, take input, send a referrer or get a feature the frame withholds",
+      "threats": [
+        "T22"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B23.2",
+      "title": "Web pages on screens: no document of the player's own origin loads in a frame, directly or nested",
+      "threats": [
+        "T22",
+        "T8"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B23.3",
+      "title": "Web pages on screens: a framed page's requests to the supervisor's interface, the web window's routes included, are refused",
+      "threats": [
+        "T22",
+        "T8"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B23.4",
+      "title": "Web pages on screens: the supervisor judges a web address again under its own rules, reads the window's state only from root's file, and stops the window when its lease lapses",
+      "threats": [
+        "T22"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B23.5",
+      "title": "Web pages on screens: a web page's address is in no error, heartbeat, play record or log line, and a page that was not shown has no play record",
+      "threats": [
+        "T22"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B23.6",
+      "title": "Web pages on screens: an emergency message removes every web item first, and none is prepared or shown while one is active",
+      "threats": [
+        "T22",
+        "T19"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B23.7",
+      "title": "Web pages on screens: the player page frames https addresses only, and a device whose image has neither web feature never makes a frame",
+      "threats": [
+        "T22"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],

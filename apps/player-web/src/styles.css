@@ -105,6 +105,17 @@ body {
   pointer-events: none;
 }
 
+/*
+ * A third-party web page (CMS-18, ui/web-frame.ts). The frame sets the same itself; these lines
+ * are the second holder of "no input" and of the white page a site expects behind it.
+ */
+.layer > iframe.web-frame {
+  display: block;
+  border: 0;
+  background: #fff;
+  pointer-events: none;
+}
+
 .fit-contain {
   object-fit: contain;
 }

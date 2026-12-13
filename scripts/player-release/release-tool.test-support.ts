@@ -34,7 +34,7 @@ export const newKey = (): SigningKey =>
 
 /** The device page of a player built for `origin`, with the build's Content-Security-Policy. */
 export const playerPage = (origin: string): string =>
-  `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ${origin}; object-src 'none'"><title>player</title><script src="assets/app.js"></script>`;
+  `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ${origin}; frame-src https:; object-src 'none'"><title>player</title><script src="assets/app.js"></script>`;
 
 /** A small player build for ORIGIN: a page, a script, a nested asset. */
 export const PLAYER_FILES: Readonly<Record<string, string>> = {

@@ -137,6 +137,9 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     expect(events).toEqual([
       // Started without the launcher of step 15: the updater says once that it is off.
       'update_off',
+      // Web pages (CMS-18): started without the launcher, the device has neither feature, so
+      // no window is ever asked for and none is stopped.
+      'web_features',
       'listening',
       'state_file_absent',
       'state_opened',
@@ -411,7 +414,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     });
     expect(await supervisor.exited).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
-    expect(events).toEqual(['update_off', 'listening', 'start_failed']);
+    expect(events).toEqual(['update_off', 'web_features', 'listening', 'start_failed']);
     expect(supervisor.lines.join('\n')).not.toContain(data);
   });
 
@@ -431,7 +434,7 @@ describe('the supervisor process', { timeout: 20_000 }, () => {
     // The signal remembered during the start neither hides the failure nor keeps the process up.
     expect(await supervisor.exited, supervisor.lines.join('\n')).toEqual({ code: 1, signal: null });
     const events = supervisor.lines.map((line) => (JSON.parse(line) as { event: string }).event);
-    expect(events).toEqual(['update_off', 'listening', 'start_failed']);
+    expect(events).toEqual(['update_off', 'web_features', 'listening', 'start_failed']);
   });
 
   it('ends a judged start that fails after the port is held: no listening supervisor without a watchdog', async () => {

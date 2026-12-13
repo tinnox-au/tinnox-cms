@@ -25,6 +25,10 @@ export function assertPlatformModules(
  */
 export function shellPlugin(options: { apiOrigin: string; platform?: PlayerPlatformName }): Plugin;
 export function assertNoInlineScript(html: string): void;
+/** The one directive of the page's policy that lets it make a frame: `frame-src https:`. */
+export const FRAME_POLICY: string;
+/** Throws unless the page's policy frames exactly `https:` and connects to 'self' and `apiOrigin` only. */
+export function assertFramePolicy(html: string, apiOrigin: string): void;
 export function assertSelfContainedWorker(
   chunk:
     { type: string; imports: readonly string[]; dynamicImports: readonly string[] } | undefined,
