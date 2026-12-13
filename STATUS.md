@@ -182,6 +182,7 @@ from: CMS-3
 
 **Notes**
 - 13 Dec: 13 Dec: Michael agreed option a for decisions A to J, with C as two modes (separate browser window for full-screen pages on the Linux device; sandboxed frame in zones and the Chrome-tab player). H goes to TINNOX with CMS-27. Step 0 is the P2-06 review and design note.
+- 13 Dec: 13 Dec: step 0 design note and P2-06 review in PR 177 (DEC-49; residuals RES-128 to RES-135 pending Michael's acceptance; CMS-95 added for browser updates). Bench results still to fill section 5.7.
 
 ### CMS-20
 from: CMS-13
