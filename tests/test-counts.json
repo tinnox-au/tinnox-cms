@@ -22,7 +22,8 @@
     "18-device-player.spec.ts": 2,
     "19-emergency-portal.spec.ts": 3,
     "20-emergency-journey.spec.ts": 11,
-    "21-playback-report-journey.spec.ts": 9
+    "21-playback-report-journey.spec.ts": 9,
+    "22-documents-journey.spec.ts": 3
   },
   "layout": {
     "09-review-round-2.spec.ts": 14,
@@ -30,9 +31,9 @@
   },
   "vitest": {
     "unit": 8079,
-    "process": 25,
+    "process": 26,
     "component (chromium)": 1311,
     "integration": 1404,
-    "api-integration": 664
+    "api-integration": 666
   }
 }

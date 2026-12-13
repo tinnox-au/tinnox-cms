@@ -3,7 +3,7 @@
  * point as `npm run start -w @tinnox/api`) so a test can stop and start it; its pid lives
  * in tests/.run (gitignored). Portal and player are served by Playwright's `webServer`.
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { lookup } from 'node:dns/promises';
 import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -120,6 +120,9 @@ function fixedApiSettings(): Record<string, string> {
     SMTP_USER: '',
     SMTP_PASSWORD: '',
     MAIL_FROM: 'alerts@tinnox-dev.invalid',
+    // PDF documents (CMS-17): on for the whole run, with the worker's own switch, which
+    // requireInfrastructure checks (22-documents-journey.spec.ts converts and plays a PDF).
+    MEDIA_DOCUMENTS_ENABLED: 'true',
   };
 }
 
@@ -275,5 +278,54 @@ export function requireInfrastructure(): void {
     if (!names.includes(service)) {
       throw new Error(`docker service "${service}" is not running; run "npm run infra:up" first`);
     }
+  }
+  requireWorkerDocumentsOn();
+}
+
+/**
+ * The run's API takes PDF documents (fixedApiSettings), so the worker must convert them: its
+ * container must have been started with documents on. Compose takes the switch from the shell or
+ * the root .env (infra/docker-compose.yml); the workflow sets it for `npm run infra:up`.
+ */
+function requireWorkerDocumentsOn(): void {
+  const ids = execFileSync('docker', composeArgs('ps', '-q', 'media-worker'), {
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter((line) => line !== '');
+  const [id] = ids;
+  if (id === undefined || ids.length !== 1) {
+    throw new Error(`expected one media-worker container, found ${String(ids.length)}`);
+  }
+  const env = execFileSync(
+    'docker',
+    ['inspect', '--format', '{{range .Config.Env}}{{println .}}{{end}}', id],
+    { encoding: 'utf8' },
+  ).split('\n');
+  if (!env.includes('MEDIA_DOCUMENTS_ENABLED=true')) {
+    throw new Error(
+      'the media worker runs with PDF documents off. Put MEDIA_DOCUMENTS_ENABLED=true in the ' +
+        'root .env and run "npm run infra:up" (npm run dev and start:built start the worker ' +
+        'again from it), or for this run only "MEDIA_DOCUMENTS_ENABLED=true npm run infra:up"',
+    );
+  }
+  // With documents on, a worker that cannot confine its parsers refuses every job: say so here,
+  // not through every upload of the run. The worker logs its self-test once, when it starts.
+  const started = spawnSync('docker', ['logs', id], {
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (started.status !== 0) {
+    throw new Error(`could not read the media worker's log: ${started.stderr.trim()}`);
+  }
+  const events = `${started.stdout}\n${started.stderr}`
+    .split('\n')
+    .filter((line) => line.includes('"event":"selftest_'));
+  const last = events.at(-1) ?? '';
+  if (!last.includes('"event":"selftest_passed"')) {
+    throw new Error(
+      `the media worker's confinement self-test did not pass on this host, so it refuses every ` +
+        `job with documents on: ${last === '' ? 'no self-test in its log (an image from before CMS-17 step 2? "npm run infra:up" with MEDIA_DOCUMENTS_ENABLED=true in the root .env rebuilds it)' : last}`,
+    );
   }
 }
