@@ -750,17 +750,21 @@ What stays behind on purpose, and keeps costing until removed by hand:
 - `AWS-RunPatchBaseline` on Amazon Linux 2023. An instance stays on the release its image
   was built with unless told otherwise, so the weekly run may install nothing newer. Check
   after the first Sunday with `dnf check-release-update`.
-- The sign-in pages' style (section 6) has not been deployed. Its settings follow AWS's
-  example document; not stated by AWS and so unseen until then: whether the update from
-  Cognito's style (`UseCognitoProvidedValues` true) to this one is accepted, the adaptive
-  display mode's value (`DYNAMIC`), radii above the examples' (22 for buttons, 24 for the
-  card), a favicon list of `SVG` alone, the favicon asset's `DYNAMIC` colour mode, how large
-  the wordmark is drawn, whether Cognito's step illustrations still show, the disabled
-  button's label on its grey fill (`e8e8edff` light, `3a3a3cff` dark; the settings have no
-  key for that colour), and the tab icon in a browser without SVG favicons (the template
-  ships no `.ico`; add a `FAVICON_ICO` asset if it is missing). Check by eye, and with
-  `aws cognito-idp describe-managed-login-branding-by-client --user-pool-id …
-  --client-id … --return-merged-resources`, which shows what Cognito kept.
+- The sign-in pages' style (section 6), deployed to the test environment on 13 December
+  2026. Seen that day on its first page, in light and dark mode: Cognito kept every setting
+  and image as sent; `DYNAMIC` follows the device; the card's radius is 24, the button's
+  22 and the fields' 10; the wordmark is drawn 60 px high and the SVG favicon is served.
+  The first attempt was refused, a wordmark at 6:1 (a logo must be 1:1 to 4:1), and a
+  dark-mode colour equal to its light one came out as Cognito's default (the comment
+  above `ApiClientBranding` says how that is avoided); the unit test now refuses both.
+  Not yet seen, because they need a sign-in or a particular browser: the later steps
+  (one-time code, its set-up, errors) and whether Cognito's step illustrations still show
+  there, the disabled button's label on its grey fill (`e8e8edff` light, `3a3a3cff` dark;
+  the settings have no key for that colour), and the tab icon in a browser without SVG
+  favicons (the template ships no `.ico`; add a `FAVICON_ICO` asset if it is missing).
+  Check by eye, and with `aws cognito-idp describe-managed-login-branding-by-client
+  --user-pool-id … --client-id … --return-merged-resources`, which shows what Cognito
+  kept.
 - Managed login with only `ALLOW_REFRESH_TOKEN_AUTH` among the explicit flows, the first
   sign-in of a user created by an administrator when account recovery is `admin_only`,
   and what the ID token then contains.

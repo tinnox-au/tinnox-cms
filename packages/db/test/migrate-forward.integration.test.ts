@@ -51,6 +51,7 @@ import { BEFORE_ALERTS_A, BEFORE_ALERTS_B, INVITE_EMAIL } from './levels/seed-00
 import { RECIPIENTS } from './levels/seed-0014.ts';
 import { DELETED_DISPLAY } from './levels/seed-0017.ts';
 import { DOCUMENT } from './levels/seed-0022.ts';
+import { WEB_PAGE } from './levels/seed-0024.ts';
 import { appPool } from './support.ts';
 
 /**
@@ -174,7 +175,7 @@ describe('the chain from 0004 to the newest migration', () => {
   it('accounts for every row: what the seeders planted and what 0012 wrote', async () => {
     expect(await counts(reader())).toEqual({
       alert_recipient: 2,
-      app: 1,
+      app: 2,
       audit_event: 8,
       display: 10,
       display_alert: 1,
@@ -201,8 +202,8 @@ describe('the chain from 0004 to the newest migration', () => {
       player_channel: 1,
       player_registration: 2,
       player_release: 2,
-      playlist: 3,
-      playlist_item: 3,
+      playlist: 4,
+      playlist_item: 4,
       publication: 3,
       publication_asset: 3,
       schedule: 1,
@@ -366,7 +367,7 @@ describe('what each migration did to the seeded rows', () => {
         fit: null,
       },
     ]);
-    expect(await rows('SELECT id, type, settings FROM app')).toEqual([
+    expect(await rows('SELECT id, type, settings FROM app WHERE id = $1', [A7.clock])).toEqual([
       { id: A7.clock, type: 'clock', settings: CLOCK_SETTINGS },
     ]);
   });
@@ -603,7 +604,8 @@ describe('what each migration did to the seeded rows', () => {
     ]);
     expect(
       await rows(
-        'SELECT playlist_id, media_id, media_is_page, page_exceptions FROM playlist_item ORDER BY playlist_id',
+        'SELECT playlist_id, media_id, media_is_page, page_exceptions FROM playlist_item WHERE playlist_id <> $1 ORDER BY playlist_id',
+        [WEB_PAGE.playlist],
       ),
     ).toEqual([
       {
@@ -620,6 +622,25 @@ describe('what each migration did to the seeded rows', () => {
         page_exceptions: [{ page: 2, durationMs: 0 }],
       },
     ]);
+  });
+
+  it('0024 switches on no organisation and gives no app from before it a fallback, and keeps the web page seed-0024 planted', async () => {
+    expect(await rows('SELECT id FROM organization WHERE web_pages_enabled ORDER BY id')).toEqual([
+      { id: A4.org },
+    ]);
+    expect(
+      await rows('SELECT id, type, fallback_media_id, fallback_media_is_page FROM app ORDER BY id'),
+    ).toEqual(
+      [
+        { id: A7.clock, type: 'clock', fallback_media_id: null, fallback_media_is_page: false },
+        {
+          id: WEB_PAGE.app,
+          type: 'web',
+          fallback_media_id: A4.media,
+          fallback_media_is_page: false,
+        },
+      ].sort((a, b) => a.id.localeCompare(b.id)),
+    );
   });
 });
 
