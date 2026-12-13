@@ -84,6 +84,19 @@ export function checkCapabilities(
   draft.items.forEach((item, entry) => {
     // shortcut: every route is the browser route, which draws apps; add apps to CapabilityProfile when a route that cannot draw them ships.
     if (item.kind === 'app') return;
+    if (item.kind === 'web') {
+      // A route without web pages refuses a web item by construction (CMS-18 section 3.6). The
+      // switches and the one-zone rule are publishing's (build step 6).
+      if (!profile.webPages) {
+        const at = draft.positions?.[entry] ?? entry;
+        issues.push({
+          index: at,
+          code: 'web_pages_not_enabled',
+          message: `Item ${at + 1} is a web page, which ${route} cannot show.`,
+        });
+      }
+      return;
+    }
     // A document's pages are entries of their own; the issue names the playlist item.
     const index = draft.positions?.[entry] ?? entry;
     const n = index + 1;

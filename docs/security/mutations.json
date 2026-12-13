@@ -2043,8 +2043,8 @@
       "edits": [
         {
           "file": "scripts/backup-restore-check.sh",
-          "find": "IS_MEDIA=\"a->>'kind' IS DISTINCT FROM 'app'\"",
-          "replace": "IS_MEDIA=\"true\""
+          "find": "SELECT a AS f WHERE a->>'kind' IN ('image', 'video')",
+          "replace": "SELECT a AS f WHERE true"
         }
       ],
       "tests": [

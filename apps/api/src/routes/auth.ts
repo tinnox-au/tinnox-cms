@@ -480,6 +480,8 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       csrfToken: session.csrfToken,
       expiresAt: session.expiresAt,
       limits: ctx.config.limits,
+      // shortcut: web pages are off for every organisation until build step 3 of CMS-18 reads WEB_PAGES_ENABLED and the organisation's flag here.
+      features: { webPages: false },
     };
   });
 

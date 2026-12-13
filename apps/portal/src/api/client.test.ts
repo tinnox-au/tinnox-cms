@@ -32,6 +32,7 @@ function sessionBody(csrfToken: string, as: { member?: string; org?: string } = 
     csrfToken,
     expiresAt: '2026-11-14T10:00:00.000Z',
     limits: DEFAULT_LIMITS,
+    features: { webPages: false },
   };
 }
 

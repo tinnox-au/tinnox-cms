@@ -1,7 +1,7 @@
 import {
   CanvasSchema,
   DisplayIdSchema,
-  ManifestSchema,
+  StoredManifestSchema,
   OpaqueTokenSchema,
   OrgIdSchema,
   PairingCodeSchema,
@@ -39,14 +39,14 @@ export type RegistrationRecord = z.infer<typeof RegistrationRecordSchema>;
 
 /** The complete, verified publication the renderer plays. */
 export const ActiveVersionSchema = z
-  .object({ manifest: ManifestSchema, activatedAt: UtcTimestampSchema })
+  .object({ manifest: StoredManifestSchema, activatedAt: UtcTimestampSchema })
   .strict();
 export type ActiveVersion = z.infer<typeof ActiveVersionSchema>;
 
 /** An update in progress or the last failed one. Never rendered. */
 export const StagingRecordSchema = z
   .object({
-    manifest: ManifestSchema,
+    manifest: StoredManifestSchema,
     phase: StagingPhaseSchema,
     assetsDone: z.number().int().nonnegative(),
     assetsTotal: z.number().int().nonnegative(),

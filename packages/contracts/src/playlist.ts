@@ -335,6 +335,10 @@ export const PUBLISH_REJECTION_CODES = [
   'document_page_out_of_range',
   'document_all_pages_skipped',
   'document_in_shuffled_playlist',
+  // A web item (CMS-18 section 4.3): the environment's or the organisation's switch is off, or
+  // the screen's route shows none (capability `webPages`); or web items in two zones of a layout.
+  'web_pages_not_enabled',
+  'web_in_more_than_one_zone',
 ] as const;
 export const PublishRejectionCodeSchema = z.enum(PUBLISH_REJECTION_CODES);
 export type PublishRejectionCode = z.infer<typeof PublishRejectionCodeSchema>;

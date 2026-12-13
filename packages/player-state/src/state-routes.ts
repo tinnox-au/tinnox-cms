@@ -9,7 +9,7 @@
 // and changes nothing; a failed write is answered 500, after which the change may or may not have
 // been applied (the next read says which). Each call is applied whole by the supervisor's one
 // writer, or not at all.
-import { ManifestSchema, UtcTimestampSchema } from '@tinnox/contracts';
+import { StoredManifestSchema, UtcTimestampSchema } from '@tinnox/contracts';
 import { z } from 'zod';
 import { LOCAL_PATH_PREFIX } from './loopback.ts';
 import {
@@ -104,7 +104,7 @@ export const STATE_ROUTES = {
       .object({
         // Compared with the stored registration, so any text is a valid question.
         registrationId: z.string().max(200),
-        manifest: ManifestSchema,
+        manifest: StoredManifestSchema,
         at: UtcTimestampSchema,
       })
       .strict(),

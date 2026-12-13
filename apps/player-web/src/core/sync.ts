@@ -7,7 +7,12 @@ import {
 import { backoffDelay, jitteredInterval, type BackoffPolicy } from './backoff.ts';
 import { AbortedError, PlayerFault, RevokedError, toPlayerError } from './errors.ts';
 import { heldRetryMs, retryAfterMsOf, retryDelay } from './retry-after.ts';
-import { collectGarbage, stagePublication, type StagingDeps } from './staging.ts';
+import {
+  collectGarbage,
+  PLAYER_MANIFEST_VERSION,
+  stagePublication,
+  type StagingDeps,
+} from './staging.ts';
 import { uniqueAssets } from './types.ts';
 
 export interface SyncTimings {
@@ -91,7 +96,7 @@ export async function syncCycle(deps: SyncDeps): Promise<CycleResult> {
   }
   if (fetched.kind !== 'manifest') return { kind: 'up_to_date' };
 
-  const parsed = parseManifest(fetched.raw);
+  const parsed = parseManifest(fetched.raw, PLAYER_MANIFEST_VERSION);
   if (!parsed.ok) {
     const error: PlayerError = {
       code:

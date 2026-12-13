@@ -355,8 +355,11 @@ export type PlaybackScreenRef = z.infer<typeof PlaybackScreenRefSchema>;
  * A document's pages are played as images, each a media row of its own; the summary adds a
  * document's pages together under the document (CMS-17 section 6.1), and the detail file names
  * each record's page (an image) from its document: "<document's file name>, page N".
+ *
+ * A web page (CMS-18 section 6) is `web`: an app row, named by its name, never its address. A
+ * record is written only for a turn on which the page was shown; the report says "shown".
  */
-export const PLAYBACK_ITEM_TYPES = ['image', 'video', 'document', 'app'] as const;
+export const PLAYBACK_ITEM_TYPES = ['image', 'video', 'document', 'app', 'web'] as const;
 export const PlaybackItemTypeSchema = z.enum(PLAYBACK_ITEM_TYPES);
 export type PlaybackItemType = z.infer<typeof PlaybackItemTypeSchema>;
 

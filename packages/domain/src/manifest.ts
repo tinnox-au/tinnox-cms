@@ -1,10 +1,11 @@
 import {
-  isMediaItem,
   MANIFEST_SCHEMA_VERSION,
   MANIFEST_SCHEMA_VERSION_V2,
   MANIFEST_SCHEMA_VERSION_V3,
   MANIFEST_SCHEMA_VERSION_V4,
   MANIFEST_SCHEMA_VERSION_V5,
+  MANIFEST_SCHEMA_VERSION_V6,
+  manifestItemFiles,
   ManifestSchema,
   type Limits,
   type Manifest,
@@ -44,10 +45,13 @@ export function needsV2(draft: PublicationDraft): boolean {
 }
 
 /**
- * The oldest manifest version that carries the draft: 5 with a layout, 4 with a schedule, 3 with
- * an app, 2 with a v2 option, else 1.
+ * The oldest manifest version that carries the draft: 6 with a web item (CMS-18; with a layout,
+ * a schedule or neither), else 5 with a layout, 4 with a schedule, 3 with an app, 2 with a v2
+ * option, else 1. So version 6 is written exactly when an item is a web item, and every other
+ * screen keeps getting the version it got before.
  */
-export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 {
+export function manifestVersionFor(draft: PublicationDraft): 1 | 2 | 3 | 4 | 5 | 6 {
+  if (draft.items.some((item) => item.kind === 'web')) return MANIFEST_SCHEMA_VERSION_V6;
   if (draft.zones !== null) return MANIFEST_SCHEMA_VERSION_V5;
   if (draft.schedule !== null) return MANIFEST_SCHEMA_VERSION_V4;
   if (draft.items.some((item) => item.kind === 'app')) return MANIFEST_SCHEMA_VERSION_V3;
@@ -91,11 +95,13 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
   // shortcut: no per-player version negotiation; a v1 player keeps old content when v2 is needed. Add a schemaVersion signal on GET /player/manifest when a non-browser route ships.
   let candidate: unknown;
   if (version === MANIFEST_SCHEMA_VERSION) {
-    // Version 1 has no app items: manifestVersionFor gives 3 whenever there is one.
+    // Version 1 has no app or web items: manifestVersionFor gives 3 or 6 whenever there is one.
     candidate = {
       ...header,
       schemaVersion: MANIFEST_SCHEMA_VERSION,
-      assets: draft.items.flatMap((item) => (item.kind === 'app' ? [] : [v1Asset(item)])),
+      assets: draft.items.flatMap((item) =>
+        item.kind === 'app' || item.kind === 'web' ? [] : [v1Asset(item)],
+      ),
     };
   } else {
     // shortcut: site.timezone is seed-only and length-checked; an invalid zone throws here. Validate at site write when sites become editable.
@@ -108,16 +114,35 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
       shuffle: draft.shuffle,
       rotation: draft.rotation,
       workingHours: draft.workingHours,
-      assets: draft.items.map((item) =>
-        item.kind === 'app'
-          ? { kind: 'app', appId: item.appId, durationMs: item.durationMs, content: item.content }
-          : {
-              ...v1Asset(item),
-              availableFrom: item.availableFrom,
-              availableUntil: item.availableUntil,
-            },
-      ),
-      // Version 4 is version 3 plus the schedule, copied field by field.
+      assets: draft.items.map((item) => {
+        if (item.kind === 'app') {
+          return {
+            kind: 'app',
+            appId: item.appId,
+            durationMs: item.durationMs,
+            content: item.content,
+          };
+        }
+        // Only version 6 has web items: manifestVersionFor gives 6 whenever there is one.
+        if (item.kind === 'web') {
+          return {
+            kind: 'web',
+            appId: item.appId,
+            url: item.url,
+            pageWidthPx: item.pageWidthPx,
+            durationMs: item.durationMs,
+            fallback: item.fallback === null ? null : { ...item.fallback },
+            availableFrom: item.availableFrom,
+            availableUntil: item.availableUntil,
+          };
+        }
+        return {
+          ...v1Asset(item),
+          availableFrom: item.availableFrom,
+          availableUntil: item.availableUntil,
+        };
+      }),
+      // Version 4 (and 6 with a schedule) is version 3 plus the schedule, copied field by field.
       ...(draft.schedule === null
         ? {}
         : {
@@ -135,7 +160,7 @@ export function buildManifest(draft: PublicationDraft, identity: ManifestIdentit
               })),
             },
           }),
-      // Version 5 is version 3 plus the zones, copied field by field.
+      // Version 5 (and 6 with a layout) is version 3 plus the zones, copied field by field.
       ...(draft.zones === null
         ? {}
         : {
@@ -204,16 +229,20 @@ export function planPublication(input: PlanPublicationInput): PlanPublicationRes
   return { ok: true, draft: markPlanned(built.draft) };
 }
 
-/** Distinct asset ids of a manifest's media items, in first-use order. */
+/**
+ * Distinct asset ids of every file a manifest names, in first-use order: its media items' and its
+ * web items' fallback images (`manifestItemFiles`), so a fallback gets a download URL as any
+ * other asset.
+ */
 export function manifestAssetIds(manifest: Manifest): string[] {
-  return [...new Set(manifest.assets.filter(isMediaItem).map((a) => a.assetId))];
+  return [...new Set(manifest.assets.flatMap(manifestItemFiles).map((a) => a.assetId))];
 }
 
 /** Total bytes a player must store for a manifest (each distinct asset once). */
 export function manifestStorageBytes(manifest: Manifest): number {
   const seen = new Set<string>();
   let total = 0;
-  for (const asset of manifest.assets.filter(isMediaItem)) {
+  for (const asset of manifest.assets.flatMap(manifestItemFiles)) {
     if (seen.has(asset.sha256)) continue;
     seen.add(asset.sha256);
     total += asset.bytes;

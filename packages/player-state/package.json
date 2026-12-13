@@ -9,6 +9,7 @@
     "./asset-routes": "./src/asset-routes.ts",
     "./alive-route": "./src/alive-route.ts",
     "./update-route": "./src/update-route.ts",
+    "./web-routes": "./src/web-routes.ts",
     "./testing": "./src/testing.test-support.ts"
   },
   "scripts": {

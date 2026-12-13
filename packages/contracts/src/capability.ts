@@ -26,6 +26,12 @@ export const CapabilityProfileSchema = z
     maxVideoHeightPx: z.number().int().positive(),
     maxAssetBytes: z.number().int().positive(),
     maxItems: z.number().int().positive(),
+    /**
+     * Whether the route shows web items (manifest version 6, CMS-18). A route without them is
+     * refused a web item at publish by construction (section 3.6), whatever an organisation's
+     * switch says.
+     */
+    webPages: z.boolean(),
   })
   .strict();
 export type CapabilityProfile = z.infer<typeof CapabilityProfileSchema>;

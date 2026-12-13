@@ -24,6 +24,7 @@ export function sessionFor(
     csrfToken: 'csrf-token-test-aaaaaaaaaaaa',
     expiresAt: '2026-11-14T10:00:00.000Z',
     limits: DEFAULT_LIMITS,
+    features: { webPages: false },
     ...overrides,
   };
 }

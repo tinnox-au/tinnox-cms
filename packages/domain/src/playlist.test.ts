@@ -617,6 +617,7 @@ describe('checkCapabilities', () => {
     maxVideoHeightPx: 2160,
     maxAssetBytes: 200 * 1024 * 1024,
     maxItems: 200,
+    webPages: true,
   };
   const draftOf = (
     items: { mediaId: string; durationMs: number | null; fit: null }[],

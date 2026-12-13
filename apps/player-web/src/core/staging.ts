@@ -1,10 +1,18 @@
 import {
+  MANIFEST_SCHEMA_VERSION_V5,
   parseManifest,
   type ManifestAssetV1,
   type Manifest,
   type PlayerError,
 } from '@tinnox/contracts';
 import { downloadAsset, downloadAssetTo, type DownloadDeps } from './download.ts';
+
+/**
+ * The newest manifest version this player reads. Version 6 (web items, CMS-18) is refused as
+ * unsupported, as on a released player, until build step 4 shows web items and raises the
+ * stored-state level (`StoredManifestSchema` in @tinnox/contracts says why).
+ */
+export const PLAYER_MANIFEST_VERSION = MANIFEST_SCHEMA_VERSION_V5;
 import { retryAfterMsOf } from './retry-after.ts';
 import {
   AbortedError,
@@ -333,7 +341,7 @@ async function newerManifest(deps: StagingDeps, staged: Manifest): Promise<Manif
   try {
     const result = await deps.api.fetchManifest(staged.publicationId, deps.signal);
     if (result.kind !== 'manifest') return null;
-    const parsed = parseManifest(result.raw);
+    const parsed = parseManifest(result.raw, PLAYER_MANIFEST_VERSION);
     if (!parsed.ok) return null;
     if (parsed.manifest.publicationId === staged.publicationId) return null;
     if (parsed.manifest.displayId !== staged.displayId) return null;

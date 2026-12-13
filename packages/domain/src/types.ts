@@ -7,6 +7,7 @@ import type {
   FitMode,
   ManifestAssetKind,
   ManifestMediaType,
+  ManifestWebFallback,
   MediaKind,
   MediaMimeType,
   MediaStatus,
@@ -147,7 +148,23 @@ export interface ResolvedAppItem {
   readonly content: AppContent;
 }
 
-export type ResolvedItem = ResolvedMediaItem | ResolvedAppItem;
+/**
+ * A resolved web page entry (CMS-18 section 4.1): the app row's canonical address and width, the
+ * item's time and window, and its fallback image resolved as a media item is, or null. Written
+ * only into manifest version 6. Resolving a playlist's web item into this is build step 6.
+ */
+export interface ResolvedWebItem {
+  readonly kind: 'web';
+  readonly appId: string;
+  readonly url: string;
+  readonly pageWidthPx: number;
+  readonly durationMs: number;
+  readonly fallback: ManifestWebFallback | null;
+  readonly availableFrom: string | null;
+  readonly availableUntil: string | null;
+}
+
+export type ResolvedItem = ResolvedMediaItem | ResolvedAppItem | ResolvedWebItem;
 
 /** Playlist options carried into a publication. */
 export interface PlaybackOptions {

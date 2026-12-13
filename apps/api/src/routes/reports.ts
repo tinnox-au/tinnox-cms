@@ -440,9 +440,9 @@ async function nameItems(
   }
 }
 
-/** A media item's kind from a manifest; `image` or `video`, never `app`. */
+/** A media item's kind from a manifest; `image` or `video`, never `app` or `web` (CMS-18). */
 function mediaKind(kind: string | null): PlaybackItemType {
-  const parsed = PlaybackItemTypeSchema.exclude(['app']).safeParse(kind);
+  const parsed = PlaybackItemTypeSchema.exclude(['app', 'web']).safeParse(kind);
   if (!parsed.success) throw new Error('a play record names a media item its manifest does not');
   return parsed.data;
 }

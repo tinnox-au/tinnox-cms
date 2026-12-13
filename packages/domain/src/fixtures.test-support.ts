@@ -19,6 +19,7 @@ import type {
   MediaRecord,
   PlaybackOptions,
   PublicationValidator,
+  ResolvedWebItem,
 } from './types.ts';
 
 export const limits: Limits = DEFAULT_LIMITS;
@@ -35,8 +36,11 @@ export const ID = {
   processing: '22222222-2222-4222-8222-000000000004',
   failed: '22222222-2222-4222-8222-000000000005',
   hevc: '22222222-2222-4222-8222-000000000006',
+  fallback: '77777777-7777-4777-8777-000000000001',
   clock: '55555555-5555-4555-8555-000000000001',
   ticker: '55555555-5555-4555-8555-000000000002',
+  web: '55555555-5555-4555-8555-000000000003',
+  otherWeb: '55555555-5555-4555-8555-000000000004',
   pubA: '33333333-3333-4333-8333-00000000000a',
   pubB: '33333333-3333-4333-8333-00000000000b',
   regA: '44444444-4444-4444-8444-00000000000a',
@@ -120,6 +124,29 @@ export function library(): Map<string, MediaRecord> {
   return new Map(records.map((r) => [r.id, r]));
 }
 
+/**
+ * A resolved web page item (CMS-18), with its fallback image. The planner does not resolve web
+ * items yet (build step 6), so tests put this into a planned draft themselves.
+ */
+export const webItem: ResolvedWebItem = {
+  kind: 'web',
+  appId: ID.web,
+  url: 'https://dashboard.example.com/board?id=7',
+  pageWidthPx: 1920,
+  durationMs: 60_000,
+  fallback: {
+    assetId: ID.fallback,
+    mediaType: 'image/png',
+    bytes: 2048,
+    sha256: 'd'.repeat(64),
+    fit: 'contain',
+    width: 1920,
+    height: 1080,
+  },
+  availableFrom: null,
+  availableUntil: null,
+};
+
 export const clockContent: AppContent = {
   type: 'clock',
   settings: {
@@ -185,6 +212,7 @@ export function route(maxItems = 200, maxRegions = 1): PublicationValidator {
     maxVideoHeightPx: 2160,
     maxAssetBytes: 200 * 1024 * 1024,
     maxItems,
+    webPages: true,
   };
   return { capabilities: () => profile, validate: (draft) => checkCapabilities(draft, profile) };
 }
