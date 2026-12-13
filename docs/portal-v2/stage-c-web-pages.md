@@ -1,6 +1,6 @@
 # Portal v2, stage C: web pages on screens (CMS-18 design and P2-06 review)
 
-Date: 2026-12-13. Status: **DECIDED for direction**, 2026-12-13 (DEC-49, `../decisions-2026-11.md`): Michael agreed the card and took option a for every lettered question of section 10, with C as two modes. The residuals of section 5.5 are **pending his acceptance by name**; nothing that widens the player's content policy, the kiosk's policy or the device firewall merges before that. Card CMS-18. Every claim about existing code or documents was read at `origin/main` `5db1f8e`; nothing was run, and every claim about how Chromium, labwc or nftables behave is marked "unverified pending runtime" and listed in section 5.6 for the bench session (`cms18-bench`), whose results are in section 5.7 (added on 2026-12-14 from the bench record of pull request 179). Written by Fable 5.2; the trust section was reviewed by a separate Opus pass (section 5.8).
+Date: 2026-12-13. Status: **DECIDED for direction**, 2026-12-13 (DEC-49, `../decisions-2026-11.md`): Michael agreed the card and took option a for every lettered question of section 10, with C as two modes. The residuals of section 5.5 were **accepted by him on 14 December 2026** ("Accept all RES"), RES-133 for the restricted compositor socket only and on the condition that the Pi confirms it (5.5). Card CMS-18. Every claim about existing code or documents was read at `origin/main` `5db1f8e`; nothing was run, and every claim about how Chromium, labwc or nftables behave is marked "unverified pending runtime" and listed in section 5.6 for the bench session (`cms18-bench`), whose results are in section 5.7 (added on 2026-12-14 from the bench record of pull request 179). Written by Fable 5.2; the trust section was reviewed by a separate Opus pass (section 5.8).
 
 Sources: P2-06 (`README.md:16`); DEC-13, DEC-23, DEC-24 and DEC-36 (`../decisions-2026-11.md:28`, `:38`, `:39`, `:51`); the Yodeck walkthrough's web page rows (`../yodeck-gap-analysis-2026-11-28.md:192`, `:207`, `:208`, `:251`, `:281`, `:282`, `:310`); the supervisor's rules written for this card (`../linux-player-build-plan.md:86-90`, `apps/player-supervisor/README.md:16`); the device image (`infra/player-image/README.md` sections 14, 16.5, 16.6, 17.3 to 17.5 and 19.12); the manifest version rule (`../player-protocol-v1.md:475`); tender row TR-14 in TINNOX's bid requirements matrix, outside this repository ("Display images, video and web pages", partial); the kick-off review of 13 December 2026 (two Fable 5.2 drafts, a synthesis and a fact check against `origin/main`), whose corrections are applied here.
 
@@ -234,7 +234,7 @@ No data or media that TINNOX holds goes to the third party, and TINNOX's servers
 
 ### 5.4 RES-105, judged again
 
-RES-105 (the supervisor authenticates no caller on loopback) was recorded on 3 December 2026 for a device that "runs no other user's programs", and is still pending acceptance. CMS-18 changes what it means:
+RES-105 (the supervisor authenticates no caller on loopback) was recorded on 3 December 2026 for a device that "runs no other user's programs", and was pending acceptance until 14 December 2026, when Michael accepted it as judged here (5.5). CMS-18 changes what it means:
 
 - **Window mode does not reach it while the unit's own filters or the firewall hold.** The web browser's unit may not send to loopback or bind the supervisor's port (cgroup filters, which do not depend on the firewall), and the firewall drops the same a second time.
 - **Frame mode leans on it.** A page that breaks out of Chromium's sandbox in the kiosk browser runs as `kiosk` and can read the token. Today that code could also make itself permanent in the kiosk's home (`infra/player-image/README.md:657`), so that re-pairing would hand it the next token; `web-frame-1` closes that, and until an image has it the only sure recovery is to flash the card again and then pair again. That is RES-129.
@@ -242,7 +242,9 @@ RES-105 (the supervisor authenticates no caller on loopback) was recorded on 3 D
 
 ### 5.5 Residuals for Michael's acceptance
 
-Each is in `docs/security/controls.json`, owner Michael, "Pending the owner's acceptance", review by 12 March 2027. Numbers are assigned at merge.
+Each is in `docs/security/controls.json`, owner Michael, review by 12 March 2027.
+
+**Accepted by Michael on 14 December 2026**, for supervised pilot devices. Asked "Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?", he answered "Accept all RES". So RES-128, RES-129, RES-130, RES-131, RES-132, RES-134, RES-135 and RES-105 (as judged again in 5.4) are accepted. **RES-133 is accepted for the restricted compositor socket only, on the condition that the Pi confirms that socket** (5.7 item 9 showed it in a container only): an unrestricted socket is not accepted, and window mode is not switched on for a device until that check has passed.
 
 | Id | Residual | Bound |
 |---|---|---|
