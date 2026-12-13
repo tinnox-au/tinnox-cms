@@ -186,6 +186,7 @@ from: CMS-3
 - 13 Dec: 13 Dec: bench record PR #179 (docs only, not merged): Pi not reachable; measured in a container with the image's Chromium 156 and on Mac Chrome 158; runbook for the Pi in section 9
 - 13 Dec: Step 1 contracts in PR 180, stacked on PR 177: address validator, manifest v6, webPages capability, publish codes, pending org.feature_set, supervisor web route schemas. Player reads v1-5 until step 4; step 2 must widen publication_manifest_shape to 6.
 - 13 Dec: Step 2 migration 0024 in PR 181, stacked on PR 180: web_pages_enabled flag (tinnox_app read-only), app type web, fallback image key, manifest v6; one grant. Awaiting Fable review.
+- 13 Dec: 13 Dec: step 7 portal PR 182 open (stacks on PR 180): Web pages page, add/edit/delete dialogs, switched-off state, playlist item, layout notices, push reasons; endpoints assumed of step 3 in apps/portal/src/api/webPageContract.ts and design note 9.2. Awaiting review.
 
 ### CMS-20
 from: CMS-13
