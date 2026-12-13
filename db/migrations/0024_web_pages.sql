@@ -13,9 +13,11 @@
 --      playlist_item.media_is_page is (0022), so a page id is refused exactly as an unknown id is.
 --      Only a web row has a fallback. The key is NO ACTION, as playlist_item's is: a media item
 --      that a web page falls back to cannot be deleted, and the delete answers by the key's name.
---      The settings of a web row ({ url, pageWidthPx }, WebPageSettingsSchema) are checked by the
---      database as far as every other type's are: app_settings_shape (0007), an object of at most
---      4 KB. The address and the width are the API's (the validator of section 2.2).
+--      The settings of a web row ({ url, pageWidthPx }, WebPageSettingsSchema) are an object of at
+--      most 4 KB, as every type's (app_settings_shape, 0007), and app_web_url_https adds a second
+--      line under the address: a web row's url is present, a string, and begins with https://.
+--      The database checks the scheme only; the rest of the address (section 2.2's validator) and
+--      the width stay the API's. A row of any other type is unaffected.
 --   3. publication: the manifest may be schema version 6 (section 4.1). Nothing else of the check
 --      changes; the version 6 body is the contract's (ManifestV6Schema), as versions 1 to 5 are.
 --
@@ -71,6 +73,16 @@ ALTER TABLE public.app
   -- Only a web page has a fallback image. type is fixed for life (no UPDATE grant on it).
   ADD CONSTRAINT app_fallback_web_only CHECK (fallback_media_id IS NULL OR type = 'web'),
   ADD CONSTRAINT app_fallback_not_a_page CHECK (NOT fallback_media_is_page),
+  -- The scheme of a web page's address, a second line under the API's validator (section 2.2):
+  -- present, a string, https. starts_with on a lowercase prefix, as the validator's canonical
+  -- address is (StoredWebAddressSchema). IS TRUE: a missing url makes the expression NULL, and
+  -- NULL must refuse, not pass.
+  ADD CONSTRAINT app_web_url_https CHECK (
+    (
+      type <> 'web'
+      OR (jsonb_typeof(settings -> 'url') = 'string' AND starts_with(settings ->> 'url', 'https://'))
+    ) IS TRUE
+  ),
   -- The fallback is a media row of the app's own organisation that is not a document's page.
   -- MATCH SIMPLE: an app with no fallback (fallback_media_id NULL) is not checked.
   ADD CONSTRAINT app_fallback_media_fk

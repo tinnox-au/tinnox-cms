@@ -58,6 +58,7 @@ const NEW_CONSTRAINTS = [
   'app_fallback_not_a_page',
   'app_fallback_web_only',
   'app_type_known',
+  'app_web_url_https',
 ] as const;
 
 function clients(): { level: LevelDatabase; admin: pg.Client; pool: Pool } {
@@ -504,11 +505,65 @@ describe('accepted by the database, kept out by the API', () => {
     expect(await app(A.org, { fallback_media_id: gone })).toBeNull();
   });
 
-  it('settings of any small object, the address unchecked', async () => {
-    expect(await app(A.org, { settings: '{}' })).toBeNull();
+  it('an https address the validator refuses, any width, and settings beyond url', async () => {
+    for (const url of [
+      'https://10.0.0.1/',
+      'https://localhost/',
+      'https://printer/',
+      'https://user:secret@example.com/',
+      'https://',
+    ]) {
+      expect(
+        await app(A.org, { settings: JSON.stringify({ url, pageWidthPx: 1 }) }),
+        url,
+      ).toBeNull();
+    }
     expect(
-      await app(A.org, { settings: JSON.stringify({ url: 'http://10.0.0.1/', pageWidthPx: 1 }) }),
+      await app(A.org, { settings: JSON.stringify({ url: WEB_SETTINGS.url, extra: true }) }),
     ).toBeNull();
-    expect(await app(A.org, { settings: '[]' })).toEqual(check('app_settings_shape'));
+  });
+});
+
+describe('the scheme of a web page address (app_web_url_https)', () => {
+  const web = (settings: unknown) => app(A.org, { settings: JSON.stringify(settings) });
+
+  it('refuses a web row whose url is not https, is missing or is not a string', async () => {
+    for (const [why, settings] of [
+      ['http', { url: 'http://dashboard.example.com/', pageWidthPx: 1920 }],
+      [
+        'upper-case scheme, not canonical',
+        { url: 'HTTPS://dashboard.example.com/', pageWidthPx: 1920 },
+      ],
+      ['no scheme', { url: 'dashboard.example.com', pageWidthPx: 1920 }],
+      ['javascript', { url: 'javascript:alert(1)', pageWidthPx: 1920 }],
+      ['scheme later in the text', { url: ' https://dashboard.example.com/', pageWidthPx: 1920 }],
+      ['no url', { pageWidthPx: 1920 }],
+      ['an empty object', {}],
+      ['url null', { url: null, pageWidthPx: 1920 }],
+      ['url a number', { url: 443, pageWidthPx: 1920 }],
+      ['url an array', { url: ['https://dashboard.example.com/'], pageWidthPx: 1920 }],
+      ['url an object', { url: { href: 'https://dashboard.example.com/' }, pageWidthPx: 1920 }],
+    ] as const) {
+      expect(await web(settings), why).toEqual(check('app_web_url_https'));
+    }
+  });
+
+  it('refuses an update that takes a web row off https', async () => {
+    const page = await newWebPage(A.org, null);
+    expect(
+      await asApp(A.org, 'UPDATE app SET settings = $2 WHERE id = $1', [
+        page,
+        JSON.stringify({ url: 'http://dashboard.example.com/', pageWidthPx: 1920 }),
+      ]),
+    ).toEqual(check('app_web_url_https'));
+  });
+
+  it('leaves a row of any other type alone, with or without a url', async () => {
+    const clock = (settings: unknown) =>
+      app(A.org, { type: 'clock', name: 'Level 0024 clock', settings: JSON.stringify(settings) });
+    expect(await clock({ hourCycle: '24' })).toBeNull();
+    expect(await clock({ url: 'http://dashboard.example.com/' })).toBeNull();
+    expect(await clock({ url: 7 })).toBeNull();
+    expect(await clock([])).toEqual(check('app_settings_shape'));
   });
 });
