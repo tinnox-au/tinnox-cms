@@ -123,7 +123,7 @@ Michael took the recommendations on 11 December, then the simplified plan the sa
 - **F. Controller adapters:** not before the content items, and only after Q13 and Q14 name the controllers per package.
 - **G. Bench:** gates the work. MC-11 and MC-12 now; a borrowed x86 Windows laptop and the stage B parts (one receiving card, one module with its configuration file, a 5 V supply) for MC-10a and stage B, before CMS-89 is frozen.
 - **H. HDMI-CEC display power:** deferred (CMS-91, after CMS-81).
-- **Test pattern:** an install runbook with a test image as a playlist (CMS-88); the pushed pattern is dropped. Manifest version 6 stays free for dated events and layouts in schedules.
+- **Test pattern:** an install runbook with a test image as a playlist (CMS-88); the pushed pattern is dropped. Manifest version 6 stays free for dated events and layouts in schedules (since 2026-12-13, DEC-49: version 6 goes to web items, CMS-18, and these take the version after).
 
 ## 5. Still open
 

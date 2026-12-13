@@ -278,3 +278,15 @@ The register had no threat for the network and radio at a Linux device, which th
 | T21 (new) | A hostile local network or radio at the Linux device: mitigations and residuals in the table above, answered by the existing controls B19.1 and B19.9 (TLS to fixed origins, signed releases), with the image's network surface (README 16.5) held by its build guard; residual RES-125. |
 | T19 | A device kept off the network, by the radio or by anyone on the path, shows no emergency message and no clear until it is back. Unchanged by this section, and now named in T21. |
 
+## 21. CMS-18: web pages on screens (design, 2026-12-13)
+
+Designed, not built. Board card CMS-18 lets a screen load a third-party web page by its address (DEC-49). Policy P2-06 asks for a written data-flow and threat review before any outside content reaches a display; for web pages that review is section 5 of `docs/portal-v2/stage-c-web-pages.md`, with its own data flows (5.2), its threat and control table for both ways of showing a page (5.3, rows W1 to W15) and its residuals (5.5). This section records what that review changes here when the build lands; nothing above changes until then, and no threat is added to the table of section 5 before a control that something proves answers it (the register's rule).
+
+- **A new actor:** a third-party web site, and whoever controls it or what it loads. Assumed hostile. By design it gets script execution in a browser on the device, the device's public address and a rectangle of the screen for a time. It must not get the device token, the supervisor's interface, the player's state or media, the site's local network, the screen outside its turn, or any input.
+- **A new trust boundary:** between the player page and a page it shows. On the Linux device, for a full-screen page, the boundary is a second browser under its own Unix user, which the firewall keeps from loopback and from private addresses; elsewhere it is a frame sandboxed to scripts and its own origin.
+- **A new data flow:** the screen to the third-party site, directly (name lookups and HTTPS). Nothing TINNOX holds goes to it, and TINNOX's servers never fetch or resolve an address.
+- **A new threat, to be registered as T22 with its control when build step 3 lands the first test that proves one:** a hostile or taken-over web page shown on a screen (S, T, I, D, E). Until then its residuals name T8 (the device token) and T5.
+- **Statements above that stop being true as written, to be amended with the build:** T5's "No uploaded HTML, SVG or scripts; playlists are data, not markup" (a web item is an address, and the page behind it is markup and script that run in a frame or a second browser, never in the player's origin); T1 is unchanged (nothing is uploaded); T8's residual gains the frame-mode path of RES-129.
+- **Residuals, all pending the owner's acceptance:** RES-128 to RES-135 (`docs/security/controls.json`), and RES-105 judged again (section 5.4 of the design note): window mode does not reach it, frame mode leans on it.
+- **Unverified pending runtime:** every item of section 5.6 of the design note, which the bench record answers.
+
