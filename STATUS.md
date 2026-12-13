@@ -109,8 +109,6 @@ None.
 | CMS-46 | 1 Dec | A test that keeps zoneBox in the rendering property spec equal to the player's layoutBoxes (PD-4 of the group E review, adoption plan section 6.6) | #70 |
 | CMS-34 | 1 Dec | Poteto pyramid refactor, group F: prose (steps 45 to 48 of the adoption plan); Michael starts it | #69 |
 | CMS-33 | 1 Dec | Poteto pyramid refactor, group E: frontend (steps 38 to 44a of the adoption plan); Michael starts it | #68 |
-| CMS-43 | 29 Nov | Yodeck gap analysis: read-only walkthrough of the Unlimited trial vs TINNOX CMS, gaps by area and proposed work packages | #55 |
-| CMS-32 | 29 Nov | Poteto pyramid refactor, group D: verification (steps 29 to 37 of the adoption plan); Michael starts it | #62 |
 
 ## Parked
 
@@ -215,16 +213,6 @@ from: CMS-28
 **Evidence**
 PR 107 merged after PR 102; all CI green including the full quality job and End-to-end; migration 0019 with its upgrade test
 
-### CMS-32
-from: CMS-30
-
-**Notes**
-- 24 Nov: Steps: 29 fast-check and the LYX-03 planner fix; 30 property tests; 31 twins test with a new migration; 32 model-based tests; 33 fault harness; 34 migrate-forward chain; 35 axe rules; 36 e2e workflow; 37 e2e as a required check.
-- 24 Nov: Waits on Michael: step 37 needs the ruleset on main (CMS-26) and nightly runs; step 30 needs a decision on how to treat an unknown time zone.
-
-**Evidence**
-Steps 29 to 36 merged in ten pull requests; full local run and End-to-end in CI green on the final tree; step 37 is card CMS-45
-
 ### CMS-33
 from: CMS-30
 
@@ -298,11 +286,6 @@ from: CMS-4
 - 4 Dec: Handover for the rest of the initial phase: docs/linux-player-initial-phase-handover.md
 - 6 Dec: From CMS-14, 6 Dec: emergency messages take heartbeat version 2 and ship first; the phase 4 device telemetry becomes heartbeat version 3. No supervisor or image change is needed; please add no alive phase for it.
 - 7 Dec: 7 Dec, seen from CMS-14 CI: apps/player-supervisor/src/launcher/launcher.test.ts has a flaky timing test that failed the quality job on PR 113 (which does not touch it) and passed on rerun; reported as also failing on main at times.
-
-### CMS-43
-
-**Evidence**
-docs/yodeck-gap-analysis-2026-11-28.md merged to main; required checks passed
 
 ### CMS-44
 from: CMS-4
@@ -537,6 +520,7 @@ from: CMS-84
 
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
+- 14 Dec: 14 Dec: PR 171 merged 13 Dec and released to test 13 Dec. Left: the fixes reach Linux devices only in the next player release; the corner not yet seen on the cabinet; Michael's choice a-d (resetting a revoked player without a pointer, PR 171 body)
 
 ### CMS-93
 
