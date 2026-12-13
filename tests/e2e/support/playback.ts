@@ -492,11 +492,17 @@ export function readableTime(ms: number): string {
     : `${String(Math.floor(minutes / 60))} h ${String(rest)} min`;
 }
 
-/** Local date `days` from today on this machine's clock, `YYYY-MM-DD` (as the page counts). */
+/**
+ * Local date `days` from today on this machine's clock, `YYYY-MM-DD` (as the page counts).
+ * Steps calendar days, not multiples of 24 hours: a span that crosses a change of daylight saving
+ * is 23 or 25 hours short or long of `days * 24` hours, and between midnight and the hour of the
+ * change that lands on the neighbouring date. Noon is used so no day's own change reaches it.
+ */
 export function localDate(days = 0): string {
-  const now = new Date(Date.now() + days * 86_400_000);
+  const today = new Date();
+  const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, 12);
   const pad = (value: number) => String(value).padStart(2, '0');
-  return `${String(now.getFullYear())}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  return `${String(date.getFullYear())}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 // ---------------------------------------------------------------------------------------------
