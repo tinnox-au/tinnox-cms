@@ -15,6 +15,7 @@ import {
   groupByScreen,
   itemLabel,
   itemPath,
+  itemTypeMeta,
   localToday,
   maxRangeDays,
   obscuredNotes,
@@ -284,6 +285,15 @@ describe('names and times', () => {
     expect(itemLabel({ type: 'image', id: B, name: null, deleted: true })).toBe('Unknown item');
     expect(itemLabel({ type: 'video', id: B, name: null, deleted: true })).toBe('Unknown item');
     expect(itemPath({ type: 'app', id: B, name: 'Clock', deleted: false })).toBe(`/apps/${B}`);
+  });
+
+  it('says a web page was counted when shown, never loaded, and links to the Web pages list', () => {
+    const web = { type: 'web' as const, id: B, name: 'Sales board', deleted: false };
+    expect(itemTypeMeta(web)).toBe('Web page · counted when shown, whatever the page showed');
+    expect(itemTypeMeta(web)).not.toMatch(/load/i);
+    expect(itemTypeMeta({ type: 'app', id: B, name: 'Clock', deleted: false })).toBe('App');
+    expect(itemPath(web)).toBe('/media/web-pages');
+    expect(itemPath({ ...web, deleted: true })).toBeNull();
   });
 
   it("shows a time in the screen's own zone, with the zone named", () => {

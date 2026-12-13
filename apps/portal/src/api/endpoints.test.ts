@@ -31,7 +31,7 @@ import { z } from 'zod';
 import { ApiRequestError, createApiClient, type ApiClient, type FetchLike } from './client.ts';
 import { createEndpoints, type Endpoints } from './endpoints.ts';
 import { detail, list, MESSAGE_ID } from '../features/emergency/emergency.test-support.ts';
-import { app } from '../lib/mediaLibrary.test-support.ts';
+import { app, webPage } from '../lib/mediaLibrary.test-support.ts';
 import { changed } from '../lib/patchOf.test-support.ts';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
@@ -50,6 +50,7 @@ const SELF = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const INVITE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const RECIPIENT = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 const AT = '2026-11-15T03:00:00.000Z';
+const ID_ITEM = '9999999a-9999-4999-8999-999999999999';
 const CSRF = 'csrf-token-aaaaaaaaaaaaaaaaaaaa';
 const ATTEMPT_ID = 'push-attempt-0001';
 
@@ -410,7 +411,12 @@ describe('endpoints: reads', () => {
       [ROUTES.folders, { items: [folder] }, (api) => api.listFolders(signal), [folder]],
       [ROUTES.apps, { items: [clock] }, (api) => api.listApps(signal), [clock]],
       [ROUTES.app(clock.id), clock, (api) => api.getApp(clock.id, signal), clock],
-      [ROUTES.playlists, { items: [summary] }, (api) => api.listPlaylists(signal), [summary]],
+      [
+        ROUTES.playlists,
+        { items: [summary] },
+        (api) => api.listPlaylists(signal),
+        [{ ...summary, holdsWebPage: false }],
+      ],
       [ROUTES.playlist(PLAYLIST), playlist, (api) => api.getPlaylist(PLAYLIST, signal), playlist],
       [
         ROUTES.schedules,
@@ -1250,5 +1256,82 @@ describe('endpoints: emergency messages (CMS-14, the routes of build step 3)', (
     const { api } = await harness({ ...good, message: { ...good.message, showingCount: 3 } });
     const error = await rejection(api.getEmergencyMessage(MESSAGE_ID));
     expect(error.code).toBe('invalid_response');
+  });
+});
+
+describe('endpoints: web pages (CMS-18, the routes step 7 assumes of step 3)', () => {
+  const page = webPage(5);
+
+  it('lists the web pages with GET at /api/web-pages', async () => {
+    const { api, last } = await harness({ items: [page] });
+    expect(await api.listWebPages()).toEqual([page]);
+    expect(last().method).toBe('GET');
+    expect(last().path).toBe('/api/web-pages');
+  });
+
+  it('adds one with POST, edits one with PATCH of the changed fields, deletes one with DELETE', async () => {
+    const body = {
+      name: page.name,
+      url: page.url,
+      pageWidthPx: page.pageWidthPx,
+      fallbackMediaId: null,
+    };
+    const added = await harness(page, 201);
+    expect(await added.api.createWebPage(body)).toEqual(page);
+    expect(added.last().method).toBe('POST');
+    expect(added.last().path).toBe('/api/web-pages');
+    expect(added.last().body).toEqual(body);
+    expect(added.last().headers[HEADERS.csrf]).toBe(CSRF);
+
+    const edited = await harness({ ...page, pageWidthPx: 1280 });
+    await edited.api.patchWebPage(page.id, changed({ pageWidthPx: 1280 }));
+    expect(edited.last().method).toBe('PATCH');
+    expect(edited.last().path).toBe(`/api/web-pages/${page.id}`);
+    expect(edited.last().body).toEqual({ pageWidthPx: 1280 });
+
+    const deleted = await harness(null, 204);
+    await expect(deleted.api.deleteWebPage(page.id)).resolves.toBeUndefined();
+    expect(deleted.last().method).toBe('DELETE');
+    expect(deleted.last().path).toBe(`/api/web-pages/${page.id}`);
+  });
+
+  it('refuses a web page whose stored address is not public https, or not in its canonical spelling', async () => {
+    for (const url of [
+      'http://intranet/',
+      'javascript:alert(1)',
+      'https://Page-5.example.org/',
+      'https://page-5.example.org',
+      'https://page-5.example.org:443/',
+    ]) {
+      const { api } = await harness({ items: [{ ...page, url }] });
+      await expect(api.listWebPages(), url).rejects.toThrow();
+    }
+    // The canonical spelling of the same address reads.
+    const { api } = await harness({ items: [page] });
+    await expect(api.listWebPages()).resolves.toEqual([page]);
+  });
+
+  it('refuses a summary whose kinds repeat or come out of order', async () => {
+    for (const kinds of [
+      ['web', 'app'],
+      ['web', 'web'],
+    ]) {
+      const { api } = await harness({ items: [{ ...summary, kinds }] });
+      await expect(api.listPlaylists(), kinds.join()).rejects.toThrow();
+    }
+  });
+
+  it('reads a playlist item that shows a web page, and sends it back as an app item', async () => {
+    const item = { id: ID_ITEM, position: 1, appId: page.id, durationMs: 60_000, webPage: page };
+    const answer = { ...playlist, items: [...playlist.items, item] };
+    const { api } = await harness(answer);
+    expect(await api.getPlaylist(PLAYLIST)).toEqual(answer);
+  });
+
+  it('takes `web` out of a summary’s kinds into holdsWebPage', async () => {
+    const { api } = await harness({ items: [{ ...summary, kinds: ['image', 'app', 'web'] }] });
+    expect(await api.listPlaylists()).toEqual([
+      { ...summary, kinds: ['image', 'app'], holdsWebPage: true },
+    ]);
   });
 });

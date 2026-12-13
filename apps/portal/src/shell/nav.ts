@@ -89,7 +89,6 @@ export const PRIMARY_NAV: readonly NavItem[] = [
         label: 'Web pages',
         to: '/media/web-pages',
         icon: Globe,
-        planned: true,
       },
     ],
   },

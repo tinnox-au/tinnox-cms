@@ -61,9 +61,9 @@ const LOST = new ApiRequestError({
 
 /** The 409 of an object that something still uses, naming up to five users in `details`. */
 const inUse = (
-  code: 'schedule_in_use' | 'playlist_in_use',
+  code: 'schedule_in_use' | 'playlist_in_use' | 'app_in_use',
   message: string,
-  path: 'display' | 'schedule',
+  path: 'display' | 'schedule' | 'playlist',
   names: readonly string[],
 ): ApiRequestError =>
   new ApiRequestError({
@@ -150,6 +150,20 @@ const WRITES: readonly Write[] = [
   },
   { scan: 'create app dialog', endpoint: 'createApp', send: click('Create app') },
   {
+    scan: 'add web page dialog',
+    endpoint: 'createWebPage',
+    send: inOrder(
+      fill(NAME, 'Sales board'),
+      fill(/^Address/, 'https://board.example.org/'),
+      click('Add web page'),
+    ),
+  },
+  {
+    scan: 'edit web page dialog',
+    endpoint: 'patchWebPage',
+    send: inOrder(fill(NAME, 'Sales board'), click('Save web page')),
+  },
+  {
     scan: 'add alert address dialog',
     endpoint: 'addAlertRecipient',
     send: inOrder(fill(/^E-mail address/, 'night@example.com'), click('Add address')),
@@ -233,6 +247,12 @@ const WRITES: readonly Write[] = [
   },
   { scan: 'delete layout dialog', endpoint: 'deleteLayout', send: click('Delete layout') },
   { scan: 'delete app dialog', endpoint: 'deleteApp', send: click('Delete app') },
+  {
+    scan: 'delete web page dialog',
+    endpoint: 'deleteWebPage',
+    send: click('Delete web page'),
+    inUse: inUse('app_in_use', 'A playlist holds this web page.', 'playlist', ['Foyer loop']),
+  },
   { scan: 'delete folder dialog', endpoint: 'deleteFolder', send: click('Delete folder') },
   {
     scan: 'delete file dialog (details page)',

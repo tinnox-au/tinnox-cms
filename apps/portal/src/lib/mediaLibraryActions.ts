@@ -1,11 +1,11 @@
 import type {
   Limits,
   MediaDto,
-  PlaylistDto,
   PlaylistItemInput,
   PlaylistInput,
   PlaylistSummaryDto,
 } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { countOf, type BulkOutcome } from './bulkOutcome.ts';
 import { documentItemInput, newDocumentItem } from './documentItem.ts';
 import { DEFAULT_IMAGE_SECONDS } from './playlistDraft.ts';
@@ -41,7 +41,7 @@ export function appendedItemDurationMs(
  * document item of every page (`newDocumentItem`); the caller refuses a shuffled playlist.
  */
 export function playlistWithMediaAppended(
-  playlist: Pick<PlaylistDto, 'name' | 'items'>,
+  playlist: Pick<PortalPlaylistDto, 'name' | 'items'>,
   media: Pick<MediaDto, 'id' | 'kind' | 'defaultDurationMs'>,
   limits: DurationLimits,
 ): PlaylistInput {

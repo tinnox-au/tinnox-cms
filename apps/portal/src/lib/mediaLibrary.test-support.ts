@@ -1,4 +1,4 @@
-import type { AppDto, MediaDto } from '@tinnox/contracts';
+import type { AppDto, MediaDto, WebPageDto } from '@tinnox/contracts';
 
 /** A UUID made of one repeated digit, valid for the contracts' id schemas. */
 export const ID = (n: number): string => `${String(n).repeat(8)}-1111-4111-8111-111111111111`;
@@ -56,6 +56,22 @@ export function app(n: number, change: Partial<AppDto> = {}): AppDto {
         backgroundColour: '#000000',
       },
     },
+    usageCount: 0,
+    createdAt: T,
+    updatedAt: T,
+    ...change,
+  };
+}
+
+/** A web page (CMS-18) at `https://page-<n>.example.org/`, 1920 px wide, no fallback. */
+export function webPage(n: number, change: Partial<WebPageDto> = {}): WebPageDto {
+  return {
+    id: ID(n),
+    name: `Web page ${n}`,
+    description: null,
+    url: `https://page-${n}.example.org/`,
+    pageWidthPx: 1920,
+    fallbackMediaId: null,
     usageCount: 0,
     createdAt: T,
     updatedAt: T,

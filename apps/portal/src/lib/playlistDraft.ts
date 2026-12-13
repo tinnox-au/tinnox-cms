@@ -6,10 +6,11 @@ import {
   type FitMode,
   type Limits,
   type MediaDto,
-  type PlaylistDto,
   type PlaylistItemInput,
   type PlaylistInput,
+  type WebPageDto,
 } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
 import { mediaDisplayName } from './mediaName.ts';
 
@@ -49,15 +50,30 @@ export interface DraftAppItem {
   readonly durationText: string;
 }
 
-export type DraftItem = DraftMediaItem | DraftDocumentItem | DraftAppItem;
+/**
+ * A web page (CMS-18): loaded live from its own site and shown for its time on screen (the image
+ * rule), never fitted. Saved as an app item, since a web page is an app row.
+ */
+export interface DraftWebItem {
+  readonly source: 'web';
+  readonly key: string;
+  readonly webPage: WebPageDto;
+  readonly durationText: string;
+}
 
-/** The id of the media item or app an item shows. */
+export type DraftItem = DraftMediaItem | DraftDocumentItem | DraftAppItem | DraftWebItem;
+
+/** The id of the media item, app or web page an item shows. */
 export function itemRefId(item: DraftItem): string {
-  return item.source === 'app' ? item.app.id : item.media.id;
+  if (item.source === 'app') return item.app.id;
+  if (item.source === 'web') return item.webPage.id;
+  return item.media.id;
 }
 
 export function itemName(item: DraftItem): string {
-  return item.source === 'app' ? item.app.name : mediaDisplayName(item.media);
+  if (item.source === 'app') return item.app.name;
+  if (item.source === 'web') return item.webPage.name;
+  return mediaDisplayName(item.media);
 }
 
 export interface PlaylistDraft {
@@ -67,7 +83,13 @@ export interface PlaylistDraft {
 
 export const DEFAULT_IMAGE_SECONDS = '10';
 
-export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
+/**
+ * A web page's first time on screen. Its time is also how often it loads afresh (CMS-18 section
+ * 3.1), and a page takes seconds to load, so it starts at a minute, not at an image's 10 seconds.
+ */
+export const DEFAULT_WEB_PAGE_SECONDS = '60';
+
+export function draftFromPlaylist(playlist: PortalPlaylistDto): PlaylistDraft {
   const ordered = [...playlist.items].sort((a, b) => a.position - b.position);
   return {
     name: playlist.name,
@@ -80,6 +102,14 @@ export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
           durationText: durationFieldText(item.pageDurationMs),
           fit: item.fit,
           pageExceptions: item.pageExceptions,
+        };
+      }
+      if ('webPage' in item) {
+        return {
+          source: 'web',
+          key: item.id,
+          webPage: item.webPage,
+          durationText: durationFieldText(item.durationMs),
         };
       }
       return 'appId' in item
@@ -131,6 +161,15 @@ export function appendApp(draft: PlaylistDraft, app: AppDto, key: string): Playl
   return { ...draft, items: [...draft.items, item] };
 }
 
+export function appendWebPage(
+  draft: PlaylistDraft,
+  webPage: WebPageDto,
+  key: string,
+): PlaylistDraft {
+  const item: DraftItem = { source: 'web', key, webPage, durationText: DEFAULT_WEB_PAGE_SECONDS };
+  return { ...draft, items: [...draft.items, item] };
+}
+
 /** Moves the item at `index` by `delta` places. Returns the same draft when the move is impossible. */
 export function moveItem(draft: PlaylistDraft, index: number, delta: number): PlaylistDraft {
   const target = index + delta;
@@ -164,7 +203,7 @@ export function updateItem(draft: PlaylistDraft, key: string, change: ItemChange
     ...draft,
     items: draft.items.map((item): DraftItem => {
       if (item.key !== key) return item;
-      if (item.source === 'app') {
+      if (item.source === 'app' || item.source === 'web') {
         return change.durationText === undefined
           ? item
           : { ...item, durationText: change.durationText };
@@ -193,24 +232,26 @@ export function draftSignature(draft: PlaylistDraft): string {
     draft.items.map((item) =>
       item.source === 'app'
         ? ['app', item.app.id, item.durationText.trim()]
-        : item.source === 'document'
-          ? [
-              'document',
-              item.media.id,
-              item.durationText.trim(),
-              item.fit,
-              item.pageExceptions.map((e) => [e.page, e.durationMs]),
-            ]
-          : [
-              item.media.id,
-              item.media.kind === 'image' ? item.durationText.trim() : null,
-              item.fit,
-            ],
+        : item.source === 'web'
+          ? ['web', item.webPage.id, item.durationText.trim()]
+          : item.source === 'document'
+            ? [
+                'document',
+                item.media.id,
+                item.durationText.trim(),
+                item.fit,
+                item.pageExceptions.map((e) => [e.page, e.durationMs]),
+              ]
+            : [
+                item.media.id,
+                item.media.kind === 'image' ? item.durationText.trim() : null,
+                item.fit,
+              ],
     ),
   ]);
 }
 
-export function isDirty(draft: PlaylistDraft, saved: PlaylistDto): boolean {
+export function isDirty(draft: PlaylistDraft, saved: PortalPlaylistDto): boolean {
   return draftSignature(draft) !== draftSignature(draftFromPlaylist(saved));
 }
 
@@ -267,7 +308,9 @@ export function validateDraft(draft: PlaylistDraft, limits: DraftLimits): DraftR
     items.push(
       item.source === 'app'
         ? { appId: item.app.id, durationMs: duration.ms }
-        : { mediaId: item.media.id, durationMs: duration.ms, fit: item.fit },
+        : item.source === 'web'
+          ? { appId: item.webPage.id, durationMs: duration.ms }
+          : { mediaId: item.media.id, durationMs: duration.ms, fit: item.fit },
     );
   }
   if (name !== null || form !== null || Object.keys(itemErrors).length > 0) {

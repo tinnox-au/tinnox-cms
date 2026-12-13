@@ -5,16 +5,17 @@ import {
   PLAYLIST_ITEM_KINDS,
   PLAYLIST_PREVIEW_COUNT,
   type AppDto,
+  type WebPageDto,
   type DisplayDto,
   type FitMode,
   type MediaDto,
   type MediaKind,
-  type PlaylistDto,
   type PlaylistItemKind,
   type PushPlanResponse,
   type PushPlanRow,
   type WorkingHours,
 } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { documentItemLengthMs } from './documentItem.ts';
 import { playlistSummaryLabel } from './mediaName.ts';
 import { patchOf } from './patchOf.ts';
@@ -455,6 +456,15 @@ export interface AssignedFirstApp {
   readonly name: string;
 }
 
+/**
+ * The first item when it is a web page (CMS-18): loaded live by the screen, so the portal draws
+ * no picture of it (decision I: no preview frame), only a mark.
+ */
+export interface AssignedFirstWeb {
+  readonly webPage: WebPageDto;
+  readonly name: string;
+}
+
 export interface AssignedFirstItem {
   readonly media: Pick<MediaDto, 'id' | 'kind' | 'status'>;
   /** The media item's shown name. */
@@ -480,11 +490,11 @@ export interface AssignedContent {
   readonly kinds: readonly PlaylistItemKind[];
   readonly kindById: ReadonlyMap<string, MediaKind>;
   /** The item that plays first, or null for an empty playlist. */
-  readonly first: AssignedFirstItem | AssignedFirstApp | null;
+  readonly first: AssignedFirstItem | AssignedFirstApp | AssignedFirstWeb | null;
 }
 
 /** What the screen page shows of the assigned playlist, from the playlist itself. */
-export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): AssignedContent {
+export function assignedContent(playlist: PortalPlaylistDto, defaultFit: FitMode): AssignedContent {
   const items = [...playlist.items].sort((a, b) => a.position - b.position);
   const kindById = new Map<string, MediaKind>();
   const previewMediaIds: string[] = [];
@@ -507,6 +517,7 @@ export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): Ass
     }
   }
   const kinds = PLAYLIST_ITEM_KINDS.filter((kind) =>
+    // A web page is an app row: it counts as an app among the four kinds a summary knows.
     items.some((item) => ('appId' in item ? 'app' : item.media.kind) === kind),
   );
   const head = items[0];
@@ -520,21 +531,23 @@ export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): Ass
     first:
       head === undefined
         ? null
-        : 'appId' in head
-          ? { app: head.app, name: head.app.name }
-          : {
-              media: { id: head.media.id, kind: head.media.kind, status: head.media.status },
-              name: head.media.name,
-              fit: head.fit ?? defaultFit,
-              fitFromItem: head.fit !== null,
-            },
+        : 'webPage' in head
+          ? { webPage: head.webPage, name: head.webPage.name }
+          : 'appId' in head
+            ? { app: head.app, name: head.app.name }
+            : {
+                media: { id: head.media.id, kind: head.media.kind, status: head.media.status },
+                name: head.media.name,
+                fit: head.fit ?? defaultFit,
+                fitFromItem: head.fit !== null,
+              },
   };
 }
 
 /** One successful read of the assigned playlist, tagged with the id it was read for. */
 export interface AssignedRead {
   readonly playlistId: string;
-  readonly playlist: PlaylistDto;
+  readonly playlist: PortalPlaylistDto;
 }
 
 /**
@@ -567,7 +580,7 @@ export type AssignedPlaylistState =
   | { readonly status: 'error'; readonly error: unknown }
   | {
       readonly status: 'ready';
-      readonly playlist: PlaylistDto;
+      readonly playlist: PortalPlaylistDto;
       readonly content: AssignedContent;
       /** Set when a later read failed; `playlist` is then the last good answer. */
       readonly refreshError: unknown;
@@ -629,7 +642,8 @@ export function previewStateOf(
   if (!assigned) return 'nothing_assigned';
   if (content === 'loading' || content === 'unavailable') return content;
   if (content.first === null) return 'empty_playlist';
-  if ('app' in content.first || content.first.media.status === 'ready') return 'ready';
+  if ('app' in content.first || 'webPage' in content.first) return 'ready';
+  if (content.first.media.status === 'ready') return 'ready';
   return content.first.media.status;
 }
 

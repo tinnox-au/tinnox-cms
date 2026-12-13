@@ -1,13 +1,9 @@
-import {
-  ABSOLUTE,
-  type LayoutDto,
-  type LayoutInput,
-  type PlaylistSummaryDto,
-} from '@tinnox/contracts';
+import { ABSOLUTE, type LayoutDto, type LayoutInput } from '@tinnox/contracts';
 import { useCallback, useId, useMemo, useRef, useState, type SyntheticEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
+import type { PortalPlaylistSummary } from '../../api/webPageContract.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { formatTimestamp } from '../../lib/format.ts';
@@ -29,6 +25,11 @@ import { headerStatusLabel } from '../../lib/mediaDetailState.ts';
 import { documentWords } from '../../lib/writeFailure.ts';
 import { assignedScreensLabel } from '../../lib/playlistsList.ts';
 import { playlistsByName } from '../../lib/schedules.ts';
+import {
+  WEB_PAGE_IN_ZONE_NOTE,
+  WEB_PAGES_IN_TWO_ZONES,
+  webPageZoneCount,
+} from '../../lib/webPages.ts';
 import { useCan, useCanAtMount } from '../../session/AuthenticatedSession.tsx';
 import { EditorPage } from '../../shell/EditorPage.tsx';
 import { CircleCheck, CircleDashed, Ellipsis, Trash } from '../../ui/icons.ts';
@@ -61,8 +62,11 @@ export const LAYOUTS_BACK = { to: '/layouts', label: 'Layouts' } as const;
 
 export interface LayoutEditorProps {
   readonly initial: LayoutDto;
-  /** Every playlist of the organisation, for the selects. */
-  readonly playlists: readonly PlaylistSummaryDto[];
+  /**
+   * Every playlist of the organisation, for the selects. `holdsWebPage` says which hold a web
+   * page (CMS-18): their zones get the notice of section 3.
+   */
+  readonly playlists: readonly PortalPlaylistSummary[];
 }
 
 /** The names of the playlists a layout uses, for a select whose list does not hold one. */
@@ -146,6 +150,7 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
   const saving = form.pending;
 
   const options = useMemo(() => playlistsByName(playlists), [playlists]);
+  const webZoneCount = useMemo(() => webPageZoneCount(draft.zones, playlists), [draft, playlists]);
   const knownNames = useMemo(() => usedPlaylistNames(saved), [saved]);
   const playlistNames = useMemo(
     () => new Map([...knownNames, ...options.map((p) => [p.id, p.name] as const)]),
@@ -403,6 +408,19 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
                   </Banner>
                 </div>
               )}
+              {webZoneCount > 1 ? (
+                <div data-testid="layout-web-zones">
+                  <Banner tone="warn" live="polite">
+                    {WEB_PAGES_IN_TWO_ZONES}
+                  </Banner>
+                </div>
+              ) : webZoneCount === 1 ? (
+                <div data-testid="layout-web-zone">
+                  <Banner tone="info" live="polite">
+                    {WEB_PAGE_IN_ZONE_NOTE}
+                  </Banner>
+                </div>
+              ) : null}
               <div className="tx-layout-editor__zones">
                 {draft.zones.map((zone, index) => (
                   <LayoutZoneFields

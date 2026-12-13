@@ -1,4 +1,5 @@
-import type { DisplayDto, PlaylistDto } from '@tinnox/contracts';
+import type { DisplayDto } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -14,6 +15,7 @@ import {
   type BulkFailure,
   type BulkOutcome,
 } from '../../../lib/bulkOutcome.ts';
+import { pushIssueText } from '../../../lib/screenStatusPush.ts';
 import { formatTimestamp } from '../../../lib/format.ts';
 import { bulkWords, isWriteUnconfirmed, type WriteErrorWords } from '../../../lib/writeFailure.ts';
 import {
@@ -69,7 +71,7 @@ const nothingUnsaved = () => false;
  * inside the page, so it cannot keep a save of its own. A run is one save, a PATCH per chosen
  * screen one after another; a screen that failed is part of the answer, not a rejection.
  */
-export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
+export function usePushCardAssign(playlist: PortalPlaylistDto): AssignForm {
   const push = usePush();
   const toast = useToast();
   const assign = useDraftSave({
@@ -125,7 +127,7 @@ export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
 
 export interface PushCardProps {
   /** The playlist as last saved: assigning and pushing act on it, not on the draft. */
-  readonly playlist: PlaylistDto;
+  readonly playlist: PortalPlaylistDto;
   readonly dirty: boolean;
   /** "Assign to screens" and its save, kept by the page (`usePushCardAssign`). */
   readonly assign: AssignForm;
@@ -235,7 +237,7 @@ export function PushCard({ playlist, dirty, assign }: PushCardProps) {
                   <ul className="tx-playlist-editor-push__issues">
                     {row.issues.map((issue, index) => (
                       <li key={index}>
-                        {issue.message} <span className="tx-code">{issue.code}</span>
+                        {pushIssueText(issue)} <span className="tx-code">{issue.code}</span>
                       </li>
                     ))}
                   </ul>
