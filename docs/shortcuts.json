@@ -693,11 +693,11 @@
       "id": "SH-71",
       "path": "packages/contracts/src/web-page.ts",
       "hash": "2976fb97c0c6",
-      "what": "A stored or published web page address is read back (StoredWebAddressSchema: the DTO, the manifest's web item, the supervisor's prepare body) without the rule that refuses TINNOX's own domains.",
-      "why": "The portal, the player and the supervisor have no setting for TINNOX's registrable domains; the API judges every address it writes under the full rules, and an address on TINNOX's own domains is still refused framing by every response of the player's origin (section 3.1).",
+      "what": "A stored or published web page address is read back (StoredWebAddressSchema: the DTO, the manifest's web item, the supervisor's prepare body) without the rule that refuses TINNOX's own domains, and with the whole reserved .test domain lifted, for every reader in every environment, not only where the end-to-end stack runs.",
+      "why": "The portal, the player and the supervisor have no setting for TINNOX's registrable domains, and the end-to-end stack's addresses must read back; the API judges every address it writes under the full rules, lifting .test only under a setting production refuses, so this is a gap in the second line only. An address on TINNOX's own domains is still refused framing by every response of the player's origin (section 3.1); a .test name does not resolve on the public internet.",
       "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:366",
-      "removedBy": "Give the player and the supervisor TINNOX's registrable domain (from the API origin they are built for) and read back under the full rules (CMS-18 step 4)."
+      "removedBy": "Give the player and the supervisor TINNOX's registrable domain (from the API origin they are built for) and read back under the full rules, with the .test lift only in a test build; step 4's supervisor judges prepare under its own rules without the lift unless its build is a test build (CMS-18 step 4)."
     },
     {
       "id": "SH-72",

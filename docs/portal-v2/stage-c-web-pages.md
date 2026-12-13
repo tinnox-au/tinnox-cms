@@ -380,6 +380,12 @@ Built on 2026-12-13 (Opus 5.5; review by Fable 5.2). Contracts only: no route, m
 
 **Left to later steps, seen here:** the player's cache sets (`apps/player-web/src/core/types.ts`, `zones.ts`) still keep only media items' files, so a fallback image is not kept until step 4 uses `manifestItemFiles`; `itemLabel` in the portal names a deleted web page "Unknown item"; the API's `player-plays.ts` resolves no web item, and publishing must give a fallback image its `publication_asset` row as any published file, so that retention and "where is this used" see it (step 6); the design's portal form lists folders and tags, which app rows do not have.
 
+**The review (Fable, 2026-12-13).** Read: `web-page.ts` and `web-routes.ts` whole, the version 6 schemas and `checkManifestV6Body`, the audit additions; not read: the address table's rows, `packages/domain`, the forced edits. No Critical, High or Medium finding. Recorded here, with no change of shape:
+
+- Low: `WEB_ADDRESS_READ_RULES` lifts the whole reserved `.test` domain for every reader in every environment (the portal, the player, the supervisor), not only where the end-to-end stack runs. A production API never writes such an address (its rules lift `.test` only under a setting production refuses), so this is a gap in the second line only; shortcut SH-71 says so. Step 4's supervisor judges `prepare` under its own rules, without the lift unless its build is a test build.
+- Observation: section 8 gives a web item's time as "the image item's limits, up to 24 hours", but the configured default `maxImageItemDurationMs` is one hour (`packages/contracts/src/limits.ts:63`) and 24 hours is the absolute ceiling (`ABSOLUTE.maxItemDurationMs`), which is all the manifest schema holds. Open for step 3: whether a web item's time is held to the organisation's image limit or to the absolute ceiling. No limit is changed here.
+- Observation: `show` is also the 2 s renewal of the lease, so step 4's handler must write no journal line for a renewal (section 3.2).
+
 ## 10. Decisions for Michael
 
 Answered by Michael on 2026-12-13 ("yes two modes and we follow your recommendations, please proceed with implementing this card"): **option a for every letter**, with C as the two modes of section 3 and J in the two parts below; recorded as DEC-49. The recommended option is first in every row; the options not chosen are kept as the record of what was considered. Decisions C, D, F and I were taken as directions, to be confirmed against the bench record (5.7).
