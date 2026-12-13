@@ -1,5 +1,5 @@
 import type { MediaDto, WebPageDto } from '@tinnox/contracts';
-import { useId, type FormEvent } from 'react';
+import { useId, useRef, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -9,6 +9,7 @@ import {
   NEW_WEB_PAGE_DRAFT,
   validateWebPageEdit,
   webPageDraftFromDto,
+  detailsAllOnFields,
   webPageErrorsFromApi,
   webPageIsDirty,
   withoutErrorsOf,
@@ -37,6 +38,8 @@ export interface EditWebPageDialogProps {
 interface EditDraft {
   readonly fields: WebPageDraft;
   readonly errors: WebPageErrors;
+  /** Save was pressed in this opening: the address is judged as it is typed from then on. */
+  readonly attempted: boolean;
 }
 
 /** What one press of Save sends: only the fields that changed since the dialog opened (D24). */
@@ -48,6 +51,7 @@ interface Change {
 const draftOf = (page: WebPageDto | null): EditDraft => ({
   fields: page === null ? NEW_WEB_PAGE_DRAFT : webPageDraftFromDto(page),
   errors: {},
+  attempted: false,
 });
 const isDirty = (draft: EditDraft, page: WebPageDto | null) =>
   page !== null && webPageIsDirty(draft.fields, page);
@@ -68,6 +72,13 @@ export function EditWebPageDialog({
 }: EditWebPageDialogProps) {
   const toast = useToast();
   const formId = useId();
+  const summaryRef = useRef<HTMLDivElement>(null);
+  // After a refused Save, focus goes to the summary, once it has rendered.
+  const showSummary = () => {
+    window.requestAnimationFrame(() => {
+      summaryRef.current?.focus();
+    });
+  };
   const open = page !== null;
   const subject = useOpening(open);
   // The web page as it was when the dialog opened; it stays while the dialog fades out.
@@ -92,12 +103,16 @@ export function EditWebPageDialog({
     onFailed: (reason, { draft }) => {
       if (!isApiRequestError(reason) || reason.code !== 'validation_failed') return;
       if (reason.details.length === 0) return;
-      form.dismissFailure();
+      // The server judged the fields: its words go to them and to the summary. The refusal's own
+      // notice goes only when every detail landed on a field; any other stays in it and in the
+      // summary's form-wide line.
+      if (detailsAllOnFields(reason.details)) form.dismissFailure();
       form.edit({ ...draft, errors: webPageErrorsFromApi(reason.details) });
+      showSummary();
     },
     reread: onReread,
   });
-  const { fields, errors } = form.draft;
+  const { fields, errors, attempted } = form.draft;
   const unchanged = current === null || !webPageIsDirty(fields, current);
 
   const submit = (event: FormEvent) => {
@@ -106,10 +121,11 @@ export function EditWebPageDialog({
     if (form.locked || editedFrom === null || unchanged) return;
     const result = validateWebPageEdit(fields, editedFrom);
     if (!result.ok) {
-      form.edit({ ...form.draft, errors: result.errors });
+      form.edit({ ...form.draft, errors: result.errors, attempted: true });
+      showSummary();
       return;
     }
-    form.edit({ ...form.draft, errors: {} });
+    form.edit({ ...form.draft, errors: {}, attempted: true });
     if (result.value === null) return;
     form.submit({ id: editedFrom.id, patch: result.value });
   };
@@ -150,12 +166,15 @@ export function EditWebPageDialog({
           onDismiss={form.dismissFailure}
         />
         <WebPageFields
+          key={subject}
+          attempted={attempted}
+          summaryRef={summaryRef}
           draft={fields}
           errors={errors}
           locked={form.locked}
           images={images}
           onChange={(next) => {
-            form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });
+            form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next), attempted });
           }}
         />
       </form>

@@ -1,5 +1,5 @@
 import type { MediaDto, WebPageCreate, WebPageDto } from '@tinnox/contracts';
-import { useId, type FormEvent } from 'react';
+import { useId, useRef, type FormEvent } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
@@ -8,6 +8,7 @@ import { useOpening } from '../../hooks/useOpening.ts';
 import {
   NEW_WEB_PAGE_DRAFT,
   validateNewWebPage,
+  detailsAllOnFields,
   webPageErrorsFromApi,
   withoutErrorsOf,
   type WebPageDraft,
@@ -37,10 +38,12 @@ export interface AddWebPageDialogProps {
 interface AddDraft {
   readonly fields: WebPageDraft;
   readonly errors: WebPageErrors;
+  /** Save was pressed in this opening: the address is judged as it is typed from then on. */
+  readonly attempted: boolean;
 }
 
 // Nothing is stored before the web page is added: every opening starts empty.
-const START: AddDraft = { fields: NEW_WEB_PAGE_DRAFT, errors: {} };
+const START: AddDraft = { fields: NEW_WEB_PAGE_DRAFT, errors: {}, attempted: false };
 const startDraft = (): AddDraft => START;
 const changed = (draft: AddDraft) => draft.fields !== NEW_WEB_PAGE_DRAFT;
 
@@ -59,6 +62,13 @@ export function AddWebPageDialog({
 }: AddWebPageDialogProps) {
   const toast = useToast();
   const formId = useId();
+  const summaryRef = useRef<HTMLDivElement>(null);
+  // After a refused Save, focus goes to the summary, once it has rendered.
+  const showSummary = () => {
+    window.requestAnimationFrame(() => {
+      summaryRef.current?.focus();
+    });
+  };
   const subject = useOpening(open);
   const form = useDraftSave({
     name: null,
@@ -78,23 +88,27 @@ export function AddWebPageDialog({
     onFailed: (reason, { draft }) => {
       if (!isApiRequestError(reason) || reason.code !== 'validation_failed') return;
       if (reason.details.length === 0) return;
-      // The server judged a field: its words go to that field, as the form's own would.
-      form.dismissFailure();
+      // The server judged the fields: its words go to them and to the summary. The refusal's own
+      // notice goes only when every detail landed on a field; any other stays in it and in the
+      // summary's form-wide line.
+      if (detailsAllOnFields(reason.details)) form.dismissFailure();
       form.edit({ ...draft, errors: webPageErrorsFromApi(reason.details) });
+      showSummary();
     },
     reread: onReread,
   });
-  const { fields, errors } = form.draft;
+  const { fields, errors, attempted } = form.draft;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (form.locked) return;
     const result = validateNewWebPage(fields);
     if (!result.ok) {
-      form.edit({ ...form.draft, errors: result.errors });
+      form.edit({ ...form.draft, errors: result.errors, attempted: true });
+      showSummary();
       return;
     }
-    form.edit({ ...form.draft, errors: {} });
+    form.edit({ ...form.draft, errors: {}, attempted: true });
     form.submit(result.value);
   };
 
@@ -127,12 +141,15 @@ export function AddWebPageDialog({
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
         <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
         <WebPageFields
+          key={subject}
+          attempted={attempted}
+          summaryRef={summaryRef}
           draft={fields}
           errors={errors}
           locked={form.locked}
           images={images}
           onChange={(next) => {
-            form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next) });
+            form.edit({ fields: next, errors: withoutErrorsOf(errors, fields, next), attempted });
           }}
         />
       </form>

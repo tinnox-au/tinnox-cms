@@ -2,7 +2,7 @@ import type { WebPageDto } from '@tinnox/contracts';
 import { useState } from 'react';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import { inUsePlaylistNames } from '../../lib/webPages.ts';
+import { inUsePlaylistNames } from '../../lib/apps.ts';
 import { deletedWords, writeFailureOf, type SaveFailure } from '../../lib/writeFailure.ts';
 import { Banner, ConfirmDialog, WriteErrorNotice } from '../../ui/index.ts';
 import { InUseList, useRowFocusReturn, type RowFocusSource } from '../shared/index.ts';

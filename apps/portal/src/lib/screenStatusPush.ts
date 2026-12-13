@@ -64,7 +64,7 @@ export const PUSH_STATE_PRESENTATIONS: readonly PushStatePresentation[] =
  */
 const PLAIN_REASONS: Partial<Record<PushIssue['code'], string>> = {
   web_pages_not_enabled:
-    'Web pages are not switched on for this organisation, or this screen cannot show them. Ask TINNOX to turn them on.',
+    'Web pages cannot be shown on this screen yet: they are not switched on for this organisation, or this screen cannot show them.',
   web_in_more_than_one_zone:
     'Web pages can play in one zone of a layout only, and more than one zone of this layout holds web pages.',
 };

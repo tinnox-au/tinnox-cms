@@ -734,9 +734,9 @@
       "path": "apps/portal/src/features/webPages/WebPagesPage.tsx",
       "hash": "0af20e259e5b",
       "what": "The Web pages list has no grid, bulk selection or pagination.",
-      "why": "As the Apps list (SH entry for AppsPage.tsx): the limit bites only past 100 web pages, the marker's own threshold, and web pages are switched on per organisation on request.",
-      "acceptedBy": "unowned: built in CMS-18 step 7 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 7 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:410",
+      "why": "The same limit as the Apps list (SH-32): it bites only past 100 web pages, the marker's own threshold, and web pages are switched on per organisation on request.",
+      "acceptedBy": "unowned: built in CMS-18 step 7 and listed in docs/portal-v2/stage-c-web-pages.md section 9.7; no person has accepted it yet",
+      "source": "docs/portal-v2/stage-c-web-pages.md:412",
       "removedBy": "Add them when an organisation has over 100 web pages."
     }
   ],

@@ -410,11 +410,15 @@ export function LayoutEditor({ initial, playlists }: LayoutEditorProps) {
               )}
               {webZoneCount > 1 ? (
                 <div data-testid="layout-web-zones">
-                  <Banner tone="warn">{WEB_PAGES_IN_TWO_ZONES}</Banner>
+                  <Banner tone="warn" live="polite">
+                    {WEB_PAGES_IN_TWO_ZONES}
+                  </Banner>
                 </div>
               ) : webZoneCount === 1 ? (
                 <div data-testid="layout-web-zone">
-                  <Banner tone="info">{WEB_PAGE_IN_ZONE_NOTE}</Banner>
+                  <Banner tone="info" live="polite">
+                    {WEB_PAGE_IN_ZONE_NOTE}
+                  </Banner>
                 </div>
               ) : null}
               <div className="tx-layout-editor__zones">

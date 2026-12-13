@@ -1295,9 +1295,30 @@ describe('endpoints: web pages (CMS-18, the routes step 7 assumes of step 3)', (
     expect(deleted.last().path).toBe(`/api/web-pages/${page.id}`);
   });
 
-  it('refuses a web page whose address is not a canonical public https address', async () => {
-    const { api } = await harness({ items: [{ ...page, url: 'http://intranet/' }] });
-    await expect(api.listWebPages()).rejects.toThrow();
+  it('refuses a web page whose stored address is not public https, or not in its canonical spelling', async () => {
+    for (const url of [
+      'http://intranet/',
+      'javascript:alert(1)',
+      'https://Page-5.example.org/',
+      'https://page-5.example.org',
+      'https://page-5.example.org:443/',
+    ]) {
+      const { api } = await harness({ items: [{ ...page, url }] });
+      await expect(api.listWebPages(), url).rejects.toThrow();
+    }
+    // The canonical spelling of the same address reads.
+    const { api } = await harness({ items: [page] });
+    await expect(api.listWebPages()).resolves.toEqual([page]);
+  });
+
+  it('refuses a summary whose kinds repeat or come out of order', async () => {
+    for (const kinds of [
+      ['web', 'app'],
+      ['web', 'web'],
+    ]) {
+      const { api } = await harness({ items: [{ ...summary, kinds }] });
+      await expect(api.listPlaylists(), kinds.join()).rejects.toThrow();
+    }
   });
 
   it('reads a playlist item that shows a web page, and sends it back as an app item', async () => {

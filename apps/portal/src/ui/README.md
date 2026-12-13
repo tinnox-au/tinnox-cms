@@ -20,20 +20,20 @@ import { Plus, Trash } from '../../ui/icons.ts';
 
 Plain class names for arranging components (`styles/layout.css`, `styles/base.css`).
 
-| Class | Use |
-|---|---|
-| `tx-stack`, `tx-stack--tight`, `tx-stack--loose` | Vertical rhythm: one shrinkable column with 16, 8 or 24 px gaps |
-| `tx-cluster`, `tx-cluster--end`, `tx-cluster--between` | A wrapping row of buttons, chips or facts |
-| `tx-page-intro` | A page's lead sentence, first in the content (Emergency messages, Alerts, Audit log, Playback report): 15/20, `--ink-2`, at most 72ch |
-| `tx-filter-row` > `tx-filter-row__filters` + `tx-filter-row__end` | List page row 1: `SearchField` (320 px; from 640 px it gives up width down to 200 px before a filter beside it wraps, 180 px on Screens), then the object's filters (status, type). Every control is 40 px tall; filter chips are 32 px pills centred on it. At the end, in this order: sort (grid view), the `Segmented` list or grid toggle, the refresh icon button, and the primary create button last. The row wraps at every width: the filters keep at least 200 px, the end group takes a line of its own when it does not fit beside them and wraps inside itself when wider than that line; under 640 px the search and filters take the first line whole |
-| `tx-toolbar` > `tx-toolbar__count` + `tx-toolbar__end` | List page row 2, only where the page has browse content of its own: tag chips (Screens) or folder chips (Media) on the left, the view controls at the end (the filter row's end then holds only the create button). The count is the page subtitle; a `tx-toolbar__count` line shows only while a search or filter narrows the list (keep it in the document, visually hidden, as the live region) or when it says more than the subtitle ("2 of 20 addresses", "Newest 50 events") |
-| `tx-editor`, `tx-editor--even`, `tx-editor__full` | Editor page: one grid, a narrow details column (at most 360 px) and a wide column for the work of the page from 1100 px. `tx-editor__full` spans both columns; use it only after a row whose two cards end on one line, and then add `tx-editor--even` to the grid (it stretches that row's cards) |
-| `tx-display`, `tx-h1`, `tx-h2`, `tx-h3`, `tx-body`, `tx-small`, `tx-caption` | The type styles. `h1` to `h3` elements already carry theirs |
-| `tx-strong`, `tx-muted`, `tx-mono`, `tx-num` | Weight 600, `--ink-2`, monospace, tabular numbers |
-| `tx-truncate` (through `<Truncate>`; never written by hand), `tx-break`, `tx-nowrap` | Ellipsis on one line with the whole text as the title, break anywhere, no wrapping |
-| `tx-code` | An API error code or other literal inside a sentence: ink on `--fill`, no border; it stays whole (wraps as a unit, ellipsis only when wider than the line) |
-| `tx-glass` | The translucent fill of the sticky page header (the sidebar is flat on the page) |
-| `tx-visually-hidden`, `tx-skip-link` | Assistive-technology-only text; the skip link (first in the tab order, `href="#main"`). Hidden text is absolutely positioned: any element of your own that scrolls sideways (`overflow-x: auto`, a filmstrip) needs `position: relative`, or hidden text inside it is placed against the page and makes the whole page scroll sideways. The kit's own scrollers already have it |
+| Class                                                                                | Use                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tx-stack`, `tx-stack--tight`, `tx-stack--loose`                                     | Vertical rhythm: one shrinkable column with 16, 8 or 24 px gaps                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `tx-cluster`, `tx-cluster--end`, `tx-cluster--between`                               | A wrapping row of buttons, chips or facts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `tx-page-intro`                                                                      | A page's lead sentence, first in the content (Emergency messages, Alerts, Audit log, Playback report): 15/20, `--ink-2`, at most 72ch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `tx-filter-row` > `tx-filter-row__filters` + `tx-filter-row__end`                    | List page row 1: `SearchField` (320 px; from 640 px it gives up width down to 200 px before a filter beside it wraps, 180 px on Screens), then the object's filters (status, type). Every control is 40 px tall; filter chips are 32 px pills centred on it. At the end, in this order: sort (grid view), the `Segmented` list or grid toggle, the refresh icon button, and the primary create button last. The row wraps at every width: the filters keep at least 200 px, the end group takes a line of its own when it does not fit beside them and wraps inside itself when wider than that line; under 640 px the search and filters take the first line whole |
+| `tx-toolbar` > `tx-toolbar__count` + `tx-toolbar__end`                               | List page row 2, only where the page has browse content of its own: tag chips (Screens) or folder chips (Media) on the left, the view controls at the end (the filter row's end then holds only the create button). The count is the page subtitle; a `tx-toolbar__count` line shows only while a search or filter narrows the list (keep it in the document, visually hidden, as the live region) or when it says more than the subtitle ("2 of 20 addresses", "Newest 50 events")                                                                                                                                                                                 |
+| `tx-editor`, `tx-editor--even`, `tx-editor__full`                                    | Editor page: one grid, a narrow details column (at most 360 px) and a wide column for the work of the page from 1100 px. `tx-editor__full` spans both columns; use it only after a row whose two cards end on one line, and then add `tx-editor--even` to the grid (it stretches that row's cards)                                                                                                                                                                                                                                                                                                                                                                  |
+| `tx-display`, `tx-h1`, `tx-h2`, `tx-h3`, `tx-body`, `tx-small`, `tx-caption`         | The type styles. `h1` to `h3` elements already carry theirs                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `tx-strong`, `tx-muted`, `tx-mono`, `tx-num`                                         | Weight 600, `--ink-2`, monospace, tabular numbers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `tx-truncate` (through `<Truncate>`; never written by hand), `tx-break`, `tx-nowrap` | Ellipsis on one line with the whole text as the title, break anywhere, no wrapping                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `tx-code`                                                                            | An API error code or other literal inside a sentence: ink on `--fill`, no border; it stays whole (wraps as a unit, ellipsis only when wider than the line)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `tx-glass`                                                                           | The translucent fill of the sticky page header (the sidebar is flat on the page)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `tx-visually-hidden`, `tx-skip-link`                                                 | Assistive-technology-only text; the skip link (first in the tab order, `href="#main"`). Hidden text is absolutely positioned: any element of your own that scrolls sideways (`overflow-x: auto`, a filmstrip) needs `position: relative`, or hidden text inside it is placed against the page and makes the whole page scroll sideways. The kit's own scrollers already have it                                                                                                                                                                                                                                                                                     |
 
 Tokens worth knowing: space `--s-1` to `--s-9` (4 to 56 px), radii `--r-xs` `--r-sm` `--r-md` `--r-lg` `--r-pill`, control heights `--h-sm` `--h-md` `--h-lg` (32, 36, 44), `--header-h` (72), `--sidebar-w` (240), `--sidebar-w-collapsed` (72), `--gutter` (32, or 16 under 900 px), `--content-max` (1440), motion `--t-fast` `--t` `--t-slow` with `--ease` (all zero under reduced motion), stacking `--z-sticky` `--z-drawer` `--z-float` `--z-toast`.
 
@@ -57,7 +57,11 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 interface ButtonLinkProps extends AnchorHTMLAttributes<HTMLAnchorElement> {
-  variant?; size?; icon?; trailingIcon?; block?; // as Button
+  variant?;
+  size?;
+  icon?;
+  trailingIcon?;
+  block?; // as Button
   to?: string; // in-app route (router Link)
   href?: string; // full-page navigation, for example the sign-in address
 }
@@ -77,7 +81,10 @@ Accessibility: one `primary` per view. `danger` is a red tint, not a filled red;
 ## IconButton
 
 ```ts
-interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type' | 'children' | 'aria-label'> {
+interface IconButtonProps extends Omit<
+  ButtonHTMLAttributes<HTMLButtonElement>,
+  'type' | 'children' | 'aria-label'
+> {
   icon: IconComponent;
   label: string; // accessible name and tooltip text
   size?: 'sm' | 'md' | 'lg'; // 28, 36, 44 px circles
@@ -116,8 +123,16 @@ interface SplitButtonProps {
 ```
 
 ```tsx
-<SplitButton onClick={save} busy={saving} menuLabel="More save actions"
-  menu={<MenuItem icon={ListPlus} onSelect={saveAndAdd}>Save and add to playlist</MenuItem>}>
+<SplitButton
+  onClick={save}
+  busy={saving}
+  menuLabel="More save actions"
+  menu={
+    <MenuItem icon={ListPlus} onSelect={saveAndAdd}>
+      Save and add to playlist
+    </MenuItem>
+  }
+>
   Save
 </SplitButton>
 ```
@@ -149,16 +164,25 @@ interface MenuItemProps {
   checked?: boolean; // for radio and checkbox items
 }
 
-type Placement = 'top' | 'bottom' | 'left' | 'right' | `${'top' | 'bottom' | 'left' | 'right'}-${'start' | 'end'}`;
+type Placement =
+  'top' | 'bottom' | 'left' | 'right' | `${'top' | 'bottom' | 'left' | 'right'}-${'start' | 'end'}`;
 ```
 
 ```tsx
-<Menu placement="bottom-end"
-  trigger={(props) => <IconButton {...props} icon={Ellipsis} label={`Actions for ${item.name}`} />}>
-  <MenuItem icon={Eye} to={`/media/${item.id}`}>Open</MenuItem>
-  <MenuItem icon={Tags} onSelect={editTags}>Edit tags</MenuItem>
+<Menu
+  placement="bottom-end"
+  trigger={(props) => <IconButton {...props} icon={Ellipsis} label={`Actions for ${item.name}`} />}
+>
+  <MenuItem icon={Eye} to={`/media/${item.id}`}>
+    Open
+  </MenuItem>
+  <MenuItem icon={Tags} onSelect={editTags}>
+    Edit tags
+  </MenuItem>
   <MenuSeparator />
-  <MenuItem icon={Trash} tone="danger" onSelect={askDelete}>Delete</MenuItem>
+  <MenuItem icon={Trash} tone="danger" onSelect={askDelete}>
+    Delete
+  </MenuItem>
 </Menu>
 ```
 
@@ -190,17 +214,45 @@ type ReturnFocus = 'opener' | (() => HTMLElement | null);
 
 ```tsx
 const subject = useOpening(open); // a new draft at each opening
-const form = useDraftSave({ name: null, saved: null, draftOf: () => '', isDirty: (name) => name !== '',
-  guard: 'pending', subject, save: ({ value }) => api.createPlaylist(value), onSaved: openEditor });
+const form = useDraftSave({
+  name: null,
+  saved: null,
+  draftOf: () => '',
+  isDirty: (name) => name !== '',
+  guard: 'pending',
+  subject,
+  save: ({ value }) => api.createPlaylist(value),
+  onSaved: openEditor,
+});
 
-<Dialog open={open} onClose={close} title="New playlist" description="Give it a name." drafts={[form]}
-  footer={<>
-    <Button onClick={close} aria-disabled={form.pending || undefined}>Cancel</Button>
-    <Button variant="primary" busy={form.pending} onClick={() => form.submit(form.draft.trim())}>Create playlist</Button>
-  </>}>
-  <Field label="Name">{(control) => <TextInput {...control} value={form.draft} readOnly={form.locked}
-    onChange={(event) => form.edit(event.target.value)} />}</Field>
-</Dialog>
+<Dialog
+  open={open}
+  onClose={close}
+  title="New playlist"
+  description="Give it a name."
+  drafts={[form]}
+  footer={
+    <>
+      <Button onClick={close} aria-disabled={form.pending || undefined}>
+        Cancel
+      </Button>
+      <Button variant="primary" busy={form.pending} onClick={() => form.submit(form.draft.trim())}>
+        Create playlist
+      </Button>
+    </>
+  }
+>
+  <Field label="Name">
+    {(control) => (
+      <TextInput
+        {...control}
+        value={form.draft}
+        readOnly={form.locked}
+        onChange={(event) => form.edit(event.target.value)}
+      />
+    )}
+  </Field>
+</Dialog>;
 ```
 
 A dialog that saves gives its `useDraftSave` results to `drafts` (adoption plan step 41; the recipe is in `scripts/lib/draft-save-map.ts`, "Dialogs"). Decided there, with the reasons:
@@ -219,13 +271,14 @@ Look (restyle 2026-11): a borderless `--surface` card with a 24 px radius and `-
 ## ModalSurface
 
 ```ts
-interface ModalSurfaceProps {   // plus any <dialog> attribute (className, data-testid, aria-describedby, ...)
+interface ModalSurfaceProps {
+  // plus any <dialog> attribute (className, data-testid, aria-describedby, ...)
   open: boolean;
-  onClose: () => void;          // Escape, a press on the backdrop, or the browser closing the element
-  'aria-label': string;         // or 'aria-labelledby': string; one of the two is required, so a modal always has a name
-  busy?: boolean;               // while true Escape (however often) and the backdrop do not dismiss it, and a close the browser makes itself is undone
-  returnFocus?: ReturnFocus;    // as Dialog's
-  initialFocus?: (dialog: HTMLDialogElement) => HTMLElement | null;   // default: the browser's choice
+  onClose: () => void; // Escape, a press on the backdrop, or the browser closing the element
+  'aria-label': string; // or 'aria-labelledby': string; one of the two is required, so a modal always has a name
+  busy?: boolean; // while true Escape (however often) and the backdrop do not dismiss it, and a close the browser makes itself is undone
+  returnFocus?: ReturnFocus; // as Dialog's
+  initialFocus?: (dialog: HTMLDialogElement) => HTMLElement | null; // default: the browser's choice
   children?: ReactNode;
 }
 ```
@@ -251,10 +304,19 @@ interface ConfirmDialogProps {
 ```
 
 ```tsx
-<ConfirmDialog open={target !== null} title="Delete this file?" confirmLabel="Delete file"
-  tone="danger" busy={deleting} onConfirm={doDelete} onCancel={() => setTarget(null)}
-  returnFocus={returnFocus /* from useRowFocusReturn */}>
-  <p><strong>{target?.name}</strong> will be removed from the library.</p>
+<ConfirmDialog
+  open={target !== null}
+  title="Delete this file?"
+  confirmLabel="Delete file"
+  tone="danger"
+  busy={deleting}
+  onConfirm={doDelete}
+  onCancel={() => setTarget(null)}
+  returnFocus={returnFocus /* from useRowFocusReturn */}
+>
+  <p>
+    <strong>{target?.name}</strong> will be removed from the library.
+  </p>
 </ConfirmDialog>
 ```
 
@@ -280,7 +342,9 @@ interface ToastOptions {
 
 ```tsx
 // once, around the application
-<ToastProvider><AppShell /></ToastProvider>
+<ToastProvider>
+  <AppShell />
+</ToastProvider>;
 
 const toast = useToast();
 toast.success('Playlist saved');
@@ -303,10 +367,26 @@ interface FieldProps {
   children: (control: FieldControlProps) => ReactNode;
   className?: string;
 }
-interface FieldControlProps { id: string; 'aria-describedby': string | undefined; 'aria-invalid': true | undefined; 'aria-required': true | undefined; }
+interface FieldControlProps {
+  id: string;
+  'aria-describedby': string | undefined;
+  'aria-invalid': true | undefined;
+  'aria-required': true | undefined;
+}
 
-interface FieldGroupProps { legend: string; hint?: ReactNode; error?: string | undefined; children: ReactNode; className?: string; }
-interface FormSectionProps { title: string; description?: ReactNode; layout?: 'stack' | 'rows'; children: ReactNode; }
+interface FieldGroupProps {
+  legend: string;
+  hint?: ReactNode;
+  error?: string | undefined;
+  children: ReactNode;
+  className?: string;
+}
+interface FormSectionProps {
+  title: string;
+  description?: ReactNode;
+  layout?: 'stack' | 'rows';
+  children: ReactNode;
+}
 ```
 
 ```tsx
@@ -316,8 +396,12 @@ interface FormSectionProps { title: string; description?: ReactNode; layout?: 's
       {(control) => <TextInput {...control} value={name} onChange={onName} />}
     </Field>
     <FieldGroup legend="Canvas">
-      <Field label="Width (px)" error={errors.width}>{(c) => <TextInput {...c} numeric inputMode="numeric" width="sm" />}</Field>
-      <Field label="Height (px)" error={errors.height}>{(c) => <TextInput {...c} numeric inputMode="numeric" width="sm" />}</Field>
+      <Field label="Width (px)" error={errors.width}>
+        {(c) => <TextInput {...c} numeric inputMode="numeric" width="sm" />}
+      </Field>
+      <Field label="Height (px)" error={errors.height}>
+        {(c) => <TextInput {...c} numeric inputMode="numeric" width="sm" />}
+      </Field>
     </FieldGroup>
   </FormSection>
 </form>
@@ -331,11 +415,14 @@ Accessibility: the label is tied to the control by `for`; hint and error by `ari
 interface TextInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'prefix'> {
   mono?: boolean; // pairing codes, ids, hashes
   numeric?: boolean; // tabular digits; keep type="text" and set inputMode
-  prefix?: string; suffix?: string; // a fixed unit inside the field: "px", "s"
+  prefix?: string;
+  suffix?: string; // a fixed unit inside the field: "px", "s"
   width?: 'xs' | 'sm' | 'md' | 'lg' | 'full'; // 96, 160, 320, 480 px, or the container
   ref?: Ref<HTMLInputElement>;
 }
-interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> { ref?: Ref<HTMLTextAreaElement>; } // rows default 3
+interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement> {
+  ref?: Ref<HTMLTextAreaElement>;
+} // rows default 3
 interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'size'> {
   size?: 'sm' | 'md'; // sm: 32 px, content width, for toolbars
   width?: ControlWidth;
@@ -344,11 +431,22 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'siz
 ```
 
 ```tsx
-<Field label="Site">{(control) => (
-  <Select {...control} width="md" value={siteId} onChange={(event) => setSiteId(event.target.value)}>
-    {sites.map((site) => <option key={site.id} value={site.id}>{site.name}</option>)}
-  </Select>
-)}</Field>
+<Field label="Site">
+  {(control) => (
+    <Select
+      {...control}
+      width="md"
+      value={siteId}
+      onChange={(event) => setSiteId(event.target.value)}
+    >
+      {sites.map((site) => (
+        <option key={site.id} value={site.id}>
+          {site.name}
+        </option>
+      ))}
+    </Select>
+  )}
+</Field>
 ```
 
 Look (restyle 2026-11): white fields, 44 px tall with a 12 px radius and a 1 px `--line-control` boundary (darker than the mockups' #d2d2d7, so it reaches 3:1). Focus turns the border `--focus` and thickens it to a 2 px edge (`inset 0 0 0 1px var(--focus)`) inside a 4 px `--focus-halo`, for inputs, selects, input groups, steppers and the search field; invalid is a 2 px `--danger` edge, and focus on an invalid field adds the standard ring. Labels are 13 px at 500. A small `Select` (`size="sm"`, per page) is a 32 px pop-up button on `--surface` with the same 1 px `--line-control` boundary (it has no placeholder, so its edge identifies it).
@@ -358,7 +456,10 @@ Accessibility: always inside a `Field` (or give an `aria-label`). `Select` is th
 ## SearchField
 
 ```ts
-interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'aria-label'> {
+interface SearchFieldProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'value' | 'onChange' | 'type' | 'aria-label'
+> {
   value: string;
   onChange: (value: string) => void;
   label: string; // accessible name and default placeholder: "Search media"
@@ -367,7 +468,14 @@ interface SearchFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, '
 ```
 
 ```tsx
-<SearchField label="Search media" value={query} onChange={(next) => { setQuery(next); setPage(1); }} />
+<SearchField
+  label="Search media"
+  value={query}
+  onChange={(next) => {
+    setQuery(next);
+    setPage(1);
+  }}
+/>
 ```
 
 Look (restyle 2026-11): filled with `--surface-3`, 40 px, a 12 px radius and no border until it has focus. At most 320 px wide; under 640 px it fills its row. The clear disc is `--ink-2` (`--ink` on hover) so it keeps 3:1 on the field. The fill has no 3:1 boundary by design (accepted deviation, design-system.md section 5): the magnifier, the placeholder and the accessible name identify it.
@@ -377,7 +485,10 @@ Accessibility: filters as the person types; Escape clears a non-empty query (and
 ## Switch
 
 ```ts
-interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'role' | 'checked' | 'onChange' | 'children'> {
+interface SwitchProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'role' | 'checked' | 'onChange' | 'children'
+> {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: ReactNode; // without one, pass aria-label
@@ -387,7 +498,12 @@ interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type'
 ```
 
 ```tsx
-<Switch checked={shuffle} onChange={setShuffle} label="Shuffle" hint="Play the items in a new order each loop." />
+<Switch
+  checked={shuffle}
+  onChange={setShuffle}
+  label="Shuffle"
+  hint="Play the items in a new order each loop."
+/>
 ```
 
 Look (restyle 2026-11): an iOS switch, a 44 by 27 px track with a white 23 px thumb; on is `--ok` green, off is `--line-control` grey.
@@ -397,7 +513,10 @@ Accessibility: a real checkbox with `role="switch"` (the 44 by 27 px track is th
 ## Checkbox
 
 ```ts
-interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'checked' | 'onChange' | 'children'> {
+interface CheckboxProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'checked' | 'onChange' | 'children'
+> {
   checked: boolean;
   mixed?: boolean; // the dash: some, not all
   onChange: (checked: boolean, event: ChangeEvent<HTMLInputElement>) => void;
@@ -407,7 +526,12 @@ interface CheckboxProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'typ
 ```
 
 ```tsx
-<Checkbox checked={all} mixed={some && !all} label="All tags" onChange={() => setPicked(toggleAll(ids, picked))} />
+<Checkbox
+  checked={all}
+  mixed={some && !all}
+  label="All tags"
+  onChange={() => setPicked(toggleAll(ids, picked))}
+/>
 ```
 
 Look (restyle 2026-11): a 5 px radius and a 1 px `--line-control` border; ticked or mixed is the `--accent` fill.
@@ -417,10 +541,15 @@ Accessibility: an 18 px box in a 24 px target. `mixed` sets the DOM `indetermina
 ## Stepper
 
 ```ts
-interface StepperProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange' | 'min' | 'max' | 'step' | 'size'> {
+interface StepperProps extends Omit<
+  InputHTMLAttributes<HTMLInputElement>,
+  'type' | 'value' | 'onChange' | 'min' | 'max' | 'step' | 'size'
+> {
   value: string; // the text as typed; the page parses and validates it
   onChange: (value: string) => void;
-  min: number; max: number; step?: number; // step default 1
+  min: number;
+  max: number;
+  step?: number; // step default 1
   unit?: string; // shown after the number: "s"
   stepLabel: string; // names the buttons: "duration" gives "Decrease duration"
 }
@@ -428,7 +557,17 @@ interface StepperProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type
 
 ```tsx
 <Field label="Seconds on screen" error={error}>
-  {(control) => <Stepper {...control} value={seconds} onChange={setSeconds} min={1} max={3600} unit="s" stepLabel="seconds on screen" />}
+  {(control) => (
+    <Stepper
+      {...control}
+      value={seconds}
+      onChange={setSeconds}
+      min={1}
+      max={3600}
+      unit="s"
+      stepLabel="seconds on screen"
+    />
+  )}
 </Field>
 ```
 
@@ -451,8 +590,16 @@ interface SegmentedProps<T extends string> {
 ```
 
 ```tsx
-<Segmented label="View" iconOnly value={view} onChange={setView}
-  options={[{ value: 'list', label: 'List', icon: List }, { value: 'grid', label: 'Grid', icon: LayoutGrid }]} />
+<Segmented
+  label="View"
+  iconOnly
+  value={view}
+  onChange={setView}
+  options={[
+    { value: 'list', label: 'List', icon: List },
+    { value: 'grid', label: 'Grid', icon: LayoutGrid },
+  ]}
+/>
 ```
 
 Look (restyle 2026-11): an iOS segmented control. The track is `--surface-3` with a 12 px radius and 3 px padding; the chosen segment slides under the option as a `--surface` piece with a 9 px radius and `--shadow-1`, and its label is weight 600. In dark the segment is lifted with a `--fill-hover` tint over the track. Under 400 px wide the options take the width of their labels and wrap inside the track when even that does not fit; the chosen option then paints its own segment (no slide).
@@ -462,9 +609,28 @@ Accessibility: native radio buttons in a `radiogroup`: one tab stop, arrow keys 
 ## Tabs, TabPanel
 
 ```ts
-interface TabItem<T extends string> { id: T; label: string; icon?: IconComponent; disabled?: boolean; disabledReason?: string; note?: string; }
-interface TabsProps<T extends string> { id: string; label: string; tabs: readonly TabItem<T>[]; value: T; onChange: (id: T) => void; className?: string; }
-interface TabPanelProps { tabs: string; tab: string; children: ReactNode; className?: string; } // `tabs` = the id given to Tabs
+interface TabItem<T extends string> {
+  id: T;
+  label: string;
+  icon?: IconComponent;
+  disabled?: boolean;
+  disabledReason?: string;
+  note?: string;
+}
+interface TabsProps<T extends string> {
+  id: string;
+  label: string;
+  tabs: readonly TabItem<T>[];
+  value: T;
+  onChange: (id: T) => void;
+  className?: string;
+}
+interface TabPanelProps {
+  tabs: string;
+  tab: string;
+  children: ReactNode;
+  className?: string;
+} // `tabs` = the id given to Tabs
 ```
 
 ```tsx
@@ -509,7 +675,13 @@ Accessibility: a filter chip is a button with `aria-pressed`; selected chips gai
 ## StatusPill
 
 ```ts
-interface StatusPillProps { tone: 'ok' | 'warn' | 'danger' | 'neutral'; children: string | ReactNode; title?: string; /* required when `children` is not a string */ icon?: IconComponent; className?: string; }
+interface StatusPillProps {
+  tone: 'ok' | 'warn' | 'danger' | 'neutral';
+  children: string | ReactNode;
+  title?: string;
+  /* required when `children` is not a string */ icon?: IconComponent;
+  className?: string;
+}
 ```
 
 ```tsx
@@ -545,9 +717,15 @@ interface DataTableProps<T> {
   rowId: (row: T) => string;
   sort?: SortState | null;
   onSortChange?: (sort: SortState) => void;
-  selection?: { selected: ReadonlySet<string>; onChange: (selected: ReadonlySet<string>) => void; rowLabel: (row: T) => string; isSelectable?: (row: T) => boolean };
+  selection?: {
+    selected: ReadonlySet<string>;
+    onChange: (selected: ReadonlySet<string>) => void;
+    rowLabel: (row: T) => string;
+    isSelectable?: (row: T) => boolean;
+  };
   rowActions?: (row: T) => ReactNode; // last column: a Menu behind a three-dot IconButton
-  loading?: boolean; loadingRows?: number; // skeleton rows while there are none
+  loading?: boolean;
+  loadingRows?: number; // skeleton rows while there are none
   empty?: ReactNode; // an EmptyState with variant="inline"
   footer?: ReactNode; // the Pagination
   density?: 'default' | 'compact'; // 64 or 48 px rows
@@ -555,25 +733,60 @@ interface DataTableProps<T> {
   className?: string;
 }
 interface NameCellProps {
-  name: string; to?: string; media?: ReactNode;
+  name: string;
+  to?: string;
+  media?: ReactNode;
   meta?: string | { text: string; className?: string; translate?: 'no' }; // a second line of text, cut with its whole as the title
   metaNode?: ReactNode; // a second line that is not text (wraps; never cut): not with `meta`
 }
 ```
 
 ```tsx
-const list = applyListView(items, { search: { query, texts: (m) => [m.name] }, filters, sort, accessors, page, pageSize });
+const list = applyListView(items, {
+  search: { query, texts: (m) => [m.name] },
+  filters,
+  sort,
+  accessors,
+  page,
+  pageSize,
+});
 
-<DataTable caption="Media" rows={list.rows} rowId={(m) => m.id} sort={sort} onSortChange={setSort}
+<DataTable
+  caption="Media"
+  rows={list.rows}
+  rowId={(m) => m.id}
+  sort={sort}
+  onSortChange={setSort}
   columns={[
-    { id: 'name', header: 'Name', sortable: true, grow: true,
-      cell: (m) => <NameCell name={m.name} to={`/media/${m.id}`} media={<Thumb size="sm" kind={m.kind} src={preview(m)} />} /> },
-    { id: 'size', header: 'Size', sortable: true, numeric: true, align: 'end', priority: 4, cell: (m) => formatBytes(m.bytes) },
+    {
+      id: 'name',
+      header: 'Name',
+      sortable: true,
+      grow: true,
+      cell: (m) => (
+        <NameCell
+          name={m.name}
+          to={`/media/${m.id}`}
+          media={<Thumb size="sm" kind={m.kind} src={preview(m)} />}
+        />
+      ),
+    },
+    {
+      id: 'size',
+      header: 'Size',
+      sortable: true,
+      numeric: true,
+      align: 'end',
+      priority: 4,
+      cell: (m) => formatBytes(m.bytes),
+    },
   ]}
   selection={{ selected, onChange: setSelected, rowLabel: (m) => m.name }}
   rowActions={(m) => <RowMenu item={m} />}
-  loading={state.status === 'loading'} empty={<EmptyState variant="inline" title="No media yet" />}
-  footer={<Pagination info={list.info} onPageChange={setPage} onPageSizeChange={setPageSize} />} />
+  loading={state.status === 'loading'}
+  empty={<EmptyState variant="inline" title="No media yet" />}
+  footer={<Pagination info={list.info} onPageChange={setPage} onPageSizeChange={setPageSize} />}
+/>;
 ```
 
 Look: one `--surface` card with a 20 px radius and no outer border; no zebra. The header row is 12 px at weight 600 in `--ink-2` with no fill; rows are separated by `--line`; a hovered or selected row takes `--surface-2`. The name in a `NameCell` is the 15 px / 500 row title.
@@ -594,7 +807,14 @@ interface PaginationProps {
 ```
 
 ```tsx
-<Pagination info={list.info} onPageChange={setPage} onPageSizeChange={(size) => { setPageSize(size); setPage(1); }} />
+<Pagination
+  info={list.info}
+  onPageChange={setPage}
+  onPageSizeChange={(size) => {
+    setPageSize(size);
+    setPage(1);
+  }}
+/>
 ```
 
 Accessibility: a `nav` landmark; the range ("1 to 10 of 42") is announced politely when it changes. On the first and last page the previous or next button is soft-disabled (`aria-disabled`) and keeps focus. `pageInfo` clamps the page, so a page number that no longer exists is safe to pass.
@@ -602,13 +822,22 @@ Accessibility: a `nav` landmark; the range ("1 to 10 of 42") is announced polite
 ## SelectionBar
 
 ```ts
-interface SelectionBarProps { count: number; onClear: () => void; children?: ReactNode; label?: string; }
+interface SelectionBarProps {
+  count: number;
+  onClear: () => void;
+  children?: ReactNode;
+  label?: string;
+}
 ```
 
 ```tsx
 <SelectionBar count={selected.size} onClear={() => setSelected(new Set())}>
-  <Button variant="ghost" size="sm" icon={FolderInput} onClick={move}>Move to folder</Button>
-  <Button variant="danger" size="sm" icon={Trash} onClick={askDelete}>Delete</Button>
+  <Button variant="ghost" size="sm" icon={FolderInput} onClick={move}>
+    Move to folder
+  </Button>
+  <Button variant="danger" size="sm" icon={Trash} onClick={askDelete}>
+    Delete
+  </Button>
 </SelectionBar>
 ```
 
@@ -617,14 +846,37 @@ Accessibility: renders nothing at zero. Floats at the bottom centre; the count i
 ## Card, CardHeader
 
 ```ts
-interface CardProps extends HTMLAttributes<HTMLElement> { as?: 'div' | 'section' | 'article' | 'aside'; flush?: boolean; }
-interface CardHeaderProps { title: string; level?: 2 | 3 | 4; size?: 'caption' | 'title'; description?: ReactNode; actions?: ReactNode; id?: string; }
+interface CardProps extends HTMLAttributes<HTMLElement> {
+  as?: 'div' | 'section' | 'article' | 'aside';
+  flush?: boolean;
+}
+interface CardHeaderProps {
+  title: string;
+  level?: 2 | 3 | 4;
+  size?: 'caption' | 'title';
+  description?: ReactNode;
+  actions?: ReactNode;
+  id?: string;
+}
 ```
 
 ```tsx
 <Card as="section" aria-labelledby="library-title">
-  <CardHeader id="library-title" title="Library" actions={<Button variant="ghost" size="sm">View all</Button>} />
-  <Meter label="Storage" value={used} max={limit} valueText={`${formatBytes(used)} of ${formatBytes(limit)} used`} />
+  <CardHeader
+    id="library-title"
+    title="Library"
+    actions={
+      <Button variant="ghost" size="sm">
+        View all
+      </Button>
+    }
+  />
+  <Meter
+    label="Storage"
+    value={used}
+    max={limit}
+    valueText={`${formatBytes(used)} of ${formatBytes(limit)} used`}
+  />
 </Card>
 ```
 
@@ -635,11 +887,27 @@ A titled section card (design-system.md section 7: Pending invites, Recent messa
 ## EmptyState
 
 ```ts
-interface EmptyStateProps { title: string; children?: ReactNode; icon?: IconComponent; action?: ReactNode; variant?: 'page' | 'inline'; level?: 2 | 3; className?: string; }
+interface EmptyStateProps {
+  title: string;
+  children?: ReactNode;
+  icon?: IconComponent;
+  action?: ReactNode;
+  variant?: 'page' | 'inline';
+  level?: 2 | 3;
+  className?: string;
+}
 ```
 
 ```tsx
-<EmptyState icon={Monitor} title="No screens yet" action={<ButtonLink variant="primary" size="lg" to="/screens/new" icon={Plus}>Add screen</ButtonLink>}>
+<EmptyState
+  icon={Monitor}
+  title="No screens yet"
+  action={
+    <ButtonLink variant="primary" size="lg" to="/screens/new" icon={Plus}>
+      Add screen
+    </ButtonLink>
+  }
+>
   Add a screen, pair its player, and assign a playlist to it.
 </EmptyState>
 ```
@@ -664,7 +932,11 @@ interface ThumbProps {
 ```
 
 ```tsx
-<Thumb size="sm" kind={media.kind} src={media.status === 'ready' ? ROUTES.mediaPreview(media.id) : null} />
+<Thumb
+  size="sm"
+  kind={media.kind}
+  src={media.status === 'ready' ? ROUTES.mediaPreview(media.id) : null}
+/>
 // Pages use MediaThumb (features/shared), which asks ROUTES.mediaThumbnail(id) for images.
 ```
 
@@ -675,11 +947,18 @@ Accessibility: decorative by default (`alt=""`). The box keeps its size while lo
 ## Tile, TileGrid, TileSkeleton
 
 ```ts
-interface TileGridProps { label: string; children: ReactNode; minTileWidth?: number; className?: string; } // default 220 px
+interface TileGridProps {
+  label: string;
+  children: ReactNode;
+  minTileWidth?: number;
+  className?: string;
+} // default 220 px
 interface TileProps {
-  name: string; to?: string;
+  name: string;
+  to?: string;
   media: ReactNode; // a Thumb or a canvas-shaped preview
-  meta?: ReactNode; actions?: ReactNode;
+  meta?: ReactNode;
+  actions?: ReactNode;
   selection?: { selected: boolean; onChange: (selected: boolean) => void; label: string };
   testId?: string;
 }
@@ -688,9 +967,19 @@ interface TileProps {
 ```tsx
 <TileGrid label="Media">
   {list.rows.map((m) => (
-    <Tile key={m.id} name={m.name} to={`/media/${m.id}`} media={<Thumb kind={m.kind} src={preview(m)} />}
-      meta={formatBytes(m.bytes)} actions={<RowMenu item={m} />}
-      selection={{ selected: selected.has(m.id), label: m.name, onChange: () => setSelected(toggleOne(selected, m.id)) }} />
+    <Tile
+      key={m.id}
+      name={m.name}
+      to={`/media/${m.id}`}
+      media={<Thumb kind={m.kind} src={preview(m)} />}
+      meta={formatBytes(m.bytes)}
+      actions={<RowMenu item={m} />}
+      selection={{
+        selected: selected.has(m.id),
+        label: m.name,
+        onChange: () => setSelected(toggleOne(selected, m.id)),
+      }}
+    />
   ))}
 </TileGrid>
 ```
@@ -702,7 +991,12 @@ Accessibility: a list of items; the name is the link. The checkbox shows on hove
 ## Skeleton, SkeletonGroup
 
 ```ts
-interface SkeletonProps { width?: string; height?: string; variant?: 'text' | 'block' | 'circle' | 'pill'; className?: string; }
+interface SkeletonProps {
+  width?: string;
+  height?: string;
+  variant?: 'text' | 'block' | 'circle' | 'pill';
+  className?: string;
+}
 // SkeletonGroup: { label?: string; children: ReactNode; className?: string }  (label default 'Loading')
 ```
 
@@ -726,13 +1020,23 @@ interface BannerProps {
   onDismiss?: () => void;
   live?: 'off' | 'polite' | 'assertive'; // role status or alert when it appears
   icon?: IconComponent;
-  ref?: Ref<HTMLDivElement>; tabIndex?: number; className?: string;
+  ref?: Ref<HTMLDivElement>;
+  tabIndex?: number;
+  className?: string;
 }
 ```
 
 ```tsx
-<Banner tone="danger" live="assertive" title="The media library could not be loaded"
-  actions={<Button size="sm" icon={RefreshCw} onClick={reload}>Try again</Button>}>
+<Banner
+  tone="danger"
+  live="assertive"
+  title="The media library could not be loaded"
+  actions={
+    <Button size="sm" icon={RefreshCw} onClick={reload}>
+      Try again
+    </Button>
+  }
+>
   {message} <span className="tx-code">{error.code}</span>
 </Banner>
 ```
@@ -754,9 +1058,11 @@ interface ErrorNoticeProps {
 ```
 
 ```tsx
-{state.status === 'error' && (
-  <ErrorNotice error={state.error} title="The playlists could not be loaded" onRetry={reload} />
-)}
+{
+  state.status === 'error' && (
+    <ErrorNotice error={state.error} title="The playlists could not be loaded" onRetry={reload} />
+  );
+}
 ```
 
 Accessibility: a `Banner tone="danger" live="assertive"`, so it has `role="alert"`. The portal v2 form of the M0 `ErrorNotice`, with the same content: the message, the API error code as text, the field details and the request reference. Nothing is rendered as HTML.
@@ -782,7 +1088,10 @@ interface WriteErrorNoticeProps {
 ```
 
 ```tsx
-<WriteErrorNotice failure={form.failure} {...createdWords('The app was not created', 'app', 'The list of apps')} />
+<WriteErrorNotice
+  failure={form.failure}
+  {...createdWords('The app was not created', 'app', 'The list of apps')}
+/>
 ```
 
 The notice of a write that did not go through (SCR-11, UTX-04; adoption plan step 41a). A write whose answer was lost (no answer, an unreadable one, any 5xx, the API's 500 `commit_outcome_unknown`; `writeFailureOf`) may have been carried out, so it is never shown as refused: the title says it "could not be confirmed", the body says the server did not confirm it, so the change may or may not have been made, then `reread`, and there is no blind "Try again". The API's answers that state the outcome (its own 429 and 503 codes) and an error the portal threw before sending are refusals. A refusal is shown as `ErrorNotice` shows it, under `refused`. The words come from `lib/writeFailure.ts` where they fit: `savedWords` (an editor, a card or a tab: the object is read again and the draft stays, so if the change was made it no longer shows as unsaved, and if not it is still there to save again), `createdWords` (a create dialog or an inline create, which cannot know whether the object exists: the list is read again, the form stays as it was, and the notice says to look there before creating it again), `deletedWords` (a delete: the list or the object is read again, and deleting again is harmless) and `bulkWords` (a run over several items, whose "Try again" stays, since each request sets the same value again). What each form reads again is its `reread` (useDraftSave's option, required) or, for an action without a draft, its own; the recipe is in `scripts/lib/draft-save-map.ts` ("Reread"), and the held-save table (`draftSaves.test.tsx`) fails a form that says a lost answer failed or reads nothing again. The push dialog keeps its own notice: a push carries an Idempotency-Key, so trying again after a lost answer is safe there, and it says so.
@@ -805,7 +1114,9 @@ interface TooltipProps {
 
 ```tsx
 <Tooltip content="Push is held while there are unsaved changes" describe>
-  <Button variant="primary" aria-disabled={dirty}>Push now</Button>
+  <Button variant="primary" aria-disabled={dirty}>
+    Push now
+  </Button>
 </Tooltip>
 ```
 
@@ -816,7 +1127,12 @@ Look (restyle 2026-11): inverted, `--ink` fill with `--surface` text at 13 px / 
 ## Spinner
 
 ```ts
-interface SpinnerProps { size?: 'md' | 'lg'; label?: string; labelHidden?: boolean; className?: string; }
+interface SpinnerProps {
+  size?: 'md' | 'lg';
+  label?: string;
+  labelHidden?: boolean;
+  className?: string;
+}
 ```
 
 ```tsx
@@ -828,8 +1144,20 @@ Accessibility: with a `label` it is a status and the text is shown (or hidden wi
 ## Avatar, Badge, Kbd
 
 ```ts
-interface AvatarProps { name: string; size?: 'sm' | 'md' | 'lg'; labelled?: boolean; className?: string; } // 28, 36, 44 px
-interface BadgeProps { count: number; max?: number; label?: string; variant?: 'brand' | 'inverse' | 'neutral' | 'danger'; showZero?: boolean; className?: string; }
+interface AvatarProps {
+  name: string;
+  size?: 'sm' | 'md' | 'lg';
+  labelled?: boolean;
+  className?: string;
+} // 28, 36, 44 px
+interface BadgeProps {
+  count: number;
+  max?: number;
+  label?: string;
+  variant?: 'brand' | 'inverse' | 'neutral' | 'danger';
+  showZero?: boolean;
+  className?: string;
+}
 // Kbd: { children: ReactNode }
 ```
 
@@ -846,8 +1174,15 @@ Accessibility: the avatar is decorative unless `labelled`. A badge renders nothi
 ## BackLink, Breadcrumb
 
 ```ts
-interface BackLinkProps { to: string; children: ReactNode; className?: string; }
-interface BreadcrumbProps { items: readonly { label: string; to?: string }[]; className?: string; } // the last item is the current page
+interface BackLinkProps {
+  to: string;
+  children: ReactNode;
+  className?: string;
+}
+interface BreadcrumbProps {
+  items: readonly { label: string; to?: string }[];
+  className?: string;
+} // the last item is the current page
 ```
 
 ```tsx
@@ -864,12 +1199,25 @@ Look (restyle 2026-11): `BackLink` is a 14 px `--link` link with a leading chevr
 ## Meter
 
 ```ts
-interface MeterProps { label: string; value: number; max: number; valueText: string; variant?: 'stacked' | 'inline'; note?: ReactNode; className?: string; }
+interface MeterProps {
+  label: string;
+  value: number;
+  max: number;
+  valueText: string;
+  variant?: 'stacked' | 'inline';
+  note?: ReactNode;
+  className?: string;
+}
 ```
 
 ```tsx
-<Meter variant="inline" label="Storage" value={storage.usedBytes} max={storage.limitBytes}
-  valueText={`${formatBytes(storage.usedBytes)} of ${formatBytes(storage.limitBytes)}`} />
+<Meter
+  variant="inline"
+  label="Storage"
+  value={storage.usedBytes}
+  max={storage.limitBytes}
+  valueText={`${formatBytes(storage.usedBytes)} of ${formatBytes(storage.limitBytes)}`}
+/>
 ```
 
 Look: a 6 px `--neutral-bg` track with an `--accent` fill (`--warn` and `--danger` near the limit).
@@ -879,14 +1227,26 @@ Accessibility: `role="meter"` with the reading as `aria-valuetext`; the same rea
 ## Facts, Fact
 
 ```ts
-interface FactsProps { children: ReactNode; stacked?: boolean; className?: string; }
-interface FactProps { label: string; children: ReactNode; testId?: string; } // testId lands on the value
+interface FactsProps {
+  children: ReactNode;
+  stacked?: boolean;
+  className?: string;
+}
+interface FactProps {
+  label: string;
+  children: ReactNode;
+  testId?: string;
+} // testId lands on the value
 ```
 
 ```tsx
 <Facts>
-  <Fact label="Desired" testId="status-desired">{desired}</Fact>
-  <Fact label="Last report" testId="status-last-report">{lastReport}</Fact>
+  <Fact label="Desired" testId="status-desired">
+    {desired}
+  </Fact>
+  <Fact label="Last report" testId="status-last-report">
+    {lastReport}
+  </Fact>
 </Facts>
 ```
 
@@ -916,7 +1276,12 @@ Accessibility: a `title` is shown to a pointer that rests on the text. It does n
 ## Icon and icons.ts
 
 ```ts
-interface IconProps { icon: IconComponent; size?: number; label?: string; className?: string; } // size default 20
+interface IconProps {
+  icon: IconComponent;
+  size?: number;
+  label?: string;
+  className?: string;
+} // size default 20
 ```
 
 ```tsx
@@ -936,17 +1301,17 @@ Icons are lucide-react (ISC), re-exported one by one under lucide's own names (`
 
 ## Pure logic in src/lib (unit-tested, no DOM)
 
-| Module | Exports |
-|---|---|
-| `listView.ts` | `applyListView`, `sortRows`, `nextSort`, `matchesSearch`, `normaliseSearch`, `paginate`, `pageInfo`, `rangeLabel`, `countLabel`, `compareValues`, `PAGE_SIZE_OPTIONS`, `DEFAULT_PAGE_SIZE`, types `SortState`, `SortAccessors`, `PageInfo`, `ListViewResult` |
-| `selection.ts` | `toggleOne`, `toggleAll`, `setMany`, `selectRange`, `summariseSelection`, `pruneSelection`, `selectedRows` |
-| `positioner.ts` | `computePosition`, `parsePlacement`, types `Placement`, `Side`, `Align` |
-| `keyboardNav.ts` | `navActionForKey`, `moveIndex`, `typeaheadMatch`, `isTypeaheadKey` |
-| `stepper.ts` | `parseStepperValue`, `stepValue`, `canStep`, `clampToBounds`, `formatStepperValue` |
-| `meter.ts` | `meterFraction`, `meterTone`, `meterPercentLabel` |
-| `toastQueue.ts` | `pushToast`, `toastDuration`, `DEFAULT_TOAST_DURATION_MS` (used by `Toast`) |
-| `initials.ts` | `initials` |
-| `contrast.ts` | `contrastRatio`, `parseColour`, `composite`, `readTokenSets`, `resolveToken` (used by `styles/tokens.test.ts`) |
+| Module           | Exports                                                                                                                                                                                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `listView.ts`    | `applyListView`, `sortRows`, `nextSort`, `matchesSearch`, `normaliseSearch`, `paginate`, `pageInfo`, `rangeLabel`, `countLabel`, `compareValues`, `PAGE_SIZE_OPTIONS`, `DEFAULT_PAGE_SIZE`, types `SortState`, `SortAccessors`, `PageInfo`, `ListViewResult` |
+| `selection.ts`   | `toggleOne`, `toggleAll`, `setMany`, `selectRange`, `summariseSelection`, `pruneSelection`, `selectedRows`                                                                                                                                                   |
+| `positioner.ts`  | `computePosition`, `parsePlacement`, types `Placement`, `Side`, `Align`                                                                                                                                                                                      |
+| `keyboardNav.ts` | `navActionForKey`, `moveIndex`, `typeaheadMatch`, `isTypeaheadKey`                                                                                                                                                                                           |
+| `stepper.ts`     | `parseStepperValue`, `stepValue`, `canStep`, `clampToBounds`, `formatStepperValue`                                                                                                                                                                           |
+| `meter.ts`       | `meterFraction`, `meterTone`, `meterPercentLabel`                                                                                                                                                                                                            |
+| `toastQueue.ts`  | `pushToast`, `toastDuration`, `DEFAULT_TOAST_DURATION_MS` (used by `Toast`)                                                                                                                                                                                  |
+| `initials.ts`    | `initials`                                                                                                                                                                                                                                                   |
+| `contrast.ts`    | `contrastRatio`, `parseColour`, `composite`, `readTokenSets`, `resolveToken` (used by `styles/tokens.test.ts`)                                                                                                                                               |
 
 ---
 
@@ -1042,13 +1407,21 @@ const form = useDraftSave({
   status={form.dirty ? <span role="status">Unsaved changes</span> : 'Saved'}
   actions={
     <>
-      <Button variant="ghost" aria-disabled={!form.dirty || form.pending || undefined} onClick={form.discard}>Discard</Button>
-      <Button variant="primary" busy={form.pending} aria-disabled={!form.dirty} onClick={save}>Save</Button>
+      <Button
+        variant="ghost"
+        aria-disabled={!form.dirty || form.pending || undefined}
+        onClick={form.discard}
+      >
+        Discard
+      </Button>
+      <Button variant="primary" busy={form.pending} aria-disabled={!form.dirty} onClick={save}>
+        Save
+      </Button>
     </>
   }
 >
   <div className="tx-editor">…</div>
-</EditorPage>
+</EditorPage>;
 ```
 
 The editor frame: the back link, the object's name as `h1`, the status label and the actions. The global controls are reduced to the account menu, whose heading then also names the organisation. There is no push button in this frame; a page that pushes calls `usePush()` itself.
@@ -1077,7 +1450,9 @@ interface PushContextValue {
 
 ```tsx
 const push = usePush();
-<Button variant="primary" onClick={() => push.openDialog({ only: [display.id] })}>Push to this screen</Button>
+<Button variant="primary" onClick={() => push.openDialog({ only: [display.id] })}>
+  Push to this screen
+</Button>;
 // after any save that can change what is waiting (playlist saved, playlist assigned, canvas changed):
 push.refresh();
 ```
@@ -1086,68 +1461,68 @@ push.refresh();
 
 ### nav.ts
 
-| Export | Use |
-|---|---|
-| `PRIMARY_NAV` | The sidebar, top to bottom: links and the Media group. An item is `{ kind: 'link', id, label, to, icon, planned?, permission? }` or `{ kind: 'group', id, label, icon, children }` |
-| `FOOTER_NAV` | The sidebar's bottom list: Settings |
-| `ACCOUNT_NAV` | The account menu above "Sign out": Settings, Users (only with `member.read`: `AccountMenu` skips an item whose `permission` the session lacks), Audit log (for everyone; filtered to content and screen events without `audit.read`) |
-| `activeNavId(pathname)` | The id of the sidebar link that is current. The deepest match wins, so `/media/<id>` is All media and `/settings/tags` is Settings; `null` for `/audit` and `/users` |
-| `activeGroupId(pathname)` | The group that holds the current link (`media` on every media route) |
-| `navItemName(item)` | The entry's name with "(planned)" where it applies, for tooltips |
-| `documentTitle(pageTitle)` | "Playlists · TINNOX CMS" |
-| `screensPathFor(pathname)` | The `/screens` address of an M0 `/displays` address, used by the redirect in `App.tsx` |
-| `HOME_PATH`, `PRODUCT_NAME` | `/dashboard`, "TINNOX CMS" |
+| Export                      | Use                                                                                                                                                                                                                                  |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `PRIMARY_NAV`               | The sidebar, top to bottom: links and the Media group. An item is `{ kind: 'link', id, label, to, icon, planned?, permission? }` or `{ kind: 'group', id, label, icon, children }`                                                   |
+| `FOOTER_NAV`                | The sidebar's bottom list: Settings                                                                                                                                                                                                  |
+| `ACCOUNT_NAV`               | The account menu above "Sign out": Settings, Users (only with `member.read`: `AccountMenu` skips an item whose `permission` the session lacks), Audit log (for everyone; filtered to content and screen events without `audit.read`) |
+| `activeNavId(pathname)`     | The id of the sidebar link that is current. The deepest match wins, so `/media/<id>` is All media and `/settings/tags` is Settings; `null` for `/audit` and `/users`                                                                 |
+| `activeGroupId(pathname)`   | The group that holds the current link (`media` on every media route)                                                                                                                                                                 |
+| `navItemName(item)`         | The entry's name with "(planned)" where it applies, for tooltips                                                                                                                                                                     |
+| `documentTitle(pageTitle)`  | "Playlists · TINNOX CMS"                                                                                                                                                                                                             |
+| `screensPathFor(pathname)`  | The `/screens` address of an M0 `/displays` address, used by the redirect in `App.tsx`                                                                                                                                               |
+| `HOME_PATH`, `PRODUCT_NAME` | `/dashboard`, "TINNOX CMS"                                                                                                                                                                                                           |
 
 `planned: true` puts the "Planned" pill on an entry. When a planned section is built, remove the flag in `nav.ts` and point its route in `App.tsx` at the new page; `nav.test.ts` lists the planned entries and must be updated with it.
 
 ### Other parts of the shell
 
-| File | What it is |
-|---|---|
-| `AppShell.tsx` | The frame above. Owns sign-out (the M0 behaviour: one attempt at a time, a failure is shown by the page frame as an alert titled "Sign-out did not complete"), the drawer, the collapsed state, scroll-to-top on navigation, and a hidden live region that names the page after a navigation |
-| `Sidebar.tsx` | The navigation. The Media group opens on every navigation to a media route. Collapsed, entries are icons with tooltips and Media opens as a menu. Under 900 px it is a `ModalSurface` drawer: Tab stays inside it, Escape, the backdrop and its close button return focus to the header's menu button; choosing a link moves focus to `main` |
-| `AccountMenu.tsx` | The avatar button and its menu: name and role (the role alone for a member TINNOX has not named yet), Settings, Users (only with `member.read`), Audit log (for everyone, filtered without `audit.read`), Sign out |
-| `PushButton.tsx` | The primary "Push to screens" pill with the pending count; without `push.publish`, a chip "N screens waiting" that links to the dashboard (on a phone, only the clock and the number show) |
-| `PageHeader.tsx` | The header and `main` shared by the two frames. Pages do not use it directly |
-| `Screens.tsx` | Screens without the shell: `SignInScreen`, `SessionCheckingScreen`, `SessionErrorScreen`, `RouteError` (the router's error element), and `RouteLoading` (the placeholder while a page's code loads on first visit) |
-| `NotFoundPage.tsx` | The page for an unknown address |
-| `ForbiddenPage.tsx` | "Your role doesn't allow this": a page inside the shell, in place of one the member's role does not open, with "Go to dashboard" |
-| `RequirePermission.tsx` | `RequirePermission({ permission, children })`: the page with the key, `ForbiddenPage` without it. Guards `/users` (`member.read`), `/screens/new` (`screen.setup`) and `/settings/alerts` (`alerts.manage`), as `routes.manifest.ts` says. `App.tsx` exports `routes`, so `RequirePermission.test.tsx` renders the manifest's guarded routes from the real route table. A refusal by role from the API is recognised with `isRoleRefusal` (`api/client.ts`) |
-| `Wordmark.tsx` | The text brand mark; `compact` shows the square "T" |
-| `ShellContext.ts` | `useShell()`: `drawerMode`, `navOpen`, `openNav`, `signOut`, `announcePage`. For the shell's own components |
-| `useDocumentTitle.ts`, `useMediaQuery.ts` | Small hooks used by the frames and the shell |
+| File                                      | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AppShell.tsx`                            | The frame above. Owns sign-out (the M0 behaviour: one attempt at a time, a failure is shown by the page frame as an alert titled "Sign-out did not complete"), the drawer, the collapsed state, scroll-to-top on navigation, and a hidden live region that names the page after a navigation                                                                                                                                                                |
+| `Sidebar.tsx`                             | The navigation. The Media group opens on every navigation to a media route. Collapsed, entries are icons with tooltips and Media opens as a menu. Under 900 px it is a `ModalSurface` drawer: Tab stays inside it, Escape, the backdrop and its close button return focus to the header's menu button; choosing a link moves focus to `main`                                                                                                                |
+| `AccountMenu.tsx`                         | The avatar button and its menu: name and role (the role alone for a member TINNOX has not named yet), Settings, Users (only with `member.read`), Audit log (for everyone, filtered without `audit.read`), Sign out                                                                                                                                                                                                                                          |
+| `PushButton.tsx`                          | The primary "Push to screens" pill with the pending count; without `push.publish`, a chip "N screens waiting" that links to the dashboard (on a phone, only the clock and the number show)                                                                                                                                                                                                                                                                  |
+| `PageHeader.tsx`                          | The header and `main` shared by the two frames. Pages do not use it directly                                                                                                                                                                                                                                                                                                                                                                                |
+| `Screens.tsx`                             | Screens without the shell: `SignInScreen`, `SessionCheckingScreen`, `SessionErrorScreen`, `RouteError` (the router's error element), and `RouteLoading` (the placeholder while a page's code loads on first visit)                                                                                                                                                                                                                                          |
+| `NotFoundPage.tsx`                        | The page for an unknown address                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `ForbiddenPage.tsx`                       | "Your role doesn't allow this": a page inside the shell, in place of one the member's role does not open, with "Go to dashboard"                                                                                                                                                                                                                                                                                                                            |
+| `RequirePermission.tsx`                   | `RequirePermission({ permission, children })`: the page with the key, `ForbiddenPage` without it. Guards `/users` (`member.read`), `/screens/new` (`screen.setup`) and `/settings/alerts` (`alerts.manage`), as `routes.manifest.ts` says. `App.tsx` exports `routes`, so `RequirePermission.test.tsx` renders the manifest's guarded routes from the real route table. A refusal by role from the API is recognised with `isRoleRefusal` (`api/client.ts`) |
+| `Wordmark.tsx`                            | The text brand mark; `compact` shows the square "T"                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `ShellContext.ts`                         | `useShell()`: `drawerMode`, `navOpen`, `openNav`, `signOut`, `announcePage`. For the shell's own components                                                                                                                                                                                                                                                                                                                                                 |
+| `useDocumentTitle.ts`, `useMediaQuery.ts` | Small hooks used by the frames and the shell                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ### Feature modules and routes
 
 Routes are listed in `src/routes.manifest.ts`, which has no JSX: each path in the router's order, the permission its guard asks for (`RequirePermission`) and, for a page that shows one object, the kind of object whose id is `:id` (the page is mounted afresh for each id, `PerObject`). `App.tsx` gives each path its element in `ELEMENTS`, with the `lazyPage(load, render)` helper for a page: each feature module is loaded on first visit and becomes its own bundle, so a page's CSS file can be imported from the page itself. A page added to the manifest (`kind: 'page'`) needs its element in `App.tsx` and its scan in `tests/e2e/11-accessibility.spec.ts`; a redirect (`kind: 'redirect'`) needs only its element, which must be an eager one (`{ element }`, not `lazyPage`), and an address in `App.test.tsx`. `npm run typecheck` fails until each exists. Keep each file path and named export; replace only the inside.
 
-| Path | Module | Export |
-|---|---|---|
-| `/dashboard` | `features/dashboard/DashboardPage.tsx` | `DashboardPage` |
-| `/media`, `/media/images`, `/media/videos` | `features/media/MediaLibraryPage.tsx` | `MediaLibraryPage({ kind })`, `kind: 'all' \| 'image' \| 'video'` (the three routes share one mounted page, so uploads carry on between them) |
-| `/media/:id` | `features/media/MediaDetailPage.tsx` | `MediaDetailPage` |
-| `/playlists` | `features/playlists/PlaylistsPage.tsx` | `PlaylistsPage` |
-| `/playlists/:id` | `features/playlists/PlaylistEditorPage.tsx` | `PlaylistEditorPage` |
-| `/screens` | `features/displays/DisplaysPage.tsx` | `DisplaysPage` |
-| `/screens/new` | `features/displays/DisplayWizardPage.tsx` | `DisplayWizardPage` (inside `RequirePermission permission="screen.setup"`) |
-| `/screens/:id` | `features/displays/DisplayDetailPage.tsx` | `DisplayDetailPage` (tab in `?tab=`) |
-| `/screens/:id/edit` | `App.tsx` | redirect to `/screens/:id?tab=canvas` |
-| `/displays`, `/displays/*` | `App.tsx` | redirect to the same path under `/screens`, keeping the query and fragment |
-| `/settings` | `features/settings/SettingsPage.tsx` | `SettingsPage` |
-| `/settings/tags` | `features/settings/TagsPage.tsx` | `TagsPage` |
-| `/settings/alerts` | `features/settings/AlertsPage.tsx` | `AlertsPage` (inside `RequirePermission permission="alerts.manage"`) |
-| `/alerts/confirm` | `features/alerts/AlertConfirmPage.tsx` | `AlertConfirmPage`: outside the router and the session check; `App()` picks it by path, inside `StandaloneErrorBoundary` with `LoadingScreen` as the fallback (`shell/Screens.tsx`) |
-| `/audit` | `features/audit/AuditPage.tsx` | `AuditPage` |
-| `/apps` | `features/apps/AppsPage.tsx` | `AppsPage` (list, type filter, create dialog) |
-| `/apps/:id` | `features/apps/AppEditorPage.tsx` | `AppEditorPage` (`AppEditor`: preview, settings, delete) |
-| `/schedules` | `features/schedules/SchedulesPage.tsx` | `SchedulesPage` (list, search, create dialog, delete) |
-| `/schedules/:id` | `features/schedules/ScheduleEditorPage.tsx` | `ScheduleEditorPage` (`ScheduleEditor`: details, default playlist, the ordered list of weekly events, delete) |
-| `/layouts` | `features/layouts/LayoutsPage.tsx` | `LayoutsPage` (search, create dialog, delete) |
-| `/layouts/:id` | `features/layouts/LayoutEditorPage.tsx` | `LayoutEditorPage` (`LayoutEditor`: details, band height, one fieldset per zone, preview on a screen shape, delete) |
-| `/users` | `features/users/UsersPage.tsx` | `UsersPage` (inside `RequirePermission permission="member.read"`) |
-| `/media/audio`, `/media/documents`, `/media/web-pages` | `features/planned/PlannedPage.tsx` | `PlannedPage({ section })` |
-| (provider, no route) | `features/push/PushContext.tsx` | `PushContext`, `PushProvider`, `usePush` |
-| `/styleguide` | `features/styleguide/StyleguidePage.tsx` | default export, development builds only |
+| Path                                                   | Module                                      | Export                                                                                                                                                                              |
+| ------------------------------------------------------ | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/dashboard`                                           | `features/dashboard/DashboardPage.tsx`      | `DashboardPage`                                                                                                                                                                     |
+| `/media`, `/media/images`, `/media/videos`             | `features/media/MediaLibraryPage.tsx`       | `MediaLibraryPage({ kind })`, `kind: 'all' \| 'image' \| 'video'` (the three routes share one mounted page, so uploads carry on between them)                                       |
+| `/media/:id`                                           | `features/media/MediaDetailPage.tsx`        | `MediaDetailPage`                                                                                                                                                                   |
+| `/playlists`                                           | `features/playlists/PlaylistsPage.tsx`      | `PlaylistsPage`                                                                                                                                                                     |
+| `/playlists/:id`                                       | `features/playlists/PlaylistEditorPage.tsx` | `PlaylistEditorPage`                                                                                                                                                                |
+| `/screens`                                             | `features/displays/DisplaysPage.tsx`        | `DisplaysPage`                                                                                                                                                                      |
+| `/screens/new`                                         | `features/displays/DisplayWizardPage.tsx`   | `DisplayWizardPage` (inside `RequirePermission permission="screen.setup"`)                                                                                                          |
+| `/screens/:id`                                         | `features/displays/DisplayDetailPage.tsx`   | `DisplayDetailPage` (tab in `?tab=`)                                                                                                                                                |
+| `/screens/:id/edit`                                    | `App.tsx`                                   | redirect to `/screens/:id?tab=canvas`                                                                                                                                               |
+| `/displays`, `/displays/*`                             | `App.tsx`                                   | redirect to the same path under `/screens`, keeping the query and fragment                                                                                                          |
+| `/settings`                                            | `features/settings/SettingsPage.tsx`        | `SettingsPage`                                                                                                                                                                      |
+| `/settings/tags`                                       | `features/settings/TagsPage.tsx`            | `TagsPage`                                                                                                                                                                          |
+| `/settings/alerts`                                     | `features/settings/AlertsPage.tsx`          | `AlertsPage` (inside `RequirePermission permission="alerts.manage"`)                                                                                                                |
+| `/alerts/confirm`                                      | `features/alerts/AlertConfirmPage.tsx`      | `AlertConfirmPage`: outside the router and the session check; `App()` picks it by path, inside `StandaloneErrorBoundary` with `LoadingScreen` as the fallback (`shell/Screens.tsx`) |
+| `/audit`                                               | `features/audit/AuditPage.tsx`              | `AuditPage`                                                                                                                                                                         |
+| `/apps`                                                | `features/apps/AppsPage.tsx`                | `AppsPage` (list, type filter, create dialog)                                                                                                                                       |
+| `/apps/:id`                                            | `features/apps/AppEditorPage.tsx`           | `AppEditorPage` (`AppEditor`: preview, settings, delete)                                                                                                                            |
+| `/schedules`                                           | `features/schedules/SchedulesPage.tsx`      | `SchedulesPage` (list, search, create dialog, delete)                                                                                                                               |
+| `/schedules/:id`                                       | `features/schedules/ScheduleEditorPage.tsx` | `ScheduleEditorPage` (`ScheduleEditor`: details, default playlist, the ordered list of weekly events, delete)                                                                       |
+| `/layouts`                                             | `features/layouts/LayoutsPage.tsx`          | `LayoutsPage` (search, create dialog, delete)                                                                                                                                       |
+| `/layouts/:id`                                         | `features/layouts/LayoutEditorPage.tsx`     | `LayoutEditorPage` (`LayoutEditor`: details, band height, one fieldset per zone, preview on a screen shape, delete)                                                                 |
+| `/users`                                               | `features/users/UsersPage.tsx`              | `UsersPage` (inside `RequirePermission permission="member.read"`)                                                                                                                   |
+| `/media/audio`, `/media/documents`, `/media/web-pages` | `features/planned/PlannedPage.tsx`          | `PlannedPage({ section })`                                                                                                                                                          |
+| (provider, no route)                                   | `features/push/PushContext.tsx`             | `PushContext`, `PushProvider`, `usePush`                                                                                                                                            |
+| `/styleguide`                                          | `features/styleguide/StyleguidePage.tsx`    | default export, development builds only                                                                                                                                             |
 
 Parts several pages share (tags, folders, thumbnails, pickers, status pills, the leave guard) are in `features/shared/` and documented in `features/shared/README.md`.
 

@@ -2123,7 +2123,14 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
     {
       form: 'form',
       name: 'Edit web page',
-      patch: { sends: ['name'], movedUnder: HELD_AT_OPENING },
+      patch: {
+        sends: ['name'],
+        other: {
+          change: (screen) => screen.getByTestId('web-page-width').fill('1280'),
+          sends: ['pageWidthPx'],
+        },
+        movedUnder: HELD_AT_OPENING,
+      },
       path: '/media/web-pages',
       at: '/media/web-pages',
       element: () => (
@@ -2152,7 +2159,8 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       saveButton: (screen) => screen.getByTestId('web-pages-edit-submit'),
       // The answer of `PATCH /api/web-pages/:id`: the web page with the name that was sent.
       answer: (args) => ({ ...webPage(5), name: bodyOf(args, 1)['name'] }),
-      unsaved: (screen) => differs(screen.getByTestId('web-page-name'), 'Web page 5'),
+      // Save is offered exactly while the form differs from the web page it opened with.
+      unsaved: (screen) => offered(screen.getByTestId('web-pages-edit-submit')),
       failureTitle: 'The web page was not saved',
       rereads: 'host',
       refreshesPush: false,

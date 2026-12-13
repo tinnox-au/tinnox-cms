@@ -1,6 +1,6 @@
 /**
  * What the portal assumes of the web page API (CMS-18, docs/portal-v2/stage-c-web-pages.md,
- * section 9.2 "As built, step 7"). Step 1's contracts give the web page's own shapes
+ * section 9.7 "As built, step 7"). Step 1's contracts give the web page's own shapes
  * (`WebPageDtoSchema`, `webPageCreateSchema`, `webPagePatchSchema`); they name no route, and the
  * playlist shapes there cannot hold a web page yet. Everything the portal needs beyond them is
  * here, in this one file, so that step 3 builds exactly this, moves it into `@tinnox/contracts`
@@ -14,7 +14,14 @@
  * - `PATCH /api/web-pages/:id`: `webPagePatchSchema` in, only the fields that changed (D24), the
  *   `WebPageDto` back (`content.write`).
  * - `DELETE /api/web-pages/:id`: 204, or 409 `app_in_use` with one detail per playlist that holds
- *   it (`path: 'playlist'`, `message`: its name), as an app (`content.delete`).
+ *   it (`path: 'playlist'`, `message`: its name), as an app (`content.delete`). Answers while the
+ *   organisation's switch is off too, so stored addresses (which may be secret links) can be
+ *   removed; `POST` and `PATCH` are refused while it is off.
+ * - A playlist save that adds a web item while the switch is off is refused 400
+ *   `validation_failed` with a detail at that item's path (`items.<n>`); a playlist whose web items
+ *   are unchanged still saves. The editor shows the refusal in its save notice, with the server's
+ *   message and code, as it shows every refused save; it does not yet place a detail at the item.
+ *   Step 3 confirms or changes this.
  * - A refused address is 400 `validation_failed` with a detail at `url` whose message is one of
  *   `WEB_ADDRESS_PROBLEM_MESSAGES`.
  * - A playlist item that shows a web page is sent as an app item (`{ appId, durationMs }`, the
@@ -36,7 +43,7 @@ import { z } from 'zod';
 
 const enc = encodeURIComponent;
 
-/** The routes of section 9.2 the portal calls. */
+/** The routes of section 9.7 the portal calls. */
 export const WEB_PAGE_ROUTES = Object.freeze({
   /** GET, POST. */
   webPages: '/api/web-pages',
@@ -86,7 +93,19 @@ export type PortalPlaylistSummary = PlaylistSummaryDto & { readonly holdsWebPage
  * `kinds` into `holdsWebPage`, so every page that reads `kinds` sees the four it knows.
  */
 export const PortalPlaylistSummarySchema = PlaylistSummaryDtoSchema.extend({
-  kinds: z.array(z.enum(PORTAL_PLAYLIST_ITEM_KINDS)).max(PORTAL_PLAYLIST_ITEM_KINDS.length),
+  kinds: z
+    .array(z.enum(PORTAL_PLAYLIST_ITEM_KINDS))
+    .max(PORTAL_PLAYLIST_ITEM_KINDS.length)
+    .refine(
+      (kinds) =>
+        kinds.every(
+          (kind, i) =>
+            i === 0 ||
+            PORTAL_PLAYLIST_ITEM_KINDS.indexOf(kinds[i - 1] ?? kind) <
+              PORTAL_PLAYLIST_ITEM_KINDS.indexOf(kind),
+        ),
+      { message: 'each kind once, in the order of PORTAL_PLAYLIST_ITEM_KINDS' },
+    ),
 }).transform(({ kinds, ...rest }): PortalPlaylistSummary => ({
   ...rest,
   kinds: kinds.filter((kind) => kind !== 'web'),

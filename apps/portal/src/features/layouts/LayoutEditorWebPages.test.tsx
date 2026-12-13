@@ -1,4 +1,4 @@
-import type { DisplayDto, LayoutDto } from '@tinnox/contracts';
+import type { DisplayDto, LayoutDto, Role } from '@tinnox/contracts';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
@@ -77,14 +77,14 @@ const PUSH: PushContextValue = {
 /** Playlist 1 and 2 hold a web page, playlist 3 does not. */
 const PLAYLISTS = [summary(1, true), summary(2, true), summary(3, false)];
 
-async function renderEditor(initial: LayoutDto) {
+async function renderEditor(initial: LayoutDto, role: Role = 'viewer') {
   listDisplays.mockResolvedValue([]);
   const router = createMemoryRouter(
     [{ path: '/layouts/:id', element: <LayoutEditor initial={initial} playlists={PLAYLISTS} /> }],
     { initialEntries: [`/layouts/${initial.id}`] },
   );
   return render(
-    <WithSession role="viewer">
+    <WithSession role={role}>
       <ToastProvider>
         <PushContext value={PUSH}>
           <RouterProvider router={router} />
@@ -115,5 +115,24 @@ describe('LayoutEditor: web pages in zones (CMS-18 sections 3 and 4.3)', () => {
       .element(screen.getByTestId('layout-web-zones'))
       .toHaveTextContent(WEB_PAGES_IN_TWO_ZONES);
     await expect.element(screen.getByTestId('layout-web-zone')).not.toBeInTheDocument();
+  });
+
+  it('follows the zones as an editor changes their playlists', async () => {
+    const screen = await renderEditor(layout(3, 3), 'editor');
+    await expect.element(screen.getByTestId('layout-zone-0')).toBeVisible();
+    await expect.element(screen.getByTestId('layout-web-zone')).not.toBeInTheDocument();
+    await screen.getByTestId('layout-zone-1-playlist').selectOptions('Playlist 1');
+    await expect
+      .element(screen.getByTestId('layout-web-zone'))
+      .toHaveTextContent(WEB_PAGE_IN_ZONE_NOTE);
+    await screen.getByTestId('layout-zone-0-playlist').selectOptions('Playlist 2');
+    await expect
+      .element(screen.getByTestId('layout-web-zones'))
+      .toHaveTextContent(WEB_PAGES_IN_TWO_ZONES);
+    await expect.element(screen.getByTestId('layout-web-zone')).not.toBeInTheDocument();
+    await screen.getByTestId('layout-zone-1-playlist').selectOptions('Playlist 3');
+    await expect
+      .element(screen.getByTestId('layout-web-zone'))
+      .toHaveTextContent(WEB_PAGE_IN_ZONE_NOTE);
   });
 });

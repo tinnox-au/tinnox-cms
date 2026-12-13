@@ -43,3 +43,18 @@
 .tx-web-page-limits > li + li {
   margin-block-start: var(--s-1);
 }
+
+/* The error summary: focused after a refused Save, its notice draws the ring. */
+.tx-web-page-summary:focus-visible {
+  outline: none;
+}
+
+.tx-web-page-summary:focus-visible .tx-banner {
+  box-shadow: var(--focus-ring);
+}
+
+.tx-web-page-summary ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

@@ -320,6 +320,19 @@ export function webPageErrorsFromApi(details: readonly ApiErrorDetail[]): WebPag
   return errors;
 }
 
+/**
+ * True when every detail of a refusal names one of the form's fields, so the fields say it all
+ * and the refusal's own notice can go; a detail at any other path keeps the notice.
+ */
+export function detailsAllOnFields(details: readonly ApiErrorDetail[]): boolean {
+  return (
+    details.length > 0 &&
+    details.every((detail) =>
+      WEB_PAGE_FIELDS_IN_ORDER.some((name) => name !== 'form' && name === detail.path),
+    )
+  );
+}
+
 // ---------------------------------------------------------------------------
 // The fallback image
 
@@ -364,9 +377,4 @@ export function filterWebPageList(
 /** "3 web pages". */
 export function webPageCount(count: number): string {
   return countLabel(count, 'web page');
-}
-
-/** The playlist names a 409 `app_in_use` refusal lists in its details. */
-export function inUsePlaylistNames(details: readonly ApiErrorDetail[]): readonly string[] {
-  return details.filter((detail) => detail.path === 'playlist').map((detail) => detail.message);
 }

@@ -67,16 +67,19 @@ function imagesOf(media: LoadState<MediaDto[]>): LoadState<readonly MediaDto[]> 
  * allows none. Editors and up add, edit and delete; a Viewer sees the list only.
  *
  * While the organisation's switch is off (`features.webPages` of the session), the page says so
- * and offers no control that would fail; pages already stored stay listed, read-only, if the
- * list can be read.
+ * and offers no add or edit, which would be refused; pages already stored stay listed, if the
+ * list can be read, and can still be deleted by a role with `content.delete`.
  */
 // shortcut: no grid, bulk selection or pagination, as on the Apps page; add them when an
 // organisation has over 100 web pages.
 export function WebPagesPage() {
   const session = useSession();
   const on = session.features.webPages;
+  // Adding and editing need the switch (step 3 refuses POST and PATCH while it is off). Deleting
+  // does not: an organisation can remove stored addresses, which may be secret links (section
+  // 2.3 of the design note), also once web pages are switched off.
   const canWrite = useCan('content.write') && on;
-  const canDelete = useCan('content.delete') && on;
+  const canDelete = useCan('content.delete');
   const toast = useToast();
   const { state, reload } = useLoad(loadWebPages);
   const media = useLoad(loadMedia);
@@ -205,7 +208,7 @@ export function WebPagesPage() {
       )}
       {canDelete && (
         <>
-          <MenuSeparator />
+          {canWrite && <MenuSeparator />}
           <MenuItem
             icon={Trash}
             tone="danger"
@@ -234,30 +237,34 @@ export function WebPagesPage() {
     </Button>
   );
 
-  const dialogs = on && (
+  const dialogs = (
     <>
-      <AddWebPageDialog
-        open={adding}
-        images={images}
-        onReread={reload}
-        onClose={() => {
-          setAdding(false);
-        }}
-        onAdded={() => {
-          reload();
-        }}
-      />
-      <EditWebPageDialog
-        page={editTarget}
-        images={images}
-        onReread={reload}
-        onClose={() => {
-          setEditTarget(null);
-        }}
-        onSaved={() => {
-          reload();
-        }}
-      />
+      {on && (
+        <>
+          <AddWebPageDialog
+            open={adding}
+            images={images}
+            onReread={reload}
+            onClose={() => {
+              setAdding(false);
+            }}
+            onAdded={() => {
+              reload();
+            }}
+          />
+          <EditWebPageDialog
+            page={editTarget}
+            images={images}
+            onReread={reload}
+            onClose={() => {
+              setEditTarget(null);
+            }}
+            onSaved={() => {
+              reload();
+            }}
+          />
+        </>
+      )}
       <DeleteWebPageDialog
         page={deleteTarget}
         onClose={() => {
@@ -278,9 +285,10 @@ export function WebPagesPage() {
     </>
   );
 
-  // Switched off: the sentence, and the pages already stored, read-only, when they can be read.
-  // A list that cannot be read says nothing more: the switch is the reason.
-  if (!on && !(ready && pages.length > 0)) {
+  // Switched off: the sentence, and the pages already stored, when they can be read (only Delete
+  // is offered for them). A list that cannot be read says nothing more: the switch is the reason.
+  // While the list loads, the list's own loading state shows below the sentence.
+  if (!on && (state.status === 'error' || (ready && pages.length === 0))) {
     return (
       <Page title="Web pages">
         <EmptyState icon={Globe} title="Web pages are not switched on">

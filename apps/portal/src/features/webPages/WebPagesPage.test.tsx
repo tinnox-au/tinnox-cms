@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
+import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts';
 import { ApiRequestError } from '../../api/client.ts';
 import type { ChangedFields } from '../../lib/patchOf.ts';
 import { ID, media, webPage } from '../../lib/mediaLibrary.test-support.ts';
@@ -50,6 +51,19 @@ async function renderPage(role: Role, on: boolean, items: WebPageDto[] = [BOARD,
   );
 }
 
+/** The page with the switch as given and whatever the mocks answer. */
+function renderBare(on: boolean, role: Role = 'owner') {
+  return render(
+    <AuthenticatedProvider session={sessionFor(role, { features: { webPages: on } })}>
+      <ToastProvider>
+        <MemoryRouter>
+          <WebPagesPage />
+        </MemoryRouter>
+      </ToastProvider>
+    </AuthenticatedProvider>,
+  );
+}
+
 afterEach(() => {
   vi.resetAllMocks();
 });
@@ -80,13 +94,53 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
     expect(screen.getByRole('button', { name: /^Actions for/ }).query()).toBeNull();
   });
 
-  it('with the switch off keeps pages already stored listed, read-only', async () => {
+  it('with the switch off keeps pages already stored listed, with Delete and no Edit', async () => {
     const screen = await renderPage('owner', false);
     await expect.element(screen.getByText('Sales board')).toBeVisible();
     await expect.element(screen.getByTestId('web-pages-off')).toHaveTextContent(WEB_PAGES_OFF);
     expect(screen.getByTestId('web-pages-add').query()).toBeNull();
-    expect(screen.getByTestId('web-pages-row-menu').query()).toBeNull();
     await expect.element(screen.getByTestId('web-pages-open').first()).toBeVisible();
+    // Stored addresses may be secret links: they can still be removed (2.3, RES-134).
+    deleteWebPage.mockResolvedValue();
+    await screen.getByRole('button', { name: 'Actions for Sales board' }).click();
+    await expect.element(screen.getByRole('menuitem', { name: 'Delete' })).toBeVisible();
+    expect(screen.getByRole('menuitem', { name: 'Edit' }).query()).toBeNull();
+    await screen.getByRole('menuitem', { name: 'Delete' }).click();
+    await screen.getByTestId('web-pages-delete-dialog-confirm').click();
+    expect(deleteWebPage).toHaveBeenCalledWith(BOARD.id);
+  });
+
+  it('with the switch off gives a Viewer no row menu', async () => {
+    const screen = await renderPage('viewer', false);
+    await expect.element(screen.getByText('Sales board')).toBeVisible();
+    expect(screen.getByTestId('web-pages-row-menu').query()).toBeNull();
+  });
+
+  it('with the switch off and a list that cannot be read, says only that it is off', async () => {
+    listWebPages.mockRejectedValue(new Error('404'));
+    listMedia.mockResolvedValue({ items: [], storage: { usedBytes: 0, limitBytes: 1000 } });
+    const screen = await renderBare(false);
+    await expect.element(screen.getByText('Web pages are not switched on')).toBeVisible();
+    await expect.element(screen.getByTestId('web-pages-off')).toHaveTextContent(WEB_PAGES_OFF);
+    expect(screen.getByText('The web pages could not be loaded').query()).toBeNull();
+  });
+
+  it('with the switch off shows the loading list, not the empty state, until the list answers', async () => {
+    listWebPages.mockReturnValue(new Promise<never>(() => undefined));
+    listMedia.mockResolvedValue({ items: [], storage: { usedBytes: 0, limitBytes: 1000 } });
+    const screen = await renderBare(false);
+    await expect.element(screen.getByTestId('web-pages-off')).toHaveTextContent(WEB_PAGES_OFF);
+    await expect
+      .element(screen.getByTestId('web-pages-count'))
+      .toHaveTextContent('Loading web pages');
+    expect(screen.getByText('Web pages are not switched on').query()).toBeNull();
+  });
+
+  it('with the switch off and nothing stored passes the accessibility scan', async () => {
+    usePortalDocument();
+    const screen = await renderPage('owner', false, []);
+    await expect.element(screen.getByTestId('web-pages-off')).toBeVisible();
+    await expectAccessible('page web pages, switched off (light)');
   });
 
   it('shows a Viewer the list and nothing to change', async () => {
@@ -121,12 +175,20 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
     const url = dialog.getByTestId('web-page-url');
     await url.fill('https:');
     await expect.element(url).not.toHaveAttribute('aria-invalid', 'true');
+    // Half typed and wrong: nothing is said until the field is left.
     await url.fill('https://192.168.0.4/');
+    await expect.element(url).not.toHaveAttribute('aria-invalid', 'true');
+    await dialog.getByTestId('web-page-name').click();
+    await expect.element(url).toHaveAttribute('aria-invalid', 'true');
     await expect
       .element(url)
       .toHaveAccessibleDescription('Enter the site’s name, not an IP address.');
+    // From then on it is judged as it is typed.
     await url.fill('https://roster.example.org/today');
     await expect.element(url).not.toHaveAttribute('aria-invalid', 'true');
+    await url.fill('https://roster/');
+    await expect.element(url).toHaveAttribute('aria-invalid', 'true');
+    await url.fill('https://roster.example.org/today');
 
     await dialog.getByTestId('web-page-name').fill('Roster');
     await dialog.getByTestId('web-page-fallback').selectOptions('Closed.png');
@@ -197,5 +259,82 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
   it('says when a fallback image is no longer in the library', async () => {
     const screen = await renderPage('editor', true, [webPage(4, { fallbackMediaId: ID(8) })]);
     await expect.element(screen.getByText('An image not in the library')).toBeVisible();
+  });
+
+  it('judges a valid address as typed once it has been valid', async () => {
+    const screen = await renderPage('editor', true);
+    await screen.getByTestId('web-pages-add').click();
+    const url = screen.getByTestId('web-pages-add-dialog').getByTestId('web-page-url');
+    await url.fill('https://board.example.org/');
+    await expect.element(url).not.toHaveAttribute('aria-invalid', 'true');
+    await url.fill('https://board.example.org:8080/');
+    await expect.element(url).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('summarises a refused Save, focuses the summary, and its links lead to the fields', async () => {
+    const screen = await renderPage('editor', true);
+    await screen.getByTestId('web-pages-add').click();
+    const dialog = screen.getByTestId('web-pages-add-dialog');
+    await dialog.getByTestId('web-pages-add-submit').click();
+    const summary = dialog.getByTestId('web-page-error-summary');
+    await expect.element(summary).toHaveFocus();
+    await expect.element(summary.getByText(': Enter a name.', { exact: false })).toBeVisible();
+    await expect
+      .element(
+        summary.getByText(': Enter the address of the page, starting with https://.', {
+          exact: false,
+        }),
+      )
+      .toBeVisible();
+    await summary.getByRole('link', { name: 'Address' }).click();
+    await expect.element(dialog.getByTestId('web-page-url')).toHaveFocus();
+    expect(createWebPage).not.toHaveBeenCalled();
+  });
+
+  it('shows a server refusal at a path that is no field, keeps its notice, and focuses the summary', async () => {
+    createWebPage.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        fromApi: true,
+        code: 'validation_failed',
+        message: 'The request is not valid.',
+        details: [{ path: 'settings.colour', message: 'Not a setting of a web page.' }],
+      }),
+    );
+    const screen = await renderPage('editor', true);
+    await screen.getByTestId('web-pages-add').click();
+    const dialog = screen.getByTestId('web-pages-add-dialog');
+    await dialog.getByTestId('web-page-name').fill('Board');
+    await dialog.getByTestId('web-page-url').fill('https://board.example.org/');
+    await dialog.getByTestId('web-pages-add-submit').click();
+    const summary = dialog.getByTestId('web-page-error-summary');
+    await expect.element(summary).toHaveFocus();
+    await expect
+      .element(summary.getByText(': Not a setting of a web page.', { exact: false }))
+      .toBeVisible();
+    // The refusal's own notice stays: nothing on a field says it.
+    await expect.element(dialog.getByText('The web page was not added')).toBeVisible();
+  });
+
+  it('shows the stored fallback as the current one while the images load', async () => {
+    listMedia.mockReturnValue(new Promise<never>(() => undefined));
+    listWebPages.mockResolvedValue([BOARD]);
+    const screen = await renderBare(true, 'editor');
+    await screen.getByRole('button', { name: 'Actions for Sales board' }).click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const fallback = screen.getByTestId('web-pages-edit-dialog').getByTestId('web-page-fallback');
+    await expect.element(fallback).toHaveValue(IMAGE.id);
+    await expect.element(fallback).toHaveDisplayValue('The current fallback image');
+  });
+
+  it('puts focus back on the row menu after Edit is closed', async () => {
+    const screen = await renderPage('editor', true);
+    const actions = screen.getByRole('button', { name: 'Actions for Sales board' });
+    await actions.click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const dialog = screen.getByTestId('web-pages-edit-dialog');
+    await expect.element(dialog.getByTestId('web-page-name')).toHaveFocus();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(actions).toHaveFocus();
   });
 });

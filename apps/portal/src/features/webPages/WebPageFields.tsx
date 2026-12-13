@@ -4,12 +4,16 @@ import {
   WEB_PAGE_WIDTH_PX,
   type MediaDto,
 } from '@tinnox/contracts';
+import { useRef, useState, type Ref } from 'react';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { mediaDisplayName } from '../../lib/mediaName.ts';
 import {
   addressProblem,
+  WEB_PAGE_FIELD_LABELS,
   WEB_PAGE_LIMITS,
+  webPageErrorFields,
   type WebPageDraft,
+  type WebPageErrorField,
   type WebPageErrors,
 } from '../../lib/webPages.ts';
 import { Banner, Field, Select, Textarea, TextInput } from '../../ui/index.ts';
@@ -23,6 +27,10 @@ export interface WebPageFieldsProps {
   readonly locked: boolean;
   /** The ready images of the library, for the fallback. */
   readonly images: LoadState<readonly MediaDto[]>;
+  /** Save has been pressed in this opening: the address is judged as it is typed from then on. */
+  readonly attempted: boolean;
+  /** The error summary, which the dialog focuses after a refused Save. */
+  readonly summaryRef: Ref<HTMLDivElement>;
 }
 
 /**
@@ -32,12 +40,35 @@ export interface WebPageFieldsProps {
  * sentences; the server's answer still decides. Web pages have no folder or tags, as apps have
  * none.
  */
-export function WebPageFields({ draft, errors, onChange, locked, images }: WebPageFieldsProps) {
+export function WebPageFields({
+  draft,
+  errors,
+  onChange,
+  locked,
+  images,
+  attempted,
+  summaryRef,
+}: WebPageFieldsProps) {
+  const rootRef = useRef<HTMLDivElement>(null);
   const edit = (change: Partial<WebPageDraft>) => {
     onChange({ ...draft, ...change });
   };
-  // The answer of Save or of the server wins; until then the address is judged as it is typed.
-  const urlError = errors.url ?? addressProblem(draft.url) ?? undefined;
+  // The address is judged once the field has been left, once it has been a valid address, or once
+  // Save was pressed; from then on as it is typed. Before that a half-typed address is not called
+  // wrong at every keystroke.
+  const [left, setLeft] = useState(false);
+  const live = addressProblem(draft.url);
+  const [wasValid, setWasValid] = useState(false);
+  if (!wasValid && live === null && draft.url !== '' && !'https://'.startsWith(draft.url)) {
+    setWasValid(true);
+  }
+  const judged = left || wasValid || attempted;
+  // The answer of Save or of the server wins; until then the address is judged as described.
+  const urlError = errors.url ?? (judged ? (live ?? undefined) : undefined);
+  const invalid = webPageErrorFields(errors);
+  const focusField = (field: WebPageErrorField) => {
+    rootRef.current?.querySelector<HTMLElement>(`[data-field="${field}"]`)?.focus();
+  };
   const choices = images.status === 'ready' ? images.data : [];
   // A fallback the list no longer holds (deleted, or no longer ready) stays chosen until changed.
   const missing =
@@ -46,7 +77,47 @@ export function WebPageFields({ draft, errors, onChange, locked, images }: WebPa
     !choices.some((image) => image.id === draft.fallbackMediaId);
 
   return (
-    <div className="tx-stack">
+    <div className="tx-stack" ref={rootRef}>
+      {invalid.length > 0 && (
+        <div
+          ref={summaryRef}
+          tabIndex={-1}
+          className="tx-web-page-summary"
+          data-testid="web-page-error-summary"
+        >
+          <Banner
+            tone="danger"
+            live="assertive"
+            title={
+              invalid.length === 1
+                ? 'One thing needs a change before saving'
+                : `${String(invalid.length)} things need a change before saving`
+            }
+          >
+            <ul>
+              {invalid.map((field) => (
+                <li key={field}>
+                  {field === 'form' ? (
+                    WEB_PAGE_FIELD_LABELS[field]
+                  ) : (
+                    <a
+                      href={`#web-page-${field}`}
+                      onClick={(event) => {
+                        event.preventDefault();
+                        focusField(field);
+                      }}
+                    >
+                      {WEB_PAGE_FIELD_LABELS[field]}
+                    </a>
+                  )}
+                  : {errors[field]}
+                </li>
+              ))}
+            </ul>
+          </Banner>
+        </div>
+      )}
+
       <Banner tone="info" title="What a screen can show">
         <ul className="tx-web-page-limits" data-testid="web-page-limits">
           {WEB_PAGE_LIMITS.map((sentence) => (
@@ -64,6 +135,7 @@ export function WebPageFields({ draft, errors, onChange, locked, images }: WebPa
             autoComplete="off"
             readOnly={locked}
             data-autofocus
+            data-field="name"
             data-testid="web-page-name"
             onChange={(event) => {
               edit({ name: event.target.value });
@@ -89,7 +161,11 @@ export function WebPageFields({ draft, errors, onChange, locked, images }: WebPa
             spellCheck={false}
             placeholder="https://"
             readOnly={locked}
+            data-field="url"
             data-testid="web-page-url"
+            onBlur={() => {
+              if (draft.url !== '' && !'https://'.startsWith(draft.url)) setLeft(true);
+            }}
             onChange={(event) => {
               edit({ url: event.target.value });
             }}
@@ -113,6 +189,7 @@ export function WebPageFields({ draft, errors, onChange, locked, images }: WebPa
             value={draft.widthText}
             autoComplete="off"
             readOnly={locked}
+            data-field="pageWidthPx"
             data-testid="web-page-width"
             onChange={(event) => {
               edit({ widthText: event.target.value });
@@ -132,6 +209,7 @@ export function WebPageFields({ draft, errors, onChange, locked, images }: WebPa
             {...control}
             value={draft.fallbackMediaId ?? ''}
             disabled={locked || images.status !== 'ready'}
+            data-field="fallbackMediaId"
             data-testid="web-page-fallback"
             onChange={(event) => {
               const value = event.target.value;
@@ -147,6 +225,11 @@ export function WebPageFields({ draft, errors, onChange, locked, images }: WebPa
             </option>
             {missing && draft.fallbackMediaId !== null && (
               <option value={draft.fallbackMediaId}>An image no longer ready in the library</option>
+            )}
+            {/* While the images load, or when they cannot be read, the stored choice is still
+                the choice: it is shown as such, not as "none". */}
+            {images.status !== 'ready' && draft.fallbackMediaId !== null && (
+              <option value={draft.fallbackMediaId}>The current fallback image</option>
             )}
             {choices.map((image) => (
               <option key={image.id} value={image.id}>
@@ -164,6 +247,7 @@ export function WebPageFields({ draft, errors, onChange, locked, images }: WebPa
             value={draft.description}
             maxLength={ABSOLUTE.maxDescriptionLength + 20}
             readOnly={locked}
+            data-field="description"
             data-testid="web-page-description"
             onChange={(event) => {
               edit({ description: event.target.value });

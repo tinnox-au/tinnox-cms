@@ -195,7 +195,7 @@ describe('layouts (section 3 and 4.3)', () => {
 describe('the push page’s plain reasons for the two web publish codes', () => {
   it('replaces the server’s sentence for those two and keeps it for the rest', () => {
     expect(pushIssueText({ code: 'web_pages_not_enabled', message: 'server' })).toMatch(
-      /^Web pages are not switched on for this organisation/,
+      /^Web pages cannot be shown on this screen yet: they are not switched on for this organisation, or this screen cannot show them\.$/,
     );
     expect(pushIssueText({ code: 'web_in_more_than_one_zone', message: 'server' })).toMatch(
       /^Web pages can play in one zone of a layout only/,

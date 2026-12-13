@@ -376,7 +376,12 @@ export function LibraryCard({
                     : 'Apps have no folder or tags, so they are not listed while those filters are on.'}
                 </p>
               )}
-              <ul className="tx-playlist-editor__library-grid" aria-label="Ready media and apps">
+              <ul
+                className="tx-playlist-editor__library-grid"
+                aria-label={
+                  webPages === null ? 'Ready media and apps' : 'Ready media, apps and web pages'
+                }
+              >
                 {entries.slice(0, shown).map((entry) => {
                   if (entry.kind === 'web') {
                     const { webPage } = entry;
