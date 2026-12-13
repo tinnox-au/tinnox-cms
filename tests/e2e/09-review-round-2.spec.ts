@@ -251,6 +251,9 @@ function showOnPlayerPage(page: Page, call: ScreenCall): Promise<string[]> {
 /** A small LED wall at the signal's top-left, which the pairing corner must fit (CMS-86). */
 const SMALLEST_WALL = { width: 192, height: 96 } as const;
 
+/** One 128×128 cabinet at the signal's top-left, the MCTRL300 bench's (MC-B). */
+const BENCH_CABINET = { width: 128, height: 128 } as const;
+
 /*
  * Player screens and the app renderer: drawn from their sources, no stack needed. Run alone with
  *   npx playwright test -c tests/playwright.layout.config.ts
@@ -452,6 +455,69 @@ test.describe('player and app renderer', () => {
       });
       expect(problems, label).toEqual([]);
       await expect(page.getByTestId('pairing-corner'), label).toBeVisible();
+    }
+  });
+
+  // MC-B: on the bench's LED cabinet (the top-left 128×128 of a 1440×900 signal) nothing of the
+  // centred unregistered page was visible. The page draws "Unregistered" small at the top-left
+  // with the signal size under it, the way of the pairing corner, and keeps its centred card.
+  test('MC-B: the unregistered corner fits a 128×128 cabinet at the top-left, beside the unchanged page', async ({
+    page,
+  }) => {
+    await openPlayerPage(page);
+    for (const [width, height] of [
+      [1440, 900],
+      [768, 448],
+    ] as const) {
+      const label = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      const problems = await showOnPlayerPage(page, {
+        screen: 'revoked',
+        displayName: 'W'.repeat(120),
+      });
+      expect(problems, label).toEqual([]);
+      await expect(page.getByTestId('revoked-title'), label).toBeVisible();
+      await expect(page.getByTestId('reset-player'), label).toBeVisible();
+      const corner = page.getByTestId('revoked-corner');
+      await expect(corner, label).toBeVisible();
+      const box = await corner.boundingBox();
+      expect(box, label).not.toBeNull();
+      if (box === null) continue;
+      expect(box.x, `${label}: corner left`).toBeGreaterThanOrEqual(0);
+      expect(box.y, `${label}: corner top`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${label}: corner right`).toBeLessThanOrEqual(BENCH_CABINET.width);
+      expect(box.y + box.height, `${label}: corner bottom`).toBeLessThanOrEqual(
+        BENCH_CABINET.height,
+      );
+      await expect(page.getByTestId('revoked-corner-text'), label).toHaveText('Unregistered');
+      await expect(page.getByTestId('revoked-signal-size'), label).toHaveText(
+        `${String(width)} \u00d7 ${String(height)}`,
+      );
+      expect(
+        await page.locator('#screen').evaluate((root) => getComputedStyle(root).backgroundColor),
+        label,
+      ).toBe('rgb(0, 0, 0)');
+    }
+  });
+
+  // As for the pairing corner: below 480×320 the card is in view anyway, and no corner is drawn.
+  test('MC-B: a window too small for a wall and the card apart draws no unregistered corner', async ({
+    page,
+  }) => {
+    await openPlayerPage(page);
+    for (const [width, height] of [
+      [192, 96],
+      [390, 300],
+    ] as const) {
+      const label = `${String(width)}×${String(height)}`;
+      await page.setViewportSize({ width, height });
+      const problems = await showOnPlayerPage(page, {
+        screen: 'revoked',
+        displayName: 'Reception lobby',
+      });
+      expect(problems, label).toEqual([]);
+      await expect(page.getByTestId('revoked-corner'), label).toBeHidden();
+      await expect(page.getByTestId('revoked-title'), label).toBeVisible();
     }
   });
 

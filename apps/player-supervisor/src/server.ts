@@ -18,6 +18,11 @@
 // card, and journald rewrites several pages of its file for every line it takes: a playing page
 // makes a request every few seconds (its reports, its heartbeats, each item's read), and a line
 // for each was most of what the journal wrote to the card (board card CMS-59, 7 December 2026).
+// A streamed answer whose client closed the connection after the headers went out (a video
+// element that drops its stream: the probe after a download, a video replaced) gets one line with
+// its route, the status it sent and the code `client_closed`, nothing more being sent; before, it
+// was logged as a failed request and a 500 that was never sent (MC-B in
+// docs/hardware-test-mctrl300-round-1.md).
 //
 // Two options of step 15 (docs/linux-player-update-design.md, sections 2 and 6):
 //   - `starting`: while it says true, every /local/ request but GET /local/health is answered 503
@@ -98,15 +103,56 @@ function headerOf(req: IncomingMessage): (name: string) => string | undefined {
   };
 }
 
+/** What became of a streamed answer: sent whole, or its client closed the connection first. */
+type Streamed = 'sent' | 'client_closed';
+
+/**
+ * Runs `send`, which pipes `stream` into `res`, and resolves `client_closed` in place of its
+ * rejection when the client closed the connection after the headers went out. That is told by the
+ * response closing unfinished while `stream` is still open: when the stream fails or ends early it
+ * is destroyed before the response, so its own failure still rejects. The listener is added before
+ * `send` adds the pipeline's, so it sees the stream as the client left it.
+ */
+async function streamed(
+  res: ServerResponse,
+  stream: Readable,
+  send: () => Promise<void>,
+): Promise<Streamed> {
+  let clientLeft = false;
+  const onClose = () => {
+    clientLeft = res.headersSent && !res.writableFinished && !stream.destroyed;
+  };
+  res.once('close', onClose);
+  try {
+    await send();
+    return 'sent';
+  } catch (error) {
+    if (!clientLeft) throw error;
+    res.destroy();
+    return 'client_closed';
+  } finally {
+    res.off('close', onClose);
+  }
+}
+
+/** The fields of an Outcome for a streamed answer that its client left (see `streamed`). */
+function clientClosed(sent: Streamed): { readonly code?: string } {
+  return sent === 'client_closed' ? { code: 'client_closed' } : {};
+}
+
 async function sendResponse(
   res: ServerResponse,
   response: LocalResponse,
   close: boolean,
-): Promise<void> {
+): Promise<Streamed> {
   if ('json' in response) sendJson(res, response.status, response.json, { close });
   else if ('stream' in response) {
-    await sendStream(res, response.status, response.headers ?? {}, response.stream);
+    const { stream } = response;
+    return streamed(res, stream, () =>
+      sendStream(res, response.status, response.headers ?? {}, stream),
+    );
   } else sendEmpty(res, response.status, { close });
+  return 'sent';
 }
 
 async function handleLocal(
@@ -165,10 +211,11 @@ async function handleLocal(
     sendError(res, 500, 'internal', { close: true });
     return { route: route.name, status: 500, code: 'internal' };
   }
-  await sendResponse(res, response, !req.complete);
+  const sent = await sendResponse(res, response, !req.complete);
   return {
     route: route.name,
     status: response.status,
+    ...clientClosed(sent),
     quiet: route.method === 'GET' || route.routine === true,
     paced: route.paced === true,
   };
@@ -194,33 +241,39 @@ async function handleBundle(
       sendError(res, 404, 'not_found');
       return { route: 'page', status: 404, code: 'not_found' };
     }
-    await sendStream(
-      res,
-      200,
-      { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(page.length) },
-      Readable.from([page]),
-      accepted.method === 'HEAD',
+    const stream = Readable.from([page]);
+    const sent = await streamed(res, stream, () =>
+      sendStream(
+        res,
+        200,
+        { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': String(page.length) },
+        stream,
+        accepted.method === 'HEAD',
+      ),
     );
-    return { route: 'page', status: 200, quiet: true };
+    return { route: 'page', status: 200, ...clientClosed(sent), quiet: true };
   }
   const file = await openBundleFile(bundleDir, accepted.path);
   if (file === null) {
     sendError(res, 404, 'not_found');
     return { route: 'bundle', status: 404, code: 'not_found' };
   }
-  await sendStream(
-    res,
-    200,
-    {
-      'Content-Type': file.contentType,
-      'Content-Length': String(file.size),
-      // The bundle changes only when the device is updated; the browser asks again each time.
-      'Cache-Control': 'no-cache',
-    },
-    file.handle.createReadStream(),
-    accepted.method === 'HEAD',
+  const stream = file.handle.createReadStream();
+  const sent = await streamed(res, stream, () =>
+    sendStream(
+      res,
+      200,
+      {
+        'Content-Type': file.contentType,
+        'Content-Length': String(file.size),
+        // The bundle changes only when the device is updated; the browser asks again each time.
+        'Cache-Control': 'no-cache',
+      },
+      stream,
+      accepted.method === 'HEAD',
+    ),
   );
-  return { route: 'bundle', status: 200, quiet: true };
+  return { route: 'bundle', status: 200, ...clientClosed(sent), quiet: true };
 }
 
 export async function startSupervisorServer(
@@ -237,7 +290,10 @@ export async function startSupervisorServer(
     const finish = (outcome: Outcome) => {
       const ms = Math.round(performance.now() - started);
       const slow = ms >= SLOW_REQUEST_MS && outcome.paced !== true;
-      if (outcome.quiet === true && outcome.status < 400 && !slow) return;
+      // A code marks something to note even on a quiet route: a refusal, or `client_closed`.
+      if (outcome.quiet === true && outcome.status < 400 && outcome.code === undefined && !slow) {
+        return;
+      }
       const fields: LogFields = {
         method: LOGGED_METHODS.has(method) ? method : 'other',
         route: outcome.route,

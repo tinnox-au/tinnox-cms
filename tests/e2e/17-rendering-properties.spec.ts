@@ -253,7 +253,7 @@ test.describe('player and app renderer: properties', () => {
         return screenProblems();
       });
       expect(
-        problems.some((problem) => /^the pairing corner and .+ overlap$/.test(problem)),
+        problems.some((problem) => /^the wall corner and .+ overlap$/.test(problem)),
         `screenProblems saw no overlap of the corner and the card: ${JSON.stringify(problems)}`,
       ).toBe(true);
     });

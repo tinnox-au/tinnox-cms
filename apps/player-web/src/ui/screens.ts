@@ -18,6 +18,13 @@ function windowSignalSize(): string {
   return signalSize(window.innerWidth, window.innerHeight, window.devicePixelRatio);
 }
 
+/** The signal size, for a wall corner (CMS-86): its own element, under the corner's first line. */
+function signalSizeElement(testId: string): HTMLElement {
+  const signal = el('div', { className: 'signal-size', text: windowSignalSize() });
+  signal.setAttribute('data-testid', testId);
+  return signal;
+}
+
 /**
  * The information screens, each named by the method that shows it: every public method of
  * Screens but hide(). The stackless accessibility scan (tests/e2e/support/player-screens.ts,
@@ -42,7 +49,7 @@ export class Screens {
     this.#root = root;
   }
 
-  /** Shows a card of `children`; `beside` are drawn outside the card (the pairing corner). */
+  /** Shows a card of `children`; `beside` are drawn outside the card (a wall corner). */
   #show(children: readonly Node[], beside: readonly Node[] = []): void {
     this.#pairing = null;
     this.#root.replaceChildren(el('div', { className: 'card' }, children), ...beside);
@@ -92,9 +99,8 @@ export class Screens {
     // Its own test ids: the e2e helper matches 'pairing-code' strictly, as one element.
     const cornerCode = el('div', { className: 'corner-code', text: formatPairingCode(code) });
     cornerCode.setAttribute('data-testid', 'pairing-corner-code');
-    const signal = el('div', { className: 'signal-size', text: windowSignalSize() });
-    signal.setAttribute('data-testid', 'pairing-signal-size');
-    const corner = el('div', { className: 'pairing-corner' }, [cornerCode, signal]);
+    const signal = signalSizeElement('pairing-signal-size');
+    const corner = el('div', { className: 'wall-corner pairing-corner' }, [cornerCode, signal]);
     corner.setAttribute('data-testid', 'pairing-corner');
     this.#show(
       [
@@ -119,6 +125,13 @@ export class Screens {
     this.#show([el('p', { className: 'brand', text: 'TINNOX Player' }), title, body]);
   }
 
+  /**
+   * The centred page with its Reset button, and at the window's top-left a small
+   * "Unregistered" with the signal size under it, drawn the way of the pairing corner (CMS-86):
+   * on an LED wall the sending box shows only that corner, and the installer can tell from the
+   * wall that this player was unregistered (MC-B in docs/hardware-test-mctrl300-round-1.md).
+   * Pressing Reset still needs a pointer on a monitor. The signal size is read once.
+   */
   revoked(displayName: string | null, onReset: () => void): void {
     const button = el('button', { className: 'danger', text: 'Reset this player' });
     button.type = 'button';
@@ -126,20 +139,30 @@ export class Screens {
     button.addEventListener('click', onReset, { once: true });
     const title = el('h1', { text: 'This player was unregistered' });
     title.setAttribute('data-testid', 'revoked-title');
-    this.#show([
-      el('p', { className: 'brand', text: 'TINNOX Player' }),
-      title,
-      el('p', {
-        text:
-          displayName === null
-            ? 'The server no longer accepts this player.'
-            : `The server no longer accepts this player for "${displayName}".`,
-      }),
-      el('p', {
-        text: 'Its content and credential have been removed from this browser. Reset to pair it again.',
-      }),
-      button,
+    const cornerText = el('div', { className: 'corner-text', text: 'Unregistered' });
+    cornerText.setAttribute('data-testid', 'revoked-corner-text');
+    const corner = el('div', { className: 'wall-corner revoked-corner' }, [
+      cornerText,
+      signalSizeElement('revoked-signal-size'),
     ]);
+    corner.setAttribute('data-testid', 'revoked-corner');
+    this.#show(
+      [
+        el('p', { className: 'brand', text: 'TINNOX Player' }),
+        title,
+        el('p', {
+          text:
+            displayName === null
+              ? 'The server no longer accepts this player.'
+              : `The server no longer accepts this player for "${displayName}".`,
+        }),
+        el('p', {
+          text: 'Its content and credential have been removed from this browser. Reset to pair it again.',
+        }),
+        button,
+      ],
+      [corner],
+    );
   }
 
   standby(): void {

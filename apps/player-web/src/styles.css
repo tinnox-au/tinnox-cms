@@ -132,30 +132,32 @@ body {
 }
 
 /*
- * The pairing page on an LED wall (CMS-86). A sending box crops a wall-sized region out of the
- * signal, usually from its top-left, so the centred code can lie outside the wall (MC-05 in
- * docs/hardware-test-mctrl300-round-1.md). The page is true black, because any other level lights
- * the LEDs, and a second, small code sits at the window's top-left with the signal size (the
- * window in device pixels) under it, so the installer can read the mode at the wall. Its sizes
- * are fixed pixels in a fixed-pitch face: whatever the code and the window, the corner is about
- * 170 × 60 px and fits a 192 × 96 wall at 0,0. It is drawn only in a window large enough to hold
- * a wall and the card apart; in a smaller one the centred code is in view anyway. The card
+ * The pairing and unregistered pages on an LED wall (CMS-86; MC-B). A sending box crops a
+ * wall-sized region out of the signal, usually from its top-left, so the centred card can lie
+ * outside the wall (MC-05 and MC-B in docs/hardware-test-mctrl300-round-1.md). The page is true
+ * black, because any other level lights the LEDs, and a small wall corner sits at the window's
+ * top-left with the signal size (the window in device pixels) under its first line, so the
+ * installer can read the page and the mode at the wall. The pairing corner repeats the code: about
+ * 170 × 60 px, it fits a 192 × 96 wall at 0,0. The unregistered corner says "Unregistered" in a
+ * smaller face: about 125 × 45 px, it fits a 128 × 128 cabinet, the bench's. Sizes are fixed
+ * pixels in a fixed-pitch face, whatever the window. A corner is drawn only in a window large
+ * enough to hold a wall and the card apart; in a smaller one the card is in view anyway. The card
  * starts below the corner, so the two never overlap.
  */
-#screen:has(> .pairing-corner) {
+#screen:has(> .wall-corner) {
   background: #000;
 }
 
-.pairing-corner {
+.wall-corner {
   display: none;
 }
 
 @media (min-width: 480px) and (min-height: 320px) {
-  #screen:has(> .pairing-corner) {
+  #screen:has(> .wall-corner) {
     padding-top: max(4vmin, 68px);
   }
 
-  .pairing-corner {
+  .wall-corner {
     display: block;
     position: fixed;
     top: 0;
@@ -173,7 +175,12 @@ body {
     font-weight: 700;
   }
 
-  .pairing-corner .signal-size {
+  .revoked-corner .corner-text {
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .wall-corner .signal-size {
     font-size: 14px;
     color: var(--muted);
   }
