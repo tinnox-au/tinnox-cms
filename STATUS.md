@@ -539,6 +539,7 @@ from: CMS-84
 **Notes**
 - 13 Dec: PR 175 merged 13 Dec. Not live yet: update tinnox-cms-test-identity from CloudShell (README section on the sign-in pages' style), run verify-identity.sh, then check dark mode, corner radii, logo size and favicon on the real page
 - 13 Dec: Deploy to tinnox-cms-test-identity on 13 Dec rolled back: Cognito refused the wordmark logo (6:1; logos must be 1:1 to 4:1). Page unchanged. Fix (logo canvas 3.9:1 plus a ratio test) ready on branch claude/managed-login-logo-ratio, not yet a PR.
+- 13 Dec: Live on test since 13 Dec, deployed from PR 178's branch: Cognito kept every setting and image, verify-identity.sh passes, light and dark pages checked. Dark-mode colours equal to light were dropped by Cognito; fixed by one-step offsets. Done once PR 178 merges.
 
 ### CMS-95
 from: CMS-18
