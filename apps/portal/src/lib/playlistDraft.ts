@@ -82,6 +82,8 @@ export function draftFromPlaylist(playlist: PlaylistDto): PlaylistDraft {
           pageExceptions: item.pageExceptions,
         };
       }
+      // shortcut: the playlist editor does not hold a web page item yet (CMS-18 step 7 adds it); the API offers none to this portal, whose session never adds one, so a playlist that holds one cannot be opened here.
+      if ('webPage' in item) throw new Error('this portal build cannot edit a web page item');
       return 'appId' in item
         ? {
             source: 'app',

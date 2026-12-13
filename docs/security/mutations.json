@@ -3869,6 +3869,212 @@
       ],
       "failedOn": "2026-12-10",
       "digest": "650216ad4074bfb28975ced4da28b029fbcd27807592f35a0e9e0720d489a9df"
+    },
+    {
+      "id": "server-fetches-a-web-page-address",
+      "change": "Creating a web page makes the API ask the address it was given (a HEAD request with the global fetch), so the server reaches a host a member chose",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/web-pages.ts",
+          "find": "        await requireFallbackImage(tx, input.fallbackMediaId);",
+          "replace": "        await requireFallbackImage(tx, input.fallbackMediaId);\n        await fetch(input.url, { method: 'HEAD' });"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/server-no-fetch.test.ts",
+          "title": "[B7] uses no outbound request API outside the two reviewed clients"
+        }
+      ]
+    },
+    {
+      "id": "server-fetch-allowed-by-lint",
+      "change": "Lint's outbound rule no longer names the global fetch, so a route may call it",
+      "edits": [
+        {
+          "file": "eslint.config.js",
+          "find": "const OUTBOUND_GLOBAL_NAMES = ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest'];",
+          "replace": "const OUTBOUND_GLOBAL_NAMES = ['WebSocket', 'EventSource', 'XMLHttpRequest'];"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/server-no-fetch.test.ts",
+          "title": "[B7] lint's outbound rule at the files that handle the address"
+        }
+      ]
+    },
+    {
+      "id": "server-fetch-unseen-by-the-reader",
+      "change": "The second reading of the server's source no longer knows the global fetch, so a fetch in the API or the worker gives no finding",
+      "edits": [
+        {
+          "file": "scripts/lib/server-no-fetch.ts",
+          "find": "const NETWORK_GLOBALS = new Set(['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequest']);",
+          "replace": "const NETWORK_GLOBALS = new Set(['WebSocket', 'EventSource', 'XMLHttpRequest']);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "scripts/lib/server-no-fetch.test.ts",
+          "title": "[B7] the reader of outbound request APIs (design 4.3, W12)"
+        }
+      ]
+    },
+    {
+      "id": "web-pages-organisation-switch-ignored",
+      "change": "The organisation's flag is not read: with the environment's switch on, web pages are on for every organisation, whatever TINNOX staff set",
+      "edits": [
+        {
+          "file": "apps/api/src/web-page-rows.ts",
+          "find": "  return rows[0]?.web_pages_enabled === true;",
+          "replace": "  return rows.length === 1;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] says webPages in the session only when both switches are on"
+        },
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
+        }
+      ]
+    },
+    {
+      "id": "web-pages-environment-switch-ignored",
+      "change": "The environment's switch is not read: an organisation whose flag is on has web pages where WEB_PAGES_ENABLED is off",
+      "edits": [
+        {
+          "file": "apps/api/src/web-page-rows.ts",
+          "find": "  if (!ctx.config.webPages.enabled) return false;",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] says webPages in the session only when both switches are on"
+        },
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
+        }
+      ]
+    },
+    {
+      "id": "web-item-added-while-switched-off",
+      "change": "A playlist save never asks whether web pages are switched on, so a web page can be added to a playlist while either switch is off",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/playlists.ts",
+          "find": "        if (webIds.size > 0 && !(await webPagesSwitchedOn(ctx, tx))) {",
+          "replace": "        if (webIds.size > 0 && (await webPagesSwitchedOn(ctx, tx)) === null) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] refuses every gated action while either switch is off, and lets the others through"
+        }
+      ]
+    },
+    {
+      "id": "web-page-own-domain-accepted",
+      "change": "The address rules of the API know none of TINNOX's own domains, so a web page may name the portal, the API or the player",
+      "edits": [
+        {
+          "file": "apps/api/src/config.ts",
+          "find": "    ownDomains: ownDomainsOf([e.API_PUBLIC_ORIGIN, e.PORTAL_ORIGIN, e.PLAYER_ORIGIN]),",
+          "replace": "    ownDomains: ownDomainsOf([]),"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] refuses every address the rules refuse, at the field, with the fixed sentence and never the address"
+        }
+      ]
+    },
+    {
+      "id": "web-page-fallback-any-media",
+      "change": "A web page's fallback is checked only to be a live library item of the caller's organisation: a video, a document, or an image still being checked is taken",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/web-pages.ts",
+          "find": "       AND kind = 'image' AND status = 'ready'",
+          "replace": ""
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] takes only a ready image of the caller’s library as the fallback, and answers every other id alike"
+        }
+      ]
+    },
+    {
+      "id": "web-page-address-in-audit",
+      "change": "The audit row of a web page's edit lists the new address among the fields that changed",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/web-pages.ts",
+          "find": "{ fields: changedFields(patch) };",
+          "replace": "{ fields: [...changedFields(patch), ...(patch.url === undefined ? [] : [patch.url as never])] };"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] is in no audit row, log line or error message after a create, refusals, an edit and a delete"
+        }
+      ]
+    },
+    {
+      "id": "web-page-address-in-log",
+      "change": "Creating a web page writes a log line that carries its address",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/web-pages.ts",
+          "find": "        if (id === undefined) throw new Error('web page insert returned no row');",
+          "replace": "        if (id === undefined) throw new Error('web page insert returned no row');\n        request.log.info({ address: input.url }, 'web page created');"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages.integration.test.ts",
+          "title": "[B24] is in no audit row, log line or error message after a create, refusals, an edit and a delete"
+        }
+      ]
+    },
+    {
+      "id": "org-flag-writable-by-the-runtime-role",
+      "change": "The runtime role is granted UPDATE on the organisation's web pages flag, so the API could switch the feature on for itself",
+      "migration": "GRANT UPDATE (web_pages_enabled) ON public.organization TO tinnox_app;",
+      "tests": [
+        {
+          "file": "tests/integration/org-feature-tool.test.ts",
+          "title": "[B24] is never the runtime role: tinnox_app is refused the write, in its own organisation or any"
+        }
+      ]
+    },
+    {
+      "id": "org-feature-audits-an-unchanged-flag",
+      "change": "The staff tool writes the flag and an org.feature_set row on every run, also when the flag was already so",
+      "edits": [
+        {
+          "file": "scripts/lib/org-feature.ts",
+          "find": "       WHERE id = app_org_id() AND web_pages_enabled IS DISTINCT FROM $1",
+          "replace": "       WHERE id = app_org_id() AND $1::boolean IS NOT NULL"
+        }
+      ],
+      "tests": [
+        {
+          "file": "tests/integration/org-feature-tool.test.ts",
+          "title": "[B24] writes no row and changes nothing when the flag is already so"
+        }
+      ]
     }
   ]
 }

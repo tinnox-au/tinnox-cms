@@ -392,6 +392,7 @@ describe(
       'apps/api/src/routes/alert-recipients.ts',
       'apps/api/src/routes/auth.ts',
       'apps/api/src/routes/player.ts',
+      'scripts/lib/org-feature.ts',
       'scripts/lib/player-update.ts',
       'scripts/lib/provision.ts',
     ];
@@ -479,6 +480,7 @@ describe('the maker of an AuditStatement (SCR-34)', { timeout: 30_000 }, () => {
     'apps/api/src/route-audit.ts',
     'scripts/lib/provision.ts',
     'scripts/lib/player-update.ts',
+    'scripts/lib/org-feature.ts',
   ];
   const ISSUERS = [...LINTED_ISSUERS, 'packages/db/src/migrate.ts'];
 

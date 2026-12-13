@@ -17,6 +17,7 @@ import { randomUUID } from 'node:crypto';
 import {
   ABSOLUTE,
   AppContentSchema,
+  WEB_APP_TYPE,
   DocumentPageExceptionsSchema,
   HEADERS,
   IdempotencyKeySchema,
@@ -693,7 +694,7 @@ export function itemRefs(items: readonly DraftItem[]): { mediaIds: string[]; app
 }
 
 /**
- * The apps the playlist rules need, keyed by id. A row whose stored settings no
+ * The apps and web pages the playlist rules need, keyed by id. A row whose stored settings no
  * longer parse is left out, so it surfaces as `app_missing` on that playlist
  * rather than failing the whole push plan. With `lock`, the rows cannot be
  * deleted until the transaction ends.
@@ -712,6 +713,12 @@ export async function loadAppRecords<T extends OrgReadTx>(
     [[...new Set(ids)]],
   );
   for (const row of rows) {
+    // A web page (CMS-18) is an app row a playlist item may name; the rules know it by this
+    // record, which carries nothing of its address.
+    if (row.type === WEB_APP_TYPE) {
+      byId.set(row.id, { id: row.id, webPage: true });
+      continue;
+    }
     const content = AppContentSchema.safeParse({ type: row.type, settings: row.settings });
     if (content.success) byId.set(row.id, { id: row.id, content: content.data });
   }

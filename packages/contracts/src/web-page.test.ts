@@ -4,6 +4,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   APP_TYPES,
+  AUDIT_CATEGORIES,
   assertWebAddressRules,
   checkWebAddress,
   LIBRARY_APP_TYPES,
@@ -14,7 +15,6 @@ import {
   WEB_ADDRESS_PROBLEM_MESSAGES,
   WEB_ADDRESS_PROBLEMS,
   WEB_APP_TYPE,
-  WEB_PAGE_AUDIT_ACTIONS,
   WEB_PAGE_FIELDS,
   WEB_PAGE_WIDTH_PX,
   webAddressInputSchema,
@@ -25,7 +25,7 @@ import {
   AUDIT_ACTIONS,
   type WebAddressRules,
   type WebAppAuditDetails,
-  type WebPageAuditEventShapes,
+  type AuditEventShapes,
 } from './index.ts';
 import { ADDRESS_ROWS, E2E_RULES, TABLE_RULES } from './web-address-table.test-support.ts';
 
@@ -239,9 +239,9 @@ describe('the web app type', () => {
 });
 
 describe('the audit shapes of web pages never carry the address', () => {
-  it('keeps org.feature_set pending until its writer exists (D3)', () => {
-    expect(WEB_PAGE_AUDIT_ACTIONS).toEqual(['org.feature_set']);
-    for (const action of WEB_PAGE_AUDIT_ACTIONS) expect(AUDIT_ACTIONS).not.toContain(action);
+  it("lists org.feature_set, the staff tool's action, under its own category (step 3)", () => {
+    expect(AUDIT_ACTIONS).toContain('org.feature_set');
+    expect(AUDIT_CATEGORIES).toContain('org');
     expect(ORG_FEATURES).toEqual(['web_pages']);
   });
 
@@ -261,7 +261,7 @@ describe('the audit shapes of web pages never carry the address', () => {
   });
 
   it('records only the feature and its value for the switch, with a provisioning run’s references', () => {
-    type Detail = WebPageAuditEventShapes['org.feature_set']['detail'];
+    type Detail = AuditEventShapes['org.feature_set']['detail'];
     expectTypeOf<keyof Detail>().toEqualTypeOf<
       'feature' | 'enabled' | 'requestRef' | 'executedBy' | 'approvedBy' | 'confirmedWith'
     >();

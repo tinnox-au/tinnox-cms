@@ -116,12 +116,15 @@ const OUTBOUND_GLOBAL_NAMES = ['fetch', 'WebSocket', 'EventSource', 'XMLHttpRequ
 const NO_OUTBOUND_GLOBALS = {
   globals: OUTBOUND_GLOBAL_NAMES.map((name) => ({ name, message: OUTBOUND_MESSAGE })),
   checkGlobalObject: true,
+  // Node's own name for the global object (CMS-18 step 3): global.fetch(url) is fetch(url).
+  globalObjects: ['global'],
 };
 // The same globals taken apart from the global object (const { fetch: f } = globalThis), also
 // through a cast, which no-restricted-globals does not see. An alias of the global object
-// (const g = globalThis; g.fetch(...)) is not seen either, and is left to review.
+// (const g = globalThis; g.fetch(...)) is not seen either, and is left to review. `global` is
+// Node's name for it.
 const OUTBOUND_KEY = `/^(${OUTBOUND_GLOBAL_NAMES.join('|')})$/`;
-const GLOBAL_OBJECT = '/^(window|self|globalThis)$/';
+const GLOBAL_OBJECT = '/^(window|self|globalThis|global)$/';
 const NO_OUTBOUND_GLOBAL_DESTRUCTURING = [
   {
     selector: [
@@ -1325,6 +1328,10 @@ const MIGRATOR_URL_READERS = [
   'scripts/provision-member.ts',
   // TINNOX's player-update tool, run from a controlled host (connectMigrator; design 14.2).
   'scripts/player-update.ts',
+  // TINNOX's per-organisation feature switch, run from a controlled host (connectMigrator;
+  // CMS-18, docs/portal-v2/stage-c-web-pages.md section 4.2): it sets organization.web_pages_enabled,
+  // which tinnox_app may not write, so it must connect as the migrator.
+  'scripts/org-feature.ts',
   // Writes the generated migrator URLs and passwords into the root .env; connects to nothing.
   'scripts/setup-dev.mjs',
 ];
@@ -1332,7 +1339,7 @@ const NO_MIGRATOR_URL = [
   {
     selector: textMatching('/MIGRATOR_URL/'),
     message:
-      'Only the offline tools in MIGRATOR_URL_READERS of eslint.config.js read the migrator URL (D4): the runner, the seed, provisioning and setup-dev. A new tool that must connect as tinnox_migrator calls connectMigrator from @tinnox/db/migrate and is added to that list with its reason.',
+      'Only the offline tools in MIGRATOR_URL_READERS of eslint.config.js read the migrator URL (D4): the runner, the seed, provisioning, the player-update and org-feature tools and setup-dev. A new tool that must connect as tinnox_migrator calls connectMigrator from @tinnox/db/migrate and is added to that list with its reason.',
   },
 ];
 
@@ -1800,6 +1807,8 @@ export const STATEMENT_ISSUERS = {
     'the provisioning commands: provisionStatement reads the audits of a command from its row in PROVISION_COMMANDS, the table the audit-failure cases of tests/integration/provision-member.test.ts go through',
   'scripts/lib/player-update.ts':
     'the player-update commands (docs/linux-player-update-design.md section 14.2): playerUpdateStatement reads the audit action of a command from its row in PLAYER_UPDATE_COMMANDS, the table the audit-failure cases of tests/integration/player-update-tool.test.ts go through',
+  'scripts/lib/org-feature.ts':
+    'the org-feature command (CMS-18, docs/portal-v2/stage-c-web-pages.md section 4.2): orgFeatureStatement reads the audit action of the command from its row in ORG_FEATURE_COMMANDS, the table the audit-failure case of tests/integration/org-feature-tool.test.ts goes through',
   'packages/db/src/migrate.ts':
     "the development seed's statement (step 20): seedStatement names no action, and changeOrgAsMigrator grants unaudited('development_seed') to that statement alone, by identity; the API cannot import this entry (AG-1.10), and only scripts/seed.ts names seedStatement (scripts/lib/legacy-transaction-lint.test.ts)",
 };
@@ -1838,6 +1847,8 @@ export const PRE_ORG_CHANGE_FILES = {
     'the provisioning commands, run by TINNOX from a controlled host: each reads its member or invite as tinnox_definer and enters that organisation; there is no operator',
   'scripts/lib/player-update.ts':
     "the player-update commands, run by TINNOX from a controlled host: a display command reads the display's organisation as tinnox_definer and enters it, and a release or channel command changes tables with no organisation and enters none; there is no operator",
+  'scripts/lib/org-feature.ts':
+    'the org-feature command, run by TINNOX from a controlled host (CMS-18): it is given an organisation id on the command line, reads that organisation as tinnox_definer to learn that it exists, and enters it to set its feature flag; there is no operator, and the OrgId comes from that read, never from the argument',
 };
 const PRE_ORG_OPENERS = ['changePreOrg'];
 
@@ -2166,10 +2177,32 @@ function pgMessage(dir) {
   return `Only packages/db talks to PostgreSQL. ${dir} may not import @tinnox/db: take the data you need as a parameter from the caller, which reads it with readOrg.`;
 }
 
+// CMS-18 step 3 (docs/portal-v2/stage-c-web-pages.md section 4.3, W12): the server stores a web
+// page's address and never fetches or resolves it, so the forms the selectors above cannot read
+// are refused outright in the server source: an import() whose specifier is not a literal (no
+// file of OUTBOUND_SOURCES has one), and process.binding, which reaches Node's own socket code
+// under no module name. Still not seen, and left to review: a require that createRequire made
+// under another name, an alias of the global object (const g = globalThis; g.fetch(url)),
+// Reflect.get(globalThis, 'fetch'), eval and new Function, and what a dependency does inside
+// (scripts/lib/server-no-fetch.test.ts holds the list of dependencies).
+const NO_UNREADABLE_OUTBOUND_LOAD = [
+  {
+    selector:
+      "ImportExpression:not([source.type='Literal']):not([source.type='TemplateLiteral'][source.expressions.length=0])",
+    message: `${OUTBOUND_MESSAGE} An import() in server source names its module as a literal, so the outbound rule can read it.`,
+  },
+  {
+    selector:
+      "CallExpression[callee.object.name='process']:matches([callee.property.name=/^(binding|_linkedBinding)$/], [callee.property.value=/^(binding|_linkedBinding)$/])",
+    message: `${OUTBOUND_MESSAGE} process.binding reaches Node's internal network code under no module name.`,
+  },
+];
+
 /** The whole outbound half of a no-restricted-syntax list: loads and destructured globals. */
 const outboundSyntax = (dir, allowed) => [
   ...outboundLoadSelectors(dir, allowed),
   ...NO_OUTBOUND_GLOBAL_DESTRUCTURING,
+  ...NO_UNREADABLE_OUTBOUND_LOAD,
 ];
 
 // The no-restricted-syntax list of the test files that run against real services; the seeders'

@@ -28,12 +28,14 @@ import {
   type PlaylistListResponse,
   type PublishResponse,
   type Transition,
+  type WebPageDto,
 } from '@tinnox/contracts';
 import { readOrg, unaudited, type OrgReadTx } from '@tinnox/db';
 import {
   draftMediaId,
   isAppDraftItem,
   isDocumentDraftItem,
+  isWebPageRecord,
   validatePlaylist,
 } from '@tinnox/domain';
 import type { FastifyInstance } from 'fastify';
@@ -45,6 +47,15 @@ import { accept, bigintToNumber, iso, refuse, type Decision } from '../db-helper
 import { lockAtVersion } from '../document-version.ts';
 import { found, HttpError, notFound, parseInput } from '../errors.ts';
 import { MEDIA_COLUMNS, toMediaDto, type MediaRow } from '../media/rows.ts';
+import {
+  IS_BUILT_IN_APP,
+  IS_WEB_PAGE,
+  toWebPageDto,
+  WEB_PAGE_COLUMNS,
+  webPagesOff,
+  webPagesSwitchedOn,
+  type WebPageRow,
+} from '../web-page-rows.ts';
 import {
   auditRejectedPublication,
   changeOncePerKey,
@@ -72,6 +83,13 @@ const ITEM_GONE = {
   playlist_item_media_id_org_id_fkey: itemDeletedMeanwhile,
   playlist_item_app_fk: itemDeletedMeanwhile,
 } as const satisfies ConstraintAnswers;
+
+/** A playlist save that adds a web page while web pages are switched off (CMS-18 section 4.2). */
+const WEB_ITEMS_REFUSED =
+  'Web pages are not switched on for this organisation, so a web page cannot be added to a playlist. Ask TINNOX to turn them on.';
+const WEB_ITEM_REFUSED =
+  'This web page cannot be added: web pages are not switched on for this organisation.';
+const MAX_WEB_ITEM_DETAILS = 50;
 
 /**
  * A publish: a file of the playlist, or the playlist the display is given, went away between
@@ -103,6 +121,7 @@ interface SummaryRow extends PlaylistRow {
   has_video: boolean;
   has_document: boolean;
   has_app: boolean;
+  has_web: boolean;
   preview_media_ids: string[];
   assigned_display_count: string;
 }
@@ -138,12 +157,23 @@ async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto |
   // A second query rather than a second join: APP_COLUMNS and MEDIA_COLUMNS share column names.
   const appIds = items.rows.flatMap((item) => (item.app_id === null ? [] : [item.app_id]));
   const apps = new Map<string, AppDto>();
+  // A web page (CMS-18) is an app row of its own type and its own DTO: read apart from the
+  // built-in apps, whose content schema does not know it.
+  const webPages = new Map<string, WebPageDto>();
   if (appIds.length > 0) {
+    const ids = [...new Set(appIds)];
     const appRows = await tx.query<AppRow>(
-      `SELECT ${APP_COLUMNS} FROM app a WHERE a.org_id = app_org_id() AND a.id = ANY($1::uuid[])`,
-      [[...new Set(appIds)]],
+      `SELECT ${APP_COLUMNS} FROM app a
+       WHERE a.org_id = app_org_id() AND a.id = ANY($1::uuid[]) AND ${IS_BUILT_IN_APP}`,
+      [ids],
     );
     for (const app of appRows.rows) apps.set(app.id, toAppDto(app));
+    const webRows = await tx.query<WebPageRow>(
+      `SELECT ${WEB_PAGE_COLUMNS} FROM app a
+       WHERE a.org_id = app_org_id() AND a.id = ANY($1::uuid[]) AND ${IS_WEB_PAGE}`,
+      [ids],
+    );
+    for (const row of webRows.rows) webPages.set(row.id, toWebPageDto(row));
   }
   return {
     id: row.id,
@@ -177,6 +207,16 @@ async function loadPlaylistDto(tx: OrgReadTx, id: string): Promise<PlaylistDto |
           durationMs: item.item_duration_ms,
           fit: item.fit,
           media: toMediaDto(item),
+        };
+      }
+      const webPage = webPages.get(item.app_id);
+      if (webPage !== undefined) {
+        return {
+          id: item.item_id,
+          position: item.position,
+          appId: item.app_id,
+          durationMs: item.item_duration_ms ?? 0,
+          webPage,
         };
       }
       const app = apps.get(item.app_id);
@@ -244,7 +284,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
   const limits = config.limits;
 
   /**
-   * One row per live playlist. The loop length adds each image's and app's time
+   * One row per live playlist. The loop length adds each image's, app's and web page's time
    * on screen, each video's own length, and each page a document item plays at its time
    * (`DOCUMENT_ITEM_LENGTH_SQL`); an item with no length yet counts as zero.
    */
@@ -259,6 +299,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                 COALESCE(s.has_video, false) AS has_video,
                 COALESCE(s.has_document, false) AS has_document,
                 COALESCE(s.has_app, false) AS has_app,
+                COALESCE(s.has_web, false) AS has_web,
                 ARRAY(SELECT f.media_id
                       FROM (SELECT i.media_id, min(i.position) AS first_position
                             FROM playlist_item i
@@ -280,9 +321,11 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
                   bool_or(m.kind = 'image') AS has_image,
                   bool_or(m.kind = 'video') AS has_video,
                   bool_or(m.kind = 'document') AS has_document,
-                  bool_or(i.app_id IS NOT NULL) AS has_app
+                  bool_or(i.app_id IS NOT NULL AND ${IS_BUILT_IN_APP}) AS has_app,
+                  bool_or(${IS_WEB_PAGE}) AS has_web
            FROM playlist_item i
            LEFT JOIN media m ON m.id = i.media_id AND m.org_id = i.org_id
+           LEFT JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
            WHERE i.playlist_id = p.id AND i.org_id = p.org_id
          ) s ON true
          WHERE p.org_id = app_org_id() AND p.deleted_at IS NULL
@@ -296,6 +339,7 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             video: r.has_video,
             document: r.has_document,
             app: r.has_app,
+            web: r.has_web,
           };
           return {
             id: r.id,
@@ -388,6 +432,34 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
             details: issueDetails(issues),
           });
         }
+        // The two switches (CMS-18 section 4.2): with either off, a save may hold each web page
+        // at most as often as the stored playlist does, so one already there can be kept, moved,
+        // retimed or removed, and none can be added. Read only when the save names a web page.
+        const webIds = new Set(
+          [...appsById.values()].filter(isWebPageRecord).map((record) => record.id),
+        );
+        if (webIds.size > 0 && !(await webPagesSwitchedOn(ctx, tx))) {
+          const held = await tx.query<{ app_id: string; n: string }>(
+            `SELECT i.app_id, count(*) AS n FROM playlist_item i
+             JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
+             WHERE i.playlist_id = $1 AND i.org_id = app_org_id() AND ${IS_WEB_PAGE}
+             GROUP BY i.app_id`,
+            [id],
+          );
+          const allowance = new Map(held.rows.map((row) => [row.app_id, bigintToNumber(row.n)]));
+          const added: { path: string; message: string }[] = [];
+          items.forEach((item, index) => {
+            if (!isAppDraftItem(item) || !webIds.has(item.appId)) return;
+            const left = allowance.get(item.appId) ?? 0;
+            if (left > 0) allowance.set(item.appId, left - 1);
+            else added.push({ path: `items[${index}]`, message: WEB_ITEM_REFUSED });
+          });
+          if (added.length > 0) {
+            throw new HttpError('validation_failed', WEB_ITEMS_REFUSED, {
+              details: added.slice(0, MAX_WEB_ITEM_DETAILS),
+            });
+          }
+        }
 
         await tx.query(
           'DELETE FROM playlist_item WHERE playlist_id = $1 AND org_id = app_org_id()',
@@ -479,6 +551,20 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           [id],
         );
         const original = found(source.rows[0], 'The playlist');
+        // A copy puts every item of the source into a new playlist: with web pages switched off
+        // that would add web pages (CMS-18 section 4.2). After the lookup, so another
+        // organisation's id and an unknown one are both 404 before this is judged.
+        const holdsWebPage = await tx.query(
+          `SELECT 1 FROM playlist_item i
+           JOIN app a ON a.id = i.app_id AND a.org_id = i.org_id
+           WHERE i.playlist_id = $1 AND i.org_id = app_org_id() AND ${IS_WEB_PAGE} LIMIT 1`,
+          [id],
+        );
+        if (holdsWebPage.rows.length > 0 && !(await webPagesSwitchedOn(ctx, tx))) {
+          throw webPagesOff(
+            'This playlist holds a web page, and web pages are not switched on for this organisation, so it cannot be copied. Ask TINNOX to turn them on.',
+          );
+        }
         const inserted = await tx.query<{ id: string }>(
           `INSERT INTO playlist (org_id, name, description, transition, shuffle)
            VALUES (app_org_id(), $1, $2, $3, $4)

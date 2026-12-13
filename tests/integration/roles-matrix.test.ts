@@ -24,9 +24,11 @@ import {
   createDisplay,
   createOrg,
   createPlaylist,
+  createWebPage,
   ERROR_STATUS,
   signIn,
   startTestApp,
+  switchWebPages,
   type AnsweredErrorCode,
   type Operator,
   type TestApp,
@@ -95,10 +97,15 @@ describe('[B16][B17] the role-by-route matrix', () => {
   let ownPlaylistId: string;
   let foreignDisplayId: string;
   let foreignPlaylistId: string;
+  let ownWebPageId: string;
+  let foreignWebPageId: string;
 
   beforeAll(async () => {
-    t = await startTestApp();
+    // Web pages on for both organisations (CMS-18), so each has one whose id a refusal by role
+    // must not tell from an id never issued.
+    t = await startTestApp({ WEB_PAGES_ENABLED: 'true' });
     org = await createOrg('Roles matrix');
+    await switchWebPages(org, true);
     const owner = await signIn(t, org);
     operators.set('owner', owner);
     for (const role of ROLES.filter((r) => r !== 'owner')) {
@@ -106,8 +113,11 @@ describe('[B16][B17] the role-by-route matrix', () => {
     }
     ownDisplayId = (await createDisplay(owner, org, 'Matrix screen')).id;
     ownPlaylistId = await createPlaylist(owner, 'Matrix playlist');
+    ownWebPageId = (await createWebPage(owner, { name: 'Matrix web page' })).id;
     const other = await createOrg('Roles matrix, another organisation');
+    await switchWebPages(other, true);
     const otherOwner = await signIn(t, other);
+    foreignWebPageId = (await createWebPage(otherOwner, { name: 'Foreign web page' })).id;
     foreignDisplayId = (await createDisplay(otherOwner, other, 'Foreign screen')).id;
     foreignPlaylistId = await createPlaylist(otherOwner, 'Foreign playlist');
   });
@@ -121,8 +131,8 @@ describe('[B16][B17] the role-by-route matrix', () => {
     return found;
   };
 
-  it('checks all 71 routes', () => {
-    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(71);
+  it('checks all 76 routes', () => {
+    expect(OPERATOR_ROUTE_PATTERNS).toHaveLength(76);
   });
 
   it.each(ROLES)('answers every route as the oracle says for an %s', async (role) => {
@@ -158,6 +168,8 @@ describe('[B16][B17] the role-by-route matrix', () => {
           ownPlaylistId,
           foreignDisplayId,
           foreignPlaylistId,
+          ownWebPageId,
+          foreignWebPageId,
         ]) {
           const response = await operator(role).fetch(
             pattern.replace(':id', id).replace(':n', '1'),
@@ -184,5 +196,43 @@ describe('[B16][B17] the role-by-route matrix', () => {
     };
     expect(display.name).toBe('Matrix screen');
     expect((await operator('owner').fetch(`/api/playlists/${ownPlaylistId}`)).status).toBe(200);
+    const page = (await (
+      await operator('owner').fetch(`/api/web-pages/${ownWebPageId}`)
+    ).json()) as { name: string };
+    expect(page.name).toBe('Matrix web page');
+  });
+
+  it('lets an Editor write web pages and a Viewer only read them (CMS-18)', async () => {
+    const body = {
+      name: 'Editor web page',
+      url: 'https://boards.customer-site.com/editor',
+      pageWidthPx: 1920,
+      fallbackMediaId: null,
+    };
+    const made = await operator('editor').fetch('/api/web-pages', { method: 'POST', json: body });
+    expect(made.status).toBe(201);
+    const { id } = (await made.json()) as { id: string };
+    const edited = await operator('editor').fetch(`/api/web-pages/${id}`, {
+      method: 'PATCH',
+      json: { name: 'Editor web page 2' },
+    });
+    expect(edited.status).toBe(200);
+
+    const viewer = operator('viewer');
+    expect((await viewer.fetch('/api/web-pages')).status).toBe(200);
+    expect((await viewer.fetch(`/api/web-pages/${id}`)).status).toBe(200);
+    for (const [method, path, json] of [
+      ['POST', '/api/web-pages', body],
+      ['PATCH', `/api/web-pages/${id}`, { name: 'taken' }],
+      ['DELETE', `/api/web-pages/${id}`, undefined],
+    ] as const) {
+      const refused = await viewer.fetch(path, { method, ...(json === undefined ? {} : { json }) });
+      expect(await refusal(refused), `${method} ${path}`).toEqual(FORBIDDEN);
+    }
+    const kept = (await (await viewer.fetch(`/api/web-pages/${id}`)).json()) as { name: string };
+    expect(kept.name).toBe('Editor web page 2');
+    expect(
+      (await operator('editor').fetch(`/api/web-pages/${id}`, { method: 'DELETE' })).status,
+    ).toBe(204);
   });
 });

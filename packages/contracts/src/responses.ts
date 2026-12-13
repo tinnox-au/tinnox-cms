@@ -68,6 +68,7 @@ import { ScheduleDtoSchema, ScheduleListResponseSchema } from './schedule.ts';
 import { LogoutResponseSchema, SessionResponseSchema } from './session.ts';
 import { DeliveryStatusListResponseSchema, DeliveryStatusViewSchema } from './status.ts';
 import { TagDtoSchema, TagListResponseSchema } from './tag.ts';
+import { WebPageDtoSchema, WebPageListResponseSchema } from './web-page.ts';
 
 /** `GET /healthz`: the process is up. */
 export const HealthResponseSchema = z.object({ status: z.literal('ok') }).strict();
@@ -168,6 +169,12 @@ export const ROUTE_RESPONSE_SCHEMAS: Readonly<Record<string, ResponseContract>> 
   [`GET ${ROUTES.appPattern}`]: json(AppDtoSchema),
   [`PATCH ${ROUTES.appPattern}`]: json(AppDtoSchema),
   [`DELETE ${ROUTES.appPattern}`]: noContent,
+
+  [`GET ${ROUTES.webPages}`]: json(WebPageListResponseSchema),
+  [`POST ${ROUTES.webPages}`]: json(WebPageDtoSchema),
+  [`GET ${ROUTES.webPagePattern}`]: json(WebPageDtoSchema),
+  [`PATCH ${ROUTES.webPagePattern}`]: json(WebPageDtoSchema),
+  [`DELETE ${ROUTES.webPagePattern}`]: noContent,
 
   [`GET ${ROUTES.schedules}`]: json(ScheduleListResponseSchema),
   [`POST ${ROUTES.schedules}`]: json(ScheduleDtoSchema),

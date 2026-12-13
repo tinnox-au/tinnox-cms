@@ -60,6 +60,7 @@ export const AUDIT_CATEGORY_LABELS: { readonly [K in AuditCategory]: string } = 
   membership: 'People',
   alert_recipient: 'Alert addresses',
   emergency: 'Emergency messages',
+  org: 'Organisation features',
   security: 'Security',
 };
 
@@ -89,6 +90,7 @@ export const AUDIT_CATEGORY_ROWS: { readonly [K in AuditCategory]: 'organisation
   membership: 'organisation',
   alert_recipient: 'organisation',
   emergency: 'organisation',
+  org: 'organisation',
   security: 'organisation',
 };
 
@@ -198,6 +200,7 @@ const CATEGORY_SUBJECTS: { readonly [K in AuditCategory]: string } = {
   membership: 'Person',
   alert_recipient: 'Alert address',
   emergency: 'Emergency message',
+  org: 'Organisation feature',
   security: 'Security',
 };
 

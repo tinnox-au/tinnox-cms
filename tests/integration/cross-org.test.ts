@@ -32,6 +32,7 @@ import {
   signedMediaUrl,
   signIn,
   startTestApp,
+  switchWebPages,
   versionOf,
   type AnsweredErrorCode,
   type Operator,
@@ -59,6 +60,8 @@ describe('organisation isolation through the API', () => {
     mediaTagId: string;
     displayTagId: string;
     appId: string;
+    /** A web page (CMS-18): an app row of its own type, with routes of its own. */
+    webPageId: string;
     scheduleId: string;
     layoutId: string;
     inviteId: string;
@@ -85,7 +88,7 @@ describe('organisation isolation through the API', () => {
   /**
    * One of everything an organisation can own: a display with a paired player, ready
    * media in a folder, a playlist published and so assigned to the display, and a tag
-   * of each scope put on the media item and on the display, an app, a schedule
+   * of each scope put on the media item and on the display, an app, a web page, a schedule
    * with one event on the playlist and a layout with the playlist in both zones (both
    * assigned to no display), a pending invite, an alert address waiting for confirmation and an
    * active emergency message that names the display.
@@ -129,6 +132,17 @@ describe('organisation isolation through the API', () => {
         },
       }),
     );
+    const webPageId = await created(
+      await operator.fetch('/api/web-pages', {
+        method: 'POST',
+        json: {
+          name: 'Isolation web page',
+          url: `https://boards.customer-site.com/${org.orgId}`,
+          pageWidthPx: 1920,
+          fallbackMediaId: null,
+        },
+      }),
+    );
     const schedule = await createSchedule(operator, 'Isolation week', published.playlistId, [
       scheduleEvent(published.playlistId),
     ]);
@@ -167,6 +181,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId,
       displayTagId,
       appId,
+      webPageId,
       scheduleId: schedule.id,
       layoutId: layout.id,
       inviteId,
@@ -177,10 +192,13 @@ describe('organisation isolation through the API', () => {
   }
 
   beforeAll(async () => {
-    // Documents on (CMS-17), so each organisation has a document and its pages to protect.
-    t = await startTestApp({ MEDIA_DOCUMENTS_ENABLED: 'true' });
+    // Documents on (CMS-17), so each organisation has a document and its pages to protect, and
+    // web pages on for both (CMS-18), so each has a web page.
+    t = await startTestApp({ MEDIA_DOCUMENTS_ENABLED: 'true', WEB_PAGES_ENABLED: 'true' });
     orgA = await createOrg('Isolation A');
     orgB = await createOrg('Isolation B');
+    await switchWebPages(orgA, true);
+    await switchWebPages(orgB, true);
     alice = await signIn(t, orgA);
     bob = await signIn(t, orgB);
     a = await world(alice, orgA);
@@ -210,6 +228,7 @@ describe('organisation isolation through the API', () => {
       documentId: string;
       playlistId: string;
       appId: string;
+      webPageId: string;
       scheduleId: string;
       layoutId: string;
       emergencyId: string;
@@ -225,6 +244,7 @@ describe('organisation isolation through the API', () => {
       `/api/media/${ids.documentId}/pages/1/thumbnail`,
       `/api/playlists/${ids.playlistId}`,
       `/api/apps/${ids.appId}`,
+      `/api/web-pages/${ids.webPageId}`,
       `/api/schedules/${ids.scheduleId}`,
       `/api/layouts/${ids.layoutId}`,
       `/api/emergency-messages/${ids.emergencyId}`,
@@ -236,6 +256,7 @@ describe('organisation isolation through the API', () => {
       documentId: unknown,
       playlistId: unknown,
       appId: unknown,
+      webPageId: unknown,
       scheduleId: unknown,
       layoutId: unknown,
       emergencyId: unknown,
@@ -343,6 +364,7 @@ describe('organisation isolation through the API', () => {
       '/api/tags?scope=display',
       '/api/folders',
       '/api/apps',
+      '/api/web-pages',
       '/api/schedules',
       '/api/layouts',
       '/api/playlists',
@@ -372,6 +394,7 @@ describe('organisation isolation through the API', () => {
         a.mediaTagId,
         a.displayTagId,
         a.appId,
+        a.webPageId,
         a.scheduleId,
         a.layoutId,
         a.inviteId,
@@ -392,7 +415,9 @@ describe('organisation isolation through the API', () => {
         '/api/displays',
         '/api/displays/status',
         '/api/push',
+        // One app and one web page each: neither list holds the other's kind of row (CMS-18).
         '/api/apps',
+        '/api/web-pages',
         '/api/schedules',
         '/api/layouts',
         '/api/members',
@@ -511,6 +536,7 @@ describe('organisation isolation through the API', () => {
       tags: await (await alice.fetch('/api/tags')).text(),
       folders: await (await alice.fetch('/api/folders')).text(),
       apps: await (await alice.fetch('/api/apps')).text(),
+      webPages: await (await alice.fetch('/api/web-pages')).text(),
       schedule: await (await alice.fetch(`/api/schedules/${a.scheduleId}`)).text(),
       schedules: await (await alice.fetch('/api/schedules')).text(),
       layout: await (await alice.fetch(`/api/layouts/${a.layoutId}`)).text(),
@@ -557,6 +583,20 @@ describe('organisation isolation through the API', () => {
         bob.fetch(`/api/apps/${a.appId}`, { method: 'PATCH', json: { name: 'taken' } }),
       ],
       ['DELETE app', bob.fetch(`/api/apps/${a.appId}`, { method: 'DELETE' })],
+      [
+        'PATCH web page',
+        bob.fetch(`/api/web-pages/${a.webPageId}`, {
+          method: 'PATCH',
+          json: { name: 'taken', url: 'https://taken.customer-site.com/' },
+        }),
+      ],
+      ['DELETE web page', bob.fetch(`/api/web-pages/${a.webPageId}`, { method: 'DELETE' })],
+      // A web page is no app to the Apps routes, in its own organisation or another.
+      [
+        'PATCH web page as an app',
+        bob.fetch(`/api/apps/${a.webPageId}`, { method: 'PATCH', json: { name: 'taken' } }),
+      ],
+      ['DELETE web page as an app', bob.fetch(`/api/apps/${a.webPageId}`, { method: 'DELETE' })],
       [
         'PUT schedule',
         bob.fetch(`/api/schedules/${a.scheduleId}`, {
@@ -919,6 +959,7 @@ describe('organisation isolation through the API', () => {
       readonly mediaTagId: string;
       readonly displayTagId: string;
       readonly appId: string;
+      readonly webPageId: string;
       readonly scheduleId: string;
       readonly layoutId: string;
       readonly memberId: string;
@@ -967,6 +1008,7 @@ describe('organisation isolation through the API', () => {
       mediaTagId: a.mediaTagId,
       displayTagId: a.displayTagId,
       appId: a.appId,
+      webPageId: a.webPageId,
       scheduleId: a.scheduleId,
       layoutId: a.layoutId,
       memberId: orgA.membershipId,
@@ -1023,6 +1065,10 @@ describe('organisation isolation through the API', () => {
       path,
       message: 'The playlist was not found.',
     });
+    // A web page's fallback image that is not a ready image of the caller's library (CMS-18).
+    const FALLBACK_REFUSED: Details = [
+      { path: 'fallbackMediaId', message: 'Choose a ready image from your library.' },
+    ];
     const probes = (...list: Probe[]): CrossOrgCase => ({ probes: list });
     const none = (reason: string): CrossOrgCase => ({ none: reason });
     const REPORT = '/api/reports/playback';
@@ -1141,11 +1187,67 @@ describe('organisation isolation through the API', () => {
 
       'GET /api/apps': none(LIST),
       'POST /api/apps': none('app content names no object (packages/contracts/src/app.ts)'),
-      'GET /api/apps/:id': probes(notFound((x) => as('GET', `/api/apps/${x.appId}`))),
+      'GET /api/apps/:id': probes(
+        notFound((x) => as('GET', `/api/apps/${x.appId}`)),
+        // A web page (CMS-18) is no app to this route.
+        notFound((x) => as('GET', `/api/apps/${x.webPageId}`), NOT_FOUND('The app')),
+      ),
       'PATCH /api/apps/:id': probes(
         notFound((x) => as('PATCH', `/api/apps/${x.appId}`, { name: 'taken' })),
       ),
       'DELETE /api/apps/:id': probes(notFound((x) => as('DELETE', `/api/apps/${x.appId}`))),
+
+      // Web pages (CMS-18): the row in the path, and the fallback image a body names. The
+      // fallback's refusal is one sentence for another organisation's image and an id never
+      // issued. A web page is also no app to the Apps routes, and an app no web page here.
+      'GET /api/web-pages': none(LIST),
+      'POST /api/web-pages': probes(
+        invalid(FALLBACK_REFUSED, (x) =>
+          as('POST', '/api/web-pages', {
+            name: 'mine',
+            url: 'https://boards.customer-site.com/mine',
+            pageWidthPx: 1920,
+            fallbackMediaId: x.mediaId,
+          }),
+        ),
+        // A document's page is not a library item: refused like the rest.
+        invalid(FALLBACK_REFUSED, (x) =>
+          as('POST', '/api/web-pages', {
+            name: 'mine',
+            url: 'https://boards.customer-site.com/mine',
+            pageWidthPx: 1920,
+            fallbackMediaId: x.pageId,
+          }),
+        ),
+      ),
+      'GET /api/web-pages/:id': probes(
+        notFound((x) => as('GET', `/api/web-pages/${x.webPageId}`), NOT_FOUND('The web page')),
+        notFound((x) => as('GET', `/api/web-pages/${x.appId}`), NOT_FOUND('The web page')),
+      ),
+      'PATCH /api/web-pages/:id': probes(
+        notFound(
+          (x) => as('PATCH', `/api/web-pages/${x.webPageId}`, { name: 'taken' }),
+          NOT_FOUND('The web page'),
+        ),
+        notFound(
+          (x) =>
+            as('PATCH', `/api/web-pages/${x.webPageId}`, {
+              url: 'https://taken.customer-site.com/',
+              fallbackMediaId: null,
+            }),
+          NOT_FOUND('The web page'),
+        ),
+        invalid(FALLBACK_REFUSED, (x) =>
+          as('PATCH', `/api/web-pages/${b.webPageId}`, { fallbackMediaId: x.mediaId }),
+        ),
+        invalid(FALLBACK_REFUSED, (x) =>
+          as('PATCH', `/api/web-pages/${b.webPageId}`, { fallbackMediaId: x.pageId }),
+        ),
+      ),
+      'DELETE /api/web-pages/:id': probes(
+        notFound((x) => as('DELETE', `/api/web-pages/${x.webPageId}`), NOT_FOUND('The web page')),
+        notFound((x) => as('DELETE', `/api/web-pages/${x.appId}`), NOT_FOUND('The web page')),
+      ),
 
       'GET /api/schedules': none(LIST),
       'POST /api/schedules': probes(
@@ -1284,6 +1386,14 @@ describe('organisation isolation through the API', () => {
           as('PUT', `/api/playlists/${b.playlistId}`, {
             name: 'mine',
             items: [{ appId: x.appId, durationMs: 5000 }],
+            expectedUpdatedAt: await versionOf(caller, `/api/playlists/${b.playlistId}`),
+          }),
+        ),
+        // A web page (CMS-18) is named as an app item: another organisation's is as missing.
+        invalid([{ path: 'items[0]', code: 'app_missing' }], async (x) =>
+          as('PUT', `/api/playlists/${b.playlistId}`, {
+            name: 'mine',
+            items: [{ appId: x.webPageId, durationMs: 60000 }],
             expectedUpdatedAt: await versionOf(caller, `/api/playlists/${b.playlistId}`),
           }),
         ),

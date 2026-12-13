@@ -4,6 +4,11 @@
  * schema before they are written; its type is fixed for life. Publishing copies
  * the settings into the manifest, so editing or deleting an app never changes a
  * publication.
+ *
+ * A web page (CMS-18) is an app row too, of the type `web`, with routes of its own
+ * (./web-pages.ts). Every statement here leaves that type out (IS_BUILT_IN_APP), so these routes
+ * neither list a web page nor read, change or delete one: its id answers 404 here, as an id
+ * never issued.
  */
 import {
   ABSOLUTE,
@@ -21,10 +26,12 @@ import { changeAsOperator, type ConstraintAnswers } from '../auth/permissions.ts
 import { operatorOf } from '../auth/session.ts';
 import type { AppContext } from '../context.ts';
 import { found, HttpError, parseInput } from '../errors.ts';
+import { IS_BUILT_IN_APP } from '../web-page-rows.ts';
 
 async function loadApp(tx: OrgReadTx, id: string): Promise<AppDto | null> {
   const { rows } = await tx.query<AppRow>(
-    `SELECT ${APP_COLUMNS} FROM app a WHERE a.id = $1 AND a.org_id = app_org_id()`,
+    `SELECT ${APP_COLUMNS} FROM app a
+     WHERE a.id = $1 AND a.org_id = app_org_id() AND ${IS_BUILT_IN_APP}`,
     [id],
   );
   const row = rows[0];
@@ -47,7 +54,7 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
     return readOrg(db, session.orgId, async (tx) => {
       const { rows } = await tx.query<AppRow>(
         `SELECT ${APP_COLUMNS} FROM app a
-         WHERE a.org_id = app_org_id()
+         WHERE a.org_id = app_org_id() AND ${IS_BUILT_IN_APP}
          ORDER BY lower(a.name), a.id
          LIMIT $1`,
         [ABSOLUTE.maxListItems],
@@ -106,7 +113,8 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
     const patch = parseInput(AppPatchSchema, request.body, 'app');
     return changeAsOperator(ctx, request, async (tx) => {
       const locked = await tx.query<{ type: string }>(
-        'SELECT type FROM app WHERE id = $1 AND org_id = app_org_id() FOR UPDATE',
+        `SELECT a.type FROM app a
+         WHERE a.id = $1 AND a.org_id = app_org_id() AND ${IS_BUILT_IN_APP} FOR UPDATE`,
         [id],
       );
       const current = found(locked.rows[0], 'The app');
@@ -157,7 +165,8 @@ export function registerAppRoutes(app: FastifyInstance, ctx: AppContext): void {
       request,
       async (tx) => {
         const locked = await tx.query<{ type: string }>(
-          'SELECT type FROM app WHERE id = $1 AND org_id = app_org_id() FOR UPDATE',
+          `SELECT a.type FROM app a
+         WHERE a.id = $1 AND a.org_id = app_org_id() AND ${IS_BUILT_IN_APP} FOR UPDATE`,
           [id],
         );
         const current = found(locked.rows[0], 'The app');

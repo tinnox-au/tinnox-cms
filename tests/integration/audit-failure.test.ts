@@ -48,6 +48,7 @@ import {
   displayUnpin,
   releasePublish,
 } from '../../scripts/lib/player-update.ts';
+import { setFeature } from '../../scripts/lib/org-feature.ts';
 import { fulfil, mfaReset } from '../../scripts/lib/provision.ts';
 import {
   actAsWorker,
@@ -63,6 +64,7 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWebPage,
   declaredAudit,
   declaredAudits,
   heartbeatBody,
@@ -80,6 +82,8 @@ import {
   repoRoot,
   sendHeartbeat,
   signIn,
+  switchWebPages,
+  webPageBody,
   startTestApp,
   uploadBytes,
   versionOf,
@@ -536,6 +540,25 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       whenAudited: 'committed',
     };
   }),
+  // The staff tool's switch (CMS-18): the flag and its row commit together or not at all.
+  'org.feature_set': via(OFF_ROUTE, async () => {
+    const switched = await createOrg('Feature switch, audit failure');
+    return {
+      attempt: () =>
+        command(() =>
+          setFeature(provisioning, {
+            feature: 'web-pages',
+            enabled: true,
+            orgId: switched.orgId,
+            requestRef: 'REQ-1',
+            executedBy: STAFF,
+          }),
+        ),
+      state: () => rowOf('organization', switched.orgId),
+      whenAuditFails: 'failed',
+      whenAudited: 'committed',
+    };
+  }),
   'player_update.pin': via(OFF_ROUTE, async () => {
     const displayId = await assignedScreen('Pinned screen');
     return {
@@ -828,29 +851,64 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
       204,
     );
   }),
-  'app.create': via(route('POST', ROUTES.apps), async () =>
-    change(
-      () => send(owner, 'POST', '/api/apps', { name: 'Never audited clock', content: CLOCK }),
-      () => countOf('app', 'name', 'Never audited clock'),
-      201,
+  // A web page (CMS-18) is written through the same three actions, by routes of its own.
+  'app.create': [
+    via(route('POST', ROUTES.apps), async () =>
+      change(
+        () => send(owner, 'POST', '/api/apps', { name: 'Never audited clock', content: CLOCK }),
+        () => countOf('app', 'name', 'Never audited clock'),
+        201,
+      ),
     ),
-  ),
-  'app.update': via(route('PATCH', ROUTES.appPattern), async () => {
-    const app = await createApp(owner, CLOCK, 'Clock A');
-    return change(
-      () => send(owner, 'PATCH', `/api/apps/${app.id}`, { name: 'Clock A renamed' }),
-      () => rowOf('app', app.id),
-      200,
-    );
-  }),
-  'app.delete': via(route('DELETE', ROUTES.appPattern), async () => {
-    const app = await createApp(owner, CLOCK, 'Clock B');
-    return change(
-      () => send(owner, 'DELETE', `/api/apps/${app.id}`),
-      () => rowOf('app', app.id),
-      204,
-    );
-  }),
+    via(route('POST', ROUTES.webPages), async () =>
+      change(
+        () =>
+          send(owner, 'POST', '/api/web-pages', webPageBody({ name: 'Never audited web page' })),
+        () => countOf('app', 'name', 'Never audited web page'),
+        201,
+      ),
+    ),
+  ],
+  'app.update': [
+    via(route('PATCH', ROUTES.appPattern), async () => {
+      const app = await createApp(owner, CLOCK, 'Clock A');
+      return change(
+        () => send(owner, 'PATCH', `/api/apps/${app.id}`, { name: 'Clock A renamed' }),
+        () => rowOf('app', app.id),
+        200,
+      );
+    }),
+    via(route('PATCH', ROUTES.webPagePattern), async () => {
+      const page = await createWebPage(owner, { name: 'Web page A' });
+      return change(
+        () =>
+          send(owner, 'PATCH', `/api/web-pages/${page.id}`, {
+            name: 'Web page A renamed',
+            pageWidthPx: 1280,
+          }),
+        () => rowOf('app', page.id),
+        200,
+      );
+    }),
+  ],
+  'app.delete': [
+    via(route('DELETE', ROUTES.appPattern), async () => {
+      const app = await createApp(owner, CLOCK, 'Clock B');
+      return change(
+        () => send(owner, 'DELETE', `/api/apps/${app.id}`),
+        () => rowOf('app', app.id),
+        204,
+      );
+    }),
+    via(route('DELETE', ROUTES.webPagePattern), async () => {
+      const page = await createWebPage(owner, { name: 'Web page B' });
+      return change(
+        () => send(owner, 'DELETE', `/api/web-pages/${page.id}`),
+        () => rowOf('app', page.id),
+        204,
+      );
+    }),
+  ],
   'playlist.create': [
     via(route('POST', ROUTES.playlists), async () =>
       change(
@@ -1203,10 +1261,12 @@ const CASES: { readonly [A in AuditAction]: Case | readonly Case[] | MigrationOn
 };
 
 beforeAll(async () => {
-  t = await startTestApp();
+  // Web pages on (CMS-18), for the cases through the web page routes.
+  t = await startTestApp({ WEB_PAGES_ENABLED: 'true' });
   clocked = await startTestApp();
   (t.ctx as { idp: IdentityProvider }).idp = provider;
   org = await createOrg('Audit failure', { displayName: 'Olive Owner' });
+  await switchWebPages(org, true);
   owner = await signIn(t, org);
   provisioning = await connectMigrator(migratorUrl(), { applicationName: 'tinnox-provision' });
 });

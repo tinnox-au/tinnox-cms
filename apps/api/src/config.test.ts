@@ -8,6 +8,8 @@ import {
   isAdministratorName,
   isCognitoIssuer,
   loadConfig,
+  ownDomainsOf,
+  registrableDomainOf,
   REPO_ROOT,
   REVIEWED_SMTP_HOSTS,
   RUNTIME_ENV_NAMES,
@@ -445,6 +447,91 @@ describe('MEDIA_DOCUMENTS_ENABLED (CMS-17)', () => {
       expect(problems({ ...development, MEDIA_DOCUMENTS_ENABLED: value }).join(' ')).toContain(
         'MEDIA_DOCUMENTS_ENABLED',
       );
+    }
+  });
+});
+
+describe('WEB_PAGES_ENABLED and the address rules (CMS-18)', () => {
+  it('is off unless set to exactly "true", and read by the API', () => {
+    expect(loadConfig(development).webPages.enabled).toBe(false);
+    expect(loadConfig({ ...development, WEB_PAGES_ENABLED: 'false' }).webPages.enabled).toBe(false);
+    expect(loadConfig({ ...development, WEB_PAGES_ENABLED: 'true' }).webPages.enabled).toBe(true);
+    expect(RUNTIME_ENV_NAMES).toContain('WEB_PAGES_ENABLED');
+    expect(RUNTIME_ENV_NAMES).toContain('WEB_PAGES_TEST_SUFFIX');
+  });
+
+  it('stops the API on any other value rather than guessing', () => {
+    for (const value of ['TRUE', 'yes', '1', 'on', 'true ', ' false', 'enabled']) {
+      // loadConfig trims a value, so the padded ones are read as the word itself.
+      const expected = value.trim() === 'true' || value.trim() === 'false';
+      const found = problems({ ...development, WEB_PAGES_ENABLED: value }).join(' ');
+      expect(found.includes('WEB_PAGES_ENABLED'), value).toBe(!expected);
+    }
+  });
+
+  it("takes TINNOX's own domains from the three origins, and none from loopback ones", () => {
+    expect(loadConfig(development).webPages.addressRules).toEqual({
+      ownDomains: [],
+      extraAllowedSuffix: null,
+    });
+    const rules = loadConfig({ ...production, WEB_PAGES_ENABLED: 'true' }).webPages.addressRules;
+    expect(rules.extraAllowedSuffix).toBeNull();
+    const hosts = ['API_PUBLIC_ORIGIN', 'PORTAL_ORIGIN', 'PLAYER_ORIGIN'].map(
+      (name) => new URL(production[name] ?? '').hostname,
+    );
+    for (const host of hosts) {
+      expect(
+        rules.ownDomains.some((domain) => host === domain || host.endsWith(`.${domain}`)),
+        host,
+      ).toBe(true);
+    }
+  });
+
+  it('reckons the registrable domain of an origin', () => {
+    const cases: readonly (readonly [string, string | null])[] = [
+      ['app.test.tinnox-one.com.au', 'tinnox-one.com.au'],
+      ['player.test.tinnox-one.com.au', 'tinnox-one.com.au'],
+      ['tinnox-one.com.au', 'tinnox-one.com.au'],
+      ['portal.tinnox.example', 'tinnox.example'],
+      ['a.b.signage.co.uk', 'signage.co.uk'],
+      ['cms.tinnox.io', 'tinnox.io'],
+      ['APP.Tinnox.COM', 'tinnox.com'],
+      ['localhost', null],
+      ['127.0.0.1', null],
+      ['[::1]', null],
+      ['printer', null],
+    ];
+    for (const [host, domain] of cases) expect(registrableDomainOf(host), host).toBe(domain);
+    expect(
+      ownDomainsOf([
+        'https://app.test.tinnox-one.com.au',
+        'https://player.test.tinnox-one.com.au',
+        'http://localhost:4000',
+        'https://screens.other.example',
+      ]),
+    ).toEqual(['other.example', 'tinnox-one.com.au']);
+  });
+
+  it('takes the end-to-end suffix only as a name under .test, and never in production (T16)', () => {
+    expect(
+      loadConfig({ ...development, WEB_PAGES_TEST_SUFFIX: 'web.test' }).webPages.addressRules
+        .extraAllowedSuffix,
+    ).toBe('web.test');
+    expect(
+      loadConfig({ ...development, WEB_PAGES_TEST_SUFFIX: 'test' }).webPages.addressRules
+        .extraAllowedSuffix,
+    ).toBe('test');
+    for (const value of ['example.com', 'internal', 'Web.Test', '.test', 'web.test.', 'test.com']) {
+      expect(problems({ ...development, WEB_PAGES_TEST_SUFFIX: value }).join(' '), value).toContain(
+        'WEB_PAGES_TEST_SUFFIX',
+      );
+    }
+    for (const enabled of ['true', 'false']) {
+      expect(
+        problems({ ...production, WEB_PAGES_ENABLED: enabled, WEB_PAGES_TEST_SUFFIX: 'web.test' }),
+      ).toEqual([
+        'WEB_PAGES_TEST_SUFFIX must not be set in production: it allows web page addresses under the reserved .test domain, for the end-to-end stack only',
+      ]);
     }
   });
 });

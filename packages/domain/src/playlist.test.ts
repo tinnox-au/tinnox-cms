@@ -164,10 +164,58 @@ describe('validatePlaylist', () => {
       [3, 'duration_out_of_range'],
       [4, 'duration_out_of_range'],
     ]);
-    expect(issues[0]?.message).toBe('Item 3 refers to an app that does not exist or was deleted.');
+    expect(issues[0]?.message).toBe(
+      'Item 3 refers to an app or a web page that does not exist or was deleted.',
+    );
     expect(issues[1]?.message).toBe(
       'Item 4 has a duration of 0.999 s; apps must be shown for 1 s to 3600 s.',
     );
+  });
+
+  it('takes a web page as an app item in a draft, within the image limits (CMS-18)', () => {
+    const WEB = '77777777-7777-4777-8777-777777777777';
+    const withWeb = new Map<string, AppRecord>([...apps(), [WEB, { id: WEB, webPage: true }]]);
+    expect(
+      validatePlaylist([app(WEB, 1000), app(WEB, 3_600_000)], library(), withWeb, limits, {
+        mode: 'draft',
+      }),
+    ).toEqual([]);
+    const issues = validatePlaylist(
+      [app(WEB, 999), app(WEB, 3_600_001)],
+      library(),
+      withWeb,
+      limits,
+      { mode: 'draft' },
+    );
+    expect(issues.map((i) => [i.index, i.code])).toEqual([
+      [0, 'duration_out_of_range'],
+      [1, 'duration_out_of_range'],
+    ]);
+    expect(issues[0]?.message).toBe(
+      'Item 1 has a duration of 0.999 s; web pages must be shown for 1 s to 3600 s.',
+    );
+  });
+
+  it('refuses every publication that holds a web page until step 6 (CMS-18)', () => {
+    const WEB = '77777777-7777-4777-8777-777777777777';
+    const withWeb = new Map<string, AppRecord>([...apps(), [WEB, { id: WEB, webPage: true }]]);
+    const items = [image(ID.jpeg), app(WEB, 60_000), app(ID.clock)];
+    expect(
+      validatePlaylist(items, library(), withWeb, limits, { mode: 'publish' }).map((i) => [
+        i.index,
+        i.code,
+        i.message,
+      ]),
+    ).toEqual([
+      [
+        1,
+        'web_pages_not_enabled',
+        'Item 2 is a web page. Web pages cannot be shown on screens yet.',
+      ],
+    ]);
+    const built = buildPublicationDraft(display(), items, library(), withWeb, limits, playback);
+    expect(built.ok).toBe(false);
+    if (!built.ok) expect(built.issues.map((i) => i.code)).toEqual(['web_pages_not_enabled']);
   });
 
   it('enforces the item count limit', () => {

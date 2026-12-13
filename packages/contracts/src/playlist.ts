@@ -15,6 +15,7 @@ import { ABSOLUTE } from './limits.ts';
 import { ManifestSchema, TransitionSchema } from './manifest.ts';
 import { DocumentPageNumberSchema, MediaDtoSchema } from './media.ts';
 import { DescriptionInputSchema, DescriptionSchema, NameSchema } from './text.ts';
+import { WebPageDtoSchema } from './web-page.ts';
 
 /**
  * A media entry of a one-level playlist.
@@ -32,7 +33,11 @@ export const PlaylistMediaItemInputSchema = z
   .strict();
 export type PlaylistMediaItemInput = z.infer<typeof PlaylistMediaItemInputSchema>;
 
-/** An app entry: always a time on screen, never a fit. `validatePlaylist` checks the range. */
+/**
+ * An app entry: always a time on screen, never a fit. `validatePlaylist` checks the range. A web
+ * page (CMS-18) is sent as an app entry too, with the web page's id: it is an app row, and the
+ * server tells the two apart by the row's type.
+ */
 export const PlaylistAppItemInputSchema = z
   .object({
     appId: AppIdSchema,
@@ -130,10 +135,28 @@ export const PlaylistDocumentItemDtoSchema = z
   .strict();
 export type PlaylistDocumentItemDto = z.infer<typeof PlaylistDocumentItemDtoSchema>;
 
+/**
+ * A playlist item that shows a web page (CMS-18): the app item's fields, with the web page under
+ * `webPage` where an app item has an `AppDto` under `app`. It is sent as an app item
+ * (`PlaylistAppItemInputSchema`, the web page's id as `appId`).
+ */
+export const PlaylistWebItemDtoSchema = z
+  .object({
+    id: PlaylistItemIdSchema,
+    position: z.number().int().nonnegative(),
+    appId: AppIdSchema,
+    durationMs: z.number().int().positive(),
+    /** Current web page record. */
+    webPage: WebPageDtoSchema,
+  })
+  .strict();
+export type PlaylistWebItemDto = z.infer<typeof PlaylistWebItemDtoSchema>;
+
 export const PlaylistItemDtoSchema = z.union([
   PlaylistMediaItemDtoSchema,
   PlaylistDocumentItemDtoSchema,
   PlaylistAppItemDtoSchema,
+  PlaylistWebItemDtoSchema,
 ]);
 export type PlaylistItemDto = z.infer<typeof PlaylistItemDtoSchema>;
 
@@ -167,8 +190,8 @@ export function documentPagePlan(
   return pages.length === 0 ? { ok: false, reason: 'all_pages_skipped' } : { ok: true, pages };
 }
 
-/** What a playlist can hold: the media kinds, then apps. */
-export const PLAYLIST_ITEM_KINDS = ['image', 'video', 'document', 'app'] as const;
+/** What a playlist can hold: the media kinds, then apps, then web pages (CMS-18). */
+export const PLAYLIST_ITEM_KINDS = ['image', 'video', 'document', 'app', 'web'] as const;
 export const PlaylistItemKindSchema = z.enum(PLAYLIST_ITEM_KINDS);
 export type PlaylistItemKind = z.infer<typeof PlaylistItemKindSchema>;
 
@@ -190,7 +213,7 @@ export const PlaylistSummaryDtoSchema = z
     description: DescriptionSchema.nullable(),
     itemCount: z.number().int().nonnegative(),
     /**
-     * Length of one loop: each image's and app's time on screen plus each video's
+     * Length of one loop: each image's, app's and web page's time on screen plus each video's
      * natural length, and each page a document item plays. An item with no length yet (an
      * image without a duration, a video still being checked) counts as zero.
      */

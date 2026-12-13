@@ -452,9 +452,39 @@ describe('outbound calls in server source (DEC-13, DEC-15)', () => {
       'const { fetch: f } = globalThis; await f(url);',
       'const { WebSocket } = globalThis as typeof globalThis;',
       "let f; ({ 'fetch': f } = globalThis);",
+      // CMS-18 step 3: Node's own name for the global object.
+      'await global.fetch(url);',
+      "await global['fetch'](url);",
+      'const { fetch: f } = global; await f(url);',
     ]) {
       await expectOne(path, code, OUTBOUND);
     }
+  });
+
+  // CMS-18 step 3 (W12): the loads the selectors cannot read are refused outright.
+  it.each([
+    'apps/api/src/fixture.ts',
+    'apps/api/src/routes/fixture.ts',
+    'apps/api/src/auth/oidc.ts',
+    'apps/api/src/mail.ts',
+    'apps/api/src/main.ts',
+    'apps/media-worker/src/fixture.ts',
+    'packages/storage/src/fixture.ts',
+    'packages/db/src/fixture.ts',
+    'packages/delivery/src/fixture.ts',
+  ])('flags an import() it cannot read, and process.binding, in %s', async (path) => {
+    for (const code of [
+      "export const m = await import('node:' + 'https');",
+      'export const m = await import(name);',
+      'export const m = await import(`node:${name}`);',
+      "export const m = await import(new URL('./x.ts', import.meta.url).href);",
+    ]) {
+      await expectOne(path, code, /An import\(\) in server source names its module as a literal/);
+    }
+    for (const code of ["process.binding('tcp_wrap');", "process['binding']('cares_wrap');"]) {
+      await expectOne(path, code, /process\.binding reaches Node's internal network code/);
+    }
+    expect(await flagged(path, 'export const m = await import(`./local.ts`);')).toEqual([]);
   });
 
   it('leaves a fetch option taken from a parameter alone', async () => {

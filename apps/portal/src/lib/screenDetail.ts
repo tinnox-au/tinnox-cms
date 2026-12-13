@@ -10,7 +10,9 @@ import {
   type MediaDto,
   type MediaKind,
   type PlaylistDto,
+  type PlaylistItemDto,
   type PlaylistItemKind,
+  type PlaylistWebItemDto,
   type PushPlanResponse,
   type PushPlanRow,
   type WorkingHours,
@@ -509,7 +511,10 @@ export function assignedContent(playlist: PlaylistDto, defaultFit: FitMode): Ass
   const kinds = PLAYLIST_ITEM_KINDS.filter((kind) =>
     items.some((item) => ('appId' in item ? 'app' : item.media.kind) === kind),
   );
-  const head = items[0];
+  // shortcut: the screen page's preview skips a web page item and shows the first item that is not one (CMS-18 step 7 draws a mark for a web page that plays first); a playlist of web pages alone reads as empty here.
+  const head = items.find(
+    (item): item is Exclude<PlaylistItemDto, PlaylistWebItemDto> => !('webPage' in item),
+  );
   return {
     itemCount: items.length,
     loopMs,
