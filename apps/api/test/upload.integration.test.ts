@@ -1202,7 +1202,11 @@ describe('upload limits and validation results', () => {
     };
 
     // Three jobs and a worker that touches its liveness file at every scan but never answers.
-    const queued = [(await uploadPng()).media, (await uploadPng()).media, (await uploadPng()).media];
+    const queued = [
+      (await uploadPng()).media,
+      (await uploadPng()).media,
+      (await uploadPng()).media,
+    ];
     await aliveTick();
     for (const job of queued) expect((await get(job.id)).status).toBe('processing');
 
@@ -1212,7 +1216,10 @@ describe('upload limits and validation results', () => {
     expect(offset).toBeLessThan(2 * (usual + GRACE) + BASE);
     for (let scan = 0; scan < queued.length; scan += 1) await aliveTick();
     for (const job of queued) {
-      expect(await get(job.id)).toMatchObject({ status: 'failed', errorCode: 'inspection_timeout' });
+      expect(await get(job.id)).toMatchObject({
+        status: 'failed',
+        errorCode: 'inspection_timeout',
+      });
     }
     expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
 
@@ -1232,7 +1239,10 @@ describe('upload limits and validation results', () => {
     // The kept deadline still ends: past both jobs' windows the job behind fails.
     offset = 2 * (usual + GRACE) + BASE + 2_000;
     await aliveTick();
-    expect(await get(behind.id)).toMatchObject({ status: 'failed', errorCode: 'inspection_timeout' });
+    expect(await get(behind.id)).toMatchObject({
+      status: 'failed',
+      errorCode: 'inspection_timeout',
+    });
     expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
   });
 

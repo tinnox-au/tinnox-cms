@@ -187,10 +187,11 @@ strip; a playlist with one page skipped and one on its own time is published to 
 which shows the other pages in turn, each for its time; the playback report names the document in
 the summary and each page in the detail file. The whole e2e run has documents on:
 `fixedApiSettings` gives the API `MEDIA_DOCUMENTS_ENABLED=true`, and `requireInfrastructure`
-refuses a worker container started without it. Locally, start the worker with them on
-(`MEDIA_DOCUMENTS_ENABLED=true npm run infra:up`), or put `MEDIA_DOCUMENTS_ENABLED=true` in the
-root `.env`; the End-to-end workflow sets it for every job. `npm run dev` and `npm run start:built`
-run `infra:up` too, and without the variable they start the worker again with documents off. With
+refuses a worker container started without it. Locally, put `MEDIA_DOCUMENTS_ENABLED=true` in the
+root `.env` and run `npm run infra:up`: `npm run dev` and `npm run start:built` run `infra:up` too,
+and they start the worker again from the `.env`, so a switch given only on the command line
+(`MEDIA_DOCUMENTS_ENABLED=true npm run infra:up`) lasts until the next of them. Compose's default
+stays off. The End-to-end workflow sets it for every job. With
 documents on, a worker whose confinement self-test fails refuses every job, so global set-up also
 requires the worker's `selftest_passed` log line and names the self-test's failure otherwise.
 
@@ -298,7 +299,7 @@ harness refuses to start when a registered route has no row, and so does a unit 
 answers.
 
 Before either suite: `npm run setup`, `npm run infra:up` (for E2E with
-`MEDIA_DOCUMENTS_ENABLED=true` in the environment), and for E2E also
+`MEDIA_DOCUMENTS_ENABLED=true` in the root `.env`), and for E2E also
 `npm run db:migrate` and `npm run db:seed -- --second-org`. For E2E the API (4000), the
 portal (5173) and the player (5174) must **not** be running: Playwright starts them.
 

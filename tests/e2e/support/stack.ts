@@ -304,8 +304,9 @@ function requireWorkerDocumentsOn(): void {
   ).split('\n');
   if (!env.includes('MEDIA_DOCUMENTS_ENABLED=true')) {
     throw new Error(
-      'the media worker runs with PDF documents off; start it with them on: ' +
-        '"MEDIA_DOCUMENTS_ENABLED=true npm run infra:up"',
+      'the media worker runs with PDF documents off. Put MEDIA_DOCUMENTS_ENABLED=true in the ' +
+        'root .env and run "npm run infra:up" (npm run dev and start:built start the worker ' +
+        'again from it), or for this run only "MEDIA_DOCUMENTS_ENABLED=true npm run infra:up"',
     );
   }
   // With documents on, a worker that cannot confine its parsers refuses every job: say so here,
@@ -324,7 +325,7 @@ function requireWorkerDocumentsOn(): void {
   if (!last.includes('"event":"selftest_passed"')) {
     throw new Error(
       `the media worker's confinement self-test did not pass on this host, so it refuses every ` +
-        `job with documents on: ${last === '' ? 'no self-test in its log (an image from before CMS-17 step 2? "MEDIA_DOCUMENTS_ENABLED=true npm run infra:up" rebuilds it)' : last}`,
+        `job with documents on: ${last === '' ? 'no self-test in its log (an image from before CMS-17 step 2? "npm run infra:up" with MEDIA_DOCUMENTS_ENABLED=true in the root .env rebuilds it)' : last}`,
     );
   }
 }
