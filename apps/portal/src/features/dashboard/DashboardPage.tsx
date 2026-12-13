@@ -105,11 +105,10 @@ export function DashboardPage() {
           <IconButton
             icon={RefreshCw}
             label="Refresh the dashboard"
-            size="sm"
             onClick={reloadAll}
             data-testid="dashboard-refresh"
           />
-          <SendEmergencyButton size="sm" />
+          <SendEmergencyButton />
         </div>
       }
     >

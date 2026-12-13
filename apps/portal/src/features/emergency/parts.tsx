@@ -81,19 +81,13 @@ export function MessagePreview({
  * `EmergencyProvider` (AppShell); a page rendered without the shell (a page's own test) has
  * none, and shows no button.
  */
-export function SendEmergencyButton({ size = 'md' }: { readonly size?: 'sm' | 'md' }) {
+export function SendEmergencyButton() {
   const canSend = useCan('emergency.trigger');
   const emergency = useContext(EmergencyContext);
   if (!canSend || emergency === null) return null;
   const { openSend } = emergency;
   return (
-    <Button
-      variant="danger"
-      size={size}
-      icon={Megaphone}
-      onClick={openSend}
-      data-testid="emergency-send"
-    >
+    <Button variant="danger" icon={Megaphone} onClick={openSend} data-testid="emergency-send">
       Send emergency message
     </Button>
   );

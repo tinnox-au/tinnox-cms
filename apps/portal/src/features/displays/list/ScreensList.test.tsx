@@ -963,7 +963,7 @@ describe('ScreensList: deleting the selected screens', () => {
       served = [];
       await screen.getByTestId('screens-bulk-delete-confirm').click();
       await expect.element(screen.getByTestId('screens-bulk-delete-dialog')).not.toBeVisible();
-      // While the read is out, the old rows stay and focus goes to the header's Add screen.
+      // While the read is out, the old rows stay and focus goes to the filter row's Add screen.
       const header = screen.getByTestId('screens-add');
       await expect.element(header).toHaveFocus();
       const before = header.element();

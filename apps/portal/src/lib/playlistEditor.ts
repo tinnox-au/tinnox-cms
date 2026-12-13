@@ -662,14 +662,21 @@ export function libraryCountLabel(
   return `${shown} of ${countLabel(total, noun)}`;
 }
 
-/** The line under a library card's name: "Image · 1920 × 1080 px", "Video · 1280 × 720 px · 0:12". */
+/**
+ * The line under a library card's name: "Image · 1920 × 1080 px", "Video · 1280 × 720 px · 0:12".
+ * The size is joined with no-break spaces, so a narrow tile wraps the line only after a " · ",
+ * never inside "1920 × 1080 px"; the dot after the size keeps to it, so no line starts "· 0:12".
+ */
 export function libraryMetaLabel(
   media: Pick<MediaDto, 'kind' | 'width' | 'height' | 'durationMs' | 'pageCount'>,
 ): string {
   const details = mediaDetailsLabel(media);
-  return details === null
-    ? mediaKindLabel(media.kind)
-    : `${mediaKindLabel(media.kind)} · ${details}`;
+  if (details === null) return mediaKindLabel(media.kind);
+  const unbroken = details
+    .split(' · ')
+    .map((part) => (part.includes(' × ') ? part.replaceAll(' ', '\u00a0') : part))
+    .join('\u00a0· ');
+  return `${mediaKindLabel(media.kind)} · ${unbroken}`;
 }
 
 /** How often each media item or app already sits in the draft, by its id. */

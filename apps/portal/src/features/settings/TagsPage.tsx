@@ -34,7 +34,6 @@ import {
   Trash,
 } from '../../ui/icons.ts';
 import {
-  Breadcrumb,
   Button,
   Card,
   Chip,
@@ -70,7 +69,7 @@ const SORT_ACCESSORS = {
  * Tags (docs/portal-v2/stage-a.md, section 3.10): media tags and screen tags on two tabs
  * (`?scope=media` or `?scope=display`), each a list with the tag in its colour and how many
  * items carry it. Tags are created, renamed, recoloured and deleted here. Folders are
- * managed in the media library and listed below, read-only, with their file counts.
+ * managed in the media library and listed on the Media tags tab, read-only, with their file counts.
  */
 export function TagsPage() {
   const [params, setParams] = useSearchParams();
@@ -307,25 +306,28 @@ export function TagsPage() {
               data-testid="settings-tags-search"
             />
           </div>
-          {canCreate && <div className="tx-filter-row__end">{newButton('md')}</div>}
-        </div>
-        <div className="tx-toolbar">
-          <p className="tx-toolbar__count" aria-live="polite" data-testid="settings-tags-count">
-            {state.status === 'ready'
-              ? searching
-                ? `${list.matched.length} of ${countLabel(scopeTags.length, 'tag')}`
-                : countLabel(scopeTags.length, 'tag')
-              : ''}
-          </p>
-          <div className="tx-toolbar__end">
+          <div className="tx-filter-row__end">
             <IconButton
               icon={RefreshCw}
               label="Refresh tags"
               onClick={reload}
               data-testid="settings-tags-refresh"
             />
+            {canCreate && newButton('md')}
           </div>
         </div>
+        {/* The tab already shows the count; a search's "n of m" is shown, otherwise only announced. */}
+        <p
+          className={searching ? 'tx-toolbar__count' : 'tx-toolbar__count tx-visually-hidden'}
+          aria-live="polite"
+          data-testid="settings-tags-count"
+        >
+          {state.status === 'ready'
+            ? searching
+              ? `${list.matched.length} of ${countLabel(scopeTags.length, 'tag')}`
+              : countLabel(scopeTags.length, 'tag')
+            : ''}
+        </p>
         <DataTable
           caption={words.title}
           columns={columns}
@@ -363,9 +365,8 @@ export function TagsPage() {
   }
 
   return (
-    <Page title="Tags">
+    <Page title="Tags" back={{ to: '/settings', label: 'Settings' }}>
       <div className="tx-settings-tags" data-testid="settings-tags-page">
-        <Breadcrumb items={[{ label: 'Settings', to: '/settings' }, { label: 'Tags' }]} />
         {state.status === 'ready' && state.refreshError !== null && (
           <ErrorNotice
             error={state.refreshError}
@@ -388,7 +389,7 @@ export function TagsPage() {
             {panel}
           </TabPanel>
         </div>
-        <FoldersOverview />
+        {scope === 'media' && <FoldersOverview />}
       </div>
       <TagFormDialog
         target={formTarget}

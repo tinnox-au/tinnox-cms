@@ -73,6 +73,7 @@ import {
 import {
   Banner,
   Button,
+  Card,
   DataTable,
   type DataTableColumn,
   EmptyState,
@@ -252,6 +253,7 @@ const itemColumns: readonly DataTableColumn<PlaybackSummaryRow>[] = [
     id: 'plays',
     header: 'Plays',
     numeric: true,
+    align: 'end',
     nowrap: true,
     cell: (row) => formatCount(row.plays),
   },
@@ -259,6 +261,7 @@ const itemColumns: readonly DataTableColumn<PlaybackSummaryRow>[] = [
     id: 'time',
     header: 'Time on screen',
     numeric: true,
+    align: 'end',
     // Always shown, also at phone width: the notes that qualify the figures live here.
     cell: (row) => (
       <span className="tx-playback-time">
@@ -277,7 +280,8 @@ const itemColumns: readonly DataTableColumn<PlaybackSummaryRow>[] = [
   {
     id: 'last',
     header: 'Last played',
-    width: '190px',
+    width: '230px',
+    nowrap: true,
     priority: 2,
     cell: (row) =>
       row.lastEndedAt === null ? (
@@ -306,13 +310,15 @@ function ScreenSection({
   const headingId = useId();
   const name = screenLabel(display);
   return (
-    <section
+    <Card
+      as="section"
+      flush
       className="tx-playback-screen"
       aria-labelledby={headingId}
       data-testid={`playback-screen-${display.id}`}
     >
-      <div className="tx-playback-screen__head">
-        <h2 id={headingId} className="tx-playback-screen__name">
+      <div className="tx-card__head">
+        <h2 id={headingId} className="tx-h2 tx-playback-screen__name">
           {display.deleted ? name : <Link to={`/screens/${display.id}`}>{name}</Link>}
         </h2>
         <p className="tx-playback-screen__total">{formatPlaybackTime(onScreenMs)} on screen</p>
@@ -325,7 +331,7 @@ function ScreenSection({
         rowTestId={(row) => `playback-row-${playbackRowKey(row)}`}
         className="tx-playback-table"
       />
-    </section>
+    </Card>
   );
 }
 
@@ -714,10 +720,10 @@ export function PlaybackReportPage() {
       />
     );
   } else if (groups.length === 0) {
-    table = searchEmpty;
+    table = <Card flush>{searchEmpty}</Card>;
   } else {
     table = (
-      <div className="tx-stack" data-testid="playback-screens-list">
+      <div className="tx-stack tx-stack--loose" data-testid="playback-screens-list">
         {groups.map((group) => (
           <ScreenSection
             key={group.display.id}
@@ -766,19 +772,16 @@ export function PlaybackReportPage() {
         )}
         {report !== null && report.rows.length === 0 && !loading ? (
           onlyNeverReported ? null : (
-            <EmptyState
-              icon={ChartColumn}
-              title={PLAYBACK_NOTHING_REPORTED}
-              level={2}
-              className="tx-playback-empty"
-            >
-              {PLAYBACK_GAPS_TEXT}
-            </EmptyState>
+            <Card flush>
+              <EmptyState icon={ChartColumn} title={PLAYBACK_NOTHING_REPORTED} level={2}>
+                {PLAYBACK_GAPS_TEXT}
+              </EmptyState>
+            </Card>
           )
         ) : (
           <>
-            <div className="tx-toolbar">
-              <div className="tx-playback-toolbar__start">
+            <div className="tx-filter-row">
+              <div className="tx-filter-row__filters">
                 <SearchField
                   label={byScreen ? 'Search items and screens' : 'Search items'}
                   value={query}
@@ -787,7 +790,6 @@ export function PlaybackReportPage() {
                 />
                 <Segmented<GroupChoice>
                   label="Group by"
-                  size="sm"
                   options={GROUP_CHOICES}
                   value={filter.groupBy}
                   onChange={(value) => {
@@ -795,7 +797,7 @@ export function PlaybackReportPage() {
                   }}
                 />
               </div>
-              <div className="tx-toolbar__end">
+              <div className="tx-filter-row__end">
                 <p className="tx-toolbar__count" aria-live="polite" data-testid="playback-count">
                   {loading || report === null
                     ? ''
@@ -824,17 +826,19 @@ export function PlaybackReportPage() {
   return (
     <Page title={PLAYBACK_REPORT_TITLE}>
       <div className="tx-stack tx-playback" data-testid="playback-page">
-        <div className="tx-playback-intro" data-testid="playback-intro">
+        <div className="tx-page-intro tx-playback-intro" data-testid="playback-intro">
           <p>{PLAYBACK_EVIDENCE_TEXT}</p>
           <p>{PLAYBACK_GAPS_TEXT}</p>
           <p>{PLAYBACK_OBSCURED_TEXT}</p>
         </div>
-        {filters}
+        <div className="tx-playback-controls">
+          {filters}
+          {downloads}
+        </div>
         {/* Says, as it happens, that a change of filter took the report away and why. */}
         <p className="tx-visually-hidden" role="status" data-testid="playback-announce">
           {blocked === null ? '' : `No report is shown. ${blocked}`}
         </p>
-        {downloads}
         {refreshFailure !== null && (
           <FailureNotice
             error={refreshFailure}

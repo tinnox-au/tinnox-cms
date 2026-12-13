@@ -38,17 +38,36 @@
 }
 
 /*
- * List page, row 1: search and filter chips on the left, wrapping among themselves; the
- * create button stays at the far end of the first line, so it is visible without scrolling.
+ * A page's lead sentence, first in the content column: the subtitle's type on a readable
+ * measure.
+ */
+.tx-page-intro {
+  max-inline-size: 72ch;
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 20px;
+  text-wrap: pretty;
+}
+
+/*
+ * List page, row 1: search and filters on the left, wrapping among themselves. At the far end,
+ * in this order: the view controls (sort, list or grid, refresh) and the create button last,
+ * so it is visible without scrolling. Every control in the row is 40 px tall; filter chips are
+ * 32 px pills centred on it.
+ *
+ * The row wraps at every width. The filters keep 200 px at least: when the end group does not
+ * fit beside that, it takes a line of its own, and when it is wider than that line it wraps
+ * inside itself, so the row never makes the page scroll sideways.
  */
 .tx-filter-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s-2) var(--s-4);
 }
 
 .tx-filter-row__filters {
-  flex: 1 1 0;
+  flex: 1 1 200px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -56,25 +75,37 @@
   min-inline-size: 0;
 }
 
+/* The search gives up width, down to 200 px, before a filter beside it wraps under it. */
+@media (min-width: 640px) {
+  .tx-filter-row__filters > .tx-search {
+    flex: 1 1 200px;
+    max-inline-size: 320px;
+  }
+}
+
 .tx-filter-row__end {
-  flex: none;
+  flex: 0 1 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--s-2);
+  max-inline-size: 100%;
   margin-inline-start: auto;
 }
 
+/* On a phone the search and filters take the first line whole. */
 @media (max-width: 639px) {
-  .tx-filter-row {
-    flex-wrap: wrap;
-  }
-
   .tx-filter-row__filters {
     flex-basis: 100%;
   }
 }
 
-/* List page, row 2: the count on the left, view controls on the right. */
+/*
+ * List page, row 2, only where the page has browse content of its own (tag or folder chips, a
+ * count that says more than the subtitle): that content on the left, the view controls at the
+ * end.
+ */
 .tx-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -101,15 +132,31 @@
   margin-inline-start: auto;
 }
 
-/* Editor page: a narrow details column and a wide settings column from 1100 px up. */
+/*
+ * Editor page: a narrow details column and a wide column for the work of the page, from
+ * 1100 px up (design-system.md, section 8). One grid holds every card of the page.
+ * The longer content goes in the wide column; at the end of a page each column ends where
+ * its content ends. A card across both columns (.tx-editor__full) follows only a row whose
+ * two cards end on one line (.tx-editor--even), so no hole opens above it. A stretched card
+ * keeps its content at the top.
+ */
 .tx-editor {
   display: grid;
   gap: var(--s-6);
   align-items: start;
 }
 
+.tx-editor__full {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
 @media (min-width: 1100px) {
   .tx-editor {
     grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  }
+
+  .tx-editor--even {
+    align-items: stretch;
   }
 }

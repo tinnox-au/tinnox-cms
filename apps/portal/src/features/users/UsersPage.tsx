@@ -311,9 +311,28 @@ export function UsersPage() {
               }}
               data-testid="users-search"
             />
+            {removed.length > 0 && (
+              <div data-testid="users-show">
+                <Segmented<Show>
+                  label="Show"
+                  options={[
+                    { value: 'current', label: 'Current' },
+                    { value: 'removed', label: `Removed (${removed.length})` },
+                  ]}
+                  value={show}
+                  onChange={changeShow}
+                />
+              </div>
+            )}
           </div>
-          {canChange && (
-            <div className="tx-filter-row__end">
+          <div className="tx-filter-row__end">
+            <IconButton
+              icon={RefreshCw}
+              label="Refresh people and invites"
+              onClick={reloadBoth}
+              data-testid="users-refresh"
+            />
+            {canChange && (
               <Button
                 variant="primary"
                 icon={UserPlus}
@@ -324,40 +343,24 @@ export function UsersPage() {
               >
                 Invite person
               </Button>
-            </div>
-          )}
-        </div>
-        <div className="tx-toolbar">
-          <p className="tx-toolbar__count" aria-live="polite" data-testid="users-count">
-            {membersState.status === 'ready'
-              ? searching
-                ? `${list.matched.length} of ${peopleCountLabel(shownMembers.length)}`
-                : peopleCountLabel(shownMembers.length)
-              : ''}
-          </p>
-          <div className="tx-toolbar__end">
-            {removed.length > 0 && (
-              <div data-testid="users-show">
-                <Segmented<Show>
-                  label="Show"
-                  size="sm"
-                  options={[
-                    { value: 'current', label: 'Current' },
-                    { value: 'removed', label: `Removed (${removed.length})` },
-                  ]}
-                  value={show}
-                  onChange={changeShow}
-                />
-              </div>
             )}
-            <IconButton
-              icon={RefreshCw}
-              label="Refresh people and invites"
-              onClick={reloadBoth}
-              data-testid="users-refresh"
-            />
           </div>
         </div>
+        <p
+          className={
+            searching || show === 'removed'
+              ? 'tx-toolbar__count'
+              : 'tx-toolbar__count tx-visually-hidden'
+          }
+          aria-live="polite"
+          data-testid="users-count"
+        >
+          {membersState.status === 'ready'
+            ? searching
+              ? `${list.matched.length} of ${peopleCountLabel(shownMembers.length)}`
+              : peopleCountLabel(shownMembers.length)
+            : ''}
+        </p>
         {show === 'removed' && (
           <p className="tx-users__note">
             Removed people keep their name in the activity history. To bring someone back, invite

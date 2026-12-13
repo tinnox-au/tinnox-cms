@@ -116,7 +116,7 @@ export function InvitesCard({
   let body;
   if (invites.status === 'error') {
     body = (
-      <div className="tx-users-invites__state">
+      <div className="tx-card__note">
         <ErrorNotice
           error={invites.error}
           title="The invites could not be loaded"
@@ -150,7 +150,7 @@ export function InvitesCard({
   // Above the list or the empty state alike: "No invites waiting" may be out of date.
   const refreshNotice =
     invites.status === 'ready' && invites.refreshError !== null ? (
-      <div className="tx-users-invites__state">
+      <div className="tx-card__note">
         <ErrorNotice
           error={invites.refreshError}
           title="The invites could not be refreshed"
@@ -161,7 +161,7 @@ export function InvitesCard({
 
   return (
     <Card as="section" flush aria-labelledby={titleId} data-testid="users-invites">
-      <div className="tx-users-invites__header">
+      <div className="tx-card__head">
         <CardHeader
           id={titleId}
           title="Pending invites"

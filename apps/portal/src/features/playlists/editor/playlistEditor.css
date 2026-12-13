@@ -23,7 +23,8 @@
   min-inline-size: 0;
 }
 
-/* The sequence in the wide column, details and screens beside it from 1100 px; stacked below. */
+/* One grid: the sequence and, under it, the library in the wide column; details and screens
+   beside them from 1100 px. Stacked below that. */
 .tx-playlist-editor__layout {
   display: grid;
   gap: var(--s-6);
@@ -33,7 +34,27 @@
 
 @media (min-width: 1100px) {
   .tx-playlist-editor__layout {
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 380px);
+    /* The side column gives way first: at 1200 px (full sidebar) it is 320 px, which keeps
+       three library tiles in the wide column; from about 1150 px of content it is 380 px. */
+    grid-template-columns: minmax(0, 1fr) clamp(320px, 33%, 380px);
+  }
+
+  /* The library, or its skeleton, follows the side column in the markup; a Viewer has none,
+     and then the grid is one row. With it, row 1 is as tall as the sequence and whatever
+     more the side column needs goes to row 2, so the library always starts 24 px under the
+     sequence. */
+  .tx-playlist-editor__layout:has(> .tx-playlist-editor__side + *) {
+    grid-template-rows: auto 1fr;
+  }
+
+  .tx-playlist-editor__side:not(:last-child) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .tx-playlist-editor__side + * {
+    grid-column: 1;
+    grid-row: 2;
   }
 }
 
@@ -170,6 +191,24 @@
   font-size: 13px;
   line-height: 18px;
   white-space: nowrap;
+  min-block-size: 28px;
+}
+
+/* The totals and the refresh button stay on the title's line: the description wraps under
+   the title. */
+.tx-playlist-editor-sequence > .tx-card__header,
+.tx-playlist-editor-library > .tx-card__header {
+  align-items: flex-start;
+}
+
+.tx-playlist-editor-sequence > .tx-card__header > .tx-card__heading,
+.tx-playlist-editor-library > .tx-card__header > .tx-card__heading {
+  flex: 1 1 240px;
+}
+
+.tx-playlist-editor-sequence > .tx-card__header .tx-card__description,
+.tx-playlist-editor-library > .tx-card__header .tx-card__description {
+  max-inline-size: 72ch;
 }
 
 .tx-playlist-editor-sequence__hint {
@@ -187,13 +226,6 @@
   overscroll-behavior-inline: contain;
   scroll-padding-inline: var(--s-6);
   scrollbar-width: thin;
-}
-
-@media (max-width: 899px) {
-  .tx-playlist-editor-strip {
-    margin-inline: calc(-1 * var(--s-5));
-    padding-inline: var(--s-5);
-  }
 }
 
 .tx-playlist-editor-strip__list {
@@ -380,6 +412,12 @@
   line-height: 20px;
 }
 
+/* A fixed "On screen" value is as tall as the time field of an image tile (44 px), so the fit
+   rows of every tile sit on one line. */
+.tx-playlist-editor-tile__fixed > .tx-playlist-editor-tile__value {
+  min-block-size: var(--h-lg);
+}
+
 /* Label beside the value, as the mockup's "On screen  10 s" line. */
 .tx-playlist-editor-tile__fit {
   display: flex;
@@ -494,7 +532,7 @@
 
 .tx-playlist-editor__library-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: var(--s-3);
   margin: 0;
   padding: 0;
@@ -644,7 +682,7 @@
 .tx-playlist-editor-push__row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: var(--s-1) var(--s-3);
   padding-block: var(--s-3);
   border-block-start: 1px solid var(--line);
@@ -675,8 +713,12 @@
   text-underline-offset: 3px;
 }
 
+/* On the screen name's line (20 px), whatever the row holds under it. */
 .tx-playlist-editor-push__state {
+  display: flex;
+  align-items: center;
   justify-self: end;
+  min-block-size: 20px;
   white-space: nowrap;
 }
 
@@ -705,6 +747,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* The two actions share the row; where it is too narrow for both, each takes a full line. */
+.tx-playlist-editor-push__actions > * {
+  flex: 1 1 auto;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -790,7 +837,7 @@
 
 /* Under the sequence's totals when it holds a document: what the screens count. */
 .tx-playlist-editor-sequence__expanded {
-  margin: 0 var(--s-4) var(--s-2);
+  margin: 0;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;

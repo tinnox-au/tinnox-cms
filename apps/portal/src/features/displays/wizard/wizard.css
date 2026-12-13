@@ -8,8 +8,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
   inline-size: 100%;
-  max-inline-size: 1120px;
-  margin-inline: auto;
   min-inline-size: 0;
 }
 
@@ -149,7 +147,6 @@
 .tx-screen-wizard__panel--narrow {
   inline-size: 100%;
   max-inline-size: 640px;
-  margin-inline: auto;
 }
 
 /* The panel's grid gap already separates the groups; the kit's extra space would double it. */
@@ -168,8 +165,8 @@
 
 .tx-screen-wizard__title {
   margin: 0;
-  /* The editor header measures 97 px, 9 px more than --header-h (88 px). */
-  scroll-margin-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 9px + var(--s-4));
+  /* The editor header is --header-h (88 px) plus its 1 px hairline. */
+  scroll-margin-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 1px + var(--s-4));
 }
 
 .tx-screen-wizard__title:focus {
@@ -195,6 +192,13 @@
   gap: var(--s-3);
   padding: var(--s-4) var(--s-6);
   border-block-start: 1px solid var(--line);
+}
+
+/* On the narrow steps the actions stay level with the 640 px panel above them, not at the card's far edge. */
+@media (min-width: 761px) {
+  .tx-screen-wizard__panel--narrow + .tx-screen-wizard__footer {
+    padding-inline-end: max(var(--s-6), calc(100% - 640px + var(--s-6)));
+  }
 }
 
 .tx-screen-wizard__footer-start,
@@ -239,7 +243,6 @@
   align-items: flex-start;
   gap: var(--s-2);
   margin: 0;
-  padding-inline: var(--s-2);
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
@@ -278,14 +281,15 @@
 
 @media (min-width: 900px) {
   .tx-screen-wizard__canvas {
-    grid-template-columns: minmax(0, 1fr) minmax(260px, 320px);
+    grid-template-columns: minmax(0, 720px) minmax(260px, 320px);
+    justify-content: start;
     gap: var(--s-7);
   }
 
   .tx-screen-wizard__canvas-aside {
     position: sticky;
-    /* The editor header measures 97 px, 9 px more than --header-h (88 px). */
-    inset-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 9px + var(--s-5));
+    /* The editor header is --header-h (88 px) plus its 1 px hairline. */
+    inset-block-start: calc(var(--tx-notice-h, 0px) + var(--header-h) + 1px + var(--s-5));
   }
 }
 
@@ -528,6 +532,13 @@
 
 .tx-screen-wizard__pair-row > .tx-field {
   flex: 1 1 260px;
+}
+
+/* The button follows the code field; on a phone the field takes the row. */
+@media (min-width: 561px) {
+  .tx-screen-wizard__pair-row > .tx-field {
+    flex: 0 1 320px;
+  }
 }
 
 .tx-screen-wizard__code {

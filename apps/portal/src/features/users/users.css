@@ -45,14 +45,6 @@
   line-height: 18px;
 }
 
-.tx-users-invites__header {
-  padding: var(--s-6) var(--s-6) var(--s-2);
-}
-
-.tx-users-invites__state {
-  padding: 0 var(--s-6) var(--s-6);
-}
-
 /* ---------- Dialogs: the role as radio cards (as the app types, apps.css) ---------- */
 
 .tx-users-form {

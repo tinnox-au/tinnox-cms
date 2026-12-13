@@ -12,7 +12,6 @@ import { writeFailureOf, type SaveFailure, type WriteErrorWords } from '../../li
 import { Page } from '../../shell/Page.tsx';
 import { Bell, Plus } from '../../ui/icons.ts';
 import {
-  Breadcrumb,
   Button,
   Card,
   ConfirmDialog,
@@ -149,10 +148,9 @@ export function AlertsPage() {
   }
 
   return (
-    <Page title="Alerts">
+    <Page title="Alerts" back={{ to: '/settings', label: 'Settings' }}>
       <div className="tx-stack" data-testid="settings-alerts-page">
-        <Breadcrumb items={[{ label: 'Settings', to: '/settings' }, { label: 'Alerts' }]} />
-        <p className="tx-muted">
+        <p className="tx-page-intro">
           Every screen alert goes to every confirmed address here. An address receives nothing until
           its owner opens the link in the confirmation e-mail. When to e-mail is set on each
           screen’s Alerts tab.

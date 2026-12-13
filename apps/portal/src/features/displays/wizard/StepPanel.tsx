@@ -14,7 +14,7 @@ export interface StepPanelProps {
    * for the step the page opens on: the shell announces the page itself.
    */
   readonly focusHeading: boolean;
-  /** Keeps the content in a narrow, centred column: the pairing and content steps. */
+  /** Keeps the content in a narrow column: the pairing and content steps. */
   readonly narrow?: boolean;
   readonly children: ReactNode;
 }

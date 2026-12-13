@@ -77,6 +77,16 @@
   cursor: default;
 }
 
+/*
+ * One line of fixed width (`oneLine`, a table's Tags cell), so rows keep one height: the first
+ * tag, then "+N". At most the 176 px tag column less its 12 px padding each side; a long name
+ * shortens rather than widening the column.
+ */
+.tx-shared-tagchips.tx-shared-tagchips--line {
+  flex-wrap: nowrap;
+  max-inline-size: 152px;
+}
+
 /* ---------- TagFilter ---------- */
 
 .tx-shared-tagfilter {
@@ -109,6 +119,13 @@
 
 .tx-shared-tagpicker__chosen .tx-chip {
   max-inline-size: 240px;
+}
+
+/* In a label-left form the row is as tall as a 44 px control, so chips and label share a centre. */
+@media (min-width: 900px) {
+  .tx-form-section--rows .tx-shared-tagpicker__chosen {
+    padding-block: 6px;
+  }
 }
 
 .tx-shared-checklist {
@@ -386,6 +403,12 @@
 .tx-playlist-select > .tx-select {
   flex: 1 1 220px;
   min-inline-size: 0;
+  max-inline-size: 480px;
+}
+
+/* The text button's icon lines up with the select's edge when it wraps under it (its pill shows only while pressed). */
+.tx-playlist-select > .tx-button--ghost {
+  margin-inline-start: -8px;
 }
 
 /* ---------- Failure list of a bulk change ---------- */

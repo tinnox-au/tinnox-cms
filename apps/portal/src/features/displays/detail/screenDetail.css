@@ -187,33 +187,31 @@
   }
 }
 
-.tx-screen-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-6);
-  align-items: start;
-  min-inline-size: 0;
-}
-
-@media (min-width: 1100px) {
+/* .tx-editor gives the grid and the two columns from 1100 px; this is the one column below it. */
+@media (max-width: 1099px) {
   .tx-screen-detail {
-    grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
-/*
- * The tabs card spans both columns under the summary, details and content cards: its seven
- * tabs, three with a "Planned" capsule, need more room than the right column has.
- */
-.tx-screen-detail__tabs {
-  grid-column: 1 / -1;
+.tx-screen-detail {
   min-inline-size: 0;
 }
 
-.tx-screen-detail__column {
+/* The summary card fills its cell, so it ends level with the Details card. */
+.tx-screen-detail__aside {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-6);
+  min-inline-size: 0;
+}
+
+/*
+ * The Content card (.tx-editor__full) and the tabs card span both columns under the summary
+ * and Details cards: the seven tabs, three with a "Planned" capsule, need more room than the
+ * right column has.
+ */
+.tx-screen-detail__tabs {
+  grid-column: 1 / -1;
   min-inline-size: 0;
 }
 
@@ -226,9 +224,11 @@
 }
 
 .tx-screen-detail-note {
+  max-inline-size: 80ch;
   color: var(--ink-2);
   font-size: 13px;
   line-height: 18px;
+  text-wrap: pretty;
 }
 
 .tx-screen-detail-id {
@@ -296,6 +296,11 @@
 
 .tx-screen-detail-stage--xl {
   --tx-screen-detail-frame-max: 360px;
+}
+
+/* A drawn frame sets the stage's height; the minimum only holds the empty message. */
+.tx-screen-detail-stage--xl:not([data-canvas='none']) {
+  min-block-size: 0;
 }
 
 .tx-screen-detail-stage__empty {
@@ -514,7 +519,7 @@
 .tx-screen-detail-tabs__list {
   margin-block-start: calc(-1 * var(--s-3));
   margin-inline: calc(-1 * var(--s-6));
-  padding-inline: var(--s-4);
+  padding-inline: var(--s-6);
 }
 
 /*
@@ -617,11 +622,12 @@
   gap: var(--s-6);
 }
 
-/* The tabs card spans the page: the form keeps a readable width, the shape sits at the end. */
+/* The tabs card spans the page: the form keeps a readable width, the shape sits beside it. */
 @container (min-width: 640px) {
   .tx-screen-detail-canvas {
     grid-template-columns: minmax(0, 680px) minmax(200px, 300px);
-    justify-content: space-between;
+    justify-content: start;
+    column-gap: var(--s-7);
     align-items: start;
   }
 }
@@ -649,7 +655,7 @@
 .tx-screen-detail-pairing {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-4);
+  gap: var(--s-6);
   max-inline-size: 560px;
 }
 
@@ -688,6 +694,7 @@
 
 .tx-screen-detail-skeleton {
   display: grid;
+  align-content: start;
   gap: var(--s-4);
 }
 

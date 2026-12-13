@@ -389,7 +389,10 @@ export function ListSection() {
         </div>
 
         <div className="tx-toolbar">
-          <span className="tx-toolbar__count" aria-live="polite">
+          <span
+            className={filtering ? 'tx-toolbar__count' : 'tx-toolbar__count tx-visually-hidden'}
+            aria-live="polite"
+          >
             {loading
               ? 'Loading'
               : filtering

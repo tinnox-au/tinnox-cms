@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useSession } from '../session/SessionContext.tsx';
 import { AccountMenu } from './AccountMenu.tsx';
-import { PageHeader, PageMain, usePageFrame } from './PageHeader.tsx';
+import { PageHeader, PageMain, usePageFrame, type PageBackLink } from './PageHeader.tsx';
 import { PushButton } from './PushButton.tsx';
 
 export interface PageProps {
@@ -11,6 +11,8 @@ export interface PageProps {
   readonly documentTitle?: string;
   /** An optional short line under the title, in secondary text. */
   readonly subtitle?: ReactNode;
+  /** A sub-page's way back, above the title: `{ to: '/settings', label: 'Settings' }`. */
+  readonly back?: PageBackLink;
   /**
    * Page-level actions in the header, before the global controls. Most list pages leave this
    * empty: their create button sits at the end of the filter row.
@@ -27,9 +29,10 @@ export interface PageProps {
  * screens". The content column scrolls under it.
  *
  * Every list and overview page renders exactly one `Page`. It must be below `AppShell`.
- * The organisation name is written once on the page, here.
+ * The organisation capsule shows from 1440 px up and under 760 px; the account menu's heading carries the name
+ * at every width.
  */
-export function Page({ title, documentTitle, subtitle, actions, children }: PageProps) {
+export function Page({ title, documentTitle, subtitle, back, actions, children }: PageProps) {
   const session = useSession();
   usePageFrame(documentTitle ?? title);
   return (
@@ -37,6 +40,7 @@ export function Page({ title, documentTitle, subtitle, actions, children }: Page
       <PageHeader
         title={title}
         subtitle={subtitle}
+        back={back}
         actions={actions}
         organisation={session.organization.name}
         global={

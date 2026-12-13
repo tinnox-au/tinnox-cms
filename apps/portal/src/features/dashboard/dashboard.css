@@ -16,7 +16,7 @@
 .tx-dashboard-toolbar {
   display: flex;
   align-items: center;
-  gap: var(--s-1);
+  gap: 10px;
   min-inline-size: 0;
 }
 
@@ -30,6 +30,21 @@
 
 .tx-dashboard-toolbar__updated:empty {
   display: none;
+}
+
+/*
+ * Beside the organisation capsule and 40 px controls the line has room for the words only
+ * from 1680 px; under that they stay in the document for assistive technology.
+ */
+@media (max-width: 1679px) {
+  .tx-dashboard-toolbar__updated {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* ---------- Grid ---------- */
@@ -135,6 +150,32 @@
 .tx-dashboard-row--more {
   min-block-size: 0;
   color: var(--ink-2);
+}
+
+/*
+ * From a tablet's width a list is one grid whose rows share its columns, so every status
+ * starts on one line and the dots form a column, as in a table. The widest status still ends
+ * on the card's content edge.
+ */
+@container (min-width: 560px) {
+  .tx-dashboard-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--s-3);
+  }
+
+  .tx-dashboard-list > .tx-dashboard-row {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    justify-content: normal;
+  }
+
+  .tx-dashboard-list .tx-dashboard-row__end {
+    justify-self: start;
+    align-items: flex-start;
+    text-align: start;
+  }
 }
 
 .tx-dashboard-calm {
@@ -256,10 +297,16 @@
   list-style: none;
 }
 
+/* From a tablet's width the status cards are 24 px apart, like every other card on the page. */
+@container (min-width: 560px) {
+  .tx-dashboard-counters {
+    gap: var(--s-6);
+  }
+}
+
 @container (min-width: 760px) {
   .tx-dashboard-counters {
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: var(--s-4);
   }
 }
 
@@ -272,7 +319,7 @@
   flex-direction: column;
   gap: var(--s-1);
   min-inline-size: 0;
-  padding: var(--s-5) var(--s-5) var(--s-5);
+  padding: var(--s-5) var(--s-6);
   border-radius: var(--r-lg);
   background: var(--surface);
   color: var(--ink);
@@ -330,6 +377,7 @@ a.tx-dashboard-counter:focus-visible {
 
 .tx-dashboard-counter__hint {
   color: var(--ink-2);
+  text-wrap: pretty;
 }
 
 /* ---------- Changes waiting ---------- */
@@ -556,16 +604,6 @@ a.tx-dashboard-activity__object:focus-visible {
 
   .tx-dashboard-card > .tx-card__header > .tx-card__heading {
     flex: 1 1 auto;
-  }
-
-  /* The header is two lines on a phone; the refresh button alone keeps it from a third. */
-  .tx-dashboard-toolbar__updated {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   .tx-dashboard-row__end {

@@ -87,7 +87,7 @@ Unit tests for the new domain function and contract schemas. Integration tests f
 
 ### 3.2 Media library
 
-- The list page pattern from the design system. Columns: checkbox, thumbnail and name, Kind, Details (dimensions; length for video), Size, Tags, Modified, Status, actions. Narrow screens drop Size, then Details.
+- The list page pattern from the design system. Columns: checkbox, thumbnail and name, Kind (on All media only; a kind page's title already says it), Details (dimensions; length for video), Size, Tags, Modified, Status, actions. Narrow screens drop Size and Details together; the name's second line shows both from then on.
 - Filters: search by name; folder (a row of folder chips: All, each folder, with "New folder"); tag chips (multi-select); status (Ready, Processing, Failed).
 - Sorting by Name, Modified, Size. Client-side pagination (10, 25, 50, 100). List or grid.
 - **Add media** opens the dialog: tabs Upload (active), and Stock, Web page, Document, Audio shown disabled with "Planned". Upload has a drop zone and a file button, accepts several files, shows one row per file with progress, cancel, and the server's verdict; it keeps the M0 sequential queue and never judges the file type in the browser. Dropping files anywhere on the library page opens the dialog with those files.
@@ -136,7 +136,7 @@ Opened from the header button, the dashboard, a playlist and a screen. Lists eve
 ### 3.10 Settings, Tags, Audit log
 
 - **Settings**: a list of rows in groups, each with an icon, title, one-line description and current value: Organisation (name, read-only); Content (Media tags, Screen tags, Folders); Security (Audit log; Sign-in and MFA, read-only note that sign-in is handled by the identity provider); Planned (Users and roles, Working hours, Alerts, API tokens), marked with the stage.
-- **Tags**: two tabs, Media tags and Screen tags; list with name, colour, usage count; create, rename, recolour, delete (confirm names how many items lose the tag). Folders are managed from the media library and listed here read-only with counts.
+- **Tags**: two tabs, Media tags and Screen tags; list with name, colour, usage count; create, rename, recolour, delete (confirm names how many items lose the tag). Folders are managed from the media library and listed on the Media tags tab, read-only, with counts.
 - **Audit log**: the list page pattern; columns Time, Action (in plain words, with the raw action as small monospace text), Result, Actor, Object, Detail (expandable); filters by category and result; "Load older" paging as M0.
 
 ## 4. Frontend structure

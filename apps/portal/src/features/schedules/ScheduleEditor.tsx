@@ -429,7 +429,7 @@ export function ScheduleEditor({ initial, playlists }: ScheduleEditorProps) {
             <Card as="section" aria-labelledby={`${baseId}-default`}>
               <CardHeader id={`${baseId}-default`} title="Default playlist" size="title" />
               <Field
-                label="Default playlist"
+                label="Playlist"
                 error={errors.defaultPlaylistId}
                 // The advice is for whoever changes the playlist; read-only, only the fact stays.
                 hint={guidanceText(SCHEDULE_DEFAULT_HINT, !readOnly)}

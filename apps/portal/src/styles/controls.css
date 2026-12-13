@@ -521,6 +521,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * A row's first label and underline start on the content edge: its 12 px padding hangs into the
+ * gutter. Every tab is shifted, not only the first, so a wrapped row starts on the same edge and
+ * the tabs wrap at the widths they always did. Not a child selector: a tab with a tooltip sits in
+ * the tooltip's `display: contents` anchor.
+ */
+.tx-tabs .tx-tab {
+  margin-inline: calc(-1 * var(--s-3)) var(--s-3);
+}
+
 .tx-tab::after {
   content: '';
   position: absolute;
@@ -561,10 +571,14 @@
   cursor: not-allowed;
 }
 
+/* "Planned": the same capsule as in the sidebar. */
 .tx-tab__note {
+  padding: 2px 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
   color: var(--ink-2);
-  font: 500 11px/16px var(--font-body);
-  letter-spacing: 0.02em;
+  font: 600 11px/14px var(--font-body);
+  letter-spacing: 0;
 }
 
 .tx-tab-panel {

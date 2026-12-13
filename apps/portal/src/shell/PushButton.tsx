@@ -23,7 +23,7 @@ export function PushButton() {
     // "3 screens waiting"; on a phone the words are visually hidden like the push button's, so
     // the header's second line keeps its room.
     return (
-      <ButtonLink size="sm" icon={Clock} to={HOME_PATH} data-testid="push-waiting">
+      <ButtonLink icon={Clock} to={HOME_PATH} data-testid="push-waiting">
         <span className="tx-num">{pendingCount}</span>
         <span className="tx-push-button__text">
           {' '}

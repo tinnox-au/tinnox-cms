@@ -457,6 +457,7 @@ export function DetailsStep({ sites, created, form, focusHeading, onContinue }: 
                   <Select
                     {...control}
                     ref={setRef('defaultFit')}
+                    width="lg"
                     value={values.defaultFit}
                     disabled={form.locked}
                     data-testid="screen-wizard-fit"

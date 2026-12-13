@@ -14,7 +14,7 @@ const SHELL: ShellContextValue = {
   announcePage: () => undefined,
 };
 
-async function open(displayName: string | null, showOrganisation = false) {
+async function open(displayName: string | null) {
   const base = sessionFor('editor');
   const session = { ...base, user: { ...base.user, displayName } };
   const router = createMemoryRouter([
@@ -23,7 +23,7 @@ async function open(displayName: string | null, showOrganisation = false) {
       element: (
         <AuthenticatedProvider session={session}>
           <ShellContext value={SHELL}>
-            <AccountMenu showOrganisation={showOrganisation} />
+            <AccountMenu />
           </ShellContext>
         </AuthenticatedProvider>
       ),
@@ -38,8 +38,8 @@ afterEach(async () => {
 });
 
 /** The name and the line under it, as the menu's card shows them. */
-async function card(displayName: string | null, showOrganisation = false) {
-  await open(displayName, showOrganisation);
+async function card(displayName: string | null) {
+  await open(displayName);
   await expect
     .poll(() => document.querySelector('.tx-account-card__name')?.textContent ?? null)
     .not.toBeNull();
@@ -50,16 +50,18 @@ async function card(displayName: string | null, showOrganisation = false) {
 }
 
 describe('AccountMenu names the signed-in person with memberLabel (SCR-12)', () => {
-  it('adds the organisation to the line under the name where the page frame asks', async () => {
-    expect((await card('Edie Editor', true)).meta).toBe('Editor · Test organisation');
-  });
-
-  it('shows the name TINNOX recorded, and the role under it', async () => {
-    expect(await card('Edie Editor')).toEqual({ name: 'Edie Editor', meta: 'Editor' });
+  it('shows the name TINNOX recorded, and the role and organisation under it', async () => {
+    expect(await card('Edie Editor')).toEqual({
+      name: 'Edie Editor',
+      meta: 'Editor · Test organisation',
+    });
   });
 
   it('shows "Unnamed person" and the reference for a member TINNOX has not named', async () => {
     const reference = TEST_MEMBERSHIP_ID.slice(0, 8).toUpperCase();
-    expect(await card(null)).toEqual({ name: `Unnamed person ${reference}`, meta: 'Editor' });
+    expect(await card(null)).toEqual({
+      name: `Unnamed person ${reference}`,
+      meta: 'Editor · Test organisation',
+    });
   });
 });

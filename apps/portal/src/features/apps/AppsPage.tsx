@@ -90,6 +90,7 @@ export function AppsPage() {
         <NameCell
           name={app.name}
           to={`/apps/${app.id}`}
+          meta={app.description ?? undefined}
           media={
             <span className="tx-app-icon-tile">
               <Icon icon={APP_TYPE_ICONS[app.content.type]} />
@@ -262,6 +263,8 @@ export function AppsPage() {
                 </option>
               ))}
             </Select>
+          </div>
+          <div className="tx-filter-row__end">
             <IconButton
               icon={RefreshCw}
               label="Refresh"
@@ -270,8 +273,8 @@ export function AppsPage() {
               onClick={refresh}
               data-testid="apps-refresh"
             />
+            {canCreate && createButton('md')}
           </div>
-          {canCreate && <div className="tx-filter-row__end">{createButton('md')}</div>}
         </div>
 
         {ready && state.refreshError !== null && (

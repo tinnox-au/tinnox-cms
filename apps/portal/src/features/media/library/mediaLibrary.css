@@ -11,11 +11,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
+  /* 12 px more than the row's gap: on a wide window the status chips and the tag chips share a line and must read as two groups (24 px between them, 8 px inside). At a line end the margin does nothing. */
+  margin-inline-end: var(--s-3);
 }
 
 /*
  * Folder chips, then "New folder" and the chosen folder's menu, in one wrapping row. The
  * menu has a slot of fixed width at the end, so choosing a folder never reflows the chips.
+ * The 32 px chips sit in a 40 px line, so the first line centres on the view controls beside
+ * it and the row is as tall as every toolbar row.
  */
 .tx-media-library__folders {
   display: flex;
@@ -23,6 +27,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2);
+  padding-block: var(--s-1);
   min-inline-size: 0;
 }
 
@@ -115,7 +120,19 @@
   line-height: 18px;
 }
 
-/* In list view the column headers sort; the select shows only once the table drops Size. */
+/*
+ * 40 px, like the view toggle and refresh beside it. forms.css says the same for a compact
+ * select in .tx-filter-row and .tx-toolbar__end; this page's view group is neither.
+ */
+.tx-media-library__sort .tx-select--sm .tx-select__control {
+  block-size: var(--h-md);
+  border-radius: var(--r-md);
+}
+
+/*
+ * In list view the column headers sort; the select shows only once the table has dropped Size
+ * and Details.
+ */
 .tx-media-library__sort--list {
   display: none;
 }

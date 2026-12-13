@@ -21,6 +21,8 @@ import { useMediaQuery } from './useMediaQuery.ts';
 
 /** Under this width the sidebar is a drawer (design-system.md, section 4). */
 const DRAWER_QUERY = '(max-width: 899px)';
+/** Under this width the sidebar starts as the 72 px icon rail (design-system.md, section 4). */
+const RAIL_QUERY = '(max-width: 1199px)';
 
 /**
  * The signed-in application frame: skip link, sidebar, and beside it the routed page
@@ -37,7 +39,10 @@ export function AppShell() {
   const navigation = useNavigation();
   const drawerMode = useMediaQuery(DRAWER_QUERY);
 
-  const [collapsed, setCollapsed] = useState(false);
+  const railWidth = useMediaQuery(RAIL_QUERY);
+  // The width decides until the person uses the toggle; their choice then holds for the page session.
+  const [collapseChoice, setCollapseChoice] = useState<boolean | null>(null);
+  const collapsed = collapseChoice ?? railWidth;
   const [navOpen, setNavOpen] = useState(false);
   const [announcement, setAnnouncement] = useState('');
 
@@ -164,7 +169,7 @@ export function AppShell() {
                   onClose={closeNav}
                   collapsed={collapsed}
                   onToggleCollapsed={() => {
-                    setCollapsed((value) => !value);
+                    setCollapseChoice(!collapsed);
                   }}
                   onNavigate={handleNavigate}
                   permissions={permissions}

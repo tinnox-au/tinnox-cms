@@ -28,6 +28,7 @@
   color: var(--ink-2);
   font: 400 13px/18px var(--font-body);
   letter-spacing: 0;
+  text-wrap: pretty;
 }
 
 .tx-field__error {
@@ -81,6 +82,7 @@
 }
 
 .tx-form-section__description {
+  max-inline-size: 72ch;
   margin-block-start: var(--s-1);
   color: var(--ink-2);
   font-size: 13px;
@@ -92,7 +94,10 @@
   gap: var(--s-5);
 }
 
-/* Label-left rows from 900 px up (the editor page pattern); label-above below that. */
+/*
+ * Label-left rows from 900 px up (the editor page pattern); label-above below that. The
+ * control column is at most 560 px, so fields and hints keep a readable width in a wide card.
+ */
 @media (min-width: 900px) {
   .tx-form-section--rows {
     --tx-label-col: 200px;
@@ -100,7 +105,7 @@
   }
 
   .tx-form-section--rows .tx-field {
-    grid-template-columns: var(--tx-label-col) minmax(0, 1fr);
+    grid-template-columns: var(--tx-label-col) minmax(0, 560px);
     column-gap: var(--tx-label-gap);
     align-items: start;
   }
@@ -113,6 +118,19 @@
 
   .tx-form-section--rows .tx-field > :not(.tx-field__label) {
     grid-column: 2;
+  }
+
+  /*
+   * The label spans three rows (control, hint, error). With a row gap a field without a hint
+   * would keep two empty rows and their gaps under its control, so the rows have no gap and the
+   * parts under the control bring their own.
+   */
+  .tx-form-section--rows .tx-field {
+    row-gap: 0;
+  }
+
+  .tx-form-section--rows .tx-field > :not(.tx-field__label) ~ :not(.tx-field__label) {
+    margin-block-start: 6px;
   }
 
   /*
@@ -131,6 +149,7 @@
   }
 
   .tx-form-section--rows fieldset.tx-field > :not(legend) {
+    max-inline-size: 560px;
     margin-inline-start: calc(var(--tx-label-col) + var(--tx-label-gap));
   }
 
@@ -149,6 +168,19 @@
 
   .tx-form-section--rows .tx-field-group__controls .tx-field > :not(.tx-field__label) {
     grid-column: 1;
+  }
+
+  /* Fields inside a group keep their label above, with the kit's gap. */
+  .tx-form-section--rows .tx-field-group__controls .tx-field {
+    row-gap: 6px;
+  }
+
+  .tx-form-section--rows
+    .tx-field-group__controls
+    .tx-field
+    > :not(.tx-field__label)
+    ~ :not(.tx-field__label) {
+    margin-block-start: 0;
   }
 
   /* A checkbox or switch on its own row lines up with the controls, not with the labels. */
@@ -382,6 +414,15 @@
 
 .tx-select--sm .tx-select__chevron {
   inset-inline-end: 9px;
+}
+
+/*
+ * In a list's filter row, and at the end of its toolbar row, the compact select takes the
+ * height and radius of the 40 px controls beside it (search, view toggle, refresh).
+ */
+:is(.tx-filter-row, .tx-toolbar__end) .tx-select--sm .tx-select__control {
+  block-size: var(--h-md);
+  border-radius: var(--r-md);
 }
 
 /* ---------- SearchField ---------- */

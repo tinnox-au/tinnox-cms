@@ -5,7 +5,7 @@ import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { FOLDERS_EMPTY } from '../../lib/guidance.ts';
 import { folderCountLabel, folderItemsLabel, folderPath } from '../../lib/settingsView.ts';
-import { ArrowRight, Folder } from '../../ui/icons.ts';
+import { ChevronRight, Folder } from '../../ui/icons.ts';
 import {
   ButtonLink,
   Card,
@@ -108,7 +108,7 @@ export function FoldersOverview() {
               variant="ghost"
               size="sm"
               to="/media"
-              trailingIcon={ArrowRight}
+              trailingIcon={ChevronRight}
               data-testid="settings-folders-library"
             >
               Open media library

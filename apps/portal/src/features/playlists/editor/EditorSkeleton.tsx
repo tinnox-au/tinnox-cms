@@ -30,16 +30,16 @@ export function EditorSkeleton() {
             <Skeleton variant="block" height="48px" />
           </Card>
         </div>
+        <Card className="tx-stack">
+          <Skeleton width="160px" height="24px" />
+          <Skeleton variant="pill" width="280px" height="40px" />
+          <div className="tx-playlist-editor__library-grid">
+            {CARDS.map((card) => (
+              <Skeleton key={card} variant="block" height="150px" />
+            ))}
+          </div>
+        </Card>
       </div>
-      <Card className="tx-stack">
-        <Skeleton width="160px" height="24px" />
-        <Skeleton variant="pill" width="280px" height="40px" />
-        <div className="tx-playlist-editor__library-grid">
-          {CARDS.map((card) => (
-            <Skeleton key={card} variant="block" height="150px" />
-          ))}
-        </div>
-      </Card>
     </SkeletonGroup>
   );
 }

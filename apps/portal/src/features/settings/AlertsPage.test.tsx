@@ -1,6 +1,6 @@
 import type { AlertRecipientDto } from '@tinnox/contracts';
 import type { ReactNode } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { Link, MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ApiRequestError } from '../../api/client.ts';
@@ -18,9 +18,20 @@ vi.mock('../../api/index.ts', () => ({
 }));
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
-  Page: ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
+  Page: ({
+    title,
+    back,
+    children,
+  }: {
+    readonly title: string;
+    readonly back?: { readonly to: string; readonly label: string };
+    readonly children: ReactNode;
+  }) => (
     <main>
-      <h1>{title}</h1>
+      <header>
+        {back && <Link to={back.to}>{back.label}</Link>}
+        <h1>{title}</h1>
+      </header>
       {children}
     </main>
   ),
@@ -65,6 +76,13 @@ afterEach(() => {
 });
 
 describe('AlertsPage', () => {
+  it('links back to Settings in the header, with no breadcrumb', async () => {
+    const screen = await renderPage([CONFIRMED]);
+    const back = screen.getByRole('link', { name: 'Settings' });
+    await expect.element(back).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('navigation', { name: 'Breadcrumb' }).elements()).toHaveLength(0);
+  });
+
   it('lists each address with its status', async () => {
     const screen = await renderPage([CONFIRMED, EXPIRED]);
     const confirmed = screen.getByTestId(`settings-alerts-row-${CONFIRMED.id}`);

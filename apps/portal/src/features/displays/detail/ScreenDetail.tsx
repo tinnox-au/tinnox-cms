@@ -187,7 +187,7 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
         {refreshError !== null && (
           <ErrorNotice error={refreshError} title="The screen could not be refreshed" />
         )}
-        <div className="tx-editor tx-screen-detail" data-testid="screen-detail">
+        <div className="tx-editor tx-editor--even tx-screen-detail" data-testid="screen-detail">
           <div className="tx-screen-detail__aside">
             <SummaryCard
               display={display}
@@ -214,8 +214,8 @@ export function ScreenDetail({ data, refreshError, back, onReload, onChanged }: 
               onDismissRevoke={dismissRevoke}
             />
           </div>
-          <div className="tx-screen-detail__column">
-            <DetailsCard display={display} site={site} form={drafts.details} />
+          <DetailsCard display={display} site={site} form={drafts.details} />
+          <div className="tx-editor__full">
             <ContentCard
               display={display}
               assigned={assigned.state}

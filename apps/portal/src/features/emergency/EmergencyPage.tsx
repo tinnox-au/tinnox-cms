@@ -10,7 +10,6 @@ import { useCan } from '../../session/AuthenticatedSession.tsx';
 import { Page } from '../../shell/Page.tsx';
 import { Megaphone, RefreshCw } from '../../ui/icons.ts';
 import {
-  BackLink,
   Button,
   ButtonLink,
   Card,
@@ -46,12 +45,7 @@ export function EmergencyPage() {
 
   let body;
   if (selected !== null) {
-    body = (
-      <>
-        <BackLink to="/emergency">All emergency messages</BackLink>
-        <MessageDetail key={selected} id={selected} onChanged={reload} />
-      </>
-    );
+    body = <MessageDetail key={selected} id={selected} onChanged={reload} />;
   } else if (list === null && error !== null) {
     body = (
       <ErrorNotice
@@ -92,6 +86,7 @@ export function EmergencyPage() {
   return (
     <Page
       title="Emergency messages"
+      back={selected !== null ? { to: '/emergency', label: 'All emergency messages' } : undefined}
       actions={
         <>
           <IconButton icon={RefreshCw} label="Refresh" onClick={reload} />
@@ -100,11 +95,11 @@ export function EmergencyPage() {
       }
     >
       <div className="tx-stack" data-testid="emergency-page">
-        <p className="tx-muted">
+        <p className="tx-page-intro">
           What each screen shows is what its player reported: the player software’s word, not proof
           that a panel is lit or that anyone read it.
         </p>
-        {body}
+        <div className="tx-stack tx-stack--loose">{body}</div>
       </div>
     </Page>
   );
@@ -134,16 +129,23 @@ function MessageDetail({ id, onChanged }: { readonly id: string; readonly onChan
   }
   if (state.status === 'loading') {
     return (
-      <Card>
-        <Skeleton height="120px" />
-        <ScreenStatusTable rows={[]} loading caption="Screens" />
+      <Card className="tx-emergency-detail">
+        <div className="tx-stack">
+          <Skeleton height="120px" />
+          <ScreenStatusTable rows={[]} loading caption="Screens" />
+        </div>
       </Card>
     );
   }
   const { message, screens } = state.data;
   const active = message.status === 'active';
   return (
-    <Card as="section" aria-labelledby={titleId} data-testid={`emergency-detail-${message.id}`}>
+    <Card
+      as="section"
+      className="tx-emergency-detail"
+      aria-labelledby={titleId}
+      data-testid={`emergency-detail-${message.id}`}
+    >
       <div className="tx-stack">
         <div className="tx-emergency-detail__head">
           <h2
@@ -259,12 +261,19 @@ function RecentMessages({ messages }: { readonly messages: readonly EmergencySum
     },
   ];
   return (
-    <section className="tx-stack" aria-labelledby="emergency-recent-title">
-      <h2 id="emergency-recent-title" tabIndex={-1} className="tx-emergency-section-title">
-        Recent messages
-      </h2>
+    <Card
+      as="section"
+      flush
+      className="tx-emergency-recent"
+      aria-labelledby="emergency-recent-title"
+    >
+      <div className="tx-card__head">
+        <h2 id="emergency-recent-title" tabIndex={-1} className="tx-emergency-section-title">
+          Recent messages
+        </h2>
+      </div>
       {messages.length === 0 ? (
-        <p className="tx-muted">No message has ended yet.</p>
+        <p className="tx-muted tx-card__note">No message has ended yet.</p>
       ) : (
         <DataTable
           caption="Recent emergency messages"
@@ -285,6 +294,6 @@ function RecentMessages({ messages }: { readonly messages: readonly EmergencySum
           density="compact"
         />
       )}
-    </section>
+    </Card>
   );
 }

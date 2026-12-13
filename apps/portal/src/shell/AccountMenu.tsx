@@ -7,15 +7,6 @@ import { LogOut } from '../ui/icons.ts';
 import { ACCOUNT_NAV } from './nav.ts';
 import { useShell } from './ShellContext.ts';
 
-export interface AccountMenuProps {
-  /**
-   * Adds the organisation name to the menu's heading. For page frames whose header has no
-   * organisation label (`EditorPage`); `Page` shows the label itself and leaves this off, so
-   * the name is written once.
-   */
-  readonly showOrganisation?: boolean;
-}
-
 /**
  * The round initials button in the page header and its menu: who is signed in, then Settings, Users
  * (only with `member.read`), Audit log and Sign out.
@@ -23,7 +14,7 @@ export interface AccountMenuProps {
  * Signing out is started here and runs in `AppShell`, which outlives the menu: the button
  * shows that it is working, and a failure is reported by the page frame as an alert.
  */
-export function AccountMenu({ showOrganisation = false }: AccountMenuProps) {
+export function AccountMenu() {
   const session = useSession();
   const { signOut } = useShell();
   const role = ROLE_LABELS[session.user.role];
@@ -34,8 +25,9 @@ export function AccountMenu({ showOrganisation = false }: AccountMenuProps) {
     displayName: session.user.displayName,
   });
   const permissions = session.user.permissions;
-  // The role under the name; the organisation where asked.
-  const meta = [role, ...(showOrganisation ? [session.organization.name] : [])].join(' · ');
+  // The role and the organisation under the name. The page header hides its organisation capsule between
+  // 760 and 1439 px, so the menu heading carries the name at every width.
+  const meta = `${role} · ${session.organization.name}`;
 
   return (
     <Menu
