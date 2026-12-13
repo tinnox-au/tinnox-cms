@@ -179,6 +179,13 @@ Resources:
   # (infra/aws/README.md section 6). The console's branding editor is only for trying
   # things: what it saves is not in this template, the next update of this resource
   # sends the template's style over it, and a new stack would not have it.
+  #
+  # A dark-mode colour equal to its light-mode one is dropped from the stylesheet
+  # Cognito builds, and Cognito's own dark default shows in its place: on 13 December
+  # 2026 the dark page's button text came out #0f141a on the blue (3.9:1) and a ticked
+  # box #42b4ff. So each dark colour that would equal its light one is a step off it
+  # (fefefe for white, 0071e4 for 0071e3, 0068d7 for 0068d6), which no one can see;
+  # the unit test refuses a pair that is equal.
   ApiClientBranding:
     Type: AWS::Cognito::ManagedLoginBranding
     DependsOn: UserPoolDomain
@@ -297,8 +304,8 @@ Resources:
                 backgroundColor: '1c1c1eff'
                 borderColor: '8e8e93ff'
               selected:
-                backgroundColor: '0071e3ff'
-                foregroundColor: 'ffffffff'
+                backgroundColor: '0071e4ff'
+                foregroundColor: 'fefefeff'
             lightMode:
               defaults:
                 backgroundColor: 'ffffffff'
@@ -443,17 +450,17 @@ Resources:
           primaryButton:
             darkMode:
               active:
-                backgroundColor: '0068d6ff'
-                textColor: 'ffffffff'
+                backgroundColor: '0068d7ff'
+                textColor: 'fefefeff'
               defaults:
-                backgroundColor: '0071e3ff'
-                textColor: 'ffffffff'
+                backgroundColor: '0071e4ff'
+                textColor: 'fefefeff'
               disabled:
                 backgroundColor: '3a3a3cff'
                 borderColor: '3a3a3cff'
               hover:
-                backgroundColor: '0068d6ff'
-                textColor: 'ffffffff'
+                backgroundColor: '0068d7ff'
+                textColor: 'fefefeff'
             lightMode:
               active:
                 backgroundColor: '0068d6ff'
@@ -498,11 +505,11 @@ Resources:
         - Category: FORM_LOGO
           ColorMode: LIGHT
           Extension: SVG
-          Bytes: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgLTEuMiA0NDguNSA3NC40IiBmaWxsPSIjMWQxZDFmIj48dGl0bGU+VElOTk9YPC90aXRsZT48cGF0aCBkPSJNMCAwaDU2Ljh2MTMuNWgtMjAuODV2NTguNWgtMTUuMXYtNTguNWgtMjAuODV6IE03OS40IDBoMTUuMXY3MmgtMTUuMXogTTEyMC43NSA3MkwxMjAuNzUgMEwxMzcuNzUgMEwxNjcuNTUgNDguNzZMMTY3LjU1IDBMMTgxLjc1IDBMMTgxLjc1IDcyTDE2NC43NSA3MkwxMzQuOTUgMjMuMjRMMTM0Ljk1IDcyeiBNMjA2LjEgNzJMMjA2LjEgMEwyMjMuMSAwTDI1Mi45IDQ4Ljc2TDI1Mi45IDBMMjY3LjEgMEwyNjcuMSA3MkwyNTAuMSA3MkwyMjAuMyAyMy4yNEwyMjAuMyA3MnogTTMyNy44NSAtMS4yQzM0OC4yIC0xLjIgMzYyLjYgMTQuMjIgMzYyLjYgMzZDMzYyLjYgNTcuNzggMzQ4LjIgNzMuMiAzMjcuODUgNzMuMkMzMDcuNSA3My4yIDI5My4xIDU3Ljc4IDI5My4xIDM2QzI5My4xIDE0LjIyIDMwNy41IC0xLjIgMzI3Ljg1IC0xLjJ6TTMyNy44NSAxMi4zQzMxNi41MiAxMi4zIDMwOC41IDIyLjEyIDMwOC41IDM2QzMwOC41IDQ5Ljg4IDMxNi41MiA1OS43IDMyNy44NSA1OS43QzMzOS4xOCA1OS43IDM0Ny4yIDQ5Ljg4IDM0Ny4yIDM2QzM0Ny4yIDIyLjEyIDMzOS4xOCAxMi4zIDMyNy44NSAxMi4zeiBNMzgyLjc1IDBMNDAxLjA1IDBMNDE1LjYyIDIyLjEyTDQzMC4yIDBMNDQ4LjUgMEw0MjQuNzcgMzZMNDQ4LjUgNzJMNDMwLjIgNzJMNDE1LjYyIDQ5Ljg4TDQwMS4wNSA3MkwzODIuNzUgNzJMNDA2LjQ4IDM2eiIvPjwvc3ZnPgo=
+          Bytes: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgLTIyIDQ0OC41IDExNiIgZmlsbD0iIzFkMWQxZiI+PHRpdGxlPlRJTk5PWDwvdGl0bGU+PHBhdGggZD0iTTAgMGg1Ni44djEzLjVoLTIwLjg1djU4LjVoLTE1LjF2LTU4LjVoLTIwLjg1eiBNNzkuNCAwaDE1LjF2NzJoLTE1LjF6IE0xMjAuNzUgNzJMMTIwLjc1IDBMMTM3Ljc1IDBMMTY3LjU1IDQ4Ljc2TDE2Ny41NSAwTDE4MS43NSAwTDE4MS43NSA3MkwxNjQuNzUgNzJMMTM0Ljk1IDIzLjI0TDEzNC45NSA3MnogTTIwNi4xIDcyTDIwNi4xIDBMMjIzLjEgMEwyNTIuOSA0OC43NkwyNTIuOSAwTDI2Ny4xIDBMMjY3LjEgNzJMMjUwLjEgNzJMMjIwLjMgMjMuMjRMMjIwLjMgNzJ6IE0zMjcuODUgLTEuMkMzNDguMiAtMS4yIDM2Mi42IDE0LjIyIDM2Mi42IDM2QzM2Mi42IDU3Ljc4IDM0OC4yIDczLjIgMzI3Ljg1IDczLjJDMzA3LjUgNzMuMiAyOTMuMSA1Ny43OCAyOTMuMSAzNkMyOTMuMSAxNC4yMiAzMDcuNSAtMS4yIDMyNy44NSAtMS4yek0zMjcuODUgMTIuM0MzMTYuNTIgMTIuMyAzMDguNSAyMi4xMiAzMDguNSAzNkMzMDguNSA0OS44OCAzMTYuNTIgNTkuNyAzMjcuODUgNTkuN0MzMzkuMTggNTkuNyAzNDcuMiA0OS44OCAzNDcuMiAzNkMzNDcuMiAyMi4xMiAzMzkuMTggMTIuMyAzMjcuODUgMTIuM3ogTTM4Mi43NSAwTDQwMS4wNSAwTDQxNS42MiAyMi4xMkw0MzAuMiAwTDQ0OC41IDBMNDI0Ljc3IDM2TDQ0OC41IDcyTDQzMC4yIDcyTDQxNS42MiA0OS44OEw0MDEuMDUgNzJMMzgyLjc1IDcyTDQwNi40OCAzNnoiLz48L3N2Zz4K
         - Category: FORM_LOGO
           ColorMode: DARK
           Extension: SVG
-          Bytes: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgLTEuMiA0NDguNSA3NC40IiBmaWxsPSIjZjVmNWY3Ij48dGl0bGU+VElOTk9YPC90aXRsZT48cGF0aCBkPSJNMCAwaDU2Ljh2MTMuNWgtMjAuODV2NTguNWgtMTUuMXYtNTguNWgtMjAuODV6IE03OS40IDBoMTUuMXY3MmgtMTUuMXogTTEyMC43NSA3MkwxMjAuNzUgMEwxMzcuNzUgMEwxNjcuNTUgNDguNzZMMTY3LjU1IDBMMTgxLjc1IDBMMTgxLjc1IDcyTDE2NC43NSA3MkwxMzQuOTUgMjMuMjRMMTM0Ljk1IDcyeiBNMjA2LjEgNzJMMjA2LjEgMEwyMjMuMSAwTDI1Mi45IDQ4Ljc2TDI1Mi45IDBMMjY3LjEgMEwyNjcuMSA3MkwyNTAuMSA3MkwyMjAuMyAyMy4yNEwyMjAuMyA3MnogTTMyNy44NSAtMS4yQzM0OC4yIC0xLjIgMzYyLjYgMTQuMjIgMzYyLjYgMzZDMzYyLjYgNTcuNzggMzQ4LjIgNzMuMiAzMjcuODUgNzMuMkMzMDcuNSA3My4yIDI5My4xIDU3Ljc4IDI5My4xIDM2QzI5My4xIDE0LjIyIDMwNy41IC0xLjIgMzI3Ljg1IC0xLjJ6TTMyNy44NSAxMi4zQzMxNi41MiAxMi4zIDMwOC41IDIyLjEyIDMwOC41IDM2QzMwOC41IDQ5Ljg4IDMxNi41MiA1OS43IDMyNy44NSA1OS43QzMzOS4xOCA1OS43IDM0Ny4yIDQ5Ljg4IDM0Ny4yIDM2QzM0Ny4yIDIyLjEyIDMzOS4xOCAxMi4zIDMyNy44NSAxMi4zeiBNMzgyLjc1IDBMNDAxLjA1IDBMNDE1LjYyIDIyLjEyTDQzMC4yIDBMNDQ4LjUgMEw0MjQuNzcgMzZMNDQ4LjUgNzJMNDMwLjIgNzJMNDE1LjYyIDQ5Ljg4TDQwMS4wNSA3MkwzODIuNzUgNzJMNDA2LjQ4IDM2eiIvPjwvc3ZnPgo=
+          Bytes: PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgLTIyIDQ0OC41IDExNiIgZmlsbD0iI2Y1ZjVmNyI+PHRpdGxlPlRJTk5PWDwvdGl0bGU+PHBhdGggZD0iTTAgMGg1Ni44djEzLjVoLTIwLjg1djU4LjVoLTE1LjF2LTU4LjVoLTIwLjg1eiBNNzkuNCAwaDE1LjF2NzJoLTE1LjF6IE0xMjAuNzUgNzJMMTIwLjc1IDBMMTM3Ljc1IDBMMTY3LjU1IDQ4Ljc2TDE2Ny41NSAwTDE4MS43NSAwTDE4MS43NSA3MkwxNjQuNzUgNzJMMTM0Ljk1IDIzLjI0TDEzNC45NSA3MnogTTIwNi4xIDcyTDIwNi4xIDBMMjIzLjEgMEwyNTIuOSA0OC43NkwyNTIuOSAwTDI2Ny4xIDBMMjY3LjEgNzJMMjUwLjEgNzJMMjIwLjMgMjMuMjRMMjIwLjMgNzJ6IE0zMjcuODUgLTEuMkMzNDguMiAtMS4yIDM2Mi42IDE0LjIyIDM2Mi42IDM2QzM2Mi42IDU3Ljc4IDM0OC4yIDczLjIgMzI3Ljg1IDczLjJDMzA3LjUgNzMuMiAyOTMuMSA1Ny43OCAyOTMuMSAzNkMyOTMuMSAxNC4yMiAzMDcuNSAtMS4yIDMyNy44NSAtMS4yek0zMjcuODUgMTIuM0MzMTYuNTIgMTIuMyAzMDguNSAyMi4xMiAzMDguNSAzNkMzMDguNSA0OS44OCAzMTYuNTIgNTkuNyAzMjcuODUgNTkuN0MzMzkuMTggNTkuNyAzNDcuMiA0OS44OCAzNDcuMiAzNkMzNDcuMiAyMi4xMiAzMzkuMTggMTIuMyAzMjcuODUgMTIuM3ogTTM4Mi43NSAwTDQwMS4wNSAwTDQxNS42MiAyMi4xMkw0MzAuMiAwTDQ0OC41IDBMNDI0Ljc3IDM2TDQ0OC41IDcyTDQzMC4yIDcyTDQxNS42MiA0OS44OEw0MDEuMDUgNzJMMzgyLjc1IDcyTDQwNi40OCAzNnoiLz48L3N2Zz4K
         - Category: FAVICON_SVG
           ColorMode: DYNAMIC
           Extension: SVG

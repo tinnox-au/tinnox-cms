@@ -156,11 +156,64 @@ describe('the managed login style in infra/aws/identity.yml', () => {
     },
   );
 
+  // A logo outside these proportions is refused when the stack is updated ("Assets of
+  // SubType LOGO must have a width:height ratio between 1:1 and 4:1"), as the first
+  // wordmark, at 6:1, was on 13 December 2026. Cognito measures an SVG by its viewBox.
+  it('draws every logo between 1:1 and 4:1, width to height', () => {
+    const text = (value: Yaml | undefined): string => (typeof value === 'string' ? value : '');
+    const logos = listOf(properties['Assets'])
+      .map(mapOf)
+      .filter((asset) => text(asset['Category']).endsWith('_LOGO'));
+    expect(logos.length).toBeGreaterThan(0);
+    for (const asset of logos) {
+      const label = `${text(asset['Category'])} ${text(asset['ColorMode'])}`;
+      const svg = Buffer.from(text(asset['Bytes']), 'base64').toString('utf8');
+      const viewBox = /<svg\b[^>]*\bviewBox="([^"]+)"/.exec(svg)?.[1];
+      expect(viewBox, label).toBeDefined();
+      const [, , width = 0, height = 0] = (viewBox ?? '')
+        .trim()
+        .split(/[\s,]+/)
+        .map(Number);
+      expect(width / height, label).toBeGreaterThanOrEqual(1);
+      expect(width / height, label).toBeLessThanOrEqual(4);
+    }
+  });
+
   it('writes every colour as AWS’s examples do: RRGGBBAA, lower-case hexadecimal, no #', () => {
     const colours = [...pairs(properties['Settings'] ?? null)].filter(([key]) =>
       /colou?r$/i.test(key),
     );
     expect(colours.length).toBeGreaterThan(100);
     for (const [key, value] of colours) expect(value, key).toMatch(/^[0-9a-f]{8}$/);
+  });
+
+  // Cognito leaves a dark-mode value equal to its light-mode one out of the stylesheet it
+  // builds, and its own dark default shows instead (the template's comment above
+  // ApiClientBranding says what that did on 13 December 2026).
+  it('gives no dark-mode value the same value as its light-mode one', () => {
+    const leaves = (node: Yaml, path: string, into: Map<string, Yaml>): Map<string, Yaml> => {
+      if (isMap(node)) {
+        for (const [key, value] of Object.entries(node)) leaves(value, `${path}.${key}`, into);
+      } else into.set(path, node);
+      return into;
+    };
+    let compared = 0;
+    const visit = (node: Yaml, path: string): void => {
+      if (Array.isArray(node)) node.forEach((item, index) => visit(item, `${path}[${index}]`));
+      if (!isMap(node)) return;
+      const light = node['lightMode'];
+      const dark = node['darkMode'];
+      if (light !== undefined && dark !== undefined) {
+        const darkLeaves = leaves(dark, '', new Map());
+        for (const [key, value] of leaves(light, '', new Map())) {
+          if (!darkLeaves.has(key)) continue;
+          compared += 1;
+          expect(darkLeaves.get(key), `${path}.darkMode${key}`).not.toEqual(value);
+        }
+      }
+      for (const [key, value] of Object.entries(node)) visit(value, `${path}.${key}`);
+    };
+    visit(properties['Settings'] ?? null, 'Settings');
+    expect(compared).toBeGreaterThan(50);
   });
 });

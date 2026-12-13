@@ -115,7 +115,7 @@ describe('app rows', () => {
     expect(rows).toEqual([{ touched: true }]);
   });
 
-  it('grants the runtime role select, insert, delete and an update of name, description and settings only', async () => {
+  it('grants the runtime role select, insert, delete and an update of name, description, settings and the fallback image (0024) only', async () => {
     const table = await migrator.query<{ privilege_type: string }>(
       `SELECT privilege_type FROM information_schema.table_privileges
        WHERE table_schema = 'public' AND table_name = 'app' AND grantee = 'tinnox_app'
@@ -128,7 +128,12 @@ describe('app rows', () => {
          AND grantee = 'tinnox_app' AND privilege_type = 'UPDATE'
        ORDER BY 1`,
     );
-    expect(columns.rows.map((r) => r.column_name)).toEqual(['description', 'name', 'settings']);
+    expect(columns.rows.map((r) => r.column_name)).toEqual([
+      'description',
+      'fallback_media_id',
+      'name',
+      'settings',
+    ]);
     expect(
       await asA(
         "UPDATE app SET name = 'Clock', description = 'Lobby', settings = $2 WHERE id = $1",
@@ -142,6 +147,7 @@ describe('app rows', () => {
       'UPDATE app SET id = gen_random_uuid() WHERE id = $1',
       'UPDATE app SET created_at = now() WHERE id = $1',
       'UPDATE app SET updated_at = now() WHERE id = $1',
+      'UPDATE app SET fallback_media_is_page = false WHERE id = $1',
     ]) {
       expect(await asA(sql, [a.appId]), sql).toBe(PG.insufficientPrivilege);
     }
