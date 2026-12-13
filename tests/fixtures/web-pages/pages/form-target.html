@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>form-target</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 5vh 6vw;
+        font: 3vh/1.4 sans-serif;
+        background: #3a1010;
+        color: #fff;
+      }
+      h1 {
+        font-size: 6vh;
+        margin: 0 0 2vh;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>page: form-target</h1>
+    <p>
+      A window or form submission from the hostile page reached here. If you see this on a signage
+      screen, a popup or new target got through.
+    </p>
+    <script>
+      const body = {
+        page: 'form-target',
+        reached: true,
+        search: location.search,
+        hasOpener: Boolean(window.opener),
+        inFrame: window !== window.top,
+        windowName: window.name,
+      };
+      fetch('/report', { method: 'POST', mode: 'no-cors', body: JSON.stringify(body) })
+        .catch(() => {})
+        .finally(() => setTimeout(() => window.close(), 1500));
+    </script>
+  </body>
+</html>

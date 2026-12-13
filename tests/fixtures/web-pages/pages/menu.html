@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>menu</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      body {
+        margin: 0;
+        padding: 4vh 6vw;
+        background: #1d2a24;
+        color: #f4efe2;
+        font:
+          3.2vh/1.4 Georgia,
+          serif;
+      }
+      h1 {
+        margin: 0;
+        font-size: 8vh;
+        letter-spacing: 0.05em;
+      }
+      .name {
+        font: bold 2.4vh sans-serif;
+        color: #9fd3b0;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+        margin: 4vh 0;
+        columns: 2;
+        column-gap: 6vw;
+      }
+      li {
+        display: flex;
+        justify-content: space-between;
+        border-bottom: 1px dotted #6c8576;
+        padding: 1vh 0;
+        break-inside: avoid;
+      }
+      .result {
+        margin-top: 4vh;
+        padding: 2vh 3vh;
+        background: #2f7d4f;
+        color: #fff;
+        font: bold 3vh sans-serif;
+        display: inline-block;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="name">page: menu</div>
+    <h1>Today's menu</h1>
+    <ul>
+      <li><span>Tomato soup</span><span>5.50</span></li>
+      <li><span>Garden salad</span><span>7.00</span></li>
+      <li><span>Mushroom risotto</span><span>12.50</span></li>
+      <li><span>Grilled halloumi</span><span>11.00</span></li>
+      <li><span>Lentil curry</span><span>10.50</span></li>
+      <li><span>Margherita pizza</span><span>12.00</span></li>
+      <li><span>Apple crumble</span><span>6.50</span></li>
+      <li><span>Lemon tart</span><span>6.00</span></li>
+      <li><span>Filter coffee</span><span>3.00</span></li>
+      <li><span>Mint tea</span><span>3.00</span></li>
+    </ul>
+    <div class="result">RESULT: static page rendered (no script, no external files)</div>
+  </body>
+</html>

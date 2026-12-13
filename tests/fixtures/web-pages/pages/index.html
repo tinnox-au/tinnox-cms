@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>index</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 4vh 5vw;
+        font: 2.6vh/1.4 sans-serif;
+        background: #f4f4f4;
+        color: #111;
+      }
+      h1 {
+        font-size: 5vh;
+        margin: 0 0 1vh;
+      }
+      table {
+        border-collapse: collapse;
+      }
+      td {
+        border-bottom: 1px solid #ccc;
+        padding: 0.8vh 1.5vw;
+        vertical-align: top;
+      }
+      a {
+        color: #0a4a9a;
+        font-weight: bold;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>page: index</h1>
+    <p>
+      Fixtures for CMS-18, web pages on screens. All content is synthetic and every page works with
+      no network beyond this server. <a href="/frame-host">Open the frame harness</a>.
+    </p>
+    <table>
+      <tr>
+        <td><a href="/menu">menu</a></td>
+        <td>Static page with no script: the baseline that should always work.</td>
+      </tr>
+      <tr>
+        <td><a href="/dashboard">dashboard</a></td>
+        <td>
+          Module script, web font and fetch from its own origin, clock and canvas chart; shows which
+          of the three worked.
+        </td>
+      </tr>
+      <tr>
+        <td><a href="/storage">storage</a></td>
+        <td>
+          Cookies, localStorage, sessionStorage and IndexedDB, a visit counter and a cookie banner.
+        </td>
+      </tr>
+      <tr>
+        <td><a href="/responsive">responsive</a></td>
+        <td>
+          Viewport size, pixel ratio and breakpoint layout, with a ruler, to judge page-width
+          scaling.
+        </td>
+      </tr>
+      <tr>
+        <td><a href="/refuse-xfo">refuse-xfo</a></td>
+        <td>Sends X-Frame-Options: DENY; must not render inside a frame.</td>
+      </tr>
+      <tr>
+        <td><a href="/refuse-csp">refuse-csp</a></td>
+        <td>Sends frame-ancestors 'none'; must not render inside a frame.</td>
+      </tr>
+      <tr>
+        <td><a href="/login-wall">login-wall</a></td>
+        <td>Redirects (302) to /login, a fake sign-in form that submits nowhere.</td>
+      </tr>
+      <tr>
+        <td><a href="/slow?ms=20000">slow?ms=N</a></td>
+        <td>Answers after N ms (default 20000): load timeouts and spinners.</td>
+      </tr>
+      <tr>
+        <td><a href="/hang">hang</a></td>
+        <td>Accepts the request and never answers: load timeouts.</td>
+      </tr>
+      <tr>
+        <td><a href="/error-404">error-404</a>, <a href="/error-500">error-500</a></td>
+        <td>Pages sent with a 404 and a 500 status.</td>
+      </tr>
+      <tr>
+        <td><a href="/heavy?mb=300&amp;cpu=1">heavy?mb=N&amp;cpu=1</a></td>
+        <td>
+          Allocates N MB step by step and optionally spins the CPU: memory limits and watchdogs.
+        </td>
+      </tr>
+      <tr>
+        <td><a href="/sound">sound</a></td>
+        <td>Tries to autoplay a generated tone with WebAudio and an audio element.</td>
+      </tr>
+      <tr>
+        <td><a href="/tall">tall</a></td>
+        <td>A 40,000 px page with a position readout: scrolling and clipping.</td>
+      </tr>
+      <tr>
+        <td><a href="/hostile">hostile</a></td>
+        <td>
+          Tries popups, dialogs, downloads, fullscreen, devices, top access, loopback and
+          private-address probes, service worker and storage; reports each result.
+        </td>
+      </tr>
+      <tr>
+        <td><a href="/api/data">/api/data</a>, <a href="/api/data-cors">/api/data-cors</a></td>
+        <td>Small changing JSON without and with CORS headers.</td>
+      </tr>
+      <tr>
+        <td><a href="/form-target">form-target</a></td>
+        <td>Landing page for the hostile page's popup and form tests (not a test itself).</td>
+      </tr>
+    </table>
+  </body>
+</html>

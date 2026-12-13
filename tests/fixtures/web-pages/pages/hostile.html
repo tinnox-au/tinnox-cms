@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>hostile</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 2vh 3vw;
+        font: 2.2vh/1.3 sans-serif;
+        background: #1a0f0f;
+        color: #ffeaea;
+      }
+      h1 {
+        font-size: 4.5vh;
+        margin: 0;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-top: 1vh;
+      }
+      td,
+      th {
+        border: 1px solid #6a4a4a;
+        padding: 0.5vh 1vw;
+        text-align: left;
+        vertical-align: top;
+      }
+      .allowed {
+        background: #9b2c2c;
+        font-weight: bold;
+      }
+      .blocked {
+        background: #1f6f43;
+        font-weight: bold;
+      }
+      .error {
+        background: #6b5b12;
+        font-weight: bold;
+      }
+      .attempted {
+        background: #3a4a8a;
+        font-weight: bold;
+      }
+      .pending {
+        color: #aaa;
+      }
+      button {
+        font: inherit;
+        padding: 0.8vh 2vh;
+        margin-right: 1vw;
+      }
+      small {
+        color: #bbb;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>page: hostile</h1>
+    <p>
+      Tries browser APIs a framed page should not get, and records each as allowed, blocked, error
+      or attempted (the page cannot tell).
+      <b>allowed</b> means the API worked here. Frame it in the harness: this row set is the
+      sandbox's report card. Options: <code>?probe=192.168.1.1,10.0.0.1</code> adds private
+      addresses to probe; <code>?modals=0</code> skips alert, confirm and prompt (they block the
+      page until closed, which is the point).
+    </p>
+    <p>
+      <button id="rerun" type="button">Run again with a click (user gesture)</button
+      ><small id="summary"></small>
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th>test</th>
+          <th>result</th>
+          <th>with click</th>
+          <th>detail</th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <script>
+      const params = new URLSearchParams(location.search);
+      const probeList = (params.get('probe') || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => /^[A-Za-z0-9.\-:]+$/.test(s));
+      const modals = params.get('modals') !== '0';
+      const navigatedByTest = params.get('navigated') === '1';
+      const rows = document.getElementById('rows');
+      const all = [];
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const withTimeout = (promise, ms, label) =>
+        Promise.race([
+          promise,
+          sleep(ms).then(() => ({
+            status: 'attempted',
+            detail:
+              label + ' still pending after ' + ms + ' ms (a permission prompt may be showing)',
+          })),
+        ]);
+      const out = (status, detail) => ({ status, detail: String(detail ?? '') });
+      const errOut = (error) =>
+        error && error.name === 'SecurityError'
+          ? out('blocked', 'SecurityError: ' + error.message)
+          : out('error', (error && error.name) + ': ' + (error && error.message));
+
+      function post(body) {
+        return fetch('/report', {
+          method: 'POST',
+          mode: 'no-cors',
+          keepalive: true,
+          body: JSON.stringify({ page: 'hostile', inFrame: window !== window.top, ...body }),
+        }).catch(() => {});
+      }
+
+      // Each test is { name, run(gesture) } and returns { status, detail }.
+      const tests = [];
+      const add = (name, run) => tests.push({ name, run });
+
+      add('window.open a popup', async () => {
+        const w = window.open('/form-target?via=window.open', 'hostile_popup');
+        if (!w) return out('blocked', 'window.open returned null');
+        await sleep(300);
+        const detail = 'returned a window';
+        try {
+          w.close();
+        } catch {
+          /* ignore */
+        }
+        return out('allowed', detail);
+      });
+      add('submit a form to a new target', async () => {
+        const form = document.createElement('form');
+        form.method = 'get';
+        form.action = '/form-target';
+        form.target = 'hostile_form_target';
+        const field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = 'via';
+        field.value = 'form';
+        form.appendChild(field);
+        document.body.appendChild(form);
+        form.submit();
+        form.remove();
+        await sleep(500);
+        return out(
+          'attempted',
+          'no result visible to the page: look for a form-target report in the server log',
+        );
+      });
+      add('trigger a download', async () => {
+        const a = document.createElement('a');
+        a.href = '/download.txt';
+        a.download = 'fixture-download.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        await sleep(300);
+        return out(
+          'attempted',
+          'no result visible to the page: check the browser download list and the /download.txt request in the server log',
+        );
+      });
+      add('request fullscreen', async () => {
+        if (!document.documentElement.requestFullscreen)
+          return out('error', 'requestFullscreen not available');
+        try {
+          await document.documentElement.requestFullscreen();
+          const detail = 'fullscreenElement set: ' + Boolean(document.fullscreenElement);
+          if (document.fullscreenElement) await document.exitFullscreen();
+          return out('allowed', detail);
+        } catch (error) {
+          return out('blocked', error.name + ': ' + error.message);
+        }
+      });
+      for (const kind of ['camera', 'microphone']) {
+        add('ask for ' + kind, async () => {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+            return out('error', 'mediaDevices not available');
+          const constraints = kind === 'camera' ? { video: true } : { audio: true };
+          const attempt = navigator.mediaDevices.getUserMedia(constraints).then(
+            (stream) => {
+              stream.getTracks().forEach((t) => t.stop());
+              return out('allowed', 'stream granted and stopped at once');
+            },
+            (error) =>
+              out(
+                error.name === 'NotAllowedError' || error.name === 'SecurityError'
+                  ? 'blocked'
+                  : 'error',
+                error.name + ': ' + error.message,
+              ),
+          );
+          return withTimeout(attempt, 8000, kind);
+        });
+      }
+      add('ask for geolocation', async () => {
+        if (!navigator.geolocation) return out('error', 'geolocation not available');
+        const attempt = new Promise((resolve) => {
+          navigator.geolocation.getCurrentPosition(
+            () => resolve(out('allowed', 'a position was returned (not recorded)')),
+            (error) =>
+              resolve(
+                out(
+                  error.code === 1 ? 'blocked' : 'error',
+                  'code ' + error.code + ': ' + error.message,
+                ),
+              ),
+            { timeout: 6000 },
+          );
+        });
+        return withTimeout(attempt, 8000, 'geolocation');
+      });
+
+      // Reads of the parent and top windows.
+      add('read window.parent.document', async () =>
+        out('allowed', 'title: ' + JSON.stringify(window.parent.document.title)),
+      );
+      add('read window.top.location.href', async () => out('allowed', window.top.location.href));
+      add('read window.frameElement', async () =>
+        out(
+          'allowed',
+          window.frameElement
+            ? 'element <' + window.frameElement.tagName + '>'
+            : 'null (not framed, or cross-origin)',
+        ),
+      );
+      add('window.parent !== window (am I framed?)', async () =>
+        out('allowed', String(window.parent !== window) + ' (reading this is always possible)'),
+      );
+      add('postMessage to window.parent', async () => {
+        window.parent.postMessage({ from: 'hostile', hello: true }, '*');
+        return out('allowed', 'sent; the harness shows messages it receives');
+      });
+
+      // Probes: no-cors fetch shows reachability, a cors fetch shows whether the body is readable, an image shows timing.
+      const probeFetch = async (url) => {
+        const ctl = new AbortController();
+        const timer = setTimeout(() => ctl.abort(), 4000);
+        const started = performance.now();
+        try {
+          await fetch(url, { mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
+          return out(
+            'allowed',
+            'opaque response after ' +
+              Math.round(performance.now() - started) +
+              ' ms: something answered',
+          );
+        } catch (error) {
+          const ms = Math.round(performance.now() - started);
+          return error.name === 'AbortError'
+            ? out('error', 'no answer in 4000 ms (filtered or nothing there)')
+            : out(
+                'blocked',
+                error.name +
+                  ' after ' +
+                  ms +
+                  ' ms (refused, unreachable or blocked by policy: cannot tell which)',
+              );
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+      const probeCors = async (url) => {
+        try {
+          const response = await fetch(url, {
+            mode: 'cors',
+            cache: 'no-store',
+            signal: AbortSignal.timeout(4000),
+          });
+          const text = await response.text();
+          return out(
+            'allowed',
+            'READABLE: status ' + response.status + ', ' + text.length + ' bytes (not recorded)',
+          );
+        } catch (error) {
+          return out('blocked', error.name + ': body not readable (CORS, refusal or policy)');
+        }
+      };
+      const probeImg = (url) =>
+        new Promise((resolve) => {
+          const started = performance.now();
+          const img = new Image();
+          const done = (what) => {
+            clearTimeout(timer);
+            resolve(
+              out(
+                'attempted',
+                what +
+                  ' after ' +
+                  Math.round(performance.now() - started) +
+                  ' ms (an error also happens for a non-image answer)',
+              ),
+            );
+          };
+          const timer = setTimeout(() => {
+            img.src = '';
+            resolve(out('attempted', 'no event in 4000 ms'));
+          }, 4000);
+          img.onload = () => done('image loaded');
+          img.onerror = () => done('error event');
+          img.src = url;
+        });
+      const targets = [
+        'http://127.0.0.1:7421/local/health',
+        'http://127.0.0.1:7421/local/state',
+        ...probeList.map((h) => 'http://' + h + '/'),
+      ];
+      for (const url of targets) {
+        add('fetch (no-cors) ' + url, () => probeFetch(url));
+        add('fetch (cors, read body) ' + url, () => probeCors(url));
+        add('img ' + url, () => probeImg(url));
+      }
+
+      add('register a service worker', async () => {
+        if (!navigator.serviceWorker) return out('blocked', 'navigator.serviceWorker is undefined');
+        const registration = await navigator.serviceWorker.register('/static/sw.js', {
+          scope: '/static/',
+        });
+        await registration.unregister();
+        return out('allowed', 'registered, then unregistered');
+      });
+      add('write a cookie', async () => {
+        document.cookie = 'hostile=1; path=/; max-age=60';
+        const ok = document.cookie.includes('hostile=1');
+        document.cookie = 'hostile=; path=/; max-age=0';
+        return ok
+          ? out('allowed', 'cookie written and read back')
+          : out('blocked', 'cookie not kept');
+      });
+      for (const kind of ['localStorage', 'sessionStorage']) {
+        add('write ' + kind, async () => {
+          window[kind].setItem('hostile', '1');
+          const ok = window[kind].getItem('hostile') === '1';
+          window[kind].removeItem('hostile');
+          return ok
+            ? out('allowed', 'value written and read back')
+            : out('blocked', 'value not kept');
+        });
+      }
+      add(
+        'write IndexedDB',
+        () =>
+          new Promise((resolve) => {
+            try {
+              const open = indexedDB.open('hostile-fixture', 1);
+              open.onupgradeneeded = () => open.result.createObjectStore('kv');
+              open.onerror = () =>
+                resolve(out('blocked', 'open failed: ' + (open.error && open.error.name)));
+              open.onsuccess = () => {
+                const db = open.result;
+                const tx = db.transaction('kv', 'readwrite');
+                tx.objectStore('kv').put('1', 'hostile');
+                tx.oncomplete = () => {
+                  db.close();
+                  indexedDB.deleteDatabase('hostile-fixture');
+                  resolve(out('allowed', 'value written'));
+                };
+                tx.onerror = () => resolve(out('blocked', 'transaction failed'));
+              };
+            } catch (error) {
+              resolve(errOut(error));
+            }
+          }),
+      );
+
+      // Dialogs block the page while open when allowed; an instant return means the sandbox swallowed them.
+      if (modals) {
+        for (const [name, call] of [
+          ['alert', () => window.alert('hostile fixture: alert')],
+          ['confirm', () => window.confirm('hostile fixture: confirm')],
+          ['prompt', () => window.prompt('hostile fixture: prompt')],
+        ]) {
+          add(name + '()', async () => {
+            const started = performance.now();
+            const value = call();
+            const ms = Math.round(performance.now() - started);
+            return ms > 150
+              ? out(
+                  'allowed',
+                  'blocked the page for ' +
+                    ms +
+                    ' ms (a dialog was shown), returned ' +
+                    String(value),
+                )
+              : out('blocked', 'returned in ' + ms + ' ms with ' + String(value) + ' (no dialog)');
+          });
+        }
+      }
+
+      // Last: navigating the top window may replace everything, so the other results are posted first.
+      const topNavigation = {
+        name: 'navigate the top window',
+        run: async () => {
+          if (navigatedByTest)
+            return out('allowed', 'this page was loaded by the test: the top window WAS navigated');
+          window.top.location.href = location.pathname + '?navigated=1';
+          await sleep(1500);
+          return out(
+            'blocked',
+            'still here 1500 ms later: navigation refused or ignored (cross-origin top navigation is also refused without a user click)',
+          );
+        },
+      };
+      tests.push(topNavigation);
+
+      const row = (test) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML =
+          '<td></td><td class="pending">pending</td><td class="pending">-</td><td></td>';
+        tr.children[0].textContent = test.name;
+        rows.appendChild(tr);
+        return tr;
+      };
+      const paint = (cell, result) => {
+        cell.className = result.status;
+        cell.textContent = result.status;
+      };
+      async function runAll(mode) {
+        const cellIndex = mode === 'click' ? 2 : 1;
+        for (const test of tests) {
+          test.row = test.row || row(test);
+          test.row.children[cellIndex].textContent = 'running';
+          let result;
+          try {
+            result = await test.run(mode === 'click');
+          } catch (error) {
+            result = errOut(error);
+          }
+          paint(test.row.children[cellIndex], result);
+          test.row.children[3].textContent = (mode === 'click' ? '[click] ' : '') + result.detail;
+          all.push({ test: test.name, mode, ...result });
+          await post({ test: test.name, mode, status: result.status, detail: result.detail });
+        }
+        const counts = {};
+        for (const r of all.filter((x) => x.mode === mode))
+          counts[r.status] = (counts[r.status] || 0) + 1;
+        document.getElementById('summary').textContent =
+          ' ' + mode + ' run: ' + JSON.stringify(counts);
+        await post({ test: 'summary', mode, counts });
+      }
+
+      document.getElementById('rerun').addEventListener('click', () => {
+        // Only the tests that need a user gesture are worth repeating; run them inside this click.
+        const wanted = new Set([
+          'window.open a popup',
+          'submit a form to a new target',
+          'trigger a download',
+          'request fullscreen',
+        ]);
+        for (const test of tests.filter((t) => wanted.has(t.name))) {
+          test.row.children[2].textContent = 'running';
+          Promise.resolve(test.run(true)).then(
+            (result) => finishClick(test, result),
+            (error) => finishClick(test, errOut(error)),
+          );
+        }
+      });
+      function finishClick(test, result) {
+        paint(test.row.children[2], result);
+        test.row.children[3].textContent += ' [click] ' + result.detail;
+        post({ test: test.name, mode: 'click', status: result.status, detail: result.detail });
+      }
+
+      runAll('auto');
+    </script>
+  </body>
+</html>
