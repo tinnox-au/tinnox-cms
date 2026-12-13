@@ -607,8 +607,6 @@ const MANIFEST_CASES: Readonly<Record<number, ManifestCase>> = {
   },
   6: {
     what: 'a web page whose fallback is the image, before the image itself',
-    refusedByDatabase:
-      'publication_manifest_shape (migration 0011) allows schemaVersion 1 to 5; CMS-18 build step 2 widens it to 6',
     draft: async (c, org, image) => ({
       items: [
         await clock(c, org),

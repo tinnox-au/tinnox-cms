@@ -79,6 +79,8 @@ const BOUND =
   'Twin of a bound of packages/contracts (canvas, content rectangle, working hours, durations, app settings, time zone, the pairing client key, the idempotency key), which the API parses before it writes. Not one of the pairs adoption plan section 4.4 names, so not compared here.';
 const SERVER_VALUE =
   'Holds what the server, the media worker or the identity provider produces (a hash, token, code, key, size, status, sequence number, position or manifest), never a request field that a contract parses; a violation is a bug in that code, a 500.';
+const WEB_ADDRESS =
+  "The scheme part of the web page address rule of packages/contracts/src/web-page.ts (checkWebAddress, StoredWebAddressSchema: https only, stored as its canonical href), which the API applies to every write (CMS-18 step 3; no route writes a web page yet). The database checks only that a web row's url is a string beginning with https://, so it is never the stricter side of a canonical address. Not one of the pairs adoption plan section 4.4 names, so not compared here; packages/db/test/migration-0024.integration.test.ts holds the database side.";
 const ROW_STATE =
   'Ties columns of one row together as the server writes them (a pair set together, a status and the fields it needs); no contract parses that combination.';
 const PLAYER_UPDATE =
@@ -100,10 +102,13 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.alert_recipient.alert_recipient_token_length': { reason: SERVER_VALUE },
 
   'public.app.app_description_length': { reason: LABEL },
+  'public.app.app_fallback_not_a_page': { reason: ROW_STATE },
+  'public.app.app_fallback_web_only': { reason: ROW_STATE },
   'public.app.app_name_length': { reason: LABEL },
   'public.app.app_name_trimmed': { reason: LABEL },
   'public.app.app_settings_shape': { reason: BOUND },
   'public.app.app_type_known': { reason: CLOSED_LIST },
+  'public.app.app_web_url_https': { reason: WEB_ADDRESS },
 
   'public.audit_event.audit_event_action_check': { reason: AUDIT },
   'public.audit_event.audit_event_actor_id_check': { reason: AUDIT },

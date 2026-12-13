@@ -78,6 +78,11 @@ export const NULL_PASSING_CHECKS: Readonly<Record<string, NullPassingCheck>> = {
     ['description'],
     NO_DESCRIPTION,
   ),
+  'public.app.app_fallback_web_only': total(
+    "CHECK (((fallback_media_id IS NULL) OR (type = 'web'::text)))",
+    ['fallback_media_id'],
+    'fallback_media_id is read only through its IS NULL test, never NULL; type is NOT NULL. So a built-in app with a fallback is refused, and every app without one passes.',
+  ),
 
   'public.audit_event.audit_event_actor_id_check': optional(
     'CHECK ((char_length(actor_id) <= 100))',
