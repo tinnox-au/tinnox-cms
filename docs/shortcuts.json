@@ -697,7 +697,7 @@
       "why": "The portal, the player and the supervisor have no setting for TINNOX's registrable domains, and the end-to-end stack's addresses must read back; the API judges every address it writes under the full rules, lifting .test only under a setting production refuses, so this is a gap in the second line only. An address on TINNOX's own domains is still refused framing by every response of the player's origin (section 3.1); a .test name does not resolve on the public internet.",
       "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:366",
-      "removedBy": "Give the player TINNOX's registrable domain (from the API origin it is built for) and read back under the full rules, with the .test lift only in a test build. Done for the supervisor in CMS-18 step 4: it judges prepare under its own rules, without the lift unless TINNOX_SUPERVISOR_WEB_TEST_SUFFIX is set and with TINNOX's domains once the image names them (TINNOX_SUPERVISOR_WEB_OWN_DOMAINS, build step 5; docs/portal-v2/stage-c-web-pages.md:442)."
+      "removedBy": "Give the player TINNOX's registrable domain (from the API origin it is built for) and read back under the full rules, with the .test lift only in a test build. Done for the supervisor in CMS-18 step 4: it judges prepare under its own rules, without the lift unless TINNOX_SUPERVISOR_WEB_TEST_SUFFIX is set and with TINNOX's domains once the image names them (TINNOX_SUPERVISOR_WEB_OWN_DOMAINS, build step 5; docs/portal-v2/stage-c-web-pages.md:444)."
     },
     {
       "id": "SH-73",
@@ -736,7 +736,7 @@
       "what": "In window mode a web item that follows another one shown in the window (a one-item playlist too) is not prepared ahead: its window starts at its turn, and the fallback image or black shows until it is ready, for up to 15 seconds.",
       "why": "The device has one web window and a preparation replaces whatever window there is, so preparing the next page would end the page that shows. Frame mode does load the next instance ahead and swap.",
       "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:432",
+      "source": "docs/portal-v2/stage-c-web-pages.md:434",
       "removedBy": "Give root's service a second, hidden unit for the next page, and the routes a ticket to hide, if operators notice the gap."
     },
     {
@@ -746,7 +746,7 @@
       "what": "The frame withholds features by name, from the list known on 13 December 2026: a feature a later Chromium adds with a default that reaches a frame of another site is given to the page until it is named.",
       "why": "An iframe's allow attribute can only name features; there is no way to refuse every feature at once from the element. The dangerous ones a sign has (camera, microphone, capture, devices) default to the page's own origin and are named as well; the device's Chromium changes only with a new image.",
       "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:440",
+      "source": "docs/portal-v2/stage-c-web-pages.md:442",
       "removedBy": "Read the list again at each change of the image's Chromium; or send a Permissions-Policy response header from the supervisor and the production proxy that allows nothing, which a frame cannot widen."
     }
   ],

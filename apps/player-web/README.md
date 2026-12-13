@@ -726,7 +726,7 @@ zone's still or app ends its hold with it.
 
 A Chrome-tab player that shows web pages should run in a Chrome profile of its own with nothing
 signed in: a shown page can frame other sites, which would open with that profile's sessions
-(RES-131).
+(a residual of the design note, section 5.5).
 
 ### Content-Security-Policy
 
