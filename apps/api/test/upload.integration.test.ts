@@ -1160,13 +1160,79 @@ describe('upload limits and validation results', () => {
     await aliveTick();
     expect((await get(second.id)).status).toBe('processing');
 
-    // Past both jobs' windows: it is late, though the worker is still alive.
-    offset = 2 * (DOCUMENT + GRACE) + BASE + 2_000;
-    await aliveTick();
+    // The worker stops touching its liveness file. Once the file is over a minute old the worker
+    // counts as stopped, and the job fails by its own window, summed over the jobs still ahead.
+    offset += 61_000;
+    expect(offset).toBeLessThan(2 * (DOCUMENT + GRACE) + BASE);
+    await pipeline.tick();
     expect(await get(second.id)).toMatchObject({
       status: 'failed',
       errorCode: 'inspection_timeout',
     });
+    expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+  });
+
+  it('[B8] fails a stuck worker’s queue on time and trusts it again after its next result (CMS-17 section 5.7)', async () => {
+    // The worker enforces each job's timeout itself and writes inspection_timeout before the
+    // API's deadline. A job that reaches the API's deadline while the liveness file is fresh
+    // means the worker is alive but stuck: the jobs behind lose their kept deadlines.
+    expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+    const storage = await LocalObjectStorage.create({ root: t.mediaRoot });
+    const silent = { info: () => undefined, warn: () => undefined, error: () => undefined };
+    let offset = 0;
+    const pipeline = new MediaPipeline({
+      jobsDir: t.jobsDir,
+      db: t.ctx.db,
+      storage,
+      limits: t.config.limits,
+      logger: silent,
+      now: () => new Date(Date.now() + offset),
+    });
+    await pipeline.prepare();
+    const usual = t.config.limits.mediaInspectionTimeoutMs;
+    const GRACE = 5_000;
+    const BASE = 10_000;
+    const alivePath = join(t.jobsDir, 'outbox', WORKER_ALIVE_FILE);
+    onTestFinished(() => rm(alivePath, { force: true }));
+    const aliveTick = async (): Promise<void> => {
+      await writeFile(alivePath, '');
+      const at = new Date(Date.now() + offset);
+      await utimes(alivePath, at, at);
+      await pipeline.tick();
+    };
+
+    // Three jobs and a worker that touches its liveness file at every scan but never answers.
+    const queued = [(await uploadPng()).media, (await uploadPng()).media, (await uploadPng()).media];
+    await aliveTick();
+    for (const job of queued) expect((await get(job.id)).status).toBe('processing');
+
+    // Past the first job's window: it fails, and the jobs behind it then fail scan by scan, as
+    // their own windows have passed, instead of each waiting out the deadline kept for it.
+    offset = usual + GRACE + BASE + 2_000;
+    expect(offset).toBeLessThan(2 * (usual + GRACE) + BASE);
+    for (let scan = 0; scan < queued.length; scan += 1) await aliveTick();
+    for (const job of queued) {
+      expect(await get(job.id)).toMatchObject({ status: 'failed', errorCode: 'inspection_timeout' });
+    }
+    expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
+
+    // Two new jobs. A result for the first shows the worker is working again, so the job behind
+    // it keeps the deadline it was given behind the first.
+    offset = 0;
+    const { media: answered } = await uploadPng();
+    const { media: behind } = await uploadPng();
+    await aliveTick();
+    await actAsWorker(t, accepted(answered.id));
+    await aliveTick();
+    expect((await get(answered.id)).status).toBe('ready');
+    offset = usual + GRACE + BASE + 5_000;
+    await aliveTick();
+    expect((await get(behind.id)).status).toBe('processing');
+
+    // The kept deadline still ends: past both jobs' windows the job behind fails.
+    offset = 2 * (usual + GRACE) + BASE + 2_000;
+    await aliveTick();
+    expect(await get(behind.id)).toMatchObject({ status: 'failed', errorCode: 'inspection_timeout' });
     expect(await listDir(join(t.jobsDir, 'inbox'))).toEqual([]);
   });
 

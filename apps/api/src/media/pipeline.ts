@@ -262,6 +262,13 @@ export class MediaPipeline {
   readonly #deadlines = new Map<string, number>();
   /** Whether the last scan warned that the worker looks stopped while jobs wait (said once). */
   #warnedWorkerQuiet = false;
+  /**
+   * Set when this process failed a job on time while the worker's liveness file was fresh. The
+   * worker enforces each job's timeout itself and writes `inspection_timeout`, 15 s before the
+   * API's deadline, so a job that reaches that deadline means the worker is alive but not working
+   * (stuck). Until its next verdict, waiting jobs get the summed deadline, as for a stopped worker.
+   */
+  #workerSuspect = false;
   /** Uploads received or being received by this process and not yet queued or discarded. */
   readonly #inFlight = new Map<string, number>();
   #startedAt = new Date(0);
@@ -550,10 +557,12 @@ export class MediaPipeline {
       try {
         const read = await this.#readResult(job.mediaId);
         if (read.kind === 'ok') {
+          this.#workerSuspect = false;
           await this.#ingest(job, read.result, read.uid);
           continue;
         }
         if (read.kind === 'malformed') {
+          this.#workerSuspect = false;
           this.#log.warn({ mediaId: job.mediaId, reason: read.reason }, 'malformed worker result');
           await this.#fail(job, 'inspection_failed', 'The validation result could not be read.');
           continue;
@@ -583,13 +592,22 @@ export class MediaPipeline {
         // fail the uploads queued behind it (CMS-17 section 4.1). The clock starts at API
         // start-up for jobs that predate it. While the worker is alive the deadline never moves
         // earlier: a job ahead that finished early has left this scan's sum, but the job behind
-        // it started late by as much (found in step 7 on the test server, section 5.7).
+        // it started late by as much (found in step 7 on the test server, section 5.7). A worker
+        // that is alive but let a job pass the API's deadline is not working: it loses that
+        // trust until it next writes a verdict (#workerSuspect).
         const waitingSince = Math.max(job.createdAt.getTime(), this.#startedAt.getTime());
         const summed = waitingSince + allowed + this.#baseGraceMs;
         const kept = Math.max(this.#deadlines.get(job.mediaId) ?? 0, summed);
         this.#deadlines.set(job.mediaId, kept);
-        const deadline = workerAlive ? kept : summed;
+        const deadline = workerAlive && !this.#workerSuspect ? kept : summed;
         if (now > deadline) {
+          if (workerAlive && !this.#workerSuspect) {
+            this.#log.warn(
+              { mediaId: job.mediaId, waiting: jobs.length },
+              'a media job passed its deadline while the worker showed it was alive; waiting jobs fail on time as if it had stopped, until it writes a result',
+            );
+          }
+          if (workerAlive) this.#workerSuspect = true;
           await this.#fail(
             job,
             'inspection_timeout',

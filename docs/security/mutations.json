@@ -3720,7 +3720,7 @@
       "edits": [
         {
           "file": "apps/api/src/media/pipeline.ts",
-          "find": "        const deadline = workerAlive ? kept : summed;",
+          "find": "        const deadline = workerAlive && !this.#workerSuspect ? kept : summed;",
           "replace": "        const deadline = kept;"
         }
       ],
@@ -3732,6 +3732,63 @@
       ],
       "failedOn": "2026-12-13",
       "digest": "8cdae6069ceb39fafe65f576c3aece5b211cbe4d6cba52a21e8ad9565f836576"
+    },
+    {
+      "id": "queue-deadline-trusts-a-stuck-worker",
+      "change": "A waiting media job keeps the deadline an earlier scan gave it after the API failed a job on time while the worker's liveness file was fresh, so a worker that is alive but stuck has its queue failed one job at a time, each after the time of every job that was ahead of it",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "        const deadline = workerAlive && !this.#workerSuspect ? kept : summed;",
+          "replace": "        const deadline = workerAlive ? kept : summed;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] fails a stuck worker’s queue on time and trusts it again after its next result (CMS-17 section 5.7)"
+        }
+      ],
+      "failedOn": "2026-12-13",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "queue-deadline-trusts-a-stale-liveness-file",
+      "change": "The API counts the media worker as alive whenever its liveness file exists, however old, so a worker that stopped after touching it once keeps every waiting job's longer deadline",
+      "edits": [
+        {
+          "file": "apps/api/src/media/pipeline.ts",
+          "find": "    const workerAlive = lastSeen !== null && lastSeen <= WORKER_ALIVE_WITHIN_MS;",
+          "replace": "    const workerAlive = lastSeen !== null;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/upload.integration.test.ts",
+          "title": "[B8] keeps a waiting job’s deadline when the job ahead of it finishes early (CMS-17 section 5.7)"
+        }
+      ],
+      "failedOn": "2026-12-13",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "id": "worker-liveness-quiet-during-a-job",
+      "change": "The media worker touches its liveness file only between jobs, so a job that takes its two minutes leaves the file over a minute old and the API stops keeping the deadlines of the jobs behind it",
+      "edits": [
+        {
+          "file": "apps/media-worker/src/worker.ts",
+          "find": "    }, config.aliveIntervalMs ?? ALIVE_INTERVAL_MS);",
+          "replace": "    }, 1_000_000_000);"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/media-worker/src/worker.process.test.ts",
+          "title": "[B8] keeps touching its liveness file while a job runs (CMS-17 section 5.7)"
+        }
+      ],
+      "failedOn": "2026-12-13",
+      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
     },
     {
       "id": "child-result-of-another-job",

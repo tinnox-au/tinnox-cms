@@ -80,6 +80,11 @@ export interface WorkerConfig {
   readonly helper: string;
   /** One event of the worker's log. Never file contents; there are no file names to leak. */
   readonly log: (event: string, fields?: Record<string, unknown>) => void;
+  /**
+   * How often the liveness file is touched, during a job too (default 5 s). The API keeps a
+   * waiting job's deadline only while it saw the file within a minute (CMS-17 section 5.7).
+   */
+  readonly aliveIntervalMs?: number;
 }
 
 export interface Worker {
@@ -446,10 +451,10 @@ export function createWorker(config: WorkerConfig): Worker {
     log('worker_mode', { confinement: mode, documents: documentsEnabled });
 
     // The parent does no long work itself, so a timer shows it is alive even during a job that
-    // takes its two minutes.
+    // takes its two minutes: the API relies on it (worker.process.test.ts holds it).
     const alive = setInterval(() => {
       void touchAlive().catch(() => undefined);
-    }, ALIVE_INTERVAL_MS);
+    }, config.aliveIntervalMs ?? ALIVE_INTERVAL_MS);
     alive.unref();
 
     const done = new Set<string>();

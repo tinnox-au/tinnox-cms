@@ -12,6 +12,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -51,7 +52,11 @@ afterEach(async () => {
   }
 });
 
-function start(documents: boolean, prepare: (run: Run) => void = () => undefined): Run {
+function start(
+  documents: boolean,
+  prepare: (run: Run) => void = () => undefined,
+  options: { aliveIntervalMs?: number; onEvent?: (event: string) => void } = {},
+): Run {
   const jobsDir = mkdtempSync(join(tmpdir(), 'tinnox-worker-'));
   const inbox = join(jobsDir, 'inbox');
   const outbox = join(jobsDir, 'outbox');
@@ -94,7 +99,11 @@ function start(documents: boolean, prepare: (run: Run) => void = () => undefined
     jobsDir,
     documents,
     helper: join(jobsDir, 'no-tinnox-confine-here'),
-    log: (event, fields = {}) => events.push({ event, fields }),
+    log: (event, fields = {}) => {
+      events.push({ event, fields });
+      options.onEvent?.(event);
+    },
+    ...(options.aliveIntervalMs === undefined ? {} : { aliveIntervalMs: options.aliveIntervalMs }),
   });
   running = worker.run(stopping.signal);
   runs.push(run);
@@ -156,6 +165,28 @@ describe('a worker that cannot confine, with documents off', () => {
       errorCode: 'inspection_timeout',
     });
     expect(await run.verdict(next)).toMatchObject({ outcome: 'accepted' });
+  });
+
+  it('[B8] keeps touching its liveness file while a job runs (CMS-17 section 5.7)', async () => {
+    // The API keeps a waiting job's deadline only while the file is fresh, so a job that takes
+    // its two minutes must not leave it a minute old. Between the job's start marker and its
+    // verdict the loop touches nothing: only the timer can move the file's time.
+    let atVerdict = 0;
+    const image = await png();
+    const run = start(false, () => undefined, {
+      aliveIntervalMs: 10,
+      // Logged inside the job, before the loop's next touch.
+      onEvent: (event) => {
+        if (event === 'job_accepted') atVerdict = statSync(alive).mtimeMs;
+      },
+    });
+    const alive = join(run.jobsDir, 'outbox', '.worker-alive');
+    const jobId = run.job(image);
+    const marker = join(run.jobsDir, 'outbox', `${jobId}.started`);
+    for (let tries = 0; tries < 5000 && !existsSync(marker); tries += 1) await sleep(1);
+    const atStart = statSync(alive).mtimeMs;
+    expect(await run.verdict(jobId)).toMatchObject({ outcome: 'accepted' });
+    expect(atVerdict).toBeGreaterThan(atStart);
   });
 
   it('rejects damaged, empty and oversize files with the reasons it always gave', async () => {
