@@ -1,0 +1,35 @@
+[Unit]
+Description=TINNOX web window: handle the supervisor's request
+Documentation=file:/usr/libexec/tinnox/web-root
+# Started by tinnox-web-request.path when the supervisor touched its trigger (CMS-18,
+# infra/player-image/README.md 20.4). One fixed command: it removes the trigger first, so a
+# request made while it runs starts it again afterwards, then handles the newest request alone.
+# One web item's turn starts it three times; systemd never gives up on it.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/tinnox/web-root request
+TimeoutStartSec=60
+LogLevelMax=notice
+# Root, for four things: the supervisor's directory (to read its request and remove its trigger),
+# its own directory in /run, the group of the copy the web browser reads, and systemctl. No
+# network, no device, a read-only file system but for /run.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_CHOWN
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+InaccessiblePaths=/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077

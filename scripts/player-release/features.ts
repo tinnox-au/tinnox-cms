@@ -22,24 +22,47 @@ import {
  * that needs it. `build` refuses such a name unless it is told to allow it
  * (--allow-reserved-feature, for a test of the skip); `sign`, `publish` and the image check take
  * it as any known name. The image batch that brings the feature sets the flag to false.
+ *
+ * `imageOnly`: the name is one an image lists and a release never needs (the two web features of
+ * CMS-18, docs/portal-v2/stage-c-web-pages.md 3.5): a release that named one would be skipped
+ * whole by every device on an older image, so the player asks its supervisor per item instead.
+ * The image check takes such a name in the image's own list; `build`, `sign` and `publish`
+ * refuse it in a release's needs, whatever option is given.
  */
 export const KNOWN_IMAGE_FEATURES = [
   {
     name: 'chromium-unthrottled-1',
     reserved: true,
+    imageOnly: false,
     means: 'Chromium is started with the flags of board card CMS-81 (reserved: no image has it)',
   },
   {
     name: 'display-mode-1',
     reserved: true,
+    imageOnly: false,
     means:
       'the kiosk applies the setup key TINNOX_DISPLAY_MODE at each start (CMS-89, DEC-46; reserved: no image has it)',
   },
   {
     name: 'fetcher-1',
     reserved: false,
+    imageOnly: false,
     means:
       'the image has the fetcher, protocol 1, and its unit hands the supervisor the socket (section 15)',
+  },
+  {
+    name: 'web-frame-1',
+    reserved: false,
+    imageOnly: true,
+    means:
+      'the image lets the kiosk browser show a web page in a frame: the firewall chain of the kiosk user, no sound, no capture or device prompts, the kiosk lockdown and https on its address allowlist (CMS-18; never a release need)',
+  },
+  {
+    name: 'web-window-1',
+    reserved: false,
+    imageOnly: true,
+    means:
+      'the image has the web window: the user tinnox-web, its unit, launcher and policy, the request service and lease of root, the restricted compositor socket and its firewall chain (CMS-18; never a release need)',
   },
 ] as const;
 
@@ -47,9 +70,15 @@ const KNOWN_NAMES: ReadonlySet<string> = new Set(KNOWN_IMAGE_FEATURES.map(({ nam
 const RESERVED_NAMES: ReadonlySet<string> = new Set(
   KNOWN_IMAGE_FEATURES.filter(({ reserved }) => reserved).map(({ name }) => name),
 );
+const IMAGE_ONLY_NAMES: ReadonlySet<string> = new Set(
+  KNOWN_IMAGE_FEATURES.filter(({ imageOnly }) => imageOnly).map(({ name }) => name),
+);
 
 /** True for a name of KNOWN_IMAGE_FEATURES. */
 export const isKnownImageFeature = (name: string): boolean => KNOWN_NAMES.has(name);
+
+/** True for a known name that an image lists and a release may never need. */
+export const isImageOnlyFeature = (name: string): boolean => IMAGE_ONLY_NAMES.has(name);
 
 /** True for a known name that is reserved: no image has the feature yet. */
 export const isReservedImageFeature = (name: string): boolean => RESERVED_NAMES.has(name);
@@ -89,8 +118,8 @@ export const sameFeatures = (a: readonly string[], b: readonly string[]): boolea
 
 /**
  * Why a release may not need `names`, as one sentence; null when it may. Refused: more than the
- * format's 16, a name that is not a feature name, a name that is not known, a name twice. The
- * order is not judged here.
+ * format's 16, a name that is not a feature name, a name that is not known, a name only an image
+ * lists, a name twice. The order is not judged here.
  */
 export function needsProblem(names: readonly string[]): string | null {
   if (names.length > MAX_IMAGE_FEATURES) {
@@ -102,6 +131,9 @@ export function needsProblem(names: readonly string[]): string | null {
       return `${shown(name)} is not an image feature name: lower-case letters, digits and hyphens, ending in a hyphen and a version number, at most ${IMAGE_FEATURE_NAME_MAX} characters`;
     }
     if (!isKnownImageFeature(name)) return unknownFeature(name);
+    if (isImageOnlyFeature(name)) {
+      return `${shown(name)} is a feature an image lists and a release never needs: a device on an older image would skip the whole release (DEC-47), so the player asks its supervisor per item instead`;
+    }
     if (seen.has(name)) return `the image feature ${shown(name)} is named twice`;
     seen.add(name);
   }

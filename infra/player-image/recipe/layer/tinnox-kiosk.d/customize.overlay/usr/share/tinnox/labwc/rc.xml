@@ -32,5 +32,14 @@
     <windowRule identifier="*">
       <action name="HideCursor" />
     </windowRule>
+    <!-- The web window (CMS-18, README.md section 20): whatever a client of the restricted
+         socket maps (the socket tinnox-web-display.service makes through the security-context
+         protocol, sandbox engine tinnox-web) is minimised when it appears and may not raise or
+         focus itself, so a page loads unseen until root's service has it shown. Matched by the
+         socket the client came through, which the compositor knows, not by the identifier the
+         client gives. The build switch tinnox.web_window: n removes this rule. -->
+    <windowRule sandboxEngine="tinnox-web" serverDecoration="no" ignoreFocusRequest="yes">
+      <action name="Iconify" />
+    </windowRule>
   </windowRules>
 </labwc_config>

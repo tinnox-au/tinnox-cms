@@ -55,7 +55,16 @@ install -m 0644 -o 0 -g 0 "$app/launcher.mjs" "$fs/opt/tinnox/launcher/launcher.
 install -m 0644 -o 0 -g 0 "$app/fetcher.mjs" "$fs/opt/tinnox/fetcher/fetcher.mjs"
 install -m 0644 -o 0 -g 0 "$app/trust/roots.json" "$fs/opt/tinnox/trust/roots.json"
 install -m 0644 -o 0 -g 0 "$app/trust/keyset.json" "$fs/opt/tinnox/trust/keyset.json"
-install -m 0644 -o 0 -g 0 "$app/image-features" "$fs/opt/tinnox/image-features"
+# The image's features: the layer's list, less the name of a web feature whose switch is off
+# (CMS-18, README.md section 20.8): web-window-1 with tinnox.web_window, web-frame-1 with
+# tinnox.web_frame. The guard requires each name that stays to have all its parts.
+features=$(cat "$app/image-features")
+igconf isy tinnox_web_window || features=$(grep -vxF 'web-window-1' <<< "$features" || true)
+igconf isy tinnox_web_frame || features=$(grep -vxF 'web-frame-1' <<< "$features" || true)
+[[ -z $features ]] || features+=$'\n'
+printf '%s' "$features" > "$fs/opt/tinnox/image-features"
+chown 0:0 "$fs/opt/tinnox/image-features"
+chmod 0644 "$fs/opt/tinnox/image-features"
 # The switch that lets a field build trust a development root (README.md 19.4, RES-110), so the
 # inspection and anyone on the device can read it.
 trust_dev=n
@@ -87,6 +96,22 @@ fetcher_unit=$fs/usr/lib/systemd/system/tinnox-fetcher.service
    fail "tinnox-fetcher.service has no single @TINNOX_API_ORIGIN@ and @TINNOX_FILE_BASE@"
 sed -i -e "s|@TINNOX_API_ORIGIN@|$origin|" -e "s|@TINNOX_FILE_BASE@|$file_base|" "$fetcher_unit"
 
+# The web window's settings (README.md 20.4), when the switch left the drop-in in: TINNOX's own
+# registrable domain, which the supervisor refuses as a web page's address, from the API origin's
+# host. The portal, the API and the player share one (README.md 17.2): the host's last two labels,
+# or its last three under a country's second level (app.test.tinnox-one.com.au gives
+# tinnox-one.com.au).
+web_dropin=$fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+if [[ -e $web_dropin ]]; then
+   host=${origin#https://}
+   host=${host%%:*}
+   own_domain=$(sed -nE 's/^(.*\.)?([a-z0-9-]+\.(com|net|org|edu|gov|asn|id|co|ac)\.[a-z]{2})$/\2/p' <<< "$host")
+   [[ -n $own_domain ]] || own_domain=$(sed -nE 's/^(.*\.)?([a-z0-9-]+\.[a-z]{2,})$/\2/p' <<< "$host")
+   [[ $own_domain =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || fail "no registrable domain in tinnox.api_origin ($origin)"
+   [[ $(grep -c '@TINNOX_OWN_DOMAIN@' "$web_dropin") == 1 ]] || fail "the supervisor's web drop-in has no single @TINNOX_OWN_DOMAIN@"
+   sed -i "s|@TINNOX_OWN_DOMAIN@|$own_domain|" "$web_dropin"
+fi
+
 # The data partition is made from the image's /data: the directories exist at the first boot, and
 # tinnox-data-dirs.service (usr/lib/tinnox/data-dirs.d/tinnox-supervisor.conf) makes them again,
 # with this owner and mode, at every boot.
@@ -103,15 +128,23 @@ install -d -m 0700 -o "$uid" -g "$gid" "$fs/data/releases" "$fs/data/update" "$f
 # Chromium navigates to, and the player only fetches from the API, which its own
 # Content-Security-Policy limits to that origin (both tried with the image's Chromium,
 # 3 December 2026).
+#
+# With tinnox.web_frame (CMS-18, README.md 20.7) the list also holds https://*: the policy judges
+# a frame's address as it judges the top page's (bench record of 13 December 2026, section 1), so
+# a web page in a frame needs it, and nothing narrower would do, since a page goes on to other
+# sites by itself. That ends the guarantee that the kiosk browser opens nothing but the player's
+# address, for the top page too (RES-129); http and every other scheme stay blocked.
+web_frame=''
+if igconf isy tinnox_web_frame; then web_frame=yes; fi
 if igconf isy tinnox_url_allowlist; then
-   python3 - "$fs/etc/chromium/policies/managed/tinnox-kiosk.json" << 'EOF'
+   python3 - "$fs/etc/chromium/policies/managed/tinnox-kiosk.json" "$web_frame" << 'EOF'
 import json, sys
 path = sys.argv[1]
 with open(path) as f:
     policy = json.load(f)
 if "*" not in policy["URLBlocklist"]:
     policy["URLBlocklist"].append("*")
-policy["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"]
+policy["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"] + (["https://*"] if sys.argv[2] else [])
 with open(path, "w") as f:
     json.dump(policy, f, indent=2)
     f.write("\n")

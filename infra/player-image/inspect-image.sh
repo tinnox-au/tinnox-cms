@@ -410,6 +410,66 @@ find "$adds/tinnox/nftables.d" -type f 2>/dev/null | sort | while read -r f; do 
 cat "$adds"/tinnox/nftables.d/* 2>/dev/null | sed -e "s/#.*//" -e "s/^[[:space:]]*//" | grep -v "^\$" | sed "s/^/  /" || echo "  none"
 rm -rf "$adds"
 echo
+# Web pages on screens (CMS-18, README.md section 20): what the two browsers' users may send, the
+# kiosk lockdown, the kiosk browser's flags, and the web window's pieces as the image holds them.
+echo "== web pages"
+fw_flat=$(printf "%s\n" "$fw" | tr "\n" "|")
+web_chain="|chain web_out {|oif lo counter drop|ip daddr @resolvers4 udp dport 53 accept|ip daddr @resolvers4 tcp dport 53 accept|ip6 daddr @resolvers6 udp dport 53 accept|ip6 daddr @resolvers6 tcp dport 53 accept|ip daddr @special4 counter drop|ip6 daddr @special6 counter drop|ip daddr @local4 counter drop|ip6 daddr @local6 counter drop|tcp dport 443 accept|udp dport 443 accept|counter drop|}|"
+kiosk_chain="|chain kiosk_out {|oif lo tcp dport 7421 accept|oif lo counter drop|ip daddr @resolvers4 udp dport 53 accept|ip daddr @resolvers4 tcp dport 53 accept|ip6 daddr @resolvers6 udp dport 53 accept|ip6 daddr @resolvers6 tcp dport 53 accept|ip daddr @special4 counter drop|ip6 daddr @special6 counter drop|ip daddr @local4 counter drop|ip6 daddr @local6 counter drop|accept|}|"
+if printf "%s\n" "$fw" | grep -qx "meta skuid 944 jump web_out" && printf "%s" "$fw_flat" | grep -qF "$web_chain"; then
+  echo "firewall out for tinnox-web (uid 944): the name servers on port 53, TCP and UDP 443 to addresses neither special nor connected; loopback and the rest dropped and counted"
+else
+  echo "firewall out for tinnox-web (uid 944): not as reviewed"
+fi
+if printf "%s\n" "$fw" | grep -qx "meta skuid \"kiosk\" jump kiosk_out" && printf "%s" "$fw_flat" | grep -qF "$kiosk_chain"; then
+  echo "firewall out for kiosk: loopback to port 7421 only, the name servers on port 53, anything to addresses neither special nor connected; the rest dropped and counted"
+else
+  echo "firewall out for kiosk: not as reviewed"
+fi
+for f in /usr/lib/systemd/system/tinnox-firewall-sets.service /etc/systemd/system/multi-user.target.wants/tinnox-firewall-sets.service \
+         /usr/libexec/tinnox/firewall-sets /usr/lib/systemd/system/tinnox-web.service /usr/lib/systemd/system/tinnox-web-display.service \
+         /usr/lib/systemd/system/tinnox-web-show.service /usr/lib/systemd/system/tinnox-web-player.service \
+         /usr/lib/systemd/system/tinnox-web-request.path /usr/lib/systemd/system/tinnox-web-request.service \
+         /usr/lib/systemd/system/tinnox-web-lease.service /etc/systemd/system/paths.target.wants/tinnox-web-request.path \
+         /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf \
+         /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf \
+         /usr/libexec/tinnox/web-window /usr/libexec/tinnox/web-output-width /usr/libexec/tinnox/web-root /usr/libexec/tinnox/web-display \
+         /usr/share/tinnox/web/policy/tinnox-web.json /var/lib/tinnox-web \
+         /etc/systemd/system/multi-user.target.wants/tinnox-web.service; do
+  if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
+done
+echo "user tinnox-web: $(debugfs -R "cat /etc/passwd" "$root" 2>/dev/null | awk -F: "\$1 == \"tinnox-web\" { print \"uid \" \$3 \", gid \" \$4 \", home \" \$6 \", shell \" \$7 }" | grep . || echo none)"
+debugfs -R "cat /usr/lib/systemd/system/tinnox-web.service" "$root" 2>/dev/null |
+  grep -E "^(User|BindsTo|KillSignal|KillMode|TimeoutStopSec|TemporaryFileSystem|PrivateTmp|PrivateIPC|RemoveIPC|IPAddressDeny|SocketBindDeny|RestrictAddressFamilies|MemoryMax|CPUQuota|TasksMax|OOMScoreAdjust|PrivateDevices|ProtectSystem|InaccessiblePaths|ProtectProc|BindReadOnlyPaths|StartLimitIntervalSec|ExecStart[A-Za-z]*|ExecStopPost|Environment)=" |
+  sed "s|^|tinnox-web.service: |"
+for f in tinnox-web-request.service tinnox-web-lease.service tinnox-web-display.service tinnox-web-show.service tinnox-web-player.service; do
+  debugfs -R "cat /usr/lib/systemd/system/$f" "$root" 2>/dev/null |
+    grep -E "^(User|BindsTo|StopWhenUnneeded|StartLimitIntervalSec|ExecStart[A-Za-z]*)=" | sed "s|^|$f: |"
+done
+debugfs -R "cat /usr/lib/systemd/system/tinnox-web-request.path" "$root" 2>/dev/null | grep -E "^(PathExists|Unit)=" | sed "s|^|tinnox-web-request.path: |"
+debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf" "$root" 2>/dev/null |
+  grep -E "^[A-Za-z]+=" | sed "s|^|tinnox-supervisor.service.d/50-tinnox-web.conf: |"
+debugfs -R "cat /usr/share/tinnox/web/policy/tinnox-web.json" "$root" 2>/dev/null | python3 "$here/inspect-policy.py" |
+  grep -E "^(Chromium policy|policy (URLBlocklist|URLAllowlist|VideoCaptureAllowed|AudioCaptureAllowed|ScreenCaptureAllowed|DefaultWebUsbGuardSetting|DefaultWebHidGuardSetting|DefaultSerialGuardSetting|DefaultWebBluetoothGuardSetting))" |
+  sed "s|^|web window, |" || echo "web window, Chromium policy: none"
+echo "labwc rule for the restricted socket: $(debugfs -R "cat /usr/share/tinnox/labwc/rc.xml" "$root" 2>/dev/null | grep -F "sandboxEngine=" | sed "s/^[[:space:]]*//" | grep . || echo none)"
+masks=$(mktemp -d)
+debugfs -R "rdump /etc/systemd/system $masks" "$root" > /dev/null 2>&1
+if [ "$(readlink "$masks/system/user@$kiosk_uid.service" 2>/dev/null)" = /dev/null ]; then
+  echo "kiosk user's service manager (user@kiosk.service): masked"
+else
+  echo "kiosk user's service manager (user@kiosk.service): not masked"
+fi
+rm -rf "$masks"
+echo "kiosk home: $(printf "%s\n" "$fstab" | awk "\$1 == \"/data/kiosk\" && \$2 == \"/data/kiosk\" { print \$4 }" | grep . || echo "no mount of its own")"
+for flag in --mute-audio --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows; do
+  if debugfs -R "cat /usr/libexec/tinnox/kiosk-browser" "$root" 2>/dev/null | grep -qxF -- "  $flag \\"; then
+    echo "kiosk-browser flag: $flag"
+  else
+    echo "kiosk-browser flag: no $flag"
+  fi
+done
+echo
 # The image never updates the bootloader (README.md section 13): the updater unit masked and
 # wanted by nothing, and no update staged where the bootloader looks for one (the top of
 # the boot partition).

@@ -61,6 +61,29 @@
 # X-Env-Var-browser_nightly_restart-Valid: bool
 # X-Env-Var-browser_nightly_restart-Set: y
 #
+# X-Env-Var-web_window: y
+# X-Env-Var-web_window-Desc: Window mode of web pages on screens (CMS-18,
+#  README.md section 20): the user tinnox-web, tinnox-web.service with its
+#  launcher and policy, root's request service and lease, the restricted
+#  compositor socket and its helpers, and the supervisor's three settings;
+#  the image then lists web-window-1. With n none of it is installed.
+# X-Env-Var-web_window-Required: n
+# X-Env-Var-web_window-Valid: bool
+# X-Env-Var-web_window-Set: y
+#
+# X-Env-Var-web_frame: y
+# X-Env-Var-web_frame-Desc: Frame mode of web pages on the device (CMS-18,
+#  README.md section 20.7): https://* on the kiosk browser's address
+#  allowlist, which ends the guarantee that the kiosk browser opens nothing
+#  but the player (RES-129), and the name web-frame-1 in the image's
+#  features. With n the allowlist stays the supervisor's origin and data:,
+#  and the image does not list web-frame-1; the rest of what that feature
+#  needs (the kiosk's firewall chain, no sound, the policy's refusals, the
+#  kiosk lockdown) is built either way.
+# X-Env-Var-web_frame-Required: n
+# X-Env-Var-web_frame-Valid: bool
+# X-Env-Var-web_frame-Set: y
+#
 # X-Env-Var-trust_development_root: n
 # X-Env-Var-trust_development_root-Desc: A field build may trust a
 #  development root (RES-110): the pilot's images, until the hardware
@@ -81,6 +104,10 @@ mmdebstrap:
     # because packages are installed without recommends, and nothing else need bring it. It
     # checks TLS certificates against its own built-in list of authorities, not /etc/ssl/certs.
     - libstdc++6
+    # The web window's root service, its lease and the kiosk session's helpers are Python
+    # scripts with no module outside the standard library (README.md section 20). Named here
+    # because nothing else need bring it (today netplan does).
+    - python3
   customize-hooks:
     # The supervisor's own system user: no password, no login shell, no home, no group but its
     # own, and not the kiosk's. It owns /data/releases, /data/update and /data/player (mode 0700),
@@ -118,4 +145,37 @@ mmdebstrap:
       set -eu
       if igconf isy tinnox_browser_nightly_restart; then
         $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-browser-nightly.timer
+      fi
+    # Window mode of web pages on screens (CMS-18, README.md section 20). The web browser's own
+    # system user, in the form of the two above and with a fixed number too (944, user and group),
+    # which the firewall's chain for it and its unit's file system name: no password, no login
+    # shell, no home, in no group but its own, and it owns no file. The build fails if 944 is
+    # taken. /var/lib/tinnox-web is the empty directory its unit mounts a file system of its own
+    # over, in RAM, for as long as it runs. With the switch off none of the feature is installed.
+    - |-
+      set -eu
+      if igconf isy tinnox_web_window; then
+        chroot "$1" groupadd --system --gid 944 tinnox-web
+        chroot "$1" useradd --system --uid 944 --gid tinnox-web --home-dir /nonexistent --no-create-home --shell /usr/sbin/nologin --comment 'TINNOX web window' tinnox-web
+        install -d -m 0755 -o 0 -g 0 "$1/var/lib/tinnox-web"
+        $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-web-request.path
+      else
+        rm -f "$1"/usr/lib/systemd/system/tinnox-web.service "$1"/usr/lib/systemd/system/tinnox-web-*.service \
+          "$1/usr/lib/systemd/system/tinnox-web-request.path" \
+          "$1/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf" \
+          "$1/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf" \
+          "$1/usr/libexec/tinnox/web-window" "$1/usr/libexec/tinnox/web-output-width" \
+          "$1/usr/libexec/tinnox/web-root" "$1/usr/libexec/tinnox/web-display"
+        rm -rf "$1/usr/share/tinnox/web"
+        # labwc's rule for the restricted socket's windows: the one windowRule element that
+        # names the sandbox engine, with the comment above it.
+        python3 - "$1/usr/share/tinnox/labwc/rc.xml" << 'EOF'
+      import re, sys
+      path = sys.argv[1]
+      text = open(path).read()
+      cut = re.sub(r'\n    <!-- The web window \(CMS-18.*?</windowRule>', '', text, count=1, flags=re.S)
+      if cut == text or 'tinnox-web' in cut:
+          sys.exit("tinnox: labwc's rc.xml does not hold the web window's rule in the expected form")
+      open(path, 'w').write(cut)
+      EOF
       fi

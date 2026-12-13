@@ -69,6 +69,16 @@ if [[ -f $fs/usr/lib/tinnox/data-dirs.d/tinnox-hardening.conf ]]; then
 /data/system/timesync  /var/lib/systemd/timesync  none  bind,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service  0  0
 EOF
 fi
+if on tinnox_hardening_kiosk_lockdown; then
+   # The kiosk user's home, noexec (CMS-18, README.md 20.7): a program written there by code
+   # running as that user cannot be run, so it cannot make itself permanent that way (/data is
+   # the one place that user can write that outlasts a restart). A bind mount of the directory
+   # on itself, with the same ordering as the two above. nofail: a failed bind leaves the home
+   # as it was, and the kiosk starts.
+   cat >> "$fs/etc/fstab" << EOF
+/data/kiosk            /data/kiosk                none  bind,noexec,nosuid,nodev,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service  0  0
+EOF
+fi
 
 # The check of /data's file system waits for the grow of its partition. Writing the partition
 # table makes udev take the partition's device away and bring it back; a check running at that

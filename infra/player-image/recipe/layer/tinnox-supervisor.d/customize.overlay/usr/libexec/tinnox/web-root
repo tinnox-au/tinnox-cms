@@ -1,0 +1,415 @@
+#!/usr/bin/python3 -I
+# Root's side of the web window (CMS-18; infra/player-image/README.md section 20;
+# docs/portal-v2/stage-c-web-pages.md 3.2). The interface with the supervisor is the one
+# apps/player-supervisor/src/web/root-files.ts fixes: the supervisor writes `request` and `lease`
+# into its own runtime directory and touches `trigger`; root writes one line, `<state> <ticket>`,
+# into a file of its own.
+#
+#   web-root request    tinnox-web-request.service, started by tinnox-web-request.path when the
+#                       supervisor touched its trigger. Handles the newest request, one at a time:
+#                       prepare (a new window, whatever there was), show, stop.
+#   web-root starting   ExecStartPre=+ of tinnox-web.service: which preparation this start is of.
+#   web-root started    ExecStartPost=+: Chromium is running; after a moment the state is `ready`.
+#   web-root ended      ExecStopPost=+: the unit is gone; `failed` unless that was asked for.
+#   web-root lease      tinnox-web-lease.service, which tinnox-web.service is bound to: every
+#                       second, ends the window when the supervisor's lease is missing, names
+#                       another preparation, or has not changed for 25 s (prepared) or 5 s (shown).
+#
+# What this program reads, and from whom:
+#   - the supervisor's two files (uid 942), each opened without following a link and without
+#     waiting, taken only when it is a regular file of that user of at most 4096 bytes, and then
+#     only when every byte fits the format. Nothing of them is run, and the address is judged
+#     again as text before it goes into root's copy;
+#   - its own files in /run/tinnox-web, which only root can write;
+#   - the unit's state as systemd answers it.
+# It reads nothing the web browser's user (uid 944) or the kiosk user can write. The commands it
+# runs are fixed lists with no shell: systemctl on four fixed units.
+#
+# The address is a secret (section 2.3 of the design). No line this program prints holds it or
+# any part of it; root's copy is readable by root and the group tinnox-web alone, and is in RAM.
+#
+# "Changed" for the lease is judged by its beat counter on this program's own ticks, never by a
+# file's time: the device has no clock battery and the network moves its clock.
+
+import errno
+import fcntl
+import hashlib
+import os
+import re
+import stat
+import subprocess
+import sys
+import time
+
+SUPERVISOR_UID = 942
+WEB_GID = 944
+SUPERVISOR_DIR = "/run/tinnox-web-request"
+ROOT_DIR = "/run/tinnox-web"
+REQUEST_COPY = ROOT_DIR + "/request"
+STATE_FILE = ROOT_DIR + "/state"
+INSTANCE_FILE = ROOT_DIR + "/instance"
+HANDLED_FILE = ROOT_DIR + "/handled"
+LOCK_FILE = ROOT_DIR + "/lock"
+SYSTEMCTL = "/usr/bin/systemctl"
+WEB_UNIT = "tinnox-web.service"
+LEASE_UNIT = "tinnox-web-lease.service"
+SHOW_UNIT = "tinnox-web-show.service"
+PLAYER_UNIT = "tinnox-web-player.service"
+MAX_BYTES = 4096
+# Chromium has run this long before the state is `ready`: the window exists and the page has had
+# a moment to draw. A figure for the bench (README.md 20.9).
+SETTLE_S = 3
+# The lease, in ticks of one second (WEB_PREPARE_LEASE_MS and WEB_SHOW_LEASE_MS of
+# packages/player-state/src/web-routes.ts), and how many ticks a lease may name another
+# preparation than root's copy: the supervisor writes the lease just before the request.
+LEASE_TICKS = {b"prepared": 25, b"shown": 5}
+MISMATCH_TICKS = 2
+
+REQUEST = re.compile(
+    rb"tinnox-web-request 1\n"
+    rb"seq ([1-9][0-9]{0,15})\n"
+    rb"action (prepare|show|stop)\n"
+    rb"ticket (0|[1-9][0-9]{0,15})\n"
+    rb"width (0|[1-9][0-9]{2,3})\n"
+    rb"url ([!-~]{1,2048})\n"
+)
+LEASE = re.compile(
+    rb"tinnox-web-lease 1\n"
+    rb"ticket ([1-9][0-9]{0,15})\n"
+    rb"phase (prepared|shown)\n"
+    rb"beat ([1-9][0-9]{0,15})\n"
+)
+# The address as text in its canonical form, as the launcher judges it again (web-window): https,
+# a host name of lower-case labels with a dot, no port and no user name, then printable ASCII.
+ADDRESS = re.compile(
+    rb"https://([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)"
+    rb"/[!#-;=?-~]*"
+)
+SITE_NAMES = (
+    b"localhost", b"local", b"internal", b"home.arpa", b"arpa", b"test", b"example", b"invalid",
+    b"onion", b"localdomain", b"lan", b"home", b"corp", b"intranet", b"private",
+)  # fmt: skip
+
+
+def log(priority, message):
+    """One line to the journal through stderr; never an address."""
+    print("<%d>web-root: %s" % (priority, message), file=sys.stderr, flush=True)
+
+
+def address_problem(url):
+    """Why an address is not one the window may open, as a short code; None when it is."""
+    match = ADDRESS.fullmatch(url)
+    if match is None:
+        return "not_canonical_https"
+    host = match.group(1)
+    if len(host) > 253:
+        return "host_too_long"
+    # A last label that starts with a digit: an IPv4 address in any spelling (10.0.0.0x1 too), and
+    # no name's last label.
+    if host.rsplit(b".", 1)[-1][:1].isdigit():
+        return "host_is_a_number"
+    if any(host == name or host.endswith(b"." + name) for name in SITE_NAMES):
+        return "site_name"
+    return None
+
+
+def parse_request(raw):
+    """The request of the supervisor's bytes, or a short code saying why it is not one."""
+    match = REQUEST.fullmatch(raw)
+    if match is None:
+        return None, "malformed"
+    seq, action, ticket, width, url = match.groups()
+    ticket, width = int(ticket), int(width)
+    if action == b"prepare":
+        if ticket == 0 or not 320 <= width <= 3840:
+            return None, "prepare_fields"
+        problem = address_problem(url)
+        if problem is not None:
+            return None, problem
+    elif action == b"show":
+        if ticket == 0 or width != 0 or url != b"-":
+            return None, "show_fields"
+    elif ticket != 0 or width != 0 or url != b"-":
+        return None, "stop_fields"
+    return {"seq": int(seq), "action": action.decode(), "ticket": ticket, "width": width, "url": url}, None
+
+
+def read_file(path, owner):
+    """A small regular file of `owner`, opened without following a link; None for anything else."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except OSError:
+        return None
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_size > MAX_BYTES:
+            return None
+        data = os.read(fd, MAX_BYTES + 1)
+        return data if len(data) <= MAX_BYTES else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+
+
+def write_file(path, data, mode, group=0):
+    """Replaces a file of root's whole: a new temporary file, then a rename."""
+    # A name of this process's own: `started` and `ended` write beside the request service.
+    temporary = "%s.%d.tmp" % (path, os.getpid())
+    try:
+        os.unlink(temporary)
+    except FileNotFoundError:
+        pass
+    fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        os.fchown(fd, 0, group)
+        os.fchmod(fd, mode)
+        os.write(fd, data)
+    finally:
+        os.close(fd)
+    os.rename(temporary, path)
+
+
+def remove(path):
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+def root_dir():
+    """/run/tinnox-web: root's, and nobody else may write it (the supervisor checks the same)."""
+    os.makedirs(ROOT_DIR, mode=0o755, exist_ok=True)
+    info = os.lstat(ROOT_DIR)
+    # The units' UMask=0077 makes it 0700; the supervisor and the web browser's user must enter it.
+    if stat.S_ISDIR(info.st_mode) and info.st_uid == 0 and stat.S_IMODE(info.st_mode) != 0o755:
+        os.chmod(ROOT_DIR, 0o755)
+        info = os.lstat(ROOT_DIR)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+        log(3, "%s is not a directory of root's that only root may write" % ROOT_DIR)
+        sys.exit(1)
+
+
+def set_state(state, ticket):
+    write_file(STATE_FILE, b"%s %d\n" % (state.encode(), ticket), 0o644)
+
+
+def read_state():
+    raw = read_file(STATE_FILE, 0)
+    match = re.fullmatch(rb"(none|preparing|ready|showing|failed) (0|[1-9][0-9]{0,15})\n", raw or b"")
+    return (match.group(1).decode(), int(match.group(2))) if match else (None, None)
+
+
+def wanted():
+    """The preparation root's copy holds: the window that is wanted. None when there is none."""
+    request, _ = parse_request(read_file(REQUEST_COPY, 0) or b"")
+    return request if request is not None and request["action"] == "prepare" else None
+
+
+def instance():
+    raw = read_file(INSTANCE_FILE, 0) or b""
+    return int(raw) if re.fullmatch(rb"[1-9][0-9]{0,15}\n", raw) else None
+
+
+def systemctl(*arguments, wait=10):
+    """Runs one fixed systemctl command; True when it exited 0."""
+    try:
+        done = subprocess.run(
+            [SYSTEMCTL, *arguments],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            env={"PATH": "/usr/sbin:/usr/bin"},
+            timeout=wait,
+            check=False,
+        )
+        return done.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def locked(wait=True):
+    """One of the request service and the lease at a time, for a decision and its command.
+    Without `wait`: None when another holds it."""
+    fd = os.open(LOCK_FILE, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    return fd
+
+
+def end_window(state, ticket):
+    """No window is wanted any more: root's copy goes first, then the unit, at once."""
+    was_there = systemctl("is-active", "--quiet", WEB_UNIT) or instance() is not None
+    remove(REQUEST_COPY)
+    set_state(state, ticket)
+    if not systemctl("stop", WEB_UNIT):
+        log(3, "systemctl stop %s failed" % WEB_UNIT)
+    if was_there:
+        # The player's window in front again, for good measure: with the web browser's processes
+        # gone it is the only one. A failure changes nothing.
+        systemctl("start", PLAYER_UNIT, wait=10)
+
+
+def request():
+    root_dir()
+    lock = locked()
+    try:
+        # The trigger first: a request written while this runs starts it again afterwards.
+        try:
+            os.unlink(SUPERVISOR_DIR + "/trigger")
+        except FileNotFoundError:
+            pass
+        except OSError as error:
+            log(3, "cannot remove the trigger (%s)" % errno.errorcode.get(error.errno, "?"))
+        raw = read_file(SUPERVISOR_DIR + "/request", SUPERVISOR_UID)
+        # Which request was handled last, by its digest: the address is kept in one file only.
+        digest = hashlib.sha256(raw).hexdigest().encode() if raw is not None else None
+        if digest is not None and digest == read_file(HANDLED_FILE, 0):
+            return 0
+        asked, problem = parse_request(raw) if raw is not None else (None, "missing")
+        if asked is None:
+            # Not a request: whatever window there is ends, as for a stop.
+            log(4, "the supervisor's request is not one (%s); ending any window" % problem)
+            remove(HANDLED_FILE)
+            end_window("none", 0)
+            return 0
+        write_file(HANDLED_FILE, digest, 0o600)
+        ticket = asked["ticket"]
+        if asked["action"] == "stop":
+            end_window("none", 0)
+        elif asked["action"] == "prepare":
+            copy = b"tinnox-web-request 1\nseq %d\naction prepare\nticket %d\nwidth %d\nurl %s\n" % (
+                asked["seq"], ticket, asked["width"], asked["url"])  # fmt: skip
+            # Root's alone until the window before it is gone (`starting` opens it to the web
+            # browser's group): a window still running never reads the next page's address.
+            write_file(REQUEST_COPY, copy, 0o600)
+            set_state("preparing", ticket)
+            # A lease that is just ending (the stop before this) would take the new window with
+            # it: ended here, it starts afresh with the window.
+            systemctl("stop", LEASE_UNIT)
+            # Not waited for: the start asks the page's address first, which may take 10 s, and a
+            # stop must never wait behind it.
+            if not systemctl("--no-block", "restart", WEB_UNIT):
+                log(3, "systemctl restart %s failed" % WEB_UNIT)
+                end_window("failed", ticket)
+        else:
+            want = wanted()
+            if want is None or want["ticket"] != ticket or read_state() != ("ready", ticket):
+                log(4, "a show for a window that is not ready; nothing done")
+                return 0
+            if systemctl("start", SHOW_UNIT, wait=10) and systemctl("is-active", "--quiet", WEB_UNIT):
+                set_state("showing", ticket)
+                if not systemctl("is-active", "--quiet", WEB_UNIT):
+                    end_window("failed", ticket)
+            else:
+                log(3, "the web window could not be shown")
+                end_window("failed", ticket)
+        return 0
+    finally:
+        os.close(lock)
+
+
+def starting():
+    root_dir()
+    want = wanted()
+    if want is None:
+        log(3, "%s was started with no request; it is started by tinnox-web-request.service only" % WEB_UNIT)
+        return 1
+    write_file(INSTANCE_FILE, b"%d\n" % want["ticket"], 0o600)
+    # Now the launcher may read it: the window before this one has ended.
+    os.chown(REQUEST_COPY, 0, WEB_GID)
+    os.chmod(REQUEST_COPY, 0o640)
+    return 0
+
+
+def started():
+    time.sleep(SETTLE_S)
+    # Under the lock when it is free, so a stop that is being handled is not written over; never
+    # waited for longer than a moment (the one that holds it may be waiting for this unit).
+    lock = None
+    for _ in range(10):
+        lock = locked(wait=False)
+        if lock is not None:
+            break
+        time.sleep(0.1)
+    try:
+        want, mine = wanted(), instance()
+        if want is not None and mine == want["ticket"]:
+            set_state("ready", mine)
+    finally:
+        if lock is not None:
+            os.close(lock)
+    return 0
+
+
+def ended():
+    want, mine = wanted(), instance()
+    remove(INSTANCE_FILE)
+    # A unit that ended while its window was still wanted (a failed start, a crash, the memory
+    # limit, the supervisor or the compositor gone). A stop and a newer prepare took root's copy
+    # away or replaced it first, and say their own state.
+    if want is not None and mine == want["ticket"]:
+        set_state("failed", mine)
+        # And the address goes with the window: root's copy is not kept for a window that is gone.
+        remove(REQUEST_COPY)
+    return 0
+
+
+def parse_lease(raw):
+    match = LEASE.fullmatch(raw or b"")
+    return (int(match.group(1)), match.group(2), int(match.group(3))) if match else None
+
+
+def lease():
+    root_dir()
+    seen, unchanged, mismatched = None, 0, 0
+    while True:
+        want = wanted()
+        if want is None:
+            lock = locked()
+            try:
+                if wanted() is None:
+                    return 0
+            finally:
+                os.close(lock)
+            continue
+        held = parse_lease(read_file(SUPERVISOR_DIR + "/lease", SUPERVISOR_UID))
+        reason = None
+        if held is None or held[0] != want["ticket"]:
+            mismatched += 1
+            if mismatched >= MISMATCH_TICKS:
+                reason = "missing" if held is None else "another_ticket"
+        else:
+            mismatched = 0
+            unchanged = unchanged + 1 if held == seen else 0
+            seen = held
+            if unchanged >= LEASE_TICKS[held[1]]:
+                reason = "lapsed_" + held[1].decode()
+        if reason is not None:
+            lock = locked()
+            try:
+                # Still the same preparation: a newer request may have come while this waited.
+                now = wanted()
+                if now is not None and now["ticket"] == want["ticket"]:
+                    log(4, "the lease ended (%s); ending the web window" % reason)
+                    end_window("failed", want["ticket"])
+                    return 0
+            finally:
+                os.close(lock)
+            seen, unchanged, mismatched = None, 0, 0
+        time.sleep(1)
+
+
+COMMANDS = {"request": request, "starting": starting, "started": started, "ended": ended, "lease": lease}
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        log(3, "usage: web-root request|starting|started|ended|lease")
+        sys.exit(2)
+    if os.geteuid() != 0:
+        log(3, "web-root is root's")
+        sys.exit(2)
+    sys.exit(COMMANDS[sys.argv[1]]())

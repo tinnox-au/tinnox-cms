@@ -154,13 +154,22 @@ fi
 # each key below to exactly its value, and no other file may set any of them. With step 11's
 # address allowlist (README.md 17.5) the blocklist ends with "*" and the allowlist is exactly the
 # supervisor's origin and data: (the "not set up" page); without it there is no allowlist.
+# Since CMS-18 (README.md 20.7): with the switch web_frame the allowlist also holds https://*, for
+# a web page in a frame, and never otherwise (the guarantee of 17.5 that the kiosk browser opens
+# nothing but the player stands on its absence); and the policy refuses camera, microphone,
+# screen capture, USB, HID, serial and Bluetooth by name, with the other prompts a page could
+# raise, on every build.
 allowlist=''
 if igconf isy tinnox_url_allowlist 2> /dev/null; then
    allowlist=yes
 fi
-python3 - "$fs/etc/chromium/policies" "$allowlist" << 'EOF' || fail "Chromium's policy is not as required (above)"
+web_frame=''
+if igconf isy tinnox_web_frame 2> /dev/null; then
+   web_frame=yes
+fi
+python3 - "$fs/etc/chromium/policies" "$allowlist" "$web_frame" << 'EOF' || fail "Chromium's policy is not as required (above)"
 import json, os, sys
-root, api = sys.argv[1], sys.argv[2]
+root, api, frame = sys.argv[1], sys.argv[2], sys.argv[3]
 blocked = ["file://*", "chrome://*", "chrome-untrusted://*", "chrome-extension://*",
            "devtools://*", "view-source:*"]
 want = {
@@ -184,9 +193,25 @@ want = {
     "NetworkPredictionOptions": 2,
     "DnsOverHttpsMode": "off",
     "BackgroundModeEnabled": False,
+    # No capture and no device, so that no prompt can be drawn (CMS-18, README.md 20.7).
+    "VideoCaptureAllowed": False,
+    "AudioCaptureAllowed": False,
+    "ScreenCaptureAllowed": False,
+    "DefaultWebUsbGuardSetting": 2,
+    "DefaultWebHidGuardSetting": 2,
+    "DefaultSerialGuardSetting": 2,
+    "DefaultWebBluetoothGuardSetting": 2,
+    "DefaultSensorsSetting": 2,
+    "DefaultPopupsSetting": 2,
+    "DefaultFileSystemReadGuardSetting": 2,
+    "DefaultFileSystemWriteGuardSetting": 2,
+    "DefaultLocalFontsSetting": 2,
+    "DefaultWindowManagementSetting": 2,
+    "DefaultClipboardSetting": 2,
+    "DefaultIdleDetectionSetting": 2,
 }
 if api:
-    want["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"]
+    want["URLAllowlist"] = ["http://127.0.0.1:7421", "data:*"] + (["https://*"] if frame else [])
 ours = os.path.join(root, "managed", "tinnox-kiosk.json")
 # Without the allowlist no file may set one (it would only open more, with nothing blocked).
 never = set() if api else {"URLAllowlist"}
@@ -224,7 +249,9 @@ EOF
 # /etc/chromium.d (remote extensions on Raspberry Pi's build).
 grep -q '^exec /usr/lib/chromium/chromium ' "$fs/usr/libexec/tinnox/kiosk-browser" ||
    fail "kiosk-browser does not start /usr/lib/chromium/chromium directly"
-for flag in --disable-background-networking --disable-component-update; do
+# Since CMS-18 (README.md 20.7, 20.8): no sound, and a covered page keeps its timers.
+for flag in --disable-background-networking --disable-component-update --mute-audio \
+   --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows; do
    grep -qxF -- "  $flag \\" "$fs/usr/libexec/tinnox/kiosk-browser" || fail "kiosk-browser does not give Chromium $flag"
 done
 # Where a flag could be given to Chromium: its own flag files and wrapper, the units and
@@ -420,7 +447,7 @@ driver_unit=$fs/usr/lib/systemd/system/tinnox-wifi-driver@.service
 on() { igconf isy "$1"; }
 # The field build has every piece: a switch set to n is for a test image only (16.8).
 if [[ $IGconf_tinnox_variant == field ]]; then
-   for piece in overlay bootro watchdog firewall sandbox; do
+   for piece in overlay bootro watchdog firewall sandbox kiosk_lockdown; do
       on "tinnox_hardening_$piece" || fail "hardening_$piece is not y; the field build has every piece of step 4"
    done
 fi
@@ -524,6 +551,12 @@ if on tinnox_hardening_firewall; then
    # build the one added file holds exactly SSH and mDNS, on the field build there is none. The
    # supervisor's user sends only on loopback; the fetcher's user only to port 53 and to TCP 443
    # or the API origin's port, on any interface, so never to the supervisor's port (16.5, 19.11).
+   # Since CMS-18 (README.md 20.6; docs/portal-v2/stage-c-web-pages.md 3.4) the two browsers'
+   # users are limited too: the web window's (uid 944) to the network's name servers and to port
+   # 443 of addresses that are neither special nor the device's own networks, never loopback; the
+   # kiosk's (by name) to the supervisor's port on loopback, the name servers, and addresses that
+   # are neither special nor the device's own networks. The special ranges are written out here
+   # whole: one range taken out of a set is a hole to a site's network.
    api_port=$(sed -n 's|^https://[^/:]*:\([0-9][0-9]*\)$|\1|p' <<< "$IGconf_tinnox_api_origin")
    expected='flush ruleset
 define tinnox_api_port = '"${api_port:-443}"'
@@ -544,10 +577,38 @@ ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
 chain forward {
 type filter hook forward priority filter; policy drop;
 }
+set special4 {
+type ipv4_addr
+flags constant, interval
+elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 }
+}
+set special6 {
+type ipv6_addr
+flags constant, interval
+elements = { ::/96, ::ffff:0:0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001::/23, 2001:db8::/32, 2002::/16, fc00::/7, fe80::/10, ff00::/8 }
+}
+set local4 {
+type ipv4_addr
+flags interval
+auto-merge
+}
+set local6 {
+type ipv6_addr
+flags interval
+auto-merge
+}
+set resolvers4 {
+type ipv4_addr
+}
+set resolvers6 {
+type ipv6_addr
+}
 chain output {
 type filter hook output priority filter; policy accept;
 meta skuid 942 jump supervisor_out
 meta skuid 943 jump fetcher_out
+meta skuid 944 jump web_out
+meta skuid "kiosk" jump kiosk_out
 }
 chain supervisor_out {
 oif lo accept
@@ -559,6 +620,33 @@ tcp dport 53 accept
 tcp dport 443 accept
 tcp dport $tinnox_api_port accept
 counter drop
+}
+chain web_out {
+oif lo counter drop
+ip daddr @resolvers4 udp dport 53 accept
+ip daddr @resolvers4 tcp dport 53 accept
+ip6 daddr @resolvers6 udp dport 53 accept
+ip6 daddr @resolvers6 tcp dport 53 accept
+ip daddr @special4 counter drop
+ip6 daddr @special6 counter drop
+ip daddr @local4 counter drop
+ip6 daddr @local6 counter drop
+tcp dport 443 accept
+udp dport 443 accept
+counter drop
+}
+chain kiosk_out {
+oif lo tcp dport 7421 accept
+oif lo counter drop
+ip daddr @resolvers4 udp dport 53 accept
+ip daddr @resolvers4 tcp dport 53 accept
+ip6 daddr @resolvers6 udp dport 53 accept
+ip6 daddr @resolvers6 tcp dport 53 accept
+ip daddr @special4 counter drop
+ip6 daddr @special6 counter drop
+ip daddr @local4 counter drop
+ip6 daddr @local6 counter drop
+accept
 }
 }
 include "/etc/tinnox/nftables.d/*.nft"'
@@ -576,8 +664,40 @@ add rule inet tinnox input udp dport 5353 accept' ]] || fail "the test build's f
    # The rule set as nft itself reads it, with what the build adds to it (the kernel of the
    # build host checks it and keeps nothing: -c).
    chroot "$fs" nft -c -f /etc/nftables.conf || fail "nft does not accept /etc/nftables.conf (above)"
+   # The four sets that follow the network are kept by tinnox-firewall-sets.service (README.md
+   # 20.6): enabled, root's one fixed program with one capability, and nothing else of its unit
+   # anywhere. Without it neither browser resolves a name.
+   sets=$fs/usr/lib/systemd/system/tinnox-firewall-sets.service
+   [[ -L $fs/etc/systemd/system/multi-user.target.wants/tinnox-firewall-sets.service ]] || fail "tinnox-firewall-sets.service is not enabled"
+   [[ $(stat -c '%u %g %a' "$fs/usr/libexec/tinnox/firewall-sets") == '0 0 755' ]] || fail "/usr/libexec/tinnox/firewall-sets is not root's with mode 0755"
+   for line in 'ExecStart=/usr/libexec/tinnox/firewall-sets' 'Restart=always' 'StartLimitIntervalSec=0' 'After=nftables.service' 'PartOf=nftables.service' \
+      'CapabilityBoundingSet=CAP_NET_ADMIN' 'NoNewPrivileges=yes' 'IPAddressDeny=any'; do
+      grep -qxF -- "$line" "$sets" || fail "tinnox-firewall-sets.service lacks the line $line"
+   done
+   [[ $(grep -cE '^(Exec[A-Za-z]*|User|Group|Environment[A-Za-z]*)=' "$sets") == 1 ]] || fail "tinnox-firewall-sets.service runs more than its one command, or not as root"
+   others=$(find "$fs/etc/systemd" "$fs/usr/lib/systemd/system" "$fs/usr/local/lib/systemd" -path '*tinnox-firewall-sets.service*' ! -path '*.wants/*' 2> /dev/null |
+      grep -vxF "$sets" || true)
+   [[ -z $others ]] || fail "another unit file or drop-in for tinnox-firewall-sets.service: ${others//$fs/}"
+   [[ $(chroot "$fs" /usr/bin/python3 -I /usr/libexec/tinnox/firewall-sets usage 2>&1 || true) == '<3>firewall-sets: usage: firewall-sets' ]] ||
+      fail "firewall-sets does not run on the image's Python"
+   for tool in /usr/sbin/ip /usr/sbin/nft; do
+      [[ -x $fs$tool ]] || fail "no $tool for firewall-sets"
+   done
+else
+   [[ ! -e $fs/usr/lib/systemd/system/tinnox-firewall-sets.service && ! -e $fs/usr/libexec/tinnox/firewall-sets ]] ||
+      fail "the firewall is switched off but tinnox-firewall-sets is installed"
 fi
+# The kiosk lockdown (CMS-18, README.md 20.7): the kiosk user's own service manager masked, and
+# nothing that would start it for a user with no session (no linger). The home's noexec mount is
+# a line of /etc/fstab, which the inspection checks, since it is written after this hook.
 kiosk_uid=$(chroot "$fs" id -u kiosk)
+if on tinnox_hardening_kiosk_lockdown; then
+   [[ $(readlink "$fs/etc/systemd/system/user@$kiosk_uid.service" || true) == /dev/null ]] ||
+      fail "the kiosk user's service manager (user@$kiosk_uid.service) is not masked"
+   [[ ! -e $fs/var/lib/systemd/linger/kiosk ]] || fail "the kiosk user lingers"
+else
+   [[ ! -e $fs/etc/systemd/system/user@$kiosk_uid.service ]] || fail "hardening_kiosk_lockdown is n but user@$kiosk_uid.service is masked"
+fi
 for unit in tinnox-browser tinnox-compositor "user@$kiosk_uid"; do
    sandbox=$fs/usr/lib/systemd/system/$unit.service.d/50-tinnox-sandbox.conf
    if on tinnox_hardening_sandbox; then
@@ -636,7 +756,11 @@ case $IGconf_tinnox_variant in
       # loop that runs nmcli, opens no socket). Step 14 added tinnox-setup.service (README.md 18:
       # reads the installer's file once at boot, writes files, opens no socket). CMS-63 added
       # tinnox-fetcher.service (README.md 19.11: listens on a Unix socket only, and makes the
-      # updater's outbound requests; held by postbuild20-check-supervisor).
+      # updater's outbound requests; held by postbuild20-check-supervisor). CMS-18 added
+      # tinnox-firewall-sets.service (README.md 20.6: reads addresses and routes, writes four sets
+      # of the firewall, opens no socket but a netlink one), tinnox-web-request.path (20.4: root's
+      # path unit for the web window, held by postbuild20-check-supervisor) and the mask of the
+      # kiosk user's service manager (20.7).
       allowed='apt-daily-upgrade.timer
 apt-daily.timer
 autovt@.service
@@ -650,6 +774,7 @@ rpi-eeprom-update.service
 serial-getty@.service
 graphical.target.wants/tinnox-compositor.service
 multi-user.target.wants/tinnox-fetcher.service
+multi-user.target.wants/tinnox-firewall-sets.service
 multi-user.target.wants/tinnox-supervisor.service
 multi-user.target.wants/tinnox-wifi-backstop.service
 multi-user.target.wants/NetworkManager.service
@@ -660,6 +785,7 @@ multi-user.target.wants/wpa_supplicant.service
 network-online.target.wants/NetworkManager-wait-online.service
 paths.target.wants/tinnox-watchdog-browser.path
 paths.target.wants/tinnox-watchdog-reboot.path
+paths.target.wants/tinnox-web-request.path
 sysinit.target.wants/keyboard-setup.service
 sysinit.target.wants/nftables.service
 sysinit.target.wants/systemd-pstore.service
@@ -668,7 +794,8 @@ sysinit.target.wants/tinnox-journal-trim.service
 sysinit.target.wants/tinnox-setup.service
 timers.target.wants/e2scrub_all.timer
 timers.target.wants/fstrim.timer
-timers.target.wants/tinnox-browser-nightly.timer'
+timers.target.wants/tinnox-browser-nightly.timer
+user@'"$kiosk_uid"'.service'
       # Also every drop-in under /etc/systemd/system (a drop-in can give a listed unit another
       # command), every unit masked there, and what the user managers start (/etc/systemd/user).
       enabled=$( (cd "$fs/etc/systemd/system" &&

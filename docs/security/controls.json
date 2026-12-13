@@ -2476,7 +2476,7 @@
       "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work. Judged again on 2026-12-13 for web pages on screens (CMS-18, docs/portal-v2/stage-c-web-pages.md section 5.4): the second browser of window mode may not send to loopback or bind the supervisor's port (its unit's own filters, and the firewall a second time), so it does not reach this while either holds; frame mode leans on it (RES-129), so its fix joins the gate for switching web pages on at a site nobody visits (card CMS-95).",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-03 by step 11 of docs/linux-player-build-plan.md (section 7, finding R6-3, deferred to step 11 to be recorded); not accepted by anyone yet",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:486",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:536",
       "controls": [
         "B6"
       ],
@@ -2566,7 +2566,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:410",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:444",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2854,7 +2854,7 @@
       "reason": "Frame mode on the Linux device (CMS-18: a web page in a layout zone, or on a screen with a content rectangle or a rotation) runs the third-party page inside the kiosk browser. A page that escapes Chromium's sandbox there runs as the kiosk user and can read the device token over loopback (RES-105); on an image without the feature web-frame-1 it can also make itself permanent in the kiosk user's home (infra/player-image/README.md 16.6), so that pairing again hands it the next token and only flashing the card again recovers the device. A heavy page shares the kiosk browser's processes, so it can delay the player's alive report until the watchdog restarts the browser, at every turn of that page, and GPU memory has no bound. If the bench shows that the kiosk's address list judges frames, the list must allow https addresses, which ends the guarantee that the kiosk browser opens nothing but the player (README 17.5). One display's credential; full-screen pages use the second browser; frame mode on the device only with web-frame-1; the recovery is flash, then pair.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:250",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:136",
       "controls": [
         "B6"
       ],
@@ -2902,7 +2902,7 @@
       "reason": "Reach from a shown web page into the site's own network (CMS-18). With the device image of DEC-49 decision F, the firewall drops what the kiosk user and the second browser's user send to special-purpose ranges and to the device's own connected networks, and limits name lookups to the resolvers the network gave; but an internal network that is routed and numbered from public address space is still reachable, the firewall fails open (infra/player-image/README.md 16.12) and the kiosk browser has no other network filter, and the Chrome-tab player has no firewall and relies on the browser's own rules. Until that image is on a device, its kiosk user can send anything. Web pages are not switched on for a real site before that image, and the Chrome-tab player is for demonstrations and supervised pilots (DEC-36).",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:253",
+      "source": "infra/player-image/recipe/layer/tinnox-hardening.d/customize.overlay/usr/share/tinnox/nftables.conf:147",
       "controls": [
         "B9.1"
       ],
@@ -2918,7 +2918,7 @@
       "reason": "Window mode (CMS-18). A web page is above the emergency message until it is hidden: the lease and one tick of root's timer at most, if that timer and systemd work. And the second browser is a client of the kiosk's compositor: one that a page has taken over could, on a socket the compositor does not restrict, capture the screen, send synthetic input, close the player's window, lock the session or turn the output off, and the last three outlast it, leaving the screen dark and an emergency message unseen until the compositor restarts. A restricted compositor socket is the design's first choice; an unrestricted one is not built without the owner's acceptance of this text after the bench has tried each. The second browser can reach neither the supervisor nor the site's network.",
       "owner": "Michael",
       "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:254",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-web-display.service:4",
       "controls": [
         "B6"
       ],

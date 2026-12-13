@@ -36,5 +36,20 @@
   "SafeBrowsingProtectionLevel": 0,
   "NetworkPredictionOptions": 2,
   "DnsOverHttpsMode": "off",
-  "BackgroundModeEnabled": false
+  "BackgroundModeEnabled": false,
+  "VideoCaptureAllowed": false,
+  "AudioCaptureAllowed": false,
+  "ScreenCaptureAllowed": false,
+  "DefaultWebUsbGuardSetting": 2,
+  "DefaultWebHidGuardSetting": 2,
+  "DefaultSerialGuardSetting": 2,
+  "DefaultWebBluetoothGuardSetting": 2,
+  "DefaultSensorsSetting": 2,
+  "DefaultPopupsSetting": 2,
+  "DefaultFileSystemReadGuardSetting": 2,
+  "DefaultFileSystemWriteGuardSetting": 2,
+  "DefaultLocalFontsSetting": 2,
+  "DefaultWindowManagementSetting": 2,
+  "DefaultClipboardSetting": 2,
+  "DefaultIdleDetectionSetting": 2
 }

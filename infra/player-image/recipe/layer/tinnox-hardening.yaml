@@ -52,6 +52,17 @@
 # X-Env-Var-hardening_sandbox-Required: n
 # X-Env-Var-hardening_sandbox-Valid: bool
 # X-Env-Var-hardening_sandbox-Set: y
+#
+# X-Env-Var-hardening_kiosk_lockdown: y
+# X-Env-Var-hardening_kiosk_lockdown-Desc: Code running as the kiosk user
+#  cannot leave a program or a unit that runs again (CMS-18, README.md
+#  20.7): that user's own service manager (user@<uid>.service) is masked,
+#  and its home /data/kiosk is mounted noexec (a bind mount in /etc/fstab,
+#  written by recipe/image/tinnox-data's layout hook). Part of the image
+#  feature web-frame-1. Unverified on a Pi that the kiosk still starts.
+# X-Env-Var-hardening_kiosk_lockdown-Required: n
+# X-Env-Var-hardening_kiosk_lockdown-Valid: bool
+# X-Env-Var-hardening_kiosk_lockdown-Set: y
 # METAEND
 ---
 mmdebstrap:
@@ -104,6 +115,22 @@ mmdebstrap:
         install -m 0644 "$1/usr/share/tinnox/nftables.conf" "$1/etc/nftables.conf"
         install -d -m 0755 "$1/etc/tinnox/nftables.d"
         $BDEBSTRAP_HOOKS/enable-units "$1" nftables
+        # The sets of the two browsers' chains follow the network (CMS-18, README.md 20.6).
+        $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-firewall-sets
+      else
+        rm -f "$1/usr/lib/systemd/system/tinnox-firewall-sets.service" "$1/usr/libexec/tinnox/firewall-sets"
+      fi
+    # The kiosk lockdown (CMS-18, README.md 20.7): the kiosk user's own service manager is
+    # masked, so a unit left in /data/kiosk/.config/systemd/user never runs (the compositor and
+    # Chromium are system units; nothing of the kiosk needs it). Its two drop-ins (no new
+    # privileges, no bind to the supervisor's port) stay for a day the mask is taken away. The
+    # home's noexec mount is a line of /etc/fstab, written by the image layer's layout hook from
+    # the same switch.
+    - |-
+      set -eu
+      if igconf isy tinnox_hardening_kiosk_lockdown; then
+        uid=$(chroot "$1" id -u kiosk)
+        ln -sfn /dev/null "$1/etc/systemd/system/user@$uid.service"
       fi
     # What is kept on /data (README.md 16.2): the persistent journal (/data/log/journal, bound
     # on /var/log/journal) and timesyncd's clock file (/data/system/timesync, bound on

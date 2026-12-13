@@ -172,6 +172,11 @@ if [ -n "$port" ]; then
   fi
 fi
 
+# Chromium's own store of certificate authorities in the kiosk's home (CMS-18, README.md 20.7):
+# nothing of the kiosk puts one there, and code running as this user could leave a root of its own
+# that a later start would trust. Removed before every start, whatever the address.
+rm -rf -- /data/kiosk/.pki || log 4 "could not remove /data/kiosk/.pki"
+
 # Chromium's lock on the profile, which a power cut leaves behind. Chromium clears its own stale
 # lock only when the lock names this host: after the device's name changed (the setup refused the
 # installer's file and the device took its serial-number name, or the installer gave it another)
@@ -225,6 +230,13 @@ GOOGLE_API_KEY=no
 GOOGLE_DEFAULT_CLIENT_ID=no
 GOOGLE_DEFAULT_CLIENT_SECRET=no
 export GOOGLE_API_KEY GOOGLE_DEFAULT_CLIENT_ID GOOGLE_DEFAULT_CLIENT_SECRET
+# Since CMS-18 (web pages on screens, README.md section 20.7 and 20.8): no sound from this
+# browser at all (the player mutes every video itself; a web page in a frame must not be heard),
+# and a page that is covered keeps its timers. In window mode the player's page is under the web
+# window for the whole of a web item's turn, and it must go on renewing the window's lease every
+# two seconds and reporting alive: Chromium would otherwise slow a hidden or covered page's
+# timers to one a second or less (unverified pending runtime that these three flags are what the
+# compositor's covering needs: README.md 20.9).
 # shellcheck disable=SC2086 # $shm is one flag or nothing
 exec /usr/lib/chromium/chromium \
   --ozone-platform=wayland \
@@ -244,6 +256,10 @@ exec /usr/lib/chromium/chromium \
   --disable-session-crashed-bubble \
   --hide-crash-restore-bubble \
   --check-for-update-interval=31536000 \
+  --mute-audio \
+  --disable-background-timer-throttling \
+  --disable-renderer-backgrounding \
+  --disable-backgrounding-occluded-windows \
   --user-data-dir="$profile" \
   ${cache:+"--disk-cache-dir=$cache" --disk-cache-size=33554432} \
   "$url"

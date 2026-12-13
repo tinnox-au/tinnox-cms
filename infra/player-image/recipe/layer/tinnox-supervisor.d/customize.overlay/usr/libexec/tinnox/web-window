@@ -1,0 +1,171 @@
+#!/bin/sh
+# The web window's launcher (CMS-18; infra/player-image/README.md section 20;
+# docs/portal-v2/stage-c-web-pages.md 3.2). Run by tinnox-web.service as the user tinnox-web
+# (uid 944), which owns nothing and reaches neither the supervisor nor the site's network:
+#
+#   web-window check   ExecStartPre=. Reads the request, judges it, and asks the address once.
+#                      A failure here fails the unit, and root's service says `failed`.
+#   web-window run     ExecStart=. Reads and judges the request again, then becomes Chromium.
+#
+# The request is root's copy, /run/tinnox-web/request (root's service wrote it after judging the
+# supervisor's; this user may read it and nobody may write it). It is read line by line and never
+# run. The address is a secret (section 2.3 of the design): nothing here prints it or any part of
+# it, the one request is made quietly with its output thrown away, and the address reaches
+# Chromium as one argument after `--`, never through a shell or an eval. A canonical address may
+# hold $ ; | & ( ) ' and a backtick: every use below is a quoted variable.
+set -eu
+LC_ALL=C
+export LC_ALL
+
+request=/run/tinnox-web/request
+# The unit's private file system (TemporaryFileSystem=, in RAM, gone when the unit stops).
+home=/var/lib/tinnox-web
+
+log() { # priority (3 error, 4 warning, 6 info), message: to the journal through stderr
+  printf '<%s>web-window: %s\n' "$1" "$2" >&2
+}
+refuse() {
+  log 3 "$1"
+  exit "${2:-64}"
+}
+
+case ${1:-} in check | run) mode=$1 ;; *) refuse "usage: web-window check|run" ;; esac
+[ "$#" -eq 1 ] || refuse "usage: web-window check|run"
+
+# The six lines of apps/player-supervisor/src/web/root-files.ts, each read whole (-r: a backslash
+# is a character) and none run. A seventh line, or a line missing, is not a request.
+if [ ! -f "$request" ] || [ -L "$request" ]; then refuse "no request file"; fi
+{
+  IFS= read -r magic && IFS= read -r seq && IFS= read -r action && IFS= read -r ticket &&
+    IFS= read -r width && IFS= read -r address || refuse "the request has fewer than six lines"
+  if IFS= read -r extra || [ -n "${extra:-}" ]; then refuse "the request has more than six lines"; fi
+} < "$request"
+
+[ "$magic" = 'tinnox-web-request 1' ] || refuse "the request's first line is not the format's"
+case $seq in 'seq '[1-9]*) ;; *) refuse "the request has no seq line" ;; esac
+[ "$action" = 'action prepare' ] || refuse "the request is not a prepare"
+case $ticket in 'ticket '[1-9]*) ;; *) refuse "the request has no ticket line" ;; esac
+
+# The width: digits only, before any arithmetic, then 320 to 3840.
+case $width in 'width '*) width=${width#width } ;; *) refuse "the request has no width line" ;; esac
+case $width in
+  '' | 0* | *[!0-9]*) refuse "the page width is not a number" ;;
+  ??? | ????) ;;
+  *) refuse "the page width is not 320 to 3840" ;;
+esac
+if [ "$width" -lt 320 ] || [ "$width" -gt 3840 ]; then refuse "the page width is not 320 to 3840"; fi
+
+# The address, as text in its canonical form (the supervisor wrote the parsed address's href):
+# https, a host name of lower-case labels with a dot and no port or user name, then a path, query
+# or fragment of printable ASCII. Not a number as the last label (an IPv4 address in any spelling
+# is canonically four numbers), and none of the names that never leave a site.
+case $address in 'url '*) address=${address#url } ;; *) refuse "the request has no url line" ;; esac
+if [ "${#address}" -gt 2048 ]; then refuse "the address is longer than 2048 characters"; fi
+printf '%s\n' "$address" | grep -Eqx \
+  'https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+/[!#-;=?-~]*' ||
+  refuse "the address is not a canonical https address with a host name"
+host=${address#https://}
+host=${host%%/*}
+if [ "${#host}" -gt 253 ]; then refuse "the address's host name is longer than 253 characters"; fi
+case ${host##*.} in [0-9]*) refuse "the address's host is a number" ;; esac
+case .$host in
+  *.localhost | *.local | *.internal | *.home.arpa | *.arpa | *.test | *.example | *.invalid | \
+    *.onion | *.localdomain | *.lan | *.home | *.corp | *.intranet | *.private)
+    refuse "the address's host is a name that never leaves a site"
+    ;;
+esac
+
+# A home, a profile, a cache, Chromium's settings and a runtime directory, all on the unit's own
+# file system in RAM, which is empty at every start and gone with the unit.
+HOME=$home
+XDG_CONFIG_HOME=$home/config
+XDG_CACHE_HOME=$home/cache
+XDG_RUNTIME_DIR=$home/run
+export HOME XDG_CONFIG_HOME XDG_CACHE_HOME XDG_RUNTIME_DIR
+for dir in "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"; do
+  [ -d "$dir" ] || mkdir -m 0700 "$dir" || refuse "the unit's own file system is not writable" 73
+done
+
+if [ "$mode" = check ]; then
+  # The restricted socket (tinnox-web-display.service): without it there is no window to open.
+  # Waited for a few seconds: after a start of the compositor its helper makes the socket a
+  # moment later than this unit may be started.
+  tries=0
+  until [ -S "${WAYLAND_DISPLAY:-}" ]; do
+    tries=$((tries + 1))
+    if [ "$tries" -gt 50 ]; then refuse "no restricted compositor socket (is tinnox-web-display.service running?)" 69; fi
+    sleep 0.1
+  done
+  # One GET, as this user and under this user's firewall chain: 10 s in all, a few
+  # redirects, nothing kept and nothing printed. It catches a site that cannot be
+  # reached or that answers with an error before the window opens; it is not the browser (another
+  # certificate store, and a site can answer it differently), and it sees nothing after.
+  # wget's answer lines are kept in a variable for their status numbers alone and never printed:
+  # a redirect's Location is an address too.
+  status=0
+  heads=$(timeout --signal=KILL 10 /usr/bin/wget --no-verbose --server-response --no-hsts --no-proxy \
+    --no-config --no-cookies --tries=1 --max-redirect=5 --timeout=10 --output-document=/dev/null \
+    -- "$address" 2>&1 > /dev/null) || status=$?
+  if [ "$status" -eq 137 ]; then
+    # The 10 s ended it. A page that had answered 200 and was still sending its body is a page
+    # that answers; anything else is a failure.
+    last=$(printf '%s\n' "$heads" | sed -n 's|^  HTTP/[0-9.]* \([0-9][0-9][0-9]\).*$|\1|p' | tail -n 1)
+    [ "$last" = 200 ] || refuse "the page's address did not answer a GET within 10 s" 75
+  elif [ "$status" -ne 0 ]; then
+    # wget's exit status and nothing else: 4 network (DNS included), 5 TLS, 8 an HTTP error.
+    refuse "the page's address did not answer a GET (wget status $status)" 75
+  fi
+  exit 0
+fi
+
+# The scale: the output's width over the page width, so the page is laid out as if the screen
+# were that wide. Whole numbers only: ten-thousandths of the factor, then a decimal point put in.
+# The output's width is asked of the compositor through the restricted socket; without an answer
+# the page is laid out at the output's own width.
+scale=1
+output=$(timeout --signal=KILL 5 /usr/libexec/tinnox/web-output-width 2> /dev/null || true)
+case $output in
+  '' | 0* | *[!0-9]* | ?????*) log 4 "the output's width is not known; the page is not scaled" ;;
+  *)
+    parts=$((output * 10000 / width))
+    scale=$(printf '%d.%04d' "$((parts / 10000))" "$((parts % 10000))")
+    ;;
+esac
+
+log 6 "opening the web page (ticket ${ticket#ticket }, width $width, scale $scale)"
+
+# Chromium itself, as kiosk-browser starts it and for its reasons (README.md section 14), with
+# these differences: no GPU (this user has no device at all, so Chromium draws in software), no
+# sound, the identifier tinnox-web, the scale, and everything it writes on the unit's own file
+# system. The managed policy is this unit's own (tinnox-web.json, bound over the kiosk's).
+GOOGLE_API_KEY=no
+GOOGLE_DEFAULT_CLIENT_ID=no
+GOOGLE_DEFAULT_CLIENT_SECRET=no
+export GOOGLE_API_KEY GOOGLE_DEFAULT_CLIENT_ID GOOGLE_DEFAULT_CLIENT_SECRET
+# Chromium's own lines go nowhere: a browser that a page has taken over must not be able to write
+# the journal, which is on the card (a line there could hold the address, too).
+exec 2> /dev/null
+exec /usr/lib/chromium/chromium \
+  --ozone-platform=wayland \
+  --disable-gpu \
+  --disable-pings \
+  --media-router=0 \
+  --disable-extensions \
+  --disable-background-networking \
+  --disable-component-update \
+  --disable-dev-shm-usage \
+  --kiosk \
+  --noerrdialogs \
+  --no-first-run \
+  --no-default-browser-check \
+  --password-store=basic \
+  --disable-session-crashed-bubble \
+  --hide-crash-restore-bubble \
+  --check-for-update-interval=31536000 \
+  --mute-audio \
+  --class=tinnox-web \
+  --force-device-scale-factor="$scale" \
+  --user-data-dir="$home/profile" \
+  --disk-cache-dir="$home/disk-cache" \
+  --disk-cache-size=33554432 \
+  -- "$address"

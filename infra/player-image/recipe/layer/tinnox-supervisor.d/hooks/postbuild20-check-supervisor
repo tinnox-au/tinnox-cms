@@ -37,6 +37,10 @@ product=player-device-linux
 units=$fs/usr/lib/systemd/system
 unit=$units/tinnox-supervisor.service
 actions=$units/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf
+# The web window's settings (CMS-18, README.md 20.4); absent with the switch web_window: n.
+web=$units/tinnox-supervisor.service.d/50-tinnox-web.conf
+# Read with the unit below where it is there: /dev/null stands for it where it is not.
+[[ -f $web ]] || web=/dev/null
 fetcher_user=tinnox-fetcher
 fetcher_unit=$units/tinnox-fetcher.service
 fetcher_socket=/run/tinnox-fetcher/fetcher.sock
@@ -159,6 +163,8 @@ smoke_run() {
    tmp=$(mktemp -d "$fs/tmp/tinnox-smoke.XXXXXX")
    chmod 0755 "$tmp"
    install -d -m 0700 -o "$uid" -g "$gid" "$tmp/data"
+   # Where the supervisor makes its request directory for the web window (in the unit: /run).
+   install -d -m 0700 -o "$uid" -g "$gid" "$tmp/web"
    install -m 0644 "${LAYER_DOTD:-$(dirname "$0")/..}/build-smoke.mjs" "$tmp/build-smoke.mjs"
    install -m 0644 "${LAYER_DOTD:-$(dirname "$0")/..}/fetcher-smoke.mjs" "$tmp/fetcher-smoke.mjs"
    # The fetcher's runtime directory, as its unit makes it: its user's and its group's, 0750.
@@ -177,7 +183,7 @@ smoke_run() {
    # The unit's and the drop-in's Environment= lines, with the data root, the log and the port
    # replaced.
    local -a env=(PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin)
-   env_lines=$(cat "$unit" "$actions" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e "s/'\$//" || true)
+   env_lines=$(cat "$unit" "$actions" "$web" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e "s/'\$//" || true)
    while IFS= read -r line; do
       name=${line%%=*} value=${line#*=}
       case $name in
@@ -185,6 +191,11 @@ smoke_run() {
          TINNOX_SUPERVISOR_LOG_DIR) value=${tmp#"$fs"}/data/player/log ;;
          TINNOX_SUPERVISOR_PORT) value=$port ;;
          TINNOX_SUPERVISOR_FETCHER_SOCKET) value=$socket ;;
+         # The web window's request directory and trigger, in the temporary directory (the
+         # supervisor makes the directory itself, mode 0700); the state file stays root's path,
+         # where there is none here.
+         TINNOX_SUPERVISOR_WEB_REQUEST_DIR) value=${tmp#"$fs"}/web/request ;;
+         TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND) value="[\"/usr/bin/touch\",\"${tmp#"$fs"}/web/request/trigger\"]" ;;
       esac
       env+=("$name=$value")
    done <<< "$env_lines"
@@ -268,6 +279,29 @@ smoke_run() {
       grep -q "$event" "$log" || { cat "$log" >&2; fail "the launcher or the supervisor did not log $event (above)"; }
    done
    chroot "$fs" /usr/bin/node "${tmp#"$fs"}/build-smoke.mjs" "$port" write || { stop_launcher; fail "the smoke run on Node $version failed (above)"; }
+   # The web window (CMS-18, README.md 20.4): the launcher handed the supervisor the image's four
+   # settings, and the supervisor's first act was a stop, written into its own directory (0700)
+   # in the six lines root's service reads, with the trigger touched by the unit's own command.
+   if [[ -f $web ]]; then
+      for ((i = 0; i < 50; i++)); do
+         [[ -e $tmp/web/request/trigger ]] && break
+         sleep 0.1
+      done
+      [[ $(stat -c '%u %a' "$tmp/web/request") == "$uid 700" ]] || { stop_launcher; fail "the supervisor did not make its web request directory with mode 0700"; }
+      [[ $(cat "$tmp/web/request/request" 2> /dev/null) == $'tinnox-web-request 1\nseq 1\naction stop\nticket 0\nwidth 0\nurl -' ]] ||
+         { stop_launcher; fail "the supervisor's first web request is not the stop of its start, in the format root reads: $(head -c 200 "$tmp/web/request/request" 2> /dev/null | tr '\n' '|')"; }
+      [[ -e $tmp/web/request/trigger ]] || { stop_launcher; fail "the supervisor did not touch the web window's trigger with its unit's command"; }
+      # And root's reader takes exactly those bytes for a stop: web-root's own parser, on the
+      # image's Python.
+      chroot "$fs" /usr/bin/python3 -I -c '
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("web_root", "/usr/libexec/tinnox/web-root")
+module = importlib.util.module_from_spec(importlib.util.spec_from_loader("web_root", loader))
+loader.exec_module(module)
+request, problem = module.parse_request(open(sys.argv[1], "rb").read())
+sys.exit(0 if request is not None and request["action"] == "stop" and problem is None else 1)
+' "${tmp#"$fs"}/web/request/request" || { stop_launcher; fail "web-root does not read the supervisor's own stop request"; }
+   fi
    stop_launcher
    grep -q '"event":"stopped","code":0' "$log" || fail "the launcher did not log stopped"
    start_launcher 2
@@ -357,7 +391,7 @@ writable=$(find "$fs/data" -mindepth 1 \( -path "$fs/data/releases" -o -path "$f
 # continues on the next. systemd also takes "  Key = value" and a line ended by a backslash, and
 # a second ProtectSystem= written so would decide while the checks here did not see it.
 [[ -f $fetcher_unit && ! -L $fetcher_unit ]] || fail "no tinnox-fetcher.service"
-for f in "$unit" "$actions" "$fetcher_unit"; do
+for f in "$unit" "$actions" "$web" "$fetcher_unit"; do
    [[ -f $f ]] || continue
    odd=$(grep -nvE '^([#;].*|\[[A-Za-z]+\]|[A-Za-z]+=.*)?$' "$f" || true)
    [[ -z $odd ]] || fail "${f#"$fs"} has a line that is not a comment, a section or Key=value from the first column: $odd"
@@ -403,29 +437,34 @@ for path in $rw; do
    case /data/releases/ in "$path"/*) case /data/update/ in "$path"/*) holds_both=y ;; esac ;; esac
 done
 [[ $holds_both == y ]] || fail "no ReadWritePaths= entry holds both /data/releases and /data/update"
-mounts=$(grep -hE '^(BindPaths|BindReadOnlyPaths|ReadOnlyPaths|InaccessiblePaths|TemporaryFileSystem|ExecPaths|NoExecPaths)=.*/data' "$unit" "$actions" 2> /dev/null || true)
+mounts=$(grep -hE '^(BindPaths|BindReadOnlyPaths|ReadOnlyPaths|InaccessiblePaths|TemporaryFileSystem|ExecPaths|NoExecPaths)=.*/data' "$unit" "$actions" "$web" 2> /dev/null || true)
 [[ -z $mounts ]] || fail "tinnox-supervisor.service mounts a path under /data apart: $mounts"
-! grep -q '^ReadWritePaths=' "$actions" 2> /dev/null || fail "the watchdog's drop-in sets ReadWritePaths="
+! grep -q '^ReadWritePaths=' "$actions" "$web" 2> /dev/null || fail "a drop-in of the supervisor's unit sets ReadWritePaths="
 # The settings the launcher gets, in the unit and its drop-in together, are exactly these names:
 # no test limits (RES-111), no data or bundle directory (the launcher sets those), no other Node.
-names=$(cat "$unit" "$actions" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
+names=$(cat "$unit" "$actions" "$web" 2> /dev/null | sed -n "s/^Environment=//p" | sed -e "s/^'//" -e 's/=.*//' | LC_ALL=C sort | tr '\n' ' ')
 expected='TINNOX_LAUNCHER_DATA_ROOT TINNOX_LAUNCHER_ENVIRONMENT TINNOX_LAUNCHER_FACTORY_DIR TINNOX_LAUNCHER_PRODUCT TINNOX_LAUNCHER_TRUST_DIR '
 if on tinnox_watchdog_actions; then
    expected="${expected}TINNOX_SUPERVISOR_FETCHER_SOCKET TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND TINNOX_SUPERVISOR_RESTART_DEVICE_COMMAND "
 else
    expected="${expected}TINNOX_SUPERVISOR_FETCHER_SOCKET TINNOX_SUPERVISOR_HOST TINNOX_SUPERVISOR_LOG_DIR TINNOX_SUPERVISOR_MEDIA_RESERVE_BYTES TINNOX_SUPERVISOR_PORT "
 fi
+# The web window's four (CMS-18, README.md 20.4), with the switch web_window. Never the test
+# suffix, which lets the supervisor take an address under .test (below, for the field build).
+if on tinnox_web_window; then
+   expected="${expected}TINNOX_SUPERVISOR_WEB_OWN_DOMAINS TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND TINNOX_SUPERVISOR_WEB_REQUEST_DIR TINNOX_SUPERVISOR_WEB_STATE_FILE "
+fi
 [[ $names == "$expected" ]] || fail "the launcher's settings are '$names', not the reviewed '$expected'"
-! grep -qE '^(EnvironmentFile|PassEnvironment|UnsetEnvironment)=' "$unit" "$actions" 2> /dev/null ||
+! grep -qE '^(EnvironmentFile|PassEnvironment|UnsetEnvironment)=' "$unit" "$actions" "$web" 2> /dev/null ||
    fail "tinnox-supervisor.service takes settings from elsewhere (EnvironmentFile= or PassEnvironment=)"
 # The packet filter (README.md 19.2; board card CMS-63 closes RES-113 with it): every packet to or
 # from an address that is not loopback is dropped, whatever the supervisor binds or asks. Exactly
 # these two lines, in the unit (the reviewed lines hold each once): a third IPAddressAllow= would
 # open a way round the fetcher, and the drop-in sets none.
-filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')
+filters=$(grep -hE '^IP(Address|Ingress|Egress)[A-Za-z]*=' "$unit" "$actions" "$web" 2> /dev/null | LC_ALL=C sort | tr '\n' ' ')
 [[ $filters == 'IPAddressAllow=localhost IPAddressDeny=any ' ]] ||
    fail "tinnox-supervisor.service's packet filter is '$filters', not IPAddressDeny=any with IPAddressAllow=localhost alone"
-! grep -qE '^(PrivateNetwork|IPAccounting|RestrictNetworkInterfaces|DelegateSubgroup|Delegate)=' "$unit" "$actions" 2> /dev/null ||
+! grep -qE '^(PrivateNetwork|IPAccounting|RestrictNetworkInterfaces|DelegateSubgroup|Delegate)=' "$unit" "$actions" "$web" 2> /dev/null ||
    fail "tinnox-supervisor.service sets another network setting than the reviewed ones"
 # The fetcher's unit (README.md 19.11): its reviewed lines; its three settings and no other, with
 # the recipe's API origin, the factory release's file host and the socket the supervisor is given;
@@ -466,6 +505,14 @@ joined=$(grep -rlsE "^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=(.
 limits=$(grep -rlsF TINNOX_LAUNCHER_TEST_LIMITS "$fs/etc" "$fs/usr/lib/systemd" "$fs/usr/lib/environment.d" \
    "$fs/usr/local" "$fs/usr/libexec" "$fs/usr/lib/tinnox" "$fs/data" || true)
 [[ -z $limits ]] || fail "TINNOX_LAUNCHER_TEST_LIMITS is set somewhere: ${limits//$fs/}"
+# The same for the web window's test suffix on the field build (CMS-18; docs/portal-v2/
+# stage-c-web-pages.md 9.4): with it the supervisor takes a web page's address under the reserved
+# .test domain, which is for the end-to-end stack alone.
+if [[ $variant == field ]]; then
+   suffix=$(grep -rlsF TINNOX_SUPERVISOR_WEB_TEST_SUFFIX "$fs/etc" "$fs/usr/lib/systemd" "$fs/usr/lib/environment.d" \
+      "$fs/usr/local" "$fs/usr/libexec" "$fs/usr/lib/tinnox" "$fs/data" || true)
+   [[ -z $suffix ]] || fail "TINNOX_SUPERVISOR_WEB_TEST_SUFFIX is set somewhere on a field build: ${suffix//$fs/}"
+fi
 # The unit and every drop-in systemd would read for it, in each directory it looks in: its own
 # tinnox-supervisor.service.d/, and the two that apply to it by its name and its type,
 # tinnox-.service.d/ and service.d/.
@@ -479,6 +526,9 @@ dropins=$(find "${unit_dirs[@]}" \( -path '*/tinnox-supervisor.service.d/*' -o -
 expected='/usr/lib/systemd/system/tinnox-fetcher.service /usr/lib/systemd/system/tinnox-supervisor.service '
 if on tinnox_watchdog_actions; then
    expected="$expected/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-watchdog-actions.conf "
+fi
+if on tinnox_web_window; then
+   expected="$expected/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf "
 fi
 [[ $dropins == "$expected" ]] || fail "the supervisor's and the fetcher's units and drop-ins are not the reviewed ones: $dropins"
 grep -qx 'After=tinnox-supervisor.service' "$units/tinnox-browser.service.d/50-tinnox-supervisor.conf" ||
@@ -573,6 +623,183 @@ else
    [[ ! -e $fs/etc/systemd/system/timers.target.wants/tinnox-browser-nightly.timer ]] || fail "browser_nightly_restart is n but its timer is enabled"
 fi
 
+# The web window (CMS-18; README.md section 20; docs/portal-v2/stage-c-web-pages.md 3.2 to 3.5),
+# with the switch web_window. Everything a control of the design's threat review (section 5)
+# depends on is held here: the user that owns nothing; the unit's settings, each of its lines
+# (it cannot outlive the supervisor, the compositor or its lease; it is killed at once; its files
+# are on a file system of its own in RAM; it sends nothing to loopback and binds nothing; it is
+# bounded; it has no device; it sees a /run of its own and its own managed policy); root's
+# request service, its lease and the path unit, each never giving up; the kiosk session's three
+# helpers; the launcher's lines; the policy; labwc's rule; and nothing else of any of them
+# anywhere systemd would read it.
+web_files=(tinnox-web.service tinnox-web-display.service tinnox-web-show.service tinnox-web-player.service
+   tinnox-web-request.path tinnox-web-request.service tinnox-web-lease.service
+   tinnox-supervisor.service.d/50-tinnox-web.conf tinnox-compositor.service.d/50-tinnox-web.conf)
+web_scripts=(web-window web-output-width web-root web-display)
+web_policy=$fs/usr/share/tinnox/web/policy
+labwc_rc=$fs/usr/share/tinnox/labwc/rc.xml
+web_found=$(find "${unit_dirs[@]}" \( -name 'tinnox-web*' -o -path '*/tinnox-web*.d/*' -o -name '50-tinnox-web.conf' \) |
+   sed "s|^$fs||" | LC_ALL=C sort | tr '\n' ' ')
+if on tinnox_web_window; then
+   check_user tinnox-web 944
+   owned=$(find "$fs" \( -path "$fs/proc" -o -path "$fs/sys" -o -path "$fs/dev" -o -path "$fs/tmp" \) -prune -o \( -user 944 -o -group 944 \) -print | sed "s|^$fs||" | head -n 5)
+   [[ -z $owned ]] || fail "something in the image is the web browser's user's or its group's: $owned"
+   # TINNOX's own registrable domain, as customize10-supervisor works it out from the API origin.
+   own_host=${origin#https://}
+   own_host=${own_host%%:*}
+   own_domain=$(sed -nE 's/^(.*\.)?([a-z0-9-]+\.(com|net|org|edu|gov|asn|id|co|ac)\.[a-z]{2})$/\2/p' <<< "$own_host")
+   [[ -n $own_domain ]] || own_domain=$(sed -nE 's/^(.*\.)?([a-z0-9-]+\.[a-z]{2,})$/\2/p' <<< "$own_host")
+   [[ -n $own_domain ]] || fail "no registrable domain in tinnox.api_origin ($origin)"
+   reviewed_web=${LAYER_DOTD:-$(dirname "$0")/..}/reviewed-web-units.lines
+   [[ -f $reviewed_web ]] || fail "no reviewed-web-units.lines beside the layer's hooks"
+   (($(grep -c '^tinnox-' "$reviewed_web") >= 200)) || fail "reviewed-web-units.lines holds fewer lines than the web window's units have"
+   for f in "${web_files[@]}"; do
+      [[ -f $units/$f && ! -L $units/$f ]] || fail "no /usr/lib/systemd/system/$f"
+      odd=$(grep -nvE '^([#;].*|\[[A-Za-z]+\]|[A-Za-z]+=.*)?$' "$units/$f" || true)
+      [[ -z $odd ]] || fail "$f has a line that is not a comment, a section or Key=value from the first column: $odd"
+      odd=$(grep -nE '\\$' "$units/$f" || true)
+      [[ -z $odd ]] || fail "$f has a line that continues on the next (a backslash at its end): $odd"
+      # Each setting with the section it stands in: one moved under another section is a
+      # setting systemd ignores, and the control it was is gone.
+      unreviewed=$(diff <(awk '/^\[/ { section = $0; next } /^[A-Za-z]+=/ { print section " " $0 }' "$units/$f" | LC_ALL=C sort) \
+         <(sed -n "s|^$f: ||p" "$reviewed_web" | sed "s|@TINNOX_OWN_DOMAIN@|$own_domain|" | LC_ALL=C sort) | grep '^[<>]' | tr '\n' ' ' || true)
+      [[ -z $unreviewed ]] || fail "$f's settings are not exactly its reviewed lines: $unreviewed"
+   done
+   # Those nine files and the path unit's link, and no other unit file, drop-in or link of theirs:
+   # tinnox-web.service above all is never enabled, and nothing but its own file configures it.
+   expected=''
+   for f in "${web_files[@]}"; do expected+="/usr/lib/systemd/system/$f"$'\n'; done
+   expected+='/etc/systemd/system/paths.target.wants/tinnox-web-request.path'
+   [[ $web_found == "$(LC_ALL=C sort <<< "$expected" | tr '\n' ' ')" ]] ||
+      fail "the web window's units, drop-ins and links are not the reviewed ones: $web_found"
+   [[ -L $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path ]] || fail "tinnox-web-request.path is not enabled"
+   # Nothing else runs as the web browser's user or joins its group.
+   joined=$(grep -rlsE "^(SupplementaryGroups|Group|User|SocketGroup|SocketUser)=(.*[[:space:]])?(tinnox-web|944)([[:space:]]|\$)" "$fs/etc/systemd" "$units" "$fs/usr/local/lib/systemd" 2> /dev/null |
+      grep -vxF "$units/tinnox-web.service" || true)
+   [[ -z $joined ]] || fail "another unit runs as the web browser's user or joins its group: ${joined//$fs/}"
+   # The four programs: root's, nobody else may write them, and each runs on the image's own shell
+   # or Python and refuses what is not its one use.
+   for script in "${web_scripts[@]}"; do
+      [[ -f $fs/usr/libexec/tinnox/$script && ! -L $fs/usr/libexec/tinnox/$script ]] || fail "no /usr/libexec/tinnox/$script"
+      [[ $(stat -c '%u %g %a' "$fs/usr/libexec/tinnox/$script") == '0 0 755' ]] || fail "/usr/libexec/tinnox/$script is not root's with mode 0755"
+   done
+   for tool in /usr/bin/python3 /usr/bin/wget /usr/bin/timeout /usr/bin/install /usr/bin/touch /usr/bin/systemctl /usr/lib/chromium/chromium; do
+      [[ -x $fs$tool ]] || fail "no $tool for the web window"
+   done
+   # No X server for the compositor to start: an X11 client would be a way round the restricted
+   # socket (labwc starts Xwayland on demand, as the kiosk user, for whoever connects).
+   [[ ! -e $fs/usr/bin/Xwayland ]] || fail "Xwayland is installed: a client of it is not held by the restricted compositor socket"
+   chroot "$fs" /bin/sh -n /usr/libexec/tinnox/web-window || fail "web-window does not parse on the image's shell"
+   [[ $(chroot "$fs" /usr/libexec/tinnox/web-root 2>&1 || true) == '<3>web-root: usage: web-root request|starting|started|ended|lease' ]] ||
+      fail "web-root does not run on the image's Python"
+   [[ $(chroot "$fs" /usr/libexec/tinnox/web-display 2>&1 || true) == 'web-display: usage: web-display serve|show|player' ]] ||
+      fail "web-display does not run on the image's Python"
+   if chroot "$fs" env -i /usr/libexec/tinnox/web-output-width > /dev/null 2>&1; then
+      fail "web-output-width answered with no compositor"
+   fi
+   # The launcher, line for line where a control hangs on the line: the request is read, never
+   # run; the address is one quoted argument after `--`, the last line of the script; no eval, no
+   # second shell, nothing sourced; Chromium is started directly, with these flags; the one GET's
+   # limits; and the profile on the unit's own file system.
+   launcher=$fs/usr/libexec/tinnox/web-window
+   # shellcheck disable=SC2016,SC1003 # the lines as web-window has them
+   for line in 'request=/run/tinnox-web/request' 'home=/var/lib/tinnox-web' \
+      "case \$width in 'width '*) width=\${width#width } ;; *) refuse \"the request has no width line\" ;; esac" \
+      "  '' | 0* | *[!0-9]*) refuse \"the page width is not a number\" ;;" \
+      'if [ "$width" -lt 320 ] || [ "$width" -gt 3840 ]; then refuse "the page width is not 320 to 3840"; fi' \
+      "  'https://[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+/[!#-;=?-~]*' ||" \
+      'case ${host##*.} in [0-9]*) refuse "the address'"'"'s host is a number" ;; esac' \
+      '  heads=$(timeout --signal=KILL 10 /usr/bin/wget --no-verbose --server-response --no-hsts --no-proxy \' \
+      '    --no-config --no-cookies --tries=1 --max-redirect=5 --timeout=10 --output-document=/dev/null \' \
+      '    -- "$address" 2>&1 > /dev/null) || status=$?' \
+      'exec 2> /dev/null' 'exec /usr/lib/chromium/chromium \' '  --ozone-platform=wayland \' '  --disable-gpu \' '  --disable-extensions \' \
+      '  --disable-background-networking \' '  --disable-component-update \' '  --kiosk \' '  --mute-audio \' \
+      '  --class=tinnox-web \' '  --force-device-scale-factor="$scale" \' '  --user-data-dir="$home/profile" \' \
+      '  --disk-cache-dir="$home/disk-cache" \' '  -- "$address"'; do
+      grep -qxF -- "$line" "$launcher" || fail "web-window lacks the line: $line"
+   done
+   # shellcheck disable=SC2016 # the line as web-window has it
+   [[ $(tail -n 1 "$launcher") == '  -- "$address"' ]] || fail "web-window's last line is not the address as one argument after --"
+   ! grep -qE '(^|[^[:alnum:]_])(eval|source|sh -c|bash|xargs)([^[:alnum:]_]|$)|^[[:space:]]*\. ' <(grep -v '^[[:space:]]*#' "$launcher") ||
+      fail "web-window runs something through a shell (eval, source, sh -c)"
+   [[ $(grep -c '^exec /' "$launcher") == 1 ]] || fail "web-window has more than one exec of a program"
+   # The web browser's own managed policy, alone in the directory its unit binds over the kiosk's:
+   # everything the kiosk's refuses, every address blocked but https, and no capture or device.
+   [[ $(find "$web_policy" -mindepth 1 | sed "s|^$fs||") == /usr/share/tinnox/web/policy/tinnox-web.json ]] ||
+      fail "/usr/share/tinnox/web/policy holds other things than tinnox-web.json"
+   python3 - "$web_policy/tinnox-web.json" << 'EOF' || fail "the web window's policy is not as required (above)"
+import json, sys
+with open(sys.argv[1]) as f:
+    policy = json.load(f)
+want = {
+    "RemoteDebuggingAllowed": False, "DeveloperToolsAvailability": 2,
+    "URLBlocklist": ["*"], "URLAllowlist": ["https://*"],
+    "AllowFileSelectionDialogs": False, "PrintingEnabled": False, "DownloadRestrictions": 3,
+    "ExtensionInstallBlocklist": ["*"], "BlockExternalExtensions": True,
+    "IncognitoModeAvailability": 1, "BrowserGuestModeEnabled": False, "BrowserAddPersonEnabled": False,
+    "TaskManagerEndProcessEnabled": False, "AllowDinosaurEasterEgg": False,
+    "ExternalProtocolDialogShowAlwaysOpenCheckbox": False, "TranslateEnabled": False,
+    "PasswordManagerEnabled": False, "AutofillAddressEnabled": False, "AutofillCreditCardEnabled": False,
+    "BrowserSignin": 0, "SyncDisabled": True, "MetricsReportingEnabled": False,
+    "DefaultBrowserSettingEnabled": False, "PromotionalTabsEnabled": False, "SpellcheckEnabled": False,
+    "DefaultNotificationsSetting": 2, "DefaultGeolocationSetting": 2,
+    "ComponentUpdatesEnabled": False, "SafeBrowsingProtectionLevel": 0, "NetworkPredictionOptions": 2,
+    "DnsOverHttpsMode": "off", "BackgroundModeEnabled": False,
+    "VideoCaptureAllowed": False, "AudioCaptureAllowed": False, "ScreenCaptureAllowed": False,
+    "DefaultWebUsbGuardSetting": 2, "DefaultWebHidGuardSetting": 2, "DefaultSerialGuardSetting": 2,
+    "DefaultWebBluetoothGuardSetting": 2, "DefaultSensorsSetting": 2, "DefaultPopupsSetting": 2,
+    "DefaultFileSystemReadGuardSetting": 2, "DefaultFileSystemWriteGuardSetting": 2,
+    "DefaultLocalFontsSetting": 2, "DefaultWindowManagementSetting": 2, "DefaultClipboardSetting": 2,
+    "DefaultIdleDetectionSetting": 2,
+}
+bad = [f"{key} is {policy.get(key)!r}, not {value!r}" for key, value in want.items()
+       if key not in policy or policy[key] != value or type(policy[key]) is not type(value)]
+bad += [f"{key} is set and not reviewed" for key in sorted(set(policy) - set(want))]
+for line in bad:
+    print("tinnox: tinnox-web.json: " + line, file=sys.stderr)
+sys.exit(1 if bad else 0)
+EOF
+   # labwc's rule: what a client of the restricted socket maps is minimised and may not raise
+   # itself, matched by the socket's sandbox engine and never by the identifier the client gives.
+   grep -qxF '    <windowRule sandboxEngine="tinnox-web" serverDecoration="no" ignoreFocusRequest="yes">' "$labwc_rc" &&
+      [[ $(grep -A 2 -F '<windowRule sandboxEngine="tinnox-web"' "$labwc_rc" | tr -d ' \n') == '<windowRulesandboxEngine="tinnox-web"serverDecoration="no"ignoreFocusRequest="yes"><actionname="Iconify"/></windowRule>' ]] ||
+      fail "labwc's rc.xml lacks the rule that minimises the restricted socket's windows"
+   [[ $(grep -c 'sandboxEngine\|sandboxAppId' "$labwc_rc") == 1 ]] || fail "labwc's rc.xml has another rule by sandbox"
+   ! grep -q 'identifier="tinnox-web"' "$labwc_rc" || fail "labwc's rc.xml has a rule by the identifier tinnox-web, which a client chooses"
+   # The directory the unit mounts its own file system over: root's, empty.
+   [[ -d $fs/var/lib/tinnox-web && $(stat -c '%u %g %a' "$fs/var/lib/tinnox-web") == '0 0 755' && -z $(ls -A "$fs/var/lib/tinnox-web") ]] ||
+      fail "/var/lib/tinnox-web is not an empty directory of root's with mode 0755"
+   # The launcher on the image's own shell and grep, as the web browser's user, against a copy
+   # root would never write and one it would: the first four are refused for their address (64);
+   # the last, whose address holds what a shell would run, passes every check and stops at the
+   # unit's own file system, which only the unit gives it (73).
+   install -d -m 0755 "$fs/run/tinnox-web"
+   # shellcheck disable=SC2016 # an address as a page may have it: nothing in it is to expand
+   for pair in '64:https://192.168.1.1/' '64:http://example.com/' '64:https://example.com:8443/' '64:https://printer.local/' '64:https://10.0.0.0x1/' '73:https://example.com/a?b=$(id)&c=`id`'; do
+      printf 'tinnox-web-request 1\nseq 1\naction prepare\nticket 5\nwidth 1920\nurl %s\n' "${pair#*:}" > "$fs/run/tinnox-web/request"
+      chgrp 944 "$fs/run/tinnox-web/request"
+      chmod 0640 "$fs/run/tinnox-web/request"
+      status=0
+      chroot "$fs" setpriv --reuid=944 --regid=944 --clear-groups env -i PATH=/usr/sbin:/usr/bin WAYLAND_DISPLAY=/run/tinnox-web-display/wayland \
+         /usr/libexec/tinnox/web-window check > /dev/null 2>&1 || status=$?
+      rm -rf "$fs/var/lib/tinnox-web"/* "$fs/var/lib/tinnox-web"/.[!.]* 2> /dev/null || true
+      if [[ $status != "${pair%%:*}" ]]; then
+         rm -rf "$fs/run/tinnox-web"
+         fail "web-window check exited $status, not ${pair%%:*} (64: refused for its address; 73: every check passed)"
+      fi
+   done
+   rm -rf "$fs/run/tinnox-web"
+else
+   [[ -z $web_found ]] || fail "web_window is n but the web window's units are installed: $web_found"
+   for script in "${web_scripts[@]}"; do
+      [[ ! -e $fs/usr/libexec/tinnox/$script ]] || fail "web_window is n but /usr/libexec/tinnox/$script is installed"
+   done
+   [[ ! -e $fs/usr/share/tinnox/web ]] || fail "web_window is n but /usr/share/tinnox/web is installed"
+   ! grep -q 'tinnox-web\|sandboxEngine' "$labwc_rc" || fail "web_window is n but labwc's rc.xml still has the web window's rule"
+   ! grep -q '^tinnox-web:' "$fs/etc/passwd" "$fs/etc/group" || fail "web_window is n but the user tinnox-web exists"
+   [[ ! -e $fs/var/lib/tinnox-web ]] || fail "web_window is n but /var/lib/tinnox-web exists"
+fi
+
 # The image's features (README.md 19.12, docs/linux-player-update-design.md 17.3 and 17.4, board
 # card CMS-82): /opt/tinnox/image-features, root's 0644, one name a line in the device's form, and
 # exactly the names this image has, so that a release that needs one is skipped only where it
@@ -608,10 +835,46 @@ if [[ -f $fs/opt/tinnox/fetcher/fetcher.mjs && -f $fetcher_unit ]] &&
    grep -qsE '^Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=.' "$unit" "$actions"; then
    has=fetcher-1
 fi
+# The two web features (CMS-18, README.md 20.8; docs/portal-v2/stage-c-web-pages.md 3.5): each
+# name only with every part the design gives it, so that no image, the field build's above all,
+# lists a feature a hostile page could then meet half-built. The parts' own text is held where
+# each lives (the firewall's rules, the policy and the kiosk's flags by postbuild10-check-variant,
+# the window's units above); here, that every part is there and switched on.
+nft=$fs/etc/nftables.conf
+kiosk_policy=$fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk_browser_has() { grep -qxF -- "  $1 \\" "$browser"; }
+policy_has() { # a python expression on p, the kiosk's policy
+   python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); sys.exit(0 if eval(sys.argv[2]) else 1)' "$kiosk_policy" "$1"
+}
+# web-frame-1: the kiosk's chain; no sound from the kiosk browser; no capture and no device in
+# its policy; the kiosk lockdown; and a frame's address allowed (https://* on the allowlist, or
+# no "*" on the blocklist, which is a test build's url_allowlist: n).
+if on tinnox_web_frame && on tinnox_hardening_firewall && on tinnox_hardening_kiosk_lockdown &&
+   grep -qxF $'\t\tmeta skuid "kiosk" jump kiosk_out' "$nft" && grep -qxF $'\tchain kiosk_out {' "$nft" &&
+   kiosk_browser_has --mute-audio &&
+   policy_has 'all(p.get(k) is False for k in ("VideoCaptureAllowed", "AudioCaptureAllowed", "ScreenCaptureAllowed")) and all(p.get(k) == 2 for k in ("DefaultWebUsbGuardSetting", "DefaultWebHidGuardSetting", "DefaultSerialGuardSetting", "DefaultWebBluetoothGuardSetting"))' &&
+   policy_has '"https://*" in p.get("URLAllowlist", []) or "*" not in p["URLBlocklist"]' &&
+   [[ $(readlink "$fs/etc/systemd/system/user@$kiosk_uid.service" || true) == /dev/null ]]; then
+   has="$has web-frame-1"
+fi
+# web-window-1: everything of the web window (above, with its switch); the chain of its user;
+# and the kiosk's flags that keep the covered player page's timers running.
+if on tinnox_web_window && on tinnox_hardening_firewall &&
+   grep -qxF $'\t\tmeta skuid 944 jump web_out' "$nft" && grep -qxF $'\tchain web_out {' "$nft" &&
+   kiosk_browser_has --disable-background-timer-throttling && kiosk_browser_has --disable-renderer-backgrounding &&
+   kiosk_browser_has --disable-backgrounding-occluded-windows &&
+   [[ -f $units/tinnox-web.service && -f $web ]]; then
+   has="$has web-window-1"
+fi
+has=${has# }
 listed=$(tr '\n' ' ' < "$features" | sed 's/ $//')
 [[ $listed == "$has" ]] ||
-   fail "/opt/tinnox/image-features lists '${listed:-nothing}', but this image has '${has:-nothing}' (fetcher-1: fetcher.mjs, tinnox-fetcher.service and the supervisor's TINNOX_SUPERVISOR_FETCHER_SOCKET; no image has a reserved name, and no other name is known)"
-cmp -s "$app/image-features" "$features" || fail "/opt/tinnox/image-features is not the one build.sh handed in"
+   fail "/opt/tinnox/image-features lists '${listed:-nothing}', but this image has '${has:-nothing}' (fetcher-1: fetcher.mjs, tinnox-fetcher.service and the supervisor's TINNOX_SUPERVISOR_FETCHER_SOCKET; web-frame-1: web_frame, the firewall with the kiosk's chain, hardening_kiosk_lockdown, --mute-audio, the policy's refusals and https://* allowed; web-window-1: web_window, the firewall with the chain of uid 944 and the kiosk's three timer flags; no image has a reserved name, and no other name is known)"
+# The file is the layer's list as build.sh handed it in, less the web feature whose switch is off.
+handed=$(cat "$app/image-features")
+on tinnox_web_window || handed=$(grep -vxF 'web-window-1' <<< "$handed" || true)
+on tinnox_web_frame || handed=$(grep -vxF 'web-frame-1' <<< "$handed" || true)
+[[ $(cat "$features") == "$handed" ]] || fail "/opt/tinnox/image-features is not the list build.sh handed in, less the web features that are switched off"
 echo "tinnox: image features: ${listed:-none}"
 
 smoke_run
