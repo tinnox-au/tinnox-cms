@@ -553,6 +553,25 @@ an authenticator app at the first sign-in.
   `DataVolumeSnapshotId`, `DomainPrefix`; and `HostName` of the release file host once a
   release or an image names it.
 
+### The sign-in pages' style
+
+Cognito's managed login pages are styled to match the portal: `ApiClientBranding` in
+`identity.yml` holds the settings (colours copied from the portal's tokens, so a token
+change is repeated there) and the images, each the base64 of a file in `branding/` (the
+wordmark for light and dark mode, the favicon). The wording is Cognito's. To change the
+style, edit those files and the settings, re-encode a changed file into its `Bytes`
+(`base64 < branding/<file>.svg | tr -d '\n'`, one line on macOS and Linux; `npm test`
+fails while they differ), then upload the template as in section 3 and update the
+identity stack from CloudShell, keeping the parameters:
+
+```bash
+aws cloudformation update-stack --stack-name tinnox-cms-test-identity --template-url https://s3.ap-southeast-2.amazonaws.com/cf-templates-…/…-identity.yml --parameters ParameterKey=EnvironmentName,UsePreviousValue=true ParameterKey=PortalOrigin,UsePreviousValue=true ParameterKey=DomainPrefix,UsePreviousValue=true
+```
+
+Then run `infra/aws/verify-identity.sh test`, and look at the sign-in page in light and dark
+mode. The console's branding editor is for trying things only: what it saves is not in the
+template, and the next update of the style sends the template's over it.
+
 ### Backups
 
 The database keeps 7 days and can be restored to any minute of them. The data disk is
@@ -731,6 +750,17 @@ What stays behind on purpose, and keeps costing until removed by hand:
 - `AWS-RunPatchBaseline` on Amazon Linux 2023. An instance stays on the release its image
   was built with unless told otherwise, so the weekly run may install nothing newer. Check
   after the first Sunday with `dnf check-release-update`.
+- The sign-in pages' style (section 6) has not been deployed. Its settings follow AWS's
+  example document; not stated by AWS and so unseen until then: whether the update from
+  Cognito's style (`UseCognitoProvidedValues` true) to this one is accepted, the adaptive
+  display mode's value (`DYNAMIC`), radii above the examples' (22 for buttons, 24 for the
+  card), a favicon list of `SVG` alone, the favicon asset's `DYNAMIC` colour mode, how large
+  the wordmark is drawn, whether Cognito's step illustrations still show, the disabled
+  button's label on its grey fill (`e8e8edff` light, `3a3a3cff` dark; the settings have no
+  key for that colour), and the tab icon in a browser without SVG favicons (the template
+  ships no `.ico`; add a `FAVICON_ICO` asset if it is missing). Check by eye, and with
+  `aws cognito-idp describe-managed-login-branding-by-client --user-pool-id …
+  --client-id … --return-merged-resources`, which shows what Cognito kept.
 - Managed login with only `ALLOW_REFRESH_TOKEN_AUTH` among the explicit flows, the first
   sign-in of a user created by an administrator when account recovery is `admin_only`,
   and what the ID token then contains.
