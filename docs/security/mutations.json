@@ -2057,8 +2057,8 @@
           "title": "[B13] backup and restore check: every manifest schemaVersion of the contracts (CU-01)"
         }
       ],
-      "failedOn": "2026-12-01",
-      "digest": "dc074a366b74cd0391fdd40cd9c4bce96ca6fd3fa4adde64efc4537dbd8b27ee"
+      "failedOn": "2026-12-13",
+      "digest": "dd7b8f1055934bf8eb1cec05c42682ca10e4ced5f6fdb4a8da410f17ea3efcde"
     },
     {
       "id": "backup-hash-unchecked",
