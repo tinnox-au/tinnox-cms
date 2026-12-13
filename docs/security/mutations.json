@@ -3731,7 +3731,7 @@
         }
       ],
       "failedOn": "2026-12-13",
-      "digest": "8cdae6069ceb39fafe65f576c3aece5b211cbe4d6cba52a21e8ad9565f836576"
+      "digest": "a4141cc1b721a798b30ae4a325a8b7388ffd13ce6e70f2aefae829f1e7309a83"
     },
     {
       "id": "queue-deadline-trusts-a-stuck-worker",
@@ -3750,7 +3750,7 @@
         }
       ],
       "failedOn": "2026-12-13",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "fc38b8c5f632f86a77f29d072050ed207e407503617d1d0ec986ee7ab4914028"
     },
     {
       "id": "queue-deadline-trusts-a-stale-liveness-file",
@@ -3769,7 +3769,7 @@
         }
       ],
       "failedOn": "2026-12-13",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "2c53bf59c9d97e408630b4e3360c56baa3fce25ab1681da7f6b303895a31094e"
     },
     {
       "id": "worker-liveness-quiet-during-a-job",
@@ -3788,7 +3788,7 @@
         }
       ],
       "failedOn": "2026-12-13",
-      "digest": "0000000000000000000000000000000000000000000000000000000000000000"
+      "digest": "b3679ed79cf0425c3becbdb2d0edbeca77d83003d1a66c50a617e765efb44003"
     },
     {
       "id": "child-result-of-another-job",
