@@ -105,7 +105,12 @@ test('[B4] the second organisation sees none of the first organisation’s objec
 
   // And the portal of the second organisation shows only its own (empty) world.
   await second.page.goto(`${PORTAL_URL}/screens`);
-  await expect(second.page.getByText('Isolation Test Organisation').first()).toBeVisible();
+  // Under 1440 px the header has no organisation capsule: the account menu's heading names it.
+  await second.page.getByTestId('account-menu').click();
+  await expect(
+    second.page.getByRole('menu').getByText('Isolation Test Organisation'),
+  ).toBeVisible();
+  await second.page.keyboard.press('Escape');
   await expect(second.page.getByText(`E2E isolation ${runId}`)).toHaveCount(0);
   await second.page.goto(`${PORTAL_URL}/screens/${display.id}`);
   await expect(second.page.getByTestId('screen-detail-missing')).toContainText(
