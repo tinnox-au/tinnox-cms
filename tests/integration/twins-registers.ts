@@ -100,6 +100,8 @@ export const CHECK_TWINS: Readonly<Record<string, CheckTwin>> = {
   'public.alert_recipient.alert_recipient_token_length': { reason: SERVER_VALUE },
 
   'public.app.app_description_length': { reason: LABEL },
+  'public.app.app_fallback_not_a_page': { reason: ROW_STATE },
+  'public.app.app_fallback_web_only': { reason: ROW_STATE },
   'public.app.app_name_length': { reason: LABEL },
   'public.app.app_name_trimmed': { reason: LABEL },
   'public.app.app_settings_shape': { reason: BOUND },

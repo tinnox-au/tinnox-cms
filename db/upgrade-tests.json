@@ -98,6 +98,11 @@
       "file": "0023_player_update_skip_alert.sql",
       "test": "packages/db/test/migration-0023.integration.test.ts",
       "reason": "It only widens the CHECK display_update_alerted_shape by the letter n: every row the old check passed passes the new one, and no row, column or grant changes. The test upgrades a database whose display_update row holds an alert raised before it."
+    },
+    {
+      "file": "0024_web_pages.sql",
+      "test": "packages/db/test/migration-0024.integration.test.ts",
+      "reason": "It changes no existing value: it adds a NOT NULL column with a constant default to organization and two columns to app (one nullable, one NOT NULL with a constant default), and widens two CHECKs (app_type_known by 'web', publication_manifest_shape by version 6), which every row the old checks passed still passes. The test upgrades a database at 0023 seeded by every level (two organisations, a clock app, published version 1 manifests, a document), and checks that no row of organization, app or publication changed but for the new columns' defaults."
     }
   ]
 }

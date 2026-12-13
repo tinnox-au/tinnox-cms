@@ -175,7 +175,7 @@ describe('display rotation and working hours', () => {
 });
 
 describe('publication manifest version', () => {
-  it('accepts schema versions 1 to 5 and refuses 6', async () => {
+  it('accepts schema versions 1 to 6 (6 from 0024) and refuses 0 and 7', async () => {
     const insert = (version: number) => {
       const id = randomUUID();
       const manifest = {
@@ -202,6 +202,8 @@ describe('publication manifest version', () => {
     expect(await insert(3)).toBe('no error');
     expect(await insert(4)).toBe('no error');
     expect(await insert(5)).toBe('no error');
-    expect(await insert(6)).toBe(PG.check);
+    expect(await insert(6)).toBe('no error');
+    expect(await insert(0)).toBe(PG.check);
+    expect(await insert(7)).toBe(PG.check);
   });
 });

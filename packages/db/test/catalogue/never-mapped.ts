@@ -64,6 +64,9 @@ const PLAY_BATCH_ONCE =
 const DOCUMENT_PAGES_NOT_BUILT =
   'No route writes page rows yet (0022 is step 3 of CMS-17; docs/portal-v2/stage-c-documents.md sections 3.1 and 3.2): the API refuses application/pdf. Step 4 inserts the pages of a document with its verdict, in the transaction that reads and updates that document row, numbered 1 to page_count by the server, once each; deleting a document row cascades to its pages (ON DELETE CASCADE). The step that adds the write confirms this, or moves the name to CONSTRAINTS.';
 
+const WEB_PAGES_NOT_BUILT =
+  "No route writes a web page yet (0024 is step 2 of CMS-18; docs/portal-v2/stage-c-web-pages.md sections 2.1 and 9): the API never writes the type 'web', so no app row has a fallback image and no media delete can meet the key. Step 3 adds the routes that set fallback_media_id and must answer both sides of it (an unknown, another organisation's or a page's id on a web page; a delete of an image a web page falls back to): it moves the name to CONSTRAINTS.";
+
 export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   // Foreign keys on the organisation alone.
   alert_recipient_org_id_fkey: ORG_ONLY,
@@ -130,6 +133,9 @@ export const NEVER_MAPPED: Readonly<Record<string, string>> = {
   // A page of a document (0022), which no route writes yet.
   media_document_fk: DOCUMENT_PAGES_NOT_BUILT,
   media_document_page_key: DOCUMENT_PAGES_NOT_BUILT,
+
+  // A web page's fallback image (0024), which no route writes yet.
+  app_fallback_media_fk: WEB_PAGES_NOT_BUILT,
 
   // (id, org_id) and (id, org_id, ...) keys that composite foreign keys point at.
   alert_recipient_id_org_id_key: COMPOSITE_TARGET,
