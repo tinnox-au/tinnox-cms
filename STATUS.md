@@ -174,6 +174,7 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 - 11 Dec: Step 5 PR 163: Michael's five choices answered (4 accepted, report page naming changed); fixes and tests pushed at 763ad91. Coordinator merges on green.
 - 11 Dec: Step 5 merged (#163). Left: step 7, and the step 2 self-test on test after the next release.
 - 13 Dec: 13 Dec: step 7 PR 172 ready: self-test passed on test, documents on in test only, PDF end to end on the simulator and bench Pi; queue-deadline fix
+- 13 Dec: Step 7 merged (#172) with Fable's refinements. Left: documents on in production (Michael's call).
 
 ### CMS-18
 from: CMS-3
