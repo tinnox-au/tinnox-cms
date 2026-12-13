@@ -65,12 +65,12 @@ None.
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
 | CMS-93 | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | Michael 13 Dec | #173 | 13 Dec |
-| CMS-94 | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | Michael 13 Dec | #175 | 13 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
+| CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
 | CMS-83 | 12 Dec | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | #167 |
 | CMS-82 | 12 Dec | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | #168 |
 | CMS-88 | 11 Dec | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | #160 |
@@ -540,6 +540,9 @@ from: CMS-84
 - 13 Dec: PR 175 merged 13 Dec. Not live yet: update tinnox-cms-test-identity from CloudShell (README section on the sign-in pages' style), run verify-identity.sh, then check dark mode, corner radii, logo size and favicon on the real page
 - 13 Dec: Deploy to tinnox-cms-test-identity on 13 Dec rolled back: Cognito refused the wordmark logo (6:1; logos must be 1:1 to 4:1). Page unchanged. Fix (logo canvas 3.9:1 plus a ratio test) ready on branch claude/managed-login-logo-ratio, not yet a PR.
 - 13 Dec: Live on test since 13 Dec, deployed from PR 178's branch: Cognito kept every setting and image, verify-identity.sh passes, light and dark pages checked. Dark-mode colours equal to light were dropped by Cognito; fixed by one-step offsets. Done once PR 178 merges.
+
+**Evidence**
+PR 175 and 178 merged; tinnox-cms-test-identity runs main's template (UPDATE_COMPLETE). Cognito kept all 171 settings and 3 images as sent; verify-identity.sh test passes; light and dark sign-in pages checked by eye and computed styles on 13 Dec
 
 ### CMS-95
 from: CMS-18
