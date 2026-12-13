@@ -179,6 +179,9 @@ Steps 1 to 7 merged (PRs 132, 135, 138, 139, 134, 136, 144, fix 145); end-to-end
 ### CMS-18
 from: CMS-3
 
+**Notes**
+- 13 Dec: 13 Dec: Michael agreed option a for decisions A to J, with C as two modes (separate browser window for full-screen pages on the Linux device; sandboxed frame in zones and the Chrome-tab player). H goes to TINNOX with CMS-27. Step 0 is the P2-06 review and design note.
+
 ### CMS-20
 from: CMS-13
 
