@@ -2,28 +2,73 @@
 
 Card CMS-18: a customer enters a public https address and the screen shows that page live. Two modes were agreed on 13 December 2026: on the Linux device, a full-screen page in a **separate browser window** run as its own locked-down Unix user, firewalled from loopback and private addresses; in a layout zone, or on the Chrome-tab player, a **sandboxed iframe** (`allow-scripts allow-same-origin`, preset A of the frame harness). A hostile page is assumed. This record holds the measurements behind the design note `docs/portal-v2/stage-c-web-pages.md`.
 
-**The bench Pi was not reachable.** The Mac was on another network (10.132.0.0/16), where neither `tinnox-pi.local`, `tinnox-player.local` nor `tinnox-48a5c878.local` resolved. So **nothing here was measured on the Pi.** What was measured instead, each labelled at its line:
+**First without the Pi, then on it.** During the day the Mac was on another network (10.132.0.0/16) and the bench Pi could not be reached, so probes 1 to 7 were run in a container and on the Mac. Late that evening the Pi was on the Mac's network, and the runbook of section 9 was run on it between 23:30 and 00:13 AEDT (13 to 14 December). The section **On the Pi** below holds those results; where they differ from the container or the Mac, the Pi's answer is the one that counts. The sources, each labelled at its line:
 
+- **Pi**: the bench Pi `tinnox-48a5c878` (aarch64, 8 GB RAM, HDMI display), test image of commit `bc580ec7ea2c` (release sequence 1, API origin `app.test.tinnox-one.com.au`), Chromium `156.0.8078.129`, headed on the image's labwc, with its sandbox. The player was playing a test-pattern video throughout.
 - **Container**: the field image's own root and Chromium, in a privileged `debian:trixie` container on the Mac, the method of `infra/player-image/README.md` 17.8. Field image of `main` at `522876483719` (built 10 December 2026), Chromium `156.0.8078.129-1~deb13u1+rpt1` (arm64, the Pi's build), Node 24.23.0, labwc 0.20.2. Chromium runs headless and without its sandbox (the container gives no user namespaces), except in the window test (probe 2), where it runs on the image's labwc with wlroots' headless backend and software rendering.
 - **Mac Chrome**: Google Chrome 158.0.8127.108 on the Mac (Apple silicon), headless, driven by Playwright 1.65.1. A newer Chrome than the Pi's 156 and another platform: where the two can differ it says so.
 
 The demo pages are `tests/fixtures/web-pages/` (its `README.md`), served from the Mac by `node tests/fixtures/web-pages/serve.mjs --host 0.0.0.0` on ports 8090 (harness) and 8091 (framed pages). Section 9 is the runbook for the Pi; section 10 holds the scripts used here.
 
-Nothing on any device was changed. In the container every change (policy, firewall, users) was made in the overlay of a throwaway container and went with it.
+In the container every change (policy, firewall, users) was made in the overlay of a throwaway container and went with it. On the Pi every change was made in its RAM overlay or runtime directory and was put back, then the Pi was rebooted; two writes reached the card and were removed (section **On the Pi**, "What was changed and put back").
 
 ## Answers in one line each
 
 | # | Question | Answer | Where |
 | - | --- | --- | --- |
-| 1 | Does `URLBlocklist '*'` block an iframe's address? | **Yes.** A frame's navigation to any address not on `URLAllowlist` never leaves Chromium; with the address added to the allowlist it loads. Frame mode needs each page's origin on the allowlist (or `*` gone). | Container (image's Chromium 156) |
-| 2 | Separate window: second user, full screen, removable; emergency message on top; cost; firewall by user | **Works in the container** with one change: the second user must be given the compositor's socket (the kiosk's runtime directory is 0700). The new window covers the player; the player is raised over it through wlr-foreign-toplevel, or a new kiosk window goes on top; closing it shows the player again. Cost there: about 250 MiB PSS and 2.8 s to the page's first report (Mac CPU, not the Pi's). An nftables chain keyed on the user's uid blocks `127.0.0.1:7421` and private ranges while DNS and public https work. | Container; Pi numbers not measured |
-| 3 | Frame mode, presets A and B | A: `dashboard` and `storage` work (cookies aside). B: `dashboard` fails all three checks and `storage` all four stores. `hostile`: every row blocked or harmless in A and B; preset A gets storage and (in a secure context) a service worker. A framed **public** page cannot reach loopback or LAN addresses; a framed page **on a private address** can send requests to `127.0.0.1:7421` (answers unreadable). | Mac Chrome, and container for the loopback rows |
-| 4 | The iframe's `load` event | Fires within 50 to 300 ms for offline, DNS failure, a closed port and `refuse-xfo` / `refuse-csp` (Chrome's error page), at the answer for `slow` (8 s, 60 s), and **never** for `hang` (15 min). So `load` cannot tell a refused or failed page from content; only a timeout catches `hang`. | Mac Chrome |
-| 5 | Process per site; `heavy`; RAM profile full | One more renderer per cross-site frame (site isolation on). `heavy?mb=300` grew only its own renderer (342 MiB PSS). One framed origin stored 152 MB before `QuotaExceededError`; two origins filled the 256 MiB runtime directory to 2 MiB free. Effect on the player's alive report and the watchdog: **not measured** (needs the Pi). | Container |
-| 6 | Sound | **Not measured** (no audio device in the container; the Mac's headless Chrome does not stand for the kiosk). | — |
-| 7 | Real pages | 7 of 10 refuse framing (Adelaide Metro, Queensland Rail, BoM, ABC News, Google Slides `/pub`, City of Adelaide, Monash). Framed: Power BI publish-to-web, Google Slides `/embed`, GitHub Status. As a top-level page 7 rendered; 3 showed a bot check to headless Chrome (Adelaide Metro, Monash, BoM), which says nothing about the kiosk. | Mac Chrome |
+| 1 | Does `URLBlocklist '*'` block an iframe's address? | **Yes.** A frame's navigation to any address not on `URLAllowlist` never leaves Chromium; with the address added to the allowlist it loads. Frame mode needs each page's origin on the allowlist (or `*` gone). A running Chromium picks up a changed policy file without a restart (within about 50 s). | Pi, and container |
+| 2 | Separate window: second user, full screen, removable; emergency message on top; cost; firewall by user | **Works on the Pi** with one change: the second user must be given the compositor's socket (the kiosk's runtime directory is 0700; the image has no `setfacl`, so a group stood in). The new window covers the player; a new kiosk window goes on top of it; killing the web user's processes shows the player again, with no player restart. Cost on the Pi: 350 MiB PSS, 286 MiB more system memory in use, 3.15 s from launch to the page's first report. **`tinnox-web` can read the whole screen** through the socket (`grim` as that user worked). An nftables chain keyed on the user's uid blocks `127.0.0.1:7421` and private ranges while DNS and public https work. The managed policy is machine-wide, so the web window is under `URLBlocklist '*'` too. | Pi |
+| 3 | Frame mode, presets A and B | A: `dashboard` and `storage` work, except a cookie when the frame is cross-site (Chromium 156 blocks third-party cookies, as Chrome 158 does). B: `dashboard` fails all three checks and `storage` all four stores. `hostile`: every risky row blocked in A and B. A framed **public** page cannot reach loopback or LAN addresses; a framed page **on a private address** can send requests to `127.0.0.1:7421`, but the image's supervisor refuses every one of them with 403 (`fetch_site_refused`, `origin_refused`), and the answers are unreadable anyway. | Pi; Mac Chrome agrees |
+| 4 | The iframe's `load` event | Fires within about 100 to 300 ms for a DNS failure, a closed port and `refuse-xfo` / `refuse-csp` (Chrome's error page), at the answer for `slow` (8 s), and **never** for `hang` (39 s on the Pi, 15 min on the Mac). So `load` cannot tell a refused or failed page from content; only a timeout catches `hang`. Offline (cable pulled) was measured on the Mac only. | Pi, and Mac Chrome |
+| 5 | Process per site; `heavy`; RAM profile full | One more renderer per cross-site frame. On the Pi a second Chromium allocating 300 MB, 1.5 GB and 3 GB, busy or frozen, left the player playing with no browser restart and no watchdog action; at 7 GB the page stopped itself with `RangeError` at 6,140 MB, with 636 MiB left and no OOM kill. One framed origin stored 152 MB before `QuotaExceededError`, a second filled the 256 MiB runtime directory. **A full RAM profile moves the player's own profile to the card at its next start** (`kiosk-browser` falls back when under 128 MiB is free). | Pi |
+| 6 | Sound | **Autoplay with sound is refused** without a user gesture, framed or top-level, in a frame and in the separate window (`NotAllowedError`; WebAudio `suspended`); the player's Chromium has no autoplay flag either. Nobody listened, so whether anything reached HDMI was not heard. | Pi |
+| 7 | Real pages | 7 of 10 refuse framing (Adelaide Metro, Queensland Rail, BoM, ABC News, Google Slides `/pub`, City of Adelaide, Monash). Framed: Power BI publish-to-web, Google Slides `/embed`, GitHub Status. In the kiosk's headed window on the Pi, **all 10 rendered top-level with no bot check**; Monash put a cookie-consent dialog over the page, BoM and ABC a notice bar. | Mac Chrome (framing), Pi (top-level) |
 
-**Still unmeasured, all on the Pi:** every number with its GPU, 8 GB RAM and real display; the separate window's memory and start time there; sound; `heavy` against the player's alive report and the watchdog; a full RAM profile while the real player runs; the real pages in a headed window. Section 9 gives each a run of a few minutes.
+**Still unmeasured:** whether sound is heard on HDMI (nobody listened); the `load` event with the Pi's cable pulled; whether `tinnox-web` can also list, raise or close the player's window (no foreign-toplevel client on the image; screen reading is confirmed); a framed page inside the **player's own** renderer, which needs the product. Section 8 has the list.
+
+## On the Pi (13 to 14 December)
+
+The runbook of section 9, run from the Mac over SSH (the Mac at `192.168.1.10`, the Pi at `192.168.1.12`, clocks within a second). The Pi's SSH host key had changed since the Mac last saw it; Michael confirmed it was expected (the Pi had been reflashed) before the Mac's saved key was replaced. Results by probe:
+
+**P1, URLBlocklist and frames.** With only the harness's origin allowed, the harness loaded and its frame showed Chromium's "blocked" page; port 8091 logged no request, and the frame's `load` fired after 142 ms. With 8091 added, the menu rendered in the frame (`GET /menu` logged). Rereading: a frame on a `data:` page set to navigate itself to 8091 after 70 s; 8091 was added to the policy file 5 s after start (12:33:23 UTC); at 12:34:13 the frame's request reached 8091 and the menu rendered. A running Chromium follows the policy file without a restart.
+
+**P2, separate window.** `useradd` gave `tinnox-web` uid 941. The image has no `setfacl`, so the group stand-in was used: runtime directory `0710` group `kiosk`, socket `g+rw`, the web Chromium started with `--groups=kiosk`. The machine-wide policy covered the web window, so `*` was taken off for the test. Launched at 12:53:47.224; the dashboard's first request reached the Mac at 47.801 and its report at 50.375 (3.15 s), all three checks OK. Web window: 350 MiB PSS in 12 processes; system memory in use went from 889 to 1,175 MiB; `kiosk` (player, labwc and the rest) 543 MiB PSS in 18 processes. The dashboard covered the screen; a new `kiosk` window opened on top of it; `grim` run **as `tinnox-web`** captured the screen; after `pkill -u tinnox-web` the player showed again and `tinnox-browser` had not restarted. Firewall (section 2b's chain added to the image's `inet tinnox` table): `tinnox-web` reached DNS (the router, `192.168.1.1`) and `https://example.com`, and was refused `127.0.0.1:7421` and the Mac's `192.168.1.10:8091` (counters: 100 packets on the loopback rule, 75 on the private ranges); `kiosk` reached all four.
+
+**P3, frame mode.** Without `*`, preset A: `dashboard` module, font and fetch OK; `storage` all four stores worked, but here harness and frame were the same site (one IP, two ports). Run again with the frame at `192.168.1.10.nip.io:8091` (public wildcard DNS for the same address, so another site): cookie **blocked**, localStorage, sessionStorage and IndexedDB worked; the same page top-level: all four worked. Preset B: `dashboard` failed all three checks, `storage` all four stores. `hostile`, both presets: popup, fullscreen, geolocation, parent and top access, top navigation, service worker all blocked; camera and microphone unavailable (`mediaDevices` undefined on http); a form to a new target and a download were attempted (the download's `GET /download.txt` reached the Mac in preset B; the policy's `DownloadRestrictions: 3` blocks saving); storage worked in A and was refused in B. The no-cors requests to `127.0.0.1:7421` from a page on the Mac's private address were sent (opaque answers), and the supervisor's journal shows it refused every one: 403 `fetch_site_refused` or `origin_refused`, including `/local/health`. With `--ip-address-space-overrides=192.168.1.10:8091=public`, every request to `127.0.0.1:7421` and to the Mac's other port failed in the browser, and the supervisor logged none.
+
+**P4, `load` event.** Preset A: `refuse-xfo` 133 ms, `refuse-csp` 102 ms, `no-such-host.invalid` 126 ms, a closed port (8099) 114 ms, `slow?ms=8000` 8,044 ms, `hang` still waiting at 39 s. The pulled-cable case needs someone at the Pi: not run.
+
+**P5, `heavy` and the RAM profile.** A second Chromium as `kiosk` (the same user as the player, its profile in the player's runtime directory), each run measured at its end:
+
+| `heavy` | Available memory before / after | Second Chromium RSS | Player Chromium RSS | Effect on the player |
+| --- | --- | --- | --- | --- |
+| 300 MB, 90 % busy | 7,060 / 6,548 MiB | 1,367 MiB | 1,334 MiB | none |
+| 1,500 MB | 7,094 / 5,315 MiB | 2,556 MiB | 1,393 MiB | none |
+| 3,000 MB | 7,034 / 3,773 MiB | 4,053 MiB | 1,403 MiB | none |
+| 3,000 MB, frozen | 7,008 / 3,782 MiB | 4,064 MiB | 1,388 MiB | none |
+| 7,000 MB | 7,003 / 636 MiB | 7,088 MiB | 1,246 MiB | none; the page stopped at 6,140 MB (`RangeError`), no OOM kill |
+
+"None" means: `tinnox-browser` restarts stayed at 0, the supervisor's watchdog asked for nothing (`tinnox-watchdog-browser.service` never ran), nothing in `dmesg`, and the player was playing when the second window closed. The second window covered the player throughout, so a dropped frame of the video would not have been seen.
+
+RAM profile: the fill page (section 10.3) from `http://192.168.1.10:8095` stored 152 MB and stopped with `QuotaExceededError`; from `192.168.1.10.nip.io:8095` (another site) it stored 72 MB more and stopped with `DataError: Failed to write blobs (IOError)`. The runtime directory was at 244 of 256 MiB. The player kept playing. Then `tinnox-browser` was restarted on that full directory: `kiosk-browser` logged "Chromium's profile is on the card, not in RAM: /run/user/989 is not a RAM file system of its own with 128 MiB free", started the player with `--user-data-dir=/data/kiosk/chromium`, and the player played. This is the script's designed fallback (CMS-77; `kiosk-browser` lines 153-171), but it means **a web page that fills the shared RAM profile moves the player's profile onto the card at the next browser start**, and the profile then writes to the card until a start finds room again. A web profile on the same tmpfs as the player's can cause this; the separate window's profile in `/tmp` (or a tmpfs of its own) cannot.
+
+**P6, sound.** The `sound` page framed (preset A) and top-level in a `kiosk` window, and top-level in the `tinnox-web` window: the media element was refused with `NotAllowedError` and the WebAudio context stayed `suspended` in all three. The player's own Chromium has no `--autoplay-policy` flag, so a page needs a user gesture to make sound on this image. `tinnox-web` is not in the `audio` group (`/dev/snd/*` is `root:audio 0660` with an ACL). Nobody listened.
+
+**P7, real pages in the separate window.** With the firewall in place, each of section 7's ten addresses for 20 s as `tinnox-web`, loading only: all ten rendered. No bot check (Adelaide Metro, BoM and Monash had shown one to the Mac's headless Chrome). Monash showed a cookie-consent dialog dimming the page; BoM a cookie bar; ABC News a notice bar; Power BI the same "This content isn't available" as on the Mac; the Slides `/pub` and `/embed` forms both played the deck.
+
+**What was changed and put back.**
+
+- In RAM, put back by hand and then by the reboot:
+  - the managed policy file (copied before, restored after each probe, compared at the end);
+  - the runtime directory's group and mode, and the socket's mode (restored to `kiosk` `0700` and `0755`);
+  - the `tinnox-web` user and the `web_out` chain (gone after the reboot);
+  - the probe profiles in the runtime directory. The runbook's `rm -rf $RT/cms18-*` had not removed them: the glob was expanded by the unprivileged shell, which cannot list that directory. They were found while checking P5's fill and removed as root.
+- On the card, two writes, both removed. Neither is in section 9 any more:
+  1. The probe browsers ran with the kiosk's home, `/data/kiosk`, and created `/data/kiosk/.config/chromium/Crash Reports` (empty folders and a 40-byte `settings.dat`) at 23:30:22, the first probe. `/data/kiosk/.config` did not exist before; it was deleted.
+  2. The restart in P5 put the player's profile at `/data/kiosk/chromium` and `chromium-cache` (about 3 MB). The next restart, with the runtime directory free, deleted both, as the script does at every start.
+
+  `/data/kiosk` holds `.cache` and `.local` (10 December) as before. The only other card writes in that hour were the device's own: clock, journals and player state.
+- `tinnox-browser` was restarted three times on purpose (P5 twice, to bring the profile back to RAM, then the reboot). The Pi was rebooted at 00:12. Afterwards both services were active, `tinnox-web` did not exist, no `web_out` rule was loaded, the policy had its two original `"*"` entries, and the screen showed the player playing.
 
 ## 1. Does `URLBlocklist '*'` block an iframe's address?
 
@@ -39,7 +84,7 @@ So the policy filters frame navigations as it filters top-level ones. It does no
 
 A side finding: the image's policy also refuses `--dump-dom` and `--screenshot` in headless mode ("DevTools remote debugging is disallowed by the system admin"), so on the device a screenshot needs `grim` (README section 14).
 
-**Not measured on the Pi.** Section 9, P1.
+**On the Pi** the same, and a running Chromium followed a changed policy file without a restart: section **On the Pi**, P1.
 
 ## 2. Separate-window mode
 
@@ -57,7 +102,7 @@ A side finding: the image's policy also refuses `--dump-dom` and `--screenshot` 
 
 **What this means for the emergency message.** The player page cannot draw over another window. Something must either raise the player (a wlr-foreign-toplevel client, which the image does not have; labwc has no IPC of its own) or close the web window, or the player opens a window of its own that goes on top. Every one of these is a Wayland client acting on another client's window.
 
-**A finding from it.** labwc offers wlr-foreign-toplevel-management and wlr-screencopy to every client of the socket. A process of `tinnox-web` that can talk to the socket could list, raise and close the player's window and read the screen, if it spoke those protocols. Chromium does not, so it would take an exploit of the browser process. That `tinnox-web` itself gets those protocols was not tried: `wlrctl` and `grim` ran as root (**unverified pending runtime**). Giving the web user the compositor's main socket gives it more than drawing a window.
+**A finding from it.** labwc offers wlr-foreign-toplevel-management and wlr-screencopy to every client of the socket. A process of `tinnox-web` that can talk to the socket could list, raise and close the player's window and read the screen, if it spoke those protocols. Chromium does not, so it would take an exploit of the browser process. On the Pi, `grim` run as `tinnox-web` captured the screen, so that user does get screencopy (section **On the Pi**, P2); whether it can also list, raise or close windows is **unverified pending runtime** (the image has no `wlrctl`). Giving the web user the compositor's main socket gives it more than drawing a window.
 
 ### 2b. nftables keyed on the user (container)
 
@@ -82,7 +127,7 @@ nft add rule inet tinnox output meta skuid <uid of tinnox-web> jump web_out
 
 Limits, read from the rules, not measured: port 53 is open to any address, so a page can send DNS-shaped traffic to any host on the LAN on port 53 (narrower: only to the servers in `/etc/resolv.conf`, or a local resolver). The firewall fails open if it does not load (README 16.12). IPv6 to `::1` was not exercised: nothing listened there.
 
-**Not measured on the Pi.** Section 9, P2.
+**On the Pi** the same: section **On the Pi**, P2.
 
 ## 3. Frame mode with the harness, presets A and B
 
@@ -96,7 +141,7 @@ Limits, read from the rules, not measured: port 53 is open to any address, so a 
 | `dashboard` | module, font and fetch OK; clock and chart run | all three FAILED: requests carry `Origin: null` and the server sends no CORS headers | OK |
 | `storage` | localStorage, sessionStorage, IndexedDB yes; cookie **no** | all four no (`SecurityError`) | as preset A |
 
-The cookie failed in A because Chrome 158 blocks third-party cookies (the frame is cross-site to the harness). Chromium 156 on the Pi may not: **not measured**. A customer page that keeps a sign-in or a consent in a cookie will lose it in a frame either way where third-party cookies are blocked.
+The cookie failed in A because Chrome 158 blocks third-party cookies (the frame is cross-site to the harness). Chromium 156 on the Pi blocks them too (section **On the Pi**, P3). A customer page that keeps a sign-in or a consent in a cookie will lose it in a frame either way where third-party cookies are blocked.
 
 **`hostile`, every row.** "blocked" means the sandbox, permissions policy or browser refused it; "attempted" rows were checked in the server log and the browser's events.
 
@@ -131,7 +176,7 @@ So the sandbox, not the cross-origin rule, is what stops popups, forms, download
 
 A framed public page cannot reach the supervisor or the LAN. A page whose address is private (a customer's intranet dashboard, or a public name that resolves to a private address) can send GET requests to `127.0.0.1:7421` and read nothing back without CORS. The supervisor refuses a state request without `X-Tinnox-Local` (403), which a page cannot add without a CORS preflight, but its health route answers. In the secure case a person at a headed browser would see a prompt; on a kiosk nobody answers it. Chromium's `LocalNetworkAccess…ForUrls` policies would make the refusal explicit rather than depending on an unanswered prompt; that was **not tried**.
 
-**Not measured on the Pi.** Section 9, P3.
+**On the Pi** the same, and the supervisor refused every loopback request with 403: section **On the Pi**, P3.
 
 ## 4. What the iframe's `load` event does
 
@@ -152,7 +197,7 @@ A framed public page cannot reach the supervisor or the LAN. A page whose addres
 
 A load event fires for every failure that ends, and for a refused frame, within a third of a second; it fires for slow pages when they answer; it never fires for a hung one. The parent cannot read a cross-origin frame, so `load` cannot tell content from an error page. A fallback that waits for `load` never triggers on failures (they all "load") and triggers on `hang` only by a timeout. While online, any timeout shorter than a page's real time to answer (60 s here was answered) shows the fallback over a page that would have come. At the end of the `hang` run the frame showed Chrome's "Your computer went to sleep" page, so the Mac slept at some point during the 15 minutes, still without a `load` event.
 
-**Not measured on the Pi** (Chromium 156 may differ in detail). Section 9, P4.
+**On the Pi** the same, within about 100 to 150 ms for the refusals and failures: section **On the Pi**, P4.
 
 ## 5. Processes, `heavy`, and the RAM profile
 
@@ -176,11 +221,11 @@ Each cross-site frame got a renderer of its own, in both presets, and `heavy` gr
 
 Chromium gives each origin about 60 % of the profile's file system, so two framed sites in preset A can fill the runtime directory. A RAM file system is RAM: on the Pi that is 256 MiB of memory taken away until the browser restarts. `kiosk-browser` empties the directory at every start, so it does not outlast a restart. Preset B stores nothing. What the real player does with 2 MiB left (its larger writes, the disk cache) was **not measured**.
 
-**Not measured:** `heavy?cpu=1` and `cpu=2`, and memory pressure, against the player's alive report and the watchdog (README 17.4: no report for 60 s after a 120 s grace restarts the browser). That needs the real player and the frame inside it, or the Pi with a second window: section 9, P5.
+**Measured on the Pi** with a second Chromium, not the frame inside the player: no effect on the player up to 7 GB, and a full RAM profile moves the player's profile to the card at its next start (section **On the Pi**, P5).
 
 ## 6. Sound
 
-**Not measured.** The container has no audio device and the Mac's headless Chrome is no stand-in for the kiosk's autoplay. What decides it is known from the flags: `kiosk-browser` gives no `--autoplay-policy`, so Chromium's default applies (sound without a user gesture is refused unless the site has engagement, and a frame also needs `allow="autoplay"`). In the separate window, the web user also needs the audio device (ALSA `/dev/snd/*`, group `audio`), which `tinnox-web` would not have unless given it. Section 9, P6.
+**Not in the container** (no audio device). On the Pi autoplay with sound was refused everywhere; nobody listened (section **On the Pi**, P6). What decides it is known from the flags: `kiosk-browser` gives no `--autoplay-policy`, so Chromium's default applies (sound without a user gesture is refused unless the site has engagement, and a frame also needs `allow="autoplay"`). In the separate window, the web user also needs the audio device (ALSA `/dev/snd/*`, group `audio`), which `tinnox-web` would not have unless given it. Section 9, P6.
 
 ## 7. Real public pages
 
@@ -203,24 +248,20 @@ So most organisations' home pages refuse framing; the published-to-web products 
 
 ## 8. Not measured, and why
 
-| What | Why | Runbook |
+| What | Why | How |
 | --- | --- | --- |
-| Everything on the Pi: GPU, 8 GB RAM, the HDMI display, Chromium 156 with its sandbox | The Pi was not on the Mac's network | section 9 |
-| Separate window's memory and start time on the Pi | as above | P2 |
-| Whether `tinnox-web` itself gets foreign-toplevel and screencopy | not tried in the container | P2 step 6 |
-| ACL on the Pi's runtime directory | Docker Desktop's tmpfs refused ACLs | P2 step 2 |
-| Third-party cookies in Chromium 156 | Mac Chrome 158 blocks them | P3 |
-| `heavy` against the alive report and watchdog | needs the real player | P5 |
-| The player with a full RAM profile | needs the real player | P5 |
-| Sound | no audio device | P6 |
-| Real pages in a headed kiosk window | headless was bot-checked | P7 |
-| Whether Chromium rereads a changed policy without a restart | not tried | P1 step 4 |
+| Whether sound reaches HDMI | nobody listened during the Pi run | P6 with someone at the screen |
+| `load` with the Pi's cable pulled | needs someone at the Pi | P4 |
+| Whether `tinnox-web` can list, raise or close the player's window | the image has no foreign-toplevel client to try it with; screen reading is confirmed | a `wlrctl` binary run as `tinnox-web` |
+| An ACL on the runtime directory instead of the group | the image has no `setfacl` | a design choice, not a probe |
+| A framed page inside the player's own renderer (memory, CPU, the player's frame rate) | the probes use a second Chromium; the player's page frames nothing yet | needs the product |
+| Whether the video dropped frames while `heavy` ran | the second window covered the player | a screen recording, or `heavy` in a small window |
 
 ## 9. Runbook for the Pi
 
 About 45 minutes in all, each probe a few minutes. **What this needs from you (Michael):** the bench Pi on the same network as the Mac, with the **test image** (SSH, `sudo` and `grim`; same Chromium and policy as the field image; README section 5), and someone to look at and listen to the screen for P2 and P6.
 
-Nothing here writes to `/data`. The root is a RAM overlay (`overlayroot=tmpfs`), so a policy edit, a new user and nftables rules all go with `sudo reboot`, which is the last step. Afterwards check `systemctl is-active tinnox-browser` and that the screen shows the player.
+Nothing here writes to `/data`, if the helpers are used as written (the run of 13 to 14 December found two ways it did; both are fixed below). Never restart `tinnox-browser` while the runtime directory is full: the player's profile then goes to the card. The root is a RAM overlay (`overlayroot=tmpfs`), so a policy edit, a new user and nftables rules all go with `sudo reboot`, which is the last step. Afterwards check `systemctl is-active tinnox-browser` and that the screen shows the player.
 
 ### P0. Setup
 
@@ -240,10 +281,12 @@ ask() { sudo -u kiosk env XDG_RUNTIME_DIR=$RT WAYLAND_DISPLAY=wayland-0 "$@"; }
 shot() { ask grim -s 0.5 /tmp/$1.png; }          # then from the Mac: scp tinnox@<pi>:/tmp/<name>.png .
 KFLAGS="--ozone-platform=wayland --use-angle=gles --enable-gpu-rasterization --disable-pings --media-router=0 --disable-extensions --disable-background-networking --disable-component-update --disable-dev-shm-usage --kiosk --noerrdialogs --no-first-run --no-default-browser-check --password-store=basic --disable-session-crashed-bubble --hide-crash-restore-bubble"
 second() { # name, url, extra flags: a second Chromium as kiosk, on top of the player, own profile in RAM
+  # XDG_CONFIG_HOME and HOME in RAM: without them Chromium writes its crash folder under /data/kiosk
   n=$1 u=$2; shift 2
-  ask /usr/lib/chromium/chromium $KFLAGS --user-data-dir=$RT/cms18-$n "$@" "$u" > /tmp/cms18-$n.log 2>&1 &
+  ask env XDG_CONFIG_HOME=$RT/cms18-cfg HOME=$RT/cms18-cfg /usr/lib/chromium/chromium $KFLAGS --user-data-dir=$RT/cms18-$n "$@" "$u" > /tmp/cms18-$n.log 2>&1 &
 }
-stop2() { sudo pkill -f -- "--user-data-dir=$RT/cms18-" ; sleep 2; }
+# The glob must be expanded by root: tinnox cannot list $RT, so a plain `sudo rm -rf $RT/cms18-*` removes nothing
+stop2() { sudo pkill -f -- "--user-data-dir=$RT/cms18-" ; sleep 2; sudo sh -c "rm -rf $RT/cms18-*"; }
 policy() { # python expression on p, the policy dict
   sudo python3 -c "import json;p=json.load(open('$POL'));$1;json.dump(p,open('$POL','w'))"
 }
@@ -263,11 +306,13 @@ If `python3` is not on the image, edit the policy with `sudo sed` instead.
 
 ### P2. Separate window (15 min)
 
+The managed policy is machine-wide, so the web window is under `URLBlocklist '*'` as well: take `*` off for P2 and P7 (`policy "p['URLBlocklist'].remove('*')"`) and put the copy back after. Run step 4 and P6 step 2 before step 3: the firewall blocks the Mac's private address, and with it the page's report. `wget` retries 20 times by default, so the checks of step 3 use `-t 1`.
+
 1. `free -m` (note "used"). Make the user, in RAM: `sudo useradd --system --no-create-home --shell /usr/sbin/nologin tinnox-web; WU=$(id -u tinnox-web)`.
 2. Socket access, ACL first: `sudo setfacl -m u:tinnox-web:x $RT && sudo setfacl -m u:tinnox-web:rw $RT/wayland-0 && echo ACL-OK`. If `setfacl` is missing or refused, use the group stand-in and say so in the record: `sudo chgrp kiosk $RT; sudo chmod 0710 $RT; sudo chmod g+rw $RT/wayland-0; G=--groups=kiosk`.
 3. The firewall chain of section 2b: `sudo nft -f -` with the `web_out` table text, then `sudo nft add rule inet tinnox output meta skuid $WU jump web_out`. Check:
    ```sh
-   for t in "getent hosts example.com" "wget -q -T 8 -O /dev/null https://example.com/" "wget -q -T 5 -O /dev/null http://127.0.0.1:7421/local/health" "wget -q -T 5 -O /dev/null http://$MAC:8091/menu"; do sudo -u tinnox-web sh -c "$t" >/dev/null 2>&1 && echo "reached: $t" || echo "refused: $t"; done
+   for t in "getent hosts example.com" "wget -q -T 8 -O /dev/null https://example.com/" "wget -q -t 1 -T 5 -O /dev/null http://127.0.0.1:7421/local/health" "wget -q -t 1 -T 5 -O /dev/null http://$MAC:8091/menu"; do sudo -u tinnox-web sh -c "$t" >/dev/null 2>&1 && echo "reached: $t" || echo "refused: $t"; done
    ```
    Expected: the first two reached, the last two refused. The same as `kiosk` must all reach (`sudo -u kiosk sh -c ...`).
 4. Start it and time it (the Mac's log time of the dashboard's `POST /report` minus this line's time; both clocks run NTP):
@@ -294,7 +339,7 @@ As P3 with `refuse-xfo`, `refuse-csp`, `slow?ms=8000`, `hang`, `http://no-such-h
 
 1. `free -m`; `second p5 "$H?preset=A&autoload=1&url=http://$MAC:8091/heavy?mb=300&cpu=1"`; after 30 s `free -m` and `journalctl -u tinnox-supervisor --since -2min | grep -iE 'alive|watchdog'`; `stop2`. The same with `mb=1500`, `mb=3000` (watch `dmesg | grep -i oom`), and with `cpu=2`.
    This runs in a second Chromium, so it shows memory pressure on the player, not a frame inside the player's own renderer; the latter needs the product.
-2. The RAM profile: serve the scratch page of section 10.3 from the Mac on port 8095, then `second p5b "$H?preset=A&autoload=1&url=http://$MAC:8095/"`. Its profile, `$RT/cms18-p5b`, is on the same 256 MiB tmpfs as the player's. After 60 s: `df -m $RT` (expect about 150 MiB more used). Then the same with a second origin for the page (the Mac's other name or address, so another site) and `df -m $RT` again. Meanwhile watch the screen and `journalctl -u tinnox-supervisor -f`. Then `stop2; sudo rm -rf $RT/cms18-*`.
+2. The RAM profile: serve the scratch page of section 10.3 from the Mac on port 8095, then `second p5b "$H?preset=A&autoload=1&url=http://$MAC:8095/"`. Its profile, `$RT/cms18-p5b`, is on the same 256 MiB tmpfs as the player's. After 60 s: `df -m $RT` (expect about 150 MiB more used). Then the same with a second origin for the page (the Mac's other name or address, so another site) and `df -m $RT` again. Meanwhile watch the screen and `journalctl -u tinnox-supervisor -f`. Then `stop2` (which also deletes the profiles).
 
 ### P6. Sound (5 min, someone listening)
 
