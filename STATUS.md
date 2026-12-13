@@ -64,13 +64,13 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
-| CMS-93 | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | Michael 13 Dec | #173 | 13 Dec |
 
 ## Done, last 14 days
 
 | Id | Date | Outcome | PR |
 |---|---|---|---|
 | CMS-94 | 13 Dec | TINNOX style for the Cognito sign-in pages (logo, portal colours, light and dark) | #178 |
+| CMS-93 | 13 Dec | Portal desktop layout and consistency pass: screen page gap, status chip spacing, same faults on other pages | #173 |
 | CMS-83 | 12 Dec | 20 h update wait after any cut-off trial, even a power blip or a stop not the release's fault (bench 10 Dec); consider a shorter wait for those than for a crash | #167 |
 | CMS-82 | 12 Dec | Releases declare the image features they need (e.g. the fetcher); a device lacking one skips it and says why, not an inconclusive trial (bench, release 4) | #168 |
 | CMS-88 | 11 Dec | LED install runbook: box set-up steps, wall-size test image published as a playlist (generator in repo), four-corner check. No product code | #160 |
@@ -537,6 +537,11 @@ from: CMS-84
 
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
+
+### CMS-93
+
+**Evidence**
+Released to test 13 Dec by the Deploy workflow on main (approved at Michael's request): the live portal serves a new build whose stylesheets carry PR 173's classes (screen detail aside, status chips, page intro); /health 200 and sign-in redirects to Cognito
 
 ### CMS-94
 
