@@ -63,6 +63,8 @@ interface ImageFile {
 type PreparedWeb = {
   readonly url: string;
   readonly pageWidthPx: number;
+  /** True once an emergency message took it away: its frame is out of the document, its window hidden. */
+  gone(): boolean;
   /** Takes it away unseen. */
   dispose(): void;
 } & (
@@ -344,6 +346,7 @@ export class DomPresenter implements Presenter {
             url: item.url,
             pageWidthPx: item.pageWidthPx,
             frame,
+            gone: () => frame.removed(),
             dispose: () => {
               frame.layer.dispose();
             },
@@ -354,12 +357,19 @@ export class DomPresenter implements Presenter {
         if (mode !== 'window' || web.turns === null || this.#current?.window === true) return;
         const turns = web.turns;
         const ticket = turns.prepare(item.url, item.pageWidthPx);
+        // The emergency rule hides whatever window there is: this preparation is then void.
+        let hidden = false;
+        const leaveGate = web.gate.add(() => {
+          hidden = true;
+        });
         this.#prepared = {
           mode,
           url: item.url,
           pageWidthPx: item.pageWidthPx,
           ticket,
+          gone: () => hidden,
           dispose: () => {
+            leaveGate();
             void ticket.then((value) => {
               if (value !== null) turns.end(value);
             });
@@ -396,7 +406,10 @@ export class DomPresenter implements Presenter {
     this.#preparing = null;
     if (prepared === null) return null;
     this.#prepared = null;
-    if (prepared.url === item.url && prepared.pageWidthPx === item.pageWidthPx) return prepared;
+    // Loaded ahead and then taken away by an emergency message: the turn loads the page afresh.
+    const usable =
+      !prepared.gone() && prepared.url === item.url && prepared.pageWidthPx === item.pageWidthPx;
+    if (usable) return prepared;
     prepared.dispose();
     return null;
   }
@@ -439,6 +452,8 @@ export class DomPresenter implements Presenter {
       const deadline = web.timers.now() + (web.readyLimitMs ?? WEB_READY_LIMIT_MS);
       if (web.gate.blocked) return await this.#withheld(web, item);
       const mode = await this.#modeOf(web, manifest, signal);
+      // A message may have arrived while the device was asked for its features.
+      if (web.gate.blocked) return await this.#withheld(web, item);
       if (ahead !== null && ahead.mode !== mode) {
         ahead.dispose();
         ahead = null;
@@ -503,11 +518,19 @@ export class DomPresenter implements Presenter {
       }
       under = await this.#underlay(item);
       throwIfAborted(signal);
-      const answer = await turns.control.show(ticket, signal).catch(() => 'failed' as const);
+      // A message that arrived meanwhile has had the window hidden: it is not shown after that.
+      const answer = web.gate.blocked
+        ? ('failed' as const)
+        : await turns.control.show(ticket, signal).catch(() => 'failed' as const);
       throwIfAborted(signal);
       if (answer !== 'showing' || web.gate.blocked) {
         turns.end(ticket);
-        if (web.gate.blocked) web.gate.noteWithheld();
+        if (web.gate.blocked) {
+          // The gate's own hide voided the ticket, so `end` sent nothing; and if this `show`
+          // crossed it, the window is up. Hidden again, whatever became of the first hide.
+          void turns.control.hide();
+          web.gate.noteWithheld();
+        }
         if (item.fallback !== null || web.gate.blocked) return { layer: under, substitute: true };
         throw new PlayerFault('playback_error', 'the web page could not be shown');
       }

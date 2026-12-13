@@ -133,6 +133,37 @@ describe('[B23.7] the page’s policy for frames', () => {
   });
 });
 
+// The release tool (scripts/player-release/build.ts), build-device-app.sh and the image guard
+// read the built page as text, comments included, and refuse it unless the frame directive is
+// there exactly once. Vite keeps the page's comments, so a comment that names the directive
+// would make all three refuse every build (the review of CMS-18 step 4 found one).
+describe('the page as the release tool and the image read it', () => {
+  it('names the frame directive once, in the policy, in the source and in both builds', async () => {
+    const asText = (html: string): string[] => html.match(/frame-src[^;"]*/g) ?? [];
+    expect(asText(await readFile(join(APP_DIR, 'index.html'), 'utf8'))).toEqual([
+      'frame-src https:',
+    ]);
+    for (const platform of ['browser', 'device'] as const) {
+      const outDir = await mkdtemp(join(tmpdir(), `player-frame-policy-${platform}-`));
+      try {
+        vi.stubEnv('VITE_PLAYER_PLATFORM', platform === 'device' ? 'device' : '');
+        await build({
+          root: APP_DIR,
+          mode: 'production',
+          logLevel: 'silent',
+          build: { outDir, emptyOutDir: true },
+        });
+        expect(asText(await readFile(join(outDir, 'index.html'), 'utf8')), platform).toEqual([
+          'frame-src https:',
+        ]);
+      } finally {
+        vi.unstubAllEnvs();
+        await rm(outDir, { recursive: true, force: true });
+      }
+    }
+  }, 120_000);
+});
+
 // docs/linux-player-build-plan.md, step 9: one source, two builds. Each holds the code of its own
 // platform only, and the device flag changes nothing in the browser build.
 describe('the browser and device builds', () => {

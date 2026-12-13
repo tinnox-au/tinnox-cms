@@ -91,7 +91,8 @@ export interface PlatformWeb {
  * anything else, then every frame is removed so that nothing of it runs on under the message.
  *
  * One gate for the session. A frame or a window turn registers itself while it exists (`add`);
- * `block` removes them all. A web item whose turn comes while the gate is blocked is not shown
+ * `block` removes them all, and one that registers while the gate is blocked is removed at
+ * once. A web item whose turn comes while the gate is blocked is not shown
  * (the presenter shows its fallback image or an empty layer under the message), and
  * `onRelease` is called once the message is gone, so the loops start a fresh turn.
  */
@@ -122,6 +123,16 @@ export class WebGate {
    * window turn. `remove` takes it off at once. Returns the call that unregisters it.
    */
   add(remove: () => void): () => void {
+    if (this.#blocked) {
+      // Made while a message is active (a turn that was already under way): gone at once.
+      this.#withheld = true;
+      try {
+        remove();
+      } catch {
+        // As in `block`.
+      }
+      return () => undefined;
+    }
     this.#live.add(remove);
     return () => {
       this.#live.delete(remove);

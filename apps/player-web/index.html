@@ -7,9 +7,11 @@
       code are this origin and the player API (written in at build time). Media is shown from
       blob: URLs made from verified, locally cached bytes.
 
-      frame-src https: is for web pages on screens (CMS-18, docs/portal-v2/stage-c-web-pages.md
-      section 3.1): a third-party page in a sandboxed frame. It cannot name the device's own
-      http origin, and connect-src is not widened by it.
+      The one directive for frames, https: only, is for web pages on screens (CMS-18,
+      docs/portal-v2/stage-c-web-pages.md section 3.1): a third-party page in a sandboxed frame.
+      It cannot name the device's own http origin, and what the page may connect to is not
+      widened by it. Each directive is named once in this file, in the policy itself: the
+      release tool and the image's scripts read the page as text.
     -->
     <meta
       http-equiv="Content-Security-Policy"

@@ -210,6 +210,20 @@ describe('[B23.6] the emergency rule’s gate (section 3.3)', () => {
     expect(order.filter((step) => step === 'release')).toHaveLength(1);
   });
 
+  it('takes off at once what is made while a message is active', () => {
+    let released = 0;
+    const removed: string[] = [];
+    const gate = new WebGate({ hideWindow: null, onRelease: () => (released += 1) });
+    gate.block();
+    // A turn that was already under way when the message came mounts its frame only now.
+    const leave = gate.add(() => removed.push('late frame'));
+    expect(removed).toEqual(['late frame']);
+    expect(gate.liveCount).toBe(0);
+    leave();
+    gate.unblock();
+    expect(released).toBe(1);
+  });
+
   it('wakes nothing when no web item was held back, and does when one was', () => {
     let released = 0;
     const gate = new WebGate({ hideWindow: null, onRelease: () => (released += 1) });

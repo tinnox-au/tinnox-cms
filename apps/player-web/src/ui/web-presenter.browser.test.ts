@@ -586,6 +586,56 @@ describe('[B23.6] the emergency rule', () => {
     expect(p.iframes()).toHaveLength(1);
   });
 
+  it('a page loaded ahead and removed by a message is loaded afresh at its turn after the message', async () => {
+    const p = page({ fakeFrames: true });
+    const app = makeAppItem();
+    const item = makeWebItem();
+    const manifest = makeManifestV6([app, item]);
+    await p.show(app, manifest);
+    p.presenter.prepare(item, manifest);
+    await vi.waitFor(() => expect(p.frames).toHaveLength(1));
+    p.frames[0]?.load();
+
+    p.gate.block();
+    expect(p.iframes()).toEqual([]);
+    p.gate.unblock();
+    // The turn does not take over the frame the message removed: a new one loads and is shown.
+    const showing = p.show(item, manifest);
+    await vi.waitFor(() => expect(p.frames).toHaveLength(2));
+    p.frames[1]?.load();
+    expect(await showing).toEqual({ finished: null });
+    expect(p.iframes()).toEqual([p.frames[1]?.element]);
+    expect(p.active()?.dataset['web']).toBe('frame');
+    expect(p.root.querySelectorAll('[data-web="withheld"]')).toHaveLength(0);
+  });
+
+  it('a window prepared ahead and hidden by a message is prepared afresh at its turn, and no window is shown after a message came', async () => {
+    const f = fakeControl();
+    const p = page({ features: { window: true, frame: true }, control: f.control });
+    const app = makeAppItem();
+    const item = makeWebItem({ fallback: fallbackOf() });
+    const manifest = makeManifestV6([app, item]);
+    await p.show(app, manifest);
+    p.presenter.prepare(item, manifest);
+    await vi.waitFor(() => expect(f.calls).toContain('prepare 41'));
+    p.gate.block();
+    p.gate.unblock();
+    const showing = p.show(item, manifest);
+    await vi.waitFor(() => expect(f.calls).toContain('prepare 42'));
+    f.ready();
+    expect(await showing).toEqual({ finished: null });
+    expect(f.without('status').slice(-2)).toEqual(['prepare 42', 'show 42']);
+
+    // A message that comes while the window is still being prepared: it is never shown.
+    const next = p.show(item, manifest);
+    await vi.waitFor(() => expect(f.calls).toContain('prepare 43'));
+    p.gate.block();
+    f.ready();
+    expect(await next).toEqual({ finished: null, substitute: true });
+    expect(f.calls).not.toContain('show 43');
+    expect(f.without('status').at(-1)).toBe('hide');
+  });
+
   it('a message that arrives while a page is still loading leaves nothing of it', async () => {
     const p = page({ fakeFrames: true });
     const item = makeWebItem({ fallback: fallbackOf() });
