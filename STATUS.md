@@ -528,3 +528,8 @@ from: CMS-84
 
 **Notes**
 - 12 Dec: PR 171 open (not merged), led by Opus 5.5 at Michael's request relayed by the bench session; needs Michael's agree to move to review. Reset without a pointer: options a-d in the PR body
+
+### CMS-94
+
+**Notes**
+- 13 Dec: PR 175 merged 13 Dec. Not live yet: update tinnox-cms-test-identity from CloudShell (README section on the sign-in pages' style), run verify-identity.sh, then check dark mode, corner radii, logo size and favicon on the real page
