@@ -136,6 +136,18 @@ describe('loadLauncherConfig', () => {
     expect(config.notPassed).toEqual([]);
   });
 
+  it("passes on the web window's four settings of the image, and never the test suffix", () => {
+    const web = {
+      TINNOX_SUPERVISOR_WEB_REQUEST_DIR: '/run/tinnox-web-request',
+      TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND: '["/usr/bin/touch","/run/tinnox-web-request/trigger"]',
+      TINNOX_SUPERVISOR_WEB_STATE_FILE: '/run/tinnox-web/state',
+      TINNOX_SUPERVISOR_WEB_OWN_DOMAINS: '["tinnox-one.com.au"]',
+    };
+    const config = load({ ...BASE, ...web, TINNOX_SUPERVISOR_WEB_TEST_SUFFIX: 'pages.test' });
+    expect(config.passOn).toEqual(Object.entries(web));
+    expect(config.notPassed).toEqual(['TINNOX_SUPERVISOR_WEB_TEST_SUFFIX']);
+  });
+
   it('reads test limits that are shorter than the design, and nothing else', () => {
     const config = load({
       ...BASE,

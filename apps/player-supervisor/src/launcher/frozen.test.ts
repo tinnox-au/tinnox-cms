@@ -21,7 +21,7 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
   // on, TINNOX_SUPERVISOR_FETCHER_SOCKET. No file's format and no decision of the launcher's
   // changed, so LAUNCHER_PROTOCOL stays 1; a launcher on a pilot image does not pass the setting
   // on, and no pilot image sets it.
-  ['7671b243578d2c34b0db0cf8ab4034f46d160a0629f968da98bf6b8029faf618', 'launcher/config.ts'],
+  ['ac42ea75dde6f432ac406bc61797db93e6beb486c1166e9c5cb207e2750e3f7b', 'launcher/config.ts'],
   ['409a1731fab71f318524a3ab49a7b5cdb2216fc8cabf1e3921ea0abdfbca2705', 'launcher/disk.ts'],
   ['bd598ec98ebdb0d41e9e902fe46a76d268c9e4bb237f94dcc3829ff5623d9558', 'launcher/facts.ts'],
   ['70eb0b459f6c0f23c852e4de1aab8dc16be51feb1fbb8dfdda8c3c68e787ae84', 'launcher/launcher.ts'],
@@ -34,6 +34,9 @@ const PINNED_ROWS: readonly (readonly [sha256: string, file: string])[] = [
   ['664a3ef0f10c5ca3109ca271ee891fb21943d2e0c192409753e5198935dcfc8d', 'update/selection.ts'],
   ['420c87c81aa20b9c27db36b030b4e9bd0fadcd006a6d4298ad32ad065e657e4d', 'update/tree-check.ts'],
 ];
+// launcher/config.ts, 14 December 2026 (CMS-18 step 5): the web window's four settings joined the
+// list the launcher passes on. LAUNCHER_PROTOCOL is unchanged: a supervisor without them answers
+// that the image has no window, and a player relies on the image's feature list, not on this.
 const PINNED: Readonly<Record<string, string>> = Object.fromEntries(
   PINNED_ROWS.map(([hash, file]) => [file, hash]),
 );
