@@ -386,6 +386,54 @@ Built on 2026-12-13 (Opus 5.5; review by Fable 5.2). Contracts only: no route, m
 - Observation: section 8 gives a web item's time as "the image item's limits, up to 24 hours", but the configured default `maxImageItemDurationMs` is one hour (`packages/contracts/src/limits.ts:63`) and 24 hours is the absolute ceiling (`ABSOLUTE.maxItemDurationMs`), which is all the manifest schema holds. Open for step 3: whether a web item's time is held to the organisation's image limit or to the absolute ceiling. No limit is changed here.
 - Observation: `show` is also the 2 s renewal of the lease, so step 4's handler must write no journal line for a renewal (section 3.2).
 
+### 9.2 As built, step 7 (portal)
+
+Built on 2026-12-13 (Opus 5.5), stacked on step 1 (PR 180). Portal only (`apps/portal`), plus the Viewer walk's expectations in `tests/e2e/11-accessibility.spec.ts` and one allow-list entry of the lint rule `tinnox/no-write-outside-draft-save` (`deleteWebPage`, a delete, as `deleteApp` is). The API it calls arrives with step 3; until then every route below answers 404 and the session says `webPages: false`, so the page shows its switched-off state and the playlist editor offers no web page.
+
+**What step 3 is to build: the endpoints and shapes assumed.** All in one file, `apps/portal/src/api/webPageContract.ts`, which step 3 moves into `@tinnox/contracts` (`ROUTES`, `PlaylistItemDtoSchema`, `PLAYLIST_ITEM_KINDS`) and then deletes:
+
+| Route | In | Out | Key |
+|---|---|---|---|
+| `GET /api/web-pages` | | `WebPageListResponseSchema` | `org.read`; answers while the organisation's switch is off too (4.2: stored pages stay listed) |
+| `POST /api/web-pages` | `webPageCreateSchema` | 201, `WebPageDto` | `content.write` |
+| `PATCH /api/web-pages/:id` | `webPagePatchSchema`, the changed fields only (D24) | `WebPageDto` | `content.write` |
+| `DELETE /api/web-pages/:id` | | 204; 409 `app_in_use` with one detail per playlist (`path: 'playlist'`, `message`: its name), as an app | `content.delete` |
+| `GET /api/web-pages/:id` | | `WebPageDto` | `org.read`; named for completeness, not called |
+
+- A refused address is 400 `validation_failed` with a detail at `url` whose message is one of `WEB_ADDRESS_PROBLEM_MESSAGES`; the form shows a detail at `name`, `url`, `pageWidthPx`, `fallbackMediaId` or `description` at that field.
+- A playlist item that shows a web page is sent as an app item, `{ appId, durationMs }` with the web page's id (no change to `PlaylistInputSchema`), and read back as `PlaylistWebItemDtoSchema`: `{ id, position, appId, durationMs, webPage: WebPageDto }`, the app item's fields with the web page under `webPage` in place of an `AppDto` under `app`. `getPlaylist`, `replacePlaylist` and `duplicatePlaylist` parse with `PortalPlaylistDtoSchema`.
+- A playlist summary's `kinds` lists `web` after `app` when the playlist holds a web page. The client takes it out of `kinds` into `holdsWebPage`, so every page that reads `kinds` sees the four it knows; the layout editor reads `holdsWebPage`.
+- The publish codes `web_pages_not_enabled` and `web_in_more_than_one_zone` (step 1) arrive as push issues as any other code.
+
+**What exists.**
+
+- Media, Web pages (`features/webPages/`): the Planned page, the sidebar entry's Planned capsule and the Add media dialog's Planned "Web page" tab are gone (the upload help now says a web page is added under Web pages, with a link). The list: name (with the description), address (a link with `target="_blank"` and `rel="noopener noreferrer"`, accessible name "<address>, open in a new tab"), page width, fallback image (its name, "None", or "An image not in the library"), and "Used in" (`usageCount`, as apps say it); search over name, description and address; sorting; a row menu with Edit and Delete. No `iframe` anywhere and no change to the portal's Content-Security-Policy.
+- Add and Edit are dialogs (`AddWebPageDialog`, `EditWebPageDialog`, the fields in `WebPageFields`), each on `useDraftSave` with a row in the held-save table; Delete is `DeleteWebPageDialog`, which names the playlists of an `app_in_use` refusal. The fields: name, address, page width (starts at 1920, "320 to 3840 pixels; most pages are made for 1920"), fallback image (the library's ready images, by name, or none), description. Above them, an info notice "What a screen can show" with the four sentences of `WEB_PAGE_LIMITS` (`lib/webPages.ts`): public pages only and the log-in screen; a layout zone, a rotated screen or a screen with a content area needs a site that allows being shown inside another page; cookie banners and pop-ups stay; try a new page on a test screen first.
+- The address is checked as it is typed with `checkWebAddress` and shown with `WEB_ADDRESS_PROBLEM_MESSAGES`; a refusal from the server goes to its field and wins until the field is typed in again.
+- Switched off (`features.webPages` false): the page says "Web pages are not switched on for this organisation. Ask TINNOX to turn them on." and has no add, edit or delete. Pages already stored, if the list can be read, stay listed read-only under that sentence with their "open in a new tab" links; if the list cannot be read the sentence is all there is (no error notice: the switch is the reason).
+- Roles: Editor and up add, edit and delete (`content.write`, `content.delete`, as for apps); a Viewer sees the list, the links and no row menu, and an empty list tells a Viewer "An editor adds web pages by their public address."
+- Playlist editor: the library offers web pages (a "Web pages" kind chip, a globe card whose second line is "Web page · <host>") only while the switch is on; with it off the list is not even read. A web item is a tile with "Seconds on screen" (the image limits; a new one starts at 60 s, since the time is also how often the page loads afresh), no fit, and saves as an app item. An existing web item stays editable with the switch off; the server decides whether such a playlist saves.
+- Layout editor: when one zone's playlist holds a web page, an info notice: "A web page in a layout zone is shown inside the player’s page. Sites that refuse to be shown inside another page do not work there."; when more than one does, a warning that publishing refuses it ("Web pages can play in one zone of a layout only. A push to screens with this layout is refused until only one zone’s playlist holds web pages.").
+- Push: `pushIssueText` (`lib/screenStatusPush.ts`) gives the two web codes the portal's own plain reasons in the push dialog, the playlist editor's push card and the screen page's content card; every other code keeps the server's sentence.
+- Playback report: a web row's second line is "Web page · counted when shown, whatever the page showed", never "loaded"; its name links to the Web pages list.
+- The screen page's preview draws a globe mark for a web item that plays first (no picture of a live page).
+
+**Choices made here.**
+
+1. **Dialogs, not an editor page.** A web page has five fields and no preview, so add and edit are dialogs on the list page, as tags and folders are. No route is added to the manifest, so the end-to-end scans need no fixture web page before step 3 exists.
+2. **The assumed contract stays in the portal** (`webPageContract.ts`), not in `@tinnox/contracts`: changing `PLAYLIST_ITEM_KINDS` or `PlaylistItemDtoSchema` there would change the API's types (`apps/api/src/routes/playlists.ts` keys a record by the kinds), which is step 3's work.
+3. **The portal judges addresses with `WEB_ADDRESS_READ_RULES`** (every rule but TINNOX's own domains, with `.test` names allowed): the portal does not know TINNOX's domains, and the end-to-end stack's fixtures live under `.test`. The API applies the full rules and its answer is shown at the field.
+4. **Quiet while typing the scheme.** No problem is shown while the address field is empty or holds the start of `https://`; from the first other character the validator's sentence follows each keystroke.
+5. **No folder and no tags.** Apps have neither, and neither has `WebPageDto`; the library treats web pages as it treats apps (listed under "All" only while no folder or tag filter is on).
+6. **The address is shown in full on the Web pages list only**; the playlist editor's cards and tiles show the host. Every member may read the address (2.3), but it may be a secret link, and the editor has no need of it.
+7. **A web item's first time on screen is 60 s**, not an image's 10 s (the time is the refresh interval, 3.1).
+8. **The report's wording** keeps the contracts' names (`PLAYBACK_UNKNOWN_ITEM_NAME` for a web page whose row is gone, as step 1 left it), and adds "counted when shown" to the type line.
+9. **A web page counts as an app** among the four kinds the screen page's summary knows (`assignedContent`).
+
+**Tests.** `lib/webPages.test.ts` (the address as typed, the width, both bodies, D24, the fallback, the zone count, the plain reasons, the web item in the editor's draft); `features/webPages/WebPagesPage.test.tsx` (the columns and the link's attributes, no frame, switched off with and without stored pages, the Viewer, the live address check, a server refusal at the field, the edit's patch, the in-use delete); `features/layouts/LayoutEditorWebPages.test.tsx`; two cases in `LibraryCard.test.tsx`; `api/endpoints.test.ts` (the five routes, a non-canonical address refused, the web item and `kinds` with `web`); the held-save table (two rows); the dialog scans (three dialogs, and their refused, unconfirmed, held and in-use states); the page scan of `/media/web-pages`, with the switch on (`PageScan.features`, new); the Viewer walk's scan name and the search field.
+
+**Not done here, seen:** the screen page does not yet say, for a rotated screen or one with a content area whose playlist holds a web page, that framed sites may not work there (section 3's sentence is on the form instead); the switched-off page is not axe-scanned on its own (an `EmptyState`, scanned elsewhere); `itemLabel` still names a deleted web page "Unknown item".
+
 ## 10. Decisions for Michael
 
 Answered by Michael on 2026-12-13 ("yes two modes and we follow your recommendations, please proceed with implementing this card"): **option a for every letter**, with C as the two modes of section 3 and J in the two parts below; recorded as DEC-49. The recommended option is first in every row; the options not chosen are kept as the record of what was considered. Decisions C, D, F and I were taken as directions, to be confirmed against the bench record (5.7).

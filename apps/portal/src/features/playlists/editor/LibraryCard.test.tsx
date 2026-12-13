@@ -1,10 +1,10 @@
-import type { AppDto, FolderDto, MediaListResponse, TagDto } from '@tinnox/contracts';
+import type { AppDto, FolderDto, MediaListResponse, TagDto, WebPageDto } from '@tinnox/contracts';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import type { LoadResult } from '../../../hooks/useLoad.ts';
-import type { EditorDraft } from '../../../lib/playlistEditor.ts';
-import { app, ID } from '../../../lib/mediaLibrary.test-support.ts';
+import type { EditorDraft, LibraryEntry } from '../../../lib/playlistEditor.ts';
+import { app, ID, webPage } from '../../../lib/mediaLibrary.test-support.ts';
 import { LibraryCard } from './LibraryCard.tsx';
 
 const { listTags, listFolders } = vi.hoisted(() => ({
@@ -31,7 +31,10 @@ const DRAFT: EditorDraft = {
   shuffle: false,
 };
 
-function renderCard() {
+function renderCard(
+  webPages: LoadResult<WebPageDto[]> | null = null,
+  onAdd: (entry: LibraryEntry) => number | null = () => null,
+) {
   listTags.mockResolvedValue([TAG]);
   listFolders.mockResolvedValue([]);
   return render(
@@ -42,6 +45,7 @@ function renderCard() {
           storage: { usedBytes: 0, limitBytes: 1_000_000 },
         })}
         apps={ready<AppDto[]>([app(1)])}
+        webPages={webPages}
         draft={DRAFT}
         limits={{
           minImageItemDurationMs: 1_000,
@@ -49,7 +53,7 @@ function renderCard() {
           maxPlaylistItems: 200,
         }}
         dragSource={{ current: null }}
-        onAdd={() => null}
+        onAdd={onAdd}
         locked={false}
       />
     </MemoryRouter>,
@@ -79,5 +83,37 @@ describe('LibraryCard: the Apps chip', () => {
     await expect.element(note).not.toBeInTheDocument();
     await expect.element(folder).toBeEnabled();
     await expect.element(folder).not.toHaveAttribute('aria-describedby');
+  });
+});
+
+describe('LibraryCard: web pages (CMS-18)', () => {
+  it('offers no web page while the organisation’s switch is off', async () => {
+    const screen = await renderCard(null);
+    await expect.element(screen.getByRole('button', { name: 'Apps', exact: true })).toBeVisible();
+    await expect
+      .element(screen.getByRole('button', { name: 'Web pages', exact: true }))
+      .not.toBeInTheDocument();
+    await expect
+      .element(screen.getByTestId('playlist-editor-library-web-page'))
+      .not.toBeInTheDocument();
+  });
+
+  it('offers the web pages while it is on, by their own chip, and adds one on a press', async () => {
+    const added: unknown[] = [];
+    const screen = await renderCard(ready([webPage(5, { name: 'Sales board' })]), (entry) => {
+      added.push(entry);
+      return 0;
+    });
+    const card = screen.getByTestId('playlist-editor-library-web-page');
+    await expect
+      .element(card)
+      .toHaveAccessibleName('Add Sales board , Web page · page-5.example.org');
+    await screen.getByRole('button', { name: 'Web pages', exact: true }).click();
+    await expect
+      .element(screen.getByTestId('playlist-editor-library-apps-note'))
+      .toHaveTextContent('Web pages have no folder or tags.');
+    await expect.element(screen.getByTestId('playlist-editor-library-app')).not.toBeInTheDocument();
+    await card.click();
+    expect(added).toEqual([{ kind: 'web', webPage: webPage(5, { name: 'Sales board' }) }]);
   });
 });

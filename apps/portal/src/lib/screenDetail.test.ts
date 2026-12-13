@@ -48,7 +48,7 @@ type Item = PlaylistMediaItemDto;
 
 function firstMedia(content: ReturnType<typeof assignedContent>) {
   const first = content.first;
-  return first === null || 'app' in first ? null : first;
+  return first === null || 'app' in first || 'webPage' in first ? null : first;
 }
 function item(
   position: number,

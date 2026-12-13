@@ -1,4 +1,5 @@
-import type { MediaDto, PlaylistDto, PlaylistSummaryDto } from '@tinnox/contracts';
+import type { MediaDto, PlaylistSummaryDto } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
@@ -55,7 +56,7 @@ export function AddToPlaylist({ media, onClose, onAdded }: AddToPlaylistProps) {
     isDirty: nothingUnsaved,
     guard: 'pending',
     subject: useOpening(media !== null),
-    save: async ({ value }: Submitted<null, null, Addition>): Promise<PlaylistDto> => {
+    save: async ({ value }: Submitted<null, null, Addition>): Promise<PortalPlaylistDto> => {
       const current = await api.getPlaylist(value.playlist.id);
       if (value.media.kind === 'document' && current.shuffle) {
         throw new Error(SHUFFLE_SCATTERS_PAGES);

@@ -8,7 +8,7 @@
 // last-writer-wins, and both changes are in the audit log.
 //
 // patchOf is the only maker of a ChangedFields, and every PATCH method of apps/portal/src/api
-// (patchDisplay, patchMedia, patchTag, patchApp, patchMember, renameFolder) takes nothing else,
+// (patchDisplay, patchMedia, patchTag, patchApp, patchWebPage, patchMember, renameFolder) takes nothing else,
 // so a body written by hand does not compile; the API client's PATCH request takes no other body
 // (RequestOptions, api/client.ts), so neither does an endpoint added later. A cast to ChangedFields is refused by lint (NO_BRAND_CAST in
 // eslint.config.js) everywhere but here. Not seen: `as never`, a value typed `any`, and a spread

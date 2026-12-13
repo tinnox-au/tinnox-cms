@@ -1,4 +1,4 @@
-import type { AppDto, Limits, MediaListResponse } from '@tinnox/contracts';
+import type { AppDto, Limits, MediaListResponse, WebPageDto } from '@tinnox/contracts';
 import { useId, useMemo, useState, type RefObject } from 'react';
 import { Link } from 'react-router-dom';
 import type { LoadResult } from '../../../hooks/useLoad.ts';
@@ -10,6 +10,7 @@ import {
   capacityMessage,
   filterApps,
   filterLibrary,
+  filterWebPages,
   libraryCountLabel,
   libraryFiltersActive,
   libraryMetaLabel,
@@ -21,13 +22,14 @@ import {
   ROOT_FOLDER,
   usageInDraft,
   usageLabel,
+  webPageMetaLabel,
   type EditorDraft,
   type KindFilter,
   type LibraryEntry,
   type LibraryFilters,
 } from '../../../lib/playlistEditor.ts';
 import { pruneSelection } from '../../../lib/selection.ts';
-import { Check, Images, Plus, RefreshCw, SearchX } from '../../../ui/icons.ts';
+import { Check, Globe, Images, Plus, RefreshCw, SearchX } from '../../../ui/icons.ts';
 import {
   Banner,
   Button,
@@ -66,11 +68,20 @@ const KIND_CHOICES: readonly { readonly value: KindFilter; readonly label: strin
   { value: 'app', label: 'Apps' },
 ];
 
+/** Offered only while the organisation's switch for web pages is on. */
+const WEB_CHOICE = { value: 'web', label: 'Web pages' } as const;
+
 const NO_APPS: readonly AppDto[] = [];
+const NO_WEB_PAGES: readonly WebPageDto[] = [];
 
 export interface LibraryCardProps {
   readonly media: LoadResult<MediaListResponse>;
   readonly apps: LoadResult<AppDto[]>;
+  /**
+   * The organisation's web pages (CMS-18), or null while its switch is off: then no web page is
+   * offered and the kind filter has no "Web pages".
+   */
+  readonly webPages: LoadResult<WebPageDto[]> | null;
   readonly draft: EditorDraft;
   readonly limits: DraftLimits;
   readonly dragSource: RefObject<DragSource | null>;
@@ -93,6 +104,7 @@ export interface LibraryCardProps {
 export function LibraryCard({
   media,
   apps,
+  webPages,
   draft,
   limits,
   dragSource,
@@ -123,14 +135,21 @@ export function LibraryCard({
   const matches = useMemo(() => filterLibrary(ready, effective), [ready, effective]);
   const appList = apps.state.status === 'ready' ? apps.state.data : NO_APPS;
   const appMatches = useMemo(() => filterApps(appList, effective), [appList, effective]);
+  const webList =
+    webPages !== null && webPages.state.status === 'ready' ? webPages.state.data : NO_WEB_PAGES;
+  const webMatches = useMemo(() => filterWebPages(webList, effective), [webList, effective]);
   const entries = useMemo<readonly LibraryEntry[]>(
     () => [
       ...matches.map((item) => ({ kind: 'media' as const, media: item })),
       ...appMatches.map((app) => ({ kind: 'app' as const, app })),
+      ...webMatches.map((webPage) => ({ kind: 'web' as const, webPage })),
     ],
-    [matches, appMatches],
+    [matches, appMatches, webMatches],
   );
-  const appsOnly = filters.kind === 'app';
+  const kindChoices = webPages === null ? KIND_CHOICES : [...KIND_CHOICES, WEB_CHOICE];
+  // Apps and web pages have no folder or tags: those filters do nothing while one is chosen.
+  const appsOnly = filters.kind === 'app' || filters.kind === 'web';
+  const otherCount = appList.length + webList.length;
   const usage = useMemo(() => usageInDraft(draft), [draft]);
   const filtered = libraryFiltersActive(effective);
   const full = remainingCapacity(draft, limits) === 0;
@@ -164,6 +183,7 @@ export function LibraryCard({
             onClick={() => {
               media.reload();
               apps.reload();
+              webPages?.reload();
               tags.reload();
               folders.reload();
             }}
@@ -204,7 +224,7 @@ export function LibraryCard({
           ))}
         </Select>
         <div className="tx-cluster" role="group" aria-label="Kind">
-          {KIND_CHOICES.map((choice) => (
+          {kindChoices.map((choice) => (
             <Chip
               key={choice.value}
               selected={filters.kind === choice.value}
@@ -233,7 +253,7 @@ export function LibraryCard({
           className="tx-small tx-muted"
           data-testid="playlist-editor-library-apps-note"
         >
-          Apps have no folder or tags.
+          {filters.kind === 'web' ? 'Web pages' : 'Apps'} have no folder or tags.
         </p>
       )}
 
@@ -281,6 +301,14 @@ export function LibraryCard({
         />
       )}
 
+      {webPages?.state.status === 'error' && (
+        <ErrorNotice
+          error={webPages.state.error}
+          title="Web pages could not be loaded"
+          onRetry={webPages.reload}
+        />
+      )}
+
       {media.state.status === 'ready' && (
         <>
           {media.state.refreshError !== null && (
@@ -298,13 +326,13 @@ export function LibraryCard({
           >
             {libraryCountLabel(
               entries.length,
-              ready.length + appList.length,
+              ready.length + otherCount,
               filtered,
-              appList.length > 0 ? 'item' : 'file',
+              otherCount > 0 ? 'item' : 'file',
             )}
           </p>
 
-          {ready.length === 0 && appList.length === 0 ? (
+          {ready.length === 0 && otherCount === 0 ? (
             <EmptyState
               variant="inline"
               icon={Images}
@@ -341,13 +369,71 @@ export function LibraryCard({
               <p id={hintId} className="tx-visually-hidden">
                 Adds it at the end of the sequence.
               </p>
-              {mediaOnlyFilters(effective) && filters.kind === 'all' && appList.length > 0 && (
+              {mediaOnlyFilters(effective) && filters.kind === 'all' && otherCount > 0 && (
                 <p className="tx-small tx-muted">
-                  Apps have no folder or tags, so they are not listed while those filters are on.
+                  {webList.length > 0
+                    ? 'Apps and web pages have no folder or tags, so they are not listed while those filters are on.'
+                    : 'Apps have no folder or tags, so they are not listed while those filters are on.'}
                 </p>
               )}
               <ul className="tx-playlist-editor__library-grid" aria-label="Ready media and apps">
                 {entries.slice(0, shown).map((entry) => {
+                  if (entry.kind === 'web') {
+                    const { webPage } = entry;
+                    const used = usageLabel(usage.get(webPage.id) ?? 0);
+                    return (
+                      <li key={webPage.id}>
+                        <button
+                          type="button"
+                          className="tx-playlist-editor-media"
+                          draggable={!closed}
+                          aria-disabled={closed || undefined}
+                          aria-describedby={hintId}
+                          data-web-page-id={webPage.id}
+                          data-testid="playlist-editor-library-web-page"
+                          onClick={() => {
+                            if (!closed) onAdd(entry);
+                          }}
+                          onDragStart={(event) => {
+                            dragSource.current = entry;
+                            event.dataTransfer.effectAllowed = 'copy';
+                            event.dataTransfer.setData(MEDIA_DRAG_TYPE, webPage.id);
+                            event.dataTransfer.setData('text/plain', webPage.name);
+                          }}
+                          onDragEnd={() => {
+                            dragSource.current = null;
+                          }}
+                        >
+                          <span className="tx-playlist-editor-media__thumb">
+                            <span className="tx-playlist-editor-app-thumb">
+                              <Icon icon={Globe} size={28} />
+                            </span>
+                            <span className="tx-playlist-editor-media__add" aria-hidden="true">
+                              <Icon icon={Plus} size={16} />
+                            </span>
+                          </span>
+                          {/* The name comes from the content, so it holds every word shown (WCAG 2.5.3). */}
+                          <span className="tx-visually-hidden">Add </span>
+                          <Truncate className="tx-playlist-editor-media__name">
+                            {webPage.name}
+                          </Truncate>
+                          <span className="tx-visually-hidden">, </span>
+                          <span className="tx-playlist-editor-media__details">
+                            <span className="tx-playlist-editor-media__meta">
+                              {webPageMetaLabel(webPage)}
+                            </span>
+                            {used !== null && (
+                              <span className="tx-playlist-editor-media__used">
+                                <Icon icon={Check} size={14} />
+                                <span className="tx-visually-hidden">, </span>
+                                {used}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  }
                   if (entry.kind === 'app') {
                     const { app } = entry;
                     const used = usageLabel(usage.get(app.id) ?? 0);

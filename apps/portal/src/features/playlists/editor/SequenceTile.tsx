@@ -1,8 +1,8 @@
 import type { FitMode, Limits } from '@tinnox/contracts';
 import { useState, type DragEvent } from 'react';
 import { mediaFailureText } from '../../../lib/mediaDetailFacts.ts';
-import { mediaDisplayName, presentMediaStatus } from '../../../lib/mediaName.ts';
-import type { DraftItem, ItemChange } from '../../../lib/playlistDraft.ts';
+import { presentMediaStatus } from '../../../lib/mediaName.ts';
+import { itemName, type DraftItem, type ItemChange } from '../../../lib/playlistDraft.ts';
 import {
   appMetaLabel,
   DOCUMENT_FIT_CHOICES,
@@ -12,6 +12,7 @@ import {
   itemNotReadyMessage,
   libraryMetaLabel,
   videoLengthLabel,
+  webPageMetaLabel,
 } from '../../../lib/playlistEditor.ts';
 import { parseImageDuration } from '../../../lib/duration.ts';
 import {
@@ -19,6 +20,7 @@ import {
   ArrowRight,
   ChevronDown,
   FileText,
+  Globe,
   GripVertical,
   Trash,
 } from '../../../ui/icons.ts';
@@ -103,10 +105,10 @@ export function SequenceTile({
   onDragStart,
   onDragEnd,
 }: SequenceTileProps) {
-  const media = item.source === 'app' ? null : item.media;
+  const media = item.source === 'app' || item.source === 'web' ? null : item.media;
   const [pagesOpened, setPagesOpened] = useState(0);
   const [pagesOpen, setPagesOpen] = useState(false);
-  const name = item.source === 'app' ? item.app.name : mediaDisplayName(item.media);
+  const name = itemName(item);
   const position = index + 1;
   const notReady = media === null ? null : itemNotReadyMessage(media);
   const failure = media?.status === 'failed' ? mediaFailureText(media) : null;
@@ -125,6 +127,7 @@ export function SequenceTile({
       data-item-key={item.key}
       data-media-id={media?.id}
       data-app-id={item.source === 'app' ? item.app.id : undefined}
+      data-web-page-id={item.source === 'web' ? item.webPage.id : undefined}
       data-position={position}
       data-testid="playlist-editor-item"
     >
@@ -137,6 +140,10 @@ export function SequenceTile({
         {item.source === 'app' ? (
           <span className="tx-playlist-editor-app-thumb">
             <Icon icon={APP_TYPE_ICONS[item.app.content.type]} size={28} />
+          </span>
+        ) : item.source === 'web' ? (
+          <span className="tx-playlist-editor-app-thumb">
+            <Icon icon={Globe} size={28} />
           </span>
         ) : (
           <MediaThumb media={item.media} size="fill" ratio="wide" />
@@ -157,7 +164,11 @@ export function SequenceTile({
           <Truncate>{name}</Truncate>
         </h3>
         <Truncate as="p" className="tx-playlist-editor-tile__meta">
-          {item.source === 'app' ? appMetaLabel(item.app) : libraryMetaLabel(item.media)}
+          {item.source === 'app'
+            ? appMetaLabel(item.app)
+            : item.source === 'web'
+              ? webPageMetaLabel(item.webPage)
+              : libraryMetaLabel(item.media)}
         </Truncate>
 
         {notReady !== null && (
@@ -262,13 +273,13 @@ export function SequenceTile({
           </div>
         )}
 
-        {item.source !== 'app' && readOnly && (
+        {item.source !== 'app' && item.source !== 'web' && readOnly && (
           <div className="tx-playlist-editor-tile__fit">
             <span className="tx-playlist-editor-tile__label">Fit</span>
             <span className="tx-playlist-editor-tile__value">{fitLabel(item.fit)}</span>
           </div>
         )}
-        {item.source !== 'app' && !readOnly && (
+        {item.source !== 'app' && item.source !== 'web' && !readOnly && (
           <div className="tx-playlist-editor-tile__fit">
             <span className="tx-playlist-editor-tile__label" aria-hidden="true">
               Fit

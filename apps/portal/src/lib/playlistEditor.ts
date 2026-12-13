@@ -18,12 +18,13 @@ import {
   type Limits,
   type MediaDto,
   type MediaKind,
-  type PlaylistDto,
   type PlaylistInput,
   type PushPlanResponse,
   type PushPlanRow,
   type Transition,
+  type WebPageDto,
 } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../api/webPageContract.ts';
 import { planRowContent } from './assignedContent.ts';
 import { SHUFFLE_SCATTERS_PAGES } from './documentItem.ts';
 import { durationFieldText, parseImageDuration } from './duration.ts';
@@ -31,9 +32,11 @@ import { formatDurationMs } from './format.ts';
 import { countLabel, matchesSearch } from './listView.ts';
 import { formatClock, mediaDetailsLabel, mediaDisplayName, mediaKindLabel } from './mediaName.ts';
 import { APP_TYPE_LABELS } from './apps.ts';
+import { webPageHost } from './webPages.ts';
 import {
   appendApp,
   appendMedia,
+  appendWebPage,
   DEFAULT_IMAGE_SECONDS,
   draftFromPlaylist,
   documentItemPages,
@@ -76,7 +79,7 @@ function descriptionToSave(text: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-export function editorDraftFromPlaylist(playlist: PlaylistDto): EditorDraft {
+export function editorDraftFromPlaylist(playlist: PortalPlaylistDto): EditorDraft {
   return {
     ...draftFromPlaylist(playlist),
     description: playlist.description ?? '',
@@ -112,7 +115,7 @@ export function carryItemKeys(next: EditorDraft, previous: PlaylistDraft): Edito
  * True when saving would change the stored playlist: name, description, playback options,
  * order, durations or fit.
  */
-export function editorIsDirty(draft: EditorDraft, saved: PlaylistDto): boolean {
+export function editorIsDirty(draft: EditorDraft, saved: PortalPlaylistDto): boolean {
   return (
     isDirty(draft, saved) ||
     descriptionToSave(draft.description) !== saved.description ||
@@ -294,13 +297,16 @@ export type AddResult =
   | { readonly ok: true; readonly draft: EditorDraft; readonly index: number }
   | { readonly ok: false; readonly reason: 'full' | 'not_ready' | 'shuffled' };
 
-/** What the library offers to add: a ready media item or an app. */
+/** What the library offers to add: a ready media item, an app or a web page. */
 export type LibraryEntry =
   | { readonly kind: 'media'; readonly media: MediaDto }
-  | { readonly kind: 'app'; readonly app: AppDto };
+  | { readonly kind: 'app'; readonly app: AppDto }
+  | { readonly kind: 'web'; readonly webPage: WebPageDto };
 
 export function entryName(entry: LibraryEntry): string {
-  return entry.kind === 'app' ? entry.app.name : mediaDisplayName(entry.media);
+  if (entry.kind === 'app') return entry.app.name;
+  if (entry.kind === 'web') return entry.webPage.name;
+  return mediaDisplayName(entry.media);
 }
 
 /**
@@ -326,9 +332,11 @@ export function addEntry(
   const appended =
     entry.kind === 'app'
       ? appendApp(draft, entry.app, key)
-      : updateItem(appendMedia(draft, entry.media, key), key, {
-          durationText: initialDurationText(entry.media),
-        });
+      : entry.kind === 'web'
+        ? appendWebPage(draft, entry.webPage, key)
+        : updateItem(appendMedia(draft, entry.media, key), key, {
+            durationText: initialDurationText(entry.media),
+          });
   const index =
     slot === undefined || !Number.isInteger(slot) ? end : Math.min(end, Math.max(0, slot));
   const moved = moveItem(appended, end, index - end);
@@ -522,7 +530,7 @@ export function durationRuleText(
 ): string {
   return `Images stay on screen for ${secondsText(limits.minImageItemDurationMs)} to ${secondsText(
     limits.maxImageItemDurationMs,
-  )} seconds each, and so do apps and each page of a document. Videos play muted for their own length.`;
+  )} seconds each, and so do apps, web pages and each page of a document. Videos play muted for their own length.`;
 }
 
 /** Bounds of the seconds stepper, in whole seconds inside the configured limits. */
@@ -545,7 +553,7 @@ export function withCurrentMedia(
   item: DraftItem,
   mediaById: ReadonlyMap<string, MediaDto>,
 ): DraftItem {
-  if (item.source === 'app') return item;
+  if (item.source === 'app' || item.source === 'web') return item;
   const current = mediaById.get(item.media.id);
   return current === undefined || current === item.media ? item : { ...item, media: current };
 }
@@ -571,7 +579,7 @@ export function keptAnnouncement(name: string, position: number): string {
 // ---------------------------------------------------------------------------
 // The library
 
-export type KindFilter = 'all' | MediaKind | 'app';
+export type KindFilter = 'all' | MediaKind | 'app' | 'web';
 
 /** Folder filter values that are not folder ids. */
 export const ALL_FOLDERS = 'all';
@@ -631,7 +639,7 @@ export function filterLibrary(
   });
 }
 
-/** True when the folder or tag filter is on: apps have neither, so none is listed then. */
+/** True when the folder or tag filter is on: apps and web pages have neither, so none is listed then. */
 export function mediaOnlyFilters(filters: LibraryFilters): boolean {
   return filters.folder !== ALL_FOLDERS || filters.tags.size > 0;
 }
@@ -644,6 +652,28 @@ export function filterApps(apps: readonly AppDto[], filters: LibraryFilters): re
   if (filters.kind !== 'all' && filters.kind !== 'app') return [];
   if (filters.kind === 'all' && mediaOnlyFilters(filters)) return [];
   return apps.filter((app) => matchesSearch([app.name], filters.query));
+}
+
+/**
+ * The web pages that pass the search and filters, in the order given, as `filterApps` judges
+ * apps: "All" lists them only when no folder or tag filter is on; "Web pages" ignores those
+ * filters (the page disables them). The search reads the name and the address.
+ */
+export function filterWebPages(
+  webPages: readonly WebPageDto[],
+  filters: LibraryFilters,
+): readonly WebPageDto[] {
+  if (filters.kind !== 'all' && filters.kind !== 'web') return [];
+  if (filters.kind === 'all' && mediaOnlyFilters(filters)) return [];
+  return webPages.filter((page) => matchesSearch([page.name, page.url], filters.query));
+}
+
+/**
+ * The line under a web page card's name: "Web page · example.com". The host only: the whole
+ * address can be long and may be a secret link (section 2.3), and the Web pages page shows it.
+ */
+export function webPageMetaLabel(webPage: Pick<WebPageDto, 'url'>): string {
+  return `Web page · ${webPageHost(webPage.url)}`;
 }
 
 /** The line under an app card's name: its type. */

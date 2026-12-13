@@ -145,7 +145,7 @@ const SCANS = {
   '/media/videos': { name: 'media library, videos', heading: 'Videos' },
   '/media/audio': { name: 'audio (planned)', heading: 'Audio' },
   '/media/documents': { name: 'media library, documents', heading: 'Documents' },
-  '/media/web-pages': { name: 'web pages (planned)', heading: 'Web pages' },
+  '/media/web-pages': { name: 'web pages', heading: 'Web pages' },
   '/media/:id': { name: 'media detail', heading: `ZZ a11y ${runId}.png` },
   '/apps': { name: 'apps', heading: 'Apps' },
   '/apps/:id': { name: 'app editor', heading: `ZZ a11y clock ${runId}` },
@@ -398,6 +398,8 @@ const VIEWER_PAGE_CONTROLS: readonly AllowedControl<WalkStep>[] = [
   {
     at: [
       ...MEDIA_LISTS,
+      // With the organisation's switch on (CMS-18); with it off the page has no field at all.
+      '/media/web-pages',
       '/apps',
       '/layouts',
       '/playlists',

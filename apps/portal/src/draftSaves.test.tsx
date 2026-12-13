@@ -358,6 +358,7 @@ const PATCH_METHODS = [
   'patchMedia',
   'patchTag',
   'patchApp',
+  'patchWebPage',
   'patchMember',
   'renameFolder',
 ] as const;
