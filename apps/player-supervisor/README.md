@@ -156,7 +156,7 @@ A frozen page's restart is asked 60 s after its last report (the tick adds up to
 
 ## Web pages: the web window (CMS-18)
 
-Design: `docs/portal-v2/stage-c-web-pages.md`, sections 3.2 and 9.2. On an image with the feature `web-window-1`, a web page that fills the screen is shown in a second browser under its own Unix user. The player page asks through four routes under `/local/web/` (`src/web/web-routes.ts`; the table is `WEB_ROUTES` of `@tinnox/player-state/web-routes`):
+Design: `docs/portal-v2/stage-c-web-pages.md`, sections 3.2 and 9.4. On an image with the feature `web-window-1`, a web page that fills the screen is shown in a second browser under its own Unix user. The player page asks through four routes under `/local/web/` (`src/web/web-routes.ts`; the table is `WEB_ROUTES` of `@tinnox/player-state/web-routes`):
 
 | Route | What |
 |---|---|

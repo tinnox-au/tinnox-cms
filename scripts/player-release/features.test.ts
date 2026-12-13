@@ -160,7 +160,7 @@ describe('declaredNeeds', () => {
   });
 });
 
-// Web pages on screens (CMS-18; docs/portal-v2/stage-c-web-pages.md, sections 3.5 and 9.2). An
+// Web pages on screens (CMS-18; docs/portal-v2/stage-c-web-pages.md, sections 3.5 and 9.4). An
 // image says which of the two web features it has, and the player asks its supervisor per item.
 // A release that named one in its needs would be skipped whole by every device on an older image
 // (DEC-47). Today both names are refused because they are not known. When the image batch adds

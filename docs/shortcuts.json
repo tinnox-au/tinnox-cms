@@ -715,37 +715,37 @@
       "hash": "0641481b9443",
       "what": "The Linux device still stores manifest versions 1 to 5 only, and its player reports version 6 (web items) as unsupported: only the Chrome-tab player of release 0.8.0 shows web pages.",
       "why": "A record that may hold version 6 is a new stored format, which the stored-state level allows only over two releases (docs/linux-player-update-design.md section 7.3). Release 0.8.0 is the first: it reads level 2 and writes level 1, so a rollback to the release before never finds a record it cannot read. No server writes version 6 before build step 6, and no organisation is switched on before the residuals are accepted.",
-      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.4; no person has accepted it yet, for Michael at the step 4 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:393",
       "removedBy": "The next release: STATE_WRITES = 2 in apps/player-supervisor/src/update/state-level.ts with a folder of pins writes-2-reads-1-2, and DEVICE_STORED_MANIFEST_VERSION = 6 in packages/player-state/src/records.ts; a device takes it only after it has run 0.8.0."
     },
     {
-      "id": "SH-75",
+      "id": "SH-77",
       "path": "apps/player-web/src/platform/device-platform.ts",
       "hash": "2b3318ce6974",
       "what": "The device player takes manifest versions 1 to 5 from the server and refuses version 6, though its code shows web items.",
       "why": "The same limit as SH-74, seen from the page: its supervisor would refuse to store the record. The frame, the window and the mode choice are built and tested for the device and unreachable there until the supervisor writes level 2.",
-      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.4; no person has accepted it yet, for Michael at the step 4 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:393",
       "removedBy": "The next release raises DEVICE_STORED_MANIFEST_VERSION to 6 (SH-74)."
     },
     {
-      "id": "SH-76",
+      "id": "SH-78",
       "path": "apps/player-web/src/ui/presenter.ts",
       "hash": "0f7b2d68840f",
       "what": "In window mode a web item that follows another one shown in the window (a one-item playlist too) is not prepared ahead: its window starts at its turn, and the fallback image or black shows until it is ready, for up to 15 seconds.",
       "why": "The device has one web window and a preparation replaces whatever window there is, so preparing the next page would end the page that shows. Frame mode does load the next instance ahead and swap.",
-      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.4; no person has accepted it yet, for Michael at the step 4 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:434",
       "removedBy": "Give root's service a second, hidden unit for the next page, and the routes a ticket to hide, if operators notice the gap."
     },
     {
-      "id": "SH-77",
+      "id": "SH-79",
       "path": "apps/player-web/src/ui/web-frame.ts",
       "hash": "44cf7a4f6e5e",
       "what": "The frame withholds features by name, from the list known on 13 December 2026: a feature a later Chromium adds with a default that reaches a frame of another site is given to the page until it is named.",
       "why": "An iframe's allow attribute can only name features; there is no way to refuse every feature at once from the element. The dangerous ones a sign has (camera, microphone, capture, devices) default to the page's own origin and are named as well; the device's Chromium changes only with a new image.",
-      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.2; no person has accepted it yet, for Michael at the step 4 review",
+      "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.4; no person has accepted it yet, for Michael at the step 4 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:442",
       "removedBy": "Read the list again at each change of the image's Chromium; or send a Permissions-Policy response header from the supervisor and the production proxy that allows nothing, which a frame cannot widen."
     }

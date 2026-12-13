@@ -662,7 +662,7 @@ tab runs unguarded. Diagnostics shows which applies.
 ### Web pages (manifest v6, since `player-web/0.8.0`)
 
 A web item is a third-party page loaded live from its address (CMS-18, DEC-49;
-`docs/portal-v2/stage-c-web-pages.md`, sections 3 and 9.2). The page is assumed hostile, and
+`docs/portal-v2/stage-c-web-pages.md`, sections 3 and 9.4). The page is assumed hostile, and
 its address is a secret: it is in the manifest and in the frame's `src`, and nowhere else. No
 error message, console line, heartbeat or play record holds it or a part of it.
 
@@ -875,7 +875,7 @@ chromium` once):
   refused. Each control is taken out by a mutation of `docs/security/mutations.json` and its
   test fails. The fixtures are `http` pages on loopback and the browser is Playwright's
   Chromium on the machine that runs the tests: what the Pi's Chromium does is not shown here
-  (`docs/portal-v2/stage-c-web-pages.md` 9.2, "Unverified pending runtime").
+  (`docs/portal-v2/stage-c-web-pages.md` 9.4, "Unverified pending runtime").
 
 **Checked once by hand, not by a repository test** (2026-11-14, headless Google Chrome
 on macOS, the production build, a throwaway mock of the player API, 1280×720 window):
