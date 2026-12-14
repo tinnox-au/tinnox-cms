@@ -20,6 +20,7 @@ import {
   ErrorNotice,
   WriteErrorNotice,
   StatusPill,
+  Truncate,
   useToast,
   VisuallyHidden,
   type DataTableColumn,
@@ -27,6 +28,7 @@ import {
 } from '../../ui/index.ts';
 import { elementByTestId, rowByTestId, useRowFocusReturn } from '../shared/index.ts';
 import { AddAlertAddressDialog } from './AddAlertAddressDialog.tsx';
+import './settings.css';
 
 const STATUS: { readonly [K in AlertRecipientStatus]: { label: string; tone: StatusTone } } = {
   waiting: { label: 'Waiting for confirmation', tone: 'warn' },
@@ -63,10 +65,13 @@ export function AlertsPage() {
       id: 'email',
       header: 'Address',
       grow: true,
+      // A block box, so the address is held to the cell's width: cut on one line, or on a phone
+      // broken over lines (settings.css). Left inline, an address has no space to break at, and
+      // in a phone's 112 px column it was drawn over Status.
       cell: (recipient) => (
-        <span translate="no" title={recipient.email}>
+        <Truncate as="div" translate="no" className="tx-settings-alerts__address">
           {recipient.email}
-        </span>
+        </Truncate>
       ),
     },
     {

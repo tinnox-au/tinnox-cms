@@ -558,6 +558,21 @@
   }
 }
 
+/* ---------- Alerts list ---------- */
+
+/*
+ * An address names a mailbox, so on a phone, where its column is 112 px, it is broken over
+ * lines and shown whole instead of cut to a few letters. A wider table keeps it on one line,
+ * cut, with the whole address in its title (AlertsPage.tsx). Both classes, to outrank the
+ * one line of `.tx-truncate` (styles/base.css) whatever order the sheets load in.
+ */
+@container tx-table (max-width: 479px) {
+  .tx-truncate.tx-settings-alerts__address {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
 /* ---------- Tags list ---------- */
 
 .tx-settings-tags__name {
