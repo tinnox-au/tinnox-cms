@@ -682,9 +682,17 @@ if on tinnox_web_window; then
       fail "no /usr/lib/tmpfiles.d/tinnox-web.conf of root's with mode 0644"
    [[ $(grep -v '^#' "$web_tmpfiles") == $'d /run/tinnox-web-display 2750 kiosk tinnox-web -\nd /run/tinnox-web 0755 root root -' ]] ||
       fail "tmpfiles.d/tinnox-web.conf's lines are not the two reviewed ones"
-   others=$(grep -rlsE '^[^#]*[[:space:]]/run/tinnox-web(-display|-request)?([/[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" |
+   # No other tmpfiles file names them in any spelling (a glob, %t, /var/run), none of the same
+   # name stands in a directory systemd reads first (it would replace the reviewed one), and none
+   # changes modes or owners under /run as a whole. -R: a link to a file elsewhere is read too.
+   others=$(grep -RlsE '^[^#]*tinnox-web' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" |
       grep -vxF "$web_tmpfiles" || true)
    [[ -z $others ]] || fail "another tmpfiles file touches the web window's directories: ${others//$fs/}"
+   for masking in "$fs/etc/tmpfiles.d/tinnox-web.conf" "$fs/usr/local/lib/tmpfiles.d/tinnox-web.conf"; do
+      [[ ! -e $masking && ! -L $masking ]] || fail "${masking#"$fs"} would replace the reviewed tmpfiles file"
+   done
+   sweeping=$(grep -RlsE '^[zZ][^[:space:]]*[[:space:]]+(/var)?/run(/\*?)?([[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" || true)
+   [[ -z $sweeping ]] || fail "a tmpfiles file changes modes or owners under /run as a whole: ${sweeping//$fs/}"
    rooted=$(grep -nE '^Exec[A-Za-z]*=[-@:!|]*\+' "$units/tinnox-web.service" "$units/tinnox-web-display.service" || true)
    [[ -z $rooted ]] || fail "a web window unit with a sandbox of its own runs a command as root (+): ${rooted//$fs/}"
    # Nothing else runs as the web browser's user or joins its group.

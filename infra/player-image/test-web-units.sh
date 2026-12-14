@@ -128,7 +128,13 @@ for dir in /run/tinnox-web /run/tinnox-web-display; do
 done
 # Everything in its /run, two levels down, but the contents of the two directories.
 say 5 "sees in /run: $(find /run -mindepth 1 -maxdepth 2 ! -path '/run/tinnox-web/*' ! -path '/run/tinnox-web-display/*' | sort | tr '\n' ' ')"
-exec sleep infinity
+# For as long as it lives it reads root's copy, as a page that took the browser over could: it
+# must never find another preparation's request there.
+mine=$(sed -n 's/^ticket //p' "$request")
+while sleep 0.1; do
+  now=$(sed -n 's/^ticket //p' "$request" 2> /dev/null) || continue
+  [ -z "$now" ] || [ "$now" = "$mine" ] || { say 3 "READ ANOTHER REQUEST (ticket $now in window $mine)"; mine=$now; }
+done
 EOF
 chmod 0755 /usr/libexec/tinnox/web-display /usr/libexec/tinnox/web-window
 
@@ -258,6 +264,7 @@ stop_beating
 prepare 6
 expect_state "ready 6" 20 "a prepare over a window"
 check "the window is the newer one" grep -qx 'ticket 6' /run/tinnox-web/request
+check "the window before it never read the newer request" sh -c "! journalctl -b -o cat -u tinnox-web.service | grep -q 'READ ANOTHER REQUEST'"
 
 # 7. The compositor goes: the window with it, and the socket comes back.
 systemctl restart tinnox-compositor.service
@@ -273,6 +280,19 @@ prepare 7
 expect_state "ready 7" 20 "a prepare after the compositor restarted"
 stop
 expect_state "none 0" 10 "its stop"
+
+# 7b. The same preparation asked again: a new window of the same ticket, not a failure.
+prepare 7
+expect_state "ready 7" 20 "a prepare"
+first=$(systemctl show -p InvocationID --value tinnox-web.service)
+stop_beating
+prepare 7
+wait_for 10 sh -c '[ "$(systemctl show -p InvocationID --value tinnox-web.service)" != "'"$first"'" ] && systemctl is-active --quiet tinnox-web.service'
+expect_state "ready 7" 20 "the same prepare again"
+check "it is a new start of the unit" test "$(systemctl show -p InvocationID --value tinnox-web.service)" != "$first"
+stop
+expect_state "none 0" 10 "its stop"
+check "no temporary file is left in root's directory" sh -c '! ls /run/tinnox-web | grep -q tmp'
 
 # 8. A helper that fails says so, at the units' LogLevelMax. The state file is made a directory,
 # which no write can replace.
