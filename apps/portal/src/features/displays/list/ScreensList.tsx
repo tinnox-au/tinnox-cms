@@ -92,6 +92,7 @@ import {
 } from '../../../ui/index.ts';
 import { useCan } from '../../../session/AuthenticatedSession.tsx';
 import { Page } from '../../../shell/Page.tsx';
+import { useMediaQuery } from '../../../shell/useMediaQuery.ts';
 import { usePush } from '../../push/PushContext.tsx';
 import {
   elementByTestId,
@@ -114,6 +115,9 @@ import './screensList.css';
 import { useScreensData } from './useScreensData.ts';
 
 const DEFAULT_SORT: SortState = { columnId: 'name', direction: 'asc' };
+
+/** Under 640 px, where a list page's search and filters take the filter row's first line (layout.css). */
+const PHONE_QUERY = '(max-width: 639px)';
 
 const VIEW_OPTIONS = [
   { value: 'list', label: 'List', icon: List },
@@ -223,6 +227,11 @@ export function ScreensList() {
   const { plan, planError, refresh: refreshPush, openDialog: openPushDialog } = usePush();
   const toast = useToast();
   const canSetup = useCan('screen.setup');
+  // On a phone Add screen follows the search in the markup, so it shares the search's line
+  // and comes next in the tab order too (screensList.css); from 640 px it ends the row. The
+  // link is drawn anew when the window crosses 640 px, so if it has focus just then (a phone
+  // turned on its side), focus goes back to the page: accepted, as rare and recoverable.
+  const phone = useMediaQuery(PHONE_QUERY);
   const canSendEmergency = useCan('emergency.trigger');
   const canAssign = useCan('screen.assign');
   const canPush = useCan('push.publish');
@@ -672,7 +681,8 @@ export function ScreensList() {
       header: 'Content',
       sortable: true,
       priority: 2,
-      width: 'clamp(184px, 23cqi, 248px)',
+      // Capped at 216 px, so the name keeps more of a wide table (PR 173 had 248 px).
+      width: 'clamp(184px, 20cqi, 216px)',
       cell: contentCell,
     },
     // Tags outlast Site and Canvas: at 1280 and 1366 px the tags still show (section 3.6).
@@ -693,6 +703,12 @@ export function ScreensList() {
       cell: (row) => <TagChips tags={tags} tagIds={row.display.tagIds} max={1} oneLine />,
     },
   ];
+
+  const addScreen = canSetup ? (
+    <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
+      Add screen
+    </ButtonLink>
+  ) : null;
 
   // ---- States ---------------------------------------------------------------------------
 
@@ -894,6 +910,7 @@ export function ScreensList() {
               }}
               data-testid="screens-search"
             />
+            {phone && addScreen}
             <div
               className="tx-screens-status"
               role="group"
@@ -944,13 +961,7 @@ export function ScreensList() {
               ))}
             </div>
           </div>
-          {canSetup && (
-            <div className="tx-filter-row__end">
-              <ButtonLink variant="primary" to="/screens/new" icon={Plus} data-testid="screens-add">
-                Add screen
-              </ButtonLink>
-            </div>
-          )}
+          {!phone && addScreen !== null && <div className="tx-filter-row__end">{addScreen}</div>}
         </div>
 
         {/* Row 2: the tag chips, with the view controls at the end. */}
