@@ -32,6 +32,20 @@ export const SESSION_LIMITS = Object.freeze({
    * point with an accuracy of a kilometre or more.
    */
   roughAccuracyM: 50,
+  /**
+   * Once "arrived", the page says so until a fix is further than this from the destination (its
+   * place or its point on the road). Twice the arrival distance: a phone standing still wanders
+   * by 5 to 10 m, so a truck parked about 20 m out is not told arrived, route, arrived, each
+   * announced, as its fixes fall either side of the line.
+   */
+  leaveArrivalM: 40,
+  /**
+   * A fix less accurate than the one the page decides by (weak after good, rough after weak)
+   * does not replace it until this long after it, by the fixes' own times. One borderline fix
+   * then does not flip "GPS is weak", the route or "arrived" back and forth; a run of them for
+   * longer than this does count. 5 s is about five fixes, and at 20 km/h about 28 m of road.
+   */
+  keepBetterFixMs: 5_000,
   /** The fixes kept for the trail behind the dot, the current one included. */
   trailLength: 6,
 });
@@ -86,6 +100,8 @@ export type RoutePlan =
       readonly offMap: boolean;
       readonly coordinates: readonly WayfindingCoordinate[];
       readonly lengthM: number;
+      /** The lowest `max_height_m` on the route, or null; told to the driver, not avoided. */
+      readonly lowestClearanceM: number | null;
     }
   | { readonly kind: 'no_route'; readonly from: 'position' | 'kiosk'; readonly offMap: boolean }
   /** The position is off every road and there is no single kiosk to start from instead. */
@@ -100,7 +116,13 @@ export interface SessionState {
   readonly tracking: Tracking;
   /** A failure that may clear by itself (`unavailable`, `timeout`), until the next fix. */
   readonly positionTrouble: 'unavailable' | 'timeout' | null;
+  /** The newest fix: the dot, its accuracy circle and its age. */
   readonly fix: Fix | null;
+  /**
+   * The fix the route, "arrived" and the accuracy alerts are decided by: the newest, unless it
+   * is less accurate than this one and came within `keepBetterFixMs` of it.
+   */
+  readonly decidingFix: Fix | null;
   /** The last fixes, oldest first, the current one last. */
   readonly trail: readonly Fix[];
   readonly plan: RoutePlan;
@@ -125,6 +147,7 @@ export const INITIAL_SESSION: SessionState = Object.freeze<SessionState>({
   tracking: 'off',
   positionTrouble: null,
   fix: null,
+  decidingFix: null,
   trail: [],
   plan: { kind: 'none' },
   wakeLock: 'off',
@@ -182,6 +205,35 @@ export function isRoughFix(fix: Fix): boolean {
   return fix.accuracyM > SESSION_LIMITS.roughAccuracyM;
 }
 
+/** 0: good enough to arrive by; 1: weak, routed from; 2: rough, not used. */
+function qualityOf(fix: Fix): 0 | 1 | 2 {
+  if (isRoughFix(fix)) return 2;
+  return fix.accuracyM > SESSION_LIMITS.weakAccuracyM ? 1 : 0;
+}
+
+/** The fix to decide by once `fix` has come: see `SessionState.decidingFix`. */
+function decidingFixAfter(deciding: Fix | null, fix: Fix): Fix {
+  const worse = deciding !== null && qualityOf(fix) > qualityOf(deciding);
+  return worse && fix.at - deciding.at <= SESSION_LIMITS.keepBetterFixMs ? deciding : fix;
+}
+
+/**
+ * Whether the page says "arrived", from the distances of a fix to the destination: `straightM`
+ * the nearer of the place and its point on the road, `byRoadM` the route from the fix. Arriving
+ * needs both within `WAYFINDING_ROUTING.arrivedM` (a public road 15 m from the dock may be
+ * 800 m away by road); staying arrived needs only `straightM` within `leaveArrivalM`.
+ */
+export function isArrival(
+  distances: { readonly straightM: number; readonly byRoadM: () => number },
+  wasArrived: boolean,
+): boolean {
+  if (wasArrived) return distances.straightM <= SESSION_LIMITS.leaveArrivalM;
+  return (
+    distances.straightM <= WAYFINDING_ROUTING.arrivedM &&
+    distances.byRoadM() <= WAYFINDING_ROUTING.arrivedM
+  );
+}
+
 function routeFrom(
   site: Site,
   from: Fix | WayfindingPlace,
@@ -199,6 +251,7 @@ function routeFrom(
         offMap,
         coordinates: found.coordinates,
         lengthM: found.lengthM,
+        lowestClearanceM: found.lowestClearanceM,
       };
     case 'no_route':
       return { kind: 'no_route', from: origin, offMap };
@@ -208,21 +261,29 @@ function routeFrom(
 }
 
 /**
- * Works out the route for the state's map, destination and latest fix. A rough fix is not used:
- * the route starts at the kiosk, or waits for a better fix. A weak fix routes but never arrives.
+ * Works out the route for the state's map, destination and deciding fix. A rough fix is not
+ * used: the route starts at the kiosk, or waits for a better fix. A weak fix routes but never
+ * arrives. `wasArrived`: the plan before this one, for the same destination, was "arrived".
  */
 export function planRoute(
   site: Site | null,
   destination: WayfindingPlace | null,
-  latest: Fix | null,
+  deciding: Fix | null,
+  wasArrived = false,
 ): RoutePlan {
   if (site === null || destination === null) return { kind: 'none' };
-  const fix = latest !== null && !isRoughFix(latest) ? latest : null;
+  const fix = deciding !== null && !isRoughFix(deciding) ? deciding : null;
   if (fix !== null) {
     const distance = distanceToDestination(site.graph, fix, destination);
+    // By road from the fix, wherever it is: only asked for within the arrival distance of the
+    // place, so the fix is near a road the checker put within 50 m of it.
+    const byRoadM = () => {
+      const route = findRoute(site.graph, fix, destination, { offMapM: Number.POSITIVE_INFINITY });
+      return route.kind === 'route' ? route.lengthM : Number.POSITIVE_INFINITY;
+    };
     if (
       fix.accuracyM <= SESSION_LIMITS.weakAccuracyM &&
-      Math.min(distance.roadPointM, distance.placeM) <= WAYFINDING_ROUTING.arrivedM
+      isArrival({ straightM: Math.min(distance.roadPointM, distance.placeM), byRoadM }, wasArrived)
     ) {
       return { kind: 'arrived' };
     }
@@ -237,8 +298,13 @@ export function planRoute(
   return fromKiosk === 'off_map' ? { kind: 'needs_position' } : fromKiosk;
 }
 
-function withPlan(state: SessionState): SessionState {
-  return { ...state, plan: planRoute(state.site, state.destination, state.fix) };
+/** The state with its plan worked out again; "arrived" holds only for the same destination. */
+function withPlan(state: SessionState, before: SessionState): SessionState {
+  const wasArrived = before.plan.kind === 'arrived' && before.destination === state.destination;
+  return {
+    ...state,
+    plan: planRoute(state.site, state.destination, state.decidingFix, wasArrived),
+  };
 }
 
 /**
@@ -254,34 +320,53 @@ function positionFailed(state: SessionState, reason: PositionFailure): SessionSt
     case 'denied':
     case 'unsupported':
     case 'insecure':
-      return withPlan({ ...state, tracking: reason, positionTrouble: null, fix: null, trail: [] });
+      return withPlan(
+        {
+          ...state,
+          tracking: reason,
+          positionTrouble: null,
+          fix: null,
+          decidingFix: null,
+          trail: [],
+        },
+        state,
+      );
   }
 }
 
 export function reduceSession(state: SessionState, event: SessionEvent): SessionState {
   switch (event.type) {
     case 'map_loaded':
-      return withPlan({ ...state, site: siteOf(event.map), mapFailed: false, destination: null });
+      return withPlan(
+        { ...state, site: siteOf(event.map), mapFailed: false, destination: null },
+        state,
+      );
     case 'map_failed':
       return state.site === null ? { ...state, mapFailed: true } : state;
     case 'destination_chosen': {
       const chosen = state.site?.destinations
         .flatMap((group) => group.places)
         .find((place) => place.properties.name === event.name);
-      return chosen === undefined ? state : withPlan({ ...state, destination: chosen });
+      return chosen === undefined ? state : withPlan({ ...state, destination: chosen }, state);
     }
     case 'tracking_requested':
       return { ...state, tracking: 'on', positionTrouble: null };
     case 'fix_received': {
       if (!isUsableFix(event.fix)) return state;
+      // A fix older than the newest one came late (or from a clock that went back): dropped.
+      if (state.fix !== null && event.fix.at < state.fix.at) return state;
       const trail = [...state.trail, event.fix].slice(-SESSION_LIMITS.trailLength);
-      return withPlan({
-        ...state,
-        tracking: 'on',
-        positionTrouble: null,
-        fix: event.fix,
-        trail,
-      });
+      return withPlan(
+        {
+          ...state,
+          tracking: 'on',
+          positionTrouble: null,
+          fix: event.fix,
+          decidingFix: decidingFixAfter(state.decidingFix, event.fix),
+          trail,
+        },
+        state,
+      );
     }
     case 'position_failed':
       return positionFailed(state, event.reason);
@@ -327,6 +412,23 @@ export interface SessionView {
 }
 
 const SHOW_POSITION = '“Show my position”';
+
+/** No fix for `staleAfterMs`. */
+function isStale(fix: Fix, now: number): boolean {
+  return now - fix.at > SESSION_LIMITS.staleAfterMs;
+}
+
+/** `4.2 m`: to the centimetre, rounded down, so a clearance is never shown higher than it is. */
+export function formatClearance(metres: number): string {
+  return `${Math.floor(metres * 100 + 1e-6) / 100} m`;
+}
+
+/** The route's detail line, with the lowest clearance on it when it has one. */
+function withClearance(detail: string | null, clearanceM: number | null): string | null {
+  if (clearanceM === null) return detail;
+  const clearance = `Lowest clearance on this route: ${formatClearance(clearanceM)}.`;
+  return detail === null ? clearance : `${detail} ${clearance}`;
+}
 
 /** `243 m`, `1,240 m`: whole metres, grouped as en-AU writes them. */
 export function formatMetres(metres: number): string {
@@ -375,18 +477,22 @@ function positionLines(
   }
   const age = formatAge(now - fix.at);
   const accuracy = `accuracy ${formatMetres(fix.accuracyM)}`;
-  if (now - fix.at > SESSION_LIMITS.staleAfterMs) {
+  if (isStale(fix, now)) {
     return { alert: 'No recent position', detail: `Last fix ${age}, ${accuracy}` };
   }
-  if (isRoughFix(fix)) {
+  // The alert follows the deciding fix, so one borderline fix does not flip it; the detail
+  // (not announced) is the newest fix's.
+  const deciding = state.decidingFix ?? fix;
+  const detail = `Accuracy ${formatMetres(fix.accuracyM)} · last fix ${age}`;
+  if (isRoughFix(deciding)) {
     return {
-      alert: `Your position is too rough (± ${formatMetres(fix.accuracyM)}) to route from. On an iPhone: Settings > Privacy & Security > Location Services > Safari Websites, turn on Precise Location, then reload this page.`,
-      detail: `Accuracy ${formatMetres(fix.accuracyM)} · last fix ${age}`,
+      alert: `Your position is too rough (± ${formatMetres(deciding.accuracyM)}) to route from. On an iPhone: Settings > Privacy & Security > Location Services > Safari Websites, turn on Precise Location, then reload this page.`,
+      detail,
     };
   }
   return {
-    alert: fix.accuracyM > SESSION_LIMITS.weakAccuracyM ? 'GPS is weak' : null,
-    detail: `Accuracy ${formatMetres(fix.accuracyM)} · last fix ${age}`,
+    alert: deciding.accuracyM > SESSION_LIMITS.weakAccuracyM ? 'GPS is weak' : null,
+    detail,
   };
 }
 
@@ -405,7 +511,7 @@ function wakeLockNote(state: SessionState): string | null {
   }
 }
 
-function statusLines(state: SessionState): { status: string; detail: string | null } {
+function statusLines(state: SessionState, now: number): { status: string; detail: string | null } {
   if (state.site === null) {
     return state.mapFailed
       ? { status: 'The map cannot be shown.', detail: 'See the list below.' }
@@ -416,7 +522,8 @@ function statusLines(state: SessionState): { status: string; detail: string | nu
   const name = destination.properties.name;
   const kiosk = state.site.kiosk?.properties.name ?? 'the kiosk';
   const waiting = state.tracking === 'on' && state.fix === null;
-  const rough = state.tracking === 'on' && state.fix !== null && isRoughFix(state.fix);
+  const rough =
+    state.tracking === 'on' && state.decidingFix !== null && isRoughFix(state.decidingFix);
   const plan = state.plan;
   switch (plan.kind) {
     case 'none':
@@ -431,6 +538,10 @@ function statusLines(state: SessionState): { status: string; detail: string | nu
             : `Tap ${SHOW_POSITION} to start the route from where you are.`,
       };
     case 'arrived':
+      // Never on a stale fix: the truck may have left since.
+      if (state.fix === null || isStale(state.fix, now)) {
+        return { status: `Route to ${name}`, detail: 'Waiting for a recent position.' };
+      }
       return { status: `You have arrived: ${name}`, detail: null };
     case 'off_map':
       return { status: 'You are not on a mapped road', detail: `No route to ${name} from here.` };
@@ -444,29 +555,36 @@ function statusLines(state: SessionState): { status: string; detail: string | nu
       };
     case 'route': {
       const length = formatMetres(plan.lengthM);
+      const clearance = plan.lowestClearanceM;
       if (plan.offMap) {
         return {
           status: 'You are not on a mapped road',
-          detail: `Showing the route from ${kiosk} to ${name}: ${length}.`,
+          detail: withClearance(
+            `Showing the route from ${kiosk} to ${name}: ${length}.`,
+            clearance,
+          ),
         };
       }
       if (plan.from === 'kiosk') {
         return {
           status: `Route to ${name}`,
-          detail: rough
-            ? `From ${kiosk}. Waiting for a more precise position.`
-            : waiting
-              ? `From ${kiosk}. Waiting for your position.`
-              : `From ${kiosk}. Tap ${SHOW_POSITION} to follow it from where you are.`,
+          detail: withClearance(
+            rough
+              ? `From ${kiosk}. Waiting for a more precise position.`
+              : waiting
+                ? `From ${kiosk}. Waiting for your position.`
+                : `From ${kiosk}. Tap ${SHOW_POSITION} to follow it from where you are.`,
+            clearance,
+          ),
         };
       }
-      return { status: `Route to ${name}`, detail: null };
+      return { status: `Route to ${name}`, detail: withClearance(null, clearance) };
     }
   }
 }
 
 export function viewSession(state: SessionState, now: number): SessionView {
-  const { status, detail } = statusLines(state);
+  const { status, detail } = statusLines(state, now);
   const position = positionLines(state, now);
   const fix = state.tracking === 'on' ? state.fix : null;
   const plan = state.plan;
@@ -486,12 +604,12 @@ export function viewSession(state: SessionState, now: number): SessionView {
             lon: fix.lon,
             lat: fix.lat,
             accuracyM: fix.accuracyM,
-            stale: now - fix.at > SESSION_LIMITS.staleAfterMs,
+            stale: isStale(fix, now),
           },
     trail:
       fix === null || state.trail.length < 2
         ? []
         : state.trail.map((point): WayfindingCoordinate => [point.lon, point.lat]),
-    arrived: state.plan.kind === 'arrived',
+    arrived: state.plan.kind === 'arrived' && state.fix !== null && !isStale(state.fix, now),
   };
 }

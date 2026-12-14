@@ -29,22 +29,33 @@ https://{$WAYFINDING_DEV_HOST}:8443 {
 
 	encode zstd gzip
 
-	# The same five headers the deployed static apps send (infra/deploy/Caddyfile, page_headers),
-	# and the permissions the page needs: its own position, and no camera or microphone. The same
-	# set the Vite servers send (apps/wayfinding-web/build/wayfinding-plugin.mjs). No
-	# Strict-Transport-Security: the phone would keep it for this test host name after the test.
+	# On every response, the 404 for a missing file included. The whole Content-Security-Policy,
+	# not only frame-ancestors: the page's own <meta> policy does not reach MapLibre's worker,
+	# which takes its policy from the response that carries its file. Then the other four headers
+	# the deployed static apps send (infra/deploy/Caddyfile, page_headers), and the permissions the
+	# page needs: its own position, and no camera or microphone. The same set, word for word, that
+	# the Vite servers send: SECURITY_HEADERS of apps/wayfinding-web/build/wayfinding-plugin.mjs,
+	# and apps/wayfinding-web/src/build-checks.test.ts reads this block and fails when they differ.
+	# No Strict-Transport-Security: the phone would keep it for this test host name after the test.
 	header {
-		Content-Security-Policy "frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 		X-Frame-Options "DENY"
 		X-Content-Type-Options "nosniff"
 		Referrer-Policy "no-referrer"
 		Cross-Origin-Opener-Policy "same-origin"
 		Permissions-Policy "geolocation=(self), camera=(), microphone=()"
-		-Server
 	}
+	# Not in the block above: Caddy takes a header away only as a handler writes the answer, and
+	# it applies a whole block at that moment when one line of it takes a header away. The 404 for
+	# a missing file is written by Caddy itself, after the handlers, so it would then carry none
+	# of the headers above (and it does keep Server).
+	header -Server
 
 	# The three map files, by their fixed names only, never cached. Every other /map/ path is 404,
-	# so no other file of that directory can be reached.
+	# so no other file of that directory can be reached. Caddy compares the path after decoding it
+	# and without regard to case, so /map/ROADS.geojson and /map/roads%2egeojson are the same three
+	# files here (the Vite plugin answers 404 for both). file_server follows a symbolic link: a
+	# link under one of the three names is served, so keep none in the map directory.
 	@mapfile path /map/roads.geojson /map/places.geojson /map/areas.geojson
 	handle @mapfile {
 		# Quoted: Caddy puts the value into the text before it splits it into words, so a path

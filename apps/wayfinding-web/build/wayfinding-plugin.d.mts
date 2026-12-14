@@ -2,6 +2,11 @@ import type { Plugin } from 'vite';
 
 export const DEFAULT_DEV_MAP_DIR: string;
 export const MAP_FILE_NAMES: readonly string[];
+/** The page's Content-Security-Policy, word for word: the content of the meta element. */
+export const POLICY: string;
+/** POLICY and `frame-ancestors 'none'`: the header of every response. */
+export const HEADER_POLICY: string;
+/** The headers of every response of `vite dev` and `vite preview`. */
 export const SECURITY_HEADERS: Readonly<Record<string, string>>;
 
 /** WAYFINDING_DEV_MAP_DIR (absolute, a directory), or the synthetic dev-map/ when it is unset. */
@@ -12,14 +17,21 @@ export function mapFileFor(
   rawUrl: string | undefined,
 ): { status: 404 } | { status: 200; name: string } | null;
 
+/** Throws unless every `<script` in the HTML is an empty element with one src that names a file. */
 export function assertNoInlineScript(html: string): void;
+/**
+ * Throws unless the HTML has exactly one policy meta element, with POLICY as its content, in
+ * `<head>` before anything but comments and other meta elements.
+ */
 export function assertPolicyMeta(html: string): void;
 export function assertNoMapFile(files: readonly string[]): void;
 
 /**
- * - Serves /map/roads.geojson, /map/places.geojson and /map/areas.geojson from `mapDir` in
- *   `vite dev` and `vite preview`, with Cache-Control: no-store; every other /map/ path is 404.
- * - Fails the build without the policy meta element, with an inline script, or with a map file
- *   in the output.
+ * - Sets SECURITY_HEADERS on every response of `vite dev` and `vite preview`.
+ * - Serves /map/roads.geojson, /map/places.geojson and /map/areas.geojson from `mapDir` there,
+ *   with Cache-Control: no-store; every other /map/ path, and a map file that is a symbolic
+ *   link, is 404.
+ * - Fails the build when index.html, as written or as built, fails assertPolicyMeta or
+ *   assertNoInlineScript, or when the output holds a map file.
  */
 export function wayfindingPlugin(options: { mapDir: string }): Plugin;

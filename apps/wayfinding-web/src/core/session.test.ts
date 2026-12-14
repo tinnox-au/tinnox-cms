@@ -1,15 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatAge,
+  formatClearance,
   formatMetres,
   INITIAL_SESSION,
+  isArrival,
   reduceSession,
   SESSION_LIMITS,
   viewSession,
   type SessionEvent,
   type SessionState,
 } from './session.ts';
-import { at, devMap, fixAt, lineSite, mapOf, place, road } from './site.test-support.ts';
+import { nearestRoadPoint } from '@tinnox/domain';
+import {
+  at,
+  devMap,
+  fixAt,
+  lineSite,
+  mapOf,
+  metresBetween,
+  place,
+  road,
+} from './site.test-support.ts';
 
 function run(events: readonly SessionEvent[], from: SessionState = INITIAL_SESSION): SessionState {
   return events.reduce(reduceSession, from);
@@ -254,9 +266,75 @@ describe('following the position', () => {
       arrived: true,
       route: null,
     });
-    const far = reduceSession(near, fix(170, 0));
+    // Held until the fix is clearly away: 30 m out still arrived, 45 m out a route again.
+    const backing = reduceSession(near, fix(170, 0));
+    expect(backing.plan).toEqual({ kind: 'arrived' });
+    const far = reduceSession(backing, fix(155, 0));
     expect(far.plan.kind).toBe('route');
     expect(viewSession(far, 0).arrived).toBe(false);
+  });
+
+  it('decides arrival at exactly 20 m in, and leaves it at exactly 40 m out', () => {
+    const never = () => Number.POSITIVE_INFINITY;
+    const at20 = () => 20;
+    expect(isArrival({ straightM: 20, byRoadM: at20 }, false)).toBe(true);
+    expect(isArrival({ straightM: 20.01, byRoadM: at20 }, false)).toBe(false);
+    expect(isArrival({ straightM: 20, byRoadM: () => 20.01 }, false)).toBe(false);
+    expect(isArrival({ straightM: 5, byRoadM: never }, false)).toBe(false);
+    expect(isArrival({ straightM: 40, byRoadM: never }, true)).toBe(true);
+    expect(isArrival({ straightM: 40.01, byRoadM: never }, true)).toBe(false);
+    expect(SESSION_LIMITS.leaveArrivalM).toBe(40);
+  });
+
+  it('does not arrive on a parallel road 15 m from the dock that is 815 m from it by road', () => {
+    // The review's case: Public Road and Dock Lane, 15 m apart, joined only 500 m east.
+    const map = mapOf(
+      [
+        road([at(0, 0), at(500, 0)]),
+        road([at(500, 0), at(500, 15)]),
+        road([at(500, 15), at(0, 15)]),
+      ],
+      [place('Dock', 'dock', at(100, 18))],
+    );
+    const state = run([{ type: 'map_loaded', map }, choose('Dock'), track, fix(100, 0)]);
+    expect(state.plan).toMatchObject({ kind: 'route', from: 'position' });
+    if (state.plan.kind !== 'route') throw new Error('expected a route');
+    expect(state.plan.lengthM).toBeCloseTo(815, 0);
+    expect(viewSession(state, 0)).toMatchObject({ status: 'Route to Dock', arrived: false });
+    // On Dock Lane itself, it arrives.
+    expect(reduceSession(state, fix(100, 15, 1000)).plan).toEqual({ kind: 'arrived' });
+  });
+
+  it('does not flip between arrived and a route on fixes either side of 20 m (the review case)', () => {
+    const base = run([{ type: 'map_loaded', map: lineSite() }, choose('East Dock'), track]);
+    const plans = [180.5, 179.5, 180.5, 179.5].reduce<{ state: SessionState; kinds: string[] }>(
+      ({ state, kinds }, east, n) => {
+        const next = reduceSession(state, fix(east, 0, n * 1000));
+        return { state: next, kinds: [...kinds, next.plan.kind] };
+      },
+      { state: base, kinds: [] },
+    ).kinds;
+    expect(plans).toEqual(['arrived', 'arrived', 'arrived', 'arrived']);
+  });
+
+  it('drops a fix older than the newest one, and never shows arrived on a stale fix', () => {
+    const base = run([{ type: 'map_loaded', map: lineSite() }, choose('East Dock'), track]);
+    const newest = reduceSession(base, fix(100, 0, 100_000));
+    // The review's case: a fix from t = 1 s at the dock arrives after the one from t = 100 s.
+    expect(reduceSession(newest, fix(195, 0, 1_000))).toBe(newest);
+    // One of the same time is taken.
+    expect(reduceSession(newest, fix(110, 0, 100_000)).fix?.at).toBe(100_000);
+
+    const arrived = reduceSession(base, fix(195, 0, 1_000));
+    expect(arrived.plan).toEqual({ kind: 'arrived' });
+    expect(viewSession(arrived, 1_000 + SESSION_LIMITS.staleAfterMs).arrived).toBe(true);
+    const stale = viewSession(arrived, 1_001 + SESSION_LIMITS.staleAfterMs);
+    expect(stale).toMatchObject({
+      arrived: false,
+      status: 'Route to East Dock',
+      statusDetail: 'Waiting for a recent position.',
+      positionAlert: 'No recent position',
+    });
   });
 
   it('arrives at a place by its own point too, not only by its point on the road', () => {
@@ -293,6 +371,40 @@ describe('following the position', () => {
     ]) {
       expect(reduceSession(start, { type: 'fix_received', fix: bad })).toBe(start);
     }
+  });
+});
+
+describe('the lowest clearance on the route', () => {
+  const low = mapOf(
+    [road([at(0, 0), at(100, 0)]), road([at(100, 0), at(200, 0)], false, 4.2)],
+    [place('Kiosk', 'kiosk', at(0, 5)), place('East Dock', 'dock', at(200, 5))],
+  );
+
+  it('is said with the route, once, and not with every fix', () => {
+    const fromKiosk = run([{ type: 'map_loaded', map: low }, choose('East Dock')]);
+    expect(viewSession(fromKiosk, 0).statusDetail).toBe(
+      'From Kiosk. Tap “Show my position” to follow it from where you are. Lowest clearance on this route: 4.2 m.',
+    );
+    const moving = run([track, fix(20, 0, 1000)], fromKiosk);
+    const first = viewSession(moving, 1000);
+    expect(first.statusDetail).toBe('Lowest clearance on this route: 4.2 m.');
+    // The next fix changes the length, not the announced lines.
+    const next = viewSession(reduceSession(moving, fix(40, 0, 2000)), 2000);
+    expect([next.status, next.statusDetail]).toEqual([first.status, first.statusDetail]);
+    expect(next.routeLength).not.toBe(first.routeLength);
+    // A destination short of the low road has no clearance line.
+    const west = mapOf(low.roads.features, [
+      ...low.places.features,
+      place('Mid Gate', 'gate', at(50, 5)),
+    ]);
+    const plain = run([{ type: 'map_loaded', map: west }, choose('Mid Gate'), track, fix(10, 0)]);
+    expect(viewSession(plain, 0).statusDetail).toBeNull();
+  });
+
+  it('is shown rounded down to the centimetre', () => {
+    expect(formatClearance(4.2)).toBe('4.2 m');
+    expect(formatClearance(4.35)).toBe('4.35 m');
+    expect(formatClearance(3.999)).toBe('3.99 m');
   });
 });
 
@@ -351,6 +463,54 @@ describe('the quality of the position', () => {
     // At the dock, with 40 m accuracy: routed, but not arrived.
     expect(reduceSession(base, fix(198, 0, 0, 40)).plan.kind).toBe('route');
     expect(reduceSession(base, fix(198, 0, 0, 30)).plan).toEqual({ kind: 'arrived' });
+  });
+
+  it('routes from a fix of exactly 50 m accuracy, not from one of 51 m', () => {
+    expect(reduceSession(base, fix(50, 0, 0, 50)).plan).toMatchObject({ from: 'position' });
+    expect(reduceSession(base, fix(50, 0, 0, 51)).plan).toEqual({ kind: 'needs_position' });
+  });
+
+  it('keeps the last better fix for 5 s, so one borderline fix flips nothing (the review case)', () => {
+    // At the dock: ±30 (arrived), ±31, ±30, ±51, ±50, one second apart.
+    const states = [30, 31, 30, 51, 50].reduce<SessionState[]>(
+      (list, accuracyM, n) => [
+        ...list,
+        reduceSession(list.at(-1) ?? base, fix(190, 0, n * 1000, accuracyM)),
+      ],
+      [],
+    );
+    expect(states.map((state) => state.plan.kind)).toEqual([
+      'arrived',
+      'arrived',
+      'arrived',
+      'arrived',
+      'arrived',
+    ]);
+    expect(states.map((state) => viewSession(state, 4000).positionAlert)).toEqual([
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+    // The dot and its detail are the newest fix's all the same.
+    expect(viewSession(states[3] ?? base, 3000).marker?.accuracyM).toBe(51);
+    expect(viewSession(states[3] ?? base, 3000).positionDetail).toBe(
+      'Accuracy 51 m · last fix 0 s ago',
+    );
+  });
+
+  it('takes the worse fixes once they have lasted more than 5 s', () => {
+    const good = reduceSession(base, fix(100, 0, 0, 10));
+    const within = reduceSession(good, fix(100, 0, SESSION_LIMITS.keepBetterFixMs, 40));
+    expect(within.decidingFix?.accuracyM).toBe(10);
+    const after = reduceSession(within, fix(100, 0, SESSION_LIMITS.keepBetterFixMs + 1, 40));
+    expect(after.decidingFix?.accuracyM).toBe(40);
+    expect(viewSession(after, SESSION_LIMITS.keepBetterFixMs + 1).positionAlert).toBe(
+      'GPS is weak',
+    );
+    const rough = reduceSession(after, fix(100, 0, 20_000, 60));
+    expect(rough.plan).toEqual({ kind: 'needs_position' });
   });
 
   it('says "GPS is weak" when the accuracy is worse than 30 m', () => {
@@ -434,23 +594,52 @@ describe('the wake lock', () => {
 });
 
 describe('every destination of the development map from many positions', () => {
-  it('always gives a status, and a route only with a plan that has one', () => {
+  it('draws a route from the fix to the destination, as long as it says, or arrives near it', () => {
     const loaded = run([loadedDev, track]);
-    const names = (loaded.site?.destinations ?? []).flatMap((g) =>
-      g.places.map((p) => p.properties.name),
-    );
-    expect(names).toHaveLength(5);
-    for (const name of names) {
+    const site = loaded.site;
+    if (site === null) throw new Error('the development map did not load');
+    const places = site.destinations.flatMap((group) => group.places);
+    expect(places).toHaveLength(5);
+    const kinds = new Set<string>();
+    for (const destination of places) {
+      const [placeLon, placeLat] = destination.geometry.coordinates;
+      const roadEnd = nearestRoadPoint(site.graph, { lon: placeLon, lat: placeLat });
+      if (roadEnd === null) throw new Error('no road');
       for (let east = -200; east <= 200; east += 25) {
         for (let north = -120; north <= 160; north += 20) {
-          const state = run([choose(name), fix(east, north)], loaded);
-          const view = viewSession(state, 0);
-          expect(view.status.length).toBeGreaterThan(0);
-          expect(view.route === null).toBe(state.plan.kind !== 'route');
-          if (view.route !== null) expect(view.route.coordinates.length).toBeGreaterThanOrEqual(2);
+          const state = run([choose(destination.properties.name), fix(east, north)], loaded);
+          const plan = state.plan;
+          kinds.add(plan.kind);
+          const here = at(east, north);
+          if (plan.kind === 'route') {
+            const first = plan.coordinates[0];
+            const last = plan.coordinates.at(-1);
+            if (first === undefined || last === undefined) throw new Error('an empty route');
+            // It ends on the destination's point on the road, and is as long as it is drawn.
+            expect(metresBetween(last, [roadEnd.lon, roadEnd.lat])).toBeLessThan(0.02);
+            const drawn = plan.coordinates
+              .slice(1)
+              .reduce(
+                (sum, point, n) => sum + metresBetween(plan.coordinates[n] ?? point, point),
+                0,
+              );
+            expect(Math.abs(drawn - plan.lengthM)).toBeLessThan(0.05);
+            // From the position, it starts on a road within 30 m of it.
+            if (plan.from === 'position')
+              expect(metresBetween(first, here)).toBeLessThanOrEqual(30);
+          }
+          if (plan.kind === 'arrived') {
+            const near = Math.min(
+              metresBetween(here, [placeLon, placeLat]),
+              metresBetween(here, [roadEnd.lon, roadEnd.lat]),
+            );
+            expect(near).toBeLessThanOrEqual(20.05);
+          }
         }
       }
     }
+    // The sweep reaches every kind of answer it can on this map.
+    expect([...kinds].sort()).toEqual(['arrived', 'route']);
   });
 });
 

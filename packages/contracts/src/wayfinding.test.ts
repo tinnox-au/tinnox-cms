@@ -173,6 +173,60 @@ describe('the normalised map', () => {
     expect(blank.properties.name).toBeNull();
   });
 
+  // A name made only of these passes the text rules of every other name, and shows as nothing.
+  it.each([
+    ['a zero-width space', '\u200b'],
+    ['a zero-width joiner and a word joiner', '\u200d\u2060'],
+    ['a Hangul filler', '\u3164'],
+    ['a halfwidth Hangul filler', '\uffa0'],
+    ['a braille blank', '\u2800'],
+    ['tag characters', '\u{e0041}\u{e007f}'],
+    ['half a surrogate pair', '\ud83d'],
+    ['a soft hyphen', '\u00ad'],
+    ['a variation selector', '\ufe0f'],
+    ['several kinds, with spaces between', '\u200b \u3164\u00a0\u2800 \u{e0020}'],
+  ])('refuses a place name made only of invisible characters: %s', (_what, name) => {
+    const parsed = WayfindingPlaceSchema.safeParse(place(name, [135, -30]));
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues).toMatchObject([
+      {
+        path: ['properties', 'name'],
+        code: 'custom',
+        message: 'place name must contain a visible character',
+      },
+    ]);
+    // The whole map refuses it too.
+    const map = small();
+    map.places.features = [place(name, [135.001, -30])];
+    expect(accepts(map)).toBe(false);
+  });
+
+  it('takes a place name with one visible character among invisible ones, as it was typed', () => {
+    const named = (name: string) =>
+      WayfindingPlaceSchema.safeParse(place(name, [135, -30])).data?.properties.name;
+    for (const name of [
+      '\u200bA',
+      '\u3164 7 \u2800',
+      '\u{1f468}\u200d\u{1f469}\u200d\u{1f467}',
+      '\u260e\ufe0f',
+      '\ub3c4\ud06c',
+      '\u0301',
+      '-',
+    ]) {
+      expect(named(name), JSON.stringify(name)).toBe(name);
+    }
+  });
+
+  it('reports an empty place name once, by the rule every name has', () => {
+    for (const name of ['', '   ', '\u00a0\ufeff']) {
+      const issues = WayfindingPlaceSchema.safeParse(place(name, [135, -30])).error?.issues;
+      expect(
+        issues?.map((issue) => issue.code),
+        JSON.stringify(name),
+      ).toEqual(['too_small']);
+    }
+  });
+
   it('holds kinds to the closed lists', () => {
     const placeOf = (kind: string) =>
       WayfindingPlaceSchema.safeParse({
@@ -233,6 +287,27 @@ describe('the normalised map', () => {
     map.places.features = [place('Dock  1', [135, -30]), place('Dock 11', [135.001, -30])];
     expect(WayfindingMapSchema.parse(map).places.features[0]?.properties.name).toBe('Dock  1');
     expect(wayfindingPlaceNameKey('  Dock\u00a0\u00a01\u200b ')).toBe('dock 1');
+  });
+
+  it('compares names without the characters that draw nothing, so no two buttons look alike', () => {
+    // A soft hyphen, a tag character, a Hangul filler, a variation selector, a braille blank and
+    // a zero-width space between two spaces: each name shows as "Dock 1".
+    const lookalikes = [
+      'Do\u00adck 1',
+      'Dock 1\u{e0041}',
+      'Dock\u3164 1',
+      'Dock 1\ufe0f',
+      'Dock \u2800 1',
+      'Dock \u200b 1',
+    ];
+    for (const name of lookalikes) expect(wayfindingPlaceNameKey(name)).toBe('dock 1');
+    // A joiner or a variation selector between a letter and its accent must not keep the two
+    // from composing.
+    expect(wayfindingPlaceNameKey('Cafe\u200d\u0301')).toBe(wayfindingPlaceNameKey('Caf\u00e9'));
+    expect(wayfindingPlaceNameKey('Cafe\ufe0f\u0301')).toBe(wayfindingPlaceNameKey('Caf\u00e9'));
+    const map = small();
+    map.places.features = [place('Dock 1', [135, -30]), place('Do\u00adck 1', [135.001, -30])];
+    expect(accepts(map)).toBe(false);
   });
 
   it('takes 500 features in a file and refuses 501', () => {

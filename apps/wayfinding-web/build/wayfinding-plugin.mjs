@@ -1,6 +1,6 @@
 // Build helper for the wayfinding phone page. Plain Node code; no dependencies beyond Vite.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -16,11 +16,27 @@ export const MAP_FILE_NAMES = Object.freeze(['roads.geojson', 'places.geojson', 
 // another file: anything that is not exactly one of these three paths is refused.
 const MAP_PATH = /^\/map\/(roads|places|areas)\.geojson$/;
 
-/** Response headers for `vite dev` and `vite preview` (infra/dev/Caddyfile.wayfinding sends the same). */
+/**
+ * The page's Content-Security-Policy, word for word. index.html carries it in a <meta> element
+ * (assertPolicyMeta) and every response carries it as a header (HEADER_POLICY).
+ */
+export const POLICY =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
+
+/**
+ * The policy as a response header: POLICY, and frame-ancestors, which a <meta> policy cannot
+ * set. The header is what holds MapLibre's worker: a worker started from a same-origin URL takes
+ * its policy from its own response, not from the page that starts it, so without the header the
+ * worker would run with no script-src and no connect-src at all.
+ */
+export const HEADER_POLICY = `${POLICY}; frame-ancestors 'none'`;
+
+/**
+ * Response headers of every response of `vite dev` and `vite preview`
+ * (infra/dev/Caddyfile.wayfinding sends the same; src/build-checks.test.ts reads both).
+ */
 export const SECURITY_HEADERS = Object.freeze({
-  // frame-ancestors cannot be set from a <meta> policy; this header adds only that directive,
-  // so it never loosens the meta policy.
-  'Content-Security-Policy': "frame-ancestors 'none'",
+  'Content-Security-Policy': HEADER_POLICY,
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
@@ -62,9 +78,29 @@ export function mapFileFor(rawUrl) {
   return name === undefined ? { status: 404 } : { status: 200, name };
 }
 
-/** A connect middleware that serves the three map files of `dir` with Cache-Control: no-store. */
-function mapFilesMiddleware(dir) {
+/**
+ * The bytes of a map file, or null when it is missing or is not a regular file. lstat does not
+ * follow a link, so a symbolic link in the map directory, which could point at any file this
+ * user can read, is refused. Only the file itself is looked at: a map directory that is a link,
+ * or is under one, is followed, since the person who starts the server names it.
+ */
+async function readMapFile(path) {
+  try {
+    if (!(await lstat(path)).isFile()) return null;
+    return await readFile(path);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * A connect middleware that sets SECURITY_HEADERS on every response of the server, the ones the
+ * server answers itself included (the page, its scripts, MapLibre's worker, a 404), and serves
+ * the three map files of `dir` with Cache-Control: no-store.
+ */
+function wayfindingMiddleware(dir) {
   return (req, res, next) => {
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
     const answer = mapFileFor(req.url);
     if (answer === null) {
       next();
@@ -72,7 +108,6 @@ function mapFilesMiddleware(dir) {
     }
     const send = (status, type, body) => {
       res.statusCode = status;
-      for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(name, value);
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Content-Type', type);
       res.end(body);
@@ -85,28 +120,110 @@ function mapFilesMiddleware(dir) {
       send(404, 'text/plain; charset=utf-8', 'Not found\n');
       return;
     }
-    readFile(join(dir, answer.name)).then(
-      (bytes) => send(200, 'application/geo+json', req.method === 'HEAD' ? '' : bytes),
-      () => send(404, 'text/plain; charset=utf-8', 'Not found\n'),
-    );
+    void readMapFile(join(dir, answer.name)).then((bytes) => {
+      if (bytes === null) send(404, 'text/plain; charset=utf-8', 'Not found\n');
+      else send(200, 'application/geo+json', req.method === 'HEAD' ? '' : bytes);
+    });
   };
 }
 
+// The two checks below read HTML with patterns, not with a parser, so each accepts one plain way
+// of writing what it allows and refuses everything else: a page written another way fails the
+// build, and nothing is accepted because a pattern and a browser read it differently.
+
+// name="value" attributes, double-quoted, with no quote or angle bracket inside a value.
+const ATTRIBUTES = String.raw`(?:[\t\n\f\r ]+[a-zA-Z][a-zA-Z0-9-]*="[^"<>]*")*`;
+// A comment as a browser ends it: at the first --> or --!>, and <!--> and <!---> are whole
+// comments. Only one that ends with --> is taken as a comment.
+const COMMENT = String.raw`<!--(?!-?>)(?:(?!--!?>)[^])*-->`;
+const GAP = new RegExp(String.raw`(?:[\t\n\f\r ]|${COMMENT})*`, 'y');
+const OPENING = [
+  /<!doctype html>/iy,
+  new RegExp(String.raw`<html${ATTRIBUTES}[\t\n\f\r ]*>`, 'y'),
+  /<head>/y,
+];
+const META = new RegExp(String.raw`<meta${ATTRIBUTES}[\t\n\f\r ]*/?>`, 'y');
+const POLICY_META =
+  /<meta[\t\n\f\r ]+http-equiv="Content-Security-Policy"[\t\n\f\r ]+content="([^"<>]*)"[\t\n\f\r ]*\/?>/y;
+const POLICY_META_FORM = '<meta http-equiv="Content-Security-Policy" content="..." />';
+
 /**
- * Throws when the HTML contains a script element without a src attribute. The page's
- * Content-Security-Policy (script-src 'self') would block it anyway; the build refuses it so the
- * policy never has to be loosened to make one work.
+ * Throws unless the HTML carries the policy where a browser applies it to the whole page:
+ * exactly one Content-Security-Policy meta element, whose content is POLICY word for word, in
+ * <head>, with nothing before it but comments and other <meta> elements, so no script, link or
+ * style element comes first and no element can hold it as text. A policy in a comment, in
+ * <body> or after a script is not one; a second policy element anywhere is refused too.
  */
-export function assertNoInlineScript(html) {
-  if (/<script(?![^>]*\bsrc=)[^>]*>/i.test(html)) {
-    throw new Error('The built index.html must not contain an inline script');
+export function assertPolicyMeta(html) {
+  let at = 0;
+  const take = (pattern) => {
+    pattern.lastIndex = at;
+    const match = pattern.exec(html);
+    if (match !== null) at = pattern.lastIndex;
+    return match;
+  };
+  const found = () => JSON.stringify(html.slice(at, at + 60));
+  for (const pattern of OPENING) {
+    take(GAP);
+    if (take(pattern) === null) {
+      throw new Error(
+        `index.html must open with <!doctype html>, <html ...> and <head>, in lower case with name="value" attributes, so that the place of its Content-Security-Policy meta element can be checked; found ${found()}`,
+      );
+    }
+  }
+  for (;;) {
+    take(GAP);
+    const policy = take(POLICY_META);
+    if (policy !== null) {
+      if (policy[1] === POLICY) break;
+      throw new Error(
+        `The Content-Security-Policy meta element of index.html must carry POLICY of build/wayfinding-plugin.mjs word for word; found ${JSON.stringify(policy[1])}`,
+      );
+    }
+    const meta = take(META);
+    if (meta === null) {
+      throw new Error(
+        `index.html must carry ${POLICY_META_FORM} in <head>, with only comments and other <meta name="value" ...> elements before it (no script, link, style or title); found ${found()}`,
+      );
+    }
+    if (/content-security-policy/i.test(meta[0])) {
+      throw new Error(
+        `Write the Content-Security-Policy meta element of index.html as ${POLICY_META_FORM}: these two attributes, in this order; found ${JSON.stringify(meta[0])}`,
+      );
+    }
+  }
+  const rest = html.slice(at).replace(new RegExp(COMMENT, 'g'), '');
+  if (/http-equiv\s*=\s*["']?\s*content-security-policy/i.test(rest)) {
+    throw new Error('index.html must contain exactly one Content-Security-Policy meta element');
   }
 }
 
-/** Throws when the HTML has no Content-Security-Policy meta element. */
-export function assertPolicyMeta(html) {
-  if (!/<meta\s+http-equiv="Content-Security-Policy"\s+content="[^"]+"/i.test(html)) {
-    throw new Error('index.html must contain the Content-Security-Policy meta element');
+const EXTERNAL_SCRIPT =
+  /<script((?:[\t\n\f\r ]+[a-zA-Z][a-zA-Z0-9-]*(?:="[^"<>]*")?)*)[\t\n\f\r ]*><\/script>/iy;
+
+/**
+ * Throws when the HTML holds a script that is not an external one. Wherever the text "<script"
+ * stands, a comment included, it must begin an empty element written
+ * <script ... src="..."></script>, with one src attribute that names a file: a script with no
+ * src, with an attribute that only looks like one (x-src), or with code inside it is refused.
+ * The policy (script-src 'self') would block an inline script anyway; the build refuses it so
+ * that the policy never has to be loosened to make one work. Not seen: an event handler
+ * attribute (onclick="..."), which the policy blocks as well.
+ */
+export function assertNoInlineScript(html) {
+  for (const { index } of html.matchAll(/<script/gi)) {
+    EXTERNAL_SCRIPT.lastIndex = index;
+    const attributes = EXTERNAL_SCRIPT.exec(html)?.[1] ?? '';
+    const sources = [
+      ...attributes.matchAll(/[\t\n\f\r ]+([a-zA-Z][a-zA-Z0-9-]*)(?:="([^"<>]*)")?/g),
+    ]
+      .filter(([, name]) => name.toLowerCase() === 'src')
+      .map(([, , value]) => value ?? '');
+    if (sources.length !== 1 || sources[0] === '') {
+      throw new Error(
+        `index.html must not contain an inline script: write every script as <script type="module" src="..."></script>, with nothing inside it; found ${JSON.stringify(html.slice(index, index + 60))}`,
+      );
+    }
   }
 }
 
@@ -141,16 +258,23 @@ export function wayfindingPlugin({ mapDir }) {
       outDir = resolve(config.root, config.build.outDir);
       isBuild = config.command === 'build';
     },
-    // Added before Vite's own middlewares, so /map/* never reaches its static file serving.
+    // Added before Vite's own middlewares, so the headers are on every response and /map/* never
+    // reaches Vite's static file serving.
     configureServer(server) {
-      server.middlewares.use(mapFilesMiddleware(mapDir));
+      server.middlewares.use(wayfindingMiddleware(mapDir));
     },
     configurePreviewServer(server) {
-      server.middlewares.use(mapFilesMiddleware(mapDir));
+      server.middlewares.use(wayfindingMiddleware(mapDir));
     },
-    transformIndexHtml(html) {
-      assertPolicyMeta(html);
-      return html;
+    transformIndexHtml: {
+      // Before Vite's own changes: in `vite dev` it puts its client script first in <head>, so
+      // index.html is checked as it is written. The built page is checked in closeBundle.
+      order: 'pre',
+      handler(html) {
+        assertPolicyMeta(html);
+        assertNoInlineScript(html);
+        return html;
+      },
     },
     closeBundle() {
       if (!isBuild) return;

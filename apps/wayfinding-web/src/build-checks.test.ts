@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -8,7 +8,9 @@ import {
   assertNoMapFile,
   assertPolicyMeta,
   DEFAULT_DEV_MAP_DIR,
+  HEADER_POLICY,
   mapFileFor,
+  POLICY,
   resolveDevMapDir,
   SECURITY_HEADERS,
   wayfindingPlugin,
@@ -16,19 +18,89 @@ import {
 import { layerPaint, LINE_WIDTHS } from './core/map-style.ts';
 
 const INDEX = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const CADDYFILE = readFileSync(
+  new URL('../../../infra/dev/Caddyfile.wayfinding', import.meta.url),
+  'utf8',
+);
 
 /** The page's policy, word for word (README.md, "Content-Security-Policy"). */
-const POLICY =
+const WORD_FOR_WORD =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
+
+const META = `<meta http-equiv="Content-Security-Policy" content="${WORD_FOR_WORD}" />`;
+/** A page with `head` as the content of its head and `body` as the content of its body. */
+const page = (head: string, body = ''): string =>
+  `<!doctype html>\n<html lang="en-AU">\n  <head>\n${head}\n  </head>\n  <body>${body}</body>\n</html>\n`;
 
 describe('wayfinding build checks', () => {
   it('keeps the exact policy in index.html, with no unsafe source and no blob: worker', () => {
+    expect(POLICY).toBe(WORD_FOR_WORD);
     const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(INDEX)?.[1];
     expect(policy).toBe(POLICY);
     expect(policy).not.toMatch(/unsafe-/);
     expect(/worker-src ([^;]*)/.exec(POLICY)?.[1]).toBe("'self'");
     expect(() => assertPolicyMeta(INDEX)).not.toThrow();
     expect(() => assertNoInlineScript(INDEX)).not.toThrow();
+  });
+
+  // A worker takes its policy from its own response, not from the page's meta element.
+  it('sends the same policy as a header, with frame-ancestors, from Vite and from Caddy', () => {
+    expect(HEADER_POLICY).toBe(`${WORD_FOR_WORD}; frame-ancestors 'none'`);
+    expect(SECURITY_HEADERS['Content-Security-Policy']).toBe(HEADER_POLICY);
+    // The Caddyfile's lines that are not comments: one policy, in the header block of the site,
+    // which holds exactly the headers the Vite servers send.
+    const lines = CADDYFILE.split('\n').filter((line) => !line.trimStart().startsWith('#'));
+    expect(lines.filter((line) => line.includes('Content-Security-Policy'))).toEqual([
+      `\t\tContent-Security-Policy "${HEADER_POLICY}"`,
+    ]);
+    const block = /^\theader \{\n([^}]*)^\t\}$/m.exec(lines.join('\n'))?.[1] ?? '';
+    expect(block.trimEnd().split('\n')).toEqual(
+      Object.entries(SECURITY_HEADERS).map(([name, value]) => `\t\t${name} "${value}"`),
+    );
+  });
+
+  it('accepts the policy element after comments and other meta elements only', () => {
+    expect(() => assertPolicyMeta(page(META))).not.toThrow();
+    expect(() =>
+      assertPolicyMeta(
+        page(
+          `<meta charset="utf-8" />\n<!-- why -->\n${META.replace(' />', '>')}\n<title>x</title>`,
+        ),
+      ),
+    ).not.toThrow();
+  });
+
+  it.each([
+    ['none at all', page('<meta charset="utf-8" />')],
+    // The four ways the policy could be absent or weaker while the old checks passed.
+    ['the exact element inside a comment, and no real one', page(`<!--\n${META}\n-->`)],
+    ['a comment that only looks open', page(`<!--> <script src="/x.js"></script> ${META}`)],
+    [
+      'a weaker policy',
+      page('<meta http-equiv="Content-Security-Policy" content="default-src *" />'),
+    ],
+    ['the element in <body>', page('<meta charset="utf-8" />', META)],
+    ['the element after a script', page(`<script type="module" src="/a.js"></script>\n${META}`)],
+    ['the element after a stylesheet link', page(`<link rel="stylesheet" href="/a.css" />${META}`)],
+    ['the element after a style element', page(`<style></style>${META}`)],
+    ['the element as the text of another', page(`<title>${META}</title>`)],
+    ['text before the element, which ends <head>', page(`x${META}`)],
+    ['a second, different policy element', page(`${META}${META.replace("'none'", '*')}`)],
+    [
+      'a first http-equiv that hides the second',
+      page(META.replace('<meta', '<meta http-equiv="x"')),
+    ],
+    [
+      'the attributes the other way round',
+      page(`<meta content="${WORD_FOR_WORD}" http-equiv="Content-Security-Policy" />`),
+    ],
+    ['a page with no head written out', `<!doctype html>\n${META}`],
+    // A no-break space is white space to JavaScript and text to HTML: before the element it
+    // ends <head>, and inside the tag it makes another tag name.
+    ['a no-break space before the element, which ends <head>', page(`\u00a0${META}`)],
+    ['a no-break space inside the tag', page(META.replace('<meta ', '<meta\u00a0'))],
+  ])('refuses %s', (_what, html) => {
+    expect(() => assertPolicyMeta(html)).toThrow(/Content-Security-Policy/);
   });
 
   it('refuses an inline script in the built page, and accepts external ones', () => {
@@ -43,6 +115,26 @@ describe('wayfinding build checks', () => {
         '<script type="module" crossorigin src="/assets/index-abc.js"></script>',
       ),
     ).not.toThrow();
+  });
+
+  it.each([
+    // An attribute that only looks like src: the old check took it for one.
+    '<script x-src=1>alert(1)</script>',
+    '<script x-src="/a.js">alert(1)</script>',
+    '<script data-src="/a.js"></script>',
+    '<script src>alert(1)</script>',
+    '<script src="">alert(1)</script>',
+    '<script src="/a.js">alert(1)</script>',
+    '<script src="/a.js" src="/b.js"></script>',
+    "<script src='/a.js'></script>",
+    '<script src=/a.js></script>',
+    '<SCRIPT>alert(1)</SCRIPT>',
+    '<script\n>alert(1)</script>',
+    '<script/src="/a.js">alert(1)</script>',
+    '<svg><script href="/a.js"></script></svg>',
+    '<p title="<!--"><script>alert(1)</script><p title="-->">',
+  ])('refuses %s as an inline script', (html) => {
+    expect(() => assertNoInlineScript(html)).toThrow(/inline script/);
   });
 
   it('keeps the route length out of the live region, and the map between status and list', () => {
@@ -67,10 +159,6 @@ describe('wayfinding build checks', () => {
     }
   });
 
-  it('refuses a page without the policy meta element', () => {
-    expect(() => assertPolicyMeta('<html><head></head></html>')).toThrow(/Content-Security-Policy/);
-  });
-
   it('refuses a map file in the build output', () => {
     expect(() => assertNoMapFile(['index.html', 'assets/index-abc.js'])).not.toThrow();
     expect(() => assertNoMapFile(['index.html', 'map/roads.geojson'])).toThrow(/map files/);
@@ -79,7 +167,7 @@ describe('wayfinding build checks', () => {
 
   it('sends anti-framing, no-sniff, no-referrer and a geolocation-only permissions policy', () => {
     expect(SECURITY_HEADERS).toEqual({
-      'Content-Security-Policy': "frame-ancestors 'none'",
+      'Content-Security-Policy': `${WORD_FOR_WORD}; frame-ancestors 'none'`,
       'X-Frame-Options': 'DENY',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
@@ -136,6 +224,8 @@ describe('the map file middleware', () => {
   const dir = mkdtempSync(join(tmpdir(), 'wayfinding-map-'));
   writeFileSync(join(dir, 'roads.geojson'), '{"roads":true}');
   writeFileSync(join(dir, 'secret.txt'), 'not for the page');
+  // A link under a map file's name, to a file outside the three.
+  symlinkSync(join(dir, 'secret.txt'), join(dir, 'areas.geojson'));
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   interface Reply {
@@ -168,7 +258,8 @@ describe('the map file middleware', () => {
     return first;
   }
 
-  function request(url: string, method = 'GET'): Promise<Reply | 'next'> {
+  /** The answer of the middleware, or the headers it had set when it passed the request on. */
+  function request(url: string, method = 'GET'): Promise<Reply | { next: Reply['headers'] }> {
     return new Promise((resolve) => {
       const reply: Reply = { status: 0, headers: {}, body: '' };
       middleware()(
@@ -184,7 +275,7 @@ describe('the map file middleware', () => {
             resolve(reply);
           },
         },
-        () => resolve('next'),
+        () => resolve({ next: reply.headers }),
       );
     });
   }
@@ -192,13 +283,29 @@ describe('the map file middleware', () => {
   it('serves a map file with no-store and the security headers', async () => {
     const reply = await request('/map/roads.geojson');
     expect(reply).toMatchObject({ status: 200, body: '{"roads":true}' });
-    if (reply === 'next') throw new Error('expected an answer');
+    if ('next' in reply) throw new Error('expected an answer');
     expect(reply.headers['cache-control']).toBe('no-store');
     expect(reply.headers['content-type']).toBe('application/geo+json');
+    expect(reply.headers['content-security-policy']).toBe(HEADER_POLICY);
     expect(reply.headers['x-content-type-options']).toBe('nosniff');
     expect(reply.headers['permissions-policy']).toBe(
       'geolocation=(self), camera=(), microphone=()',
     );
+  });
+
+  it('sets the security headers on what the server answers itself: the page, the worker', async () => {
+    const lowerCase = Object.fromEntries(
+      Object.entries(SECURITY_HEADERS).map(([name, value]) => [name.toLowerCase(), value]),
+    );
+    for (const path of ['/', '/index.html', '/assets/maplibre-gl-worker-abc.mjs', '/missing']) {
+      expect(await request(path), path).toEqual({ next: lowerCase });
+    }
+    expect(await request('/map/secret.txt')).toMatchObject({ status: 404, headers: lowerCase });
+  });
+
+  it('answers 404 for a map file that is a symbolic link', async () => {
+    expect(readFileSync(join(dir, 'areas.geojson'), 'utf8')).toBe('not for the page');
+    expect(await request('/map/areas.geojson')).toMatchObject({ status: 404, body: 'Not found\n' });
   });
 
   it('answers 404 for a missing map file and for any other name in the directory', async () => {
@@ -210,6 +317,6 @@ describe('the map file middleware', () => {
   it('refuses anything but GET and HEAD, and passes other paths on', async () => {
     expect(await request('/map/roads.geojson', 'POST')).toMatchObject({ status: 405 });
     expect(await request('/map/roads.geojson', 'HEAD')).toMatchObject({ status: 200, body: '' });
-    expect(await request('/index.html')).toBe('next');
+    expect(await request('/index.html')).toHaveProperty('next');
   });
 });

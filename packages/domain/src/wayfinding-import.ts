@@ -1,5 +1,6 @@
 import {
   WAYFINDING_AREA_KINDS,
+  WAYFINDING_FILES,
   WAYFINDING_LIMITS,
   WAYFINDING_PLACE_KINDS,
   WayfindingOptionalNameSchema,
@@ -46,6 +47,13 @@ export const WAYFINDING_CHECKS = Object.freeze({
    * that both lie within this distance of the shared junction are not a "shared bend" fault.
    */
   junctionClearanceM: 10,
+  /**
+   * Two roads that run within this distance of each other for longer than this are drawn over
+   * the same stretch (`overlapping_roads`). 5 cm: a few times the 1 cm the coordinates are
+   * rounded to, so a vertex snapped onto the other road still counts, and far less than the gap
+   * between any two real lanes.
+   */
+  sameStretchM: 0.05,
   /** A place further than this from every road gets a warning. */
   placeWarnM: 20,
   /** A place further than this from every road is refused. */
@@ -85,6 +93,7 @@ export const WAYFINDING_FAULT_CODES = [
   'unsnapped_endpoints',
   'unsplit_junction',
   'shared_interior_vertex',
+  'overlapping_roads',
   'place_far_from_road',
   'more_faults_not_listed',
 ] as const;
@@ -202,6 +211,18 @@ function isList(value: unknown): value is unknown[] {
   return Array.isArray(value);
 }
 
+/**
+ * A string from a file, fit to quote in a message: control characters, text-direction and other
+ * invisible format characters, line and paragraph separators and lone surrogates are removed,
+ * and it is cut to `max` characters. Every raw value a finding quotes goes through this; a name
+ * is quoted only once the text rules have accepted it.
+ */
+function fileText(raw: string, max: number): string {
+  const characters = [...raw.replace(/[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu, '')];
+  const kept = characters.slice(0, max).join('');
+  return characters.length > max ? `${kept}…` : kept;
+}
+
 /** A number as a message shows it: at most three decimals. */
 function shown(value: number): string {
   return String(Math.round(value * 1000) / 1000);
@@ -246,7 +267,7 @@ function readCollection(file: WayfindingFile, raw: unknown, out: Findings): unkn
         'wrong_crs',
         file,
         null,
-        `The ${file} file says its coordinate system is ${name.slice(0, 80)}, not longitude and latitude. ${EXPORT_AGAIN}`,
+        `The ${file} file says its coordinate system is ${fileText(name, 80)}, not longitude and latitude. ${EXPORT_AGAIN}`,
       );
       return null;
     }
@@ -270,8 +291,6 @@ interface CoordinateTally {
   firstOutOfRange: { ref: Ref; lon: number; lat: number } | null;
   swapped: number;
   firstSwapped: { ref: Ref; lon: number; lat: number } | null;
-  /** Coordinates read in this file, whatever became of them. */
-  vertices: number;
 }
 
 /** The reading of one feature's geometry. */
@@ -286,7 +305,6 @@ interface Reading {
 
 /** One `[lon, lat]` rounded to 7 decimals, a third number dropped; null when it is unusable. */
 function readPosition(raw: unknown, reading: Reading): WayfindingCoordinate | null {
-  reading.tally.vertices += 1;
   if (!isList(raw) || raw.length < 2) {
     reading.malformed = true;
     return null;
@@ -394,7 +412,7 @@ function readGeometry(ref: Ref, raw: unknown, out: Findings): { coordinates: unk
     'wrong_geometry_type',
     ref,
     null,
-    `${capital(label(ref))} is a ${raw.type.slice(0, 40)}, but the ${ref.file} file must hold only ${expected.plural} (${expected.type}). Check that you chose the right layer for the ${ref.file} file.`,
+    `${capital(label(ref))} is a ${fileText(raw.type, 40)}, but the ${ref.file} file must hold only ${expected.plural} (${expected.type}). Check that you chose the right layer for the ${ref.file} file.`,
   );
   return null;
 }
@@ -471,7 +489,7 @@ function readKind<Kind extends string>(
   const kind = kinds.find((candidate) => candidate === raw);
   if (kind !== undefined) return kind;
   const given =
-    typeof raw === 'string' ? `"${raw.slice(0, 40)}"` : raw === undefined ? 'missing' : 'not text';
+    typeof raw === 'string' ? `"${fileText(raw, 40)}"` : raw === undefined ? 'missing' : 'not text';
   addFault(
     out,
     'bad_kind',
@@ -495,14 +513,35 @@ interface FileReading<Feature, Shape> {
   /** False when a coordinate of the file is not longitude and latitude: nothing can be measured. */
   readonly inDegrees: boolean;
   readonly features: readonly Read<Feature, Shape>[];
-  /** Coordinates in the file, whatever became of them. */
-  readonly vertices: number;
+}
+
+/**
+ * The coordinates a feature's geometry holds, counted without reading or copying them: every
+ * innermost list (a position, usable or not) at most four deep, as in a MultiPolygon.
+ */
+function countPositions(value: unknown, depth = 0): number {
+  if (!isList(value) || value.length === 0 || depth > 3) return 0;
+  if (!isList(value[0])) return 1;
+  let count = 0;
+  for (const entry of value) count += countPositions(entry, depth + 1);
+  return count;
+}
+
+/** The coordinates of every feature of a file, counted before any is read. */
+function countFileVertices(entries: readonly unknown[] | null): number {
+  let count = 0;
+  for (const entry of entries ?? []) {
+    if (isRecord(entry) && isRecord(entry.geometry)) {
+      count += countPositions(entry.geometry.coordinates);
+    }
+  }
+  return count;
 }
 
 /** Reads the features of one file with `readOne`, then tells the coordinate faults once. */
 function readFeatures<Feature, Shape>(
   file: WayfindingFile,
-  raw: unknown,
+  entries: readonly unknown[] | null,
   out: Findings,
   readOne: (
     ref: Ref,
@@ -511,14 +550,12 @@ function readFeatures<Feature, Shape>(
     reading: Reading,
   ) => { shape: Shape | null; feature: Feature | null },
 ): FileReading<Feature, Shape> {
-  const entries = readCollection(file, raw, out);
-  if (entries === null) return { read: false, inDegrees: true, features: [], vertices: 0 };
+  if (entries === null) return { read: false, inDegrees: true, features: [] };
   const tally: CoordinateTally = {
     outOfRange: 0,
     firstOutOfRange: null,
     swapped: 0,
     firstSwapped: null,
-    vertices: 0,
   };
   const features: Read<Feature, Shape>[] = [];
   entries.forEach((entry, index) => {
@@ -583,7 +620,6 @@ function readFeatures<Feature, Shape>(
     read: true,
     inDegrees: tally.firstSwapped === null && tally.firstOutOfRange === null,
     features,
-    vertices: tally.vertices,
   };
 }
 
@@ -594,6 +630,8 @@ type RawPair = readonly [number, number];
 interface RoadShape {
   readonly points: WayfindingCoordinate[];
   readonly rawEnds: readonly [RawPair, RawPair];
+  /** True only when the file says `oneway: true`. */
+  readonly oneway: boolean;
 }
 
 /** The first two numbers of a coordinate that `readPosition` accepted. */
@@ -602,8 +640,11 @@ function rawPair(entry: unknown): RawPair {
   return typeof lon === 'number' && typeof lat === 'number' ? [lon, lat] : [Number.NaN, Number.NaN];
 }
 
-function readRoads(raw: unknown, out: Findings): FileReading<WayfindingRoad, RoadShape> {
-  return readFeatures('roads', raw, out, (ref, properties, rawGeometry, reading) => {
+function readRoads(
+  entries: readonly unknown[] | null,
+  out: Findings,
+): FileReading<WayfindingRoad, RoadShape> {
+  return readFeatures('roads', entries, out, (ref, properties, rawGeometry, reading) => {
     const before = out.faults.length;
     const geometry = readGeometry(ref, rawGeometry, out);
     const points = geometry === null ? null : readPositions(geometry.coordinates, reading);
@@ -658,7 +699,11 @@ function readRoads(raw: unknown, out: Findings): FileReading<WayfindingRoad, Roa
     const shape: RoadShape | null =
       line === null
         ? null
-        : { points: line, rawEnds: [rawPair(written[0]), rawPair(written[written.length - 1])] };
+        : {
+            points: line,
+            rawEnds: [rawPair(written[0]), rawPair(written[written.length - 1])],
+            oneway: oneway === true,
+          };
     if (
       out.faults.length > before ||
       line === null ||
@@ -680,13 +725,13 @@ function readRoads(raw: unknown, out: Findings): FileReading<WayfindingRoad, Roa
 }
 
 function readPlaces(
-  raw: unknown,
+  entries: readonly unknown[] | null,
   out: Findings,
 ): FileReading<WayfindingPlace, WayfindingCoordinate> {
   // By wayfindingPlaceNameKey: names that differ only in capitals, spaces or invisible
   // characters look the same in the destination list.
   const firstUse = new Map<string, { index: number; name: string }>();
-  return readFeatures('places', raw, out, (ref, properties, rawGeometry, reading) => {
+  return readFeatures('places', entries, out, (ref, properties, rawGeometry, reading) => {
     const before = out.faults.length;
     const geometry = readGeometry(ref, rawGeometry, out);
     const point = geometry === null ? null : readPosition(geometry.coordinates, reading);
@@ -731,10 +776,10 @@ function readPlaces(
 }
 
 function readAreas(
-  raw: unknown,
+  entries: readonly unknown[] | null,
   out: Findings,
 ): FileReading<WayfindingArea, WayfindingCoordinate[][]> {
-  return readFeatures('areas', raw, out, (ref, properties, rawGeometry, reading) => {
+  return readFeatures('areas', entries, out, (ref, properties, rawGeometry, reading) => {
     const before = out.faults.length;
     const geometry = readGeometry(ref, rawGeometry, out);
     let rings: WayfindingCoordinate[][] | null = null;
@@ -802,6 +847,7 @@ interface Line {
   readonly endKey: string;
   /** The ends as the file wrote them, before rounding. */
   readonly rawEnds: readonly [RawPair, RawPair];
+  readonly oneway: boolean;
 }
 
 /** Faults of one check, listed up to the limit; `close` then says that more were found. */
@@ -1080,6 +1126,192 @@ function checkSharedBends(lines: readonly Line[], out: Findings): void {
       );
     }
     touched.length = 0;
+  }
+  faults.close();
+}
+
+/** A segment of a road as the overlap check sees it: its length and direction worked out once. */
+interface Run {
+  readonly road: number;
+  readonly index: number;
+  readonly a: Xy;
+  readonly lengthM: number;
+  /** The unit vector from `a` towards the segment's other end. */
+  readonly ux: number;
+  readonly uy: number;
+  readonly west: number;
+  readonly east: number;
+  readonly south: number;
+  readonly north: number;
+}
+
+/**
+ * The stretch of a shorter segment that lies alongside a longer one, measured along the longer
+ * from its start: its length, and its middle (0 to 1 along the longer). The shorter starts at
+ * (`ax`, `ay`) from the longer's start and runs by (`dx`, `dy`); the longer runs along the unit
+ * vector (`ux`, `uy`) for `length` metres. Zero length when the shorter is not within
+ * `sameStretchM` of the longer over all of that stretch, or the stretch is no longer than
+ * `sameStretchM`. Plain numbers in and one reused object out: it runs for up to a few million
+ * pairs of segments on a crowded map.
+ */
+const stretchFound = { lengthM: 0, middle: 0 };
+function alongside(
+  ax: number,
+  ay: number,
+  dx: number,
+  dy: number,
+  ux: number,
+  uy: number,
+  length: number,
+): typeof stretchFound {
+  const { sameStretchM } = WAYFINDING_CHECKS;
+  stretchFound.lengthM = 0;
+  if (length <= sameStretchM) return stretchFound;
+  // One end of the stretch alongside is always an end of the shorter: were both cut by the ends
+  // of the longer, the shorter would reach past both ends of a segment longer than itself. So
+  // an end of the shorter must lie within `sameStretchM` of the longer's line: most pairs fail
+  // that (the caller makes this test first, for speed), and it changes nothing that is found.
+  const sideA = ax * uy - ay * ux;
+  const sideB = sideA + dx * uy - dy * ux;
+  if (Math.min(Math.abs(sideA), Math.abs(sideB)) > sameStretchM) return stretchFound;
+  const alongA = ax * ux + ay * uy;
+  const alongB = alongA + dx * ux + dy * uy;
+  const aFirst = alongA <= alongB;
+  const lowAlong = aFirst ? alongA : alongB;
+  const highAlong = aFirst ? alongB : alongA;
+  const lowSide = aFirst ? sideA : sideB;
+  const highSide = aFirst ? sideB : sideA;
+  const from = Math.max(0, lowAlong);
+  const to = Math.min(length, highAlong);
+  if (to - from <= sameStretchM) return stretchFound;
+  // The shorter is a straight line, so its distance to the side is linear along it: checking
+  // the two ends of its stretch alongside the longer checks all of it.
+  const span = highAlong - lowAlong;
+  const slope = span === 0 ? 0 : (highSide - lowSide) / span;
+  const sideFrom = lowSide + (from - lowAlong) * slope;
+  const sideTo = lowSide + (to - lowAlong) * slope;
+  if (Math.abs(sideFrom) > sameStretchM || Math.abs(sideTo) > sameStretchM) return stretchFound;
+  stretchFound.lengthM = to - from;
+  stretchFound.middle = (from + to) / 2 / length;
+  return stretchFound;
+}
+
+/**
+ * OVERLAPPING ROADS: two roads drawn over the same stretch, whole or in part, in the same
+ * direction or the opposite one. A copy of a road is a second way between its junctions: a
+ * route may take either, and a two-way copy undoes a one-way road. A partial overlap (two roads
+ * that run along one line for a while, whatever their ends) is the same mistake and is refused
+ * the same way, when it is longer than `sameStretchM` and within `sameStretchM` all along. Two
+ * different roads between the same two junctions (a loop) do not run along each other and pass.
+ * A road that doubles back over itself is not looked for. One fault for each pair of roads.
+ */
+function checkOverlaps(lines: readonly Line[], out: Findings): void {
+  const { sameStretchM } = WAYFINDING_CHECKS;
+  const faults = listed(out, 'roads drawn over each other');
+  const segments: Run[] = lines.flatMap((line, road) =>
+    line.xy.slice(1).map((b, index) => {
+      const a = item(line.xy, index);
+      const lengthM = distanceM(a, b);
+      return {
+        road,
+        index,
+        a,
+        lengthM,
+        ux: lengthM === 0 ? 0 : (b.x - a.x) / lengthM,
+        uy: lengthM === 0 ? 0 : (b.y - a.y) / lengthM,
+        west: Math.min(a.x, b.x) - sameStretchM,
+        east: Math.max(a.x, b.x) + sameStretchM,
+        south: Math.min(a.y, b.y) - sameStretchM,
+        north: Math.max(a.y, b.y) + sameStretchM,
+      };
+    }),
+  );
+  // Sorted west to east for the sweep: a pair is compared when its boxes overlap, some ten
+  // million pairs on a crowded map. What the loop reads is in flat arrays, and `alongside`'s
+  // first test is made here, so that the pairs it rejects (nearly all) cost a few
+  // multiplications and no call or allocation.
+  segments.sort((p, q) => p.west - q.west);
+  const count = segments.length;
+  const field = (of: (segment: Run) => number) => Float64Array.from(segments, of);
+  const [westOf, eastOf, southOf, northOf] = [
+    field((segment) => segment.west),
+    field((segment) => segment.east),
+    field((segment) => segment.south),
+    field((segment) => segment.north),
+  ];
+  const [startX, startY, unitX, unitY, lengthOf] = [
+    field((segment) => segment.a.x),
+    field((segment) => segment.a.y),
+    field((segment) => segment.ux),
+    field((segment) => segment.uy),
+    field((segment) => segment.lengthM),
+  ];
+  const roadOf = Int32Array.from(segments, (segment) => segment.road);
+  // For each pair of roads (`low` * roads + `high`): the length found alongside, and where the
+  // first stretch was found (the longer segment, and how far along it), in flat arrays: a
+  // crowded map has tens of thousands of such pairs.
+  const roads = lines.length;
+  const pairLength = new Float64Array(roads * roads);
+  const pairSegment = new Int32Array(roads * roads).fill(-1);
+  const pairMiddle = new Float64Array(roads * roads);
+  for (let n = 0; n < count; n += 1) {
+    const east = eastOf[n] ?? 0;
+    const south = southOf[n] ?? 0;
+    const north = northOf[n] ?? 0;
+    const length = lengthOf[n] ?? 0;
+    const road = roadOf[n] ?? -1;
+    for (let next = n + 1; next < count; next += 1) {
+      if ((westOf[next] ?? 0) > east) break;
+      if (roadOf[next] === road || (southOf[next] ?? 0) > north || (northOf[next] ?? 0) < south) {
+        continue;
+      }
+      // Measured along the longer segment, so a short one is not the yardstick of a long one.
+      const nLonger = length >= (lengthOf[next] ?? 0);
+      const l = nLonger ? n : next;
+      const m = nLonger ? next : n;
+      const shortLength = lengthOf[m] ?? 0;
+      const ax = (startX[m] ?? 0) - (startX[l] ?? 0);
+      const ay = (startY[m] ?? 0) - (startY[l] ?? 0);
+      const dx = (unitX[m] ?? 0) * shortLength;
+      const dy = (unitY[m] ?? 0) * shortLength;
+      const ux = unitX[l] ?? 0;
+      const uy = unitY[l] ?? 0;
+      const sideA = ax * uy - ay * ux;
+      const sideB = sideA + dx * uy - dy * ux;
+      if (Math.min(Math.abs(sideA), Math.abs(sideB)) > sameStretchM) continue;
+      const stretch = alongside(ax, ay, dx, dy, ux, uy, lengthOf[l] ?? 0);
+      if (stretch.lengthM === 0) continue;
+      const other = roadOf[next] ?? -1;
+      const key = road < other ? road * roads + other : other * roads + road;
+      pairLength[key] = (pairLength[key] ?? 0) + stretch.lengthM;
+      if (pairSegment[key] === -1) {
+        pairSegment[key] = l;
+        pairMiddle[key] = stretch.middle;
+      }
+    }
+  }
+  // In the order of the roads' indexes, as the other checks list theirs.
+  for (let key = 0; key < roads * roads && !faults.isFull(); key += 1) {
+    const segment = pairSegment[key] ?? -1;
+    if (segment === -1) continue;
+    const [low, high] = [Math.floor(key / roads), key % roads];
+    const long = item(segments, segment);
+    const points = item(lines, long.road).points;
+    const middle = interpolate(
+      item(points, long.index),
+      item(points, long.index + 1),
+      pairMiddle[key] ?? 0,
+    );
+    const point: WayfindingCoordinate = [roundCoordinate(middle[0]), roundCoordinate(middle[1])];
+    const lengthM = pairLength[key] ?? 0;
+    const [first, copy] = [item(lines, low), item(lines, high)];
+    const oneway = [first, copy].some((line) => line.oneway);
+    faults.add(
+      'overlapping_roads',
+      copy.ref,
+      lonLat(point),
+      `${capital(label(copy.ref))} and ${label(first.ref)} are drawn over the same stretch of road here (${lengthM.toFixed(1)} m of it), so a route may take either line${oneway ? ', and a road marked one-way can then be driven against its direction along the other line' : ''}. Draw each stretch once. If one is a copy, delete it in QGIS. If they share only part of their length, split them where they part with the Split Features tool (snapping on) and delete the piece drawn twice. If they are two lanes, draw them apart, as they are on the ground.`,
+    );
   }
   faults.close();
 }
@@ -1375,9 +1607,39 @@ function siteFrame(located: readonly Located[], out: Findings): LocalFrame | nul
  */
 export function checkWayfindingImport(input: WayfindingImportInput): WayfindingImportResult {
   const out: Findings = { faults: [], warnings: [] };
-  const roads = readRoads(input.roads, out);
-  const places = readPlaces(input.places, out);
-  const areas = readAreas(input.areas, out);
+  // A file's own fault is listed just before the faults of its features, as each file is read.
+  const fileFaults = (): Findings => ({ faults: [], warnings: [] });
+  const ofFile = { roads: fileFaults(), places: fileFaults(), areas: fileFaults() };
+  const entries = {
+    roads: readCollection('roads', input.roads, ofFile.roads),
+    places: readCollection('places', input.places, ofFile.places),
+    areas: readCollection('areas', input.areas, ofFile.areas),
+  };
+  const take = (file: WayfindingFile) => out.faults.push(...ofFile[file].faults);
+  // Counted before any coordinate is read or copied: a file past the limit is refused unread.
+  const counted = {
+    roads: countFileVertices(entries.roads),
+    places: countFileVertices(entries.places),
+    areas: countFileVertices(entries.areas),
+  };
+  const total = counted.roads + counted.places + counted.areas;
+  if (total > WAYFINDING_LIMITS.maxVertices) {
+    WAYFINDING_FILES.forEach(take);
+    addFault(
+      out,
+      'too_many_vertices',
+      null,
+      null,
+      `The map has ${total} points in all (roads ${counted.roads}, places ${counted.places}, areas ${counted.areas}); the limit is ${WAYFINDING_LIMITS.maxVertices}. Simplify the layers with the most points in QGIS (Vector > Geometry Tools > Simplify, with a tolerance of about 0.5 m) and export again. Nothing else was checked.`,
+    );
+    return { map: null, faults: out.faults, warnings: out.warnings };
+  }
+  take('roads');
+  const roads = readRoads(entries.roads, out);
+  take('places');
+  const places = readPlaces(entries.places, out);
+  take('areas');
+  const areas = readAreas(entries.areas, out);
 
   if (roads.read && roads.features.length === 0) {
     addFault(
@@ -1398,19 +1660,7 @@ export function checkWayfindingImport(input: WayfindingImportInput): WayfindingI
     );
   }
 
-  const vertices = roads.vertices + places.vertices + areas.vertices;
-  const withinLimits = vertices <= WAYFINDING_LIMITS.maxVertices;
-  if (!withinLimits) {
-    addFault(
-      out,
-      'too_many_vertices',
-      null,
-      null,
-      `The map has ${vertices} points in all (roads ${roads.vertices}, places ${places.vertices}, areas ${areas.vertices}); the limit is ${WAYFINDING_LIMITS.maxVertices}. Simplify the layers with the most points in QGIS (Vector > Geometry Tools > Simplify, with a tolerance of about 0.5 m) and export again.`,
-    );
-  }
-
-  if (roads.inDegrees && places.inDegrees && areas.inDegrees && withinLimits) {
+  if (roads.inDegrees && places.inDegrees && areas.inDegrees) {
     const located: Located[] = [
       ...roads.features.flatMap(({ ref, shape }) =>
         (shape?.points ?? []).map((point) => ({ ref, point })),
@@ -1425,7 +1675,7 @@ export function checkWayfindingImport(input: WayfindingImportInput): WayfindingI
     const frame = located.length === 0 ? null : siteFrame(located, out);
     const lines: Line[] = roads.features.flatMap(({ ref, shape }) => {
       if (shape === null || frame === null) return [];
-      const { points, rawEnds } = shape;
+      const { points, rawEnds, oneway } = shape;
       return [
         {
           ref,
@@ -1434,6 +1684,7 @@ export function checkWayfindingImport(input: WayfindingImportInput): WayfindingI
           startKey: coordinateKey(item(points, 0)),
           endKey: coordinateKey(item(points, points.length - 1)),
           rawEnds,
+          oneway,
         },
       ];
     });
@@ -1443,6 +1694,7 @@ export function checkWayfindingImport(input: WayfindingImportInput): WayfindingI
       checkUnsnappedEnds(ends, out);
       checkUnsplitJunctions(lines, ends, out);
       checkSharedBends(lines, out);
+      checkOverlaps(lines, out);
       const networkFaults = out.faults.length - before;
       if (lines.length === roads.features.length) {
         checkPlaces(lines, places.features, frame, out);

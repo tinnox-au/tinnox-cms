@@ -4,8 +4,16 @@ import { WAYFINDING_LIMITS, type WayfindingCoordinate } from '@tinnox/contracts'
 // everywhere but the equator (at latitude 34 it is 83% of one), so a distance, a nearest point
 // or a threshold worked out in raw degrees is wrong. Every coordinate is converted once with an
 // equirectangular projection about the map's centre, and all distance work is done on the
-// result. Over a site of at most 20 km the error of this projection is far below the 1 cm the
-// coordinates are kept to.
+// result.
+//
+// The projection is exact north to south, and east to west along the centre's latitude only.
+// Elsewhere an east-west distance is scaled by cos(lat) / cos(lat0), the error growing with the
+// distance from the centre and with the latitude. On a site at the 20 km limit, a 19 km road
+// along its northern edge measures about 19 m (0.1%) short at latitude 34, about 40 m (0.2%)
+// long at 55 and about 78 m (0.4%) long at 70. The checker's thresholds shift by the same ratio
+// there: its 2 m becomes 1.99 to 2.01 m and its 50 m 49.8 to 50.1 m. That is far smaller than a
+// GPS fix's error, and it is far larger than the 1 cm the coordinates are kept to: a length is
+// good to that ratio, not to the centimetre.
 //
 // Not exported from the package index: the checker, the graph and the route finder share it.
 

@@ -109,10 +109,27 @@ describe('findRoute on the fixture', () => {
     expect(route.lengthM).toBeCloseTo(EAST_ROAD_M + Math.hypot(30, 10) + Math.hypot(20, 20), 1);
   });
 
-  it('does not read max_height_m yet: the covered way is used like any road', () => {
+  it('does not avoid a low road yet, but says how low the lowest on the route is', () => {
     const route = routeOf(findRoute(graph, here(0, 20), target(0, 80)));
     expect(graph.edges[ROAD.middle]?.maxHeightM).toBe(4.2);
     expect(route.lengthM).toBeCloseTo(60, 1);
+    expect(route.lowestClearanceM).toBe(4.2);
+    // Under the covered way for only a part of the route, start and end pieces included.
+    expect(routeOf(findRoute(graph, here(-10, 0), target(-10, 100))).lowestClearanceM).toBe(4.2);
+    expect(routeOf(findRoute(graph, here(-5, 99), target(-50, 100))).lowestClearanceM).toBeNull();
+    // Nowhere near it.
+    expect(
+      routeOf(findRoute(graph, placeOf(PLACE.gate), placeOf(PLACE.dock))).lowestClearanceM,
+    ).toBeNull();
+  });
+
+  it('takes the lowest of several low roads', () => {
+    const low = wayfindingFixture();
+    const gateRoad = low.roads.features[ROAD.gate];
+    if (gateRoad === undefined) throw new Error('unreachable');
+    gateRoad.properties.max_height_m = 3.9;
+    const route = routeOf(findRoute(buildWayfindingGraph(low), here(-140, 0), target(0, 80)));
+    expect(route.lowestClearanceM).toBe(3.9);
   });
 });
 
@@ -362,8 +379,29 @@ describe('findRoute off the map', () => {
     [31, 35, 'route'],
     [45, 60, 'route'],
     [45, Number.NaN, 'off_map'],
+    // The accuracy widens the allowance to 50 m at most.
+    [49.9, 1e9, 'route'],
+    [51, 60, 'off_map'],
+    [51, 1e9, 'off_map'],
   ])('%d m from the road with accuracy %j: %s', (metres, accuracyM, kind) => {
     expect(findRoute(graph, here(50, -metres, accuracyM), placeOf(PLACE.dock)).kind).toBe(kind);
+  });
+
+  it('answers off_map from 5 km away whatever accuracy the position claims', () => {
+    expect(findRoute(graph, here(5_000, 0, 1e9), placeOf(PLACE.dock)).kind).toBe('off_map');
+    expect(WAYFINDING_ROUTING.maxAccuracyAllowanceM).toBe(50);
+  });
+
+  it.each([
+    [Number.NaN, -30],
+    [135, Number.NaN],
+    [Number.POSITIVE_INFINITY, -30],
+  ])('answers off_map for a position that is not a number (%d, %d)', (lon, lat) => {
+    expect(findRoute(graph, { lon, lat, accuracyM: 5 }, placeOf(PLACE.dock))).toEqual({
+      kind: 'off_map',
+      nearestRoadM: Number.POSITIVE_INFINITY,
+    });
+    expect(nearestRoadPoint(graph, { lon, lat })).toBeNull();
   });
 
   it('takes another distance from the options', () => {

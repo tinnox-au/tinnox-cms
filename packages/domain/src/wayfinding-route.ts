@@ -24,8 +24,18 @@ import {
 export const WAYFINDING_ROUTING = Object.freeze({
   /** A position further than this from every road (or than its own accuracy, if larger) is off the map. */
   offMapM: 30,
-  /** The page says "arrived" within this distance of the destination's road point or of the place. */
+  /**
+   * The page says "arrived" within this distance of the destination's road point or of the place,
+   * when the route by road from the position is no longer than this either.
+   */
   arrivedM: 20,
+  /**
+   * The most a position's own accuracy may widen `offMapM`. The checker refuses a place further
+   * than 50 m from every road (`WAYFINDING_CHECKS.placeFaultM`), and the page never routes from
+   * a fix rougher than 50 m: a position further than this from every road is not on these roads,
+   * whatever accuracy it claims (an accuracy of 1e9 m would otherwise route from another city).
+   */
+  maxAccuracyAllowanceM: 50,
 });
 
 /** Where the phone is. `accuracyM` is the radius the device reports (GeolocationCoordinates.accuracy). */
@@ -55,6 +65,11 @@ export type WayfindingRouteResult =
       readonly startOffRoadM: number;
       /** How far the destination is from its point on the road. */
       readonly destinationOffRoadM: number;
+      /**
+       * The lowest `max_height_m` of the roads the route uses, any part of them; null when none
+       * of them has one. Routing does not read it: it is told to the driver.
+       */
+      readonly lowestClearanceM: number | null;
     }
   /** The roads do not lead from the start to the destination (one-way roads counted). */
   | { readonly kind: 'no_route' }
@@ -118,11 +133,19 @@ function snap(graph: WayfindingGraph, frame: LocalFrame, at: WayfindingLonLat): 
   };
 }
 
-/** The nearest point on any road, measured in metres; null when the graph has no roads. */
+function isFinitePoint(at: WayfindingLonLat): boolean {
+  return Number.isFinite(at.lon) && Number.isFinite(at.lat);
+}
+
+/**
+ * The nearest point on any road, measured in metres; null when the graph has no roads or the
+ * point is not a pair of finite numbers.
+ */
 export function nearestRoadPoint(
   graph: WayfindingGraph,
   at: WayfindingLonLat,
 ): WayfindingRoadPoint | null {
+  if (!isFinitePoint(at)) return null;
   const found = snap(graph, localFrame(graph.origin), at);
   if (found === null) return null;
   const { lon, lat, distanceM: distance, edge, alongM, node } = found;
@@ -180,7 +203,9 @@ type Ending =
  * it must leave the road and come round through the network, or there is no route.
  *
  * `off_map` is for a position only: further from every road than
- * `max(accuracyM ?? 0, options.offMapM ?? 30)` metres. `max_height_m` is not read yet.
+ * `max(min(accuracyM ?? 0, maxAccuracyAllowanceM), options.offMapM ?? 30)` metres, or not a
+ * pair of finite numbers. `max_height_m` does not change the route; the lowest one on it is
+ * returned as `lowestClearanceM`.
  */
 export function findRoute(
   graph: WayfindingGraph,
@@ -189,13 +214,16 @@ export function findRoute(
   options: FindRouteOptions = {},
 ): WayfindingRouteResult {
   const frame = localFrame(graph.origin);
+  if (!('type' in from) && !isFinitePoint(from)) {
+    return { kind: 'off_map', nearestRoadM: Number.POSITIVE_INFINITY };
+  }
   const start = snap(graph, frame, 'type' in from ? placeAt(from) : from);
   const end = snap(graph, frame, placeAt(to));
   if (start === null || end === null) return { kind: 'no_route' };
   if (!('type' in from)) {
     const accuracy = from.accuracyM ?? 0;
     const allowed = Math.max(
-      Number.isFinite(accuracy) ? accuracy : 0,
+      Number.isFinite(accuracy) ? Math.min(accuracy, WAYFINDING_ROUTING.maxAccuracyAllowanceM) : 0,
       options.offMapM ?? WAYFINDING_ROUTING.offMapM,
     );
     if (start.distanceM > allowed) return { kind: 'off_map', nearestRoadM: start.distanceM };
@@ -258,9 +286,12 @@ export function findRoute(
   if (best.lengthM === Infinity) return { kind: 'no_route' };
   const chosen = best.how;
 
-  // The pieces of the route, gathered from the destination back to the start.
+  // The pieces of the route, gathered from the destination back to the start, and the roads
+  // they are on.
   const pieces: WayfindingCoordinate[][] = [];
+  const used = new Set<number>();
   if (chosen.by === 'direct') {
+    used.add(start.edge);
     pieces.push(
       end.alongM >= start.alongM
         ? stretch(startEdge, start, end)
@@ -268,6 +299,7 @@ export function findRoute(
     );
   } else {
     if (chosen.by === 'end-piece') {
+      used.add(end.edge);
       pieces.push(
         chosen.forward
           ? stretch(endEdge, startOf(endEdge), end)
@@ -280,6 +312,7 @@ export function findRoute(
       if (how === null) throw new Error('unreachable: a costed node was never reached');
       if (how.by === 'start') break;
       if (how.by === 'start-piece') {
+        used.add(start.edge);
         pieces.push(
           how.forward
             ? stretch(startEdge, start, endOf(startEdge))
@@ -287,6 +320,7 @@ export function findRoute(
         );
         break;
       }
+      used.add(how.link.edge);
       const along = item(graph.edges, how.link.edge).coordinates;
       pieces.push(how.link.forward ? [...along] : [...along].reverse());
       node = how.from;
@@ -301,12 +335,20 @@ export function findRoute(
     }
   }
   if (coordinates.length === 1) coordinates.push([end.point[0], end.point[1]]);
+  let lowestClearanceM: number | null = null;
+  for (const edge of used) {
+    const height = item(graph.edges, edge).maxHeightM;
+    if (height !== null && (lowestClearanceM === null || height < lowestClearanceM)) {
+      lowestClearanceM = height;
+    }
+  }
   return {
     kind: 'route',
     coordinates,
     lengthM: best.lengthM,
     startOffRoadM: start.distanceM,
     destinationOffRoadM: end.distanceM,
+    lowestClearanceM,
   };
 }
 

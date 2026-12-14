@@ -594,6 +594,25 @@ const FAULTS: Record<WayfindingFaultCode, FaultCase> = {
     at: at(110, 50),
     says: /Road 4 "East Road" and road 11 "Cross Road" share a bend point here.*split both roads/,
   },
+  overlapping_roads: {
+    input: () =>
+      damaged((m) => {
+        // A two-way copy of the Middle Road, drawn the other way round.
+        addRoad(
+          m,
+          [
+            [0, 100],
+            [0, 0],
+          ],
+          { name: 'Copy' },
+        );
+      }),
+    file: 'roads',
+    featureIndex: 10,
+    featureName: 'Copy',
+    at: at(0, 50),
+    says: /Road 11 "Copy" and road 8 "Middle Road" are drawn over the same stretch of road here \(100\.0 m of it\).*If one is a copy, delete it in QGIS/,
+  },
   place_far_from_road: {
     input: () =>
       damaged((m) => {
@@ -1117,8 +1136,13 @@ describe('faults of the road network', () => {
         ]);
       }),
     );
-    expect(result.faults.map((fault) => fault.code)).toEqual(['shared_interior_vertex']);
+    // Their first 3 m are one stretch drawn twice, too.
+    expect(result.faults.map((fault) => fault.code)).toEqual([
+      'shared_interior_vertex',
+      'overlapping_roads',
+    ]);
     expect(result.faults[0]?.message).toMatch(/share a bend point here/);
+    expect(result.faults[1]?.message).toMatch(/\(3\.0 m of it\)/);
   });
 
   // Bends 1.1 m apart: one 9.5 m from the junction the roads share, the other 10.5 m.
@@ -1188,6 +1212,120 @@ describe('faults of the road network', () => {
       }),
     );
     expect(result.faults.map((fault) => fault.code)).toEqual(['swapped_axes']);
+  });
+});
+
+describe('roads drawn over the same stretch', () => {
+  // Three roads along one line, west to east: P-Q twice, then Q-R. Gate at P, dock at R.
+  const [P, Q, R] = [at(300, 0), at(400, 0), at(500, 0)];
+  const line = (roads: ReturnType<typeof road>[]) =>
+    mapOf(roads, [place('West', 'gate', at(300, 3)), place('East', 'dock', at(500, 3))]);
+
+  it.each([
+    ['a one-way road and a two-way copy (the review case)', { oneway: true }, {}, [P, Q]],
+    ['two opposite one-way copies', { oneway: true }, { oneway: true }, [Q, P]],
+    ['two one-way copies in the same direction', { oneway: true }, { oneway: true }, [P, Q]],
+    ['two two-way copies', {}, {}, [P, Q]],
+    ['a two-way road and a reversed two-way copy', {}, {}, [Q, P]],
+  ] as const)('refuses %s', (_case, first, second, copy) => {
+    const result = checkWayfindingImport(
+      line([road([P, Q], first), road([...copy], second), road([Q, R])]),
+    );
+    expect(result.map).toBeNull();
+    expect(result.faults.map((fault) => fault.code)).toEqual(['overlapping_roads']);
+    expect(result.faults[0]).toMatchObject({ file: 'roads', featureIndex: 1 });
+    const oneway = 'oneway' in first || 'oneway' in second;
+    expect(result.faults[0]?.message.includes('driven against its direction')).toBe(oneway);
+  });
+
+  it('refuses a copy with an extra bend on the line, and a partial overlap', () => {
+    // The copy has a vertex in the middle of the original's only segment.
+    expect(
+      codesOf(line([road([P, Q]), road([P, at(350, 0), Q]), road([Q, R])])).filter(
+        (code) => code === 'overlapping_roads',
+      ),
+    ).toEqual(['overlapping_roads']);
+    // Two roads that leave one junction along the same line for 20 m before parting, the bend
+    // of one within 10 m of nothing that excuses it.
+    const result = checkWayfindingImport(
+      line([road([P, at(320, 0), at(400, 30)]), road([P, at(340, 0), Q]), road([Q, R])]),
+    );
+    expect(result.faults.map((fault) => fault.code)).toContain('overlapping_roads');
+    expect(result.faults.find((f) => f.code === 'overlapping_roads')?.message).toMatch(
+      /\(20\.0 m of it\)/,
+    );
+  });
+
+  it('accepts two different roads between the same two junctions (a loop)', () => {
+    const result = checkWayfindingImport(
+      line([road([P, Q], { oneway: true }), road([Q, at(350, 40), P]), road([Q, R])]),
+    );
+    expect(result.faults).toEqual([]);
+  });
+
+  it('accepts roads that meet end to end on one line, and roads 10 cm apart', () => {
+    expect(checkWayfindingImport(line([road([P, Q]), road([Q, R])])).faults).toEqual([]);
+    const apart = checkWayfindingImport(
+      line([
+        road([P, Q]),
+        road([Q, R]),
+        road([at(300, 10), at(400, 10)]),
+        road([at(300, 10.1), at(400, 10.1)]),
+      ]),
+    );
+    expect(apart.faults.map((fault) => fault.code)).not.toContain('overlapping_roads');
+  });
+});
+
+describe('raw text from a file is quoted only after the text rules', () => {
+  const nasty = 'dock\u202e\u0007<b>\u200b\u2028x'.padEnd(80, 'y');
+
+  it('strips control and text-direction characters from a kind, and cuts it', () => {
+    const result = checkWayfindingImport(
+      damaged((m) => {
+        propertiesOf(m.places, PLACE.gate).kind = nasty;
+      }),
+    );
+    const message = result.faults[0]?.message ?? '';
+    expect(message).toMatch(/The kind of place 1 "Main Gate" is "dock<b>xy+…"\./);
+    expect(message).not.toMatch(/[\p{Cc}\u202e\u200b\u2028]/u);
+  });
+
+  it('does the same for a CRS name and a geometry type', () => {
+    const crs = checkWayfindingImport(
+      damaged((m) => {
+        m.roads.crs = {
+          type: 'name',
+          properties: { name: `EPSG:3857\u202e\u0000${'z'.repeat(200)}` },
+        };
+      }),
+    );
+    expect(crs.faults[0]?.message).toMatch(/coordinate system is EPSG:3857z{71}…, not/);
+    const type = checkWayfindingImport(
+      damaged((m) => {
+        geometryOf(m.places, PLACE.gate).type = 'Circle\u202e\u0007';
+      }),
+    );
+    expect(type.faults[0]?.message).toMatch(/is a Circle, but the places file/);
+  });
+});
+
+describe('the coordinate limit is applied before the coordinates are read', () => {
+  it('refuses a map over the limit with that fault alone, whatever else is wrong', () => {
+    const result = checkWayfindingImport(
+      damaged((m) => {
+        propertiesOf(m.places, PLACE.gate).kind = 'door';
+        // One road of 6,000 points, each one bad: none of them is read.
+        geometryOf(m.roads, ROAD.gate).coordinates = Array.from({ length: 6_000 }, () => [
+          'x',
+          'y',
+        ]);
+      }),
+    );
+    expect(result.faults.map((fault) => fault.code)).toEqual(['too_many_vertices']);
+    expect(result.faults[0]?.message).toMatch(
+      /6042 points in all \(roads 6021, places 6, areas 15\)/,
+    );
   });
 });
 

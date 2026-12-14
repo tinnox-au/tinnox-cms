@@ -42,17 +42,26 @@ export function at(east: number, north: number): WayfindingCoordinate {
   return [round(135 + east / PER_LON), round(-30 + north / PER_LAT)];
 }
 
+/** Metres between two coordinates near the origin, by the tests' own constants. */
+export function metresBetween(a: WayfindingCoordinate, b: WayfindingCoordinate): number {
+  return Math.hypot((a[0] - b[0]) * PER_LON, (a[1] - b[1]) * PER_LAT);
+}
+
 /** A fix `east` and `north` metres from the origin. */
 export function fixAt(east: number, north: number, time: number, accuracyM = 5): Fix {
   const [lon, lat] = at(east, north);
   return { lon, lat, accuracyM, at: time };
 }
 
-export function road(points: WayfindingCoordinate[], oneway = false): WayfindingRoad {
+export function road(
+  points: WayfindingCoordinate[],
+  oneway = false,
+  maxHeightM: number | null = null,
+): WayfindingRoad {
   return {
     type: 'Feature',
     geometry: { type: 'LineString', coordinates: points },
-    properties: { name: null, oneway, max_height_m: null },
+    properties: { name: null, oneway, max_height_m: maxHeightM },
   };
 }
 

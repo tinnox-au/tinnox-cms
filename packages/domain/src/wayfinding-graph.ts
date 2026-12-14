@@ -11,7 +11,9 @@ import {
 
 // The road network of a checked map as a graph: a node for each distinct road end, an edge for
 // each road. The checker guarantees that roads which meet end on the identical coordinate, so
-// nodes are matched by exact coordinate and nothing is snapped here.
+// nodes are matched by exact coordinate and nothing is snapped here. It also refuses two roads
+// drawn over the same stretch (`overlapping_roads`), so two edges between the same two nodes are
+// two different roads (a loop), never a copy that would let a two-way edge undo a one-way one.
 
 export type { WayfindingLonLat, Xy as WayfindingXy } from './wayfinding-metres.ts';
 
@@ -29,7 +31,10 @@ export interface WayfindingEdge {
   readonly to: number;
   /** True: travel only from `from` to `to`. False: both ways. */
   readonly oneway: boolean;
-  /** Carried for a later stage; routing does not read it yet. */
+  /**
+   * The clearance over the road, or null. Routing does not avoid a low road yet (that needs the
+   * vehicle's height); `findRoute` returns the lowest on the route for the page to show.
+   */
   readonly maxHeightM: number | null;
   /** The length along the road's vertices, in metres. */
   readonly lengthM: number;
