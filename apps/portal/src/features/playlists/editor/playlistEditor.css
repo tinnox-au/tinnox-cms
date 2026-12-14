@@ -39,20 +39,20 @@
     grid-template-columns: minmax(0, 1fr) clamp(320px, 33%, 380px);
   }
 
-  /* The library, or its skeleton, follows the side column in the markup; a Viewer has none,
-     and then the grid is one row. With it, row 1 is as tall as the sequence and whatever
-     more the side column needs goes to row 2, so the library always starts 24 px under the
-     sequence. */
-  .tx-playlist-editor__layout:has(> .tx-playlist-editor__side + *) {
+  /* The library, or its skeleton, comes between the sequence and the side column in the
+     markup, so that stacked it follows the sequence it feeds; a Viewer has none, and then the
+     grid is one row. With it, row 1 is as tall as the sequence and whatever more the side
+     column needs goes to row 2, so the library always starts 24 px under the sequence. */
+  .tx-playlist-editor__layout:has(> .tx-playlist-editor__side:nth-child(3)) {
     grid-template-rows: auto 1fr;
   }
 
-  .tx-playlist-editor__side:not(:last-child) {
+  .tx-playlist-editor__layout > .tx-playlist-editor__side:nth-child(3) {
     grid-column: 2;
     grid-row: 1 / span 2;
   }
 
-  .tx-playlist-editor__side + * {
+  .tx-playlist-editor__layout > :nth-child(2):has(+ .tx-playlist-editor__side) {
     grid-column: 1;
     grid-row: 2;
   }
