@@ -685,26 +685,35 @@ if on tinnox_web_window; then
    # No other tmpfiles file names them in any spelling (a glob, %t, /var/run), none of the same
    # name stands in a directory systemd reads first (it would replace the reviewed one), and none
    # changes modes or owners under /run as a whole. Each file is read inside the image's root, so
-   # a link to a file elsewhere in the image is read too, and each line's path is tried as the
-   # glob it is against the three directories.
+   # a link to a file elsewhere in the image is read too. A line's path, without quotes or doubled
+   # slashes, is refused when it is one of the three directories or under one, when it is a glob
+   # that matches one, and when it is any glob under /run at all (one could match files inside
+   # them; no file of Debian's or of this image has such a line).
    others=''
    while IFS= read -r file; do
       [[ $file != "$web_tmpfiles" ]] || continue
-      while read -r type path _; do
-         [[ -n $type && $type != \#* && -n $path ]] || continue
+      # `|| [[ -n $type ]]`: a last line with no newline at its end is a line too.
+      while read -r type path _ || [[ -n $type ]]; do
+         [[ -n $type && $type != \#* && -n $path ]] || { type=''; continue; }
+         path=${path//[\"\']/}
          path=${path//%t//run}
          path=${path/#\/var\/run//run}
+         while [[ $path == *//* ]]; do path=${path//\/\//\/}; done
+         hit=''
          for dir in /run/tinnox-web /run/tinnox-web-display /run/tinnox-web-request; do
             # shellcheck disable=SC2053  # the right side is a glob on purpose
-            if [[ $dir == $path || $path == "$dir"/* ]]; then others+="${file#"$fs"} "; fi
+            if [[ $dir == $path || $path == "$dir"/* ]]; then hit=y; fi
          done
+         if [[ $path == /run/* && $path == *[*?[]* ]]; then hit=y; fi
+         [[ -z $hit ]] || others+="${file#"$fs"} "
+         type=''
       done < <(chroot "$fs" /bin/cat "${file#"$fs"}" 2> /dev/null || true)
    done < <(find "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" -mindepth 1 -maxdepth 1 \( -type f -o -type l \) 2> /dev/null)
    [[ -z $others ]] || fail "another tmpfiles file touches the web window's directories: $others"
    for masking in "$fs/etc/tmpfiles.d/tinnox-web.conf" "$fs/usr/local/lib/tmpfiles.d/tinnox-web.conf"; do
       [[ ! -e $masking && ! -L $masking ]] || fail "${masking#"$fs"} would replace the reviewed tmpfiles file"
    done
-   sweeping=$(grep -RlsE '^[zZ][^[:space:]]*[[:space:]]+(/var)?/run(/\*?)?([[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" || true)
+   sweeping=$(grep -RlsE '^[[:space:]]*[zZ][^[:space:]]*[[:space:]]+["'\'']?(/var)?/+run(/+\*?)?["'\'']?([[:space:]]|$)' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" || true)
    [[ -z $sweeping ]] || fail "a tmpfiles file changes modes or owners under /run as a whole: ${sweeping//$fs/}"
    rooted=$(grep -nE '^Exec[A-Za-z]*=[-@:!|]*\+' "$units/tinnox-web.service" "$units/tinnox-web-display.service" || true)
    [[ -z $rooted ]] || fail "a web window unit with a sandbox of its own runs a command as root (+): ${rooted//$fs/}"

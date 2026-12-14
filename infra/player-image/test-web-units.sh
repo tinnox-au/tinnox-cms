@@ -129,12 +129,26 @@ done
 # Everything in its /run, two levels down, but the contents of the two directories.
 say 5 "sees in /run: $(find /run -mindepth 1 -maxdepth 2 ! -path '/run/tinnox-web/*' ! -path '/run/tinnox-web-display/*' | sort | tr '\n' ' ')"
 # For as long as it lives it reads root's copy, as a page that took the browser over could: it
-# must never find another preparation's request there.
-mine=$(sed -n 's/^ticket //p' "$request")
-while sleep 0.1; do
-  now=$(sed -n 's/^ticket //p' "$request" 2> /dev/null) || continue
-  [ -z "$now" ] || [ "$now" = "$mine" ] || { say 3 "READ ANOTHER REQUEST (ticket $now in window $mine)"; mine=$now; }
-done
+# must never find another preparation's request there. Every 2 ms: root's copy of the next
+# request is its alone until this window is gone, and a slower reader would miss a copy that was
+# opened a few milliseconds too early.
+exec /usr/bin/python3 -I -c '
+import re, sys, time
+def ticket():
+    try:
+        with open("/run/tinnox-web/request", "rb") as copy:
+            found = re.search(rb"^ticket (\d+)$", copy.read(), re.M)
+            return found.group(1) if found else None
+    except OSError:
+        return None
+mine = ticket()
+while True:
+    now = ticket()
+    if now is not None and now != mine:
+        print("<3>web-window stand-in: READ ANOTHER REQUEST", file=sys.stderr, flush=True)
+        mine = now
+    time.sleep(0.002)
+'
 EOF
 chmod 0755 /usr/libexec/tinnox/web-display /usr/libexec/tinnox/web-window
 
@@ -292,7 +306,6 @@ expect_state "ready 7" 20 "the same prepare again"
 check "it is a new start of the unit" test "$(systemctl show -p InvocationID --value tinnox-web.service)" != "$first"
 stop
 expect_state "none 0" 10 "its stop"
-check "no temporary file is left in root's directory" sh -c '! ls /run/tinnox-web | grep -q tmp'
 
 # 8. A helper that fails says so, at the units' LogLevelMax. The state file is made a directory,
 # which no write can replace.
@@ -303,6 +316,7 @@ check "a failing helper's error reaches the journal" sh -c "journalctl -b -o cat
 stop_beating
 wait_for 5 sh -c '! systemctl is-active --quiet tinnox-web.service'
 check "no window is left by a helper that failed" sh -c '! systemctl is-active --quiet tinnox-web.service'
+check "a write that failed left no temporary file" sh -c '! ls /run/tinnox-web | grep -q tmp'
 rmdir /run/tinnox-web/state
 prepare 9
 expect_state "ready 9" 20 "a prepare after the fault is gone"

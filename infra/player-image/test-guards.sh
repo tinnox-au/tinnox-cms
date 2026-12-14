@@ -266,6 +266,8 @@ web: root's directory the web user's|sed -i 's|^d /run/tinnox-web 0755 root root
 web: another tmpfiles file on root's directory|echo 'd /run/tinnox-web 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
 web: another tmpfiles file on it by a glob|echo 'z /run/tinnox-we* 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
 web: another tmpfiles file on it through a link|echo 'd /run/tinnox-web 0777 root root -' > $fs/usr/share/zz-web && ln -s /usr/share/zz-web $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on a file inside it by a glob|echo 'z /run/tinnox-we*/request 0644 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: another tmpfiles file on it, quoted and with no newline|printf 'd "/run//tinnox-web" 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
 web: a tmpfiles file of the same name in /etc|ln -s /dev/null $fs/etc/tmpfiles.d/tinnox-web.conf
 web: a tmpfiles file that opens all of /run|echo 'Z /run 0777 - - -' > $fs/etc/tmpfiles.d/zz-run.conf
 web: a directory made by a command of the unit again|sed -i 's|^ExecStart=.*|ExecStartPre=+/usr/bin/install -d /run/tinnox-web-display\n&|' $fs/usr/lib/systemd/system/tinnox-web-display.service
