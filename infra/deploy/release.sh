@@ -8,7 +8,9 @@
 #   1. pulls the commit's three images, so a missing image fails before anything stops;
 #   2. writes the API's settings file from Parameter Store, and refuses a value that the
 #      settings file could change on the way (see write_api_settings), and takes the switch
-#      for PDF documents from it for the media worker (see export_documents_switch);
+#      for PDF documents from it for the media worker (see export_documents_switch), and
+#      reads the switch for web pages, which the API takes from that same file (see
+#      check_web_pages_switch);
 #   3. stops the API, runs the migrations with the migrator's connection string, which
 #      only that one container is given, and starts everything again;
 #   4. waits until the API's dependencies answer (/readyz).
@@ -141,6 +143,26 @@ export_documents_switch() {
   log "documents are switched $([ "$MEDIA_DOCUMENTS_ENABLED" = true ] && echo on || echo off)"
 }
 
+# Web pages on screens (CMS-18) are switched on per environment by one setting,
+# WEB_PAGES_ENABLED=true under the API's parameters (docs/portal-v2/stage-c-web-pages.md
+# section 4.2); an organisation also needs its own flag, which TINNOX staff set with
+# scripts/org-feature.ts. The API reads the setting from its settings file, so nothing is
+# exported here: this says in the release log which way the switch is, and refuses, before
+# anything stops, a value the API would refuse to start with (anything but "true" or
+# "false"), and the end-to-end stack's suffix, which no deployment may have.
+check_web_pages_switch() {
+  local value
+  if grep -q '^WEB_PAGES_TEST_SUFFIX=' "$API_ENV_FILE"; then
+    fail "parameter $PARAMETERS/api/WEB_PAGES_TEST_SUFFIX is set: it is for the end-to-end stack only"
+  fi
+  value=$(sed -n 's/^WEB_PAGES_ENABLED=//p' "$API_ENV_FILE")
+  case "$value" in
+    true) log 'web pages are switched on for this environment' ;;
+    '' | false) log 'web pages are switched off for this environment' ;;
+    *) fail "parameter $PARAMETERS/api/WEB_PAGES_ENABLED must be true or false" ;;
+  esac
+}
+
 container_of() {
   docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
     --filter "label=com.docker.compose.service=$1"
@@ -218,6 +240,7 @@ log 'pulled the images'
 
 write_api_settings
 export_documents_switch
+check_web_pages_switch
 stop_api
 run_migrations
 

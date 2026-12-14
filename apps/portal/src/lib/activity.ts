@@ -242,6 +242,12 @@ const WORDING: { readonly [K in AuditAction]: Wording } = {
     attempt: 'Clearing an emergency message',
     icon: 'security',
   },
+  // CMS-18: TINNOX's staff tool switches a feature (web pages) on or off for the organisation.
+  'org.feature_set': {
+    done: 'TINNOX switched a feature on or off for the organisation',
+    attempt: 'Feature switch by TINNOX',
+    icon: 'security',
+  },
   'security.csrf_rejected': {
     done: 'Security token check recorded',
     attempt: 'Request without a valid security token',
@@ -280,6 +286,7 @@ const CATEGORY_ICONS: { readonly [category: string]: ActivityIcon } = {
   membership: 'account',
   alert_recipient: 'account',
   emergency: 'security',
+  org: 'security',
   security: 'security',
 };
 
@@ -304,6 +311,7 @@ const CATEGORY_LABELS: { readonly [category: string]: string } = {
   membership: 'People',
   alert_recipient: 'Alert addresses',
   emergency: 'Emergency messages',
+  org: 'Organisation features',
   security: 'Security',
 };
 
@@ -594,6 +602,7 @@ export function describeActivity(event: AuditEventDto): ActivityDescription {
     case 'player_update.assign':
     case 'player_update.pin':
     case 'player_update.unpin':
+    case 'org.feature_set':
     case 'playlist.delete':
     case 'playlist.update':
     case 'schedule.create':

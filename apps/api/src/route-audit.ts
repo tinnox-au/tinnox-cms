@@ -180,6 +180,8 @@ export const OFF_ROUTE_AUDIT: Readonly<Partial<Record<AuditAction, string>>> = O
   'player_update.assign': 'player-update display-assign (scripts/lib/player-update.ts)',
   'player_update.pin': 'player-update display-pin (scripts/lib/player-update.ts)',
   'player_update.unpin': 'player-update display-unpin (scripts/lib/player-update.ts)',
+  'org.feature_set':
+    'org-feature set (scripts/lib/org-feature.ts), in the transaction that sets the flag of the organisation',
   'media.validate':
     "the media pipeline, when the worker's verdict arrives or a job times out (apps/api/src/media/pipeline.ts)",
   'membership.create':

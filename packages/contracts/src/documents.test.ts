@@ -438,7 +438,8 @@ describe('the document playlist item (section 6)', () => {
   });
 
   it('is a playlist item kind, after the media kinds and before apps', () => {
-    expect(PLAYLIST_ITEM_KINDS).toEqual(['image', 'video', 'document', 'app']);
+    // `web` (CMS-18) comes last, after apps.
+    expect(PLAYLIST_ITEM_KINDS).toEqual(['image', 'video', 'document', 'app', 'web']);
   });
 
   it('takes a time per page, a fit and per-page exceptions', () => {

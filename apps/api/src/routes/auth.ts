@@ -61,6 +61,7 @@ import { perMinute, type AppContext } from '../context.ts';
 import { HttpError, parseInput } from '../errors.ts';
 import { routeStatement } from '../route-audit.ts';
 import { randomToken } from '../security.ts';
+import { webPagesSwitchedOn } from '../web-page-rows.ts';
 
 const LOGIN_STATE_TTL_SECONDS = 600;
 
@@ -460,12 +461,15 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       request.log.error('session with an unknown role');
       return { authenticated: false };
     }
-    const name = await readOrg(ctx.db, session.orgId, (tx) =>
-      tx.query<{ display_name: string | null }>(
+    const { name, webPages } = await readOrg(ctx.db, session.orgId, async (tx) => ({
+      name: await tx.query<{ display_name: string | null }>(
         'SELECT display_name FROM membership WHERE id = $1 AND org_id = app_org_id()',
         [session.membershipId],
       ),
-    );
+      // Both switches, read on every request (CMS-18 section 4.2): the environment's, and the
+      // organisation's flag, which TINNOX staff set with no deploy.
+      webPages: await webPagesSwitchedOn(ctx, tx),
+    }));
     return {
       authenticated: true,
       user: {
@@ -480,8 +484,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       csrfToken: session.csrfToken,
       expiresAt: session.expiresAt,
       limits: ctx.config.limits,
-      // shortcut: web pages are off for every organisation until build step 3 of CMS-18 reads WEB_PAGES_ENABLED and the organisation's flag here.
-      features: { webPages: false },
+      features: { webPages },
     };
   });
 

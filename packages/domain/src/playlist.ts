@@ -1,7 +1,15 @@
-import { documentPagePlan, ManifestMediaTypeSchema, type Limits } from '@tinnox/contracts';
-import { isAppDraftItem, isDocumentDraftItem } from './types.ts';
+import {
+  documentPagePlan,
+  MANIFEST_FALLBACK_MEDIA_TYPES,
+  ManifestMediaTypeSchema,
+  type FitMode,
+  type Limits,
+  type ManifestWebFallback,
+} from '@tinnox/contracts';
+import { isAppDraftItem, isDocumentDraftItem, isWebPageRecord } from './types.ts';
 import type {
   AppRecord,
+  WebPageRecord,
   DisplayTarget,
   DraftDocumentItem,
   DraftItem,
@@ -25,6 +33,72 @@ export interface ValidatePlaylistOptions {
    */
   readonly shuffle?: boolean;
   readonly shuffleTurnedOn?: boolean;
+  /**
+   * 'publish' only: whether web pages are switched on for this publication (CMS-18 section 4.2):
+   * the environment's switch and the organisation's flag, both on. Absent or false: every web
+   * item is refused (`web_pages_not_enabled`).
+   */
+  readonly webPagesEnabled?: boolean;
+}
+
+/**
+ * A web page's fallback image (CMS-18 sections 2.1 and 4.1) as manifest version 6 carries it:
+ * null when the page has none; `missing` when the image it names was not found (deleted, or a
+ * page of a document); `not_ready` when it is not a ready JPEG or PNG image with its inspection
+ * data. The image is shown with `fit`, the screen's default, as an image item without a fit of
+ * its own is.
+ */
+export function webFallbackOf(
+  record: WebPageRecord,
+  fit: FitMode,
+):
+  | { readonly ok: true; readonly fallback: ManifestWebFallback | null }
+  | { readonly ok: false; readonly problem: 'missing' | 'not_ready' } {
+  if (record.fallbackMediaId === null) return { ok: true, fallback: null };
+  const media = record.fallback;
+  if (media === null || media.id !== record.fallbackMediaId)
+    return { ok: false, problem: 'missing' };
+  const mediaType = MANIFEST_FALLBACK_MEDIA_TYPES.find((type) => type === media.mimeType);
+  if (
+    media.kind !== 'image' ||
+    media.status !== 'ready' ||
+    mediaType === undefined ||
+    media.bytes === null ||
+    media.bytes <= 0 ||
+    media.sha256 === null ||
+    media.width === null ||
+    media.height === null
+  ) {
+    return { ok: false, problem: 'not_ready' };
+  }
+  return {
+    ok: true,
+    fallback: {
+      assetId: media.id,
+      mediaType,
+      bytes: media.bytes,
+      sha256: media.sha256,
+      fit,
+      width: media.width,
+      height: media.height,
+    },
+  };
+}
+
+/** The issue of a web item whose fallback image cannot be published. Never names the address. */
+function webFallbackIssue(index: number, problem: 'missing' | 'not_ready'): PublishIssue {
+  const n = index + 1;
+  return problem === 'missing'
+    ? {
+        index,
+        code: 'media_missing',
+        message: `Item ${n} is a web page whose fallback image was deleted. Choose another fallback image for the web page, or none.`,
+      }
+    : {
+        index,
+        code: 'media_not_ready',
+        message: `Item ${n} is a web page whose fallback image is not a ready JPEG or PNG image. Choose another fallback image for the web page, or none.`,
+      };
 }
 
 function seconds(ms: number): string {
@@ -204,11 +278,15 @@ export function validatePlaylist(
       return;
     }
     if (isAppDraftItem(item)) {
-      if (!appsById.has(item.appId)) {
+      const app = appsById.get(item.appId);
+      // A web page (CMS-18) is named as an app is, and held to the same time on screen: the
+      // image item's configured limits (design section 9.3, choice 3).
+      const web = app !== undefined && isWebPageRecord(app);
+      if (app === undefined) {
         issues.push({
           index,
           code: 'app_missing',
-          message: `Item ${n} refers to an app that does not exist or was deleted.`,
+          message: `Item ${n} refers to an app or a web page that does not exist or was deleted.`,
         });
       } else if (
         item.durationMs < limits.minImageItemDurationMs ||
@@ -217,8 +295,22 @@ export function validatePlaylist(
         issues.push({
           index,
           code: 'duration_out_of_range',
-          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; apps must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
+          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
         });
+      } else if (web && options.mode === 'publish') {
+        // Both switches (section 4.2); the route's capability and the one-zone rule are judged
+        // on the draft (checkCapabilities, planLayoutPublication).
+        if (options.webPagesEnabled !== true) {
+          issues.push({
+            index,
+            code: 'web_pages_not_enabled',
+            message: `Item ${n} is a web page, and web pages are not switched on for this organisation. Ask TINNOX to turn them on.`,
+          });
+        } else {
+          // The fit does not decide whether the image can be published.
+          const fallback = webFallbackOf(app, 'contain');
+          if (!fallback.ok) issues.push(webFallbackIssue(index, fallback.problem));
+        }
       }
       return;
     }
@@ -300,10 +392,12 @@ export function buildPublicationDraft(
   appsById: ReadonlyMap<string, AppRecord>,
   limits: Limits,
   playback: PlaybackOptions,
+  webPages: { readonly enabled: boolean } = { enabled: false },
 ): DraftResult {
   const issues = validatePlaylist(items, mediaById, appsById, limits, {
     mode: 'publish',
     shuffle: playback.shuffle,
+    webPagesEnabled: webPages.enabled,
   });
   if (issues.length > 0) return { ok: false, issues };
 
@@ -332,7 +426,36 @@ export function buildPublicationDraft(
         late.push({
           index,
           code: 'app_missing',
-          message: `Item ${index + 1} refers to an app that does not exist or was deleted.`,
+          message: `Item ${index + 1} refers to an app that does not exist or cannot be published.`,
+        });
+        return;
+      }
+      if (isWebPageRecord(app)) {
+        // validatePlaylist refused it unless both switches are on and its fallback resolves; the
+        // second checks keep a web item out of a manifest if either ever does not hold.
+        const fallback = webFallbackOf(app, display.defaultFit);
+        if (!webPages.enabled || !fallback.ok) {
+          late.push(
+            fallback.ok
+              ? {
+                  index,
+                  code: 'web_pages_not_enabled',
+                  message: `Item ${index + 1} is a web page, and web pages are not switched on for this organisation.`,
+                }
+              : webFallbackIssue(index, fallback.problem),
+          );
+          return;
+        }
+        resolved.push({
+          kind: 'web',
+          appId: app.id,
+          url: app.url,
+          pageWidthPx: app.pageWidthPx,
+          durationMs: item.durationMs,
+          fallback: fallback.fallback,
+          // A web page stores no window (section 9.6, choice 3).
+          availableFrom: null,
+          availableUntil: null,
         });
         return;
       }

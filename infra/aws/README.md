@@ -522,7 +522,11 @@ an authenticator app at the first sign-in.
    person's e-mail address; the account is created first, in the Cognito console or with
    `aws cognito-idp admin-create-user`. `infra/aws/provision.sh <environment> player-update
    <command …>` runs TINNOX's player-update tool (`scripts/player-update.ts`,
-   `docs/linux-player-update-design.md` section 14.2) the same way, from the same image.
+   `docs/linux-player-update-design.md` section 14.2) the same way, from the same image, and
+   `infra/aws/provision.sh <environment> org-feature set web-pages on|off --org <id> …` the
+   per-organisation feature switch (`scripts/org-feature.ts`, CMS-18,
+   `docs/portal-v2/stage-c-web-pages.md` section 4.2; the checklists are in
+   `docs/security/operations-and-release-checklist.md`).
 5. **Checking the sign-in again.** `infra/aws/verify-identity.sh <environment>`, from
    CloudShell, is the deployed counterpart of `npm run verify:oidc`. It changes nothing
    and signs nobody in: it compares the pool, the app client and the API's settings with

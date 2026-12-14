@@ -69,10 +69,37 @@ export interface DocumentPageRecord {
   readonly height: number | null;
 }
 
-/** The facts about an app that publishing needs. */
-export interface AppRecord {
+/** The facts about a built-in app that publishing needs. */
+export interface BuiltInAppRecord {
   readonly id: string;
   readonly content: AppContent;
+}
+
+/**
+ * A web page among a playlist's apps (CMS-18): an app row of the type `web`, which a playlist
+ * item names as it names an app, with what publishing writes into manifest version 6 (section
+ * 4.1). `url` is the stored canonical address, a secret link (section 2.3): it goes into the
+ * manifest and nowhere else, never into an issue's message.
+ */
+export interface WebPageRecord {
+  readonly id: string;
+  readonly webPage: true;
+  readonly url: string;
+  readonly pageWidthPx: number;
+  /** The fallback image the row names (`app.fallback_media_id`), or null when it has none. */
+  readonly fallbackMediaId: string | null;
+  /**
+   * That image's record, read with the row; null when the row names none or the image was not
+   * found (deleted, or a document's page).
+   */
+  readonly fallback: MediaRecord | null;
+}
+
+/** An app row a playlist item may name: a built-in app or a web page. */
+export type AppRecord = BuiltInAppRecord | WebPageRecord;
+
+export function isWebPageRecord(record: AppRecord): record is WebPageRecord {
+  return 'webPage' in record;
 }
 
 export interface DraftMediaItem {
@@ -151,7 +178,10 @@ export interface ResolvedAppItem {
 /**
  * A resolved web page entry (CMS-18 section 4.1): the app row's canonical address and width, the
  * item's time and window, and its fallback image resolved as a media item is, or null. Written
- * only into manifest version 6. Resolving a playlist's web item into this is build step 6.
+ * only into manifest version 6 (`buildPublicationDraft` resolves it, build step 6). The window
+ * has a media item's meaning (`ManifestWebItemSchema`); a web page row stores none (migration
+ * 0024 gave `app` no window column), so publishing writes null, and the fallback image's own
+ * window is not the page's (design section 9.6, choice 3).
  */
 export interface ResolvedWebItem {
   readonly kind: 'web';

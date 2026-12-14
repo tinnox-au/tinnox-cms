@@ -199,6 +199,11 @@ export interface PlanPublicationInput {
   readonly playback: PlaybackOptions;
   /** The delivery route of the target display (or any object with the same two methods). */
   readonly route: PublicationValidator;
+  /**
+   * Whether web pages are switched on (CMS-18 section 4.2): the environment's switch and the
+   * organisation's flag, both on. Absent or false: a web item is refused.
+   */
+  readonly webPagesEnabled?: boolean;
 }
 
 // The type only: markPlanned stays off the package's entry (planned.ts, DEC-23).
@@ -222,6 +227,7 @@ export function planPublication(input: PlanPublicationInput): PlanPublicationRes
     input.appsById,
     input.limits,
     input.playback,
+    { enabled: input.webPagesEnabled === true },
   );
   if (!built.ok) return built;
   const issues = input.route.validate(built.draft);

@@ -69,9 +69,11 @@ import {
   scheduleEvent,
   signIn,
   startTestApp,
+  switchWebPages,
   versionOf,
   waitForLockWaiters,
   withoutWaitingFor,
+  webPageBody,
   type AnsweredErrorCode,
   type Operator,
   type PairedPlayer,
@@ -702,6 +704,52 @@ const CONSTRAINT_RACES: readonly ConstraintRace[] = [
     refusedBy: null,
   },
   {
+    // A web page's fallback image (CMS-18, 0024). The create's FOR KEY SHARE on the image waits
+    // for the delete, then finds no row: the one answer every fallback that is not a ready image
+    // of the caller's library gets.
+    constraints: ['app_fallback_media_fk'],
+    winner: 'DELETE /api/media/:id',
+    loser: 'POST /api/web-pages with that image as its fallback',
+    arrange: async () => {
+      const image = await readyImage(t, owner);
+      const name = `Raced web page ${randomUUID()}`;
+      return {
+        winner: () => send(owner, 'DELETE', `/api/media/${image.id}`),
+        loser: () =>
+          send(owner, 'POST', '/api/web-pages', webPageBody({ name, fallbackMediaId: image.id })),
+        changes: async () =>
+          1 - (await countOf('media', 'id', image.id)) + (await countOf('app', 'name', name)),
+      };
+    },
+    won: { status: 204, audit: 'media.delete:success' },
+    lost: { error: 'validation_failed', message: 'The web page is not valid.' },
+    refusedBy: null,
+  },
+  {
+    // The delete's FOR UPDATE on the image waits for the create's FOR KEY SHARE, then finds the
+    // web page that falls back to it.
+    constraints: ['app_fallback_media_fk'],
+    winner: 'POST /api/web-pages with the image as its fallback',
+    loser: 'DELETE /api/media/:id',
+    arrange: async () => {
+      const image = await readyImage(t, owner);
+      const name = `Web page before a media delete ${randomUUID()}`;
+      return {
+        winner: () =>
+          send(owner, 'POST', '/api/web-pages', webPageBody({ name, fallbackMediaId: image.id })),
+        loser: () => send(owner, 'DELETE', `/api/media/${image.id}`),
+        changes: () => countOf('app', 'fallback_media_id', image.id),
+      };
+    },
+    won: { status: 201, audit: 'app.create:success' },
+    lost: {
+      error: 'media_in_use',
+      message:
+        'This image is the fallback image of a web page. Choose another fallback image for the web page first.',
+    },
+    refusedBy: null,
+  },
+  {
     // The media side of the publication's key. The publish holds FOR KEY SHARE on the file, so
     // the delete waits, and then the playlist that was published still uses the file. The
     // publish side of this key has no second request that could meet it (a file in a playlist
@@ -834,8 +882,10 @@ const RACED_ELSEWHERE_OR_NOT: { readonly [Name in ConstraintName]?: string } = {
 };
 
 beforeAll(async () => {
-  t = await startTestApp({}, 1000, { wrapPool: faults.wrapPool });
+  // Web pages on (CMS-18), for the two races of a web page's fallback image.
+  t = await startTestApp({ WEB_PAGES_ENABLED: 'true' }, 1000, { wrapPool: faults.wrapPool });
   org = await createOrg('Races', { displayName: 'Rae Racer' });
+  await switchWebPages(org, true);
   owner = await signIn(t, org);
   otherOrg = await createOrg('Races, the bystander', { displayName: 'Bea Bystander' });
   otherOwner = await signIn(t, otherOrg);

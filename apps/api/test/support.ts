@@ -26,6 +26,7 @@ import {
   LAYOUT_UNITS,
   LayoutDtoSchema,
   ScheduleDtoSchema,
+  WebPageDtoSchema,
   type AppContent,
   type ApiError,
   type ApiErrorCode,
@@ -38,6 +39,7 @@ import {
   type Role,
   type ScheduleDto,
   type ScheduleEventInput,
+  type WebPageDto,
 } from '@tinnox/contracts';
 import {
   anyOf,
@@ -971,6 +973,48 @@ export async function createApp(
 /** One app item of `seconds` seconds. */
 export function appItem(appId: string, seconds = 10): PlaylistItemInput {
   return { appId, durationMs: seconds * 1000 };
+}
+
+/**
+ * Arranging only: sets an organisation's web pages flag (CMS-18) as the migrator, which is what
+ * TINNOX's staff tool does (scripts/org-feature.ts; its own tests are
+ * tests/integration/org-feature-tool.test.ts). The environment's switch is the app's
+ * `WEB_PAGES_ENABLED`, given to `startTestApp`.
+ */
+export async function switchWebPages(org: TestOrg, enabled: boolean): Promise<void> {
+  await asMigratorIn(org.orgId, (client) =>
+    client.query('UPDATE organization SET web_pages_enabled = $2 WHERE id = $1', [
+      org.orgId,
+      enabled,
+    ]),
+  );
+}
+
+/** The body of a web page: a public https address, 1920 wide, no fallback image. */
+export function webPageBody(overrides: Readonly<Record<string, unknown>> = {}): {
+  [field: string]: unknown;
+} {
+  return {
+    name: 'Arrivals board',
+    url: 'https://dashboards.customer-site.com/arrivals?key=k1',
+    pageWidthPx: 1920,
+    fallbackMediaId: null,
+    ...overrides,
+  };
+}
+
+/** Creates a web page through the API and returns it. The switches must be on. */
+export async function createWebPage(
+  operator: Operator,
+  overrides: Readonly<Record<string, unknown>> = {},
+): Promise<WebPageDto> {
+  const response = await operator.fetch('/api/web-pages', {
+    method: 'POST',
+    json: webPageBody(overrides),
+  });
+  if (response.status !== 201)
+    throw new Error(`web page create failed: ${response.status} ${await response.text()}`);
+  return WebPageDtoSchema.parse(await response.json());
 }
 
 /** Assigns a playlist to a display (null removes the assignment). Nothing is pushed. */

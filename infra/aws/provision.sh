@@ -8,10 +8,13 @@
 #       --owner 'pat@example.com=Pat Example' --request-ref R-1 --executed-by pat
 #
 #   infra/aws/provision.sh test player-update --help
+#   infra/aws/provision.sh test org-feature --help
 #
 # The first argument is the environment; everything after it goes to the tool unchanged.
 # After `player-update` it goes to TINNOX's player-update tool (scripts/player-update.ts,
-# docs/linux-player-update-design.md section 14.2) instead, which does not use your AWS credentials.
+# docs/linux-player-update-design.md section 14.2) instead, and after `org-feature` to the
+# per-organisation feature switch (scripts/org-feature.ts, docs/portal-v2/stage-c-web-pages.md
+# section 4.2); neither uses your AWS credentials.
 # A username is the person's e-mail address, and their account must exist in the user
 # pool first (Cognito console, or `aws cognito-idp admin-create-user`).
 #
@@ -28,7 +31,7 @@ set -Eeuo pipefail
 umask 077
 
 usage() {
-  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
   exit 64
 }
 
@@ -106,13 +109,16 @@ for _ in $(seq 1 30); do
 done
 [ "$opened" = 1 ] || fail "the port forward did not open: $(tail -n 3 "$work/forward.log" | tr '\n' ' ')"
 
-# Provisioning gets the issuer and your AWS credentials; the player-update tool only the
-# migrator's connection string.
+# Provisioning gets the issuer and your AWS credentials; the player-update and org-feature
+# tools only the migrator's connection string.
 tool=(--env PROVISION_IDP_ISSUER --env AWS_ACCESS_KEY_ID --env AWS_SECRET_ACCESS_KEY
   --env AWS_SESSION_TOKEN "$IMAGE")
 if [ "$1" = player-update ]; then
   shift
   tool=(--entrypoint node "$IMAGE" --disable-warning=ExperimentalWarning scripts/player-update.ts)
+elif [ "$1" = org-feature ]; then
+  shift
+  tool=(--entrypoint node "$IMAGE" --disable-warning=ExperimentalWarning scripts/org-feature.ts)
 fi
 status=0
 (

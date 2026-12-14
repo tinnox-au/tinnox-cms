@@ -359,6 +359,28 @@ Stage C (CMS-13, DEC-35). For the pilot, TINNOX completes the invites customers 
 - **Names.** `provision-member set-name (--membership <id> | --username <username>) --name <name> --request-ref <ref> --executed-by <staff id>`, once for every member who existed before stage C (they show as "Unnamed person" with a short reference until then).
 - **Lost Owner (break-glass).** Only on a written request from the customer, and with two different staff ids: `provision-member restore-owner --request-ref <ref> --executed-by <staff id> --approved-by <another staff id>`, with `--promote <membership id>` (a member who has signed in) or, when nobody active is left, `--successor <username>=<name> --replaces <membership id>`. The command checks that the two ids differ; it cannot prove that two people ran it.
 
+### 7.1 Web pages: switching an organisation on or off
+
+CMS-18 (DEC-49; `docs/portal-v2/stage-c-web-pages.md` sections 4.2, 7 and 9.3). A web page puts a third party's page on a customer's screens, so two switches gate it: `WEB_PAGES_ENABLED` for the environment (an API setting; `infra/deploy/release.sh` says in the release log which way it is), and a flag per organisation, which only TINNOX staff set, on the organisation's written request, with `npm run org-feature -- set web-pages on|off --org <organisation id> --request-ref <ref> --executed-by <staff id>` (`scripts/org-feature.ts`; against a deployed environment, `infra/aws/provision.sh <environment> org-feature set …`). It runs from a controlled host as section 7's tool does, needs only `DATABASE_MIGRATOR_URL`, and writes the flag and its audit row (`org.feature_set`, actor `system`, with the request reference and the staff id) in one transaction. A run that finds the flag already so changes nothing and writes no row. No release is needed: the API reads the flag on each request.
+
+**Before a switch-on**, every line, in this order:
+
+1. The organisation's written request is on file, and its reference is what `--request-ref` will carry.
+2. The organisation has been given the limits (public `https` pages only; a page behind a log-in shows its log-in screen; cookie banners stay on the sign; a page in a layout zone, on a rotated screen or on a screen with a content area must allow being shown inside another page) and the privacy text of RES-131: a screen that shows a web page sends its public address, browser version and timing to that page's host and to whatever the page loads, possibly overseas.
+3. TINNOX's written answer on DEC-13 (decision H of the design note) is on file.
+4. Every device that is to show a web page is a supervised pilot device, on an image with the features `web-window-1` and `web-frame-1`. A device that showed web pages on an older image is flashed again and paired again first.
+5. Every Chrome-tab player that is to show one runs in a Chrome profile of its own, with nothing signed in, on a Chrome no older than the age limit set at the acceptance of RES-128.
+6. Every screen that is to show one is on a player release that reads manifest version 6 (the screen's Overview tab says so when it is not).
+7. `WEB_PAGES_ENABLED=true` is among the environment's API parameters, and the last release's log says "web pages are switched on for this environment". With it off the organisation's flag does nothing.
+8. Run the tool. Then read the organisation's audit log for the `org.feature_set` row (category "Organisation features") with this request's reference, and ask the organisation's Owner to confirm that the Web pages page no longer says that web pages are not switched on (the session reports `features.webPages`).
+
+**Switch-off**, at the organisation's request or TINNOX's own decision (the reference is then the ticket that records why):
+
+1. Run the tool with `off` and check its `org.feature_set` row.
+2. Push to every screen of the organisation that shows a web page: a publication is immutable, so a screen keeps showing the web items it holds until its next push. Until build step 6 lands there is no such publication, and this line has nothing to do.
+3. Look at what is stored: the Web pages page still lists the organisation's web pages (and so does `GET /api/web-pages`), each with its address, and a member with `content.delete` can remove them; playlists keep the web items they hold and can drop them, and no web page can be added to one. A write that was in flight at the switch-off may have committed just after it (the API reads the flag without a lock): if the list or a playlist holds a web page the organisation did not have before, it was that write.
+4. To switch web pages off for every organisation at once, set `WEB_PAGES_ENABLED=false` (or delete the parameter) and release: the flags stay as they are and do nothing.
+
 ## 8. Migrating and starting the services
 
 Before approving a deployment, the deploy reviewer confirms that full CI passed on the newest commit on `main` that changed any file other than `STATUS.md`. The tip of `main` is often a board-only commit with only a secret scan.
