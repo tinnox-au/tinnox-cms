@@ -58,7 +58,11 @@ jobs:
     # The suite took about 18 minutes locally at 206 tests (2026-11-28) and about 20 minutes in
     # CI with set-up at 150 (2026-11-21); D14 asks for a slowest job of at most 30 minutes before
     # step 37. The limit sits above that, so a slow run shows its real time instead of a timeout.
-    timeout-minutes: 40
+    # By 2026-12-15 the job took about 38 minutes on main before the web-page specs (23 and 24)
+    # were added, which exceeds D14's 30-minute target for the slowest job; with them, the
+    # 40-minute limit cancelled the job twice with nothing failed. The limit was raised to 55 on 2026-12-15 by Michael's decision;
+    # the suite's length is a separate question, left open.
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -112,7 +116,7 @@ jobs:
       matrix:
         copy: [1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
