@@ -59,14 +59,16 @@ const FOLDER_OR_TAG_GONE = {
 } as const satisfies ConstraintAnswers;
 
 /**
- * A publish or a playlist edit referenced the media item between the checks of its delete and
- * the DELETE. The two keys that point at a media item and do not cascade.
+ * A publish, a playlist edit or a web page's edit referenced the media item between the checks
+ * of its delete and the DELETE. The three keys that point at a media item and do not cascade:
+ * the last is a web page's fallback image (CMS-18, migration 0024).
  */
 const usedMeanwhile = (): HttpError =>
   new HttpError('media_in_use', 'This file has just been used elsewhere. Try again.');
 const USED_MEANWHILE = {
   playlist_item_media_id_org_id_fkey: usedMeanwhile,
   publication_asset_media_id_org_id_fkey: usedMeanwhile,
+  app_fallback_media_fk: usedMeanwhile,
 } as const satisfies ConstraintAnswers;
 
 /** What a refused upload records: the reason and sizes, never the file or its name. */
@@ -515,9 +517,18 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
          LIMIT $2`,
         [id, ABSOLUTE.maxListItems],
       );
+      // The web pages that fall back to this image (CMS-18): it cannot be deleted while one does.
+      const webPages = await tx.query<{ id: string; name: string }>(
+        `SELECT a.id, a.name FROM app a
+         WHERE a.org_id = app_org_id() AND a.fallback_media_id = $1
+         ORDER BY lower(a.name), a.id
+         LIMIT $2`,
+        [id, ABSOLUTE.maxListItems],
+      );
       return {
         playlists: playlists.rows.map((r) => ({ id: r.id, name: r.name })),
         displays: displays.rows.map((r) => ({ id: r.id, name: r.name })),
+        webPages: webPages.rows.map((r) => ({ id: r.id, name: r.name })),
       };
     });
   });
@@ -678,6 +689,27 @@ export function registerMediaRoutes(app: FastifyInstance, ctx: AppContext): void
             'This file is used in a playlist. Remove it from the playlist first.',
             {
               details: used.rows.map((r) => ({ path: 'playlist', message: r.name.slice(0, 200) })),
+            },
+          );
+        }
+        // A web page falls back to this image (CMS-18): refused by name, as a playlist is. The
+        // key (0024) would refuse a hard delete; this also covers the delete that only marks the
+        // row (a published image), which the key does not see.
+        const fallbackOf = await tx.query<{ name: string }>(
+          `SELECT a.name FROM app a
+           WHERE a.org_id = app_org_id() AND a.fallback_media_id = $1
+           ORDER BY lower(a.name), a.id LIMIT 5`,
+          [id],
+        );
+        if (fallbackOf.rows.length > 0) {
+          throw new HttpError(
+            'media_in_use',
+            'This image is the fallback image of a web page. Choose another fallback image for the web page first.',
+            {
+              details: fallbackOf.rows.map((r) => ({
+                path: 'webPage',
+                message: r.name.slice(0, 200),
+              })),
             },
           );
         }

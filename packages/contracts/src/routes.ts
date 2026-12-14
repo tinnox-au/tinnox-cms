@@ -72,6 +72,18 @@ export const ROUTES = Object.freeze({
   appPattern: '/api/apps/:id',
   app: (id: string) => `/api/apps/${enc(id)}`,
 
+  /**
+   * Web pages (CMS-18): GET (every web page of the organisation, also while its switch is off),
+   * POST (refused 409 while either switch is off).
+   */
+  webPages: '/api/web-pages',
+  /**
+   * GET, PATCH (refused 409 while either switch is off), DELETE (also while the switch is off;
+   * 409 `app_in_use` while a live playlist has it).
+   */
+  webPagePattern: '/api/web-pages/:id',
+  webPage: (id: string) => `/api/web-pages/${enc(id)}`,
+
   playlists: '/api/playlists',
   /**
    * GET, PUT (409 `stale` when the playlist was saved after its `expectedUpdatedAt`: D24), DELETE

@@ -49,6 +49,7 @@ import {
   PlayRecordClockSchema,
   playbackTimeSourceCell,
   ROUTES,
+  WEB_APP_TYPE,
   type PlaybackExportQuery,
   type PlaybackGroupBy,
   type PlaybackItemRef,
@@ -425,15 +426,46 @@ async function nameItems(
     }
   }
   if (appIds.length > 0) {
-    const { rows } = await tx.query<{ id: string; name: string }>(
-      `SELECT a.id, a.name FROM app a WHERE a.org_id = app_org_id() AND a.id = ANY($1::uuid[])`,
+    // A web page (CMS-18) is an app row of the type `web`: named `web` and by its name, never by
+    // its address, which is not read here (design section 6).
+    const { rows } = await tx.query<{ id: string; name: string; type: string }>(
+      `SELECT a.id, a.name, a.type FROM app a WHERE a.org_id = app_org_id() AND a.id = ANY($1::uuid[])`,
       [appIds],
     );
-    const names = new Map(rows.map((row) => [row.id, row.name]));
+    const found = new Map(rows.map((row) => [row.id, row]));
+    const gone = appIds.filter((id) => !found.has(id));
+    // An app row has no soft delete: for a row that is gone, the kind its manifest gave it, as a
+    // media item's that names no row is read above (`app` or `web`).
+    const goneKinds =
+      gone.length === 0
+        ? new Map<string, string | null>()
+        : new Map(
+            (
+              await tx.query<{ app_id: string; kind: string | null }>(
+                // One record per id, and only its publication's manifest read (each `->` on
+                // the column decompresses it, src/player-plays.ts): not every record of the range.
+                `SELECT g.id AS app_id, p.manifest -> 'assets' -> one.item_index ->> 'kind' AS kind
+                 FROM unnest($4::uuid[]) AS g(id)
+                 CROSS JOIN LATERAL (
+                   SELECT r.publication_id, r.item_index FROM play_record r
+                   WHERE r.org_id = app_org_id() AND r.display_id = ANY($1::uuid[])
+                     AND r.ended_at >= (($2::date - 1)::timestamp AT TIME ZONE 'UTC')
+                     AND r.ended_at < (($3::date + 2)::timestamp AT TIME ZONE 'UTC')
+                     AND r.app_id = g.id
+                   ORDER BY r.id
+                   LIMIT 1
+                 ) AS one
+                 JOIN publication p ON p.id = one.publication_id AND p.org_id = app_org_id()`,
+                [screens.map((s) => s.ref.id), query.from, query.to, gone],
+              )
+            ).rows.map((row) => [row.app_id, row.kind]),
+          );
     for (const id of appIds) {
-      const name = names.get(id);
+      const row = found.get(id);
+      const type: PlaybackItemType =
+        (row?.type ?? goneKinds.get(id)) === WEB_APP_TYPE ? 'web' : 'app';
       cache.set(appKey(id), {
-        ref: { type: 'app', id, name: name ?? null, deleted: name === undefined },
+        ref: { type, id, name: row?.name ?? null, deleted: row === undefined },
         tags: '',
       });
     }
@@ -454,7 +486,10 @@ function itemOf(cache: ItemCache, mediaId: string | null, appId: string | null):
   return item;
 }
 
-/** The item's name as the files write it: "Deleted app" or "Unknown item" when it has none. */
+/**
+ * The item's name as the files write it: "Deleted app" or "Unknown item" when it has none (a web
+ * page whose row is gone is an unknown item, as the portal names it).
+ */
 function itemNameCell(item: Item): string {
   if (item.ref.name !== null) return item.ref.name;
   return item.ref.type === 'app' ? PLAYBACK_DELETED_APP_NAME : PLAYBACK_UNKNOWN_ITEM_NAME;

@@ -20,6 +20,7 @@ import type {
   PlaybackOptions,
   PublicationValidator,
   ResolvedWebItem,
+  WebPageRecord,
 } from './types.ts';
 
 export const limits: Limits = DEFAULT_LIMITS;
@@ -125,8 +126,8 @@ export function library(): Map<string, MediaRecord> {
 }
 
 /**
- * A resolved web page item (CMS-18), with its fallback image. The planner does not resolve web
- * items yet (build step 6), so tests put this into a planned draft themselves.
+ * A resolved web page item (CMS-18), with its fallback image, as tests put it into a draft
+ * themselves; `webPage` is the record the planner resolves into one.
  */
 export const webItem: ResolvedWebItem = {
   kind: 'web',
@@ -166,6 +167,48 @@ export const tickerContent = {
     backgroundColour: '#1d1d1f',
   },
 } satisfies AppContent;
+
+/** The stored address of the fixture web pages: a secret link, which no issue may name. */
+export const WEB_URL = 'https://dashboard.example.com/board?share=plain-words-only';
+export const OTHER_WEB_URL = 'https://status.example.org/public/board';
+
+/** The fallback image of the fixture web pages: a ready PNG of the library. */
+export const fallbackRecord: MediaRecord = media(ID.fallback, {
+  mimeType: 'image/png',
+  bytes: 2048,
+  sha256: 'd'.repeat(64),
+  width: 1920,
+  height: 1080,
+});
+
+/**
+ * A web page record as the API loads it (`loadAppRecords`): its address and width, and its
+ * fallback image's id and record (`fallback` null: none named; a record: the image as read).
+ */
+export function webPage(
+  id: string,
+  fallback: MediaRecord | null = fallbackRecord,
+  overrides: Partial<WebPageRecord> = {},
+): WebPageRecord {
+  return {
+    id,
+    webPage: true,
+    url: id === ID.otherWeb ? OTHER_WEB_URL : WEB_URL,
+    pageWidthPx: 1280,
+    fallbackMediaId: fallback?.id ?? null,
+    fallback,
+    ...overrides,
+  };
+}
+
+/** The fixture apps and the two web pages, the second without a fallback image. */
+export function appsWithWeb(): Map<string, AppRecord> {
+  return new Map<string, AppRecord>([
+    ...apps(),
+    [ID.web, webPage(ID.web)],
+    [ID.otherWeb, webPage(ID.otherWeb, null)],
+  ]);
+}
 
 export function apps(): Map<string, AppRecord> {
   const records: AppRecord[] = [
@@ -232,6 +275,8 @@ export interface PlanScheduleOptions {
   readonly mediaById?: ReadonlyMap<string, MediaRecord>;
   readonly appsById?: ReadonlyMap<string, AppRecord>;
   readonly route?: PublicationValidator;
+  /** Both web page switches on (CMS-18 section 4.2); off by default, as publishing defaults. */
+  readonly webPagesEnabled?: boolean;
 }
 
 /**
@@ -258,6 +303,7 @@ function planPlaylistOf(
           limits,
           playback: playlist.playback ?? playback,
           route: target,
+          webPagesEnabled: options.webPagesEnabled === true,
         }),
     };
   };

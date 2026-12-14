@@ -61,6 +61,7 @@ import {
   capturedLogs,
   CLOCK,
   createApp,
+  createWebPage,
   createDisplay,
   createLayout,
   createOrg,
@@ -84,9 +85,11 @@ import {
   signedMediaUrl,
   signIn,
   startTestApp,
+  switchWebPages,
   uploadBytes,
   versionOf,
   waitForLockWaiters,
+  webPageBody,
   type AnsweredErrorCode,
   type Fault,
   type IdentityProvider,
@@ -580,6 +583,32 @@ const TABLE: Readonly<Record<string, Row | NoTransaction>> = {
     return change(
       () => send(owner, 'DELETE', `/api/apps/${app.id}`),
       () => rowOf('app', app.id),
+    );
+  }),
+  // Web pages (CMS-18): app rows of their own type, written by routes of their own.
+  'POST /api/web-pages': operator(async () => {
+    const name = `Outcome web page ${randomUUID()}`;
+    return change(
+      () => send(owner, 'POST', '/api/web-pages', webPageBody({ name })),
+      () => countOf('app', 'name', name),
+    );
+  }),
+  'PATCH /api/web-pages/:id': operator(async () => {
+    const page = await createWebPage(owner, { name: 'Web page A' });
+    return change(
+      () =>
+        send(owner, 'PATCH', `/api/web-pages/${page.id}`, {
+          name: 'Web page A renamed',
+          pageWidthPx: 1280,
+        }),
+      () => rowOf('app', page.id),
+    );
+  }),
+  'DELETE /api/web-pages/:id': operator(async () => {
+    const page = await createWebPage(owner, { name: 'Web page B' });
+    return change(
+      () => send(owner, 'DELETE', `/api/web-pages/${page.id}`),
+      () => rowOf('app', page.id),
     );
   }),
   'POST /api/schedules': operator(async () => {
@@ -1263,12 +1292,14 @@ function faultOf(mode: Mode, at: StatementMatcher, rival: PoolClient | undefined
 }
 
 beforeAll(async () => {
-  t = await startTestApp({}, 1000, {
+  // Web pages on (CMS-18), for the rows of the web page routes.
+  t = await startTestApp({ WEB_PAGES_ENABLED: 'true' }, 1000, {
     wrapPool: faults.wrapPool,
     identityProvider: provider,
     logger: logs.logger,
   });
   org = await createOrg('Commit outcomes', { displayName: 'Olive Owner' });
+  await switchWebPages(org, true);
   owner = await signIn(t, org);
   sql = t.testSql('the rival of a race the commit-outcome table loses on purpose');
   const url = new URL(migratorUrl());
@@ -1799,6 +1830,7 @@ describe('the desired pointer moves only to a publication the request inserted f
   // fault cases above have used them already: these cases run in an organisation of their own.
   beforeAll(async () => {
     org = await createOrg('Desired pointers', { displayName: 'Dee Pointer' });
+    await switchWebPages(org, true);
     owner = await signIn(t, org);
   });
   /** How a route answers success: by its method, but where it says otherwise here. */
@@ -1920,10 +1952,13 @@ describe('the desired pointer moves only to a publication the request inserted f
     (route.includes(` ${PLAYER_PREFIX}/`) && route !== `POST ${PLAYER_PREFIX}/pairing`);
   /**
    * The edits and deletes of what a screen shows (TST-4): each is sent while a published screen
-   * shows that object, so a write that moved or cleared that screen's pointer would show.
+   * shows that object, so a write that moved or cleared that screen's pointer would show. A web
+   * page (CMS-18) is published from build step 6.
    */
   const changesPublishedContent = (route: string): boolean =>
-    /^(PUT|PATCH|DELETE) \/api\/(playlists|media|apps|schedules|layouts)\/:id$/.test(route);
+    /^(PUT|PATCH|DELETE) \/api\/(playlists|media|apps|web-pages|schedules|layouts)\/:id$/.test(
+      route,
+    );
 
   /**
    * A display with a paired player whose content `assign` sets, pushed, its pointer set: a
@@ -2103,6 +2138,44 @@ describe('the desired pointer moves only to a publication the request inserted f
         });
         expect(saved.status).toBe(200);
         return () => send(owner, 'DELETE', `/api/apps/${app.id}`);
+      },
+      'published',
+    ],
+    [
+      'PATCH /api/web-pages/:id',
+      'a web page a published screen shows, edited (TST-4)',
+      async () => {
+        const page = await createWebPage(owner, { name: 'Published web page' });
+        await pushedDisplay('Screen of an edited web page', async (id) => {
+          await assignPlaylist(
+            owner,
+            id,
+            await createPlaylist(owner, 'Web page loop', [appItem(page.id, 60)]),
+          );
+        });
+        return () =>
+          send(owner, 'PATCH', `/api/web-pages/${page.id}`, {
+            name: 'Published web page, renamed',
+            pageWidthPx: 1024,
+          });
+      },
+      'published',
+    ],
+    [
+      'DELETE /api/web-pages/:id',
+      'a web page a published screen shows, deleted once it has left the playlist (TST-4)',
+      async () => {
+        const page = await createWebPage(owner, { name: 'Deleted published web page' });
+        const loop = await createPlaylist(owner, 'Deleted web page loop', [appItem(page.id, 60)]);
+        await pushedDisplay('Screen of a deleted web page', (id) =>
+          assignPlaylist(owner, id, loop),
+        );
+        const saved = await replaceDocument(owner, `/api/playlists/${loop}`, {
+          name: 'Deleted web page loop',
+          items: [imageItem((await readyImage(t, owner)).id)],
+        });
+        expect(saved.status).toBe(200);
+        return () => send(owner, 'DELETE', `/api/web-pages/${page.id}`);
       },
       'published',
     ],

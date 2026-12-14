@@ -482,8 +482,8 @@ describe('draftMatchesManifest: generators (property 8)', () => {
 
 /**
  * `plan` with a web item (CMS-18) put first in its main zone or default playlist, the run's count
- * raised by one, so its manifest is version 6 of the same shape. The planner does not resolve web
- * items yet (build step 6); this is the draft it will give.
+ * raised by one, so its manifest is version 6 of the same shape: the draft the planner gives for
+ * a web item (build step 6; its own rules are in web-pages.test.ts).
  */
 function withWebItem(plan: PlanPublicationResult, fallback: boolean): PlanPublicationResult {
   if (!plan.ok) return plan;

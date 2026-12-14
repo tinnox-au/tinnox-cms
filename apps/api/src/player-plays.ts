@@ -90,8 +90,15 @@ export interface PlayItemRow {
 }
 
 const StoredItemSchema = z.union([
+  // A web page (CMS-18, version 6) is an app row: its record names the row in app_id, as an app's
+  // does. Only the id and the time are read; the address is never read here (section 2.3).
   z.looseObject({
     kind: z.literal('app'),
+    appId: UuidSchema,
+    durationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs),
+  }),
+  z.looseObject({
+    kind: z.literal('web'),
     appId: UuidSchema,
     durationMs: z.number().int().positive().max(ABSOLUTE.maxItemDurationMs),
   }),
@@ -113,8 +120,10 @@ const StoredZonesSchema = z
  *   zones do not cover the index. Publishing validates a manifest before it stores it and a
  *   publication never changes, so this is a fault of the server's data, not of the player.
  *
- * Only a version 5 manifest has zones. A version 4 manifest's playlists are runs of the same
- * list too (`manifestPlaylists`), but they all play in the one main zone, so its zone is 0.
+ * A version 5 manifest has zones, and a version 6 manifest (CMS-18) has them when it has a
+ * layout. A version 4 manifest's playlists are runs of the same list too (`manifestPlaylists`),
+ * as are a version 6 manifest's with a schedule, but they all play in the one main zone, so
+ * their zone is 0.
  */
 export function playItemFacts(
   row: PlayItemRow,
@@ -124,7 +133,10 @@ export function playItemFacts(
   const item = StoredItemSchema.safeParse(row.item);
   if (!item.success) return 'manifest';
   let zone = 0;
-  if (row.schema_version === 5) {
+  const zoned =
+    row.schema_version === 5 ||
+    (row.schema_version === 6 && row.zones !== null && row.zones !== undefined);
+  if (zoned) {
     const zones = StoredZonesSchema.safeParse(row.zones);
     if (!zones.success) return 'manifest';
     let from = 0;
@@ -138,9 +150,10 @@ export function playItemFacts(
     }
     if (zone === -1) return 'manifest';
   }
-  return item.data.kind === 'app'
-    ? { zone, durationMs: item.data.durationMs, mediaId: null, appId: item.data.appId }
-    : { zone, durationMs: item.data.durationMs, mediaId: item.data.assetId, appId: null };
+  const data = item.data;
+  return data.kind === 'app' || data.kind === 'web'
+    ? { zone, durationMs: data.durationMs, mediaId: null, appId: data.appId }
+    : { zone, durationMs: data.durationMs, mediaId: data.assetId, appId: null };
 }
 
 /**
@@ -241,7 +254,7 @@ export const PLAY_BATCH_FACTS_SQL = `SELECT now() AS received_at,
  * The items the records name, each once: the publication is found only when it is this
  * display's, under row-level security, and the item is read from its stored manifest by index.
  * A pair whose publication is not found gives no row; an index past the end gives a null item.
- * `zones` is null for every manifest but version 5.
+ * `zones` is null for every manifest but version 5 and a version 6 manifest with a layout.
  *
  * Each publication's manifest is read and decompressed once, however many of its items are
  * asked for: a stored manifest of 500 items is compressed out of line, and every `->` on the

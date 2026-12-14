@@ -700,16 +700,6 @@
       "removedBy": "Give the player TINNOX's registrable domain (from the API origin it is built for) and read back under the full rules, with the .test lift only in a test build. Done for the supervisor in CMS-18 step 4: it judges prepare under its own rules, without the lift unless TINNOX_SUPERVISOR_WEB_TEST_SUFFIX is set and with TINNOX's domains once the image names them (TINNOX_SUPERVISOR_WEB_OWN_DOMAINS, build step 5; docs/portal-v2/stage-c-web-pages.md:444)."
     },
     {
-      "id": "SH-73",
-      "path": "apps/api/src/routes/auth.ts",
-      "hash": "5635867d931d",
-      "what": "The session answer says web pages are off for every organisation.",
-      "why": "Nothing can switch web pages on before build step 3 adds WEB_PAGES_ENABLED and the organisation's flag, so false is the true answer until then.",
-      "acceptedBy": "unowned: built in CMS-18 step 1 and listed in docs/portal-v2/stage-c-web-pages.md section 9.1; no person has accepted it yet, for Michael at the step 1 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:369",
-      "removedBy": "CMS-18 build step 3: read the environment's switch and the organisation's flag."
-    },
-    {
       "id": "SH-74",
       "path": "packages/contracts/src/manifest.ts",
       "hash": "0641481b9443",
@@ -758,6 +748,16 @@
       "acceptedBy": "unowned: built in CMS-18 step 4 and listed in docs/portal-v2/stage-c-web-pages.md section 9.4; no person has accepted it yet, for Michael at the step 4 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:442",
       "removedBy": "Read the list again at each change of the image's Chromium; or send a Permissions-Policy response header from the supervisor and the production proxy that allows nothing, which a frame cannot widen."
+    },
+    {
+      "id": "SH-80",
+      "path": "apps/api/src/config.ts",
+      "hash": "5071c4982e5e",
+      "what": "TINNOX's own registrable domains, which no web page's address may name, are reckoned from the API's three origins by a rule (the last two labels, or three under a two-letter country code with a common second-level label such as com.au), not from the public suffix list.",
+      "why": "The repository carries no public suffix list. Under a suffix it does not know it gives a wider domain, so more addresses are refused; only an origin whose registrable domain has three labels under an unlisted second-level label (api.id.me) would get too narrow a one, and its own host is refused even then; the deployment's hosts (app.test.tinnox-one.com.au and its like) give the right domain.",
+      "acceptedBy": "unowned: built in CMS-18 step 3 and listed in docs/portal-v2/stage-c-web-pages.md section 9.3; no person has accepted it yet, for Michael at the step 3 review",
+      "source": "docs/portal-v2/stage-c-web-pages.md:460",
+      "removedBy": "Carry the public suffix list (or a setting that names the domains) if TINNOX ever serves from a shared hosting suffix the rule does not know."
     }
   ],
   "exclusions": [
@@ -783,7 +783,7 @@
       "id": "EX-04",
       "file": "eslint.config.js",
       "symbol": "TRANSPORT_FILES",
-      "source": "eslint.config.js:137"
+      "source": "eslint.config.js:140"
     }
   ]
 }

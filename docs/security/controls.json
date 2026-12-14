@@ -372,6 +372,24 @@
       "proof": "test"
     },
     {
+      "id": "B24",
+      "title": "Web pages at the API: the two switches, the address rules on every write, the fallback image, the address in no audit row, log line or error, and the flag written only by the staff tool",
+      "threats": [
+        "T5",
+        "T12"
+      ],
+      "proof": "test"
+    },
+    {
+      "id": "B25",
+      "title": "Web pages at publish: both switches, the route's capability and the one-zone rule before a web item reaches a manifest; its fallback image a file of the publication; its address in the device's manifest only; its plays reported as a web page by name",
+      "threats": [
+        "T5",
+        "T12"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],
@@ -1126,7 +1144,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:598",
+      "source": "eslint.config.js:601",
       "controls": [
         "B4"
       ],
@@ -1290,7 +1308,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1729",
+      "source": "eslint.config.js:1736",
       "controls": [
         "B16"
       ],
@@ -1307,7 +1325,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:2792",
+      "source": "eslint.config.js:2838",
       "controls": [
         "B4"
       ],
@@ -1324,7 +1342,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group B (2026-11-24), left open in adoption plan section 6.3",
       "acceptedOn": "2026-11-24",
-      "source": "eslint.config.js:1263",
+      "source": "eslint.config.js:1266",
       "controls": [
         "B3"
       ],
@@ -1358,7 +1376,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:773",
+      "source": "eslint.config.js:776",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1369,7 +1387,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group F (2026-12-01), left open: no record shows that anyone accepted it",
       "acceptedOn": "2026-12-01",
-      "source": "eslint.config.js:805",
+      "source": "eslint.config.js:808",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1380,7 +1398,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1142",
+      "source": "eslint.config.js:1145",
       "controls": [
         "B4",
         "B16"
@@ -1399,7 +1417,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1150",
+      "source": "eslint.config.js:1153",
       "controls": [
         "B4"
       ],
@@ -1416,7 +1434,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1147",
+      "source": "eslint.config.js:1150",
       "controls": [
         "B4"
       ],
@@ -1433,7 +1451,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1197",
+      "source": "eslint.config.js:1200",
       "controls": [
         "B4"
       ],
@@ -1450,7 +1468,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1080",
+      "source": "eslint.config.js:1083",
       "controls": [
         "B11"
       ],
@@ -1467,7 +1485,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1102",
+      "source": "eslint.config.js:1105",
       "threats": [
         "T4"
       ],
@@ -1481,7 +1499,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:1014",
+      "source": "eslint.config.js:1017",
       "controls": [
         "B4"
       ],
@@ -1498,7 +1516,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "eslint.config.js:336",
+      "source": "eslint.config.js:339",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1509,7 +1527,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group C (2026-11-25), left open in adoption plan section 6.4",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:568",
+      "source": "apps/api/src/auth/permissions.ts:577",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1595,7 +1613,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/auth.ts:511",
+      "source": "apps/api/src/routes/auth.ts:514",
       "controls": [
         "S24",
         "B2.2"
@@ -1688,7 +1706,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 16",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/commit-outcome.integration.test.ts:1711",
+      "source": "apps/api/test/commit-outcome.integration.test.ts:1742",
       "controls": [
         "B2.2"
       ],
@@ -1706,7 +1724,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1329",
+      "source": "apps/api/test/races.integration.test.ts:1379",
       "controls": [
         "B2.2",
         "B16"
@@ -1727,7 +1745,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1514",
+      "source": "apps/api/test/races.integration.test.ts:1564",
       "threats": [
         "T4"
       ],
@@ -1744,7 +1762,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1774",
+      "source": "apps/api/test/races.integration.test.ts:1824",
       "controls": [
         "B14"
       ],
@@ -1764,7 +1782,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5; open: plan section 7 item 17",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/test/races.integration.test.ts:1160",
+      "source": "apps/api/test/races.integration.test.ts:1210",
       "reviewBy": "2027-02-15"
     },
     {
@@ -1775,7 +1793,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), pinned as today's behaviour in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "apps/api/src/routes/media.ts:638",
+      "source": "apps/api/src/routes/media.ts:649",
       "controls": [
         "B7"
       ],
@@ -1789,7 +1807,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:289",
+      "source": "eslint.config.js:292",
       "reviewBy": "2027-02-24"
     },
     {
@@ -1800,7 +1818,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group D (2026-11-29), left open in adoption plan section 6.5",
       "acceptedOn": "2026-11-29",
-      "source": "eslint.config.js:2678",
+      "source": "eslint.config.js:2724",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2076,7 +2094,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1564",
+      "source": "eslint.config.js:1571",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2087,7 +2105,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:167",
+      "source": "eslint.config.js:170",
       "controls": [
         "B9.2"
       ],
@@ -2104,7 +2122,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1530",
+      "source": "eslint.config.js:1537",
       "controls": [
         "B16"
       ],
@@ -2118,7 +2136,7 @@
       "owner": "Michael",
       "acceptedBy": "the review of group E (2026-11-30), adoption plan section 6.6",
       "acceptedOn": "2026-11-30",
-      "source": "eslint.config.js:1457",
+      "source": "eslint.config.js:1464",
       "reviewBy": "2027-02-24"
     },
     {
@@ -2301,7 +2319,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review); open: plan section 7 item 13",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:274",
+      "source": "apps/api/src/auth/permissions.ts:283",
       "controls": [
         "B16"
       ],
@@ -2315,7 +2333,7 @@
       "owner": "Michael",
       "acceptedBy": "adoption plan section 6, \"Not given a step\" (added 2026-11-25, from group C and its review)",
       "acceptedOn": "2026-11-25",
-      "source": "apps/api/src/auth/permissions.ts:274",
+      "source": "apps/api/src/auth/permissions.ts:283",
       "controls": [
         "B16"
       ],

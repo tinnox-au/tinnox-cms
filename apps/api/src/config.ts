@@ -20,7 +20,10 @@
  *   - the redirect URI must be the callback route on the portal or API origin.
  *   - e-mail is off without SMTP_HOST; with it, MAIL_FROM is required, and SMTP_USER and
  *     SMTP_PASSWORD come together.
+ *   - WEB_PAGES_ENABLED is exactly "true" or "false"; WEB_PAGES_TEST_SUFFIX, when set, is a name
+ *     under the reserved .test domain.
  * Extra rules when NODE_ENV=production:
+ *   - WEB_PAGES_TEST_SUFFIX is refused (T16): it lifts an address rule for the end-to-end stack;
  *   - no secret may be a development value (prefix "dev-") or a placeholder (SMTP_PASSWORD too);
  *   - issuer, origins and redirect URIs must be https (PLAYER_DEVICE_ORIGIN excepted);
  *   - the sign-in callback and sign-out URLs must not name a loopback host (TR-02.2);
@@ -34,12 +37,14 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import {
+  assertWebAddressRules,
   isLoopbackAddress,
   LIMIT_ENV_VARS,
   limitsFromEnv,
   ROUTES,
   SESSION_COOKIE,
   type Limits,
+  type WebAddressRules,
 } from '@tinnox/contracts';
 import { startupSettingsProblem } from '@tinnox/db';
 import { z } from 'zod';
@@ -167,6 +172,30 @@ const EnvSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((value) => value === 'true'),
+  /**
+   * Web pages on screens (CMS-18, docs/portal-v2/stage-c-web-pages.md section 4.2): the
+   * environment's switch. "true" lets an organisation whose own flag is on
+   * (organization.web_pages_enabled, set by scripts/org-feature.ts) create and edit web pages and
+   * put them into playlists; "false" (default) refuses that for every organisation, whatever its
+   * flag. Any other value stops the API at start-up.
+   */
+  WEB_PAGES_ENABLED: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  /**
+   * The end-to-end stack only (design section 9): one name under the reserved `.test` domain
+   * whose hosts a web page's address may name, where the address rules refuse every other
+   * reserved name. Production refuses to set it (T16). Lower case, as a host is after parsing.
+   */
+  WEB_PAGES_TEST_SUFFIX: z
+    .string()
+    .max(253)
+    .regex(
+      /^([a-z0-9-]+\.)*test$/,
+      'must be "test" or a lower-case name under the reserved .test domain',
+    )
+    .optional(),
   /**
    * Which X-Forwarded-For hops to believe: "false" (default, no proxy) or a comma-separated
    * list of the reverse proxies' addresses or CIDR ranges. "true" (believe every hop) is
@@ -310,6 +339,17 @@ export interface AppConfig {
   readonly mediaJobsDir: string;
   /** MEDIA_DOCUMENTS_ENABLED: PDF uploads are accepted and their pages stored (CMS-17). */
   readonly mediaDocumentsEnabled: boolean;
+  /** Web pages on screens (CMS-18). */
+  readonly webPages: {
+    /** WEB_PAGES_ENABLED: the environment's switch. The organisation's flag is the other. */
+    readonly enabled: boolean;
+    /**
+     * What an address is judged under when a web page is written (design section 2.2):
+     * TINNOX's own domains from the three origins (`ownDomainsOf`), and the end-to-end stack's
+     * suffix, which is null in production.
+     */
+    readonly addressRules: WebAddressRules;
+  };
   /** Passed to Fastify's trustProxy: false, or a list of trusted proxy addresses and ranges. */
   readonly trustProxy: false | string;
   /** Secure cookies with the `__Host-` prefix whenever the portal origin is https. */
@@ -388,6 +428,55 @@ export function isLoopbackForProduction(url: URL): boolean {
     if (v6 === '::ffff:0:0' || v6 === '::ffff:0:0:0') return true;
   }
   return false;
+}
+
+/**
+ * Second-level labels that registries use as public suffixes under a two-letter country code
+ * (`com.au`, `co.uk`, `net.nz`): under one of these the registrable domain has three labels.
+ */
+const SECOND_LEVEL_SUFFIXES: ReadonlySet<string> = new Set([
+  'ac',
+  'asn',
+  'co',
+  'com',
+  'edu',
+  'gov',
+  'id',
+  'net',
+  'org',
+]);
+
+/**
+ * The registrable domain of a host name, or null for a host that has none here (an IP address,
+ * `localhost`, a name of one label): the last two labels, or the last three under a two-letter
+ * country code with one of SECOND_LEVEL_SUFFIXES (`app.test.tinnox-one.com.au` gives
+ * `tinnox-one.com.au`).
+ */
+// shortcut: TINNOX's registrable domain is reckoned by this rule, not from the public suffix list, which the repository does not carry: an origin under a suffix the rule does not know (a hosting provider's shared domain, say) gives a wider domain, so more addresses are refused, never fewer than the origin's own host.
+export function registrableDomainOf(hostname: string): string | null {
+  const host = hostname.toLowerCase();
+  if (isIP(host) !== 0 || host.startsWith('[') || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host)) {
+    return null;
+  }
+  const labels = host.split('.');
+  const tld = labels.at(-1) ?? '';
+  const second = labels.at(-2) ?? '';
+  const take = tld.length === 2 && SECOND_LEVEL_SUFFIXES.has(second) && labels.length >= 3 ? 3 : 2;
+  return labels.slice(-take).join('.');
+}
+
+/**
+ * TINNOX's own registrable domains, which no web page's address may name (design section 2.2):
+ * those of the API's, the portal's and the player's origins, each once. A loopback or address
+ * origin (development) gives none: the address rules refuse those hosts by themselves.
+ */
+export function ownDomainsOf(origins: readonly string[]): readonly string[] {
+  const domains = new Set<string>();
+  for (const origin of origins) {
+    const domain = registrableDomainOf(new URL(origin).hostname);
+    if (domain !== null) domains.add(domain);
+  }
+  return Object.freeze([...domains].sort());
 }
 
 function looksLikeDevSecret(value: string): boolean {
@@ -592,6 +681,25 @@ export function loadConfig(
     problems.push('SMTP_USER and SMTP_PASSWORD must be set together');
   }
 
+  // T16: the suffix lifts the reserved-name rule for the end-to-end stack's fixture host, so a
+  // production API must not have it, whatever WEB_PAGES_ENABLED says.
+  if (production && e.WEB_PAGES_TEST_SUFFIX !== undefined) {
+    problems.push(
+      'WEB_PAGES_TEST_SUFFIX must not be set in production: it allows web page addresses under the reserved .test domain, for the end-to-end stack only',
+    );
+  }
+  const webAddressRules: WebAddressRules = Object.freeze({
+    ownDomains: ownDomainsOf([e.API_PUBLIC_ORIGIN, e.PORTAL_ORIGIN, e.PLAYER_ORIGIN]),
+    extraAllowedSuffix: e.WEB_PAGES_TEST_SUFFIX ?? null,
+  });
+  try {
+    assertWebAddressRules(webAddressRules);
+  } catch (error) {
+    problems.push(
+      `the web page address rules are not valid: ${error instanceof Error ? error.message : 'unknown'}`,
+    );
+  }
+
   if (production) {
     const secrets: [string, string][] = [
       ['SESSION_SECRET', e.SESSION_SECRET],
@@ -674,6 +782,7 @@ export function loadConfig(
     mediaRoot: absoluteFromRepo(e.MEDIA_ROOT),
     mediaJobsDir: absoluteFromRepo(e.MEDIA_JOBS_DIR),
     mediaDocumentsEnabled: e.MEDIA_DOCUMENTS_ENABLED,
+    webPages: Object.freeze({ enabled: e.WEB_PAGES_ENABLED, addressRules: webAddressRules }),
     trustProxy: 'value' in trustProxy ? trustProxy.value : false,
     secureCookies,
     sessionCookieName: secureCookies ? SESSION_COOKIE.secure : SESSION_COOKIE.development,

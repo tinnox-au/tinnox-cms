@@ -10,7 +10,7 @@ import {
 } from './ids.ts';
 import { ABSOLUTE } from './limits.ts';
 import { ManifestAssetKindSchema, ManifestMediaTypeSchema } from './manifest.ts';
-import { DisplayRefSchema, PlaylistRefSchema } from './refs.ts';
+import { DisplayRefSchema, PlaylistRefSchema, WebPageRefSchema } from './refs.ts';
 import { TagChangesSchema, TagIdsInputSchema, TagIdsSchema } from './tag.ts';
 import { clearableLabelSchema, DescriptionInputSchema, DescriptionSchema } from './text.ts';
 
@@ -257,11 +257,15 @@ export type MediaPatch = z.infer<typeof MediaPatchSchema>;
  * - `playlists`: the playlists that contain it, each once, ordered by name.
  *   Deleted playlists are left out.
  * - `displays`: the displays whose current publication contains it, ordered by name.
+ * - `webPages`: the web pages that fall back to it (CMS-18), ordered by name. The image cannot
+ *   be deleted while one does. The API always sends it; it is optional in the schema so that a
+ *   client built before CMS-18 step 3 still reads the answer.
  */
 export const MediaUsageResponseSchema = z
   .object({
     playlists: z.array(PlaylistRefSchema).max(ABSOLUTE.maxListItems),
     displays: z.array(DisplayRefSchema).max(ABSOLUTE.maxListItems),
+    webPages: z.array(WebPageRefSchema).max(ABSOLUTE.maxListItems).optional(),
   })
   .strict();
 export type MediaUsageResponse = z.infer<typeof MediaUsageResponseSchema>;
