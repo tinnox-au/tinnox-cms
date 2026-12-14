@@ -161,7 +161,7 @@ mmdebstrap:
         $BDEBSTRAP_HOOKS/enable-units "$1" tinnox-web-request.path
       else
         rm -f "$1"/usr/lib/systemd/system/tinnox-web.service "$1"/usr/lib/systemd/system/tinnox-web-*.service \
-          "$1/usr/lib/systemd/system/tinnox-web-request.path" \
+          "$1/usr/lib/systemd/system/tinnox-web-request.path" "$1/usr/lib/tmpfiles.d/tinnox-web.conf" \
           "$1/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf" \
           "$1/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf" \
           "$1/usr/libexec/tinnox/web-window" "$1/usr/libexec/tinnox/web-output-width" \

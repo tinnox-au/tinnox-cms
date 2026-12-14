@@ -434,7 +434,7 @@ for f in /usr/lib/systemd/system/tinnox-firewall-sets.service /etc/systemd/syste
          /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf \
          /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf \
          /usr/libexec/tinnox/web-window /usr/libexec/tinnox/web-output-width /usr/libexec/tinnox/web-root /usr/libexec/tinnox/web-display \
-         /usr/share/tinnox/web/policy/tinnox-web.json /var/lib/tinnox-web \
+         /usr/share/tinnox/web/policy/tinnox-web.json /var/lib/tinnox-web /usr/lib/tmpfiles.d/tinnox-web.conf \
          /etc/systemd/system/multi-user.target.wants/tinnox-web.service; do
   if debugfs -R "stat $f" "$root" 2>/dev/null | grep -q "^Inode:"; then echo "present  $f"; else echo "absent   $f"; fi
 done
@@ -444,9 +444,10 @@ debugfs -R "cat /usr/lib/systemd/system/tinnox-web.service" "$root" 2>/dev/null 
   sed "s|^|tinnox-web.service: |"
 for f in tinnox-web-request.service tinnox-web-lease.service tinnox-web-display.service tinnox-web-show.service tinnox-web-player.service; do
   debugfs -R "cat /usr/lib/systemd/system/$f" "$root" 2>/dev/null |
-    grep -E "^(User|BindsTo|StopWhenUnneeded|StartLimitIntervalSec|ExecStart[A-Za-z]*)=" | sed "s|^|$f: |"
+    grep -E "^(User|BindsTo|StopWhenUnneeded|StartLimitIntervalSec|Exec[A-Za-z]*)=" | sed "s|^|$f: |"
 done
 debugfs -R "cat /usr/lib/systemd/system/tinnox-web-request.path" "$root" 2>/dev/null | grep -E "^(PathExists|Unit)=" | sed "s|^|tinnox-web-request.path: |"
+debugfs -R "cat /usr/lib/tmpfiles.d/tinnox-web.conf" "$root" 2>/dev/null | grep -E "^[^#]" | sed "s|^|tmpfiles.d/tinnox-web.conf: |"
 debugfs -R "cat /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf" "$root" 2>/dev/null |
   grep -E "^[A-Za-z]+=" | sed "s|^|tinnox-supervisor.service.d/50-tinnox-web.conf: |"
 debugfs -R "cat /usr/share/tinnox/web/policy/tinnox-web.json" "$root" 2>/dev/null | python3 "$here/inspect-policy.py" |
