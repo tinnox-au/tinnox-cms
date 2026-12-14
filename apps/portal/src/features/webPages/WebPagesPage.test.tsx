@@ -7,7 +7,12 @@ import { expectAccessible, usePortalDocument } from '../../a11y.test-support.ts'
 import { ApiRequestError } from '../../api/client.ts';
 import type { ChangedFields } from '../../lib/patchOf.ts';
 import { ID, media, webPage } from '../../lib/mediaLibrary.test-support.ts';
-import { WEB_PAGE_LIMITS, WEB_PAGES_OFF, type WebPageFields } from '../../lib/webPages.ts';
+import {
+  WEB_PAGE_LIMITS,
+  WEB_PAGES_OFF,
+  WEB_PAGES_OFF_NOW,
+  type WebPageFields,
+} from '../../lib/webPages.ts';
 import { AuthenticatedProvider } from '../../session/AuthenticatedSession.tsx';
 import { sessionFor } from '../../session/session.test-support.tsx';
 import { ToastProvider } from '../../ui/index.ts';
@@ -224,6 +229,74 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
     await expect
       .element(dialog.getByTestId('web-page-url'))
       .toHaveAccessibleDescription('TINNOX’s own addresses cannot be shown on a screen.');
+  });
+
+  // `POST` and `PATCH /api/web-pages` answer 409 `conflict` once the switch is off (9.3): the
+  // page read it as on, so it went off while the dialog was open.
+  const SWITCHED_OFF = new ApiRequestError({
+    status: 409,
+    fromApi: true,
+    code: 'conflict',
+    message: WEB_PAGES_OFF,
+  });
+
+  it('says plainly when the switch went off while adding, and keeps what was typed', async () => {
+    createWebPage.mockRejectedValue(SWITCHED_OFF);
+    const screen = await renderPage('editor', true);
+    await screen.getByTestId('web-pages-add').click();
+    const dialog = screen.getByTestId('web-pages-add-dialog');
+    await dialog.getByTestId('web-page-name').fill('Roster');
+    await dialog.getByTestId('web-page-url').fill('https://roster.example.org/');
+    await dialog.getByTestId('web-pages-add-submit').click();
+    const notice = dialog.getByRole('alert').filter({ hasText: 'The web page was not added' });
+    await expect.element(notice).toBeVisible();
+    await expect
+      .element(notice.getByTestId('web-pages-off-now'))
+      .toHaveTextContent(WEB_PAGES_OFF_NOW);
+    // A plain sentence: no error code, no field marked, nothing in the error summary.
+    expect(notice.getByText('conflict', { exact: true }).query()).toBeNull();
+    expect(dialog.getByTestId('web-page-error-summary').query()).toBeNull();
+    await expect.element(dialog.getByTestId('web-page-name')).toHaveValue('Roster');
+    await expect
+      .element(dialog.getByTestId('web-page-url'))
+      .not.toHaveAttribute('aria-invalid', 'true');
+    // The dialog is still a dialog that can be closed.
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog).not.toBeVisible();
+  });
+
+  it('says plainly when the switch went off while editing', async () => {
+    patchWebPage.mockRejectedValue(SWITCHED_OFF);
+    const screen = await renderPage('editor', true);
+    await screen.getByRole('button', { name: 'Actions for Sales board' }).click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const dialog = screen.getByTestId('web-pages-edit-dialog');
+    await dialog.getByTestId('web-page-width').fill('1280');
+    await dialog.getByTestId('web-pages-edit-submit').click();
+    const notice = dialog.getByRole('alert').filter({ hasText: 'The web page was not saved' });
+    await expect
+      .element(notice.getByTestId('web-pages-off-now'))
+      .toHaveTextContent(WEB_PAGES_OFF_NOW);
+    await expect.element(dialog.getByTestId('web-page-width')).toHaveValue('1280');
+  });
+
+  it('keeps an open dialog when a refreshed session says the switch went off', async () => {
+    const screen = await renderPage('editor', true);
+    await screen.getByTestId('web-pages-add').click();
+    await screen.getByTestId('web-pages-add-dialog').getByTestId('web-page-name').fill('Roster');
+    await screen.rerender(
+      <AuthenticatedProvider session={sessionFor('editor', { features: { webPages: false } })}>
+        <ToastProvider>
+          <MemoryRouter initialEntries={['/media/web-pages']}>
+            <WebPagesPage />
+          </MemoryRouter>
+        </ToastProvider>
+      </AuthenticatedProvider>,
+    );
+    await expect.element(screen.getByTestId('web-pages-off')).toHaveTextContent(WEB_PAGES_OFF);
+    await expect
+      .element(screen.getByTestId('web-pages-add-dialog').getByTestId('web-page-name'))
+      .toHaveValue('Roster');
   });
 
   it('edits a page and sends only what changed', async () => {

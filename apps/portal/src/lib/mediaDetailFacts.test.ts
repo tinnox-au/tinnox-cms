@@ -122,6 +122,26 @@ describe('media usage wording', () => {
     );
   });
 
+  it('names the web pages that fall back to an image (CMS-18)', () => {
+    const fallbackOf = (n: number, playlists = 0): MediaUsageResponse => ({
+      ...usage(playlists, 0),
+      webPages: Array.from({ length: n }, (_, i) => ({ id: ID(200 + i), name: `Board ${i}` })),
+    });
+    expect(usageSummary(fallbackOf(1))).toBe('Fallback image of 1 web page');
+    expect(usageSummary({ ...fallbackOf(2, 1), displays: usage(0, 1).displays })).toBe(
+      'In 1 playlist · Fallback image of 2 web pages · Pushed to 1 screen',
+    );
+    expect(usageSummary(fallbackOf(0))).toBe('Not used yet');
+    expect(deleteConsequence(fallbackOf(1))).toBe(
+      'It is the fallback image of 1 web page, so the server will refuse the deletion until that web page has another fallback image.',
+    );
+    expect(deleteConsequence(fallbackOf(2))).toMatch(/until those web pages have another/);
+    expect(deleteConsequence(fallbackOf(1, 2))).toBe(
+      'It is in 2 playlists, so the server will refuse the deletion until it is removed from those playlists. It is also the fallback image of 1 web page, which needs another fallback image first.',
+    );
+    expect(deleteConsequence(fallbackOf(0))).toBe('No playlist uses it.');
+  });
+
   it('uses the operator-facing words only', () => {
     const texts = [
       usageSummary(usage(2, 2)),

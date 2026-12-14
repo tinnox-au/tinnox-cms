@@ -239,7 +239,9 @@ export function WebPagesPage() {
 
   const dialogs = (
     <>
-      {on && (
+      {/* Offered only while the switch is on; one already open stays if a refreshed session says
+          it went off, so its draft and the server's refusal stay readable until it is closed. */}
+      {(on || adding || editTarget !== null) && (
         <>
           <AddWebPageDialog
             open={adding}
@@ -294,6 +296,7 @@ export function WebPagesPage() {
         <EmptyState icon={Globe} title="Web pages are not switched on">
           <span data-testid="web-pages-off">{WEB_PAGES_OFF}</span>
         </EmptyState>
+        {dialogs}
       </Page>
     );
   }

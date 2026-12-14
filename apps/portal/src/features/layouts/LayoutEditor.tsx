@@ -3,7 +3,7 @@ import { useCallback, useId, useMemo, useRef, useState, type SyntheticEvent } fr
 import { useNavigate } from 'react-router-dom';
 import { isApiRequestError } from '../../api/client.ts';
 import { api } from '../../api/index.ts';
-import type { PortalPlaylistSummary } from '../../api/webPageContract.ts';
+import type { PortalPlaylistSummary } from '../../api/playlistSummary.ts';
 import { useDraftSave, type Submitted } from '../../hooks/useDraftSave.ts';
 import { laterOf, useReread } from '../../hooks/useReread.ts';
 import { formatTimestamp } from '../../lib/format.ts';

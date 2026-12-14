@@ -12,7 +12,14 @@ import {
   videoLengthFact,
 } from '../../../lib/mediaDetailFacts.ts';
 import { formatDimensions, mediaSizeLabel } from '../../../lib/mediaName.ts';
-import { Copy, ListPlus, ListVideo, Monitor, type IconComponent } from '../../../ui/icons.ts';
+import {
+  Copy,
+  Globe,
+  ListPlus,
+  ListVideo,
+  Monitor,
+  type IconComponent,
+} from '../../../ui/icons.ts';
 import {
   Button,
   Card,
@@ -227,7 +234,9 @@ function UsageBody({
     );
   }
   const usage = state.data;
-  const unused = usage.playlists.length === 0 && usage.displays.length === 0;
+  const webPages = usage.webPages ?? [];
+  const unused =
+    usage.playlists.length === 0 && usage.displays.length === 0 && webPages.length === 0;
   return (
     <div className="tx-media-detail-usage">
       {state.refreshError !== null && (
@@ -249,6 +258,17 @@ function UsageBody({
         to={(id) => `/playlists/${id}`}
         noun="playlist"
         testId="media-detail-usage-playlists"
+      />
+      {/* CMS-18: a web page shows this image when its page cannot be shown. Web pages have no
+          page of their own: each link opens the Web pages list. */}
+      <UsageGroup
+        label="Web pages"
+        note="They show this image when their page cannot be shown."
+        icon={Globe}
+        items={webPages}
+        to={() => '/media/web-pages'}
+        noun="web page"
+        testId="media-detail-usage-web-pages"
       />
       <UsageGroup
         label="Screens"

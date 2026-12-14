@@ -5,12 +5,14 @@ import {
   type MediaDto,
 } from '@tinnox/contracts';
 import { useRef, useState, type Ref } from 'react';
+import { isApiRequestError } from '../../api/client.ts';
 import type { LoadState } from '../../hooks/useLoad.ts';
 import { mediaDisplayName } from '../../lib/mediaName.ts';
 import {
   addressProblem,
   WEB_PAGE_FIELD_LABELS,
   WEB_PAGE_LIMITS,
+  WEB_PAGES_OFF_NOW,
   webPageErrorFields,
   type WebPageDraft,
   type WebPageErrorField,
@@ -257,4 +259,21 @@ export function WebPageFields({
       </Field>
     </div>
   );
+}
+
+/**
+ * The add and edit dialogs' own form of one refusal: 409 `conflict`, which `POST` and `PATCH
+ * /api/web-pages` answer while the organisation's switch is off (CMS-18 9.3). The page read the
+ * switch as on, so it went off meanwhile: a plain sentence, as the members' dialogs show their
+ * 409s, and the typed fields stay. Null for any other refusal, which the standard notice shows.
+ */
+export function webPagesOffRefusal(title: string) {
+  return function render(error: unknown) {
+    if (!isApiRequestError(error) || error.code !== 'conflict') return null;
+    return (
+      <Banner tone="danger" live="assertive" title={title}>
+        <p data-testid="web-pages-off-now">{WEB_PAGES_OFF_NOW}</p>
+      </Banner>
+    );
+  };
 }

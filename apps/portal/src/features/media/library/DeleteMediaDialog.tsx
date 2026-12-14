@@ -43,10 +43,13 @@ interface Progress {
   readonly total: number;
 }
 
-/** The playlists a `media_in_use` refusal names in its details. */
-function playlistsNamed(error: unknown): string[] {
+/**
+ * What a `media_in_use` refusal names in its details at `path`: the playlists that hold the file
+ * (`playlist`), or the web pages that fall back to the image (`webPage`, CMS-18).
+ */
+function namedAt(error: unknown, path: 'playlist' | 'webPage'): string[] {
   if (!isApiRequestError(error) || error.code !== 'media_in_use') return [];
-  return error.details.filter((detail) => detail.path === 'playlist').map((d) => d.message);
+  return error.details.filter((detail) => detail.path === path).map((d) => d.message);
 }
 
 function failureMessage(error: unknown): { message: string; code: string | null } {
@@ -224,7 +227,8 @@ export function DeleteMediaDialog({
                 const message = isWriteUnconfirmed(error)
                   ? 'could not be confirmed; the server may or may not have deleted it. The list is read again.'
                   : described.message;
-                const playlists = playlistsNamed(error);
+                const playlists = namedAt(error, 'playlist');
+                const webPages = namedAt(error, 'webPage');
                 return (
                   <li key={item.id}>
                     <span className="tx-strong tx-break">{mediaDisplayName(item)}</span>:{' '}
@@ -233,6 +237,11 @@ export function DeleteMediaDialog({
                     {playlists.length > 0 && (
                       <span className="tx-media-library__hint tx-break">
                         Used in {playlists.join(', ')}
+                      </span>
+                    )}
+                    {webPages.length > 0 && (
+                      <span className="tx-media-library__hint tx-break">
+                        Fallback image of {webPages.join(', ')}
                       </span>
                     )}
                   </li>

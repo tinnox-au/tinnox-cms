@@ -158,23 +158,37 @@ export function mediaFailureText(
 export function usageSummary(usage: MediaUsageResponse): string {
   const playlists = usage.playlists.length;
   const screens = usage.displays.length;
-  if (playlists === 0 && screens === 0) return 'Not used yet';
+  const webPages = usage.webPages?.length ?? 0;
+  if (playlists === 0 && screens === 0 && webPages === 0) return 'Not used yet';
   const parts: string[] = [];
   if (playlists > 0) parts.push(`In ${countLabel(playlists, 'playlist')}`);
+  if (webPages > 0) parts.push(`Fallback image of ${countLabel(webPages, 'web page')}`);
   if (screens > 0) parts.push(`Pushed to ${countLabel(screens, 'screen')}`);
   return parts.join(' · ');
 }
 
 /**
  * What the delete confirmation says about use, before the server decides. The server refuses
- * while a playlist holds the file (`media_in_use`); screens keep what they were last given.
+ * while a playlist holds the file, or while a web page falls back to the image (`media_in_use`,
+ * CMS-18); screens keep what they were last given.
  */
 export function deleteConsequence(usage: MediaUsageResponse | null): string {
   if (usage === null) {
     return 'If a playlist still uses the file, the server refuses the deletion.';
   }
-  if (usage.playlists.length > 0) {
-    return `It is in ${countLabel(usage.playlists.length, 'playlist')}, so the server will refuse the deletion until it is removed from ${usage.playlists.length === 1 ? 'that playlist' : 'those playlists'}.`;
-  }
-  return 'No playlist uses it.';
+  const playlists = usage.playlists.length;
+  const webPages = usage.webPages?.length ?? 0;
+  const inPlaylists =
+    playlists === 0
+      ? null
+      : `It is in ${countLabel(playlists, 'playlist')}, so the server will refuse the deletion until it is removed from ${playlists === 1 ? 'that playlist' : 'those playlists'}.`;
+  const theWebPages = webPages === 1 ? 'that web page has' : 'those web pages have';
+  const fallback =
+    webPages === 0
+      ? null
+      : inPlaylists === null
+        ? `It is the fallback image of ${countLabel(webPages, 'web page')}, so the server will refuse the deletion until ${theWebPages} another fallback image.`
+        : `It is also the fallback image of ${countLabel(webPages, 'web page')}, which ${webPages === 1 ? 'needs' : 'need'} another fallback image first.`;
+  if (inPlaylists === null && fallback === null) return 'No playlist uses it.';
+  return [inPlaylists, fallback].filter((part) => part !== null).join(' ');
 }

@@ -1,5 +1,4 @@
-import type { DisplayDto } from '@tinnox/contracts';
-import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
+import type { DisplayDto, PlaylistDto } from '@tinnox/contracts';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type DraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -71,7 +70,7 @@ const nothingUnsaved = () => false;
  * inside the page, so it cannot keep a save of its own. A run is one save, a PATCH per chosen
  * screen one after another; a screen that failed is part of the answer, not a rejection.
  */
-export function usePushCardAssign(playlist: PortalPlaylistDto): AssignForm {
+export function usePushCardAssign(playlist: PlaylistDto): AssignForm {
   const push = usePush();
   const toast = useToast();
   const assign = useDraftSave({
@@ -127,7 +126,7 @@ export function usePushCardAssign(playlist: PortalPlaylistDto): AssignForm {
 
 export interface PushCardProps {
   /** The playlist as last saved: assigning and pushing act on it, not on the draft. */
-  readonly playlist: PortalPlaylistDto;
+  readonly playlist: PlaylistDto;
   readonly dirty: boolean;
   /** "Assign to screens" and its save, kept by the page (`usePushCardAssign`). */
   readonly assign: AssignForm;

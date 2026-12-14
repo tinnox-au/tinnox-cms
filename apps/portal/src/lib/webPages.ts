@@ -12,11 +12,13 @@ import {
   webPageCreateSchema,
   webPagePatchSchema,
   type ApiErrorDetail,
+  type DisplayDto,
   type MediaDto,
+  type PlaylistDto,
   type WebPageCreate,
   type WebPageDto,
 } from '@tinnox/contracts';
-import type { PortalPlaylistSummary } from '../api/webPageContract.ts';
+import type { PortalPlaylistSummary } from '../api/playlistSummary.ts';
 import { countLabel, matchesSearch, type SortAccessors, type SortState } from './listView.ts';
 import { mediaDisplayName } from './mediaName.ts';
 import { patchOf, type ChangedFields } from './patchOf.ts';
@@ -25,6 +27,13 @@ import { descriptionProblem, nameProblem } from './playlistEditor.ts';
 /** What the page says, in place of everything else, while the organisation's switch is off. */
 export const WEB_PAGES_OFF =
   'Web pages are not switched on for this organisation. Ask TINNOX to turn them on.';
+
+/**
+ * Said in the add and edit dialogs when the server refuses the save with 409 `conflict`: the
+ * organisation's switch went off after this page read the session (CMS-18 section 4.2).
+ */
+export const WEB_PAGES_OFF_NOW =
+  'Web pages are not switched on for this organisation any more, so nothing was saved. Ask TINNOX to turn them on.';
 
 /** The page's lead sentence. */
 export const WEB_PAGES_INTRO =
@@ -65,6 +74,44 @@ export function webPageZoneCount(
     playlists.filter((playlist) => playlist.holdsWebPage === true).map((p) => p.id),
   );
   return zones.filter((zone) => holding.has(zone.playlistId)).length;
+}
+
+/**
+ * Said on a screen's page when the screen is rotated or has a content area and its content holds
+ * a web page (section 3): such a screen shows every web page in frame mode, inside the player's
+ * page, which some sites refuse. Null for a screen that shows a full-screen web page in a window
+ * of its own (rotation 0, no content area).
+ */
+export function webPageOnScreenNote(
+  display: Pick<DisplayDto, 'rotation' | 'contentRect'>,
+): string | null {
+  const rotated = display.rotation !== 0;
+  const area = display.contentRect !== null;
+  if (!rotated && !area) return null;
+  const why =
+    rotated && area
+      ? 'is rotated and has a content area'
+      : rotated
+        ? 'is rotated'
+        : 'has a content area';
+  return `This screen ${why}, so a web page in its content is shown inside the player’s page. Sites that refuse to be shown inside another page do not work there.`;
+}
+
+/**
+ * Whether a schedule's or a layout's playlists hold a web page, by the summaries' `holdsWebPage`:
+ * every playlist id the schedule (its default and its events') or the layout (its zones') names.
+ */
+export function anyHoldsWebPage(
+  playlistIds: readonly string[],
+  playlists: readonly PortalPlaylistSummary[],
+): boolean {
+  const named = new Set(playlistIds);
+  return playlists.some((playlist) => playlist.holdsWebPage === true && named.has(playlist.id));
+}
+
+/** Whether a playlist read in full holds a web page. */
+export function playlistHoldsWebPage(playlist: Pick<PlaylistDto, 'items'>): boolean {
+  return playlist.items.some((item) => 'webPage' in item);
 }
 
 /** The host of a stored address ("example.com"), or the address itself if it cannot be read. */
