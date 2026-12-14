@@ -19,7 +19,10 @@
 // a digest computed by hand passes; failedOn is the claim of whoever committed it, reviewed in
 // the diff. A recorded proof does not age (known item g of the group F review): the product
 // code around the find text may change without a new run, as long as the find text still
-// occurs once. A mutation edits the code that holds the safeguard (product code, or a check
+// occurs once. A new entry is committed with no failedOn and no digest, never with a date written
+// by hand: check:controls fails it until `npm run mutations -- --record <id>` has run it, and
+// only that command reads such an entry (readMutations with firstRun), to write the date and
+// digest if the proof holds and to leave it as it was if not. A mutation edits the code that holds the safeguard (product code, or a check
 // that enforces it, such as scripts/lib/audit-row-scan.ts, which the integration set-up runs
 // over every audit row), never a test or test-support file (testOnly).
 import { createHash } from 'node:crypto';
@@ -82,7 +85,10 @@ export interface Mutation {
   readonly change: string;
   readonly edit: FileChange | MigrationChange | FunctionChange;
   readonly tests: readonly TestRef[];
-  /** The day `npm run mutations` last saw every one of its tests fail under it. */
+  /**
+   * The day `npm run mutations` last saw every one of its tests fail under it. Empty only for an
+   * entry never run yet, which only a reading for a recording run gives (readMutations, firstRun).
+   */
   readonly failedOn: string;
   /**
    * The fingerprint (proofDigest) of the change and tests that run saw fail, written with
@@ -160,8 +166,16 @@ function text(entry: unknown, name: string): string | undefined {
 /**
  * The record as the rules read it, and what is wrong with its shape. A mutation with a field
  * missing is left out after its finding, so one run names every problem.
+ * @param options.firstRun only for `npm run mutations -- --record`: an entry with no "failedOn"
+ *   is read, with an empty failedOn and no digest (one beside it proves no run), so the run can
+ *   make its first proof. check:controls and a run without --record never pass it, so a
+ *   committed entry with no date is still a finding for them.
  */
-export function readMutations(json: unknown): { mutations: Mutation[]; findings: string[] } {
+export function readMutations(
+  json: unknown,
+  options: { readonly firstRun?: boolean } = {},
+): { mutations: Mutation[]; findings: string[] } {
+  const firstRun = options.firstRun === true;
   const findings: string[] = [];
   const list = field(json, 'mutations');
   if (!Array.isArray(list)) {
@@ -254,26 +268,20 @@ export function readMutations(json: unknown): { mutations: Mutation[]; findings:
     }
     const failedOn = text(entry, 'failedOn');
     const digest = text(entry, 'digest');
-    if (failedOn === undefined) {
+    if (failedOn === undefined && !firstRun) {
       problems.push(
         'needs "failedOn": the day npm run mutations saw each of its tests fail (npm run mutations -- --record <id> writes it)',
       );
     }
     for (const problem of problems) findings.push(`${label} ${problem}`);
-    if (
-      problems.length === 0 &&
-      id !== undefined &&
-      change !== undefined &&
-      edit !== undefined &&
-      failedOn !== undefined
-    ) {
+    if (problems.length === 0 && id !== undefined && change !== undefined && edit !== undefined) {
       mutations.push({
         id,
         change,
         edit,
         tests,
-        failedOn,
-        ...(digest === undefined ? {} : { digest }),
+        failedOn: failedOn ?? '',
+        ...(digest === undefined || failedOn === undefined ? {} : { digest }),
       });
     }
   });
