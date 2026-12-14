@@ -19,10 +19,12 @@
 // a digest computed by hand passes; failedOn is the claim of whoever committed it, reviewed in
 // the diff. A recorded proof does not age (known item g of the group F review): the product
 // code around the find text may change without a new run, as long as the find text still
-// occurs once. A new entry is committed with no failedOn and no digest, never with a date written
-// by hand: check:controls fails it until `npm run mutations -- --record <id>` has run it, and
-// only that command reads such an entry (readMutations with firstRun), to write the date and
-// digest if the proof holds and to leave it as it was if not. A mutation edits the code that holds the safeguard (product code, or a check
+// occurs once. A new entry is committed with no failedOn and no digest, so nobody has to write
+// a date to get its first run: check:controls fails it while it has neither, and only `npm run
+// mutations -- --record <id>` reads such an entry (readMutations with firstRun), to write the
+// date and digest if the proof holds and to leave it as it was if not. That an entry's date was
+// not written by hand is still only reviewed in the diff, as said above. A mutation edits the
+// code that holds the safeguard (product code, or a check
 // that enforces it, such as scripts/lib/audit-row-scan.ts, which the integration set-up runs
 // over every audit row), never a test or test-support file (testOnly).
 import { createHash } from 'node:crypto';
@@ -167,9 +169,9 @@ function text(entry: unknown, name: string): string | undefined {
  * The record as the rules read it, and what is wrong with its shape. A mutation with a field
  * missing is left out after its finding, so one run names every problem.
  * @param options.firstRun only for `npm run mutations -- --record`: an entry with no "failedOn"
- *   is read, with an empty failedOn and no digest (one beside it proves no run), so the run can
- *   make its first proof. check:controls and a run without --record never pass it, so a
- *   committed entry with no date is still a finding for them.
+ *   (absent, empty, or not a string) is read, with an empty failedOn and no digest (one beside
+ *   it proves no run), so the run can make its first proof. check:controls and a run without
+ *   --record never pass it, so a committed entry with no date is still a finding for them.
  */
 export function readMutations(
   json: unknown,

@@ -127,10 +127,15 @@ describe('the record of mutations reads (section 4.8)', () => {
       mutations: [],
       findings: [finding],
     });
-    // An empty date is no date.
-    expect(readMutations({ mutations: [{ ...NEVER_RUN, failedOn: '' }] }).findings).toEqual([
-      finding,
-    ]);
+    // An empty date, or one that is not text, is no date: refused here, and a first run for a
+    // recording run, which reads none of it.
+    for (const failedOn of ['', null, 20261214, {}]) {
+      const entries = { mutations: [{ ...NEVER_RUN, failedOn, digest: 'written by hand' }] };
+      expect(readMutations(entries).findings).toEqual([finding]);
+      const recording = readMutations(entries, { firstRun: true });
+      expect(recording.findings).toEqual([]);
+      expect(recording.mutations.map((m) => [m.failedOn, m.digest])).toEqual([['', undefined]]);
+    }
   });
 
   it('reads an entry with no failedOn for a recording run, with no date and no digest of its own', () => {
