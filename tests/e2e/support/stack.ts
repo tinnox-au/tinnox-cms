@@ -18,7 +18,15 @@ import {
   type Target,
 } from '../../../scripts/lib/loopback-targets.ts';
 import { e2eMediaRoot, e2eUrls } from './database.ts';
-import { API_URL, DEVICE_URL, MAILPIT_URL, PLAYER_URL, PORTAL_URL } from './urls.ts';
+import {
+  API_URL,
+  DEVICE_URL,
+  MAILPIT_URL,
+  PLAYER_URL,
+  PORTAL_URL,
+  WEB_FIXTURES_LISTEN_URL,
+  WEB_FIXTURES_SUFFIX,
+} from './urls.ts';
 
 export const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const runDir = join(repoRoot, 'tests', '.run');
@@ -123,6 +131,11 @@ function fixedApiSettings(): Record<string, string> {
     // PDF documents (CMS-17): on for the whole run, with the worker's own switch, which
     // requireInfrastructure checks (22-documents-journey.spec.ts converts and plays a PDF).
     MEDIA_DOCUMENTS_ENABLED: 'true',
+    // Web pages on screens (CMS-18; docs/portal-v2/stage-c-web-pages.md sections 4.2 and 7): on
+    // for the whole run, with the reserved name the fixtures are served under (support/urls.ts).
+    // The first organisation's own switch is set by the staff tool in global set-up.
+    WEB_PAGES_ENABLED: 'true',
+    WEB_PAGES_TEST_SUFFIX: WEB_FIXTURES_SUFFIX,
   };
 }
 
@@ -194,6 +207,8 @@ function stackTargets(apiEnv: Readonly<Record<string, string>>): Target[] {
     { name: 'PLAYER_URL', value: PLAYER_URL, source: SET_IN_URLS },
     { name: 'API_URL', value: API_URL, source: SET_IN_URLS },
     { name: 'MAILPIT_URL', value: MAILPIT_URL, source: SET_IN_URLS },
+    // Where the web page fixtures really listen: the run's browser maps their .test name here.
+    { name: 'WEB_FIXTURES_LISTEN_URL', value: WEB_FIXTURES_LISTEN_URL, source: SET_IN_URLS },
   ];
 }
 

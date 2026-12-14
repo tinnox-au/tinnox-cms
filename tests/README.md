@@ -195,6 +195,28 @@ stays off. The End-to-end workflow sets it for every job. With
 documents on, a worker whose confinement self-test fails refuses every job, so global set-up also
 requires the worker's `selftest_passed` log line and names the self-test's failure otherwise.
 
+Web pages on screens (CMS-18, step 8; `docs/portal-v2/stage-c-web-pages.md` section 9.8) added
+`e2e/23-web-pages-portal.spec.ts` (an Editor adds a web page with a fallback image on Media > Web
+pages, puts it in a playlist and pushes it from the portal; the second organisation's switched-off
+page; the switch-off checklist tried for real with the staff tool) and
+`e2e/24-web-pages-player.spec.ts` (the Chrome-tab player's sandboxed frame, the fallback image,
+a page that refuses framing, an item with no fallback skipped, a zone of a layout, the emergency
+message over a frame, the hostile fixture, and the playback report). The whole run has web pages
+on: `fixedApiSettings` gives the API `WEB_PAGES_ENABLED=true` and
+`WEB_PAGES_TEST_SUFFIX=tinnox-e2e.test`, and global set-up switches the first organisation on with
+the staff tool itself (`scripts/org-feature.ts`, so its `org.feature_set` row exists in every run);
+the second organisation stays off. The fixtures of `fixtures/web-pages` are served over https by
+their own server (`serve.mjs --tls-cert --tls-key`) on `127.0.0.1:5176`, started by global set-up
+and stopped by global teardown, with a key and certificate `openssl` makes for each run under
+`tests/.run/web-fixtures` (no key is committed). A web page of the run is
+`https://pages.tinnox-e2e.test/<page>`: the address rules refuse http, IP addresses, `localhost`
+and other ports, and `.test` is reserved, so nothing resolves the name but the player's browser,
+which `launchWebBrowser` (`e2e/support/web-fixtures.ts`) starts with Chromium's
+`--host-resolver-rules` (that name to the fixture port) and `--ignore-certificate-errors-spki-list`
+(this run's key only). The portal contexts use the suite's own browser. The fixture server's log,
+one JSON line per request, is `tests/.run/web-fixtures.log`; the specs read what the framed page
+asked and reported there. `openssl` must be on the path (it is on the runners and on macOS).
+
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
 service and is run by the stackless layout config as well as the full suite. Every method of
@@ -404,7 +426,7 @@ its addresses, database, media directory and the local Mailpit are set there, th
 the Keycloak client come from the root `.env`, and every other name the API reads is passed
 empty, so nothing exported in the shell reaches it. Before anything else, global set-up refuses
 to run unless every host and URL of the run (those settings, the database set-up's connection,
-the previews, Mailpit and the API origin, which `playwright.config.ts` also gives the player
+the previews, Mailpit, where the web page fixtures listen, and the API origin, which `playwright.config.ts` also gives the player
 build as `VITE_API_BASE_URL`) is `localhost` (after it resolves to loopback), 127.0.0.1 or `::1`, including any `host` or
 `hostaddr` parameter of a database URL (EAX-09; the rules are in
 `scripts/lib/loopback-targets.ts`). The previews are started by

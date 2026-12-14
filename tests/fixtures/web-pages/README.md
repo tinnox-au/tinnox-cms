@@ -8,11 +8,12 @@ Demo pages and a small local server for the bench work behind CMS-18. The player
 node tests/fixtures/web-pages/serve.mjs [--port 8090] [--host 127.0.0.1] [--port2 8091]
 ```
 
-Node 22 or later, no install step. The server has no dependencies beyond `node:http`.
+Node 22 or later, no install step. The server has no dependencies beyond `node:http` and `node:https`.
 
 - `--port` defaults to 8090. `--host` defaults to 127.0.0.1; use `0.0.0.0` so another machine can reach it.
 - `--port2` serves the same pages on a second port and defaults to `--port` plus one. `--port2 0` turns it off.
 - stdout is one JSON line per request: `time`, `type`, `port`, `method`, `path` (with query), `referer`, `origin`, `userAgent`, `secFetchSite`, `secFetchDest`, `secFetchMode`, and `cookie` (`yes` or `no`, never the value). `POST /report` adds a line of `type: "report"` with the body. The start-up banner goes to stderr, so `node serve.mjs > run.log` keeps the log clean.
+- `--tls-cert <pem>` and `--tls-key <pem>` (both or neither) serve https instead of http. The end-to-end run does this with a key and certificate it makes for each run, for the name `pages.tinnox-e2e.test`, and maps that name to the server's port in the player's browser (`tests/e2e/support/web-fixtures.ts`, `tests/README.md`). No key is kept in the repository.
 - `node make-font.mjs` regenerates `static/blocks.ttf`, the tiny font the dashboard loads. The font is committed, so you only need this if you change it.
 
 Open `http://127.0.0.1:8090/index` for the list of pages and `http://localhost:8090/frame-host` for the frame harness.

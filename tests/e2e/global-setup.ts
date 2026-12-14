@@ -11,10 +11,16 @@ import {
   startApi,
   stopApi,
 } from './support/stack.ts';
+import {
+  FIRST_ORG_ID,
+  setWebPagesWithStaffTool,
+  startWebFixtures,
+} from './support/web-fixtures.ts';
 
 /**
  * Checks that every host and URL of the run is on this machine, then the containers; rebuilds
- * the E2E database, makes the sample media if needed and starts the API process.
+ * the E2E database, switches web pages on for the first organisation with the staff tool, makes
+ * the sample media if needed, starts the web page fixtures over https and starts the API process.
  */
 export default async function globalSetup(): Promise<void> {
   if (!existsSync(join(repoRoot, '.env'))) {
@@ -27,6 +33,13 @@ export default async function globalSetup(): Promise<void> {
   // Stop an API left behind by an interrupted run before its database is rebuilt.
   await stopApi();
   await prepareE2eDatabase();
+  // Web pages (CMS-18; docs/portal-v2/stage-c-web-pages.md section 7, "always on in test"): the
+  // first organisation is switched on by the staff tool itself, as TINNOX staff do, so the tool
+  // runs in every end-to-end run and its `org.feature_set` audit row exists. The second stays off.
+  const switched = setWebPagesWithStaffTool(FIRST_ORG_ID, 'on', 'e2e-global-setup');
+  if (!switched.includes('Web pages switched on for organisation')) {
+    throw new Error(`the staff tool did not switch web pages on: ${switched}`);
+  }
   if (
     !existsSync(join(fixturesDir, 'h264.mp4')) ||
     !existsSync(join(fixturesDir, 'landscape.jpg'))
@@ -40,5 +53,6 @@ export default async function globalSetup(): Promise<void> {
     );
   }
   mkdirSync(evidenceDir, { recursive: true });
+  await startWebFixtures();
   await startApi();
 }
