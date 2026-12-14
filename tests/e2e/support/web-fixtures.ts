@@ -139,8 +139,13 @@ function serving(): Promise<boolean> {
 
 /** True when anything accepts a connection on the fixtures' port. */
 function portTaken(): Promise<boolean> {
+  return portInUse(LISTEN_HOST, LISTEN_PORT);
+}
+
+/** True when anything accepts a TCP connection on `host`:`port` within a second. */
+export function portInUse(host: string, port: number): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect({ host: LISTEN_HOST, port: LISTEN_PORT });
+    const socket = connect({ host, port });
     socket.setTimeout(1000);
     socket.on('connect', () => {
       socket.destroy();

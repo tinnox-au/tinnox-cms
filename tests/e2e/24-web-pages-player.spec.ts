@@ -50,6 +50,7 @@ import {
   launchWebBrowser,
   pageRequestsSince,
   playerFrameWithheld,
+  portInUse,
   reveals,
   startRevealLog,
   webLayerInfo,
@@ -384,9 +385,29 @@ test('a page that refuses to be framed is refused by the browser; the player can
   expect(
     fixtureLines().find((line) => line.type === 'request' && line.path === '/refuse-xfo'),
   ).toMatchObject({ secFetchDest: 'iframe' });
-  // The browser put its own error document in the frame: the fixture's never loaded there.
-  const framed = player.frames().filter((candidate) => candidate !== player.mainFrame());
-  expect(framed.map((candidate) => candidate.url())).not.toContain(fixtureUrl('refuse-xfo'));
+  // The browser put its own error document in the frame: the fixture's never loaded there. Read
+  // while the refused item's frame is on screen (checked before and after the read, so the turn
+  // cannot have ended in between); the playlist loops, so its next turn comes if this one passed.
+  const seen: { urls?: string[] } = {};
+  await expect
+    .poll(
+      async () => {
+        const onScreen = async (): Promise<boolean> =>
+          (await webLayerInfo(player, 0))?.frame?.src === fixtureUrl('refuse-xfo');
+        if (!(await onScreen())) return false;
+        const urls = player
+          .frames()
+          .filter((candidate) => candidate !== player.mainFrame())
+          .map((candidate) => candidate.url());
+        if (!(await onScreen())) return false;
+        seen.urls = urls;
+        return true;
+      },
+      { timeout: 60_000, intervals: [100] },
+    )
+    .toBe(true);
+  expect(seen.urls?.length, 'a frame is mounted for the refused item').toBeGreaterThan(0);
+  expect(seen.urls).not.toContain(fixtureUrl('refuse-xfo'));
 });
 
 test('a page with no fallback image that is not ready is skipped: the playlist goes on without it', async () => {
@@ -500,6 +521,13 @@ test('the emergency message covers a frame: the frame is removed while it shows,
 });
 
 test('the hostile page in the frame: every attempt that would reach the player, the screen or the person is refused', async () => {
+  // The fixture always probes the device supervisor's port; with something listening there (a
+  // supervisor of a development machine) a ninth row would be allowed and the pinned list fail.
+  if (await portInUse('127.0.0.1', 7421)) {
+    throw new Error(
+      'something listens on 127.0.0.1:7421 (a player supervisor?): the hostile fixture probes that port, so stop it before this spec',
+    );
+  }
   const mark = fixtureMark();
   const popupsBefore = popups.length;
   await playlistOnScreen('hostile', [web(pages.hostile, 120_000)]);

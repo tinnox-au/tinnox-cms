@@ -215,7 +215,7 @@ which `launchWebBrowser` (`e2e/support/web-fixtures.ts`) starts with Chromium's
 `--host-resolver-rules` (that name to the fixture port) and `--ignore-certificate-errors-spki-list`
 (this run's key only). The portal contexts use the suite's own browser. The fixture server's log,
 one JSON line per request, is `tests/.run/web-fixtures.log`; the specs read what the framed page
-asked and reported there. `openssl` must be on the path (it is on the runners and on macOS).
+asked and reported there. `openssl` must be on the path (it is on the runners and on macOS). The hostile fixture always probes `127.0.0.1:7421`, the device supervisor's port; `24-web-pages-player.spec.ts` stops with a message when something listens there (a supervisor left running on a development machine), because it would turn a probe `allowed`.
 
 What the player draws (adoption plan step 44; FCU-01 and FCU-02 of the frontend round 2
 review) is checked as properties by `e2e/17-rendering-properties.spec.ts`, which needs no
