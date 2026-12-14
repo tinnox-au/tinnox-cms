@@ -86,13 +86,38 @@ export function checkCapabilities(
     if (item.kind === 'app') return;
     if (item.kind === 'web') {
       // A route without web pages refuses a web item by construction (CMS-18 section 3.6). The
-      // switches and the one-zone rule are publishing's (build step 6).
+      // switches are the playlist rule's, and the one-zone rule is planLayoutPublication's.
+      const at = draft.positions?.[entry] ?? entry;
       if (!profile.webPages) {
-        const at = draft.positions?.[entry] ?? entry;
         issues.push({
           index: at,
           code: 'web_pages_not_enabled',
           message: `Item ${at + 1} is a web page, which ${route} cannot show.`,
+        });
+        return;
+      }
+      // Its fallback image is a file the player downloads, judged as an image item's is.
+      const fallback = item.fallback;
+      if (fallback === null) return;
+      if (!profile.mediaTypes.includes(fallback.mediaType)) {
+        issues.push({
+          index: at,
+          code: 'unsupported_media_type',
+          message: `Item ${at + 1} is a web page whose fallback image is ${fallback.mediaType}, which ${route} cannot show. Supported types: ${profile.mediaTypes.join(', ')}.`,
+        });
+      }
+      if (!profile.fitModes.includes(fallback.fit)) {
+        issues.push({
+          index: at,
+          code: 'unsupported_fit',
+          message: `Item ${at + 1} is a web page whose fallback image uses the fit mode "${fallback.fit}", which ${route} does not support.`,
+        });
+      }
+      if (fallback.bytes > profile.maxAssetBytes) {
+        issues.push({
+          index: at,
+          code: 'asset_too_large',
+          message: `Item ${at + 1} is a web page whose fallback image is ${megabytes(fallback.bytes)}; ${route} accepts files up to ${megabytes(profile.maxAssetBytes)}.`,
         });
       }
       return;

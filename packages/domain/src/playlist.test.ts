@@ -11,6 +11,7 @@ import {
   ID,
   WEEKDAYS,
   apps,
+  appsWithWeb,
   display,
   library,
   limits,
@@ -173,8 +174,8 @@ describe('validatePlaylist', () => {
   });
 
   it('takes a web page as an app item in a draft, within the image limits (CMS-18)', () => {
-    const WEB = '77777777-7777-4777-8777-777777777777';
-    const withWeb = new Map<string, AppRecord>([...apps(), [WEB, { id: WEB, webPage: true }]]);
+    const WEB = ID.web;
+    const withWeb = appsWithWeb();
     expect(
       validatePlaylist([app(WEB, 1000), app(WEB, 3_600_000)], library(), withWeb, limits, {
         mode: 'draft',
@@ -196,26 +197,36 @@ describe('validatePlaylist', () => {
     );
   });
 
-  it('refuses every publication that holds a web page until step 6 (CMS-18)', () => {
-    const WEB = '77777777-7777-4777-8777-777777777777';
-    const withWeb = new Map<string, AppRecord>([...apps(), [WEB, { id: WEB, webPage: true }]]);
-    const items = [image(ID.jpeg), app(WEB, 60_000), app(ID.clock)];
-    expect(
-      validatePlaylist(items, library(), withWeb, limits, { mode: 'publish' }).map((i) => [
-        i.index,
-        i.code,
-        i.message,
-      ]),
-    ).toEqual([
+  it('refuses a web page at publish while either switch is off, never naming its address (CMS-18)', () => {
+    const items = [image(ID.jpeg), app(ID.web, 60_000), app(ID.clock)];
+    const issues = validatePlaylist(items, library(), appsWithWeb(), limits, { mode: 'publish' });
+    expect(issues.map((i) => [i.index, i.code, i.message])).toEqual([
       [
         1,
         'web_pages_not_enabled',
-        'Item 2 is a web page. Web pages cannot be shown on screens yet.',
+        'Item 2 is a web page, and web pages are not switched on for this organisation. Ask TINNOX to turn them on.',
       ],
     ]);
-    const built = buildPublicationDraft(display(), items, library(), withWeb, limits, playback);
+    expect(
+      validatePlaylist(items, library(), appsWithWeb(), limits, {
+        mode: 'publish',
+        webPagesEnabled: false,
+      }).map((i) => i.code),
+    ).toEqual(['web_pages_not_enabled']);
+    const built = buildPublicationDraft(
+      display(),
+      items,
+      library(),
+      appsWithWeb(),
+      limits,
+      playback,
+    );
     expect(built.ok).toBe(false);
     if (!built.ok) expect(built.issues.map((i) => i.code)).toEqual(['web_pages_not_enabled']);
+    // A draft save is not judged by the switches: the API's own rule decides those (step 3).
+    expect(validatePlaylist(items, library(), appsWithWeb(), limits, { mode: 'draft' })).toEqual(
+      [],
+    );
   });
 
   it('enforces the item count limit', () => {

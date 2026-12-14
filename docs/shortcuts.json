@@ -738,16 +738,6 @@
       "acceptedBy": "unowned: built in CMS-18 step 3 and listed in docs/portal-v2/stage-c-web-pages.md section 9.3; no person has accepted it yet, for Michael at the step 3 review",
       "source": "docs/portal-v2/stage-c-web-pages.md:460",
       "removedBy": "Carry the public suffix list (or a setting that names the domains) if TINNOX ever serves from a shared hosting suffix the rule does not know."
-    },
-    {
-      "id": "SH-81",
-      "path": "packages/domain/src/playlist.ts",
-      "hash": "21aa7138fb75",
-      "what": "Every publication that holds a web page is refused with web_pages_not_enabled, whatever the two switches say: publish, the push plan and push.",
-      "why": "No player shows a web item before build step 4 and no manifest holds one before step 6, so a refusal is the true answer until then; the portal's sentence for the code covers it.",
-      "acceptedBy": "unowned: built in CMS-18 step 3 and listed in docs/portal-v2/stage-c-web-pages.md section 9.3; no person has accepted it yet, for Michael at the step 3 review",
-      "source": "docs/portal-v2/stage-c-web-pages.md:437",
-      "removedBy": "CMS-18 build step 6: resolve a web item into manifest version 6 behind the two switches, the route's capability and the one-zone rule."
     }
   ],
   "exclusions": [

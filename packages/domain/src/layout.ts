@@ -96,6 +96,25 @@ export function planLayoutPublication(input: LayoutPlanInput): PlanPublicationRe
   if (!planned.ok) return planned;
   const { drafts } = planned;
 
+  // At most one zone may hold web items (CMS-18 section 4.3), so that one web page is visible at
+  // a time until bench memory figures say more is safe. Every zone after the first that holds
+  // one is named.
+  const webZones = drafts.flatMap((d, n) =>
+    d.items.some((item) => item.kind === 'web') ? [n] : [],
+  );
+  if (webZones.length > 1) {
+    const [first, ...rest] = webZones;
+    return {
+      ok: false,
+      issues: rest.map((n) => ({
+        index: null,
+        code: 'web_in_more_than_one_zone',
+        path: `zones[${n}].playlist`,
+        message: `Zone ${n + 1} of the layout plays a web page, and so does zone ${(first ?? 0) + 1}. Web pages can play in one zone of a layout only: remove them from the other zones' playlists, or assign other content.`,
+      })),
+    };
+  }
+
   const [main] = drafts;
   // Unreachable: with no issue there is one draft per zone.
   if (main === undefined) throw new Error('a layout always has a main zone');

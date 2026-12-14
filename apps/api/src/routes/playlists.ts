@@ -70,6 +70,7 @@ import {
   lockDisplayForPublish,
   planDraft,
   publicationRejected,
+  webPagesEnabledFor,
   type PublicationRow,
 } from '../publishing.ts';
 
@@ -774,7 +775,14 @@ export function registerPlaylistRoutes(app: FastifyInstance, ctx: AppContext): v
           const mediaById = await loadMediaRecords(tx, refs.mediaIds, true);
           const appsById = await loadAppRecords(tx, refs.appIds, true);
 
-          const plan = planDraft(ctx, display, playlist, mediaById, appsById);
+          const plan = planDraft(
+            ctx,
+            display,
+            playlist,
+            mediaById,
+            appsById,
+            await webPagesEnabledFor(ctx, tx, appsById),
+          );
           if (!plan.ok) {
             return {
               value: refuse(publicationRejected(plan.issues)),

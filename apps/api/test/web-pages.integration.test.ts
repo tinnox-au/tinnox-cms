@@ -1,8 +1,9 @@
 /**
  * Web pages on screens (CMS-18 step 3; docs/portal-v2/stage-c-web-pages.md sections 2, 4.2, 4.3
  * and 9.3): the five routes, the address rules as the API applies them, the fallback image, the
- * two switches over every gated action, web items in playlists, the refusal to publish one
- * before step 6, and that the address reaches no audit row, log line or error message.
+ * two switches over every gated action, web items in playlists, and that the address reaches no
+ * audit row, log line or error message. Publishing one is step 6's, in
+ * web-pages-publishing.integration.test.ts.
  */
 import { randomUUID } from 'node:crypto';
 import {
@@ -518,57 +519,6 @@ describe('web pages, with both switches on', () => {
     });
   });
 
-  it('refuses to publish or push a playlist that holds a web page, until step 6', async () => {
-    const page = await createWebPage(alice, { name: 'Not published yet' });
-    const image = await readyImage(t, alice, { width: 96, height: 48 });
-    const playlist = await createPlaylist(alice, 'Loop with a web page', [
-      imageItem(image.id, 5),
-      appItem(page.id, 60),
-    ]);
-    const display = await createDisplay(alice, org, 'Lobby screen');
-
-    const published = await alice.fetch(`/api/playlists/${playlist}/publish`, {
-      method: 'POST',
-      headers: { 'idempotency-key': randomUUID() },
-      json: { displayId: display.id },
-    });
-    expect(published.status).toBe(422);
-    expect(await errorOf(published)).toEqual({
-      code: 'publication_rejected',
-      message: 'Item 2 is a web page. Web pages cannot be shown on screens yet.',
-      details: [
-        {
-          path: 'items[1]',
-          message: 'Item 2 is a web page. Web pages cannot be shown on screens yet.',
-          code: 'web_pages_not_enabled',
-        },
-      ],
-    });
-
-    const assigned = await alice.fetch(`/api/displays/${display.id}`, {
-      method: 'PATCH',
-      json: { assignedPlaylistId: playlist },
-    });
-    expect(assigned.status).toBe(200);
-    const plan = PushPlanResponseSchema.parse(await (await alice.fetch('/api/push')).json());
-    const row = plan.items.find((entry) => entry.display.id === display.id);
-    expect(row).toMatchObject({ state: 'blocked', issues: [{ code: 'web_pages_not_enabled' }] });
-    const pushed = PushResponseSchema.parse(await (await push(alice, [display.id])).json());
-    expect(pushed.results).toMatchObject([
-      {
-        displayId: display.id,
-        outcome: 'rejected',
-        publicationId: null,
-        issues: [{ path: 'items[1]', code: 'web_pages_not_enabled' }],
-      },
-    ]);
-    // No publication was made for the screen.
-    const status = (await (await alice.fetch(`/api/displays/${display.id}/status`)).json()) as {
-      desired: unknown;
-    };
-    expect(status.desired).toBeNull();
-  });
-
   it('records create, update and delete with the type and field names only', async () => {
     const image = await readyImage(t, alice, { width: 72, height: 36 });
     const page = await createWebPage(alice, { name: 'Audited board' });
@@ -915,11 +865,14 @@ describe('the address is a secret link (section 2.3, W10)', () => {
     });
     // No Idempotency-Key: refused before the plan; with one, refused by the plan.
     expect(published.status).toBe(400);
+    // Refused by the plan while the organisation's switch is off (step 6 publishes it when on).
+    await switchWebPages(org, false);
     const planned = await alice.fetch(`/api/playlists/${playlist}/publish`, {
       method: 'POST',
       headers: { 'idempotency-key': randomUUID() },
       json: { displayId: display.id },
     });
+    await switchWebPages(org, true);
     expect(planned.status).toBe(422);
     bodies.push(await planned.text());
     // A refused delete (in use), then the delete.

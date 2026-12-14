@@ -23,6 +23,7 @@ import {
   IdempotencyKeySchema,
   ManifestSchema,
   MediaMimeTypeSchema,
+  WebPageSettingsSchema,
   type FitMode,
   type LayoutRef,
   type Manifest,
@@ -35,6 +36,7 @@ import {
   type WorkingHours,
   isMediaItem,
   isPushPending,
+  isWebItem,
 } from '@tinnox/contracts';
 import { settle, sql, type AuditInput, type Change, type OrgReadTx, type OrgTx } from '@tinnox/db';
 import {
@@ -43,6 +45,7 @@ import {
   draftMediaId,
   expandedItemCount,
   isAppDraftItem,
+  isWebPageRecord,
   planLayoutPublication,
   planPublication,
   planSchedulePublication,
@@ -62,6 +65,7 @@ import { bigintToNumber } from './db-helpers.ts';
 import { HttpError, parseInput } from './errors.ts';
 import { contentRectOf } from './display-state.ts';
 import { MEDIA_WINDOW_COLUMNS } from './media/rows.ts';
+import { webPagesSwitchedOn } from './web-page-rows.ts';
 
 /** The columns of `display` that planning a publication needs. */
 export interface DisplayPlanRow {
@@ -698,6 +702,12 @@ export function itemRefs(items: readonly DraftItem[]): { mediaIds: string[]; app
  * longer parse is left out, so it surfaces as `app_missing` on that playlist
  * rather than failing the whole push plan. With `lock`, the rows cannot be
  * deleted until the transaction ends.
+ *
+ * A web page (CMS-18) carries its stored address and width, which publishing writes into
+ * manifest version 6 and nowhere else (section 2.3): nothing here logs or throws them, and a
+ * parser's error, which could quote the address, is dropped. Its fallback image is read with
+ * `loadMediaRecords` (one more round trip, only when a web page names one), under the same lock:
+ * a deleted image or a document's page is not found.
  */
 export async function loadAppRecords<T extends OrgReadTx>(
   tx: T,
@@ -706,23 +716,65 @@ export async function loadAppRecords<T extends OrgReadTx>(
 ): Promise<Map<string, AppRecord>> {
   const byId = new Map<string, AppRecord>();
   if (ids.length === 0) return byId;
-  const { rows } = await tx.query<{ id: string; type: string; settings: unknown }>(
-    `SELECT id, type, settings FROM app
+  const { rows } = await tx.query<{
+    id: string;
+    type: string;
+    settings: unknown;
+    fallback_media_id: string | null;
+  }>(
+    `SELECT id, type, settings, fallback_media_id FROM app
      WHERE org_id = app_org_id() AND id = ANY($1::uuid[])
      ${lock ? FOR_KEY_SHARE : NO_LOCK}`,
     [[...new Set(ids)]],
   );
+  const webRows: {
+    id: string;
+    url: string;
+    pageWidthPx: number;
+    fallbackMediaId: string | null;
+  }[] = [];
   for (const row of rows) {
-    // A web page (CMS-18) is an app row a playlist item may name; the rules know it by this
-    // record, which carries nothing of its address.
     if (row.type === WEB_APP_TYPE) {
-      byId.set(row.id, { id: row.id, webPage: true });
+      const settings = WebPageSettingsSchema.safeParse(row.settings);
+      if (settings.success) {
+        webRows.push({
+          id: row.id,
+          url: settings.data.url,
+          pageWidthPx: settings.data.pageWidthPx,
+          fallbackMediaId: row.fallback_media_id,
+        });
+      }
       continue;
     }
     const content = AppContentSchema.safeParse({ type: row.type, settings: row.settings });
     if (content.success) byId.set(row.id, { id: row.id, content: content.data });
   }
+  const fallbacks = await loadMediaRecords(
+    tx,
+    webRows.flatMap((row) => (row.fallbackMediaId === null ? [] : [row.fallbackMediaId])),
+    lock,
+  );
+  for (const row of webRows) {
+    byId.set(row.id, {
+      ...row,
+      webPage: true,
+      fallback: row.fallbackMediaId === null ? null : (fallbacks.get(row.fallbackMediaId) ?? null),
+    });
+  }
   return byId;
+}
+
+/**
+ * Whether web pages may be published for these records' organisation (CMS-18 section 4.2): both
+ * switches on. The flag is read only when a record is a web page.
+ */
+export async function webPagesEnabledFor(
+  ctx: AppContext,
+  tx: OrgReadTx,
+  appsById: ReadonlyMap<string, AppRecord>,
+): Promise<boolean> {
+  if (![...appsById.values()].some(isWebPageRecord)) return false;
+  return webPagesSwitchedOn(ctx, tx);
 }
 
 /** The publishing rule (D12, D15): the domain rule plus the target route's capability profile. */
@@ -732,6 +784,7 @@ export function planDraft(
   playlist: PlaylistDraft,
   mediaById: ReadonlyMap<string, MediaRecord>,
   appsById: ReadonlyMap<string, AppRecord>,
+  webPagesEnabled: boolean,
 ): PlanPublicationResult {
   return planPublication({
     display: {
@@ -750,6 +803,7 @@ export function planDraft(
     limits: ctx.config.limits,
     playback: { transition: playlist.transition, shuffle: playlist.shuffle },
     route: ctx.delivery.get(display.route),
+    webPagesEnabled,
   });
 }
 
@@ -875,6 +929,7 @@ export async function assessDisplays<T extends OrgReadTx>(
   const refs = itemRefs([...drafts.values()].flatMap((draft) => draft.items));
   const mediaById = await loadMediaRecords(tx, refs.mediaIds, options.lock);
   const appsById = await loadAppRecords(tx, refs.appIds, options.lock);
+  const webPagesEnabled = await webPagesEnabledFor(ctx, tx, appsById);
 
   const assess = (display: DisplayPlanRow, loaded: LoadedPublication | null): DisplayAssessment => {
     const content = contentOf(display);
@@ -901,7 +956,7 @@ export async function assessDisplays<T extends OrgReadTx>(
             name: used.name,
             // The route's item limit counts each page a document plays (CMS-17 section 6).
             itemCount: expandedItemCount(used.items, mediaById),
-            plan: () => planDraft(ctx, display, used, mediaById, appsById),
+            plan: () => planDraft(ctx, display, used, mediaById, appsById, webPagesEnabled),
           };
     };
     const route = ctx.delivery.get(display.route);
@@ -921,7 +976,7 @@ export async function assessDisplays<T extends OrgReadTx>(
               planPlaylist,
               route,
             })
-          : planDraft(ctx, display, playlist, mediaById, appsById);
+          : planDraft(ctx, display, playlist, mediaById, appsById, webPagesEnabled);
     const decided = decidePushState({ plan, currentManifest: loaded?.manifest ?? null });
     // A stored manifest that no longer parses cannot be compared with anything;
     // the display has a publication, and a push would replace it.
@@ -1032,9 +1087,15 @@ export async function createPublication(
   );
   const row = inserted.rows[0];
   if (row === undefined) throw new Error('publication insert returned no row');
-  // Media positions only: an app item has no file (the 0004 guard checks each row's assetId).
+  // One row per file, at its item's position: a media item's own, and a web item's fallback image
+  // (CMS-18; migration 0025 lets the guard take it). An app item, and a web item without a
+  // fallback, have no file. The guard (0004, 0025) checks each row against the manifest.
   const media = manifest.assets.flatMap((asset, i) =>
-    isMediaItem(asset) ? [{ position: i, mediaId: asset.assetId }] : [],
+    isMediaItem(asset)
+      ? [{ position: i, mediaId: asset.assetId }]
+      : isWebItem(asset) && asset.fallback !== null
+        ? [{ position: i, mediaId: asset.fallback.assetId }]
+        : [],
   );
   await tx.query(
     `INSERT INTO publication_asset (publication_id, position, org_id, media_id)

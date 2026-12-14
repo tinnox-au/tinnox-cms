@@ -4092,6 +4092,129 @@
           "title": "[B24] takes only a ready image of the caller’s library as the fallback, and answers every other id alike"
         }
       ]
+    },
+    {
+      "id": "web-publish-switches-ignored",
+      "change": "Publishing reads neither switch: a web item is published whenever a playlist holds one",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "  return webPagesSwitchedOn(ctx, tx);",
+          "replace": "  return true;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages-publishing.integration.test.ts",
+          "title": "[B25] refuses publish, the plan and push while either switch is off, and publishes once both are on"
+        }
+      ]
+    },
+    {
+      "id": "web-fallback-without-asset-row",
+      "change": "A web item's fallback image gets no publication_asset row, so the player cannot download it",
+      "edits": [
+        {
+          "file": "apps/api/src/publishing.ts",
+          "find": "      : isWebItem(asset) && asset.fallback !== null",
+          "replace": "      : isWebItem(asset) && asset.fallback === undefined"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages-publishing.integration.test.ts",
+          "title": "[B25] writes a web item into manifest version 6 with its address, width, time and fallback image, a file the player may download"
+        }
+      ]
+    },
+    {
+      "id": "web-in-two-zones-allowed",
+      "change": "A layout may hold web items in every zone",
+      "edits": [
+        {
+          "file": "packages/domain/src/layout.ts",
+          "find": "  if (webZones.length > 1) {",
+          "replace": "  if (webZones.length > 99) {"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages-publishing.integration.test.ts",
+          "title": "[B25] takes web pages in one zone of a layout, and refuses them in two (section 4.3)"
+        }
+      ]
+    },
+    {
+      "id": "web-report-named-app",
+      "change": "The playback report names a web page's plays as an app's",
+      "edits": [
+        {
+          "file": "apps/api/src/routes/reports.ts",
+          "find": "=== WEB_APP_TYPE ? 'web' : 'app';",
+          "replace": "=== WEB_APP_TYPE ? 'app' : 'app';"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages-publishing.integration.test.ts",
+          "title": "[B25] names a web page’s plays `web` by its name in the report and its files, never by its address (section 6)"
+        }
+      ]
+    },
+    {
+      "id": "web-address-in-publish-refusal",
+      "change": "The refusal of a web item while a switch is off names its address",
+      "edits": [
+        {
+          "file": "packages/domain/src/playlist.ts",
+          "find": "            message: `Item ${n} is a web page, and web pages are not switched on for this organisation. Ask TINNOX to turn them on.`,",
+          "replace": "            message: `Item ${n} is a web page (${app.url}), and web pages are not switched on for this organisation. Ask TINNOX to turn them on.`,"
+        }
+      ],
+      "tests": [
+        {
+          "file": "apps/api/test/web-pages-publishing.integration.test.ts",
+          "title": "[B25] puts the address in no audit row, log line or error after publishing, pushing, refusing and reporting"
+        }
+      ]
+    },
+    {
+      "id": "publication-asset-guard-any-kind",
+      "change": "The publication_asset guard takes a fallback object's id at the position of any item, not only a web item",
+      "edits": [
+        {
+          "file": "db/migrations/0025_publication_asset_web_fallback.sql",
+          "find": "  IF listed IS DISTINCT FROM NEW.media_id::text AND item ->> 'kind' = 'web' THEN",
+          "replace": "  IF listed IS DISTINCT FROM NEW.media_id::text THEN"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0025.integration.test.ts",
+          "title": "[B25] refuses a fallback id at the position of an item that is not a web item"
+        }
+      ]
+    },
+    {
+      "id": "publication-asset-guard-fallback-unchecked",
+      "change": "The publication_asset guard takes any media id at a web item's position",
+      "edits": [
+        {
+          "file": "db/migrations/0025_publication_asset_web_fallback.sql",
+          "find": "    listed := item -> 'fallback' ->> 'assetId';",
+          "replace": "    listed := NEW.media_id::text;"
+        }
+      ],
+      "tests": [
+        {
+          "file": "packages/db/test/migration-0025.integration.test.ts",
+          "title": "[B25] refuses any other media id at a web item’s position"
+        },
+        {
+          "file": "packages/db/test/migration-0025.integration.test.ts",
+          "title": "[B25] refuses a row for a web item whose fallback is null"
+        }
+      ]
     }
   ]
 }

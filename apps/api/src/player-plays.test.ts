@@ -79,6 +79,31 @@ describe('playItemFacts', () => {
     ).toEqual({ zone: 0, durationMs: 10_000, mediaId: null, appId: APP });
   });
 
+  it('reads a web item (version 6) as its app row, never its address (CMS-18)', () => {
+    const web = {
+      kind: 'web',
+      appId: APP,
+      url: 'https://dashboard.example.com/board',
+      pageWidthPx: 1920,
+      durationMs: 60_000,
+      fallback: null,
+    };
+    const read = playItemFacts(row({ schema_version: 6, item: web }), 0);
+    expect(read).toEqual({ zone: 0, durationMs: 60_000, mediaId: null, appId: APP });
+    expect(JSON.stringify(read)).not.toContain('example.com');
+  });
+
+  it('gives the zone of a version 6 manifest with a layout, and zone 0 without one', () => {
+    const zones = [{ count: 1 }, { count: 2 }];
+    const zoneOf = (itemIndex: number, z: unknown) => {
+      const read = playItemFacts(row({ schema_version: 6, zones: z }), itemIndex);
+      return typeof read === 'string' ? read : read.zone;
+    };
+    expect([0, 1, 2].map((i) => zoneOf(i, zones))).toEqual([0, 1, 1]);
+    expect(zoneOf(3, zones)).toBe('manifest');
+    expect([0, 5].map((i) => zoneOf(i, null))).toEqual([0, 0]);
+  });
+
   it('says item_index for an index past the end of the list', () => {
     expect(playItemFacts(row({ item: null }), 7)).toBe('item_index');
   });
