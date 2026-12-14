@@ -174,7 +174,7 @@ export function usageSummary(usage: MediaUsageResponse): string {
  */
 export function deleteConsequence(usage: MediaUsageResponse | null): string {
   if (usage === null) {
-    return 'If a playlist still uses the file, the server refuses the deletion.';
+    return 'If a playlist still uses the file, or a web page falls back to it, the server refuses the deletion.';
   }
   const playlists = usage.playlists.length;
   const webPages = usage.webPages?.length ?? 0;

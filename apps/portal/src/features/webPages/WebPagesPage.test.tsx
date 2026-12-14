@@ -31,7 +31,8 @@ vi.mock('../../api/index.ts', () => ({
 // The page frame needs the whole shell (SessionContext, push); the test reads the page body.
 vi.mock('../../shell/Page.tsx', () => ({
   Page: ({ title, children }: { readonly title: string; readonly children: ReactNode }) => (
-    <main>
+    // As the shell's: the skip link's target, where a dialog sends focus when its opener is gone.
+    <main id="main" tabIndex={-1}>
       <h1>{title}</h1>
       {children}
     </main>
@@ -280,23 +281,46 @@ describe('WebPagesPage (CMS-18 section 4.4)', () => {
     await expect.element(dialog.getByTestId('web-page-width')).toHaveValue('1280');
   });
 
-  it('keeps an open dialog when a refreshed session says the switch went off', async () => {
+  /** The same page, its session now saying the switch is off. */
+  const switchedOff = (
+    <AuthenticatedProvider session={sessionFor('editor', { features: { webPages: false } })}>
+      <ToastProvider>
+        <MemoryRouter initialEntries={['/media/web-pages']}>
+          <WebPagesPage />
+        </MemoryRouter>
+      </ToastProvider>
+    </AuthenticatedProvider>
+  );
+
+  it('keeps an open Add dialog when a refreshed session says the switch went off, and closes it to the page', async () => {
     const screen = await renderPage('editor', true);
     await screen.getByTestId('web-pages-add').click();
-    await screen.getByTestId('web-pages-add-dialog').getByTestId('web-page-name').fill('Roster');
-    await screen.rerender(
-      <AuthenticatedProvider session={sessionFor('editor', { features: { webPages: false } })}>
-        <ToastProvider>
-          <MemoryRouter initialEntries={['/media/web-pages']}>
-            <WebPagesPage />
-          </MemoryRouter>
-        </ToastProvider>
-      </AuthenticatedProvider>,
-    );
+    const dialog = screen.getByTestId('web-pages-add-dialog');
+    await dialog.getByTestId('web-page-name').fill('Roster');
+    await screen.rerender(switchedOff);
     await expect.element(screen.getByTestId('web-pages-off')).toHaveTextContent(WEB_PAGES_OFF);
-    await expect
-      .element(screen.getByTestId('web-pages-add-dialog').getByTestId('web-page-name'))
-      .toHaveValue('Roster');
+    await expect.element(dialog.getByTestId('web-page-name')).toHaveValue('Roster');
+    // Its opener, Add, is gone with the switch: focus goes to the page's main landmark, not the body.
+    expect(screen.getByTestId('web-pages-add').query()).toBeNull();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog).not.toBeVisible();
+    await expect.poll(() => document.activeElement?.id).toBe('main');
+  });
+
+  it('keeps an open Edit dialog when the switch went off, and closes it back to the row menu', async () => {
+    const screen = await renderPage('editor', true);
+    const actions = screen.getByRole('button', { name: 'Actions for Sales board' });
+    await actions.click();
+    await screen.getByRole('menuitem', { name: 'Edit' }).click();
+    const dialog = screen.getByTestId('web-pages-edit-dialog');
+    await dialog.getByTestId('web-page-width').fill('1280');
+    await screen.rerender(switchedOff);
+    await expect.element(screen.getByTestId('web-pages-off')).toHaveTextContent(WEB_PAGES_OFF);
+    await expect.element(dialog.getByTestId('web-page-width')).toHaveValue('1280');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog).not.toBeVisible();
+    // The row menu stays (Delete is not gated on the switch): focus is back on it.
+    await expect.element(actions).toHaveFocus();
   });
 
   it('edits a page and sends only what changed', async () => {

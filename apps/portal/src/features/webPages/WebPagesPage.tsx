@@ -239,34 +239,31 @@ export function WebPagesPage() {
 
   const dialogs = (
     <>
-      {/* Offered only while the switch is on; one already open stays if a refreshed session says
-          it went off, so its draft and the server's refusal stay readable until it is closed. */}
-      {(on || adding || editTarget !== null) && (
-        <>
-          <AddWebPageDialog
-            open={adding}
-            images={images}
-            onReread={reload}
-            onClose={() => {
-              setAdding(false);
-            }}
-            onAdded={() => {
-              reload();
-            }}
-          />
-          <EditWebPageDialog
-            page={editTarget}
-            images={images}
-            onReread={reload}
-            onClose={() => {
-              setEditTarget(null);
-            }}
-            onSaved={() => {
-              reload();
-            }}
-          />
-        </>
-      )}
+      {/* Always rendered, gated by their `open`: Add and Edit are offered only while the switch is
+          on, but one already open stays if a refreshed session says it went off, so its draft and
+          the server's refusal stay readable, and its close runs the focus return. */}
+      <AddWebPageDialog
+        open={adding}
+        images={images}
+        onReread={reload}
+        onClose={() => {
+          setAdding(false);
+        }}
+        onAdded={() => {
+          reload();
+        }}
+      />
+      <EditWebPageDialog
+        page={editTarget}
+        images={images}
+        onReread={reload}
+        onClose={() => {
+          setEditTarget(null);
+        }}
+        onSaved={() => {
+          reload();
+        }}
+      />
       <DeleteWebPageDialog
         page={deleteTarget}
         onClose={() => {

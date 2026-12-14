@@ -12,6 +12,7 @@ import {
   addressProblem,
   WEB_PAGE_FIELD_LABELS,
   WEB_PAGE_LIMITS,
+  WEB_PAGES_OFF,
   WEB_PAGES_OFF_NOW,
   webPageErrorFields,
   type WebPageDraft,
@@ -266,10 +267,16 @@ export function WebPageFields({
  * /api/web-pages` answer while the organisation's switch is off (CMS-18 9.3). The page read the
  * switch as on, so it went off meanwhile: a plain sentence, as the members' dialogs show their
  * 409s, and the typed fields stay. Null for any other refusal, which the standard notice shows.
+ *
+ * Only that refusal: a 409 `conflict` whose message is the API's switched-off sentence,
+ * `WEB_PAGES_OFF_MESSAGE` of `apps/api/src/web-page-rows.ts` (not in the contracts), which the
+ * portal's `WEB_PAGES_OFF` repeats word for word. Any other conflict, with whatever sentence the
+ * server gave it, falls through to the standard notice, so it is never called a switch-off.
  */
 export function webPagesOffRefusal(title: string) {
   return function render(error: unknown) {
     if (!isApiRequestError(error) || error.code !== 'conflict') return null;
+    if (error.message !== WEB_PAGES_OFF) return null;
     return (
       <Banner tone="danger" live="assertive" title={title}>
         <p data-testid="web-pages-off-now">{WEB_PAGES_OFF_NOW}</p>

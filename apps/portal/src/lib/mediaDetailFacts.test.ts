@@ -113,7 +113,7 @@ describe('media usage wording', () => {
 
   it('says before a delete what the server will do', () => {
     expect(deleteConsequence(null)).toBe(
-      'If a playlist still uses the file, the server refuses the deletion.',
+      'If a playlist still uses the file, or a web page falls back to it, the server refuses the deletion.',
     );
     expect(deleteConsequence(usage(0, 2))).toBe('No playlist uses it.');
     expect(deleteConsequence(usage(1, 0))).toMatch(/It is in 1 playlist, .* from that playlist\./);

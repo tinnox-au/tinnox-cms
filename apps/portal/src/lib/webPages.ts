@@ -79,8 +79,13 @@ export function webPageZoneCount(
 /**
  * Said on a screen's page when the screen is rotated or has a content area and its content holds
  * a web page (section 3): such a screen shows every web page in frame mode, inside the player's
- * page, which some sites refuse. Null for a screen that shows a full-screen web page in a window
- * of its own (rotation 0, no content area).
+ * page, which some sites refuse. Null for a screen with rotation 0 and no content area.
+ *
+ * Known limit: rotation 0 and no content area does not mean window mode. The Chrome-tab player,
+ * a layout zone and a device image without window mode (`web-window-1`) show a web page in the
+ * frame too, and this notice says nothing there: it judges only the rotation and the
+ * content area, not the player's route or image (a layout zone has the layout editor's notice). Whether to widen it is a
+ * question for Michael.
  */
 export function webPageOnScreenNote(
   display: Pick<DisplayDto, 'rotation' | 'contentRect'>,

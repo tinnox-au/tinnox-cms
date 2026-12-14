@@ -103,7 +103,11 @@ const PUSH: PushContextValue = {
 };
 
 function renderCard(display: DisplayDto, assigned: AssignedPlaylistState, role: Role = 'owner') {
-  return render(
+  return render(card(display, assigned, role));
+}
+
+function card(display: DisplayDto, assigned: AssignedPlaylistState, role: Role = 'owner') {
+  return (
     <MemoryRouter>
       <WithSession role={role}>
         <ToastProvider>
@@ -123,7 +127,7 @@ function renderCard(display: DisplayDto, assigned: AssignedPlaylistState, role: 
           </PushContext>
         </ToastProvider>
       </WithSession>
-    </MemoryRouter>,
+    </MemoryRouter>
   );
 }
 
@@ -132,6 +136,59 @@ afterEach(() => {
 });
 
 const NOTE = 'screen-detail-web-page-note';
+
+/** A rotated screen with a schedule whose default playlist is ID(20) and whose event plays ID(21). */
+const SCHEDULED: DisplayDto = {
+  ...DISPLAY,
+  rotation: 270,
+  assignedPlaylist: null,
+  assignedSchedule: {
+    id: ID(30),
+    name: 'Shop week',
+    defaultPlaylist: { id: ID(20), name: 'Foyer loop' },
+  },
+};
+const SCHEDULE: ScheduleDto = {
+  id: ID(30),
+  name: 'Shop week',
+  description: null,
+  defaultPlaylist: { id: ID(20), name: 'Foyer loop' },
+  assignedDisplayCount: 1,
+  events: [
+    {
+      playlist: { id: ID(21), name: 'Evening board' },
+      days: [true, true, true, true, true, true, true],
+      start: '17:00',
+      end: '21:00',
+    },
+  ],
+  createdAt: T,
+  updatedAt: T,
+};
+
+/** A rotated screen with a layout whose main zone plays ID(20) and whose band plays ID(22). */
+const LAID_OUT: DisplayDto = {
+  ...DISPLAY,
+  rotation: 90,
+  assignedPlaylist: null,
+  assignedLayout: {
+    id: ID(40),
+    name: 'Menu and ticker',
+    mainPlaylist: { id: ID(20), name: 'Foyer loop' },
+  },
+};
+const LAYOUT: LayoutDto = {
+  id: ID(40),
+  name: 'Menu and ticker',
+  description: null,
+  zones: [
+    { playlist: { id: ID(20), name: 'Foyer loop' }, x: 0, y: 0, width: 1920, height: 918 },
+    { playlist: { id: ID(22), name: 'Ticker' }, x: 0, y: 918, width: 1920, height: 162 },
+  ],
+  assignedDisplayCount: 1,
+  createdAt: T,
+  updatedAt: T,
+};
 
 describe('ContentCard: a web page on a screen that shows it inside the player’s page', () => {
   it('says nothing on a screen with rotation 0 and no content area', async () => {
@@ -166,33 +223,8 @@ describe('ContentCard: a web page on a screen that shows it inside the player’
   });
 
   it('warns for a schedule when one of its events’ playlists holds a web page', async () => {
-    const scheduled: DisplayDto = {
-      ...DISPLAY,
-      rotation: 270,
-      assignedPlaylist: null,
-      assignedSchedule: {
-        id: ID(30),
-        name: 'Shop week',
-        defaultPlaylist: { id: ID(20), name: 'Foyer loop' },
-      },
-    };
-    getSchedule.mockResolvedValue({
-      id: ID(30),
-      name: 'Shop week',
-      description: null,
-      defaultPlaylist: { id: ID(20), name: 'Foyer loop' },
-      assignedDisplayCount: 1,
-      events: [
-        {
-          playlist: { id: ID(21), name: 'Evening board' },
-          days: [true, true, true, true, true, true, true],
-          start: '17:00',
-          end: '21:00',
-        },
-      ],
-      createdAt: T,
-      updatedAt: T,
-    });
+    const scheduled = SCHEDULED;
+    getSchedule.mockResolvedValue(SCHEDULE);
     listPlaylists.mockResolvedValue([summary(20, false), summary(21, true)]);
     // The default playlist, read in full, holds none: the event's does.
     const screen = await renderCard(scheduled, ready(WITHOUT_WEB_PAGE));
@@ -202,40 +234,62 @@ describe('ContentCard: a web page on a screen that shows it inside the player’
     expect(getSchedule).toHaveBeenCalledWith(ID(30), expect.anything());
   });
 
-  it('says nothing for a layout none of whose zones holds a web page, or when that cannot be read', async () => {
-    const laidOut: DisplayDto = {
-      ...DISPLAY,
-      rotation: 90,
-      assignedPlaylist: null,
-      assignedLayout: {
-        id: ID(40),
-        name: 'Menu and ticker',
-        mainPlaylist: { id: ID(20), name: 'Foyer loop' },
-      },
-    };
-    getLayout.mockResolvedValue({
-      id: ID(40),
-      name: 'Menu and ticker',
-      description: null,
-      zones: [
-        { playlist: { id: ID(20), name: 'Foyer loop' }, x: 0, y: 0, width: 1920, height: 918 },
-        { playlist: { id: ID(22), name: 'Ticker' }, x: 0, y: 918, width: 1920, height: 162 },
-      ],
-      assignedDisplayCount: 1,
-      createdAt: T,
-      updatedAt: T,
-    });
-    listPlaylists.mockResolvedValue([summary(20, false), summary(22, false)]);
-    const screen = await renderCard(laidOut, ready(WITHOUT_WEB_PAGE));
-    await expect.poll(() => getLayout.mock.calls.length).toBeGreaterThan(0);
-    await expect.poll(() => listPlaylists.mock.results.some((r) => r.type === 'return')).toBe(true);
-    expect(screen.getByTestId(NOTE).query()).toBeNull();
+  it('warns for a layout when another zone’s playlist holds a web page', async () => {
+    getLayout.mockResolvedValue(LAYOUT);
+    listPlaylists.mockResolvedValue([summary(20, false), summary(22, true)]);
+    // The main zone's playlist, read in full, holds none: the band zone's does.
+    const screen = await renderCard(LAID_OUT, ready(WITHOUT_WEB_PAGE));
+    await expect
+      .element(screen.getByTestId(NOTE))
+      .toHaveTextContent(webPageOnScreenNote(LAID_OUT) ?? '');
+    expect(getLayout).toHaveBeenCalledWith(ID(40), expect.anything());
+  });
 
-    await screen.rerender(<></>);
-    const before = listPlaylists.mock.calls.length;
+  it('says nothing for a layout none of whose zones holds a web page', async () => {
+    getLayout.mockResolvedValue(LAYOUT);
+    listPlaylists.mockResolvedValue([summary(20, false), summary(22, false)]);
+    const screen = await renderCard(LAID_OUT, ready(WITHOUT_WEB_PAGE));
+    await expect
+      .poll(() => listPlaylists.mock.settledResults.some((r) => r.type === 'fulfilled'))
+      .toBe(true);
+    await expect.element(screen.getByText('No items').first()).toBeVisible();
+    expect(screen.getByTestId(NOTE).query()).toBeNull();
+  });
+
+  it('says nothing when the playlists cannot be read, where a read would have shown it', async () => {
+    getLayout.mockResolvedValue(LAYOUT);
+    // Had this answered, the band zone's playlist would hold a web page.
     listPlaylists.mockRejectedValue(new Error('offline'));
-    const failed = await renderCard(laidOut, ready(WITHOUT_WEB_PAGE));
-    await expect.poll(() => listPlaylists.mock.calls.length).toBeGreaterThan(before);
-    expect(failed.getByTestId(NOTE).query()).toBeNull();
+    const screen = await renderCard(LAID_OUT, ready(WITHOUT_WEB_PAGE));
+    await expect
+      .poll(() => listPlaylists.mock.settledResults.some((r) => r.type === 'rejected'))
+      .toBe(true);
+    await expect.element(screen.getByText('No items').first()).toBeVisible();
+    expect(screen.getByTestId(NOTE).query()).toBeNull();
+  });
+
+  it('never shows an earlier assignment’s answer for a new one, also when the new read fails', async () => {
+    getSchedule.mockResolvedValue(SCHEDULE);
+    listPlaylists.mockResolvedValue([summary(20, false), summary(21, true)]);
+    const screen = await renderCard(SCHEDULED, ready(WITHOUT_WEB_PAGE));
+    await expect.element(screen.getByTestId(NOTE)).toBeVisible();
+
+    // The screen now has a layout whose reads have not answered yet: the schedule's answer is
+    // not this layout's.
+    getLayout.mockReturnValue(new Promise<never>(() => undefined));
+    await screen.rerender(card(LAID_OUT, { status: 'loading' }));
+    await expect.poll(() => getLayout.mock.calls.length).toBeGreaterThan(0);
+    await expect.element(screen.getByTestId(NOTE)).not.toBeInTheDocument();
+
+    // Back to the schedule, then to the layout once more, whose read now fails.
+    await screen.rerender(card(SCHEDULED, ready(WITHOUT_WEB_PAGE)));
+    await expect.element(screen.getByTestId(NOTE)).toBeVisible();
+    getLayout.mockRejectedValue(new Error('offline'));
+    const failures = getLayout.mock.calls.length;
+    await screen.rerender(card(LAID_OUT, ready(WITHOUT_WEB_PAGE)));
+    await expect.poll(() => getLayout.mock.calls.length).toBeGreaterThan(failures);
+    await expect.poll(() => getLayout.mock.settledResults.at(-1)?.type).toBe('rejected');
+    await expect.element(screen.getByText('No items').first()).toBeVisible();
+    expect(screen.getByTestId(NOTE).query()).toBeNull();
   });
 });
