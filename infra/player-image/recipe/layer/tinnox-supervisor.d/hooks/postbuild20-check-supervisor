@@ -684,10 +684,23 @@ if on tinnox_web_window; then
       fail "tmpfiles.d/tinnox-web.conf's lines are not the two reviewed ones"
    # No other tmpfiles file names them in any spelling (a glob, %t, /var/run), none of the same
    # name stands in a directory systemd reads first (it would replace the reviewed one), and none
-   # changes modes or owners under /run as a whole. -R: a link to a file elsewhere is read too.
-   others=$(grep -RlsE '^[^#]*tinnox-web' "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" |
-      grep -vxF "$web_tmpfiles" || true)
-   [[ -z $others ]] || fail "another tmpfiles file touches the web window's directories: ${others//$fs/}"
+   # changes modes or owners under /run as a whole. Each file is read inside the image's root, so
+   # a link to a file elsewhere in the image is read too, and each line's path is tried as the
+   # glob it is against the three directories.
+   others=''
+   while IFS= read -r file; do
+      [[ $file != "$web_tmpfiles" ]] || continue
+      while read -r type path _; do
+         [[ -n $type && $type != \#* && -n $path ]] || continue
+         path=${path//%t//run}
+         path=${path/#\/var\/run//run}
+         for dir in /run/tinnox-web /run/tinnox-web-display /run/tinnox-web-request; do
+            # shellcheck disable=SC2053  # the right side is a glob on purpose
+            if [[ $dir == $path || $path == "$dir"/* ]]; then others+="${file#"$fs"} "; fi
+         done
+      done < <(chroot "$fs" /bin/cat "${file#"$fs"}" 2> /dev/null || true)
+   done < <(find "$fs/etc/tmpfiles.d" "$fs/usr/lib/tmpfiles.d" "$fs/usr/local/lib/tmpfiles.d" -mindepth 1 -maxdepth 1 \( -type f -o -type l \) 2> /dev/null)
+   [[ -z $others ]] || fail "another tmpfiles file touches the web window's directories: $others"
    for masking in "$fs/etc/tmpfiles.d/tinnox-web.conf" "$fs/usr/local/lib/tmpfiles.d/tinnox-web.conf"; do
       [[ ! -e $masking && ! -L $masking ]] || fail "${masking#"$fs"} would replace the reviewed tmpfiles file"
    done
