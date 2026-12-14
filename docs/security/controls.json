@@ -2416,7 +2416,8 @@
       ],
       "reason": "The Linux device's supervisor authenticates no caller on its loopback interface (127.0.0.1:7421): any local process that sends the right Host and X-Tinnox-Local header is accepted, so the kiosk user (shown in QEMU on 2026-12-03) or any other local process can read the state with the device token, and the media, over loopback, although the files themselves are readable by the supervisor's user only. The second variant, a local process taking port 7421 while the supervisor is down or restarting and serving its own page at the device origin, is closed for what the kiosk user runs on the device: its two units and its own service manager may not bind that port (SocketBindDeny=tcp:7421, held by the image's build guard; in QEMU on 2026-12-03 a bind as the kiosk user failed with EPERM inside tinnox-browser.service and inside its service manager, and succeeded from an SSH session of the test build, outside them). It remains for a kiosk-user process started some other way (on the test build, through sudo) and for the system's own services, which run no third-party code. The device runs no other user's programs; a caller authentication between the page and the supervisor, or keeping the token out of the browser (L3's alternative), is later work. Judged again on 2026-12-13 for web pages on screens (CMS-18, docs/portal-v2/stage-c-web-pages.md section 5.4): the second browser of window mode may not send to loopback or bind the supervisor's port (its unit's own filters, and the firewall a second time), so it does not reach this while either holds; frame mode leans on it (RES-129), so its fix joins the gate for switching web pages on at a site nobody visits (card CMS-95).",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-03 by step 11 of docs/linux-player-build-plan.md (section 7, finding R6-3, deferred to step 11 to be recorded); not accepted by anyone yet",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
       "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:482",
       "controls": [
         "B6"
@@ -2778,8 +2779,9 @@
       ],
       "reason": "The Linux device's Chromium and kernel are as old as its image, and with web pages on screens (CMS-18, DEC-49 decision E) the browser loads third-party pages: a fault in either that is public can be used by a hostile or taken-over page until a new image is flashed, because the image never updates by itself and updates without a visit cover the supervisor and the player, not the browser or the kernel. Bounded by policy, not code: web pages are switched on only for supervised pilot devices that TINNOX can reflash by hand, staff check the image's age before a switch-on, and no organisation with a site nobody visits is switched on until the browser can update without a visit (card CMS-95).",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:249",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B6"
       ],
@@ -2794,8 +2796,9 @@
       ],
       "reason": "Frame mode on the Linux device (CMS-18: a web page in a layout zone, or on a screen with a content rectangle or a rotation) runs the third-party page inside the kiosk browser. A page that escapes Chromium's sandbox there runs as the kiosk user and can read the device token over loopback (RES-105); on an image without the feature web-frame-1 it can also make itself permanent in the kiosk user's home (infra/player-image/README.md 16.6), so that pairing again hands it the next token and only flashing the card again recovers the device. A heavy page shares the kiosk browser's processes, so it can delay the player's alive report until the watchdog restarts the browser, at every turn of that page, and GPU memory has no bound. If the bench shows that the kiosk's address list judges frames, the list must allow https addresses, which ends the guarantee that the kiosk browser opens nothing but the player (README 17.5). One display's credential; full-screen pages use the second browser; frame mode on the device only with web-frame-1; the recovery is flash, then pair.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:250",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B6"
       ],
@@ -2810,8 +2813,9 @@
       ],
       "reason": "The player cannot see inside a third-party page (CMS-18): a log-in wall, the page's own error, a refusal to be framed, a cookie banner or content the site changed is shown as the page for the item's time, and the playback report says the page was shown, not that it loaded. In the second browser the launcher asks the address once and shows the fallback image on a DNS, TLS or HTTP error; in a frame nothing does.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:251",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B14"
       ],
@@ -2826,8 +2830,9 @@
       ],
       "reason": "A screen showing a web page (CMS-18) sends its site's public address, its browser version and screen size, and the times it loads the page to that page's host and to whatever the page loads, wherever those are, and the page's own trackers run on the sign. On the Chrome-tab player a page's stored state lasts as long as the Chrome profile, and in a profile where someone is signed in to other sites a shown page could frame those sites with that person's sessions; that player is to run in a profile of its own, which nothing enforces. Nothing TINNOX stores goes to the third party, no referrer is sent, and TINNOX's servers never contact it. How this reads against DEC-13 (customer data stays in Australia) is put to TINNOX in writing with CMS-27 (DEC-49 decision H) and gates the first customer switch-on.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:252",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B9.1"
       ],
@@ -2842,8 +2847,9 @@
       ],
       "reason": "Reach from a shown web page into the site's own network (CMS-18). With the device image of DEC-49 decision F, the firewall drops what the kiosk user and the second browser's user send to special-purpose ranges and to the device's own connected networks, and limits name lookups to the resolvers the network gave; but an internal network that is routed and numbered from public address space is still reachable, the firewall fails open (infra/player-image/README.md 16.12) and the kiosk browser has no other network filter, and the Chrome-tab player has no firewall and relies on the browser's own rules. Until that image is on a device, its kiosk user can send anything. Web pages are not switched on for a real site before that image, and the Chrome-tab player is for demonstrations and supervised pilots (DEC-36).",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:253",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B9.1"
       ],
@@ -2858,8 +2864,9 @@
       ],
       "reason": "Window mode (CMS-18). A web page is above the emergency message until it is hidden: the lease and one tick of root's timer at most, if that timer and systemd work. And the second browser is a client of the kiosk's compositor: one that a page has taken over could, on a socket the compositor does not restrict, capture the screen (confirmed on the bench Pi on 13 December 2026: a screenshot tool run as that user read the whole screen), send synthetic input, close the player's window, lock the session or turn the output off, and the last three outlast it, leaving the screen dark and an emergency message unseen until the compositor restarts. A restricted compositor socket is the design's first choice; an unrestricted one is not built without the owner's acceptance of this text after the bench has tried each. The second browser can reach neither the supervisor nor the site's network.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:254",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices and for the restricted compositor socket only, on the condition that the Pi confirms that socket; an unrestricted socket is not accepted",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B6"
       ],
@@ -2874,8 +2881,9 @@
       ],
       "reason": "A web page's address (CMS-18) is often a secret link. Every member of the organisation who can read content can read it, and the audit log, whose rows hold no address (AGENTS.md section 3), cannot say what a web page pointed to at a given time; it says who changed it and when. The address is in no log line, heartbeat, play record or request log.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:255",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B9.1"
       ],
@@ -2890,8 +2898,9 @@
       ],
       "reason": "A member with content.write (an Editor, or one whose account is taken over) can point a screen at any public site once the organisation's web pages switch is on (CMS-18, DEC-49 decision G); and switching the feature off does not recall a web page from a screen, which keeps its publication until the next push. The organisation asks for the feature in writing, and the switch-off checklist ends with a push to every screen that shows a web page.",
       "owner": "Michael",
-      "acceptedBy": "Pending the owner's acceptance: recorded on 2026-12-13 by the P2-06 review of CMS-18 (docs/portal-v2/stage-c-web-pages.md section 5.5, DEC-49); not accepted by anyone yet",
-      "source": "docs/portal-v2/stage-c-web-pages.md:256",
+      "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
+      "acceptedOn": "2026-12-14",
+      "source": "docs/portal-v2/stage-c-web-pages.md:247",
       "controls": [
         "B9.1"
       ],
