@@ -37,7 +37,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 # /in (throwaway trust files: trustdev with a development root, trustother signed by another root,
 # trustelsewhere for another API origin; factory-display-mode-1 and factory-fetcher-1, factory
 # releases that need that image feature, which swap_factory puts in place of the image's). A fault
-# that needs the build switch tinnox.trust_development_root set writes it to /w/env.
+# that needs a build switch set another way (tinnox.trust_development_root, and since CMS-18
+# web_window, web_frame and hardening_kiosk_lockdown) writes it to /w/env. reframe_factory changes
+# what the factory release's page may frame, with the release's records made to agree.
 faults() {
   cat << 'FAULTS'
 baseline|true
@@ -205,21 +207,212 @@ features: no image-features file|rm $fs/opt/tinnox/image-features
 features: a link in its place|mv $fs/opt/tinnox/image-features $fs/etc/tinnox-image-features && ln -s /etc/tinnox-image-features $fs/opt/tinnox/image-features
 features: writable by its group|chmod 0664 $fs/opt/tinnox/image-features
 features: the supervisor's|chown 942:942 $fs/opt/tinnox/image-features
-features: no line feed at the end|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1' > $f; done
-features: a carriage return|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\r\n' > $f; done
-features: an empty line|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\n\n' > $f; done
-features: a comment|for f in $fs/opt/tinnox/image-features $app/image-features; do printf '# what the image has\nfetcher-1\n' > $f; done
-features: a name twice|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nfetcher-1\n' > $f; done
-features: not sorted|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\ndisplay-mode-1\n' > $f; done
-features: a name without its version|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher\n' > $f; done
-features: a name in capitals|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'Fetcher-1\n' > $f; done
-features: an unknown name|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nteleport-1\n' > $f; done
-features: a reserved name the image does not have|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'display-mode-1\nfetcher-1\n' > $f; done
-features: fetcher-1 left out while the fetcher is there|for f in $fs/opt/tinnox/image-features $app/image-features; do : > $f; done
+features: no line feed at the end|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nweb-frame-1\nweb-window-1' > $f; done
+features: a carriage return|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\r\nweb-frame-1\r\nweb-window-1\r\n' > $f; done
+features: an empty line|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\n\nweb-frame-1\nweb-window-1\n' > $f; done
+features: a comment|for f in $fs/opt/tinnox/image-features $app/image-features; do printf '# what the image has\nfetcher-1\nweb-frame-1\nweb-window-1\n' > $f; done
+features: a name twice|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nfetcher-1\nweb-frame-1\nweb-window-1\n' > $f; done
+features: not sorted|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nweb-window-1\nweb-frame-1\n' > $f; done
+features: a name without its version|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher\nweb-frame-1\nweb-window-1\n' > $f; done
+features: a name in capitals|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'Fetcher-1\nweb-frame-1\nweb-window-1\n' > $f; done
+features: an unknown name|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nteleport-1\nweb-frame-1\nweb-window-1\n' > $f; done
+features: a reserved name the image does not have|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'display-mode-1\nfetcher-1\nweb-frame-1\nweb-window-1\n' > $f; done
+features: fetcher-1 left out while the fetcher is there|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'web-frame-1\nweb-window-1\n' > $f; done
 features: fetcher-1 claimed without the fetcher|rm -r $fs/opt/tinnox/fetcher $fs/usr/lib/systemd/system/tinnox-fetcher.service $fs/etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service && sed -i '/^Environment=TINNOX_SUPERVISOR_FETCHER_SOCKET=/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service
-features: not the one build.sh handed in|printf 'display-mode-1\nfetcher-1\n' > $app/image-features
+features: not the one build.sh handed in|printf 'display-mode-1\nfetcher-1\nweb-frame-1\nweb-window-1\n' > $app/image-features
 features: the factory release needs a reserved name the image lacks|swap_factory /in/factory-display-mode-1
 EXPECT-PASS: the factory release needs fetcher-1, which the image has|swap_factory /in/factory-fetcher-1
+# Web pages on screens (CMS-18, README.md section 20): the web window's unit, each line a control hangs on
+web: the unit enabled at boot|ln -s /usr/lib/systemd/system/tinnox-web.service $fs/etc/systemd/system/multi-user.target.wants/tinnox-web.service
+web: bound to nothing|sed -i '/^BindsTo=/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: not bound to root's lease nor to the supervisor|sed -i 's/^BindsTo=.*/BindsTo=tinnox-compositor.service tinnox-web-display.service/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a polite stop signal|sed -i '/^KillSignal=SIGKILL$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a long stop|sed -i 's/^TimeoutStopSec=2$/TimeoutStopSec=90/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: only the main process is killed|sed -i 's/^KillMode=control-group$/KillMode=process/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: no file system of its own for the profile|sed -i '/^TemporaryFileSystem=\/var\/lib\/tinnox-web/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: its file system without a size|sed -i 's/^\(TemporaryFileSystem=\/var\/lib\/tinnox-web:\)size=256M,/\1/' $fs/usr/lib/systemd/system/tinnox-web.service && ! grep -q 'size=256M' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the host's /tmp|sed -i '/^PrivateTmp=yes$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the host's IPC|sed -i '/^PrivateIPC=yes$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: its IPC objects kept|sed -i '/^RemoveIPC=yes$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: may send to loopback|sed -i 's/^IPAddressDeny=.*/IPAddressDeny=link-local multicast/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: no packet filter of its own|sed -i '/^IPAddressDeny=/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: may bind a port|sed -i '/^SocketBindDeny=any$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: may bind the supervisor's port|sed -i 's/^SocketBindDeny=any$/SocketBindAllow=tcp:7421\n&/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: another socket family|sed -i 's/^RestrictAddressFamilies=.*/& AF_NETLINK/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: no memory limit|sed -i '/^MemoryMax=/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: no CPU limit|sed -i '/^CPUQuota=/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: no task limit|sed -i '/^TasksMax=/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: not the first to go when memory runs out|sed -i 's/^OOMScoreAdjust=500$/OOMScoreAdjust=-500/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: with the devices (the GPU)|sed -i '/^PrivateDevices=yes$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the GPU bound in|sed -i 's/^PrivateDevices=yes$/&\nBindPaths=\/dev\/dri/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a writable system|sed -i 's/^ProtectSystem=strict$/ProtectSystem=full/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: /data in reach|sed -i '/^InaccessiblePaths=\/data$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: other units' processes in sight|sed -i '/^ProtectProc=invisible$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the kiosk's policy, not its own|sed -i '/^BindReadOnlyPaths=\/usr\/share\/tinnox\/web\/policy:/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the host's /run, with the system bus|sed -i '/^TemporaryFileSystem=\/run:/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the kiosk's runtime directory bound in (the plain compositor socket)|sed -i 's|^BindReadOnlyPaths=/run/tinnox-web /run/tinnox-web-display$|& /run/user|' $fs/usr/lib/systemd/system/tinnox-web.service && grep -q 'tinnox-web-display /run/user$' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the plain compositor socket by name|sed -i 's|^Environment=WAYLAND_DISPLAY=.*|Environment=WAYLAND_DISPLAY=/run/user/995/wayland-0|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: as the kiosk user|sed -i 's/^User=tinnox-web$/User=kiosk/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: in the kiosk's group too|sed -i 's/^Group=tinnox-web$/&\nSupplementaryGroups=kiosk/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: with new privileges|sed -i '/^NoNewPrivileges=yes$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: with a capability|sed -i 's/^CapabilityBoundingSet=$/CapabilityBoundingSet=CAP_NET_RAW/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: restarted by itself|sed -i 's/^Restart=no$/Restart=always/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: systemd gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a command before the launcher|sed -i 's|^ExecStart=.*|ExecStartPre=/bin/true\n&|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the state not from root|sed -i 's|^ExecStopPost=+/usr/libexec/tinnox/web-root ended$|ExecStopPost=/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a drop-in in /etc that empties the packet filter|mkdir -p $fs/etc/systemd/system/tinnox-web.service.d && printf '[Service]\nIPAddressDeny=\n' > $fs/etc/systemd/system/tinnox-web.service.d/override.conf
+web: a drop-in in /usr/lib|mkdir -p $fs/usr/lib/systemd/system/tinnox-web.service.d && printf '[Service]\nPrivateDevices=no\n' > $fs/usr/lib/systemd/system/tinnox-web.service.d/50-x.conf
+web: a line systemd reads and a check by line would not|printf '  PrivateDevices = no\n' >> $fs/usr/lib/systemd/system/tinnox-web.service
+web: a unit of the same name in /etc|cp $fs/usr/lib/systemd/system/tinnox-web.service $fs/etc/systemd/system/tinnox-web.service
+web: a setting moved under a section systemd does not read it in|sed -i -e '/^IPAddressDeny=/d' -e 's/^\[Unit\]$/&\nIPAddressDeny=localhost link-local multicast/' $fs/usr/lib/systemd/system/tinnox-web.service
+web: an X server in the image|touch $fs/usr/bin/Xwayland && chmod 0755 $fs/usr/bin/Xwayland
+# The web browser's user
+web user: another number|sed -i 's/^tinnox-web:x:944:944:/tinnox-web:x:945:944:/' $fs/etc/passwd
+web user: a shell|sed -i '/^tinnox-web:/s|/usr/sbin/nologin|/bin/sh|' $fs/etc/passwd
+web user: a password|sed -i 's|^tinnox-web:[^:]*:|tinnox-web:$y$j9T$x$y:|' $fs/etc/shadow
+web user: in the kiosk's group|sed -i 's/^\(kiosk:[^:]*:[^:]*:\)$/\1tinnox-web/' $fs/etc/group && grep -q '^kiosk:.*:tinnox-web$' $fs/etc/group
+web user: the kiosk in its group|sed -i 's/^\(tinnox-web:[^:]*:[^:]*:\)$/\1kiosk/' $fs/etc/group && grep -q '^tinnox-web:.*:kiosk$' $fs/etc/group
+web user: owns a directory|chown 944:944 $fs/var/lib/tinnox-web
+web user: a file of its group on the root|touch $fs/etc/tinnox-web-note && chgrp 944 $fs/etc/tinnox-web-note
+web user: a sudo rule|echo 'tinnox-web ALL=(ALL) NOPASSWD: ALL' > $fs/etc/sudoers.d/tinnox-web
+web user: another unit runs as it|printf '[Service]\nUser=tinnox-web\nExecStart=/bin/true\n' > $fs/usr/lib/systemd/system/other-thing.service
+# The launcher
+launcher: the address through a shell|sed -i 's|^  -- "\$address"$|  -- $(sh -c "echo $address")|' $fs/usr/libexec/tinnox/web-window
+launcher: the address unquoted|sed -i 's|^  -- "\$address"$|  -- $address|' $fs/usr/libexec/tinnox/web-window
+launcher: the address not after --|sed -i 's|^  -- "\$address"$|  "$address"|' $fs/usr/libexec/tinnox/web-window
+launcher: the request run|sed -i 's|^set -eu$|&\neval "$(cat /run/tinnox-web/request)"|' $fs/usr/libexec/tinnox/web-window
+launcher: the request sourced|sed -i 's|^set -eu$|&\n. /run/tinnox-web/request|' $fs/usr/libexec/tinnox/web-window
+launcher: Chromium's lines to the journal|sed -i '/^exec 2> \/dev\/null$/d' $fs/usr/libexec/tinnox/web-window
+launcher: with sound|sed -i '/^  --mute-audio \\$/d' $fs/usr/libexec/tinnox/web-window
+launcher: no identifier|sed -i '/^  --class=tinnox-web \\$/d' $fs/usr/libexec/tinnox/web-window
+launcher: not a kiosk window|sed -i '/^  --kiosk \\$/d' $fs/usr/libexec/tinnox/web-window
+launcher: asks for the GPU|sed -i '/^  --disable-gpu \\$/d' $fs/usr/libexec/tinnox/web-window
+launcher: Chromium's own background traffic|sed -i '/^  --disable-background-networking \\$/d' $fs/usr/libexec/tinnox/web-window
+launcher: a remote debugging port|sed -i 's|^  --kiosk \\$|&\n  --remote-debugging-port=9222 \\|' $fs/usr/libexec/tinnox/web-window
+launcher: Debian's wrapper, which reads /etc/chromium.d|sed -i 's|^exec /usr/lib/chromium/chromium \\$|exec /usr/bin/chromium \\|' $fs/usr/libexec/tinnox/web-window
+launcher: the width not held to digits|sed -i '/refuse "the page width is not a number"/d' $fs/usr/libexec/tinnox/web-window
+launcher: the width not held to 320 to 3840|sed -i '/^if \[ "\$width" -lt 320 \]/d' $fs/usr/libexec/tinnox/web-window && ! grep -q 'lt 320' $fs/usr/libexec/tinnox/web-window
+launcher: any address|sed -i "s|^  'https://\[a-z0-9\].*|  '.*' \|\||" $fs/usr/libexec/tinnox/web-window && grep -q "^  '\.\*' ||$" $fs/usr/libexec/tinnox/web-window
+launcher: an IP address as the host|sed -i '/host is a number/d' $fs/usr/libexec/tinnox/web-window
+launcher: a name of the site's own network|sed -i 's/ \*\.local | / /' $fs/usr/libexec/tinnox/web-window && ! grep -q '\*\.local |' $fs/usr/libexec/tinnox/web-window
+launcher: the GET with no limit|sed -i 's/timeout --signal=KILL 10 //' $fs/usr/libexec/tinnox/web-window
+launcher: the profile on /data|sed -i 's|^  --user-data-dir="\$home/profile" \\$|  --user-data-dir=/data/kiosk/web \\|' $fs/usr/libexec/tinnox/web-window
+launcher: writable by the web browser's user|chown 944 $fs/usr/libexec/tinnox/web-window
+launcher: writable by its group|chmod 0775 $fs/usr/libexec/tinnox/web-window
+launcher: does not parse|printf 'case x in\n' >> $fs/usr/libexec/tinnox/web-window
+# Root's request service, its lease and the kiosk session's helpers
+root: web-root the supervisor's|chown 942 $fs/usr/libexec/tinnox/web-root
+root: web-root does not run|printf 'def (\n' >> $fs/usr/libexec/tinnox/web-root
+root: the request service runs the request|sed -i 's|^ExecStart=.*|ExecStart=/bin/sh /run/tinnox-web-request/request|' $fs/usr/lib/systemd/system/tinnox-web-request.service
+root: the request service gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-web-request.service
+root: the path watches a file anyone can make|sed -i 's|^PathExists=.*|PathExists=/tmp/tinnox-web-trigger|' $fs/usr/lib/systemd/system/tinnox-web-request.path
+root: the path starts another unit|sed -i 's|^Unit=.*|Unit=tinnox-watchdog-reboot.service|' $fs/usr/lib/systemd/system/tinnox-web-request.path
+root: the request path not enabled|rm $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path
+root: the lease gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
+root: the lease outlives the window|sed -i '/^StopWhenUnneeded=yes$/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
+root: the lease as the kiosk user|sed -i 's/^Type=exec$/&\nUser=kiosk/' $fs/usr/lib/systemd/system/tinnox-web-lease.service
+root: a drop-in for the request service|mkdir -p $fs/etc/systemd/system/tinnox-web-request.service.d && printf '[Service]\nExecStart=\nExecStart=/bin/true\n' > $fs/etc/systemd/system/tinnox-web-request.service.d/x.conf
+helpers: the show helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-show.service
+helpers: the player helper as root|sed -i '/^User=kiosk$/d' $fs/usr/lib/systemd/system/tinnox-web-player.service
+helpers: the socket's directory open to everyone|sed -i 's/-m 2750/-m 0777/' $fs/usr/lib/systemd/system/tinnox-web-display.service
+helpers: the socket's directory for the kiosk's group|sed -i 's/-g tinnox-web/-g kiosk/' $fs/usr/lib/systemd/system/tinnox-web-display.service
+helpers: the display helper not bound to the compositor|sed -i '/^BindsTo=tinnox-compositor.service$/d' $fs/usr/lib/systemd/system/tinnox-web-display.service
+helpers: the compositor does not pull the helper in|rm $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf
+helpers: web-display does not run|printf 'def (\n' >> $fs/usr/libexec/tinnox/web-display
+# The supervisor's settings for the web window
+settings: the test suffix in the web drop-in on a field image|printf 'Environment=TINNOX_SUPERVISOR_WEB_TEST_SUFFIX=pages.test\n' >> $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: the test suffix in the manager's environment|mkdir -p $fs/etc/systemd/system.conf.d && printf '[Manager]\nDefaultEnvironment=TINNOX_SUPERVISOR_WEB_TEST_SUFFIX=pages.test\n' > $fs/etc/systemd/system.conf.d/90-x.conf
+settings: the request directory on /data|sed -i 's|WEB_REQUEST_DIR=/run/tinnox-web-request$|WEB_REQUEST_DIR=/data/player/web|' $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: a state file the web browser could write|sed -i 's|WEB_STATE_FILE=/run/tinnox-web/state$|WEB_STATE_FILE=/var/lib/tinnox-web/state|' $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: the trigger through a shell|sed -i 's|\["/usr/bin/touch","/run/tinnox-web-request/trigger"\]|["/bin/sh","-c","touch /run/tinnox-web-request/trigger"]|' $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: TINNOX's own domain not named|sed -i '/WEB_OWN_DOMAINS/d' $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: another domain than the API origin's|sed -i 's/tinnox-one\.com\.au/example.com/' $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: the runtime directory open to others|sed -i 's/^RuntimeDirectoryMode=0700$/RuntimeDirectoryMode=0755/' $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: the web drop-in opens the packet filter|printf 'IPAddressAllow=any\n' >> $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+settings: a second web drop-in|printf '[Service]\nEnvironment=TINNOX_SUPERVISOR_WEB_STATE_FILE=/tmp/state\n' > $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/60-x.conf
+# The web window's own policy
+web policy: every scheme allowed|sed -i 's|"URLAllowlist": \["https://\*"\]|"URLAllowlist": ["*"]|' $fs/usr/share/tinnox/web/policy/tinnox-web.json && grep -q '"URLAllowlist": \["\*"\]' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: nothing blocked|sed -i 's|"URLBlocklist": \["\*"\]|"URLBlocklist": []|' $fs/usr/share/tinnox/web/policy/tinnox-web.json && grep -q '"URLBlocklist": \[\]' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: the camera|sed -i 's/"VideoCaptureAllowed": false/"VideoCaptureAllowed": true/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: the microphone|sed -i '/"AudioCaptureAllowed"/d' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: screen capture|sed -i 's/"ScreenCaptureAllowed": false/"ScreenCaptureAllowed": true/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: USB asks|sed -i 's/"DefaultWebUsbGuardSetting": 2/"DefaultWebUsbGuardSetting": 3/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: HID asks|sed -i 's/"DefaultWebHidGuardSetting": 2/"DefaultWebHidGuardSetting": 3/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: serial asks|sed -i 's/"DefaultSerialGuardSetting": 2/"DefaultSerialGuardSetting": 3/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: Bluetooth asks|sed -i 's/"DefaultWebBluetoothGuardSetting": 2/"DefaultWebBluetoothGuardSetting": 3/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: downloads|sed -i 's/"DownloadRestrictions": 3/"DownloadRestrictions": 0/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: developer tools|sed -i 's/"DeveloperToolsAvailability": 2/"DeveloperToolsAvailability": 1/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: remote debugging|sed -i 's/"RemoteDebuggingAllowed": false/"RemoteDebuggingAllowed": true/' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: a key nobody reviewed|sed -i 's|^{$|{\n  "HomepageLocation": "https://example.com/",|' $fs/usr/share/tinnox/web/policy/tinnox-web.json
+web policy: a second file in its directory|echo '{"URLAllowlist": ["*"]}' > $fs/usr/share/tinnox/web/policy/zz.json
+web policy: not valid JSON|echo ',' >> $fs/usr/share/tinnox/web/policy/tinnox-web.json
+# labwc's rule for the restricted socket
+labwc: no rule for the restricted socket's windows|sed -i '/<windowRule sandboxEngine="tinnox-web"/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && ! grep -q sandboxEngine $fs/usr/share/tinnox/labwc/rc.xml
+labwc: the rule by the identifier a client chooses|sed -i 's/sandboxEngine="tinnox-web"/identifier="tinnox-web"/' $fs/usr/share/tinnox/labwc/rc.xml
+labwc: the window not minimised when it appears|sed -i '/<windowRule sandboxEngine="tinnox-web"/,/<\/windowRule>/{/Iconify/d}' $fs/usr/share/tinnox/labwc/rc.xml && ! grep -q Iconify $fs/usr/share/tinnox/labwc/rc.xml
+labwc: the window may raise itself|sed -i 's/ ignoreFocusRequest="yes">/>/' $fs/usr/share/tinnox/labwc/rc.xml && ! grep -q ignoreFocusRequest $fs/usr/share/tinnox/labwc/rc.xml
+labwc: a rule for another sandbox engine|sed -i 's|^  </windowRules>$|    <windowRule sandboxEngine="other" ignoreFocusRequest="no" />\n&|' $fs/usr/share/tinnox/labwc/rc.xml
+# The firewall's chains for the two browsers, their sets and the unit that keeps them
+firewall: no jump for the web window's user|sed -i '/meta skuid 944 jump web_out/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: no jump for the kiosk user|sed -i '/meta skuid "kiosk" jump kiosk_out/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the web window's chain for another user|sed -i 's/meta skuid 944/meta skuid 1000/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the kiosk's chain for another user|sed -i 's/meta skuid "kiosk"/meta skuid "tinnox"/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the web window may send on loopback|sed -i '/^\tchain web_out {$/,/^\t}$/{/^\t\toif lo counter drop$/d}' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the web window on any port|sed -i 's/^\t\tudp dport 443 accept$/\t\taccept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the web window on port 80|sed -i 's/^\t\tudp dport 443 accept$/&\n\t\ttcp dport 80 accept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: port 53 to any host|sed -i 's/^\t\tip daddr @resolvers4 udp dport 53 accept$/\t\tudp dport 53 accept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: private addresses not dropped|sed -i 's| 10\.0\.0\.0/8,||' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf && ! grep -q '10\.0\.0\.0/8' $fs/etc/nftables.conf
+firewall: 192.168 not dropped|sed -i 's| 192\.168\.0\.0/16,||' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf && ! grep -q '192\.168\.0\.0/16' $fs/etc/nftables.conf
+firewall: carrier-grade NAT not dropped|sed -i 's| 100\.64\.0\.0/10,||' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf && ! grep -q '100\.64\.0\.0/10' $fs/etc/nftables.conf
+firewall: IPv4 link-local not dropped|sed -i 's| 169\.254\.0\.0/16,||' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf && ! grep -q '169\.254' $fs/etc/nftables.conf
+firewall: unique-local IPv6 not dropped|sed -i 's| fc00::/7,||' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf && ! grep -q 'fc00::/7' $fs/etc/nftables.conf
+firewall: IPv4-mapped IPv6 not dropped|sed -i 's| ::ffff:0:0/96,||' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf && ! grep -q '::ffff:0:0/96' $fs/etc/nftables.conf
+firewall: the NAT64 prefix not dropped|sed -i 's| 64:ff9b::/96,||' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf && ! grep -q '64:ff9b::/96' $fs/etc/nftables.conf
+firewall: the special ranges not dropped for the kiosk|sed -i '/^\tchain kiosk_out {$/,/^\t}$/{/@special4/d}' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the connected prefixes not dropped|sed -i '/^\t\tip daddr @local4 counter drop$/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the connected IPv6 prefixes not dropped for the web window|sed -i '/^\tchain web_out {$/,/^\t}$/{/@local6/d}' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the kiosk on any loopback port|sed -i 's/^\t\toif lo tcp dport 7421 accept$/\t\toif lo accept/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the special set no longer constant|sed -i 's/^\t\tflags constant, interval$/\t\tflags interval/' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+firewall: the sets not filled again after a reload|sed -i '/^PartOf=nftables.service$/d' $fs/usr/lib/systemd/system/tinnox-firewall-sets.service
+firewall: the sets' unit not enabled|rm $fs/etc/systemd/system/multi-user.target.wants/tinnox-firewall-sets.service
+firewall: the sets' program with another capability|sed -i 's/^CapabilityBoundingSet=CAP_NET_ADMIN$/CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN/' $fs/usr/lib/systemd/system/tinnox-firewall-sets.service
+firewall: the sets' unit gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-firewall-sets.service
+firewall: the sets' program writable by its group|chmod 0775 $fs/usr/libexec/tinnox/firewall-sets
+firewall: the sets' program does not run|printf 'def (\n' >> $fs/usr/libexec/tinnox/firewall-sets
+firewall: a drop-in for the sets' unit|mkdir -p $fs/etc/systemd/system/tinnox-firewall-sets.service.d && printf '[Service]\nExecStart=\nExecStart=/bin/true\n' > $fs/etc/systemd/system/tinnox-firewall-sets.service.d/x.conf
+# The kiosk for web pages in a frame, and under the web window
+kiosk: with sound|sed -i '/^  --mute-audio \\$/d' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: a covered page's timers slowed|sed -i '/^  --disable-backgrounding-occluded-windows \\$/d' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: a background page's timers slowed|sed -i '/^  --disable-background-timer-throttling \\$/d' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk: a background renderer slowed|sed -i '/^  --disable-renderer-backgrounding \\$/d' $fs/usr/libexec/tinnox/kiosk-browser
+kiosk policy: the camera|sed -i 's/"VideoCaptureAllowed": false/"VideoCaptureAllowed": true/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk policy: the microphone|sed -i '/"AudioCaptureAllowed"/d' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk policy: screen capture|sed -i 's/"ScreenCaptureAllowed": false/"ScreenCaptureAllowed": true/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk policy: USB asks|sed -i 's/"DefaultWebUsbGuardSetting": 2/"DefaultWebUsbGuardSetting": 3/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk policy: serial asks|sed -i 's/"DefaultSerialGuardSetting": 2/"DefaultSerialGuardSetting": 3/' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk policy: Bluetooth asks, in another policy file|echo '{"DefaultWebBluetoothGuardSetting": 3}' > $fs/etc/chromium/policies/managed/zz.json
+kiosk policy: http on the allowlist|sed -i 's|"https://\*"|"http://*"|' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -q '"http://\*"' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk policy: every scheme on the allowlist|sed -i 's|"https://\*"|"*"|' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && grep -qx '    "\*"' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+kiosk: its service manager not masked|rm $fs/etc/systemd/system/user@$(awk -F: '$1 == "kiosk" { print $3 }' $fs/etc/passwd).service
+kiosk: its service manager masked for another user|mv $fs/etc/systemd/system/user@$(awk -F: '$1 == "kiosk" { print $3 }' $fs/etc/passwd).service $fs/etc/systemd/system/user@1000.service
+kiosk: the user lingers|mkdir -p $fs/var/lib/systemd/linger && touch $fs/var/lib/systemd/linger/kiosk
+kiosk: the lockdown switched off on the field build|echo 'export IGconf_tinnox_hardening_kiosk_lockdown=n' > /w/env
+# The two web features: a name only with its parts, and the switches
+features: web-frame-1 listed with the switch web_frame off|echo 'export IGconf_tinnox_web_frame=n' > /w/env
+features: web-frame-1 listed without https on the allowlist|python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["URLAllowlist"].remove("https://*"); json.dump(p, open(sys.argv[1], "w"), indent=2)' $fs/etc/chromium/policies/managed/tinnox-kiosk.json
+features: https on the allowlist with web-frame-1 not listed|for f in $fs/opt/tinnox/image-features $app/image-features; do printf 'fetcher-1\nweb-window-1\n' > $f; done
+features: web-frame-1 left out with the switch on|printf 'fetcher-1\nweb-window-1\n' > $fs/opt/tinnox/image-features
+features: web-window-1 left out with the switch on|printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
+features: web-window-1 listed with the switch web_window off|echo 'export IGconf_tinnox_web_window=n' > /w/env
+features: web-window-1 listed without the firewall's chain for its user|sed -i -e '/meta skuid 944 jump web_out/d' -e '/^\tchain web_out {$/,/^\t}$/d' $fs/etc/nftables.conf $fs/usr/share/tinnox/nftables.conf
+features: web-window-1 listed without the supervisor's settings|rm $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf
+EXPECT-PASS: window mode alone (web_frame off: no https on the allowlist, no web-frame-1)|echo 'export IGconf_tinnox_web_frame=n' > /w/env && python3 -c 'import json, sys; p = json.load(open(sys.argv[1])); p["URLAllowlist"].remove("https://*"); f = open(sys.argv[1], "w"); json.dump(p, f, indent=2); f.write("\n")' $fs/etc/chromium/policies/managed/tinnox-kiosk.json && printf 'fetcher-1\nweb-window-1\n' > $fs/opt/tinnox/image-features
+EXPECT-PASS: no web window (web_window off: none of its files, its user or its rule; web-frame-1 alone)|echo 'export IGconf_tinnox_web_window=n' > /w/env && rm $fs/usr/lib/systemd/system/tinnox-web.service $fs/usr/lib/systemd/system/tinnox-web-*.service $fs/usr/lib/systemd/system/tinnox-web-request.path $fs/etc/systemd/system/paths.target.wants/tinnox-web-request.path $fs/usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf $fs/usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf $fs/usr/libexec/tinnox/web-window $fs/usr/libexec/tinnox/web-output-width $fs/usr/libexec/tinnox/web-root $fs/usr/libexec/tinnox/web-display && rm -r $fs/usr/share/tinnox/web $fs/var/lib/tinnox-web && sed -i '/<!-- The web window (CMS-18/,/<\/windowRule>/d' $fs/usr/share/tinnox/labwc/rc.xml && sed -i '/^tinnox-web:/d' $fs/etc/passwd $fs/etc/group $fs/etc/shadow $fs/etc/gshadow && printf 'fetcher-1\nweb-frame-1\n' > $fs/opt/tinnox/image-features
+# The player's page may frame https addresses and nothing else (CMS-18, design 3.1): the release's
+# own records are made to agree with the changed page, so only the guard's reading of the page's
+# policy can tell
+factory: the player's page may frame its own origin|reframe_factory "'self'"
+factory: the player's page may frame data: addresses|reframe_factory 'data: '
 # The directories on /data
 data: /data/player readable by others|chmod 0755 $fs/data/player
 data: /data/update root's|chown 0:0 $fs/data/update
@@ -317,6 +510,40 @@ in_container() {
       find "$fs/opt/tinnox/factory" -type f -exec chmod 0644 {} + &&
       sed -i "s|^release: .*|$line|" "$fs/opt/tinnox/BUILD-INFO" "$app/factory.BUILD-INFO" &&
       grep -qxF "$line" "$fs/opt/tinnox/BUILD-INFO"
+  }
+  # For a fault: the factory release's page made to frame something else than https, in the image
+  # and the app directory, with the release's own records made to agree (the page's hash in the
+  # manifest, the manifest's hash in BUILD-INFO), so that only the guard's own reading of the
+  # page's policy can refuse it. The new source has the length of the old one, so no size changes.
+  reframe_factory() { # the frame source in place of `https:`, six characters
+    python3 - "$fs" "$app" "$1" << 'EOF'
+import hashlib, sys
+fs, app, source = sys.argv[1:4]
+old, new = b"frame-src https:", b"frame-src " + source.encode()
+assert len(old) == len(new), "the new frame source is not six characters"
+page = open(fs + "/opt/tinnox/factory/bundle/index.html", "rb").read()
+assert page.count(old) == 1, "the page has no single frame-src https:"
+changed = page.replace(old, new)
+envelope, manifest = open(fs + "/opt/tinnox/factory/release.json", "rb").read().split(b"\n")[:2]
+was, now = hashlib.sha256(page).hexdigest().encode(), hashlib.sha256(changed).hexdigest().encode()
+assert manifest.count(was) == 1, "the manifest does not name the page's hash"
+rewritten = manifest.replace(was, now)
+info = open(fs + "/opt/tinnox/BUILD-INFO").read()
+for tail in (b"", b"\n"):
+    recorded = hashlib.sha256(manifest + tail).hexdigest()
+    if recorded in info:
+        agreed = hashlib.sha256(rewritten + tail).hexdigest()
+        break
+else:
+    sys.exit("BUILD-INFO does not record the manifest's hash in a form this knows")
+for root in (fs + "/opt/tinnox/factory", app + "/factory"):
+    open(root + "/bundle/index.html", "wb").write(changed)
+    open(root + "/release.json", "wb").write(envelope + b"\n" + rewritten + b"\n")
+for path in (fs + "/opt/tinnox/BUILD-INFO", app + "/factory.BUILD-INFO"):
+    text = open(path).read()
+    assert recorded in text
+    open(path, "w").write(text.replace(recorded, agreed))
+EOF
   }
   run_one() { # name, commands
     local name=$1 snippet=$2 out rc=0 fs=$w/m app=$w/app

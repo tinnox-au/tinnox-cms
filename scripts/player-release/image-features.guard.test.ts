@@ -44,7 +44,8 @@ import {
 } from './release-tool.test-support.ts';
 import { signRelease } from './sign.ts';
 
-const KNOWN = KNOWN_IMAGE_FEATURES.map(({ name }) => name);
+/** Every name a release may need: the known names but those only an image lists (CMS-18). */
+const KNOWN = KNOWN_IMAGE_FEATURES.filter(({ imageOnly }) => !imageOnly).map(({ name }) => name);
 /** The manifest bytes KMS leaves room for: its 4096, less the prefix every signature covers. */
 const MANIFEST_MAX_BYTES = 4071;
 

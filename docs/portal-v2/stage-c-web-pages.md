@@ -618,6 +618,59 @@ Built on 2026-12-13 (Fable 5.2; review by Opus, recorded at the end of this sect
 - **3.5** lets an image list `web-frame-1` once it has the kiosk chain and the rest. With the bench's finding, an image that lists it without `https://*` on the allowlist makes every framed page a blocked page for its whole turn, and the player cannot tell (a blocked frame fires `load`). The feature's definition should say the allowlist is part of it, not "only if the bench shows".
 - **4.1** says a turn that showed the fallback writes no play record; a turn whose frame loaded Chromium's error page does write one, and the player cannot tell the two apart. That is RES-130 as written, and worth saying in the report's help text (step 7).
 
+### 9.5 As built, step 5 (device image)
+
+Built on 13 and 14 December 2026 (Fable 5.2; review by Opus, recorded at the end of this section). The device image (`infra/player-image`), the release tool's list of feature names, and one file of the launcher. Stacked on step 4 (pull request 183). **Not to merge before Michael accepts RES-128 to RES-135** (section 5.5): this step widens the kiosk's policy and the firewall, and adds root-side code and a Unix user that runs a browser on third-party pages. **Nothing of it has run on a Raspberry Pi.** The whole account, with what each line is for, is `infra/player-image/README.md` section 20; this section says what was built against sections 3.2 to 3.5 and step 4's table, and where it differs.
+
+**What exists.**
+
+- **Window mode** (`web-window-1`): the user `tinnox-web` (uid and gid 944); `tinnox-web.service` with every line of 3.2; its own policy bound over the kiosk's; the launcher `web-window`; root's `web-root` behind `tinnox-web-request.path` and `.service`, and `tinnox-web-lease.service`; the restricted compositor socket (`tinnox-web-display.service`), labwc's rule and the two helpers; the chain of uid 944; the supervisor's four settings; the kiosk browser's three flags for a covered page's timers.
+- **Frame mode's parts** (`web-frame-1`): the kiosk's chain, `--mute-audio`, the policy's refusals, the kiosk lockdown (the service manager masked, the home `noexec`), and `https://*` on the kiosk's allowlist.
+- **Three switches**: `web_window` (everything of window mode and its name), `web_frame` (the allowlist entry and the name `web-frame-1`, nothing else), `hardening_kiosk_lockdown` (refused as `n` on the field build).
+- **The guards**: every unit's settings held line for line with their sections (`reviewed-web-units.lines`), the launcher's lines, both policies, the firewall's rules whole, the user, the modes and owners, and each feature name only with its parts; 176 new planted faults in `test-guards.sh`, among them the two for the page's `frame-src` that step 4 asked for, and two builds that must pass (each web switch off).
+
+**The compositor socket (RES-133).** labwc 0.20.2 has the security-context protocol, and a client of the socket made through it is offered none of the privileged protocols (shown in the image's root in a container: README 20.5). So the restricted socket is built, and **no switch binds the plain socket**: the bench showed on the Pi that the web user on the plain socket can capture the whole screen. Whether the Pi's labwc refuses the same as the container's is the first thing RES-133 needs from the bench; until then it returns to Michael as written.
+
+**Deviations from sections 3.2 to 3.5.** None widens what a page can reach.
+
+1. The stop signal is `SIGKILL` itself, with the 2 s timeout behind it; and hiding kills first and raises the player's window second (3.2 has the raise first).
+2. The unit has `ProtectHome=yes` and a `/run` of its own (no system bus), which 3.2 left out for the plain socket's sake.
+3. `ready` is three seconds after Chromium started: root reads nothing uid 944 writes, so nothing tells it that a page has drawn.
+4. Root's lease is a unit that runs while there is a window and ticks once a second, with the web unit bound to it, not a timer that fires for ever (a timer's lines would fill the journal on the card). A missing lease, or one of another ticket, ends the window after two ticks, not one.
+5. The window rule matches the socket's sandbox engine, not the identifier `tinnox-web`, which a client chooses.
+6. The chains let port 53 out to the name servers before they drop the special ranges: a site's name server is usually on a private address.
+7. `web_frame` switches the allowlist entry and the feature name only; the kiosk's chain, `--mute-audio`, the refusals and the lockdown are on every image.
+8. The launcher's GET passes a page that answered 200 and was still sending its body when the 10 s ended.
+9. The scale needs the output's width, which the launcher asks of the compositor through the restricted socket.
+
+**Deviations from step 4's table.**
+
+- **The launcher did not pass the settings on.** `apps/player-supervisor/src/launcher/config.ts` hands the supervisor a closed list of the unit's settings, and step 4 had not added the web window's: on a device the supervisor would never have had a window, and the image's own smoke run would have failed on `setting_not_passed`. The four names are added (never `TINNOX_SUPERVISOR_WEB_TEST_SUFFIX`, so a supervisor under a launcher never takes a `.test` address: step 8's end-to-end stack must run its supervisor without the launcher, or this needs deciding there). The file is frozen with the image; `LAUNCHER_PROTOCOL` is unchanged, since a supervisor without the settings answers that there is no window. This is the one change outside the image and the release tool, and it could move to step 4's pull request.
+- **The lease's judgement** is as the table says, with the two-tick allowance above.
+- **The state** is `<state> <ticket>` as defined, from the unit's own commands of root's: `preparing` at the request, `ready` from `ExecStartPost=`, `failed` from `ExecStopPost=` unless a stop or a newer request came first, `showing` once the helper raised the window, `none 0` after a stop.
+- **Step 4's suspicion** (a directory above the state file swapped between check and read): `/run` and `/run/tinnox-web` are root's and nobody else's to write.
+
+**Where the design reads wrong, for a decision.**
+
+- **W10 and 3.2** say `ProtectProc=invisible` on the kiosk's units hides the web window's command line, which holds the address. Only the web unit has that line; the kiosk's do not (the image README's 16.6 left it out, untried). The kiosk user and every other user of the device can read the address in `/proc` while the window runs.
+- **5.4 and RES-129** say `web-frame-1` means code running as the kiosk user "can no longer make itself permanent". Built: no program and no unit of its own can run again. A data file that a later start reads (fontconfig, Mesa's cache) is still that user's to write; Chromium's own certificate store in that home is now removed at every start.
+- **3.4**: the NAT64 prefix is dropped for the kiosk too, so on an IPv6-only network with NAT64 the player does not reach an API that has no IPv6 address; and a network's own NAT64 prefix is not known to the device.
+- **3.5** lists "the restricted compositor socket" under `web-window-1` with no fallback name: an image whose labwc could not restrict the socket has no `web-window-1` at all, which is what is built.
+
+**What a test showed, and where** (README 20.10). On the Mac, in the image's own root in a container, with a stand-in for systemd: the restricted socket and what it offers; the whole flow of a window, 99 checks; the launcher's GET against real sites, 9; the firewall in the container's network namespace, 30. `ci.sh check` passed with both builds; `test-guards.sh`: 372 planted faults caught, 5 passed as they should, none wrong.
+
+**Unverified pending runtime.** The list is README 20.11, with the bench checks in order. Above all: the restricted socket on the Pi's labwc (RES-133); that the kiosk still starts with its service manager masked and its home `noexec`; Chromium as a second user under the unit's sandbox and filters, drawing in software; a window minimised at start loading its page, `--class` setting the identifier, the hide time; sound; the covered page's timers; that systemd applies the units as written (none ran under systemd); the sets on a real network with IPv6; and every figure (`MemoryMax`, `CPUQuota`, `TasksMax`, the three seconds).
+
+**The review (Opus, 14 December 2026).** Read from the commit, not run: the four programs, every unit, the firewall and its sets' program, the hooks, the guards and the README's section 20; not read: `ci.sh` and `test-guards.sh` beyond this step's parts, the supervisor's `web-window.ts`. No Critical. It found no way for uid 944 to make root read, write or run anything, and none for the kiosk user beyond making a `show` fail. What it found, and what was done:
+
+- **High, fixed.** `/run/tinnox-web` was made 0700 under the units' `UMask=0077`, so neither the supervisor nor uid 944 could enter it: window mode would have failed closed on every device. The container run had not applied the mask; it does now, and the directory is put to 0755.
+- **Medium, fixed.** A reload of the firewall emptied the sets until the network next changed: they are written again every minute, and the unit restarts with `nftables.service`.
+- **Medium, fixed.** The guard compared the units' settings without their sections, so a control moved under `[Unit]` would have passed and been ignored by systemd: the reviewed lines now carry the section, with a planted fault.
+- **Medium, fixed as a guard.** An X server in the image would be a way round the restricted socket (labwc starts Xwayland on demand). The image has none; the guard now fails a build that has, with a planted fault.
+- **Low, fixed.** A window still running could read the next page's address from root's copy (now root's alone until the old window has ended); an IPv4 address with a hexadecimal last part passed root's and the launcher's second check; two writers shared a temporary file name; a stop followed at once by a prepare could lose the new window to the old lease; the web unit could start before the restricted socket existed; Chromium's own lines could reach the journal; root's copy and the record of the last request kept the address after the window had gone; Chromium's certificate store in the kiosk's home; the request service's timeout; the frozen file's note.
+- **Low, recorded.** The command line (above); the availability costs of the chains (README 20.6); the `noexec` line is held by the inspection, not by a guard.
+- **Observations, kept.** The player's window is not raised after a lease's end (the web window is gone by then). Whether labwc keeps a minimised window of the restricted socket unseen when it asks for full screen is unverified pending runtime (README 20.11, check 12).
+
 ### 9.6 As built, step 6 (publishing and the report)
 
 Built on 2026-12-14 (Opus 5.5; review by Fable 5.2, recorded last), stacked on step 3 (PR 187). Publishing (`packages/domain`, `apps/api/src/publishing.ts`), the playback report (`apps/api/src/routes/reports.ts`, `apps/api/src/player-plays.ts`) and **one migration that section 9's plan did not have**, 0025, explained first. No player, supervisor, image or portal code.

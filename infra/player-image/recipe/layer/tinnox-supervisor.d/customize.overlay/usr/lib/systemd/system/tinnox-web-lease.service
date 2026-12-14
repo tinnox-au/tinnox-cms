@@ -1,0 +1,37 @@
+[Unit]
+Description=TINNOX web window: root's hold on the lease
+Documentation=file:/usr/libexec/tinnox/web-root
+# CMS-18 (infra/player-image/README.md 20.4; docs/portal-v2/stage-c-web-pages.md 3.2, "a lease,
+# held twice"). Runs for as long as there is a web window: tinnox-web.service is bound to it, so
+# it starts first and its end, whatever the reason, ends the window. Every second it reads the
+# supervisor's lease and ends the window when the lease is missing, names another preparation,
+# or has not changed for 25 s (prepared) or 5 s (shown), judged by the lease's own counter on
+# this unit's ticks. So a player page or a supervisor that crashed, hung or is restarting cannot
+# leave a web page on the screen. Never enabled, and stopped when no window needs it.
+StopWhenUnneeded=yes
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/tinnox/web-root lease
+Restart=no
+TimeoutStopSec=5
+LogLevelMax=notice
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_DAC_READ_SEARCH CAP_CHOWN
+ProtectSystem=strict
+ReadWritePaths=/run
+ProtectHome=yes
+InaccessiblePaths=/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077

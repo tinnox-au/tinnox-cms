@@ -109,6 +109,14 @@ export const SUPERVISOR_SETTINGS = [
   // The Unix socket of the image's fetcher (src/fetcher/, design section 15). An image that names
   // it keeps its supervisor off the network, and the supervisor asks the fetcher instead.
   'TINNOX_SUPERVISOR_FETCHER_SOCKET',
+  // The web window (CMS-18; src/web/root-files.ts says what an image supplies): the supervisor's
+  // request directory, the command that tells root, root's state file, and TINNOX's own domains.
+  // TINNOX_SUPERVISOR_WEB_TEST_SUFFIX is not among them: a supervisor a launcher starts never
+  // takes an address under the reserved .test domain, whatever its unit says.
+  'TINNOX_SUPERVISOR_WEB_REQUEST_DIR',
+  'TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND',
+  'TINNOX_SUPERVISOR_WEB_STATE_FILE',
+  'TINNOX_SUPERVISOR_WEB_OWN_DOMAINS',
 ] as const;
 
 /** Also passed on: a restart command that is a script may need it. */

@@ -398,7 +398,7 @@ describe('the image check', () => {
         trustDevelopmentRoot: false,
       });
       expect(result.refusal).toMatch(
-        /^image-features: "fe(tcher-2|ather-1)" is not a known image feature \(known: chromium-unthrottled-1, display-mode-1, fetcher-1; /,
+        /^image-features: "fe(tcher-2|ather-1)" is not a known image feature \(known: chromium-unthrottled-1, display-mode-1, fetcher-1, web-frame-1, web-window-1; /,
       );
       // Refused before the line that would have said what the image has.
       expect(result.lines.some((line) => line.startsWith('image features'))).toBe(false);

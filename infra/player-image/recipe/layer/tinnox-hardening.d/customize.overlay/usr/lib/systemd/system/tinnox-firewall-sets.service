@@ -1,0 +1,36 @@
+[Unit]
+Description=TINNOX firewall: the sets that follow the network
+Documentation=file:/usr/libexec/tinnox/firewall-sets
+# CMS-18 (infra/player-image/README.md 20.6): the device's connected prefixes and its name
+# servers, kept in four sets of /etc/nftables.conf for the chains of the web window's user and
+# the kiosk's. After the rule set is loaded; before the network is up it finds nothing to add.
+After=nftables.service
+# Restarted with the rule set: a reload empties the sets, and this fills them again at once.
+PartOf=nftables.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/libexec/tinnox/firewall-sets
+Restart=always
+RestartSec=5
+# Root for one capability, the one nft needs; it asks the network nothing.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

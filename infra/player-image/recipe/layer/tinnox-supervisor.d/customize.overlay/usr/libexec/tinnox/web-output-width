@@ -1,0 +1,81 @@
+#!/usr/bin/python3 -I
+# Prints the width of the output, in the compositor's own pixels divided by its scale, as one
+# decimal number: what the web window's launcher divides by the page width (CMS-18;
+# infra/player-image/README.md section 20). Run by web-window as the user tinnox-web, through the
+# restricted socket $WAYLAND_DISPLAY names (an absolute path); it takes no argument, reads no
+# file and prints nothing else. Exits 1 with no output when the compositor does not say.
+#
+# The wire format is written out as in web-display: a header of two words, arguments of whole
+# words, and an event of any other object skipped by its length.
+
+import os
+import socket
+import struct
+import sys
+
+
+def main():
+    path = os.environ.get("WAYLAND_DISPLAY", "")
+    if not path.startswith("/"):
+        return 1
+    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    sock.settimeout(3)
+    sock.connect(path)
+    # A client names its objects in order: the registry, the first callback, then whatever comes.
+    registry, callback, output, next_id = 2, 3, None, 4
+    sock.sendall(struct.pack("<III", 1, (12 << 16) | 1, registry))  # wl_display.get_registry
+    sock.sendall(struct.pack("<III", 1, (12 << 16) | 0, callback))  # wl_display.sync
+    buffer = b""
+    bound = False
+    width = scale = None
+    syncs = 0
+    while syncs < 2:
+        data = sock.recv(65536)
+        if not data:
+            return 1
+        buffer += data
+        while len(buffer) >= 8:
+            obj, word = struct.unpack_from("<II", buffer)
+            size, opcode = word >> 16, word & 0xFFFF
+            if size < 8:
+                return 1
+            if len(buffer) < size:
+                break
+            args, buffer = buffer[8:size], buffer[size:]
+            if obj == registry and opcode == 0 and not bound:
+                name, length = struct.unpack_from("<II", args)
+                interface = args[8 : 8 + length - 1]
+                (version,) = struct.unpack_from("<I", args, 8 + length + (-length % 4))
+                if interface == b"wl_output":
+                    # wl_registry.bind(name, "wl_output", version 2 at most, the new object)
+                    text = b"wl_output\0"
+                    text = struct.pack("<I", len(text)) + text + b"\0" * (-len(text) % 4)
+                    output, next_id = next_id, next_id + 1
+                    bind = struct.pack("<I", name) + text + struct.pack("<II", min(version, 2), output)
+                    sock.sendall(struct.pack("<II", registry, ((8 + len(bind)) << 16) | 0) + bind)
+                    bound = True
+            elif output is not None and obj == output and opcode == 1:  # mode(flags, width, height, refresh)
+                flags, mode_width = struct.unpack_from("<Ii", args)
+                if flags & 1:  # the current mode
+                    width = mode_width
+            elif output is not None and obj == output and opcode == 3:  # scale(factor)
+                (scale,) = struct.unpack_from("<i", args)
+            elif obj == callback and opcode == 0:
+                syncs += 1
+                if syncs == 1:
+                    # Once more: the output's events come after the bind.
+                    callback, next_id = next_id, next_id + 1
+                    sock.sendall(struct.pack("<III", 1, (12 << 16) | 0, callback))
+    if width is None or width < 320 or width > 16384:
+        return 1
+    if scale is not None and scale > 1:
+        width //= scale
+    print(width)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, struct.error):
+        sys.exit(1)

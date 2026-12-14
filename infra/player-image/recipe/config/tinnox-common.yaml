@@ -79,6 +79,18 @@ tinnox:
   hardening_watchdog: y
   hardening_firewall: y
   hardening_sandbox: y
+  # Web pages on screens (CMS-18, README.md section 20.8): y or n.
+  # hardening_kiosk_lockdown: the kiosk user's own service manager masked and its home noexec, so
+  # that code running as that user cannot make itself permanent. The field build has it, as it
+  # has every hardening piece. Unverified on a Pi that the kiosk still starts with it.
+  hardening_kiosk_lockdown: y
+  # web_window: window mode (the user tinnox-web, its unit, launcher and policy, root's request
+  # service and lease, the restricted compositor socket), and the feature name web-window-1.
+  web_window: y
+  # web_frame: https://* on the kiosk browser's address allowlist and the feature name
+  # web-frame-1. n keeps the guarantee that the kiosk browser opens nothing but the player
+  # (RES-129): the device then shows web pages in window mode only.
+  web_frame: y
 
 layer:
   base: tinnox-base

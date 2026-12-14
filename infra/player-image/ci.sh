@@ -227,7 +227,7 @@ for variant in $variants; do
     'kiosk-browser loopback, in RAM: XDG_CONFIG_HOME=$XDG_RUNTIME_DIR/config' \
     'kiosk-browser loopback, fallback on the card: profile=/data/kiosk/chromium' \
     'kiosk-browser loopback, fallback on the card: cache=/data/kiosk/chromium-cache' \
-    'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*"]' \
+    'policy URLAllowlist: ["http://127.0.0.1:7421", "data:*", "https://*"]' \
     'present  /usr/bin/node' 'present  /opt/tinnox/launcher/launcher.mjs' 'present  /opt/tinnox/BUILD-INFO' \
     'present  /opt/tinnox/fetcher/fetcher.mjs' 'present  /usr/lib/systemd/system/tinnox-fetcher.service' \
     'present  /etc/systemd/system/multi-user.target.wants/tinnox-fetcher.service' \
@@ -334,10 +334,87 @@ for variant in $variants; do
     fail "the $variant image's BUILD-INFO lists files"
   grep -Eq '^/opt/tinnox read from the image for the image check: [0-9]+ files$' "$here/out/$variant/inspection.txt" ||
     fail "the $variant image's /opt/tinnox could not be read back"
-  # The image's features (README.md 19.12, board card CMS-82): today fetcher-1 alone, root's with
-  # mode 0644, and the image check read the file as the device does, beside the trust directory.
-  expect "$variant" 'image features file: fetcher-1' 'image features file mode: 0644, owner 0' \
-    'image-check: image features: fetcher-1'
+  # The image's features (README.md 19.12, board card CMS-82; since CMS-18 with the two web
+  # features, 20.8), root's with mode 0644, and the image check read the file as the device does,
+  # beside the trust directory.
+  expect "$variant" 'image features file: fetcher-1 web-frame-1 web-window-1' 'image features file mode: 0644, owner 0' \
+    'image-check: image features: fetcher-1, web-frame-1, web-window-1'
+  # Web pages on screens (CMS-18, README.md section 20), every switch on: the two browsers' chains
+  # of the firewall and the unit that keeps their sets; the web window's user, units, programs
+  # and policy, with the lines each control of the design hangs on; root's request path enabled
+  # and the web unit itself never; the supervisor's four settings; labwc's rule by the restricted
+  # socket; the kiosk lockdown; and the kiosk browser's flags and policy.
+  expect "$variant" '  meta skuid 944 jump web_out' '  meta skuid "kiosk" jump kiosk_out' \
+    'firewall out for tinnox-web (uid 944): the name servers on port 53, TCP and UDP 443 to addresses neither special nor connected; loopback and the rest dropped and counted' \
+    'firewall out for kiosk: loopback to port 7421 only, the name servers on port 53, anything to addresses neither special nor connected; the rest dropped and counted' \
+    '  elements = { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24, 192.0.2.0/24, 192.88.99.0/24, 192.168.0.0/16, 198.18.0.0/15, 198.51.100.0/24, 203.0.113.0/24, 224.0.0.0/3 }' \
+    '  elements = { ::/96, ::ffff:0:0/96, 64:ff9b::/96, 64:ff9b:1::/48, 100::/64, 2001::/23, 2001:db8::/32, 2002::/16, fc00::/7, fe80::/10, ff00::/8 }' \
+    'present  /usr/lib/systemd/system/tinnox-firewall-sets.service' \
+    'present  /etc/systemd/system/multi-user.target.wants/tinnox-firewall-sets.service' \
+    'present  /usr/libexec/tinnox/firewall-sets' \
+    'present  /usr/lib/systemd/system/tinnox-web.service' 'present  /usr/lib/systemd/system/tinnox-web-display.service' \
+    'present  /usr/lib/systemd/system/tinnox-web-show.service' 'present  /usr/lib/systemd/system/tinnox-web-player.service' \
+    'present  /usr/lib/systemd/system/tinnox-web-request.path' 'present  /usr/lib/systemd/system/tinnox-web-request.service' \
+    'present  /usr/lib/systemd/system/tinnox-web-lease.service' \
+    'present  /etc/systemd/system/paths.target.wants/tinnox-web-request.path' \
+    'present  /usr/lib/systemd/system/tinnox-supervisor.service.d/50-tinnox-web.conf' \
+    'present  /usr/lib/systemd/system/tinnox-compositor.service.d/50-tinnox-web.conf' \
+    'present  /usr/libexec/tinnox/web-window' 'present  /usr/libexec/tinnox/web-output-width' \
+    'present  /usr/libexec/tinnox/web-root' 'present  /usr/libexec/tinnox/web-display' \
+    'present  /usr/share/tinnox/web/policy/tinnox-web.json' 'present  /var/lib/tinnox-web' \
+    'absent   /etc/systemd/system/multi-user.target.wants/tinnox-web.service' \
+    'user tinnox-web: uid 944, gid 944, home /nonexistent, shell /usr/sbin/nologin' \
+    'tinnox-web.service: User=tinnox-web' \
+    'tinnox-web.service: BindsTo=tinnox-supervisor.service tinnox-compositor.service tinnox-web-display.service tinnox-web-lease.service' \
+    'tinnox-web.service: StartLimitIntervalSec=0' \
+    'tinnox-web.service: Environment=WAYLAND_DISPLAY=/run/tinnox-web-display/wayland' \
+    'tinnox-web.service: ExecStartPre=+/usr/libexec/tinnox/web-root starting' \
+    'tinnox-web.service: ExecStartPre=/usr/libexec/tinnox/web-window check' \
+    'tinnox-web.service: ExecStart=/usr/libexec/tinnox/web-window run' \
+    'tinnox-web.service: ExecStartPost=+/usr/libexec/tinnox/web-root started' \
+    'tinnox-web.service: ExecStopPost=+/usr/libexec/tinnox/web-root ended' \
+    'tinnox-web.service: KillMode=control-group' 'tinnox-web.service: KillSignal=SIGKILL' 'tinnox-web.service: TimeoutStopSec=2' \
+    'tinnox-web.service: TemporaryFileSystem=/var/lib/tinnox-web:size=256M,mode=0700,uid=944,gid=944,nosuid,nodev,noexec' \
+    'tinnox-web.service: TemporaryFileSystem=/run:ro,mode=0755,nosuid,nodev,noexec' \
+    'tinnox-web.service: PrivateTmp=yes' 'tinnox-web.service: PrivateIPC=yes' 'tinnox-web.service: RemoveIPC=yes' \
+    'tinnox-web.service: IPAddressDeny=localhost link-local multicast' 'tinnox-web.service: SocketBindDeny=any' \
+    'tinnox-web.service: RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6' \
+    'tinnox-web.service: MemoryMax=1536M' 'tinnox-web.service: CPUQuota=200%' 'tinnox-web.service: TasksMax=768' \
+    'tinnox-web.service: OOMScoreAdjust=500' 'tinnox-web.service: PrivateDevices=yes' \
+    'tinnox-web.service: ProtectSystem=strict' 'tinnox-web.service: InaccessiblePaths=/data' 'tinnox-web.service: ProtectProc=invisible' \
+    'tinnox-web.service: BindReadOnlyPaths=/usr/share/tinnox/web/policy:/etc/chromium/policies/managed' \
+    'tinnox-web.service: BindReadOnlyPaths=/run/tinnox-web /run/tinnox-web-display' \
+    'tinnox-web-request.path: PathExists=/run/tinnox-web-request/trigger' 'tinnox-web-request.path: Unit=tinnox-web-request.service' \
+    'tinnox-web-request.service: ExecStart=/usr/libexec/tinnox/web-root request' 'tinnox-web-request.service: StartLimitIntervalSec=0' \
+    'tinnox-web-lease.service: ExecStart=/usr/libexec/tinnox/web-root lease' 'tinnox-web-lease.service: StopWhenUnneeded=yes' \
+    'tinnox-web-lease.service: StartLimitIntervalSec=0' \
+    'tinnox-web-display.service: User=kiosk' 'tinnox-web-display.service: BindsTo=tinnox-compositor.service' \
+    'tinnox-web-display.service: ExecStartPre=+/usr/bin/install -d -m 2750 -o kiosk -g tinnox-web /run/tinnox-web-display' \
+    'tinnox-web-display.service: ExecStart=/usr/libexec/tinnox/web-display serve' 'tinnox-web-display.service: StartLimitIntervalSec=0' \
+    'tinnox-web-show.service: User=kiosk' 'tinnox-web-show.service: ExecStart=/usr/libexec/tinnox/web-display show' \
+    'tinnox-web-show.service: StartLimitIntervalSec=0' \
+    'tinnox-web-player.service: User=kiosk' 'tinnox-web-player.service: ExecStart=/usr/libexec/tinnox/web-display player' \
+    'tinnox-web-player.service: StartLimitIntervalSec=0' \
+    'tinnox-supervisor.service.d/50-tinnox-web.conf: RuntimeDirectory=tinnox-web-request' \
+    'tinnox-supervisor.service.d/50-tinnox-web.conf: RuntimeDirectoryMode=0700' \
+    'tinnox-supervisor.service.d/50-tinnox-web.conf: Environment=TINNOX_SUPERVISOR_WEB_REQUEST_DIR=/run/tinnox-web-request' \
+    "tinnox-supervisor.service.d/50-tinnox-web.conf: Environment='TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND=[\"/usr/bin/touch\",\"/run/tinnox-web-request/trigger\"]'" \
+    'tinnox-supervisor.service.d/50-tinnox-web.conf: Environment=TINNOX_SUPERVISOR_WEB_STATE_FILE=/run/tinnox-web/state' \
+    "tinnox-supervisor.service.d/50-tinnox-web.conf: Environment='TINNOX_SUPERVISOR_WEB_OWN_DOMAINS=[\"tinnox-one.com.au\"]'" \
+    'web window, Chromium policy: valid JSON' 'web window, policy URLBlocklist: ["*"]' 'web window, policy URLAllowlist: ["https://*"]' \
+    'web window, policy VideoCaptureAllowed: false' 'web window, policy AudioCaptureAllowed: false' \
+    'web window, policy ScreenCaptureAllowed: false' 'web window, policy DefaultWebUsbGuardSetting: 2' \
+    'web window, policy DefaultWebHidGuardSetting: 2' 'web window, policy DefaultSerialGuardSetting: 2' \
+    'web window, policy DefaultWebBluetoothGuardSetting: 2' \
+    'labwc rule for the restricted socket: <windowRule sandboxEngine="tinnox-web" serverDecoration="no" ignoreFocusRequest="yes">' \
+    "kiosk user's service manager (user@kiosk.service): masked" \
+    'kiosk home: bind,noexec,nosuid,nodev,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service' \
+    'bind mount: /data/kiosk on /data/kiosk (bind,noexec,nosuid,nodev,nofail,x-systemd.requires-mounts-for=/data,x-systemd.after=tinnox-data-dirs.service)' \
+    'kiosk-browser flag: --mute-audio' 'kiosk-browser flag: --disable-background-timer-throttling' \
+    'kiosk-browser flag: --disable-renderer-backgrounding' 'kiosk-browser flag: --disable-backgrounding-occluded-windows' \
+    'policy VideoCaptureAllowed: false' 'policy AudioCaptureAllowed: false' 'policy ScreenCaptureAllowed: false' \
+    'policy DefaultWebUsbGuardSetting: 2' 'policy DefaultWebHidGuardSetting: 2' 'policy DefaultSerialGuardSetting: 2' \
+    'policy DefaultWebBluetoothGuardSetting: 2'
   expect "$variant" 'factory manifest in BUILD-INFO: yes' \
     'data mount: ext4 rw,noatime,nosuid,nodev,x-systemd.growfs' \
     'data file system inodes per group: 512' \

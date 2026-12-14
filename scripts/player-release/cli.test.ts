@@ -188,7 +188,7 @@ describe('the release tool', () => {
     ];
     expect(await cli([...args, '--image-feature', 'fetcher-2'])).toEqual({
       code: 1,
-      text: 'player-release: "fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1; scripts/player-release/features.ts)',
+      text: 'player-release: "fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1, web-frame-1, web-window-1; scripts/player-release/features.ts)',
     });
     expect(
       await cli([...args, '--image-feature', 'fetcher-1', '--image-feature', 'fetcher-1']),
@@ -262,7 +262,7 @@ describe('the release tool', () => {
     );
     expect(code, lines.join('\n')).toBe(1);
     expect(lines).toEqual([
-      'player-release: the manifest\'s image features are refused: "fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1; scripts/player-release/features.ts)',
+      'player-release: the manifest\'s image features are refused: "fetcher-2" is not a known image feature (known: chromium-unthrottled-1, display-mode-1, fetcher-1, web-frame-1, web-window-1; scripts/player-release/features.ts)',
     ]);
     expect(asked).toEqual([]);
   });

@@ -1,0 +1,254 @@
+#!/usr/bin/python3 -I
+# The kiosk session's three fixed helpers for the web window (CMS-18; infra/player-image/README.md
+# section 20; docs/portal-v2/stage-c-web-pages.md 3.2). Each is a Wayland client of the kiosk's
+# compositor, run as the user kiosk by a unit of its own that root's service starts; none takes an
+# argument but its own name, reads a file, or reads anything the web browser's user wrote.
+#
+#   web-display serve    tinnox-web-display.service. Makes the restricted socket the web browser
+#                        connects to: a listening socket of its own, handed to the compositor
+#                        through the security-context protocol (wp_security_context_v1) with the
+#                        sandbox engine "tinnox-web". labwc refuses every privileged protocol to a
+#                        client of that socket (screen capture, synthetic input, other clients'
+#                        windows, session lock, output power and configuration), and its window
+#                        rule for that engine minimises whatever such a client maps. Stays until
+#                        it is stopped: the compositor takes connections for as long as this
+#                        process holds the other end of the pipe it was given.
+#   web-display show     tinnox-web-show.service. Un-minimises and raises the web window (the
+#                        windows whose identifier is tinnox-web), through wlr-foreign-toplevel.
+#                        Exits 3 when there is none within 3 s.
+#   web-display player   tinnox-web-player.service. Raises every other window: the player's.
+#
+# The identifier of a window is the client's own word. Nothing here that must hold depends on it:
+# hiding the web window is the end of its unit, which root orders first, and the rule that keeps
+# it minimised matches the socket it came through, not its identifier.
+#
+# No Wayland library: the wire format is a header of two words and arguments of whole words
+# (https://wayland.freedesktop.org/docs/html/ch04.html), written out below for the few requests
+# and events used. An event of any other object is skipped by its length.
+
+import os
+import select
+import signal
+import socket
+import struct
+import sys
+import time
+
+WEB_SOCKET = "/run/tinnox-web-display/wayland"
+WEB_IDENTIFIER = "tinnox-web"
+SANDBOX_ENGINE = "tinnox-web"
+# How long `show` waits for the window, and any helper for an answer of the compositor.
+SHOW_WAIT_S = 3.0
+ANSWER_WAIT_S = 5.0
+SERVER_IDS = 0xFF000000
+
+
+def fail(message, status=1):
+    print("web-display: " + message, file=sys.stderr)
+    sys.exit(status)
+
+
+def text(value):
+    data = value.encode("ascii") + b"\0"
+    return struct.pack("<I", len(data)) + data + b"\0" * (-len(data) % 4)
+
+
+class Compositor:
+    """One connection to the kiosk's compositor: requests out, events in."""
+
+    def __init__(self):
+        runtime = "/run/user/%d" % os.getuid()
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(ANSWER_WAIT_S)
+        try:
+            self.sock.connect(runtime + "/wayland-0")
+        except OSError as error:
+            fail("no compositor at %s/wayland-0: %s" % (runtime, error.strerror))
+        self.buffer = b""
+        self.next_id = 2
+        self.globals = {}
+        self.registry = self.new_id()
+        self.send(1, 1, struct.pack("<I", self.registry))  # wl_display.get_registry
+        self.handlers = {self.registry: self.on_registry}
+        self.roundtrip()
+
+    def new_id(self):
+        self.next_id += 1
+        return self.next_id - 1
+
+    def send(self, obj, opcode, args=b"", fds=()):
+        message = struct.pack("<II", obj, ((8 + len(args)) << 16) | opcode) + args
+        if fds:
+            socket.send_fds(self.sock, [message], list(fds))
+        else:
+            self.sock.sendall(message)
+
+    def on_registry(self, opcode, args):
+        if opcode != 0:
+            return
+        name, length = struct.unpack_from("<II", args)
+        interface = args[8 : 8 + length - 1].decode("ascii", "replace")
+        (version,) = struct.unpack_from("<I", args, 8 + length + (-length % 4))
+        self.globals[interface] = (name, version)
+
+    def bind(self, interface, version):
+        if interface not in self.globals:
+            return None
+        name, offered = self.globals[interface]
+        obj = self.new_id()
+        args = struct.pack("<I", name) + text(interface) + struct.pack("<II", min(version, offered), obj)
+        self.send(self.registry, 0, args)
+        return obj
+
+    def dispatch(self, deadline):
+        """Reads what has arrived, or waits for more until the deadline; False when it passed."""
+        while True:
+            while len(self.buffer) >= 8:
+                obj, word = struct.unpack_from("<II", self.buffer)
+                size, opcode = word >> 16, word & 0xFFFF
+                if size < 8:
+                    fail("the compositor sent a message shorter than its header")
+                if len(self.buffer) < size:
+                    break
+                args, self.buffer = self.buffer[8:size], self.buffer[size:]
+                if obj == 1 and opcode == 0:  # wl_display.error
+                    fail("the compositor refused a request (protocol error)")
+                handler = self.handlers.get(obj)
+                if handler is not None:
+                    handler(opcode, args)
+                    return True
+            left = deadline - time.monotonic()
+            if left <= 0:
+                return False
+            ready, _, _ = select.select([self.sock], [], [], left)
+            if not ready:
+                return False
+            data = self.sock.recv(65536)
+            if not data:
+                fail("the compositor closed the connection")
+            self.buffer += data
+
+    def roundtrip(self):
+        """Returns once the compositor has answered everything sent so far."""
+        callback = self.new_id()
+        done = []
+        self.handlers[callback] = lambda opcode, args: done.append(True)
+        self.send(1, 0, struct.pack("<I", callback))  # wl_display.sync
+        deadline = time.monotonic() + ANSWER_WAIT_S
+        while not done:
+            if not self.dispatch(deadline):
+                fail("the compositor did not answer in %d s" % ANSWER_WAIT_S)
+        del self.handlers[callback]
+
+
+def serve():
+    compositor = Compositor()
+    manager = compositor.bind("wp_security_context_manager_v1", 1)
+    if manager is None:
+        fail("the compositor has no security-context protocol; no restricted socket is made")
+    # The directory is root's work (the unit's ExecStartPre): the kiosk's, group tinnox-web, 2750,
+    # so the socket made here is that group's and nobody else finds it.
+    try:
+        os.unlink(WEB_SOCKET)
+    except FileNotFoundError:
+        pass
+    listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    listener.bind(WEB_SOCKET)
+    os.chmod(WEB_SOCKET, 0o660)
+    listener.listen(4)
+    # The compositor stops taking connections when the read end hangs up, which is when this
+    # process ends, however it ends.
+    read_end, write_end = os.pipe()
+    context = compositor.new_id()
+    compositor.send(manager, 1, struct.pack("<I", context), (listener.fileno(), read_end))
+    compositor.send(context, 1, text(SANDBOX_ENGINE))  # set_sandbox_engine
+    compositor.send(context, 2, text(WEB_IDENTIFIER))  # set_app_id
+    compositor.send(context, 3, text("1"))  # set_instance_id
+    compositor.send(context, 4)  # commit
+    compositor.roundtrip()
+    os.close(read_end)
+    listener.close()
+    print("web-display: the restricted socket is at " + WEB_SOCKET, file=sys.stderr)
+
+    def stop(_signal, _frame):
+        try:
+            os.unlink(WEB_SOCKET)
+        except OSError:
+            pass
+        os.close(write_end)
+        sys.exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    # Until stopped, or until the compositor goes (its unit takes this one with it; this is for
+    # the moment before systemd has noticed).
+    while True:
+        ready, _, _ = select.select([compositor.sock], [], [], 3600)
+        if ready and not compositor.sock.recv(65536):
+            try:
+                os.unlink(WEB_SOCKET)
+            except OSError:
+                pass
+            fail("the compositor closed the connection; the restricted socket is gone with it")
+
+
+class Toplevels:
+    """The windows the compositor lists, each with the identifier its client gave."""
+
+    def __init__(self, compositor):
+        self.compositor = compositor
+        self.seat = compositor.bind("wl_seat", 1)
+        self.manager = compositor.bind("zwlr_foreign_toplevel_manager_v1", 1)
+        if self.seat is None or self.manager is None:
+            fail("the compositor has no seat or no foreign-toplevel protocol")
+        self.identifiers = {}
+        compositor.handlers[self.manager] = self.on_manager
+        compositor.roundtrip()
+        compositor.roundtrip()
+
+    def on_manager(self, opcode, args):
+        if opcode != 0:  # toplevel(new_id): the compositor names the handle
+            return
+        (handle,) = struct.unpack_from("<I", args)
+        if handle < SERVER_IDS:
+            fail("the compositor named a window with an id of ours")
+        self.identifiers[handle] = ""
+        self.compositor.handlers[handle] = lambda op, a, handle=handle: self.on_handle(handle, op, a)
+
+    def on_handle(self, handle, opcode, args):
+        if opcode == 1:  # app_id(string)
+            (length,) = struct.unpack_from("<I", args)
+            self.identifiers[handle] = args[4 : 4 + length - 1].decode("ascii", "replace")
+        elif opcode == 6:  # closed
+            self.identifiers.pop(handle, None)
+
+    def activate(self, wanted):
+        handles = [handle for handle, identifier in self.identifiers.items() if wanted(identifier)]
+        for handle in handles:
+            self.compositor.send(handle, 4, struct.pack("<I", self.seat))  # activate(seat)
+        self.compositor.roundtrip()
+        return len(handles)
+
+
+def show():
+    toplevels = Toplevels(Compositor())
+    deadline = time.monotonic() + SHOW_WAIT_S
+    while not toplevels.activate(lambda identifier: identifier == WEB_IDENTIFIER):
+        if time.monotonic() >= deadline:
+            fail("no window with the identifier %s in %d s" % (WEB_IDENTIFIER, SHOW_WAIT_S), 3)
+        time.sleep(0.2)
+        toplevels.compositor.roundtrip()
+
+
+def player():
+    toplevels = Toplevels(Compositor())
+    if not toplevels.activate(lambda identifier: identifier != WEB_IDENTIFIER):
+        fail("no window but the web window's to raise", 3)
+
+
+COMMANDS = {"serve": serve, "show": show, "player": player}
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2 or sys.argv[1] not in COMMANDS:
+        fail("usage: web-display serve|show|player", 2)
+    COMMANDS[sys.argv[1]]()

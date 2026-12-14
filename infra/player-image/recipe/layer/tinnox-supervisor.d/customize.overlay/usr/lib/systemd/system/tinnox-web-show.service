@@ -1,0 +1,32 @@
+[Unit]
+Description=TINNOX web window: show it
+Documentation=file:/usr/libexec/tinnox/web-display
+# CMS-18 (infra/player-image/README.md 20.5). Started by root's request service for a `show`,
+# never enabled: one fixed command as the kiosk user, which un-minimises and raises the web
+# window through the compositor's own socket. No input.
+After=tinnox-compositor.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+User=kiosk
+ExecStart=/usr/libexec/tinnox/web-display show
+TimeoutStartSec=8
+LogLevelMax=notice
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+InaccessiblePaths=/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+IPAddressDeny=any
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native

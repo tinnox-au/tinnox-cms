@@ -1,0 +1,43 @@
+[Unit]
+Description=TINNOX web window: the restricted compositor socket
+Documentation=file:/usr/libexec/tinnox/web-display
+# CMS-18 (infra/player-image/README.md 20.5; residual RES-133). The web browser is never an
+# ordinary client of the kiosk's compositor: this helper of the kiosk session makes a second
+# socket through the security-context protocol, on which labwc offers no privileged protocol,
+# and that socket alone is in tinnox-web.service's reach. Lives and dies with the compositor,
+# whose unit pulls it in (tinnox-compositor.service.d/50-tinnox-web.conf).
+BindsTo=tinnox-compositor.service
+After=tinnox-compositor.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+User=kiosk
+# Root, one fixed command (+): the socket's directory, the kiosk's to write, the group
+# tinnox-web's to enter, nobody else's; setgid, so the socket made in it is that group's.
+ExecStartPre=+/usr/bin/install -d -m 2750 -o kiosk -g tinnox-web /run/tinnox-web-display
+ExecStart=/usr/libexec/tinnox/web-display serve
+Restart=always
+RestartSec=2
+LogLevelMax=notice
+# A Wayland client and nothing else: no network, no new privileges, no device, a read-only file
+# system but for the socket's directory.
+NoNewPrivileges=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ReadWritePaths=/run/tinnox-web-display
+InaccessiblePaths=/data
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+IPAddressDeny=any
+SocketBindDeny=any
+RestrictAddressFamilies=AF_UNIX
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+UMask=0007

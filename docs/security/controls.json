@@ -2495,7 +2495,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:486",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:536",
       "controls": [
         "B6"
       ],
@@ -2585,7 +2585,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-05 chat, on the recommendation to accept each as low risk: \"ok, accept them all\", for the pilot; it ends when the hardware roots replace the development root (CMS-64)",
       "acceptedOn": "2026-12-05",
-      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:410",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/postbuild20-check-supervisor:444",
       "round": "2026-12-05-step15",
       "controls": [
         "B19.1"
@@ -2875,7 +2875,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "docs/portal-v2/stage-c-web-pages.md:247",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/hooks/customize10-supervisor:136",
       "controls": [
         "B6"
       ],
@@ -2926,7 +2926,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices",
       "acceptedOn": "2026-12-14",
-      "source": "docs/portal-v2/stage-c-web-pages.md:247",
+      "source": "infra/player-image/recipe/layer/tinnox-hardening.d/customize.overlay/usr/share/tinnox/nftables.conf:147",
       "controls": [
         "B9.1"
       ],
@@ -2943,7 +2943,7 @@
       "owner": "Michael",
       "acceptedBy": "Michael, 2026-12-14 chat, asked \"Do you accept RES-128 to RES-135 and RES-105 as recommended, with RES-133 conditional on the Pi check?\": \"Accept all RES\", for supervised pilot devices and for the restricted compositor socket only, on the condition that the Pi confirms that socket; an unrestricted socket is not accepted",
       "acceptedOn": "2026-12-14",
-      "source": "docs/portal-v2/stage-c-web-pages.md:247",
+      "source": "infra/player-image/recipe/layer/tinnox-supervisor.d/customize.overlay/usr/lib/systemd/system/tinnox-web-display.service:4",
       "controls": [
         "B6"
       ],

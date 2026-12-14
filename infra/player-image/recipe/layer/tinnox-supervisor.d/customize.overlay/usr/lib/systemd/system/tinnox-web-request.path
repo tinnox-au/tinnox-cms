@@ -1,0 +1,14 @@
+[Unit]
+Description=TINNOX web window: the supervisor asks for one
+Documentation=file:/usr/libexec/tinnox/web-root
+# CMS-18 (infra/player-image/README.md 20.4), the pattern of the watchdog's actions (17.4).
+# /run/tinnox-web-request is the supervisor's runtime directory (mode 0700, its user's): only the
+# supervisor and root can create the file. The trigger's content is never read; the request
+# beside it is, by /usr/libexec/tinnox/web-root, which says how.
+
+[Path]
+PathExists=/run/tinnox-web-request/trigger
+Unit=tinnox-web-request.service
+
+[Install]
+WantedBy=paths.target
