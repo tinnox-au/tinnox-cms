@@ -146,6 +146,34 @@
   font-variant-numeric: tabular-nums;
 }
 
+/*
+ * The last column drawn ends on the head's 24 px line, under the total, as the first column
+ * starts on it (surface.css). The table's own end is 16 px, and 12 px where a phone-narrow
+ * table pulls it in, which left the figures off the total's line and the card's two sides
+ * uneven. Where Last played (priority 2) has left to fit (`data-drop='3'`, ui/DataTable.tsx),
+ * Time on screen, the column before it, is the last one drawn.
+ */
+.tx-playback-screen .tx-table :is(th, td):last-child,
+.tx-playback-screen .tx-table[data-drop='3'] :is(th, td):nth-last-child(2) {
+  padding-inline-end: var(--s-6);
+}
+
+/*
+ * On a phone, Time on screen takes a share of the card and its notes ("Also 12 min under an
+ * emergency message (not counted).") wrap inside it; the figure itself stays on one line.
+ * A numeric cell does not wrap (table.css), so one note on a line made the column about
+ * 440 px, and the table scrolled sideways at 390 px.
+ */
+@container tx-table (max-width: 479px) {
+  .tx-playback-screen .tx-table :is(th, td):nth-last-child(2) {
+    inline-size: 36cqi;
+  }
+
+  .tx-playback-screen .tx-playback-time__apart {
+    white-space: normal;
+  }
+}
+
 .tx-playback-item-icon {
   display: inline-grid;
   place-items: center;
