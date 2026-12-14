@@ -264,8 +264,8 @@ async function publish(
   const publicationId = randomUUID();
   await c.query("SELECT set_config('app.org_id', $1, true)", [org.orgId]);
   for (const [position, item] of items.entries()) {
-    // No playlist row for a web item: an app row of type web needs build step 2 (CMS-18). The
-    // check reads the publication's manifest, which names the web page by id only.
+    // No playlist row for a web item here: the check reads the publication's manifest, which
+    // names the web page by id only. publishedWebPage writes a web page's rows as the API does.
     if (item.kind === 'web') continue;
     const media = item.kind !== 'app';
     await c.query(
@@ -750,6 +750,102 @@ describe('[B13] backup and restore check: every manifest schemaVersion of the co
       RUN_TIMEOUT_MS,
     );
   }
+});
+
+/**
+ * A published web page whose fallback image is the publication's only file, as the API stores it
+ * since CMS-18 step 6: an app row of the type `web` with its `fallback_media_id`, its playlist
+ * item, and the fallback's `publication_asset` row at the web item's position (migration 0025),
+ * written in the publication's own transaction. Returns the stored image.
+ */
+async function publishedWebPage(): Promise<StoredImage> {
+  return arrange(async (c) => {
+    const a = await melbourne(c);
+    const image = await addReadyImage(c, a, 'board-closed.jpg');
+    const appId = randomUUID();
+    const url = 'https://dashboard.example.com/board';
+    await c.query("SELECT set_config('app.org_id', $1, true)", [a.orgId]);
+    await c.query(
+      "INSERT INTO app (id, org_id, type, name, settings, fallback_media_id) VALUES ($1, $2, 'web', $3, $4, $5)",
+      [
+        appId,
+        a.orgId,
+        'Sales board',
+        JSON.stringify({ url, pageWidthPx: 1920 }),
+        image.item.assetId,
+      ],
+    );
+    const web: ResolvedItem = {
+      kind: 'web',
+      appId,
+      url,
+      pageWidthPx: 1920,
+      durationMs: 60_000,
+      fallback: {
+        assetId: image.item.assetId,
+        mediaType: 'image/jpeg',
+        bytes: image.item.bytes,
+        sha256: image.item.sha256,
+        fit: 'contain',
+        width: image.item.width,
+        height: image.item.height,
+      },
+      availableFrom: null,
+      availableUntil: null,
+    };
+    const manifest = await publish(c, a, [await clock(c, a), web]);
+    // `publish` leaves a web item's rows out; they are written here as the API writes them.
+    await c.query(
+      'INSERT INTO playlist_item (org_id, playlist_id, position, app_id, duration_ms) VALUES ($1, $2, 1, $3, 60000)',
+      [a.orgId, a.playlistId, appId],
+    );
+    await c.query(
+      'INSERT INTO publication_asset (publication_id, position, org_id, media_id) VALUES ($1, 1, $2, $3)',
+      [manifest.publicationId, a.orgId, image.item.assetId],
+    );
+    return image;
+  });
+}
+
+describe('[B13] backup and restore check: a web page’s fallback image (CMS-18)', () => {
+  it(
+    'checks the fallback image of a published web page as a file, with its publication_asset row',
+    async () => {
+      await publishedWebPage();
+      const run = runCheck();
+      expect(run.output).toContain('publication_asset|1');
+      expect(run.output).toContain('counts match');
+      expect(run.output).toContain(
+        'media rows: checked 1; missing 0; hash mismatches 0; size mismatches 0',
+      );
+      // The fallback is the publication's only file: the clock and the web page have none.
+      expect(run.output).toContain(
+        'publication assets: checked 1; missing 0; hash mismatches 0; size mismatches 0',
+      );
+      expect(run.output).toContain(
+        'publications: 1; media items: 1; app items (no file): 2; media items without a stored object: 0; publication_asset rows without media: 0',
+      );
+      expect(run.output).toContain('RESULT: restore verified');
+      expect(run.status, run.output).toBe(0);
+    },
+    RUN_TIMEOUT_MS,
+  );
+
+  it(
+    'fails when the fallback image of a published web page is missing from the restored files',
+    async () => {
+      const image = await publishedWebPage();
+      rmSync(image.file);
+      const run = runCheck();
+      expect(run.output).toContain('publication_asset|1');
+      expect(run.output).toContain(
+        'publication assets: checked 1; missing 1; hash mismatches 0; size mismatches 0',
+      );
+      expect(run.output).toContain('RESULT: FAILED');
+      expect(run.status, run.output).toBe(1);
+    },
+    RUN_TIMEOUT_MS,
+  );
 });
 
 describe('[B13] backup and restore check: broken backups fail', () => {

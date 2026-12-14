@@ -16,7 +16,7 @@ import {
 } from '../../lib/webPages.ts';
 import { createdWords } from '../../lib/writeFailure.ts';
 import { Button, Dialog, useToast, WriteErrorNotice } from '../../ui/index.ts';
-import { WebPageFields } from './WebPageFields.tsx';
+import { WebPageFields, webPagesOffRefusal } from './WebPageFields.tsx';
 import './webPages.css';
 
 export interface AddWebPageDialogProps {
@@ -139,7 +139,11 @@ export function AddWebPageDialog({
       }
     >
       <form id={formId} className="tx-stack" noValidate onSubmit={submit}>
-        <WriteErrorNotice failure={form.failure} {...ADD_WORDS} />
+        <WriteErrorNotice
+          failure={form.failure}
+          {...ADD_WORDS}
+          renderRefusal={webPagesOffRefusal(ADD_WORDS.refused)}
+        />
         <WebPageFields
           key={subject}
           attempted={attempted}

@@ -296,6 +296,13 @@ describe('names and times', () => {
     expect(itemPath({ ...web, deleted: true })).toBeNull();
   });
 
+  it('names a web page whose row is gone by its kind, as a gone app is, never "Unknown item"', () => {
+    const gone = { type: 'web' as const, id: B, name: null, deleted: true };
+    expect(itemLabel(gone)).toBe('Deleted web page');
+    expect(itemTypeMeta(gone)).toBe('Web page · counted when shown, whatever the page showed');
+    expect(itemPath(gone)).toBeNull();
+  });
+
   it("shows a time in the screen's own zone, with the zone named", () => {
     const iso = '2026-12-08T03:09:41.000Z';
     expect(formatPlayedAt(iso, 'Australia/Melbourne')).toMatch(/8 Dec 2026.*2:09.*pm.*AEDT/i);

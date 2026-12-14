@@ -1,5 +1,4 @@
-import type { MediaDto, PlaylistInput, WebPageDto } from '@tinnox/contracts';
-import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
+import type { MediaDto, PlaylistInput, WebPageDto, PlaylistDto } from '@tinnox/contracts';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -64,10 +63,10 @@ interface Announcement {
 }
 
 /** One save of the editor: the draft as typed, the playlist it was edited from, the body sent. */
-type SentPlaylist = Submitted<PortalPlaylistDto, EditorDraft, PlaylistInput>;
+type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistInput>;
 
 export interface PlaylistEditorProps {
-  readonly initial: PortalPlaylistDto;
+  readonly initial: PlaylistDto;
 }
 
 /**
@@ -87,7 +86,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const [saved, setSaved] = useState(initial);
   const reread = useReread(
     useCallback((signal: AbortSignal) => api.getPlaylist(initial.id, signal), [initial.id]),
-    useCallback((fresh: PortalPlaylistDto) => {
+    useCallback((fresh: PlaylistDto) => {
       setSaved((held) => laterOf(held, fresh));
     }, []),
   );
