@@ -540,3 +540,8 @@ PR 175 and 178 merged; tinnox-cms-test-identity runs main's template (UPDATE_COM
 
 ### CMS-95
 from: CMS-18
+
+### CMS-96
+
+**Notes**
+- 14 Dec: PR 188 merged to main 14 Dec, with a copy of PR 187's secret-scan allow-list so main's scan passes again. Not deployed to test yet; done once the Deploy run is approved and the phone pages are checked there.
