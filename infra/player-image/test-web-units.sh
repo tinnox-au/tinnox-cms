@@ -1,0 +1,323 @@
+#!/usr/bin/env bash
+# Starts the web window's units under a real systemd (CMS-18; README.md section 20.14), which the
+# build guard and the inspection never do: they read the units as text. Two faults reached the
+# bench Pi that way on 14 December 2026: a directory a unit's sandbox needed before the command
+# that made it, and root's helpers writing where their own unit's file system was read-only.
+#
+#   infra/player-image/test-web-units.sh
+#
+# A debian:trixie container (the image's release, so its systemd 257) boots systemd as process 1
+# with, from this checkout and unchanged: every tinnox-web* unit, the two drop-ins, the tmpfiles
+# file and root's helper web-root. Stand-ins, because the container has no compositor, no
+# Chromium and no network: the compositor and the supervisor (a sleep each, the supervisor's as
+# its user with the real drop-in), web-display (serve makes a listening socket where the real one
+# does; show and player do nothing) and web-window (check wants root's copy readable and the
+# socket there, and fails for the address https://fails.example.org/; run says to the journal
+# whether it could write either of root's directories, then sleeps). The test then plays the
+# supervisor, as its user, through the files of apps/player-supervisor/src/web/root-files.ts.
+#
+# It proves: both directories exist with their owners and modes before any unit needs them; the
+# restricted socket's unit starts and comes back with the compositor; a prepare reaches `ready`,
+# a show `showing`, a stop `none`; a failed check, a killed browser, a lapsed lease and a
+# compositor that went each leave `failed`; a newer prepare replaces a window; the web user finds
+# root's directories read-only and its copy of the request readable; a helper that fails says so
+# in the journal at the units' LogLevelMax; and no unit ever failed to set up its sandbox.
+#
+# Not covered: the real compositor, Chromium, the launcher's own checks, the firewall, the cgroup
+# network filters' effect, the Pi's kernel. Those are the bench's (README.md 20.11).
+# ci.sh check runs it. Needs Docker, and a daemon that lets a privileged container run systemd.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+layer=$here/recipe/layer/tinnox-supervisor.d
+# debian:trixie, as the Dockerfile pins it.
+base=debian:trixie@sha256:3cda3ca472ce45507a5109c6a3907093e24d9ae67d55954c9a07a45665dafba2
+image=tinnox-web-units-test:local
+
+work=$(mktemp -d)
+container=
+cleanup() {
+  # TINNOX_KEEP_CONTAINER=1 leaves the container for a look inside (docker exec, then docker rm -f).
+  if [ -n "$container" ] && [ -n "${TINNOX_KEEP_CONTAINER:-}" ]; then
+    echo "test-web-units: container $container kept" >&2
+  elif [ -n "$container" ]; then
+    docker rm -f "$container" > /dev/null 2>&1 || true
+  fi
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+docker build -q -t "$image" - > /dev/null << EOF
+FROM $base
+RUN apt-get update && apt-get install -y --no-install-recommends systemd python3 && rm -rf /var/lib/apt/lists/*
+EOF
+
+# What runs before systemd: the image's users and directories, the units under test, the stand-ins.
+cat > "$work/prepare.sh" << 'PREPARE'
+#!/bin/bash
+set -euo pipefail
+overlay=/src/customize.overlay
+units=/usr/lib/systemd/system
+
+groupadd -g 989 kiosk && useradd -u 989 -g 989 -M -d /nonexistent -s /usr/sbin/nologin kiosk
+groupadd -g 942 tinnox-supervisor && useradd -u 942 -g 942 -M -d /nonexistent -s /usr/sbin/nologin tinnox-supervisor
+groupadd -g 944 tinnox-web && useradd -u 944 -g 944 -M -d /nonexistent -s /usr/sbin/nologin tinnox-web
+mkdir -p /data /var/lib/tinnox-web /usr/share/tinnox/web/policy /etc/chromium/policies/managed /usr/libexec/tinnox
+
+# From the checkout, unchanged.
+cp "$overlay$units"/tinnox-web* "$units/"
+mkdir -p "$units/tinnox-supervisor.service.d" "$units/tinnox-compositor.service.d"
+sed 's/@TINNOX_OWN_DOMAIN@/tinnox.invalid/' "$overlay$units/tinnox-supervisor.service.d/50-tinnox-web.conf" \
+  > "$units/tinnox-supervisor.service.d/50-tinnox-web.conf"
+cp "$overlay$units/tinnox-compositor.service.d/50-tinnox-web.conf" "$units/tinnox-compositor.service.d/"
+if [ -d "$overlay/usr/lib/tmpfiles.d" ]; then cp "$overlay"/usr/lib/tmpfiles.d/* /usr/lib/tmpfiles.d/; fi
+install -m 0755 "$overlay/usr/libexec/tinnox/web-root" /usr/libexec/tinnox/web-root
+mkdir -p /etc/systemd/system/paths.target.wants /etc/systemd/system/multi-user.target.wants
+ln -s "$units/tinnox-web-request.path" /etc/systemd/system/paths.target.wants/
+
+# Stand-ins.
+cat > "$units/tinnox-compositor.service" << 'EOF'
+[Unit]
+Description=Stand-in for the compositor
+[Service]
+User=kiosk
+ExecStart=/usr/bin/sleep infinity
+EOF
+cat > "$units/tinnox-supervisor.service" << 'EOF'
+[Unit]
+Description=Stand-in for the supervisor
+[Service]
+User=tinnox-supervisor
+ExecStart=/usr/bin/sleep infinity
+EOF
+ln -s "$units/tinnox-compositor.service" "$units/tinnox-supervisor.service" /etc/systemd/system/multi-user.target.wants/
+
+cat > /usr/libexec/tinnox/web-display << 'EOF'
+#!/usr/bin/python3 -I
+import os, signal, socket, sys
+if sys.argv[1] != "serve":
+    sys.exit(0)
+path = "/run/tinnox-web-display/wayland"
+try:
+    os.unlink(path)
+except FileNotFoundError:
+    pass
+listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+listener.bind(path)
+os.chmod(path, 0o660)
+listener.listen(1)
+signal.pause()
+EOF
+cat > /usr/libexec/tinnox/web-window << 'EOF'
+#!/bin/sh
+say() { printf '<%s>web-window stand-in: %s\n' "$1" "$2" >&2; }
+request=/run/tinnox-web/request
+[ -r "$request" ] || { say 3 "root's copy of the request is not readable"; exit 64; }
+if [ "$1" = check ]; then
+  tries=0
+  until [ -S "${WAYLAND_DISPLAY:-}" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -le 50 ] || { say 3 "no restricted socket"; exit 69; }
+    sleep 0.1
+  done
+  if grep -qx 'url https://fails.example.org/' "$request"; then say 3 "the page does not answer"; exit 75; fi
+  exit 0
+fi
+for dir in /run/tinnox-web /run/tinnox-web-display; do
+  if touch "$dir/probe" 2> /dev/null; then say 3 "WRITABLE $dir"; else say 5 "read-only $dir"; fi
+done
+# Everything in its /run, two levels down, but the contents of the two directories.
+say 5 "sees in /run: $(find /run -mindepth 1 -maxdepth 2 ! -path '/run/tinnox-web/*' ! -path '/run/tinnox-web-display/*' | sort | tr '\n' ' ')"
+exec sleep infinity
+EOF
+chmod 0755 /usr/libexec/tinnox/web-display /usr/libexec/tinnox/web-window
+
+# The supervisor's writes, as root-files.ts makes them: a temporary file, then a rename.
+cat > /usr/local/bin/sup << 'EOF'
+#!/bin/bash
+set -euo pipefail
+dir=/run/tinnox-web-request
+put() { printf '%s' "$2" > "$dir/$1.tmp" && mv "$dir/$1.tmp" "$dir/$1"; }
+case $1 in
+  request) put request "$(printf 'tinnox-web-request 1\nseq %s\naction %s\nticket %s\nwidth %s\nurl %s\n.' "$2" "$3" "$4" "$5" "$6")"
+           # $(...) strips trailing newlines: the dot kept them, and goes here
+           truncate -s -1 "$dir/request"; /usr/bin/touch "$dir/trigger" ;;
+  lease) put lease "$(printf 'tinnox-web-lease 1\nticket %s\nphase %s\nbeat %s\n.' "$2" "$3" "$4")"; truncate -s -1 "$dir/lease" ;;
+  beat) # ticket: beats once a second, in the phase /tmp/phase names, until /tmp/beating is gone
+        beat=1
+        while [ -e /tmp/beating ]; do
+          "$0" lease "$2" "$(cat /tmp/phase)" "$beat"; beat=$((beat + 1)); sleep 1
+        done ;;
+esac
+EOF
+chmod 0755 /usr/local/bin/sup
+exec /lib/systemd/systemd
+PREPARE
+
+# The test itself, inside the container once systemd is up.
+cat > "$work/drive.sh" << 'DRIVE'
+#!/bin/bash
+set -uo pipefail
+failures=0
+ok() { echo "ok    $1"; }
+bad() { echo "FAIL  $1"; failures=$((failures + 1)); }
+check() { # name, command...
+  local name=$1; shift
+  if "$@" > /dev/null 2>&1; then ok "$name"; else bad "$name"; fi
+}
+as_sup() { setpriv --reuid 942 --regid 942 --clear-groups "$@"; }
+state() { cat /run/tinnox-web/state 2> /dev/null || echo absent; }
+wait_for() { # seconds, command...
+  local left=$(($1 * 5)); shift
+  until "$@" > /dev/null 2>&1; do
+    left=$((left - 1)); [ "$left" -gt 0 ] || return 1; sleep 0.2
+  done
+}
+state_is() { [ "$(state)" = "$1" ]; }
+expect_state() { # state, seconds, name
+  if wait_for "$2" state_is "$1"; then ok "$3: state $1"; else bad "$3: state is '$(state)', expected '$1'"; fi
+}
+seq=0
+request() { seq=$((seq + 1)); as_sup sup request "$seq" "$@"; }
+prepare() { # ticket, address: a lease that beats, then the request
+  echo prepared > /tmp/phase; chmod 644 /tmp/phase; touch /tmp/beating
+  as_sup sup lease "$1" prepared 1
+  as_sup sup beat "$1" & beater=$!
+  request prepare "$1" 1920 "${2:-https://page.example.org/}"
+}
+show() { # ticket: the lease says shown first, as the supervisor writes it, then the request
+  echo shown > /tmp/phase
+  wait_for 5 grep -qx 'phase shown' /run/tinnox-web-request/lease
+  request show "$1" 0 -
+}
+stop_beating() { rm -f /tmp/beating; wait "$beater" 2> /dev/null; }
+stop() { request stop 0 0 -; stop_beating; }
+journal() { journalctl -b --no-pager -o cat "$@"; }
+
+wait_for 60 systemctl is-active --quiet multi-user.target || bad "systemd did not reach multi-user.target"
+version=$(systemctl --version | sed -n '1s/^systemd \([0-9]*\).*/\1/p')
+echo "      $(systemctl --version | head -n 1)"
+[ "$version" = 257 ] && ok "systemd 257" || bad "systemd is $version, not the image's 257"
+
+# 1. The directories and the restricted socket's unit.
+check "the socket's directory is 2750 kiosk:tinnox-web" test "$(stat -c '%a %U %G' /run/tinnox-web-display)" = "2750 kiosk tinnox-web"
+check "root's directory is 755 root:root" test "$(stat -c '%a %U %G' /run/tinnox-web)" = "755 root root"
+wait_for 15 systemctl is-active --quiet tinnox-web-display.service
+check "tinnox-web-display.service is running" systemctl is-active --quiet tinnox-web-display.service
+wait_for 5 test -S /run/tinnox-web-display/wayland
+check "the restricted socket is there, group tinnox-web" test "$(stat -c '%G' /run/tinnox-web-display/wayland)" = tinnox-web
+check "the supervisor's directory is 700 tinnox-supervisor" test "$(stat -c '%a %U' /run/tinnox-web-request)" = "700 tinnox-supervisor"
+
+# 2. A window: prepare, ready, show, stop.
+prepare 1
+expect_state "ready 1" 20 "a prepare"
+check "tinnox-web.service is running as tinnox-web" test "$(stat -c %U "/proc/$(systemctl show -p MainPID --value tinnox-web.service)")" = tinnox-web
+check "root's copy is 640 root:tinnox-web" test "$(stat -c '%a %U %G' /run/tinnox-web/request)" = "640 root tinnox-web"
+wait_for 5 sh -c "journalctl -b -o cat -u tinnox-web.service | grep -q 'sees in /run'"
+check "the web user cannot write root's directory" sh -c "journalctl -b -o cat -u tinnox-web.service | grep -q 'read-only /run/tinnox-web$'"
+check "the web user cannot write the socket's directory" sh -c "journalctl -b -o cat -u tinnox-web.service | grep -q 'read-only /run/tinnox-web-display$'"
+check "nothing of root's is writable to the web user" sh -c "! journalctl -b -o cat -u tinnox-web.service | grep -q WRITABLE"
+# And systemd's own empty directory for mounts made later, which it puts in every such /run.
+check "the web user's /run holds the two directories only" sh -c "journalctl -b -o cat -u tinnox-web.service | grep -q 'sees in /run: /run/systemd /run/systemd/incoming /run/tinnox-web /run/tinnox-web-display *$'"
+show 1
+expect_state "showing 1" 10 "a show"
+stop
+expect_state "none 0" 10 "a stop"
+wait_for 5 sh -c '! systemctl is-active --quiet tinnox-web.service'
+check "the window's unit is gone after a stop" sh -c '! systemctl is-active --quiet tinnox-web.service'
+wait_for 5 sh -c '! systemctl is-active --quiet tinnox-web-lease.service'
+check "root's lease is gone after a stop" sh -c '! systemctl is-active --quiet tinnox-web-lease.service'
+check "root's copy is gone after a stop" test ! -e /run/tinnox-web/request
+
+# 3. A page that does not answer.
+prepare 2 https://fails.example.org/
+expect_state "failed 2" 20 "a failed check"
+check "root's copy is gone after a failure" test ! -e /run/tinnox-web/request
+stop_beating
+
+# 4. A browser that dies.
+prepare 3
+expect_state "ready 3" 20 "a second prepare"
+systemctl kill tinnox-web.service
+expect_state "failed 3" 10 "a killed browser"
+stop_beating
+
+# 5. A lease that lapses while shown (5 s).
+prepare 4
+expect_state "ready 4" 20 "a third prepare"
+show 4
+expect_state "showing 4" 10 "its show"
+stop_beating
+expect_state "failed 4" 15 "a lapsed lease"
+check "the lease's end is in the journal" sh -c "journalctl -b -o cat -u tinnox-web-lease.service | grep -q 'the lease ended'"
+
+# 6. A newer prepare replaces a window.
+prepare 5
+expect_state "ready 5" 20 "a fourth prepare"
+stop_beating
+prepare 6
+expect_state "ready 6" 20 "a prepare over a window"
+check "the window is the newer one" grep -qx 'ticket 6' /run/tinnox-web/request
+
+# 7. The compositor goes: the window with it, and the socket comes back.
+systemctl restart tinnox-compositor.service
+expect_state "failed 6" 10 "the compositor restarted"
+# systemd starts the window's unit again by itself then, with the same request: it must not stay.
+sleep 3
+check "no window comes back by itself after the compositor restarted" sh -c '! systemctl is-active --quiet tinnox-web.service'
+check "the state is still failed" state_is "failed 6"
+stop_beating
+wait_for 15 test -S /run/tinnox-web-display/wayland
+check "the restricted socket is back after the compositor restarted" systemctl is-active --quiet tinnox-web-display.service
+prepare 7
+expect_state "ready 7" 20 "a prepare after the compositor restarted"
+stop
+expect_state "none 0" 10 "its stop"
+
+# 8. A helper that fails says so, at the units' LogLevelMax. The state file is made a directory,
+# which no write can replace.
+rm -f /run/tinnox-web/state && mkdir /run/tinnox-web/state
+prepare 8
+wait_for 10 sh -c "journalctl -b -o cat -p err -u tinnox-web-request.service | grep -q 'web-root: request failed'"
+check "a failing helper's error reaches the journal" sh -c "journalctl -b -o cat -p err -u tinnox-web-request.service | grep -q 'web-root: request failed'"
+stop_beating
+wait_for 5 sh -c '! systemctl is-active --quiet tinnox-web.service'
+check "no window is left by a helper that failed" sh -c '! systemctl is-active --quiet tinnox-web.service'
+rmdir /run/tinnox-web/state
+prepare 9
+expect_state "ready 9" 20 "a prepare after the fault is gone"
+stop
+expect_state "none 0" 10 "its stop"
+
+# 9. Nothing failed to set up its sandbox, and no line holds an address.
+check "no unit failed at its sandbox (226/NAMESPACE)" sh -c "! journalctl -b -o cat | grep -E 'status=226|NAMESPACE|Failed to set up mount namespacing'"
+check "no journal line holds an address" sh -c "! journalctl -b -o cat | grep -F 'example.org'"
+
+if [ "$failures" -gt 0 ]; then
+  echo "--- the journal of the web window's units"
+  journalctl -b --no-pager -u 'tinnox-web*' | tail -n 200
+  systemctl status --no-pager 'tinnox-web*' | head -n 80
+  echo "test-web-units: $failures check(s) failed"
+  exit 1
+fi
+echo "test-web-units: every check passed"
+DRIVE
+chmod 0755 "$work/prepare.sh" "$work/drive.sh"
+
+container=$(docker run -d --privileged --network none --cgroupns private \
+  --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+  -v "$layer:/src:ro" -v "$work:/t:ro" -e container=docker \
+  --stop-signal SIGRTMIN+3 "$image" /t/prepare.sh)
+
+tries=0
+# Any answer: `starting` too, which a unit that restarts for ever keeps it at.
+until case $(docker exec "$container" systemctl is-system-running 2> /dev/null || true) in starting | running | degraded) true ;; *) false ;; esac; do
+  tries=$((tries + 1))
+  if [ "$tries" -gt 60 ]; then
+    echo "test-web-units: systemd did not start in the container" >&2
+    docker logs "$container" 2>&1 | tail -n 40 >&2
+    exit 1
+  fi
+  sleep 1
+done
+docker exec "$container" /t/drive.sh

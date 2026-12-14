@@ -259,7 +259,13 @@ web: with a capability|sed -i 's/^CapabilityBoundingSet=$/CapabilityBoundingSet=
 web: restarted by itself|sed -i 's/^Restart=no$/Restart=always/' $fs/usr/lib/systemd/system/tinnox-web.service
 web: systemd gives up after quick starts|sed -i '/^StartLimitIntervalSec=0$/d' $fs/usr/lib/systemd/system/tinnox-web.service
 web: a command before the launcher|sed -i 's|^ExecStart=.*|ExecStartPre=/bin/true\n&|' $fs/usr/lib/systemd/system/tinnox-web.service
-web: the state not from root|sed -i 's|^ExecStopPost=+/usr/libexec/tinnox/web-root ended$|ExecStopPost=/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: a command of root's in the web unit|sed -i 's|^ExecStart=.*|&\nExecStopPost=+/usr/libexec/tinnox/web-root ended|' $fs/usr/lib/systemd/system/tinnox-web.service
+web: the lease's end says nothing|sed -i '/^ExecStopPost=/d' $fs/usr/lib/systemd/system/tinnox-web-lease.service
+web: the directories not made at boot|rm $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+web: the socket's directory open to all|sed -i 's|^d /run/tinnox-web-display 2750 |d /run/tinnox-web-display 2755 |' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+web: root's directory the web user's|sed -i 's|^d /run/tinnox-web 0755 root root|d /run/tinnox-web 0755 tinnox-web root|' $fs/usr/lib/tmpfiles.d/tinnox-web.conf
+web: another tmpfiles file on root's directory|echo 'd /run/tinnox-web 0777 root root -' > $fs/etc/tmpfiles.d/zz-web.conf
+web: a directory made by a command of the unit again|sed -i 's|^ExecStart=.*|ExecStartPre=+/usr/bin/install -d /run/tinnox-web-display\n&|' $fs/usr/lib/systemd/system/tinnox-web-display.service
 web: a drop-in in /etc that empties the packet filter|mkdir -p $fs/etc/systemd/system/tinnox-web.service.d && printf '[Service]\nIPAddressDeny=\n' > $fs/etc/systemd/system/tinnox-web.service.d/override.conf
 web: a drop-in in /usr/lib|mkdir -p $fs/usr/lib/systemd/system/tinnox-web.service.d && printf '[Service]\nPrivateDevices=no\n' > $fs/usr/lib/systemd/system/tinnox-web.service.d/50-x.conf
 web: a line systemd reads and a check by line would not|printf '  PrivateDevices = no\n' >> $fs/usr/lib/systemd/system/tinnox-web.service
