@@ -1,4 +1,4 @@
-import { isMediaItem, manifestZones, type Manifest, type Rect } from '@tinnox/contracts';
+import { manifestItemFiles, manifestZones, type Manifest, type Rect } from '@tinnox/contracts';
 import type { Presenter } from './playback.ts';
 
 /** A zone's presenter as the zone set uses it: DomPresenter, or a fake in tests. */
@@ -50,6 +50,18 @@ export function displayRectOf(view: Manifest): Rect | null {
   return rect === undefined ? view.contentRect : rect;
 }
 
+/** The views of a publication that is a layout: one zone or more beside the main one. Set by `adopt`. */
+const LAYOUT_VIEWS = new WeakSet<Manifest>();
+
+/**
+ * True when the view is a zone of a layout, the main zone included; false for a publication
+ * that fills the screen with one playlist. A web item in a layout is shown in a frame, never in
+ * the device's second browser (docs/portal-v2/stage-c-web-pages.md, section 3).
+ */
+export function inLayout(view: Manifest): boolean {
+  return LAYOUT_VIEWS.has(view);
+}
+
 interface Zone {
   readonly presenter: ZonePresenter;
   readonly loop: { start(): void; wake(): void };
@@ -86,6 +98,7 @@ export class ZoneSet {
     let from = 0;
     for (const view of this.#views) {
       VIEW_OFFSETS.set(view, from);
+      if (this.#views.length > 1) LAYOUT_VIEWS.add(view);
       if (next !== null) DISPLAY_RECTS.set(view, next.contentRect);
       from += view.assets.length;
     }
@@ -137,7 +150,8 @@ export class ZoneSet {
     const set = new Set<string>();
     for (const zone of this.#zones.values()) for (const sha of zone.presenter.inUse()) set.add(sha);
     for (const view of this.#views.slice(1)) {
-      for (const item of view.assets) if (isMediaItem(item)) set.add(item.sha256);
+      for (const item of view.assets)
+        for (const file of manifestItemFiles(item)) set.add(file.sha256);
     }
     return set;
   }

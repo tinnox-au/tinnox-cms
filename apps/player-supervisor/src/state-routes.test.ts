@@ -5,6 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  ActiveVersionSchema,
   LOCAL_REQUEST_HEADER,
   PLAYER_SECURITY_HEADERS,
   type StateStore,
@@ -23,6 +24,7 @@ import {
   contractManifest,
   contractPairing,
   contractRegistration,
+  contractScheduledManifest,
   contractStaging,
   describeStateStoreContract,
 } from '@tinnox/player-state/testing';
@@ -526,6 +528,124 @@ describe('the state routes', () => {
     expect(log).not.toContain(TOKEN);
     expect(log).not.toContain(contractPairing().pollingToken);
     expect(log).not.toContain(STATE_PATH_PREFIX);
+  });
+});
+
+describe('the state routes and stored-state level 2 (manifest version 6, CMS-18)', () => {
+  let directory: StateDirectory;
+  let file: FileStateStore;
+  let server: RunningSupervisor;
+  let bundleDir: string;
+  const changes: (readonly [string | null, string | null])[] = [];
+
+  beforeEach(async () => {
+    changes.length = 0;
+    directory = await makeStateDirectory();
+    file = await directory.open();
+    bundleDir = await mkdtemp(join(tmpdir(), 'supervisor-state-bundle-'));
+    const heard = (
+      before: { registrationId: string } | null,
+      after: { registrationId: string } | null,
+    ) => changes.push([before?.registrationId ?? null, after?.registrationId ?? null]);
+    server = await startSupervisorServer({
+      host: '127.0.0.1',
+      port: 0,
+      bundleDir,
+      log: captureLog().log,
+      routes: [...stateRoutes(file, heard), stateResetRoute(file, heard)],
+      closeGraceMs: 100,
+    });
+  });
+
+  afterEach(async () => {
+    await server.close();
+    await file.close();
+    await directory.remove();
+    await rm(bundleDir, { recursive: true, force: true });
+  });
+
+  /** A version 6 manifest: the contract's version 4 one, with a web item in its second playlist. */
+  const versionSix = () => {
+    const base = contractScheduledManifest(1) as unknown as {
+      assets: Record<string, unknown>[];
+    };
+    return {
+      ...base,
+      schemaVersion: 6,
+      assets: [
+        base.assets[0],
+        {
+          kind: 'web',
+          appId: 'e5f6a7b8-0000-4000-8000-000000000001',
+          url: 'https://pages.example.com/board',
+          pageWidthPx: 1920,
+          durationMs: 60_000,
+          fallback: null,
+          availableFrom: null,
+          availableUntil: null,
+        },
+      ],
+    };
+  };
+
+  it('[B19.5] refuses to write a manifest of version 6 while the level it writes is 1, and reads one that is there', async () => {
+    await file.replaceRegistration(REGISTRATION);
+    const manifest = versionSix();
+    // The schema of level 2 takes it: this is the level's refusal, not a malformed body.
+    expect(ActiveVersionSchema.safeParse({ manifest, activatedAt: AT }).success).toBe(true);
+    const activate = await callStateRoute(server.port, 'activate', {
+      registrationId: REGISTRATION.registrationId,
+      manifest,
+      at: AT,
+    });
+    expect([activate.status, JSON.parse(bodyText(activate))]).toEqual([
+      400,
+      { error: 'invalid_request' },
+    ]);
+    const staging = await callStateRoute(server.port, 'putStaging', {
+      staging: { ...contractStaging(contractManifest(2)), manifest },
+    });
+    expect(staging.status).toBe(400);
+    expect(await file.getActive()).toBeNull();
+    expect(await file.getStaging()).toBeNull();
+    // A version the level holds is written as before.
+    const five = await callStateRoute(server.port, 'activate', {
+      registrationId: REGISTRATION.registrationId,
+      manifest: contractManifest(3),
+      at: AT,
+    });
+    expect(JSON.parse(bodyText(five))).toEqual({ activated: true });
+
+    // Read: a record of level 2, as the next release's supervisor writes it, is given to the page.
+    await file.activate(REGISTRATION.registrationId, manifest as never, AT);
+    const read = await callStateRoute(server.port, 'getActive', null);
+    expect(read.status).toBe(200);
+    expect(
+      (JSON.parse(bodyText(read)) as { active: { manifest: unknown } }).active.manifest,
+    ).toEqual(manifest);
+  });
+
+  it('tells of a registration that is written or removed, with the one before it', async () => {
+    const other = contractRegistration({
+      registrationId: '7e0f8d55-0d0b-4d0e-8b53-0f7f2b1c2aff',
+    });
+    await callStateRoute(server.port, 'replaceRegistration', { registration: REGISTRATION });
+    await callStateRoute(server.port, 'replaceRegistration', { registration: REGISTRATION });
+    await callStateRoute(server.port, 'replaceRegistration', { registration: other });
+    await request(server.port, {
+      method: STATE_RESET_ROUTE.method,
+      target: STATE_RESET_ROUTE.path,
+      headers: sameOriginHeaders(server.port),
+    });
+    expect(changes).toEqual([
+      [null, REGISTRATION.registrationId],
+      [REGISTRATION.registrationId, REGISTRATION.registrationId],
+      [REGISTRATION.registrationId, other.registrationId],
+      [other.registrationId, null],
+    ]);
+    // A write that was refused is not a change.
+    await callStateRoute(server.port, 'replaceRegistration', { registration: { nonsense: true } });
+    expect(changes).toHaveLength(4);
   });
 });
 

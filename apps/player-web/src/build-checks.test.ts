@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
+  assertFramePolicy,
   assertNoInlineScript,
   assertPlatformModules,
+  FRAME_POLICY,
   assertSelfContainedWorker,
   resolvePlayerPlatform,
 } from '../build/shell-plugin.mjs';
@@ -65,6 +67,103 @@ describe('[B9.2] player build checks', () => {
   });
 });
 
+// Web pages on screens (CMS-18; docs/portal-v2/stage-c-web-pages.md, section 3.1): the page's
+// policy lets it frame `https:` addresses and nothing else, in both builds, and `connect-src` did
+// not grow with it. On the device that is what keeps the page from framing its own http origin.
+describe('[B23.7] the page’s policy for frames', () => {
+  const ORIGIN = 'https://api.example.test';
+  const pageWith = async (change: (policy: string) => string = (policy) => policy) => {
+    const html = (await readFile(join(APP_DIR, 'index.html'), 'utf8')).replaceAll(
+      '__API_ORIGIN__',
+      ORIGIN,
+    );
+    const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]*)"/.exec(html)?.[1] ?? '';
+    expect(policy).not.toBe('');
+    return html.replace(policy, change(policy));
+  };
+
+  it('the page both builds are made from frames https: only, and connects to itself and the API only', async () => {
+    const html = await pageWith();
+    expect(FRAME_POLICY).toBe('frame-src https:');
+    expect(html).toContain(
+      "connect-src 'self' https://api.example.test; frame-src https:; worker-src",
+    );
+    expect(() => {
+      assertFramePolicy(html, ORIGIN);
+    }).not.toThrow();
+  });
+
+  it('refuses a page that may frame more, or connect to more', async () => {
+    const wider: readonly (readonly [string, (policy: string) => string, RegExp])[] = [
+      ['any address', (p) => p.replace('frame-src https:', 'frame-src *'), /frame-src https:/],
+      [
+        'http too',
+        (p) => p.replace('frame-src https:', 'frame-src https: http:'),
+        /frame-src https:/,
+      ],
+      [
+        'data: too',
+        (p) => p.replace('frame-src https:', 'frame-src https: data:'),
+        /frame-src https:/,
+      ],
+      [
+        'the device’s own origin',
+        (p) => p.replace('frame-src https:', "frame-src https: 'self'"),
+        /frame-src https:/,
+      ],
+      ['no directive', (p) => p.replace(' frame-src https:;', ''), /frame-src https:/],
+      ['a second directive', (p) => `${p}; frame-src *`, /frame-src https:/],
+      ['child-src', (p) => `${p}; child-src *`, /child-src/],
+      [
+        'a wider connect-src',
+        (p) => p.replace(`connect-src 'self' ${ORIGIN}`, `connect-src 'self' ${ORIGIN} https:`),
+        /connect to 'self' and the API origin only/,
+      ],
+      ['no default-src', (p) => p.replace("default-src 'self'; ", ''), /default-src 'self'/],
+    ];
+    for (const [what, change, message] of wider) {
+      const html = await pageWith(change);
+      expect(() => {
+        assertFramePolicy(html, ORIGIN);
+      }, what).toThrow(message);
+    }
+    expect(() => {
+      assertFramePolicy('<!doctype html><title>x</title>', ORIGIN);
+    }).toThrow(/no Content-Security-Policy/);
+  });
+});
+
+// The release tool (scripts/player-release/build.ts), build-device-app.sh and the image guard
+// read the built page as text, comments included, and refuse it unless the frame directive is
+// there exactly once. Vite keeps the page's comments, so a comment that names the directive
+// would make all three refuse every build (the review of CMS-18 step 4 found one).
+describe('the page as the release tool and the image read it', () => {
+  it('names the frame directive once, in the policy, in the source and in both builds', async () => {
+    const asText = (html: string): string[] => html.match(/frame-src[^;"]*/g) ?? [];
+    expect(asText(await readFile(join(APP_DIR, 'index.html'), 'utf8'))).toEqual([
+      'frame-src https:',
+    ]);
+    for (const platform of ['browser', 'device'] as const) {
+      const outDir = await mkdtemp(join(tmpdir(), `player-frame-policy-${platform}-`));
+      try {
+        vi.stubEnv('VITE_PLAYER_PLATFORM', platform === 'device' ? 'device' : '');
+        await build({
+          root: APP_DIR,
+          mode: 'production',
+          logLevel: 'silent',
+          build: { outDir, emptyOutDir: true },
+        });
+        expect(asText(await readFile(join(outDir, 'index.html'), 'utf8')), platform).toEqual([
+          'frame-src https:',
+        ]);
+      } finally {
+        vi.unstubAllEnvs();
+        await rm(outDir, { recursive: true, force: true });
+      }
+    }
+  }, 120_000);
+});
+
 // docs/linux-player-build-plan.md, step 9: one source, two builds. Each holds the code of its own
 // platform only, and the device flag changes nothing in the browser build.
 describe('the browser and device builds', () => {
@@ -80,6 +179,8 @@ describe('the browser and device builds', () => {
       'packages/player-state/src/asset-routes.ts',
       'packages/player-state/src/alive-route.ts',
       'packages/player-state/src/update-route.ts',
+      'packages/player-state/src/web-routes.ts',
+      'apps/player-web/src/platform/device-web.ts',
     ]) {
       expect(() => {
         assertPlatformModules('browser', [at('apps/player-web/src/app.ts'), at(path)]);

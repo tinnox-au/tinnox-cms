@@ -6,7 +6,11 @@
 // A route here is only a body check and one call to the store. The refusals of guard.ts and the
 // body limit run before it (server.ts), the store applies each call whole through its one writer
 // (file-state-store.ts), and the answer goes out through reply.ts.
-import type { StateStore } from '@tinnox/player-state';
+import {
+  DEVICE_STORED_MANIFEST_VERSION,
+  type RegistrationRecord,
+  type StateStore,
+} from '@tinnox/player-state';
 import {
   STATE_INVALID_REQUEST,
   STATE_REQUEST_MAX_BYTES,
@@ -74,12 +78,35 @@ const HANDLERS: Handlers = {
 
 const INVALID: LocalResponse = { status: 400, json: { error: STATE_INVALID_REQUEST } };
 
+/**
+ * True for a write the stored-state level this release writes does not allow (design 7.3): a
+ * record with a manifest above DEVICE_STORED_MANIFEST_VERSION. This release reads version 6
+ * (level 2) and still writes level 1, so the release before it never finds a record it cannot
+ * read; the device player asks for no such write, and this is the second line.
+ */
+function aboveWrittenLevel(name: StateRouteName, body: unknown): boolean {
+  let manifest: { readonly schemaVersion: number } | null = null;
+  if (name === 'activate') manifest = (body as StateRequest<'activate'>).manifest;
+  if (name === 'putStaging') manifest = (body as StateRequest<'putStaging'>).staging.manifest;
+  return manifest !== null && manifest.schemaVersion > DEVICE_STORED_MANIFEST_VERSION;
+}
+
+/**
+ * Hears a change of the registration through the state interface: `before` is the record the
+ * store held, `after` the one it holds now (null after a reset). main.ts stops the web window
+ * and restarts the browser on it (docs/portal-v2/stage-c-web-pages.md, section 3.1).
+ */
+export type RegistrationListener = (
+  before: RegistrationRecord | null,
+  after: RegistrationRecord | null,
+) => void;
+
 /** The log name of a route: `state_` and the method's name in lower case with underscores. */
 const logName = (name: string): string =>
   `state_${name.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`)}`;
 
 function routeOf(
-  name: string,
+  name: StateRouteName,
   definition: StateRouteDefinition,
   run: (body: unknown) => Promise<unknown>,
 ): LocalRoute {
@@ -105,6 +132,7 @@ function routeOf(
       const parsed = schema.safeParse(body);
       // Nothing of the body is answered or logged: it may hold the device token.
       if (!parsed.success) return INVALID;
+      if (aboveWrittenLevel(name, parsed.data)) return INVALID;
       return { status: 200, json: await run(parsed.data) };
     },
   };
@@ -115,13 +143,24 @@ function routeOf(
  * to listen first, so that the port is held before the state directory is touched, and a request
  * that arrives meanwhile waits for it.
  */
-export function stateRoutes(store: StateStore | PromiseLike<StateStore>): LocalRoute[] {
+export function stateRoutes(
+  store: StateStore | PromiseLike<StateStore>,
+  onRegistration?: RegistrationListener,
+): LocalRoute[] {
   const route = <K extends StateRouteName>(name: K): LocalRoute => {
     const handler: Handlers[K] = HANDLERS[name];
-    return routeOf(name, STATE_ROUTES[name], async (body) =>
+    return routeOf(name, STATE_ROUTES[name], async (body) => {
+      const opened = await store;
       // The body was parsed with this route's own schema, which is what StateRequest<K> is.
-      handler(await store, body as StateRequest<K>),
-    );
+      const request = body as StateRequest<K>;
+      if (name !== 'replaceRegistration' || onRegistration === undefined) {
+        return handler(opened, request);
+      }
+      const before = await opened.getRegistration();
+      const answer = await handler(opened, request);
+      onRegistration(before, (request as StateRequest<'replaceRegistration'>).registration);
+      return answer;
+    });
   };
   // HANDLERS has an entry for every route of the table, and no other (its type says so).
   return (Object.keys(HANDLERS) as StateRouteName[]).map(route);
@@ -129,6 +168,7 @@ export function stateRoutes(store: StateStore | PromiseLike<StateStore>): LocalR
 
 /** What the reset route needs of the store: FileStateStore.reset. */
 export interface ResettableState {
+  getRegistration(): Promise<RegistrationRecord | null>;
   reset(): Promise<void>;
 }
 
@@ -136,14 +176,22 @@ export interface ResettableState {
  * The device player's local reset (STATE_RESET_ROUTE): every record goes, with the previous
  * generation of the file. Not one of stateRoutes, which has one route per StateStore method.
  */
-export function stateResetRoute(store: ResettableState | PromiseLike<ResettableState>): LocalRoute {
+export function stateResetRoute(
+  store: ResettableState | PromiseLike<ResettableState>,
+  onRegistration?: RegistrationListener,
+): LocalRoute {
   return {
     method: STATE_RESET_ROUTE.method,
     path: STATE_RESET_ROUTE.path,
     name: 'state_reset',
     body: { kind: 'none' },
     handle: async () => {
-      await (await store).reset();
+      const opened = await store;
+      // A record that cannot be read is no registration to the page either.
+      const before =
+        onRegistration === undefined ? null : await opened.getRegistration().catch(() => null);
+      await opened.reset();
+      onRegistration?.(before, null);
       return { status: 200, json: {} };
     },
   };

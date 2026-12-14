@@ -1,7 +1,7 @@
 import type { AssetStore } from '@tinnox/player-state';
 import {
-  isMediaItem,
-  type ManifestAssetV1,
+  manifestItemFiles,
+  type ManifestFile,
   type Manifest,
   type MediaUrlsResponse,
 } from '@tinnox/contracts';
@@ -124,17 +124,21 @@ export interface Clock {
 export type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
 
 /**
- * Media assets of a manifest with duplicates (same bytes used twice in the playlist)
- * removed. Apps have nothing to download, so an app-only publication stages with none.
+ * The files of a manifest with duplicates (same bytes used twice in the playlist) removed: every
+ * media item's own, and a web item's fallback image (`manifestItemFiles`), which is downloaded,
+ * verified and kept as any other asset. Apps, and web items without a fallback, have nothing to
+ * download, so a publication of those alone stages with none.
  */
-export function uniqueAssets(manifest: Manifest): ManifestAssetV1[] {
-  const bySha = new Map<string, ManifestAssetV1>();
-  for (const asset of manifest.assets) {
-    if (isMediaItem(asset) && !bySha.has(asset.sha256)) bySha.set(asset.sha256, asset);
+export function uniqueAssets(manifest: Manifest): ManifestFile[] {
+  const bySha = new Map<string, ManifestFile>();
+  for (const item of manifest.assets) {
+    for (const file of manifestItemFiles(item)) {
+      if (!bySha.has(file.sha256)) bySha.set(file.sha256, file);
+    }
   }
   return [...bySha.values()];
 }
 
 export function manifestHashes(manifest: Manifest): Set<string> {
-  return new Set(manifest.assets.filter(isMediaItem).map((asset) => asset.sha256));
+  return new Set(manifest.assets.flatMap(manifestItemFiles).map((file) => file.sha256));
 }

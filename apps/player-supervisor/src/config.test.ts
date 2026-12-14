@@ -43,6 +43,7 @@ describe('loadConfig', () => {
       restartBrowserCommand: null,
       restartDeviceCommand: null,
       fetcherSocket: null,
+      web: { window: null, rules: { ownDomains: [], extraAllowedSuffix: null } },
     });
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_PORT: '8080' }).port).toBe(8080);
     expect(loadConfig({ ...DIRS, TINNOX_SUPERVISOR_HOST: '127.0.0.1' }).host).toBe('127.0.0.1');
@@ -160,6 +161,59 @@ describe('loadConfig', () => {
       TINNOX_SUPERVISOR_RESTART_BROWSER_COMMAND: '["/usr/bin/systemctl","restart","kiosk"]',
     });
     expect(browserOnly.restartDeviceCommand).toBeNull();
+  });
+
+  it('takes window mode’s three settings together or not at all, and the address rules of a test build', () => {
+    expect(loadConfig(DIRS).web).toEqual({
+      window: null,
+      rules: { ownDomains: [], extraAllowedSuffix: null },
+    });
+    const window = {
+      TINNOX_SUPERVISOR_WEB_REQUEST_DIR: '/run/tinnox-supervisor/web',
+      TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND:
+        '["/usr/bin/touch","/run/tinnox-supervisor/web-request"]',
+      TINNOX_SUPERVISOR_WEB_STATE_FILE: '/run/tinnox-web/state',
+    };
+    expect(
+      loadConfig({
+        ...DIRS,
+        ...window,
+        TINNOX_SUPERVISOR_WEB_OWN_DOMAINS: '["tinnox-one.com.au"]',
+        TINNOX_SUPERVISOR_WEB_TEST_SUFFIX: 'pages.test',
+      }).web,
+    ).toEqual({
+      window: {
+        requestDir: '/run/tinnox-supervisor/web',
+        requestCommand: ['/usr/bin/touch', '/run/tinnox-supervisor/web-request'],
+        stateFile: '/run/tinnox-web/state',
+      },
+      rules: { ownDomains: ['tinnox-one.com.au'], extraAllowedSuffix: 'pages.test' },
+    });
+    for (const missing of Object.keys(window)) {
+      const partial: Record<string, string> = { ...DIRS, ...window };
+      delete partial[missing];
+      expect(() => loadConfig(partial), missing).toThrow(
+        'TINNOX_SUPERVISOR_WEB_REQUEST_DIR needs TINNOX_SUPERVISOR_WEB_REQUEST_COMMAND and TINNOX_SUPERVISOR_WEB_STATE_FILE as well, or none of the three',
+      );
+    }
+    // The lift is for names of the reserved .test domain only: nothing else can be let through.
+    for (const [name, value] of [
+      ['TINNOX_SUPERVISOR_WEB_TEST_SUFFIX', 'example.com'],
+      ['TINNOX_SUPERVISOR_WEB_TEST_SUFFIX', 'local'],
+      ['TINNOX_SUPERVISOR_WEB_OWN_DOMAINS', '["Tinnox.com.au"]'],
+      ['TINNOX_SUPERVISOR_WEB_OWN_DOMAINS', '["localhost"]'],
+      ['TINNOX_SUPERVISOR_WEB_OWN_DOMAINS', 'tinnox-one.com.au'],
+      ['TINNOX_SUPERVISOR_WEB_REQUEST_DIR', 'run/web'],
+    ] as const) {
+      let message = '';
+      try {
+        loadConfig({ ...DIRS, ...window, [name]: value });
+      } catch (error) {
+        message = error instanceof Error ? error.message : '';
+      }
+      expect(message, `${name}=${value}`).toContain('TINNOX_SUPERVISOR_WEB_');
+      expect(message, `${name}=${value}`).not.toContain(value);
+    }
   });
 
   it('names the variable, not its value', () => {

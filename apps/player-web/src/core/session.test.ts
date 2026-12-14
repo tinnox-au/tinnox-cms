@@ -6,7 +6,13 @@ import {
 } from '@tinnox/contracts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PlayerFault } from './errors.ts';
-import { makeAppItem, makeAsset, makeManifestV5 } from './fakes.test-support.ts';
+import {
+  makeAppItem,
+  makeAsset,
+  makeManifestV5,
+  makeManifestV6,
+  makeWebItem,
+} from './fakes.test-support.ts';
 import type { PlaybackEvent, ShownItem } from './playback.ts';
 import { PlayRecorder, type ZonePlayEvent } from './play-recorder.ts';
 import type { PlayRecord } from '@tinnox/contracts';
@@ -43,6 +49,8 @@ const itemId = (item: ManifestItem): string => (isMediaItem(item) ? item.assetId
 function world() {
   const shown = new Map<number, string[]>();
   const failing = new Set<string>();
+  /** Items whose show reveals a stand-in (a web page's fallback image), not the item. */
+  const standIn = new Set<string>();
   /** Zones whose next show takes `revealMs` before the item is on screen (a prepare and a fade). */
   const slow = new Map<number, number>();
   const removed: number[] = [];
@@ -61,6 +69,7 @@ function world() {
       if (revealMs !== undefined) await sleep(revealMs, signal);
       if (fails) throw new PlayerFault('storage_error', 'injected: evicted');
       shown.set(zone, [...(shown.get(zone) ?? []), itemId(item)]);
+      if (standIn.has(itemId(item))) return { finished: null, substitute: true };
       // A video plays for its manifest duration and ends.
       return { finished: item.kind === 'video' ? sleep(item.durationMs) : null };
     },
@@ -94,6 +103,7 @@ function world() {
     plays,
     shown,
     failing,
+    standIn,
     slow,
     removed,
     events,
@@ -393,6 +403,23 @@ describe('PlaybackSession: what play records are told (CMS-16)', () => {
         .map((p) => p.zone)
         .sort(),
     ).toEqual([0, 1, 2]);
+  });
+
+  it('[B23.5] a web page that was not shown has no record: its stand-in closes the record before it and opens none', async () => {
+    const page = makeWebItem({ durationMs: 5_000 });
+    const manifest = makeManifestV6([makeAppItem(5_000), page, makeAppItem(5_000)]);
+    w.standIn.add(page.appId);
+    w.activate(manifest);
+    w.session.start();
+    await vi.advanceTimersByTimeAsync(15_100);
+    // The page's turn ran its time (the third item starts at 10 s), with a stand-in on screen.
+    expect(w.of(0)).toHaveLength(4);
+    expect(
+      w.plays.map((p) => (p.event.type === 'shown' ? `shown ${p.event.itemIndex}` : p.event.type)),
+    ).toEqual(['shown 0', 'ended', 'cleared', 'ended', 'shown 2', 'ended', 'shown 0']);
+    // `cleared` closes the record of the item before the page and opens none (play-recorder.ts),
+    // and the `ended` that follows finds no record open: the page's turn leaves no record.
+    expect(w.plays.some((p) => p.event.type === 'shown' && p.event.itemIndex === 1)).toBe(false);
   });
 
   it('tells a clear when a zone has nothing left to show', async () => {

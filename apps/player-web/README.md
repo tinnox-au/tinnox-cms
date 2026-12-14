@@ -659,15 +659,90 @@ the Web Locks API a BroadcastChannel election is used; it is best-effort and has
 window in which two tabs opened at the same instant could both start. With neither, the
 tab runs unguarded. Diagnostics shows which applies.
 
+### Web pages (manifest v6, since `player-web/0.8.0`)
+
+A web item is a third-party page loaded live from its address (CMS-18, DEC-49;
+`docs/portal-v2/stage-c-web-pages.md`, sections 3 and 9.4). The page is assumed hostile, and
+its address is a secret: it is in the manifest and in the frame's `src`, and nowhere else. No
+error message, console line, heartbeat or play record holds it or a part of it.
+
+**Which build shows them.** The Chrome-tab player of 0.8.0 reads version 6 and shows every web
+item in a frame. The device player of 0.8.0 still reports version 6 as
+`manifest_unsupported_version`, because its supervisor does not store one yet (a new stored
+format takes two releases); the release after 0.8.0 raises
+`DEVICE_STORED_MANIFEST_VERSION`. `PlayerPlatform.manifestVersion` is the number each build
+takes from the server.
+
+**Mode** (`core/web.ts`, `chooseWebMode`), decided per item:
+
+| Where the item plays | Mode |
+|---|---|
+| A Chrome tab | Frame |
+| The device, an image with `web-window-1`, the item on the whole of an unturned screen with no content rectangle and no layout | Window |
+| The device, an image with `web-frame-1`, anywhere else | Frame |
+| The device, an image with neither | Neither: the fallback image, or the next item. Never a frame |
+
+The device asks `GET /local/web/status` for the two features (`platform/device-web.ts`).
+
+**The frame** (`ui/web-frame.ts`; every attribute is set there and nowhere else):
+
+- `<iframe src>`, never `srcdoc`.
+- `sandbox="allow-scripts allow-same-origin"` and nothing else: no top navigation, pop-ups,
+  modals, forms, downloads, pointer lock or presentation. The page keeps its own origin
+  because most pages break without one. That is safe only while no frame ever holds a document
+  of the player's own origin, which every response of that origin refuses
+  (`frame-ancestors 'none'` and `X-Frame-Options: DENY`).
+- `allow`: 49 features, each set to `'none'` (`WEB_FRAME_WITHHELD`). Nothing is delegated.
+- `referrerpolicy="no-referrer"`.
+- No input: `inert`, `tabindex="-1"` and `pointer-events: none`.
+- Laid out at the item's `pageWidthPx` and the height its box's shape gives that width, then
+  scaled to the box by a CSS transform; it follows the zone box, the content rectangle and the
+  rotation like any layer.
+
+**A turn.**
+
+- Up to 10 s before its turn (from the start of a shorter item) the page is loaded in a hidden
+  layer over the item that shows (`Presenter.prepare`; the loop guesses the next item with
+  `peekNext`). A one-item playlist loads its next instance beside the one that shows and swaps.
+- At its turn the layer is revealed if the frame's `load` event has fired. If not, the item
+  before it stays until the event, or 15 s. Then the fallback image shows for the item's time;
+  without one the item fails as `playback_error` and the loop goes on.
+- The player cannot see inside the frame. `load` fires for the browser's own error page too (a
+  site that refuses to be framed, a DNS failure), within a third of a second; it never fires for
+  a server that accepts the request and does not answer. So the report says "shown".
+- The frame leaves the document when the next item is revealed: every turn is a fresh load.
+- Window mode: `prepare`, then `status` every 300 ms until `ready`, the layer under the window
+  (the fallback image, or black) put on the page, then `show`, renewed every 2 s; `hide` when
+  the next item is revealed. The device has one window, so a web item that follows another one
+  shown in the window is not prepared ahead.
+- A play record is written only when the page was shown. A turn with the fallback image, or
+  under an emergency message, writes none (`ShownItem.substitute`).
+
+**The emergency message** (`WebGate`): when a message arrives the window is told to hide first,
+then every frame, shown or loaded ahead, leaves the document. While the message is active no
+web item is prepared or shown: its turn runs with the fallback image or an empty layer under
+the message. When the message ends the loops are woken, so the page starts a fresh turn; every
+zone's still or app ends its hold with it.
+
+A Chrome-tab player that shows web pages should run in a Chrome profile of its own with nothing
+signed in: a shown page can frame other sites, which would open with that profile's sessions
+(a residual of the design note, section 5.5).
+
 ### Content-Security-Policy
 
 Set by a `<meta>` tag in `index.html`:
 
 ```
 default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:;
-media-src 'self' blob:; connect-src 'self' <API origin>; worker-src 'self';
+media-src 'self' blob:; connect-src 'self' <API origin>; frame-src https:; worker-src 'self';
 manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'
 ```
+
+`frame-src https:` is for web pages (above): the page may frame `https:` addresses and nothing
+else, so never the device's own `http://127.0.0.1:7421`. The build refuses a page whose policy
+frames anything else, holds `child-src`, or connects to more than itself and the API origin
+(`assertFramePolicy`, `build/shell-plugin.mjs`). It holds in development too: the development
+server cannot frame an `http` page.
 
 No inline script or style. `vite.config.ts` maps every bare `zod` import to
 `src/zodJitless.ts`, as the portal does, which sets zod's `jitless` option before any
@@ -729,7 +804,8 @@ fakes for the state store, the asset store, the API and the presenter, plus
 - time rules (`core/time-rules.test.ts`, fixed instants in Australia/Melbourne): a
   daylight-saving day, `24:00`, a closed day, a window edge, fail-open on a clock behind
   the publication and on an unknown zone;
-- manifest v2 to v5 accepted and version 6 refused in sync; a refused manifest's
+- manifest v2 to v6 accepted in sync, version 7 refused, and version 6 refused by a player
+  whose platform stores versions 1 to 5 (the device in 0.8.0); a refused manifest's
   publication is remembered, so a heartbeat hint for it does not wake the loop; a stored
   v1 record and a stored v4 record load from IndexedDB. Test data: `makeManifest` in
   `core/fakes.test-support.ts` builds v1, `makeManifestV2` builds v2, `makeManifestV3`
@@ -748,6 +824,13 @@ fakes for the state store, the asset store, the API and the presenter, plus
   collection keeping the files of a playlist that is not on air;
 - apps: the hold time is `durationMs`, apps ignore windows and obey working hours, and a
   publication of apps only activates with no media request;
+- web pages (`core/web.test.ts`): the mode table, the emergency gate (the window hidden
+  first, then every frame), the window's turn (waiting until ready, the 2 s renewal, a turn
+  never hiding a later preparation's window), loading ahead (10 s before the turn, at once
+  after a shorter item, after a video, nothing changed for any other next item), the stand-in
+  that opens no play record, a fallback image downloaded and kept as any file, a version 6
+  schedule, and a failure reported by the item's place and never by its address, also when
+  the error thrown quotes it. `makeWebItem` and `makeManifestV6` build the test data;
 - heartbeat contents, sequence numbers across reloads, no queue while offline;
 - play records (`core/play-recorder.test.ts`, `play-queue.test.ts`, `play-sender.test.ts`):
   each end, the 300 s split, the split on `obscured` with a pass counted once, zones and their
@@ -772,6 +855,27 @@ them: `html[data-player-phase]`, and `data-testid` values `pairing-code`, `pairi
 `slate-display-name`, `slate-detail`, `canvas`, `content`, `active-layer` (with `data-kind` and, for an app, `data-app-type`),
 `revoked-title`, `reset-player`, `revoked-corner`, `revoked-corner-text`, `revoked-signal-size`,
 `diagnostics`, `diagnostics-reset`.
+
+**Web pages in a real browser.** Two test files need Chromium (`npx playwright install
+chromium` once):
+
+- `src/ui/web-presenter.browser.test.ts` (component project): the frame's attributes and its
+  geometry in a box, a band, a turned screen; loading ahead and the swap; the ready rule, the
+  fallback image and the skip; window mode against a stand-in for the supervisor; a device with
+  neither feature; the emergency rule. `src/app.browser.test.ts` plays a web item through
+  `PlayerApp` and reads every heartbeat, play record and console line for the address.
+- `src/ui/web-hostile.process.test.ts` (process project, Playwright): a hostile page in the
+  player's frame. The top page is served by a real supervisor process and builds its frame from
+  `web-frame.ts` itself; the framed pages are the fixtures of `tests/fixtures/web-pages/` on
+  another origin. One test for each control: the frame cannot navigate the top page, open a
+  window, put up a dialog, start a download or post a form, get a withheld feature, or take
+  input; it is asked for with no referrer; no document of the player's own origin loads in a
+  frame, directly or nested; the page's real policy refuses an `http` frame and the device's own
+  origin; and a framed page's requests to the supervisor, its web routes included, are all
+  refused. Each control is taken out by a mutation of `docs/security/mutations.json` and its
+  test fails. The fixtures are `http` pages on loopback and the browser is Playwright's
+  Chromium on the machine that runs the tests: what the Pi's Chromium does is not shown here
+  (`docs/portal-v2/stage-c-web-pages.md` 9.4, "Unverified pending runtime").
 
 **Checked once by hand, not by a repository test** (2026-11-14, headless Google Chrome
 on macOS, the production build, a throwaway mock of the player API, 1280×720 window):

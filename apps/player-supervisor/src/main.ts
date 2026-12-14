@@ -12,6 +12,14 @@
  * (updater.ts): the trial of a new release, the download and the schedule, or repair mode. A
  * supervisor started without the launcher runs as before.
  *
+ * Web pages on screens (CMS-18, src/web/): the routes of the web window under /local/web/, and
+ * the three things this file ties to it. Every browser restart the supervisor orders (the
+ * watchdog's, the updater's) stops the web window first. A change of the registration stops it
+ * too, and on an image with frame mode restarts the browser, so that nothing a page of one
+ * organisation left in the kiosk profile meets the next one's
+ * (docs/portal-v2/stage-c-web-pages.md, section 3.1). And the window is stopped when the
+ * supervisor starts and when it stops.
+ *
  * The order at start matters: the supervisor listens first and opens the state and media
  * directories second. Only one process can hold the loopback port, so a second supervisor started
  * by mistake stops before it touches either, and each keeps its one writer.
@@ -31,7 +39,7 @@ import { EventLog } from './event-log.ts';
 import { createLog } from './log.ts';
 import { commandAction } from './restart-command.ts';
 import { startSupervisorServer } from './server.ts';
-import { stateResetRoute, stateRoutes } from './state-routes.ts';
+import { stateResetRoute, stateRoutes, type RegistrationListener } from './state-routes.ts';
 import { updateStatusRoute, type UpdateStatusSource } from './update-status.ts';
 import { UPDATE_LOG_NAME } from './update/download.ts';
 import { fetcherRoute, routeThroughFetcher } from './update/http.ts';
@@ -64,6 +72,9 @@ import {
 } from './updater.ts';
 import { WAIT_MS, Watchdog, type RestartAction, type WatchdogRecorder } from './watchdog.ts';
 import { FileLadderStore, LADDER_DIR_NAME } from './watchdog-store.ts';
+import { assembleWebWindow } from './web/assemble.ts';
+import { webRoutes } from './web/web-routes.ts';
+import type { WebWindow } from './web/web-window.ts';
 
 const log = createLog((line) => process.stdout.write(line));
 
@@ -511,14 +522,76 @@ async function main(): Promise<void> {
   // The page's alive reports, in memory only; the watchdog hears of each from the tracker once it
   // runs (below), and a judge of each counted one.
   const alive = new AliveTracker();
+  let web: WebWindow;
+  try {
+    web = await assembleWebWindow({
+      config: config.web,
+      imageFeatures: imageFeatures.names,
+      trustDir: settings?.trustDir ?? null,
+      bundleDir: config.bundleDir,
+      dataDir: config.dataDir,
+      alive,
+      elapsed: () => performance.now(),
+      log,
+      triggerOf: commandAction,
+    });
+  } catch (error) {
+    // Its own messages name a variable, never a value; a system error gives its code only.
+    const code =
+      error instanceof Error && 'code' in error && typeof error.code === 'string'
+        ? error.code
+        : null;
+    log('start_refused', {
+      reason: code ?? (error instanceof Error ? error.message : 'unknown'),
+      part: 'web',
+    });
+    process.exitCode = 1;
+    return;
+  }
+  // One action for the browser restart, shared by the watchdog, the updater's restart of S3
+  // (which runs before the watchdog starts, so it is not in the ladder's count and the start
+  // grace covers it) and a change of the registration: a second ask while one runs is refused as
+  // busy. Each one stops the web window first, whatever becomes of the command.
+  const restartCommand =
+    config.restartBrowserCommand && commandAction(config.restartBrowserCommand);
+  const restartBrowser: RestartAction | null =
+    restartCommand &&
+    (() => {
+      void web.stopAll('browser_restart');
+      return restartCommand();
+    });
+  // The registration went or was replaced by another: the web window stops, and where the kiosk
+  // browser may hold a framed page's cookies and storage (an image with frame mode) it restarts,
+  // which empties its profile. A first pairing, with no registration before it, restarts nothing:
+  // no page was shown to leave anything.
+  const onRegistration: RegistrationListener = (before, after) => {
+    if (before?.registrationId === after?.registrationId) return;
+    void web.stopAll('registration');
+    if (before === null || !web.features.frame) return;
+    if (restartBrowser === null) {
+      log('web_registration_restart', { action: 'off' });
+      return;
+    }
+    restartBrowser().then(
+      () => log('web_registration_restart', { action: 'on' }),
+      (error: unknown) => {
+        const reason =
+          typeof error === 'object' && error !== null && 'reason' in error ? error.reason : null;
+        log('web_registration_restart_failed', {
+          reason: typeof reason === 'string' ? reason : 'unknown',
+        });
+      },
+    );
+  };
   const running = await startSupervisorServer({
     host: config.host,
     port: config.port,
     bundleDir: config.bundleDir,
     log,
     routes: [
-      ...stateRoutes(stores.store),
-      stateResetRoute(stores.store),
+      ...stateRoutes(stores.store, onRegistration),
+      stateResetRoute(stores.store, onRegistration),
+      ...webRoutes(web),
       ...assetRoutes(stores.media),
       aliveRoute(alive, log, {
         sequence: releaseSequenceOf(process.env),
@@ -531,11 +604,8 @@ async function main(): Promise<void> {
   });
 
   const stateDir = join(config.dataDir, STATE_DIR_NAME);
-  // One action for the browser restart, shared with the watchdog: the restart of S3 runs before
-  // the watchdog starts, so it is not in the ladder's count and the start grace covers it, and a
-  // second ask while one runs is refused as busy.
-  const restartBrowser =
-    config.restartBrowserCommand && commandAction(config.restartBrowserCommand);
+  // Whatever window an earlier run left is stopped now, and the lease's tick starts.
+  web.start();
   const opened = await openBehindServer({
     started,
     live,
@@ -545,6 +615,7 @@ async function main(): Promise<void> {
     restartBrowser,
   });
   if (opened === TRIAL_ENDED) {
+    await withinWait(web.stop());
     process.exitCode = 1;
     return;
   }
@@ -571,6 +642,8 @@ async function main(): Promise<void> {
     // Stopping it takes no time, so the port is released as soon as before (finding R7-5).
     watchdog?.stop();
     judge?.stop();
+    // No page outlives the supervisor that showed it: bounded, and root's lease ends it anyway.
+    const webStopped = withinWait(web.stop());
     const updatesStopped = live.updates?.stop() ?? Promise.resolve();
     // Open requests finish first, and with them the writes they asked for.
     Promise.resolve()
@@ -578,6 +651,7 @@ async function main(): Promise<void> {
       .then(() => state.close())
       .then(() => opening)
       .then(() => watchdog?.settled())
+      .then(() => webStopped)
       .then(() => updatesStopped)
       // Bounded like the watchdog's own steps: a log stuck on a stalled partition does not keep
       // the process from writing `stopped` and exiting.

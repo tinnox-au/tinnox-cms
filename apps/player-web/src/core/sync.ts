@@ -96,7 +96,7 @@ export async function syncCycle(deps: SyncDeps): Promise<CycleResult> {
   }
   if (fetched.kind !== 'manifest') return { kind: 'up_to_date' };
 
-  const parsed = parseManifest(fetched.raw, PLAYER_MANIFEST_VERSION);
+  const parsed = parseManifest(fetched.raw, deps.manifestVersion ?? PLAYER_MANIFEST_VERSION);
   if (!parsed.ok) {
     const error: PlayerError = {
       code:

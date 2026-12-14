@@ -1,15 +1,19 @@
 // In-memory stand-ins for the browser storage and the player API, with failure injection.
 // Used only by unit tests.
+import { isMediaItem } from '@tinnox/contracts';
 import type {
   Manifest,
   ManifestAppItem,
   ManifestAssetV1,
+  ManifestItem,
   ManifestScheduleEvent,
   ManifestV1,
   ManifestV2,
   ManifestV3,
   ManifestV4,
   ManifestV5,
+  ManifestV6,
+  ManifestWebItem,
   MediaUrlsResponse,
   PlayerError,
   Rect,
@@ -181,6 +185,40 @@ export function makeManifestV4(
       })),
       events: events.map((event) => ({ ...event, days: [...event.days] })),
     },
+    ...overrides,
+  };
+}
+
+/** A web page's address with a secret in it: no report, record or log line may hold a piece of it. */
+export const WEB_TEST_ADDRESS = 'https://pages.example.com/board?site=1&key=s3cret';
+
+/** A web item (manifest version 6) with no fallback image. */
+export function makeWebItem(overrides: Partial<ManifestWebItem> = {}): ManifestWebItem {
+  return {
+    kind: 'web',
+    appId: crypto.randomUUID(),
+    url: WEB_TEST_ADDRESS,
+    pageWidthPx: 1920,
+    durationMs: 60_000,
+    fallback: null,
+    availableFrom: null,
+    availableUntil: null,
+    ...overrides,
+  };
+}
+
+/** A v6 manifest of these items in one playlist (v3 defaults); media items get no windows. */
+export function makeManifestV6(
+  items: readonly ManifestItem[],
+  overrides: Partial<ManifestV6> = {},
+): ManifestV6 {
+  const { schemaVersion: _version, assets: _assets, ...base } = makeManifestV3([]);
+  return {
+    ...base,
+    schemaVersion: 6,
+    assets: items.map((item): ManifestV6['assets'][number] =>
+      isMediaItem(item) ? { ...item, availableFrom: null, availableUntil: null } : item,
+    ),
     ...overrides,
   };
 }

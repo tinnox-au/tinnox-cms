@@ -159,3 +159,19 @@ describe('declaredNeeds', () => {
     expect(problemOf(Array.from({ length: 17 }, () => 'fetcher-1'))).toMatch(/at most 16$/);
   });
 });
+
+// Web pages on screens (CMS-18; docs/portal-v2/stage-c-web-pages.md, sections 3.5 and 9.4). An
+// image says which of the two web features it has, and the player asks its supervisor per item.
+// A release that named one in its needs would be skipped whole by every device on an older image
+// (DEC-47). Today both names are refused because they are not known. When the image batch adds
+// them to KNOWN_IMAGE_FEATURES, so that an image may list them, `build` and `sign` must keep
+// refusing them in a release's needs: this test then fails until they do.
+describe('the web features of an image', () => {
+  it('are never names a release may need', () => {
+    for (const name of ['web-window-1', 'web-frame-1']) {
+      expect(isImageFeatureName(name), name).toBe(true);
+      expect(needsProblem([name]), name).not.toBeNull();
+      expect(declaredNeeds(['fetcher-1', name]).ok, name).toBe(false);
+    }
+  });
+});

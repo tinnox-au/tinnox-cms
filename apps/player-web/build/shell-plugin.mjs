@@ -90,7 +90,7 @@ export function platformPlugin(platform) {
 // the service worker's registration, and its platform.
 const DEVICE_ONLY_MODULES = [
   /^apps\/player-web\/src\/platform\/(selected-device|device-[a-z-]+|local-transport)\.ts$/,
-  /^packages\/player-state\/src\/(state-routes|asset-routes|alive-route|update-route)\.ts$/,
+  /^packages\/player-state\/src\/(state-routes|asset-routes|alive-route|update-route|web-routes)\.ts$/,
 ];
 const BROWSER_ONLY_MODULES = [
   /^apps\/player-web\/src\/platform\/(selected|browser-platform|idb-store|cache-assets|sw-register)\.ts$/,
@@ -148,6 +148,39 @@ export function assertSelfContainedWorker(chunk) {
     throw new Error(
       `${SW_FILE} must be one self-contained script, but it imports ${imported.join(', ')}. Import the helpers of sw/ from sw/sw.ts only, so the build inlines them.`,
     );
+  }
+}
+
+/** The one directive of the page's policy that lets it make a frame (CMS-18, section 3.1). */
+export const FRAME_POLICY = 'frame-src https:';
+
+/**
+ * Throws unless the page's Content-Security-Policy lets it frame exactly `https:` and connect to
+ * exactly 'self' and `apiOrigin`. Web pages on screens widened the policy by that one directive
+ * (docs/portal-v2/stage-c-web-pages.md, section 3.1): a wider `frame-src` would let the page
+ * frame the device's own http origin or a `data:` document, and `connect-src` must not have
+ * grown with it.
+ */
+export function assertFramePolicy(html, apiOrigin) {
+  const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]*)"/.exec(html)?.[1];
+  if (policy === undefined) throw new Error('the page has no Content-Security-Policy');
+  const directives = policy.split(';').map((directive) => directive.trim());
+  const named = (name) => directives.filter((directive) => directive.split(/\s+/)[0] === name);
+  const frames = named('frame-src');
+  if (frames.length !== 1 || frames[0] !== FRAME_POLICY) {
+    throw new Error(`the page's Content-Security-Policy must hold exactly "${FRAME_POLICY}"`);
+  }
+  if (named('child-src').length > 0) {
+    throw new Error("the page's Content-Security-Policy must not hold child-src");
+  }
+  const connects = named('connect-src');
+  if (connects.length !== 1 || connects[0] !== `connect-src 'self' ${apiOrigin}`) {
+    throw new Error(
+      "the page's Content-Security-Policy must let it connect to 'self' and the API origin only",
+    );
+  }
+  if (!directives.includes("default-src 'self'")) {
+    throw new Error("the page's Content-Security-Policy must hold default-src 'self'");
   }
 }
 
@@ -210,7 +243,9 @@ export function shellPlugin({ apiOrigin, platform = 'browser' }) {
       if (!isBuild || !generated) return;
       const files = listFiles(outDir).filter((file) => file !== SW_FILE && !file.endsWith('.map'));
       if (!files.includes('index.html')) throw new Error('build produced no index.html');
-      assertNoInlineScript(readFileSync(join(outDir, 'index.html'), 'utf8'));
+      const page = readFileSync(join(outDir, 'index.html'), 'utf8');
+      assertNoInlineScript(page);
+      assertFramePolicy(page, apiOrigin);
       if (platform === 'device') return;
       const hash = createHash('sha256');
       for (const file of files) {

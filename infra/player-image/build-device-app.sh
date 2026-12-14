@@ -68,6 +68,10 @@ find "$out/player" -name '*.map' -type f -exec rm -f {} +
 origin_re=$(printf '%s' "$origin" | sed 's/[.]/\\./g')
 grep -Eq "connect-src 'self' ${origin_re}[;\" ]" "$out/player/index.html" ||
   fail "the player's Content-Security-Policy does not allow exactly 'self' and $origin to connect"
+# Web pages on screens (CMS-18): the page may frame https addresses and nothing else, so never the
+# device's own http origin. The player's own build check holds the whole directive (shell-plugin.mjs).
+[ "$(grep -o 'frame-src[^;"]*' "$out/player/index.html")" = "frame-src https:" ] ||
+  fail "the player's Content-Security-Policy does not allow exactly https: to be framed"
 if find "$out/player" ! -type f ! -type d | grep -q .; then
   fail "the player build holds something that is not a file or a directory"
 fi

@@ -4,8 +4,8 @@ import {
   manifestPlaylists,
   withinWorkingHours,
   type Manifest,
+  type ManifestSchedule,
   type ManifestV1,
-  type ManifestV4,
   type WallClock,
 } from '@tinnox/contracts';
 
@@ -26,10 +26,20 @@ function trustedWallClock(
   return localWallClock(epochMs, manifest.timeZone);
 }
 
+/**
+ * The schedule of a manifest: version 4's, or version 6's when it has one (version 6 is version
+ * 3's, 4's or 5's shape with web items); null for every other manifest.
+ */
+export function scheduleOf(manifest: Manifest): ManifestSchedule | null {
+  if (manifest.schemaVersion === 4) return manifest.schedule;
+  if (manifest.schemaVersion === 6) return manifest.schedule ?? null;
+  return null;
+}
+
 /** The playlists the events name at `local`, in priority order, each once. */
-function coveringAt(manifest: ManifestV4, local: WallClock): number[] {
+function coveringAt(schedule: ManifestSchedule, local: WallClock): number[] {
   const slices: number[] = [];
-  for (const event of manifest.schedule.events) {
+  for (const event of schedule.events) {
     if (eventCovers(event, local.day, local.time) && !slices.includes(event.playlist)) {
       slices.push(event.playlist);
     }
@@ -44,9 +54,10 @@ function coveringAt(manifest: ManifestV4, local: WallClock): number[] {
  * 0: an event may name the default playlist to cut a hole in a lower event.
  */
 export function coveringSlices(manifest: Manifest, epochMs: number): number[] {
-  if (manifest.schemaVersion !== 4) return [];
+  const schedule = scheduleOf(manifest);
+  if (schedule === null || manifest.schemaVersion === 1) return [];
   const local = trustedWallClock(manifest, epochMs);
-  return local === null ? [] : coveringAt(manifest, local);
+  return local === null ? [] : coveringAt(schedule, local);
 }
 
 /** The manifest indexes of a playlist slice, `from` to `from + count - 1`, in listed order. */
@@ -79,7 +90,8 @@ export function playableIndexes(
   // Versions 2 and 3 have one slice, the whole list; version 4 falls back to its default playlist.
   if (local === null) return indexesOf(0);
   if (!withinWorkingHours(manifest.workingHours, local)) return [];
-  const covering = manifest.schemaVersion === 4 ? coveringAt(manifest, local) : [];
+  const schedule = scheduleOf(manifest);
+  const covering = schedule === null ? [] : coveringAt(schedule, local);
   for (const candidate of [...covering, 0]) {
     if (candidate !== 0 && skipSlices.has(candidate)) continue;
     // Apps have no availability window; working hours above apply to them too.

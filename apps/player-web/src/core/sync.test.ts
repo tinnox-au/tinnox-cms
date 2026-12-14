@@ -14,6 +14,8 @@ import {
   makeManifestV3,
   makeManifestV4,
   makeManifestV5,
+  makeManifestV6,
+  makeWebItem,
   makeAppItem,
   MemoryAssetStore,
   MemoryStateStore,
@@ -237,7 +239,7 @@ describe('syncCycle', () => {
 
   it('reports an unsupported manifest version separately', async () => {
     w.api.manifestResults = [
-      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 6 } },
+      { kind: 'manifest', raw: { ...makeManifestV3([w.a.asset]), schemaVersion: 7 } },
     ];
     const result = await syncCycle(w.deps);
     expect(result.kind).toBe('update_failed');
@@ -245,8 +247,42 @@ describe('syncCycle', () => {
     expect(w.state.active).toBeNull();
   });
 
+  it('takes a version 6 manifest: a web item is stored as published and its fallback image downloaded', async () => {
+    const fallback = {
+      assetId: w.b.asset.assetId,
+      mediaType: 'image/png' as const,
+      bytes: w.b.asset.bytes,
+      sha256: w.b.asset.sha256,
+      fit: 'contain' as const,
+      width: 640,
+      height: 360,
+    };
+    const manifest = makeManifestV6([w.a.asset, makeWebItem({ fallback }), makeWebItem()]);
+    w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
+    expect(await syncCycle(w.deps)).toEqual({
+      kind: 'activated',
+      publicationId: manifest.publicationId,
+    });
+    expect(w.state.active?.manifest).toEqual(manifest);
+    expect(w.api.calls.requestMediaUrls).toEqual([[w.a.asset.assetId, w.b.asset.assetId]]);
+    expect(await w.assets.has(w.b.asset.sha256, w.b.asset.bytes)).toBe(true);
+    expect(w.reported).toEqual([]);
+  });
+
+  it('[B19.5] a player whose platform stores versions 1 to 5 (the device, until its supervisor writes level 2) refuses version 6 as unsupported and keeps its content', async () => {
+    const manifest = makeManifestV6([w.a.asset, makeWebItem()]);
+    w.api.manifestResults = [{ kind: 'manifest', raw: manifest }];
+    const result = await syncCycle({ ...w.deps, manifestVersion: 5 });
+    expect(result.kind).toBe('update_failed');
+    expect(w.reported.map((e) => e.code)).toEqual(['manifest_unsupported_version']);
+    // The report says the version, never an item of the document.
+    expect(JSON.stringify(w.reported)).not.toContain('pages.example.com');
+    expect(w.state.active).toBeNull();
+    expect(w.state.staging).toBeNull();
+  });
+
   it("remembers the publication of a manifest it refuses, when the document's id can be read", async () => {
-    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 6 };
+    const unsupported = { ...makeManifestV3([w.a.asset]), schemaVersion: 7 };
     const malformed = { ...makeManifest([w.b.asset]), script: 'alert(1)' };
     w.api.manifestResults = [
       { kind: 'manifest', raw: unsupported },
@@ -266,9 +302,9 @@ describe('syncCycle', () => {
     ['not an object', 'just text'],
     ['null', null],
     ['an array', [{ publicationId: crypto.randomUUID() }]],
-    ['no publication id', { schemaVersion: 6 }],
-    ['an id that is not a UUID', { schemaVersion: 6, publicationId: 'x' }],
-    ['an id that is not a string', { schemaVersion: 6, publicationId: { id: 1 } }],
+    ['no publication id', { schemaVersion: 7 }],
+    ['an id that is not a UUID', { schemaVersion: 7, publicationId: 'x' }],
+    ['an id that is not a string', { schemaVersion: 7, publicationId: { id: 1 } }],
   ])('remembers nothing for a refused document without a usable id (%s)', async (_name, raw) => {
     w.api.manifestResults = [{ kind: 'manifest', raw }];
     expect((await syncCycle(w.deps)).kind).toBe('update_failed');
@@ -371,7 +407,7 @@ describe('SyncLoop', () => {
 describe('SyncLoop.hintDesired', () => {
   it("an unsupported manifest's publication is remembered; a heartbeat hint for it does not wake the loop", async () => {
     const w = await world();
-    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 6 };
+    const refused = { ...makeManifestV3([w.a.asset]), schemaVersion: 7 };
     w.api.defaultManifestResult = { kind: 'manifest', raw: refused };
     const abort = new AbortController();
     // The real sleep: after the refusal the loop waits out its update backoff (30 s or more).

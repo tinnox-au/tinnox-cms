@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import {
   ActiveVersionSchema,
   ClockRecordSchema,
+  DEVICE_STORED_MANIFEST_VERSION,
   PairingRecordSchema,
   RegistrationRecordSchema,
   StagingRecordSchema,
@@ -233,7 +234,9 @@ const HOURS = [{ start: '09:00', end: '17:00' }, null, null, null, null, null, n
 /** One manifest of each version, from the contract fixtures; every one the schema takes. */
 type Fields = Record<string, unknown>;
 
-function manifestsByVersion(): Readonly<Record<'v1' | 'v2' | 'v3' | 'v4' | 'v5', Fields>> {
+function manifestsByVersion(): Readonly<
+  Record<'v1' | 'v2' | 'v3' | 'v4' | 'v5' | 'v6' | 'v6scheduled' | 'v6zones', Fields>
+> {
   const v1: Record<string, unknown> = { ...contractManifest(1) };
   const v4: Record<string, unknown> = { ...contractScheduledManifest(1) };
   const { schedule: _schedule, ...v4Body } = v4;
@@ -262,12 +265,40 @@ function manifestsByVersion(): Readonly<Record<'v1' | 'v2' | 'v3' | 'v4' | 'v5',
       },
     ],
   };
-  return { v1, v2, v3, v4, v5 };
+  // Version 6 (stored-state level 2): version 3's, 4's or 5's shape with a web item, whose
+  // fallback image is a file of the manifest.
+  const first = windowed[0] ?? {};
+  const webItem = {
+    kind: 'web',
+    appId: APP_ID,
+    url: 'https://pages.example.com/board?site=1',
+    pageWidthPx: 1920,
+    durationMs: 60_000,
+    fallback: {
+      assetId: first['assetId'],
+      mediaType: first['mediaType'],
+      bytes: first['bytes'],
+      sha256: first['sha256'],
+      fit: 'contain',
+      width: 640,
+      height: 360,
+    },
+    availableFrom: null,
+    availableUntil: null,
+  };
+  const v6 = { ...v2, schemaVersion: 6, assets: [...windowed.slice(0, 1), webItem] };
+  const v6scheduled = { ...v4, schemaVersion: 6, assets: [windowed[0], webItem] };
+  const v6zones = {
+    ...v5,
+    schemaVersion: 6,
+    assets: [windowed[0], { ...webItem, fallback: null }],
+  };
+  return { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones };
 }
 
 /** For each refinement a manifest passes through, a record that only it refuses. */
 function manifestNearMisses(): Probe[] {
-  const { v1, v2, v3, v4, v5 } = manifestsByVersion();
+  const { v1, v2, v3, v4, v5, v6, v6scheduled, v6zones } = manifestsByVersion();
   const at = <T extends Record<string, unknown>>(base: T, changes: Record<string, unknown>) => ({
     ...base,
     ...changes,
@@ -336,6 +367,26 @@ function manifestNearMisses(): Probe[] {
       'v5 zones that overlap',
       at(v5, { zones: [main, { ...band, rect: { x: 0, y: 800, width: 1920, height: 200 } }] }),
     ],
+    ['v6 a schedule and zones together', at(v6scheduled, { zones })],
+    [
+      'v6 fallback image with other bytes than the same asset',
+      at(v6, {
+        assets: (v6['assets'] as Record<string, unknown>[]).map((item) =>
+          item['kind'] === 'web'
+            ? { ...item, fallback: { ...(item['fallback'] as Fields), bytes: 1 } }
+            : item,
+        ),
+      }),
+    ],
+    [
+      'v6 web address that is not canonical',
+      at(v6, {
+        assets: (v6['assets'] as Record<string, unknown>[]).map((item) =>
+          item['kind'] === 'web' ? { ...item, url: 'https://PAGES.example.com/board' } : item,
+        ),
+      }),
+    ],
+    ['v6 zone counts that miss an asset', at(v6zones, { zones: [{ ...main, count: 2 }, band] })],
   ];
 }
 
@@ -636,6 +687,15 @@ describe('[B19.5] the stored-state level', () => {
         `the stored format "${name}" changed: ${RAISE}`,
       ).toMatchFileSnapshot(join(PINS_DIR, levels, `${name}.txt`));
     }
+  });
+
+  it('writes a manifest version only once the level it writes holds it', () => {
+    // Level 1 is manifest versions 1 to 5; level 2 adds version 6 (state-level.ts). The state
+    // routes refuse a write above DEVICE_STORED_MANIFEST_VERSION (state-routes.test.ts), so
+    // the two numbers move together, in the second of the two releases.
+    expect(DEVICE_STORED_MANIFEST_VERSION).toBe(STATE_WRITES >= 2 ? 6 : 5);
+    expect([...STATE_READS]).toContain(STATE_WRITES);
+    expect(Math.max(...STATE_READS)).toBe(2);
   });
 
   it('writes one text for a description, whatever the order of its keys', () => {

@@ -1,18 +1,19 @@
 import {
-  MANIFEST_SCHEMA_VERSION_V5,
+  MANIFEST_SCHEMA_VERSION_V6,
+  type ManifestVersion,
   parseManifest,
-  type ManifestAssetV1,
+  type ManifestFile,
   type Manifest,
   type PlayerError,
 } from '@tinnox/contracts';
 import { downloadAsset, downloadAssetTo, type DownloadDeps } from './download.ts';
 
 /**
- * The newest manifest version this player reads. Version 6 (web items, CMS-18) is refused as
- * unsupported, as on a released player, until build step 4 shows web items and raises the
- * stored-state level (`StoredManifestSchema` in @tinnox/contracts says why).
+ * The newest manifest version the player's code reads: 6, with web items (CMS-18). What a
+ * running player takes from the server is its platform's `manifestVersion`, which on the device
+ * is lower until its supervisor may store version 6 (PlayerPlatform).
  */
-export const PLAYER_MANIFEST_VERSION = MANIFEST_SCHEMA_VERSION_V5;
+export const PLAYER_MANIFEST_VERSION: ManifestVersion = MANIFEST_SCHEMA_VERSION_V6;
 import { retryAfterMsOf } from './retry-after.ts';
 import {
   AbortedError,
@@ -49,7 +50,7 @@ export interface StagingDeps {
    * Resolves when the stored bytes, loaded from `url` as the renderer will load them, actually
    * decode as the stated media type; rejects otherwise.
    */
-  probe(asset: ManifestAssetV1, url: string): Promise<void>;
+  probe(asset: ManifestFile, url: string): Promise<void>;
   /** Hashes the renderer has on screen right now; never garbage-collected. */
   inUse(): ReadonlySet<string>;
   readonly clock: Clock;
@@ -57,6 +58,8 @@ export interface StagingDeps {
   readonly random: () => number;
   readonly signal: AbortSignal;
   onProgress?(record: StagingRecord | null): void;
+  /** The newest manifest version taken from the server; PLAYER_MANIFEST_VERSION when not given. */
+  readonly manifestVersion?: ManifestVersion;
 }
 
 export type StageOutcome =
@@ -189,7 +192,7 @@ export async function stagePublication(
     throwIfAborted(deps.signal);
     await save({});
 
-    const missing: ManifestAssetV1[] = [];
+    const missing: ManifestFile[] = [];
     let done = 0;
     for (const asset of unique) {
       if (await assets.has(asset.sha256, asset.bytes)) done += 1;
@@ -341,7 +344,7 @@ async function newerManifest(deps: StagingDeps, staged: Manifest): Promise<Manif
   try {
     const result = await deps.api.fetchManifest(staged.publicationId, deps.signal);
     if (result.kind !== 'manifest') return null;
-    const parsed = parseManifest(result.raw, PLAYER_MANIFEST_VERSION);
+    const parsed = parseManifest(result.raw, deps.manifestVersion ?? PLAYER_MANIFEST_VERSION);
     if (!parsed.ok) return null;
     if (parsed.manifest.publicationId === staged.publicationId) return null;
     if (parsed.manifest.displayId !== staged.displayId) return null;

@@ -9,5 +9,12 @@
 // state file's format, the media layout or the ladder file without a new level fails it. A new
 // format takes two releases: the first adds the new level to STATE_READS and still writes the old
 // one; the second writes it.
+//
+// Level 2 (CMS-18, web pages on screens): the active and the staging record may hold a manifest
+// of version 6, with web items. This release is the first of the two: it reads level 2 and still
+// writes level 1 (the state routes refuse a manifest above DEVICE_STORED_MANIFEST_VERSION of
+// @tinnox/player-state, and the device player refuses version 6 from the server). The next
+// release sets STATE_WRITES to 2 and DEVICE_STORED_MANIFEST_VERSION to 6, with its own folder of
+// pins; state-level.test.ts holds the two numbers together.
 export const STATE_WRITES = 1;
-export const STATE_READS = [1] as const;
+export const STATE_READS = [1, 2] as const;

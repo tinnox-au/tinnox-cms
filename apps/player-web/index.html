@@ -3,13 +3,19 @@
   <head>
     <meta charset="utf-8" />
     <!--
-      No inline script or style is allowed. The only network destinations are this
-      origin and the player API (written in at build time). Media is shown from
+      No inline script or style is allowed. The only network destinations of the player's own
+      code are this origin and the player API (written in at build time). Media is shown from
       blob: URLs made from verified, locally cached bytes.
+
+      The one directive for frames, https: only, is for web pages on screens (CMS-18,
+      docs/portal-v2/stage-c-web-pages.md section 3.1): a third-party page in a sandboxed frame.
+      It cannot name the device's own http origin, and what the page may connect to is not
+      widened by it. Each directive is named once in this file, in the policy itself: the
+      release tool and the image's scripts read the page as text.
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' __API_ORIGIN__; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src 'self' blob:; connect-src 'self' __API_ORIGIN__; frame-src https:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow" />

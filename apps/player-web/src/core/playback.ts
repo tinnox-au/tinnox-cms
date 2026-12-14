@@ -1,5 +1,6 @@
 import {
   isMediaItem,
+  isWebItem,
   manifestPlaylists,
   type Manifest,
   type ManifestItem,
@@ -8,8 +9,9 @@ import {
   type Transition,
 } from '@tinnox/contracts';
 import { AbortedError, PlayerFault, toPlayerError } from './errors.ts';
-import { coveringSlices, playableIndexes, sliceIndexes } from './time-rules.ts';
+import { coveringSlices, playableIndexes, scheduleOf, sliceIndexes } from './time-rules.ts';
 import type { Clock, Sleep } from './types.ts';
+import { WEB_PRELOAD_MS } from './web.ts';
 
 /**
  * Where the renderer is in the active publication. The playlist on air is the slice of
@@ -132,6 +134,30 @@ export function nextStep(
 }
 
 /**
+ * The item that follows `position` when nothing changes before its turn (`at`, on the player's
+ * clock): the same publication, the same rules. Null when that cannot be told now: the playlist
+ * is shuffled and its next round is not drawn yet, or nothing may be shown then. A guess for
+ * loading a web page ahead of its turn, never a promise: `nextStep` decides at the boundary.
+ */
+export function peekNext(
+  position: PlaybackPosition,
+  at: number,
+  skipSlices: ReadonlySet<number>,
+): ManifestItem | null {
+  let drew = false;
+  const step = nextStep(position, position.manifest, {
+    now: at,
+    random: () => {
+      drew = true;
+      return 0;
+    },
+    skipSlices,
+  });
+  if (step === null || step === 'not_now' || drew) return null;
+  return step.manifest.assets[step.index] ?? null;
+}
+
+/**
  * Longest time a video may stay on screen before the loop moves on without it
  * having ended. Based on the duration in the manifest, with room for start-up
  * and brief buffering, so a stalled decoder cannot freeze the playlist.
@@ -148,9 +174,15 @@ export function holdTimeMs(item: ManifestItem): number {
 export interface ShownItem {
   /**
    * Video only: resolves when the video reaches its natural end, rejects with a
-   * PlayerFault when playback breaks. Null for images and apps.
+   * PlayerFault when playback breaks. Null for images, apps and web pages.
    */
   readonly finished: Promise<void> | null;
+  /**
+   * True when what was revealed stands in for the item and is not the item: a web page's
+   * fallback image, or nothing while an emergency message is active (CMS-18). The item's turn
+   * runs its time as usual, and no play record says the page was shown.
+   */
+  readonly substitute?: boolean;
 }
 
 /** Puts things on screen. The DOM implementation lives in ui/presenter.ts. */
@@ -168,6 +200,11 @@ export interface Presenter {
   ): Promise<ShownItem>;
   /** Removes all content from the screen. */
   clear(): void;
+  /**
+   * `item` will probably be shown next, in at most WEB_PRELOAD_MS: a presenter may load a web
+   * page ahead, unseen. Only called for web items; a presenter without it loads at the turn.
+   */
+  prepare?(item: ManifestItem, manifest: Manifest): void;
 }
 
 /**
@@ -178,7 +215,13 @@ export interface Presenter {
 export type ItemEnd = Exclude<PlayRecordEnd, 'running'>;
 
 export type PlaybackEvent =
-  | { readonly type: 'item_started'; readonly publicationId: string; readonly index: number }
+  /** `substitute`: what was revealed stands in for the item (`ShownItem.substitute`). */
+  | {
+      readonly type: 'item_started';
+      readonly publicationId: string;
+      readonly index: number;
+      readonly substitute?: boolean;
+    }
   /**
    * The item's own time ended (`ItemEnd`). It stays on screen until the next item is revealed
    * (`item_started`) or the stage is cleared (`no_content`, `all_failed`); a stop of the loop
@@ -199,6 +242,24 @@ export type PlaybackEvent =
   | { readonly type: 'all_failed'; readonly publicationId: string }
   /** Nothing is active, or (`not_now`) nothing in it is due to show now. The screen was cleared. */
   | { readonly type: 'no_content'; readonly reason?: 'not_now' };
+
+/**
+ * The failure of a web item as it is reported: which item, by its place in the list the loop
+ * plays, and why in the player's own words. Never the page's address, and never the text of an
+ * error the browser made, which could quote it (docs/portal-v2/stage-c-web-pages.md, 2.3 and 4.1).
+ * A fallback image's own failure keeps its code and its asset.
+ */
+function webFault(err: unknown, index: number): unknown {
+  if (err instanceof AbortedError) return err;
+  const item = `item ${index + 1}`;
+  if (err instanceof PlayerFault) {
+    return new PlayerFault(err.code, `${err.message} (${item})`, {
+      assetId: err.assetId,
+      storeAway: err.storeAway,
+    });
+  }
+  return new PlayerFault('playback_error', `the web page could not be shown (${item})`);
+}
 
 export interface PlaybackTimings {
   /** How often an idle or fully failed loop looks again when nobody wakes it. */
@@ -369,7 +430,12 @@ export class PlaybackLoop {
           throw new PlayerFault('internal_error', 'playlist index out of range');
         const shown = await presenter.show(asset, step.manifest, signal, step.transition);
         revealed = true;
-        this.#deps.onEvent({ type: 'item_started', publicationId, index: step.index });
+        this.#deps.onEvent({
+          type: 'item_started',
+          publicationId,
+          index: step.index,
+          ...(shown.substitute === true ? { substitute: true } : {}),
+        });
         awaySince = null;
         const end = await this.#hold(step, asset, shown, skipSlices);
         this.#deps.onEvent({ type: 'item_ended', publicationId, index: step.index, end });
@@ -389,7 +455,7 @@ export class PlaybackLoop {
         this.#deps.onEvent({
           type: 'item_failed',
           error: this.#error(
-            err,
+            asset !== undefined && isWebItem(asset) ? webFault(err, step.index) : err,
             publicationId,
             asset !== undefined && isMediaItem(asset) ? asset.assetId : null,
             'playback_error',
@@ -484,10 +550,14 @@ export class PlaybackLoop {
         // still or an app changes on the minute. The check comes first, so an item whose reveal
         // took it past an edge ends at once. v1 to v3 take one sleep, as released.
         // shortcut: minute alignment assumes whole-minute zone offsets; poll every few seconds instead if a zone with a second-level offset is ever supported.
-        const scheduled = step.manifest.schemaVersion === 4;
+        const scheduled = scheduleOf(step.manifest) !== null;
         // One wake controller and one signal for the whole hold.
         const stop = AbortSignal.any([signal, wake.signal]);
         let remaining = holdTimeMs(asset);
+        // A web page that plays next is loaded ahead, unseen: at most WEB_PRELOAD_MS before its
+        // turn, or from the start of this item when it is shorter. Any other next item changes
+        // nothing here: the hold sleeps as it always did.
+        let ahead = this.#webAhead(step, remaining, skipSlices);
         while (remaining > 0) {
           if (
             scheduled &&
@@ -496,7 +566,12 @@ export class PlaybackLoop {
             end = 'cut';
             break;
           }
-          const part = scheduled ? Math.min(remaining, 60_000 - (clock.now() % 60_000)) : remaining;
+          if (ahead !== null && remaining <= WEB_PRELOAD_MS) {
+            this.#prepare(ahead, step.manifest);
+            ahead = null;
+          }
+          const rest = scheduled ? Math.min(remaining, 60_000 - (clock.now() % 60_000)) : remaining;
+          const part = ahead === null ? rest : Math.min(rest, remaining - WEB_PRELOAD_MS);
           await sleep(part, stop);
           // Counted by what was slept, never by the clock: an instant test sleep or a clock
           // jump cannot spin.
@@ -516,6 +591,19 @@ export class PlaybackLoop {
       () => 'timeout' as const,
       () => 'cancelled' as const,
     );
+    // After a video too, by the duration its manifest gives it.
+    const ahead = this.#webAhead(step, asset.durationMs, skipSlices);
+    if (ahead !== null) {
+      void sleep(
+        Math.max(0, asset.durationMs - WEB_PRELOAD_MS),
+        AbortSignal.any([signal, timer.signal]),
+      ).then(
+        () => {
+          this.#prepare(ahead, step.manifest);
+        },
+        () => undefined,
+      );
+    }
     try {
       const winner = await Promise.race([shown.finished.then(() => 'ended' as const), watchdog]);
       if (signal.aborted) throw new AbortedError();
@@ -529,6 +617,30 @@ export class PlaybackLoop {
       return 'completed';
     } finally {
       timer.abort();
+    }
+  }
+
+  /** The web item that plays after `step`'s, `inMs` from now, when that can be told; else null. */
+  #webAhead(
+    step: PlaybackStep,
+    inMs: number,
+    skipSlices: ReadonlySet<number>,
+  ): ManifestItem | null {
+    if (this.#deps.presenter.prepare === undefined) return null;
+    try {
+      const next = peekNext(step, this.#deps.clock.now() + inMs, skipSlices);
+      return next !== null && isWebItem(next) ? next : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Loading ahead is a favour: its trouble is never an item's failure. */
+  #prepare(item: ManifestItem, manifest: Manifest): void {
+    try {
+      this.#deps.presenter.prepare?.(item, manifest);
+    } catch {
+      // The item is loaded at its turn instead.
     }
   }
 

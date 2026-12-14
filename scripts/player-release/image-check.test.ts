@@ -201,7 +201,7 @@ describe('the image check', () => {
     // The image talks to another origin than the key set's.
     const elsewhere = await assembleRelease({
       ...(await buildInputs({
-        'index.html': `<!doctype html><meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://other.example.test;"><title>p</title>`,
+        'index.html': `<!doctype html><meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://other.example.test; frame-src https:;"><title>p</title>`,
       })),
       environment: 'https://other.example.test',
       fileBase: FILE_BASE,

@@ -41,6 +41,10 @@ export interface PlaybackSessionDeps {
 function playEventOf(event: PlaybackEvent, loop: PlaybackLoop): ZonePlayEvent | null {
   switch (event.type) {
     case 'item_started': {
+      // A web page's fallback image, or nothing under an emergency message, was revealed in the
+      // page's place: whatever was on screen is gone, and no record says the page was shown
+      // (docs/portal-v2/stage-c-web-pages.md, section 4.1).
+      if (event.substitute === true) return { type: 'cleared' };
       // The position is the step just revealed: a zone's loop counts in its own view.
       const view = loop.position?.manifest;
       const offset = view === undefined ? 0 : viewOffset(view);
