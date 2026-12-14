@@ -1,4 +1,5 @@
-import type { MediaDto, PlaylistDto, PlaylistInput } from '@tinnox/contracts';
+import type { MediaDto, PlaylistInput, WebPageDto } from '@tinnox/contracts';
+import type { PortalPlaylistDto } from '../../../api/webPageContract.ts';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { api } from '../../../api/index.ts';
 import { useDraftSave, type Submitted } from '../../../hooks/useDraftSave.ts';
@@ -63,10 +64,10 @@ interface Announcement {
 }
 
 /** One save of the editor: the draft as typed, the playlist it was edited from, the body sent. */
-type SentPlaylist = Submitted<PlaylistDto, EditorDraft, PlaylistInput>;
+type SentPlaylist = Submitted<PortalPlaylistDto, EditorDraft, PlaylistInput>;
 
 export interface PlaylistEditorProps {
-  readonly initial: PlaylistDto;
+  readonly initial: PortalPlaylistDto;
 }
 
 /**
@@ -76,7 +77,9 @@ export interface PlaylistEditorProps {
  * no header actions, no library, nothing to drag, move, remove or change.
  */
 export function PlaylistEditor({ initial }: PlaylistEditorProps) {
-  const { limits } = useSession();
+  const { limits, features } = useSession();
+  // Web pages are offered only while the organisation's switch is on (CMS-18 section 4.2).
+  const webPagesOn = features.webPages;
   const toast = useToast();
   const push = usePush();
   const readOnly = !useCanAtMount('content.write');
@@ -84,7 +87,7 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   const [saved, setSaved] = useState(initial);
   const reread = useReread(
     useCallback((signal: AbortSignal) => api.getPlaylist(initial.id, signal), [initial.id]),
-    useCallback((fresh: PlaylistDto) => {
+    useCallback((fresh: PortalPlaylistDto) => {
       setSaved((held) => laterOf(held, fresh));
     }, []),
   );
@@ -136,6 +139,12 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
   );
   const loadApps = useCallback((signal: AbortSignal) => api.listApps(signal), []);
   const apps = useLoad(loadApps);
+  const loadWebPages = useCallback(
+    (signal: AbortSignal) =>
+      webPagesOn ? api.listWebPages(signal) : Promise.resolve<WebPageDto[]>([]),
+    [webPagesOn],
+  );
+  const webPages = useLoad(loadWebPages);
 
   const validation = useMemo(() => validateEditorDraft(draft, limits), [draft, limits]);
   const errors = attempted && !validation.ok ? validation.errors : NO_EDITOR_ERRORS;
@@ -339,7 +348,8 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
 
         {/* The sequence is the work of the page: it takes the wide column with the library
             under it, and the details and the screens beside them (restyle mockup
-            Playlist.dc.html). Below 1100 px the four stack in this order. */}
+            Playlist.dc.html). Below 1100 px the four stack in this order, so on a phone the
+            library sits right under the sequence it adds to. */}
         <div className="tx-playlist-editor__layout">
           <SequenceCard
             draft={draft}
@@ -356,6 +366,18 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             readOnly={readOnly}
             locked={form.locked}
           />
+          {!readOnly && (
+            <LibraryCard
+              media={media}
+              apps={apps}
+              webPages={webPagesOn ? webPages : null}
+              draft={draft}
+              limits={limits}
+              dragSource={dragSource}
+              onAdd={add}
+              locked={form.locked}
+            />
+          )}
           <div className="tx-playlist-editor__side">
             <DetailsCard
               draft={draft}
@@ -369,17 +391,6 @@ export function PlaylistEditor({ initial }: PlaylistEditorProps) {
             />
             <PushCard playlist={saved} dirty={dirty} assign={assign} />
           </div>
-          {!readOnly && (
-            <LibraryCard
-              media={media}
-              apps={apps}
-              draft={draft}
-              limits={limits}
-              dragSource={dragSource}
-              onAdd={add}
-              locked={form.locked}
-            />
-          )}
         </div>
       </div>
 

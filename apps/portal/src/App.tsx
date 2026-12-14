@@ -82,6 +82,7 @@ const emergency = () => import('./features/emergency/EmergencyPage.tsx');
 const users = () => import('./features/users/UsersPage.tsx');
 const playbackReport = () => import('./features/reports/PlaybackReportPage.tsx');
 const planned = () => import('./features/planned/PlannedPage.tsx');
+const webPages = () => import('./features/webPages/WebPagesPage.tsx');
 
 /**
  * Mounts a detail page afresh for each object. React Router keeps a route's element mounted
@@ -129,7 +130,7 @@ const ELEMENTS = {
   '/media/videos': lazyPage(mediaLibrary, (m) => <m.MediaLibraryPage kind="video" />),
   '/media/audio': lazyPage(planned, (m) => <m.PlannedPage section="audio" />),
   '/media/documents': lazyPage(mediaLibrary, (m) => <m.MediaLibraryPage kind="document" />),
-  '/media/web-pages': lazyPage(planned, (m) => <m.PlannedPage section="web-pages" />),
+  '/media/web-pages': lazyPage(webPages, (m) => <m.WebPagesPage />),
   '/media/:id': lazyPage(mediaDetail, (m) => <m.MediaDetailPage />),
 
   '/apps': lazyPage(appsPage, (m) => <m.AppsPage />),

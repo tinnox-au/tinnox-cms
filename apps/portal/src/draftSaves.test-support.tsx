@@ -29,6 +29,7 @@ import type {
   ScheduleSummaryDto,
   SiteDto,
   TagDto,
+  WebPageDto,
 } from '@tinnox/contracts';
 import { useState, type ReactElement } from 'react';
 import type { createMemoryRouter } from 'react-router-dom';
@@ -38,6 +39,8 @@ import type { RenderResult } from 'vitest-browser-react';
 import { api } from './api/index.ts';
 import { AppEditor } from './features/apps/AppEditor.tsx';
 import { CreateAppDialog } from './features/apps/CreateAppDialog.tsx';
+import { AddWebPageDialog } from './features/webPages/AddWebPageDialog.tsx';
+import { EditWebPageDialog } from './features/webPages/EditWebPageDialog.tsx';
 import { DisplayDetailPage } from './features/displays/DisplayDetailPage.tsx';
 import { DisplayWizardPage } from './features/displays/DisplayWizardPage.tsx';
 import { ScreensList } from './features/displays/list/ScreensList.tsx';
@@ -62,7 +65,7 @@ import { NameDialog } from './features/users/NameDialog.tsx';
 import { RoleDialog } from './features/users/RoleDialog.tsx';
 import type { HeldReads } from './hooks/heldReads.test-support.ts';
 import { APP_TYPE_LABELS } from './lib/apps.ts';
-import { ID, media } from './lib/mediaLibrary.test-support.ts';
+import { ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 
 type Router = ReturnType<typeof createMemoryRouter>;
 
@@ -505,6 +508,13 @@ const noop = () => undefined;
  * dialog: the dialog makes the sidebar's link take no input. Sent at once, with no wait for a
  * paint: the leave guard decides from the drafts as they are when the navigation starts.
  */
+/** The ready images a web page's fallback is chosen from (CMS-18). */
+const WEB_PAGE_IMAGES = {
+  status: 'ready',
+  data: [media(1, 'image')],
+  refreshError: null,
+  fetchedAt: 0,
+} as const;
 const leaveByRouter = async (_screen: RenderResult, router: Router) => {
   await router.navigate('/elsewhere');
 };
@@ -2059,6 +2069,108 @@ export const DRAFT_SAVE_CASES: Readonly<Record<string, readonly DraftSaveCase[]>
       },
       shownAfterSave: () => '',
       leave: leaveByRouter,
+    },
+  ],
+  'features/webPages/AddWebPageDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Add web page',
+      path: '/media/web-pages',
+      at: '/media/web-pages',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <AddWebPageDialog
+              open={open}
+              onClose={onClose}
+              onAdded={() => undefined}
+              onReread={hostReread}
+              images={WEB_PAGE_IMAGES}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.createWebPage).mockImplementation(
+          (...args) => held.read(...args) as Promise<WebPageDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('web-page-name'),
+      formRoot: (screen) => screen.getByTestId('web-pages-add-dialog'),
+      change: async (screen) => {
+        await screen.getByTestId('web-page-url').fill('https://board.example.org/');
+        await screen.getByTestId('web-page-name').fill('Sales board');
+      },
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('web-page-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('web-page-name')),
+      saveButton: (screen) => screen.getByTestId('web-pages-add-submit'),
+      // The answer of `POST /api/web-pages`: a new web page with the name that was sent.
+      answer: (args) => ({ ...webPage(30), name: bodyOf(args, 0)['name'] }),
+      unsaved: (screen) => differs(screen.getByTestId('web-page-name'), ''),
+      failureTitle: 'The web page was not added',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The dialog closes once the web page was added.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('web-page-name')).not.toBeInTheDocument();
+      },
+    },
+  ],
+  'features/webPages/EditWebPageDialog.tsx': [
+    {
+      form: 'form',
+      name: 'Edit web page',
+      patch: {
+        sends: ['name'],
+        other: {
+          change: (screen) => screen.getByTestId('web-page-width').fill('1280'),
+          sends: ['pageWidthPx'],
+        },
+        movedUnder: HELD_AT_OPENING,
+      },
+      path: '/media/web-pages',
+      at: '/media/web-pages',
+      element: () => (
+        <Opened
+          dialog={(open, onClose) => (
+            <EditWebPageDialog
+              page={open ? webPage(5) : null}
+              onClose={onClose}
+              onSaved={() => undefined}
+              onReread={hostReread}
+              images={WEB_PAGE_IMAGES}
+            />
+          )}
+        />
+      ),
+      serve: (held) => {
+        vi.mocked(api.patchWebPage).mockImplementation(
+          (...args) => held.read(...args) as Promise<WebPageDto>,
+        );
+      },
+      field: (screen) => screen.getByTestId('web-page-name'),
+      formRoot: (screen) => screen.getByTestId('web-pages-edit-dialog'),
+      change: (screen) => screen.getByTestId('web-page-name').fill('Sales board'),
+      changeAgain: (screen) => userEvent.type(screen.getByTestId('web-page-name'), ' 2'),
+      read: (screen) => typedIn(screen.getByTestId('web-page-name')),
+      saveButton: (screen) => screen.getByTestId('web-pages-edit-submit'),
+      // The answer of `PATCH /api/web-pages/:id`: the web page with the name that was sent.
+      answer: (args) => ({ ...webPage(5), name: bodyOf(args, 1)['name'] }),
+      // Save is offered exactly while the form differs from the web page it opened with.
+      unsaved: (screen) => offered(screen.getByTestId('web-pages-edit-submit')),
+      failureTitle: 'The web page was not saved',
+      rereads: 'host',
+      refreshesPush: false,
+      guard: 'pending',
+      pageGuard: false,
+      leave: leaveByRouter,
+      // The dialog closes once the change was saved.
+      settled: async (screen) => {
+        await expect.element(screen.getByTestId('web-page-name')).not.toBeInTheDocument();
+      },
     },
   ],
   'features/users/NameDialog.tsx': [

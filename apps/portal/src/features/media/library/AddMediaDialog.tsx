@@ -32,7 +32,7 @@ import { MediaFailureNote } from './MediaParts.tsx';
 import './mediaLibrary.css';
 import type { UploadQueue } from './useUploadQueue.ts';
 
-type AddTab = 'upload' | 'stock' | 'web' | 'audio';
+type AddTab = 'upload' | 'stock' | 'audio';
 
 const TABS: readonly TabItem<AddTab>[] = [
   { id: 'upload', label: 'Upload' },
@@ -41,13 +41,6 @@ const TABS: readonly TabItem<AddTab>[] = [
     label: 'Stock',
     disabled: true,
     disabledReason: 'Planned. Stock libraries wait for a decision by TINNOX',
-    note: 'Planned',
-  },
-  {
-    id: 'web',
-    label: 'Web page',
-    disabled: true,
-    disabledReason: 'Planned for stage C, after a security review',
     note: 'Planned',
   },
   {
@@ -105,7 +98,8 @@ export function AddMediaDialog({
       JPEG and PNG images, MP4 video (H.264) and PDF documents of up to {maxDocumentPages} pages, up
       to {formatBytes(maxUploadBytes)} per file. Every file is inspected by the server before it can
       be used, and each page of a PDF becomes an image; video plays muted. Uploads carry on while
-      you stay in the media library.
+      you stay in the media library. A web page is not uploaded: it is added by its address under{' '}
+      <Link to="/media/web-pages">Web pages</Link>.
     </p>
   );
 

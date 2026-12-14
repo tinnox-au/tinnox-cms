@@ -73,6 +73,20 @@
   .tx-screens-tags {
     flex-basis: 100%;
   }
+
+  /*
+   * On a phone Add screen follows the search in the markup (ScreensList.tsx): the search takes
+   * what the button leaves of the first line, and the status track always starts the next.
+   * Without the button (a Viewer) the search has the line to itself.
+   */
+  .tx-screens .tx-filter-row__filters > .tx-search {
+    flex: 1 1 0;
+    inline-size: auto;
+  }
+
+  .tx-screens .tx-screens-status {
+    flex-basis: 100%;
+  }
 }
 
 /* ---------- Content: the assigned playlist and its push marker ---------- */

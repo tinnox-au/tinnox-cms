@@ -108,6 +108,86 @@ describe('the record of mutations reads (section 4.8)', () => {
       'docs/security/mutations.json: mutation same is listed twice: give each mutation its own id',
     ]);
   });
+
+  // A new entry is committed with no date, and only a recording run may read it (the header).
+  const { failedOn: _day, ...NEVER_RUN } = ENTRY;
+
+  it('refuses an entry with no failedOn for check:controls and for a run that does not record', () => {
+    const finding =
+      'docs/security/mutations.json: mutation csrf-any-token needs "failedOn": the day npm run mutations saw each of its tests fail (npm run mutations -- --record <id> writes it)';
+    expect(readMutations({ mutations: [NEVER_RUN] })).toEqual({
+      mutations: [],
+      findings: [finding],
+    });
+    expect(readMutations({ mutations: [NEVER_RUN] }, {})).toEqual({
+      mutations: [],
+      findings: [finding],
+    });
+    expect(readMutations({ mutations: [NEVER_RUN] }, { firstRun: false })).toEqual({
+      mutations: [],
+      findings: [finding],
+    });
+    // An empty date, or one that is not text, is no date: refused here, and a first run for a
+    // recording run, which reads none of it.
+    for (const failedOn of ['', null, 20261214, {}]) {
+      const entries = { mutations: [{ ...NEVER_RUN, failedOn, digest: 'written by hand' }] };
+      expect(readMutations(entries).findings).toEqual([finding]);
+      const recording = readMutations(entries, { firstRun: true });
+      expect(recording.findings).toEqual([]);
+      expect(recording.mutations.map((m) => [m.failedOn, m.digest])).toEqual([['', undefined]]);
+    }
+  });
+
+  it('reads an entry with no failedOn for a recording run, with no date and no digest of its own', () => {
+    const { mutations, findings } = readMutations(
+      {
+        mutations: [
+          { ...NEVER_RUN, digest: 'written by hand' },
+          { ...ENTRY, id: 'run-before' },
+        ],
+      },
+      { firstRun: true },
+    );
+    expect(findings).toEqual([]);
+    expect(mutations.map((m) => [m.id, m.failedOn, m.digest])).toEqual([
+      ['csrf-any-token', '', undefined],
+      ['run-before', '2026-12-01', undefined],
+    ]);
+  });
+
+  it('still names every other fault of an entry for a recording run', () => {
+    const { mutations, findings } = readMutations(
+      { mutations: [{ ...NEVER_RUN, tests: [] }] },
+      { firstRun: true },
+    );
+    expect(mutations).toEqual([]);
+    expect(findings).toEqual([
+      'docs/security/mutations.json: mutation csrf-any-token needs "tests": each a "file" and the exact "title" of a test or describe block that carries a control id and fails under the change',
+    ]);
+  });
+
+  it('fails an entry read for a recording run if it reached check:controls unrecorded', () => {
+    const { mutations } = readMutations({ mutations: [NEVER_RUN] }, { firstRun: true });
+    expect(checkMutations(mutations, TAGGED, REPO, '2026-12-02')).toEqual([
+      'docs/security/mutations.json: mutation csrf-any-token has no "digest", the fingerprint of the change and tests its run saw fail: run it, and npm run mutations -- --record csrf-any-token writes the digest with failedOn',
+      'docs/security/mutations.json: mutation csrf-any-token: failedOn must be a date as YYYY-MM-DD, got ""',
+    ]);
+  });
+
+  it('records a first run as it records a later one: the day and the digest, on the entry that had neither', () => {
+    expect(
+      withFailedOn(
+        { mutations: [NEVER_RUN, { ...ENTRY, id: 'not-proved' }] },
+        [{ id: 'csrf-any-token', digest: 'new' }],
+        '2026-12-14',
+      ),
+    ).toEqual({
+      mutations: [
+        { ...NEVER_RUN, failedOn: '2026-12-14', digest: 'new' },
+        { ...ENTRY, id: 'not-proved' },
+      ],
+    });
+  });
 });
 
 describe('the record holds against the repository (section 4.8)', () => {

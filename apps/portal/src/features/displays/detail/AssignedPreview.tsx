@@ -9,6 +9,7 @@ import {
 } from '../../../lib/screenDetail.ts';
 import { canvasShapeCaption, shapeOfDisplay } from '../../../lib/screenDetailCanvas.ts';
 import {
+  Globe,
   ImageOff,
   ListPlus,
   ListVideo,
@@ -87,6 +88,11 @@ export function AssignedPreview({ display, assigned }: AssignedPreviewProps) {
         {state === 'ready' ? (
           first === null ? null : 'app' in first ? (
             <AppPreview content={first.app.content} />
+          ) : 'webPage' in first ? (
+            // A web page is loaded live by the screen; the portal draws no picture of it.
+            <span className="tx-screen-detail-frame__mark">
+              <Icon icon={Globe} size={28} />
+            </span>
           ) : (
             <MediaThumb media={first.media} size="fill" fit={first.fit} noBadge />
           )

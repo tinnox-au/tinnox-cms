@@ -113,7 +113,12 @@ async function scanPage(
   variant: PageVariant = {},
 ): Promise<void> {
   await emulateColorScheme(scheme);
-  vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor(variant.role ?? 'owner'));
+  vi.mocked(apiClient.loadSession).mockResolvedValue(
+    sessionFor(
+      variant.role ?? 'owner',
+      scan.features === undefined ? {} : { features: scan.features },
+    ),
+  );
   if (variant.width !== undefined) await page.viewport(variant.width, 1024);
   const screen = await render(
     <SessionProvider>

@@ -18,7 +18,7 @@ import type {
   SiteDto,
   TagDto,
 } from '@tinnox/contracts';
-import type { Role } from '@tinnox/contracts';
+import type { Role, SessionFeatures } from '@tinnox/contracts';
 import { permissionsOf } from '@tinnox/domain';
 import { vi } from 'vitest';
 import type { Locator } from 'vitest/browser';
@@ -38,7 +38,7 @@ import {
 } from './dialogScans.test-support.tsx';
 import { detail, list } from './features/emergency/emergency.test-support.ts';
 import { report } from './features/reports/playback.test-support.ts';
-import { app, ID, media } from './lib/mediaLibrary.test-support.ts';
+import { app, ID, media, webPage } from './lib/mediaLibrary.test-support.ts';
 import { PAGE_ROUTES, type PageEntry, type PagePath } from './routes.manifest.ts';
 
 const SITE: SiteDto = { id: ID(9), name: 'Main site', timezone: 'Australia/Melbourne' };
@@ -240,6 +240,10 @@ export function serveOrganisation(): void {
     { id: ID(41), name: 'Seasonal campaigns for the winter holidays', itemCount: 0 },
   ]);
   vi.mocked(api.listApps).mockResolvedValue([app(1), app(2)]);
+  vi.mocked(api.listWebPages).mockResolvedValue([
+    webPage(1, { fallbackMediaId: ID(1), usageCount: 2 }),
+    webPage(2, { description: 'Sales dashboard' }),
+  ]);
   vi.mocked(api.getApp).mockResolvedValue(app(1));
   vi.mocked(api.listPlaylists).mockResolvedValue([playlist(8), playlist(9)]);
   vi.mocked(api.getPlaylist).mockResolvedValue(PLAYLIST);
@@ -288,6 +292,8 @@ export interface PageScan {
    * things waits for one text from each, so it is not scanned as a skeleton (review of step 42).
    */
   readonly ready: (screen: PageLocators) => Locator | readonly Locator[];
+  /** The session's features, where the page differs with them; all off when omitted. */
+  readonly features?: SessionFeatures;
   /**
    * What shows for a role that sees less, where `ready` waits for a control only the others have
    * (the media details page's "New folder"); `ready` when a role has none here.
@@ -388,10 +394,13 @@ export const PAGE_SCANS = {
     name: 'media library, documents',
     ready: (screen) => screen.getByText('Visitor guide'),
   },
+  // Scanned with the organisation's switch on, so the list and its controls are judged; the
+  // page with the switch off is scanned in features/webPages/WebPagesPage.test.tsx.
   '/media/web-pages': {
     at: '/media/web-pages',
     name: 'media, web pages',
-    ready: heading('Web pages'),
+    features: { webPages: true },
+    ready: (screen) => screen.getByText('Web page 1'),
   },
   '/media/:id': {
     at: `/media/${ID(1)}`,
