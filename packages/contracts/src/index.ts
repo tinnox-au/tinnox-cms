@@ -29,3 +29,4 @@ export * from './members.ts';
 export * from './alerts.ts';
 export * from './audit.ts';
 export * from './routes.ts';
+export * from './wayfinding.ts';

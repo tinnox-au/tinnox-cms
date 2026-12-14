@@ -1,0 +1,229 @@
+import { z } from 'zod';
+import { ABSOLUTE } from './limits.ts';
+import { clearableLabelSchema, labelSchema } from './text.ts';
+
+// Wayfinding: the map of one site that a driver's phone draws and routes on. The map is three
+// GeoJSON FeatureCollections in EPSG:4326 (longitude, latitude), as QGIS or GDAL export them:
+// roads (lines), places (points) and areas (polygons).
+//
+// This file holds the NORMALISED document: what `checkWayfindingImport` of @tinnox/domain
+// returns for an import it accepts. The schemas say what such a document looks like; they do not
+// repeat the checks of the road network (snapped ends, split junctions, places near a road),
+// which need distances in metres and live in the checker. A document is fit to route on only
+// as the checker's output.
+//
+// Imports only limits and text.
+
+/** Hard ceilings of one wayfinding map. */
+export const WAYFINDING_LIMITS = Object.freeze({
+  /** Features in one of the three files. */
+  maxFeaturesPerFile: 500,
+  /** Coordinates in the three files together: road vertices, places and polygon ring points. */
+  maxVertices: 5_000,
+  /** A road, place or area name, after trimming. The contract's name limit. */
+  maxNameLength: ABSOLUTE.maxNameLength,
+  /** The site's bounding box, on its longer side, in metres. */
+  maxSiteSpanM: 20_000,
+  /** The largest `max_height_m` of a road; the smallest is anything above 0. */
+  maxHeightM: 10,
+  /** Decimals kept in a coordinate: 7 is about 1 cm. */
+  coordinateDecimals: 7,
+});
+
+/** The three files of a map, in the order the checker reads them. */
+export const WAYFINDING_FILES = ['roads', 'places', 'areas'] as const;
+export type WayfindingFile = (typeof WAYFINDING_FILES)[number];
+
+/** What a place is. A closed list: the phone page draws one symbol for each. */
+export const WAYFINDING_PLACE_KINDS = [
+  'gate',
+  'dock',
+  'parking',
+  'kiosk',
+  'weighbridge',
+  'office',
+] as const;
+export const WayfindingPlaceKindSchema = z.enum(WAYFINDING_PLACE_KINDS);
+export type WayfindingPlaceKind = z.infer<typeof WayfindingPlaceKindSchema>;
+
+/** What an area is. A closed list: the phone page draws one fill for each. */
+export const WAYFINDING_AREA_KINDS = ['building', 'yard', 'parking', 'other'] as const;
+export const WayfindingAreaKindSchema = z.enum(WAYFINDING_AREA_KINDS);
+export type WayfindingAreaKind = z.infer<typeof WayfindingAreaKindSchema>;
+
+/** `[longitude, latitude]` in degrees (EPSG:4326, the GeoJSON order). Never a third number. */
+export const WayfindingCoordinateSchema = z.tuple([
+  z.number().min(-180).max(180),
+  z.number().min(-90).max(90),
+]);
+export type WayfindingCoordinate = z.infer<typeof WayfindingCoordinateSchema>;
+
+/** A place's name: required, single-line, the text rules of every other name (text.ts). */
+export const WayfindingPlaceNameSchema = labelSchema(WAYFINDING_LIMITS.maxNameLength, 'place name');
+/** A road's or an area's name: as a place's, but optional. Blank is stored as null. */
+export const WayfindingOptionalNameSchema = clearableLabelSchema(
+  WAYFINDING_LIMITS.maxNameLength,
+  'name',
+);
+
+/**
+ * One stretch of road between two junctions. Roads that meet end on the identical coordinate.
+ * `oneway` true means travel only in the drawn direction. `max_height_m` is the clearance of
+ * the lowest thing over the road, or null when nothing is over it.
+ */
+export const WayfindingRoadSchema = z
+  .object({
+    type: z.literal('Feature'),
+    geometry: z
+      .object({
+        type: z.literal('LineString'),
+        coordinates: z.array(WayfindingCoordinateSchema).min(2).max(WAYFINDING_LIMITS.maxVertices),
+      })
+      .strict(),
+    properties: z
+      .object({
+        name: WayfindingOptionalNameSchema,
+        oneway: z.boolean(),
+        max_height_m: z.number().gt(0).max(WAYFINDING_LIMITS.maxHeightM).nullable(),
+      })
+      .strict(),
+  })
+  .strict();
+export type WayfindingRoad = z.infer<typeof WayfindingRoadSchema>;
+
+/**
+ * Somewhere a driver can ask to go, or start from. Its name is unique in the map, compared by
+ * `wayfindingPlaceNameKey`.
+ */
+export const WayfindingPlaceSchema = z
+  .object({
+    type: z.literal('Feature'),
+    geometry: z
+      .object({ type: z.literal('Point'), coordinates: WayfindingCoordinateSchema })
+      .strict(),
+    properties: z
+      .object({ name: WayfindingPlaceNameSchema, kind: WayfindingPlaceKindSchema })
+      .strict(),
+  })
+  .strict();
+export type WayfindingPlace = z.infer<typeof WayfindingPlaceSchema>;
+
+/** A closed ring: at least a triangle, and its last coordinate repeats its first. */
+const ring = z
+  .array(WayfindingCoordinateSchema)
+  .min(4)
+  .max(WAYFINDING_LIMITS.maxVertices)
+  .refine(
+    (points) => {
+      const [first, last] = [points[0], points[points.length - 1]];
+      return (
+        first !== undefined && last !== undefined && first[0] === last[0] && first[1] === last[1]
+      );
+    },
+    { message: 'a ring must end on its first coordinate' },
+  );
+
+/** Background only: a building, a yard, a parking area. Drawn, never routed on. */
+export const WayfindingAreaSchema = z
+  .object({
+    type: z.literal('Feature'),
+    geometry: z
+      .object({
+        type: z.literal('Polygon'),
+        /** The outer ring, then any holes. */
+        coordinates: z.array(ring).min(1).max(WAYFINDING_LIMITS.maxVertices),
+      })
+      .strict(),
+    properties: z
+      .object({ name: WayfindingOptionalNameSchema, kind: WayfindingAreaKindSchema })
+      .strict(),
+  })
+  .strict();
+export type WayfindingArea = z.infer<typeof WayfindingAreaSchema>;
+
+/** A FeatureCollection of `feature`, with no `crs`, `name` or other member. */
+function collection<T extends z.ZodType>(feature: T, min: number) {
+  return z
+    .object({
+      type: z.literal('FeatureCollection'),
+      features: z.array(feature).min(min).max(WAYFINDING_LIMITS.maxFeaturesPerFile),
+    })
+    .strict();
+}
+
+export const WayfindingRoadsSchema = collection(WayfindingRoadSchema, 1);
+export type WayfindingRoads = z.infer<typeof WayfindingRoadsSchema>;
+
+/** Zero-width characters: the space, the non-joiner, the joiner, the word joiner and U+FEFF. */
+const ZERO_WIDTH = /[\u200b-\u200d\u2060\ufeff]/g;
+
+/**
+ * What two place names are compared by when each must be unique: names that differ only in
+ * capitals, in runs of spaces (HTML shows two as one), in a no-break or zero-width space or in a
+ * composed or decomposed accent look the same in the destination list. NFKC, then lower case,
+ * zero-width characters removed and every run of white space one space. The name is stored as
+ * it was typed.
+ */
+export function wayfindingPlaceNameKey(name: string): string {
+  return name.normalize('NFKC').toLowerCase().replace(ZERO_WIDTH, '').replace(/\s+/g, ' ').trim();
+}
+
+export const WayfindingPlacesSchema = collection(WayfindingPlaceSchema, 1).superRefine(
+  (places, ctx) => {
+    const seen = new Set<string>();
+    places.features.forEach((place, n) => {
+      const key = wayfindingPlaceNameKey(place.properties.name);
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['features', n, 'properties', 'name'],
+          message: 'a place name must be unique in the map',
+        });
+      }
+      seen.add(key);
+    });
+  },
+);
+export type WayfindingPlaces = z.infer<typeof WayfindingPlacesSchema>;
+
+/** May be empty: a map needs roads and places, not areas. */
+export const WayfindingAreasSchema = collection(WayfindingAreaSchema, 0);
+export type WayfindingAreas = z.infer<typeof WayfindingAreasSchema>;
+
+/** The coordinates of a map: every road vertex, every place and every polygon ring point. */
+export function countWayfindingVertices(map: {
+  roads: { features: readonly { geometry: { coordinates: readonly unknown[] } }[] };
+  places: { features: readonly unknown[] };
+  areas: { features: readonly { geometry: { coordinates: readonly (readonly unknown[])[] } }[] };
+}): number {
+  let count = map.places.features.length;
+  for (const road of map.roads.features) count += road.geometry.coordinates.length;
+  for (const area of map.areas.features) {
+    for (const points of area.geometry.coordinates) count += points.length;
+  }
+  return count;
+}
+
+/**
+ * The normalised map of one site: three FeatureCollections whose features carry only the
+ * properties above and two-dimensional coordinates. Each collection is still plain GeoJSON, so
+ * a map library takes it as it is.
+ */
+export const WayfindingMapSchema = z
+  .object({
+    roads: WayfindingRoadsSchema,
+    places: WayfindingPlacesSchema,
+    areas: WayfindingAreasSchema,
+  })
+  .strict()
+  .superRefine((map, ctx) => {
+    const vertices = countWayfindingVertices(map);
+    if (vertices > WAYFINDING_LIMITS.maxVertices) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [],
+        message: `a map holds at most ${WAYFINDING_LIMITS.maxVertices} coordinates, this one has ${vertices}`,
+      });
+    }
+  });
+export type WayfindingMap = z.infer<typeof WayfindingMapSchema>;

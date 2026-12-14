@@ -1,0 +1,336 @@
+/* MapLibre's own stylesheet, bundled into this file and served from this origin. */
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+/* A phone held by a truck driver: large targets, high contrast, one hand. */
+:root {
+  color-scheme: light dark;
+  --bg: #ffffff;
+  --fg: #111111;
+  --muted: #3d3d3d;
+  --panel: #f1f2ee;
+  --border: #6b6b6b;
+  --accent: #0047b3;
+  --accent-fg: #ffffff;
+  --chosen: #0047b3;
+  --chosen-fg: #ffffff;
+  --warn-bg: #fff3c4;
+  --warn-fg: #4a3500;
+  --fault-bg: #fde7e6;
+  --fault-fg: #5c0b06;
+  --focus: #b35c00;
+  /* Not the route's blue: the dot sits on the route and must stand out from it. */
+  --dot: #111111;
+  --dot-ring: #ffffff;
+  --dot-stale: #8a8a8a;
+  --label-bg: rgb(255 255 255 / 0.92);
+  --label-fg: #111111;
+  --tap: 3.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101214;
+    --fg: #f2f2f2;
+    --muted: #c9c9c9;
+    --panel: #1c1f22;
+    --border: #9a9a9a;
+    --accent: #5ea8ff;
+    --accent-fg: #000000;
+    --chosen: #5ea8ff;
+    --chosen-fg: #000000;
+    --warn-bg: #3b2f00;
+    --warn-fg: #ffe28a;
+    --fault-bg: #3d1210;
+    --fault-fg: #ffd2cd;
+    --focus: #ffb35c;
+    --dot-stale: #8a8a8a;
+    --label-bg: rgb(16 18 20 / 0.9);
+    --label-fg: #f2f2f2;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 1.125rem;
+  line-height: 1.4;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.masthead {
+  padding: 0.75rem 1rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.masthead h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.safety {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+}
+
+main {
+  padding: 0 1rem 1rem;
+  max-width: 48rem;
+  margin: 0 auto;
+}
+
+.status-panel {
+  padding: 0.75rem 0;
+}
+
+.status {
+  margin: 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+}
+
+.route-length {
+  margin: 0.125rem 0 0;
+  font-size: 1.375rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A place name may be 120 characters with no space in it. */
+.status,
+.status-detail,
+.destination {
+  overflow-wrap: anywhere;
+}
+
+.status-detail,
+.position-detail,
+.wake-note {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+}
+
+.position-alert {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.position-alert.is-warning {
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.destinations h2,
+.problems h2 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 1.25rem;
+}
+
+.destination-group h3 {
+  margin: 0.75rem 0 0.375rem;
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.destination-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.destination,
+.action {
+  min-height: var(--tap);
+  width: 100%;
+  padding: 0.5rem 1rem;
+  border: 2px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  touch-action: manipulation;
+}
+
+.destination[aria-pressed='true'] {
+  border-color: var(--chosen);
+  background: var(--chosen);
+  color: var(--chosen-fg);
+}
+
+.map-panel {
+  margin-top: 1rem;
+}
+
+/*
+ * At most half of the visible height, so that a one-finger drag always finds page beside the map
+ * to scroll by (on the map it pans the map), in landscape too.
+ */
+.map {
+  height: min(50vh, 32rem);
+  height: min(50dvh, 32rem);
+  min-height: 10rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.map-message {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--panel);
+}
+
+.problems {
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--fault-bg);
+  color: var(--fault-fg);
+}
+
+.warnings {
+  margin-top: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  background: var(--warn-bg);
+  color: var(--warn-fg);
+}
+
+.warnings summary {
+  min-height: 2.75rem;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.finding-list {
+  margin: 0.5rem 0 0;
+  padding-left: 1.5rem;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.finding-list li + li {
+  margin-top: 0.5rem;
+}
+
+/* The two controls stay within thumb reach at the bottom of the screen. */
+.actions {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem calc(0.5rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.action {
+  text-align: center;
+}
+
+.action--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.action:disabled {
+  opacity: 0.5;
+}
+
+/* DOM markers on the map. */
+.place-label {
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  background: var(--label-bg);
+  color: var(--label-fg);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.place-label.is-destination {
+  outline: 3px solid var(--chosen);
+  font-size: 1rem;
+}
+
+/* Wider than the route with its casing at every zoom (34 px at most, map-style.ts LINE_WIDTHS). */
+.position-dot {
+  width: 2.25rem;
+  height: 2.25rem;
+  border: 0.375rem solid var(--dot-ring);
+  border-radius: 50%;
+  background: var(--dot);
+  box-shadow: 0 0 0 2px rgb(0 0 0 / 0.6);
+  transition: background-color 0.3s;
+}
+
+.position-dot.is-stale {
+  background: var(--dot-stale);
+}
+
+@media (min-width: 48rem) {
+  .destination-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

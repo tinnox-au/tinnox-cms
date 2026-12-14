@@ -1,0 +1,215 @@
+/// <reference types="node" />
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import {
+  assertNoInlineScript,
+  assertNoMapFile,
+  assertPolicyMeta,
+  DEFAULT_DEV_MAP_DIR,
+  mapFileFor,
+  resolveDevMapDir,
+  SECURITY_HEADERS,
+  wayfindingPlugin,
+} from '../build/wayfinding-plugin.mjs';
+import { layerPaint, LINE_WIDTHS } from './core/map-style.ts';
+
+const INDEX = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+
+/** The page's policy, word for word (README.md, "Content-Security-Policy"). */
+const POLICY =
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'";
+
+describe('wayfinding build checks', () => {
+  it('keeps the exact policy in index.html, with no unsafe source and no blob: worker', () => {
+    const policy = /http-equiv="Content-Security-Policy"\s+content="([^"]+)"/.exec(INDEX)?.[1];
+    expect(policy).toBe(POLICY);
+    expect(policy).not.toMatch(/unsafe-/);
+    expect(/worker-src ([^;]*)/.exec(POLICY)?.[1]).toBe("'self'");
+    expect(() => assertPolicyMeta(INDEX)).not.toThrow();
+    expect(() => assertNoInlineScript(INDEX)).not.toThrow();
+  });
+
+  it('refuses an inline script in the built page, and accepts external ones', () => {
+    expect(() => assertNoInlineScript('<html><script>alert(1)</script></html>')).toThrow(
+      /inline script/,
+    );
+    expect(() => assertNoInlineScript('<script type="module">import "./x.js"</script>')).toThrow(
+      /inline script/,
+    );
+    expect(() =>
+      assertNoInlineScript(
+        '<script type="module" crossorigin src="/assets/index-abc.js"></script>',
+      ),
+    ).not.toThrow();
+  });
+
+  it('keeps the route length out of the live region, and the map between status and list', () => {
+    const live = /<div aria-live="polite" aria-atomic="true">([\s\S]*?)<\/div>/.exec(INDEX)?.[1];
+    expect(live).toContain('id="status"');
+    expect(live).not.toContain('route-length');
+    expect(INDEX).toMatch(/<p id="route-length"[^>]*>/);
+    const order = ['status-panel', 'map-panel', 'destinations'].map((id) =>
+      INDEX.indexOf(`id="${id}"`),
+    );
+    expect(order.every((at) => at > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('draws the position dot wider than the route with its casing, and not in its colour', () => {
+    const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
+    const dot = /\.position-dot \{[^}]*width: ([\d.]+)rem;/.exec(css)?.[1];
+    expect(Number(dot) * 16).toBeGreaterThan(Math.max(...LINE_WIDTHS.routeCasing));
+    const dotColour = /--dot: (#[0-9a-f]{6});/.exec(css)?.[1];
+    for (const palette of ['light', 'dark'] as const) {
+      expect(layerPaint(palette)['route-line']?.['line-color']).not.toBe(dotColour);
+    }
+  });
+
+  it('refuses a page without the policy meta element', () => {
+    expect(() => assertPolicyMeta('<html><head></head></html>')).toThrow(/Content-Security-Policy/);
+  });
+
+  it('refuses a map file in the build output', () => {
+    expect(() => assertNoMapFile(['index.html', 'assets/index-abc.js'])).not.toThrow();
+    expect(() => assertNoMapFile(['index.html', 'map/roads.geojson'])).toThrow(/map files/);
+    expect(() => assertNoMapFile(['places.json'])).toThrow(/map files/);
+  });
+
+  it('sends anti-framing, no-sniff, no-referrer and a geolocation-only permissions policy', () => {
+    expect(SECURITY_HEADERS).toEqual({
+      'Content-Security-Policy': "frame-ancestors 'none'",
+      'X-Frame-Options': 'DENY',
+      'X-Content-Type-Options': 'nosniff',
+      'Referrer-Policy': 'no-referrer',
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
+    });
+  });
+});
+
+describe('the dev and preview map files', () => {
+  it('serves exactly the three file names under /map/', () => {
+    expect(mapFileFor('/map/roads.geojson')).toEqual({ status: 200, name: 'roads.geojson' });
+    expect(mapFileFor('/map/places.geojson?x=1')).toEqual({ status: 200, name: 'places.geojson' });
+    expect(mapFileFor('/map/areas.geojson')).toEqual({ status: 200, name: 'areas.geojson' });
+  });
+
+  it.each([
+    '/map/',
+    '/map',
+    '/map/../package.json',
+    '/map/..%2fpackage.json',
+    '/map/%2e%2e/vite.config.ts',
+    '/map/roads.geojson/',
+    '/map//roads.geojson',
+    '/map/sub/roads.geojson',
+    '/map/ROADS.geojson',
+    '/map/roads.json',
+    '/map/roads%2egeojson',
+    '/map/roads.geojson%00',
+  ])('refuses %s', (path) => {
+    expect(mapFileFor(path)).toEqual({ status: 404 });
+  });
+
+  it('leaves every other path to the server', () => {
+    expect(mapFileFor('/')).toBeNull();
+    expect(mapFileFor('/src/index.ts')).toBeNull();
+    expect(mapFileFor('/mapping')).toBeNull();
+    expect(mapFileFor(undefined)).toBeNull();
+  });
+
+  it('takes WAYFINDING_DEV_MAP_DIR only as an absolute directory, else the synthetic map', () => {
+    expect(resolveDevMapDir(undefined)).toBe(DEFAULT_DEV_MAP_DIR);
+    expect(resolveDevMapDir('')).toBe(DEFAULT_DEV_MAP_DIR);
+    expect(DEFAULT_DEV_MAP_DIR.endsWith(join('wayfinding-web', 'dev-map'))).toBe(true);
+    expect(() => resolveDevMapDir('dev-map')).toThrow(/absolute/);
+    expect(() => resolveDevMapDir(join(DEFAULT_DEV_MAP_DIR, 'roads.geojson'))).toThrow(
+      /not a directory/,
+    );
+    expect(resolveDevMapDir(DEFAULT_DEV_MAP_DIR)).toBe(DEFAULT_DEV_MAP_DIR);
+  });
+});
+
+describe('the map file middleware', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wayfinding-map-'));
+  writeFileSync(join(dir, 'roads.geojson'), '{"roads":true}');
+  writeFileSync(join(dir, 'secret.txt'), 'not for the page');
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  interface Reply {
+    status: number;
+    headers: Record<string, string>;
+    body: string;
+  }
+  type Middleware = (
+    req: { url?: string; method?: string },
+    res: {
+      statusCode: number;
+      setHeader(name: string, value: string): void;
+      end(body: string | Uint8Array): void;
+    },
+    next: () => void,
+  ) => void;
+
+  /** The one plugin hook this test calls, with the part of Vite's server it uses. */
+  interface ServerHook {
+    configureServer: (server: { middlewares: { use(m: Middleware): void } }) => void;
+  }
+
+  /** The middleware the plugin adds to `vite dev`. */
+  function middleware(): Middleware {
+    const added: Middleware[] = [];
+    const plugin = wayfindingPlugin({ mapDir: dir }) as unknown as ServerHook;
+    plugin.configureServer({ middlewares: { use: (m) => added.push(m) } });
+    const [first] = added;
+    if (first === undefined) throw new Error('the plugin added no middleware');
+    return first;
+  }
+
+  function request(url: string, method = 'GET'): Promise<Reply | 'next'> {
+    return new Promise((resolve) => {
+      const reply: Reply = { status: 0, headers: {}, body: '' };
+      middleware()(
+        { url, method },
+        {
+          statusCode: 0,
+          setHeader(name, value) {
+            reply.headers[name.toLowerCase()] = value;
+          },
+          end(body) {
+            reply.status = this.statusCode;
+            reply.body = typeof body === 'string' ? body : Buffer.from(body).toString('utf8');
+            resolve(reply);
+          },
+        },
+        () => resolve('next'),
+      );
+    });
+  }
+
+  it('serves a map file with no-store and the security headers', async () => {
+    const reply = await request('/map/roads.geojson');
+    expect(reply).toMatchObject({ status: 200, body: '{"roads":true}' });
+    if (reply === 'next') throw new Error('expected an answer');
+    expect(reply.headers['cache-control']).toBe('no-store');
+    expect(reply.headers['content-type']).toBe('application/geo+json');
+    expect(reply.headers['x-content-type-options']).toBe('nosniff');
+    expect(reply.headers['permissions-policy']).toBe(
+      'geolocation=(self), camera=(), microphone=()',
+    );
+  });
+
+  it('answers 404 for a missing map file and for any other name in the directory', async () => {
+    expect(await request('/map/places.geojson')).toMatchObject({ status: 404 });
+    expect(await request('/map/secret.txt')).toMatchObject({ status: 404 });
+    expect(await request('/map/..%2fsecret.txt')).toMatchObject({ status: 404 });
+  });
+
+  it('refuses anything but GET and HEAD, and passes other paths on', async () => {
+    expect(await request('/map/roads.geojson', 'POST')).toMatchObject({ status: 405 });
+    expect(await request('/map/roads.geojson', 'HEAD')).toMatchObject({ status: 200, body: '' });
+    expect(await request('/index.html')).toBe('next');
+  });
+});
