@@ -69,10 +69,27 @@ export interface DocumentPageRecord {
   readonly height: number | null;
 }
 
-/** The facts about an app that publishing needs. */
-export interface AppRecord {
+/** The facts about a built-in app that publishing needs. */
+export interface BuiltInAppRecord {
   readonly id: string;
   readonly content: AppContent;
+}
+
+/**
+ * A web page among a playlist's apps (CMS-18): an app row of the type `web`, which a playlist
+ * item names as it names an app. The playlist rules need only to know that it is one; what
+ * publishing needs of it (the address, the width, the fallback image) is build step 6's to add.
+ */
+export interface WebPageRecord {
+  readonly id: string;
+  readonly webPage: true;
+}
+
+/** An app row a playlist item may name: a built-in app or a web page. */
+export type AppRecord = BuiltInAppRecord | WebPageRecord;
+
+export function isWebPageRecord(record: AppRecord): record is WebPageRecord {
+  return 'webPage' in record;
 }
 
 export interface DraftMediaItem {

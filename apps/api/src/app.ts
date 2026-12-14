@@ -35,6 +35,7 @@ import { registerPushRoutes } from './routes/push.ts';
 import { registerReportRoutes } from './routes/reports.ts';
 import { registerScheduleRoutes } from './routes/schedules.ts';
 import { registerTagRoutes } from './routes/tags.ts';
+import { registerWebPageRoutes } from './routes/web-pages.ts';
 
 export interface BuildAppOptions {
   /** A pino logger, or false for silence (tests). */
@@ -133,6 +134,7 @@ export async function buildApp(
     registerDisplayRoutes(api, ctx);
     registerMediaRoutes(api, ctx);
     registerAppRoutes(api, ctx);
+    registerWebPageRoutes(api, ctx);
     registerScheduleRoutes(api, ctx);
     registerLayoutRoutes(api, ctx);
     registerPlaylistRoutes(api, ctx);

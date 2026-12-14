@@ -90,8 +90,8 @@ const write = (keys: KeyRule, ...actions: [AuditAction, ...AuditAction[]]): Rout
   Object.freeze({ ...keys, audit: audits(...actions) });
 
 /**
- * Every operator route, the keys it needs (section 6.1) and what it audits (D3): 69 entries, 31
- * GET and 38 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
+ * Every operator route, the keys it needs (section 6.1) and what it audits (D3): 76 entries, 35
+ * GET and 41 writes. Keyed by `${METHOD} ${pattern}` with the contract constants, so a renamed
  * path breaks the build. HEAD is read as GET (`routeKey`). A row is made with read() or
  * write(), so a route cannot be added without saying what it audits.
  */
@@ -137,6 +137,15 @@ export const ROUTE_PERMISSIONS: Readonly<Record<string, RouteRule>> = Object.fre
   [`GET ${ROUTES.appPattern}`]: read(all('org.read')),
   [`PATCH ${ROUTES.appPattern}`]: write(all('content.write'), 'app.update'),
   [`DELETE ${ROUTES.appPattern}`]: write(all('content.delete'), 'app.delete'),
+
+  // Web pages (CMS-18): app rows of the type `web`, audited through the app actions with
+  // `{ type: 'web' }` and field names, never the address. The list, the read and the delete
+  // answer while the organisation's switch is off; POST and PATCH are refused then (409).
+  [`GET ${ROUTES.webPages}`]: read(all('org.read')),
+  [`POST ${ROUTES.webPages}`]: write(all('content.write'), 'app.create'),
+  [`GET ${ROUTES.webPagePattern}`]: read(all('org.read')),
+  [`PATCH ${ROUTES.webPagePattern}`]: write(all('content.write'), 'app.update'),
+  [`DELETE ${ROUTES.webPagePattern}`]: write(all('content.delete'), 'app.delete'),
 
   [`GET ${ROUTES.schedules}`]: read(all('org.read')),
   [`POST ${ROUTES.schedules}`]: write(all('content.write'), 'schedule.create'),
@@ -352,7 +361,7 @@ export function createRouteCheck(): {
 } {
   const registered = new Set<string>();
   return {
-    // Called once per method: the 71 routes and the HEAD twin of every GET.
+    // Called once per method: the routes of the table and the HEAD twin of every GET.
     onRoute: (route) => {
       const methods = Array.isArray(route.method) ? route.method : [route.method];
       for (const method of methods) registered.add(`${String(method)} ${route.url}`);

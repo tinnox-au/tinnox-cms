@@ -30,56 +30,43 @@
  * - A playlist summary's `kinds` lists `web` after `app` when the playlist holds a web page.
  */
 import {
-  AppIdSchema,
   PLAYLIST_ITEM_KINDS,
   PlaylistDtoSchema,
   PlaylistItemDtoSchema,
-  PlaylistItemIdSchema,
   PlaylistSummaryDtoSchema,
-  WebPageDtoSchema,
+  PlaylistWebItemDtoSchema,
+  ROUTES,
+  type PlaylistDto,
+  type PlaylistItemDto,
   type PlaylistSummaryDto,
+  type PlaylistWebItemDto,
 } from '@tinnox/contracts';
 import { z } from 'zod';
 
-const enc = encodeURIComponent;
+// Step 3 built these shapes in `@tinnox/contracts` (docs/portal-v2/stage-c-web-pages.md 9.3): the
+// names below are kept for this portal's importers and are the contracts' own now.
 
 /** The routes of section 9.7 the portal calls. */
 export const WEB_PAGE_ROUTES = Object.freeze({
-  /** GET, POST. */
-  webPages: '/api/web-pages',
-  /** GET, PATCH, DELETE (409 `app_in_use` while a live playlist holds it). */
-  webPagePattern: '/api/web-pages/:id',
-  webPage: (id: string) => `/api/web-pages/${enc(id)}`,
+  webPages: ROUTES.webPages,
+  webPagePattern: ROUTES.webPagePattern,
+  webPage: ROUTES.webPage,
 });
 
 /** A playlist item that shows a web page, as `GET /api/playlists/:id` is assumed to give it. */
-export const PlaylistWebItemDtoSchema = z
-  .object({
-    id: PlaylistItemIdSchema,
-    position: z.number().int().nonnegative(),
-    appId: AppIdSchema,
-    durationMs: z.number().int().positive(),
-    /** Current web page record. */
-    webPage: WebPageDtoSchema,
-  })
-  .strict();
-export type PlaylistWebItemDto = z.infer<typeof PlaylistWebItemDtoSchema>;
+export { PlaylistWebItemDtoSchema };
+export type { PlaylistWebItemDto };
 
 /** Any item of a playlist the portal reads: the contracts' three kinds and a web page. */
-export const PortalPlaylistItemDtoSchema = z.union([
-  PlaylistItemDtoSchema,
-  PlaylistWebItemDtoSchema,
-]);
-export type PortalPlaylistItemDto = z.infer<typeof PortalPlaylistItemDtoSchema>;
+export const PortalPlaylistItemDtoSchema = PlaylistItemDtoSchema;
+export type PortalPlaylistItemDto = PlaylistItemDto;
 
 /** A whole playlist as the portal reads it: `PlaylistDto` whose items may show a web page. */
-export const PortalPlaylistDtoSchema = PlaylistDtoSchema.extend({
-  items: z.array(PortalPlaylistItemDtoSchema),
-});
-export type PortalPlaylistDto = z.infer<typeof PortalPlaylistDtoSchema>;
+export const PortalPlaylistDtoSchema = PlaylistDtoSchema;
+export type PortalPlaylistDto = PlaylistDto;
 
 /** The item kinds of a playlist summary, with `web` after the contracts' four. */
-export const PORTAL_PLAYLIST_ITEM_KINDS = [...PLAYLIST_ITEM_KINDS, 'web'] as const;
+export const PORTAL_PLAYLIST_ITEM_KINDS = PLAYLIST_ITEM_KINDS;
 
 /**
  * A playlist summary as the portal holds it: the contracts' summary, whose `kinds` keeps the

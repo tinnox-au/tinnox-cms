@@ -24,6 +24,7 @@ import {
   createOrg,
   createPlaylist,
   createSchedule,
+  createWebPage,
   layoutZones,
   pairPlayer,
   PLAYER_ORIGIN,
@@ -32,6 +33,7 @@ import {
   registeredRoutes,
   signIn,
   startTestApp,
+  switchWebPages,
   type Operator,
   type TestApp,
   type TestOrg,
@@ -180,6 +182,8 @@ async function rowOfEachKind(
     'emergency-messages': ((await sent.json()) as { message: { id: string } }).message.id,
     media: (await readyImage(t, owner)).id,
     apps: (await createApp(owner, CLOCK, `${prefix} clock`)).id,
+    // A web page (CMS-18): the organisation's flag is on, and the application's switch too.
+    'web-pages': (await createWebPage(owner, { name: `${prefix} web page` })).id,
     schedules: (await createSchedule(owner, `${prefix} hours`, main)).id,
     layouts: (await createLayout(owner, `${prefix} layout`, layoutZones(main, band))).id,
     tags: await created('/api/tags', { scope: 'media', name: `${prefix}-tag` }),
@@ -209,12 +213,15 @@ describe('operator session, CSRF and origin checks', () => {
   let otherOrgOwner: Operator;
 
   beforeAll(async () => {
-    t = await startTestApp();
+    // Web pages on (CMS-18), so each organisation has a web page of its own to probe with.
+    t = await startTestApp({ WEB_PAGES_ENABLED: 'true' });
     org = await createOrg('Session checks');
+    await switchWebPages(org, true);
     operator = await signIn(t, org);
     ownIds = await rowOfEachKind(t, org, operator, 'Own');
     displayId = ownIds['displays'] ?? '';
     const elsewhere = await createOrg('Session checks, another organisation');
+    await switchWebPages(elsewhere, true);
     otherOrgOwner = await signIn(t, elsewhere);
     otherOrgIds = await rowOfEachKind(t, elsewhere, otherOrgOwner, 'Other');
   });

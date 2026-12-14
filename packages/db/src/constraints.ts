@@ -30,6 +30,12 @@ export interface ConstraintEntry {
  * constraint therefore fails that test until someone decides which.
  */
 export const CONSTRAINTS = {
+  app_fallback_media_fk: {
+    sqlstate: '23503',
+    table: 'public.app',
+    means:
+      'On a web page, the fallback image does not exist in this organisation or is a page of a document (0024); on a media item, a delete was attempted while a web page falls back to it.',
+  },
   display_assigned_layout_fk: {
     sqlstate: '23503',
     table: 'public.display',

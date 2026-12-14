@@ -1,5 +1,5 @@
 import { documentPagePlan, ManifestMediaTypeSchema, type Limits } from '@tinnox/contracts';
-import { isAppDraftItem, isDocumentDraftItem } from './types.ts';
+import { isAppDraftItem, isDocumentDraftItem, isWebPageRecord } from './types.ts';
 import type {
   AppRecord,
   DisplayTarget,
@@ -204,11 +204,15 @@ export function validatePlaylist(
       return;
     }
     if (isAppDraftItem(item)) {
-      if (!appsById.has(item.appId)) {
+      const app = appsById.get(item.appId);
+      // A web page (CMS-18) is named as an app is, and held to the same time on screen: the
+      // image item's configured limits (design section 9.3, choice 3).
+      const web = app !== undefined && isWebPageRecord(app);
+      if (app === undefined) {
         issues.push({
           index,
           code: 'app_missing',
-          message: `Item ${n} refers to an app that does not exist or was deleted.`,
+          message: `Item ${n} refers to an app or a web page that does not exist or was deleted.`,
         });
       } else if (
         item.durationMs < limits.minImageItemDurationMs ||
@@ -217,7 +221,14 @@ export function validatePlaylist(
         issues.push({
           index,
           code: 'duration_out_of_range',
-          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; apps must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
+          message: `Item ${n} has a duration of ${seconds(item.durationMs)}; ${web ? 'web pages' : 'apps'} must be shown for ${seconds(limits.minImageItemDurationMs)} to ${seconds(limits.maxImageItemDurationMs)}.`,
+        });
+      } else if (web && options.mode === 'publish') {
+        // shortcut: no publication holds a web item until build step 6 of CMS-18 resolves one into manifest version 6 behind the two switches, the route's capability and the one-zone rule; until then every push of a playlist that holds a web page is refused here.
+        issues.push({
+          index,
+          code: 'web_pages_not_enabled',
+          message: `Item ${n} is a web page. Web pages cannot be shown on screens yet.`,
         });
       }
       return;
@@ -327,12 +338,13 @@ export function buildPublicationDraft(
     positions.push(index);
     if (isAppDraftItem(item)) {
       const app = appsById.get(item.appId);
-      // validatePlaylist guarantees presence; the guard keeps positions honest if it ever does not.
-      if (app === undefined) {
+      // validatePlaylist guarantees presence, and refuses a web page at publish (step 6 resolves
+      // one); the guard keeps positions honest, and a web page out, if it ever does not.
+      if (app === undefined || isWebPageRecord(app)) {
         late.push({
           index,
           code: 'app_missing',
-          message: `Item ${index + 1} refers to an app that does not exist or was deleted.`,
+          message: `Item ${index + 1} refers to an app that does not exist or cannot be published.`,
         });
         return;
       }

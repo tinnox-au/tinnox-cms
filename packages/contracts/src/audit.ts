@@ -72,6 +72,7 @@ export const AUDIT_ACTIONS = [
   'alert_recipient.confirm',
   'emergency.trigger',
   'emergency.clear',
+  'org.feature_set',
   'security.csrf_rejected',
   'security.permission_denied',
 ] as const;
@@ -454,10 +455,13 @@ export interface AuditEventShapes {
     readonly objectType: 'folder';
     readonly detail: { readonly movedToRoot: number };
   };
+  // A web page (CMS-18) is an app row of the type `web`, written through the same three actions
+  // by routes/web-pages.ts with the details of WebAppAuditDetails below: the type and field
+  // names, never the address or its host.
   'app.create': {
     readonly actorType: 'operator';
     readonly objectType: 'app';
-    readonly detail: { readonly type: AppType };
+    readonly detail: { readonly type: AppType | WebAppType };
   };
   'app.update': {
     readonly actorType: 'operator';
@@ -684,6 +688,21 @@ export interface AuditEventShapes {
     readonly objectType: 'emergency_message';
     readonly detail: null;
   };
+  /**
+   * The per-organisation switch (CMS-18 section 4.2). Written by the offline tool alone
+   * (`scripts/org-feature.ts`, scripts/lib/org-feature.ts), in the transaction that sets the
+   * flag, for every run that changes it (a run that finds the flag already so writes none:
+   * `nothing_changed`). The object is the organisation. The detail is the feature and its new
+   * value, and the references a provisioning run records; never a name or an address.
+   */
+  'org.feature_set': {
+    readonly actorType: 'system';
+    readonly objectType: 'organization';
+    readonly detail: ProvisioningRun & {
+      readonly feature: OrgFeature;
+      readonly enabled: boolean;
+    };
+  };
   'security.csrf_rejected': {
     readonly actorType: 'operator';
     readonly objectType: null;
@@ -715,33 +734,6 @@ export interface AuditEventShapes {
  */
 export const ORG_FEATURES = ['web_pages'] as const;
 export type OrgFeature = (typeof ORG_FEATURES)[number];
-
-/**
- * The audit action of the per-organisation switch (CMS-18 section 4.2), defined before its
- * writer, as CMS-14's were. It is not in AUDIT_ACTIONS yet, because an action there needs a
- * writer and a case in tests/integration/audit-failure.test.ts (D3): build step 3, which adds the
- * staff tool `scripts/org-feature.ts`, spreads this list into AUDIT_ACTIONS and these shapes into
- * AuditEventShapes, and adds the category `org` to AUDIT_CATEGORIES.
- *
- * `org.feature_set`: written by the offline tool alone, through `changeOrgAsMigrator`, in the
- * transaction that sets the flag, for every run that changes it (a run that finds the flag
- * already so writes none: `nothing_changed`). The object is the organisation. The detail is the
- * feature and its new value, and the references a provisioning run records; never a name or an
- * address.
- */
-export const WEB_PAGE_AUDIT_ACTIONS = ['org.feature_set'] as const;
-export type WebPageAuditAction = (typeof WEB_PAGE_AUDIT_ACTIONS)[number];
-
-export interface WebPageAuditEventShapes {
-  'org.feature_set': {
-    readonly actorType: 'system';
-    readonly objectType: 'organization';
-    readonly detail: ProvisioningRun & {
-      readonly feature: OrgFeature;
-      readonly enabled: boolean;
-    };
-  };
-}
 
 /**
  * The details of the `app.*` actions for a web page (CMS-18 section 4.3), which build step 3
@@ -832,6 +824,7 @@ export const AUDIT_CATEGORIES = [
   'membership',
   'alert_recipient',
   'emergency',
+  'org',
   'security',
 ] as const;
 export const AuditCategorySchema = z.enum(AUDIT_CATEGORIES);
