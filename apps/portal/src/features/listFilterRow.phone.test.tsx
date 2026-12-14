@@ -5,7 +5,9 @@
  * playlist) and Users with a removed person (the Show filter beside the search; refresh and
  * Invite person at the end). Neither state is in the phone-width page scans
  * (pages.a11y.test.tsx) or the e2e phone checks, which open Playlists in list view and Users
- * with nobody removed.
+ * with nobody removed. On Screens under 640 px, Add screen shares the search's line and follows it
+ * in the tab order, with the status track on the next line, for an owner and for a Viewer, who
+ * has no Add screen.
  *
  * Each page is opened in the real application frame, as in pages.a11y.test.tsx, so the shell's
  * own padding counts in what fits.
@@ -154,5 +156,76 @@ describe("a list page's filter row fits the screen", () => {
     expect(show.element().closest('.tx-filter-row__filters')).not.toBeNull();
 
     await expectRowFits([...PHONE_WIDTHS, ...WIDER_WIDTHS]);
+  });
+
+  it('Screens: on a phone Add screen shares the search line and follows the search in the tab order', async () => {
+    await page.viewport(PHONE_WIDTHS[0], 900);
+    const screen = await open('/screens');
+    await expect.element(screen.getByTestId('screens-add')).toBeVisible();
+
+    await expectRowFits([...PHONE_WIDTHS, ...WIDER_WIDTHS]);
+
+    const parts = () => {
+      const search = filterRow().querySelector('.tx-search');
+      const add = filterRow().querySelector('[data-testid="screens-add"]');
+      const status = filterRow().querySelector('[data-testid="screens-status-filter"]');
+      if (search === null || add === null || status === null) throw new Error('a part is missing');
+      return { search, add, status };
+    };
+    const follows = (later: Element, earlier: Element) =>
+      (earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    for (const width of PHONE_WIDTHS) {
+      await page.viewport(width, 900);
+      const at = `at ${String(width)} px`;
+      await expect
+        .poll(() => box(parts().add).top, { message: `Add screen's top ${at}` })
+        .toBe(box(parts().search).top);
+      const { search, add, status } = parts();
+      expect(box(status).top, `the status track starts the next line ${at}`).toBeGreaterThan(
+        box(search).bottom,
+      );
+      expect(box(search).width, `the search keeps a usable width ${at}`).toBeGreaterThanOrEqual(
+        120,
+      );
+      // The tab order is the markup's: search, Add screen, then the status chips.
+      expect(follows(add, search) && follows(status, add), `the markup order ${at}`).toBe(true);
+    }
+
+    // Up to 639 px the status track keeps a line of its own, and the search its width.
+    await page.viewport(639, 900);
+    await expect
+      .poll(() => box(parts().add).top, { message: "Add screen's top at 639 px" })
+      .toBe(box(parts().search).top);
+    expect(box(parts().status).top).toBeGreaterThan(box(parts().search).bottom);
+
+    // From 640 px Add screen ends the row again, after the filters.
+    await page.viewport(WIDER_WIDTHS[0], 900);
+    await expect
+      .poll(() => parts().add.closest('.tx-filter-row__end'), { message: 'Add screen at 640 px' })
+      .not.toBeNull();
+    expect(follows(parts().add, parts().status)).toBe(true);
+  });
+
+  it('Screens for a Viewer: under 640 px the search has the first line to itself', async () => {
+    vi.mocked(apiClient.loadSession).mockResolvedValue(sessionFor('viewer'));
+    await page.viewport(PHONE_WIDTHS[0], 900);
+    const screen = await open('/screens');
+    await expect.element(screen.getByTestId('screens-search')).toBeVisible();
+    expect(document.querySelector('[data-testid="screens-add"]')).toBeNull();
+
+    await expectRowFits([...PHONE_WIDTHS, ...WIDER_WIDTHS]);
+    // 600 to 639 px is where the status track could otherwise join the search's line.
+    for (const width of [...PHONE_WIDTHS, 600, 620, 639]) {
+      await page.viewport(width, 900);
+      const at = `at ${String(width)} px`;
+      const search = () => box(filterRow().querySelector('.tx-search') ?? filterRow());
+      const status = () =>
+        box(filterRow().querySelector('[data-testid="screens-status-filter"]') ?? filterRow());
+      await expect
+        .poll(() => status().top, { message: `the status track's line ${at}` })
+        .toBeGreaterThan(search().bottom);
+      expect(search().width, `the search's width ${at}`).toBeGreaterThan(width - 64);
+    }
   });
 });

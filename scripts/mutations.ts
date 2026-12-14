@@ -10,6 +10,10 @@
 //   npm run mutations -- --all             run every mutation
 //   npm run mutations -- --record <id>     run, and write today as failedOn of each that was
 //                                          proved, with the digest of what that run depended on
+// A new entry is committed with no failedOn: only --record reads the record while it holds one,
+// and writes its date when every test it names passed without the change and failed with it. One
+// that is not proved stays without a date, so check:controls keeps failing it. Without --record
+// the run refuses to start on such a record, as check:controls does.
 // It changes files of the working tree while it runs, so it refuses to start when a file a
 // chosen mutation edits has changes of its own (commit them first: a killed run is put back from
 // git), when a migration or seeder of an earlier run is left, or when the lock of an earlier run
@@ -59,7 +63,7 @@ const ids = args.filter((a) => !a.startsWith('--'));
 
 const recordPath = join(repoRoot, MUTATIONS_PATH);
 const json = JSON.parse(readFileSync(recordPath, 'utf8')) as unknown;
-const { mutations, findings } = readMutations(json);
+const { mutations, findings } = readMutations(json, { firstRun: record });
 if (findings.length > 0) {
   for (const finding of findings) console.error(finding);
   process.exit(1);
@@ -346,7 +350,12 @@ async function runAll(): Promise<void> {
       );
     });
     if (results.every((r) => r === 'proved')) passed.push(mutation);
-    else failed.push(mutation.id);
+    else {
+      failed.push(mutation.id);
+      if (mutation.failedOn === '') {
+        console.log('  never run before and not proved now: it stays without a failedOn');
+      }
+    }
   }
 
   if (record && passed.length > 0) {

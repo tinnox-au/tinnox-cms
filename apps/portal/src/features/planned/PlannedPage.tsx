@@ -1,9 +1,9 @@
 import { Page } from '../../shell/Page.tsx';
 import { EmptyState, type IconComponent } from '../../ui/index.ts';
-import { AudioLines, Globe } from '../../ui/icons.ts';
+import { AudioLines } from '../../ui/icons.ts';
 
 /** The sections that are in the navigation but not built yet. */
-export type PlannedSection = 'audio' | 'web-pages';
+export type PlannedSection = 'audio';
 
 interface PlannedContent {
   /** The page's `h1`, as in docs/portal-v2/stage-a.md, section 1. */
@@ -21,12 +21,6 @@ const PLANNED: { readonly [K in PlannedSection]: PlannedContent } = {
     icon: AudioLines,
     stage: 'C',
     text: 'Audio files will be uploaded and kept here, beside images and video, once stage C adds audio media.',
-  },
-  'web-pages': {
-    title: 'Web pages',
-    icon: Globe,
-    stage: 'C',
-    text: 'Web pages to show on screens will be listed here in stage C, after a written security review, shown in a sandboxed frame, and switched off for each organisation until it is turned on.',
   },
 };
 

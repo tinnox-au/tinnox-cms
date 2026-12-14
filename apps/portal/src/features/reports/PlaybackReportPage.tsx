@@ -13,7 +13,6 @@ import { api } from '../../api/index.ts';
 import { useLoad } from '../../hooks/useLoad.ts';
 import { matchesSearch } from '../../lib/listView.ts';
 import {
-  ITEM_TYPE_LABELS,
   PLAYBACK_DAYS_HINT,
   PLAYBACK_DOWNLOAD_LABELS,
   PLAYBACK_EVIDENCE_TEXT,
@@ -37,6 +36,7 @@ import {
   groupByScreen,
   itemLabel,
   itemPath,
+  itemTypeMeta,
   localToday,
   obscuredNotes,
   parsePlaybackFilter,
@@ -252,7 +252,7 @@ const itemColumns: readonly DataTableColumn<PlaybackSummaryRow>[] = [
           name={itemLabel(row.item)}
           to={itemPath(row.item) ?? undefined}
           media={<ItemMedia item={row.item} />}
-          meta={ITEM_TYPE_LABELS[row.item.type]}
+          meta={itemTypeMeta(row.item)}
         />
       ),
   },

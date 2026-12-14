@@ -436,9 +436,20 @@ export const ITEM_TYPE_LABELS: { readonly [K in PlaybackItemRef['type']]: string
   web: 'Web page',
 };
 
-/** Where an item's own page is, or null when it is gone. */
+/**
+ * The line under an item's name: its type. A web page's adds that it was counted when shown: the
+ * player cannot see inside the page, so a log-in wall or the site's own error counts too (CMS-18
+ * section 3.1). The report never says a web page loaded.
+ */
+export function itemTypeMeta(item: PlaybackItemRef): string {
+  const type = ITEM_TYPE_LABELS[item.type];
+  return item.type === 'web' ? `${type} · counted when shown, whatever the page showed` : type;
+}
+
+/** Where an item's own page is, or null when it is gone. A web page has the Web pages list. */
 export function itemPath(item: PlaybackItemRef): string | null {
   if (item.deleted) return null;
+  if (item.type === 'web') return '/media/web-pages';
   return item.type === 'app' ? `/apps/${item.id}` : `/media/${item.id}`;
 }
 

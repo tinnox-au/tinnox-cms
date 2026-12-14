@@ -3,7 +3,7 @@ contract: status/v2
 repo: tinnox-au/tinnox-cms
 initiative: TINNOX CMS
 key: CMS
-next_id: 96
+next_id: 97
 phase: Not written yet: one sentence on what this project is and where it stands
 gate: -
 seeded: 17 Nov 2026 by status init
@@ -64,6 +64,7 @@ None.
 |---|---|---|---|---|
 | CMS-75 | Wi-Fi recovery (CMS-74): check the 2025 brcmfmac SAE kernel fix first; then stuck-WPA3 recovery in tinnox-wifi-backstop, 50+ boot bench run | Michael 8 Dec | #127 | 8 Dec |
 | CMS-77 | Card wear round 2: Chromium profile in RAM; journald SyncIntervalSec 1min to 5-15min; measure on Pi (now 1.96 MiB/min, aim under 0.5) | Michael 8 Dec | #129 | 8 Dec |
+| CMS-96 | Portal mobile pass: Add screen row, report card gutters, Alerts address overlap, name widths, playlist editor order at phone width (PR 173's leftovers) | Michael 14 Dec | #188 | 14 Dec |
 
 ## Done, last 14 days
 
@@ -539,3 +540,8 @@ PR 175 and 178 merged; tinnox-cms-test-identity runs main's template (UPDATE_COM
 
 ### CMS-95
 from: CMS-18
+
+### CMS-96
+
+**Notes**
+- 14 Dec: PR 188 merged to main 14 Dec, with a copy of PR 187's secret-scan allow-list so main's scan passes again. Not deployed to test yet; done once the Deploy run is approved and the phone pages are checked there.
