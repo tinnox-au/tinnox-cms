@@ -322,6 +322,15 @@
       "proof": "test"
     },
     {
+      "id": "B25",
+      "title": "Web pages at publish: both switches, the route's capability and the one-zone rule before a web item reaches a manifest; its fallback image a file of the publication; its address in the device's manifest only; its plays reported as a web page by name",
+      "threats": [
+        "T5",
+        "T12"
+      ],
+      "proof": "test"
+    },
+    {
       "id": "F1",
       "title": "Holistic secure organisation",
       "threats": [],

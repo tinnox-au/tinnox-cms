@@ -1952,12 +1952,13 @@ describe('the desired pointer moves only to a publication the request inserted f
     (route.includes(` ${PLAYER_PREFIX}/`) && route !== `POST ${PLAYER_PREFIX}/pairing`);
   /**
    * The edits and deletes of what a screen shows (TST-4): each is sent while a published screen
-   * shows that object, so a write that moved or cleared that screen's pointer would show. Not
-   * the web page routes yet (CMS-18): no publication holds a web page before build step 6, which
-   * adds `web-pages` here with its two cases.
+   * shows that object, so a write that moved or cleared that screen's pointer would show. A web
+   * page (CMS-18) is published from build step 6.
    */
   const changesPublishedContent = (route: string): boolean =>
-    /^(PUT|PATCH|DELETE) \/api\/(playlists|media|apps|schedules|layouts)\/:id$/.test(route);
+    /^(PUT|PATCH|DELETE) \/api\/(playlists|media|apps|web-pages|schedules|layouts)\/:id$/.test(
+      route,
+    );
 
   /**
    * A display with a paired player whose content `assign` sets, pushed, its pointer set: a
@@ -2137,6 +2138,44 @@ describe('the desired pointer moves only to a publication the request inserted f
         });
         expect(saved.status).toBe(200);
         return () => send(owner, 'DELETE', `/api/apps/${app.id}`);
+      },
+      'published',
+    ],
+    [
+      'PATCH /api/web-pages/:id',
+      'a web page a published screen shows, edited (TST-4)',
+      async () => {
+        const page = await createWebPage(owner, { name: 'Published web page' });
+        await pushedDisplay('Screen of an edited web page', async (id) => {
+          await assignPlaylist(
+            owner,
+            id,
+            await createPlaylist(owner, 'Web page loop', [appItem(page.id, 60)]),
+          );
+        });
+        return () =>
+          send(owner, 'PATCH', `/api/web-pages/${page.id}`, {
+            name: 'Published web page, renamed',
+            pageWidthPx: 1024,
+          });
+      },
+      'published',
+    ],
+    [
+      'DELETE /api/web-pages/:id',
+      'a web page a published screen shows, deleted once it has left the playlist (TST-4)',
+      async () => {
+        const page = await createWebPage(owner, { name: 'Deleted published web page' });
+        const loop = await createPlaylist(owner, 'Deleted web page loop', [appItem(page.id, 60)]);
+        await pushedDisplay('Screen of a deleted web page', (id) =>
+          assignPlaylist(owner, id, loop),
+        );
+        const saved = await replaceDocument(owner, `/api/playlists/${loop}`, {
+          name: 'Deleted web page loop',
+          items: [imageItem((await readyImage(t, owner)).id)],
+        });
+        expect(saved.status).toBe(200);
+        return () => send(owner, 'DELETE', `/api/web-pages/${page.id}`);
       },
       'published',
     ],
